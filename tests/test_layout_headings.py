@@ -6,8 +6,10 @@ from readablestem.core.types import Element, Kind, Status
 from readablestem.pipeline.heading_step import heading_fixes
 from readablestem.pipeline.layout import (
     REASON_BOLD_BODY,
+    REASON_IMAGE_HEADING,
     REASON_LARGER_FONT,
     REASON_NUMBERED,
+    REASON_TAGGED,
     heading_levels,
 )
 
@@ -68,3 +70,100 @@ def test_heading_levels_cluster_sizes_and_put_bold_lines_below():
         "p1-e5": 4,
         "p1-e6": 5,  # one number deeper than "2.2.1" among the bold headings
     }
+
+
+def test_the_headings_of_one_series_have_one_level_whatever_page_each_was_read_from():
+    """The page reader sees one page at a time: it calls a page's first problem the page's title
+    (level 1) and a part of a problem a problem. A PDF's own tag is not changed, nor the level of
+    a numbered list that starts again, which is a list of its own; and no heading leaves the one
+    it stands under on its page."""
+    read = [  # (page, the level read, heading, the level written)
+        (0, 1, "Homework 3", 1),
+        (0, 2, "Problem #1", 2),
+        (0, 3, "Problem #1-1", 3),
+        (1, 2, "Problem #1-2", 3),
+        (1, 2, "Problem #2", 2),
+        (2, 1, "Problem #3 [10 pts]", 2),
+        (2, 2, "Correctness", 3),
+        (3, 2, "Problem #4", 2),
+    ]
+    sections = [
+        (0, 2, "1. Introduction", 2),
+        (0, 2, "2. Methods", 2),
+        (0, 3, "Procedure", 3),
+        (0, 4, "1. Weigh", 4),
+        (1, 4, "2. Heat", 4),
+        (2, 1, "3. Results", 2),
+        (2, 2, "Yield", 3),
+        (2, 2, "4. Discussion", 2),
+    ]
+    chapter = [
+        (0, 1, "Chapter 2: Forces", 1),
+        (0, 2, "Introduction", 2),
+        (0, 2, "2.1 Mass", 2),
+        (0, 3, "Step 1", 3),
+        (0, 3, "Step 2", 3),
+        (0, 3, "Step 3", 3),
+        (1, 2, "2.2 Weight", 2),
+        (1, 3, "Procedure", 3),
+        (1, 4, "Step 1", 4),
+        (1, 4, "Step 2", 4),
+        (1, 3, "Question 1", 3),
+        (2, 2, "Exercises", 2),
+        (2, 3, "1. A box", 3),
+        (2, 3, "2. A car", 3),
+        (2, 3, "Harder ones", 3),
+        (2, 4, "Question 2", 4),
+        (3, 1, "2.3 Friction", 2),
+    ]
+    page_titles = [
+        (0, 1, "Introduction", 1),
+        (1, 1, "2.1 Mass", 1),
+        (1, 2, "Exercises", 2),
+        (1, 3, "1. A box", 3),
+        (1, 3, "2. A car", 3),
+        (2, 1, "2.2 Weight", 1),
+        (3, 1, "Summary", 1),
+    ]
+    course = [  # the weeks of the schedule are not the parts the pages are about
+        (0, 1, "Course", 1),
+        (0, 2, "Schedule", 2),
+        (0, 3, "Week 1", 3),
+        (0, 3, "Week 2", 3),
+        (0, 2, "Grading", 2),
+        (1, 1, "Week 1", 1),
+        (1, 2, "Reading", 2),
+        (2, 1, "Week 2", 1),
+        (2, 2, "Reading", 2),
+    ]
+    lab = [  # "Step 1" of Experiment B has nothing above it on its page
+        (0, 1, "Lab", 1),
+        (0, 2, "Experiment A", 2),
+        (0, 3, "Step 1", 3),
+        (0, 3, "Step 2", 3),
+        (0, 2, "Experiment B", 2),
+        (1, 1, "Step 1", 3),
+        (2, 1, "Step 2", 3),
+        (2, 1, "Results", 1),
+    ]
+
+    def written(rows):
+        elements = [
+            heading(n, text, 11.0, f"{REASON_IMAGE_HEADING}{level}").model_copy(
+                update={"page": page}
+            )
+            for n, (page, level, text, _) in enumerate(rows)
+        ]
+        return elements, [f.heading.level for f in heading_fixes(elements) if f.heading]
+
+    assert written(sections)[1] == [level for *_, level in sections]
+    assert written(chapter)[1] == [level for *_, level in chapter]
+    assert written(page_titles)[1] == [level for *_, level in page_titles]
+    assert written(course)[1] == [level for *_, level in course]
+    assert written(lab)[1] == [level for *_, level in lab]
+    elements, levels = written(read)
+    assert levels == [level for *_, level in read]
+
+    tagged = elements[5].model_copy(update={"reasons": [f"{REASON_TAGGED}1"]})
+    fixes = heading_fixes([*elements[:5], tagged, *elements[6:]])
+    assert fixes[5].heading and fixes[5].heading.level == 1

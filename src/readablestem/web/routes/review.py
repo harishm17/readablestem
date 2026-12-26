@@ -63,11 +63,12 @@ from readablestem.core.types import (
     Element,
     Fix,
     Kind,
+    PageFinding,
     Status,
 )
 from readablestem.pipeline import checked_words, table_math
 from readablestem.pipeline.layout import CROP_PAD, REASON_LARGER_FONT
-from readablestem.pipeline.notices import TEXT_NOTICE_OF
+from readablestem.pipeline.notices import TEXT_DECISION_KINDS, TEXT_NOTICE_OF
 from readablestem.pipeline.speech import refresh_readings
 from readablestem.pipeline.validate import ALT_MAX_CHARS
 from readablestem.web import (
@@ -579,6 +580,9 @@ class ReviewItem:
     # checked (the accept path sets `reviewed`), apart from `can_accept`.
     can_check: bool = False
     save_label: str = "Save edit"  # `web.review.save_label`: named by `UNSAVED` too
+    # What the second look at the finished page found wrong here (`Element.findings`). Not once a
+    # person has changed the item: the words quoted are no longer the file's.
+    findings: list[PageFinding] = field(default_factory=list)
     # The line under the accept button: what students get. Empty: "<label> keeps it as proposed."
     accept_note: str = ""
     # What a screen reader gets from the PDF for an equation: its text layer ("" when
@@ -1182,8 +1186,12 @@ def _item(
         table=table,
         **details,
         reject=reject_words(fix.kind, element, fix, origin),
-        can_reject=reject_keeps(origin, fix, element) != "nothing",
+        can_reject=reject_keeps(origin, fix, element) != "nothing"
+        and (fix.kind not in TEXT_DECISION_KINDS or fix.element_id in crop_ids),
         by_you=fix.decided_by_reviewer,
+        findings=element.findings
+        if element is not None and fix.status is not Status.EDITED
+        else [],
         preview=_preview(fix, element),
         read_text=_read_text(fix, element),
         read_label=TEXT_LAYER_LABEL if fix.reason in TEXT_NOTICE_OF else ReviewItem.read_label,

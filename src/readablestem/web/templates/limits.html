@@ -51,14 +51,15 @@
   <li><strong>Handwritten notes and scanned pages are converted only when you ask.</strong>
     Check “Convert scanned or handwritten pages” when you upload. Each such page is then read
     from its picture, which is slower (about 20 to 30 seconds a page) and uses more of the
-    server's budget than a typed page, and <strong>you review every converted equation and
-    table</strong> before you post the file; the original page stays in the file, behind “Show
+    server's budget than a typed page. Nothing in the PDF can confirm what was read, and the tool
+    asks you only about the parts it is unsure of, so <strong>compare each such page with the
+    original</strong> before you post the file; the original page stays in the file, behind “Show
     the original page”, and the page says it was read from a picture, so small errors are
-    possible. {{ image_pages_cost }} A tool can misread handwriting and small symbols. On 24
-    pages of real handwriting that were not used to build the feature, 57% of the equations
-    came out exactly right, every wrong one had a decision, and it asked for about 5.7
-    decisions a page. On nine real papers made into scans, about 2 in
-    3 equations came out exactly right. A page whose only text is a watermark, a stamp or a
+    possible. {{ image_pages_cost }} A tool can misread handwriting and small symbols. An earlier
+    version (October 2026), on 24 pages of real handwriting that were not used to build the feature,
+    got 57% of the equations exactly right, and on nine real papers made into scans about 2 in 3.
+    In December 2026, on 40 hard pages (scanned, photographed or handwritten), a serious error was
+    confirmed on 4 (95% interval 3% to 24%). A page whose only text is a watermark, a stamp or a
     page number over a picture or handwriting counts as scanned or handwritten too. Without the
     check, a PDF made only of scans or handwriting is refused before it counts against your
     daily pages, and in a PDF with typed pages each scanned or handwritten page is kept as an
@@ -137,8 +138,10 @@
 
 <h2 id="accuracy">How accurate it is</h2>
 {% include "_proof_strip.html" %}
+{% include "_whole_pages.html" %}
 {% set n = proof_facts.numbers %}
-<p>The main result is the newest registered test: {{ n.units }} documents the tool had not seen
+<h3>Equations alone (November 2026, version 0.5.9)</h3>
+<p>This is the newest registered test that others can check: {{ n.units }} documents the tool had not seen
   ({{ n.papers }} arXiv papers, {{ n.sections }} OpenStax sections and {{ n.course_docs }} course documents made
   with LaTeX, {{ n.pages }} pages, {{ n.gold }} equations), run once. {{ proof_facts.settings_line }}
   (<a href="{{ source_url }}/blob/main/docs/eval-equation-fresh5.md">the full

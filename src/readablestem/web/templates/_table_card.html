@@ -1,7 +1,7 @@
 {# Audiences: owner, reviewer #}
 {% from "components/forms.html" import form with context %}
 {% from "components/fields.html" import field_classes, field_aria %}
-{% from "_review_shared.html" import error_line with context %}
+{% from "_review_shared.html" import error_line, second_look with context %}
 {# The table card (web/table_card.py), on the review screen (routes/split.py) and in the
    list view (routes/review.py). Import it with context: it uses `job`, `csrf_field` and
    `csrf_token`. The table is shown as the student would get it (the output's own
@@ -266,6 +266,7 @@
   <p class="cmp-none">No rebuilt table: the document shows the image, marked “Not converted”.</p>
   {% endif %}
 </div>
+{{ second_look(item) }}
 {{ table_findings(item) }}
 {{ table_correct(item, p) }}
 {# The choices come after what they are about (the two tables, the findings, the way to

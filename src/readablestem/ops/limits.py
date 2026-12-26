@@ -33,6 +33,9 @@ if TYPE_CHECKING:
 # What a page costs with every typed page read (`PAGE_READER_TYPED_PAGES`): the mean of 125 pages of
 # other courses' files at list price, figures' close-ups included (docs/deploy.md, 2026-12-25).
 PLANNING_USD_PER_PAGE = 0.057
+# What the second look (`FEATURE_SECOND_LOOK`) adds to a page read from its picture: the mean of 71
+# calls at list price (docs/page-reader.md, "The second look", 2026-12-26).
+SECOND_LOOK_USD_PER_PAGE = 0.022
 
 # The two figures the sentences about cost on the public pages are built from: an ordinary page
 # (between that sample's median, $0.035, and its mean) and the range of a page dense with
@@ -124,7 +127,7 @@ def largest_reservation_usd(settings: Settings, *, optional_steps: bool = True) 
     # figure close-up (a 400 dpi picture, the reader's figure as the draft). Each is priced at
     # its worst case; the image-page entry above stays for the pages that pass goes on to read.
     if settings.feature_page_reader:
-        from readablestem.pipeline import page_reader, page_reader_figures
+        from readablestem.pipeline import page_reader, page_reader_figures, second_look
 
         reader_model = settings.model_for("page_reader")
         with contextlib.suppress(UnknownModelError):  # refused at the first call anyway
@@ -133,6 +136,12 @@ def largest_reservation_usd(settings: Settings, *, optional_steps: bool = True) 
                 (
                     page_reader_figures.MAX_OUTPUT_TOKENS * CHARS_PER_TOKEN,
                     page_reader_figures.MAX_OUTPUT_TOKENS,
+                ),
+                # (the finished page in two lists: about twice the page's text)
+                *(
+                    [(2 * READER_TEXT_LAYER_CHARS, second_look.MAX_OUTPUT_TOKENS)]
+                    if settings.feature_second_look
+                    else []
                 ),
             ):
                 largest = max(
@@ -209,7 +218,10 @@ def spend_findings(settings: Settings) -> list[Finding]:
     def warning(text: str) -> None:
         out.append(Finding("warning", f"{text}; {who}"))
 
-    normal_job = settings.max_pages_per_job * PLANNING_USD_PER_PAGE
+    page_usd = PLANNING_USD_PER_PAGE
+    if settings.feature_page_reader and settings.feature_second_look:
+        page_usd = round(page_usd + SECOND_LOOK_USD_PER_PAGE, 3)
+    normal_job = settings.max_pages_per_job * page_usd
     # What a full-size job is really allowed (`web.worker.job_caps`): the job cap, lowered by
     # the page cap times the page count.
     full_job_cap = min(
@@ -256,10 +268,10 @@ def spend_findings(settings: Settings) -> list[Finding]:
                 f"(${settings.max_usd_per_job:.2f})"
             )
         quota = settings.per_user_daily_page_quota
-        if quota is not None and daily < quota * PLANNING_USD_PER_PAGE + in_flight:
+        if quota is not None and daily < quota * page_usd + in_flight:
             warning(
                 f"DAILY_SPEND_CAP_USD ${daily:.2f} is below what one user at the page quota "
-                f"needs ({quota} pages x ${PLANNING_USD_PER_PAGE} plus ${in_flight:.2f} held)"
+                f"needs ({quota} pages x ${page_usd} plus ${in_flight:.2f} held)"
             )
     quota = settings.per_user_daily_page_quota
     if quota is not None and quota < settings.max_pages_per_job:

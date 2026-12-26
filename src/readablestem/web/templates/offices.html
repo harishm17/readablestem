@@ -37,6 +37,7 @@
 
 <h2 id="evidence">How accurate it is</h2>
 {% from "_proof_chart.html" import proof_chart %}
+{% include "_whole_pages.html" %}
 {{ proof_chart(proof_facts) }}
 
 {% from "_contents.html" import contents %}
@@ -125,7 +126,7 @@
 <details>
   <summary>More on what it does not do</summary>
   <ul>
-    <li>Its proposals can be wrong: the chart above is the measured result, and
+    <li>Its proposals can be wrong: the results above are what was measured, and
       <a href="/limits#accuracy">the evidence page</a> has all of it, including earlier tests.
       In {{ proof_facts.numbers.chem_sections }} chemistry sections, {{ proof_facts.numbers.chem_right }} of the equations were right as chemistry. The tool asks the
       instructor about the items it is unsure about and accepts the rest on its own checks.</li>
@@ -140,8 +141,9 @@
       the pages listed in <a href="{{ source_url }}/blob/main/tests/test_web_keyboard_browser.py">the keyboard test</a>
       with the Tab key alone and run axe-core on the main screens.</li>
     <li>There has been no independent security test.</li>
-    <li>Scanned and handwritten pages are converted only when the instructor asks, and a person
-      must look at each converted equation and table. Chemistry is the weakest area.
+    <li>Scanned and handwritten pages are converted only when the instructor asks. Nothing in the PDF
+      can confirm what was read from them, so the instructor must compare each one with the
+      original. Chemistry is the weakest area.
       <a href="/limits">All known limits</a>.</li>
   </ul>
 </details>

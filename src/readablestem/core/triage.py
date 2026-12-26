@@ -124,6 +124,8 @@ SOURCE_ROWS = (
             }
         ),
     ),
+    # the finished page compared once more with its picture (`pipeline.second_look`)
+    Source("second_look", DOUBT, 2, frozenset({"second_look"})),
     # a figure called decorative that nothing proves is: raised until 0.5.36, by nothing since
     # (`pipeline.decoration`); stored results name it
     Source("decoration", RULE, 2, frozenset()),
@@ -141,8 +143,9 @@ def is_read_prose(element: Element) -> bool:
 
 def has_picture(element: Element, fix: Fix | None) -> bool:
     """Is a picture of this element's own region stored with a PDF's result? One is cut of every
-    equation, figure and table, and of words only where they needed a decision. A rejection
-    keeps the picture; words without one stay as they are, and nothing may say otherwise."""
+    equation, figure and table, and of words only where they needed a decision, whichever step
+    asked for it (`pipeline.run`, `crop_asked_words`). A rejection keeps the picture; words
+    without one stay as they are, and nothing may say otherwise."""
     if element.kind not in (Kind.PARAGRAPH, Kind.LIST_ITEM):
         return True
     return is_read_prose(element) and fix is not None and fix.review == "required"
@@ -358,6 +361,8 @@ REASONS: tuple[Reason, ...] = (
     # the page reader said it was unsure of words or a symbol and the doubt could not be put on
     # the thing it is about (no place to offer the other reading, or more doubts than a card holds)
     *_rows(READERS, _P | _E | _T | _F, "reader_doubt"),
+    # a second model call that saw the finished page beside its picture says a part is wrong
+    *_rows(READERS, _ALL, "second_look"),
     # the page reader said a figure's description cannot give what the task needs
     *_rows(NOTHING_MADE, _F, "description_not_enough"),
     *_rows(LAYOUT, _P, "text.rtl_order", "text.option_labels"),
@@ -634,10 +639,13 @@ def stamp(fixes: Iterable[Fix]) -> None:
 
 def _answer(fix: Fix, element: Element) -> tuple[object, ...] | None:
     """What a person says yes to when they accept this fix: two fixes with equal answers and the
-    same doubt are one question. None when there is nothing to say yes to, for a table or a
+    same doubt are one question. None where the second look found something (each finding is its
+    own question), when there is nothing to say yes to, for a table or a
     heading, whose answer depends on its own place, and for a proposal that is more than the card
     of several places draws (`Fix.group_key`: the picture and the alt text or the maths): another
     reading, a long description, facts, a table."""
+    if element.findings:
+        return None
     if fix.kind is Kind.EQUATION and fix.equation is not None:
         if fix.equation.other_latex:
             return None

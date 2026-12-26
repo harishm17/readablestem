@@ -1,0 +1,274 @@
+"""Numbered headings of one series ("Problem #1", "Problem #2"; "II. Methods", "III. Results").
+
+A series names parts of a file, never the file, so its first heading is not the title
+(`of_one_series`, for `assemble.title_plan`). And its headings are siblings, so they have one level
+(`level_series`, for `heading_step`): the page reader sees one page at a time, and a page that opens
+with "Problem #5" has nothing on it that says the problem is not the page's title. Within a page the
+reader saw which heading stands under which, so a series all on one page is left as it was read.
+
+Headings that share a name are one series until a number comes again. Numbers with no name
+("2. Methods") are one list only while they run on. The steps of the next procedure, or the
+exercises of the next chapter, start at 1 again and are a series of their own.
+"""
+
+from __future__ import annotations
+
+import re
+from collections import Counter
+from collections.abc import Collection, Iterable, Mapping, Sequence
+from dataclasses import dataclass, field, replace
+
+from readablestem.core.types import INLINE_MARKER_RE, Element
+from readablestem.pipeline.layout import page_read_level
+
+_NUMBERED = re.compile(
+    r"\W*(?P<name>(?:[^\W\d_]+(?:[\s-]+|(?=[#♯№]))){0,6})"
+    r"(?:(?:[#♯№]\s*)?(?P<digit>\d+(?:[.-]\d+)*)"
+    r"|(?P<roman>[IVXLC]+)(?=[.:)]|$)|(?P<letter>[A-Z])(?=[.:)]|$)|\((?P<part>[ivxlc]+|[a-z])\))"
+    r"(?!\w)"
+)
+
+
+_ROMAN = {"i": 1, "v": 5, "x": 10, "l": 50, "c": 100}
+
+
+@dataclass(frozen=True)
+class _Numbered:
+    name: str
+    number: str
+    places: Mapping[str, int]  # by kind of number; "C." is the third letter and a Roman hundred
+
+    @property
+    def parent(self) -> str:
+        """The number it divides: "3" for "3.1" and "3-1", none for "3"."""
+        return self.number[: len(self.number) - len(re.split(r"[.-]", self.number)[-1])][:-1]
+
+    @property
+    def depth(self) -> int:
+        """How many numbers: 1 for "3", 2 for "3.1" and "3-1"."""
+        return len(re.split(r"[.-]", self.number))
+
+
+@dataclass
+class _List:
+    """Numbered headings with no name that run on: their ids, and the last one's place."""
+
+    ids: list[str] = field(default_factory=list)
+    places: Mapping[str, int] = field(default_factory=dict)
+
+    def next(self, n: _Numbered) -> dict[str, int]:
+        return {k: at for k, at in n.places.items() if self.places.get(k) == at - 1}
+
+
+def _read(heading: str) -> _Numbered | None:
+    found = _NUMBERED.match(INLINE_MARKER_RE.sub(" ", heading))
+    if found is None:
+        return None
+    name, kind = found["name"].casefold().strip(" -"), found.lastgroup or ""
+    number = found[kind]
+    if not name and re.fullmatch(r"(?:19|20)\d\d", number):
+        return None  # a year alone numbers nothing
+    if kind == "digit":
+        return _Numbered(name, number, {"digit": int(re.split(r"[.-]", number)[-1])})
+    places: dict[str, int] = {}
+    mark = "(" if kind == "part" else ""
+    if len(number) == 1:
+        places[f"{mark}letter"] = ord(number)
+    if kind != "letter" and not set(number.lower()) - set(_ROMAN):
+        values = [_ROMAN[sign] for sign in number.lower()]
+        after = [*values[1:], 0]
+        places[f"{mark}roman"] = sum(-a if a < b else a for a, b in zip(values, after, strict=True))
+    return _Numbered(name, number, places)
+
+
+def of_one_series(text: str, others: Iterable[str]) -> bool:
+    """Is a numbered heading one of a series: does another heading start with the same words and
+    another number ("Problem 156." of the problems, "Case (i)" of the cases)?"""
+    mine = _read(text)
+    return mine is not None and any(
+        mine.name == other.name
+        and mine.places.keys() & other.places.keys()
+        and mine.number != other.number
+        for other in map(_read, others)
+        if other is not None
+    )
+
+
+def _numbered(headings: Sequence[Element]) -> dict[str, _Numbered]:
+    """What each numbered heading says, by id. "Week 3-4" is a range, so number 3, unless the file
+    has a "Week 3" that it divides or a "Week 3-5" beside it."""
+    read = {h.id: found for h in headings if (found := _read(h.text or ""))}
+    held = {(n.name, n.number) for n in read.values()}
+    beside = Counter((name, number.split("-")[0]) for name, number in held if "-" in number)
+
+    def meant(n: _Numbered) -> _Numbered:
+        first = n.number.split("-")[0]
+        if not re.fullmatch(r"\d+-\d+", n.number) or (n.name, first) in held:
+            return n
+        if beside[n.name, first] > 1:
+            return n
+        return replace(n, number=first, places={"digit": int(first)})
+
+    return {i: meant(n) for i, n in read.items()}
+
+
+def _lists(
+    headings: Sequence[Element], read: Mapping[str, _Numbered], levels: Mapping[str, int]
+) -> list[list[str]]:
+    """The ids of each series, the one that begins first before the ones within it. A number that
+    comes again ("Step 1" of the next experiment) starts a series of its own; the last one said
+    again ("Problem 3 (continued)") does not."""
+    alone = {(n.name, next(iter(n.places))) for n in read.values() if len(n.places) == 1}
+    named: dict[tuple[str, str, int], list[str]] = {}
+    found: list[list[str]] = []
+    running: list[_List] = []  # the lists that may still go on, the innermost last
+    for h in headings:
+        if (n := read.get(h.id)) is None:
+            continue
+        if n.name or n.depth > 1:
+            kind = next((k for k in n.places if (n.name, k) in alone), min(n.places))
+            ids = named.get((n.name, kind, n.depth), [])
+            if not ids or n.number in {read[i].number for i in ids} - {read[ids[-1]].number}:
+                ids = named[n.name, kind, n.depth] = []
+                found.append(ids)
+            ids.append(h.id)
+            continue
+        fits = [at for at, one in enumerate(running) if one.next(n)]
+        if fits:  # the list at the level nearest to the one read, the innermost of two as near
+            at = min(fits, key=lambda at: (abs(levels[running[at].ids[-1]] - levels[h.id]), -at))
+            del running[at + 1 :]
+            running[at].places = running[at].next(n)
+        else:
+            running = [one for one in running if levels[one.ids[-1]] < levels[h.id]]
+            running.append(_List(places=n.places))
+            found.append(running[-1].ids)
+        running[-1].ids.append(h.id)
+    return found
+
+
+def level_series(headings: Sequence[Element], levels: Mapping[str, int]) -> dict[str, int]:
+    """The levels with every series at one level: the one most of its headings have, of those whose
+    own page shows a heading they stand under where there are any (a page's first heading is often
+    read as its title), the deeper of two as common; and below the heading the series divides
+    ("Problem 3-1" under "Problem 3"). A heading that would then stand under another one than its
+    page shows keeps the level it was read at. Only a level the page reader gave is changed, and
+    what stands under that heading on its page moves with it, before the series it holds are
+    looked at. A series that starts again after a new heading, on pages that show nothing above it
+    ("Step 1" of "Experiment B"), goes as deep as the series of that name before it; not where its
+    headings hold others and those before held none ("Week 1" of a schedule and week 1 itself).
+    `headings` are in reading order."""
+    read = _numbered(headings)
+    page_of = {h.id: h.page for h in headings}
+    place = {h.id: n for n, h in enumerate(headings)}
+    out = dict(levels)
+    placed: set[str] = set()
+    last: dict[tuple[str, int], tuple[int, list[str]]] = {}  # each name's last series, its level
+
+    def hold(ids: Sequence[str]) -> bool:
+        after = ((i, h) for i in ids for h in headings[place[i] + 1 : place[i] + 2])
+        return any(h.page == page_of[i] and out[h.id] > out[i] for i, h in after)
+
+    for ids in _lists(headings, read, levels):
+        under = _under(headings, out, {i: out[i] for i in ids})
+        counts = Counter(out[i] for i in under or ids)
+        usual = max((n, level) for level, n in counts.items())[1]
+        again = False
+        if name := read[ids[0]].name:
+            level, earlier = last.get((name, read[ids[0]].depth), (0, ids))
+            between = headings[place[earlier[-1]] + 1 : place[ids[0]]]
+            again = (
+                any(usual < out[h.id] < level for h in between)
+                and not under
+                and (hold(earlier) or not hold(ids))
+            )
+            usual = level if again else usual
+            last[name, read[ids[0]].depth] = (usual, ids)
+        alone = len({read[i].number for i in ids}) < 2 or len({page_of[i] for i in ids}) < 2
+        if alone and not again:
+            continue
+        divided = _divided(headings, out, ids, read, usual)
+        to = max(usual, min((out[i] for i in divided), default=0) + 1)
+        then = _under(headings, out, dict.fromkeys(ids, to))
+        moving = [i for i in ids if i not in under or then.get(i) in {under[i], *divided}]
+        out = _moved(headings, out, dict.fromkeys(moving, to), placed)
+        placed.update(ids)
+    return out
+
+
+def _under(
+    headings: Sequence[Element], levels: Mapping[str, int], at: Mapping[str, int]
+) -> dict[str, str]:
+    """The heading that each of `at`, at the level it names, stands under on its page, the others
+    of `at` left out; no entry for one that stands under none."""
+    out: dict[str, str] = {}
+    for n, h in enumerate(headings):
+        for above in reversed(headings[:n]) if h.id in at else ():
+            if above.page != h.page:
+                break
+            if above.id not in at and levels[above.id] < at[h.id]:
+                out[h.id] = above.id
+                break
+    return out
+
+
+def _divided(
+    headings: Sequence[Element],
+    levels: Mapping[str, int],
+    ids: Sequence[str],
+    read: Mapping[str, _Numbered],
+    usual: int,
+) -> set[str]:
+    """The headings that `ids` divide: "3" before "3.1", in whose part of the file "3.1" is, and
+    no deeper than the series (the third of a list of steps is no section 3). A series read at
+    level 1, each heading as its page's title, says nothing of what is above it. A heading whose
+    own page shows it within the series ("2." of the exercises of 2.1), or shows one of the series
+    after it and not below it, is not one the series divides."""
+    place = {h.id: n for n, h in enumerate(headings)}
+
+    def apart(above: Element) -> bool:
+        return any(
+            headings[place[i]].page == above.page
+            and levels[i] < levels[above.id] + (place[i] > place[above.id])
+            for i in ids
+        )
+
+    out: set[str] = set()
+    for n, h in enumerate(headings):
+        if h.id not in ids:
+            continue
+        wanted = (read[h.id].name, read[h.id].parent)
+        top, found = usual if usual > 1 else 6, None
+        for above in reversed(headings[:n]):
+            if above.id in ids or levels[above.id] > top:
+                continue
+            said = read.get(above.id)
+            if said is not None and (said.name, said.number) == wanted and not apart(above):
+                found = above.id
+            top = levels[above.id]
+        if found is not None:
+            out.add(found)
+    return out
+
+
+def _moved(
+    headings: Sequence[Element],
+    levels: Mapping[str, int],
+    to: Mapping[str, int],
+    placed: Collection[str],
+) -> dict[str, int]:
+    """The levels with each heading of `to` at the level it names, with what stands under it on
+    its page, up to a heading that has its place (`placed`)."""
+    out = dict(levels)
+    page, base, shift = None, 0, 0  # the last of `to` on this page, and its move
+    for h in headings:
+        level = levels[h.id]
+        if page_read_level(h) is None:
+            page = None
+        elif h.id in to:
+            page, base, shift = h.page, level, to[h.id] - level
+            out[h.id] = min(6, to[h.id])
+        elif h.page == page and level > base and h.id not in placed:
+            out[h.id] = max(1, min(6, level + shift))
+        else:
+            page = None
+    return out

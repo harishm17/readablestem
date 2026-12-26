@@ -82,7 +82,7 @@ from readablestem.web.outcome import unread_phrase
 
 StageState = Literal["done", "now"]
 # Stages in the order they run (`core.types.Stage`, without "queued").
-STAGE_ORDER = ("layout", "pages", "equations", "figures", "tables", "assemble", "checks")
+STAGE_ORDER = ("layout", "pages", "equations", "figures", "tables", "assemble", "compare", "checks")
 # The status box's sentence while a stage runs: one per step, so the live region
 # announces a change per step.
 STAGE_SENTENCES = {
@@ -92,6 +92,7 @@ STAGE_SENTENCES = {
     "figures": "Describing the figures.",
     "tables": "Looking at the tables.",
     "assemble": "Building the HTML file.",
+    "compare": "Comparing each finished page with the original.",
     "checks": "Running the structure checks on the HTML file.",
 }
 FOUND_KINDS = (
@@ -201,9 +202,14 @@ def stage_lines(progress: dict[str, Any] | None) -> list[StageLine]:
             lines.append(StageLine(text, "done" if _finished(event) else "now", done, total))
     for stage, text in (
         ("assemble", "Building the HTML file"),
+        ("compare", "Comparing the finished pages with the original"),
         ("checks", "Running the structure checks"),
     ):
-        if stage in events:
+        done, total = _count(events.get(stage, {}), "done"), _count(events.get(stage, {}), "total")
+        if total:
+            counted = f"{text}: {done} of {plural(total, 'page')}"
+            lines.append(StageLine(counted, "now" if stage == now else "done", done, total))
+        elif stage in events:
             lines.append(StageLine(text, "now" if stage == now else "done"))
     return lines
 

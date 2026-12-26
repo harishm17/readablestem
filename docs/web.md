@@ -582,8 +582,8 @@ does nothing. The server checks everything again.
 
 ### Scanned and handwritten pages on request (ADR 0007, `FEATURE_IMAGE_PAGES`)
 
-With the flag on, the upload form has a checkbox, "Convert scanned or handwritten pages (slower;
-every converted equation and table needs your check)", beside the exam box. It is the owner's
+With the flag on, the upload form has a checkbox, "Convert scanned or handwritten pages", beside the
+exam box. It is the owner's
 choice for that upload (`Job.image_pages`, and `PendingUpload.image_pages` for a large file, applied
 to each of its parts that has such pages); the flag only offers it.
 
@@ -2054,7 +2054,7 @@ starts with a byte order mark so Excel reads non-English letters right. Its colu
 tool does, what happens to a document, and where it falls short. The site's own page for such an
 office is `/for-accessibility-offices`; change the sheet and that page together.
 
-## Listen as a student (`web/listen.py`, `routes/listen.py`, `static/listen.js`)
+## Listen as a student (`pipeline/listening.py`, `web/listen.py`, `routes/listen.py`, `static/listen.js`)
 
 Three blind reviewers asked for a way to hear roughly what a screen reader will say before
 sharing a file. `GET /jobs/{id}/listen` (access `view`: the owner and anyone the document is
@@ -2292,7 +2292,8 @@ whose worker died is requeued when its lease runs out, whichever worker notices 
   whose lease ran out; after 3 attempts a job is failed with `lease_expired` instead.
   On shutdown (`Worker.stop`) the running conversion is cancelled and its lease ended at
   once, so another instance requeues the job straight away.
-- **Time limit.** `JOB_BASE_S + JOB_PER_PAGE_S * pages` (180 s + 30 s per page, so
+- **Time limit.** `JOB_BASE_S + JOB_PER_PAGE_S * pages`, plus `SECOND_LOOK_S` (230 s, the longest
+  one call may take) when `FEATURE_SECOND_LOOK` is on (180 s + 30 s per page, so
   53 minutes for 100 pages; constants in `web/worker.py`, not settings yet). A 100-page
   document of the repository's own fixtures converted in 31 s (fake models, one CPU) and in
   193 s with a simulated 2 s of model latency a call (8 at once), so the limit is 16 times
@@ -2364,7 +2365,7 @@ whose worker died is requeued when its lease runs out, whichever worker notices 
 
 - **Live progress.** The converter's `ProgressEvent`s (`convert_pdf(stage_progress=)`:
   "layout", "pages" (a scan's pages read from their pictures), then "equations",
-  "figures", "tables" with done and total, then "assemble" and "checks"; content-free) are
+  "figures", "tables" with done and total, then "assemble", "compare" (the second look, with done and total) and "checks"; content-free) are
   kept per stage and written to `jobs.progress_json` as
   `{"stages": {stage: event}}`: a stage seen for the first time or just finished at
   once, other updates at most every 2 s (`worker.PROGRESS_WRITE_S`), and only while

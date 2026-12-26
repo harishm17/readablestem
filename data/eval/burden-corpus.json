@@ -7,7 +7,7 @@
  },
  "profile": {
   "name": "production",
-  "sha256": "1ce3decd1b76437b55b715d2b9ec8ffe4caa5dd30788674a4ae17e0715365a74",
+  "sha256": "995e021fc5efd496b4dcc64eb529d9b3fb5f81bfa7f4738e304f6648bb9b32ea",
   "confirmed": false,
   "differs": [],
   "counted_off": [
@@ -15,12 +15,12 @@
    "OFFICE_INPUT_ENABLED"
   ]
  },
- "pipeline_version": "0.5.39",
- "commit": "973d003c9394b2c031ee0052a963be0fa2c0f209",
+ "pipeline_version": "0.5.40",
+ "commit": "1ae898e2d1be22de5384b465220c6b7e03ff31ec",
  "provenance": {
-  "commit": "973d003c9394b2c031ee0052a963be0fa2c0f209",
+  "commit": "1ae898e2d1be22de5384b465220c6b7e03ff31ec",
   "clean": true,
-  "pipeline_version": "0.5.39",
+  "pipeline_version": "0.5.40",
   "render_version": 17,
   "tools": {
    "pandoc": "pandoc 3.7.0.2",

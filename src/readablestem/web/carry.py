@@ -45,7 +45,7 @@ from __future__ import annotations
 
 import hashlib
 from collections import defaultdict
-from collections.abc import Collection, Mapping
+from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -62,7 +62,7 @@ from readablestem.core.types import (
     TableFix,
     inline_marker,
 )
-from readablestem.pipeline.notices import TEXT_DECISION_KINDS, TEXT_NOTICE_OF
+from readablestem.pipeline.notices import TEXT_DECISION_KINDS, about_words
 
 # A decision is carried only onto the kinds a person decides on the review screen.
 CARRIED_KINDS = (Kind.EQUATION, Kind.FIGURE, Kind.TABLE, Kind.HEADING)
@@ -277,8 +277,9 @@ def _share(a: Element, b: Element) -> float:
 
 def _decided(fix: Fix) -> bool:
     """A person's decision that can be carried: accepted, edited or rejected on the review
-    screen (the tool's own automatic acceptance is not one)."""
-    return fix.decided_by_reviewer and fix.status not in PENDING_STATUSES
+    screen (the tool's own automatic acceptance is not one), or their change to an item that
+    still waits for its decision (`Fix.by_hand`)."""
+    return fix.by_hand or (fix.decided_by_reviewer and not fix.pending)
 
 
 def _proposal(fix: Fix) -> dict[str, Any]:
@@ -295,6 +296,28 @@ def _proposal(fix: Fix) -> dict[str, Any]:
     return proposal
 
 
+def found_since(old: DocumentResult, element: Element, told: Iterable[Element] = ()) -> bool:
+    """Does this element of the new document have an error (`Element.findings`) that nobody has
+    answered in `old`: one that was not there, or one that still waits there? Whatever a person
+    decided on the element before, they are asked again. `told`: blocks a person took out of
+    `old` as they were then, with the errors shown on them. The same error may be explained in
+    other words by the next look, so only what the version says and the page shows count."""
+    waiting = {fix.element_id for fix in old.fixes if fix.pending}
+    waiting -= {block.element.id for block in old.left_out_blocks}  # to leave it out is an answer
+
+    def said(elements: Iterable[Element]) -> set[tuple[str, str]]:
+        return {(f.version_says, f.page_shows) for e in elements for f in e.findings}
+
+    # The parts of a split block both hold its error, and only one of them asks.
+    unanswered = said(e for e in old.elements if e.id in waiting)
+    return not said([element]) <= said([*old.elements, *told]) - unanswered
+
+
+def _list_once(ids: list[str], element_id: str) -> None:
+    if element_id not in ids:
+        ids.append(element_id)
+
+
 def _same_proposal(old: Fix, new: Fix) -> bool:
     """Does the tool propose now what `old` (its ids already the new document's) held?"""
     if new.kind in TEXT_DECISION_KINDS:
@@ -304,11 +327,9 @@ def _same_proposal(old: Fix, new: Fix) -> bool:
 
 def _carried(fix: Fix) -> bool:
     """A fix of a kind a person decides on the review screen: the four kinds, and a paragraph
-    or list item only for a text decision (`pipeline.notices.text_decisions`), not for the
-    fix of a paragraph on a scanned page."""
-    if fix.kind in CARRIED_KINDS:
-        return True
-    return fix.kind in TEXT_DECISION_KINDS and fix.reason in TEXT_NOTICE_OF
+    or list item only for a decision about its words (`pipeline.notices.about_words`), not for
+    the fix of a paragraph on a scanned page."""
+    return fix.kind in CARRIED_KINDS or about_words(fix)
 
 
 def _wants_decision(fix: Fix) -> bool:
@@ -394,17 +415,23 @@ def carry_decisions(
     new_crops: Mapping[str, Crop],
     *,
     reworded: Collection[str] = (),
+    made: Collection[str] = (),
+    asked: Collection[str] = (),
 ) -> tuple[CarryReport, list[CarriedChange]]:
-    """Put the decisions made on `old` onto `new` (in place) where the item is the same.
+    """Put the decisions made on `old` onto `new` (in place) where the item is the same. Where
+    an error was found since (`found_since`), an edit is kept and its item asks again, and any
+    other decision is not used. An edit to an item that still waited (`Fix.by_hand`) is kept too,
+    and the item still asks.
     `reworded` are the earlier ids whose words a person changed and `carry_edits` could not
-    change again (`EditsCarried.reworded`).
+    change again, `made` those whose edits it made again, and `asked` the new ids it left to
+    be decided (`EditsCarried`).
 
     Returns the report and the changes made. The caller stores a `ReviewEdit` per change,
     writes the HTML again from `new` and keeps the report.
     """
     from readablestem.web import review
 
-    report = CarryReport()
+    report = CarryReport(suggestion_changed=list(asked))
     changes: list[CarriedChange] = []
     old_elements = {e.id: e for e in old.elements}
     new_elements = {e.id: e for e in new.elements}
@@ -453,6 +480,9 @@ def carry_decisions(
         old_fix, fix = old_fixes[old_id], new_fixes[new_id]
         if not _decided(old_fix):
             continue
+        waited = old_fix.pending
+        if old_fix.by_hand and old_fix.status is not Status.REJECTED:
+            old_fix = old_fix.model_copy(update={"status": Status.EDITED})
         accepted = old_fix.status is Status.ACCEPTED
         if accepted and not _wants_decision(fix):
             continue  # already accepted by the tool: nothing to carry, nothing lost
@@ -466,8 +496,13 @@ def carry_decisions(
             new_crops,
         )
         decided = _onto(old_fix, old_element, fix, element, names, reworded=old_id in reworded)
-        if decided is None or (accepted and not _same_proposal(decided, fix)):
-            report.suggestion_changed.append(new_id)
+        ask = found_since(old, element) or waited
+        if (
+            decided is None
+            or (accepted and not _same_proposal(decided, fix))
+            or (ask and decided.status is not Status.EDITED)
+        ):
+            _list_once(report.suggestion_changed, new_id)
             continue
         before = review.snapshot(fix)
         _put_decision(fix, decided)
@@ -479,16 +514,22 @@ def carry_decisions(
             written = review.heading_level_written(new, new_id, fix.heading.level)
             if written != fix.heading.level:  # the outline here is not the one it was decided in
                 _put_back(fix, before)
-                report.suggestion_changed.append(new_id)
+                _list_once(report.suggestion_changed, new_id)
                 continue
+        if ask:
+            fix.status, fix.reviewed = Status.NEEDS_REVIEW, False
+            _list_once(report.suggestion_changed, new_id)
+        else:
+            report.carried.append(new_id)
         changes.append(CarriedChange(new_id, before, review.snapshot(fix)))
-        report.carried.append(new_id)
     if changes:
         review._recount(new)
 
     # Earlier decisions with no counterpart, and where a changed item sits.
     paired_old = set(matched.values())
-    unmatched_old = [o for o, fix in old_fixes.items() if _decided(fix) and o not in paired_old]
+    unmatched_old = [
+        o for o, fix in old_fixes.items() if _decided(fix) and o not in paired_old and o not in made
+    ]
     waiting_new = [
         n
         for n, fix in new_fixes.items()
@@ -533,15 +574,16 @@ def _put_decision(target: Fix, source: Fix) -> None:
         setattr(target, name, value.model_copy(deep=True) if value is not None else None)
     target.checks = [c.model_copy(deep=True) for c in source.checks]
     target.described = source.described  # the reviewer's words for an image kept as a picture
+    target.by_hand = source.status is Status.EDITED
     target.status = source.status
     target.reviewed = True
 
 
 def _put_back(fix: Fix, before: dict[str, Any]) -> None:
-    restored = Fix.model_validate(fix.model_dump(mode="json") | before)
-    for name in ("equation", "figure", "heading", "table", "checks", "status", "reviewed"):
+    later = {"described", "by_hand"}  # not in the snapshot of a fix that has none
+    restored = Fix.model_validate(fix.model_dump(mode="json", exclude=later) | before)
+    for name in ("equation", "figure", "heading", "table", "checks", "status", "reviewed", *later):
         setattr(fix, name, getattr(restored, name))
-    fix.described = restored.described
 
 
 # --------------------------------------------------------------------------- the page

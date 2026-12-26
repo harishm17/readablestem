@@ -534,7 +534,7 @@ SNAPSHOT_FIELDS = frozenset(
 )
 # Fields added to snapshots later: a snapshot without one is still restorable, and puts
 # back that field's default (`described` was not there before T3-16: None).
-LATER_SNAPSHOT_FIELDS = frozenset({"described"})
+LATER_SNAPSHOT_FIELDS = frozenset({"described", "by_hand"})
 # Beside the fields, a ReviewEdit's `after` holds the review version its write made (a
 # number), so the edits of one write can be found again (`undo_last`), and `True` under
 # ANYWAY_KEY for an edit used although it differs from the PDF (`apply_review`).
@@ -692,6 +692,7 @@ def apply_review(
         warnings = _edit(result, fix, element, form, anyway=anyway, keep_open=keep_open)
         overridden = anyway and any(c.code in MEANING_CODES for c in warnings)
     fix.status = status
+    fix.by_hand = fix.by_hand or action == "edit"
     if status in {Status.ACCEPTED, Status.EDITED}:
         fix.described = None  # converted now: a description of the image is not used
     # A reviewer's Accept is not the pipeline's automatic one; an open table is undecided.
@@ -2068,7 +2069,10 @@ def undo_last(
         merged = (
             fix.model_dump(mode="json")
             | {name: before[name] for name in SNAPSHOT_FIELDS}
-            | {name: before.get(name) for name in LATER_SNAPSHOT_FIELDS}
+            | {
+                name: before.get(name, Fix.model_fields[name].default)
+                for name in LATER_SNAPSHOT_FIELDS
+            }
         )
         restored = Fix.model_validate(merged)
         for name in SNAPSHOT_FIELDS | LATER_SNAPSHOT_FIELDS:

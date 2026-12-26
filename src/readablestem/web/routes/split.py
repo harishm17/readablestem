@@ -50,7 +50,14 @@ from pydantic import TypeAdapter
 from sqlalchemy import select
 
 from readablestem.core import triage, uid
-from readablestem.core.types import INLINE_MARKER_RE, DocumentResult, Element, Fix, Kind, Status
+from readablestem.core.types import (
+    INLINE_MARKER_RE,
+    DocumentResult,
+    Element,
+    Fix,
+    Kind,
+    Status,
+)
 from readablestem.pipeline import table_math
 from readablestem.pipeline.notices import OPTION_LABELS_REASON
 from readablestem.pipeline.validate import ALT_MAX_CHARS
@@ -1475,6 +1482,9 @@ class SplitBuilder:
             return editor
         if len(element.text or "") > MAX_HEADING_CHARS or "\n" in (element.text or ""):
             editor.why_not = HEADING_TOO_LONG
+            return editor
+        if page_edits.open_question(self.result, element):
+            editor.why_not = page_edits.HELD_DECISION
             return editor
         fits = heading_levels_that_fit(self.result, element.id)
         editor.can_make_heading = True

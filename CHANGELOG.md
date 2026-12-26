@@ -1,5 +1,37 @@
 # Changelog
 
+## Pipeline 0.5.40, speech 9 (2026-12-26): a second look at each finished page, one level for a numbered series of headings
+
+- New, off until 2026-12-27 UTC (`FEATURE_SECOND_LOOK`): once a file is built, each page read from its
+  picture is compared with that picture once more, as a sighted reader gets it and as Listen says it.
+  An error it names becomes a required decision that shows what the file says and what the page shows;
+  nothing on the page changes. On 71 page versions it found 26 of 35 known serious errors and raised a
+  false alarm on 2 of 36 pages with none (docs/page-reader.md, "The second look").
+- The privacy page says so under "Coming changes" before it starts, and the job page shows the step.
+- Headings of one numbered series ("Problem #1" to "Problem #7", "2.1" to "2.4") have one level in the
+  whole file. Before, each page's first problem could be read as the page's title and stand a level
+  higher. A number that comes again ("Step 1" of the next experiment) starts a new series, and a
+  heading stays under the one it stands under on its page.
+- Review: changing a block's words settles a decision about its words, whatever raised it, and "Keep
+  as image" is offered for such a block with its picture. A decision made before a document is
+  converted again is not carried over an error found since; an edit is made again and the block
+  still asks. A paragraph left out, or an equation given back to the text, comes back and asks.
+- Review: a change saved on an item that still waits for its decision (a table with a problem left, a
+  description saved for later) is kept when the document is converted again. Before, it was lost.
+- A model's answer that could not be read is asked again when a job is tried again; before, the
+  unreadable answer was kept.
+- Speech 9: a procedure's name in capitals ("UNION", "PUSH", "POP") is said as a word, also where its
+  letters are element symbols. The same holds
+  for a name set upright before a bracket: `GET(x)`.
+- The Listen transcript is made in the pipeline (`pipeline/listening.py`), so a step there can read it.
+  An item in a list or a definition links to its own place in the page, not to the whole list.
+- The evidence page, the offices page, the comparison guide and the information sheet state the
+  December tests of finished pages (docs/eval-whole-pages.md): no clear difference from a current
+  chatbot in serious errors.
+- Corrected: the site said a person reviews every equation and table converted from a scanned page.
+  Since the page reader took over scans the tool asks only about what it is unsure of, so the pages
+  now say to compare each such page with the original.
+
 ## Pipeline 0.5.39, render 17, speech 8 (2026-12-26): every typed page can be read by the page reader, estimated values and marked answers are said
 
 - Render 17: every value a figure's description holds reaches the student. A data table read off the

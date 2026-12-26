@@ -212,6 +212,8 @@ PROMPT_REPORTS: dict[str, tuple[str, ...]] = {
     "image_page": ("latest-image-pages.json",),
     "page_reader": PAGE_READER_REPORTS,
     "page_reader_figure": PAGE_READER_REPORTS,
+    # Off in every committed report; its measurement is in docs/page-reader.md.
+    "second_look": (),
     # Page order is always on, so the document task sends it.
     "page_order": ("latest-document.json",),
 }
@@ -222,7 +224,7 @@ def prompt_reports(name: str) -> tuple[str, ...]:
     """The reports a prompt needs: its own row, or that of the step it is named after
     (`figure_exam` was one of `figure`'s; a prompt that is gone has no row of its own)."""
     step = name.partition("_")[0]
-    return PROMPT_REPORTS.get(name) or PROMPT_REPORTS.get(step, DEFAULT_PROMPT_REPORTS)
+    return PROMPT_REPORTS.get(name, PROMPT_REPORTS.get(step, DEFAULT_PROMPT_REPORTS))
 
 
 # Text built in Python: by the start of the constant's name (`EQUATION_*` an equation prompt,
@@ -235,6 +237,7 @@ INLINE_PROMPT_REPORTS: tuple[tuple[str, tuple[str, ...]], ...] = (
 )
 MODULE_REPORTS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("pipeline/page_reader", PAGE_READER_REPORTS),
+    ("pipeline/second_look", PROMPT_REPORTS["second_look"]),
     ("pipeline/page_order", PROMPT_REPORTS["page_order"]),
     # What every request carries (the untrusted-data notice, the question format, the client's
     # headers and retries).

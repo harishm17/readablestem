@@ -219,6 +219,42 @@ the student's page too, and is said to be approximate. The marks it makes where 
   record also counts the letters compared (`layer_letters`), the flags (`layer_flags`) and the
   time in ms (`layer_ms`).
 
+## The second look
+
+`FEATURE_SECOND_LOOK=true` (default off; it matters only with the reader on). Once a document is
+built, each page read from its picture is compared with that picture once more
+(`pipeline/second_look.py`). The model gets the same 200 dpi picture and the finished page in two
+numbered lists that `pipeline/page_listing.py` writes from the file itself: `text`, what a sighted
+reader of the file sees, and `listen`, what Listen says. It is asked only for errors that would
+mislead a student. So it also sees what this program did after the reading (a heading's level, a
+lost block, how a formula is spoken), which no check of the reading alone can.
+
+- **What a finding does.** It changes nothing on the page. The block it is about becomes a required
+  decision (`second_look`) whose card shows what the file says, what the page shows and why it
+  matters (`Element.findings`); the student never sees it. The block is the one whose line holds
+  most of the words the finding quotes.
+- **When there is no answer.** A failed call, an answer that is not the JSON asked for, or a
+  spending cap leaves the page as it was built, with an optional note that it was not looked at
+  twice.
+- **What it costs.** About $0.022 a page at list price. [deploy.md](deploy.md) has what the limits
+  then cover.
+- **What was measured (2026-12-26).** The pass mark was written down first: at least 25 found and at
+  most 3 false alarms. On 35 versions of pages in which graders had confirmed a serious error it
+  named that error on 26 (74%, 95% interval 57% to 88%); on 36 versions with no error reported it
+  raised a false alarm on 2 (6%, 1% to 19%). Four of the 35 stand in the set twice; of the 31
+  distinct ones it found the error on 22 (71%, 52% to 86%). The pages came from this program's own
+  earlier tests, some of them written by a chatbot, and many of their errors have been fixed since.
+  Among the errors it missed: a dropped title block, an instruction left out, formulas run together
+  and a formula misread from handwriting.
+- **On ordinary pages (2026-12-26).** On 90 typed pages as they are built now it named 4 things on 4
+  pages. Two graders who did not know what they were looking at checked each: 3 were true, all
+  minor, and 1 was not (1 page in 90 with a false alarm, 1.1%, 95% interval 0.03% to 6%). The rule
+  written down first was to leave it off with a false alarm on more than 9 of the 90. What it missed
+  on these pages was not counted.
+
+The settings refuse to start it on a model, prompt version or effort other than the measured one
+(`second_look.MEASURED`: Sonnet 5.6, medium effort).
+
 ## What it sends, and to whom
 
 A picture of each page it takes, with the page's text, and a 400 dpi close-up of a figure that
@@ -231,7 +267,9 @@ pages that the reader takes only with `PAGE_READER_SCANS` have their own row
 `PAGE_READER_TYPED_PAGES`, is the row `page_reader_typed`, dated 2026-12-24 and starting
 2026-12-26: until it is on the privacy page lists it under "Coming changes", and once it is on it
 stands in place of the row `page_reader` (`Material.replaces`) and the rows for the page order and
-for scans say what they still send beside it (`Material.rewords`). `docs/security.md` has the
+for scans say what they still send beside it (`Material.rewords`). The second look sends
+the same page picture again, with the finished page's words: the row `second_look`, dated
+2026-12-26 and starting 2026-12-27. `docs/security.md` has the
 table row. Requests carry no file name and no email, and the PDF itself is not sent.
 
 ## The flag

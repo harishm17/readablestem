@@ -70,7 +70,8 @@ Design notes:
   their pictures (`_image_pages_pass`), on a counter of its own; "equations", "figures" and
   "tables" with how many of each are done, first with their totals and then after every
   element (the receiver decides how often to store them); "assemble" and "checks" as the
-  HTML is written and checked. All on the calling thread, content-free.
+  HTML is written and checked, "compare" between them with the pages the second look has done.
+  All on the calling thread, content-free.
 - Finished steps can be kept and reused (`StepCache`, T3-1): with a cache, every model
   step's answer that is worth keeping (`reusable`: not a failure that a new try could
   change) is stored under a key made from the element, its crop, its nearby text, the
@@ -153,12 +154,14 @@ from readablestem.pipeline import (
     output_audit,
     page_joins,
     page_labels,
+    page_listing,
     page_order,
     page_reader_build,
     page_reader_layer_check,
     page_reader_pass,
     page_type,
     reader_route,
+    second_look,
     slides,
     step_facts,
     table_math,
@@ -176,7 +179,7 @@ log = logging.getLogger(__name__)
 
 # Raise it when what a conversion stores or writes changes, with an entry in CHANGELOG.md; what the
 # release before does with the new values goes in docs/deploy.md ("Roll back").
-PIPELINE_VERSION = "0.5.39"
+PIPELINE_VERSION = "0.5.40"
 CONSERVATION_CHECK = "conservation_check"  # its name among the step facts when it is skipped
 
 ProgressFn = Callable[[int, int], None]  # (pages_done, pages_total)
@@ -474,18 +477,25 @@ class _PageAnswers:
     ) -> tuple[str | None, ModelCall]:
         """A free-text answer is kept as `{"text": ...}`: a finished one ("ok") and one that ran
         into its output limit ("cut_off", which sends the page to its two halves; asking it again
-        would pay for the same cut). Nothing else is."""
+        would pay for the same cut). Nothing else is, and no finished answer the step says it
+        cannot read (`VisionRequest.usable`)."""
         key = question.question_key(self._settings, request, None)
+
+        def usable(text: Any, call: ModelCall) -> bool:
+            if not isinstance(text, str) or call.outcome not in ("ok", "cut_off"):
+                return False
+            return call.outcome == "cut_off" or request.usable is None or request.usable(text)
+
         kept = self._cache.answer(key)
         if kept is not None:
             try:
                 text, call = kept["payload"]["text"], ModelCall.model_validate(kept["call"])
-                if isinstance(text, str):
+                if usable(text, call):
                     return text, call
             except (KeyError, TypeError, ValueError):
                 pass  # not readable by this release: ask
         text, call = self._inner.run_text(request, is_fallback=is_fallback)
-        if text is not None and call.outcome in ("ok", "cut_off") and not call.is_fallback:
+        if usable(text, call) and not call.is_fallback:
             self._cache.keep(key, {"payload": {"text": text}, "call": call.model_dump(mode="json")})
         return text, call
 
@@ -1024,21 +1034,31 @@ class _Run:
 
     def process_page(self, page: int, elements: list[Element]) -> None:
         """Crop this page's equations, figures and tables here (PyMuPDF), queue their steps."""
-        work = [
-            e
-            for e in elements
-            if (
-                e.kind in _MODEL_KINDS
-                or image_page.is_original(e)
-                or image_page.wants_crop(e, self.fixes)
-            )
-            and not image_page.no_crop(e, self.fixes)
-            and page_type.PAGE_NOT_RENDERED not in e.reasons  # no picture of it can be cut
-        ]
+        work = [e for e in elements if e.kind in _MODEL_KINDS or image_page.is_original(e)]
         with self.trace.step(page, "crops"):
             for element in work:
-                self.crop_and_submit(element)
+                if self.can_crop(element):
+                    self.crop_and_submit(element)
+            self.crop_asked_words(elements)
         self.pages.submitted(page)
+
+    def can_crop(self, element: Element) -> bool:
+        return (
+            not image_page.no_crop(element, self.fixes)
+            and page_type.PAGE_NOT_RENDERED not in element.reasons
+        )
+
+    def crop_asked_words(self, elements: Iterable[Element]) -> None:
+        """Crop the words that need a decision and have no picture yet: what the person checks
+        them against, and what "Keep as image" keeps. Called again after every step that raises
+        decisions on a finished page (`triage.has_picture` counts on it)."""
+        for element in elements:
+            if (
+                element.id not in self.crops
+                and image_page.wants_crop(element, self.fixes)
+                and self.can_crop(element)
+            ):
+                self.crop_and_submit(element)
 
     def sharp_equation(self, element: Element) -> bytes | None:
         """An equation's crop for the student file, or None (not an equation, or the cut
@@ -1272,6 +1292,24 @@ def _stats(
         by_review=dict(Counter(f.review for f in fixes)),
         required_decisions=triage.required_decisions(fixes),
         per_page=per_page,
+    )
+
+
+def _with_costs(
+    stats: DocumentStats, costs: Mapping[int, float], calls: int, *, total: float
+) -> DocumentStats:
+    """The counts with a page-level pass added: its calls, its cost and each page's share."""
+    return stats.model_copy(
+        update={
+            "cost_usd": round(stats.cost_usd + total, 8),
+            "model_calls": stats.model_calls + calls,
+            "per_page": [
+                p.model_copy(update={"cost_usd": round(p.cost_usd + costs[p.page], 8)})
+                if p.page in costs
+                else p
+                for p in stats.per_page
+            ],
+        }
     )
 
 
@@ -2320,8 +2358,54 @@ def _convert(
             run.fixes[fix.element_id] = fix
             measured.extend(step_facts.of_fix(fix, page_of.get(fix.element_id)))
         triage.stamp(run.fixes.values())
+        run.crop_asked_words(elements)
         ordered = _ordered_fixes(elements, run.fixes)
         html = render()
+    # The second look: each page read from its picture is compared with it once more, as the
+    # student will get it, and what the check finds wrong is a decision on its element.
+    looks: list[second_look.Look] = []
+    if settings.feature_second_look and settings.feature_page_reader and image_built:
+        watch.stage("second_look")
+        try:
+            listed = page_listing.list_pages(
+                html,
+                {
+                    f.element_id: f.equation.speech
+                    for f in ordered
+                    if f.equation is not None and f.equation.speech
+                },
+                later={e.id: [p.page for p in e.later_parts] for e in elements if e.later_parts},
+            )
+        except Exception as exc:  # (like the conservation check: the page stands as drawn)
+            log.warning("second look skipped: %s", type(exc).__name__)
+            skipped.append(
+                ShadowFact(step=second_look.STEP, outcome="failed", error=type(exc).__name__)
+            )
+            listed = {}
+        pages_as_read = {
+            page: lines for page, lines in listed.items() if page in image_built and lines.text
+        }
+        unlisted = [second_look.Look(page) for page in image_built if page not in pages_as_read]
+        sending = _RecordingClient(client, call_observer)
+        looks = second_look.look_at(
+            sending if step_cache is None else _PageAnswers(sending, step_cache, settings),
+            settings,
+            pdf_bytes,
+            pages_as_read,
+            concurrency=concurrency,
+            on_page=lambda done, total: _send(stage_progress, "compare", done, total),
+        )
+        looks = sorted([*looks, *unlisted], key=lambda look: look.page)
+        for look in looks:
+            measured.extend(step_facts.of_calls(look.calls, look.page))
+        raised = second_look.raise_findings(looks, pages_as_read, elements, run.fixes)
+        if raised:
+            run.fixes.update({fix.element_id: fix for fix in raised})
+            triage.stamp(run.fixes.values())
+            run.crop_asked_words(elements)
+            ordered = _ordered_fixes(elements, run.fixes)
+            html = render()
+    look_summary = second_look.summary_of(looks) if looks else None
     triage.join_places(ordered, elements)  # after the last decision was raised
     _send(stage_progress, "checks")
     watch.stage("checks")
@@ -2366,19 +2450,11 @@ def _convert(
     )
     if image_summary is not None:
         costs = {r.page: r.cost_usd for r in image_summary.per_page}
-        stats = stats.model_copy(
-            update={
-                "cost_usd": round(stats.cost_usd + image_summary.cost_usd, 8),
-                "model_calls": stats.model_calls + image_summary.calls,
-                "per_page": [
-                    p.model_copy(update={"cost_usd": round(p.cost_usd + costs[p.page], 8)})
-                    if p.page in costs
-                    else p
-                    for p in stats.per_page
-                ],
-            }
-        )
+        stats = _with_costs(stats, costs, image_summary.calls, total=image_summary.cost_usd)
         image_page.final_counts(image_summary, elements, ordered)
+    if look_summary is not None:
+        costs = {look.page: sum(c.cost_usd for c in look.calls if not c.shared) for look in looks}
+        stats = _with_costs(stats, costs, look_summary.calls, total=look_summary.cost_usd)
     log.info(
         "convert_pdf done: pages=%d fixes=%d calls=%d cost_usd=%.4f latency_ms=%d",
         stats.pages,
@@ -2406,6 +2482,7 @@ def _convert(
             [p for p in order_summary.stopped_pages if p not in left],
             [p for p in order_summary.unchecked_pages if p not in left],
         ),
+        *second_look.notices(look_summary),
         *([page_checks.make("signs_misnamed", count=misnamed)] if misnamed else []),
     ]
     derived = [
@@ -2440,8 +2517,11 @@ def _convert(
         page_glyphs=[ledger.record(page) for page, ledger in sorted(doc.glyphs.items())],
         page_order=order_summary,
         image_pages=image_summary,
+        second_look=look_summary,
     )
     result.prompt_versions["page_order"] = page_order.PROMPT_VERSION
+    if look_summary is not None:
+        result.prompt_versions["second_look"] = second_look.PROMPT_VERSION
     if image_summary is not None:
         result.prompt_versions["image_page"] = image_page.PROMPT_VERSION
     return ConversionOutput(result=result, crops=run.crops, facts=facts)

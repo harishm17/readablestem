@@ -17,13 +17,16 @@ import pytest
 from fixtures.web.review_doc import review_output
 from readablestem.core.types import (
     DocumentResult,
+    Fix,
     Kind,
     LaterPart,
+    PageFinding,
     Status,
 )
 from readablestem.web import carry, carry_edits, page_edits, review
 
-PLAIN = "p1-e4"  # "Discuss vectors and scalars with the class."
+PLAIN = "p1-e4"
+INLINE = "p1-e2"
 SECOND_PAGE = "p2-e1"  # "Average speed is distance over time."
 EQUATION = "p2-e2"
 ALT = "A graph of a straight line rising from the origin"
@@ -49,7 +52,9 @@ def carry_all(old, old_crops, new, new_crops, rows, unchanged=SAME):
     view = carry_edits.with_omitted_back(old)
     done = carry_edits.carry_structure(view, old_crops, new, new_crops, rows, unchanged)
     new_crops.update(done.crops)
-    report, changes = carry.carry_decisions(view, old_crops, new, new_crops)
+    report, changes = carry.carry_decisions(
+        view, old_crops, new, new_crops, made=done.made, asked=done.asked
+    )
     done.extend(carry_edits.carry_omitted(view, new, unchanged))
     return done, report, changes
 
@@ -103,7 +108,49 @@ def test_a_role_set_or_cleared_by_a_person_is_carried_onto_the_unchanged_paragra
     assert element(again, PLAIN).role is None
 
 
+def test_an_edit_made_again_does_not_answer_an_error_found_since():
+    """The second look found an error in a paragraph that was edited, or left out, before, or in
+    an equation given back to the text: the words are changed again and the person is still asked;
+    the other two are not taken out unseen."""
+    words = "Discuss vectors and scalars with your class."
+    for item, edit in (
+        (PLAIN, lambda r: page_edits.edit_text(r, PLAIN, words)),
+        (PLAIN, leave_plain_out),
+        (INLINE, lambda r: page_edits.not_an_equation(r, INLINE)),
+    ):
+        old, old_crops = fresh()
+        made = edit(old)
+        new, new_crops = fresh()
+        found = element(new, item)
+        found.findings = [PageFinding(version_says="x", page_shows="y", why="Another thing.")]
+        said = found.text
+        if new.fix_for(item) is None:
+            new.fixes.append(
+                Fix(
+                    element_id=item,
+                    kind=found.kind,
+                    status=Status.NEEDS_REVIEW,
+                    review="required",
+                    sources=["second_look"],
+                )
+            )
+        done, _, _ = carry_all(old, old_crops, new, new_crops, rows_of(made))
+        fix = new.fix_for(item)
+        assert fix is not None and fix.pending
+        assert element(new, item).text == (element(old, item).text if done.items else said)
+        if edit is leave_plain_out:  # left out in answer to that error, it stays out
+            answer = leave_plain_out(new)
+            later, later_crops = fresh()
+            element(later, item).findings = list(found.findings)
+            carry_all(new, new_crops, later, later_crops, rows_of(answer))
+            assert all(e.id != item for e in later.elements)
+
+
 # --------------------------------------------------------------------------- left out
+
+
+def leave_plain_out(result: DocumentResult) -> page_edits.StructureChange:
+    return page_edits.leave_out_block(result, PLAIN)
 
 
 def test_a_paragraph_left_out_is_left_out_again_on_the_unchanged_paragraph_only():

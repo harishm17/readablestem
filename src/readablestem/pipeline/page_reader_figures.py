@@ -164,7 +164,12 @@ def figure_request(close: CloseUp, draft: str, *, model: str, exam: bool) -> Vis
         free_text=True,
         lead_in=LEAD_IN,
         strict_picture_size=True,
+        usable=_holds_figure,
     )
+
+
+def _holds_figure(text: str) -> bool:
+    return _FIGURE.search(text) is not None
 
 
 # ------------------------------------------------------------------------ the figures of a piece

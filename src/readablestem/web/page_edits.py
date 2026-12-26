@@ -20,7 +20,7 @@ from __future__ import annotations
 import math
 import re
 from collections import Counter
-from collections.abc import Callable, Container, Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 from itertools import count, pairwise
 from typing import Any
@@ -46,7 +46,7 @@ from readablestem.core.types import (
 )
 from readablestem.pipeline import not_equation
 from readablestem.pipeline.layout.lists import marker_readings
-from readablestem.pipeline.notices import OPTION_LABELS, RTL_TEXT, TEXT_NOTICE_OF
+from readablestem.pipeline.notices import OPTION_LABELS, RTL_TEXT, about_words
 from readablestem.pipeline.text_words import CONTROL, clean_text, remap_spans
 from readablestem.web.review import (
     STRUCTURE_KEY,
@@ -493,7 +493,7 @@ def edit_text(result: DocumentResult, element_id: str, typed: str) -> StructureC
     values = {"text": typed}
     if element.kind not in TEXT_KINDS:
         raise ReviewInvalid([FieldError(fid, NOT_TEXT)], values)
-    fix = next((f for f in result.fixes if f.element_id == element_id), None)
+    fix = result.fix_for(element_id)
     heading = element.kind is Kind.HEADING and fix is not None and fix.heading is not None
     old_shown = friendly_text(result, element, fix)
     _, from_token = equation_tokens(result, element)
@@ -521,24 +521,32 @@ def edit_text(result: DocumentResult, element_id: str, typed: str) -> StructureC
             message = template.format(token=token)
             raise ReviewInvalid([FieldError(fid, message)], values)
     old = element.text or ""
-    before = capture(
-        result, elements=[element_id], fixes=[element_id] if heading else (), page=element.page
-    )
+    fixes = [element_id] if fix is not None else []
+    before = capture(result, elements=[element_id], fixes=fixes, page=element.page)
     update, dropped = remap_spans(old, stored, element)
     for index, current in enumerate(result.elements):
         if current.id == element_id:
             result.elements[index] = current.model_copy(update={"text": stored, **update})
     if heading and fix is not None and fix.heading is not None:
         fix.heading = HeadingFix(level=fix.heading.level, text=stored)
+    _answered(fix)
     _recount(result)
     note = _taken_off(dropped)
     return StructureChange(
         element_id=element_id,
         action="edit_text",
         before={STRUCTURE_KEY: before},
-        after={STRUCTURE_KEY: capture(result, elements=[element_id], page=element.page)},
+        after={
+            STRUCTURE_KEY: capture(result, elements=[element_id], fixes=fixes, page=element.page)
+        },
         message="The text was changed." + note,
     )
+
+
+def _answered(fix: Fix | None) -> None:
+    """The change just made to a block is the answer to an open decision about its words."""
+    if fix is not None and fix.pending and about_words(fix):
+        fix.status, fix.reviewed = Status.EDITED, True
 
 
 def _marker_for(match: re.Match[str], from_token: dict[str, str]) -> str:
@@ -577,6 +585,8 @@ def make_heading(result: DocumentResult, element_id: str, level_text: str) -> St
         raise ReviewInvalid([FieldError(fid, HEADING_CODE)], values)
     if len(element.text or "") > MAX_HEADING_CHARS or "\n" in (element.text or ""):
         raise ReviewInvalid([FieldError(fid, HEADING_TOO_LONG)], values)
+    if open_question(result, element):
+        raise ReviewInvalid([FieldError(fid, HELD_DECISION)], values)
     if not _LEVEL.fullmatch(level_text):
         raise ReviewInvalid([FieldError(fid, "Choose a heading level from 1 to 6.")], values)
     level = int(level_text)
@@ -586,6 +596,7 @@ def make_heading(result: DocumentResult, element_id: str, level_text: str) -> St
     for index, current in enumerate(result.elements):
         if current.id == element_id:
             result.elements[index] = current.model_copy(update={"kind": Kind.HEADING, "role": None})
+    result.fixes = [f for f in result.fixes if f.element_id != element_id]  # one fix an element
     result.fixes.append(
         Fix(
             element_id=element_id,
@@ -626,11 +637,18 @@ def is_footnote(result: DocumentResult, element_id: str) -> bool:
     return any(n.code == "footnote" and n.element_id == element_id for n in result.notices)
 
 
-def held_by(result: DocumentResult, element: Element, *, answers: Container[str] = ()) -> str:
+def open_question(result: DocumentResult, element: Element) -> bool:
+    """Is a decision open on this block that a change to the block does not answer?"""
+    return any(
+        f.element_id == element.id and f.pending and not about_words(f) for f in result.fixes
+    )
+
+
+def held_by(result: DocumentResult, element: Element) -> str:
     """What else needs this paragraph or list item to stay one block, or "" when nothing does:
     an equation inside it, a footnote's mark or a link that points at it by id (each would
-    dangle), or a decision that is open (it would be buried). `answers`: the reasons of the
-    decisions the change itself is the answer to."""
+    dangle), or a decision that is open (it would be buried) and that the change itself does not
+    answer (`notices.about_words`)."""
     if any(e.parent_id == element.id for e in result.elements) or INLINE_MARKER_RE.search(
         element.text or ""
     ):
@@ -640,10 +658,7 @@ def held_by(result: DocumentResult, element: Element, *, answers: Container[str]
     others = (e for e in result.elements if e.id != element.id)
     if any(link.target_id == element.id for e in others for link in e.links):
         return HELD_LINKED
-    if any(
-        f.element_id == element.id and f.pending and (f.reason or "") not in answers
-        for f in result.fixes
-    ):
+    if open_question(result, element):
         return HELD_DECISION
     return ""
 
@@ -848,14 +863,14 @@ def _label(token: str) -> tuple[str, str] | None:
 
 def split_blocked(result: DocumentResult, element: Element) -> str:
     """Why a paragraph or list item cannot be split, or "" when it can. Splitting is itself the
-    answer to a decision about the block's words (`pipeline.notices.TEXT_NOTICE_OF`)."""
+    answer to a decision about the block's words (`pipeline.notices.about_words`)."""
     if element.kind not in (Kind.PARAGRAPH, Kind.LIST_ITEM):
         return SPLIT_NOT_TEXT
     if element.preformatted or element.term_end is not None:
         return SPLIT_CODE
     if RTL_TEXT in element.reasons:
         return SPLIT_RTL
-    return held_by(result, element, answers=TEXT_NOTICE_OF)
+    return held_by(result, element)
 
 
 def proposed_lines(element: Element) -> str:
@@ -960,9 +975,7 @@ def split_block(result: DocumentResult, element_id: str, typed: str) -> Structur
     index = next(n for n, e in enumerate(result.elements) if e.id == element_id)
     result.elements[index] = pieces[0]
     result.elements.extend(pieces[1:])
-    fix = next((f for f in result.fixes if f.element_id == element_id), None)
-    if fix is not None and fix.pending and fix.reason in TEXT_NOTICE_OF:
-        fix.status, fix.reviewed = Status.EDITED, True
+    _answered(result.fix_for(element_id))
     _recount(result)
     # Spans that held links across a break are named; colors and raised runs are not.
     note = _taken_off(Counter({"link": taken["link"], "deleted": taken["deleted"]}))

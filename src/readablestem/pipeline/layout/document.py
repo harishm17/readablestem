@@ -244,6 +244,14 @@ def tagged_level(element: Element) -> int | None:
     return None
 
 
+def page_read_level(element: Element) -> int | None:
+    """The level the page reader gave this heading, when nothing in the PDF gives one."""
+    stated = (REASON_TAGGED, outline.REASON_OUTLINE)
+    if any(reason.startswith(stated) for reason in element.reasons):
+        return None
+    return tagged_level(element)
+
+
 def heading_levels(elements: Sequence[Element]) -> dict[str, int]:
     """Raw outline level (1-6) per heading element id, before outline repair.
 

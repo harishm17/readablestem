@@ -26,7 +26,7 @@ screen is for.
 **Status.** Beta, built and maintained by Harish Manoharan. Anyone with a Google account can sign
 in at https://readablestem.com (the beta runs `SIGNUP_MODE=open`; the code's default is
 `allowlist`, invitation only), with daily limits for new accounts.
-The pipeline is version 0.5.39 (`PIPELINE_VERSION`). Questions go to hello@readablestem.com.
+The pipeline is version 0.5.40 (`PIPELINE_VERSION`). Questions go to hello@readablestem.com.
 
 ## What it does
 
@@ -43,7 +43,7 @@ The pipeline is version 0.5.39 (`PIPELINE_VERSION`). Questions go to hello@reada
   MathML and read aloud as chemistry. It is the weakest area ([docs/chemistry.md](docs/chemistry.md)).
 - **Slides.** A Beamer deck is read frame by frame; each frame title is a heading.
 - **Scans and handwriting** are converted only on request (an upload option): a model reads each
-  page's picture, every converted equation and table is for a person to check, and the original
+  page's picture, a person should compare each such page with the original, and the original
   page stays in the file. Without the request those pages are kept as images and flagged.
 - **LaTeX source.** A `.tex` file or a zip of a LaTeX project is read through LaTeXML in a
   sandbox (on at readablestem.com since 2026-11-04; the PDF stays the main path).

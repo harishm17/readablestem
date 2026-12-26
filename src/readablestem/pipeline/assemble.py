@@ -83,6 +83,7 @@ from readablestem.pipeline import (
     table_html,
     table_math,
 )
+from readablestem.pipeline.heading_series import of_one_series
 from readablestem.pipeline.safe_html import MATHML_ATTRIBUTES as MATHML_ATTRIBUTES
 from readablestem.pipeline.safe_html import MATHML_ELEMENTS as MATHML_ELEMENTS
 from readablestem.pipeline.safe_html import MATHML_NS as MATHML_NS
@@ -1168,34 +1169,6 @@ class TitlePlan:
         return max(1, min(6, written + offset))
 
 
-_IN_A_SERIES = re.compile(
-    r"\W*(?P<name>(?:[^\W\d_]+[\s-]+){0,6})(?:(?P<digit>\d+(?:\.\d+)*)"
-    r"|(?P<roman>[IVXLC]+)(?=[.:)]|$)|(?P<letter>[A-Z])(?=[.:)]|$)|\((?P<part>[ivxlc]+|[a-z])\))"
-    r"(?!\w)"
-)
-
-
-def _of_one_series(text: str, others: Iterable[str]) -> bool:
-    """Is a numbered heading one of a series ("Problem 156." of the problems, "Worked Example 2",
-    "II. Methods" of the sections numbered so, "Case (i)" of the cases): does another heading
-    start with the same words and another number? A year alone numbers nothing."""
-
-    def read(heading: str) -> tuple[str, set[str], str] | None:
-        found = _IN_A_SERIES.match(heading)
-        if found is None:
-            return None
-        name, kind = found["name"].casefold().strip(" -"), found.lastgroup or ""
-        year = not name and re.fullmatch(r"(?:19|20)\d\d", found[kind])
-        kinds = {kind, "letter"} if kind == "roman" and len(found[kind]) == 1 else {kind}
-        return None if year else (name, kinds, found[kind])  # ("Part C." is a letter too)
-
-    mine = read(text)
-    theirs = filter(None, map(read, others))
-    return mine is not None and any(
-        mine[0] == t[0] and mine[1] & t[1] and mine[2] != t[2] for t in theirs
-    )
-
-
 def title_plan(
     elements: list[Element],
     fixes: list[Fix],
@@ -1236,7 +1209,7 @@ def title_plan(
     named = (
         top == 1
         and tops[:1] == written[:1]
-        and not (tops and _of_one_series(tops[0][2], [text for *_, text in tops[1:]]))
+        and not (tops and of_one_series(tops[0][2], [text for *_, text in tops[1:]]))
     )
     names = [text for *_, text in sorted(written, key=lambda entry: entry[1])] if named else []
     chosen = (
@@ -2555,19 +2528,21 @@ def _unread_parts(
     return {page: picture for page, picture in pictures.items() if page in texts}
 
 
-def _kept_prose(ordered: list[Element], fixes: dict[str, Fix]) -> list[Element]:
+def _kept_prose(
+    ordered: list[Element], fixes: dict[str, Fix], crops: Mapping[str, bytes]
+) -> list[Element]:
     """Text read from an image of a page that the reviewer chose to keep as the picture: the
     element is written as a kept image of its region (a figure with the reason
     "image_page_text", like a kept page), and the inline equations inside it are not written
     on their own. `fixes` is updated to match. Every other element is returned as it is, and so
-    is a block no picture was cut of (`triage.has_picture`): its words are all there is."""
+    is a block with no picture in `crops`: its words are all there is."""
     kept = {
         e.id
         for e in ordered
         if triage.is_read_prose(e)
         and (fix := fixes.get(e.id)) is not None
         and fix.status in NOT_CONVERTED
-        and triage.has_picture(e, fix)
+        and e.id in crops
     }
     if not kept:
         return ordered
@@ -2671,7 +2646,7 @@ def render_html(
     for fix in fixes:  # first wins, like DocumentResult.fix_for
         first_fix.setdefault(fix.element_id, fix)
     first_fix = _without_dead_table_links(first_fix, {e.id for e in ordered})
-    ordered = _kept_prose(ordered, first_fix)
+    ordered = _kept_prose(ordered, first_fix, crops)
     first_fix = table_math.with_cell_readings(ordered, first_fix)  # a table's maths cells
     equations = {e.id: e for e in ordered if e.kind is Kind.EQUATION}
 

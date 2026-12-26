@@ -133,7 +133,8 @@ class Material:
 # cut-outs; table_step the tables;
 # notation_memory adds to the equation request; image_page the scanned
 # pages; page_reader and page_reader_figures (`page_reader_pass`) the reader's pages and the
-# 400 dpi figure close-ups; web.reread the regions and cells read from the review screen.
+# 400 dpi figure close-ups; second_look the same pages once more, with the page as built;
+# web.reread the regions and cells read from the review screen.
 MATERIALS: tuple[Material, ...] = (
     Material(
         key="cutouts",
@@ -270,12 +271,28 @@ MATERIALS: tuple[Material, ...] = (
         whole_pages=True,
     ),
     Material(
+        key="second_look",
+        switches=("feature_second_look",),
+        what="Each page the tool read from its picture is sent once more: the same picture, with "
+        "the finished page as text, so a model can compare the two and say what is wrong.",
+        stored="What it says is wrong is kept with the document and shown to you to decide. "
+        "Students do not see it.",
+        short="page pictures",
+        label="Pictures of the pages the tool read, once more, with the finished page, to check it",
+        vendor=(("also", "those pages once more, with the finished page, to check it"),),
+        # Stated in public as a coming change before the switch goes on in production
+        # (privacy.html, "Changes to this notice": before it takes effect).
+        stated=date(2026, 12, 26),
+        starts=date(2026, 12, 27),
+        whole_pages=True,
+    ),
+    Material(
         key="scanned_pages",
         switches=("feature_image_pages",),
         what="If you check “Convert scanned or handwritten pages”, a picture of each scanned "
         "or handwritten page, and of parts of it that need a second look, to read it.",
-        stored="The text read from the page is kept with the document, and every equation and "
-        "table read from it is a decision for you.",
+        stored="The text read from the page is kept with the document, and what it read that needs "
+        "your decision is shown to you to decide.",
         short="page pictures",
         label="Pictures of scanned or handwritten pages you ask to have converted",
         vendor=(("also", "whole pages you ask to have read as scans"),),

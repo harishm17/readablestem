@@ -395,8 +395,14 @@ def build_request(
         free_text=True,
         lead_in=LEAD_IN if half is None else f"The {half} half of the page:",
         strict_picture_size=True,
+        usable=_holds_page,
     )
     return ReaderPage(request, picture.size, len(lines), tuple(lines), offset, whole)
+
+
+def _holds_page(text: str) -> bool:
+    """Without a whole `<page_html>` the answer is refused (`page_reader_answer`)."""
+    return re.search(r"<page_html\s*>.*</page_html\s*>", text, re.DOTALL | re.I) is not None
 
 
 # ------------------------------------------------------------------------------ one read

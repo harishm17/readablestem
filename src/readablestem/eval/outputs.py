@@ -76,7 +76,7 @@ def build(
     be built, and the code of why for each that could not. `speeches`: the stored reading
     of each equation by element id, which the transcript says."""
     from readablestem.pipeline import export_canvas, export_cartridge, export_docx, export_epub
-    from readablestem.web import listen
+    from readablestem.pipeline import listening as listen
 
     read: dict[str, Inventory] = {}
     failed: dict[str, str] = {}

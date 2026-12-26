@@ -156,6 +156,7 @@ STEP_WORDS = {
     "figures": "describing the figures",
     "tables": "looking at the tables",
     "assemble": "building the HTML file",
+    "compare": "comparing the finished pages with the original",
     "checks": "running the structure checks on the HTML file",
 }
 UNKNOWN_CAUSE = "The tool cannot tell whether your file or the service caused it."

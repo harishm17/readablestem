@@ -148,7 +148,9 @@ MAX_DEPTH = 64
 #    charge 2 minus") however its formula is grouped; a circled dot as a subscript is "sun".
 #    A script is a power, and a sign has a meaning, only where the expression proves it
 #    (`_is_label`, `_mark_rows`): otherwise both are said as printed.
-SPEECH_VERSION = 8
+# 9: a procedure's name in capitals (`\\text{PUSH}(S, x)`) is a word, also when its letters could be
+#    element symbols.
+SPEECH_VERSION = 9
 
 
 class SpeechError(ValueError):
@@ -485,6 +487,16 @@ def _join_names(row: ET.Element) -> None:
                 end += [_font_letter(k) for k in kids[end + 1 : end + 2]] == [font]
         name = "".join(_text_of(kid) for kid in kids[i:end])
         called = end < len(kids) and _mo_text(kids[end]) == "("
+        base = kids[i][0] if kids[i].tag in _SCRIPTED and len(kids[i]) else kids[i]
+        opens = [_mo_text(k) for k in kids[i + 1 : i + 2]] in (["("], ["["])
+        shape = i > 0 and _text_of(kids[i - 1]) in {"∠", "△"}  # (three points of a figure)
+        if (
+            base.tag == "mi"
+            and opens
+            and not shape
+            and speech_chem.is_capital_name(_text_of(base), called=True)
+        ):
+            base.set(APPLIED, "true")  # written in one piece: `\mathrm{GET}(x)`
         named = name.istitle() and not set(name[1:]) <= set("ijkmnxyz")  # (`\mathbf{Rxy}`)
         word = called or named or name.lower() in words()
         if len(name) > 1 and (name in FUNCTION_NAMES or (len(name) > 2 and word)):
@@ -677,8 +689,8 @@ def _is_known_word(node: ET.Element, text: str) -> bool:
         return True  # not letters only (`SHA-256`, a Greek name): as written
     if node.get(APPLIED) or is_unit_symbol(text):
         return True
-    if text.isupper() and len(text) > 3 and text.lower() in words():
-        return True  # a procedure's name (`MERGE`, `INSERT`)
+    if speech_chem.is_capital_name(text):
+        return True
     if not (text.islower() or text.istitle()):
         return False
     if len(text) < 3:
@@ -3370,7 +3382,7 @@ def mathml_to_speech(mathml: str, *, readings: Mapping[str, str] | None = None) 
 
 def _printed_signs(text: str) -> str:
     """The underscore of a name (`FIND_SET`), said: speech is words, and a reading that holds
-    one is taken for LaTeX (`web.listen.speakable`)."""
+    one is taken for LaTeX (`listening.speakable`)."""
     return " ".join(text.replace("_", " underscore ").split()) if "_" in text else text
 
 
