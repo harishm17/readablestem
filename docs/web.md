@@ -2292,7 +2292,8 @@ whose worker died is requeued when its lease runs out, whichever worker notices 
   whose lease ran out; after 3 attempts a job is failed with `lease_expired` instead.
   On shutdown (`Worker.stop`) the running conversion is cancelled and its lease ended at
   once, so another instance requeues the job straight away.
-- **Time limit.** `JOB_BASE_S + JOB_PER_PAGE_S * pages` (180 s + 30 s per page, so
+- **Time limit.** `JOB_BASE_S + JOB_PER_PAGE_S * pages`, plus `SECOND_LOOK_S` (230 s, the longest
+  one call may take) when `FEATURE_SECOND_LOOK` is on (180 s + 30 s per page, so
   53 minutes for 100 pages; constants in `web/worker.py`, not settings yet). A 100-page
   document of the repository's own fixtures converted in 31 s (fake models, one CPU) and in
   193 s with a simulated 2 s of model latency a call (8 at once), so the limit is 16 times

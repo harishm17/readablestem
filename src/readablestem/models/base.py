@@ -70,6 +70,10 @@ class VisionRequest:
     # error`) instead of shrinking it unseen; the refusal comes back as the outcome
     # "oversized_image" with the size it named. Not part of the recorded request key.
     strict_picture_size: bool = False
+    # Free-text mode: can the step read this answer? One it cannot is not kept for the next run
+    # of the document (`pipeline.run._PageAnswers`), so it is asked again then. A plain function;
+    # not part of the recorded request key.
+    usable: Callable[[str], bool] | None = None
 
 
 class VisionClient(Protocol):

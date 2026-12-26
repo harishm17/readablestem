@@ -223,8 +223,8 @@ CHECK_MESSAGES: dict[tuple[str, str], str] = {
     "other way it may read. Look at the original page and correct the words or the formula if "
     "it is wrong.",
     ("page.second_look", "second_look"): "The tool compared the finished page with the original a "
-    "second time and says something here is wrong. What it found is listed on this card. It can "
-    "be mistaken: look at the original page, and correct the item if it is wrong.",
+    "second time and found something here to check. If the original page agrees with it, correct "
+    "the item; if not, accept the item as it is.",
     ("page_reader.omitted_words", "words_omitted"): "Some words that are on this page may be "
     "missing from the reading. This note is about the whole page, not this item: compare "
     "the converted page with the original and add what is missing.",

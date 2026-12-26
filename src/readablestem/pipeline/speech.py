@@ -487,6 +487,9 @@ def _join_names(row: ET.Element) -> None:
                 end += [_font_letter(k) for k in kids[end + 1 : end + 2]] == [font]
         name = "".join(_text_of(kid) for kid in kids[i:end])
         called = end < len(kids) and _mo_text(kids[end]) == "("
+        before_bracket = kids[i].tag == "mi" and [_mo_text(k) for k in kids[i + 1 : i + 2]] == ["("]
+        if before_bracket and speech_chem.is_capital_name(_text_of(kids[i]), called=True):
+            kids[i].set(APPLIED, "true")  # written in one piece: `\mathrm{GET}(x)`
         named = name.istitle() and not set(name[1:]) <= set("ijkmnxyz")  # (`\mathbf{Rxy}`)
         word = called or named or name.lower() in words()
         if len(name) > 1 and (name in FUNCTION_NAMES or (len(name) > 2 and word)):

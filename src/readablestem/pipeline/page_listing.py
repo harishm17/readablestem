@@ -1,7 +1,7 @@
 """The finished page as two lists of lines, for a check that compares it with the picture
 (`pipeline.second_look`).
 
-`list_pages` reads the student's HTML and gives, for each page of the PDF, what braille shows
+`list_pages` reads the student's HTML and gives, for each page of the PDF, what is shown
 (`PageLines.text`: `#` headings, `| a | b |` table rows, maths between `$` signs) and what a
 screen reader says (`PageLines.listen`, the Listen transcript with every table row). Each line
 keeps the id of the element it was made from, so a finding about a line can be put on its fix.

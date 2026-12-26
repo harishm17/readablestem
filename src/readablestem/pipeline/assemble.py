@@ -2528,19 +2528,21 @@ def _unread_parts(
     return {page: picture for page, picture in pictures.items() if page in texts}
 
 
-def _kept_prose(ordered: list[Element], fixes: dict[str, Fix]) -> list[Element]:
+def _kept_prose(
+    ordered: list[Element], fixes: dict[str, Fix], crops: Mapping[str, bytes]
+) -> list[Element]:
     """Text read from an image of a page that the reviewer chose to keep as the picture: the
     element is written as a kept image of its region (a figure with the reason
     "image_page_text", like a kept page), and the inline equations inside it are not written
     on their own. `fixes` is updated to match. Every other element is returned as it is, and so
-    is a block no picture was cut of (`triage.has_picture`): its words are all there is."""
+    is a block with no picture in `crops`: its words are all there is."""
     kept = {
         e.id
         for e in ordered
         if triage.is_read_prose(e)
         and (fix := fixes.get(e.id)) is not None
         and fix.status in NOT_CONVERTED
-        and triage.has_picture(e, fix)
+        and e.id in crops
     }
     if not kept:
         return ordered
@@ -2644,7 +2646,7 @@ def render_html(
     for fix in fixes:  # first wins, like DocumentResult.fix_for
         first_fix.setdefault(fix.element_id, fix)
     first_fix = _without_dead_table_links(first_fix, {e.id for e in ordered})
-    ordered = _kept_prose(ordered, first_fix)
+    ordered = _kept_prose(ordered, first_fix, crops)
     first_fix = table_math.with_cell_readings(ordered, first_fix)  # a table's maths cells
     equations = {e.id: e for e in ordered if e.kind is Kind.EQUATION}
 

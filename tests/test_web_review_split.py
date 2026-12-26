@@ -175,7 +175,8 @@ def test_results_stored_before_page_sizes_and_tiers_still_load(split):
 def test_the_reader_notes_of_a_page_are_shown_for_every_block_with_or_without_a_panel(split):
     """What the page reader told the reviewer (`reader_notes`) and its slip notes on blocks
     (one with a panel, one with none) are listed on the page view, as plain text; the
-    student's page does not carry them."""
+    student's page does not carry them. What the second look says is wrong in a block stands on
+    its card here and in the list view."""
 
     def note(text: str, kind: str = "slip") -> dict[str, object]:
         return {"at": 0, "text": text, "kind": kind}
@@ -190,6 +191,13 @@ def test_the_reader_notes_of_a_page_are_shown_for_every_block_with_or_without_a_
                 element["notes"] = [note("heading slip")]
             if element["id"] == "p1-e4":  # a paragraph that has no fix
                 element["notes"] = [note("paragraph slip"), note("a look", "look")]
+            if element["id"] == "p1-e2":
+                words = {
+                    "version_says": "omega",
+                    "page_shows": "<b>nu</b>",
+                    "why": "Another letter.",
+                }
+                element["findings"] = [words]
         job.result_json = data
     html = screen(split, "?page=1&accepted=1")
     card = section(html, 'id="page-reader-notes-title"', "</section>")
@@ -198,6 +206,8 @@ def test_the_reader_notes_of_a_page_are_shown_for_every_block_with_or_without_a_
     links = re.findall(r'<a href="[^"]*item=p1-e0[^"]*"', card)
     assert links and "p1-e4" not in card  # a link to the heading's panel, none for the paragraph
     assert "The reader's notes for page 2" not in screen(split, "?page=2")
+    for view in (screen(split, "?item=p1-e2"), screen(split, "/list")):
+        assert "&lt;b&gt;nu&lt;/b&gt;" in view and "Another letter." in view
 
 
 def test_keeping_a_figure_without_a_description_needs_the_acknowledgement(split):

@@ -62,7 +62,7 @@ from readablestem.core.types import (
     TableFix,
     inline_marker,
 )
-from readablestem.pipeline.notices import TEXT_DECISION_KINDS, TEXT_NOTICE_OF
+from readablestem.pipeline.notices import TEXT_DECISION_KINDS, about_words
 
 # A decision is carried only onto the kinds a person decides on the review screen.
 CARRIED_KINDS = (Kind.EQUATION, Kind.FIGURE, Kind.TABLE, Kind.HEADING)
@@ -295,8 +295,11 @@ def _proposal(fix: Fix) -> dict[str, Any]:
     return proposal
 
 
-def _same_proposal(old: Fix, new: Fix) -> bool:
-    """Does the tool propose now what `old` (its ids already the new document's) held?"""
+def _same_proposal(old: Fix, old_element: Element, new: Fix, new_element: Element) -> bool:
+    """Does the tool propose now what `old` (its ids already the new document's) held, and say
+    nothing against it that the person who accepted it had not been told (`Element.findings`)?"""
+    if any(finding not in old_element.findings for finding in new_element.findings):
+        return False
     if new.kind in TEXT_DECISION_KINDS:
         return True  # the proposal is the element's own words (`_onto`: they are the same)
     return _proposal(old) == _proposal(new) and bool(_proposal(new))
@@ -304,11 +307,9 @@ def _same_proposal(old: Fix, new: Fix) -> bool:
 
 def _carried(fix: Fix) -> bool:
     """A fix of a kind a person decides on the review screen: the four kinds, and a paragraph
-    or list item only for a text decision (`pipeline.notices.text_decisions`), not for the
-    fix of a paragraph on a scanned page."""
-    if fix.kind in CARRIED_KINDS:
-        return True
-    return fix.kind in TEXT_DECISION_KINDS and fix.reason in TEXT_NOTICE_OF
+    or list item only for a decision about its words (`pipeline.notices.about_words`), not for
+    the fix of a paragraph on a scanned page."""
+    return fix.kind in CARRIED_KINDS or about_words(fix)
 
 
 def _wants_decision(fix: Fix) -> bool:
@@ -466,7 +467,7 @@ def carry_decisions(
             new_crops,
         )
         decided = _onto(old_fix, old_element, fix, element, names, reworded=old_id in reworded)
-        if decided is None or (accepted and not _same_proposal(decided, fix)):
+        if decided is None or (accepted and not _same_proposal(decided, old_element, fix, element)):
             report.suggestion_changed.append(new_id)
             continue
         before = review.snapshot(fix)

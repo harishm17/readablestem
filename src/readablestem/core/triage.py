@@ -143,8 +143,9 @@ def is_read_prose(element: Element) -> bool:
 
 def has_picture(element: Element, fix: Fix | None) -> bool:
     """Is a picture of this element's own region stored with a PDF's result? One is cut of every
-    equation, figure and table, and of words only where they needed a decision. A rejection
-    keeps the picture; words without one stay as they are, and nothing may say otherwise."""
+    equation, figure and table, and of words only where they needed a decision, whichever step
+    asked for it (`pipeline.run`, `crop_asked_words`). A rejection keeps the picture; words
+    without one stay as they are, and nothing may say otherwise."""
     if element.kind not in (Kind.PARAGRAPH, Kind.LIST_ITEM):
         return True
     return is_read_prose(element) and fix is not None and fix.review == "required"

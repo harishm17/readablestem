@@ -244,9 +244,13 @@ lost block, how a formula is spoken), which no check of the reading alone can.
   raised a false alarm on 2 (6%, 1% to 19%). Four of the 35 stand in the set twice; of the 31
   distinct ones it found the error on 22 (71%, 52% to 86%). The pages came from this program's own
   earlier tests, some of them written by a chatbot, and many of their errors have been fixed since.
-  How often it finds something on a page as it is built now, and how often it is right then, was
-  not measured. Among the errors it missed: a dropped title block, an instruction left out,
-  formulas run together and a formula misread from handwriting.
+  Among the errors it missed: a dropped title block, an instruction left out, formulas run together
+  and a formula misread from handwriting.
+- **On ordinary pages (2026-12-26).** On 90 typed pages as they are built now it named 4 things on 4
+  pages. Two graders who did not know what they were looking at checked each: 3 were true, all
+  minor, and 1 was not (1 page in 90 with a false alarm, 1.1%, 95% interval 0.03% to 6%). The rule
+  written down first was to leave it off with a false alarm on more than 9 of the 90. What it missed
+  on these pages was not counted.
 
 The settings refuse to start it on a model, prompt version or effort other than the measured one
 (`second_look.MEASURED`: Sonnet 5.6, medium effort).

@@ -3,7 +3,7 @@ the student will get it (`feature_second_look`; docs/page-reader.md, "The second
 
 The page reader reads the picture and writes the page; nothing after it sees both. So once the
 whole document is built, one call for each such page gets the page's picture and the finished page
-as two numbered lists (`page_listing`: what braille shows, what a screen reader says) and names
+as two numbered lists (`page_listing`: what is shown, what a screen reader says) and names
 only what would mislead a student. Each finding is a required decision on the element its line was
 made from: the review card says what the version says, what the page shows and why it matters. The
 check changes no word of the page.
@@ -27,7 +27,7 @@ from dataclasses import dataclass, field
 from typing import Final, Literal
 
 from PIL import Image
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, ValidationError, ValidationInfo, field_validator
 
 from readablestem.config import ConfigError, Settings
 from readablestem.core import triage
@@ -76,7 +76,9 @@ _WORD = re.compile(r"\w+|[^\w\s]")
 
 
 class _Said(BaseModel):
-    """One error of the answer, as the prompt asks for it."""
+    """One error of the answer, as the prompt asks for it. What the check says is wrong is never
+    thrown away for its form: a value that is missing, null or not a word the prompt offers is
+    read as the plain one."""
 
     view: Literal["text", "listen", "both"] = "both"
     line: int = 0
@@ -85,10 +87,30 @@ class _Said(BaseModel):
     why: str = ""
     sure: Literal["certain", "likely"] = "likely"
 
+    @field_validator("view", "sure", mode="before")
+    @classmethod
+    def _word(cls, value: object, info: ValidationInfo) -> str:
+        word = str(value).strip().casefold()
+        if info.field_name == "sure":
+            return "certain" if word == "certain" else "likely"
+        return word if word in ("text", "listen") else "both"
+
+    @field_validator("line", mode="before")
+    @classmethod
+    def _line(cls, value: object) -> int:
+        found = re.search(r"\d{1,6}", str(value))
+        return int(found[0]) if found else 0
+
+    @field_validator("version_says", "page_shows", "why", mode="before")
+    @classmethod
+    def _words(cls, value: object) -> str:
+        return "" if value is None else str(value)
+
 
 @dataclass
 class Look:
-    """What the check of one page gave. `errors` is None when there is no usable answer."""
+    """What the check of one page gave. `errors` is None when there is no usable answer, or
+    the page was not asked about."""
 
     page: int
     errors: list[_Said] | None = None
@@ -118,12 +140,17 @@ def build_request(png: bytes, lines: PageLines, *, model: str) -> VisionRequest:
         timeout_s=TIMEOUT_S,
         free_text=True,
         strict_picture_size=True,
+        usable=_usable,
     )
+
+
+def _usable(text: str) -> bool:
+    return parse_answer(text) is not None
 
 
 def parse_answer(text: str) -> list[_Said] | None:
     """The errors an answer names; None when it is not the JSON the prompt asks for. An entry that
-    does not have the shape is left out, and the others stand."""
+    says nothing is left out, and the others stand."""
     found = _ANSWER.search(text)
     try:
         errors = json.loads(found[1])["errors"] if found else None
@@ -134,9 +161,11 @@ def parse_answer(text: str) -> list[_Said] | None:
     said: list[_Said] = []
     for entry in errors:
         try:
-            said.append(_Said.model_validate(entry))
+            error = _Said.model_validate({"why": entry} if isinstance(entry, str) else entry)
         except ValidationError:
             continue
+        if error.version_says or error.page_shows or error.why:
+            said.append(error)
     return None if errors and not said else said[:MAX_FINDINGS]
 
 

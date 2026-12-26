@@ -18,6 +18,24 @@
 <input type="hidden" name="view" value="{{ view }}"><input type="hidden" name="version" value="{{ result_version }}">{% if flt %}<input type="hidden" name="flt" value="{{ flt }}">{% endif %}
 {%- endmacro %}
 
+{# What the second look at the finished page found wrong in the block (`ReviewItem.findings`): the
+   same section on every kind's card, in both views. #}
+{% macro second_look(item) %}
+{% if item.findings %}
+{% set eid = item.element_id %}
+<section class="chips reader-notes" aria-labelledby="second-look-title-{{ eid }}">
+  <h3 id="second-look-title-{{ eid }}" class="part-label">Compared with the original again</h3>
+  <p class="hint">A second look at the finished page says {{ "this is" if item.findings|length == 1 else "these are" }} wrong. It can be mistaken: check it against the picture.</p>
+  <ul>{% for f in item.findings %}<li>
+    {% if f.version_says %}<p><strong>{{ "Read aloud as" if f.view == "listen" else "The file says" }}:</strong> {{ f.version_says }}</p>{% endif %}
+    {% if f.page_shows %}<p><strong>The page shows:</strong> {{ f.page_shows }}</p>{% endif %}
+    {% if f.why %}<p>{{ f.why }}</p>{% endif %}
+    {% if not f.sure %}<p class="hint">The tool is less sure of this one.</p>{% endif %}
+  </li>{% endfor %}</ul>
+</section>
+{% endif %}
+{% endmacro %}
+
 {# A decision form's error line: `prefix` is the field's name in `item.errors`. #}
 {% macro error_line(item, prefix) %}{{ field_error(prefix ~ "-error-" ~ item.element_id, item.errors.get(prefix)) }}{% endmacro %}
 

@@ -74,7 +74,8 @@ def test_heading_levels_cluster_sizes_and_put_bold_lines_below():
 
 def test_the_headings_of_one_series_have_one_level_whatever_page_each_was_read_from():
     """The page reader sees one page at a time: it calls a page's first problem the page's title
-    (level 1) and a part of a problem a problem. A PDF's own tag is not changed."""
+    (level 1) and a part of a problem a problem. A PDF's own tag is not changed, nor the level of
+    a numbered list that starts again, which is a list of its own."""
     read = [  # (page, the level read, heading, the level written)
         (0, 1, "Homework 3", 1),
         (0, 2, "Problem #1", 2),
@@ -85,12 +86,29 @@ def test_the_headings_of_one_series_have_one_level_whatever_page_each_was_read_f
         (2, 2, "Correctness", 3),
         (3, 2, "Problem #4", 2),
     ]
-    elements = [
-        heading(n, text, 11.0, f"{REASON_IMAGE_HEADING}{level}").model_copy(update={"page": page})
-        for n, (page, level, text, _) in enumerate(read)
+    sections = [
+        (0, 2, "1. Introduction", 2),
+        (0, 2, "2. Methods", 2),
+        (0, 3, "Procedure", 3),
+        (0, 4, "1. Weigh", 4),
+        (1, 4, "2. Heat", 4),
+        (2, 1, "3. Results", 2),
+        (2, 2, "Yield", 3),
+        (2, 2, "4. Discussion", 2),
     ]
-    levels = [fix.heading.level for fix in heading_fixes(elements) if fix.heading]
-    assert levels == [written for *_, written in read]
+
+    def written(rows):
+        elements = [
+            heading(n, text, 11.0, f"{REASON_IMAGE_HEADING}{level}").model_copy(
+                update={"page": page}
+            )
+            for n, (page, level, text, _) in enumerate(rows)
+        ]
+        return elements, [f.heading.level for f in heading_fixes(elements) if f.heading]
+
+    assert written(sections)[1] == [level for *_, level in sections]
+    elements, levels = written(read)
+    assert levels == [level for *_, level in read]
 
     tagged = elements[5].model_copy(update={"reasons": [f"{REASON_TAGGED}1"]})
     fixes = heading_fixes([*elements[:5], tagged, *elements[6:]])

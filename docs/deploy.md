@@ -297,7 +297,7 @@ What follows from it:
 - **Worker**: one job at a time per instance; the model steps inside it run 8 at once
   (`MODEL_CONCURRENCY`, "Concurrency" above; fewer when the job's caps could not hold that many
   reservations; the CPU is not the limit).
-  `WORKER_POLL_S=2`. The job time limit is 180 s plus 30 s a page (18 minutes for 30
+  `WORKER_POLL_S=2`. The job time limit is 180 s plus 30 s a page, and 230 s more with the second look on (18 minutes for 30
   pages: 20x the measurement); it was 300 s plus 90 s a page. A job claimed again after a
   crash counts an attempt; three attempts end in `lease_expired`. On SIGTERM the worker
   stops claiming at once and ends the running job's lease and gives its attempt back, so the

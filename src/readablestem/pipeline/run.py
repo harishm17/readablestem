@@ -477,18 +477,25 @@ class _PageAnswers:
     ) -> tuple[str | None, ModelCall]:
         """A free-text answer is kept as `{"text": ...}`: a finished one ("ok") and one that ran
         into its output limit ("cut_off", which sends the page to its two halves; asking it again
-        would pay for the same cut). Nothing else is."""
+        would pay for the same cut). Nothing else is, and no finished answer the step says it
+        cannot read (`VisionRequest.usable`)."""
         key = question.question_key(self._settings, request, None)
+
+        def usable(text: Any, call: ModelCall) -> bool:
+            if not isinstance(text, str) or call.outcome not in ("ok", "cut_off"):
+                return False
+            return call.outcome == "cut_off" or request.usable is None or request.usable(text)
+
         kept = self._cache.answer(key)
         if kept is not None:
             try:
                 text, call = kept["payload"]["text"], ModelCall.model_validate(kept["call"])
-                if isinstance(text, str):
+                if usable(text, call):
                     return text, call
             except (KeyError, TypeError, ValueError):
                 pass  # not readable by this release: ask
         text, call = self._inner.run_text(request, is_fallback=is_fallback)
-        if text is not None and call.outcome in ("ok", "cut_off") and not call.is_fallback:
+        if usable(text, call) and not call.is_fallback:
             self._cache.keep(key, {"payload": {"text": text}, "call": call.model_dump(mode="json")})
         return text, call
 
@@ -1027,21 +1034,31 @@ class _Run:
 
     def process_page(self, page: int, elements: list[Element]) -> None:
         """Crop this page's equations, figures and tables here (PyMuPDF), queue their steps."""
-        work = [
-            e
-            for e in elements
-            if (
-                e.kind in _MODEL_KINDS
-                or image_page.is_original(e)
-                or image_page.wants_crop(e, self.fixes)
-            )
-            and not image_page.no_crop(e, self.fixes)
-            and page_type.PAGE_NOT_RENDERED not in e.reasons  # no picture of it can be cut
-        ]
+        work = [e for e in elements if e.kind in _MODEL_KINDS or image_page.is_original(e)]
         with self.trace.step(page, "crops"):
             for element in work:
-                self.crop_and_submit(element)
+                if self.can_crop(element):
+                    self.crop_and_submit(element)
+            self.crop_asked_words(elements)
         self.pages.submitted(page)
+
+    def can_crop(self, element: Element) -> bool:
+        return (
+            not image_page.no_crop(element, self.fixes)
+            and page_type.PAGE_NOT_RENDERED not in element.reasons
+        )
+
+    def crop_asked_words(self, elements: Iterable[Element]) -> None:
+        """Crop the words that need a decision and have no picture yet: what the person checks
+        them against, and what "Keep as image" keeps. Called again after every step that raises
+        decisions on a finished page (`triage.has_picture` counts on it)."""
+        for element in elements:
+            if (
+                element.id not in self.crops
+                and image_page.wants_crop(element, self.fixes)
+                and self.can_crop(element)
+            ):
+                self.crop_and_submit(element)
 
     def sharp_equation(self, element: Element) -> bytes | None:
         """An equation's crop for the student file, or None (not an equation, or the cut
@@ -2341,6 +2358,7 @@ def _convert(
             run.fixes[fix.element_id] = fix
             measured.extend(step_facts.of_fix(fix, page_of.get(fix.element_id)))
         triage.stamp(run.fixes.values())
+        run.crop_asked_words(elements)
         ordered = _ordered_fixes(elements, run.fixes)
         html = render()
     # The second look: each page read from its picture is compared with it once more, as the
@@ -2367,6 +2385,7 @@ def _convert(
         pages_as_read = {
             page: lines for page, lines in listed.items() if page in image_built and lines.text
         }
+        unlisted = [second_look.Look(page) for page in image_built if page not in pages_as_read]
         sending = _RecordingClient(client, call_observer)
         looks = second_look.look_at(
             sending if step_cache is None else _PageAnswers(sending, step_cache, settings),
@@ -2376,12 +2395,14 @@ def _convert(
             concurrency=concurrency,
             on_page=lambda done, total: _send(stage_progress, "compare", done, total),
         )
+        looks = sorted([*looks, *unlisted], key=lambda look: look.page)
         for look in looks:
             measured.extend(step_facts.of_calls(look.calls, look.page))
         raised = second_look.raise_findings(looks, pages_as_read, elements, run.fixes)
         if raised:
             run.fixes.update({fix.element_id: fix for fix in raised})
             triage.stamp(run.fixes.values())
+            run.crop_asked_words(elements)
             ordered = _ordered_fixes(elements, run.fixes)
             html = render()
     look_summary = second_look.summary_of(looks) if looks else None

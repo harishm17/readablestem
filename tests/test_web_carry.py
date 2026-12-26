@@ -33,6 +33,7 @@ from readablestem.core.types import (
     Fix,
     HeadingFix,
     Kind,
+    PageFinding,
     Status,
 )
 from readablestem.pipeline.layout import LayoutError
@@ -101,6 +102,17 @@ def test_an_accept_is_not_carried_when_the_tool_now_proposes_something_else():
     before_e, before_f = equation("p1-e0", latex="x")
     decide(before_f, Status.ACCEPTED)
     new_e, new_f = equation("p1-e0", latex="y")
+    old, new = result_of((before_e, before_f)), result_of((new_e, new_f))
+    report, changes = carry.carry_decisions(old, {"p1-e0": png(1)}, new, {"p1-e0": png(1)})
+    assert changes == [] and report.suggestion_changed == ["p1-e0"]
+    assert new_f.pending
+
+
+def test_an_accept_is_not_carried_over_an_error_found_since():
+    before_e, before_f = equation("p1-e0")
+    decide(before_f, Status.ACCEPTED)
+    new_e, new_f = equation("p1-e0")
+    new_e.findings = [PageFinding(version_says="x", page_shows="y", why="Another letter.")]
     old, new = result_of((before_e, before_f)), result_of((new_e, new_f))
     report, changes = carry.carry_decisions(old, {"p1-e0": png(1)}, new, {"p1-e0": png(1)})
     assert changes == [] and report.suggestion_changed == ["p1-e0"]

@@ -1530,20 +1530,34 @@ def test_a_maths_page_of_another_size_is_built_in_its_own_frame():
     assert (x1 - x0, y1 - y0) == pytest.approx((440.0, 500.0), abs=40.0)
 
 
-def second_look(answer: str) -> Any:
+class KeptAnswers(dict[str, Any]):
+    """The answers an earlier run of the same document kept (`pipeline.run.StepCache`)."""
+
+    answer = dict.get
+    keep = dict.__setitem__
+
+    def lookup(self, element: Any, key: str) -> None:
+        return None
+
+    def store(self, element: Any, key: str, fix: Any) -> None: ...
+
+
+def second_look(answer: str, kept: Any = None) -> Any:
     budget = JobBudget(guard=InMemorySpendGuard(cap_usd=5.0), max_usd=5.0, max_calls=100)
     fake = FakeVisionClient(
         budget=budget,
         text_responders={"page_reader": lambda r: CLEAN, "second_look": lambda r: answer},
     )
     on = settings(feature_page_reader=True, feature_second_look=True)
-    return run.convert_pdf(scan_pdf(), settings=on, client=fake), fake
+    return run.convert_pdf(scan_pdf(), settings=on, client=fake, step_cache=kept), fake
 
 
 def test_an_error_the_second_look_names_asks_for_a_decision_and_leaves_the_page_as_it_was():
     """The finished page goes back with its picture. What is said to be wrong stands on the block
-    whose words it quotes, as a required decision; the student's page does not change. With an
-    answer that cannot be used the page stands, and an optional note says it was not checked."""
+    whose words it quotes, as a required decision with the picture that "Keep as image" needs; the
+    student's page does not change. One entry of an odd shape does not cost the others. With an
+    answer that cannot be used the page stands, an optional note says it was not checked, and the
+    next run asks again."""
     named = {
         "view": "both",
         "line": 1,
@@ -1552,16 +1566,20 @@ def test_an_error_the_second_look_names_asks_for_a_decision_and_leaves_the_page_
         "why": "Another part is named.",
         "sure": "likely",
     }
-    out, fake = second_look(f"<answer>{json.dumps({'errors': [named]})}</answer>")
+    odd = {"line": None, "version_says": None, "why": None, "sure": "Certain"}
+    out, fake = second_look(f"<answer>{json.dumps({'errors': [odd, named]})}</answer>")
     (asked,) = (r for r in fake.requests if r.step == "second_look")
     assert len(asked.images) == 1 and "Second part" in (asked.context_text or "")
     stored = DocumentResult.model_validate_json(out.result.model_dump_json())
     (wrong,) = (e for e in stored.elements if e.findings)
     assert "part" in (wrong.text or "") and wrong.findings[0].page_shows == "Second chapter"
     (decision,) = (d for d in triage.decisions(stored) if "second_look" in d.reasons)
-    assert decision.element == wrong.id
+    assert decision.element == wrong.id and wrong.id in out.crops
 
-    unread, _ = second_look("no answer here")
+    kept = KeptAnswers()
+    unread, _ = second_look("no answer here", kept)
+    _, again = second_look("no answer here", kept)
+    assert [r.step for r in again.requests] == ["second_look"]
     assert unread.result.html == out.result.html and "chapter" not in out.result.html
     assert not any(e.findings for e in unread.result.elements)
     assert "second_look_missing" in [n.code for n in unread.result.notices]
