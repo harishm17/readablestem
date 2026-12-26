@@ -476,7 +476,8 @@ def _join_units(row: ET.Element) -> None:
 
 def _apply_lenient(root: ET.Element) -> None:
     for node in root.iter():
-        _join_units(node)
+        if node.tag in {"math", "mrow", "mtd"}:  # a script's base and script are not one text
+            _join_units(node)
     for node in root.iter():
         if node.tag in {"mi", "mn", "mtext"}:
             node.tag = "tok"

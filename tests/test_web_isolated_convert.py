@@ -44,6 +44,8 @@ from readablestem.web.worker import Worker, default_converter, error_code_for
 from tagged_support import empty_heading_pdf
 
 LECTURE_NOTES = Path(__file__).parent / "fixtures" / "layout" / "lecture_notes.pdf"
+# Typed pages and scans in one file: the model reads some, and pictures come back.
+MIXED_COURSE = Path(__file__).parent / "fixtures" / "handwriting" / "mixed_course.pdf"
 
 
 def offline_settings(**overrides) -> Settings:
@@ -88,7 +90,7 @@ def spawned(monkeypatch) -> Spawned:
 
 def without_timings(value):
     if isinstance(value, dict):
-        return {k: without_timings(v) for k, v in value.items() if k != "latency_ms"}
+        return {k: without_timings(v) for k, v in value.items() if not k.endswith("_ms")}
     if isinstance(value, list):
         return [without_timings(v) for v in value]
     return value
@@ -190,7 +192,7 @@ def test_a_pair_the_child_met_that_the_list_does_not_hold_is_logged_by_the_paren
 
 
 def test_a_conversion_in_the_child_gives_what_convert_pdf_gives_and_spends_the_same():
-    pdf = LECTURE_NOTES.read_bytes()
+    pdf = MIXED_COURSE.read_bytes()
     settings = offline_settings()
     own_client, own_budget = offline_client(settings)
     kid_client, kid_budget = offline_client(settings)
