@@ -34,7 +34,7 @@ import re
 from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING, Any, Final
 
 from PIL import Image
 
@@ -125,14 +125,21 @@ def picture_of(pdf_bytes: bytes, page: int, *, dpi: int = DPI) -> Image.Image:
 MAX_PICTURE_BYTES = 5 * 1024 * 1024
 
 
+def _png(image: Image.Image, **how: Any) -> bytes:
+    buffer = io.BytesIO()
+    image.save(buffer, "PNG", **how)
+    return buffer.getvalue()
+
+
 def encode_picture(image: Image.Image) -> tuple[Image.Image, bytes]:
     """The picture and its PNG; a picture whose PNG is over `MAX_PICTURE_BYTES` is shrunk by
     a tenth at a time until it is not (the returned picture is the one that was encoded, so
-    the size the user text states is the size sent)."""
+    the size the user text states is the size sent). The smallest file is worth its time (six
+    times as long) only for a picture that would else be shrunk."""
     while True:
-        buffer = io.BytesIO()
-        image.save(buffer, "PNG", optimize=True)
-        data = buffer.getvalue()
+        data = _png(image, compress_level=3)
+        if len(data) > MAX_PICTURE_BYTES:
+            data = _png(image, optimize=True)
         if len(data) <= MAX_PICTURE_BYTES or min(image.size) < 64:
             return image, data
         image = image.resize(

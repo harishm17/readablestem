@@ -32,7 +32,7 @@ def shrink_png(png: bytes, max_edge: int | None) -> bytes:
             # LANCZOS keeps thin lines and small labels legible when a figure is reduced.
             resized = image.resize(target, Image.Resampling.LANCZOS)
             out = io.BytesIO()
-            resized.save(out, format="PNG", optimize=True)
+            resized.save(out, format="PNG", compress_level=3)  # (sent once: speed over size)
             return out.getvalue()
     except (OSError, ValueError, SyntaxError, Image.DecompressionBombError):
         return png
