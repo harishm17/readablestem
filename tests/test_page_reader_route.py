@@ -1853,7 +1853,11 @@ def matrix_review() -> Any:
 
 # What a producer says where its page's words are not the page reader's.
 WORDS = {
-    "layout": {"footnote_glossary": [said("Footnote words.")], "table_cell": [said("cellword")]},
+    "layout": {
+        "footnote_glossary": [said("Footnote words.")],
+        "table_cell": [said("cellword")],
+        "page_label": [said("Page 4")],  # (it keeps no picture of the page)
+    },
     "image_page": {"table_cell": [said("cellword")]},
 }
 CANNOT = {
