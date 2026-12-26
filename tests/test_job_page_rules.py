@@ -18,6 +18,7 @@ from readablestem.core.types import (
     Fix,
     HeadingFix,
     Kind,
+    Link,
     Notice,
     SourceFacts,
     Status,
@@ -158,6 +159,16 @@ def test_a_tagged_pdf_whose_pictures_were_not_all_read_is_not_said_to_have_none_
     row = {r.question: r for r in card.rows}["hear what a figure shows"]
     assert "we did not check" in row.pdf
     assert "none with a description" not in row.pdf
+
+
+def test_the_links_of_the_file_are_not_set_against_the_clickable_areas_of_the_pdf():
+    """A link over two lines is two areas of the PDF: fewer links in the file is no loss."""
+    result = card_result(UNTAGGED.model_copy(update={"links": 11}))
+    result.elements[5].links = [Link(start=0, end=7, kind="crossref", target_id="e1")]
+    card = job_page.before_after(result)
+    assert card is not None
+    row = {r.question: r for r in card.rows}["follow the links"]
+    assert "11" not in row.pdf + row.html and not row.href
 
 
 # --------------------------------------------------------------------------- language
