@@ -210,11 +210,13 @@ our own would be a second MathML reader to keep right.
   empty `<span>` at the element's start (F-514). A figure's id is a bookmark only from pandoc
   3.2 on (production and CI run 3.1.11.1), so the filter wraps the figure in a div that
   has the id, the same in every version (F-581). A footnote's mark (`doc-noteref`)
-  is renamed so pandoc's reader does not turn it into an empty note.
-- **In pandoc**, one Lua filter (`pipeline/data/export_docx.lua`, `--lua-filter`): page markers
-  (`div.pagebreak`: `role="doc-pagebreak"` and their visible label) and the skip link are left
-  out, and a figure with no picture is written as paragraphs (pandoc would make it a one-cell
-  table). A Word document has its own pages and its own navigation. The same filter tries every
+  is renamed so pandoc's reader does not turn it into an empty note. A page marker
+  (`div.pagebreak`) is its words, "Page 137", in a paragraph of the style "Page Marker": the
+  number a class cites is not Word's own page number. In a list item or a cell it is
+  "[Page 137]" before the first words, since a paragraph there would take the item's number.
+- **In pandoc**, one Lua filter (`pipeline/data/export_docx.lua`, `--lua-filter`): the skip link is
+  left out (a Word document has its own navigation), and a figure with no picture is written as
+  paragraphs (pandoc would make it a one-cell table). The same filter tries every
   equation once, all together in a test file written by the writer that makes the real one: an
   equation pandoc cannot write as an Office equation (a MathML shape its TeX step refuses
   leaves raw TeX in the text, as `<mi mathvariant="bold">"</mi>` does, or nothing, as an
@@ -241,8 +243,7 @@ our own would be a second MathML reader to keep right.
     read as a header;
   - pandoc's title paragraph is dropped when the first heading says the same thing (the
     title stays in the document properties);
-  - an in-page link whose bookmark is not in the file (the target was a page marker, which Word
-    leaves out, or an id the page does not have) is written as its words, not as a link that
+  - an in-page link whose bookmark is not in the file (an id the page does not have) is written as its words, not as a link that
     leads nowhere, and counted (`DocxExport.links_unlinked`, printed by the CLI);
   - a list that keeps its printed markers (`printed-markers`, "(A)", "3)") points at a copy of
     its numbering whose levels write nothing (`none`), so Word neither shows nor reads "1."
@@ -720,6 +721,11 @@ photographs or JPEG scans; an image with transparency is kept. MuPDF does the en
 so there is no new dependency, and the bytes depend only on the crop and the figure
 type, so a stored result re-renders to the same file. Equation images are not touched.
 
+A figure's box is close, not exact. Where its edge runs through a line of text that is in the
+file as another block's words or as its own caption, the picture is cut just clear of that line
+(`layout.clear_region`), if the strip that goes holds nothing else. A label of the drawing never
+moves an edge, a scan has no text lines and stays as it is, and a model is sent the box as ever.
+
 | File | Before | After | Images |
 |---|---|---|---|
 | The public demo (OpenStax Physics 2.3, 7 figures; stored result re-rendered with its crops) | 2,210 KB (gzip 1,657 KB) | 666 KB (gzip 460 KB) | 3 JPEG (a photo, two raster charts), 4 PNG |
@@ -859,14 +865,16 @@ the print build waits for WS21.1):
   200% or more makes of a desktop window (and a phone), it keeps its printed size and the
   `.flagged` box scrolls sideways, so the writing in it stays as large as the text around it
   instead of shrinking with the column. Wider than that, it fits the column as before.
+- A figure's picture does the same: the `<figure>` scrolls, its caption stays in view
+  (`position: sticky`), and it is a tab stop named by its caption ("Picture" without one). A
+  photo and a decoration shrink with the column.
 - An inline kept equation (`.flagged-inline`) is an inline block with its own line height: the
   line grows to hold the crop instead of the crop overlapping the lines next to it.
 - The box that can scroll is a named tab stop, as a wide equation's is (`tabindex="0"`,
   `role="group"`, `aria-label="Original picture"`, `assemble._picture_scroller_attrs`), so a
   keyboard user can scroll it (axe `scrollable-region-focusable`). Only a box whose own child
-  is the picture, and a picture at least `WIDE_PICTURE_PX` (240 CSS px) wide or of no known
-  size, gets one: a figure's picture shrinks with the column, and a narrower one fits the
-  narrowest column. At 320 px axe reports the rule once on a 672 px kept equation without
+  is the picture, or a figure, and a picture at least `WIDE_PICTURE_PX` (240 CSS px) wide or of
+  no known size, gets one: a narrower one fits the narrowest column. At 320 px axe reports the rule once on a 672 px kept equation without
   the attributes and nothing with them. The EPUB, Word, Canvas and cartridge files carry or
   drop the attributes like those of a wide equation; EPUBCheck finds nothing.
 - Left out (triage: reduce): the "Larger" switch, moving an inline crop wider than half the
@@ -984,7 +992,9 @@ for such a page:
   not by color alone: "**Note:** This page was read from a picture of the original, so small
   errors are possible." (a draft says "**Converted from an image of the page.** Check it
   against the original." instead: it is written to the person who checks, `assemble.CHECKER`),
-  and under it a `<details>` whose summary reads "Show the original page N". Opened,
+  and under it a `<details>` whose summary reads "Show the original page N" (the page as its
+  marker names it, `page_in_words`: the printed number; so is every page named in an alt text or
+  a link to the instructor). Opened,
   it shows the page's own picture (a JPEG at the student file's size, `figure_images`) with the
   alt text "Original of page N." (a draft: "..., shown for checking the converted text."). No script: the control
   is the browser's own disclosure, so it works with the keyboard (Enter, Space) and a screen
@@ -1073,7 +1083,9 @@ items and headings; offsets are into the stored text, markers included.
   written; its text stays, and the job page lists the notice `link_scheme_dropped`.
 - **Links inside the document** ("internal": a PDF link to a place in it; "crossref":
   "Figure 2.3", "Eq. (3)", "Table 1", "Section 3.2", "Chapter 4", "Appendix A",
-  "Theorem 2.1" in the text) point at `#` + the target element's id. Figures, tables, display equations,
+  "Theorem 2.1" in the text) point at `#` + the target element's id. A PDF link on a printed
+  number ("Figure 4.32") goes to the thing with that number, whatever block stands where the PDF
+  points (`text_pass.to_the_number`); the picture of a whole page is never a target. Figures, tables, display equations,
   headings, paragraphs and list items already carry their ids, so nothing new is written
   at the target. A reference is a link only when exactly one thing in the document has
   that number: "Section 3.2" needs a heading that starts with 3.2, "Chapter 4" a heading
@@ -1462,6 +1474,15 @@ Struck runs are always stored and written (since 2026-11-18; the shadow rollout 
 counted them is gone). A result without runs is stored and
 written byte for byte as before (the field is left out of the JSON when empty), and a
 result with runs loads in a release that does not know them, which writes the words plain.
+
+### Transcriber's notes
+
+A note of the page reader on how the page looks is written "Transcriber's note: ... end note" at
+its place in the words. One that stood alone in the reader's answer (`Note.apart`) is a paragraph
+of its own after the block, never inside the list item or answer before it. A note that says only
+that a part of the page is in a box is shorter or gone (`pipeline/box_notes.py`): gone where the
+box opens with a heading, a sidebar or a bold label, else "The next part is in a box." A note that
+says more is kept whole, and the stored note and the reviewer's copy are never changed.
 
 ### Blanks, check boxes and form fields
 
