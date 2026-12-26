@@ -57,7 +57,9 @@ def html_file(tmp_path_factory) -> str:
             },
         }
     )
-    settings = Settings(_env_file=None, feature_image_pages=True)  # type: ignore[call-arg]
+    settings = Settings(  # type: ignore[call-arg]
+        _env_file=None, feature_page_reader=False, feature_image_pages=True
+    )
     result = run.convert_pdf(scan_pdf(2), settings=settings, client=client).result
     path = tmp_path_factory.mktemp("image-page") / "out.html"
     path.write_text(result.html, encoding="utf-8")

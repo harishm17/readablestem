@@ -61,7 +61,9 @@ def converted():
             },
         }
     )
-    settings = Settings(_env_file=None, feature_image_pages=True)  # type: ignore[call-arg]
+    settings = Settings(  # type: ignore[call-arg]
+        _env_file=None, feature_page_reader=False, feature_image_pages=True
+    )
     return convert_pdf(SCAN, settings=settings, client=client)
 
 
