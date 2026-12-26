@@ -420,9 +420,14 @@ GUARDED_CONSTANTS: dict[str, tuple[str, ...]] = {
         "IMAGE_MAX_EDGE_PX",
         "IMAGE_TOKEN_CAP",
         "MAX_OUTPUT_TOKENS",
-        "HALF_WINDOW",
     ),
-    "readablestem.pipeline.page_reader_figures": ("DPI", "PAD", "MARGIN_PX", "MAX_OUTPUT_TOKENS"),
+    "readablestem.pipeline.page_reader_figures": (
+        "DPI",
+        "PAD",
+        "MARGIN_PX",
+        "MAX_OUTPUT_TOKENS",
+        "FEW_WORDS_AREA",
+    ),
     "readablestem.pipeline.page_reader_build": (
         "MAX_SOURCE_HINT",
         "HELD_WRITING_MIN_WORDS",
