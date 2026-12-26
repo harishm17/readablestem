@@ -1659,6 +1659,9 @@ LaTeXML source MathML at ingest:
   prefix is written as the micro sign U+00B5, because MathCAT reads "μm" with the Greek letter
   as letters. A `\mu` with no number before it, or before an italic letter (`\mu m g`), stays a
   variable, and so does an `\Omega` that touches its number or a variable (`2\Omega t`).
+- A compound unit typed as one text (`3\,\text{m/s}^2`) is a token for each unit and an operator
+  for each sign, the power on the last (`mathml_shape._split_unit_texts`). MathCAT names one unit
+  to a token: it said "m/s squared" and now says "metres divided by seconds squared".
 - What the speech reads as a unit is marked for the reader: the page writer
   (`safe_html.sanitize_mathml`) runs our own reading once and writes `intent=":unit"` on each
   token whose unit name it said (`speech.spoken_hints`), so MathCAT says "metres seconds to the
