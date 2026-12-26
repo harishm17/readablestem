@@ -254,7 +254,7 @@ def test_a_figures_picture_is_cut_clear_of_the_text_beside_it():
     page.insert_text((90, 100), "Graph 2: Velocity (m/s) of the cart against time", fontsize=9)
     page.insert_text((90, 112), "Velocity (m/s)", fontsize=9)
     page.draw_rect(pymupdf.Rect(90, 125, 280, 190), color=(0, 0, 0), fill=(0, 0, 0))
-    graph = element((80, 90, 300, 200)).model_copy(
+    graph = element((80, 96, 300, 200)).model_copy(
         update={"caption": "Graph 2: Velocity (m/s) of the cart against time"}
     )
     region = clear_region(doc.tobytes(), graph, [])
