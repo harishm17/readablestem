@@ -1731,7 +1731,8 @@ READER = {
     "struck": [said("deleted: struck end deleted")],
     "blanks": [said("blank", "Checkbox, not checked:", "Fig 1 Steam blank capword")],
     "page_label": [
-        {"html": ("Page 4",), "epub": ("Page 4",), "listen": ("Page 4",)}  # Word has its own pages
+        said("Page 4"),
+        {"html": ("Show the original page 4",)},  # the number on the page, not its place in the PDF
     ],
 }
 

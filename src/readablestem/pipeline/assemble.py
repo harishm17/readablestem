@@ -370,41 +370,41 @@ KEPT_IMAGE_LABEL = "Not converted."
 KEPT_PICTURE_LABEL = "Shown as a picture, not converted to text."
 KEPT_IMAGE_WORDS = {
     "handwritten_page": (
-        "Page {page}: handwritten notes, not converted to text.",
+        "{Page}: handwritten notes, not converted to text.",
         KEPT_IMAGE_LABEL,
         "A page of handwritten notes.",
     ),
     "scanned_page": (
-        "Page {page}: a scanned page, not converted to text.",
+        "{Page}: a scanned page, not converted to text.",
         KEPT_IMAGE_LABEL,
         "A scanned page.",
     ),
     "unread_page": (
-        "Page {page}: not converted to text.",
+        "{Page}: not converted to text.",
         KEPT_IMAGE_LABEL,
         "A page shown as a picture.",
     ),
     "page_read_failed": (
-        "Page {page}: this page could not be read.",
+        "{Page}: this page could not be read.",
         KEPT_IMAGE_LABEL,
         "This page could not be read.",
     ),
     # Not drawn at all: nothing was read from the page and no picture of it could be made,
     # so the file says that and nothing more (the figure has no picture, `original`).
     "page_not_rendered": (
-        "Page {page}: this page could not be shown.",
+        "{Page}: this page could not be shown.",
         KEPT_IMAGE_LABEL,
         "This page could not be shown.",
     ),
     "handwriting_on_page": (
-        "Part of page {page}, shown as a picture, not converted to text.",
+        "Part of {page}, shown as a picture, not converted to text.",
         KEPT_PICTURE_LABEL,
         "",
     ),
     # A block of a page converted from an image that the instructor chose to keep as the
     # picture (`_kept_prose`): not a page, and not a whole-page reason either.
     "image_page_text": (
-        "Text on page {page}, not converted to text.",
+        "Text on {page}, not converted to text.",
         KEPT_IMAGE_LABEL,
         "Text on the page, shown as a picture.",
     ),
@@ -428,10 +428,10 @@ IMAGE_PAGE_NOTE = Words(
     "Compare it with the original.",
 )
 IMAGE_PAGE_LABEL = Words("Note:", "Converted from an image of the page.")
-IMAGE_PAGE_SHOW = Words("Show the original page {page}")
+IMAGE_PAGE_SHOW = Words("Show the original {page}")
 IMAGE_PAGE_ORIGINAL_ALT = Words(
-    "Original of page {page}.",
-    "Original of page {page}, shown for comparing with the converted text.",
+    "Original of {page}.",
+    "Original of {page}, shown for comparing with the converted text.",
 )
 # The label of a figure's note: to the student what is missing, to the checker what to do.
 FIGURE_LABEL = Words("No description.", "Needs a description.")
@@ -1419,6 +1419,14 @@ class _Renderer:
             return f"PDF page {position}", position
         return f"Page {position}", position
 
+    def page_in_words(self, page: int) -> str:
+        """The page as its marker names it, inside a sentence: "page 137", "PDF page 5"."""
+        said, _ = self.page_words(page)
+        return said if said.startswith("PDF") else said[:1].lower() + said[1:]
+
+    def with_page(self, words: str, page: int) -> str:
+        return words.format(Page=self.page_words(page)[0], page=self.page_in_words(page))
+
     def mark_for(self, page: int) -> str:
         """The marker for `page`, which becomes the last page written."""
         self.last_page = page
@@ -1443,11 +1451,11 @@ class _Renderer:
             noun = "picture"
         else:
             noun = "figure"
-        where = self.page_words(element.page)[0] if self.mark_pages else ""
         if noun == "page":
-            what = where or "This page"
+            what = self.page_words(element.page)[0] if self.mark_pages else "This page"
         else:
-            what = f"{noun.capitalize()} on {where.lower()}" if where else noun.capitalize()
+            where = f" on {self.page_in_words(element.page)}" if self.mark_pages else ""
+            what = noun.capitalize() + where
         text = "{verb} your instructor about this " + noun
         link = contact_link(self.contact, self.titles.text, what, text)
         if link is not None and self.audience == CHECKER:
@@ -1944,7 +1952,8 @@ class _Renderer:
         ):
             # Writing on a converted page that the reading left out, not yet described: its
             # picture, said to be unconverted (the instructor's words replace this alt text).
-            alt = self.image_alt(element, f"Part of page {element.page + 1}, not converted.")
+            where = self.page_in_words(element.page)
+            alt = self.image_alt(element, f"Part of {where}, not converted.")
             return self.flag_block(
                 element, "image_page_omitted", self.kept_figure(picture(alt)),
                 KEPT_IMAGE_LABEL, OMITTED_NOTE,
@@ -1952,8 +1961,8 @@ class _Renderer:
         if fix is not None and fix.status in NOT_CONVERTED and fix.reason in KEPT_IMAGE_WORDS:
             # A page (or handwriting) kept as an image: what it is, never "a figure".
             alt, label, note = KEPT_IMAGE_WORDS[fix.reason]
-            alt = self.image_alt(element, alt.format(page=element.page + 1))
-            figure = f"<figure>{picture(alt)}</figure>"
+            alt = self.image_alt(element, self.with_page(alt, element.page))
+            figure = self.kept_figure(picture(alt))
             return self.flag_block(element, fix.reason, figure, label, note)
         if fix is None:
             reason = "no_fix"
@@ -2014,7 +2023,7 @@ class _Renderer:
         original page in a `<details>` the reader opens (no script; the summary is the
         control and says which page). Without the picture, the notice alone."""
         self.add_style("image_page", student_sheet.IMAGE_PAGE)
-        page = element.page + 1
+        page = self.page_in_words(element.page)
         label = say(IMAGE_PAGE_LABEL, self.audience)
         body = say(IMAGE_PAGE_NOTE, self.audience)
         notice = f'<p><span class="flag-label">{label}</span> {body}</p>'
@@ -2502,7 +2511,7 @@ _FIXED_ALT_IMG = re.compile(
             flat_alt_lead(r'[^"<>]') + r'[^"<>]{1,500}',
             # A kept page's alt names its page: any number in its place.
             *(
-                re.escape(alt).replace(re.escape("{page}"), r"\d+")
+                re.sub(r"\\\{[Pp]age\\\}", r"(?:PDF )?[Pp]age [^\"<>]{1,40}", re.escape(alt))
                 for alt, *_ in KEPT_IMAGE_WORDS.values()
             ),
         ]

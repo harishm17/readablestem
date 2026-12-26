@@ -2,7 +2,6 @@
 -- (pipeline/export_docx.py passes this with --lua-filter). It runs inside pandoc, on the
 -- parsed document, and sees only what pandoc kept: it can name nothing outside the page.
 --
---   * a page marker ("Page 12", `div.pagebreak`) goes: a Word document has its own pages;
 --   * the skip link, which only a web page needs, goes;
 --   * a figure with no picture in it (a picture left out, said in words) is written as
 --     paragraphs: pandoc writes a figure as a one-cell table, a layout table for a screen
@@ -19,12 +18,6 @@
 --     `<span data-eq="KEY" data-reading="...">`. Every one is tried once, in a single
 --     test document, with the writer that makes the file; the keys that fail are written to
 --     stderr as `RSFAIL KEY` for the export to count (pipeline/export_docx.py).
-
-function Div(div)
-  if div.classes:includes("pagebreak") then
-    return {}
-  end
-end
 
 function Link(link)
   if link.classes:includes("skip-link") then
