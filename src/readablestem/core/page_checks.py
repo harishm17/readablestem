@@ -156,6 +156,8 @@ ROWS: tuple[CheckLine, ...] = (
     _page("rtl_text", "required", holds="right-to-left text, whose words may be out of order"),
     # a paragraph or list item whose words the page lacks
     _page("text_not_on_page", "required"),
+    # lines of the PDF's own text that the reading of the page had left out
+    _page("lines_missing", "required"),
     # --- the text pass
     # passages printed in color, which the converted file does not keep
     _document("colour_used", "optional", not_checked=True),

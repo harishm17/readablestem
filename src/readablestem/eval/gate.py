@@ -427,6 +427,7 @@ GUARDED_CONSTANTS: dict[str, tuple[str, ...]] = {
         "MAX_SOURCE_HINT",
         "HELD_WRITING_MIN_WORDS",
         "MAX_LEVEL",
+        "HEAD_BAND",
     ),
     # the text-layer check: what it compares, restores and notes on the reader's page
     "readablestem.pipeline.page_reader_layer_check": (
@@ -434,6 +435,8 @@ GUARDED_CONSTANTS: dict[str, tuple[str, ...]] = {
         "MOVED_MIN",
         "UNDECODED_SHARE",
         "MAX_TOKENS",
+        "LOST_WORDS",
+        "ORDINARY_LETTERS",
         "PAGE_NUMBER_BAND",
     ),
     "readablestem.models.base": ("UNTRUSTED_NOTICE",),
@@ -486,6 +489,7 @@ UNGUARDED_CONSTANTS: dict[str, dict[str, str]] = {
     },
     "readablestem.pipeline.page_reader_figures": {"TIMEOUT_S": _WAIT},
     "readablestem.pipeline.page_reader_layer_check": {
+        "HEAD_BAND": "imported from `page_reader_build`, where it is guarded",
         "MARGIN_BAND": "imported from `layout.furniture`, where the band is defined",
     },
     "readablestem.pipeline.page_reader_answer": {

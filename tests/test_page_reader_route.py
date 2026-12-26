@@ -1032,9 +1032,14 @@ def test_a_typed_maths_page_is_the_readers_when_it_is_on_and_stays_layouts_other
     record = on.image_pages.per_page[0]  # type: ignore[union-attr]
     assert (record.route, record.outcome) == ("page_reader", "converted")
     words = " ".join(e.text or "" for e in on.elements)
-    assert "Reader words only." in words and "Cart number" not in words  # replaced, not doubled
-    # whole lines the reader did not write are counted by the text-layer check, not put back
-    assert "Cart number" not in on.html and record.reader["layer_unrestored"] >= 1
+    # The lines the reader did not write are back, once each and in their places, and the page
+    # asks one question about all of them, whose card shows each place.
+    assert "Reader words only." in words and on.html.count("Cart number 3 runs") == 1
+    assert words.index("Cart number 0") < words.index("Then cart 3 slows")
+    (decision,) = [d for d in triage.decisions(on) if "text.lines_missing" in d.reasons]
+    lost = [f for f in on.fixes if f.reason == "text.lines_missing"]
+    assert decision.members == len(lost) >= 2
+    assert [n.page for n in on.notices if n.code == "lines_missing"] == [0] * len(lost)
     # its words were held against its own text layer: it was not read from a picture
     assert "image-page-note" not in on.html
     assert not [n for n in on.notices if n.code == "image_page_converted"]
@@ -1150,7 +1155,9 @@ def test_a_typed_page_with_a_table_is_the_readers_when_it_is_on_and_layouts_othe
     record = on.image_pages.per_page[0]  # type: ignore[union-attr]
     assert (record.route, record.outcome) == ("page_reader", "converted")
     words = " ".join(e.text or "" for e in on.elements)
-    assert "Reader words only." in words and "Cart number" not in words
+    assert "Reader words only." in words
+    # the sentences and the rows its answer lacks are back
+    assert all(words.count(w) == 1 for w in ("Cart number 2", "two 3.1", "three 4.0"))
 
 
 @pytest.mark.parametrize(
@@ -1350,12 +1357,14 @@ def test_a_paragraph_over_a_break_beside_a_reader_page_is_joined_when_both_pages
     # Layout's own joins with the reader off; the same two with it on; none when it says no.
     assert spans(off) == spans(joined) == [(0, 1), (1, 2)]
     assert spans(apart) == []
-    # Every line of pages 1 and 3 is said once either way; page 2 is the reader's alone.
+    # Every line of pages 1 and 3 is said once either way; page 2 is
+    # the reader's, with the lines it left out.
     for result in (joined, apart):
         assert all(said(result, f"Zebra{i}") == 1 for i in range(8))
         assert said(result, "wombat0") == 1
         assert all(said(result, f"Walrus{i}") == 1 for i in range(1, 6))
-        assert not any(said(result, f"{w}{i}") for w in ("Mango", "Quince") for i in range(6))
+        assert all(said(result, f"Mango{i}") == 1 for i in range(3))
+        assert all(said(result, f"Quince{i}") == 1 for i in range(6))
         assert said(result, "Reader0") == 1 and said(result, "ons of the reader") == 1
     first = next(e for e in joined.elements if "Zebra0" in (e.text or ""))
     last = next(e for e in joined.elements if "Reader end" in (e.text or ""))

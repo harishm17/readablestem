@@ -2147,8 +2147,8 @@ def _convert(
                 # own text layer was not read from a picture (`image_page.held_against_layer`).
                 typed_pages = {r.page for r in routes if r.route in reader_route.TYPED_ROUTES}
                 for number, found in layer_counts.items():
-                    checked = found["layer_letters"] > 0 and not any(
-                        k.startswith("layer_skipped_") for k in found
+                    checked = found["layer_letters"] > 0 and not (
+                        found["layer_unclean"] or any(k.startswith("layer_skipped_") for k in found)
                     )
                     if number in typed_pages and checked:
                         image_page.held_against_layer(image_built[number])

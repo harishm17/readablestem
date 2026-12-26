@@ -4,6 +4,8 @@ the reader dropped that the page's own text layer puts back."""
 
 from __future__ import annotations
 
+import json
+
 import pymupdf
 import pytest
 
@@ -18,7 +20,7 @@ from readablestem.pipeline.page_reader_build import (
     add_omitted_words_notes,
     build_page,
 )
-from readablestem.pipeline.page_reader_layer_check import check_page as layer_check_page
+from readablestem.pipeline.page_reader_layer_check import check_pages
 
 FEED = "Fertiliser should be applied once every season in the early spring for best growth."
 WATER = "Water the seedlings gently after planting and keep the soil moist but not soaked."
@@ -125,9 +127,9 @@ def test_a_word_the_reader_dropped_comes_back_from_the_pages_own_text(shaded: bo
         e.model_copy(update={"source_hint": "L1" if (e.text or "").startswith("Fert") else "L2"})
         for e in built.elements
     ]
-    counts = layer_check_page(doc.tobytes(), 0, built, "", None)
+    counts = check_pages(doc.tobytes(), {0: built}, [], {})[0]
     assert [e.text for e in built.elements if e.text] == [FEED, WATER]
-    assert counts["layer_restored"] == 1 and counts["layer_unrestored"] == 0
+    assert counts["layer_restored"] == 1 and counts["layer_lost"] == 0
     # the restore is noted for the reviewer and counted on the job page
     assert [n.code for n in notices.from_layer_notes(built.elements)] == ["layer_words_noted"]
 
@@ -143,11 +145,79 @@ def test_a_wrong_digit_sign_or_unit_in_a_sentence_is_noted_and_not_changed(
     doc.new_page().insert_text((72, 200), line.format(printed), fontsize=11)
     built = _built(f"<page_html><p>{line.format(read)}</p></page_html>")
     built.elements[:] = [e.model_copy(update={"source_hint": "L1"}) for e in built.elements]
-    layer_check_page(doc.tobytes(), 0, built, "", None)
+    check_pages(doc.tobytes(), {0: built}, [], {})[0]
     (paragraph,) = [e for e in built.elements if e.kind is Kind.PARAGRAPH]
     assert paragraph.text == line.format(read)
     (note,) = paragraph.notes
     assert note.kind == "layer" and all(w in note.text for w in {*printed.split(), *read.split()})
+
+
+HAN = "\u690d\u7269\u9700\u8981\u6c34\u548c\u9633\u5149"  # (plants need water and sunlight)
+
+
+@pytest.mark.parametrize(
+    ("line", "answer", "report", "asked"),
+    [
+        (WATER, "", {}, True),
+        (HAN, "", {}, True),  # no spaces between its words
+        ("(b) Photosynthesis", "", {}, True),  # an answer option: short, and gone whole
+        # the reader's word that it left the line out is no excuse, but for a running head
+        (WATER, "", {"what": "a paragraph", "where": "L2", "why": "not needed"}, True),
+        (WATER, "", {"what": "running head", "where": "L2", "why": "running head"}, True),
+        # the same words in another order, a formula's names, and a figure's description
+        (WATER, f"<p>{' '.join(reversed(WATER.split()))}</p>", {}, False),
+        ("cosh log max lim sup", r"<p>\\(\\cosh \\log \\max\\)</p>", {}, False),
+        (
+            WATER,
+            f'<figure data-role="photo"><p class="summary">A sign: {WATER}</p></figure>',
+            {},
+            False,
+        ),
+    ],
+    ids=["line", "han", "option", "left-out", "mid-page-head", "order", "names", "figure"],
+)
+def test_a_line_the_reading_lacks_is_put_back_in_place_with_one_required_decision(
+    line: str, answer: str, report: dict[str, str], asked: bool
+) -> None:
+    doc = pymupdf.open()
+    page = doc.new_page()
+    page.insert_text((72, 200), FEED, fontsize=11)
+    page.insert_text((72, 300), line, fontsize=11, fontname="china-s" if line == HAN else "helv")
+    page.insert_text((72, 400), "The last sentence of this page is here.", fontsize=11)
+    left_out = json.dumps({"left_out": [report]} if report else {})
+    built = _built(
+        f"<page_html><p>{FEED}</p>{answer}"
+        "<p>The last sentence of this page is here.</p></page_html>"
+        f"<page_report>{left_out}</page_report>"
+    )
+    for at, cited in ((0, "L1"), (-1, "L3")):
+        built.elements[at] = built.elements[at].model_copy(update={"source_hint": cited})
+    before = [e.text for e in built.elements]
+    counts = check_pages(doc.tobytes(), {0: built}, [], {})[0]
+    if not asked:
+        assert [e.text for e in built.elements] == before and not counts["layer_lost"]
+        return
+    assert [e.text for e in built.elements] == [before[0], line, *before[1:]]
+    fix = built.fixes[built.elements[1].id]
+    assert (fix.review, fix.reason) == ("required", "text.lines_missing")
+
+
+@pytest.mark.parametrize(("read", "noted"), [("3.1", 0), ("3.7", 1)])
+def test_a_table_whose_numbers_are_not_the_pages_is_noted(read: str, noted: int) -> None:
+    doc = pymupdf.open()
+    page = doc.new_page()
+    for row, text in enumerate(("Cart  Time", "two  3.1", "one  2.5")):
+        page.insert_text((72, 200 + 40 * row), text, fontsize=11)
+    built = _built(
+        "<page_html><table><tr><th>Cart</th><th>Time</th></tr><tr><td>one</td>"
+        f"<td>2.5</td></tr><tr><td>two</td><td>{read}</td></tr></table>{END}"
+    )
+    built.elements[:] = [e.model_copy(update={"source_hint": "L1-L3"}) for e in built.elements]
+    check_pages(doc.tobytes(), {0: built}, [], {})
+    (table,) = [e for e in built.elements if e.kind is Kind.TABLE]
+    assert len(table.notes) == noted and all(
+        w in n.text for n in table.notes for w in (read, "3.1")
+    )
 
 
 def test_a_word_dropped_between_two_inline_equations_comes_back_in_its_own_place() -> None:
@@ -158,7 +228,7 @@ def test_a_word_dropped_between_two_inline_equations_comes_back_in_its_own_place
     doc.new_page().insert_text((72, 200), line, fontsize=11)
     built = _built(r"<page_html><p>As \(x\) we see it is true for \(y\) here.</p></page_html>")
     built.elements[:] = [e.model_copy(update={"source_hint": "L1"}) for e in built.elements]
-    counts = layer_check_page(doc.tobytes(), 0, built, "", None)
+    counts = check_pages(doc.tobytes(), {0: built}, [], {})[0]
     (paragraph,) = [e for e in built.elements if e.kind is Kind.PARAGRAPH]
     assert " it is really true for " in (paragraph.text or "")
     assert counts["layer_restored"] == 1

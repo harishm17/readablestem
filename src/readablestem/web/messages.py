@@ -512,6 +512,9 @@ REASON_MESSAGES: dict[str, str] = {
     "the words.",
     "text.not_on_page": "Words of this part are not in the page students are given. Read it "
     "against the original, and put the words back if students need them.",
+    "text.lines_missing": "The reading of this page left these lines out. They were put back from "
+    "the PDF's own text, where the PDF has them. Compare them with the original: if students need "
+    "them, choose Looks right; if not, leave them out.",
     # Table step (pipeline.table_step)
     "table_not_rebuilt": "This table is kept as an image of the original, so screen readers "
     "cannot read its cells: keep it as an image or rebuild it as a table yourself.",
@@ -640,6 +643,9 @@ NOTICE_MESSAGES: dict[str, str] = {
     "order: compare it with the original.",
     "text_not_on_page": "Words of a part of the page are not in the page students are given: "
     "read it against the original, and put the words back if students need them.",
+    "lines_missing": "The reading of this page left lines of the PDF's own text out. They were put "
+    "back where the PDF has them: compare them with the original, and leave out what students do "
+    "not need.",
     "link_scheme_dropped": "A link in the PDF was not kept because it was not a web or "
     "email address.",
     "link_text_unclear": "A link's text does not say where it goes (for example, click "

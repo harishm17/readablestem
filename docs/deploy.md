@@ -471,4 +471,7 @@ From 0.5.40, roll back to 0.5.39 freely while `FEATURE_SECOND_LOOK` is off: noth
 Once it has been on, a result it checked holds fields and a decision source 0.5.39 refuses to
 load: turn the switch off instead, or fix forward.
 
+From 0.5.41, roll back to 0.5.40 only before the first page with lines the reader left out is
+converted: its notice code (`lines_missing`) is one 0.5.40 refuses to load. After that, fix forward.
+
 If data has to come back, restore a backup: operations.md, "Restoring for real".
