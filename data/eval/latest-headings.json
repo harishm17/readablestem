@@ -112,7 +112,7 @@
     "pipeline.validate.MAX_LATEX_CHARS": 2000
   },
   "provenance": {
-    "commit": "59eb1dad0bc81f7d4f5ebd2c0972e129972dd277",
+    "commit": "1ae898e2d1be22de5384b465220c6b7e03ff31ec",
     "clean": true,
     "pipeline_version": "0.5.40",
     "render_version": 17,
