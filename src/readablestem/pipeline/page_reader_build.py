@@ -1235,7 +1235,11 @@ class _Walker:
                 self.counts["description_unconverted"] += 1
                 self._unspoken(clean)
             kept = reading[0] if reading is not None else image_page._clean_literal(clean)
-            pieces.append(f" \\({kept}\\) " if kept else " ")
+            # (a formula stands apart from a word it touches, not from a comma or a bracket)
+            said = "".join(pieces)
+            before = " " if said[-1:].isalnum() or said.endswith("\\)") else ""
+            after = " " if text[found.end : found.end + 1].isalnum() else ""
+            pieces.append(f"{before}\\({kept}\\){after}" if kept else " ")
             pieces.append(self._tag_words(labels))
             at = found.end
         pieces.append(text[at:])

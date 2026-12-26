@@ -218,6 +218,12 @@ def _said(built: Built) -> list[str]:
             "<h3>Stages</h3><ol><li>First</li><li>Then</li></ol></figure>",
             ["figure: Stages\n1. First"],
         ),
+        # a formula in it stands apart from a word it touches, not from a comma or a bracket
+        (
+            '<figure data-role="diagram"><p class="summary">A key.</p><div class="long">'
+            "Forces \\(N\\), \\(w\\) (and \\(f\\)) act on\\(m\\).</div></figure>",
+            [r"figure: Forces \(N\), \(w\) (and \(f\)) act on \(m\)."],
+        ),
         # and a list in a list keeps its place, each paragraph a line of its own
         (
             '<figure data-role="diagram"><p class="summary">A key.</p><div class="long">'

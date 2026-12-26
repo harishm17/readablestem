@@ -13,7 +13,14 @@ import pytest
 
 from readablestem.core.types import Element, Kind
 from readablestem.pipeline import tables
-from readablestem.pipeline.layout import LayoutError, access, analyze, crop, release
+from readablestem.pipeline.layout import (
+    LayoutError,
+    access,
+    analyze,
+    clear_region,
+    crop,
+    release,
+)
 
 
 @pytest.fixture(autouse=True)
@@ -205,3 +212,37 @@ def test_a_page_that_is_only_a_drawing_does_not_say_its_table_search_was_not_mad
     result = analyze(doc.tobytes(), table_search_limited=False)
     assert [e.kind for e in result.elements] == [Kind.FIGURE]
     assert not [n for n in result.notices if n.code == "tables_not_searched"]
+
+
+def test_a_figures_picture_is_cut_clear_of_the_text_beside_it():
+    """The box is close, not exact: the sentence above and the caption below ran through the
+    picture's edges. Another block's line moves the edge; a label of the drawing, or a drawing
+    that would lose something, does not."""
+
+    def page_with(art: pymupdf.Rect) -> bytes:
+        doc = pymupdf.open()
+        page = doc.new_page(width=612, height=792)
+        page.insert_text((72, 100), "The sled slows down as shown in the picture.", fontsize=11)
+        page.draw_rect(art, color=(0, 0, 0), fill=(0, 0, 0))
+        page.insert_text((150, 116), "time in seconds", fontsize=9)
+        page.insert_text((90, 212), "Figure 4 The sled and its forces", fontsize=9)
+        return doc.tobytes()
+
+    figure = element((80, 98, 300, 210)).model_copy(
+        update={"caption": "Figure 4 The sled and its forces"}
+    )
+    text = "The sled slows down as shown in the picture. Its time in seconds is measured."
+    above = Element(
+        id="p1-e1", kind=Kind.PARAGRAPH, page=0, bbox=(70, 85, 400, 104), order=1, text=text
+    )
+    region = clear_region(page_with(pymupdf.Rect(90, 120, 280, 190)), figure, [above])
+    assert region is not None
+    x0, top, x1, bottom = region
+    assert 100 < top < 109 and 190 < bottom < 206  # clear of both lines, the label whole
+    assert (x0, x1) == (78, 302)
+    touching = clear_region(page_with(pymupdf.Rect(90, 90, 280, 190)), figure, [above])
+    assert touching is not None and touching[1] == 96  # the drawing reaches into the line
+    alone = clear_region(
+        page_with(pymupdf.Rect(90, 120, 280, 190)), element((80, 98, 300, 200)), []
+    )
+    assert alone is None

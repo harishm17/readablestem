@@ -707,10 +707,13 @@ def _unit_scale(_element: Element) -> float:
     return 1.0
 
 
-def _size_attrs(element: Element) -> str:
-    """Display the crop at its printed size (a crop is rendered at ~200 dpi)."""
+def _size_attrs(element: Element, png: bytes | None) -> str:
+    """Display the crop at its printed size: the element's box, or the crop's own size when it
+    says the resolution it was cut at (cut clear of the text beside it, `layout.clear_region`)."""
     x0, y0, x1, y1 = element.bbox
     width, height = round((x1 - x0) * _PT_TO_CSS_PX), round((y1 - y0) * _PT_TO_CSS_PX)
+    if png is not None and (size := equation_scale.display_size(png, 1.0, (width, height))):
+        width, height = size
     if 0 < width <= 4000 and 0 < height <= 4000:
         return f' width="{width}" height="{height}"'
     return ""
@@ -806,14 +809,27 @@ WIDE_PICTURE_PX = 240
 _IMG_WIDTH = re.compile(r'\swidth="(\d+)"')
 
 
+def _can_be_wider(image: str) -> bool:
+    """Can the picture `image` starts with be wider than its box in a narrow window?"""
+    if not image.startswith("<img"):
+        return False  # text wraps
+    width = _IMG_WIDTH.search(image[: image.find(">") + 1])
+    return width is None or int(width.group(1)) >= WIDE_PICTURE_PX
+
+
+def _figure_scroller_attrs(image: str, caption: str) -> str:
+    """The tab stop of a `<figure>` whose picture can be wider than the column, as
+    `_picture_scroller_attrs`: its caption names it, or "Picture"."""
+    if not _can_be_wider(image):
+        return ""
+    return ' tabindex="0"' if caption else ' tabindex="0" aria-label="Picture"'
+
+
 def _picture_scroller_attrs(body: str) -> str:
     """The tab stop and name of a kept picture's box when its picture can be wider than the
     box ("" otherwise). A keyboard user can only scroll a box that takes focus (axe
     `scrollable-region-focusable`), as for equations (`_scroller_attrs`)."""
-    if not body.startswith("<img"):
-        return ""  # a figure's picture shrinks with the column, and text wraps
-    width = _IMG_WIDTH.search(body[: body.find(">") + 1])
-    if width and int(width.group(1)) < WIDE_PICTURE_PX:
+    if not _can_be_wider(body):
         return ""
     return ' tabindex="0" role="group" aria-label="Original picture"'
 
@@ -1860,7 +1876,7 @@ class _Renderer:
         """The `width` and `height` of a crop's `<img>`: a figure or table at its printed
         size, an equation at the size of the file's text (T3-15, `pipeline.equation_scale`)."""
         if element.kind is not Kind.EQUATION or png is None:
-            return _size_attrs(element)
+            return _size_attrs(element, png)
         x0, y0, x1, y1 = element.bbox
         printed = (round((x1 - x0) * _PT_TO_CSS_PX), round((y1 - y0) * _PT_TO_CSS_PX))
         size = equation_scale.display_size(png, self.scale_of(element), printed)
@@ -1915,7 +1931,7 @@ class _Renderer:
             img = figure_images.img_html(
                 self.crops.get(element.id),
                 alt,
-                _size_attrs(element),
+                _size_attrs(element, self.crops.get(element.id)),
                 proposal.figure_type if proposal is not None else None,
             )
             return img if img is not None else self.original(element, alt)
@@ -1930,7 +1946,7 @@ class _Renderer:
             # picture, said to be unconverted (the instructor's words replace this alt text).
             alt = self.image_alt(element, f"Part of page {element.page + 1}, not converted.")
             return self.flag_block(
-                element, "image_page_omitted", f"<figure>{picture(alt)}</figure>",
+                element, "image_page_omitted", self.kept_figure(picture(alt)),
                 KEPT_IMAGE_LABEL, OMITTED_NOTE,
             )  # fmt: skip
         if fix is not None and fix.status in NOT_CONVERTED and fix.reason in KEPT_IMAGE_WORDS:
@@ -1957,7 +1973,9 @@ class _Renderer:
             if not alt and not caption:  # decorative: no empty "figure" for screen readers
                 return f'<div class="{DECORATIVE_CLASS}"{ids}>{image}</div>'
             marked = f' class="{DECORATIVE_CLASS}"' if not alt else ""
-            html = f"<figure{marked}{ids}>{image}{caption}</figure>"
+            photo = proposal.figure_type == "photo"  # shrinks with the column, as decoration
+            scrolls = "" if photo or not alt else _figure_scroller_attrs(image, caption)
+            html = f"<figure{marked}{ids}{scrolls}>{image}{caption}</figure>"
             if fix is not None and figure_details.writing_lost_open(fix.checks):
                 # a lost or unreliable copy is a proposal for a person to correct, never a
                 # description a student reads (the alt text and the notice stay)
@@ -1987,7 +2005,7 @@ class _Renderer:
                 name=name,
             )
             return html + details
-        figure = f"<figure>{picture(FIGURE_NOT_DESCRIBED_ALT)}{caption}</figure>"
+        figure = self.kept_figure(picture(FIGURE_NOT_DESCRIBED_ALT), caption)
         label = say(FIGURE_LABEL, self.audience)
         return self.flag_block(element, reason, figure, label, FIGURE_NOTE)
 
@@ -2002,7 +2020,7 @@ class _Renderer:
         notice = f'<p><span class="flag-label">{label}</span> {body}</p>'
         png = self.crops.get(element.id)
         alt = say(IMAGE_PAGE_ORIGINAL_ALT, self.audience, page=page)
-        image = figure_images.img_html(png, alt, _size_attrs(element), "photo")
+        image = figure_images.img_html(png, alt, _size_attrs(element, png), "photo")
         if image is None:
             shown = f'<p class="{AUTHORED_CLASS}">The original image is not available.</p>'
         else:
@@ -2040,6 +2058,10 @@ class _Renderer:
         if text:
             return f'<p class="original-text">{_escape(text)}</p>{unavailable}'
         return unavailable
+
+    def kept_figure(self, image: str, caption: str = "") -> str:
+        """The `<figure>` of a flagged block."""
+        return f"<figure{_figure_scroller_attrs(image, caption)}>{image}{caption}</figure>"
 
     def flag_block(self, element: Element, reason: str, body: str, label: str, note: str) -> str:
         self.flagged.add(element.id)

@@ -923,6 +923,22 @@ def _unit_scale(_element: Element) -> float:
     return 1.0
 
 
+def _clear_crop(pdf: bytes, element: Element, elements: Iterable[Element]) -> bytes | None:
+    """The picture of a figure or a table for the student file, cut clear of the text beside it
+    (`layout.clear_region`); None: the ordinary crop is used."""
+    if element.kind not in (Kind.FIGURE, Kind.TABLE) or image_page.is_original(element):
+        return None
+    others = [e for e in elements if e.page == element.page and e.id != element.id]
+    try:
+        region = layout.clear_region(pdf, element, others)
+        if region is None:
+            return None
+        return layout.crop(pdf, element, region=region, tag_dpi=True)  # shown at its own size
+    except Exception as exc:
+        log.warning("clear crop failed: %s", type(exc).__name__)
+        return None
+
+
 def recrop(pdf: bytes, elements: list[Element]) -> dict[str, bytes]:
     """The pictures a conversion of `pdf` cuts for these elements, without converting
     anything: the crop of every equation, figure and table, an equation's cut sharp for the
@@ -941,6 +957,8 @@ def recrop(pdf: bytes, elements: list[Element]) -> dict[str, bytes]:
                     png = layout.crop(
                         pdf, element, dpi=equation_scale.crop_dpi(scale(element)), tag_dpi=True
                     )
+                else:
+                    png = _clear_crop(pdf, element, elements) or png
             except Exception as exc:
                 log.warning("crop failed: %s", type(exc).__name__)
                 continue
@@ -1076,6 +1094,9 @@ class _Run:
             log.warning("sharp crop failed: %s", type(exc).__name__)
             return None
 
+    def clear_crop(self, element: Element) -> bytes | None:
+        return _clear_crop(self.pdf_bytes, element, self.parents.values())
+
     def line_crop(self, element: Element) -> bytes | None:
         """The line of an inline equation with its span boxed."""
         if not (element.kind is Kind.EQUATION and element.display == "inline"):
@@ -1119,8 +1140,8 @@ class _Run:
             return
         # The student file shows an unconverted equation at the size of its text, cut
         # sharp for that size (T3-15); the model is sent the same crop as ever, and the
-        # review screen shows this one. Any other crop is as it was.
-        self.crops[element.id] = self.sharp_equation(element) or png
+        # review screen shows this one. A figure's or a table's is cut clear of the text beside it.
+        self.crops[element.id] = self.sharp_equation(element) or self.clear_crop(element) or png
         if element.id in self.fixes or image_page.is_original(element):
             return  # decided before any model work: a scanned page, a converted page's picture
         if self.stop.scope is not None:  # still cropped: the output shows the original
@@ -1181,7 +1202,7 @@ class _Run:
         except Exception as exc:
             log.warning("crop failed: %s", type(exc).__name__)
             return
-        self.crops[element.id] = self.sharp_equation(element) or png
+        self.crops[element.id] = self.sharp_equation(element) or self.clear_crop(element) or png
 
     def collect(self, *, block: bool) -> None:
         """Record finished tasks; cancel the queue once the budget is gone."""
