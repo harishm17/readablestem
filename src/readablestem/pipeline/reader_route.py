@@ -36,7 +36,7 @@ the probe could not draw has no picture to read and is not routed.
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 
 from readablestem.core.types import Element, Kind, PageRoute, ReaderReason, ReaderRoute
@@ -91,6 +91,12 @@ ROUTES: Mapping[ReaderReason, ReaderRoute] = {
     TEXT_LAYER_GAPS: R3,
     TYPED_TEXT: R3,
 }
+
+
+def is_typed(route: PageRoute) -> bool:
+    """A page whose own text layer holds its words: an R2 or R3 page, and a typed page layout
+    failed on."""
+    return route.route in TYPED_ROUTES or (route.reason == READ_FAILED and bool(route.also))
 
 
 @dataclass(frozen=True)
@@ -209,7 +215,7 @@ def reasons_for(
     if kept == page_type.PAGE_NOT_RENDERED:
         return []  # no picture of it can be drawn
     if kept == page_type.PAGE_READ_FAILED:
-        return [READ_FAILED]
+        return [READ_FAILED, TYPED_TEXT] if facts and facts.typed else [READ_FAILED]
     if result is None:
         return []
     if facts is None:
@@ -249,14 +255,16 @@ def reader_routes(
     elements: Iterable[Element],
     *,
     typed_pages: bool = False,
+    failed_typed: Collection[int] = (),
 ) -> list[PageRoute]:
     """The pages the reader takes, in page order, each with its route and reasons. A failed
-    page is in `kept`. `typed_pages` (`Settings.page_reader_typed_pages`): pages with no maths
+    page is in `kept`, and in `failed_typed` when it holds typed text: it is then the reader's
+    like any typed page. `typed_pages` (`Settings.page_reader_typed_pages`): pages with no maths
     are routed too (R3)."""
     facts = facts_of(elements)
     routes: list[PageRoute] = []
     for page in sorted({*types, *kept}):
-        seen = facts.get(page, PageFacts())
+        seen = facts.get(page, PageFacts(typed=page in failed_typed))
         reasons = reasons_for(types.get(page), kept.get(page), seen, typed_pages=typed_pages)
         if reasons:
             first, *also = reasons

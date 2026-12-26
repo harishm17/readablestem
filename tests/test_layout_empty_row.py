@@ -21,7 +21,7 @@ from readablestem.config import Settings
 from readablestem.core import uid
 from readablestem.models import OFFLINE_DEFAULTS
 from readablestem.models.fake import FakeVisionClient
-from readablestem.pipeline import layout, page_type
+from readablestem.pipeline import layout, page_type, reader_route
 from readablestem.pipeline.layout import LayoutError, access, document, elements, furniture, lists
 from readablestem.pipeline.layout import page as page_steps
 from readablestem.pipeline.run import convert_pdf
@@ -172,9 +172,15 @@ def test_a_page_that_raises_in_any_step_is_its_picture_and_a_notice_and_the_othe
 def test_a_document_in_which_every_page_raises_still_fails_whichever_steps_they_raise_in(
     monkeypatch,
 ):
-    """Counted over the document: no step has lost every page, but no page could be read."""
-    for stage, page in (("rows", 0), ("tables", 1), ("blocks", 2)):
+    """Counted over the document: no step has lost every page, but no page could be read. The
+    page reader needs nothing of layout: a page it would read is its page all the same, when
+    layout failed on that page alone and when it failed on them all."""
+    takes = reader_route.Takes(typed_pages=True)
+    for stage, page in (("rows", 0), ("list_markers", 1), ("blocks", 2)):
         _make_raise(monkeypatch, stage, KeyError("x"), page=page)
+        laid = layout.analyze(_document(3), reader_takes=takes)
+        assert [r.page for r in laid.reader_routes or [] if takes.takes(r)] == [0, 1, 2]
+        assert laid.kept_pages[page] == page_type.PAGE_READ_FAILED
     with pytest.raises(KeyError):
         layout.analyze(_document(3))
 
