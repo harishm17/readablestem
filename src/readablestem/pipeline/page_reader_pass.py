@@ -177,7 +177,7 @@ def stored_text(
     (`Layout.line_break`)."""
     turned = access.page_rotation(pdf_bytes, number) != 0  # (the blocks' boxes are not turned)
     out: list[Element] = []
-    for block in access.page_blocks(pdf_bytes, number):
+    for block in access.page_blocks(pdf_bytes, number, decoded=True):
         text = ""
         for line in page_reader.layer_lines([block]):
             before, space = line_break(text, line.stored) if text else ("", "")

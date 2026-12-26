@@ -82,7 +82,8 @@ def test_each_sending_setting_moves_every_place_together(tmp_path, switch):
     coming = {m.key for m in recipients.coming_material(base_env.settings)}
     for name in ("privacy", "offices", "summary"):
         before = name == "privacy" and row.key in coming
-        assert row.what in on[name] and (row.what in base[name]) == before, name
+        said = row.label if name == "summary" else row.what  # one page: the short names
+        assert said in on[name] and (said in base[name]) == before, name
     # The one-line notes: the drawing's description and the account deletion notes.
     short = f"{row.short} " if row.short else ""
     # (the page order's row is always sent and shares its name with the page reader's)
