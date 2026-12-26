@@ -63,7 +63,7 @@
   {% if paused_sentence|default("") %}
   <p id="paused-note">{{ paused_sentence }}</p>
   {% endif %}
-  {% if provider_down|default(false) and job.status in ("queued", "running") %}
+  {% if provider_down|default(false) and job.status == "running" %}
   <p id="provider-down-note">The model is not answering right now, so this document
     may stop early with items not converted. If it does, “Try again” converts them once the
     service is back; nothing is lost.</p>

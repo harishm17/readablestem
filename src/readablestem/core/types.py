@@ -229,6 +229,9 @@ class ModelCall(BaseModel):
     # read the document is `served_model`. None: the model asked answered (and every record
     # made before this field), left out of the JSON then.
     served_by: str | None = Field(default=None, exclude_if=lambda v: v is None)
+    # The provider refused the key, or the account has no credit: no request succeeds until the
+    # owner acts (`web.provider_health`). Left out of the JSON when false.
+    account_refused: bool = Field(default=False, exclude_if=lambda v: not v)
     # Width and height the provider said the largest picture it keeps is, when it refused one
     # that was too large (`outcome` "oversized_image"). Left out of the JSON when None.
     picture_limit: list[int] | None = Field(default=None, exclude_if=lambda v: v is None)

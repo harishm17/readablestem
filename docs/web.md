@@ -2482,8 +2482,17 @@ and of 3 give-backs by a stopped worker count from there). What it does not do:
 memory. When the most recent 5 requests, all within 10 minutes, ended in `api_error` or
 `timeout`, the public `/status` page says "Not answering since ...", and a document that is
 waiting or converting says so on its page and in its status box; one answered request ends
-it. It is a hint from this server's own traffic (per process, forgotten on restart), never a
-gate: nothing is refused because of it.
+it. A request refused for the key or the account (no credit) counts at once. While it is so the
+worker claims no new document (log `claims_paused reason=model_service`): each would only end
+unread. It asks the model one tiny question a minute, with nothing from any document, and the
+first answer lets the waiting documents start. `/healthz/ops` answers 503 meanwhile
+(`model_service` on the admin page). It is this server's own memory, forgotten on restart.
+
+**A short overload costs seconds, not pages.** A 5xx, an overload or a connection that could not
+be made (`models.base.SendReply.failing`) pauses every request of the process, as a 429 does, and
+is sent again after 1, 2, 4, 8, 15 and 30 seconds (`next_send`). The requests in flight share that
+minute, so a service that stays down is given up once, not once for each page. Nothing is billed
+for those sends.
 
 **The conversion runs in a child process.** MuPDF reads the untrusted PDF on every page (layout
 analysis, page types, the table detector, the text pass, tagged structure, source facts, every

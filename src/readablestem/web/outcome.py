@@ -507,6 +507,12 @@ WAITING_BUDGET = (
     "Your document stays in the queue and starts then; you can leave this page."
 )
 
+# The same while the model service is down (`web.provider_health`): the worker claims nothing.
+WAITING_SERVICE = (
+    "The model is not answering right now, so no conversion can start. Your document stays in "
+    "the queue and starts by itself when the model answers again; you can leave this page."
+)
+
 
 def _were_not_read(pages: tuple[int, ...]) -> str:
     verb = _plural(len(pages), "was", "were")

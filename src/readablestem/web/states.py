@@ -49,6 +49,7 @@ from readablestem.web import outcome as words
 from readablestem.web.database import as_utc
 from readablestem.web.dates import format_day, format_time
 from readablestem.web.db import Job, JobStatus, utcnow
+from readablestem.web.provider_health import HEALTH
 
 if TYPE_CHECKING:
     from readablestem.config import Settings
@@ -390,6 +391,8 @@ def state_of(
         if ctx.budget_closed:
             reset = _next_reset(ctx.now)
             return _make("waiting_reset", words.WAITING_BUDGET, time=format_time(reset))
+        if HEALTH.is_down():  # the worker claims nothing until it answers
+            return _make("waiting", words.WAITING_SERVICE)
         return _make("waiting", ctx.waiting_line or "Waiting for its turn.")
     if job.status == JobStatus.RUNNING:
         if job.cancel_requested:

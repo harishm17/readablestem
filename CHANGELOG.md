@@ -4,6 +4,11 @@
 
 - A word the page reader marked as unsure is a required decision in every place: it stays in the count
   after it is answered, and a doubted paragraph or list item shows its picture on the review screen.
+- An overload, a server error or a failed connection at the model service pauses every request and
+  is waited out for about a minute. Before, a 5-second overload left most pages of a document
+  unread. While the service is down, or refuses the key or the account for lack of credit, no
+  waiting document is started: one small question a minute finds out when it is back. `/healthz/ops`
+  answers 503 meanwhile.
 - A document the model service or the day's budget stopped part way says "Not finished", names the
   pages the model did not read, and offers "Convert the missing items" before any decision. Before, a
   file with no page read could say "Ready to post". What was already paid for is kept for the next

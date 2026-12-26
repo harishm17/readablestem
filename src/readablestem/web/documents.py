@@ -49,6 +49,7 @@ from readablestem.pipeline import assemble, checked, output_chars
 from readablestem.web import retention, states, titles
 from readablestem.web.database import as_utc
 from readablestem.web.db import SOURCE_MEDIA_PREFIX, Blob, Job, JobStatus
+from readablestem.web.provider_health import HEALTH
 
 
 def plural(n: int, one: str, many: str) -> str:
@@ -328,7 +329,7 @@ def list_version(
 
 def _version(rows: list[tuple[Any, ...]], budget_closed: bool) -> str:
     """The digest of (id, status, pages_done, result_version, error_code) per job, by id."""
-    raw = repr([*rows, budget_closed])
+    raw = repr([*rows, budget_closed, HEALTH.is_down()])
     return hashlib.sha256(raw.encode()).hexdigest()[:16]
 
 

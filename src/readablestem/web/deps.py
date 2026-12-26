@@ -21,6 +21,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from starlette.responses import Response
 
 from readablestem.config import Settings
+from readablestem.core.types import ModelCall
 from readablestem.source import intake as source_intake
 from readablestem.source import pandoc as pandoc_step
 from readablestem.web import (
@@ -88,10 +89,10 @@ class AppContext:
         memory: the worker is a thread here)."""
         return HEALTH
 
-    def record_provider_call(self, outcome: str) -> None:
-        """A model request made in this (web) process ended with `outcome`: a reread. `HEALTH`
-        is the very memory the status page reads."""
-        HEALTH.record(outcome)
+    def record_provider_call(self, call: ModelCall) -> None:
+        """A model request made in this (web) process ended: a reread. `HEALTH` is the
+        very memory the status page reads."""
+        HEALTH.record(call)
 
     @property
     def dev_login_enabled(self) -> bool:

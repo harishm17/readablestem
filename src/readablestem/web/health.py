@@ -1,10 +1,11 @@
 """Readiness (`/readyz`) and the SIGTERM hook.
 
 `/healthz/ops` says the scheduled tasks ran (the backup within 26 hours, the cron within 2)
-and the queue moves: no document that could start has waited `QUEUE_LATE_S`, and no more than
-`FAILURES_PER_HOUR` stopped on our side in the last hour. It answers with the status word
-alone; which check failed, the numbers, the storage, the sandbox probe and the production
-profile's hash are the admin's (`ops_report`, `/admin/health`, `/admin`).
+and the queue moves: no document that could start has waited `QUEUE_LATE_S`, no more than
+`FAILURES_PER_HOUR` stopped on our side in the last hour, and the model service answers.
+It answers with the status word alone; which check failed, the numbers, the storage, the
+sandbox probe and the production profile's hash are the admin's
+(`ops_report`, `/admin/health`, `/admin`).
 `/healthz` says the process answers and the database does. `/readyz` says the service can
 do its job: the database answers and takes a write within a second, the worker thread is
 alive and not stuck, and the model provider is set up. Each check is one word; nothing in the
@@ -141,9 +142,10 @@ def queue_numbers(session: Session, ctx: AppContext) -> dict[str, int]:
 
 def ops_freshness(ctx: AppContext) -> tuple[bool, list[str]]:
     """(fresh, stale names): the backup ran in the last 26 hours and the cron in the last 2
-    (`ops.heartbeat`); "queue" and "failures" when `queue_numbers` passes its bounds. Names
-    only. A database that does not answer is reported as "database", so the outside check
-    cannot pass on a failed read."""
+    (`ops.heartbeat`); "queue" and "failures" when `queue_numbers` passes its bounds;
+    "model_service" while it does not answer or refuses the key or the account. Names only. A
+    database that does not answer is reported as "database", so the outside check cannot pass on a
+    failed read."""
     try:
         with session_scope(ctx.factory) as session:
             stale = heartbeat.stale_names(session)
@@ -157,6 +159,8 @@ def ops_freshness(ctx: AppContext) -> tuple[bool, list[str]]:
         stale = [*stale, "queue"]
     if queue["failed_last_hour"] > FAILURES_PER_HOUR:
         stale = [*stale, "failures"]
+    if ctx.provider_health().is_down():  # documents wait until it answers (`web.worker`)
+        stale = [*stale, "model_service"]
     return not stale, sorted(stale)
 
 

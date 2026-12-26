@@ -397,7 +397,7 @@ def read_equation(
             ctx.client_factory(ctx.settings, budget),
             lambda: _count_against_allowance(request, job.user_id),
             # How each request ended counts toward the model provider's status, as the worker's do.
-            lambda call: ctx.record_provider_call(call.outcome),
+            ctx.record_provider_call,
         )
         # A question this document's model has already answered is answered from the record.
         client = _PageAnswers(sending, DbStepCache(ctx.factory, job_id), ctx.settings)
