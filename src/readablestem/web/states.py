@@ -126,6 +126,9 @@ TABLE: dict[str, Row] = {
     # Finished with no decision open, but a part is a picture, a page is left out or a
     # structure check failed (or none is stored): "Ready" and what remains (SW7).
     "ready_remains": Row("Ready", GAPS, True),
+    # Its stored result holds something this version does not know (the tool was rolled back):
+    # the file is served as it was stored, and the review waits for the newer version.
+    "newer_version": Row("Converted by a newer version", GAPS, True),
     "sample": Row("Sample", SAMPLE, True),
     "deleted": Row("Deleted on {date}", WAITING, True),
 }
@@ -133,7 +136,7 @@ TABLE: dict[str, Row] = {
 # summary's (`pipeline.checked`) and the notices', never a template's.
 READY_KEYS = frozenset({"ready", "ready_remains", "look_first", "not_checked"})
 # The states that have something to keep, so "Keep for 7 days" is offered (F-316).
-KEEPS = READY_KEYS | {"needs_decisions", "not_finished", "partly_converted"}
+KEEPS = READY_KEYS | {"needs_decisions", "not_finished", "partly_converted", "newer_version"}
 # Gap notes of parts nobody has read yet, because the service or the day's budget stopped first.
 STOPPED_GAPS = frozenset({"service_outage", "stopped_early"})
 # Gap notes that converting again cannot close, so the job can still be shared.
@@ -296,6 +299,8 @@ class Facts:
     lease_until: datetime | None = None
     is_sample: bool = False
     opened: bool = False  # somebody who can review it has opened the converted file
+    readable: bool = True  # this version can read the stored result
+    file_current: bool = True  # its file can be served without that (`Job.file_current`)
     deleted: bool = False
     deleted_on: datetime | None = None
     image_pages: bool = False  # the box "Convert scanned or handwritten pages" was checked
@@ -322,6 +327,7 @@ class Facts:
             lease_until=job.lease_until,
             is_sample=bool(job.is_sample),
             opened=job.opened_at is not None,
+            file_current=job.file_current,
             image_pages=bool(job.image_pages),
             cancel_requested=job.cancel_requested_at is not None,
             rerun_version=job.rerun_version,
@@ -408,6 +414,8 @@ def state_of(
         return _make("converting", job_page.stage_sentence(dict(job.progress or {})))
     if job.status == JobStatus.FAILED:
         return _stopped(job, left, viewer, ctx)
+    if not job.readable:
+        return _newer_version(job, counts)
     if job.unfinished_code == CANCELED:  # converting what its owner stopped uses no try
         left = max(1, left)
     state = _done(job, counts, left, viewer, ctx)
@@ -415,6 +423,16 @@ def state_of(
         return state
     again = rerun_step(job) if state.retry is None else None
     return replace(state, rerun=again, unfinished=_unfinished_message(job.unfinished_code))
+
+
+def _newer_version(job: Facts, counts: Counts) -> State:
+    # A draft waits too: the page that asks before one leaves is made from the result.
+    takes_file = job.file_current and not counts.open
+    return _make(
+        "newer_version",
+        f"{words.NEWER_VERSION} {words.NEWER_VERSION_FILE}" if takes_file else words.NEWER_VERSION,
+        (Step("download", "Download", f"/jobs/{job.id}/download"),) if takes_file else (),
+    )
 
 
 def _unfinished_message(code: str | None) -> str:
@@ -911,7 +929,7 @@ def load(
         and (r.error_code or not r.open_decisions)
         and not _stored_plain(r)
     ]
-    results: dict[str, tuple[Any, int | None]] = {}
+    results: dict[str, tuple[Any, int | None, bool]] = {}
     if with_result:
         for job in session.scalars(select(Job).where(Job.id.in_(with_result))):
             # The set event stores the list's facts: for a row from before a column, and for
@@ -921,13 +939,17 @@ def load(
                 not job.open_decisions and not _facts_current(job.state_facts)
             ):
                 job.result_json = job.result_json
-            results[job.id] = (job.result_json, job.open_decisions)
+            results[job.id] = (job.result_json, job.open_decisions, job.file_current)
     out: dict[str, State] = {}
     for r in rows:
-        result, opened = results.get(r.id, (None, r.open_decisions))
+        result, opened, current = results.get(r.id, (None, r.open_decisions, True))
         counts = Counts(open=int(opened or 0))
+        readable = True
         if result:
-            counts = counts_of(checked.of_result(DocumentResult.model_validate(result)))
+            try:
+                counts = counts_of(checked.of_result(DocumentResult.model_validate(result)))
+            except ValidationError:
+                readable = False
         elif _stored_plain(r):
             stored = r.state_facts
             counts = Counts(0, stored.get("whole"), stored.get("remains") or "")
@@ -945,6 +967,8 @@ def load(
             lease_until=r.lease_until,
             is_sample=bool(r.is_sample),
             opened=r.opened_at is not None,
+            readable=readable,
+            file_current=current,
             cancel_requested=r.cancel_requested_at is not None,
         )
         out[r.id] = state_of(facts, counts, context=context)

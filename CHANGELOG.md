@@ -21,6 +21,12 @@
 - A new account is told about how many pages its daily budget still pays for, before its page limit:
   at upload, on the page chooser and on the Account page. A document or batch that does not fit is
   told so while it waits. Before, the form promised 150 pages when the money covered about 14.
+- The review card of scanned or handwritten pages no longer says that the tool does not convert them.
+  It says they were not read and has the button that reads them, where the job page has it.
+- The job page's card says how many links the file has and how many were left out because they were
+  not web addresses. Before, "7 of 11 links kept" named a loss that had not happened.
+- After a rollback, a document a newer version converted says "Converted by a newer version": its page
+  and its file open, and its review says to wait. Before, both pages answered 500.
 
 ## Pipeline 0.5.40, speech 9 (2026-12-26): a second look at each finished page, one level for a numbered series of headings
 

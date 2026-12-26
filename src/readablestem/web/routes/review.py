@@ -181,7 +181,7 @@ from readablestem.web.routes.jobs import (
     restart_owner_clock,
 )
 from readablestem.web.shares import REVIEW
-from readablestem.web.states import READ_AGAIN
+from readablestem.web.states import READ_AGAIN, Facts, read_pages_step
 from readablestem.web.table_card import TableCard, table_card
 from readablestem.web.views import (
     DECISION_NOUNS,
@@ -719,6 +719,8 @@ class PageGroupView:
     # The job asked for them to be read, and reading them again may work (ux-instructor row 6):
     # the card offers the try that sends those pages again: its label (`states.READ_AGAIN`).
     read_again: str = ""
+    # Whole pages that "Read the pages kept as pictures" would read (`JobView.read_pages`).
+    readable: bool = False
     values: dict[str, str] = field(default_factory=dict)
     error: str | None = None
     notices: list[Notice] = field(default_factory=list)
@@ -744,20 +746,20 @@ PAGE_GROUP_WORDS: dict[str, dict[str, tuple[str, str]]] = {
         "title": ("Handwritten page, not converted", "Handwritten pages, not converted"),
         "lead": ("{pages} is handwritten.", "{pages} are handwritten."),
         "explain": (
-            "This tool does not convert handwriting. In the HTML the page is an image marked "
-            "“Not converted”, so a student using a screen reader hears only that.",
-            "This tool does not convert handwriting. In the HTML each page is an image marked "
-            "“Not converted”, so a student using a screen reader hears only that.",
+            "It was not read. In the HTML the page is an image marked “Not converted”, so a "
+            "student using a screen reader hears only that.",
+            "They were not read. In the HTML each page is an image marked “Not converted”, so a "
+            "student using a screen reader hears only that.",
         ),
     },
     "scanned_page": {
         "title": ("Scanned page, not converted", "Scanned pages, not converted"),
         "lead": ("{pages} is a scanned image.", "{pages} are scanned images."),
         "explain": (
-            "This tool does not convert scans. In the HTML the page is an image marked “Not "
-            "converted”, so a student using a screen reader hears only that.",
-            "This tool does not convert scans. In the HTML each page is an image marked “Not "
-            "converted”, so a student using a screen reader hears only that.",
+            "It was not read. In the HTML the page is an image marked “Not converted”, so a "
+            "student using a screen reader hears only that.",
+            "They were not read. In the HTML each page is an image marked “Not converted”, so a "
+            "student using a screen reader hears only that.",
         ),
     },
     "unread_page": {
@@ -810,7 +812,7 @@ PAGE_GROUP_WORDS: dict[str, dict[str, tuple[str, str]]] = {
 }
 # Pages the job asked to be read from an image and that were tried but stayed images
 # (`outcome.tried_pages`, ux-instructor row 6): whatever reason they were kept for, they could
-# not be read this time; "this tool does not convert scans" is for a job that did not ask.
+# not be read this time. A job that did not ask is offered it (`JobView.read_pages`).
 PAGE_GROUP_NOT_READ = {
     "title": ("Page not read this time", "Pages not read this time"),
     "lead": ("{pages} could not be read this time.", "{pages} could not be read this time."),
@@ -952,6 +954,7 @@ def page_group_view(
         hidden=hidden,
         reading=reading_note(result, pages) if not region else "",
         read_again=READ_AGAIN if read_again else "",
+        readable=reason in ("handwritten_page", "scanned_page", "unread_page"),
         button=button,
         members=waiting,
         pages=pages,
@@ -1497,6 +1500,8 @@ def _load_versioned(request: Request, job_id: str, user: CurrentUser) -> Loaded:
         # No summary: the review screens count from the result they just read, and only the
         # job page shows the counts `job_view(with_page=True)` makes (a second pass over it).
         view = job_view(session, job, role=role)
+        if view.is_owner:
+            view.read_pages = read_pages_step(Facts.of(job), get_ctx(request).settings)
         result = DocumentResult.model_validate(job.result_json or {})
         refresh_readings(result)  # "Read aloud roughly as" says what the rules in force say
         crops = crop_sizes(session, job.id)

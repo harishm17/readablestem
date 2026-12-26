@@ -1472,6 +1472,7 @@ offer and the admin queue (F-213).
 | `ready` | Ready to post | finished, none open, no gap note, and the summary says ready (below) | Ready | Download, Share |
 | `not_checked` | Converted, not checked yet | what would be `ready` or `ready_remains`, but nobody who can review it has opened the review, the preview or the listening page since it was converted (`jobs.opened_at`) | Ready | Download, Share |
 | `ready_remains` | Ready | finished, none open, no gap note, but a part is a picture, a page is left out or a structure check failed: the message says which | Ready | Download, Share |
+| `newer_version` | Converted by a newer version | finished, but its stored result holds a value this version does not know (the tool was rolled back; `Facts.readable`): the page and the file open, the review and the settings answer 409 with the same sentence (`app._on_unreadable`) | Ready | Download |
 | `look_first` | Converted: 2 things to look at | finished, none open, no gap note, but lines hold it until a person has looked (`holds` in `core.page_checks`): the message lists every one, then what remains | Ready | See the empty pages or Confirm the language when that is one of them, Download, Share |
 | `sample` | Sample | the recorded sample | its state's | Open |
 | `deleted` | Deleted on Nov 11, 2026 | past its deletion time (the batch page) | Needs you | Upload it again |
@@ -3006,8 +3007,9 @@ image itself without script).
   typed page; docs/layout.md "Hidden text and page types"): one card for every page of
   one reason (`routes/review.py page_group_view`; their fixes share a "pg-" group key).
   It says which pages and what they are ("Pages 2 and 3 are handwritten."), what students
-  get ("This tool does not convert handwriting. In the HTML each page is an image marked
-  “Not converted”, so a student using a screen reader hears only that."), when "Convert
+  get ("They were not read. In the HTML each page is an image marked “Not converted”, so a
+  student using a screen reader hears only that."); while the job page offers "Read the pages
+  kept as pictures" (`states.read_pages_step`), the card offers it to the owner too; when "Convert
   scanned or handwritten pages" was checked and the page was tried and stayed an image,
   says instead that it could not be read this time ("Pages 1 and 2 could not be read this
   time."; `PAGE_GROUP_NOT_READ`, whatever reason the page was kept for: the fix keeps the reason

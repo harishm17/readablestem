@@ -282,6 +282,13 @@ class Job(Base):
             self.opened_at = utcnow()
 
     @property
+    def file_current(self) -> bool:
+        """The stored HTML says what the stored result says. A first conversion's file is marked
+        out of date only so that it is made again with its version line
+        (`output.output_changed`)."""
+        return not self.html_stale or (self.output_version or 1) == 1
+
+    @property
     def has_html(self) -> bool:
         """A page has been made. Answered from `html_version`; a row from before that column
         is read once and its version stored (the set event)."""

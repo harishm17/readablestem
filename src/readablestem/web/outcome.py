@@ -519,6 +519,13 @@ NOT_OPENED = (
 )
 
 # The same while the model service is down (`web.provider_health`): the worker claims nothing.
+# A finished document whose stored result this version cannot read: a newer version of the tool
+# made it, before the tool was rolled back.
+NEWER_VERSION = (
+    "This document was made by a newer version of this tool than the one running now, so its "
+    "review and its details open again when the tool is updated. Nothing is lost."
+)
+NEWER_VERSION_FILE = "The converted file is as it was, and can be downloaded."
 WAITING_SERVICE = (
     "The model is not answering right now, so no conversion can start. Your document stays in "
     "the queue and starts by itself when the model answers again; you can leave this page."
@@ -765,8 +772,8 @@ def image_pages_offer(
 # A page the image page pass was asked to read and kept as an image: the job asked for its
 # scanned and handwritten pages (ux-instructor row 6). Its fix keeps the reason the page was
 # kept for ("scanned_page", ...), as for a page never sent, so what is said of it comes from
-# the pass's record of it (`ImagePageRecord.outcome`): it "could not be read this time", never
-# "this tool does not convert scans". A try asks again for every answer that was not kept
+# the pass's record of it (`ImagePageRecord.outcome`): it "could not be read this time".
+# A try asks again for every answer that was not kept
 # (`pipeline.run._PageAnswers` keeps an answer it could read, nothing else), so a page with one
 # of these outcomes may be read on another try; "empty" (an answer with nothing usable, kept),
 # "no_image" and a spend cap's stop would not change.

@@ -590,6 +590,12 @@
 {% call form("job.retry", "/jobs/" ~ job.id ~ "/retry", {"class": "inline-form"}) %}
   <button type="submit" class="button-secondary" aria-describedby="hint-{{ key }}">{{ pg.read_again }}</button>
 {% endcall %}
+{# Never asked: the job page's own step, where the pages are decided too. #}
+{% elif pg.readable and pg.waiting and job.read_pages %}
+{% call form("job.retry", job.read_pages.href, {"class": "inline-form"}) %}
+  <p id="read-{{ key }}">{{ job.read_pages.explain }}</p>
+  <button type="submit" class="button-secondary" aria-describedby="read-{{ key }}">{{ job.read_pages.label }}</button>
+{% endcall %}
 {% endif %}
 {# Handwriting on a typed page: the piece, cut out. A whole page is the page picture itself,
    so it is not repeated in the card (it pushed the choices below the first screen). #}

@@ -20,6 +20,8 @@
     {% elif state.download_in_status %}
       {% set next_step = ("/jobs/" ~ job.id ~ "/download", "Download the HTML file") %}
     {% endif %}
+  {% elif state.key == "newer_version" and state.steps %}{# its result cannot be read, its file can #}
+    {% set next_step = (state.steps[0].href, "Download the HTML file") %}
   {% endif %}
   <div class="status-head">
     <p class="status-line"><span class="status-badge status-{{ state.badge }}">{{ state.label }}</span>

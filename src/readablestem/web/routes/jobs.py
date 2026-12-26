@@ -29,6 +29,7 @@ from urllib.parse import quote
 from fastapi import APIRouter, Depends, Form, Query, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import RedirectResponse, Response
+from pydantic import ValidationError
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import set_committed_value
@@ -614,10 +615,11 @@ def _remade(ctx: AppContext, session: Session, job: Job) -> bool:
                 checked_on=last_decision(session, job),
             )
     except Exception as exc:
-        if job.html_stale or job.html is None:
+        if job.html is None or not job.file_current:
             raise  # a review write changed the result: no stored page says what it says
-        # Only the renderer is newer. The stored page is still this result's page, so it
-        # is served as it was before pages were made again; the failure is ours to read.
+        # Only the renderer is newer (or older: a rollback), or the file has no version line
+        # yet. The stored page is still this result's page, so it is served as it was before
+        # pages were made again; the failure is ours to read.
         log_exception(logger, "older_page_not_remade", exc, job_id=job.id)
         return True
     stored = result.model_dump(mode="json", exclude={"html"})
@@ -1950,9 +1952,13 @@ def load_job_status(request: Request, job_id: str, user: CurrentUser) -> JobView
         )
 
     with session_scope(ctx.factory) as session:
-        return current_file(
-            ctx, session, job_id, user, lambda job, _role: output.export_state(job), viewed
-        ).taken
+        try:
+            return current_file(
+                ctx, session, job_id, user, lambda job, _role: output.export_state(job), viewed
+            ).taken
+        except ValidationError:  # a newer version's result, with a change its file does not have
+            job = job_access(session, job_id, user, VIEW)
+            return viewed(job, output.export_state(job))
 
 
 def status_context(request: Request, job: JobView) -> dict[str, Any]:
@@ -2103,6 +2109,9 @@ def draft(
     (`output.check`), with the file type it asked for. With no decision open, the job page's
     finish line. A person who can only view is never offered a draft."""
     job = load_job_status(request, job_id, user)
+    if job.state is not None and job.state.key == "newer_version":
+        raise PageError(409, job.state.label, outcome_words.NEWER_VERSION,
+                        context={"job_id": job_id})  # fmt: skip
     if job.status != JobStatus.DONE or job.page is None:
         raise PageError(409, "Not ready yet", "This document has not finished converting.",
                         context={"job_id": job_id})  # fmt: skip

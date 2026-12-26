@@ -23,7 +23,7 @@ from readablestem.core.types import (
     Notice,
     Status,
 )
-from readablestem.web import states
+from readablestem.web import output, states
 from readablestem.web.db import Job, JobStatus, session_scope
 
 
@@ -133,6 +133,10 @@ def test_a_text_decision_is_one_decision_and_deciding_it_makes_the_job_shareable
     assert title(html).startswith("Ready to post:")
 
 
+def section_of_main(html: str) -> str:
+    return html[html.index("<main") : html.index("</main>")]
+
+
 def section_of_status(html: str) -> str:
     start = html.index('id="job-status"')
     return html[start : html.index("</div>", start)]
@@ -185,6 +189,39 @@ def test_a_stopped_job_offers_no_decisions_and_nothing_to_keep(web):
     assert "decisions need you" not in page_text(html)
     assert f'action="/jobs/{job_id}/keep"' not in html
     assert f'action="/jobs/{job_id}/retry"' in html
+
+
+@pytest.mark.parametrize("part", ["element", "page_route", "changed_since", "decisions_open"])
+def test_a_result_a_newer_version_stored_keeps_its_page_and_its_file(web, part):
+    """After a rollback a stored result can hold a kind this version does not know: the document
+    says so and its file is served as it was; its review says the same, never a fault page. A
+    file that a later change is not in, or that is a draft, is not handed out."""
+    if part != "decisions_open":
+        clean(web.converter.output.result)
+    job_id = convert(web)
+    with session_scope(web.ctx.factory) as session:
+        job = session.get(Job, job_id)
+        assert job is not None
+        data = dict(job.result_json)
+        if part != "page_route":
+            data["elements"] = [{**data["elements"][0], "kind": "hologram"}, *data["elements"][1:]]
+        else:
+            data["page_routes"] = [{"page": 0, "route": "r9", "reason": "new"}]
+        job.result_json = data
+        if part == "changed_since":
+            output.output_changed(job, output.DECISION)
+    has_file = part in ("element", "page_route")
+    said = states.TABLE["newer_version"].label
+    client = web.browser
+    page = client.get(f"/jobs/{job_id}")
+    assert page.status_code == 200 and said in title(page.text)
+    assert ("Download the HTML file" in section_of_status(page.text)) is has_file
+    file = client.get(f"/jobs/{job_id}/download", follow_redirects=True)
+    assert file.status_code == (200 if has_file else 409)
+    assert client.get("/app").status_code == 200
+    review = client.get(f"/jobs/{job_id}/review", follow_redirects=True)
+    assert review.status_code == 409 and said in page_text(review.text)
+    assert "<form" not in section_of_main(review.text)
 
 
 def test_a_job_with_no_tries_left_is_never_told_to_try_again(web):

@@ -629,32 +629,24 @@ def _table_row(facts: SourceFacts, result: DocumentResult) -> Row | None:
     return Row("read a table cell by cell", pdf, html + ".")
 
 
-def link_counts(facts: SourceFacts, result: DocumentResult) -> tuple[int, int, int]:
-    """(links in the PDF, links kept in the HTML, links dropped because they were not web
-    or email addresses): what the link row of the card says (T1-15)."""
-    kept = sum(1 for e in result.elements for link in e.links if link.kind in ("uri", "internal"))
-    dropped = sum(n.count for n in result.notices if n.code == "link_scheme_dropped")
-    return facts.links, kept, dropped
-
-
 def _link_row(facts: SourceFacts, result: DocumentResult, yes: str) -> Row | None:
+    """The links the HTML has, and the ones left out on purpose. The PDF's own count is not set
+    against them: it counts clickable areas, so a link over two lines is two, and links that
+    cover no words are none in the text (T1-15)."""
     if not facts.links:
         return None
-    total, kept, dropped = link_counts(facts, result)
-    pdf = f"Yes: {plural(total, 'link')}."
-    if kept >= total:
-        return Row("follow the links", pdf, f"{yes}: {plural(kept, 'link')}.")
-    html = f"{kept} of {plural(total, 'link')} kept"
+    kept = sum(len(e.links) for e in result.elements)
+    dropped = sum(n.count for n in result.notices if n.code == "link_scheme_dropped")
+    html = f"{yes}: {plural(kept, 'link')}" if kept else "No: no link was kept"
     if not dropped:
-        return Row("follow the links", pdf, html + ".")
-    were = "was" if dropped == 1 else "were"
-    html += f"; {dropped} {were} not web addresses."
+        return Row("follow the links", "Yes.", html + ".")
+    html += f"; {dropped} {'was' if dropped == 1 else 'were'} not to a web address."
     notice = next(
         (n for n in notice_rules.current(result) if n.code == "link_scheme_dropped"), None
     )
     section = notice_rules.section(notice) if notice is not None else "not_handled"
     href = "#worth-checking-heading" if section == "worth_checking" else "#not-handled-heading"
-    return Row("follow the links", pdf, html, href, "See the notes")
+    return Row("follow the links", "Yes.", html, href, "See the notes")
 
 
 def _title_row(facts: SourceFacts, result: DocumentResult) -> Row:
