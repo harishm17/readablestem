@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- A word the page reader marked as unsure is a required decision in every place: it stays in the count
+  after it is answered, and a doubted paragraph or list item shows its picture on the review screen.
+
 ## Pipeline 0.5.40, speech 9 (2026-12-26): a second look at each finished page, one level for a numbered series of headings
 
 - New, off until 2026-12-27 UTC (`FEATURE_SECOND_LOOK`): once a file is built, each page read from its

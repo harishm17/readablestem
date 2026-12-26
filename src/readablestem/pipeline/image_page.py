@@ -1476,7 +1476,7 @@ def build(
             ):
                 fix.checks = [*fix.checks, fallback_check()]
                 triage.ask_if_checked(fix)
-    required = sum(1 for f in builder.fixes.values() if f.review == "required")
+    required = sum(1 for f in builder.fixes.values() if triage.tier_for(f) == "required")
     optional = sum(1 for f in builder.fixes.values() if f.review == "optional")
     record = ImagePageRecord(
         page=page,

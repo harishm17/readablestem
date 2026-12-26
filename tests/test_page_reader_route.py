@@ -937,6 +937,7 @@ def test_every_doubt_the_reader_writes_is_counted_once_and_asks_on_the_block_tha
             assert page_reader_build.DOUBT_REASON in element.reasons, element.kind
         else:
             assert any(c.code == "reader_doubt" for c in fix.checks), element.kind
+            assert fix.review == "required", element.kind  # (also once somebody has answered)
     table = next(f.table for f in built.fixes.values() if f.table is not None)
     first = next(c for c in table.grid.cells if (c.row, c.col) == (0, 0))
     assert {r.kind for r in first.runs} == {"deleted", "blank"}

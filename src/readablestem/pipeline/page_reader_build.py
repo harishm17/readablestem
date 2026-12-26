@@ -3034,7 +3034,7 @@ def build_page(
     blocks = sum(by_kind.values())
     if blocks == 0:
         return None
-    required = sum(1 for f in builder.fixes.values() if f.review == "required")
+    required = sum(1 for f in builder.fixes.values() if triage.tier_for(f) == "required")
     optional = sum(1 for f in builder.fixes.values() if f.review == "optional")
     record = ImagePageRecord(
         page=page,
@@ -3151,8 +3151,6 @@ def raise_doubts(elements: list[Element], fixes: dict[str, Fix]) -> int:
         if any(c.name == DOUBT_CHECK for c in fix.checks):
             continue
         fix.checks = [*fix.checks, _doubt_check()]
-        if fix.status is Status.ACCEPTED:
-            fix.status = Status.NEEDS_REVIEW
         triage.ask_if_checked(fix)
     return raised
 
@@ -3262,7 +3260,5 @@ def add_doubt_checks(elements: Sequence[Element], fixes: dict[str, Fix]) -> int:
         if fix.status is Status.FAILED or any(c.name == DOUBT_CHECK for c in fix.checks):
             continue
         fix.checks = [*fix.checks, _doubt_check()]
-        if fix.status is Status.ACCEPTED:
-            fix.status = Status.NEEDS_REVIEW
         asked += triage.ask_if_checked(fix)
     return asked

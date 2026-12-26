@@ -24,7 +24,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from urllib.parse import quote, urlencode
 
-from readablestem.core import inline
+from readablestem.core import inline, triage
 from readablestem.core.types import DocumentResult, Element, Fix, Kind, Notice
 from readablestem.pipeline import notices as notice_rules
 from readablestem.pipeline.text_pass import context_words, unclear_link_text, visible_text
@@ -164,7 +164,7 @@ def shown_in_review(place: Place, fixes: dict[str, Fix]) -> bool:
     that are about the file's language (the job page has the control)."""
     notice = place.notice
     fix = fixes.get(notice.element_id or "")
-    if fix is not None and fix.review == "required" and notice.code in DECISION_CODES:
+    if fix is not None and triage.tier_for(fix) == "required" and notice.code in DECISION_CODES:
         return False
     return notice.page is not None or notice.element_id is not None
 

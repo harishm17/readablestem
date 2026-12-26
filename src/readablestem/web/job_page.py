@@ -791,7 +791,7 @@ def _line(
     fix = fixes.get(notice.element_id or "")
     decision: Literal["open", "made"] | None = None
     label = ""
-    if fix is not None and fix.review == "required" and notice.code in DECISION_NOTICES:
+    if fix is not None and triage.tier_for(fix) == "required" and notice.code in DECISION_NOTICES:
         decision = "open" if fix.pending else "made"
         label = labels.get(fix.element_id, "")
     where = f"Page {notice.page + 1}" if notice.page is not None else "The whole document"
