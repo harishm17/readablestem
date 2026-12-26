@@ -229,7 +229,8 @@ does.
 - No secrets in the repo; `.env.example` holds placeholder names only. CI runs gitleaks.
 - Every dependency has a row in docs/dependencies.md, which `scripts/dependency_record.py
   --write` makes from `uv.lock`, the `Dockerfile`, each package's own metadata and
-  `data/dependency_facts.toml`. Run it after either file changes. The test suite fails for
+  `data/dependency_facts.toml`. Run it when a dependency is added or removed or its license
+  changes; the record holds no versions, so an update alone needs nothing. The test suite fails for
   a locked package with no row, a license that is neither permissive nor accepted in the
   facts file with a reason, a package that reads a stranger's bytes and names no limits or no
   hostile-input tests, and a system package with neither a version in the `Dockerfile` nor

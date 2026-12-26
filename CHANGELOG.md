@@ -8,6 +8,8 @@
 - Removed: `eval order`, `eval ledger`, `make reproduce-rerun` and the headings and tables gates,
   with their records and docs. The replay of the corpus holds what a page says, headings and tables
   included.
+- `docs/dependencies.md` holds no versions, so a dependency update that changes nothing else passes
+  as it is. A new package, a changed license or a missing limit still fails.
 
 ## Pipeline 0.5.40, speech 9 (2026-12-26): a second look at each finished page, one level for a numbered series of headings
 
