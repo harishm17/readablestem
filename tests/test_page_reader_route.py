@@ -156,14 +156,16 @@ def test_a_less_than_sign_that_is_not_markup_does_not_open_a_tag():
 
 def _said(built: Built) -> list[str]:
     """Everything a built page says, as "kind: words": each element's text or caption, an
-    equation's LaTeX with its display, a figure's alt, long description and facts, a cell's
-    words."""
+    equation's LaTeX with its display and as it was read, a figure's alt, long description and
+    facts, a cell's words."""
     said: list[str] = []
     for e in built.elements:
         if e.kind is Kind.EQUATION:
             said.append(f"{e.display}: {e.page_latex}")
         said.extend(f"{e.kind.value}: {t}" for t in (e.text, e.caption) if t)
     for f in built.fixes.values():
+        if f.equation is not None:
+            said.append(f"formula: {f.equation.latex}")
         if f.figure is not None:
             facts = [x.text for x in f.figure.facts]
             said.extend(f"figure: {t}" for t in (f.figure.alt, f.figure.long_description, *facts))
@@ -248,6 +250,8 @@ def _said(built: Built) -> list[str]:
             "<table><tr><th>Rule</th></tr><tr><td>\\[a=b\\]\\[c=d\\]</td></tr></table>",
             ["a=b \\text{\n"],
         ),
+        # a formula in a sentence keeps its signs
+        ("<p>Then \\(x-1<0\\) holds.</p>", ["formula: x-1<0"]),
     ],
     ids=[
         "root",
@@ -264,6 +268,7 @@ def _said(built: Built) -> list[str]:
         "caption",
         "blank",
         "td-displays",
+        "inline-sign",
     ],
 )
 def test_no_word_of_the_answer_is_lost_wherever_the_reader_puts_it(html: str, kept: list[str]):
@@ -513,6 +518,9 @@ READS, OTHER = "claude-sonnet-5-6", "claude-opus-5-6"
 def settings(**kw: Any) -> Settings:
     kw.setdefault("model_provider", "anthropic")  # the reader runs on Claude only (Settings)
     kw.setdefault("page_reader_scans", True)  # (most tests here read a scan with the reader)
+    # (each test turns on the routes it is about: the others show what the reader replaces)
+    kw.setdefault("feature_page_reader", False)
+    kw.setdefault("page_reader_typed_pages", False)
     return Settings(_env_file=None, feature_image_pages=True, **kw)  # type: ignore[call-arg]
 
 

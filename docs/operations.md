@@ -839,7 +839,7 @@ Nothing it prints is document content.
 | Job | What it checks |
 |---|---|
 | `static` (3.12, 3.14) | `ruff check`, `ruff format --check`, `ty check src`, `scripts/dead_code.py` (no function, class, method or property of the package without a caller in `src` or `scripts`; tests do not count), a compile of every Python file and an import of every module |
-| `pytest` (shards) | `pytest -n auto --shard i/3` on Python 3.12, the version production runs (offline, parallel; Postgres tests use the embedded server). Python 3.14 gets the `static` checks only. Rules and sharding: [development.md](development.md), "CI" |
+| `pytest` (shards) | `pytest -n logical --shard i/3` on Python 3.12, the version production runs (offline, parallel; Postgres tests use the embedded server). Python 3.14 gets the `static` checks only. Rules and sharding: [development.md](development.md), "CI" |
 | `shard-coverage` | Every collected test ran in exactly one shard, and every route of the app gave some test its own answer (not only a refusal) |
 | `ci-passed` | Fails if any other job failed or was cancelled; the one check to require in branch protection |
 | `postgres` | `alembic upgrade head` and `alembic check` (models match migrations), then `pytest -m postgres`, against a Postgres 18 service container (the major the backup image uses). Zero collected tests fails the job |
@@ -847,7 +847,7 @@ Nothing it prints is document content.
 | `dependency-audit` | `pip-audit` over the exported lock (all groups and extras); any known vulnerability fails the job. An unfixable one needs a commented ignore entry in the workflow |
 | `CodeQL` (own workflow) | CodeQL for Python and GitHub Actions on push to main and weekly |
 | `docker` | Builds the image production deploys (no push; `INSTALL_LATEXML=true`, as on Railway) and checks the entry point, the non-root user, LaTeXML and ImageMagick's locked-down policy |
-| `eval-gate` | `readablestem eval gate --require-current` for the two tasks that need no model, `headings` and `tables-local`: `data/eval/baseline-<task>.json` against its `latest-<task>.json`. The tasks that call a model are measured by hand (docs/eval.md). Fails on a regression, a changed judge, or a latest report the current prompts did not produce |
+| `eval-gate` | When a change touches the package: `readablestem eval burden --against data/eval/burden-corpus.json --same`, a replay of the corpus from its recorded answers. Fails when a page says something else, or an upload asks for other decisions, than the committed record has (docs/eval.md, "The replay record, and CI"). The tasks that call a model are measured by hand |
 | `secret-scan` | gitleaks over the full history |
 
 Every action is pinned to a commit SHA with its tag in a comment; Dependabot proposes

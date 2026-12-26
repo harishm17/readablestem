@@ -792,6 +792,5 @@ To repeat (free):
 ```
 uv run readablestem eval pipeline --task tables --mode local --real-dir data/real-tables --out dev.json
 uv run readablestem eval pipeline --task tables --mode local --real-dir data/real-tables-heldout2 --out held2.json
-uv run readablestem eval gate --current dev.json --baseline data/eval/baseline-tables-local.json
 uv run python scripts/tables_heldout2.py pool|select|build --cache DIR   # how the set was made
 ```

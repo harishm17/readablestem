@@ -28,7 +28,6 @@ printed pages read differently.
 | `make gold` | Fetch the sample gold set (3 sections of `physics`, chapter 2) into `data/gold/` |
 | `make gold-licenses` | Write every OpenStax book's license to `data/openstax-licenses.csv` |
 | `make reproduce` | Offline reproduction: gold files against their manifests, committed eval reports against the gold they were scored on, the scorer's ceiling, then the committed numbers. No key, no network, no browser |
-| `make reproduce-rerun` | The same, plus a re-run of the headings and tables tasks (no model) compared with the committed reports; needs network on the first run, Chromium and the fonts above |
 | `make eval-latex-check` | Scorer check: known-correct LaTeX for every sample equation (`tests/fixtures/sample_latex_predictions.jsonl`) must match leniently; also runs in CI via `pytest` |
 | `make proof-check` | Check the pins and the hashes of the recorded run in `proof/bundles/`; runs nothing. `make proof`, the replay, runs at the tag: see docs/proof.md |
 
@@ -165,7 +164,6 @@ snapshot before the change (from a worktree of the old commit) and one after.
 |---|---|
 | `src/readablestem/gold/openstax.py` | OpenStax fetcher: book lookup, CC BY gate, page selection, extraction, JSONL + manifest |
 | `src/readablestem/gold/heldout.py` | the pre-registered held-out set: 15 sections, registered hashes, pinned fetch, `verify_gold` (see docs/eval.md) |
-| `src/readablestem/gold/layout_gold.py` | reading-order gold from a document's source (LaTeXML HTML, OpenStax XHTML, a written unit list), the page rules and a set's registry (see docs/eval.md) |
 | `src/readablestem/eval/split.py` | development and held-out by document, and `eval bar`: only a held-out score under the production profile meets a bar |
 | `src/readablestem/eval/measure.py` | a measured replay of the test corpus under the production profile: each upload converted as a job is, in its own process (page kinds, step facts, dollars, seconds, memory) |
 | `src/readablestem/eval/cost.py` | `eval cost`: dollars a page by page kind and by step, the steps not built yet with their estimates, the open pool's reach |
@@ -231,7 +229,8 @@ does.
 - No secrets in the repo; `.env.example` holds placeholder names only. CI runs gitleaks.
 - Every dependency has a row in docs/dependencies.md, which `scripts/dependency_record.py
   --write` makes from `uv.lock`, the `Dockerfile`, each package's own metadata and
-  `data/dependency_facts.toml`. Run it after either file changes. The test suite fails for
+  `data/dependency_facts.toml`. Run it when a dependency is added or removed or its license
+  changes; the record holds no versions, so an update alone needs nothing. The test suite fails for
   a locked package with no row, a license that is neither permissive nor accepted in the
   facts file with a reason, a package that reads a stranger's bytes and names no limits or no
   hostile-input tests, and a system package with neither a version in the `Dockerfile` nor

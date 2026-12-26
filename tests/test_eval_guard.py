@@ -108,9 +108,9 @@ def test_a_trailer_waives_only_the_change_it_sits_on() -> None:
     change of another commit; a trailer on every commit that changes a prompt does."""
     report = "Re-made report\n\nEval-Unchanged: the record itself\n"
     prompt = ("Reword the prompt", [PROMPT])
-    changed = [PROMPT, "data/eval/latest-headings.json"]
+    changed = [PROMPT, "data/eval/latest-figures.json"]
     code, lines = guard.check(
-        changed, "", "", commits=[prompt, (report, ["data/eval/latest-headings.json"])]
+        changed, "", "", commits=[prompt, (report, ["data/eval/latest-figures.json"])]
     )
     assert code == 1 and "waived" not in "\n".join(lines)
 

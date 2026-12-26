@@ -19,7 +19,7 @@ cache beside the fetched files, holds the rest. `scripts/corpus_refresh.py` rebu
 
 Reading-order labels ("gold") sit in `gold/`, one file per entry. The manifest's `labels`
 table says how each kind of labels was made, which `group` of pages they are (`real`,
-`self-made` or `edge`: `eval order` reports by it) and whether the blocks were drawn
+`self-made` or `edge`) and whether the blocks were drawn
 `by_hand`. For committed and builder
 entries the labels hold the text of each block. For public entries they hold no text: each
 block is a list of character ranges into the page's own words, so the text exists only once

@@ -71,8 +71,8 @@ would have to be answered by a person on every page it fired on.
 
 A learned layout reader beats the rules on held-out real pages by a margin that the held-out
 comparison shows, on every run of it: the comparison rows (PyMuPDF's learned reader, Docling,
-and the PDF's own tag order) are kept offline in the layout eval (`readablestem eval order`)
-so they can be run again without a model. A margin that appears on development pages only does
+and the PDF's own tag order) were kept offline in the layout eval (`readablestem eval order`,
+removed in December 2026 and kept in git). A margin that appears on development pages only does
 not count; neither does one that needs a model call on every page.
 
 ## Revisit in progress

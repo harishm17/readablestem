@@ -3,7 +3,9 @@
 Code: `src/readablestem/pipeline/page_reader*.py` (the request, the answer, the build, the pass),
 `pipeline/reader_route.py` (which pages it takes); tests: `tests/test_page_reader_route.py`,
 `tests/test_page_checks.py`. The setting is `FEATURE_PAGE_READER`; it is on in production since 2026-12-12 UTC
-(`PAGE_READER_SCANS` since 2026-12-13 UTC).
+(`PAGE_READER_SCANS` since 2026-12-13 UTC). It is on in the code's defaults too, with
+`PAGE_READER_SCANS` and `PAGE_READER_TYPED_PAGES`, so the CLI, the tests and the evals run what
+production runs. With `MODEL_PROVIDER=openai` the default is off, since it was measured on Claude only.
 The measurement reports (S3 page checks, S4 graded run, OP-40 display equations) are working
 notes of wave 17 and are not in this repository; this page gives their numbers, each with its
 sample size, and says what they do not show.
@@ -40,7 +42,7 @@ the decision on the result (`page_routes`):
   page with handwriting regions or something painted that nothing was read from, text turned
   into outlines under a recognition layer, a page whose reading failed. R1 pages are read only
   with `PAGE_READER_SCANS=true` and when the job asked to convert scanned or handwritten pages.
-  With `PAGE_READER_SCANS` off (the default), the reader never reads an R1 page: the
+  With `PAGE_READER_SCANS` off, the reader never reads an R1 page: the
   image-page pass reads it, or leaves it as layout did, exactly as with the reader off. An
   typed page with an R1 reason (handwriting or a picture beside typed text, outlined text) that
   also holds maths is read, as an R2 page; with `PAGE_READER_TYPED_PAGES` every such typed page
@@ -49,8 +51,8 @@ the decision on the result (`page_routes`):
 - **R2**, typed maths the equation step would read: a typed page with an equation element
   (inline or display, except a bold letter in running text). R2 pages are read whenever the
   setting is on, whatever the job's choice, so a typed page with maths is sent as a whole page.
-- **R3**, every other typed page, so that with `PAGE_READER_TYPED_PAGES=true` (the code's
-  default is off) the reader takes every typed page with something on it. The reasons say what
+- **R3**, every other typed page, so that with `PAGE_READER_TYPED_PAGES=true` (the
+  default) the reader takes every typed page with something on it. The reasons say what
   is on the page, in this order: `typed_figure` (layout made a figure element that is not a handwriting region or a
   page image), `typed_table` (layout made a table element; the table search is not made
   with the setting on, so only results stored before have it) and `text_layer_gaps` (the page's
@@ -304,7 +306,7 @@ table row. Requests carry no file name and no email, and the PDF itself is not s
 
 `FEATURE_PAGE_READER=true`, with `FEATURE_IMAGE_PAGES` as the job's choice for R1 pages.
 `FEATURE_PAGE_READER` is on in production since 2026-12-12 00:22 UTC.
-`PAGE_READER_SCANS` (default off) lets the reader take R1 pages too. It was kept off at first
+`PAGE_READER_SCANS` lets the reader take R1 pages too. It was kept off at first
 because a blind-graded test showed the reader is much better than the image-page path on typed
 pages with maths but dropped lines on scanned pages without saying so (OP-46). OP-46 step 3 and
 the second run over the course PDFs (below) found it now does better than the image-page path
@@ -315,7 +317,7 @@ both use it. With `PAGE_READER_SCANS` off the reader still takes a typed page wi
 also has handwriting or a picture on it, or whose text is drawn as outlines with a recognition
 layer. `PAGE_READER_SCANS` has its own privacy row (`page_reader_scans`), so a production start
 with it on before 2026-12-13 is refused.
-`PAGE_READER_TYPED_PAGES` (the code's default is off; on in production) lets the reader take R3 pages, so
+`PAGE_READER_TYPED_PAGES` lets the reader take R3 pages, so
 every typed page (`reader_route.reader_routes`, `typed_pages`; off, nothing new is stored). It is
 a setting of its own because it sends pictures of pages the privacy notice did not name before its
 row (`page_reader_typed`): a production start with it on before 2026-12-26 is refused. It matters

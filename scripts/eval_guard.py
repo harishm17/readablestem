@@ -181,13 +181,11 @@ _ANSWER_PATTERNS = (
 
 ANTHROPIC_REPORTS = (
     "latest-equations.json",
-    "latest-headings.json",
     "latest-figures.json",
     "latest-document.json",
 )
-# The page reader (`pipeline/page_reader*.py`) runs only under the production profile, so the
-# one committed record that sends its requests is the replay record; the `latest-*` reports are
-# made at the code defaults, where it is off.
+# The one committed record that sends the page reader's requests (`pipeline/page_reader*.py`) is
+# the replay record: the `latest-*` reports were made while its default was off.
 PAGE_READER_REPORTS = (REPLAY_RECORD,)
 # The two records that run the whole pipeline: the document task (code defaults) and the replay
 # (production profile). Text every request carries is measured by both.
@@ -206,7 +204,7 @@ PROMPT_REPORTS: dict[str, tuple[str, ...]] = {
     "figure_exam_part": ("latest-figures.json", "latest-document.json"),
     "judge_figure": ("latest-figures.json",),
     "judge_long_description": ("latest-figures.json",),
-    "table": ("latest-tables-local.json", "latest-document.json"),
+    "table": ("latest-document.json",),
     # The scanned and handwritten pages pass is not in the document task's sections (typed
     # PDFs), so its report is the practice-set run of the pass itself (docs/eval-handwriting.md).
     "image_page": ("latest-image-pages.json",),

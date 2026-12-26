@@ -103,10 +103,12 @@ jobs:
       # split by `--shard` (tests/_sharding.py): files are dealt to the shards by recorded
       # duration, tests/shard_durations.json. A file with no recorded time still lands in
       # exactly one shard, and `shard-coverage` fails the run if any test ran in none.
+      # `-n logical` is one worker for each of the runner's 4 processors; `auto` counts cores and
+      # starts 2.
       - name: Pytest (offline; live OpenStax and model tests are opt-in)
         run: |
           mkdir -p shard-reports
-          uv run pytest -n auto --durations=15 --shard "$SHARD" \
+          uv run pytest -n logical --durations=15 --shard "$SHARD" \
             --shard-report "shard-reports/shard-pytest-${SHARD%/*}.json"
       - name: Keep the shard report
         if: ${{ !cancelled() }}
@@ -217,7 +219,7 @@ jobs:
         env:
           READABLESTEM_REQUIRE_SANDBOX_TESTS: "1"
         run: >
-          uv run pytest -n auto -rs
+          uv run pytest -n logical -rs
           tests/test_sandbox.py tests/test_ops_sandbox_probe.py tests/test_archive_intake.py
           tests/test_source_intake.py tests/test_source_reader.py tests/test_source_convert.py
           tests/test_source_escapes.py tests/test_source_child.py
@@ -226,7 +228,7 @@ jobs:
         # Exit code 5 (no tests collected) fails the job.
         env:
           READABLESTEM_REQUIRE_SANDBOX_TESTS: "1"
-        run: uv run pytest -m workflow -n auto --dist loadfile --durations=15 -rs
+        run: uv run pytest -m workflow -n logical --dist loadfile --durations=15 -rs
 
   # One name for branch protection to require instead of each job above: it fails when any
   # job that ran failed or was cancelled, and passes when the rest were skipped by design.
@@ -413,21 +415,16 @@ jobs:
           scripts/check_imagemagick_policy.sh "$RUNNER_TEMP/policy.txt" src/readablestem/source/imagemagick-policy.xml
           docker images readablestem --format '{{.Tag}} {{.Size}}'
 
-  # The eval gate holds the code to numbers the code itself made (docs/eval.md, "The gate
-  # measures the code as it is"). Two checks, both at no cost and with no model:
-  #
-  # 1. The reports of the tasks that call no model (headings, tables-local) must have been
-  #    made by this pipeline version (`--require-current`) and must not have regressed
-  #    against their baselines. Equations, figures and document cost money to re-make: their
-  #    reports are historical records here, re-made by hand (docs/eval.md).
-  # 2. When the change touches the pipeline, the burden replay (`eval burden`) converts the
-  #    corpus's public files from the recorded answers, as the worker does, and every upload
-  #    must ask for exactly the decisions `data/eval/burden-corpus.json` has. A difference
-  #    fails unless the record is re-made in the same PR (`eval burden --out`, on a machine
-  #    that has the kept-out answers). The files whose answers are kept out of the repository
-  #    are not replayed here, and are compared where they are.
+  # The eval gate holds the code to what the code itself made (docs/eval.md, "`eval burden`"),
+  # at no cost and with no model. When a change touches the pipeline, the burden replay
+  # converts the corpus's public files from the recorded answers, as the worker does. Every
+  # page must say exactly what `data/eval/burden-corpus.json` holds (headings, words, spoken
+  # formulas) and every upload must ask for exactly its decisions. A difference is printed, and
+  # fails unless the record is re-made in the same PR (`eval burden --out`, on a machine that
+  # has the kept-out answers). The files whose answers are kept out of the repository are not
+  # replayed here, and are compared where they are.
   eval-gate:
-    name: eval gate (reports made by this code, replay of the committed record)
+    name: eval gate (replay of the committed record)
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
@@ -443,13 +440,6 @@ jobs:
           enable-cache: true
       - name: Install (locked)
         run: uv sync --locked
-      - name: Fail if a no-model report was not made by this code, or regressed
-        run: |
-          set -euo pipefail
-          for task in headings tables-local; do
-            uv run readablestem eval gate --require-current \
-              --current "data/eval/latest-${task}.json" --baseline "data/eval/baseline-${task}.json"
-          done
       # A pull request replays only when it changes what the replay reads: the package
       # (the web app aside), the corpus's recorded answers, the record or the lockfile.
       # main and a manual run always replay.
@@ -496,7 +486,7 @@ jobs:
         name: Fetch the corpus's public files (each checked against its hash)
         run: uv run python -m readablestem.eval.corpus check --fetch
       - if: steps.replay.outputs.run == 'true'
-        name: Fail if the corpus asks for other decisions than the committed record
+        name: Fail if a page of the corpus says or asks something else than the committed record
         run: uv run readablestem eval burden --against data/eval/burden-corpus.json --same
 
   secret-scan:

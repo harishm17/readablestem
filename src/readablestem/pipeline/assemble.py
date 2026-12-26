@@ -256,22 +256,6 @@ def flat_alt_lead(char: str = ".") -> str:
     return _NOT_CONVERTED_LEAD.format(char=char) + f"(?:{said})"
 
 
-_FLAT_ALT_LEAD = re.compile(flat_alt_lead())
-
-
-def equation_alt_text(alt: str) -> str:
-    """The PDF's own text of an equation kept as a picture: its alt text without the words
-    the tool put before it (the warning of a flattened equation) or after it (where the
-    text is from); "" for any other picture."""
-    lead = _FLAT_ALT_LEAD.match(alt)
-    if lead:
-        return alt[lead.end() :]
-    for mark in EQUATION_TEXT_ALT_SUFFIXES:
-        if alt.endswith(mark):
-            return alt[: -len(mark)]
-    return ""
-
-
 # The reasons (layout's, and the page reader's) that say the text layer of an equation is not in
 # reading order.
 _FLATTENED_REASONS = (

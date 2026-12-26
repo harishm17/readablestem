@@ -19,7 +19,6 @@ from readablestem.pipeline.assemble import (
     EQUATION_TEXT_ALT_SUFFIX,
     STUDENT,
     equation_alt,
-    equation_alt_text,
     render_html,
 )
 
@@ -75,8 +74,6 @@ def test_text_that_may_have_lost_its_fractions_and_exponents_says_so(reason):
     numbered = equation_alt(equation("d = 12gt2", "(2.2)", reasons=[reason]))
     assert numbered == f"Equation (2.2), {warning} together: d = 12gt2"
     assert equation_alt(flat, CHECKER).startswith(f"Equation {warning} together, and not compared")
-    for audience in (STUDENT, CHECKER):
-        assert equation_alt_text(equation_alt(flat, audience)) == "v2 = v20 + 2ad"
     plain = equation_alt(equation("v = 5", reasons=["relation symbol", "math font"]))
     assert plain == f"v = 5{EQUATION_TEXT_ALT_SUFFIX}"
 

@@ -919,7 +919,8 @@ def _reader_routes(
     for number in guard.failed:  # (`keep_failed`, which runs once the real elements are made)
         if number in selected:
             decided.setdefault(number, page_type.PAGE_READ_FAILED)
-    live = [p if guard.ok(p.number) else _kept_page(doc, p.number, {}) for p in pages]
+    # (a failed page's size is on it already: a page MuPDF cannot build is not built here)
+    live = [p if guard.ok(p.number) else _PageBlocks(p.number, p.size, []) for p in pages]
     _safety_net(doc, live, elements, decided, types, paths, margins, guard)
     return _routes_of(
         doc,

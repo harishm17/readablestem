@@ -5,7 +5,6 @@ person."""
 from __future__ import annotations
 
 import re
-import time
 from decimal import Decimal
 
 import pymupdf
@@ -28,6 +27,7 @@ from readablestem.pipeline.figure_step import (
 )
 from readablestem.pipeline.notices import from_fixes
 from steps_support import make_settings
+from work_support import cpu_limit
 
 PNG = b"\x89PNG figure crop"
 SETTINGS = make_settings()
@@ -523,9 +523,9 @@ def test_a_transcription_over_the_cap_is_dropped_and_a_person_is_asked():
 
 def test_unclosed_formula_marks_cost_time_in_line_with_the_text():
     # Each unclosed `\(` once made the formula search scan to the end of the text.
-    started = time.perf_counter()
-    fix, _ = run(long(long_description="The curve rises " + "\\(" * 100_000, table=False))
-    assert fix.figure is not None and time.perf_counter() - started < 5
+    with cpu_limit(5):
+        fix, _ = run(long(long_description="The curve rises " + "\\(" * 100_000, table=False))
+    assert fix.figure is not None
 
 
 def test_values_read_off_the_image_are_written_as_approximate_and_ask_nobody():

@@ -156,7 +156,9 @@ def huge_image_pdf() -> bytes:
 
 def test_a_job_the_daily_cap_stops_part_way_is_not_shown_as_a_normal_success(env):
     """The audit's at-cap scenario: before, this ended "Finished. The accessible HTML is
-    ready." with error_code None and no hint that most of it was not converted."""
+    ready." with error_code None and no hint that most of it was not converted. With the page
+    reader off: the job then has many small requests, so the cap falls among them."""
+    env.settings.feature_page_reader = False
     job_id = job_id_from(upload(env.browser, (LAYOUT / "lecture_notes.pdf").read_bytes()))
     leave_under_cap(env, 0.2)  # more than one call's worth, so the job is claimed
     assert real_worker(env, costly_client).run_once() == job_id
@@ -337,9 +339,11 @@ def test_scanned_pages_in_a_mixed_pdf_are_kept_flagged_and_reported(env):
     for element_id in ("p1-e0", "p2-e0"):  # the page images are kept, not sent to a model
         crop = env.browser.get(f"/jobs/{job_id}/crops/{element_id}.png")
         assert crop.status_code == 200 and crop.content.startswith(b"\x89PNG")
-    # the only requests are the page order's, one for the text page (the scans send nothing)
-    assert job.model_calls == job.result_json["page_order"]["calls"]
-    assert job.result_json["page_order"]["pages"] == 1
+    # the only requests are for the text page: the page reader's, and the page order's after it
+    # (the scans send nothing)
+    read, order = job.result_json["image_pages"], job.result_json["page_order"]
+    assert [p["page"] for p in read["per_page"]] == [2] and order["pages"] == 1
+    assert job.model_calls == read["calls"] + order["calls"]
 
     text = page_text(env.browser.get(f"/jobs/{job_id}").text)
     assert "Pages 1 and 2 are scanned images, so they were not converted" in text

@@ -14,6 +14,7 @@ from pathlib import Path
 import pytest
 
 from readablestem.pipeline import math_canonical as mc
+from work_support import cpu_limit
 
 SCRIPTS = Path(__file__).resolve().parent.parent / "scripts"
 
@@ -80,8 +81,5 @@ def test_unreadable_never_matches() -> None:
     ids=["mathrm", "rows"],
 )
 def test_speakable_latex_is_linear(latex: str) -> None:
-    import time
-
-    start = time.perf_counter()
-    mc.speakable_latex(latex)
-    assert time.perf_counter() - start < 1.0
+    with cpu_limit(1):
+        mc.speakable_latex(latex)

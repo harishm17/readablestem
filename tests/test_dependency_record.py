@@ -7,6 +7,7 @@ from __future__ import annotations
 import ast
 import importlib.metadata
 import importlib.util
+import re
 import shutil
 import subprocess
 import sys
@@ -38,6 +39,22 @@ def a_copy(folder: Path) -> Path:
             (folder / path).parent.mkdir(parents=True, exist_ok=True)
             (folder / path).touch()
     return folder
+
+
+def test_a_new_version_needs_no_new_record_and_a_new_package_does(tmp_path):
+    folder = a_copy(tmp_path)
+    lock, docker = folder / "uv.lock", folder / "Dockerfile"
+    was = lock.read_text("utf-8"), docker.read_text("utf-8")
+    now = (
+        re.sub(r'(name = "fastapi"\nversion = )"[^"]+"', r'\1"99.0.0"', was[0]),
+        re.sub(r"(astral-sh/uv):[^@\s]+@", r"\1:99.0@", was[1]),
+    )
+    assert now[0] != was[0] and now[1] != was[1]
+    lock.write_text(now[0], encoding="utf-8")
+    docker.write_text(now[1], encoding="utf-8")
+    assert record.check(folder) == []
+    lock.write_text(now[0].replace('name = "idna"', 'name = "idna-new"'), encoding="utf-8")
+    assert any("idna-new" in line for line in record.check(folder))
 
 
 def a_license_nobody_accepted(folder: Path) -> None:
