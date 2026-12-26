@@ -18,6 +18,9 @@
 - What the page reader told the reviewer is on the job page under "Worth a look", with its pages. A
   test that was not converted as an exam or quiz is said first. Before, the page said that the tool
   had flagged nothing.
+- A new account is told about how many pages its daily budget still pays for, before its page limit:
+  at upload, on the page chooser and on the Account page. A document or batch that does not fit is
+  told so while it waits. Before, the form promised 150 pages when the money covered about 14.
 
 ## Pipeline 0.5.40, speech 9 (2026-12-26): a second look at each finished page, one level for a numbered series of headings
 

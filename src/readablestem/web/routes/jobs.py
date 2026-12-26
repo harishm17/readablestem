@@ -75,7 +75,7 @@ from readablestem.web import outcome as outcome_words
 from readablestem.web import retry as retry_rules
 from readablestem.web import storage as stored_bytes
 from readablestem.web.database import as_utc, rowcount, utc_today
-from readablestem.web.dates import format_when
+from readablestem.web.dates import format_when, time_tag
 from readablestem.web.db import (
     SOURCE_MEDIA_PREFIX,
     Blob,
@@ -101,6 +101,7 @@ from readablestem.web.deps import (
     get_ctx,
     give_back,
     limited,
+    pages_covered,
     render,
     require_csrf,
     say_new_time,
@@ -121,6 +122,7 @@ from readablestem.web.quota import (
     give_back_pages,
     next_day_start,
     pages_left,
+    part_read_today,
     retry_after,
     try_consume_pages,
 )
@@ -757,6 +759,7 @@ def app_context(ctx: AppContext, user: CurrentUser) -> dict[str, Any]:
         # My documents as a to-do list (web/documents.py); expired jobs count as deleted.
         listing = documents.documents(session, user.id, now=now, budget_closed=spend_closed)
         left = pages_left(session, user.id, quota=quota, day=utc_today())
+        covered = pages_covered(ctx, session, user)
         ready = documents.ready_newest_first(listing.rows)
         # The upload form's course choice (notation memory).
         courses = notation.list_courses(session, user.id)
@@ -808,6 +811,7 @@ def app_context(ctx: AppContext, user: CurrentUser) -> dict[str, Any]:
         ],
         "pages_left": left,
         "page_quota": quota,
+        "pages_covered": covered,
         # A new account (open tier) is told its limits are the ones for new accounts.
         "new_account": access.is_open(user.access_tier),
         "spend_closed": spend_closed,
@@ -1998,6 +2002,13 @@ def job_page_context(
             counted = export_store.note_of(session, job_id, job.result_version, "docx")
         context["word_as_words"] = counted or 0
         context["word_as_words_known"] = counted is not None
+    # A new account's money does not cover the pages still to read: said before it runs out.
+    context["part_read"] = ""
+    if job.is_owner and not job.finished:
+        with session_scope(get_ctx(request).factory) as session:
+            covered = pages_covered(get_ctx(request), session, user)
+        again = time_tag(next_day_start(utcnow()))
+        context["part_read"] = part_read_today(job.page_count - job.pages_done, covered, again)
     # When "Keep for 7 days" would delete it (None: the button is not offered). Only a state
     # with something to keep offers it (F-316).
     keeps = job.state is not None and job.state.keeps

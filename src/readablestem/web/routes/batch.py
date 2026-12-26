@@ -35,10 +35,20 @@ from sqlalchemy.orm import Session
 
 from readablestem.web import documents, pending, states, upload_result
 from readablestem.web.database import as_utc
+from readablestem.web.dates import time_tag
 from readablestem.web.db import Job, session_scope, utcnow
-from readablestem.web.deps import JOB_ID, PageError, UserDep, conversions_closed, get_ctx, render
+from readablestem.web.deps import (
+    JOB_ID,
+    PageError,
+    UserDep,
+    conversions_closed,
+    get_ctx,
+    pages_covered,
+    render,
+)
 from readablestem.web.documents import plural
 from readablestem.web.job_page import elapsed_words
+from readablestem.web.quota import next_day_start, part_read_today
 from readablestem.web.routes.bundle import _zip_response
 from readablestem.web.routes.jobs import (
     UPLOAD_RESULT_GONE,
@@ -174,6 +184,7 @@ def _context(request: Request, result_id: str, user) -> dict[str, Any] | None:
             return None
         listing = documents.documents(session, user.id, now=now, budget_closed=closed, job_ids=ids)
         listed = {row.id for row in listing.rows}
+        covered = pages_covered(ctx, session, user)
         gone = _deleted(session, [i for i in ids if i not in listed])
     by_id = {row.id: row for row in listing.rows}
     rows: list[dict[str, Any]] = []
@@ -217,6 +228,11 @@ def _context(request: Request, result_id: str, user) -> dict[str, Any] | None:
     ]
     unfinished = any(r["state"] in {"waiting", "converting"} for r in rows)
     ready = sum(r["state"] == "ready" for r in rows)
+    unread = sum(
+        row.pages - row.pages_done
+        for row in listing.rows
+        if row.state is not None and row.state.working
+    )
     return {
         "elapsed": _elapsed(minutes) if began else "",
         "next_step": {"text": "", "href": "", "label": "", **_next_step(rows)},
@@ -236,6 +252,8 @@ def _context(request: Request, result_id: str, user) -> dict[str, Any] | None:
         "total": len(placed),
         "summary": summary(rows, len(choose), len(refused)),
         "unfinished": unfinished,
+        # A new account's money does not cover the pages still to read: said before it runs out.
+        "part_read": part_read_today(unread, covered, time_tag(next_day_start(now))),
         "ready": ready,
         "held_back": sum(r["state"] == "decide" for r in rows),
         "version": version,

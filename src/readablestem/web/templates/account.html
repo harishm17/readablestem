@@ -46,6 +46,7 @@
 <section aria-labelledby="account-limits">
   <h2 id="account-limits">Daily limits</h2>
   <ul>
+    {% if pages_covered is not none %}<li>Budget: {{ covered_phrase(pages_covered) }}</li>{% endif %}
     <li>Pages: {% if page_quota is none %}no limit set.{% else %}{{ allowance(page_quota - pages_left, page_quota, "page", next_reset) }}{% endif %}</li>
     <li>{{ strings.MODEL_READS_TODAY }}: {{ allowance(rereads_used, reread_allowance, "read", next_reset) }} A read started by someone a document is shared with counts here.</li>
   </ul>

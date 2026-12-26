@@ -812,7 +812,11 @@ uploads open again (the next midnight UTC, shown in the reader's time), instead 
 that would send the whole file to be refused (UX review MF20). The same goes for a
 person's daily page limit once no page is left ("You have converted all 150 pages you can
 today. Uploads open again at ..."); before that, the hint under the file field says how
-many pages are left and when the count starts again.
+many pages are left and when the count starts again. A new account is told first about how many
+pages what is left of its own share of today's money pays for (`deps.pages_covered`), since that
+runs out long before its page limit: under the file field, on the page chooser and on the Account
+page. When it covers fewer pages than a document, a batch or the chosen parts have left to read,
+the job, batch or chooser page says so before it runs out (`quota.part_read_today`).
 
 ### Word files read from the file (`FEATURE_WORD_SOURCE`, WS18.14 and WS18.15)
 

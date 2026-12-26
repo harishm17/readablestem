@@ -29,6 +29,7 @@
 {% include "_wait_note.html" %}
 {% endwith %}
 {% endif %}
+{% if part_read|default("") and state.key != "stopping" %}<p id="part-read-note">{{ part_read }}</p>{% endif %}
 {% if state.key != "stopping" %}{% include "_job_progress.html" %}{% endif %}
 {% if job.is_owner and state.key != "stopping" %}
 {# Stops a document that is waiting (at once, its pages back) or converting (at its next step).

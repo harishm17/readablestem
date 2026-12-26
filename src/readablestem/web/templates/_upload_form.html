@@ -75,8 +75,8 @@
           <li>{% with accepted_types = acc %}{% include "_accepted_types.html" %}{% endwith %}</li>
           <li>{% if revising %}One file, up to {{ one_document }}.{% else %}Up to {{ max_files }} files at a time, each up to {{ one_file }}.{% endif %}</li>
           {% if pages_left is not none %}
-          <li>{{ allowance(page_quota - pages_left, page_quota, "page", next_reset) }}{% if new_account %}
-            That is the limit for a new account.{% endif %} {{ PAGES_RULE }}</li>
+          <li>{% if pages_covered is not none %}{{ covered_phrase(pages_covered) }} The page limit for a new
+            account: {% endif %}{{ allowance(page_quota - pages_left, page_quota, "page", next_reset) }} {{ PAGES_RULE }}</li>
           {% endif %}
           {% if latex_source and not revising %}
           <li>Have the LaTeX file this PDF was made from? Upload that instead: its headings, lists, tables

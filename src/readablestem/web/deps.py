@@ -22,6 +22,7 @@ from starlette.responses import Response
 
 from readablestem.config import Settings
 from readablestem.core.types import ModelCall
+from readablestem.ops import limits as spend_limits
 from readablestem.source import intake as source_intake
 from readablestem.source import pandoc as pandoc_step
 from readablestem.web import (
@@ -38,10 +39,11 @@ from readablestem.web import (
     uploads,
 )
 from readablestem.web.abuse import RateLimiter, client_ip
+from readablestem.web.database import utc_today
 from readablestem.web.db import User, session_scope
 from readablestem.web.logsafe import log_event
 from readablestem.web.provider_health import HEALTH, ProviderHealth
-from readablestem.web.quota import retry_after
+from readablestem.web.quota import retry_after, spent_today
 from readablestem.web.sandbox_status import SandboxStatus
 from readablestem.web.security import CARRIES_SECRET
 from readablestem.web.spend import DbSpendGuard
@@ -295,6 +297,18 @@ async def require_csrf(request: Request) -> None:
 
 
 # --------------------------------------------------------------------------- spend
+
+
+def pages_covered(ctx: AppContext, session: Session, user: CurrentUser) -> int | None:
+    """About how many ordinary pages what is left of a new account's share of today's money pays
+    for (None: an account with no share of its own). Reading stops when less than one call's worth
+    is left. Shown before the page limit wherever the app states one."""
+    if user.access_tier != "open":
+        return None
+    share = ctx.settings.open_tier_user_daily_spend_cap_usd
+    left = share - spent_today(session, user.id, utc_today()) - ctx.min_headroom_usd
+    second = spend_limits.SECOND_LOOK_USD_PER_PAGE if ctx.settings.feature_second_look else 0.0
+    return int(max(0.0, left) / (spend_limits.TYPICAL_PAGE_USD + second))
 
 
 def conversions_closed(ctx: AppContext, user: CurrentUser) -> str | None:
