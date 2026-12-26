@@ -116,11 +116,15 @@ TEXT_DECISION_KINDS = (Kind.PARAGRAPH, Kind.LIST_ITEM)
 
 
 def about_words(fix: Fix) -> bool:
-    """Is this the fix of a paragraph or list item whose words layout, the check of the finished
-    page or the second look doubted? A person who changes, splits or leaves out the block, or
-    makes it a heading, has answered it; and an answer to it is carried to the next conversion."""
+    """Is this a decision about the words of a paragraph, list item or heading: one that layout,
+    the check of the finished page or the second look asked for? A person who changes, splits or
+    leaves out the block, or makes it a heading, has answered it, also where the page reader was
+    unsure of the same words; and an answer to it is carried to the next conversion."""
+    asked = set(triage.sources_of(fix))
+    if fix.kind is Kind.HEADING:
+        return asked <= {"text", "second_look"}
     return fix.kind in TEXT_DECISION_KINDS and (
-        fix.reason in TEXT_NOTICE_OF or set(triage.sources_of(fix)) <= {"text", "second_look"}
+        fix.reason in TEXT_NOTICE_OF or "second_look" in asked or asked <= {"text"}
     )
 
 

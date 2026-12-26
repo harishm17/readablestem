@@ -75,7 +75,8 @@ def test_heading_levels_cluster_sizes_and_put_bold_lines_below():
 def test_the_headings_of_one_series_have_one_level_whatever_page_each_was_read_from():
     """The page reader sees one page at a time: it calls a page's first problem the page's title
     (level 1) and a part of a problem a problem. A PDF's own tag is not changed, nor the level of
-    a numbered list that starts again, which is a list of its own."""
+    a numbered list that starts again, which is a list of its own; and no heading leaves the one
+    it stands under on its page."""
     read = [  # (page, the level read, heading, the level written)
         (0, 1, "Homework 3", 1),
         (0, 2, "Problem #1", 2),
@@ -96,6 +97,25 @@ def test_the_headings_of_one_series_have_one_level_whatever_page_each_was_read_f
         (2, 2, "Yield", 3),
         (2, 2, "4. Discussion", 2),
     ]
+    chapter = [
+        (0, 1, "Chapter 2: Forces", 1),
+        (0, 2, "Introduction", 2),
+        (0, 2, "2.1 Mass", 2),
+        (0, 3, "Step 1", 3),
+        (0, 3, "Step 2", 3),
+        (0, 3, "Step 3", 3),
+        (1, 2, "2.2 Weight", 2),
+        (1, 3, "Procedure", 3),
+        (1, 4, "Step 1", 4),
+        (1, 4, "Step 2", 4),
+        (1, 3, "Question 1", 3),
+        (2, 2, "Exercises", 2),
+        (2, 3, "1. A box", 3),
+        (2, 3, "2. A car", 3),
+        (2, 3, "Harder ones", 3),
+        (2, 4, "Question 2", 4),
+        (3, 1, "2.3 Friction", 2),
+    ]
 
     def written(rows):
         elements = [
@@ -107,6 +127,7 @@ def test_the_headings_of_one_series_have_one_level_whatever_page_each_was_read_f
         return elements, [f.heading.level for f in heading_fixes(elements) if f.heading]
 
     assert written(sections)[1] == [level for *_, level in sections]
+    assert written(chapter)[1] == [level for *_, level in chapter]
     elements, levels = written(read)
     assert levels == [level for *_, level in read]
 

@@ -17,13 +17,16 @@ import pytest
 from fixtures.web.review_doc import review_output
 from readablestem.core.types import (
     DocumentResult,
+    Fix,
     Kind,
     LaterPart,
+    PageFinding,
     Status,
 )
 from readablestem.web import carry, carry_edits, page_edits, review
 
-PLAIN = "p1-e4"  # "Discuss vectors and scalars with the class."
+PLAIN = "p1-e4"
+SAID = "Discuss vectors and scalars with the class."
 SECOND_PAGE = "p2-e1"  # "Average speed is distance over time."
 EQUATION = "p2-e2"
 ALT = "A graph of a straight line rising from the origin"
@@ -49,7 +52,9 @@ def carry_all(old, old_crops, new, new_crops, rows, unchanged=SAME):
     view = carry_edits.with_omitted_back(old)
     done = carry_edits.carry_structure(view, old_crops, new, new_crops, rows, unchanged)
     new_crops.update(done.crops)
-    report, changes = carry.carry_decisions(view, old_crops, new, new_crops)
+    report, changes = carry.carry_decisions(
+        view, old_crops, new, new_crops, made=done.made, asked=done.asked
+    )
     done.extend(carry_edits.carry_omitted(view, new, unchanged))
     return done, report, changes
 
@@ -103,7 +108,37 @@ def test_a_role_set_or_cleared_by_a_person_is_carried_onto_the_unchanged_paragra
     assert element(again, PLAIN).role is None
 
 
+def test_an_edit_made_again_does_not_answer_an_error_found_since():
+    """The second look found an error in a paragraph that was edited, or left out, before: the
+    edit is made again and the person is still asked; the paragraph is not left out unseen."""
+    words = "Discuss vectors and scalars with your class."
+    for edit in (lambda r: page_edits.edit_text(r, PLAIN, words), leave_plain_out):
+        old, old_crops = fresh()
+        made = edit(old)
+        new, new_crops = fresh()
+        element(new, PLAIN).findings = [
+            PageFinding(version_says="vectors", page_shows="tensors", why="Another topic.")
+        ]
+        new.fixes.append(
+            Fix(
+                element_id=PLAIN,
+                kind=Kind.PARAGRAPH,
+                status=Status.NEEDS_REVIEW,
+                review="required",
+                sources=["second_look"],
+            )
+        )
+        done, _, _ = carry_all(old, old_crops, new, new_crops, rows_of(made))
+        fix = new.fix_for(PLAIN)
+        assert fix is not None and fix.pending
+        assert element(new, PLAIN).text == (element(old, PLAIN).text if done.items else SAID)
+
+
 # --------------------------------------------------------------------------- left out
+
+
+def leave_plain_out(result: DocumentResult) -> page_edits.StructureChange:
+    return page_edits.leave_out_block(result, PLAIN)
 
 
 def test_a_paragraph_left_out_is_left_out_again_on_the_unchanged_paragraph_only():

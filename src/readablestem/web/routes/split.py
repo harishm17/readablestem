@@ -1483,6 +1483,9 @@ class SplitBuilder:
         if len(element.text or "") > MAX_HEADING_CHARS or "\n" in (element.text or ""):
             editor.why_not = HEADING_TOO_LONG
             return editor
+        if page_edits.open_question(self.result, element):
+            editor.why_not = page_edits.HELD_DECISION
+            return editor
         fits = heading_levels_that_fit(self.result, element.id)
         editor.can_make_heading = True
         editor.levels = max(fits) if fits else 1

@@ -1499,7 +1499,13 @@ class Worker:
             )
             crops.update(edits.crops)
             report, changes = carry.carry_decisions(
-                old, earlier.crops, result, crops, reworded=edits.reworded
+                old,
+                earlier.crops,
+                result,
+                crops,
+                reworded=edits.reworded,
+                made=edits.made,
+                asked=edits.asked,
             )
             edits.extend(
                 carry_edits.carry_omitted(old, result, unchanged, job_pages=job.page_count or 0)

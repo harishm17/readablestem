@@ -174,7 +174,7 @@ def _outcome(
     change: Change, result: DocumentResult, first: dict | None, origin: str
 ) -> events.Outcome | None:
     if isinstance(change, StructureChange):
-        return _structure_outcome(change, result, first, origin)
+        return _structure_outcome(change, first, origin)
     if _ADDED_ID.fullmatch(change.element_id):
         return None  # content added by hand: the addition was the outcome
     before = change.before
@@ -202,41 +202,38 @@ def _outcome(
 
 
 def _structure_outcome(
-    change: StructureChange, result: DocumentResult, first: dict | None, origin: str
+    change: StructureChange, first: dict | None, origin: str
 ) -> events.Outcome | None:
     outcome = _STRUCTURE_OUTCOMES.get(change.action)
     if outcome is None:
         return None
     held = change.before.get(STRUCTURE_KEY) or {}
+    # The decision that was asked for on this block, as it stood before the change answered it.
+    reason, source = events.NO_REASON, triage.PIPELINE
+    asked = (held.get("fixes") or {}).get(change.element_id)
+    if change.action == "restore_block":  # (counted back as it was counted when it was left out)
+        out = [b for b in held.get("left_out") or [] if b["element"]["id"] == change.element_id]
+        asked = next((fix for block in out for fix in block["fixes"]), None)
+    if isinstance(asked, dict):
+        fix = Fix.model_validate(asked)
+        if not fix.decided_by_reviewer:
+            reason, source = _flag_reason(fix, {}), _opener(fix)
     if change.action in {"omit_page", "restore_page"}:
         count = -1 if change.action == "restore_page" else 1
         return _made("page", events.NO_REASON, outcome, origin, count)
     if change.action in {"leave_out_block", "restore_block"}:
         count = -1 if change.action == "restore_block" else 1
-        return _made("paragraph", events.NO_REASON, outcome, origin, count)
+        return _made("paragraph", reason, outcome, origin, count, source)
     if change.action == "add_figure":
         return _made("figure", events.NO_REASON, outcome, origin)
     if change.action == "add_equation":
         return _made("equation", events.NO_REASON, outcome, origin)
     element = (held.get("elements") or {}).get(change.element_id) or {}
     kind = str(element.get("kind", "paragraph"))
-    if change.action == "not_equation":
-        # The equation that was asked about, and the code that asked.
-        asked = (held.get("fixes") or {}).get(change.element_id)
-        reason, source = events.NO_REASON, triage.PIPELINE
-        if isinstance(asked, dict):
-            fix = Fix.model_validate(asked)
-            if not fix.decided_by_reviewer:
-                reason, source = _flag_reason(fix, {}), _opener(fix)
-        return _made(kind, reason, outcome, origin, source=source)
     if change.action == "edit_text":
         was = ((first or {}).get(STRUCTURE_KEY) or {}).get("elements", {}).get(change.element_id)
         if isinstance(was, dict) and was.get("text") != element.get("text"):
             return None  # its words were already changed by a person, and counted
-    fix = result.fix_for(change.element_id) if change.action == "edit_text" else None
-    reason, source = events.NO_REASON, triage.PIPELINE
-    if fix is not None and not fix.decided_by_reviewer:
-        reason, source = _flag_reason(fix, {}), _opener(fix)
     return _made(kind, reason, outcome, origin, source=source)
 
 

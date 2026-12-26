@@ -314,6 +314,7 @@ def raise_findings(
         if decision.status not in KEPT_ORIGINAL_STATUSES:
             decision.checks = [*own.checks, check]
             decision.status = Status.NEEDS_REVIEW
+            decision.review = "required"  # (a doubt of the reader's waits with a lower tier)
         asked.append(decision)
     return asked
 

@@ -10,16 +10,19 @@
 - The privacy page says so under "Coming changes" before it starts, and the job page shows the step.
 - Headings of one numbered series ("Problem #1" to "Problem #7", "2.1" to "2.4") have one level in the
   whole file. Before, each page's first problem could be read as the page's title and stand a level
-  higher. A list of numbers that starts again is a new series.
+  higher. A number that comes again ("Step 1" of the next experiment) starts a new series, and a
+  heading stays under the one it stands under on its page.
 - Review: changing a block's words settles a decision about its words, whatever raised it, and "Keep
   as image" is offered for such a block with its picture. A decision made before a document is
-  converted again is not carried over an error found since.
+  converted again is not carried over an error found since; an edit is made again and the block
+  still asks.
 - A model's answer that could not be read is asked again when a job is tried again; before, the
   unreadable answer was kept.
 - Speech 9: a procedure's name in capitals ("UNION", "PUSH", "POP") is said as a word, also where its
   letters are element symbols. The same holds
   for a name set upright before a bracket: `GET(x)`.
 - The Listen transcript is made in the pipeline (`pipeline/listening.py`), so a step there can read it.
+  An item in a list or a definition links to its own place in the page, not to the whole list.
 - The evidence page, the offices page, the comparison guide and the information sheet state the
   December tests of finished pages (docs/eval-whole-pages.md): no clear difference from a current
   chatbot in serious errors.

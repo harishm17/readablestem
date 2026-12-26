@@ -68,7 +68,7 @@ from readablestem.core.types import (
 )
 from readablestem.pipeline import checked_words, table_math
 from readablestem.pipeline.layout import CROP_PAD, REASON_LARGER_FONT
-from readablestem.pipeline.notices import TEXT_NOTICE_OF
+from readablestem.pipeline.notices import TEXT_DECISION_KINDS, TEXT_NOTICE_OF
 from readablestem.pipeline.speech import refresh_readings
 from readablestem.pipeline.validate import ALT_MAX_CHARS
 from readablestem.web import (
@@ -1186,7 +1186,8 @@ def _item(
         table=table,
         **details,
         reject=reject_words(fix.kind, element, fix, origin),
-        can_reject=reject_keeps(origin, fix, element) != "nothing",
+        can_reject=reject_keeps(origin, fix, element) != "nothing"
+        and (fix.kind not in TEXT_DECISION_KINDS or fix.element_id in crop_ids),
         by_you=fix.decided_by_reviewer,
         findings=element.findings
         if element is not None and fix.status is not Status.EDITED

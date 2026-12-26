@@ -579,6 +579,18 @@ def test_every_review_write_records_a_content_free_outcome(tmp_path):
 
     env = WebEnv(tmp_path)
     env.converter.output = review_output()
+    env.converter.output.result.fixes.append(  # an error the second look found
+        Fix(
+            element_id="p2-e1",
+            kind=Kind.PARAGRAPH,
+            status=Status.NEEDS_REVIEW,
+            review="required",
+            checks=[
+                Check(name="second_look", passed=False, severity="warning", code="second_look")
+            ],
+            sources=["second_look"],
+        )
+    )
     with env.running() as client:
         env.allow(ALICE)
         login(client, ALICE)
@@ -606,6 +618,7 @@ def test_every_review_write_records_a_content_free_outcome(tmp_path):
                               "top": "55", "right": "50", "bottom": "70"}),
             ("/pages/2/omit", {}),  # left out ...
             ("/pages/2/restore", {}),  # ... and put back: nets to nothing
+            ("/edit/p2-e1", {"action": "text", "text": f"{typed} speed"}),  # what was asked
         ]  # fmt: skip
         for path, fields in writes:
             send(path, **fields)
@@ -629,6 +642,7 @@ def test_every_review_write_records_a_content_free_outcome(tmp_path):
         ("figure", "below_accept", "kept", "group"): 1,
         ("equation", "none", "edited", "single"): 1,  # accepted before: nobody asked
         ("paragraph", "none", "edited", "structure"): 2,
+        ("paragraph", "second_look", "edited", "structure"): 1,
         ("figure", "none", "added", "structure"): 1,
     }
     outcomes = [e for e in rows if e.name == events.DECISION_OUTCOME]

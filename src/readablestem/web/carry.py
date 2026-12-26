@@ -295,11 +295,21 @@ def _proposal(fix: Fix) -> dict[str, Any]:
     return proposal
 
 
-def _same_proposal(old: Fix, old_element: Element, new: Fix, new_element: Element) -> bool:
-    """Does the tool propose now what `old` (its ids already the new document's) held, and say
-    nothing against it that the person who accepted it had not been told (`Element.findings`)?"""
-    if any(finding not in old_element.findings for finding in new_element.findings):
-        return False
+def found_since(old: DocumentResult, element: Element) -> bool:
+    """Does this element of the new document have an error (`Element.findings`) that nobody who
+    decided on `old` had been told of? Whatever they decided on it, they are asked again."""
+    return any(
+        all(finding not in known.findings for known in old.elements) for finding in element.findings
+    )
+
+
+def _list_once(ids: list[str], element_id: str) -> None:
+    if element_id not in ids:
+        ids.append(element_id)
+
+
+def _same_proposal(old: Fix, new: Fix) -> bool:
+    """Does the tool propose now what `old` (its ids already the new document's) held?"""
     if new.kind in TEXT_DECISION_KINDS:
         return True  # the proposal is the element's own words (`_onto`: they are the same)
     return _proposal(old) == _proposal(new) and bool(_proposal(new))
@@ -395,17 +405,22 @@ def carry_decisions(
     new_crops: Mapping[str, Crop],
     *,
     reworded: Collection[str] = (),
+    made: Collection[str] = (),
+    asked: Collection[str] = (),
 ) -> tuple[CarryReport, list[CarriedChange]]:
-    """Put the decisions made on `old` onto `new` (in place) where the item is the same.
+    """Put the decisions made on `old` onto `new` (in place) where the item is the same. Where
+    an error was found since (`found_since`), an edit is kept and its item asks again, and any
+    other decision is not used.
     `reworded` are the earlier ids whose words a person changed and `carry_edits` could not
-    change again (`EditsCarried.reworded`).
+    change again, `made` those whose edits it made again, and `asked` the new ids it left to
+    be decided (`EditsCarried`).
 
     Returns the report and the changes made. The caller stores a `ReviewEdit` per change,
     writes the HTML again from `new` and keeps the report.
     """
     from readablestem.web import review
 
-    report = CarryReport()
+    report = CarryReport(suggestion_changed=list(asked))
     changes: list[CarriedChange] = []
     old_elements = {e.id: e for e in old.elements}
     new_elements = {e.id: e for e in new.elements}
@@ -467,8 +482,13 @@ def carry_decisions(
             new_crops,
         )
         decided = _onto(old_fix, old_element, fix, element, names, reworded=old_id in reworded)
-        if decided is None or (accepted and not _same_proposal(decided, old_element, fix, element)):
-            report.suggestion_changed.append(new_id)
+        ask = found_since(old, element)
+        if (
+            decided is None
+            or (accepted and not _same_proposal(decided, fix))
+            or (ask and decided.status is not Status.EDITED)
+        ):
+            _list_once(report.suggestion_changed, new_id)
             continue
         before = review.snapshot(fix)
         _put_decision(fix, decided)
@@ -480,16 +500,22 @@ def carry_decisions(
             written = review.heading_level_written(new, new_id, fix.heading.level)
             if written != fix.heading.level:  # the outline here is not the one it was decided in
                 _put_back(fix, before)
-                report.suggestion_changed.append(new_id)
+                _list_once(report.suggestion_changed, new_id)
                 continue
+        if ask:
+            fix.status, fix.reviewed = Status.NEEDS_REVIEW, False
+            _list_once(report.suggestion_changed, new_id)
+        else:
+            report.carried.append(new_id)
         changes.append(CarriedChange(new_id, before, review.snapshot(fix)))
-        report.carried.append(new_id)
     if changes:
         review._recount(new)
 
     # Earlier decisions with no counterpart, and where a changed item sits.
     paired_old = set(matched.values())
-    unmatched_old = [o for o, fix in old_fixes.items() if _decided(fix) and o not in paired_old]
+    unmatched_old = [
+        o for o, fix in old_fixes.items() if _decided(fix) and o not in paired_old and o not in made
+    ]
     waiting_new = [
         n
         for n, fix in new_fixes.items()

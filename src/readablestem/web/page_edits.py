@@ -585,7 +585,7 @@ def make_heading(result: DocumentResult, element_id: str, level_text: str) -> St
         raise ReviewInvalid([FieldError(fid, HEADING_CODE)], values)
     if len(element.text or "") > MAX_HEADING_CHARS or "\n" in (element.text or ""):
         raise ReviewInvalid([FieldError(fid, HEADING_TOO_LONG)], values)
-    if _open_question(result, element):
+    if open_question(result, element):
         raise ReviewInvalid([FieldError(fid, HELD_DECISION)], values)
     if not _LEVEL.fullmatch(level_text):
         raise ReviewInvalid([FieldError(fid, "Choose a heading level from 1 to 6.")], values)
@@ -637,7 +637,7 @@ def is_footnote(result: DocumentResult, element_id: str) -> bool:
     return any(n.code == "footnote" and n.element_id == element_id for n in result.notices)
 
 
-def _open_question(result: DocumentResult, element: Element) -> bool:
+def open_question(result: DocumentResult, element: Element) -> bool:
     """Is a decision open on this block that a change to the block does not answer?"""
     return any(
         f.element_id == element.id and f.pending and not about_words(f) for f in result.fixes
@@ -658,7 +658,7 @@ def held_by(result: DocumentResult, element: Element) -> str:
     others = (e for e in result.elements if e.id != element.id)
     if any(link.target_id == element.id for e in others for link in e.links):
         return HELD_LINKED
-    if _open_question(result, element):
+    if open_question(result, element):
         return HELD_DECISION
     return ""
 

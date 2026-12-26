@@ -112,6 +112,10 @@ class EditsCarried:
     # on words the new file does not have (`carry.carry_decisions`).
     reworded: set[str] = field(default_factory=set)
     changes: dict[tuple[str, str], page_edits.StructureChange] = field(default_factory=dict)
+    # The earlier ids whose edits were made again: the decision they answered needs no other.
+    made: set[str] = field(default_factory=set)
+    # The new ids that still ask, with the edit made: an error was found there since.
+    asked: list[str] = field(default_factory=list)
 
     def drop(self, kind: str, page: int | None) -> None:
         """An earlier edit that was not made again: `page` is 0-based, as an element's."""
@@ -125,6 +129,8 @@ class EditsCarried:
         self.crops.update(other.crops)
         self.reworded.update(other.reworded)
         self.changes.update(other.changes)
+        self.made.update(other.made)
+        self.asked.extend(other.asked)
 
     @property
     def ids(self) -> list[str]:
@@ -375,6 +381,7 @@ def _carry_words(
                 out.reworded.add(old_id)
         else:
             carried, changes = kinds
+            out.made.add(old_id)
             out.items.extend((kind, new_id) for kind in carried)
             out.changes.update({(kind, new_id): change for kind, change in changes.items()})
     return out
@@ -398,9 +405,11 @@ def _apply_words(
     BLOCK_LEFT_OUT, one per change the person made) and the structural change of each that
     made one, None when they were not (the result is left as it was). A paragraph left out is
     left out again last, and only where `page_edits.leave_out_block` allows it: a new file that
-    has a decision open on it, a link to it or an equation in it keeps it, and the change is
-    listed as not made again."""
+    has another decision open on it, a link to it or an equation in it keeps it, and the change is
+    listed as not made again. So is one where an error was found since (`carry.found_since`)."""
     new_element = next(e for e in new.elements if e.id == new_id)
+    if leave_out and carry.found_since(old, new_element):
+        return None
     typed = None
     if old_element.text != origin.text or leave_out:
         names = carry.same_words(
@@ -526,6 +535,7 @@ def _carry_split(
                 pass
             else:
                 lost.remove(BLOCK_SPLIT)
+                out.made.add(before.id)
                 out.items.append((BLOCK_SPLIT, new_id))
                 out.changes[(BLOCK_SPLIT, new_id)] = change
         for kind in lost:
@@ -729,7 +739,14 @@ def carry_structure(
     before `carry.carry_decisions`, so the decisions on a heading made by hand or an
     equation added by hand find their item. `old` has the pages left out put back
     (`with_omitted_back`); `rows` are the earlier version's structural `ReviewEdit`s in the
-    order they were made."""
+    order they were made. An edit made again answers no question the person had not seen: a
+    block where an error was found since asks for a decision still, with the edit on it."""
+    wrong = {e.id for e in new.elements if carry.found_since(old, e)}
+    asks = {
+        fix.element_id: fix.model_copy(deep=True)
+        for fix in new.fixes
+        if fix.pending and fix.element_id in wrong
+    }
     out = _carry_words(old, old_crops, new, new_crops, rows)
     out.extend(_carry_split(old, old_crops, new, new_crops, rows))
     added = _carry_added(old, old_crops, new, unchanged, job_pages)
@@ -737,6 +754,12 @@ def carry_structure(
     out.extend(_carry_not_equation(old_crops, new, new_crops, rows))
     out.extend(_carry_read_again(old, rows))
     out.extend(_carry_unreadable(old, rows))
+    for fix in new.fixes:
+        if (was := asks.get(fix.element_id)) is not None and not fix.pending:
+            fix.status, fix.reviewed, fix.review = was.status, was.reviewed, was.review
+            fix.reason, fix.sources, fix.checks = was.reason, was.sources, was.checks
+            out.asked.append(fix.element_id)
+    _recount(new)
     return out
 
 

@@ -165,6 +165,7 @@ def test_openstax_shaped_mathml_is_read_the_same_way(body, speech):
         # a procedure's name is a word, though each of its letters is an element
         (r"\text{UNION}(x, y)", "UNION open parenthesis x comma y close parenthesis"),
         (r"\mathrm{GET}(x)", "GET open parenthesis x close parenthesis"),
+        (r"\mathrm{GET}_1(x)", "GET sub 1 end sub open parenthesis x close parenthesis"),
         (r"\mathrm{POP}(s)", "POP open parenthesis s close parenthesis"),
         (r"[\mathrm{A}]", "open bracket cap A close bracket"),  # no species in a bracket
         # one upright capital with a script, and an upright e with a power, are not formulas
