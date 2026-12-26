@@ -98,7 +98,10 @@ RTL_TEXT = "rtl_text"
 # list item, a heading, a table's cells and caption, a figure's caption) whose words are not in
 # the page the student is given and that the page does not mark.
 TEXT_NOT_ON_PAGE = "text_not_on_page"
-TEXT_CODES = (OPTION_LABELS, RTL_TEXT, TEXT_NOT_ON_PAGE)
+# Raised by the check of a page's reading against its own text layer
+# (`page_reader_layer_check`): a paragraph of the words the reading had left out.
+LINES_MISSING = "lines_missing"
+TEXT_CODES = (OPTION_LABELS, RTL_TEXT, TEXT_NOT_ON_PAGE, LINES_MISSING)
 # The reason of the decision each of those raises (`Fix.reason`), in the order one is chosen
 # when a block has both: words in the wrong order change what is read more than run-together
 # options do. The decision is the fix of the element itself, the shape a scanned page's
@@ -106,10 +109,12 @@ TEXT_CODES = (OPTION_LABELS, RTL_TEXT, TEXT_NOT_ON_PAGE)
 RTL_ORDER_REASON = "text.rtl_order"
 OPTION_LABELS_REASON = "text.option_labels"
 NOT_ON_PAGE_REASON = "text.not_on_page"
+LINES_MISSING_REASON = "text.lines_missing"
 TEXT_REASONS = {
     RTL_TEXT: RTL_ORDER_REASON,
     OPTION_LABELS: OPTION_LABELS_REASON,
     TEXT_NOT_ON_PAGE: NOT_ON_PAGE_REASON,
+    LINES_MISSING: LINES_MISSING_REASON,
 }
 TEXT_NOTICE_OF = {reason: code for code, reason in TEXT_REASONS.items()}
 TEXT_DECISION_KINDS = (Kind.PARAGRAPH, Kind.LIST_ITEM)
