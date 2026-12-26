@@ -462,10 +462,7 @@ laid out as code. 0.5.32 and 0.5.33 store nothing new: roll back to 0.5.31 freel
 
 From 0.5.39, roll back to 0.5.38 only before the first document with a photograph the page reader
 described: its close-up outcome "photo" is one 0.5.38 refuses. After that, turn
-`PAGE_READER_TYPED_PAGES` off instead, or fix forward. The next release
-stores the reasons `reader_service_failed`, `reader_limit_reached` and `reader_answer_unusable`, and
-the close-up outcome `not_needed`, which 0.5.40 refuses to load: roll back only before the first
-document that holds one. 0.5.38 does not know the check code
+`PAGE_READER_TYPED_PAGES` off instead, or fix forward. 0.5.38 does not know the check code
 `none_printed` (it asks about that table as if it were a decision) and ignores the new optional fields
 (`item_level`, `list_start`, `more_tables`), which it loses when it writes a result again. It never
 opens `login_links`, so the migration can stay; before going back further, `alembic downgrade
@@ -475,7 +472,10 @@ From 0.5.40, roll back to 0.5.39 freely while `FEATURE_SECOND_LOOK` is off: noth
 Once it has been on, a result it checked holds fields and a decision source 0.5.39 refuses to
 load: turn the switch off instead, or fix forward.
 
-From 0.5.41, roll back to 0.5.40 only before the first page with lines the reader left out is
-converted: its notice code (`lines_missing`) is one 0.5.40 refuses to load. After that, fix forward.
+From 0.5.41, roll back to 0.5.40 only before the first document that holds one of its new codes: the
+notice `lines_missing`, the reasons `reader_service_failed`, `reader_limit_reached` and
+`reader_answer_unusable`, the close-up outcome `not_needed`, or a note that stands apart. 0.5.40
+refuses to load them, so after that, fix forward. Its migration (`jobs.opened_at`) only adds a column
+and can stay; `alembic downgrade c6f1b3d8e047` drops it.
 
 If data has to come back, restore a backup: operations.md, "Restoring for real".

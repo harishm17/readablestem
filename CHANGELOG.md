@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## Pipeline 0.5.41, render 18 (2026-12-26): no page or line is lost without saying so, and outages wait
 
 - The public pages lead with the December tests of finished pages, in words: a serious error on 23 of 840
   typed pages over six tests, 1 of 170 in the last, graded by AI models. The November equation test is

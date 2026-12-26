@@ -145,7 +145,9 @@ AUTHORED_CLASS = table_html.AUTHORED_CLASS
 # chemistry's intent; a formula in a caption, a note or a heading of a LaTeX or Word file is MathML.
 # 16: the lines of a derivation and the rows of a cases bracket line up in Chrome.
 # 17: a figure's estimated values (its data table, its facts) are written, said to be approximate.
-RENDER_VERSION = 17
+# 18: a note on a box stands in a paragraph of its own; a compound unit carries its units intent; a
+# wide figure keeps its size in a narrow window; no space between a formula and the comma after it.
+RENDER_VERSION = 18
 RENDER_META = "readablestem-render"
 _RENDER_LINE = re.compile(
     r'<meta name="' + re.escape(RENDER_META) + r'" content="(\d{1,9})">', re.ASCII
