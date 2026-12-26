@@ -103,10 +103,12 @@ jobs:
       # split by `--shard` (tests/_sharding.py): files are dealt to the shards by recorded
       # duration, tests/shard_durations.json. A file with no recorded time still lands in
       # exactly one shard, and `shard-coverage` fails the run if any test ran in none.
+      # `-n logical` is one worker for each of the runner's 4 processors; `auto` counts cores and
+      # starts 2.
       - name: Pytest (offline; live OpenStax and model tests are opt-in)
         run: |
           mkdir -p shard-reports
-          uv run pytest -n auto --durations=15 --shard "$SHARD" \
+          uv run pytest -n logical --durations=15 --shard "$SHARD" \
             --shard-report "shard-reports/shard-pytest-${SHARD%/*}.json"
       - name: Keep the shard report
         if: ${{ !cancelled() }}
@@ -217,7 +219,7 @@ jobs:
         env:
           READABLESTEM_REQUIRE_SANDBOX_TESTS: "1"
         run: >
-          uv run pytest -n auto -rs
+          uv run pytest -n logical -rs
           tests/test_sandbox.py tests/test_ops_sandbox_probe.py tests/test_archive_intake.py
           tests/test_source_intake.py tests/test_source_reader.py tests/test_source_convert.py
           tests/test_source_escapes.py tests/test_source_child.py
@@ -226,7 +228,7 @@ jobs:
         # Exit code 5 (no tests collected) fails the job.
         env:
           READABLESTEM_REQUIRE_SANDBOX_TESTS: "1"
-        run: uv run pytest -m workflow -n auto --dist loadfile --durations=15 -rs
+        run: uv run pytest -m workflow -n logical --dist loadfile --durations=15 -rs
 
   # One name for branch protection to require instead of each job above: it fails when any
   # job that ran failed or was cancelled, and passes when the rest were skipped by design.

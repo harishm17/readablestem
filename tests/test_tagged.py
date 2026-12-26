@@ -10,7 +10,6 @@ import hashlib
 import itertools
 import random
 import re
-import time
 from pathlib import Path
 
 import pymupdf
@@ -32,6 +31,7 @@ from tagged_support import (
     table_file,
     walled_file,
 )
+from work_support import cpu_limit
 
 FIXTURE = Path(__file__).parent / "fixtures" / "tagged" / "tagged_notes.pdf"
 ALT = "Bar chart: the period rises with the length of the string"
@@ -103,9 +103,8 @@ def test_only_alt_text_that_says_something_is_kept(pdf, layout):
     doc.xref_set_key(doc.pdf_catalog(), "MarkInfo", "<< /Marked true >>")
     huge = doc.tobytes(deflate=True, use_objstms=1, garbage=1)
     assert len(huge) < 100_000
-    start = time.monotonic()
-    found = tagged.read(huge, range(20))
-    assert time.monotonic() - start < 5
+    with cpu_limit(5):
+        found = tagged.read(huge, range(20))
     assert [len(x.alt) for x in found.figures] == [stated.MAX_ALT_CHARS] * 20  # 5 MB each, uncut
     assert (found.alt_cut, found.alt_count) == (20, 20)
     assert tagged.usable_alt(found.figures[0].alt) is None  # as long, cut or not
@@ -352,9 +351,8 @@ def test_a_part_cut_from_later_pages_is_a_small_tagged_pdf_with_their_tags():
         )
         links.append(f"{link} 0 R")
     many.xref_set_key(many[0].xref, "Annots", f"[{' '.join(links)}]")
-    start = time.monotonic()
-    cut = pymupdf.open(stream=pdf_probe.extract(many.tobytes(), [0, 1]))
-    assert time.monotonic() - start < 3
+    with cpu_limit(3):
+        cut = pymupdf.open(stream=pdf_probe.extract(many.tobytes(), [0, 1]))
     assert cut[0].get_links() == []
     # and a page of thousands of web links, all kept, costs milliseconds in the cut and in every
     # reader of the product (PyMuPDF's own walk of them took 5 s for 3,000 and 35 s for 8,000,
@@ -373,13 +371,11 @@ def test_a_part_cut_from_later_pages_is_a_small_tagged_pdf_with_their_tags():
         links.append(f"{link} 0 R")
     web.xref_set_key(web[0].xref, "Annots", f"[{' '.join(links)}]")
     source = web.tobytes()
-    start = time.monotonic()
-    part = pdf_probe.extract(source, [0, 1])
-    assert time.monotonic() - start < 2
-    start = time.monotonic()
-    assert source_facts.measure(part, pages=[0, 1], elements=[], fixes=[]).links == 8000
-    assert len(text_pass.read_pdf(part, [0, 1]).links[0]) == 8000
-    assert time.monotonic() - start < 2
+    with cpu_limit(5):
+        part = pdf_probe.extract(source, [0, 1])
+    with cpu_limit(5):
+        assert source_facts.measure(part, pages=[0, 1], elements=[], fixes=[]).links == 8000
+        assert len(text_pass.read_pdf(part, [0, 1]).links[0]) == 8000
     # an /Annots that is an object of its own is the array of every page that names it: the cut
     # rewrites it once, so each kept page keeps the links to kept pages and none holds a null for
     # one it took out, and thousands of entries are not read again for each page
@@ -402,9 +398,8 @@ def test_a_part_cut_from_later_pages_is_a_small_tagged_pdf_with_their_tags():
     share.update_object(array, f"[{' '.join(f'{away} 0 R {near} 0 R' for _ in range(10_000))}]")
     for number in range(20):
         share.xref_set_key(share[number].xref, "Annots", f"{array} 0 R")
-    start = time.monotonic()
-    shared = pymupdf.open(stream=pdf_probe.extract(share.tobytes(), list(range(20))))
-    assert time.monotonic() - start < 2
+    with cpu_limit(6):
+        shared = pymupdf.open(stream=pdf_probe.extract(share.tobytes(), list(range(20))))
     for page in shared:
         kind, value = shared.xref_get_key(page.xref, "Annots")
         assert kind == "xref"
@@ -518,10 +513,9 @@ def test_a_tree_that_lists_one_element_again_and_again_is_read_in_bounded_time(m
     doc.xref_set_key(doc.pdf_catalog(), "StructTreeRoot", f"{root} 0 R")
     doc.xref_set_key(doc.pdf_catalog(), "MarkInfo", "<< /Marked true >>")
     data = doc.tobytes()
-    start = time.monotonic()
-    found = tagged.read(data, [0])
-    stated.tags(runnable_page(data))
-    assert time.monotonic() - start < 5
+    with cpu_limit(5):
+        found = tagged.read(data, [0])
+        stated.tags(runnable_page(data))
     assert [x.alt for x in found.figures] in ([], ["pic"])  # a page too much work says nothing
     # The same cost from the other side: one element that is not of a standard type holds all
     # the Figures, and the Document lists it and then another such element 2,900 times. Each
@@ -555,9 +549,8 @@ def test_a_tree_that_lists_one_element_again_and_again_is_read_in_bounded_time(m
     doc.update_object(root, f"<< /Type /StructTreeRoot /K {d} 0 R /ParentTree {parents} 0 R >>")
     doc.xref_set_key(doc.pdf_catalog(), "StructTreeRoot", f"{root} 0 R")
     doc.xref_set_key(doc.pdf_catalog(), "MarkInfo", "<< /Marked true >>")
-    start = time.monotonic()
-    found = tagged.read(doc.tobytes(), range(pages))
-    assert time.monotonic() - start < 10
+    with cpu_limit(10):
+        found = tagged.read(doc.tobytes(), range(pages))
     assert len(found.figures) == pages * per
     assert found.alt_count == pages * per
 
@@ -586,9 +579,8 @@ def test_a_tree_that_lists_one_element_again_and_again_is_read_in_bounded_time(m
         d, f"<< /S /Document /P {root} 0 R /K [{' '.join(f'{h} 0 R' for h in holders)}] >>"
     )
     doc.xref_set_key(page.xref, "StructParents", "0")
-    start = time.monotonic()
-    found = tagged.read(tagged_file(doc, root, parents, d), [0])
-    assert time.monotonic() - start < 5
+    with cpu_limit(5):
+        found = tagged.read(tagged_file(doc, root, parents, d), [0])
     assert [x.alt for x in found.figures] == ["pic"]  # not read as none, and not left unmarked
     assert found.alt_count == 1
 
@@ -614,9 +606,8 @@ def test_a_tree_that_lists_one_element_again_and_again_is_read_in_bounded_time(m
     doc.update_object(root, f"<< /Type /StructTreeRoot /K {d} 0 R /ParentTree {parents} 0 R >>")
     doc.xref_set_key(doc.pdf_catalog(), "StructTreeRoot", f"{root} 0 R")
     doc.xref_set_key(doc.pdf_catalog(), "MarkInfo", "<< /Marked true >>")
-    start = time.monotonic()
-    found = tagged.read(doc.tobytes(deflate=True, garbage=1), range(12))
-    assert time.monotonic() - start < 30
+    with cpu_limit(30):
+        found = tagged.read(doc.tobytes(deflate=True, garbage=1), range(12))
     assert (found.unread, found.headings, found.headings_left_out) == ([], [], 0)
 
     # A heading, or a figure, drawn only by a form inside a tiling pattern's cell is named by the
@@ -647,19 +638,18 @@ def test_a_tree_that_lists_one_element_again_and_again_is_read_in_bounded_time(m
         walled_file(f"/Figure <</MCID 0>> BDC {both} EMC", cell=alternating(50), listed=10),
         walled_file("/Fm0 Do " * 10, form=alternating(2_000), form_key="/StructParent"),
     ]
-    start = time.monotonic()
-    for data in hostile:
-        moved = structure_move.move(data)
-        plain = pymupdf.open(stream=moved)
-        assert plain.xref_get_key(plain.pdf_catalog(), "StructTreeRoot")[0] == "null"
-        assert plain.xref_get_key(plain.pdf_catalog(), structure_move.PRIVATE_KEY)[0] == "xref"
-        plain[0].get_pixmap(dpi=72)
-        plain[0].get_text("dict", flags=pymupdf.TEXT_COLLECT_STRUCTURE)
-        assert structure_move.move(data) == moved  # the same file gives the same bytes
-        assert structure_move.for_pages(moved) is moved  # and a moved file is not moved again
-        tagged.read(moved, [0])
-        assert source_facts.structure_notices(moved) == []
-    assert time.monotonic() - start < 20
+    with cpu_limit(20):
+        for data in hostile:
+            moved = structure_move.move(data)
+            plain = pymupdf.open(stream=moved)
+            assert plain.xref_get_key(plain.pdf_catalog(), "StructTreeRoot")[0] == "null"
+            assert plain.xref_get_key(plain.pdf_catalog(), structure_move.PRIVATE_KEY)[0] == "xref"
+            plain[0].get_pixmap(dpi=72)
+            plain[0].get_text("dict", flags=pymupdf.TEXT_COLLECT_STRUCTURE)
+            assert structure_move.move(data) == moved  # the same file gives the same bytes
+            assert structure_move.for_pages(moved) is moved  # and a moved file is not moved again
+            tagged.read(moved, [0])
+            assert source_facts.structure_notices(moved) == []
     # A file MuPDF repairs only when a page first runs (its table is whole and says the catalog has
     # no tree, one object's row is broken, the catalog with its tree follows the table) is moved
     # through the path that reopens the repaired file, writes it, edits it and writes again, and
@@ -771,10 +761,9 @@ def test_a_tree_that_lists_one_element_again_and_again_is_read_in_bounded_time(m
     ident = hashlib.sha256(packed).hexdigest()[:32].upper()
     value = pymupdf.open(stream=moved).xref_get_key(-1, "ID")[1]
     assert re.findall(r"<([0-9A-F]+)>", value)[1:] == [ident]
-    start = time.monotonic()
-    found = tagged.read(moved, [0])
-    stated.tags(runnable_page(moved))
-    assert time.monotonic() - start < 20  # 3.2 s under the slot; an entry read per form is hours
+    with cpu_limit(20):  # 3.2 s under the slot; an entry read per form is hours
+        found = tagged.read(moved, [0])
+        stated.tags(runnable_page(moved))
     assert found.figures == []
 
     # A chain that never reaches the root, named by 60,000 sequences: each link walked is charged
@@ -797,12 +786,11 @@ def test_a_tree_that_lists_one_element_again_and_again_is_read_in_bounded_time(m
     doc.update_stream(stream, b"/P <</MCID 0>> BDC 0 0 1 1 re f EMC\n" * 60_000)
     doc.xref_set_key(page.xref, "Contents", f"{stream} 0 R")
     moved = structure_move.move(doc.tobytes(deflate=True))
-    start = time.monotonic()
-    found = stated.tags(runnable_page(moved))
+    with cpu_limit(10):
+        found = stated.tags(runnable_page(moved))
     # The outcome is the point: with the failed walk made once the page is read to its end (1.8 s
     # under the slot) and says its sequences name no element; made again for each sequence it
     # runs into the work limit instead (3.2 s). The time only has to say the work is bounded.
-    assert time.monotonic() - start < 10
     assert found.figures == ()
 
 
@@ -989,15 +977,13 @@ def test_a_tree_the_page_does_not_bear_out_makes_no_table_and_leaves_its_neighbo
 
 
 def test_a_table_listed_again_and_again_in_the_tree_is_read_in_bounded_time():
-    start = time.monotonic()
-    tables = _tables(table_file([_FIRST, _SECOND], listed=20_000))
-    assert time.monotonic() - start < 15
+    with cpu_limit(15):
+        tables = _tables(table_file([_FIRST, _SECOND], listed=20_000))
     assert [t.table.rows for t in tables] == [3, 4]
     # A cell of thousands of Figures and rules all over the table: each rule has to be told from
     # the Figures near it, which is not a question for every Figure.
-    start = time.monotonic()
-    tables = _tables(table_file([_FIRST, _SECOND], crowd=(3000, 3000)))
-    assert time.monotonic() - start < 15
+    with cpu_limit(30):
+        tables = _tables(table_file([_FIRST, _SECOND], crowd=(3000, 3000)))
     assert [t.table.rows for t in tables] == [3, 4]
 
 

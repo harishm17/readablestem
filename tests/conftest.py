@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 import logging
 from collections import defaultdict
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -14,7 +15,8 @@ import structlog
 import _routes
 import _sharding
 from readablestem.models import base
-from readablestem.web import provider_health
+from readablestem.ops import launch
+from readablestem.web import provider_health, recipients
 
 
 @pytest.fixture(autouse=True)
@@ -26,6 +28,21 @@ def _no_rate_pause_between_tests():
     yield
     base._GATES.clear()
     provider_health.HEALTH.reset()
+
+
+@pytest.fixture(autouse=True)
+def _the_announced_days_have_come(monkeypatch):
+    """A production start is refused before the day the privacy notice gives for a new kind of
+    material. For the tests of such a start that day has come for every row the code ships, so
+    none of them fails until midnight; a test of the refusal gives a row a later day."""
+    last = max(m.starts for m in recipients.MATERIALS if m.starts is not None)
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return max(datetime.now(UTC), datetime(last.year, last.month, last.day, tzinfo=UTC))
+
+    monkeypatch.setattr(launch, "datetime", Clock)
 
 
 @pytest.fixture
