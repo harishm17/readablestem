@@ -2054,7 +2054,7 @@ starts with a byte order mark so Excel reads non-English letters right. Its colu
 tool does, what happens to a document, and where it falls short. The site's own page for such an
 office is `/for-accessibility-offices`; change the sheet and that page together.
 
-## Listen as a student (`web/listen.py`, `routes/listen.py`, `static/listen.js`)
+## Listen as a student (`pipeline/listening.py`, `web/listen.py`, `routes/listen.py`, `static/listen.js`)
 
 Three blind reviewers asked for a way to hear roughly what a screen reader will say before
 sharing a file. `GET /jobs/{id}/listen` (access `view`: the owner and anyone the document is

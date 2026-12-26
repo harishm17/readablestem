@@ -4,6 +4,7 @@ a slide deck, languages), and that LaTeX never reaches it."""
 
 from __future__ import annotations
 
+from readablestem.pipeline import listening
 from readablestem.web import listen
 
 
@@ -230,7 +231,7 @@ def test_every_item_has_an_id_from_its_element_that_is_stable_and_unique():
 
 
 def test_very_long_transcripts_stop_with_a_note():
-    body = "".join(f"<p>p{n}</p>" for n in range(listen.MAX_ITEMS + 50))
+    body = "".join(f"<p>p{n}</p>" for n in range(listening.MAX_ITEMS + 50))
     items = listen.build_transcript(doc(f"<main>{body}</main>"))
-    assert len(items) == listen.MAX_ITEMS + 1
+    assert len(items) == listening.MAX_ITEMS + 1
     assert items[-1].kind == "note"

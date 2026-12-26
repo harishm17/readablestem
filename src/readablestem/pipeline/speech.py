@@ -3370,7 +3370,7 @@ def mathml_to_speech(mathml: str, *, readings: Mapping[str, str] | None = None) 
 
 def _printed_signs(text: str) -> str:
     """The underscore of a name (`FIND_SET`), said: speech is words, and a reading that holds
-    one is taken for LaTeX (`web.listen.speakable`)."""
+    one is taken for LaTeX (`listening.speakable`)."""
     return " ".join(text.replace("_", " underscore ").split()) if "_" in text else text
 
 

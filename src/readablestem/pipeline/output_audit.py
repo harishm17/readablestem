@@ -753,7 +753,7 @@ _SPOKEN_PICTURES = frozenset({"Figure", "Image", "Image, not converted"})
 
 
 def read_transcript(items: Sequence[object], *, no_reading: str, no_description: str) -> Inventory:
-    """The Listen transcript (`web.listen.build_transcript`): what a voice says, item by
+    """The Listen transcript (`listening.build_transcript`): what a voice says, item by
     item. An item is anything with `role`, `text`, `say`, `kinds` and `lang`.
     `no_reading` and `no_description` are the words the transcript says where it has no
     reading of an equation and no alt text of a picture."""
