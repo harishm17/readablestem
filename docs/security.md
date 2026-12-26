@@ -811,8 +811,10 @@ of the background (white on white, navy on a navy box), or painted over (`docs/l
 kinds only.
 
 PDF text reaches a model only inside a fenced context field. The model has no tools and no
-way to act; its output is validated as above. A prompt injection in a PDF can at worst make
-a wrong alt text or equation, which the instructor reviews.
+way to act; its output is validated as above. But the page
+reader writes whole pages, so an instruction printed in a PDF can at worst remove, change or add
+any text of that document's own result, and nobody may be asked about it. The instructor sees it
+only by comparing the result with the pages. It reaches no other document or account.
 
 ### Privacy, retention and erasure
 
@@ -899,9 +901,10 @@ can remain at the provider for up to 30 days.
 - The session cookie is readable by its owner (signed, not encrypted).
 - A copy of the converted HTML opened from disk has no CSP; it is built to need none.
 - Ingress is the public internet; nothing here is behind an identity-aware proxy.
-- Deleted documents live on in the database's dead rows and in the daily backups for up to about a week (the last 6 dumps are kept),
+- Deleted documents live on in the database's dead rows and in the daily backups for up to about a week (the last 6 dumps are kept;
+  the newest good one stays longer while new ones fail),
   and at the model provider for up to 30 days.
-- Prompt injection in a PDF can degrade a conversion (not leak or act); review catches it.
+- Prompt injection in a PDF can remove or change any text of that document's result (not leak or act), and the tool may ask nobody about it.
 - A compromised parser child (`sandbox.confined`, "Uploads and abuse limits") still runs as the
   web process's user. It can connect to a pathname Unix socket that user may open (none is
   served in the image), and LibreOffice's child can make socket files in `/tmp`; before

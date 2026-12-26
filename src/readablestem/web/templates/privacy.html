@@ -83,11 +83,12 @@
     content. It is deleted when you sign out, with your account, and at the latest after
     {{ session_days }} days; the token of an account deletion is kept without the account for those {{ session_days }} days.</li>
   {# The Railway `backup` service (.railway/railway.ts) dumps the database daily and keeps the
-     last 6 dumps (docs/deploy-railway.md, "Backups"). Keep this sentence true: if the
+     last 6 dumps, and always the newest good one (docs/deploy-railway.md, "Backups"). Keep this sentence true: if the
      schedule or the kept time changes, change the sentence. #}
-  <li>The database is backed up once a day by our host, Railway, and each daily backup is
+  <li>Our own daily job copies the database to a separate disk at our host, Railway. Each backup is
     kept for about 6 days, so a deleted document can remain in a backup for up to about a
-    week after you delete it. Backups are only used to recover the service after a
+    week after you delete it. If new backups fail, the last good one is kept until one
+    works again, which can be longer. Backups are only used to recover the service after a
     failure.</li>
   <li>Your courses and their notation (course names, symbols, what they mean, your notes,
     and the letters you chose to remember for a course during a review) are kept until
@@ -238,11 +239,9 @@
     people who run it, are told "not found" for an address that is yours.</li>
   <li>The converted document is shown in a sandbox that stops it running scripts.</li>
   <li>An uploaded file is first opened in a separate short-lived process with its own time
-    and memory limits, and is kept in the database. Some steps write a temporary copy of derived content to a
-    private folder, which is removed when the step ends:
-    {# Only the steps this service runs are named (the launch check reads the same settings). #}
-    {%- set folder_steps = ["the Word export"] + (["a LaTeX build"] if latex_source else []) + (["reading a Word file"] if word_source else []) + ([office_conversion] if office_on else []) %}
-    {{ folder_steps[:-1]|join(", ") }}{% if folder_steps|length > 1 %} and {% endif %}{{ folder_steps[-1] }}.</li>
+    and memory limits, and is kept in the database. Some steps write a temporary copy of the file or of what was made
+    from it to a private folder, which is removed when the step ends:
+    {% include "_folder_steps.html" %}.</li>
   <li>Sign-in, uploads and daily page counts have limits that stop automated misuse.</li>
   {% if office_on %}
   {# T3-30. What the code does: a Word or PowerPoint file is

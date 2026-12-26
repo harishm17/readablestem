@@ -1,0 +1,5 @@
+{# The steps that write a temporary folder on the server, as words: the privacy notice and the
+   security page both include this, so the two cannot differ. Only the steps this service runs
+   are named (the launch check reads the same settings). #}
+{%- set folder_steps = ["the Word export"] + (["a LaTeX build"] if latex_source else []) + (["reading a Word file"] if word_source else []) + ([office_conversion] if office_on else []) -%}
+{{ folder_steps[:-1]|join(", ") }}{% if folder_steps|length > 1 %} and {% endif %}{{ folder_steps[-1] }}
