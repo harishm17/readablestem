@@ -29,7 +29,9 @@ import io
 import logging
 import math
 import re
+import threading
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Final, get_args
 
@@ -209,12 +211,12 @@ def drafts(piece: Piece) -> list[tuple[list[Any], int, Node, str]] | None:
     return out
 
 
-def _box_of(node: Node, offset_y: int) -> tuple[float, float, float, float] | None:
+def _box_of(node: Node) -> tuple[float, float, float, float] | None:
     found = _BOX.search(node.attrs.get("data-src", ""))
     if found is None:
         return None
     x0, y0, x1, y1 = (float(v) for v in found.groups())
-    return x0, y0 + offset_y, x1, y1 + offset_y
+    return x0, y0, x1, y1
 
 
 def replacement(text: str | None, original: Node) -> tuple[Node, Counter[str]] | None:
@@ -338,26 +340,47 @@ def refine(
     *,
     model: str,
     exam: bool = False,
+    concurrency: int = 1,
 ) -> list[Look]:
     """Read each figure of `piece` once more from its close-up (the module's rule), in place:
     a figure the call replaced is swapped in the piece's answer, and every figure's `Look` is
     kept in `piece.looks` under the node that stands in the answer (the new figure, or the
-    reader's own when it stands). A spend limit refused for one figure stops the calls for the
-    rest of the piece (the reader's figures stand: its answer was paid for). Returns the looks
-    in figure order."""
+    reader's own when it stands). Up to `concurrency` figures are read at the same time. A spend
+    limit refused for one figure stops the calls not yet made for the rest of the piece (the
+    reader's figures stand: its answer was paid for). Returns the looks in figure order."""
     planned = drafts(piece)
     if planned is None:
         looks = [Look("unaligned") for _ in _figures(piece.answer.nodes)]
         for (_, _, node), look in zip(_figures(piece.answer.nodes), looks, strict=True):
             piece.looks[id(node)] = look
         return looks
+    if not planned:
+        return []
+    stopped = threading.Event()
+    workers = max(1, min(concurrency, len(planned)))
+    with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="figure") as pool:
+        asked = [
+            pool.submit(
+                _read_one,
+                client,
+                pdf_bytes,
+                number,
+                piece.request.picture_size,
+                node,
+                draft,
+                model=model,
+                exam=exam,
+                stopped=stopped,
+            )
+            for _, _, node, draft in planned
+        ]
     looks = []
-    stopped = False
-    for holder, index, node, draft in planned:
-        look = _read_one(
-            client, pdf_bytes, number, piece, node, draft, model=model, exam=exam, stopped=stopped
-        )
-        stopped = stopped or look.outcome == "budget"
+    error: BaseException | None = None
+    for (holder, index, node, _), future in zip(planned, asked, strict=True):
+        if (failed := future.exception()) is not None:  # raised once the others' calls are kept
+            error = error or failed
+            continue
+        look = future.result()
         if look.fresh is not None:
             look.first = node
             holder[index] = look.fresh
@@ -365,6 +388,8 @@ def refine(
         else:
             piece.looks[id(node)] = look
         looks.append(look)
+    if error is not None:
+        raise error
     return looks
 
 
@@ -372,24 +397,23 @@ def _read_one(
     client: TextClient,
     pdf_bytes: bytes,
     number: int,
-    piece: Piece,
+    whole: tuple[int, int],
     node: Node,
     draft: str,
     *,
     model: str,
     exam: bool,
-    stopped: bool,
+    stopped: threading.Event,
 ) -> Look:
     if node.attrs.get("data-role") == "decoration":
         return Look("decoration")
     if node.attrs.get("data-role") == "photo":  # (what it shows needs no measuring)
         return Look("photo")
-    if stopped:  # (before the picture is drawn: nothing is sent)
+    if stopped.is_set():  # (before the picture is drawn: nothing is sent)
         return Look("budget")
-    box = _box_of(node, piece.request.offset_y)
+    box = _box_of(node)
     if box is None:
         return Look("no_box")
-    whole = piece.request.whole_size
     close = close_up(pdf_bytes, number, whole, box)
     if close is None:
         return Look("no_box")
@@ -399,6 +423,7 @@ def _read_one(
             client, pdf_bytes, number, whole, box, close, draft, calls, model=model, exam=exam
         )
     except BudgetExceeded:
+        stopped.set()
         return Look("budget", calls)
     except (ConfigError, UnknownModelError):
         raise

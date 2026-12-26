@@ -1464,11 +1464,11 @@ class ImagePageRecord(BaseModel):
     recovered: int = 0  # blocks read from a picture of a left-out region (not in `omitted`)
     required: int = 0  # required decisions the page's blocks start with
     optional: int = 0  # optional notes the page's blocks start with
-    # The page reader's pass over this page (`pipeline.page_reader_pass`): which way the page
-    # went ("page_reader", "page_reader_halves", or "page_reader_fallback" when the reader's
-    # answer was not used and the page went down the image-page path), and counts of what it
-    # said: doubts landed and turned into decisions, transcriber's notes kept, figures,
-    # `left_out` and `unreadable` entries, attributes dropped by the parser. Content-free.
+    # "page_reader" for a page the page reader read (`pipeline.page_reader_pass`; older stored
+    # results also have "page_reader_halves", and "page_reader_fallback" where something else read
+    # the page), and counts of what it said: doubts landed and turned into decisions,
+    # transcriber's notes kept, figures, `left_out` and `unreadable` entries, attributes dropped by
+    # the parser. Content-free.
     route: str = Field(default="", exclude_if=lambda v: not v)
     reader: dict[str, int] = Field(default_factory=dict, exclude_if=lambda v: not v)
 

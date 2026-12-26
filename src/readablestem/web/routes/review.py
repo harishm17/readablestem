@@ -66,7 +66,7 @@ from readablestem.core.types import (
     PageFinding,
     Status,
 )
-from readablestem.pipeline import checked_words, table_math
+from readablestem.pipeline import checked_words, page_type, table_math
 from readablestem.pipeline.layout import CROP_PAD, REASON_LARGER_FONT
 from readablestem.pipeline.notices import TEXT_DECISION_KINDS, TEXT_NOTICE_OF
 from readablestem.pipeline.speech import refresh_readings
@@ -783,6 +783,45 @@ PAGE_GROUP_WORDS: dict[str, dict[str, tuple[str, str]]] = {
             "“Not converted”, so a student using a screen reader hears only that for it.",
         ),
     },
+    "reader_service_failed": {
+        "title": ("Page not converted yet", "Pages not converted yet"),
+        "lead": (
+            "{pages} could not be read: the model service did not answer.",
+            "{pages} could not be read: the model service did not answer.",
+        ),
+        "explain": (
+            "In the HTML the page is a picture marked “Not converted”, after any words stored in "
+            "the PDF. Its maths, tables and pictures are not converted.",
+            "In the HTML each page is a picture marked “Not converted”, after any words stored in "
+            "the PDF. Their maths, tables and pictures are not converted.",
+        ),
+    },
+    "reader_limit_reached": {
+        "title": ("Page not converted yet", "Pages not converted yet"),
+        "lead": (
+            "{pages} could not be read: a spending limit was reached first.",
+            "{pages} could not be read: a spending limit was reached first.",
+        ),
+        "explain": (
+            "In the HTML the page is a picture marked “Not converted”, after any words stored in "
+            "the PDF. Its maths, tables and pictures are not converted.",
+            "In the HTML each page is a picture marked “Not converted”, after any words stored in "
+            "the PDF. Their maths, tables and pictures are not converted.",
+        ),
+    },
+    "reader_answer_unusable": {
+        "title": ("Page not converted yet", "Pages not converted yet"),
+        "lead": (
+            "{pages} could not be read: the model gave no answer that could be used.",
+            "{pages} could not be read: the model gave no answer that could be used.",
+        ),
+        "explain": (
+            "In the HTML the page is a picture marked “Not converted”, after any words stored in "
+            "the PDF. Its maths, tables and pictures are not converted.",
+            "In the HTML each page is a picture marked “Not converted”, after any words stored in "
+            "the PDF. Their maths, tables and pictures are not converted.",
+        ),
+    },
     "page_not_rendered": {
         "title": ("Page that could not be shown", "Pages that could not be shown"),
         "lead": ("{pages} could not be shown.", "{pages} could not be shown."),
@@ -842,6 +881,11 @@ PAGE_GROUP_HINTS = {
     "handwriting": (
         "If it matters, type it into your source file and upload that again.",
         "If it matters, type it into your source file and upload that again.",
+    ),
+    # A page a spending limit stopped: when it can be read is said on the document's page.
+    "later": (
+        "The document's page says what to do to have it converted.",
+        "The document's page says what to do to have them converted.",
     ),
     # A page of drawings or pictures nothing could be read from: not a page to type up.
     "drawn": (
@@ -914,10 +958,13 @@ def page_group_view(
     )
     asked = [p for p in pages if p - 1 in tried]
     read_again = any(tried[p - 1] in outcome.READ_AGAIN_OUTCOMES for p in asked)
-    if asked:
+    by_reader = reason in page_type.UNREAD_BY_READER  # (its own words say it was tried)
+    if asked and not by_reader:
         words = PAGE_GROUP_NOT_READ
-        if read_again:
-            hint = READ_AGAIN_HINT[many]
+    if read_again:
+        hint = READ_AGAIN_HINT[many]
+    elif by_reader:
+        hint = PAGE_GROUP_HINTS["later"][many]
     button = strings.KEEP_AS_IMAGE
     kept = {p - 1 for p in pages}
     hidden_chars = sum(t.left_out_chars for t in result.page_types if t.page in kept)
@@ -950,7 +997,7 @@ def page_group_view(
         explain=words["explain"][1 if len(members) > 1 else 0],
         hint=hint,
         hidden=hidden,
-        reading=reading_note(result, pages) if not region else "",
+        reading="" if region or by_reader else reading_note(result, pages),
         read_again=READ_AGAIN if read_again else "",
         button=button,
         members=waiting,

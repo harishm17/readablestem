@@ -28,7 +28,7 @@ END = "</page_html><page_report>{}</page_report>"
 def _built(answer: str):
     built = build_page(
         0,
-        [Piece(parse_answer(answer), None)],  # type: ignore[arg-type]
+        Piece(parse_answer(answer), None),  # type: ignore[arg-type]
         box=(0.0, 0.0, 612.0, 792.0),
         png=None,
         model="m",

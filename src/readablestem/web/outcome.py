@@ -62,7 +62,11 @@ def _not_converted(result_json: dict[str, Any] | None, reason: str) -> tuple[int
     if not result_json:
         return None
     fixes = [f for f in result_json.get("fixes") or [] if isinstance(f, dict)]
-    model_fixes = [f for f in fixes if f.get("kind") in _MODEL_KINDS]
+    model_fixes = [
+        f
+        for f in fixes
+        if f.get("kind") in _MODEL_KINDS and f.get("reason") not in page_type.KEPT_IMAGE_REASONS
+    ]
     stopped = [f for f in model_fixes if f.get("status") == "failed" and f.get("reason") == reason]
     return len(stopped), len(model_fixes), _kinds_phrase(model_fixes)
 
@@ -87,10 +91,14 @@ def _pages_text(pages: list[int]) -> str:
     return f"{_plural(len(pages), 'Page', 'Pages')} {listed}"
 
 
-def _left_to_rules(notices: Iterable[Any]) -> list[int]:
-    """The 0-based pages a spend cap stopped the page reader before, which stand as this tool's
-    own rules read them (`page_reader_stopped`), from a stored result's notices."""
-    found = (n for n in notices if isinstance(n, dict) and n.get("code") == "page_reader_stopped")
+# (`page_reader_stopped`: results stored while such a page stood as this tool's rules read it)
+STOPPED_PAGE_CODES = frozenset({page_type.READER_LIMIT_REACHED, "page_reader_stopped"})
+
+
+def _pages_stopped(notices: Iterable[Any]) -> list[int]:
+    """The 0-based pages a spend cap stopped the page reader before, from a stored result's
+    notices."""
+    found = (n for n in notices if isinstance(n, dict) and n.get("code") in STOPPED_PAGE_CODES)
     return sorted({n["page"] for n in found if isinstance(n.get("page"), int)})
 
 
@@ -129,12 +137,13 @@ def cut_short(new: DocumentResult, earlier: dict[str, Any] | None) -> str | None
     the way) replaces the earlier file."""
     failed = [fix.reason or "" for fix in new.fixes if fix.status == Status.FAILED]
     capped = new.stopped_by or next((r for r in failed if r.startswith("budget_")), None)
-    if capped is None and OUTAGE_REASONS.isdisjoint(failed):
+    outage = OUTAGE_REASONS | {page_type.READER_SERVICE_FAILED}
+    if capped is None and outage.isdisjoint(failed):
         return None
     before = [f for f in (earlier or {}).get("fixes") or [] if isinstance(f, dict)]
-    pages = sum(n.code == "page_reader_stopped" for n in new.notices)
+    pages = len({n.page for n in new.notices if n.code in STOPPED_PAGE_CODES})
     if len(failed) <= sum(f.get("status") == Status.FAILED for f in before) and pages <= len(
-        _left_to_rules((earlier or {}).get("notices") or [])
+        _pages_stopped((earlier or {}).get("notices") or [])
     ):
         return None
     return capped or "model_unanswered"
@@ -473,7 +482,7 @@ def budget_message(result_json: dict[str, Any] | None, code: str, *, offered: bo
     left unconverted by it (F-319: never "0 of N were not converted"). Pages the page reader did
     not get to are named after the items. `offered`: as in `outage_message`."""
     counts = _not_converted(result_json, code)
-    pages = _left_to_rules((result_json or {}).get("notices") or [])
+    pages = _pages_stopped((result_json or {}).get("notices") or [])
     none_left = counts is not None and counts[0] == 0
     if none_left and not pages:
         return ""
@@ -481,12 +490,7 @@ def budget_message(result_json: dict[str, Any] | None, code: str, *, offered: bo
     def left(cause: str) -> str:
         said = f"{cause}." if none_left else f"{_count_sentence(counts, cause)} {KEPT}"
         if pages:
-            have = _plural(
-                len(pages),
-                "was not read by the model, so it has",
-                "were not read by the model, so they have",
-            )
-            said += f" {_pages_text(pages)} {have} the text and layout this tool's rules found."
+            said += f" {_pages_text(pages)} {_plural(len(pages), 'was', 'were')} not read."
         return said
 
     if code == "budget_daily":
@@ -526,6 +530,18 @@ PAGE_WORDS = {
     ),
     "page_read_failed": ("could not be read", "could not be read"),
     "page_not_rendered": ("could not be shown", "could not be shown"),
+    page_type.READER_SERVICE_FAILED: (
+        "got no answer from the model service",
+        "got no answer from the model service",
+    ),
+    page_type.READER_LIMIT_REACHED: (
+        "could not be read before a spending limit was reached",
+        "could not be read before a spending limit was reached",
+    ),
+    page_type.READER_ANSWER_UNUSABLE: (
+        "got no answer from the model that could be used",
+        "got no answer from the model that could be used",
+    ),
 }
 HANDWRITING_ON_PAGE = "handwriting_on_page"
 HIDDEN_FEW = 3  # pipeline.page_type.HIDDEN_FEW: hidden characters that count as a layer
@@ -722,6 +738,9 @@ def _pages_message(result_json: dict[str, Any] | None) -> str:
     by_reason, handwriting, hidden = _kept(result_json)
     tried = tried_in(result_json)
     sentences = []
+    # (a page the page reader took has its own words, which say it was tried)
+    own = {r: pages for r, pages in by_reason.items() if r in page_type.UNREAD_BY_READER}
+    tried = {p: why for p, why in tried.items() if not any(p in pages for pages in own.values())}
     missed = sorted({p for pages in by_reason.values() for p in pages if p in tried})
     if missed:
         it = _plural(len(missed), "it", "they")

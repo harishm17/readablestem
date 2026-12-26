@@ -102,14 +102,14 @@ def test_a_job_stopped_early_says_so_in_the_title_status_and_results(web):
     assert 'id="partial-note"' in html
 
 
-def test_a_page_a_cap_stopped_the_reader_before_is_named_as_left_to_the_rules(web):
+def test_a_page_a_cap_stopped_the_reader_before_is_named(web):
     """Every item was converted, but the model did not read one page: the job says which, and
     never that nothing was left."""
-    left = Notice(code="page_reader_stopped", page=0, review="optional")
+    left = Notice(code="reader_limit_reached", page=0, review="required")
     job_id = convert(web, stopped_by="budget_daily", notices=[left])
     assert web.job(job_id).error_code == "budget_daily"
     text = page_text(web.browser.get(f"/jobs/{job_id}").text)
-    assert "Page 1 was not read by the model" in text
+    assert "Page 1 was not read" in text
     assert "equations and figures were not converted" not in text
 
 

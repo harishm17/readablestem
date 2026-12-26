@@ -1,26 +1,24 @@
 """The page reader's pass: read each routed page with one model call and build it
-(`feature_page_reader`; R1: the pages `image_page.kept_reads` gives to the image-page path).
+(`feature_page_reader`).
 
 For one page (`read_pages`):
 
 1. `page_reader.read_page` sends the request (one resend if the provider refuses the picture's
-   size, one to another model if the model refuses the page: `router.ask_text`; the page is
+   size, one to the other model if the model refuses the page: `router.ask_text`; the page is
    recorded under the model that answered). No audit call follows: the reader's own
    `unsure` marks are the only doubt source.
-2. An answer that ran into its output limit (`cut_off`), and one whose report names a region
-   as `too_dense`, are read again as two halves (P6's method, `page_reader.half_picture`: cut at
-   the emptiest band within 15 % of the middle, both halves read at once with the same prompt and a
-   user text that says which half it is, the boxes shifted back to page pixels) and joined.
-   If a half fails, a `too_dense` page keeps its whole answer; a `cut_off` page has none.
-3. The answer is parsed against the closed vocabulary (`page_reader_answer`), each figure in
+2. The answer is parsed against the closed vocabulary (`page_reader_answer`), each figure in
    it is read once more from a close-up of its box (`page_reader_figures`: its calls go onto the
    figure's fix, its figure replaces the reader's only on a finished answer) and the page is
    built (`page_reader_build`) into one `image_page.Built`.
-4. A model error, an answer that cannot be parsed, an unknown element or an answer with no
-   content sends the page to the image-page path, marked (`ReaderOutcome.reason`, and
-   `ImagePageRecord.route` "page_reader_fallback"). A refused spend reservation
-   (`BudgetExceeded`) keeps the page as its picture: it is not built and the pass reports the
-   stop, as the image-page pass does; the kept page's own required decision then stands.
+3. An answer that came and could not be used (it ran into its output limit, does not parse, or
+   builds nothing) is asked for once more, of the other model (`router.REFUSED_TEXT_MODEL`),
+   unless that model has already been asked. A model that did not answer (an error, a timeout)
+   is not asked again here: the client has already made its own tries.
+4. A page with no usable answer after that is not built. `ReaderOutcome.reason` says why, in one
+   of three codes (`page_type.UNREAD_BY_READER`): the service failed, a spend limit was reached,
+   or no answer could be used. `run` serves such a page as its picture with the text lines the
+   PDF stores (`stored_text`) and one required decision.
 
 The text of an answer is never logged and never in a reason: reasons are codes.
 """
@@ -28,45 +26,51 @@ The text of an answer is never logged and never in a reason: reasons are codes.
 from __future__ import annotations
 
 import logging
+import threading
 from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import Future, ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
 
 from readablestem.config import ConfigError, Settings
 from readablestem.core.budget import BudgetExceeded
-from readablestem.core.types import BBox, ModelCall
-from readablestem.models.base import TextClient
+from readablestem.core.types import BBox, Element, Kind, ModelCall
+from readablestem.models.base import TextClient, VisionRequest
 from readablestem.models.pricing import UnknownModelError
-from readablestem.models.router import calls_made
-from readablestem.pipeline import page_reader, page_reader_build, page_reader_figures
+from readablestem.models.router import REFUSED_TEXT_MODEL, calls_made
+from readablestem.pipeline import (
+    page_reader,
+    page_reader_build,
+    page_reader_figures,
+    page_type,
+)
 from readablestem.pipeline.image_page import Built
-from readablestem.pipeline.page_reader_answer import Answer, AnswerRefused, parse_answer
+from readablestem.pipeline.layout import access
+from readablestem.pipeline.page_reader_answer import AnswerRefused, parse_answer
 
 log = logging.getLogger(__name__)
 
 
 @dataclass
 class ReaderOutcome:
-    """What the pass did for one page. `built` is None when the page was not built: the page
-    goes to the image-page path (`stopped` None) or stays a kept page (`stopped` set)."""
+    """What the pass did for one page. `built` is None when the page was not built; `outcome` is
+    then how the last request ended (`ImagePageRecord.outcome`)."""
 
     page: int
     built: Built | None = None
     calls: list[ModelCall] = field(default_factory=list)
     png: bytes | None = None  # the whole page's picture the first request sent
     model: str = ""  # the model that answered, else the one asked
-    halves: bool = False
-    reason: str = ""  # a code: why the reader's answer was not used
+    outcome: str = "error"
     stopped: BudgetExceeded | None = None
 
-
-def _parsed(text: str | None) -> tuple[Answer | None, str]:
-    if not text:
-        return None, "no_answer"
-    try:
-        return parse_answer(text), ""
-    except AnswerRefused as refused:
-        return None, f"unparseable:{refused.code}"
+    @property
+    def reason(self) -> str:
+        """The reason a page that was not built is kept for."""
+        if self.stopped is not None:
+            return page_type.READER_LIMIT_REACHED
+        if self.outcome in ("refused", "invalid_output"):
+            return page_type.READER_ANSWER_UNUSABLE
+        return page_type.READER_SERVICE_FAILED
 
 
 def _page(
@@ -77,33 +81,37 @@ def _page(
     box: BBox,
     *,
     exam: bool,
-    first: bool = False,
+    first: bool,
+    concurrency: int,
 ) -> ReaderOutcome:
     model = settings.model_for("page_reader")
     out = ReaderOutcome(number, model=model)
     try:
-        return _read(
-            client,
-            pdf_bytes,
-            number,
-            box,
-            model=model,
-            exam=exam,
-            out=out,
-            first=first,
-        )
+        for asked in (model, REFUSED_TEXT_MODEL):
+            _read(
+                client,
+                pdf_bytes,
+                number,
+                box,
+                model=asked,
+                exam=exam,
+                out=out,
+                first=first,
+                concurrency=concurrency,
+            )
+            tried = {asked, *(call.model for call in out.calls)}
+            if out.outcome != "invalid_output" or REFUSED_TEXT_MODEL in tried:
+                break
     except BudgetExceeded as exc:
         out.calls += calls_made(exc)
-        out.stopped = exc
-        out.reason = "budget"
-        return out
+        out.stopped, out.outcome = exc, "budget_exceeded"
     except (ConfigError, UnknownModelError):
         raise
-    except Exception as exc:  # one page never sinks the pass: it goes the image-page way, and
-        # every call it made before the error stays on its outcome (they were paid for)
+    except Exception as exc:  # one page never sinks the pass, and every call it made before the
+        # error stays on its outcome (they were paid for)
         log.warning("page reader failed on a page: %s", type(exc).__name__)
-        out.built, out.reason = None, "error"
-        return out
+        out.built, out.outcome = None, "error"
+    return out
 
 
 def _read(
@@ -115,100 +123,91 @@ def _read(
     model: str,
     exam: bool,
     out: ReaderOutcome,
-    first: bool = False,
-) -> ReaderOutcome:
-    whole = page_reader.read_page(client, pdf_bytes, number, model=model, exam=exam)
-    out.calls += whole.calls
-    out.model = whole.model
-    if whole.request is not None and whole.request.request.images:
-        out.png = whole.request.request.images[0]
-    answer: Answer | None = None
-    if whole.finished and whole.request is not None:
-        answer, out.reason = _parsed(whole.text)
-    elif not whole.cut_off:
-        out.reason = f"model:{whole.calls[-1].outcome if whole.calls else 'none'}"
-    pieces: list[page_reader_build.Piece] = []
-    if answer is not None and whole.request is not None:
-        pieces = [page_reader_build.Piece(answer, whole.request, whole.text or "")]
-    overrun = whole.cut_off or (answer is not None and bool(answer.report.too_dense))
-    if overrun:
-        # (asked of the model that answered the page: it may not be the one set)
-        halves = _halves(client, pdf_bytes, number, model=out.model, exam=exam, out=out)
-        if halves:
-            pieces, out.halves, out.reason = halves, True, ""
-        elif not pieces:
-            out.reason = out.reason or "halves_failed"
-    if not pieces:
-        out.reason = out.reason or "no_answer"
-        return out
-    if first:
-        page_reader_build.keep_head(pieces, box)
+    first: bool,
+    concurrency: int,
+) -> None:
+    """Ask `model` for the page and build its answer, onto `out`."""
+    read = page_reader.read_page(client, pdf_bytes, number, model=model, exam=exam)
+    out.calls += read.calls
+    out.model = read.model
+    if out.png is None and read.request is not None and read.request.request.images:
+        out.png = read.request.request.images[0]
+    if not read.finished or read.request is None:
+        ended = read.calls[-1].outcome if read.calls else "error"
+        # ("ok" with no text is an answer that holds nothing)
+        out.outcome = "invalid_output" if ended in ("ok", "cut_off") else ended
+        return
     try:
-        for piece in pieces:  # each figure read once more from a close-up of its box
-            page_reader_figures.refine(client, pdf_bytes, number, piece, model=out.model, exam=exam)
-        out.built = page_reader_build.build_page(
+        answer = parse_answer(read.text or "")
+    except AnswerRefused as refused:
+        log.info("page reader: the answer could not be read: %s", refused.code)
+        out.outcome = "invalid_output"
+        return
+    piece = page_reader_build.Piece(answer, read.request, read.text or "")
+    if first:
+        page_reader_build.keep_head(piece, box)
+    try:
+        page_reader_figures.refine(
+            client,
+            pdf_bytes,
             number,
-            pieces,
-            box=box,
-            png=out.png,
+            piece,
             model=out.model,
-            route="page_reader_halves" if out.halves else "page_reader",
+            exam=exam,
+            concurrency=concurrency,
         )
-    except BaseException:  # the close-up calls made so far are kept, whatever stops the page
-        out.calls += _close_up_calls(pieces)
-        raise
-    if out.built is None:  # nothing to carry the close-up calls: they were made and are kept
-        out.reason = "empty"
-        out.calls += _close_up_calls(pieces)
+        out.built = page_reader_build.build_page(
+            number, piece, box=box, png=out.png, model=out.model
+        )
+    finally:
+        if out.built is None:  # nothing carries the close-up calls: they were made and are kept
+            out.calls += [call for look in piece.looks.values() for call in look.calls]
+    out.outcome = "converted" if out.built is not None else "invalid_output"
+
+
+def stored_text(
+    pdf_bytes: bytes, number: int, box: BBox, line_break: Callable[[str, str], tuple[str, str]]
+) -> list[Element]:
+    """The page's own words, for a page the reader did not build: one paragraph for each block of
+    text the PDF stores, in its order, with nothing read into them (no headings, lists, tables or
+    maths: those are what was not converted). Text nobody sees is left out, as for the reader
+    (`page_reader.layer_lines`). `line_break`: how the document's lines are joined
+    (`Layout.line_break`)."""
+    turned = access.page_rotation(pdf_bytes, number) != 0  # (the blocks' boxes are not turned)
+    out: list[Element] = []
+    for block in access.page_blocks(pdf_bytes, number):
+        text = ""
+        for line in page_reader.layer_lines([block]):
+            before, space = line_break(text, line.stored) if text else ("", "")
+            text = before + space + line.stored
+        if not text:
+            continue
+        x0, y0, x1, y1 = (round(float(v), 2) for v in block["bbox"])
+        out.append(
+            Element(
+                id=f"p{number + 1}-e{len(out)}",
+                kind=Kind.PARAGRAPH,
+                page=number,
+                bbox=box if turned else (x0, y0, x1, y1),
+                order=len(out),
+                text=text,
+            )
+        )
     return out
 
 
-def _close_up_calls(pieces: Sequence[page_reader_build.Piece]) -> list[ModelCall]:
-    """Every close-up call the pieces' figures made (each `Look` once)."""
-    return [call for piece in pieces for look in piece.looks.values() for call in look.calls]
+class _Gate:
+    """The client with at most `at_once` requests out at a time, over every page and close-up."""
 
+    def __init__(self, client: TextClient, at_once: int) -> None:
+        self._client = client
+        self._free = threading.Semaphore(at_once)
 
-def _halves(
-    client: TextClient,
-    pdf_bytes: bytes,
-    number: int,
-    *,
-    model: str,
-    exam: bool,
-    out: ReaderOutcome,
-) -> list[page_reader_build.Piece]:
-    """The page's two halves read at the same time (each is a long call) and parsed, top first;
-    [] when either failed. A top half that fails does not spare the bottom's call: the calls of
-    both are kept on the page."""
-    with ThreadPoolExecutor(max_workers=2, thread_name_prefix="pagereader-half") as pool:
-        asked = [
-            pool.submit(
-                page_reader.read_page, client, pdf_bytes, number, model=model, exam=exam, half=name
-            )
-            for name in ("top", "bottom")
-        ]
-    reads: list[page_reader.PageRead] = []
-    error: Exception | None = None
-    for future in asked:
-        try:
-            reads.append(future.result())
-        except Exception as exc:  # raised below, once the other half's calls are kept
-            error = error or exc
-    for read in reads:
-        out.calls += read.calls
-    if error is not None:
-        raise error
-    pieces: list[page_reader_build.Piece] = []
-    for read in reads:
-        if not read.finished or read.request is None:
-            return []
-        answer, _ = _parsed(read.text)
-        if answer is None:
-            return []
-        pieces.append(page_reader_build.Piece(answer, read.request, read.text or ""))
-    # A page has one model: the one that stepped in, when either half was refused.
-    out.model = next((read.model for read in reads if read.model != model), model)
-    return pieces
+    def run_text(
+        self, request: VisionRequest, *, is_fallback: bool = False
+    ) -> tuple[str | None, ModelCall]:
+        with self._free:
+            return self._client.run_text(request, is_fallback=is_fallback)
 
 
 def read_pages(
@@ -224,31 +223,34 @@ def read_pages(
     on_page: Callable[[int, int], None] | None = None,
     first: int | None = None,
 ) -> dict[int, ReaderOutcome]:
-    """Every page in `pages` read. `first` is the first page of the document as it is converted:
-    it keeps its running head and foot (`page_reader_build.keep_head`). A page that raises
-    anything but `BudgetExceeded`, `ConfigError` or `UnknownModelError` (those
-    propagate, as from every step) is an outcome with reason "error": it goes to the image-page
-    path."""
+    """Every page in `pages` read, with at most `concurrency` requests out at a time. `first` is the
+    first page of the document as it is converted: it keeps its running head and foot
+    (`page_reader_build.keep_head`). A page that raises anything but `BudgetExceeded`,
+    `ConfigError` or `UnknownModelError` (the last two propagate, as from every step) is an
+    outcome "error"."""
     outcomes: dict[int, ReaderOutcome] = {}
     total = len(pages)
-    pool = ThreadPoolExecutor(max_workers=max(1, concurrency), thread_name_prefix="pagereader")
+    at_once = max(1, concurrency)
+    gate = _Gate(client, at_once)
+    pool = ThreadPoolExecutor(max_workers=at_once, thread_name_prefix="pagereader")
 
     def one(number: int) -> ReaderOutcome:
         try:
             return _page(
-                client,
+                gate,
                 settings,
                 pdf_bytes,
                 number,
                 boxes.get(number, box_default),
                 exam=exam,
                 first=number == first,
+                concurrency=at_once,
             )
         except (ConfigError, UnknownModelError):
             raise
         except Exception as exc:  # (what `_page` could not hold: the outcome itself failed)
             log.warning("page reader failed on a page: %s", type(exc).__name__)
-            return ReaderOutcome(number, reason="error", model="")
+            return ReaderOutcome(number)
 
     futures: dict[int, Future[ReaderOutcome]] = {}
     try:

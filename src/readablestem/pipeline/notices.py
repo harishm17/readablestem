@@ -80,6 +80,9 @@ HANDWRITTEN_PAGE = "handwritten_page"
 UNREAD_PAGE = "unread_page"
 PAGE_READ_FAILED = "page_read_failed"
 PAGE_NOT_RENDERED = "page_not_rendered"
+READER_SERVICE_FAILED = "reader_service_failed"
+READER_LIMIT_REACHED = "reader_limit_reached"
+READER_ANSWER_UNUSABLE = "reader_answer_unusable"
 HANDWRITING_ON_PAGE = "handwriting_on_page"
 COLOUR_ONLY = "colour_only"
 LONG_DESCRIPTION_MISSING = "long_description_missing"
@@ -138,6 +141,9 @@ KEPT_IMAGE_CODES = frozenset(
         PAGE_READ_FAILED,
         PAGE_NOT_RENDERED,
         HANDWRITING_ON_PAGE,
+        READER_SERVICE_FAILED,
+        READER_LIMIT_REACHED,
+        READER_ANSWER_UNUSABLE,
     }
 )
 # Codes this module derives from the fixes; any stored notice with one of them is
