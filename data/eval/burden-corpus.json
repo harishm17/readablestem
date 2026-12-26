@@ -16,9 +16,9 @@
   ]
  },
  "pipeline_version": "0.5.41",
- "commit": "3fc31dd59061fdcca5c6429eb315c35a490fde28",
+ "commit": "d94fc30a010d3484a2577bcc322a50195aafa928",
  "provenance": {
-  "commit": "3fc31dd59061fdcca5c6429eb315c35a490fde28",
+  "commit": "d94fc30a010d3484a2577bcc322a50195aafa928",
   "clean": true,
   "pipeline_version": "0.5.41",
   "render_version": 18,
@@ -1655,19 +1655,19 @@
     },
     {
      "page": "PDF page 1",
-     "sha256": "d449f3672bf72033037bc204b7048a62989f7c252e72ffc54d8e4b89188829c5",
+     "sha256": "215fc84113fe5db7303abe1b6624eeb6e53a57e81bd0a02c35e53a3c493f9b61",
      "count": 25,
      "words": 530
     },
     {
      "page": "Page 2",
-     "sha256": "1ad3f435c6961a6f3f242971a048f602954113c196c7f45967e8dbf8a6e84819",
+     "sha256": "ea0fa147264141117c68bac3047b31a1bad199d7f5e54a5e9ee89715b5ce7a85",
      "count": 36,
      "words": 382
     },
     {
      "page": "Page 3",
-     "sha256": "f18add058db4be60b131492626ab0e3be25a0d2f3670905f544fa61fa2a9bf7f",
+     "sha256": "e33c4f31f1f2307477d308f4e0c0a7ca87e260ec948b9c8edd49702925ec7baa",
      "count": 68,
      "words": 478
     },
@@ -1679,7 +1679,7 @@
     },
     {
      "page": "Page 5",
-     "sha256": "33a1d8b65e8e4caac7798249433eb6ecd7b07a829a7b10635ed95f87c6d6d174",
+     "sha256": "d408bc57c8e682db14bb207fcd3de125cbd822cd92473e910f034c785b24090e",
      "count": 53,
      "words": 390
     }
@@ -4918,85 +4918,85 @@
     },
     {
      "page": "Page 1",
-     "sha256": "cbf5ceed6f49404247d763fc886290b4f79974de122a7b9b581bc21b4e87d01d",
+     "sha256": "764e71055c9ae4eb864c249ced0515d5793c0420c403897c3d020d35d8719e74",
      "count": 15,
      "words": 408
     },
     {
      "page": "Page 2",
-     "sha256": "b317374df46e79f2ef0703be130acdab969bf83a962da4ac7a81ba55737f5c75",
+     "sha256": "b80f17d2d93f0513d96bc4c3d8ff1aa346b0f65b240f202a223033e7c5ed29d0",
      "count": 23,
      "words": 390
     },
     {
      "page": "Page 3",
-     "sha256": "520bef658f5d6e7a50490dfd40a998b74e0575a86d9f68d93bf79b6db0806cf3",
+     "sha256": "83888dc321702109c59e2913f38758981fbb528cf0b46f0dab66da7bf72ef50d",
      "count": 25,
-     "words": 477
+     "words": 468
     },
     {
      "page": "Page 4",
-     "sha256": "5c2c394540dba2129dd76499c10f1edfa2a6c11225e62409e805b834acd29101",
+     "sha256": "f9ca9900ba108ce399ae09517d3a1eaab8b00e42f29cc3a7bf9a30823a09f41a",
      "count": 18,
-     "words": 507
+     "words": 494
     },
     {
      "page": "Page 5",
-     "sha256": "7057f586bf2ef3828539ad1cefb7b2f7f32dbf19a61d3593a3c8457ea74656f3",
+     "sha256": "3d80fabd429eb9e846a04fa5ab094bf03870ee3a91e5ce0c224f7a43dad81e09",
      "count": 15,
-     "words": 527
+     "words": 516
     },
     {
      "page": "Page 6",
-     "sha256": "87ad187a3790763e59a4cb10e608d29f8a75cb8340e054f413ab83432ed8f60d",
+     "sha256": "da450961ae9edd822bfa3497ec7a0dbf6fd246c255bd5c57d56143dc3f1395b3",
      "count": 19,
-     "words": 566
+     "words": 565
     },
     {
      "page": "Page 7",
-     "sha256": "649269a6086fb512322f840e8d7bbe6b65637795261c7248aec50d9b2148d1f0",
+     "sha256": "0b5fc8011b5d638dd1df01dd318e70cf7ec5de0bf86ea5ca6a69333ce5a9ede9",
      "count": 17,
-     "words": 399
+     "words": 397
     },
     {
      "page": "Page 8",
-     "sha256": "463b426a415a6c6b4d741a2d84645f7ab69403bba243c26cbd12d0add769ea81",
+     "sha256": "2e0f8c8bdb88dfda0d94cffa15cfac621126d9bb0eaa3836537fcbacee62d148",
      "count": 26,
-     "words": 337
+     "words": 329
     },
     {
      "page": "Page 9",
-     "sha256": "c2780f9f49b11c38ecff5126781c348ae07ed779a1ef0fcf5e728d985333b997",
+     "sha256": "d6c06bfef0042fa0c78cbe8f4f6b0b659ead83d386406af270779ebde3299ba6",
      "count": 21,
      "words": 395
     },
     {
      "page": "Page 10",
-     "sha256": "8433f77193ffefd77fff57e57463c8084febdc77a71151c8d1e129c9bdc754da",
+     "sha256": "910629206beda6ed275cb5809c6439c63fa16f6e2d233ba35f894f914b15a12c",
      "count": 24,
      "words": 317
     },
     {
      "page": "Page 11",
-     "sha256": "062e59a56ce83236b5cfbe0534f4812b033d79356d1a6ab3fb227065269b2c80",
+     "sha256": "2e4414ded17b107bb3da445f3206248b7fb51fce04f962bea5799f81193f3dc3",
      "count": 22,
      "words": 377
     },
     {
      "page": "Page 12",
-     "sha256": "934e654057d5ed67cdb760f112972a837865632c3bb88aa5b128047b1676e959",
-     "count": 30,
-     "words": 393
+     "sha256": "7d6cc9929aa2a1adf3f972533c903662c9e91f0d7d7c7a733334819bebfee647",
+     "count": 28,
+     "words": 380
     },
     {
      "page": "Page 13",
-     "sha256": "cfb89bf62d1793bd043d794b679ea7f71d5556081b5964f9d2083eeed2faf3a4",
+     "sha256": "a0f155d07d7074c5158edb542c1af9685d2b4f0f9f63988345fa2944c4f843e4",
      "count": 29,
-     "words": 309
+     "words": 305
     },
     {
      "page": "Page 14",
-     "sha256": "48ba6afa327a72b2e9937ce0671e90725bffe5b2e91a096901ee18b80cd56091",
+     "sha256": "b29d63f0e095eab042fd04871a4a8b9ea132333827bfdc47db2c9b6a07da1217",
      "count": 10,
      "words": 193
     }
@@ -5010,19 +5010,19 @@
     },
     {
      "page": "Page 1",
-     "sha256": "a81035ff05271bc9c55bb87402d6196acab3e070e2d45b400ea1e1f61f1a5c58",
+     "sha256": "b2cdfa4929d41dd2652b55239f368f5cde0a86cce7633bf4c5b92c8104ca55db",
      "count": 8,
      "words": 174
     },
     {
      "page": "Page 2",
-     "sha256": "bd50fd0df219433e464cbe76afff0ce098005795058094d0e87b16178bdca153",
+     "sha256": "5207835295b65b34e26721cd5db5836fce136891a288ef2be0dc901caea79216",
      "count": 20,
      "words": 284
     },
     {
      "page": "Page 3",
-     "sha256": "6ec6a6d0ca819f7cc34b38b9748c6e8e7881e757a7ebfdfdb92ca79f3247080a",
+     "sha256": "67fb074c9c08fb426ebdf8ff93aa160f02f15727056c61f6c09c3ab5f75b231a",
      "count": 7,
      "words": 136
     },
@@ -5034,19 +5034,19 @@
     },
     {
      "page": "Page 5",
-     "sha256": "39dea6e9a758b5552a57bb8a421bbd4a864b75cdb85c1e4582889cbd73d6058c",
+     "sha256": "bf3cca6dfe1a22d0632c6e9de525a76967cf1bc107c22138dd4d1e2ad97cbddb",
      "count": 8,
      "words": 127
     },
     {
      "page": "Page 6",
-     "sha256": "a0d27567f8ea1921d4c082c38703f61a379c7662b592e25a9b55ef0a3024eab1",
+     "sha256": "7b98772a03f12e2b0c811e61dd38085c0258ff471d2b4aef4a7a955619ac98e8",
      "count": 26,
      "words": 243
     },
     {
      "page": "Page 7",
-     "sha256": "f84c0f101a45c8d32a1eafd4cb6b058014dbde8960e5e893305604a9ca966238",
+     "sha256": "66a47549f6d4e01c401751c19fd7a4110d7eec08d3ce71fdf2770c43015c2f09",
      "count": 5,
      "words": 145
     },
@@ -5328,7 +5328,7 @@
     },
     {
      "page": "Page 1",
-     "sha256": "efb614c49eaf60d44eac938a688820382fb2b5cff94b5976a0ea6db7c6763332",
+     "sha256": "b24f00db0ef7d5e5763c3d94c0ae823020b14da2cbaa354d49c6079c1e711f65",
      "count": 6,
      "words": 82
     },
@@ -5340,13 +5340,13 @@
     },
     {
      "page": "Page 3",
-     "sha256": "08a6e3b60b0a110ffdb69c78c779446a1526af9f05de1d2405b89c97cf979dbb",
+     "sha256": "af211a7611359dd06df0ca4d994c955d7b9b233dd0ed7acda057774496614eb0",
      "count": 11,
      "words": 177
     },
     {
      "page": "Page 4",
-     "sha256": "12b2ce440cdf7e8929d3292f98b9fd58405b3ca7623222f876b842fac3a35d71",
+     "sha256": "5255b63cb0ab62a8d070c7352f46c71bd8b430f4a591748f35106e5eff7a5f0c",
      "count": 12,
      "words": 126
     },
@@ -5358,25 +5358,25 @@
     },
     {
      "page": "Page 6",
-     "sha256": "59cf96a4d06b9fedb03911d57b07381817aa495cb6eaccec6780266229e6a1e9",
+     "sha256": "0b671c19cc780706468e8108bb3b8edbb4adc032fa098835d64951300eb0c82a",
      "count": 8,
-     "words": 122
+     "words": 146
     },
     {
      "page": "Page 7",
-     "sha256": "c16065b56d1539ce3049b1c03f4762f6fc1227525773eb38a4bc1da667cf2564",
+     "sha256": "eead28e6afdeeddd14cb00b8433febb1e044b2f67d4f22f93f29f0fff6e0720d",
      "count": 9,
      "words": 124
     },
     {
      "page": "Page 8",
-     "sha256": "34db94f17ff231079d6685ff0a25218624d12c85153d87e3b2a1404a2265f86e",
+     "sha256": "061f10ea84db727f2fdfee4a344af5559d0b72be1b464d616e5836e876c67d00",
      "count": 15,
-     "words": 140
+     "words": 168
     },
     {
      "page": "Page 9",
-     "sha256": "9fbf59c41dfd31ec5c59a9868e90793c76a4302a2b16a9785bc8a8a7079ad4ef",
+     "sha256": "a0271099a3e35f8902da17d05a8954bb382caca4589d9805160032f011b1fa3f",
      "count": 12,
      "words": 127
     },
@@ -5388,31 +5388,31 @@
     },
     {
      "page": "Page 11",
-     "sha256": "413bd39f36d9a8286329b3cac8cde502348b07870e6624930a4c159800c8406c",
+     "sha256": "4d89c41d9225452e6bbc38eb7831b2d48796f83c7e2f7822d734f9b9e065e196",
      "count": 10,
      "words": 168
     },
     {
      "page": "Page 12",
-     "sha256": "7bfca474b733a48d5a6e367c58af38138964f4b9a9b374e04b9af75dc7f5e039",
+     "sha256": "a422035d772995756ae1b1b80f4ed725f42ec99f70935f73e41a6bb02090f3ff",
      "count": 13,
      "words": 131
     },
     {
      "page": "Page 13",
-     "sha256": "1eb6945c251bc18629bc6af84333bff12b89ccb5048affda9e40dd3e5fc12820",
+     "sha256": "b542603e2bced852d97af71ba9d2b12f94ce5587230ee420321921a1a0c138e3",
      "count": 11,
-     "words": 151
+     "words": 171
     },
     {
      "page": "Page 14",
-     "sha256": "c8fe7d6951b11fc09eada2af6b83e9a293d9ecc21d5155fe0967f086be9702e5",
+     "sha256": "85df23fd7e640e4b3d9f0c392bb64210ac084944207eddcb1ec2f7cd24175853",
      "count": 16,
      "words": 168
     },
     {
      "page": "Page 15",
-     "sha256": "815fed62e8ca0d92a01401a2f38538cb60adde7053c407b1f5f208229a591d11",
+     "sha256": "a235c818ddda38451b5f7305e7ee7df1100c926ae3864b1c3f19db9e00b624fa",
      "count": 15,
      "words": 171
     },
@@ -5424,9 +5424,9 @@
     },
     {
      "page": "Page 17",
-     "sha256": "2620f2f4f11bc198ce38fc2361c5299e9eb906969091f444aa74bb1e83b3d120",
+     "sha256": "84b58ca44f681870d40eeef47e8f26d29d72dca884ca90026008ee02a6b5e193",
      "count": 7,
-     "words": 115
+     "words": 139
     },
     {
      "page": "Page 18",
@@ -5448,15 +5448,15 @@
     },
     {
      "page": "Page 21",
-     "sha256": "303df2772819ccda043971a259cafb434953d89a8a399ff29480e18fb0c23805",
+     "sha256": "16a3c89a6f19e6d81ff2bd65a9ae2488ef5af1405423fea0b5a1d22ca5fabacc",
      "count": 10,
-     "words": 137
+     "words": 153
     },
     {
      "page": "Page 22",
-     "sha256": "d411141cd755047fbe35970142301b036b2cb1e79e5118881398543318eafa19",
+     "sha256": "f095681f1e47fdec8ff0dd6a4090397d7b97513907135f4a59a1e9c58a7578fe",
      "count": 9,
-     "words": 148
+     "words": 160
     },
     {
      "page": "Page 23",
@@ -5484,9 +5484,9 @@
     },
     {
      "page": "Page 27",
-     "sha256": "948bfa4700e8107ff479cfb2e5241d2df829b3267abc27b092414efcfef7656e",
+     "sha256": "4c4a18445de509a7df9b6762e780652aede2f167ecb6c3a11eb67401a0a6aa23",
      "count": 10,
-     "words": 141
+     "words": 161
     },
     {
      "page": "Page 28",
@@ -5496,21 +5496,21 @@
     },
     {
      "page": "Page 29",
-     "sha256": "3d36b75a72b910a3f564a2b878271e4a539c76cba35207d1934127708bc561be",
+     "sha256": "6c8218943704170809dacc571893d0e7b8a7ece9feddb85b6aff0427f39aa56c",
      "count": 7,
-     "words": 144
+     "words": 168
     },
     {
      "page": "Page 30",
-     "sha256": "50fbd96050841b34e3356c9ddee418822127c72397900d2a7627bcb4085b6895",
+     "sha256": "0f8953c8095d268f4b6f9b4080188349de76f8ce7dfaad2f254476bd2bd22ebf",
      "count": 14,
-     "words": 119
+     "words": 139
     },
     {
      "page": "Page 31",
-     "sha256": "819b14d026a44a65125beb95e166fb544b65c9e34836fb715ba4aeaa6516d6aa",
+     "sha256": "2f4d6e00973c4246912263c43b63e75493682c20bfab20ec39c693db89ad0371",
      "count": 13,
-     "words": 142
+     "words": 162
     },
     {
      "page": "Page 32",
@@ -5520,37 +5520,37 @@
     },
     {
      "page": "Page 33",
-     "sha256": "77aed4c4c844958526cc5031f4fd0e7867aa580eeeaaaa6feeb70c5095018289",
+     "sha256": "1c9beb469068d03f34794e3192cd64a85fab19ae12d509398c1084b24ae85a3b",
      "count": 7,
-     "words": 118
+     "words": 158
     },
     {
      "page": "Page 34",
-     "sha256": "fc5f1eed721a70c78ee0071cbfe275c4ebf6f5030a0ab5c3870fd889e3bf5e10",
+     "sha256": "d4eb447378ae4ab27f033a7abc5c1bd459725f52daf7a2ba2ce52f52e7126e8d",
      "count": 14,
-     "words": 143
+     "words": 183
     },
     {
      "page": "Page 35",
-     "sha256": "a34909fe03bca7be714f77b40d6c68dc1a9fd5563c8ff5a94aa51da787da30a5",
+     "sha256": "af270807e088ee0f4d369713f2fd3cb264fa6527cbb611627b2375718408018e",
      "count": 7,
-     "words": 117
+     "words": 161
     },
     {
      "page": "Page 36",
-     "sha256": "b3057bd3a381ba0e288ff58d28ec3c20732c2be4ff48dc00d3df4ee1b4ef25f5",
+     "sha256": "647f835e01b5bbe011f7381c0977ba3aa48cd287151d659ce128a481b11dbd55",
      "count": 10,
-     "words": 140
+     "words": 184
     },
     {
      "page": "Page 37",
-     "sha256": "7a0b52574fa071832e152a546eef7a9cd6f4187751e1c58af3c8a0d9934ca7e1",
+     "sha256": "77cb9433062ebf1c96c05c76711ac5c4b560838b6e98be4b6121b9d37813d9a6",
      "count": 6,
-     "words": 119
+     "words": 147
     },
     {
      "page": "Page 38",
-     "sha256": "e4bd8adc6e53a9d9468f34dfdfb4894030fe08d3ccdbac9629305e12e1004058",
+     "sha256": "d1755918ed47e5577a8222d727569bd59be035816c4e1adc5548732081bbfa50",
      "count": 9,
      "words": 108
     },
@@ -5570,81 +5570,81 @@
     },
     {
      "page": "Page 1",
-     "sha256": "6e639f8edcbf8b5549336f65ca3bba7df101534642fa3068d0cc896aa00f021e",
+     "sha256": "45fcb48aa3918db9342030788f4f3d9ae0c64b2cdf4fb71e6cb5d9d181f76e76",
      "count": 48,
      "words": 649
     },
     {
      "page": "Page 2",
-     "sha256": "35ac9e7b4718d80fd1b3c7651d834e9f7b9bc37d3e2ed7afe094f4218d993ac0",
-     "count": 65,
-     "words": 718
+     "sha256": "24e4a722c1abf9d7a10b2ea2dca52986f12f17b4e67f4a52391f167bf6e18ecd",
+     "count": 66,
+     "words": 721
     },
     {
      "page": "Page 3",
-     "sha256": "5924fce2804fa18d31de11148fbe3dd5555732b974b5fe1a1b9ee17d225010fe",
+     "sha256": "c04b6d6284cd8a217712ad9fde41f8f90b970084f6ffb73b83ecd0ee856cc86e",
      "count": 25,
-     "words": 501
+     "words": 500
     },
     {
      "page": "Page 4",
-     "sha256": "c1d9d919b3742681b40a55978b91587eb857e72d047e209235e353ccc33551b4",
-     "count": 43,
-     "words": 512
+     "sha256": "29419b279bf75bbc9a90b48cb23f22d8112c6b4da733f2556d503abb04a7b6de",
+     "count": 54,
+     "words": 655
     },
     {
      "page": "Page 5",
-     "sha256": "f519217a2261c3e8e2a82f0df0ccb2e36f88898eac5db7d50a5b2c2da4d01e88",
-     "count": 45,
-     "words": 592
+     "sha256": "81a98ba971083dbd7b66d22d97a9d93e6b1f0b296df759bf923f152a786abe1f",
+     "count": 52,
+     "words": 670
     },
     {
      "page": "Page 6",
-     "sha256": "f31219047bd3dfb116ce4121f6233bd5640361681a4cbed19cdb1c2fc46f061a",
-     "count": 25,
-     "words": 552
+     "sha256": "37b8380b546065c8d7029eb345c909ee962c483fd12d7682cc67179ae150ffea",
+     "count": 35,
+     "words": 630
     },
     {
      "page": "Page 7",
-     "sha256": "acc503adc85ab733df97ea388c1343a934ed7b8f356faf6cae1f842895ee12cd",
+     "sha256": "3f85d4c531dd1ca3758d0c2e5be84fde1a6246b6c873917fd606dd67cc25cca4",
      "count": 25,
-     "words": 605
+     "words": 596
     },
     {
      "page": "Page 8",
-     "sha256": "967f4650919ca4cc9910959da6dca35f2233f431c026c0afbe35d9d18bb66995",
-     "count": 21,
-     "words": 586
+     "sha256": "dfcfb157d0f69a93aee707e66dc2d49cb150f3b3fed2492fa0c9f9246a39e2ba",
+     "count": 23,
+     "words": 612
     },
     {
      "page": "Page 9",
-     "sha256": "f77cef92b183a55ad9f2381fc8117e0444527fae0f3d48729248145d8fd0b95f",
-     "count": 28,
-     "words": 575
+     "sha256": "78cae29c38c3dafede9a13745994bef4d468f0aa21a629513ab7d6641cc61e72",
+     "count": 31,
+     "words": 612
     },
     {
      "page": "Page 10",
-     "sha256": "648e861938bd94b587d02ee8bf1eb3872fde785a866fda8bc0a71f11cc5f3f86",
+     "sha256": "cc78bddce82ba7689731cfbe47e3670e0aacac8a45276a0c1a24df1cad306c81",
      "count": 36,
      "words": 600
     },
     {
      "page": "Page 11",
-     "sha256": "b4476cf3f58591694e05f43139b605188b1d1d88ffa0303a59c27bed19b6c3e7",
+     "sha256": "e012b40a08fc046c32f82285850bfb74300f5a59ce386ed9e13c1212cf219003",
      "count": 52,
      "words": 713
     },
     {
      "page": "Page 12",
-     "sha256": "b3f1678f2634d66cc52917b2200cf956db5060651d520cff5b5a78565a62c3bd",
-     "count": 42,
-     "words": 616
+     "sha256": "dbeef785c7bf9c642811b69f3d3e2605232d13571e7da3c55e18e876b1551f44",
+     "count": 44,
+     "words": 644
     },
     {
      "page": "Page 13",
-     "sha256": "3247efe58b3c41009338c28fc4997b1a6523c921ff3285143cde408c01fceb14",
+     "sha256": "6faf44645ece7078495350e87d7e38b38339e4dc1f8d92d76603fe062054be1d",
      "count": 22,
-     "words": 318
+     "words": 315
     },
     {
      "page": "Page 14",
