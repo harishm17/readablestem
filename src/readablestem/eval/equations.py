@@ -34,6 +34,9 @@ punctuation-only token of any type (`<mo>.</mo>` or `<mtext>.</mtext>`), or a fi
 punctuation mark at the end of the last text token (`<mtext>km/h.</mtext>`), including
 inside the last cell of a final `mtable`.
 
+It also joins a compound unit written as one text token for each part (`m`, `/`, `s`), which is
+how the converter marks units, into the one text OpenStax has (`m/s`).
+
 Known gaps (not normalised; see tests/fixtures/sample_latex_predictions.jsonl):
 OpenStax sometimes packs operators into text (`<mtext>time =</mtext>`,
 `<mtext>m/s)(46 s)</mtext>`), which LaTeX writes as text plus `<mo>`. Whether lenient
@@ -433,6 +436,7 @@ def _normalize_node(
 
 
 # Containers whose last child is the visual end of the equation.
+_UNIT_SIGNS = {"/", "\u00b7", "\u22c5"}
 _TRAILING_CONTAINERS = {"math", "mrow", "mtable", "mtr", "mtd"}
 
 
@@ -454,7 +458,25 @@ def _strip_trailing_punctuation(node: ET.Element) -> None:
         return
 
 
+def _join_units(row: ET.Element) -> None:
+    """A compound unit the converter wrote as one token a part (`m`, `/`, `s`) is one text again,
+    as OpenStax writes it (`m/s`, `m/s north`)."""
+    kept: list[ET.Element] = []
+    for node in list(row):
+        text = node.tag == "mtext"
+        if text and len(kept) > 1 and kept[-1].text in _UNIT_SIGNS and kept[-2].tag == "mtext":
+            sign = kept.pop()
+            kept[-1].text = f"{kept[-1].text}{sign.text}{node.text}"
+        elif text and kept and kept[-1].tag == "mtext":
+            kept[-1].text = f"{kept[-1].text} {node.text}"
+        else:
+            kept.append(node)
+    row[:] = kept
+
+
 def _apply_lenient(root: ET.Element) -> None:
+    for node in root.iter():
+        _join_units(node)
     for node in root.iter():
         if node.tag in {"mi", "mn", "mtext"}:
             node.tag = "tok"

@@ -57,7 +57,7 @@ def build(*, added: bool = False, edited: bool = False, one_equation: bool = Fal
 
 def convert(pdf: bytes) -> DocumentResult:
     client = FakeVisionClient(defaults=dict(OFFLINE_DEFAULTS))
-    settings = Settings(_env_file=None)  # type: ignore[call-arg]
+    settings = Settings(_env_file=None, feature_page_reader=False)  # type: ignore[call-arg]
     return convert_pdf(pdf, settings=settings, client=client, options=ConversionOptions()).result
 
 

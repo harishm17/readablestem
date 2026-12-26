@@ -22,7 +22,7 @@ def ink_pdf() -> bytes:
 
 
 def settings(**kw: Any) -> Settings:
-    return Settings(_env_file=None, feature_image_pages=True, **kw)  # type: ignore[call-arg]
+    return Settings(_env_file=None, feature_page_reader=False, feature_image_pages=True, **kw)  # type: ignore[call-arg]
 
 
 def convert(*, blocks: list[dict[str, Any]], latex: str = "x", **config: Any):

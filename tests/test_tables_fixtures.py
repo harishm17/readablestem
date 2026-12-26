@@ -122,7 +122,7 @@ def test_flattened_maths_in_the_grid_read_from_the_pdf_never_reaches_the_student
     budget = JobBudget(guard=InMemorySpendGuard(cap_usd=1.0), max_usd=1.0, max_calls=100)
     output = convert_pdf(
         LATEX.read_bytes(),
-        settings=Settings(_env_file=None),  # type: ignore[call-arg]
+        settings=Settings(_env_file=None, feature_page_reader=False),  # type: ignore[call-arg]
         client=FakeVisionClient(budget=budget),
     )
     result = output.result

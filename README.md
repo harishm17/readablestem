@@ -87,7 +87,7 @@ of them cost $0.058 with ReadableSTEM and $0.049 with the chatbot. Report:
 | [First registered held-out run](docs/results.md#first-registered-held-out-result-2026-10-14), 15 OpenStax sections, replayed byte for byte by `make proof` at its tag ([PROOF.md](PROOF.md)) | 2026-10-14, pipeline 0.4.0 | Equations exactly right end to end 0.504; heading F1 0.961 with every matched heading's level right; 0.971 of figure descriptions passed a model judge; 1.76 required decisions per page. The comparison with the chatbot recipe and three open parsers is in the report |
 | [The same sections, measured again](docs/results.md#re-measurement-on-the-same-sections-2026-10-21-not-a-blind-result) | 2026-10-21, pipeline 0.5.0 and later | Equations 0.596. Not a blind result: the sections had been examined since the registered run |
 | [Scanned and handwritten pages](docs/results.md#scanned-and-handwritten-pages-converted-on-request-2026-10-21) | 2026-10-21 and later | 0.66 of equations exactly right on 9 real papers as scans; 0.566 on 24 held-out pages of real handwriting |
-| [Development sample](docs/results.md#development-sample-pipeline-040-2026-10-12) | 2026-10-12 | The numbers the CI regression gate compares against. The rules were tuned on these pages, so they flatter the system |
+| [Development sample](docs/results.md#development-sample-pipeline-040-2026-10-12) | 2026-10-12 | The numbers `eval gate`, run by hand, compares against. The rules were tuned on these pages, so they flatter the system |
 
 There are two kinds of number, and they must not be mixed: numbers measured on documents the system
 had never been run on, with the protocol written down before the run, and numbers from the sample the
@@ -166,8 +166,9 @@ build the `Dockerfile` and give it a Postgres database and those settings.
 The model numbers cost money to make and differ a little on every run, so `make reproduce` does
 not repeat them; it prints the commands with their spend caps. CI also runs the Postgres tests,
 the browser tests with axe-core, a Docker build, a secret scan over the full history, and an
-eval regression gate that compares each tracked metric with the committed baselines in
-`data/eval/` ([docs/eval.md](docs/eval.md), "How to rerun").
+eval replay: recorded conversions are run again, and it fails when a page says something else or
+asks for other decisions than the committed record ([docs/eval.md](docs/eval.md), "How to rerun").
+That holds what was measured in place; it does not measure accuracy again.
 
 ## Repository layout
 

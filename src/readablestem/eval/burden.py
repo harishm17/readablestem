@@ -92,6 +92,13 @@ def _spread(values: Sequence[float]) -> dict[str, float]:
     }
 
 
+# What stops a replay on a machine and says nothing of the code: files that are not there, and a
+# search for tables that a busy machine did not finish.
+NOT_ITS_FAULT = frozenset(
+    {"not_fetched", "answers_kept_out", "no_table_model", measure.TABLE_SEARCH_STOPPED}
+)
+
+
 def report(measured: Sequence[Converted]) -> dict[str, Any]:
     """The figures of a measured replay, as plain data: the `metrics` of a burden record
     (`measure.record`), which `render` prints and `readablestem eval bar` can hold a bar
@@ -142,6 +149,9 @@ def report(measured: Sequence[Converted]) -> dict[str, Any]:
             "answers_missing": dict(sorted(short.items())),
             "not_recorded": sum(short.values()),
             "not_measured": failed,
+            "failed": sorted(
+                done.upload for done in measured if done.error and done.error not in NOT_ITS_FAULT
+            ),
         },
         "pages": pages,
         "decisions": decisions,
@@ -258,17 +268,23 @@ def judge(
     a rule that stops asking about something wrong is as much a change as one that asks more.
     And every page says what the record holds (`eval.content`): a heading, a word or a sign
     that is gone fails until the record is made again, whose diff then shows it.
-    An upload that was not measured now (this machine cannot replay it) is not compared, so a
-    machine with fewer recordings than the one that made `before` can still hold the bar."""
+    An upload whose file or answers this machine does not have is not compared, so a machine
+    with fewer recordings than the one that made `before` can still hold the bar; one whose
+    conversion failed now is a difference."""
     one, other = now["metrics"], before["metrics"]
     moved, bands_checked = moved_to_optional(one, other)
     if same:
         # The set's hash names the uploads measured, so a machine with fewer recordings has
         # another one; the uploads themselves are what is compared.
-        if not one["documents"]:
+        failed = one["uploads"].get("failed", [])
+        if not one["documents"] and not failed:
             return Verdict(False, "no upload was measured, so none could be compared")
         kept = {row["upload"]: row for row in other["documents"]}
-        differ = []
+        differ = [
+            f"{upload}: its conversion failed now"
+            for upload in failed
+            if upload not in other["uploads"].get("failed", [])
+        ]
         for row in one["documents"]:
             was = kept.get(row["upload"])
             if was is None:

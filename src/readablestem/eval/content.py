@@ -3,7 +3,9 @@
 Counts of decisions cannot see a heading, a sentence or a minus sign that is gone. So the
 replay (`eval.measure`, `eval burden`) also keeps, for each page of each upload, what Listen
 says of it: the text with its headings, lists, tables and picture descriptions, and each
-formula in spoken words, one line for each thing said (`pipeline.listening`). What the tool
+formula in spoken words, one line for each thing said (`pipeline.listening`). A formula is read
+from the MathML on the page, which is what a screen reader reads, and not from the reading stored
+beside it. What the tool
 itself puts around a document (the note before it, the contents list, the closing note) is
 left out, so a change of that wording is no change of a document.
 
@@ -16,7 +18,7 @@ from __future__ import annotations
 
 import difflib
 import hashlib
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Iterator, Sequence
 from typing import Any
 
 from readablestem.core.types import DocumentResult
@@ -28,7 +30,7 @@ OWN_PARTS = ("checked-notice", "about", "toc")
 DIFF_LINES = 40
 
 
-def said(html: str, speeches: Mapping[str, str]) -> list[tuple[str, list[str]]]:
+def said(html: str) -> list[tuple[str, list[str]]]:
     """The pages of a student page, each with its label and one line for each thing said."""
     built = listening.parse(html)
     main = next((node for node in _nodes(built.root) if node.tag == "main"), built.root)
@@ -38,7 +40,7 @@ def said(html: str, speeches: Mapping[str, str]) -> list[tuple[str, list[str]]]:
         if isinstance(child, str) or not any(child.has_class(name) for name in OWN_PARTS)
     ]
     pages: list[tuple[str, list[str]]] = [("", [])]
-    for item in listening.said_of(built, listening.Node("main", children=kept), speeches):
+    for item in listening.said_of(built, listening.Node("main", children=kept)):
         if item.kind == "page-break":
             pages.append((item.text, []))
         else:
@@ -57,11 +59,6 @@ def _nodes(node: listening.Node) -> Iterator[listening.Node]:
 def pages_of(result: DocumentResult, *, in_clear: bool) -> list[dict[str, Any]]:
     """The pages of a conversion as a record keeps them: `lines` for a file that may be in the
     repository (`in_clear`), else the hash of the lines and how many lines and words they are."""
-    speeches = {
-        fix.element_id: fix.equation.speech
-        for fix in result.fixes
-        if fix.equation is not None and fix.equation.speech
-    }
     return [
         {"page": label, "lines": lines}
         if in_clear
@@ -71,7 +68,7 @@ def pages_of(result: DocumentResult, *, in_clear: bool) -> list[dict[str, Any]]:
             "count": len(lines),
             "words": sum(len(line.split()) for line in lines),
         }
-        for label, lines in said(result.html, speeches)
+        for label, lines in said(result.html)
     ]
 
 

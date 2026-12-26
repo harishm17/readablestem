@@ -200,7 +200,7 @@ def test_a_page_typed_without_its_ink_because_the_guard_fired_says_so(
 
     output = run.convert_pdf(
         written.read_bytes(),
-        settings=Settings(_env_file=None),  # type: ignore[call-arg]
+        settings=Settings(_env_file=None, feature_page_reader=False),  # type: ignore[call-arg]
         client=FakeVisionClient(),
     )
 
@@ -218,7 +218,7 @@ SLIDES = PACKAGE.parents[1] / "data" / "authored" / "tables" / "slides" / "slide
 def test_a_table_search_the_time_limit_stops_says_so_and_a_sleep_does_not_stop_it(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    settings = Settings(_env_file=None)  # type: ignore[call-arg]
+    settings = Settings(_env_file=None, feature_page_reader=False)  # type: ignore[call-arg]
 
     def convert(**update: bool):
         output = run.convert_pdf(

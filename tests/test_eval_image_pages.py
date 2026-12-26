@@ -37,6 +37,7 @@ def converted(equation: str = "v = \\frac{d}{t}"):
     )
     settings = Settings(  # type: ignore[call-arg]
         _env_file=None,
+        feature_page_reader=False,
         feature_image_pages=True,
         image_pages_recover_omissions=False,
     )

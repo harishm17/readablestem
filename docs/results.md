@@ -289,8 +289,8 @@ end, on older pipelines; the full reports are in git ([history.md](history.md)).
 
 Three sections of OpenStax *Physics* chapter 2 (CC BY 4.0). The detection and review
 rules were tuned on these pages, so these figures flatter the system. They are listed
-because they are committed and reproducible, and because the regression gate compares
-CI runs with them (`data/eval/baseline-*.json`).
+because they are committed and reproducible, and because `eval gate`, which is run by hand,
+compares with them (`data/eval/baseline-*.json`).
 
 | Task | n | Result | Cost |
 |---|---|---|---|

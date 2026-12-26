@@ -138,7 +138,9 @@ def test_a_page_that_says_something_else_fails_until_the_record_is_made_again(tm
 
     def run(sign: str) -> list[Converted]:
         lecture, scan = measured()
-        open_file = pages("Energy", f"a {sign} b", in_clear=True)
+        mark = {"minus": "\u2212", "plus": "+"}[sign]  # in the page's own MathML
+        formula = f"<math><mi>a</mi><mo>{mark}</mo><mi>b</mi></math>"
+        open_file = pages("Energy", formula, in_clear=True)
         kept_out = pages(f"private {sign} words", in_clear=False)
         return [replace(lecture, content=open_file), replace(scan, content=kept_out)]
 
@@ -154,6 +156,15 @@ def test_a_page_that_says_something_else_fails_until_the_record_is_made_again(tm
     said = capsys.readouterr().out
     assert "a minus b" in said and "a plus b" in said and "Energy" not in said
     assert "w_scan_slides+image_pages" in said and "private" not in said
+
+    # A file that converted for the record and fails now is a difference; one that this machine
+    # does not have is not.
+    lecture, scan = run("minus")
+    for error, met in (("internal_error", 1), ("not_fetched", 0)):
+        broken = [lecture, Converted(scan.upload, error=error)]
+        stopped = records(tmp_path, error, broken)
+        assert burden("--from", stopped, "--against", record, "--same") == met
+    assert "w_scan_slides+image_pages: its conversion failed now" in capsys.readouterr().out
 
     # A record that holds no words cannot vouch for them.
     was = json.loads(record.read_text())

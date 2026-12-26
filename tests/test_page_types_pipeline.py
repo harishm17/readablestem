@@ -42,7 +42,9 @@ def data(name: str) -> bytes:
 
 def convert(name: str):
     client = FakeVisionClient(defaults=copy.deepcopy(OFFLINE_DEFAULTS))
-    return convert_pdf(data(name), settings=Settings(_env_file=None), client=client)  # type: ignore[call-arg]
+    return convert_pdf(
+        data(name), settings=Settings(_env_file=None, feature_page_reader=False), client=client
+    )  # type: ignore[call-arg]
 
 
 def text_of(html: str) -> str:
@@ -206,7 +208,7 @@ def test_text_under_a_clip_a_shading_or_a_thick_stroke_never_reaches_the_student
 
 @pytest.fixture
 def env(tmp_path):
-    env = WebEnv(tmp_path, max_pages_per_job=30)
+    env = WebEnv(tmp_path, feature_page_reader=False, max_pages_per_job=30)
     with env.running() as client:
         env.allow(ALICE)
         login(client, ALICE)
