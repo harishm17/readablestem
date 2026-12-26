@@ -83,6 +83,7 @@ from readablestem.pipeline import (
     table_html,
     table_math,
 )
+from readablestem.pipeline.heading_series import of_one_series
 from readablestem.pipeline.safe_html import MATHML_ATTRIBUTES as MATHML_ATTRIBUTES
 from readablestem.pipeline.safe_html import MATHML_ELEMENTS as MATHML_ELEMENTS
 from readablestem.pipeline.safe_html import MATHML_NS as MATHML_NS
@@ -1168,34 +1169,6 @@ class TitlePlan:
         return max(1, min(6, written + offset))
 
 
-_IN_A_SERIES = re.compile(
-    r"\W*(?P<name>(?:[^\W\d_]+[\s-]+){0,6})(?:(?P<digit>\d+(?:\.\d+)*)"
-    r"|(?P<roman>[IVXLC]+)(?=[.:)]|$)|(?P<letter>[A-Z])(?=[.:)]|$)|\((?P<part>[ivxlc]+|[a-z])\))"
-    r"(?!\w)"
-)
-
-
-def _of_one_series(text: str, others: Iterable[str]) -> bool:
-    """Is a numbered heading one of a series ("Problem 156." of the problems, "Worked Example 2",
-    "II. Methods" of the sections numbered so, "Case (i)" of the cases): does another heading
-    start with the same words and another number? A year alone numbers nothing."""
-
-    def read(heading: str) -> tuple[str, set[str], str] | None:
-        found = _IN_A_SERIES.match(heading)
-        if found is None:
-            return None
-        name, kind = found["name"].casefold().strip(" -"), found.lastgroup or ""
-        year = not name and re.fullmatch(r"(?:19|20)\d\d", found[kind])
-        kinds = {kind, "letter"} if kind == "roman" and len(found[kind]) == 1 else {kind}
-        return None if year else (name, kinds, found[kind])  # ("Part C." is a letter too)
-
-    mine = read(text)
-    theirs = filter(None, map(read, others))
-    return mine is not None and any(
-        mine[0] == t[0] and mine[1] & t[1] and mine[2] != t[2] for t in theirs
-    )
-
-
 def title_plan(
     elements: list[Element],
     fixes: list[Fix],
@@ -1236,7 +1209,7 @@ def title_plan(
     named = (
         top == 1
         and tops[:1] == written[:1]
-        and not (tops and _of_one_series(tops[0][2], [text for *_, text in tops[1:]]))
+        and not (tops and of_one_series(tops[0][2], [text for *_, text in tops[1:]]))
     )
     names = [text for *_, text in sorted(written, key=lambda entry: entry[1])] if named else []
     chosen = (

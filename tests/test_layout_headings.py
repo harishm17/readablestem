@@ -6,8 +6,10 @@ from readablestem.core.types import Element, Kind, Status
 from readablestem.pipeline.heading_step import heading_fixes
 from readablestem.pipeline.layout import (
     REASON_BOLD_BODY,
+    REASON_IMAGE_HEADING,
     REASON_LARGER_FONT,
     REASON_NUMBERED,
+    REASON_TAGGED,
     heading_levels,
 )
 
@@ -68,3 +70,28 @@ def test_heading_levels_cluster_sizes_and_put_bold_lines_below():
         "p1-e5": 4,
         "p1-e6": 5,  # one number deeper than "2.2.1" among the bold headings
     }
+
+
+def test_the_headings_of_one_series_have_one_level_whatever_page_each_was_read_from():
+    """The page reader sees one page at a time: it calls a page's first problem the page's title
+    (level 1) and a part of a problem a problem. A PDF's own tag is not changed."""
+    read = [  # (page, the level read, heading, the level written)
+        (0, 1, "Homework 3", 1),
+        (0, 2, "Problem #1", 2),
+        (0, 3, "Problem #1-1", 3),
+        (1, 2, "Problem #1-2", 3),
+        (1, 2, "Problem #2", 2),
+        (2, 1, "Problem #3 [10 pts]", 2),
+        (2, 2, "Correctness", 3),
+        (3, 2, "Problem #4", 2),
+    ]
+    elements = [
+        heading(n, text, 11.0, f"{REASON_IMAGE_HEADING}{level}").model_copy(update={"page": page})
+        for n, (page, level, text, _) in enumerate(read)
+    ]
+    levels = [fix.heading.level for fix in heading_fixes(elements) if fix.heading]
+    assert levels == [written for *_, written in read]
+
+    tagged = elements[5].model_copy(update={"reasons": [f"{REASON_TAGGED}1"]})
+    fixes = heading_fixes([*elements[:5], tagged, *elements[6:]])
+    assert fixes[5].heading and fixes[5].heading.level == 1

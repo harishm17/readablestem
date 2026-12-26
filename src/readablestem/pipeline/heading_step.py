@@ -1,7 +1,8 @@
 """Heading fixes. Deterministic: no model call.
 
 Turns `Kind.HEADING` elements into `Fix(kind=HEADING, heading=HeadingFix(level, text))`.
-Levels come from layout clustering (`layout.heading_levels`); this step repairs the outline
+Levels come from layout clustering (`layout.heading_levels`), with the headings of one numbered
+series at one level (`heading_series.level_series`); this step repairs the outline
 so it never skips a level going down (h1 -> h3 becomes h1 -> h2) and the first heading is
 h1 or h2, and decides which headings need a person's decision.
 
@@ -41,6 +42,7 @@ from readablestem.core.types import (
     Kind,
     Status,
 )
+from readablestem.pipeline.heading_series import level_series
 from readablestem.pipeline.layout import (
     REASON_ABSTRACT,
     REASON_LARGER_FONT,
@@ -68,7 +70,7 @@ def heading_fixes(elements: list[Element]) -> list[Fix]:
         (e for e in elements if e.kind == Kind.HEADING and e.id not in repeats),
         key=lambda e: e.order,
     )
-    raw = heading_levels(headings)
+    raw = level_series(headings, heading_levels(headings))
     levels = repair_outline([raw[h.id] for h in headings])
     fixes = [_fix(h, level) for h, level in zip(headings, levels, strict=True)]
     bold = [_bold_text_fix(e) for e in elements if e.id in repeats]

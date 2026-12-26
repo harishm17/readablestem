@@ -55,6 +55,7 @@ from readablestem.pipeline.layout.document import (
     _meaningful_title,
     analyze,
     heading_levels,
+    page_read_level,
     tagged_level,
 )
 from readablestem.pipeline.layout.drawings import (
@@ -143,6 +144,7 @@ __all__ = [
     "page_glyphs",
     "page_ink",
     "page_paint",
+    "page_read_level",
     "release",
     "render_page",
     "tagged_level",
