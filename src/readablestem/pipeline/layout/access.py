@@ -130,20 +130,27 @@ def _zoom(zoom: float, turn: int) -> pymupdf.Matrix:
     return matrix.prerotate(turn) if turn else matrix
 
 
+def padded(element: Element) -> pymupdf.Rect:
+    x0, y0, x1, y1 = element.bbox
+    return pymupdf.Rect(x0 - CROP_PAD, y0 - CROP_PAD, x1 + CROP_PAD, y1 + CROP_PAD)
+
+
 def crop(
     pdf_bytes: bytes,
     element: Element,
     *,
     dpi: int = 200,
     tag_dpi: bool = False,
+    region: BBox | None = None,
 ) -> bytes:
     """PNG of the element's region (padded), long side capped at `CROP_MAX_SIDE_PX`.
 
-    The region is `element.bbox` grown by `CROP_PAD` points on every side and clipped to the
-    page, rendered at `dpi` on a white background, then scaled down if its long side would
-    exceed `CROP_MAX_SIDE_PX`. Opened documents are cached (see `release`), so cropping every
-    element of one PDF parses it once. A page is only rendered here after it rendered in a
-    child process (`analyze` already did that for the pages it analysed). Safe to call from
+    The region is `region` when given (`edges.clear_region`), else `element.bbox` grown by
+    `CROP_PAD` points on every side; it is clipped to the page, rendered at `dpi` on a white
+    background, then scaled down if its long side would exceed `CROP_MAX_SIDE_PX`. Opened documents
+    are cached (see `release`), so cropping every element of one PDF parses it once. A page
+    is only rendered here after it rendered in a child process (`analyze` already did that for
+    the pages it analysed). Safe to call from
     several threads, but calls are serialised by the module lock, so there is nothing to
     gain from a thread pool here. `tag_dpi`: write the resolution it was cut at into the PNG
     header (pHYs), so whoever shows it can size it (`pipeline.equation_scale.png_dpi`); the
@@ -154,8 +161,7 @@ def crop(
     with _cached_page(pdf_bytes, element.page) as page:
         if page is None:
             raise ValueError(f"element page {element.page} is not in the PDF")
-        x0, y0, x1, y1 = element.bbox
-        clip = pymupdf.Rect(x0 - CROP_PAD, y0 - CROP_PAD, x1 + CROP_PAD, y1 + CROP_PAD)
+        clip = pymupdf.Rect(region) if region is not None else padded(element)
         clip &= page.rect
         if clip.is_empty or clip.width < 0.5 or clip.height < 0.5:
             raise ValueError("element region is empty or outside the page")

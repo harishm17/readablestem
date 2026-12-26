@@ -17,6 +17,20 @@
 - "Who can use it" and "what happens to your documents" on the home page open their answers.
 - Removed the PostHog analytics integration, which was off and never used, with its settings and texts.
 - docs/deploy.md gives one current reason for each spend limit; the outdated ones are gone.
+- "Figure 4.32" in the text links to that figure. Before, a PDF's own link could lead to the picture of
+  the whole page.
+- Transcriber's notes: one on a box stands in its own paragraph and is one short sentence, and there
+  is none where the box has a heading. It no longer sits inside the list item or answer before it.
+- A compound unit in math ("m/s", "kg·m") is marked as units, so a screen reader says "metres divided
+  by seconds" and not the letters.
+- A figure's or a table's picture is cut clear of the line of text above or below it.
+- In a zoomed or narrow window a figure keeps its printed size and scrolls sideways, as a kept
+  equation does. Photos still shrink with the column.
+- No stray space between a formula and the comma or bracket after it in a figure's description or its
+  caption.
+- "Show the original page 137" and the alt texts name the page as its marker does. Before, they gave
+  its place in the PDF.
+- Word keeps the page numbers: "Page 137" is a short paragraph in the style "Page Marker".
 
 ## Pipeline 0.5.40, speech 9 (2026-12-26): a second look at each finished page, one level for a numbered series of headings
 

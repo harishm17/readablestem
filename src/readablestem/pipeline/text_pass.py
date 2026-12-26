@@ -6,7 +6,8 @@ keep, and adds to the elements without changing their text or anything a model s
 
 - `Element.links`, "uri" and "internal": the PDF's own link annotations
   (`page_links.links_of`). Web and email links (http, https, mailto) are kept as they are;
-  a link to a place in this document points at the element there (`target_id`); any
+  a link to a place in this document points at the element there (`target_id`), or, where its
+  words are a reference by number, at the one thing with that number (`to_the_number`); any
   other link (ftp, a file, a program to launch) is dropped and its text stays, with the
   notice `link_scheme_dropped`. URLs are never fetched.
 - `Element.links`, "typed": a web address ("https://...", "http://...", "www....") or an
@@ -79,6 +80,7 @@ import pymupdf
 
 from readablestem.core.page_checks import make
 from readablestem.core.types import (
+    IMAGE_PAGE_ORIGINAL_REASON,
     IMAGE_PAGE_REASON,
     INLINE_MARKER_RE,
     BBox,
@@ -549,6 +551,8 @@ def _linkable(element: Element) -> bool:
         return bool((element.text or "").strip())
     if element.kind is Kind.EQUATION:
         return element.display != "inline"
+    if IMAGE_PAGE_ORIGINAL_REASON in element.reasons:
+        return False  # the page's own picture: it holds every point of the page
     return element.kind in (Kind.LIST_ITEM, Kind.FIGURE, Kind.TABLE)
 
 
@@ -894,6 +898,12 @@ class _Targets:
         found = self.ids[kind].get(_key(number), set())
         return next(iter(found)) if len(found) == 1 else None
 
+    def named(self, ref: Reference) -> str | None:
+        """The one thing `ref` names; a bare "(3)" names only an equation numbered that way."""
+        if ref.bare and _key(ref.number) not in self.bracketed:
+            return None
+        return self.unique(ref.kind, ref.number)
+
 
 def crossref_targets(
     elements: Iterable[Element], printed: Mapping[str, str] | None = None
@@ -998,6 +1008,25 @@ def widen_internal(text: str, links: list[Link]) -> list[Link]:
     return out
 
 
+def to_the_number(
+    text: str, links: list[Link], targets: _Targets, element_id: str | None = None
+) -> list[Link]:
+    """The PDF's links into the document (`links`), each on or around one reference by number
+    ("Figure 4.32", or just its "4.32") pointed at the one thing with that number. The point a
+    PDF gives only says where on a page to scroll to, so it decides (`target_at`) for the other
+    links: those with no number in their words, two of them, or one that nothing or more than
+    one thing has. A target that is the element itself (`element_id`) changes nothing."""
+    found = references(text) if links else []
+    out: list[Link] = []
+    for link in links:
+        named = [r for r in found if r.start < link.end and link.start < r.end]
+        target = targets.named(named[0]) if len(named) == 1 else None
+        if link.kind == "internal" and target not in (None, element_id):
+            link = link.model_copy(update={"target_id": target})
+        out.append(link)
+    return out
+
+
 def crossrefs(
     text: str, targets: _Targets, taken: Sequence[Link] = (), element_id: str | None = None
 ) -> list[Link]:
@@ -1008,9 +1037,7 @@ def crossrefs(
     markers = _marker_ranges(text)
     found: list[Link] = []
     for ref in references(text):
-        if ref.bare and _key(ref.number) not in targets.bracketed:
-            continue
-        target = targets.unique(ref.kind, ref.number)
+        target = targets.named(ref)
         spans = [*((k.start, k.end) for k in (*taken, *found)), *markers]
         if target is None or target == element_id:
             continue
@@ -1781,6 +1808,7 @@ def annotate(
         # Links layout made (a footnote's mark to the footnote) come first and win overlaps.
         laid = _tidy_links(element.text, found.links.get(element.id, []))
         laid = [k for k in laid if _marks_words(element.text, k.start, k.end)]
+        laid = to_the_number(element.text, laid, targets, element.id)
         own = _tidy_links(element.text, [*element.links, *laid])
         if element.kind in RUNNING_KINDS:
             own = widen_internal(element.text, own)

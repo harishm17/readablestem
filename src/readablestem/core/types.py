@@ -765,11 +765,14 @@ class Note(BaseModel):
     never holds a note's words, so every check that compares an element with its source reads
     the page's words only, and a reviewer's edit over the anchor moves the note
     (`core.inline`) instead of dropping words. On a heading, code, display maths, a glossary
-    entry, a table or a figure the note is written after the block, whatever `at` is."""
+    entry, a table or a figure the note is written after the block, whatever `at` is. `apart`: it
+    stood alone on the page after this paragraph or list item (`at` is the end), so it is a
+    paragraph of its own after the block and never part of the block's last sentence."""
 
     at: int = Field(ge=0)
     text: str = Field(min_length=1)
     kind: NoteKind = "slip"
+    apart: bool = Field(default=False, exclude_if=lambda v: not v)
 
 
 class ReaderDoubt(BaseModel):

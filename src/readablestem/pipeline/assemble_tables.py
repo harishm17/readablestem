@@ -92,6 +92,10 @@ class RenderContext(Protocol):
         """The element's crop as an <img alt> (or its text when there is no crop)."""
         ...
 
+    def kept_figure(self, image: str, caption: str = "") -> str:
+        """The `<figure>` of a flagged block."""
+        ...
+
     def flag_block(self, element: Element, reason: str, body: str, label: str, note: str) -> str:
         """`body` outlined and labelled as not converted, with a note (role="note")."""
         ...
@@ -403,5 +407,5 @@ def render_table_element(
         else ""
     )
     alt = ctx.image_alt(element, TABLE_NOT_CONVERTED_ALT)
-    body = f"<figure>{ctx.original(element, alt)}{caption}</figure>"
+    body = ctx.kept_figure(ctx.original(element, alt), caption)
     return ctx.flag_block(element, reason, body, TABLE_FLAG_LABEL, TABLE_NOTE)

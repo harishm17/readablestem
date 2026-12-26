@@ -116,7 +116,7 @@ MIN_WORDS = 4
 # contents in an EPUB (its nav) and is not read as text there; the visible page label
 # stands beside a page break that each format writes in its own way.
 ABSENT_BY_DESIGN: dict[str, frozenset[str]] = {
-    DOCX: frozenset({"skip_link", "page_label"}),
+    DOCX: frozenset({"skip_link"}),
     EPUB: frozenset({"skip_link", "toc", "page_label"}),
     CANVAS_INDEX: frozenset(),
     CANVAS_PAGE: frozenset({"skip_link"}),

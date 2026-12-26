@@ -63,12 +63,14 @@ from readablestem.core.types import (
     Fix,
     Kind,
     Link,
+    Note,
     Status,
     TableGrid,
 )
 from readablestem.core.types import INLINE_MARKER_RE as INLINE_MARKER_RE
 from readablestem.pipeline import (
     assemble_tables,
+    box_notes,
     checked,
     checked_words,
     decoration,
@@ -368,41 +370,41 @@ KEPT_IMAGE_LABEL = "Not converted."
 KEPT_PICTURE_LABEL = "Shown as a picture, not converted to text."
 KEPT_IMAGE_WORDS = {
     "handwritten_page": (
-        "Page {page}: handwritten notes, not converted to text.",
+        "{Page}: handwritten notes, not converted to text.",
         KEPT_IMAGE_LABEL,
         "A page of handwritten notes.",
     ),
     "scanned_page": (
-        "Page {page}: a scanned page, not converted to text.",
+        "{Page}: a scanned page, not converted to text.",
         KEPT_IMAGE_LABEL,
         "A scanned page.",
     ),
     "unread_page": (
-        "Page {page}: not converted to text.",
+        "{Page}: not converted to text.",
         KEPT_IMAGE_LABEL,
         "A page shown as a picture.",
     ),
     "page_read_failed": (
-        "Page {page}: this page could not be read.",
+        "{Page}: this page could not be read.",
         KEPT_IMAGE_LABEL,
         "This page could not be read.",
     ),
     # Not drawn at all: nothing was read from the page and no picture of it could be made,
     # so the file says that and nothing more (the figure has no picture, `original`).
     "page_not_rendered": (
-        "Page {page}: this page could not be shown.",
+        "{Page}: this page could not be shown.",
         KEPT_IMAGE_LABEL,
         "This page could not be shown.",
     ),
     "handwriting_on_page": (
-        "Part of page {page}, shown as a picture, not converted to text.",
+        "Part of {page}, shown as a picture, not converted to text.",
         KEPT_PICTURE_LABEL,
         "",
     ),
     # A block of a page converted from an image that the instructor chose to keep as the
     # picture (`_kept_prose`): not a page, and not a whole-page reason either.
     "image_page_text": (
-        "Text on page {page}, not converted to text.",
+        "Text on {page}, not converted to text.",
         KEPT_IMAGE_LABEL,
         "Text on the page, shown as a picture.",
     ),
@@ -426,10 +428,10 @@ IMAGE_PAGE_NOTE = Words(
     "Compare it with the original.",
 )
 IMAGE_PAGE_LABEL = Words("Note:", "Converted from an image of the page.")
-IMAGE_PAGE_SHOW = Words("Show the original page {page}")
+IMAGE_PAGE_SHOW = Words("Show the original {page}")
 IMAGE_PAGE_ORIGINAL_ALT = Words(
-    "Original of page {page}.",
-    "Original of page {page}, shown for comparing with the converted text.",
+    "Original of {page}.",
+    "Original of {page}, shown for comparing with the converted text.",
 )
 # The label of a figure's note: to the student what is missing, to the checker what to do.
 FIGURE_LABEL = Words("No description.", "Needs a description.")
@@ -705,10 +707,13 @@ def _unit_scale(_element: Element) -> float:
     return 1.0
 
 
-def _size_attrs(element: Element) -> str:
-    """Display the crop at its printed size (a crop is rendered at ~200 dpi)."""
+def _size_attrs(element: Element, png: bytes | None) -> str:
+    """Display the crop at its printed size: the element's box, or the crop's own size when it
+    says the resolution it was cut at (cut clear of the text beside it, `layout.clear_region`)."""
     x0, y0, x1, y1 = element.bbox
     width, height = round((x1 - x0) * _PT_TO_CSS_PX), round((y1 - y0) * _PT_TO_CSS_PX)
+    if png is not None and (size := equation_scale.display_size(png, 1.0, (width, height))):
+        width, height = size
     if 0 < width <= 4000 and 0 < height <= 4000:
         return f' width="{width}" height="{height}"'
     return ""
@@ -804,14 +809,27 @@ WIDE_PICTURE_PX = 240
 _IMG_WIDTH = re.compile(r'\swidth="(\d+)"')
 
 
+def _can_be_wider(image: str) -> bool:
+    """Can the picture `image` starts with be wider than its box in a narrow window?"""
+    if not image.startswith("<img"):
+        return False  # text wraps
+    width = _IMG_WIDTH.search(image[: image.find(">") + 1])
+    return width is None or int(width.group(1)) >= WIDE_PICTURE_PX
+
+
+def _figure_scroller_attrs(image: str, caption: str) -> str:
+    """The tab stop of a `<figure>` whose picture can be wider than the column, as
+    `_picture_scroller_attrs`: its caption names it, or "Picture"."""
+    if not _can_be_wider(image):
+        return ""
+    return ' tabindex="0"' if caption else ' tabindex="0" aria-label="Picture"'
+
+
 def _picture_scroller_attrs(body: str) -> str:
     """The tab stop and name of a kept picture's box when its picture can be wider than the
     box ("" otherwise). A keyboard user can only scroll a box that takes focus (axe
     `scrollable-region-focusable`), as for equations (`_scroller_attrs`)."""
-    if not body.startswith("<img"):
-        return ""  # a figure's picture shrinks with the column, and text wraps
-    width = _IMG_WIDTH.search(body[: body.find(">") + 1])
-    if width and int(width.group(1)) < WIDE_PICTURE_PX:
+    if not _can_be_wider(body):
         return ""
     return ' tabindex="0" role="group" aria-label="Original picture"'
 
@@ -966,6 +984,11 @@ def _depth(element: Element) -> int:
     if element.kind is Kind.LIST_ITEM:
         return (element.list_level or 1) - 1
     return element.item_level or 0
+
+
+def _in_words(element: Element) -> list[Note]:
+    """The element's notes but the ones that stand apart, after it."""
+    return [n for n in element.notes if not n.apart]
 
 
 def _sibling_family(element: Element) -> tuple[str, ...] | None:
@@ -1396,6 +1419,14 @@ class _Renderer:
             return f"PDF page {position}", position
         return f"Page {position}", position
 
+    def page_in_words(self, page: int) -> str:
+        """The page as its marker names it, inside a sentence: "page 137", "PDF page 5"."""
+        said, _ = self.page_words(page)
+        return said if said.startswith("PDF") else said[:1].lower() + said[1:]
+
+    def with_page(self, words: str, page: int) -> str:
+        return words.format(Page=self.page_words(page)[0], page=self.page_in_words(page))
+
     def mark_for(self, page: int) -> str:
         """The marker for `page`, which becomes the last page written."""
         self.last_page = page
@@ -1420,11 +1451,11 @@ class _Renderer:
             noun = "picture"
         else:
             noun = "figure"
-        where = self.page_words(element.page)[0] if self.mark_pages else ""
         if noun == "page":
-            what = where or "This page"
+            what = self.page_words(element.page)[0] if self.mark_pages else "This page"
         else:
-            what = f"{noun.capitalize()} on {where.lower()}" if where else noun.capitalize()
+            where = f" on {self.page_in_words(element.page)}" if self.mark_pages else ""
+            what = noun.capitalize() + where
         text = "{verb} your instructor about this " + noun
         link = contact_link(self.contact, self.titles.text, what, text)
         if link is not None and self.audience == CHECKER:
@@ -1487,11 +1518,16 @@ class _Renderer:
             if _holds(first):
                 mark = self.lead(first)
                 run, i = self.run_of(ordered, i)
+                last, depth = run[-1]
+                after = self.notes_apart(last)
+                if after:  # written after the whole list, not in its last item
+                    run[-1] = last.model_copy(update={"notes": _in_words(last)}), depth
                 chunks.extend(
                     [
                         *([mark] if mark else []),
                         *self.medium_note(first),
                         *self.siblings(_nested(run)),
+                        *([after] if after else []),
                     ]
                 )
                 continue
@@ -1523,6 +1559,8 @@ class _Renderer:
             element = ordered[i]
             if element.id in self.placed:
                 pass  # (an item's inline equations are written inside it)
+            elif not _depth(element) and len(_in_words(run[-1][0])) < len(run[-1][0].notes):
+                break  # a note stands between them: the list ends before it
             elif element.kind is Kind.LIST_ITEM:
                 if entries and not _depth(element):
                     break
@@ -1562,11 +1600,21 @@ class _Renderer:
     def block_notes(self, element: Element) -> str:
         """The transcriber's notes written after a block (`inline_text.hosts_notes`: a
         heading, code, display maths, a table, a figure). A paragraph's, a list item's, a glossary
-        entry's and a text cell's are written inside its words. Only the kinds the student's page
-        shows (`inline_text.STUDENT_NOTE_KINDS`)."""
+        entry's and a text cell's are written inside its words, but for the ones that stand
+        apart (`Note.apart`). Only the kinds the student's page shows
+        (`inline_text.STUDENT_NOTE_KINDS`)."""
         if inline_text.hosts_notes(element):
+            return self.notes_apart(element)
+        return self.note_blocks(element.notes)
+
+    def notes_apart(self, element: Element) -> str:
+        """The notes that stood alone after a paragraph or a list item, as paragraphs."""
+        if not inline_text.hosts_notes(element):
             return ""
-        notes = inline_text.student_notes(element.notes)
+        return self.note_blocks([n for n in element.notes if n.apart])
+
+    def note_blocks(self, notes: Sequence[Note]) -> str:
+        notes = inline_text.student_notes(notes)
         if notes:
             self.add_style(inline_text.NOTE_CLASS, student_sheet.NOTE)
         return "".join(inline_text.note_block(n) for n in notes)
@@ -1600,7 +1648,12 @@ class _Renderer:
         if element.id in self.footnote_ids:
             return self.footnote(element, text)
         attrs = self.id_attr(element.id) + inline_text.passage_attrs(element)
-        written = f"<p{attrs}>{self.rich(text, element)}</p>"
+        # A note before the first word is about the whole paragraph: one of its own before it.
+        first = [n for n in element.notes if n.at == 0 and not n.apart]
+        if first:
+            rest = [n for n in element.notes if n not in first]
+            element = element.model_copy(update={"notes": rest})
+        written = f"{self.note_blocks(first)}<p{attrs}>{self.rich(text, element)}</p>"
         if element.role is None or element.term_end is not None or element.list_marker:
             return written
         if element.role == "aside":
@@ -1676,7 +1729,7 @@ class _Renderer:
             said = self.part(entry, end, len(text))
             out.append(
                 f"<dt{attrs}>{page}<strong>{term}</strong></dt>"
-                f"<dd>{said}{''.join(self.siblings(inside))}</dd>"
+                f"<dd>{said}{''.join(self.siblings(inside))}{self.notes_apart(entry)}</dd>"
             )
         return f"<dl>{''.join(out)}</dl>"
 
@@ -1749,7 +1802,7 @@ class _Renderer:
             marker = f'<span class="list-marker">{shown}</span> ' if style.printed else ""
             text = self.rich(item.text or "", item)
             item_attrs = self.id_attr(item.id) + inline_text.passage_attrs(item)
-            within = "".join(self.siblings(inside))
+            within = "".join(self.siblings(inside)) + self.notes_apart(item)
             lis.append(f"<li{item_attrs}>{page}{medium}{marker}{text}{within}</li>")
         return f"<{style.tag}{attrs}>{''.join(lis)}</{style.tag}>"
 
@@ -1831,7 +1884,7 @@ class _Renderer:
         """The `width` and `height` of a crop's `<img>`: a figure or table at its printed
         size, an equation at the size of the file's text (T3-15, `pipeline.equation_scale`)."""
         if element.kind is not Kind.EQUATION or png is None:
-            return _size_attrs(element)
+            return _size_attrs(element, png)
         x0, y0, x1, y1 = element.bbox
         printed = (round((x1 - x0) * _PT_TO_CSS_PX), round((y1 - y0) * _PT_TO_CSS_PX))
         size = equation_scale.display_size(png, self.scale_of(element), printed)
@@ -1886,7 +1939,7 @@ class _Renderer:
             img = figure_images.img_html(
                 self.crops.get(element.id),
                 alt,
-                _size_attrs(element),
+                _size_attrs(element, self.crops.get(element.id)),
                 proposal.figure_type if proposal is not None else None,
             )
             return img if img is not None else self.original(element, alt)
@@ -1899,16 +1952,17 @@ class _Renderer:
         ):
             # Writing on a converted page that the reading left out, not yet described: its
             # picture, said to be unconverted (the instructor's words replace this alt text).
-            alt = self.image_alt(element, f"Part of page {element.page + 1}, not converted.")
+            where = self.page_in_words(element.page)
+            alt = self.image_alt(element, f"Part of {where}, not converted.")
             return self.flag_block(
-                element, "image_page_omitted", f"<figure>{picture(alt)}</figure>",
+                element, "image_page_omitted", self.kept_figure(picture(alt)),
                 KEPT_IMAGE_LABEL, OMITTED_NOTE,
             )  # fmt: skip
         if fix is not None and fix.status in NOT_CONVERTED and fix.reason in KEPT_IMAGE_WORDS:
             # A page (or handwriting) kept as an image: what it is, never "a figure".
             alt, label, note = KEPT_IMAGE_WORDS[fix.reason]
-            alt = self.image_alt(element, alt.format(page=element.page + 1))
-            figure = f"<figure>{picture(alt)}</figure>"
+            alt = self.image_alt(element, self.with_page(alt, element.page))
+            figure = self.kept_figure(picture(alt))
             return self.flag_block(element, fix.reason, figure, label, note)
         if fix is None:
             reason = "no_fix"
@@ -1928,7 +1982,9 @@ class _Renderer:
             if not alt and not caption:  # decorative: no empty "figure" for screen readers
                 return f'<div class="{DECORATIVE_CLASS}"{ids}>{image}</div>'
             marked = f' class="{DECORATIVE_CLASS}"' if not alt else ""
-            html = f"<figure{marked}{ids}>{image}{caption}</figure>"
+            photo = proposal.figure_type == "photo"  # shrinks with the column, as decoration
+            scrolls = "" if photo or not alt else _figure_scroller_attrs(image, caption)
+            html = f"<figure{marked}{ids}{scrolls}>{image}{caption}</figure>"
             if fix is not None and figure_details.writing_lost_open(fix.checks):
                 # a lost or unreliable copy is a proposal for a person to correct, never a
                 # description a student reads (the alt text and the notice stay)
@@ -1958,7 +2014,7 @@ class _Renderer:
                 name=name,
             )
             return html + details
-        figure = f"<figure>{picture(FIGURE_NOT_DESCRIBED_ALT)}{caption}</figure>"
+        figure = self.kept_figure(picture(FIGURE_NOT_DESCRIBED_ALT), caption)
         label = say(FIGURE_LABEL, self.audience)
         return self.flag_block(element, reason, figure, label, FIGURE_NOTE)
 
@@ -1967,13 +2023,13 @@ class _Renderer:
         original page in a `<details>` the reader opens (no script; the summary is the
         control and says which page). Without the picture, the notice alone."""
         self.add_style("image_page", student_sheet.IMAGE_PAGE)
-        page = element.page + 1
+        page = self.page_in_words(element.page)
         label = say(IMAGE_PAGE_LABEL, self.audience)
         body = say(IMAGE_PAGE_NOTE, self.audience)
         notice = f'<p><span class="flag-label">{label}</span> {body}</p>'
         png = self.crops.get(element.id)
         alt = say(IMAGE_PAGE_ORIGINAL_ALT, self.audience, page=page)
-        image = figure_images.img_html(png, alt, _size_attrs(element), "photo")
+        image = figure_images.img_html(png, alt, _size_attrs(element, png), "photo")
         if image is None:
             shown = f'<p class="{AUTHORED_CLASS}">The original image is not available.</p>'
         else:
@@ -2011,6 +2067,10 @@ class _Renderer:
         if text:
             return f'<p class="original-text">{_escape(text)}</p>{unavailable}'
         return unavailable
+
+    def kept_figure(self, image: str, caption: str = "") -> str:
+        """The `<figure>` of a flagged block."""
+        return f"<figure{_figure_scroller_attrs(image, caption)}>{image}{caption}</figure>"
 
     def flag_block(self, element: Element, reason: str, body: str, label: str, note: str) -> str:
         self.flagged.add(element.id)
@@ -2451,7 +2511,7 @@ _FIXED_ALT_IMG = re.compile(
             flat_alt_lead(r'[^"<>]') + r'[^"<>]{1,500}',
             # A kept page's alt names its page: any number in its place.
             *(
-                re.escape(alt).replace(re.escape("{page}"), r"\d+")
+                re.sub(r"\\\{[Pp]age\\\}", r"(?:PDF )?[Pp]age [^\"<>]{1,40}", re.escape(alt))
                 for alt, *_ in KEPT_IMAGE_WORDS.values()
             ),
         ]
@@ -2671,7 +2731,9 @@ def render_html(
     renderer.unread_parts = _unread_parts(ordered, first_fix, renderer.placed)
     renderer.carried = assemble_tables.carry_headers(ordered, first_fix)[0]
     renderer.table_names = assemble_tables.table_names(ordered, first_fix)
-    body = _name_sidebars(renderer.fill_backlinks(renderer.render_all(ordered)))
+    body = _name_sidebars(
+        renderer.fill_backlinks(renderer.render_all(box_notes.shortened(ordered)))
+    )
     body = _count_figures(body, renderer.unnumbered_figures)
     kept_pages = [
         e.page

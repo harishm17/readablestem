@@ -90,6 +90,9 @@ way. It is idempotent and changes no stored record.
    (`_join_greek_units`). The joined prefix is the micro sign U+00B5: MathCAT does not know a
    unit that starts with the Greek letter. `5\\,\\mu m` (a variable and a variable), `\\mu mg` and
    `\\mu\\mathrm{N}` with no number before it are products and stay.
+9. A compound unit typed as one text in a measurement (`3\\,\\text{m/s}^2`) is one text for each
+   unit and an operator for each sign, with a power on the last unit (`_split_unit_texts`).
+   MathCAT names one unit to a token, and spells the whole ("m/ss").
 
 What was checked and needs no change: `mtable` rows and columns (pmatrix, bmatrix, vmatrix,
 cases, aligned) are spoken as matrices, determinants, cases and lines by both engines, and
@@ -123,7 +126,7 @@ from readablestem.core.mathml_intent import (
 from readablestem.core.tex_functions import FUNCTION_NAMES
 from readablestem.pipeline.chem_mathml import has_evidence
 from readablestem.pipeline.speech_nuclides import ELEMENTS, element_symbols
-from readablestem.pipeline.speech_units import is_unit_symbol
+from readablestem.pipeline.speech_units import is_unit_symbol, unit_words
 
 RING = "∘"
 DEGREE = "°"
@@ -758,6 +761,56 @@ def _is_lone_ohm(node: ET.Element, following: ET.Element | None) -> bool:
     )
 
 
+_UNIT_PIECES = re.compile(r"[^\W\d_]+|[/·⋅()]|\s+")
+_UNIT_OF_ELEMENT = re.compile(r"([^\W\d_]+)\s+([A-Z][a-z]?)")  # `mol K`, `g Cu`
+
+
+def _unit_pieces(node: ET.Element) -> list[ET.Element]:
+    """A text that is a compound unit, or a unit and the element it is of, or a power of one, as
+    one token for each part (normal form rule 9). Anything else is itself."""
+    power = node if _local(node) == "msup" and len(node) == 2 else None
+    token = node if power is None else node[0]
+    text = (token.text or "").strip()
+    pieces = _UNIT_PIECES.findall(text)
+    if _local(token) != "mtext" or len(pieces) < 2 or "".join(pieces) != text:
+        return [node]
+    of = _UNIT_OF_ELEMENT.fullmatch(text)
+    known = of is not None and is_unit_symbol(of[1], after_number=True) and of[2] in ELEMENTS
+    if (not known and unit_words(text, "2") is None) or (power is not None and text[-1] == ")"):
+        return [node]
+    out: list[ET.Element] = []
+    for piece in pieces:
+        part = ET.Element(_as_operator(token) if piece in _UNIT_SIGNS else token.tag)
+        part.text = piece if piece.strip() else "\u00a0"
+        out.append(part)
+    if power is not None:
+        power[0] = out[-1]
+        out[-1] = power
+    return out
+
+
+def _split_unit_texts(parent: ET.Element, measured: bool = False) -> None:
+    """Normal form rule 9 in one row, and in the fractions and groups of units inside it."""
+    out: list[ET.Element] = []
+    for kid in list(parent):
+        if not _in_units(out, measured):
+            out.append(kid)
+            continue
+        rows = [kid]
+        if _local(kid) == "mfrac":
+            for index, part in enumerate(list(kid)):
+                if len(pieces := _unit_pieces(part)) > 1:
+                    kid[index] = ET.Element(kid.tag[: -len("mfrac")] + "mrow")
+                    kid[index].extend(pieces)
+            rows = list(kid)
+        for row in rows:
+            if _local(row) in _WRAPPERS:
+                _split_unit_texts(row, measured=True)
+        out += _unit_pieces(kid)
+    if len(out) != len(parent):
+        parent[:] = out
+
+
 def _join_greek_units(parent: ET.Element, measured: bool = False) -> None:
     """Normal form rule 8 in one row, and in the fractions and groups of units inside it."""
     kids = list(parent)
@@ -1030,6 +1083,7 @@ def normal_form(root: ET.Element) -> None:
         for node in list(root.iter()):
             if _local(node) in _ROW_PARENTS:
                 _join_greek_units(node)
+                _split_unit_texts(node)
     mark_function_names(root)
     mark_quantity_products(root)
     for node in root.iter():

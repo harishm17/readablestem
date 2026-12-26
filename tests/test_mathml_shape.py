@@ -8,7 +8,9 @@ import xml.etree.ElementTree as ET
 
 import pytest
 
+from readablestem.core.mathml_intent import UNIT_INTENT
 from readablestem.pipeline.chem import ce_to_latex
+from readablestem.pipeline.safe_html import sanitize_mathml
 from readablestem.pipeline.speech import mathml_to_speech
 from readablestem.pipeline.validate import LatexConversionError, check_mathml, safe_latex_to_mathml
 
@@ -188,6 +190,15 @@ def _times_before_groups(mathml: str) -> list[str]:
             r"9\ \mathrm{Var}(X) + 2\,\mathrm{Cov}(x, y) + \cos 30^\circ F,\ "
             r"\angle A = 90^\circ C",
             lambda m: _times_before_groups(m) == [] and "°C" not in m and "°F" not in m,
+        ),
+        # a compound unit typed as one text: a token a unit, all marked but potassium's K
+        (
+            "compound unit in a text",
+            r"3\,\text{m/s}^2 + 0.12\,\text{mol K} + 6\,\text{N}",
+            lambda m: (
+                (sanitize_mathml(m, display="inline") or "").count(UNIT_INTENT) == 4
+                and mathml_to_speech(m).startswith("3 meters per second squared")
+            ),
         ),
         (
             "script on a matrix",

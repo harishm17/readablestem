@@ -352,6 +352,10 @@ def test_the_keyboard_opens_the_description_and_reaches_the_table_at_320_px():
                     break
             page.keyboard.press("Enter")
             is_open = page.evaluate("() => document.querySelector('details').open")
+            picture = page.evaluate(
+                """() => { const i = document.querySelector('figure img');
+                           return [i.clientWidth, Number(i.getAttribute('width'))]; }"""
+            )
             page.keyboard.press("Tab")
             box = page.evaluate(
                 """() => [document.activeElement.className,
@@ -364,4 +368,5 @@ def test_the_keyboard_opens_the_description_and_reaches_the_table_at_320_px():
     assert focused == "SUMMARY" and is_open
     name, table_overflows, page_width, viewport = box
     assert name == "table-scroll" and table_overflows  # the table scrolls in its box...
+    assert picture[0] == picture[1] > 288  # ...as the picture does, at its printed size...
     assert page_width <= viewport  # ...and the page does not (WCAG 1.4.10)
