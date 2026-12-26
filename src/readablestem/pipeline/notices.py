@@ -12,7 +12,9 @@ written by the steps (the figure and table work only set their fix fields):
   the step did not rebuild it, a spend cap stopped it, or the reviewer kept the image;
 - `scanned_page`, `handwritten_page`, `unread_page`, `page_read_failed` (required): the
   figure that stands for a page kept as its image (scanned, handwritten, painted with
-  nothing read from it, or one that layout raised on), `page_not_rendered` (required):
+  nothing read from it, or one that layout raised on), `reader_service_failed`,
+  `reader_limit_reached`, `reader_answer_unusable` (required): the same for a page the page
+  reader took and did not build (`page_type.UNREAD_BY_READER`), `page_not_rendered` (required):
   the figure that stands for a page that could not be drawn at all (nothing was read from
   it and there is no picture of it), and `handwriting_on_page`
   (required): the image of handwriting on a typed page.

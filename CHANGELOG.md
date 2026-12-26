@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+- A page the page reader could not build (the model service failed, a spend limit was reached, no usable
+  answer) is shown as its picture with the PDF's own text lines and one required decision that says
+  why, and "Convert the missing parts" is offered. Before, the old rules' version was served, on half
+  of the documents with no decision, so an unread page could pass as finished.
+- An answer that came and cannot be used is asked for once more, of Opus 5.6, when the limits allow it.
+- A fault in layout no longer costs a page or the document: the page reader still reads it.
+- A dense page is read once. The second reading as two halves is gone: the first answers were complete.
+- A page's figure close-ups are asked at the same time, and a small logo whose words the reader has
+  already written gets none.
+- Layout does not search for tables on pages the reader reads, and pictures for the model are encoded
+  six times faster with the same pixels.
+- A job's time limit leaves room for its longest calls: before, one slow call could end a one-page job.
+
 ## Pipeline 0.5.40, speech 9 (2026-12-26): a second look at each finished page, one level for a numbered series of headings
 
 - New, off until 2026-12-27 UTC (`FEATURE_SECOND_LOOK`): once a file is built, each page read from its

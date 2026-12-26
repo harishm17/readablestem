@@ -179,10 +179,10 @@ hold $1.88.
 | The dearest corpus paper (`r17`) | $0.131 | $13 | stops at about page 45 |
 
 The last two rows are nearly the same with the setting off, because most of their pages hold math and
-are the reader's already. A job that stops keeps every page, with layout's text and a note on the
-pages the reader did not get to. Time is not the limit: at eight at once and about 26 seconds a page
+are the reader's already. A job that stops keeps every page: the ones the reader did not get to are
+their pictures with the PDF's own text lines, and "Convert the missing parts" reads them later. Time is not the limit: at eight at once and about 26 seconds a page
 (7 answers that kept their time) 100 pages take about 6 minutes, 10 with close-ups, against a job
-limit of 53 minutes. One such document also uses most of the open tier's $4 a day.
+limit of about an hour. One such document also uses most of the open tier's $4 a day.
 
 If you set `MAX_USD_PER_PAGE`/`MAX_USD_PER_JOB` yourself, they apply to whichever provider
 is selected. The worst case for the day: $10 a day is $300 a month; the Anthropic
@@ -478,7 +478,10 @@ laid out as code. 0.5.32 and 0.5.33 store nothing new: roll back to 0.5.31 freel
 
 From 0.5.39, roll back to 0.5.38 only before the first document with a photograph the page reader
 described: its close-up outcome "photo" is one 0.5.38 refuses. After that, turn
-`PAGE_READER_TYPED_PAGES` off instead, or fix forward. 0.5.38 does not know the check code
+`PAGE_READER_TYPED_PAGES` off instead, or fix forward. The next release
+stores the reasons `reader_service_failed`, `reader_limit_reached` and `reader_answer_unusable`, and
+the close-up outcome `not_needed`, which 0.5.40 refuses to load: roll back only before the first
+document that holds one. 0.5.38 does not know the check code
 `none_printed` (it asks about that table as if it were a decision) and ignores the new optional fields
 (`item_level`, `list_start`, `more_tables`), which it loses when it writes a result again. It never
 opens `login_links`, so the migration can stay; before going back further, `alembic downgrade
