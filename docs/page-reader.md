@@ -198,15 +198,14 @@ the student's page too, and is said to be approximate. The marks it makes where 
   (`layer_unclean`). Four things can follow:
   - **Lost lines are put back, with one required decision for the page** (`layer_lost`, reason
     `text.lines_missing`, notice `lines_missing`). A line is lost when the page lacks, in any
-    order, `LOST_WORDS` (3) ordinary words of it, or every word of a shorter line that has nothing
-    in its place. An ordinary word has four or more letters and no digit, in any alphabet; in a
+    order, `LOST_WORDS` (3) ordinary words of it, and no element that cites it has as many words
+    of its own (a PDF can store other letters than it prints). An ordinary word has four or more letters and no digit, in any alphabet; in a
     script with no spaces each letter counts as part of one. Accents, ligatures, words split or
     joined, and the names the LaTeX writes as commands make no difference. The words go
     back as paragraphs beside the line before them, each with its crop. What the reader says it left out
-    (`left_out`) is held to the same rule. Not lost: a running head or foot (by the reader's word,
-    or because another page has the same line; one that no page has is asked about once), a
-    figure's label or line its description holds, and
-    a line in a font whose words are mostly read otherwise across the document.
+    (`left_out`) is held to the same rule, but for a line that repeats in the document or stands
+    in the margin. Not lost: a running head or foot (by the reader's word, or because another page
+    has the same line), a figure's label or line its description holds, and a line in a font whose words are mostly read otherwise across the document.
   - **A word dropped inside a line** is put back (`layer_restored`) only when the layer's own words
     stand on both sides in one line, in one plain paragraph or list item that cites that line, with
     no maths letter in the slice. It gets a "layer" note, with a power printed as `x^2` and never
@@ -221,7 +220,8 @@ the student's page too, and is said to be approximate. The marks it makes where 
   text") and never in the student's file, and the job page counts the pages that have one
   (`layer_words_noted`, optional). A page the check cannot judge is left as built and counted
   (`layer_skipped_failed`). The record also has the letters compared (`layer_letters`) and the time
-  (`layer_ms`). On the 45 open example files (100 pages) it reports no page. Fewer than three
+  (`layer_ms`). On the 45 open example files (100 pages) it reports no page, and on 760 other
+  real pages 6, none of them a loss of the document's own content. Fewer than three
   ordinary words missing from a longer line are not reported: they are too often a formula's names.
 
 ## The second look

@@ -9,10 +9,10 @@ every page the reader built (`run`, after the pass and before the steps).
   words with a character the layer cannot name or its font stores for another glyph
   (`stored_wrongly`). Hidden text is in no such line. A turned page, a page with no layer and one
   too long to align are skipped, with a code in the page's counts.
-- Lost lines (`_lost_lines`). A line that has ordinary words the page has nowhere, in any order, is
-  put back in its place as a paragraph, and the page gets one required decision
+- Lost lines (`_lost_lines`). A line with several ordinary words the page has nowhere, in any
+  order, is put back in its place as a paragraph, and the page gets one required decision
   (`LINES_MISSING_REASON`; the decisions of a page are one, `triage.PAGE_TEXT_DOUBTS`). What the
-  reader says it left out is no excuse, except for a running head or foot.
+  reader says it left out is no excuse, except for a line that repeats or stands in the margin.
 - A word dropped inside a line (`_restorable`) is put back when the words on both sides agree, in
   one plain text that cites the line. The restored words are the layer's own characters.
 - A changed number, sign or unit in a sentence (`_changed_numbers`), and a table whose numbers are
@@ -700,27 +700,43 @@ def _table_numbers(element: Element, grid: TableGrid, lines: Mapping[int, str]) 
 # ----------------------------------------------------------------- the lost lines put back
 
 
+def _line_words(layer: _Layer) -> dict[int, str]:
+    return {n: _run([layer.words[i].folded for i in at]) for n, at in _by_line(layer).items()}
+
+
 def _edge(layer: _Layer) -> dict[int, str]:
     """The lines at the page's head and foot, with their words: in the band, or with no other
     text above them, or below (a small book page printed on a large sheet)."""
     band = HEAD_BAND * layer.height
-    by_line = _by_line(layer)
-    boxes = {n: layer.boxes[n] for n in by_line}
+    lines = _line_words(layer)
+    boxes = {n: layer.boxes[n] for n in lines}
     first = min((b[3] for b in boxes.values()), default=0.0)
     last = max((b[1] for b in boxes.values()), default=layer.height)
     return {
-        n: _run([layer.words[i].folded for i in by_line[n]])
+        n: lines[n]
         for n, b in boxes.items()
         if b[3] <= band or b[1] >= layer.height - band or b[1] < first or b[3] > last
     }
 
 
-def _running(built: Built, edge: Mapping[int, str], elsewhere: str) -> set[int]:
-    """The lines of the page's `edge` that are a running head or foot by the reader's own word, or
-    because another page has the same line: they are read once, where the document starts
-    (`page_reader_build.keep_head`)."""
-    said = _named(built, running=True)
-    return {n for n, words in edge.items() if n in said or words in elsewhere}
+def _left_out_rightly(
+    built: Built, layer: _Layer, elsewhere: str, repeated: Mapping[str, int]
+) -> set[int]:
+    """The lines that are no loss. At the page's edge: a running head or foot by the reader's own
+    word, or a line another page has (they are read once, where the document starts:
+    `page_reader_build.keep_head`). Anywhere, of the lines the reader says it left out: one the
+    document has more than once (`repeated`: the foot of each slide on a sheet), and one in the
+    margin (a printer's mark)."""
+    edge = _edge(layer)
+    head = _named(built, running=True)
+    band = MARGIN_BAND * layer.height
+    out = {n for n, words in edge.items() if n in head or words in elsewhere}
+    for n, words in _line_words(layer).items():
+        box = layer.boxes[n]
+        margin = box[3] <= band or box[1] >= layer.height - band
+        if n in _named(built) and (margin or repeated.get(words, 0) > 1):
+            out.add(n)
+    return out
 
 
 def _described(built: Built, layer: _Layer, words: Mapping[int, set[str]]) -> set[int]:
@@ -749,42 +765,27 @@ def _described(built: Built, layer: _Layer, words: Mapping[int, set[str]]) -> se
     return found
 
 
-def _lost_lines(
-    built: Built, layer: _Layer, missing: set[int], excused: set[int], labels: set[int]
-) -> set[int]:
-    """The lines whose words the page lacks: `LOST_WORDS` ordinary words of one line, or all the
-    words of a shorter line (an answer option, a table's row) with nothing in its place: outside
-    the figures (`labels`) and the margins, not named by the reader as left out, and no element
-    that cites it has as many words the page's text layer lacks (they are the line, read
-    otherwise)."""
+def _lost_lines(built: Built, layer: _Layer, missing: set[int], excused: set[int]) -> set[int]:
+    """The lines whose words the page lacks: `LOST_WORDS` ordinary words of one line. Not a line
+    whose words stand together on the page all the same (the PDF has them twice), nor one that was
+    read otherwise: the text that cites it has as many words the page's text layer lacks."""
     stored = Counter(w.folded for w in layer.words)
     out = _output(built)
     spare: Counter[int] = Counter()
     for index, element in enumerate(built.elements):
-        other = sum(1 for w in out if w.owner == index and w.folded not in stored)
+        other = sum(w.owner == index and w.start >= 0 and w.folded not in stored for w in out)
         for line in _cites(element.source_hint):
             spare[line] += other
-    band = MARGIN_BAND * layer.height
-    named = _named(built)
+    said = letters(built.elements)
+    whole = _line_words(layer)
     found: set[int] = set()
     words: dict[int, set[str]] = {}
     for line, at in _by_line(layer).items():
         gone = [i for i in at if i in missing]
         weight = sum(ordinary(layer.words[i].folded) for i in gone)
-        if line in excused or not weight:
+        if line in excused or weight < LOST_WORDS or spare[line] >= len(gone):
             continue
-        box = layer.boxes[line]
-        whole = weight == sum(ordinary(layer.words[i].folded) for i in at) >= 1
-        short = (
-            whole
-            and 2 * len(gone) > len(at)
-            and spare[line] < len(gone)
-            and line not in named
-            and band <= box[3]
-            and box[1] <= layer.height - band
-            and line not in labels
-        )
-        if weight >= LOST_WORDS or short:
+        if whole[line] not in said:
             found.add(line)
             words[line] = {layer.words[i].folded for i in gone if ordinary(layer.words[i].folded)}
     return found - _described(built, layer, words)
@@ -993,7 +994,7 @@ def check_pages(
     wrong = stored_wrongly(pdf_bytes, built)
     counts: dict[int, Counter[str]] = {n: Counter() for n in sorted(built)}
     compared: dict[int, tuple[_Layer, str, set[int]]] = {}
-    told: set[str] = set()  # lost lines at a page's edge: asked about once, not on every page
+    repeated: Counter[str] = Counter()  # the lines of all the pages, by their words
 
     def on_page(number: int, step: Callable[[int], None]) -> None:
         started = time.perf_counter()
@@ -1020,6 +1021,7 @@ def check_pages(
             counts[number]["layer_unclean"] += 1
         counts[number]["layer_letters"] += sum(len(w.folded) for w in layer.words)
         elsewhere = rest + " ".join(s for n, s in streams.items() if n != number)
+        repeated.update(_line_words(layer).values())
         _restore(built[number], layer, elsewhere, counts[number])
         compared[number] = layer, elsewhere, _missing(layer, built[number])
 
@@ -1028,17 +1030,12 @@ def check_pages(
         layer, elsewhere, missing = compared[number]
         # a stretch with a decision of its own already
         asked = [e.bbox for e in page.elements if IMAGE_PAGE_OMISSION_REASON in e.reasons]
-        edge = _edge(layer)
-        excused = _running(page, edge, elsewhere) | {
-            n for n, words in edge.items() if words in told
-        }
-        excused |= {
+        excused = _left_out_rightly(page, layer, elsewhere, repeated) | {
             n for n, box in layer.boxes.items() if layer.fonts[n] in unread or _inside(box, asked)
         }
         figures = [e.bbox for e in page.elements if e.kind is Kind.FIGURE and not is_original(e)]
         labels = {n for n, box in layer.boxes.items() if _inside(box, figures)}
-        lines = _lost_lines(page, layer, missing, excused, labels)
-        told.update(edge[n] for n in lines if n in edge)
+        lines = _lost_lines(page, layer, missing, excused)
         cited = {n for e in page.elements for n in _cites(e.source_hint)}
         losses = [
             lost

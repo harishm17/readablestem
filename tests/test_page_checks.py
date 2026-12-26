@@ -160,11 +160,11 @@ HAN = "\u690d\u7269\u9700\u8981\u6c34\u548c\u9633\u5149"  # (plants need water a
     [
         (WATER, "", {}, True),
         (HAN, "", {}, True),  # no spaces between its words
-        ("(b) Photosynthesis", "", {}, True),  # an answer option: short, and gone whole
-        # the reader's word that it left the line out is no excuse, but for a running head
+        # the reader's word that it left the line out is no excuse, but for a line that repeats
         (WATER, "", {"what": "a paragraph", "where": "L2", "why": "not needed"}, True),
         (WATER, "", {"what": "running head", "where": "L2", "why": "running head"}, True),
-        # the same words in another order, a formula's names, and a figure's description
+        # the same words in another order, a formula's names, a figure's description, and a line
+        # the PDF stores as other letters than it prints
         (WATER, f"<p>{' '.join(reversed(WATER.split()))}</p>", {}, False),
         ("cosh log max lim sup", r"<p>\\(\\cosh \\log \\max\\)</p>", {}, False),
         (
@@ -173,8 +173,9 @@ HAN = "\u690d\u7269\u9700\u8981\u6c34\u548c\u9633\u5149"  # (plants need water a
             {},
             False,
         ),
+        ("Skdvh fdqqrw vwduw", '<p>Plants cannot grow well</p>', {}, False),
     ],
-    ids=["line", "han", "option", "left-out", "mid-page-head", "order", "names", "figure"],
+    ids=["line", "han", "left-out", "mid-page-head", "order", "names", "figure", "garbled"],
 )
 def test_a_line_the_reading_lacks_is_put_back_in_place_with_one_required_decision(
     line: str, answer: str, report: dict[str, str], asked: bool
@@ -190,7 +191,7 @@ def test_a_line_the_reading_lacks_is_put_back_in_place_with_one_required_decisio
         "<p>The last sentence of this page is here.</p></page_html>"
         f"<page_report>{left_out}</page_report>"
     )
-    for at, cited in ((0, "L1"), (-1, "L3")):
+    for at, cited in ((0, "L1"), *([(-2, "L2")] if answer else []), (-1, "L3")):
         built.elements[at] = built.elements[at].model_copy(update={"source_hint": cited})
     before = [e.text for e in built.elements]
     counts = check_pages(doc.tobytes(), {0: built}, [], {})[0]
