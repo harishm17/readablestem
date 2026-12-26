@@ -204,7 +204,8 @@ the student's page too, and is said to be approximate. The marks it makes where 
     joined, and the names the LaTeX writes as commands make no difference. The words go
     back as paragraphs beside the line before them, each with its crop. What the reader says it left out
     (`left_out`) is held to the same rule. Not lost: a running head or foot (by the reader's word,
-    or because another page has the same line), a figure's label or line its description holds, and
+    or because another page has the same line; one that no page has is asked about once), a
+    figure's label or line its description holds, and
     a line in a font whose words are mostly read otherwise across the document.
   - **A word dropped inside a line** is put back (`layer_restored`) only when the layer's own words
     stand on both sides in one line, in one plain paragraph or list item that cites that line, with

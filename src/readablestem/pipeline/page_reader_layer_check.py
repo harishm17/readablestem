@@ -700,17 +700,27 @@ def _table_numbers(element: Element, grid: TableGrid, lines: Mapping[int, str]) 
 # ----------------------------------------------------------------- the lost lines put back
 
 
-def _running(built: Built, layer: _Layer, elsewhere: str) -> set[int]:
-    """The lines that are a running head or foot by the reader's own word, or because another
-    page has the same line: they are read once, where the document starts
-    (`page_reader_build.keep_head`)."""
+def _edge(layer: _Layer) -> dict[int, str]:
+    """The lines at the page's head and foot, with their words: in the band, or with no other
+    text above them, or below (a small book page printed on a large sheet)."""
     band = HEAD_BAND * layer.height
-    edge = {n for n, b in layer.boxes.items() if b[3] <= band or b[1] >= layer.height - band}
+    by_line = _by_line(layer)
+    boxes = {n: layer.boxes[n] for n in by_line}
+    first = min((b[3] for b in boxes.values()), default=0.0)
+    last = max((b[1] for b in boxes.values()), default=layer.height)
+    return {
+        n: _run([layer.words[i].folded for i in by_line[n]])
+        for n, b in boxes.items()
+        if b[3] <= band or b[1] >= layer.height - band or b[1] < first or b[3] > last
+    }
+
+
+def _running(built: Built, edge: Mapping[int, str], elsewhere: str) -> set[int]:
+    """The lines of the page's `edge` that are a running head or foot by the reader's own word, or
+    because another page has the same line: they are read once, where the document starts
+    (`page_reader_build.keep_head`)."""
     said = _named(built, running=True)
-    by_line: dict[int, list[str]] = {}
-    for w in layer.words:
-        by_line.setdefault(w.owner, []).append(w.folded)
-    return {n for n in edge if n in said or (n in by_line and _run(by_line[n]) in elsewhere)}
+    return {n for n, words in edge.items() if n in said or words in elsewhere}
 
 
 def _described(built: Built, layer: _Layer, words: Mapping[int, set[str]]) -> set[int]:
@@ -983,6 +993,7 @@ def check_pages(
     wrong = stored_wrongly(pdf_bytes, built)
     counts: dict[int, Counter[str]] = {n: Counter() for n in sorted(built)}
     compared: dict[int, tuple[_Layer, str, set[int]]] = {}
+    told: set[str] = set()  # lost lines at a page's edge: asked about once, not on every page
 
     def on_page(number: int, step: Callable[[int], None]) -> None:
         started = time.perf_counter()
@@ -1017,12 +1028,17 @@ def check_pages(
         layer, elsewhere, missing = compared[number]
         # a stretch with a decision of its own already
         asked = [e.bbox for e in page.elements if IMAGE_PAGE_OMISSION_REASON in e.reasons]
-        excused = _running(page, layer, elsewhere) | {
+        edge = _edge(layer)
+        excused = _running(page, edge, elsewhere) | {
+            n for n, words in edge.items() if words in told
+        }
+        excused |= {
             n for n, box in layer.boxes.items() if layer.fonts[n] in unread or _inside(box, asked)
         }
         figures = [e.bbox for e in page.elements if e.kind is Kind.FIGURE and not is_original(e)]
         labels = {n for n, box in layer.boxes.items() if _inside(box, figures)}
         lines = _lost_lines(page, layer, missing, excused, labels)
+        told.update(edge[n] for n in lines if n in edge)
         cited = {n for e in page.elements for n in _cites(e.source_hint)}
         losses = [
             lost
