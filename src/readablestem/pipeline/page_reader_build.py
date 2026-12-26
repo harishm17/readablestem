@@ -381,9 +381,9 @@ def _cited_lines(src: str) -> list[int]:
 
 # A running head stands in this share of the page's height at the top, a running foot in as
 # much at the bottom.
-_HEAD_BAND: Final = 0.15
+HEAD_BAND: Final = 0.15
 _QUOTES: Final = re.compile(r"\s*»|«\s*|[\"\u201c\u201d]")
-_RUNNING: Final = (re.compile("head", re.I), re.compile(r"\bfoot(er)?\b", re.I))
+RUNNING: Final = (re.compile("head", re.I), re.compile(r"\bfoot(er)?\b", re.I))
 _PAGE = r"(?:p ?a ?g ?e|pg|seite|p[a\u00e1]gina|p[a\u00e1]g|strona|sida|sivu)"
 _OF = r"(?:\s*(?:/|of|von|de|di|sur|av|z)\s*[\divxlc]{1,7}(?!\w))?"
 _RAISED: Final = re.compile(r"[A-Za-z0-9]+(?:[,;\u2013-][A-Za-z0-9]+)*")
@@ -398,7 +398,7 @@ def keep_head(pieces: Sequence[Piece], frame: BBox) -> None:
     the PDF) and leave no blank out; words the page has already are not said twice. Only what the
     report calls a head or a foot: a page number, a stamp and a line that is not on the page stay
     out."""
-    band = _HEAD_BAND * (frame[3] - frame[1])
+    band = HEAD_BAND * (frame[3] - frame[1])
     said = _source_text(Node("#root", children=[n for p in pieces for n in p.answer.nodes]))
     kept: list[Node | str] = []
     for foot in (False, True):
@@ -415,7 +415,7 @@ def keep_head(pieces: Sequence[Piece], frame: BBox) -> None:
             }
             for entry in piece.answer.report.left_out:
                 what, why = entry.get("what") or "", entry.get("why") or ""
-                if _RUNNING[foot].search(f"{what} {why}") is None:
+                if RUNNING[foot].search(f"{what} {why}") is None:
                     continue
                 lines = [n for n in _cited_lines(entry.get("where") or "") if n in layer]
                 own = {n: _without_page_number(layer[n].stored, label) for n in lines}
@@ -2999,7 +2999,6 @@ def build_page(
             counts["outside_chars"] += piece.answer.outside_chars
         if piece.answer.report_unreadable:
             counts["report_unreadable"] += piece.answer.report_unreadable
-        counts["left_out"] += len(piece.answer.report.left_out)
         counts["page_label"] += bool(piece.answer.report.page_label)
         counts["too_dense"] += len(piece.answer.report.too_dense)
         counts["reviewer_notes"] += len(piece.answer.report.reviewer_notes)
