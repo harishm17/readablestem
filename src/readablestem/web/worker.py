@@ -110,7 +110,7 @@ from readablestem.core.types import (
 from readablestem.models.base import send_timeout_s
 from readablestem.observability.logging import job_log_context
 from readablestem.ops import limits
-from readablestem.pipeline import second_look
+from readablestem.pipeline import page_reader, page_reader_figures, second_look
 from readablestem.pipeline import step_facts as pipeline_step_facts
 from readablestem.web import (
     access,
@@ -168,9 +168,6 @@ DEFAULT_LEASE_S = 120.0
 # plus 90 s a page (50 minutes for 30 pages), which would hold the only worker that long.
 JOB_BASE_S = 180.0
 JOB_PER_PAGE_S = 30.0
-# The second look runs on a document that is already built, so the longest one call of it may
-# take is added when it is on: a check never costs the document it checks.
-SECOND_LOOK_S = send_timeout_s(second_look.TIMEOUT_S, second_look.MAX_OUTPUT_TOKENS)
 # After a timeout, how long to wait for the cancelled conversion to wind down before the
 # next job starts (PyMuPDF is not thread-safe, so two conversions should not overlap).
 TIMEOUT_GRACE_S = 30.0
@@ -312,10 +309,20 @@ def result_outcome(result: DocumentResult) -> tuple[JobStatus, str | None]:
 
 
 def job_time_limit_s(page_count: int, settings: Settings) -> float:
-    """How long one conversion of `page_count` pages may run before it is stopped."""
+    """How long one conversion of `page_count` pages may run before it is stopped. The longest
+    one call may take is added for each step that is on whose calls may take minutes (the page
+    reader, then its close-ups, then the second look: they follow one another), so that a call
+    that hangs costs its own page or figure, never the document."""
     pages = page_count if page_count > 0 else settings.max_pages_per_job
-    base = JOB_BASE_S + (SECOND_LOOK_S if settings.feature_second_look else 0.0)
-    return base + JOB_PER_PAGE_S * min(pages, settings.max_pages_per_job)
+    slow = {
+        page_reader: settings.feature_page_reader,
+        page_reader_figures: settings.feature_page_reader,
+        second_look: settings.feature_second_look,
+    }
+    calls = sum(
+        send_timeout_s(step.TIMEOUT_S, step.MAX_OUTPUT_TOKENS) for step, on in slow.items() if on
+    )
+    return JOB_BASE_S + calls + JOB_PER_PAGE_S * min(pages, settings.max_pages_per_job)
 
 
 def job_caps(settings: Settings, page_count: int, image_pages: bool = False) -> tuple[float, int]:

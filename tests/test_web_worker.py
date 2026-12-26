@@ -26,9 +26,11 @@ from fixtures.web.support import (
     token,
     upload,
 )
+from readablestem.config import Settings
 from readablestem.core.budget import BudgetExceeded
 from readablestem.core.types import ConversionOutput, TagFacts
-from readablestem.models.base import VisionRequest
+from readablestem.models.base import VisionRequest, send_timeout_s
+from readablestem.pipeline import page_reader
 from readablestem.pipeline.layout import LayoutError
 from readablestem.web import worker as worker_module
 from readablestem.web.db import Blob, Job, SpendDay, User, session_scope, utcnow
@@ -298,6 +300,13 @@ def test_deleting_a_running_job_stops_its_model_calls_at_once(env, caplog):
 
 
 # --------------------------------------------------------------------------- time limit
+
+
+def test_the_shortest_job_outlasts_the_longest_call_of_its_page():
+    """A call that never answers gives up before the job does: it costs its page, not the file."""
+    settings = Settings(_env_file=None, feature_page_reader=True)  # type: ignore[call-arg]
+    call = send_timeout_s(settings.model_timeout_s, page_reader.MAX_OUTPUT_TOKENS)
+    assert worker_module.job_time_limit_s(1, settings) > call
 
 
 def test_a_conversion_past_its_time_limit_fails_and_the_queue_moves_on(env, caplog):
