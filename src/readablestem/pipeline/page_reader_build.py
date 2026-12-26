@@ -2453,7 +2453,8 @@ class _Walker:
         )
         if not enough:
             _not_enough(fix)
-        if not lifted and figure_step.picture_writing_untranscribed(fix):
+        few_words = look is not None and look.outcome == "not_needed"  # (its summary says them)
+        if not lifted and not few_words and figure_step.picture_writing_untranscribed(fix):
             self.writing.append((fix, box, usable))  # (a decision once the page is built)
         if has_errors(checks) or (not alt and not figure.decorative) or required:
             fix.status = Status.NEEDS_REVIEW

@@ -512,9 +512,9 @@ class Fact(BaseModel):
 # What became of the page reader's close-up call for one figure (`CropRead.outcome`): "replaced"
 # (its figure is the one shipped), or why the reader's own figure stands: "cut_off" (the answer
 # ran into its limit), "refused", "unparsed" (the answer was no figure the vocabulary reads),
-# "failed" (a model error), "no_box" (the figure names no box), "decoration", "budget" (the
-# job's spend limit refused the call), "unaligned" (the answer's figures could not be matched
-# to the call's drafts).
+# "failed" (a model error), "no_box" (the figure names no box), "decoration", "photo",
+# "not_needed" (a logo: its words are its whole content), "budget" (the job's spend limit refused
+# the call), "unaligned" (the answer's figures could not be matched to the call's drafts).
 CropOutcome = Literal[
     "replaced",
     "cut_off",
@@ -524,6 +524,7 @@ CropOutcome = Literal[
     "no_box",
     "decoration",
     "photo",
+    "not_needed",
     "budget",
     "unaligned",
 ]

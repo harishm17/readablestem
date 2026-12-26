@@ -8,6 +8,7 @@ import dataclasses
 import io
 import json
 import re
+import threading
 import zipfile
 from html import unescape
 from typing import Any
@@ -667,7 +668,10 @@ def convert_figures(
 
 
 def test_each_figure_is_read_again_from_a_close_up_and_replaced_only_by_an_answer_that_parses():
+    together = threading.Barrier(2, timeout=10)  # one after the other never gets past this
+
     def answer(request: VisionRequest) -> str:
+        together.wait()
         # alpha gets a finished figure; beta's answer is not a figure the page can use
         return CLOSE_UP if "alpha" in (request.context_text or "") else "I cannot say."
 
@@ -675,7 +679,8 @@ def test_each_figure_is_read_again_from_a_close_up_and_replaced_only_by_an_answe
     sent = [r for r in client.requests if r.step == "page_reader_figure"]
     assert len(sent) == 2  # the decoration figure has no call
     assert all(r.free_text and len(r.images) == 1 for r in sent)
-    assert "alpha as first read" in (sent[0].context_text or "")  # the reader's figure is the draft
+    # the reader's figure is the draft
+    assert any("alpha as first read" in (r.context_text or "") for r in sent)
     figures = {f.figure.alt: f for f in result.fixes if f.figure is not None and f.figure.crop}
     shipped = figures["alpha after the close-up."]
     assert shipped.figure is not None and shipped.figure.crop is not None
@@ -785,6 +790,26 @@ def test_a_picture_of_writing_the_reader_kept_is_a_decision_only_when_nothing_ho
     (fix,) = (f for f in result.fixes if f.figure is not None)
     assert ("picture_writing_lost" in {c.code for c in fix.failed_checks}) is asks
     assert (fix.review == "required") is asks
+
+
+@pytest.mark.parametrize(
+    ("box", "long", "looks"),
+    [
+        ("box:100,60,400,120", "", 0),
+        ("box:100,60,1100,900", "", 1),  # room for lines of writing the summary may not hold
+        ("box:100,60,400,120", "Two words on a shield.", 1),  # the reader had more to say of it
+    ],
+)
+def test_a_logo_whose_words_the_reader_wrote_gets_no_close_up_and_asks_nobody(box, long, looks):
+    logo = (
+        f'<page_html><p>Hi.</p><figure data-role="text-image" data-src="{box}" data-enough="yes">'
+        f'<p class="summary">Logo of the college.</p><div class="long">{long}</div></figure>'
+        "</page_html><page_report>{}</page_report>"
+    )
+    result, client = convert_figures(lambda request: CLOSE_UP, logo)
+    assert [r.step for r in client.requests].count("page_reader_figure") == looks
+    if not looks:
+        assert not triage.decisions(result) and "Logo of the college." in result.html
 
 
 @pytest.mark.parametrize(

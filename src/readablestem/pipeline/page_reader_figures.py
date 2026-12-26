@@ -2,8 +2,9 @@
 close-up of its box.
 
 The reader sees the whole page at 200 dpi, which is too coarse for the geometry of a
-sketch. After its answer is parsed, each figure that is not decoration and names a box
-(`data-src="box:x0,y0,x1,y1"`, in the pixels of the page picture) gets one call: the box
+sketch. After its answer is parsed, each figure that names a box (`data-src="box:x0,y0,x1,y1"`,
+in the pixels of the page picture) and may hold more than the reader wrote (not decoration, a
+photo or a logo: `_needs_no_look`) gets one call, a page's figures at the same time: the box
 padded by 4 % and 10 picture pixels on each side, drawn at 400 dpi (within the sizes the API
 keeps), the reader's own `<figure>` element as the draft, and the exam option
 (`ConversionOptions.exam_mode`). The prompt (`models/prompts/page_reader_figure.md`, v9:
@@ -15,8 +16,8 @@ through the same closed vocabulary as the page (`page_reader_answer.parse_answer
 one figure with a summary that is not decoration; the figure keeps the reader's `data-src` (the
 box stays where the reader put it). In every other case the reader's figure stands and the
 outcome is counted: cut off, refused, not parsed, a model error, no box, decoration, the spend
-limit, or the answer's figures not matching the drafts. Each figure is described once. The
-reader's own figure is kept beside the one that ships (`FigureFix.first_reading`), and the
+limit, no need of one, or the answer's figures not matching the drafts. Each figure is described
+once. The reader's own figure is kept beside the one that ships (`FigureFix.first_reading`), and the
 call goes onto the figure's fix like today's figure step's calls (`Fix.calls`), so the job's
 budget and its cost figures count it.
 
@@ -72,6 +73,9 @@ MARGIN_PX: Final = 10  # picture pixels, on each side
 EFFORT: Final = "high"
 MAX_OUTPUT_TOKENS: Final = 12000  # the whole `max_tokens`, thinking included (P5)
 TIMEOUT_S: Final = 150.0
+# The most of the page a picture of a few words covers. A full page of type is about 500 words, so
+# this much of one holds ten or so: a name, not lines of writing.
+FEW_WORDS_AREA: Final = 0.02
 LEAD_IN: Final = "The close-up of the figure:"
 DRAFT_TAG: Final = "draft"
 
@@ -282,6 +286,25 @@ def _is_data_table(child: Node | str) -> bool:
     return isinstance(child, Node) and child.tag == "table" and "data" in child.classes
 
 
+def _needs_no_look(
+    node: Node, whole: tuple[int, int], box: tuple[float, float, float, float]
+) -> bool:
+    """A logo, or another picture of a few words (`FEW_WORDS_AREA`): the reader's summary says it,
+    and the reader said that is enough and had nothing to add (no longer description, no fact, no
+    table). A close-up of one adds the shapes and colors of the lettering, which nobody needs to
+    hear, and no writing of it is lost (`page_reader_build.ask_for_lost_writing`)."""
+    x0, y0, x1, y1 = box
+    return (
+        node.attrs.get("data-role") == "text-image"
+        and node.attrs.get("data-enough") == "yes"
+        and (x1 - x0) * (y1 - y0) <= FEW_WORDS_AREA * whole[0] * whole[1]
+        and not any(
+            isinstance(c, Node) and "summary" not in c.classes and c.text().strip()
+            for c in node.children
+        )
+    )
+
+
 def _send(
     client: TextClient,
     pdf_bytes: bytes,
@@ -405,15 +428,15 @@ def _read_one(
     exam: bool,
     stopped: threading.Event,
 ) -> Look:
-    if node.attrs.get("data-role") == "decoration":
-        return Look("decoration")
-    if node.attrs.get("data-role") == "photo":  # (what it shows needs no measuring)
-        return Look("photo")
-    if stopped.is_set():  # (before the picture is drawn: nothing is sent)
-        return Look("budget")
+    if (role := node.attrs.get("data-role")) in ("decoration", "photo"):
+        return Look(role)  # (what a photo shows needs no measuring)
     box = _box_of(node)
     if box is None:
         return Look("no_box")
+    if _needs_no_look(node, whole, box):
+        return Look("not_needed")
+    if stopped.is_set():  # (before the picture is drawn: nothing is sent)
+        return Look("budget")
     close = close_up(pdf_bytes, number, whole, box)
     if close is None:
         return Look("no_box")
