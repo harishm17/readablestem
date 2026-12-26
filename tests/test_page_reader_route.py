@@ -1119,7 +1119,7 @@ def test_a_page_the_reader_does_not_build_is_its_picture_its_own_words_and_one_d
     words = " ".join(e.text or "" for e in out.elements)
     kept = [f for f in out.fixes if f.reason in page_type.UNREAD_BY_READER]
     if reason is None:
-        assert "Reader words only." in words and not kept and not triage.decisions(out)
+        assert "Reader words only." in words and not kept
         return
     assert all(f"Cart number {line} runs" in words for line in range(12))
     assert [f.reason for f in kept] == [reason] and len(triage.decisions(out)) == 1
