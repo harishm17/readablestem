@@ -3060,7 +3060,8 @@ is decided (required, optional or none): a fix is required when the pipeline ask
 says, as in a result stored before tiers existed. Every counter and the review queue call it.
 `SOURCES` is the one table of what can raise a required decision: `pipeline` (the conversion's
 own steps and the reading of a scanned page), `text` (layout doubts a paragraph or list item:
-`text.rtl_order`, `text.option_labels`), `source_read` (a LaTeX or Word source: a picture with no
+`text.rtl_order`, `text.option_labels`; the text-layer check puts back lines the page reader
+left out: `text.lines_missing`), `source_read` (a LaTeX or Word source: a picture with no
 file, a formula that could not be read) and `decoration` (a figure called decorative that nothing
 proves is). Each row says whether its flags are doubts or rules and, for a row with one, its
 band. A fix keeps the list of sources that raised it (`Fix.sources`, empty meaning `pipeline`,
@@ -3733,8 +3734,8 @@ whose write was then refused as stale is spent.
 
 `pipeline/page_reader_layer_check.py` (docs/page-reader.md, "The text-layer check") compares the
 reader's words with the PDF's own text at $0 and leaves a note of kind `layer` where it put a
-word back or where a number, sign or unit differs (other stretches it cannot settle are only
-counted). Those notes are the reviewer's:
+word back, where a number, sign or unit differs, or where a table's numbers are not those of
+the lines it cites. (Whole lines the page lacks are a decision, not a note: `text.lines_missing`.) Those notes are the reviewer's:
 the split view shows them on
 the page's card under "Checked against the page's own text" (`web.reading_chips.layer_notes`,
 `PageView.layers`), and they are never written in the student's file

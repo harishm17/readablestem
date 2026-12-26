@@ -1533,7 +1533,11 @@ notice, and `web.states` still holds that job at "Ready". The reviewer's tool
 for a block that is still whole is "Split it" in the page tools (docs/web.md, "The page
 tools"); the notice's words say so.
 
-A third doubt is found after the page is drawn, not by layout: the conservation check
+Lines the page reader left out are put back as paragraphs with the reason
+`text.lines_missing` (docs/page-reader.md, "The text-layer check"): all of a page's are
+one decision.
+
+Another doubt is found after the page is drawn, not by layout: the conservation check
 (`output_audit.text_off_page`, called by `run` straight after `assemble.render_html`, on PDF
 conversions: a LaTeX, DOCX or combined file is drawn without it, and nothing has been measured
 there) reads the page it built and compares the words of every paragraph, list item, heading,

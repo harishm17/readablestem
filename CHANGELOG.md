@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Lines of a typed page that the page reader left out are put back in place, and the page gets one required decision that names them and shows where they are (`text.lines_missing`). What the reader says it left out is held to the same rule.
+- Text in a figure's box, in the margins and on a page with hidden text is now compared with the page's own text layer; stretches that were only counted (`layer_flags`, `layer_unrestored`) are gone.
+- A table whose numbers are not those of the lines it was read from has a note for the reviewer.
+- The dots that lead to a page number no longer cause a note about a changed number.
+
 ## Pipeline 0.5.40, speech 9 (2026-12-26): a second look at each finished page, one level for a numbered series of headings
 
 - New, off until 2026-12-27 UTC (`FEATURE_SECOND_LOOK`): once a file is built, each page read from its

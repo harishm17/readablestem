@@ -187,37 +187,41 @@ the student's page too, and is said to be approximate. The marks it makes where 
 - **No ink check on a page read from its picture.** The image-page pass's check for ink no block
   accounts for also ran here until pipeline 0.5.37 and left the optional note above. It found 0 of 3
   real losses and raised 28 false flags (OP-46 step 1), so it runs on the image-page path only.
-- **The text-layer check (OP-46 step 2, Fix 2).** `pipeline/page_reader_layer_check.py` runs at
-  $0 on each page the reader built that has a visible, cleanly decoding text layer (not rotated,
-  under 5% undecoded characters, no hidden, covered or unseen text). It also runs on the pages
-  of the image-page pass (`image_built`), where it can only count, never restore: those pages
-  cite no layer lines. It aligns the page's words with the words of the blocks the reader wrote (word
-  level first, then letters inside the gaps; digits count), leaving out page furniture (the
-  lines layout's own ledger let go of as running heads, footers and page numbers, and a line of
-  page digits at the edge), the margin band, the text inside a figure layout found (a frame, a
-  shaded box or a page background is not a figure), maths runs and lines with a character the layer cannot name or its font names wrongly (docs/steps.md, "Glyph checks"). A stretch
-  with no partner is not a flag when it has `MOVED_MIN` or more letters and stands as a run of
-  the same words in one stretch of the output that has no layer partner either (it moved within
-  the page), when every line it touches is a line of `MOVED_MIN` or more letters
-  found whole in the output (a moved line; a short one never counts), or when it is found as
-  a run of words elsewhere in the document. A stretch the
-  reader left out is put back (`layer_restored`) only when the layer's own words stand on both
-  sides in one line, in one plain paragraph or list item that cites that line, with the aligned
-  word at the offset being that word and no maths letter in the slice, so nothing is
-  moved; every later offset in that element moves with it. A restore gets a "layer" note, which
-  is the reviewer's: it is on the review screen ("Checked against the page's own text") and
-  never in the student's file, and the job page counts the pages that have one
-  (`layer_words_noted`, optional). The note prints the words put back, a power as `x^2` and
-  never as LaTeX. Every other stretch is counted (`layer_unrestored`) and not noted: in a blind
-  check of the notes on census pages (2026-12-11) 1 of 12 was a real loss, the rest words the
-  reader wrote in another block, running heads outside the margin band and pieces of
-  equations. A wrong digit, sign or unit inside a sentence is noted (`layer_numbers_noted`): the
-  words of a text are compared with the lines it cites, signs and all, and one word that differs
-  between two words that agree, and is a number or stands beside one, gets a "layer" note with both
-  readings. The reading is not changed. The check reports and repairs only: a page it cannot judge
-  is left as built and counted (`layer_skipped_<reason>`, `layer_skipped_failed`). The page's
-  record also counts the letters compared (`layer_letters`), the flags (`layer_flags`) and the
-  time in ms (`layer_ms`).
+- **The text-layer check.** `pipeline/page_reader_layer_check.py` compares, at $0, the words of
+  each page the reader built with the page's own text layer. Page furniture is left out (the
+  lines layout's own ledger let go of, and page digits alone at the edge), and so are maths runs
+  and words with a character the layer cannot name or its font names wrongly (docs/steps.md,
+  "Glyph checks"). Hidden text is in no line the check reads, so a page that has some is compared
+  on its visible lines. A turned or rotated page, a page with no text layer and one too long to
+  align are not compared (`layer_skipped_<reason>`); a page with 5% or more undecoded characters is
+  compared on the words that do decode, and does not count as held against its layer
+  (`layer_unclean`). Four things can follow:
+  - **Lost lines are put back, with one required decision for the page** (`layer_lost`, reason
+    `text.lines_missing`, notice `lines_missing`). A line is lost when the page lacks, in any
+    order, `LOST_WORDS` (3) ordinary words of it, or every word of a shorter line that has nothing
+    in its place. An ordinary word has four or more letters and no digit, in any alphabet; in a
+    script with no spaces each letter counts as part of one. Accents, ligatures, words split or
+    joined, and the names the LaTeX writes as commands make no difference. The words go
+    back as paragraphs beside the line before them, each with its crop. What the reader says it left out
+    (`left_out`) is held to the same rule. Not lost: a running head or foot (by the reader's word,
+    or because another page has the same line), a figure's label or line its description holds, and
+    a line in a font whose words are mostly read otherwise across the document.
+  - **A word dropped inside a line** is put back (`layer_restored`) only when the layer's own words
+    stand on both sides in one line, in one plain paragraph or list item that cites that line, with
+    no maths letter in the slice. It gets a "layer" note, with a power printed as `x^2` and never
+    as LaTeX.
+  - **A wrong digit, sign or unit in a sentence** gets a "layer" note with both readings
+    (`layer_numbers_noted`): one word that differs between two words that agree, and is a number or
+    stands beside one. The reading is not changed.
+  - **A table whose numbers are not those of the lines it cites**, in any order, gets a "layer"
+    note that names them (`layer_tables_noted`). Cells and lines with maths are not asked for any.
+
+  The notes are the reviewer's: they are on the review screen ("Checked against the page's own
+  text") and never in the student's file, and the job page counts the pages that have one
+  (`layer_words_noted`, optional). A page the check cannot judge is left as built and counted
+  (`layer_skipped_failed`). The record also has the letters compared (`layer_letters`) and the time
+  (`layer_ms`). On the 45 open example files (100 pages) it reports no page. Fewer than three
+  ordinary words missing from a longer line are not reported: they are too often a formula's names.
 
 ## The second look
 
