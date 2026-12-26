@@ -29,7 +29,7 @@ Production's settings are in `.railway/railway.ts`, next to the code:
   |---|---|
   | `web` | Built from the repository Dockerfile (builder setting `RAILPACK`, see below); pre-deploy `readablestem db upgrade`; health check `/healthz` (300 s); restart policy not set in `railway.ts`, so Railway's default applies (on failure, 10 retries); one replica; domains readablestem.com and www.readablestem.com |
   | `cron` | Same image; start `readablestem ops cron`; schedule `7 * * * *`; restart policy `NEVER`; every variable a reference to `web` (`${{web.NAME}}`) |
-  | `backup` | Image `postgres:18`; daily at 08:17 UTC `pg_dump` of the database (`PGURL=${{Postgres.DATABASE_URL}}`), written to a `.part` file on the private volume `/backups`, restored into a scratch database and compared with the live one (gzip reads back, completion line, every table, same `alembic_version`), and only then moved into place; on any failure it prints `backup_failed reason=...`, removes the file and exits 1; after a good run it records the `backup` heartbeat (`ops_heartbeat`); dumps older than 5 days are deleted, so the last 6 are kept; restart policy `NEVER`. The command is the bash script `backupScript` in `.railway/railway.ts` |
+  | `backup` | Image `postgres:18`; daily at 08:17 UTC `pg_dump` of the database (`PGURL=${{Postgres.DATABASE_URL}}`), written to a `.part` file on the private volume `/backups`, restored into a scratch database and compared with the live one (gzip reads back, completion line, every table, same `alembic_version`), and only then moved into place; on any failure it prints `backup_failed reason=...`, removes the file and exits 1; after a good run it records the `backup` heartbeat (`ops_heartbeat`); every run, a failed one too, deletes dumps older than 5 days except the newest good one, so the last 6 are kept; restart policy `NEVER`. The command is the bash script `backupScript` in `.railway/railway.ts` |
 
   A redeploy reuses the old deployment's settings; after changing a setting, deploy afresh with
   `railway up --service <name>`.
@@ -92,8 +92,8 @@ Rules that keep the plan honest:
 
 1. **Backups and the privacy page. Decided: daily only, kept 6 days; the privacy page says a
    deleted document can remain in a backup for up to about a week.** A deleted document stays
-   in any dump taken before it was deleted. The `backup` service keeps the last 6 daily dumps and
-   there are no weekly or monthly ones: more would stretch the promise, and the privacy page
+   in any dump taken before it was deleted. The `backup` service keeps the last 6 daily dumps (and
+   the newest good one for as long as new ones fail, which the notice also says) and there are no weekly or monthly ones: more would stretch the promise, and the privacy page
    (`privacy.html`) would have to change first. Railway's own volume backups (daily kept 6 days,
    weekly 27, monthly 89) are not used; they need a Pro workspace.
 2. **Off-site nightly dump to Cloudflare R2: not built.** See "Backups". The dumps live in the
@@ -127,7 +127,7 @@ production if a required one is missing, and logs the reason):
 |---|---|---|
 | `SIGNUP_MODE` | `allowlist` (the default) or `open`: whether anyone with a verified Google (or allowed Microsoft) account gets an account at the first sign-in (docs/web.md, "Sign-up modes and access tiers"). | **`open`** for the free beta anyone can try. Set it last, after the checks below. |
 | `MS_CLIENT_ID`, `MS_CLIENT_SECRET`, `MS_ALLOWED_TENANTS` | Microsoft sign-in. All three or none. | Next section: "Microsoft sign-in on Railway". |
-| `OPEN_TIER_DAILY_PAGE_QUOTA` | Pages a day for an account that signed itself up. Invited people keep `PER_USER_DAILY_PAGE_QUOTA` (300). | **`150`** (one full-size 100-page document and some handouts a day; the default). |
+| `OPEN_TIER_DAILY_PAGE_QUOTA` | Pages a day for an account that signed itself up. Invited people keep `PER_USER_DAILY_PAGE_QUOTA` (300). | **`150`** (the default). The $1 a day a new account may spend pays for about 10 to 15 ordinary pages, so that stops it first. |
 | `OPEN_TIER_DAILY_REREADS` | Model reads from the review screen (a marked equation, a table cell) a day for such an account. Each costs model spend that no page count bounds. | **`30`** (the default). |
 | `STORAGE_PER_USER_MB`, `STORAGE_OPEN_TIER_MB`, `STORAGE_GLOBAL_MAX_MB` | Stored-bytes caps (docs/operations.md, "How much the uploads weigh"): per invited person, per open-tier person, and for the database as a whole. The database volume is 5000 MB and the nightly backup check restores a second copy on it, so the whole-service cap is 40% of it. | Leave unset: the defaults are **300**, **250** and **2000**. |
 | `MAX_NEW_ACCOUNTS_PER_DAY` | Accounts open sign-up may make per UTC day, for the whole service. When it is used up, new sign-ins get "Sign-ups are full for today"; people with accounts are not affected. `0` pauses sign-up. | **`100`** (the default). |
@@ -210,7 +210,7 @@ switch.
 Limits in production (each equals the code default in `config.py`, except the per-user page quota and the daily
 spend cap, which are set on `web`): 100 pages and 50 MB per upload (`MAX_PAGES_PER_JOB`, `MAX_UPLOAD_MB`); a file of up
 to 500 pages and 100 MB is kept for choosing pages (`MAX_SOURCE_PAGES`, `MAX_LARGE_UPLOAD_MB`);
-open tier 150 pages a day; invited 300 pages a day (`PER_USER_DAILY_PAGE_QUOTA`); stored-upload caps
+open tier 150 pages a day, of which its $1 pays for about 10 to 15; invited 300 pages a day (`PER_USER_DAILY_PAGE_QUOTA`); stored-upload caps
 of 250 MB per open-tier person, 300 MB per invited person and a 2000 MB database
 (`STORAGE_*_MB`; these cap what is stored at a time, not what is uploaded per day); a spend cap of
 $6 per job and $10 a day for the site, of which open-tier accounts may use $4.
@@ -401,7 +401,7 @@ The Postgres service stores its data on a Railway volume. The `backup` service i
 to `/backups/readablestem-<date>.sql.gz` on its own volume (`backup-volume`), restores the dump
 into a scratch database, checks it against the live database and logs
 `backup_ok file=... tables=... alembic=...` (or `backup_failed reason=...` and a failed run), and
-records the heartbeat that `/healthz/ops` reads. It keeps the last 6 dumps. The privacy page's "about 6 days" matches that (decision 1). Railway's own
+records the heartbeat that `/healthz/ops` reads. It keeps the last 6 dumps, and always the newest good one. The privacy page's "about 6 days" matches that (decision 1). Railway's own
 volume backups (docs.railway.com/volumes/backups) are not switched on.
 
 Restore with the six steps in docs/operations.md, "Restoring for real" (drill: not yet done):

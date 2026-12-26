@@ -36,6 +36,18 @@ d=$(date -u +%Y-%m-%d)
 f=/backups/readablestem-$d.sql.gz
 part=$f.part
 
+# Runs at every end, a failed run's too, so that a deleted document does not outlive the promised
+# days because backups are failing, and a full volume frees itself. Keeps five days, and always
+# the newest good dump (the names are dates, so the last one listed); drops leftovers of runs
+# that died before they could clean up.
+prune() {
+  for newest in /backups/readablestem-*.sql.gz; do :; done
+  find /backups -name 'readablestem-*.sql.gz' ! -path "$newest" -mtime +5 -delete
+  find /backups -name 'readablestem-*.sql.gz.part' -mtime +1 -delete
+  ls -l /backups
+}
+trap prune EXIT
+
 fail() {
   echo "backup_failed reason=$1"
   rm -f "$part"
@@ -85,11 +97,6 @@ echo "backup_ok file=$f tables=$tables alembic=$live_version"
 
 # Tell /healthz/ops. The dump stays; a failure here is a failed run.
 psql -q "$PGURL" -c "insert into ops_heartbeat (name, last_ok_at, detail) values ('backup', now(), 'tables=$tables alembic=$live_version') on conflict (name) do update set last_ok_at = excluded.last_ok_at, detail = excluded.detail" || { echo "backup_failed reason=heartbeat"; exit 1; }
-
-# Keep five days; remove leftovers of runs that died before they could clean up.
-find /backups -name 'readablestem-*.sql.gz' -mtime +5 -delete
-find /backups -name 'readablestem-*.sql.gz.part' -mtime +1 -delete
-ls -l /backups
 `;
 
 const shellQuote = (text: string) => "'" + text.replace(/'/g, "'\\''") + "'";
@@ -218,7 +225,7 @@ export default defineRailway(() => {
 
   // Daily at 08:17 UTC: pg_dump to /backups, restore into a scratch database to prove it, keep
   // the dump only if the proof holds, record the heartbeat (`backupScript` above),
-  // delete dumps older than 5 days. PGURL is a reference to the Postgres service.
+  // and, also after a failure, delete dumps older than 5 days except the newest. PGURL is a reference to the Postgres service.
   const backup = service("backup", {
     source: image("postgres:18"),
     build: { buildEnvironment: "V3", builder: "RAILPACK" },

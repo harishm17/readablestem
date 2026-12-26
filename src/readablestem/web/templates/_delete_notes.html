@@ -9,7 +9,7 @@
 {% set level = heading_level|default(2) %}
 <h{{ level }}>Not reached by deleting</h{{ level }}>
 <ul>
-  <li>Backups keep a copy for about a week.</li>
+  <li>Backups keep a copy for about a week, longer only if new backups fail.</li>
   <li>{{ sent_short[:1]|upper }}{{ sent_short[1:] }} already sent to {{ ai|map(attribute="name")|join(" and ") }} stay under {{ "its" if ai|length == 1 else "their" }} own retention. {% for r in ai %}{{ retention_short(r.name) }} {% endfor %}</li>
   {% if for_account|default(false) and signup_open %}
   <li>A scrambled fingerprint of your address, until tomorrow, so today's limits do not reset.</li>

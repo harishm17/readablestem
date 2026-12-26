@@ -13,6 +13,7 @@ from __future__ import annotations
 import os
 import shutil
 import subprocess
+import time
 
 import pytest
 
@@ -96,8 +97,19 @@ def run_backup(tmp_path):
     return run
 
 
+def _dump(volume, name: str, *, days: int):
+    """An earlier run's dump on the volume, `days` old."""
+    path = volume / name
+    path.write_bytes(b"")
+    then = time.time() - days * 86400
+    os.utime(path, (then, then))
+    return path
+
+
 def test_a_proved_dump_is_kept_and_the_heartbeat_written(run_backup):
+    old = _dump(run_backup.volume, "readablestem-2026-01-01.sql.gz", days=9)
     result = run_backup()
+    assert not old.exists()
     assert result.returncode == 0, result.stdout + result.stderr
     assert "backup_ok" in result.stdout and "tables=3 alembic=e1a7c3b95d24" in result.stdout
     dumps = list(run_backup.volume.glob("readablestem-*.sql.gz"))
@@ -115,9 +127,14 @@ def test_a_proved_dump_is_kept_and_the_heartbeat_written(run_backup):
     ],
 )
 def test_a_dump_that_fails_a_check_is_not_kept(run_backup, dump, env, reason):
+    """Old dumps go on a failed run too, except the newest good one, however old it is."""
+    _dump(run_backup.volume, "readablestem-2026-01-01.sql.gz", days=9)
+    _dump(run_backup.volume, "readablestem-2026-01-02.sql.gz.part", days=8)
+    newest = _dump(run_backup.volume, "readablestem-2026-01-02.sql.gz", days=8)
     result = run_backup(dump, **env)
     assert result.returncode == 1
     assert f"backup_failed reason={reason}" in result.stdout
     assert "backup_ok" not in result.stdout
-    assert list(run_backup.volume.iterdir()) == []  # neither the dump nor a .part file
+    # Neither this run's dump nor a .part file.
+    assert list(run_backup.volume.iterdir()) == [newest]
     assert not run_backup.heartbeat_log.exists()  # no heartbeat for a failed backup

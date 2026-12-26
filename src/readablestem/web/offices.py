@@ -94,7 +94,7 @@ def data_items(context: dict[str, Any]) -> list[DataItem]:
             "The result and the review decisions",
             ("Railway",),
             "The same schedule; a deleted document can stay in a database backup for up to "
-            "about a week",
+            "about a week, longer if new backups fail",
         ),
         DataItem(
             "The instructor's email address, name and sign-in id",

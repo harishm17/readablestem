@@ -626,8 +626,9 @@ reason=...` and exits 1, so the run shows as failed and the heartbeat stays old.
 `read_restore`, `no_tables`, `missing_tables`, `alembic_mismatch`, `restore_cleanup`, `move`,
 `heartbeat` (the dump was kept but `ops_heartbeat` could not be written, usually because the
 migration that makes the table has not run). Only after a good run does it upsert the `backup`
-heartbeat, then delete dumps older than 5 days (and `.part` leftovers older than a day), so the
-last 6 are kept. There is no
+heartbeat. Every run, a failed one too, ends by deleting dumps older than 5 days (and `.part`
+leftovers older than a day), so the last 6 are kept; the newest good dump always stays, so while
+backups keep failing that one can be older. There is no
 point-in-time recovery and Railway's own scheduled volume backups are not used (they need a Pro
 workspace). That is deliberate: every dump holds the documents present when it ran, so keeping
 more would stretch "deleted after 24 hours" past the "about a week" the privacy page promises
