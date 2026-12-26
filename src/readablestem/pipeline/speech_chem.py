@@ -50,6 +50,7 @@ from collections.abc import Callable
 
 from readablestem.eval.equations import APPLIED, CHEMISTRY, SPACED
 from readablestem.pipeline.chem_mathml import has_evidence
+from readablestem.pipeline.hyphens import words
 from readablestem.pipeline.speech_nuclides import ELEMENTS, element_symbols, nuclide_words
 from readablestem.pipeline.speech_units import unit_words
 
@@ -395,22 +396,32 @@ def capital_symbols(text: str) -> bool:
     """Is `text` two or more ASCII capitals that spell element symbols (`NO`, `CO`, `HI`)? Said as
     a word it is "no", "co" or "hi": a voice is told the letters."""
     symbols = element_symbols(text) if text.isascii() and _is_capitals(text) else None
-    return symbols is not None and len(symbols) >= 2
+    return symbols is not None and len(symbols) >= 2 and not is_capital_name(text)
+
+
+def is_capital_name(text: str, *, called: bool = False) -> bool:
+    """Do capitals spell a procedure's name: an English word of four letters or more (`MERGE`,
+    `INSERT`), or of three with its argument after it (`POP(S)`)?"""
+    return text.isupper() and len(text) > 3 - called and text.lower() in words()
 
 
 def capital_run_words(kids: list[ET.Element], i: int) -> tuple[list[str], int] | None:
     """The reading of a run of upright single capitals that starts at kids[i] in a row that is no
     chemistry (`\\mathrm{BC}`: boron and carbon as often as two letters of a name). The letters
     are said as the letters of one word, with no "cap", so it reads as `\\mathrm{AB}` does and
-    `AB = BC` reads alike on both sides. None when kids[i] does not start such a run."""
+    `AB = BC` reads alike on both sides; a procedure's name is said as a word (`UNION(x, y)`: each
+    of its letters is an element too). None when kids[i] does not start such a run."""
     start, end = run_bounds(kids, i)
-    if start != i or end - start < 2:
+    in_one = kids[i].tag == "mtext" and capital_symbols(_text(kids[i]))
+    if start != i or (end - start < 2 and not in_one):
         return None
-    if not all(
+    if not in_one and not all(
         _upright_letter(k) and _text(k).isascii() and _text(k).isupper() for k in kids[start:end]
     ):  # a Greek capital (`\Delta`) keeps its name ("cap delta")
         return None
-    return [" ".join(_text(k) for k in kids[start:end])], end - start
+    name = "".join(_text(k) for k in kids[start:end])
+    called = end < len(kids) and _text(kids[end]).startswith("(")
+    return [name if is_capital_name(name, called=called) else " ".join(name)], end - start
 
 
 def _symbol(node: ET.Element) -> bool:

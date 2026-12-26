@@ -677,8 +677,8 @@ def _is_known_word(node: ET.Element, text: str) -> bool:
         return True  # not letters only (`SHA-256`, a Greek name): as written
     if node.get(APPLIED) or is_unit_symbol(text):
         return True
-    if text.isupper() and len(text) > 3 and text.lower() in words():
-        return True  # a procedure's name (`MERGE`, `INSERT`)
+    if speech_chem.is_capital_name(text):
+        return True
     if not (text.islower() or text.istitle()):
         return False
     if len(text) < 3:
