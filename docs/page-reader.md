@@ -220,8 +220,8 @@ the student's page too, and is said to be approximate. The marks it makes where 
   text") and never in the student's file, and the job page counts the pages that have one
   (`layer_words_noted`, optional). A page the check cannot judge is left as built and counted
   (`layer_skipped_failed`). The record also has the letters compared (`layer_letters`) and the time
-  (`layer_ms`). On the 45 open example files (100 pages) it reports no page, and on 760 other
-  real pages 6, none of them a loss of the document's own content. Fewer than three
+  (`layer_ms`). On the 45 open example files (100 pages) it reports no page. On the 760 real
+  pages it was tightened on it reports 6, none of them a loss of the document's own content. Fewer than three
   ordinary words missing from a longer line are not reported: they are too often a formula's names.
 
 ## The second look

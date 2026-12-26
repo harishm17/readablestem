@@ -1097,14 +1097,13 @@ items and headings; offsets are into the stored text, markers included.
   printed in the text with no link in the PDF) are written as web and email links like
   the PDF's own, after the same `is_safe_href` check. The full stop or comma that ends a
   sentence is not part of the address, and an address cut at a line end is whole only
-  where the converted text joins it. They are not counted as links of the PDF on the
-  job page and get no `link_text_unclear` notice, because nobody made them links.
+  where the converted text joins it. They get no `link_text_unclear` notice, because nobody made them links.
 - **Word and LaTeX documents** get the same typed addresses and references by number, from
   the same two functions (`text_pass.source_links`, called where `source.convert` finishes
   the elements; the PDF-only parts of the pass need glyphs and link annotations, and a source
   has neither). The reader's own links ("uri": a Word hyperlink, LaTeX's `\href` and `\url`)
   come first and are never overlapped or replaced; nothing is linked inside math (an inline
-  formula is a marker); the job page's count of links kept counts only the file's own.
+  formula is a marker).
   LaTeX prints a heading's or caption's number in a tag the reader leaves out of the text
   ("1.2 ", "Figure 3: "), so the reader hands it over as `Reading.printed` and the targets
   are found as if it were there. Word captions and "Theorem 1." paragraphs hold their words

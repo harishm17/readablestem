@@ -171,6 +171,10 @@ def test_a_document_reads_its_scanned_pages_with_one_button_counting_as_the_quot
     button = f"/jobs/{job.id}/read-pages"
     page = client.get(f"/jobs/{job.id}").text
     assert f'action="{button}"' in page and "Upload it again with" not in page
+    if ended == "finished":  # where the pages are decided too, in both views of the review
+        for view in ("review", "review?view=list"):
+            card = client.get(f"/jobs/{job.id}/{view}", follow_redirects=True).text
+            assert f'action="{button}"' in card and "tool does not convert" not in card, view
     with session_scope(offered.ctx.factory) as session:
         counted = pages_used(session, job.user_id, utc_today())
     sent = client.post(button, data={"csrf_token": token(client, f"/jobs/{job.id}")})

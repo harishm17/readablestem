@@ -12,6 +12,7 @@ import logging
 import re
 import subprocess
 import sys
+import time
 from html import unescape
 from pathlib import Path
 
@@ -32,6 +33,7 @@ from fixtures.web.support import (
 )
 from readablestem.config import ConfigError, Settings
 from readablestem.core.budget import InMemorySpendGuard, JobBudget
+from readablestem.core.types import ModelCall
 from readablestem.models import OFFLINE_DEFAULTS, make_vision_client
 from readablestem.models.fake import FakeVisionClient
 from readablestem.models.pricing import estimate_max_cost_usd
@@ -40,6 +42,7 @@ from readablestem.web import states
 from readablestem.web.auth import set_allowed
 from readablestem.web.database import utc_today
 from readablestem.web.db import Job, SpendDay, User, session_scope
+from readablestem.web.health import ops_freshness
 from readablestem.web.spend import largest_reservation_usd
 from readablestem.web.worker import (
     Worker,
@@ -173,7 +176,7 @@ def test_a_job_the_daily_cap_stops_part_way_is_not_shown_as_a_normal_success(env
     # The list says what is left to do, never that it is ready (F-033).
     listed = page_text(env.browser.get("/app").text)
     assert states.TABLE["ready"].label not in listed
-    assert any(states.TABLE[k].label in listed for k in ("needs_decisions", "partly_converted"))
+    assert states.TABLE["not_finished"].label in listed
     # The partial result is still there to use.
     assert fetch(env.browser, f"/jobs/{job_id}/download").status_code == 200
 
@@ -200,6 +203,56 @@ def test_the_worker_claims_nothing_while_the_daily_budget_is_spent(env, caplog):
     assert worker.run_once() == job_id
     assert env.job(job_id).status == "done"
     assert any(r.getMessage().startswith("claims_resumed") for r in caplog.records)
+
+
+def test_documents_wait_while_the_model_service_refuses_and_start_when_it_answers(env, monkeypatch):
+    """An account with no credit: before, every waiting document was claimed in turn and ended
+    with nothing read."""
+    service = {"up": False, "asked": 0}
+
+    class Client:
+        def __init__(self, inner):
+            self.inner = inner
+
+        def refused(self, request):
+            service["asked"] += 1
+            return None, ModelCall(
+                step=request.step,
+                model=request.model,
+                prompt_version=request.prompt_version,
+                outcome="api_error",
+                account_refused=True,
+            )
+
+        def run(self, request, schema, *, is_fallback=False):
+            if service["up"]:
+                return self.inner.run(request, schema, is_fallback=is_fallback)
+            return self.refused(request)
+
+        def run_text(self, request, *, is_fallback=False):
+            if service["up"]:
+                call = ModelCall(
+                    step=request.step, model=request.model, prompt_version=request.prompt_version
+                )
+                return "ready", call
+            return self.refused(request)
+
+    worker = real_worker(env, lambda settings, budget: Client(offline_client(settings, budget)))
+    first = job_id_from(upload(env.browser, (LAYOUT / "lecture_notes.pdf").read_bytes()))
+    second = job_id_from(upload(env.browser, make_pdf(1)))
+    assert worker.run_once() == first and service["asked"]
+    assert worker.run_once() is None and env.job(second).status == "queued"
+    waiting = page_text(env.browser.get(f"/jobs/{second}").text)
+    assert "not answering" in waiting and "to go (an estimate)" not in waiting
+    assert "model_service" in ops_freshness(env.ctx)[1]
+
+    asked = service["asked"]
+    assert worker.run_once() is None and service["asked"] == asked  # once a minute, not each poll
+    service["up"] = True
+    later = time.monotonic() + 61
+    monkeypatch.setattr("readablestem.web.worker.time.monotonic", lambda: later)
+    assert worker.run_once() == second and env.job(second).status == "done"
+    assert "model_service" not in ops_freshness(env.ctx)[1]
 
 
 def test_uploads_close_when_less_than_the_largest_single_call_is_left(env):

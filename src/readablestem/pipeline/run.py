@@ -978,7 +978,9 @@ def refresh_heading_fixes(result: DocumentResult) -> bool:
     as stored."""
     fresh = {f.element_id: f for f in heading_step.heading_fixes(result.elements)}
     fixes = [
-        fresh.get(f.element_id, f) if f.kind is Kind.HEADING and f.review != "required" else f
+        fresh.get(f.element_id, f)
+        if f.kind is Kind.HEADING and triage.tier_for(f) != "required"
+        else f
         for f in result.fixes
     ]
     if fixes == result.fixes:

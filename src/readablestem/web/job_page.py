@@ -629,32 +629,24 @@ def _table_row(facts: SourceFacts, result: DocumentResult) -> Row | None:
     return Row("read a table cell by cell", pdf, html + ".")
 
 
-def link_counts(facts: SourceFacts, result: DocumentResult) -> tuple[int, int, int]:
-    """(links in the PDF, links kept in the HTML, links dropped because they were not web
-    or email addresses): what the link row of the card says (T1-15)."""
-    kept = sum(1 for e in result.elements for link in e.links if link.kind in ("uri", "internal"))
-    dropped = sum(n.count for n in result.notices if n.code == "link_scheme_dropped")
-    return facts.links, kept, dropped
-
-
 def _link_row(facts: SourceFacts, result: DocumentResult, yes: str) -> Row | None:
+    """The links the HTML has, and the ones left out on purpose. The PDF's own count is not set
+    against them: it counts clickable areas, so a link over two lines is two, and links that
+    cover no words are none in the text (T1-15)."""
     if not facts.links:
         return None
-    total, kept, dropped = link_counts(facts, result)
-    pdf = f"Yes: {plural(total, 'link')}."
-    if kept >= total:
-        return Row("follow the links", pdf, f"{yes}: {plural(kept, 'link')}.")
-    html = f"{kept} of {plural(total, 'link')} kept"
+    kept = sum(len(e.links) for e in result.elements)
+    dropped = sum(n.count for n in result.notices if n.code == "link_scheme_dropped")
+    html = f"{yes}: {plural(kept, 'link')}" if kept else "No: no link was kept"
     if not dropped:
-        return Row("follow the links", pdf, html + ".")
-    were = "was" if dropped == 1 else "were"
-    html += f"; {dropped} {were} not web addresses."
+        return Row("follow the links", "Yes.", html + ".")
+    html += f"; {dropped} {'was' if dropped == 1 else 'were'} not to a web address."
     notice = next(
         (n for n in notice_rules.current(result) if n.code == "link_scheme_dropped"), None
     )
     section = notice_rules.section(notice) if notice is not None else "not_handled"
     href = "#worth-checking-heading" if section == "worth_checking" else "#not-handled-heading"
-    return Row("follow the links", pdf, html, href, "See the notes")
+    return Row("follow the links", "Yes.", html, href, "See the notes")
 
 
 def _title_row(facts: SourceFacts, result: DocumentResult) -> Row:
@@ -746,6 +738,8 @@ class NoticeLine:
     # The same notice on several pages, said once (`_one_line_per_repeat`): each page's number
     # and the review screen address of its place there.
     pages: tuple[tuple[int, str], ...] = ()
+    # The page reader's own notes, each with its page's number: document content, like `names`.
+    notes: tuple[tuple[int, str], ...] = ()
 
 
 # Notices whose element's fix is the decision they describe (a table kept as an image, a
@@ -791,7 +785,7 @@ def _line(
     fix = fixes.get(notice.element_id or "")
     decision: Literal["open", "made"] | None = None
     label = ""
-    if fix is not None and fix.review == "required" and notice.code in DECISION_NOTICES:
+    if fix is not None and triage.tier_for(fix) == "required" and notice.code in DECISION_NOTICES:
         decision = "open" if fix.pending else "made"
         label = labels.get(fix.element_id, "")
     where = f"Page {notice.page + 1}" if notice.page is not None else "The whole document"
@@ -826,6 +820,7 @@ def notice_lists(result: DocumentResult) -> NoticeLists:
     not_read = outcome.not_read_pages(result)
     lists = NoticeLists()
     current = notice_rules.current(result)
+    reader_notes = notice_rules.reader_notes_by_kind(result.reader_notes)
     for notice in current:
         if notice_rules.section(notice) == "handled":
             continue
@@ -859,6 +854,10 @@ def notice_lists(result: DocumentResult) -> NoticeLists:
             )
             first = (report.unread_start,) if report.unread_start else ()
             line = replace(line, text=text, count=1, names=first, lead="The first words not read")
+        if notice.code in reader_notes:
+            noted = tuple((page + 1, text) for page, text in reader_notes[notice.code])
+            places = tuple((n, f"page={n}#page-view") for n in dict.fromkeys(n for n, _ in noted))
+            line = replace(line, notes=noted, count=1, pages=places if len(places) > 1 else ())
         if notice_rules.section(notice) == "worth_checking":
             lists.worth_checking.append(line)
         else:
@@ -866,7 +865,11 @@ def notice_lists(result: DocumentResult) -> NoticeLists:
     lists.not_handled = _one_line_per_repeat(
         _one_line_per_kept_page(lists.not_handled, fixes, labels)
     )
-    lists.worth_checking = _one_line_per_repeat(lists.worth_checking)
+    # The exam choice first: it is about the whole file, and a wrong one can give answers away.
+    lists.worth_checking = sorted(
+        _one_line_per_repeat(lists.worth_checking),
+        key=lambda line: line.code != notice_rules.READER_NOTED_EXAM,
+    )
     lists.handled = handled_lines(current)
     return lists
 

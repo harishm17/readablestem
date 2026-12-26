@@ -811,7 +811,11 @@ uploads open again (the next midnight UTC, shown in the reader's time), instead 
 that would send the whole file to be refused (UX review MF20). The same goes for a
 person's daily page limit once no page is left ("You have converted all 150 pages you can
 today. Uploads open again at ..."); before that, the hint under the file field says how
-many pages are left and when the count starts again.
+many pages are left and when the count starts again. A new account is told first about how many
+pages what is left of its own share of today's money pays for (`deps.pages_covered`), since that
+runs out long before its page limit: under the file field, on the page chooser and on the Account
+page. When it covers fewer pages than a document, a batch or the chosen parts have left to read,
+the job, batch or chooser page says so before it runs out (`quota.part_read_today`).
 
 ### Word files read from the file (`FEATURE_WORD_SOURCE`, WS18.14 and WS18.15)
 
@@ -1462,9 +1466,12 @@ offer and the admin queue (F-213).
 | `stopped_limit` | Stopped: too large for one conversion | the job's own caps, out of memory | Needs you | Upload it again |
 | `stopped_unknown` | Stopped | a missing or unknown code; names the step it stopped in | Needs you | Try again (N left) |
 | `needs_decisions` | Needs your decisions | finished, decisions open | Needs you | Review |
+| `not_finished` | Not finished | finished, but the model service or the day's budget stopped before parts were read, and a try is left | Needs you | Convert the missing items, then Review or Download |
 | `partly_converted` | Partly converted | finished, none open, a gap note | Ready | Convert the missing items, or Download |
 | `ready` | Ready to post | finished, none open, no gap note, and the summary says ready (below) | Ready | Download, Share |
+| `not_checked` | Converted, not checked yet | what would be `ready` or `ready_remains`, but nobody who can review it has opened the review, the preview or the listening page since it was converted (`jobs.opened_at`) | Ready | Download, Share |
 | `ready_remains` | Ready | finished, none open, no gap note, but a part is a picture, a page is left out or a structure check failed: the message says which | Ready | Download, Share |
+| `newer_version` | Converted by a newer version | finished, but its stored result holds a value this version does not know (the tool was rolled back; `Facts.readable`): the page and the file open, the review and the settings answer 409 with the same sentence (`app._on_unreadable`) | Ready | Download |
 | `look_first` | Converted: 2 things to look at | finished, none open, no gap note, but lines hold it until a person has looked (`holds` in `core.page_checks`): the message lists every one, then what remains | Ready | See the empty pages or Confirm the language when that is one of them, Download, Share |
 | `sample` | Sample | the recorded sample | its state's | Open |
 | `deleted` | Deleted on Nov 11, 2026 | past its deletion time (the batch page) | Needs you | Upload it again |
@@ -1472,7 +1479,7 @@ offer and the admin queue (F-213).
 A finished job's gaps (an outage, a budget stop, pages kept as pictures) are notes under
 the state ("Outcome codes on finished jobs", below); a note with nothing in it is not
 shown (F-319). A stopped job says nothing about decisions in its old result (F-314) and is
-not offered "Keep for 7 days": only `needs_decisions`, `partly_converted`, `ready`,
+not offered "Keep for 7 days": only `needs_decisions`, `not_finished`, `partly_converted`, `ready`,
 `ready_remains` and `look_first` have something to keep (F-316). Steps are the owner's; a reviewer gets Review, a viewer none.
 The badge color (`status-*` in app.css) comes from the tone and only repeats the words.
 `tests/test_web_batch.py` walks every key and checks each surface prints its label.
@@ -2327,7 +2334,8 @@ whose worker died is requeued when its lease runs out, whichever worker notices 
   none. Only a converter that takes `stage_progress` gets it.
 - **Outcome codes on finished jobs** (`worker.result_outcome`; status `done`, results
   available, but incomplete). They are gap notes of the job's state (`states.gaps_of`,
-  words from `web/outcome.py`): the state is "Needs your decisions" while any decision is
+  words from `web/outcome.py`): the state is "Not finished" while the service or a
+  limit left parts unread and a try is left, "Needs your decisions" while any other decision is
   open, else "Partly converted", never "Ready to post". A note with nothing in it is not
   shown (F-319: never "0 of N were not converted"). `ops.aggregate` counts them as
   `job error:<code>`:
@@ -2336,16 +2344,15 @@ whose worker died is requeued when its lease runs out, whichever worker notices 
   |---|---|---|
   | `budget_daily` | The daily cap ran out part way | Note "Stopped early": N of M equations and figures not converted, originals kept; "Convert the missing items" after 00:00 UTC |
   | `budget_job_usd`, `budget_job_calls` | The job's own cap ran out | Note "Stopped early": split the PDF |
+  | `model_unanswered` | The model service failed for some pages or items, however few | Note "Service outage": which pages the model did not read; "Convert the missing items" asks again for those only |
   | `pages_not_converted` | Pages kept as images, not converted (handwritten, scanned, or with drawings or writing nothing could be read from), or handwriting on typed pages kept as images | Note "Pages kept as pictures": which pages are handwritten, scanned or unread, or have handwriting on typed text; that the HTML keeps it (or each one) as an image marked “Not converted”; that hidden text guessed from them was not used. No OCR advice |
   | `scanned_pages` | Jobs from before page types: some pages were only scanned images | The same sentence, for scanned pages |
 
-  A finished job with no code whose equations, figures and tables mostly failed with
-  `model_api_error` or `model_timeout` has the note "Service outage" ("The model did
-  not answer for N of M ..."; read from the stored result on the job page; nothing is
-  stored on the job, and it goes away once enough of them are filled in). Each of those
-  items is an open decision, so the lists, which read no result, show the job as "Needs
-  your decisions". "Convert the missing items" on that page tries it again ("Trying a
-  document again", below).
+  Which pages the service or a limit stopped is one question with one answer,
+  `outcome.stopped_pages`, read from the stored result: the page reader's own record of each page
+  (`image_pages.per_page`) and its notices, less the pages a person has since decided. The message,
+  "Convert the missing items", the answers kept for the next try and the choice between an older
+  file and a new one all ask it.
 
   A finished LaTeX source job with no code whose reader left words or pictures unread
   (`SourceReport.unread_words`, `unread_pictures`) has the note "Parts not read", with the
@@ -2434,8 +2441,17 @@ and of 3 give-backs by a stopped worker count from there). What it does not do:
 memory. When the most recent 5 requests, all within 10 minutes, ended in `api_error` or
 `timeout`, the public `/status` page says "Not answering since ...", and a document that is
 waiting or converting says so on its page and in its status box; one answered request ends
-it. It is a hint from this server's own traffic (per process, forgotten on restart), never a
-gate: nothing is refused because of it.
+it. A request refused for the key or the account (no credit) counts at once. While it is so the
+worker claims no new document (log `claims_paused reason=model_service`): each would only end
+unread. It asks the model one tiny question a minute, with nothing from any document, and the
+first answer lets the waiting documents start. `/healthz/ops` answers 503 meanwhile
+(`model_service` on the admin page). It is this server's own memory, forgotten on restart.
+
+**A short overload costs seconds, not pages.** A 5xx, an overload or a connection that could not
+be made (`models.base.SendReply.failing`) pauses every request of the process, as a 429 does, and
+is sent again after 1, 2, 4, 8, 15 and 30 seconds (`next_send`). The requests in flight share that
+minute, so a service that stays down is given up once, not once for each page. Nothing is billed
+for those sends.
 
 **The conversion runs in a child process.** MuPDF reads the untrusted PDF on every page (layout
 analysis, page types, the table detector, the text pass, tagged structure, source facts, every
@@ -2557,8 +2573,8 @@ From top to bottom:
    equation is an image marked "Not converted"."). The polled status links to the first
    decision as soon as the job finishes ("Start the review"), so it is one click from
    finished to deciding. With none open, the state's label (BW1, MF9) and the finish line
-   from the summary ("You reviewed 3 of 5 flagged parts, the last on October 9." or "The
-   tool flagged nothing in this file for review, and nobody has reviewed it."), the
+   from the summary ("You reviewed 3 of 5 flagged parts, the last on October 9." or
+   "No decision was needed in this file, and nobody has reviewed it."), the
    download as the main button, the student version, then **"Where will you post it?"**
    (ux2-lane-a): one flat list of the ways the file leaves the tool, each with its own
    link and the recommended one first. "A course site or any web page (Recommended)" is
@@ -2944,8 +2960,9 @@ image itself without script).
   typed page; docs/layout.md "Hidden text and page types"): one card for every page of
   one reason (`routes/review.py page_group_view`; their fixes share a "pg-" group key).
   It says which pages and what they are ("Pages 2 and 3 are handwritten."), what students
-  get ("This tool does not convert handwriting. In the HTML each page is an image marked
-  “Not converted”, so a student using a screen reader hears only that."), when "Convert
+  get ("They were not read. In the HTML each page is an image marked “Not converted”, so a
+  student using a screen reader hears only that."); while the job page offers "Read the pages
+  kept as pictures" (`states.read_pages_step`), the card offers it to the owner too; when "Convert
   scanned or handwritten pages" was checked and the page was tried and stayed an image,
   says instead that it could not be read this time ("Pages 1 and 2 could not be read this
   time."; `PAGE_GROUP_NOT_READ`, whatever reason the page was kept for: the fix keeps the reason
@@ -3695,7 +3712,11 @@ the page's card under "Checked against the page's own text" (`web.reading_chips.
 (`inline_text.STUDENT_NOTE_KINDS` is the `look` kind only): they are for checking the
 reading against the PDF, not part of the page. The job page says how many pages have one (notice
 `layer_words_noted`, optional, never a decision, derived from the stored result by
-`notices.from_layer_notes`, so a job converted before the notice shows it too). The note prints
+`notices.from_layer_notes`, so a job converted before the notice shows it too). The page
+reader's own notes to the reviewer (`DocumentResult.reader_notes`) are on the job page the same
+way (`notices.from_reader_notes`): one line, `reader_noted`, with the pages and the notes to open,
+and before it one of their own, `reader_noted_exam`, for notes that say a test was not converted
+as one. The note prints
 the words put back with powers and subscripts as plain `x^2` and never as LaTeX.
 
 ### The list view (`/jobs/{id}/review/list`)

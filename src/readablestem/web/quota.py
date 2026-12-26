@@ -78,6 +78,35 @@ def allowance_phrase(
     return text
 
 
+def covered_phrase(covered: int) -> str:
+    """What a new account's share of the day's money still pays for, said before the page limit:
+    it runs out long before the pages do. `covered`: `deps.pages_covered`."""
+    return (
+        f"About {covered} more {'page' if covered == 1 else 'pages'} can be read today with a new "
+        "account's daily budget, fewer if they are dense with equations."
+    )
+
+
+def part_read_today(pages: int, covered: int | None, resets_at: str | Markup) -> str:
+    """Said before the pages are read when the account's money does not cover all of them; ""
+    when it does, or there is no such limit."""
+    if covered is None or pages <= covered:
+        return ""
+    return Markup(
+        "Your daily budget covers about {} of these {} pages today. The others stay in the file, "
+        "not read, and you can have them converted after {}."
+    ).format(covered, pages, resets_at)
+
+
+def spent_today(session: Session, user_id: str, day: date) -> float:
+    """What the person's jobs have spent on `day`. What their calls hold is not in it: most of a
+    hold comes back."""
+    spent = session.scalar(
+        select(QuotaDay.spent_usd).where(QuotaDay.user_id == user_id, QuotaDay.day == day)
+    )
+    return float(spent or 0.0)
+
+
 def try_consume_pages(
     session: Session, user_id: str, pages: int, *, quota: int | None, day: date
 ) -> bool:

@@ -389,7 +389,7 @@ def finish_sentence(s: CheckedSummary, *, owner: bool = True) -> str:
     when. The owner is told "You reviewed"; a reviewer, who need not have, is told what was."""
     if not s.reviewed:
         if not s.flagged:
-            return "The tool flagged nothing in this file for review, and nobody has reviewed it."
+            return "No decision was needed in this file, and nobody has reviewed it."
         text = "Nobody has reviewed this file yet."
     else:
         when = f", the last on {long_date(s.reviewed_on)}" if s.reviewed_on else ""

@@ -394,8 +394,8 @@ properties**) before they approve a multi-tenant app; only you can enrol for tha
 ## Uptime checks from GitHub
 
 Set the repository variable `LIVE_URL` (Settings > Secrets and variables > Actions > Variables)
-to the site's address, `https://readablestem.com` for production. The `uptime.yml` workflow then fetches `/readyz` every 5 minutes, and `/healthz/ops` and `/demo`
-every 3 hours, and fails (GitHub emails you) if one does not answer 2xx (`/healthz/ops` is
+to the site's address, `https://readablestem.com` for production. The `uptime.yml` workflow then fetches `/readyz`, `/healthz/ops` and `/demo`
+a few times a day (GitHub starts far fewer runs than the schedule asks for: operations.md), and fails (GitHub emails you) if one does not answer 2xx (`/healthz/ops` is
 503 until the hourly cron and the daily backup have both reported). In a public repository GitHub disables scheduled
 workflows after 60 days without activity; re-enable it from the Actions tab.
 
@@ -416,9 +416,10 @@ Stored results are the other limit. A release reads the results that earlier rel
 not always the ones a later release stores. A newer release can store a value the older code
 does not know: an element or fix kind, a notice code, a link kind, a run kind, a block role or a
 source origin. The older release then does one of two things with it. It ignores it (a role it
-has no word for loads as a plain paragraph), or it refuses to load the result, and the job page
-and the review screens of that document answer 500 until the newer release is back (the download
-still works). Which of the two each release does is written in this section; write it here when
+has no word for loads as a plain paragraph), or it refuses to load the result: that document
+is "Converted by a newer version", its page and its download work, and its review and settings
+answer 409 with that sentence until the newer release is back (releases before 0.5.41 answer 500
+on all but the download). Which of the two each release does is written in this section; write it here when
 `PIPELINE_VERSION` is raised.
 
 So the rule for a rollback is: roll back across a release that adds such a value only before the

@@ -40,7 +40,7 @@ from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from itertools import takewhile
 
-from readablestem.core import inline
+from readablestem.core import inline, triage
 from readablestem.core.types import BBox, Element, Fix, Kind, LaterPart
 from readablestem.pipeline import image_page
 from readablestem.pipeline.layout.context import PageBreak
@@ -163,7 +163,8 @@ def _parts(
     if not alike or head.term_end is not None or tail.last_page not in (None, page):
         return None
     if any(
-        f is not None and f.review == "required" for f in map(out.fixes.get, (tail.id, head.id))
+        f is not None and triage.tier_for(f) == "required"
+        for f in map(out.fixes.get, (tail.id, head.id))
     ):
         return None
     if head.doubts or _notes(head, out.fixes) - _notes(tail, out.fixes):

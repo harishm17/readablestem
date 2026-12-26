@@ -18,6 +18,7 @@ from readablestem.core.types import (
     Fix,
     HeadingFix,
     Kind,
+    Link,
     Notice,
     SourceFacts,
     Status,
@@ -47,18 +48,18 @@ def outage_result(failed: int, total: int) -> dict:
 
 def test_an_ai_outage_is_not_finished():
     def state(failed: int, total: int) -> states.State:
-        facts = states.Facts(id="j", status="done", result_json=outage_result(failed, total))
+        stored = outage_result(failed, total)
+        facts = states.Facts(id="j", status="done", result_json=stored, opened=True)
         return states.state_of(facts)
 
-    outage = state(3, 4)
-    assert outage.key == "partly_converted" and not outage.shareable
+    outage = state(1, 4)
+    assert outage.key == "not_finished" and not outage.shareable
     assert [g.code for g in outage.gaps] == ["service_outage"]
-    assert "3 of 4 equations and figures" in outage.message
-    assert "Nothing is wrong with your PDF" in outage.message
-    assert outage.retry is not None and outage.retry.kind == "missing"
+    assert "1 of 4 equations and figures" in outage.message
+    assert outage.primary is not None and outage.primary.kind == "missing"
     # No outage gap; without a summary of what was converted the job is never "Ready to
     # share" (SW7), only "Ready".
-    assert state(2, 4).key == "ready_remains" and state(0, 4).key == "ready_remains"
+    assert state(0, 4).key == "ready_remains"
 
 
 def test_a_notice_no_decision_stands_behind_holds_back_ready_to_share():
@@ -68,7 +69,8 @@ def test_a_notice_no_decision_stands_behind_holds_back_ready_to_share():
 
     def state(code: str, review: str) -> states.State:
         result = {"notices": [{"code": code, "review": review}]}
-        return states.state_of(states.Facts(id="j", status="done", result_json=result), whole)
+        facts = states.Facts(id="j", status="done", result_json=result, opened=True)
+        return states.state_of(facts, whole)
 
     assert state("office_comments", "optional").key == "ready"
     # a formula LaTeX could not read has its own decision: the notice is not a second hold
@@ -157,6 +159,16 @@ def test_a_tagged_pdf_whose_pictures_were_not_all_read_is_not_said_to_have_none_
     row = {r.question: r for r in card.rows}["hear what a figure shows"]
     assert "we did not check" in row.pdf
     assert "none with a description" not in row.pdf
+
+
+def test_the_links_of_the_file_are_not_set_against_the_clickable_areas_of_the_pdf():
+    """A link over two lines is two areas of the PDF: fewer links in the file is no loss."""
+    result = card_result(UNTAGGED.model_copy(update={"links": 11}))
+    result.elements[5].links = [Link(start=0, end=7, kind="crossref", target_id="e1")]
+    card = job_page.before_after(result)
+    assert card is not None
+    row = {r.question: r for r in card.rows}["follow the links"]
+    assert "11" not in row.pdf + row.html and not row.href
 
 
 # --------------------------------------------------------------------------- language

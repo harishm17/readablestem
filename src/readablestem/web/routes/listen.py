@@ -42,7 +42,10 @@ def listen_page(request: Request, job_id: str, user: UserDep) -> Response:
             output.shown,
             lambda job, _state: (job.html or "", job.result_json),
         )
-        audience = audience_of(role_of(session, job, user) or VIEW)
+        role = role_of(session, job, user) or VIEW
+        audience = audience_of(role)
+        if output.may_take_draft(role):
+            job.seen()
         title = documents.document_title(job).text
         version = job.result_version or 0
 

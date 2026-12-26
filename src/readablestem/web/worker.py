@@ -73,9 +73,10 @@ Failures become `Job.error_code` categories: `LayoutError.code`, "budget_<scope>
 "model_not_configured" or
 "internal_error". A finished job
 can carry a code too (`result_outcome`): "budget_<scope>" when a spend cap stopped model
-work part way (the result is partial), "pages_not_converted" when pages (or handwriting
-on typed pages) were kept as images. A result with nothing in it fails as "no_content",
-and one the upload probe should have refused (every page handwritten or scanned) with
+work part way (the result is partial), "model_unanswered" when the model service failed for
+part of it, "pages_not_converted" when pages (or handwriting on typed pages) were kept as
+images. A result with nothing in it fails as "no_content", and one
+the upload probe should have refused (every page handwritten or scanned) with
 the probe's code ("handwritten", "scanned", ...). Nothing from the document is logged.
 """
 
@@ -119,6 +120,7 @@ from readablestem.web import (
     events,
     office_census,
     outcome,
+    provider_health,
     step_facts,
 )
 from readablestem.web import combine as combine_rules
@@ -281,10 +283,10 @@ def result_outcome(result: DocumentResult) -> tuple[JobStatus, str | None]:
     types; for a result without them, "scanned" when every page was only a picture of a
     page; not when the image page pass ran, `result.image_pages`: such a PDF was let in to
     be read, and the pages it could not read are kept as images), "no_content" when the
-    result has no elements at all. Otherwise the job is
-    done, with a code when it is incomplete: the spend cap that stopped model work
-    ("budget_<scope>"), else "pages_not_converted" when pages or handwriting were kept as
-    images. A page the probe could not be sure of (a full-page picture with a short
+    result has no elements at all. Otherwise the job is done, with a code when it is incomplete:
+    the spend cap that stopped model work ("budget_<scope>"), "model_unanswered" when the model
+    service failed for part of it, else "pages_not_converted" when pages or handwriting were
+    kept as images. A page the probe could not be sure of (a full-page picture with a short
     title, ink not analysed in time) is kept as an image with a decision, never failed.
     """
     from readablestem.pipeline.page_type import KEPT_IMAGE_REASONS, refusal_code
@@ -304,6 +306,9 @@ def result_outcome(result: DocumentResult) -> tuple[JobStatus, str | None]:
         return JobStatus.FAILED, "no_content"
     if result.stopped_by in BUDGET_STOPS:
         return JobStatus.DONE, result.stopped_by
+    parts = {"fixes", "elements", "image_pages", "notices"}
+    if outcome.service_stopped(result.model_dump(mode="json", include=parts)):
+        return JobStatus.DONE, outcome.MODEL_UNANSWERED
     if any(f.reason in KEPT_IMAGE_REASONS for f in result.fixes):
         return JobStatus.DONE, PAGES_NOT_CONVERTED
     if image_only:  # a result from before page types, without its fixes' reasons
@@ -506,7 +511,8 @@ class Worker:
         self._wake = threading.Event()
         self._thread: threading.Thread | None = None
         self._current: _Attempt | None = None
-        self._paused = False
+        self._paused = ""  # why no document is claimed just now
+        self._next_ask = 0.0  # when a service that is down may be asked again (`provider_closed`)
         # `purge=False`: another slot of the `worker` command runs the retention backstop.
         self._next_purge = time.monotonic() + PURGE_FIRST_S if purge else float("inf")
         # When the loop (or a running conversion's heartbeat) last showed life; /readyz.
@@ -638,6 +644,22 @@ class Worker:
         if not callable(cap_reached):  # a guard without a snapshot (tests, CLI)
             return False
         return bool(cap_reached(self.headroom_usd))
+
+    def provider_closed(self) -> bool:
+        """True while the model service is not answering, or refuses the key or the account
+        (`web.provider_health`). Asks it once in `ASK_EVERY_S` whether it is back."""
+        if not HEALTH.is_down():
+            return False
+        if time.monotonic() >= self._next_ask:
+            self._next_ask = time.monotonic() + provider_health.ASK_EVERY_S
+            try:
+                provider_health.ask(self.client_factory, self.settings, self.guard)
+            except BudgetExceeded:
+                pass  # today's budget is spent: nothing is claimed for that already
+            except Exception as exc:
+                log_exception(logger, "provider_ask_failed", exc)
+                HEALTH.reset()
+        return HEALTH.is_down()
 
     def open_pool_closed(self) -> bool:
         """True while not even one model call fits in the open-tier pool today."""
@@ -899,7 +921,7 @@ class Worker:
         # call_observer: how each model request ended, for the status line about the AI
         # service (`web.provider_health`).
         if _accepts(self.converter, "call_observer"):
-            kwargs["call_observer"] = lambda call: HEALTH.record(call.outcome)
+            kwargs["call_observer"] = HEALTH.record
 
         # tag_observer: what reading the file's tags left unsaid, kept for the log line of the
         # attempt (`process`).
@@ -1305,6 +1327,7 @@ class Worker:
                 result.notices, office_census.parse(job.office_json), result.origin
             )
             job.result_json = db_safe(result.model_dump(mode="json", exclude={"html"}))
+            job.opened_at = None  # nobody has seen this one yet
             # A job that already had a file (a part tried again, a re-run after a release) has
             # its output changed by this one; the first file is version 1 (WS20.1).
             had_output = job.has_html
@@ -1580,22 +1603,25 @@ class Worker:
     def run_once(self) -> str | None:
         """Requeue expired leases, then claim and process one job. Returns its id.
 
-        Claims nothing while the daily budget is spent (`budget_closed`). With nothing
-        queued and no lease run out it does one read and returns (`pending`)."""
+        Claims nothing while the model service is down (`provider_closed`) or the daily budget
+        is spent (`budget_closed`). With nothing queued and no lease run out it does one read and
+        returns (`pending`)."""
         now = self.clock()
         queued, expired = self.pending(now)
         if expired:
             queued = self.requeue_expired(now)[0] > 0 or queued
+        down = self.provider_closed()  # asked with an empty queue too, so the owner is told
         if not queued:  # an idle poll is this one read: no write, no snapshot, no claim
             return None
-        if self.budget_closed():
-            if not self._paused:
-                self._paused = True
-                log_event(logger, "claims_paused", logging.WARNING, reason="daily_budget")
+        reason = "model_service" if down else "daily_budget" if self.budget_closed() else ""
+        if reason != self._paused:
+            self._paused = reason
+            if reason:
+                log_event(logger, "claims_paused", logging.WARNING, reason=reason)
+            else:
+                log_event(logger, "claims_resumed")
+        if reason:
             return None
-        if self._paused:
-            self._paused = False
-            log_event(logger, "claims_resumed")
         claim = self.claim()
         if claim is None:
             return None

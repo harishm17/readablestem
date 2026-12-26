@@ -146,6 +146,9 @@ ROWS: tuple[CheckLine, ...] = (
     _page("picture_writing_not_transcribed", "optional"),
     # pages where words the reading had left out were put back from the PDF's own text
     _page("layer_words_noted", "optional"),
+    # pages the page reader left a note to the reviewer on; its notes on the exam choice apart
+    _page("reader_noted", "optional"),
+    _page("reader_noted_exam", "optional"),
     # words the page strikes through, kept and marked
     _page("struck_text", "optional"),
     # struck words in a table or an equation, which the converted file shows plain

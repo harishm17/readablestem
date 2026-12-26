@@ -1,10 +1,11 @@
 """Readiness (`/readyz`) and the SIGTERM hook.
 
 `/healthz/ops` says the scheduled tasks ran (the backup within 26 hours, the cron within 2)
-and the queue moves: no document that could start has waited `QUEUE_LATE_S`, and no more than
-`FAILURES_PER_HOUR` stopped on our side in the last hour. It answers with the status word
-alone; which check failed, the numbers, the storage, the sandbox probe and the production
-profile's hash are the admin's (`ops_report`, `/admin/health`, `/admin`).
+and the queue moves: no document that could start has waited `QUEUE_LATE_S`, no more than
+`FAILURES_PER_HOUR` stopped on our side in the last hour, and the model service answers.
+It answers with the status word alone; which check failed, the numbers, the storage, the
+sandbox probe and the production profile's hash are the admin's
+(`ops_report`, `/admin/health`, `/admin`).
 `/healthz` says the process answers and the database does. `/readyz` says the service can
 do its job: the database answers and takes a write within a second, the worker thread is
 alive and not stuck, and the model provider is set up. Each check is one word; nothing in the
@@ -104,8 +105,9 @@ def queue_numbers(session: Session, ctx: AppContext) -> dict[str, int]:
     waited since it last went into the queue (`Job.queued_at`; 0 when there is none; a
     document held back by today's budget, the open pool or its owner's share is not late).
     `failed_last_hour`:
-    conversions that stopped with an `OUR_SIDE_FAILURES` code in the last hour, those of a
-    document that still has its earlier file (`Job.unfinished_code`) too."""
+    conversions that ended with an `OUR_SIDE_FAILURES` code in the last hour: stopped ones,
+    finished ones the model service left parts of, and those of a document that still has its
+    earlier file (`Job.unfinished_code`)."""
     now = utcnow()
     oldest = 0
     if not ctx.guard.cap_reached(ctx.min_headroom_usd):
@@ -127,7 +129,7 @@ def queue_numbers(session: Session, ctx: AppContext) -> dict[str, int]:
         select(func.count()).where(
             or_(
                 and_(
-                    Job.status == JobStatus.FAILED,
+                    Job.status.in_((JobStatus.FAILED, JobStatus.DONE)),
                     Job.error_code.in_(ours),
                     Job.finished_at >= since_when,
                 ),
@@ -140,9 +142,10 @@ def queue_numbers(session: Session, ctx: AppContext) -> dict[str, int]:
 
 def ops_freshness(ctx: AppContext) -> tuple[bool, list[str]]:
     """(fresh, stale names): the backup ran in the last 26 hours and the cron in the last 2
-    (`ops.heartbeat`); "queue" and "failures" when `queue_numbers` passes its bounds. Names
-    only. A database that does not answer is reported as "database", so the outside check
-    cannot pass on a failed read."""
+    (`ops.heartbeat`); "queue" and "failures" when `queue_numbers` passes its bounds;
+    "model_service" while it does not answer or refuses the key or the account. Names only. A
+    database that does not answer is reported as "database", so the outside check cannot pass on a
+    failed read."""
     try:
         with session_scope(ctx.factory) as session:
             stale = heartbeat.stale_names(session)
@@ -156,6 +159,8 @@ def ops_freshness(ctx: AppContext) -> tuple[bool, list[str]]:
         stale = [*stale, "queue"]
     if queue["failed_last_hour"] > FAILURES_PER_HOUR:
         stale = [*stale, "failures"]
+    if ctx.provider_health().is_down():  # documents wait until it answers (`web.worker`)
+        stale = [*stale, "model_service"]
     return not stale, sorted(stale)
 
 

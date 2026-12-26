@@ -16,7 +16,7 @@ Instructors ── https://readablestem.com ──> Railway edge ──> web ser
                                                               Postgres service
 Cron service "cron" (same repo and Dockerfile, hourly) ── `readablestem ops cron` ──> Postgres
 Backup service "backup" (postgres:18 image, daily) ── pg_dump ──> Postgres, dumps on its volume
-GitHub uptime.yml (every 5 min: GET /readyz; every 3 h: GET /healthz/ops and /demo) ──> readablestem.com
+GitHub uptime.yml (a few times a day: GET /readyz, /healthz/ops and /demo) ──> readablestem.com
 ```
 
 ## As deployed
@@ -343,7 +343,7 @@ Publisher verification (Branding & properties) is only needed if an IT team asks
   deployment may take traffic. `/healthz` needs the database and nothing else. `/readyz` also needs
   the worker thread and the model provider to be set up, so a provider problem would block a deploy
   that is otherwise fine and a worker starting late would be read as a failed deploy. `/readyz` is
-  what the GitHub uptime check (every 5 minutes) and your own monitoring should read. `/healthz/ops`
+  what the GitHub uptime check (a few times a day) and your own monitoring should read. `/healthz/ops`
   says the backup and the cron ran lately, as a status word only (below); the admin page and
   `/admin/health` say which one is late. Railway's health check sends its requests from the host name
   `healthcheck.railway.app`; the app does not restrict host names, so nothing needs adding.
@@ -351,7 +351,7 @@ Publisher verification (Branding & properties) is only needed if an IT team asks
   shows them. `readablestem users allow EMAIL` invites an instructor; allowing someone who signed up
   with `SIGNUP_MODE=open` gives them the invited limits.
 - **Uptime checks.** The repository variable `LIVE_URL=https://readablestem.com` turns on
-  `uptime.yml`: `/readyz` every 5 minutes, `/healthz/ops` and `/demo` every 3 hours. On a new project
+  `uptime.yml`: `/readyz`, `/healthz/ops` and `/demo` a few times a day. On a new project
   set it after the first `cron` and `backup` runs (`/healthz/ops` is 503 until both have reported).
   Who gets the failure emails, and when GitHub turns the schedule off: docs/operations.md, "Health,
   readiness and shutdown".
@@ -586,8 +586,8 @@ Then fix on a branch and ship forward.
 - Railway keeps logs for a limited time (**confirm** for Hobby), so they are not a record of anything.
 - Alerts: use Railway's project
   notifications (Settings > Notifications, for failed deploys and crashes; **confirm**), the GitHub
-  uptime workflow (`/readyz` every 5 minutes; `/healthz/ops`, which goes 503 when the daily backup or the
-  hourly cron did not finish, every 3 hours), and the model provider's own spend alert (the hard stops are the provider's workspace limit
+  uptime workflow (a few times a day: `/readyz`, and `/healthz/ops`, which goes 503 when the daily backup or the
+  hourly cron did not finish), and the model provider's own spend alert (the hard stops are the provider's workspace limit
   and `DAILY_SPEND_CAP_USD`).
 
 ## Running the launch check against production

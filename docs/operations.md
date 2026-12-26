@@ -11,10 +11,10 @@ variables: [deploy-railway.md](deploy-railway.md).
 | Aggregate, then purge | Hourly at minute 7, the Railway `cron` service | `readablestem ops cron`: needs only the database, prints `aggregated_jobs=... jobs_deleted=...`, exits 1 if aggregation failed (after the purge ran) |
 | Purge backstop | Hourly, the worker thread (first run 10 minutes after start) | `purge_expired` again, logged `purge_done source=worker`; `purge_backstop_deleted` (WARNING) if it found overdue jobs, i.e. the cron is late |
 | Database backup | Daily at 08:17 UTC, the Railway `backup` service | `pg_dump` to a `.part` file, checked (gzip, completion line, restore into a scratch database, every table and the schema version present), then moved into the `/backups` volume; dumps older than 5 days are deleted (the last 6 are kept); logs `backup_ok file=... tables=... alembic=...`, or `backup_failed reason=...` and exit 1. Records the `backup` heartbeat. See "Backups and restore" |
-| Failed cron or backup run, a stuck queue | `/healthz/ops`, checked from outside by GitHub Actions `uptime.yml` every 3 hours | The backup and the cron each write a row of `ops_heartbeat` when they finish well; `/healthz/ops` answers 503 when the backup is older than 26 hours or the cron older than 150 minutes, a document that could start has waited 30 minutes, or more than 3 stopped on our side in the last hour (which check failed is on the admin page, `/admin`), and the failed workflow run is emailed by GitHub. See "Health, readiness and shutdown". Railway's own deployments list still shows the failed run, and its project notifications can mail it (deploy-railway.md, "Logs and monitoring") |
+| Failed cron or backup run, a stuck queue | `/healthz/ops`, checked from outside by GitHub Actions `uptime.yml` a few times a day | The backup and the cron each write a row of `ops_heartbeat` when they finish well; `/healthz/ops` answers 503 when the backup is older than 26 hours or the cron older than 150 minutes, a document that could start has waited 30 minutes, more than 3 stopped on our side in the last hour, or the model service does not answer or refuses the key or the account (which check failed is on the admin page, `/admin`), and the failed workflow run is emailed by GitHub. See "Health, readiness and shutdown". Railway's own deployments list still shows the failed run, and its project notifications can mail it (deploy-railway.md, "Logs and monitoring") |
 | Deploy health check of `/healthz` | On every deploy, Railway | A new deployment takes traffic only once `/healthz` answers (timeout 300 s) |
-| Outside-in check of `/readyz` | Every 5 minutes, GitHub Actions `uptime.yml` | Skips unless the repo variable `LIVE_URL` is set; a failed run is emailed by GitHub. This is the only check of `/readyz` |
-| Outside-in check of `/healthz/ops` and `/demo` | Every 3 hours, GitHub Actions `uptime.yml` | Same variable and the same email. GitHub turns scheduled workflows off after 60 days with no commit to a public repository ("Health, readiness and shutdown") |
+| Outside-in check of `/readyz` | About 4 times a day, GitHub Actions `uptime.yml` (asked for every 5 minutes; "Health, readiness and shutdown") | Skips unless the repo variable `LIVE_URL` is set; a failed run is emailed by GitHub. This is the only check of `/readyz` |
+| Outside-in check of `/healthz/ops` and `/demo` | A few times a day, GitHub Actions `uptime.yml` (asked for every 3 hours) | Same variable and the same email. GitHub turns scheduled workflows off after 60 days with no commit to a public repository ("Health, readiness and shutdown") |
 | Dependency updates | Weekly, Dependabot | One grouped PR per ecosystem (uv, actions, Docker) |
 
 The same tasks run by hand:
@@ -491,8 +491,8 @@ is the event name alone and the fields become top-level keys, so
 | Endpoint | Answers | Used by |
 |---|---|---|
 | `GET /healthz` | `{"status":"ok"}` when the process answers and a `SELECT 1` works, else 503 | Railway's deploy health check (`.railway/railway.ts`); the Dockerfile's HEALTHCHECK for local Docker |
-| `GET /readyz` | 200 `{"status":"ready","checks":{...}}`, or 503 `not_ready` when any check is not ok | GitHub `uptime.yml` every 5 minutes; you, with `curl` |
-| `GET /healthz/ops` | 200 `{"status":"ok"}`, or 503 `{"status":"stale"}`: the status word and nothing else, so it says no task, setting or number to someone who is not signed in | GitHub `uptime.yml` every 3 hours, which reads the status code; you, with `curl` |
+| `GET /readyz` | 200 `{"status":"ready","checks":{...}}`, or 503 `not_ready` when any check is not ok | GitHub `uptime.yml` about 4 times a day; you, with `curl` |
+| `GET /healthz/ops` | 200 `{"status":"ok"}`, or 503 `{"status":"stale"}`: the status word and nothing else, so it says no task, setting or number to someone who is not signed in | GitHub `uptime.yml` a few times a day, which reads the status code; you, with `curl` |
 | `GET /admin/health` | Admin only. The same status code with the detail: `{"status", "stale": ["backup"], "storage": {"stored_mb", "limit_mb", "full"}, "sandbox": {...}}`; `stale` names only the tasks that are late (`database` if the table could not be read, `storage` while full). The admin page shows the same under "Scheduled tasks, storage and sandbox" | you, signed in as an admin |
 
 `/readyz` has four checks, each one word and never a setting's value (so no key, URL or
@@ -522,17 +522,20 @@ own (a read of two rows), and it is not in the access log (`logging._QUIET_ROUTE
 **Alerts without a vendor** (`.github/workflows/uptime.yml`, needs the repository variable
 `LIVE_URL`). GitHub emails a failed scheduled run to the user who last edited the cron lines of
 `uptime.yml` (not necessarily the repository owner; Settings > Notifications > Actions, for that
-account). Whoever should get the mail should be the one who commits any change to those lines. Every 5 minutes one job calls `/readyz` (with two retries), so an outage
-is mailed within about ten minutes, then once per failed run until it is fixed. Every 3 hours a
-second job calls `/healthz/ops` and `/demo` and fails on a 503 (the admin page and `/admin/health` name the stale task);
-three hours keeps a late backup or cron to a few mails a day instead of one per five minutes, and
-finds a missed cron within five hours and a missed backup within 29. Two limits to know:
+account). Whoever should get the mail should be the one who commits any change to those lines. One job calls `/readyz` (with two retries), a second calls `/healthz/ops` and `/demo` and fails on
+a 503 (the admin page and `/admin/health` name the stale task); each failed run sends a mail until
+it is fixed. Two limits to know:
+
+- **It is a slow alarm.** The schedule asks for `/readyz` every 5 minutes and for the second job every
+  3 hours, but GitHub starts only a few of them: in the 200 runs from 2026-11-19 to 2026-12-26 the time
+  between two runs was 218 minutes in the middle case, 9 hours in one of ten and almost 21 hours at
+  worst. So an outage can last most of a day before a mail says so. An outside monitor that reads the
+  two public addresses every few minutes would close this; none is set up.
 
 - GitHub **disables scheduled workflows in a public repository after 60 days with no commit** (it
   mails a notice when it does). With no commits there are no checks and no alerts. After a long
   quiet spell open the Actions tab, choose "Uptime", and press "Enable workflow", or push any
   commit. Dependabot's weekly PRs normally keep it alive, but only once merged.
-- Runs start late when GitHub is busy, so "every 5 minutes" is a target, not a promise.
 
 When the 503 names `cron`: look at the `cron` service's deployments (`ops cron` failing, or the
 service stopped). When it names `backup`: look at its latest deployment for `backup_failed

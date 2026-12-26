@@ -35,6 +35,31 @@
 - Text in a figure's box, in the margins and on a page with hidden text is now compared with the page's own text layer; stretches that were only counted (`layer_flags`, `layer_unrestored`) are gone.
 - A table whose numbers are not those of the lines it was read from has a note for the reviewer.
 - The dots that lead to a page number no longer cause a note about a changed number.
+- A word the page reader marked as unsure is a required decision in every place: it stays in the count
+  after it is answered, and a doubted paragraph or list item shows its picture on the review screen.
+- An overload, a server error or a failed connection at the model service pauses every request and
+  is waited out for about a minute. Before, a 5-second overload left most pages of a document
+  unread. While the service is down, or refuses the key or the account for lack of credit, no
+  waiting document is started: one small question a minute finds out when it is back. `/healthz/ops`
+  answers 503 meanwhile.
+- A document the model service or the day's budget stopped part way says "Not finished", names the
+  pages the model did not read, and offers "Convert the missing items" before any decision. Before, a
+  file with no page read could say "Ready to post". What was already paid for is kept for the next
+  try, and a new conversion with more pages unread never replaces the file from before it.
+- A finished file nobody has opened says "Converted, not checked yet". It says "Ready to post" once
+  somebody who can review it has opened the review, the preview or Listen (`jobs.opened_at`).
+- What the page reader told the reviewer is on the job page under "Worth a look", with its pages. A
+  test that was not converted as an exam or quiz is said first. Before, the page said that the tool
+  had flagged nothing.
+- A new account is told about how many pages its daily budget still pays for, before its page limit:
+  at upload, on the page chooser and on the Account page. A document or batch that does not fit is
+  told so while it waits. Before, the form promised 150 pages when the money covered about 14.
+- The review card of scanned or handwritten pages no longer says that the tool does not convert them.
+  It says they were not read and has the button that reads them, where the job page has it.
+- The job page's card says how many links the file has and how many were left out because they were
+  not web addresses. Before, "7 of 11 links kept" named a loss that had not happened.
+- After a rollback, a document a newer version converted says "Converted by a newer version": its page
+  and its file open, and its review says to wait. Before, both pages answered 500.
 
 ## Pipeline 0.5.40, speech 9 (2026-12-26): a second look at each finished page, one level for a numbered series of headings
 

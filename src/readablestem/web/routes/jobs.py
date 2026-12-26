@@ -29,6 +29,7 @@ from urllib.parse import quote
 from fastapi import APIRouter, Depends, Form, Query, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import RedirectResponse, Response
+from pydantic import ValidationError
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import set_committed_value
@@ -74,7 +75,7 @@ from readablestem.web import outcome as outcome_words
 from readablestem.web import retry as retry_rules
 from readablestem.web import storage as stored_bytes
 from readablestem.web.database import as_utc, rowcount, utc_today
-from readablestem.web.dates import format_when
+from readablestem.web.dates import format_when, time_tag
 from readablestem.web.db import (
     SOURCE_MEDIA_PREFIX,
     Blob,
@@ -100,6 +101,7 @@ from readablestem.web.deps import (
     get_ctx,
     give_back,
     limited,
+    pages_covered,
     render,
     require_csrf,
     say_new_time,
@@ -120,6 +122,7 @@ from readablestem.web.quota import (
     give_back_pages,
     next_day_start,
     pages_left,
+    part_read_today,
     retry_after,
     try_consume_pages,
 )
@@ -611,10 +614,11 @@ def _remade(ctx: AppContext, session: Session, job: Job) -> bool:
                 checked_on=last_decision(session, job),
             )
     except Exception as exc:
-        if job.html_stale or job.html is None:
+        if job.html is None or not job.file_current:
             raise  # a review write changed the result: no stored page says what it says
-        # Only the renderer is newer. The stored page is still this result's page, so it
-        # is served as it was before pages were made again; the failure is ours to read.
+        # Only the renderer is newer (or older: a rollback), or the file has no version line
+        # yet. The stored page is still this result's page, so it is served as it was before
+        # pages were made again; the failure is ours to read.
         log_exception(logger, "older_page_not_remade", exc, job_id=job.id)
         return True
     stored = result.model_dump(mode="json", exclude={"html"})
@@ -756,6 +760,7 @@ def app_context(ctx: AppContext, user: CurrentUser) -> dict[str, Any]:
         # My documents as a to-do list (web/documents.py); expired jobs count as deleted.
         listing = documents.documents(session, user.id, now=now, budget_closed=spend_closed)
         left = pages_left(session, user.id, quota=quota, day=utc_today())
+        covered = pages_covered(ctx, session, user)
         ready = documents.ready_newest_first(listing.rows)
         # The upload form's course choice (notation memory).
         courses = notation.list_courses(session, user.id)
@@ -807,6 +812,7 @@ def app_context(ctx: AppContext, user: CurrentUser) -> dict[str, Any]:
         ],
         "pages_left": left,
         "page_quota": quota,
+        "pages_covered": covered,
         # A new account (open tier) is told its limits are the ones for new accounts.
         "new_account": access.is_open(user.access_tier),
         "spend_closed": spend_closed,
@@ -1937,9 +1943,13 @@ def load_job_status(request: Request, job_id: str, user: CurrentUser) -> JobView
         )
 
     with session_scope(ctx.factory) as session:
-        return current_file(
-            ctx, session, job_id, user, lambda job, _role: output.export_state(job), viewed
-        ).taken
+        try:
+            return current_file(
+                ctx, session, job_id, user, lambda job, _role: output.export_state(job), viewed
+            ).taken
+        except ValidationError:  # a newer version's result, with a change its file does not have
+            job = job_access(session, job_id, user, VIEW)
+            return viewed(job, output.export_state(job))
 
 
 def status_context(request: Request, job: JobView) -> dict[str, Any]:
@@ -1988,6 +1998,13 @@ def job_page_context(
             counted = export_store.note_of(session, job_id, job.result_version, "docx")
         context["word_as_words"] = counted or 0
         context["word_as_words_known"] = counted is not None
+    # A new account's money does not cover the pages still to read: said before it runs out.
+    context["part_read"] = ""
+    if job.is_owner and not job.finished:
+        with session_scope(get_ctx(request).factory) as session:
+            covered = pages_covered(get_ctx(request), session, user)
+        again = time_tag(next_day_start(utcnow()))
+        context["part_read"] = part_read_today(job.page_count - job.pages_done, covered, again)
     # When "Keep for 7 days" would delete it (None: the button is not offered). Only a state
     # with something to keep offers it (F-316).
     keeps = job.state is not None and job.state.keeps
@@ -2082,6 +2099,9 @@ def draft(
     (`output.check`), with the file type it asked for. With no decision open, the job page's
     finish line. A person who can only view is never offered a draft."""
     job = load_job_status(request, job_id, user)
+    if job.state is not None and job.state.key == "newer_version":
+        raise PageError(409, job.state.label, outcome_words.NEWER_VERSION,
+                        context={"job_id": job_id})  # fmt: skip
     if job.status != JobStatus.DONE or job.page is None:
         raise PageError(409, "Not ready yet", "This document has not finished converting.",
                         context={"job_id": job_id})  # fmt: skip
@@ -2874,6 +2894,9 @@ def view(request: Request, job_id: str, user: UserDep) -> Response:
             output.shown,
             lambda job, state: served_html(ctx, session, job, state),
         ).taken
+        job = job_access(session, job_id, user, VIEW)
+        if output.may_take_draft(role_of(session, job, user) or VIEW):
+            job.seen()
     events.record(
         ctx.factory, ctx.settings, user.id, events.HTML_VIEWED, job_ref=job_id, once_per_visit=True
     )

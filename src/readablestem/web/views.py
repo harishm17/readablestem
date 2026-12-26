@@ -12,10 +12,11 @@ from __future__ import annotations
 import struct
 import zlib
 from collections import Counter
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime
 from typing import Any
 
+from pydantic import ValidationError
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -293,6 +294,9 @@ class JobView:
     slow_after_s: float = 0.0
     # How many tries it has had ("Try again", T3-1, `web.retry`).
     retries: int = 0
+    # The review screens: "Read the pages kept as pictures", when it is offered to the owner
+    # (`states.read_pages_step`). The job page has it in `state`.
+    read_pages: states.Step | None = None
     # While converting: the stored live progress (`jobs.progress_json`).
     progress: dict[str, Any] | None = None
     # The job page's data from the result (`job_page.PageData`), when asked for.
@@ -694,8 +698,14 @@ def job_view(
     page = None
     carried = None
     applied = None
+    result = None
+    readable = True
     if with_page and job.status == JobStatus.DONE and job.result_json:
-        result = DocumentResult.model_validate(job.result_json)
+        try:
+            result = DocumentResult.model_validate(job.result_json)
+        except ValidationError:
+            readable = False
+    if result is not None:
         applied = notation.applied_phrases(result.notation_applied)
         page = job_page.page_data(
             result, last_decision(session, job), job.filename, crop_sizes(session, job.id)
@@ -704,7 +714,7 @@ def job_view(
     # Only a finished job has a summary (the job page shows it for no other); a poll of one
     # that is waiting or converting does not load its result.
     done = job.status == JobStatus.DONE
-    summary = summarise(job.result_json) if with_page and done else None
+    summary = summarise(job.result_json) if with_page and done and readable else None
     view = JobView(
         id=job.id,
         filename=job.filename,
@@ -756,8 +766,8 @@ def job_view(
         )
         base = context or states.Context()
         view.state = states.state_of(
-            states.Facts.of(job),
-            counts,
+            replace(states.Facts.of(job), readable=readable),
+            counts if readable else states.Counts(int(job.open_decisions or 0)),
             viewer=view.audience,
             context=states.Context(
                 budget_closed=base.budget_closed,
@@ -885,9 +895,11 @@ def combine_view(session: Session, job: Job) -> CombineView:
         ):
             counts[row.id] = int(row.open_decisions or 0)
             if row.result_json:
-                found = queue.first_open(
-                    queue.decisions(DocumentResult.model_validate(row.result_json))
-                )
+                try:
+                    part = DocumentResult.model_validate(row.result_json)
+                except ValidationError:  # a newer version's: its review says so
+                    continue
+                found = queue.first_open(queue.decisions(part))
                 if found is not None:
                     first[row.id] = found.key
     rows = [
@@ -918,7 +930,10 @@ def _still_needed(rows: list[CombineRow]) -> str:
     decisions = sum(1 for r in left if r.state is not None and r.state.key == "needs_decisions")
     working = sum(1 for r in left if r.state is not None and r.state.group == states.WORK)
     stopped = sum(1 for r in left if r.state is not None and r.state.tone == states.FAILED)
+    missing = sum(1 for r in left if r.state is not None and r.state.key == "not_finished")
     needs = []
+    if missing:
+        needs.append(f"convert the missing items of {plural(missing, 'part')}")
     if decisions:
         needs.append(f"make the decisions in {plural(decisions, 'part')}")
     if working:

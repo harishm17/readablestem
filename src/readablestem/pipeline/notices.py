@@ -29,6 +29,8 @@ written by the steps (the figure and table work only set their fix fields):
   one line for the document with the first page and how many: words the reading had left out
   were put back from the page's own text, or a number, sign or unit differs from it; noted for
   the reviewer, never for the student;
+- `reader_noted` and `reader_noted_exam` (optional): the pages the page reader left a note to the
+  reviewer on (`from_reader_notes`), the notes about the "Exam or quiz" choice apart;
 - `colour_only` (optional): a figure with `FigureFix.colour_only`;
 - `long_description_missing` (optional): a chart or diagram without a long
   description, when long descriptions are on;
@@ -60,6 +62,7 @@ Content-free: codes, pages, element ids and counts only (rule 1).
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterable, Mapping
 
 from readablestem.core import triage
@@ -86,6 +89,10 @@ LONG_DESCRIPTION_MISSING = "long_description_missing"
 PICTURE_WRITING_NOT_TRANSCRIBED = "picture_writing_not_transcribed"
 STRUCK_TEXT = "struck_text"
 LAYER_WORDS_NOTED = "layer_words_noted"
+# The page reader's own notes to the reviewer (`DocumentResult.reader_notes`). Those that say the
+# "Exam or quiz" choice looks wrong (the prompt calls it "the exam option") have their own line.
+READER_NOTED, READER_NOTED_EXAM = "reader_noted", "reader_noted_exam"
+_EXAM_OPTION = re.compile(r"\bexam option\b[^.]*\boff\b", re.IGNORECASE)
 TABLE_HEADER_MISSING = "table_header_missing"
 TABLE_HEADER_CARRIED = "table_header_carried"
 # Text decisions layout raises on a paragraph or list item (`Element.reasons`), WS2.4a and
@@ -155,6 +162,8 @@ DERIVED_CODES = frozenset(
         PICTURE_WRITING_NOT_TRANSCRIBED,
         STRUCK_TEXT,
         LAYER_WORDS_NOTED,
+        READER_NOTED,
+        READER_NOTED_EXAM,
         TABLE_HEADER_MISSING,
         TABLE_HEADER_CARRIED,
         *TEXT_CODES,
@@ -322,6 +331,7 @@ def current(result: DocumentResult) -> list[Notice]:
         *from_fixes(result.elements, result.fixes),
         *from_runs(result.elements),
         *from_layer_notes(result.elements),
+        *from_reader_notes(result.reader_notes),
         *from_medium(result.elements),
         *from_reasons(result.elements, result.fixes),
     ]
@@ -370,6 +380,27 @@ def from_layer_notes(elements: Iterable[Element]) -> list[Notice]:
     if not pages:
         return []
     return [make(LAYER_WORDS_NOTED, page=pages[0], count=len(pages))]
+
+
+def reader_notes_by_kind(notes: dict[int, list[str]]) -> dict[str, list[tuple[int, str]]]:
+    """The page reader's notes under the code of the line that lists them, the exam choice
+    first: (0-based page, text), in page order."""
+    kinds: dict[str, list[tuple[int, str]]] = {READER_NOTED_EXAM: [], READER_NOTED: []}
+    for page, texts in sorted(notes.items()):
+        for text in texts:
+            kinds[READER_NOTED_EXAM if _EXAM_OPTION.search(text) else READER_NOTED].append(
+                (page, text)
+            )
+    return {code: found for code, found in kinds.items() if found}
+
+
+def from_reader_notes(notes: dict[int, list[str]]) -> list[Notice]:
+    """One line for the document per kind of note the page reader left (`reader_notes_by_kind`),
+    with the first page and how many notes: "Worth a look", never a decision."""
+    return [
+        make(code, page=found[0][0], count=len(found))
+        for code, found in reader_notes_by_kind(notes).items()
+    ]
 
 
 def from_medium(elements: Iterable[Element]) -> list[Notice]:
