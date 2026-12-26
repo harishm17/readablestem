@@ -104,8 +104,9 @@ def queue_numbers(session: Session, ctx: AppContext) -> dict[str, int]:
     waited since it last went into the queue (`Job.queued_at`; 0 when there is none; a
     document held back by today's budget, the open pool or its owner's share is not late).
     `failed_last_hour`:
-    conversions that stopped with an `OUR_SIDE_FAILURES` code in the last hour, those of a
-    document that still has its earlier file (`Job.unfinished_code`) too."""
+    conversions that ended with an `OUR_SIDE_FAILURES` code in the last hour: stopped ones,
+    finished ones the model service left parts of, and those of a document that still has its
+    earlier file (`Job.unfinished_code`)."""
     now = utcnow()
     oldest = 0
     if not ctx.guard.cap_reached(ctx.min_headroom_usd):
@@ -127,7 +128,7 @@ def queue_numbers(session: Session, ctx: AppContext) -> dict[str, int]:
         select(func.count()).where(
             or_(
                 and_(
-                    Job.status == JobStatus.FAILED,
+                    Job.status.in_((JobStatus.FAILED, JobStatus.DONE)),
                     Job.error_code.in_(ours),
                     Job.finished_at >= since_when,
                 ),

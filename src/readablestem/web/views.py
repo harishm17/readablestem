@@ -918,7 +918,10 @@ def _still_needed(rows: list[CombineRow]) -> str:
     decisions = sum(1 for r in left if r.state is not None and r.state.key == "needs_decisions")
     working = sum(1 for r in left if r.state is not None and r.state.group == states.WORK)
     stopped = sum(1 for r in left if r.state is not None and r.state.tone == states.FAILED)
+    missing = sum(1 for r in left if r.state is not None and r.state.key == "not_finished")
     needs = []
+    if missing:
+        needs.append(f"convert the missing items of {plural(missing, 'part')}")
     if decisions:
         needs.append(f"make the decisions in {plural(decisions, 'part')}")
     if working:

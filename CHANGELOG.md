@@ -4,6 +4,10 @@
 
 - A word the page reader marked as unsure is a required decision in every place: it stays in the count
   after it is answered, and a doubted paragraph or list item shows its picture on the review screen.
+- A document the model service or the day's budget stopped part way says "Not finished", names the
+  pages the model did not read, and offers "Convert the missing items" before any decision. Before, a
+  file with no page read could say "Ready to post". What was already paid for is kept for the next
+  try, and a new conversion with more pages unread never replaces the file from before it.
 
 ## Pipeline 0.5.40, speech 9 (2026-12-26): a second look at each finished page, one level for a numbered series of headings
 

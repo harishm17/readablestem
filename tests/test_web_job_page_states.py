@@ -150,11 +150,11 @@ def test_an_ai_outage_is_not_shown_as_finished(web):
             )
     job_id = convert(web)
     html = web.browser.get(f"/jobs/{job_id}").text
-    # Decisions are open, so that is the state; the outage is its gap note.
-    label = states.TABLE["needs_decisions"].label
+    # The way on is to have it converted, before anybody decides about what was not.
+    label = states.TABLE["not_finished"].label
     assert title(html) == f"{label}: SECRET-HEADING Kinematics | ReadableSTEM"
     text = page_text(html)
-    assert "did not answer for 4 of 4 equations and figures" in text
+    assert "4 of 4 equations and figures were not converted" in text
     assert "Nothing is wrong with your PDF" in text
     assert "4 decisions need you before you give it to students." in text
     assert 'id="partial-note"' in html

@@ -76,9 +76,6 @@ def convert(web, **update) -> str:
 # --------------------------------------------------------------------------- outcomes
 
 
-NEEDS = states.TABLE["needs_decisions"].label
-
-
 def stop_part_way(web) -> None:
     """The fake result as a daily-cap stop leaves it: the abstained equation was never
     converted because the budget ran out."""
@@ -92,8 +89,9 @@ def test_a_job_stopped_early_says_so_in_the_title_status_and_results(web):
     job_id = convert(web, stopped_by="budget_daily")
     assert web.job(job_id).error_code == "budget_daily"
     html = web.browser.get(f"/jobs/{job_id}").text
-    # Decisions are still open, so that is the state; the stop is its gap note (F-033).
-    assert title(html) == f"{NEEDS}: SECRET-HEADING Kinematics | ReadableSTEM"
+    # What the budget stopped is converted first: it is not a decision for a person.
+    label = states.TABLE["not_finished"].label
+    assert title(html) == f"{label}: SECRET-HEADING Kinematics | ReadableSTEM"
     text = page_text(html)
     assert "1 of 4 equations and figures were not converted" in text
     assert "The accessible HTML is ready" not in text

@@ -50,15 +50,14 @@ def test_an_ai_outage_is_not_finished():
         facts = states.Facts(id="j", status="done", result_json=outage_result(failed, total))
         return states.state_of(facts)
 
-    outage = state(3, 4)
-    assert outage.key == "partly_converted" and not outage.shareable
+    outage = state(1, 4)
+    assert outage.key == "not_finished" and not outage.shareable
     assert [g.code for g in outage.gaps] == ["service_outage"]
-    assert "3 of 4 equations and figures" in outage.message
-    assert "Nothing is wrong with your PDF" in outage.message
-    assert outage.retry is not None and outage.retry.kind == "missing"
+    assert "1 of 4 equations and figures" in outage.message
+    assert outage.primary is not None and outage.primary.kind == "missing"
     # No outage gap; without a summary of what was converted the job is never "Ready to
     # share" (SW7), only "Ready".
-    assert state(2, 4).key == "ready_remains" and state(0, 4).key == "ready_remains"
+    assert state(0, 4).key == "ready_remains"
 
 
 def test_a_notice_no_decision_stands_behind_holds_back_ready_to_share():

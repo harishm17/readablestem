@@ -73,9 +73,10 @@ Failures become `Job.error_code` categories: `LayoutError.code`, "budget_<scope>
 "model_not_configured" or
 "internal_error". A finished job
 can carry a code too (`result_outcome`): "budget_<scope>" when a spend cap stopped model
-work part way (the result is partial), "pages_not_converted" when pages (or handwriting
-on typed pages) were kept as images. A result with nothing in it fails as "no_content",
-and one the upload probe should have refused (every page handwritten or scanned) with
+work part way (the result is partial), "model_unanswered" when the model service failed for
+part of it, "pages_not_converted" when pages (or handwriting on typed pages) were kept as
+images. A result with nothing in it fails as "no_content", and one
+the upload probe should have refused (every page handwritten or scanned) with
 the probe's code ("handwritten", "scanned", ...). Nothing from the document is logged.
 """
 
@@ -281,10 +282,10 @@ def result_outcome(result: DocumentResult) -> tuple[JobStatus, str | None]:
     types; for a result without them, "scanned" when every page was only a picture of a
     page; not when the image page pass ran, `result.image_pages`: such a PDF was let in to
     be read, and the pages it could not read are kept as images), "no_content" when the
-    result has no elements at all. Otherwise the job is
-    done, with a code when it is incomplete: the spend cap that stopped model work
-    ("budget_<scope>"), else "pages_not_converted" when pages or handwriting were kept as
-    images. A page the probe could not be sure of (a full-page picture with a short
+    result has no elements at all. Otherwise the job is done, with a code when it is incomplete:
+    the spend cap that stopped model work ("budget_<scope>"), "model_unanswered" when the model
+    service failed for part of it, else "pages_not_converted" when pages or handwriting were
+    kept as images. A page the probe could not be sure of (a full-page picture with a short
     title, ink not analysed in time) is kept as an image with a decision, never failed.
     """
     from readablestem.pipeline.page_type import KEPT_IMAGE_REASONS, refusal_code
@@ -304,6 +305,9 @@ def result_outcome(result: DocumentResult) -> tuple[JobStatus, str | None]:
         return JobStatus.FAILED, "no_content"
     if result.stopped_by in BUDGET_STOPS:
         return JobStatus.DONE, result.stopped_by
+    parts = {"fixes", "elements", "image_pages", "notices"}
+    if outcome.service_stopped(result.model_dump(mode="json", include=parts)):
+        return JobStatus.DONE, outcome.MODEL_UNANSWERED
     if any(f.reason in KEPT_IMAGE_REASONS for f in result.fixes):
         return JobStatus.DONE, PAGES_NOT_CONVERTED
     if image_only:  # a result from before page types, without its fixes' reasons

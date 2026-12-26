@@ -1463,6 +1463,7 @@ offer and the admin queue (F-213).
 | `stopped_limit` | Stopped: too large for one conversion | the job's own caps, out of memory | Needs you | Upload it again |
 | `stopped_unknown` | Stopped | a missing or unknown code; names the step it stopped in | Needs you | Try again (N left) |
 | `needs_decisions` | Needs your decisions | finished, decisions open | Needs you | Review |
+| `not_finished` | Not finished | finished, but the model service or the day's budget stopped before parts were read, and a try is left | Needs you | Convert the missing items, then Review or Download |
 | `partly_converted` | Partly converted | finished, none open, a gap note | Ready | Convert the missing items, or Download |
 | `ready` | Ready to post | finished, none open, no gap note, and the summary says ready (below) | Ready | Download, Share |
 | `ready_remains` | Ready | finished, none open, no gap note, but a part is a picture, a page is left out or a structure check failed: the message says which | Ready | Download, Share |
@@ -1473,7 +1474,7 @@ offer and the admin queue (F-213).
 A finished job's gaps (an outage, a budget stop, pages kept as pictures) are notes under
 the state ("Outcome codes on finished jobs", below); a note with nothing in it is not
 shown (F-319). A stopped job says nothing about decisions in its old result (F-314) and is
-not offered "Keep for 7 days": only `needs_decisions`, `partly_converted`, `ready`,
+not offered "Keep for 7 days": only `needs_decisions`, `not_finished`, `partly_converted`, `ready`,
 `ready_remains` and `look_first` have something to keep (F-316). Steps are the owner's; a reviewer gets Review, a viewer none.
 The badge color (`status-*` in app.css) comes from the tone and only repeats the words.
 `tests/test_web_batch.py` walks every key and checks each surface prints its label.
@@ -2374,7 +2375,8 @@ whose worker died is requeued when its lease runs out, whichever worker notices 
   none. Only a converter that takes `stage_progress` gets it.
 - **Outcome codes on finished jobs** (`worker.result_outcome`; status `done`, results
   available, but incomplete). They are gap notes of the job's state (`states.gaps_of`,
-  words from `web/outcome.py`): the state is "Needs your decisions" while any decision is
+  words from `web/outcome.py`): the state is "Not finished" while the service or a
+  limit left parts unread and a try is left, "Needs your decisions" while any other decision is
   open, else "Partly converted", never "Ready to post". A note with nothing in it is not
   shown (F-319: never "0 of N were not converted"). `ops.aggregate` counts them as
   `job error:<code>`:
@@ -2383,16 +2385,15 @@ whose worker died is requeued when its lease runs out, whichever worker notices 
   |---|---|---|
   | `budget_daily` | The daily cap ran out part way | Note "Stopped early": N of M equations and figures not converted, originals kept; "Convert the missing items" after 00:00 UTC |
   | `budget_job_usd`, `budget_job_calls` | The job's own cap ran out | Note "Stopped early": split the PDF |
+  | `model_unanswered` | The model service failed for some pages or items, however few | Note "Service outage": which pages the model did not read; "Convert the missing items" asks again for those only |
   | `pages_not_converted` | Pages kept as images, not converted (handwritten, scanned, or with drawings or writing nothing could be read from), or handwriting on typed pages kept as images | Note "Pages kept as pictures": which pages are handwritten, scanned or unread, or have handwriting on typed text; that the HTML keeps it (or each one) as an image marked “Not converted”; that hidden text guessed from them was not used. No OCR advice |
   | `scanned_pages` | Jobs from before page types: some pages were only scanned images | The same sentence, for scanned pages |
 
-  A finished job with no code whose equations, figures and tables mostly failed with
-  `model_api_error` or `model_timeout` has the note "Service outage" ("The model did
-  not answer for N of M ..."; read from the stored result on the job page; nothing is
-  stored on the job, and it goes away once enough of them are filled in). Each of those
-  items is an open decision, so the lists, which read no result, show the job as "Needs
-  your decisions". "Convert the missing items" on that page tries it again ("Trying a
-  document again", below).
+  Which pages the service or a limit stopped is one question with one answer,
+  `outcome.stopped_pages`, read from the stored result: the page reader's own record of each page
+  (`image_pages.per_page`) and its notices, less the pages a person has since decided. The message,
+  "Convert the missing items", the answers kept for the next try and the choice between an older
+  file and a new one all ask it.
 
   A finished LaTeX source job with no code whose reader left words or pictures unread
   (`SourceReport.unread_words`, `unread_pictures`) has the note "Parts not read", with the

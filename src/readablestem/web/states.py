@@ -108,6 +108,9 @@ TABLE: dict[str, Row] = {
     "stopped_limit": Row("Stopped: too large for one conversion", FAILED, True),
     "stopped_unknown": Row("Stopped", FAILED, True),
     "needs_decisions": Row("Needs your decisions", NEEDS_YOU, True),
+    # Finished, but the model service or the day's budget stopped before parts of it were read:
+    # the owner can have them converted, which comes before any decision about them.
+    "not_finished": Row("Not finished", NEEDS_YOU, True),
     # What a reader sees of "needs_decisions": the decisions are the owner's (`views.audience_of`).
     "being_checked": Row("Being checked", NEEDS_YOU, True),
     "partly_converted": Row("Partly converted", GAPS, True),
@@ -126,7 +129,9 @@ TABLE: dict[str, Row] = {
 # summary's (`pipeline.checked`) and the notices', never a template's.
 READY_KEYS = frozenset({"ready", "ready_remains", "look_first"})
 # The states that have something to keep, so "Keep for 7 days" is offered (F-316).
-KEEPS = READY_KEYS | {"needs_decisions", "partly_converted"}
+KEEPS = READY_KEYS | {"needs_decisions", "not_finished", "partly_converted"}
+# Gap notes of parts nobody has read yet, because the service or the day's budget stopped first.
+STOPPED_GAPS = frozenset({"service_outage", "stopped_early"})
 # Gap notes that converting again cannot close, so the job can still be shared.
 FINAL_GAPS = frozenset({"pages_as_pictures", "source_unread"})
 
@@ -260,7 +265,7 @@ class State:
     @property
     def task(self) -> str:
         """The heading over a finished job's actions: the task, never the label again (F-415)."""
-        return "Review" if self.key == "needs_decisions" else "Download"
+        return "Review" if any(s.kind == "review" for s in self.steps) else "Download"
 
     @property
     def download_in_status(self) -> bool:
@@ -622,13 +627,13 @@ def gaps_of(job: Facts, left: int, viewer: str = "owner", ctx: Context | None = 
     out: list[Gap] = []
     data = dict(result) if result else None
     offered = missing is not None
-    if not code and (outage := words.outage_message(data, offered=offered)):
+    if outage := words.outage_message(data, offered=offered):
         out.append(Gap("service_outage", "Service outage", outage, missing))
     if code in RETRYABLE_STOPS and (text := words.budget_message(data, code, offered=offered)):
         out.append(Gap("stopped_early", "Stopped early", text, missing))
     if code in LIMIT_STOPS and (text := words.budget_message(data, code)):
         out.append(Gap("too_large", "Stopped early", text))
-    if code in words.PAGES_NOT_CONVERTED and (text := words.pages_message(data)):
+    if _keeps_pictures(job) and (text := words.pages_message(data)):
         text, action = _offer(job, data, text, owner, ctx)
         if action is None and missing is not None and words.read_again_pages(data):
             # Pages the job asked to be read that the model did not answer for (ux-instructor
@@ -640,9 +645,19 @@ def gaps_of(job: Facts, left: int, viewer: str = "owner", ctx: Context | None = 
                 "counted against your daily pages, and your decisions are kept.",
             )
         out.append(Gap("pages_as_pictures", "Pages kept as pictures", text, action))
-    if not code and (text := words.unread_message(data)):
+    if text := words.unread_message(data):
         out.append(Gap(words.SOURCE_UNREAD, "Parts not read", text))
     return out
+
+
+def _keeps_pictures(job: Facts) -> bool:
+    """A finished document that keeps pages as pictures: by its code, or by its result when the
+    code says that a stop came first."""
+    if job.error_code in words.PAGES_NOT_CONVERTED:
+        return True
+    return job.error_code == words.MODEL_UNANSWERED and bool(
+        words.kept_pages(dict(job.result_json or {}))
+    )
 
 
 # The try that reads again the pages a job asked to be read and could not (`gaps_of`); the
@@ -689,7 +704,7 @@ def read_pages_step(job: Facts, settings: Settings | None) -> Step | None:
             explain="Converts this document from the file you uploaded, with its scanned and "
             "handwritten pages read. Its pages count against today's pages, as for an upload.",
         )
-    if job.status != JobStatus.DONE or job.error_code not in words.PAGES_NOT_CONVERTED:
+    if job.status != JobStatus.DONE or not _keeps_pictures(job):
         return None
     if not words.image_pages_in(dict(job.result_json or {})).possible:
         return None
@@ -784,14 +799,21 @@ def finished_facts(result: object) -> dict[str, Any] | None:
 
 def _done(job: Facts, counts: Counts, left: int, viewer: str, ctx: Context | None = None) -> State:
     gaps = gaps_of(job, left, viewer, ctx)
+    review = Step("review", "Review", f"/jobs/{job.id}/review")
+    download = Step("download", "Download", f"/jobs/{job.id}/download")
+    missing = [g for g in gaps if g.code in STOPPED_GAPS and g.action is not None]
+    if missing:
+        # What was never read is converted first: a decision about it would be made for nothing.
+        asks = job_page.open_decisions_line(counts.open, viewer) if counts.open else ""
+        assert missing[0].action is not None
+        steps = (missing[0].action, review if counts.open else download)
+        return _make("not_finished", _said(*(g.text for g in gaps), asks), steps, gaps)
     if counts.open:
         if viewer == "reader":  # a reader gets nothing of it until the owner is done (SW16)
             return _make("being_checked", job_page.OWNER_STILL_CHECKING, (), gaps)
-        steps = (Step("review", "Review", f"/jobs/{job.id}/review"),)
         return _make(
-            "needs_decisions", job_page.open_decisions_line(counts.open, viewer), steps, gaps
+            "needs_decisions", job_page.open_decisions_line(counts.open, viewer), (review,), gaps
         )
-    download = Step("download", "Download", f"/jobs/{job.id}/download")
     share = Step("share", "Share", f"/jobs/{job.id}#sharing-heading")
     held = _held(job.result_json, owner=viewer == "owner")
     things = list(dict.fromkeys(CHECK_LINES[c].holds for c in held))

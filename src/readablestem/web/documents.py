@@ -137,8 +137,8 @@ class DocumentRow:
 
     @property
     def decide(self) -> bool:
-        """Finished, with decisions open: a row "Review next" can open."""
-        return self.group == states.NEEDS and not (self.state and self.state.stopped)
+        """Finished, and the next step is its decisions: a row "Review next" can open."""
+        return self.action is not None and self.action.kind == "review"
 
 
 def ready_newest_first(rows: Sequence[DocumentRow]) -> list[DocumentRow]:

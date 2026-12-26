@@ -173,7 +173,7 @@ def test_a_job_the_daily_cap_stops_part_way_is_not_shown_as_a_normal_success(env
     # The list says what is left to do, never that it is ready (F-033).
     listed = page_text(env.browser.get("/app").text)
     assert states.TABLE["ready"].label not in listed
-    assert any(states.TABLE[k].label in listed for k in ("needs_decisions", "partly_converted"))
+    assert states.TABLE["not_finished"].label in listed
     # The partial result is still there to use.
     assert fetch(env.browser, f"/jobs/{job_id}/download").status_code == 200
 
