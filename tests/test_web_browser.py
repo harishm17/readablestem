@@ -259,5 +259,5 @@ def test_a_link_to_a_folded_answer_opens_it(site, browser):
     page = browser.new_page()
     page.goto(site.base + "/")
     page.get_by_role("link", name="Who can use it").click()
-    page.get_by_text("ReadableSTEM is a free beta").wait_for(state="visible", timeout=5000)
+    page.get_by_text("never student records").wait_for(state="visible", timeout=5000)
     page.close()
