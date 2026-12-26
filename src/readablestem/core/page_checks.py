@@ -192,6 +192,8 @@ ROWS: tuple[CheckLine, ...] = (
     _page("page_reader_stopped", "optional", not_checked=True),
     # a typed page the page reader gave no usable answer for: this tool's rules read it
     _page("page_reader_unread", "optional", not_checked=True),
+    # a page the second look did not reach or gave no usable answer for
+    _page("second_look_missing", "optional", not_checked=True),
     # --- the file as opened, and the reviewer's edits
     # the last pages of a repaired PDF are empty
     _page("file_cut_off", "required", holds="the PDF itself, which looks cut off"),

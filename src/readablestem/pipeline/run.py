@@ -153,12 +153,14 @@ from readablestem.pipeline import (
     output_audit,
     page_joins,
     page_labels,
+    page_listing,
     page_order,
     page_reader_build,
     page_reader_layer_check,
     page_reader_pass,
     page_type,
     reader_route,
+    second_look,
     slides,
     step_facts,
     table_math,
@@ -1275,6 +1277,24 @@ def _stats(
     )
 
 
+def _with_costs(
+    stats: DocumentStats, costs: Mapping[int, float], calls: int, *, total: float
+) -> DocumentStats:
+    """The counts with a page-level pass added: its calls, its cost and each page's share."""
+    return stats.model_copy(
+        update={
+            "cost_usd": round(stats.cost_usd + total, 8),
+            "model_calls": stats.model_calls + calls,
+            "per_page": [
+                p.model_copy(update={"cost_usd": round(p.cost_usd + costs[p.page], 8)})
+                if p.page in costs
+                else p
+                for p in stats.per_page
+            ],
+        }
+    )
+
+
 def _prompt_versions(fixes: list[Fix]) -> dict[str, str]:
     """The prompt each step sends first, overridden by the versions actually sent."""
     versions = {
@@ -2322,6 +2342,47 @@ def _convert(
         triage.stamp(run.fixes.values())
         ordered = _ordered_fixes(elements, run.fixes)
         html = render()
+    # The second look: each page read from its picture is compared with it once more, as the
+    # student will get it, and what the check finds wrong is a decision on its element.
+    looks: list[second_look.Look] = []
+    if settings.feature_second_look and settings.feature_page_reader and image_built:
+        watch.stage("second_look")
+        try:
+            listed = page_listing.list_pages(
+                html,
+                {
+                    f.element_id: f.equation.speech
+                    for f in ordered
+                    if f.equation is not None and f.equation.speech
+                },
+                later={e.id: [p.page for p in e.later_parts] for e in elements if e.later_parts},
+            )
+        except Exception as exc:  # (like the conservation check: the page stands as drawn)
+            log.warning("second look skipped: %s", type(exc).__name__)
+            skipped.append(
+                ShadowFact(step=second_look.STEP, outcome="failed", error=type(exc).__name__)
+            )
+            listed = {}
+        pages_as_read = {
+            page: lines for page, lines in listed.items() if page in image_built and lines.text
+        }
+        sending = _RecordingClient(client, call_observer)
+        looks = second_look.look_at(
+            sending if step_cache is None else _PageAnswers(sending, step_cache, settings),
+            settings,
+            pdf_bytes,
+            pages_as_read,
+            concurrency=concurrency,
+        )
+        for look in looks:
+            measured.extend(step_facts.of_calls(look.calls, look.page))
+        raised = second_look.raise_findings(looks, pages_as_read, elements, run.fixes)
+        if raised:
+            run.fixes.update({fix.element_id: fix for fix in raised})
+            triage.stamp(run.fixes.values())
+            ordered = _ordered_fixes(elements, run.fixes)
+            html = render()
+    look_summary = second_look.summary_of(looks) if looks else None
     triage.join_places(ordered, elements)  # after the last decision was raised
     _send(stage_progress, "checks")
     watch.stage("checks")
@@ -2366,19 +2427,11 @@ def _convert(
     )
     if image_summary is not None:
         costs = {r.page: r.cost_usd for r in image_summary.per_page}
-        stats = stats.model_copy(
-            update={
-                "cost_usd": round(stats.cost_usd + image_summary.cost_usd, 8),
-                "model_calls": stats.model_calls + image_summary.calls,
-                "per_page": [
-                    p.model_copy(update={"cost_usd": round(p.cost_usd + costs[p.page], 8)})
-                    if p.page in costs
-                    else p
-                    for p in stats.per_page
-                ],
-            }
-        )
+        stats = _with_costs(stats, costs, image_summary.calls, total=image_summary.cost_usd)
         image_page.final_counts(image_summary, elements, ordered)
+    if look_summary is not None:
+        costs = {look.page: sum(c.cost_usd for c in look.calls if not c.shared) for look in looks}
+        stats = _with_costs(stats, costs, look_summary.calls, total=look_summary.cost_usd)
     log.info(
         "convert_pdf done: pages=%d fixes=%d calls=%d cost_usd=%.4f latency_ms=%d",
         stats.pages,
@@ -2406,6 +2459,7 @@ def _convert(
             [p for p in order_summary.stopped_pages if p not in left],
             [p for p in order_summary.unchecked_pages if p not in left],
         ),
+        *second_look.notices(look_summary),
         *([page_checks.make("signs_misnamed", count=misnamed)] if misnamed else []),
     ]
     derived = [
@@ -2440,8 +2494,11 @@ def _convert(
         page_glyphs=[ledger.record(page) for page, ledger in sorted(doc.glyphs.items())],
         page_order=order_summary,
         image_pages=image_summary,
+        second_look=look_summary,
     )
     result.prompt_versions["page_order"] = page_order.PROMPT_VERSION
+    if look_summary is not None:
+        result.prompt_versions["second_look"] = second_look.PROMPT_VERSION
     if image_summary is not None:
         result.prompt_versions["image_page"] = image_page.PROMPT_VERSION
     return ConversionOutput(result=result, crops=run.crops, facts=facts)

@@ -177,6 +177,7 @@ Step = Literal[
     "image_page",
     "page_reader",
     "page_reader_figure",
+    "second_look",
 ]
 
 # "cut_off": a free-text answer that ran into its output limit (the text so far is kept).
@@ -783,6 +784,19 @@ class ReaderDoubt(BaseModel):
     alt: str = Field(default="", exclude_if=lambda v: not v)
 
 
+class PageFinding(BaseModel):
+    """What the second look at a finished page says is wrong in a block (`pipeline.second_look`):
+    the version's words, what the picture of the page shows there, and what a student would get
+    wrong. The reviewer's, never the student's: the block asks for a decision (`second_look`) and
+    the review card shows it beside the picture. A model wrote it, so it may be mistaken."""
+
+    version_says: str
+    page_shows: str
+    why: str
+    view: Literal["text", "listen", "both"] = "both"  # wrong in braille, in what is said, or both
+    sure: bool = True
+
+
 class HeadingFix(BaseModel):
     level: int = Field(ge=1, le=6)
     text: str
@@ -1095,6 +1109,8 @@ class Element(BaseModel):
     # read. Not anchored in `text` (a figure's or a table's words have no runs), so no edit
     # moves it.
     doubts: list[ReaderDoubt] = Field(default_factory=list, exclude_if=lambda v: not v)
+    # What the second look at the finished page found wrong in this element; the reviewer's too.
+    findings: list[PageFinding] = Field(default_factory=list, exclude_if=lambda v: not v)
     # Preformatted paragraphs: what the lines are, set by whoever found them. "algorithm":
     # pseudocode, whose steps are written as a nested list (the nesting is spoken); "program":
     # code a student may copy and run, written as a `<pre>` with its spaces. None on a block
@@ -1406,6 +1422,20 @@ class PageOrderSummary(BaseModel):
     unchecked_pages: list[int] = Field(default_factory=list, exclude_if=lambda v: not v)
 
 
+class SecondLookSummary(BaseModel):
+    """What the second look did for one document (`pipeline.second_look`). Content-free: counts,
+    pages and cost only. `cost_usd` is also in `DocumentStats.cost_usd`."""
+
+    pages: int = 0  # pages offered to the check
+    calls: int = 0
+    cost_usd: float = 0.0
+    findings: int = 0
+    stopped_by: str | None = None  # a spend cap that ended the check early
+    stopped_pages: list[int] = Field(default_factory=list, exclude_if=lambda v: not v)
+    # pages (0-based) whose call failed or whose answer could not be read
+    unchecked_pages: list[int] = Field(default_factory=list, exclude_if=lambda v: not v)
+
+
 class ImagePageRecord(BaseModel):
     """What the image page pass did for one page (ADR 0007). Content-free: a code, counts,
     cost. `outcome` is "converted" or why the page stayed an image: a `ModelCall.outcome`
@@ -1642,6 +1672,9 @@ class DocumentResult(BaseModel):
     page_routes: list[PageRoute] = Field(default_factory=list, exclude_if=lambda v: not v)
     # The image page pass (ADR 0007); None when the flag was off, and left out of the JSON.
     image_pages: ImagePagesSummary | None = Field(default=None, exclude_if=lambda v: v is None)
+    # The second look at the finished pages; None when the switch was off or no page was read
+    # from its picture.
+    second_look: SecondLookSummary | None = Field(default=None, exclude_if=lambda v: v is None)
     # Where the document came from: "pdf" (every result before this field), "latex" (a LaTeX
     # source converted by `readablestem.source`, which has no pages to show) or "docx"
     # (a Word file read from the file itself, `source.docx_reader`). Left

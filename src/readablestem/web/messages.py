@@ -222,6 +222,9 @@ CHECK_MESSAGES: dict[tuple[str, str], str] = {
     ): "The tool was not sure of something here: what it was unsure of is listed with the "
     "other way it may read. Look at the original page and correct the words or the formula if "
     "it is wrong.",
+    ("page.second_look", "second_look"): "The tool compared the finished page with the original a "
+    "second time and says something here is wrong. What it found is listed on this card. It can "
+    "be mistaken: look at the original page, and correct the item if it is wrong.",
     ("page_reader.omitted_words", "words_omitted"): "Some words that are on this page may be "
     "missing from the reading. This note is about the whole page, not this item: compare "
     "the converted page with the original and add what is missing.",
@@ -671,6 +674,9 @@ NOTICE_MESSAGES: dict[str, str] = {
     "page_reader_unread": "The model's reading of this page could not be used (it did not "
     "answer, or its answer did not pass this tool's check), so the page has the text and layout "
     "this tool's rules found in the PDF. Compare it with the original.",
+    "second_look_missing": "This tool compares each page it read with the original a second time. "
+    "It could not do that for this page (the model gave no usable answer, or the budget for this "
+    "document ran out), so compare this page with the original.",
     "page_omitted": "You left this page out of the student file and of the review, and the "
     "file says that it is not there.",
     # "{count}" is the number of paragraphs or list items left out of this page.

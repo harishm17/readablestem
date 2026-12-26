@@ -347,7 +347,7 @@ def _ol_marker(kind: str, n: int) -> str:
     return str(n)
 
 
-def _ol_markers(node: Node, entries: Sequence[Node]) -> list[str]:
+def ol_markers(node: Node, entries: Sequence[Node]) -> list[str]:
     """The marker the browser draws before each item of a numbered list ("9.", "c.", "iv."),
     counted as HTML counts them: `start`, `reversed`, `type` and an item's own `value`. On the
     page that number is content (an exam's question 9), and it is nowhere in the item's words.
@@ -813,6 +813,7 @@ class _Transcript:
     def definitions(self, node: Node, depth: int) -> None:
         for child in node.children:
             if isinstance(child, Node) and child.tag in ("dt", "dd"):
+                self._anchor = child.get("id") or self._anchor
                 role = LISTEN_LABELS["term" if child.tag == "dt" else "definition"]
                 blocks = next((i for i, c in enumerate(child.children) if self._stands(c)), None)
                 words = Node(child.tag, child.attrs, child.children[:blocks])
@@ -840,9 +841,10 @@ class _Transcript:
         word = LISTEN_LABELS["list"]
         self.add(word, count + nested, "list", say=f"{word}, {count}{nested}")
         outer = self._label, self._marker, self._marker_at
-        markers = _ol_markers(node, entries)
+        markers = ol_markers(node, entries)
         self._lists += 1
         for k, (entry, marker) in enumerate(zip(entries, markers, strict=True), 1):
+            self._anchor = entry.get("id") or self._anchor
             label = self._label = f"{_LIST_ITEM} {k} of {n}"
             first = self._marker_at = len(self.items)
             self._marker = marker
@@ -1223,9 +1225,7 @@ def build_transcript(
     equation's MathML -> the MathML that panel may draw."""
     builder = parse(html)
     transcript = _Transcript(builder, speeches, max_rows, picture_url, draw_math)
-    root = next(
-        (c for c in builder.root.children if isinstance(c, Node) and c.tag == "html"), builder.root
-    )
+    root = _document(builder)
     lang = root.get("lang")
     transcript.lang = lang
     title = spoken_words(builder.title)
@@ -1239,6 +1239,20 @@ def build_transcript(
     body = next((c for c in root.children if isinstance(c, Node) and c.tag == "body"), root)
     transcript.walk(body, 0)
     return _before_the_lesson(transcript.items)
+
+
+def _document(builder: _Builder) -> Node:
+    children = builder.root.children
+    return next((c for c in children if isinstance(c, Node) and c.tag == "html"), builder.root)
+
+
+def said_of(builder: _Builder, part: Node, speeches: Mapping[str, str] | None = None) -> list[Item]:
+    """What is said for the children of `part`, a piece of the document `builder` parsed: every
+    row of its tables, and nothing of what comes before the lesson."""
+    transcript = _Transcript(builder, speeches, max_rows=10**6)
+    transcript.lang = _document(builder).get("lang")
+    transcript.walk(part, 0)
+    return transcript.items
 
 
 def _before_the_lesson(items: list[Item]) -> list[Item]:

@@ -45,7 +45,7 @@ Things that differ from OpenAI, all on by default and safe to leave:
   Claude (2,048 on OpenAI, whose reasoning is counted inside the limit).
 - One step can have a model of its own, with its own effort: `ANTHROPIC_STEP_MODELS`, for
   example `{"figure": "claude-opus-5-6:high"}` (steps `equation`, `figure`, `table`,
-  `page_order`, `page_reader`; without an effort, the step's own or `ANTHROPIC_EFFORT_MAIN`).
+  `page_order`, `page_reader`, `second_look`; without an effort, the step's own or `ANTHROPIC_EFFORT_MAIN`).
   The main model is its fallback. The page reader starts only on what it was measured on.
 - Refusals: a request that a model's safety classifiers decline is a `refused` outcome, and goes
   once to the other model (`Settings.fallback_for`; a page reader's request to
@@ -112,6 +112,13 @@ times). The limits stayed as they were, so they now bound the pages of a day:
 | `OPEN_TIER_USER_DAILY_SPEND_CAP_USD` $1, one new account | about 13 (a call needs $0.235 free, so reading stops at about $0.77) |
 | `MAX_USD_PER_JOB` $6, one document | about 105; at $0.110 a page (the 90th percentile) about 52 |
 
+**With the second look on** (`FEATURE_SECOND_LOOK=true`, [page-reader.md](page-reader.md), "The
+second look") a page costs about $0.022 more, so about $0.079 at the mean, and the same limits
+bound fewer pages: the whole site about 125 a day, all new accounts together about 50, one new
+account about 10, one document about 75. The second look runs once every page is read, so what one
+document's cap leaves short is the check, not the reading: a page it did not reach stands as
+it was built, with an optional note.
+
 A page past a limit keeps layout's text, and the job page says so. `readablestem ops launch-check`
 therefore warns that the daily cap is below one invited user's quota of 300 pages: that is true and
 accepted, because the caps bound the money.
@@ -139,7 +146,8 @@ costs, how long it takes"). The two figures the public pages are built from,
 `TYPICAL_PAGE_USD` and `DENSE_PAGE_USD` are kept in `ops/limits.py` (with the values) and are
 changed only from a replay of held-out documents.
 
-The planning rate is `PLANNING_USD_PER_PAGE` in `ops/limits.py`, the mean page's cost;
+The planning rate is `PLANNING_USD_PER_PAGE` in `ops/limits.py`, the mean page's cost
+(`SECOND_LOOK_USD_PER_PAGE` more with the second look on);
 a document of the most pages one job takes (`MAX_PAGES_PER_JOB`) at that rate costs that
 many times it. Worst-case reservations are `models.pricing.reservation_usd`; eight
 calls are in flight at once (`MODEL_CONCURRENCY`, "Concurrency" below).

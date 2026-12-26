@@ -48,7 +48,7 @@ PROVIDER_LIMIT_DEFAULTS: dict[str, dict[str, float]] = {
 }
 Effort = Literal["low", "medium", "high", "xhigh", "max"]
 # The steps whose model can be set on its own (`Settings.anthropic_step_models`).
-ModelStep = Literal["equation", "figure", "table", "page_order", "page_reader"]
+ModelStep = Literal["equation", "figure", "table", "page_order", "page_reader", "second_look"]
 
 
 # The Postgres volume in production (`postgresVolume` in .railway/railway.ts); raise both together.
@@ -324,6 +324,10 @@ class Settings(BaseSettings):
     # (`web.recipients`, `page_reader_typed`), and a production start with it on is refused before
     # the day that row names. It matters only when `feature_page_reader` is on.
     page_reader_typed_pages: bool = False
+    # The second look (`pipeline.second_look`): once a document is built, each page read from its
+    # picture is compared with that picture again, and what would mislead a student becomes a
+    # required decision. About 2 cents a page. It matters only with `feature_page_reader` on.
+    feature_second_look: bool = False
     # LaTeX source uploads (`readablestem.source`): a `.tex` file or a zip of a
     # project, converted by LaTeXML in a sandbox. Off until `readablestem ops sandbox-probe`
     # passes on the deployed image and the image was built with INSTALL_LATEXML (docs/security.md,
@@ -469,6 +473,24 @@ class Settings(BaseSettings):
         return self
 
     @model_validator(mode="after")
+    def _second_look_measured(self) -> Settings:
+        """The same rule for the second look: only the measured model, prompt and effort."""
+        if not (self.feature_page_reader and self.feature_second_look):
+            return self
+        from readablestem.pipeline import second_look
+
+        model = self.model_for("second_look")
+        effort = self.anthropic_effort_for("second_look", model, second_look.EFFORT)
+        if (model, second_look.PROMPT_VERSION) not in second_look.MEASURED or (
+            effort != second_look.EFFORT
+        ):
+            raise ValueError(
+                f"FEATURE_SECOND_LOOK was never measured on {model!r} at effort {effort!r} "
+                f"with prompt {second_look.PROMPT_VERSION}"
+            )
+        return self
+
+    @model_validator(mode="after")
     def _provider_limits(self) -> Settings:
         """A job cap the environment did not set takes the provider's default. Written to
         `__dict__` so it does not count as set: `with_provider` then lets a switch back to
@@ -570,7 +592,11 @@ class Settings(BaseSettings):
 
     def model_for(self, step: ModelStep) -> str:
         """The model `step` asks first: the one set for it, else its role's."""
-        role = {"page_order": self.cheap_model, "page_reader": PAGE_READER_MODEL}
+        role = {
+            "page_order": self.cheap_model,
+            "page_reader": PAGE_READER_MODEL,
+            "second_look": PAGE_READER_MODEL,
+        }
         return self._step_model(step)[0] or role.get(step, self.main_model)
 
     def anthropic_effort_for(self, step: str, model: str, own: str | None) -> str:

@@ -50,7 +50,15 @@ from pydantic import TypeAdapter
 from sqlalchemy import select
 
 from readablestem.core import triage, uid
-from readablestem.core.types import INLINE_MARKER_RE, DocumentResult, Element, Fix, Kind, Status
+from readablestem.core.types import (
+    INLINE_MARKER_RE,
+    DocumentResult,
+    Element,
+    Fix,
+    Kind,
+    PageFinding,
+    Status,
+)
 from readablestem.pipeline import table_math
 from readablestem.pipeline.notices import OPTION_LABELS_REASON
 from readablestem.pipeline.validate import ALT_MAX_CHARS
@@ -454,6 +462,8 @@ class Panel:
     layers: list[str] = field(default_factory=list)
     # What it was unsure of in the block, with the other reading (`web.reading_chips.doubt_notes`).
     doubts: list[str] = field(default_factory=list)
+    # What the second look at the finished page found wrong in the block (`Element.findings`).
+    findings: list[PageFinding] = field(default_factory=list)
     region_url: str | None = None  # the item with the page around it
     region_alt: str = ""
     region_size: tuple[int, int] | None = None  # its size in pixels (width, height), about
@@ -961,6 +971,7 @@ class SplitBuilder:
         panel.slips = slip_notes(element, fix)
         panel.layers = layer_notes(element)
         panel.doubts = doubt_notes(element)
+        panel.findings = element.findings if element is not None else []
         if page:
             panel.show_on_page = self.url(
                 item=fix.element_id, page=page, anchor=f"box-{fix.element_id}"

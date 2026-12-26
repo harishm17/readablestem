@@ -1,0 +1,311 @@
+"""The second look: each page read from its picture is compared once more with that picture, as
+the student will get it (`feature_second_look`; docs/page-reader.md, "The second look").
+
+The page reader reads the picture and writes the page; nothing after it sees both. So once the
+whole document is built, one call for each such page gets the page's picture and the finished page
+as two numbered lists (`page_listing`: what braille shows, what a screen reader says) and names
+only what would mislead a student. Each finding is a required decision on the element its line was
+made from: the review card says what the version says, what the page shows and why it matters. The
+check changes no word of the page.
+
+The answer is untrusted text: it is parsed into `PageFinding`, its lengths are capped, and it is
+shown to the reviewer only. Nothing of it is logged. An answer that cannot be read, a model error
+and a spend cap leave the page as it was, and the page's notice says that nobody looked twice.
+"""
+
+from __future__ import annotations
+
+import io
+import json
+import logging
+import re
+import threading
+from collections import Counter
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from dataclasses import dataclass, field
+from typing import Final, Literal
+
+from PIL import Image
+from pydantic import BaseModel, ValidationError
+
+from readablestem.config import ConfigError, Settings
+from readablestem.core import triage
+from readablestem.core.budget import BudgetExceeded
+from readablestem.core.page_checks import make
+from readablestem.core.types import (
+    KEPT_ORIGINAL_STATUSES,
+    Check,
+    Element,
+    Fix,
+    ModelCall,
+    Notice,
+    PageFinding,
+    SecondLookSummary,
+    Status,
+)
+from readablestem.models.base import TextClient, VisionRequest
+from readablestem.models.pricing import UnknownModelError
+from readablestem.models.prompts import load_prompt
+from readablestem.models.router import ask_text, calls_made
+from readablestem.pipeline import page_reader
+from readablestem.pipeline.page_listing import Line, PageLines
+
+log = logging.getLogger(__name__)
+
+STEP: Final = "second_look"
+PROMPT: Final = load_prompt("second_look")
+PROMPT_VERSION: Final = PROMPT.version
+# The (model, prompt version) pairs measured (docs/page-reader.md, "The second look").
+MEASURED: Final = frozenset({("claude-sonnet-5-6", "second_look-665ac073")})
+EFFORT: Final = "medium"
+MAX_OUTPUT_TOKENS: Final = 12000  # thinking and answer together, as measured
+TIMEOUT_S: Final = 150.0
+
+SOURCE: Final = "second_look"  # `triage.SOURCES`
+CODE: Final = "second_look"  # `triage.REASONS`
+_CHECK: Final = "page.second_look"
+
+# Kept of one page's answer: more findings than this say the page as a whole is wrong, and the
+# first ones say it as well as all of them.
+MAX_FINDINGS: Final = 12
+_MAX_CHARS: Final = 400
+
+_ANSWER = re.compile(r"<answer>(.*?)</answer>", re.DOTALL)
+_WORD = re.compile(r"\w+|[^\w\s]")
+
+
+class _Said(BaseModel):
+    """One error of the answer, as the prompt asks for it."""
+
+    view: Literal["text", "listen", "both"] = "both"
+    line: int = 0
+    version_says: str = ""
+    page_shows: str = ""
+    why: str = ""
+    sure: Literal["certain", "likely"] = "likely"
+
+
+@dataclass
+class Look:
+    """What the check of one page gave. `errors` is None when there is no usable answer."""
+
+    page: int
+    errors: list[_Said] | None = None
+    calls: list[ModelCall] = field(default_factory=list)
+    stopped: BudgetExceeded | None = None
+
+
+def _numbered(lines: Sequence[Line], tag: str) -> str:
+    listed = "\n".join(f"{i} {line.text}" for i, line in enumerate(lines, 1))
+    return f"<{tag}>\n{page_reader.defanged(listed, tag)}\n</{tag}>"
+
+
+def build_request(png: bytes, lines: PageLines, *, model: str) -> VisionRequest:
+    """The check's request for one page: its picture, then the finished page in its two lists.
+    The lists are the file's own words, i.e. untrusted: each stands in its own tag, whose name is
+    taken out of it."""
+    text, listen = _numbered(lines.text, "text"), _numbered(lines.listen, "listen")
+    return VisionRequest(
+        step=STEP,
+        model=model,
+        prompt_version=PROMPT_VERSION,
+        instructions=PROMPT.text,
+        images=[png],
+        context_text=f"{text}\n\n{listen}\n\nCheck this page.",
+        max_output_tokens=MAX_OUTPUT_TOKENS,
+        effort=EFFORT,
+        timeout_s=TIMEOUT_S,
+        free_text=True,
+        strict_picture_size=True,
+    )
+
+
+def parse_answer(text: str) -> list[_Said] | None:
+    """The errors an answer names; None when it is not the JSON the prompt asks for. An entry that
+    does not have the shape is left out, and the others stand."""
+    found = _ANSWER.search(text)
+    try:
+        errors = json.loads(found[1])["errors"] if found else None
+    except (ValueError, KeyError, TypeError):
+        return None
+    if not isinstance(errors, list):
+        return None
+    said: list[_Said] = []
+    for entry in errors:
+        try:
+            said.append(_Said.model_validate(entry))
+        except ValidationError:
+            continue
+    return None if errors and not said else said[:MAX_FINDINGS]
+
+
+def _look(client: TextClient, model: str, pdf_bytes: bytes, page: int, lines: PageLines) -> Look:
+    look = Look(page)
+    try:
+        picture, png = page_reader.encode_picture(page_reader.picture_of(pdf_bytes, page))
+        text = ask_text(client, build_request(png, lines, model=model), look.calls)
+        if look.calls[-1].outcome == "oversized_image":  # (refused unread: nothing was billed)
+            smaller = picture.resize(
+                (picture.width * 9 // 10, picture.height * 9 // 10), Image.Resampling.LANCZOS
+            )
+            out = io.BytesIO()
+            smaller.save(out, "PNG")
+            text = ask_text(client, build_request(out.getvalue(), lines, model=model), look.calls)
+        if text and look.calls[-1].outcome == "ok":
+            look.errors = parse_answer(text)
+    except BudgetExceeded as exc:
+        look.calls += calls_made(exc)
+        look.stopped = exc
+    except (ConfigError, UnknownModelError):
+        raise
+    except Exception as exc:  # the check never sinks a job: the page stands as it was built
+        log.warning("second look failed on a page: %s", type(exc).__name__)
+    return look
+
+
+def look_at(
+    client: TextClient,
+    settings: Settings,
+    pdf_bytes: bytes,
+    pages: Mapping[int, PageLines],
+    *,
+    concurrency: int = 4,
+    on_page: Callable[[int, int], None] | None = None,
+) -> list[Look]:
+    """Every page of `pages` (0-based -> its lines) checked, in page order. Once a spend
+    reservation is refused, no further page is asked about."""
+    model = settings.model_for(STEP)
+    stopped = threading.Event()
+    refusal: list[BudgetExceeded] = []
+
+    def one(number: int) -> Look:
+        if stopped.is_set():
+            return Look(number, stopped=refusal[0])
+        look = _look(client, model, pdf_bytes, number, pages[number])
+        if look.stopped is not None:
+            refusal.append(look.stopped)
+            stopped.set()
+        return look
+
+    with ThreadPoolExecutor(max(1, concurrency), thread_name_prefix="secondlook") as pool:
+        futures = [pool.submit(one, number) for number in sorted(pages)]
+        try:
+            for done, _ in enumerate(as_completed(futures), start=1):
+                if on_page is not None:
+                    on_page(done, len(futures))
+        except BaseException:
+            pool.shutdown(wait=True, cancel_futures=True)
+            raise
+        return [future.result() for future in futures]
+
+
+# ------------------------------------------------------------------- from a line to its element
+
+
+def _place(said: _Said, lines: PageLines, known: Mapping[str, Element]) -> str | None:
+    """The element an error is about: that of the line that holds most of the words it quotes
+    (the line it names, among equals), else the nearest one above that line that has an element,
+    else the page's first."""
+    views = [lines.text, lines.listen] if said.view == "both" else [getattr(lines, said.view)]
+    quoted = Counter(_WORD.findall(said.version_says.casefold()))
+
+    def held(line: Line) -> int:
+        return (quoted & Counter(_WORD.findall(line.text.casefold()))).total()
+
+    ranked = [
+        (held(line), i == said.line, -abs(i - said.line), -n, view, i)
+        for n, view in enumerate(views)
+        for i, line in enumerate(view, 1)
+    ]
+    if ranked:
+        *_, view, at = max(ranked, key=lambda row: row[:4])
+        for line in reversed(view[:at]):
+            if line.element in known:
+                return line.element
+    return next((x.element for x in [*lines.text, *lines.listen] if x.element in known), None)
+
+
+def _finding(said: _Said) -> PageFinding:
+    def short(text: str) -> str:
+        words = " ".join(text.split())
+        return words if len(words) <= _MAX_CHARS else words[: _MAX_CHARS - 1] + "…"
+
+    return PageFinding(
+        version_says=short(said.version_says),
+        page_shows=short(said.page_shows),
+        why=short(said.why),
+        view=said.view,
+        sure=said.sure == "certain",
+    )
+
+
+def raise_findings(
+    looks: Iterable[Look],
+    pages: Mapping[int, PageLines],
+    elements: list[Element],
+    fixes: Mapping[str, Fix],
+) -> list[Fix]:
+    """Put each finding on its element (`Element.findings`, in place in `elements`) and give the
+    fixes that ask for the decision on them. An element with no fix gets one, as for words the
+    page lost (`notices.not_on_page_decisions`); an accepted fix becomes the decision, keeping
+    what it holds; one that already waits for a person, or was kept as it was, keeps its own
+    decision, and the findings are shown on its card."""
+    known = {element.id: element for element in elements}
+    found: dict[str, list[PageFinding]] = {}
+    for look in looks:
+        for said in look.errors or []:
+            place = _place(said, pages[look.page], known)
+            if place is not None:
+                found.setdefault(place, []).append(_finding(said))
+    asked: list[Fix] = []
+    for i, element in enumerate(elements):
+        if element.id not in found:
+            continue
+        elements[i] = element.model_copy(update={"findings": found[element.id]})
+        check = Check(name=_CHECK, passed=False, severity="warning", code=CODE)
+        own = fixes.get(element.id)
+        if own is None:
+            asked.append(
+                Fix(
+                    element_id=element.id,
+                    kind=element.kind,
+                    status=Status.NEEDS_REVIEW,
+                    review=triage.required(CODE, element.kind, element_id=element.id),
+                    checks=[check],
+                    sources=[SOURCE],
+                )
+            )
+            continue
+        decision = own.model_copy(update={"sources": list(own.sources)})
+        # (before the status: on a fix nobody is asked about yet it opens the decision)
+        triage.add_source(decision, SOURCE, CODE)
+        if decision.status not in KEPT_ORIGINAL_STATUSES:
+            decision.checks = [*own.checks, check]
+            decision.status = Status.NEEDS_REVIEW
+        asked.append(decision)
+    return asked
+
+
+def summary_of(looks: Sequence[Look]) -> SecondLookSummary:
+    calls = [call for look in looks for call in look.calls if not call.shared]
+    stopped = [look for look in looks if look.stopped is not None]
+    return SecondLookSummary(
+        pages=len(looks),
+        calls=len(calls),
+        cost_usd=round(sum(call.cost_usd for call in calls), 8),
+        findings=sum(len(look.errors or []) for look in looks),
+        stopped_by=stopped[0].stopped.scope if stopped and stopped[0].stopped else None,
+        stopped_pages=[look.page for look in stopped],
+        unchecked_pages=[
+            look.page for look in looks if look.errors is None and look.stopped is None
+        ],
+    )
+
+
+def notices(summary: SecondLookSummary | None) -> list[Notice]:
+    """One optional notice for each page that was not looked at twice. Content-free."""
+    if summary is None:
+        return []
+    missed = sorted({*summary.stopped_pages, *summary.unchecked_pages})
+    return [make("second_look_missing", page=page) for page in missed]

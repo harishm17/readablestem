@@ -60,6 +60,18 @@
 {# What the reader said it was unsure how to write in a block (web.reading_chips.slip_notes):
    not on the student's page, shown so the reviewer can look at the picture and decide. #}
 {% macro slips_card(p) %}
+{% if p.findings %}
+{% set eid = p.item.element_id %}
+<section class="chips reader-notes" aria-labelledby="findings-title-{{ eid }}">
+  <h3 id="findings-title-{{ eid }}" class="part-label">Compared with the original again</h3>
+  <p class="hint">A second look at the finished page says {{ "this is" if p.findings|length == 1 else "these are" }} wrong. It can be mistaken: check it against the picture.</p>
+  <ul>{% for f in p.findings %}<li>
+    {% if f.version_says %}<p><strong>{{ "Read aloud as" if f.view == "listen" else "The file says" }}:</strong> {{ f.version_says }}</p>{% endif %}
+    <p><strong>The page shows:</strong> {{ f.page_shows }}</p>
+    {% if f.why %}<p>{{ f.why }}</p>{% endif %}
+  </li>{% endfor %}</ul>
+</section>
+{% endif %}
 {% if p.doubts %}
 {% set eid = p.item.element_id %}
 <section class="chips reader-notes" aria-labelledby="doubts-title-{{ eid }}">
