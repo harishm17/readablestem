@@ -512,6 +512,9 @@ REASON_MESSAGES: dict[str, str] = {
     "the words.",
     "text.not_on_page": "Words of this part are not in the page students are given. Read it "
     "against the original, and put the words back if students need them.",
+    "text.lines_missing": "The reading of this page left these lines out. They were put back from "
+    "the PDF's own text, where the PDF has them. Compare them with the original: if students need "
+    "them, choose Looks right; if not, leave them out.",
     # Table step (pipeline.table_step)
     "table_not_rebuilt": "This table is kept as an image of the original, so screen readers "
     "cannot read its cells: keep it as an image or rebuild it as a table yourself.",
@@ -548,6 +551,12 @@ REASON_MESSAGES: dict[str, str] = {
     "“Not converted”. The rest of the document was read.",
     "page_not_rendered": "This page could not be shown, so nothing was read from it and the "
     "file says so, marked “Not converted”. The rest of the document was read.",
+    "reader_service_failed": "The model service did not answer for this page, so it is not "
+    "converted yet. The file has a picture of it, after any words stored in the PDF.",
+    "reader_limit_reached": "A spending limit was reached before this page could be read, so it "
+    "is not converted yet. The file has a picture of it, after any words stored in the PDF.",
+    "reader_answer_unusable": "The model gave no answer that could be used for this page, so it "
+    "is not converted yet. The file has a picture of it, after any words stored in the PDF.",
     "handwriting_on_page": "This is handwriting on a typed page and was not converted, so "
     "it is kept as an image after the typed text.",
 }
@@ -569,6 +578,12 @@ NOTICE_MESSAGES: dict[str, str] = {
     "the document was read.",
     "page_not_rendered": "This page could not be shown, so nothing was read from it. The rest "
     "of the document was read: compare the file with the original.",
+    "reader_service_failed": "Not converted yet, because the model service did not answer: the "
+    "page is kept as an image, after any words stored in the PDF.",
+    "reader_limit_reached": "Not converted yet, because a spending limit was reached: the page is "
+    "kept as an image, after any words stored in the PDF.",
+    "reader_answer_unusable": "Not converted yet, because the model gave no answer that could be "
+    "used: the page is kept as an image, after any words stored in the PDF.",
     "handwriting_on_page": "Handwriting on a typed page: the typed text was converted, and "
     "the handwriting is kept as an image after it.",
     "ocr_text_layer_ignored": "Hidden text that a tablet or a text recognition (OCR) program "
@@ -614,6 +629,11 @@ NOTICE_MESSAGES: dict[str, str] = {
     "out or in a number, sign or unit: {count}. Missing words were put back; a number, sign or "
     "unit was kept as read. The review page notes each place. Students do not see these notes; "
     "compare each place with the PDF.",
+    "reader_noted": "Notes left while reading, on things to compare with the PDF: {count}. "
+    "Students do not see them.",
+    "reader_noted_exam": "This looks like an exam or quiz, or part of one, and it was not "
+    "converted as one, so a figure description may give an answer away. If students will be "
+    "tested with it, change the exam or quiz choice.",
     "signs_misnamed": "Formulas set in a font that gives some of its signs the wrong name (an "
     "equals sign stored as “¼”, for example): {count}. Those signs were read from the picture and "
     "could not be compared with the PDF's own text.",
@@ -640,6 +660,9 @@ NOTICE_MESSAGES: dict[str, str] = {
     "order: compare it with the original.",
     "text_not_on_page": "Words of a part of the page are not in the page students are given: "
     "read it against the original, and put the words back if students need them.",
+    "lines_missing": "The reading of this page left lines of the PDF's own text out. They were put "
+    "back where the PDF has them: compare them with the original, and leave out what students do "
+    "not need.",
     "link_scheme_dropped": "A link in the PDF was not kept because it was not a web or "
     "email address.",
     "link_text_unclear": "A link's text does not say where it goes (for example, click "

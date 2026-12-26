@@ -1,9 +1,9 @@
 """One command that shows what this repository can reproduce, and what it cannot.
 
     make reproduce
-    uv run python -m readablestem.eval.reproduce [--rerun-offline]
+    uv run python -m readablestem.eval.reproduce
 
-By default it needs no API key, no network and no browser, and takes a few seconds. It
+It needs no API key, no network and no browser, and takes a few seconds. It
 
 1. checks every gold file against the SHA-256 listed in its manifest;
 2. checks that each committed eval report was scored against exactly this gold data
@@ -14,10 +14,7 @@ By default it needs no API key, no network and no browser, and takes a few secon
 
 It does not call a model. The committed model numbers cost money to make, and a second run
 differs a little (the models are not deterministic); `docs/eval.md` gives the command and
-its cap. With `--rerun-offline` it also re-runs the two tasks that call no model (headings
-and tables in local mode) and compares them with the committed reports. That needs
-network on the first run (OpenStax pages), Chromium and the fonts named in
-`docs/development.md`.
+its cap.
 
 Exit status: 0 when every check passed, 1 when one failed, 2 on bad usage.
 """
@@ -28,9 +25,8 @@ import argparse
 import hashlib
 import json
 import math
-import subprocess
 import sys
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -44,15 +40,6 @@ GOLD_DIR = Path("data/gold")
 TABLE_GOLD_DIR = Path("data/gold/tables")
 EVAL_DIR = Path("data/eval")
 SCORER_CHECK = Path("tests/fixtures/sample_latex_predictions.jsonl")
-RERUN_DIR = Path(".local/reproduce")
-# Reports that `eval pipeline` writes as data/eval/latest-<task>.json; the tables task
-# writes latest-tables-<mode>.json.
-RERUN_TASKS = (
-    # Headings call no model, so the run is made with the fake client (the command would ask
-    # for a key otherwise); it still wants a cap, so it gets the smallest one.
-    ("headings", ["--task", "headings", "--fake", "--max-usd", "0.01"], "latest-headings.json"),
-    ("tables (local)", ["--task", "tables", "--mode", "local"], "latest-tables-local.json"),
-)
 TOLERANCE = 1e-9
 
 
@@ -226,61 +213,6 @@ def committed_numbers(root: Path) -> list[str]:
 # ------------------------------------------------------------ offline re-run (no model)
 
 
-def _run_cli(root: Path, args: Sequence[str]) -> int:
-    """Run `ReadableSTEM <args>` in a child process; show its output only if it fails."""
-    code = "import sys; from readablestem.cli.main import main; sys.exit(main())"
-    done = subprocess.run(
-        [sys.executable, "-c", code, *args],
-        cwd=root,
-        check=False,
-        capture_output=True,
-        text=True,
-    )
-    if done.returncode != 0:
-        tail = (done.stdout + done.stderr).strip().splitlines()[-8:]
-        print("\n".join(tail), file=sys.stderr)
-    return done.returncode
-
-
-def compare_reports(committed: dict, fresh: dict) -> list[str]:
-    """Headline metrics that differ between a committed report and a fresh one."""
-    diffs: list[str] = []
-    for key in _headline_keys(committed):
-        a, b = committed["metrics"].get(key), fresh["metrics"].get(key)
-        if isinstance(a, float) and isinstance(b, float):
-            same = math.isclose(a, b, abs_tol=TOLERANCE)
-        else:
-            same = a == b
-        if not same:
-            diffs.append(f"{key}: committed {_fmt(a)}, now {_fmt(b)}")
-    return diffs
-
-
-def rerun_offline(
-    root: Path, runner: Callable[[Path, Sequence[str]], int] = _run_cli
-) -> list[Check]:
-    """Re-run the tasks that call no model and compare them with the committed reports."""
-    checks: list[Check] = []
-    out_dir = root / RERUN_DIR
-    out_dir.mkdir(parents=True, exist_ok=True)
-    for label, task_args, committed_name in RERUN_TASKS:
-        name = f"re-run {label} (no model) and compare with {committed_name}"
-        out = out_dir / committed_name
-        out.unlink(missing_ok=True)
-        status = runner(root, ["eval", "pipeline", *task_args, "--out", str(out)])
-        if status != 0 or not out.is_file():
-            checks.append(Check(name, False, f"the run failed (exit status {status})"))
-            continue
-        committed = json.loads((root / EVAL_DIR / committed_name).read_text(encoding="utf-8"))
-        fresh = json.loads(out.read_text(encoding="utf-8"))
-        diffs = compare_reports(committed, fresh)
-        if diffs:
-            checks.append(Check(name, False, f"{len(diffs)} headline metric(s) differ", diffs))
-        else:
-            checks.append(Check(name, True, "every headline metric is identical"))
-    return checks
-
-
 # ------------------------------------------------------------------------- main
 
 
@@ -300,16 +232,13 @@ committed confidence intervals, not the last digit. The inputs are three section
 OpenStax book on which the checks were developed, so none of these is a held-out result."""
 
 
-def run_checks(root: Path, *, offline_rerun: bool = False) -> list[Check]:
-    checks = [
+def run_checks(root: Path) -> list[Check]:
+    return [
         check_gold_manifest(root / GOLD_DIR, "data/gold"),
         check_gold_manifest(root / TABLE_GOLD_DIR, "data/gold/tables"),
         check_reports_use_this_gold(root),
         check_scorer_ceiling(root),
     ]
-    if offline_rerun:
-        checks += rerun_offline(root)
-    return checks
 
 
 def render(checks: Sequence[Check], numbers: Sequence[str]) -> str:
@@ -334,15 +263,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         prog="python -m readablestem.eval.reproduce",
         description=(__doc__ or "").split("\n\n")[0],
     )
-    parser.add_argument(
-        "--rerun-offline",
-        action="store_true",
-        help="also re-run the headings and tables tasks (no model) and compare with the "
-        "committed reports; needs network on the first run, Chromium and fonts",
-    )
-    args = parser.parse_args(argv)
+    parser.parse_args(argv)
     root = project_root()
-    checks = run_checks(root, offline_rerun=args.rerun_offline)
+    checks = run_checks(root)
     print(render(checks, committed_numbers(root)))
     return 0 if all(c.ok for c in checks) else 1
 

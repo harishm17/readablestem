@@ -278,16 +278,6 @@ class PassResult:
         failed = {n for n, p in self.plan.pages.items() if p.failed is not None}
         return sorted(failed | set(self.errored_pages))
 
-    def joined(self, later: PassResult) -> PassResult:
-        """This pass and a later one over other pages of the same document, as one."""
-        return PassResult(
-            OrderPlan({**self.plan.pages, **later.plan.pages}),
-            self.stopped or later.stopped,
-            [*self.stopped_pages, *later.stopped_pages],
-            [*self.errored_pages, *later.errored_pages],
-            [*self.calls, *later.calls],
-        )
-
 
 def run(
     client: VisionClient,

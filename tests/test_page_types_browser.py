@@ -78,21 +78,25 @@ def strict_axe(page, axe_source: str) -> list[dict]:
 
 
 def walk(page, site, job: str, check) -> None:
-    """The job page, the review screen's two page decisions, the list view, and all of
-    them again once the pages are kept."""
+    """The job page, the review screen's three page decisions (the model gave nothing for the
+    typed page), the list view, and all of them again once the pages are kept."""
     review = f"{site.base}/jobs/{job}/review"
     page.goto(f"{site.base}/jobs/{job}")
     check("job page")
     page.goto(review)
     page.wait_for_load_state("networkidle")
-    check("decision 1: handwritten pages")
+    check("decision 1: page not converted")
     page.goto(f"{review}/list")
     check("list view")
     page.goto(review)
     page.get_by_role("button", name="Keep as image").click()
+    page.wait_for_url(f"{review}?item=pg-p2-e0")
+    page.wait_for_load_state("networkidle")
+    check("decision 2: handwritten pages")
+    page.get_by_role("button", name="Keep as image").click()
     page.wait_for_url(f"{review}?item=pg-p4-e0")
     page.wait_for_load_state("networkidle")
-    check("decision 2: scanned page")
+    check("decision 3: scanned page")
     page.get_by_role("button", name="Keep as image").click()
     page.wait_for_url(review)
     check("all decided")
@@ -115,6 +119,6 @@ def test_kept_pages_pass_wcag22_aa_and_best_practice(site, browser, job, axe_sou
 
     walk(page, site, job, check)
     context.close()
-    assert len(found) == 8
+    assert len(found) == 9
     failures = {state: describe(v) for state, v in found.items() if v}
     assert not failures, "\n".join(f"[{s}]\n{d}" for s, d in failures.items())

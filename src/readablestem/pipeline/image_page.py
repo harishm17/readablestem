@@ -69,7 +69,7 @@ import logging
 import re
 import unicodedata
 from collections import Counter
-from collections.abc import Callable, Collection, Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import Future, ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
 from typing import Literal
@@ -253,6 +253,7 @@ class PageRead:
     # The model that answered the request each of `output.blocks` came from, in the same order
     # (a block read again by recovery has its own request's model). Empty: no block read.
     block_models: list[str | None] = field(default_factory=list)
+    route: str = ""  # "page_reader" for a page the page reader read (`ImagePageRecord.route`)
 
 
 @dataclass
@@ -1476,7 +1477,7 @@ def build(
             ):
                 fix.checks = [*fix.checks, fallback_check()]
                 triage.ask_if_checked(fix)
-    required = sum(1 for f in builder.fixes.values() if f.review == "required")
+    required = sum(1 for f in builder.fixes.values() if triage.tier_for(f) == "required")
     optional = sum(1 for f in builder.fixes.values() if f.review == "optional")
     record = ImagePageRecord(
         page=page,
@@ -1661,7 +1662,7 @@ def record_of(read: PageRead, settings: Settings, built: Built | None) -> ImageP
         base = built.record
     else:
         outcome = "empty" if read.output is not None else read.outcome
-        base = ImagePageRecord(page=read.page, outcome=outcome)
+        base = ImagePageRecord(page=read.page, outcome=outcome, route=read.route)
     return base.model_copy(
         update={
             "model": model if read.calls else "",
@@ -1680,20 +1681,13 @@ def summarise(
     built: Mapping[int, Built],
     settings: Settings,
     stopped: BudgetExceeded | None,
-    *,
-    left_typed: Collection[int] = (),
 ) -> ImagePagesSummary:
-    """`left_typed`: pages the page reader could not read that stay as layout read them (they
-    are not kept images, so not `fell_back`); their record says "page_reader_fallback"."""
     records = [record_of(reads[p], settings, built.get(p)) for p in sorted(reads)]
-    for i, record in enumerate(records):
-        if record.page in left_typed:
-            records[i] = record.model_copy(update={"route": "page_reader_fallback"})
     converted = sum(1 for r in records if r.outcome == "converted")
     return ImagePagesSummary(
         pages=len(records),
         converted=converted,
-        fell_back=len(records) - converted - len(left_typed),
+        fell_back=len(records) - converted,
         calls=sum(r.calls for r in records),
         cost_usd=round(sum(r.cost_usd for r in records), 8),
         blocks=sum(r.blocks for r in records),
@@ -1715,25 +1709,6 @@ def final_counts(
         mine = [f for f in fixes if page_of.get(f.element_id) == record.page]
         record.required = len(triage.units(f for f in mine if triage.tier_for(f) == "required"))
         record.optional = sum(1 for f in mine if f.review == "optional")
-
-
-def left_to_layout(summary: ImagePagesSummary | None, kept: Collection[int]) -> dict[int, bool]:
-    """The typed pages the page reader was to read and that stand as layout read them (not the
-    ones in `kept`, which are pictures with a decision of their own), each with whether a spend
-    cap stopped it (False: its answer could not be used)."""
-    return {
-        r.page: r.outcome == "budget_exceeded"
-        for r in (summary.per_page if summary is not None else [])
-        if r.route == "page_reader_fallback" and r.outcome != "converted" and r.page not in kept
-    }
-
-
-def left_notices(left: Mapping[int, bool]) -> list[Notice]:
-    """One content-free notice for each page of `left_to_layout`."""
-    return [
-        make("page_reader_stopped" if stopped else "page_reader_unread", page=page)
-        for page, stopped in sorted(left.items())
-    ]
 
 
 def notices(built: Mapping[int, Built]) -> list[Notice]:

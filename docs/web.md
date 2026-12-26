@@ -60,14 +60,13 @@ value and where that value came from. This page does not repeat those values.
 | `FEATURE_COURSE_GRANTS` | Off by default. Course grants (WS27.1, `web/shares.py`, `routes/courses.py`): the owner of a course gives a person, by the address they sign in with, the right to `view` or `review` every document in it, now and later. Off, the People section is not there, `/courses/{id}/people...` answer 404, and a `course_grants` row that exists gives no right. See "Course grants" below and docs/deploy-railway.md, "Before `FEATURE_COURSE_GRANTS` is turned on" |
 | `OFFICE_INPUT_ENABLED`, `SOFFICE_PATH`, `OFFICE_TIMEOUT_S` | Word and PowerPoint uploads (T3-30). On by default but taken only where LibreOffice is installed (`SOFFICE_PATH`, else `soffice` on `PATH`); `OFFICE_TIMEOUT_S` (90) is how long LibreOffice may take for one file. See "Uploads and limits" |
 | `FEEDBACK_QUESTIONS_ENABLED`, `EVENTS_ENABLED` | The two questions after a download, and content-free usage events (`events` table; see "Usage events"). Both on by default; the questions are stored as events, so they need both |
-| `ANALYTICS_ENABLED` | Product analytics (see "Product analytics"): PostHog loaded and sent through this app's own `/m/` proxy, page views plus a few named funnel events. **Off by default**: the privacy notice's "Cookies" section says there are no analytics. Production refuses to start with it on until the notice (`web/templates/privacy.html`) names PostHog and no longer says "no analytics" (`ops.launch.analytics_notice_problem`; `launch-check` lists the same). The notice has no version number, so the check reads its text |
 | `FEEDBACK_URL` | Where the footer's "Send feedback" link goes (http or https only). Unset: an email to `CONTACT_EMAIL`. A form service here is a new data processor: name it in the privacy notice first |
 | `BASE_URL` | Builds the OAuth redirect URIs, `${BASE_URL}/auth/callback` (Google) and `${BASE_URL}/auth/microsoft/callback` (Microsoft). Production: `https://readablestem.com`, so Google's redirect URI is `https://readablestem.com/auth/callback` |
 | `SIGNUP_MODE` | `allowlist` (the default: only people an admin added may sign in) or `open` (anyone with a verified Google identity, or an allowed Microsoft one, gets an account at the first sign-in). See "Sign-up modes and access tiers" |
 | `OPEN_TIER_DAILY_PAGE_QUOTA` (150), `OPEN_TIER_DAILY_REREADS` (30) | What an open-tier account may do per UTC day: pages to convert, and model reads from the review screen (a region marked as an equation, a table cell read as math). Invited accounts keep `PER_USER_DAILY_PAGE_QUOTA` and have no read allowance beyond the rate limits |
 | `MAX_NEW_ACCOUNTS_PER_DAY` (100) | Accounts open sign-up may make per UTC day, for the whole service (`signup_days`). 0 pauses sign-up |
 | `OPEN_TIER_DAILY_SPEND_CAP_USD` (4.00) | The pool of the day's model spend that open-tier accounts' documents share. It sits inside `DAILY_SPEND_CAP_USD`, not on top of it. 0 closes it |
-| `OPEN_TIER_USER_DAILY_SPEND_CAP_USD` (1.00) | The part of that pool one open-tier account may use per UTC day. A document that reaches it keeps all its pages, the rest converted without the model; its owner's uploads and queued jobs wait for the next day |
+| `OPEN_TIER_USER_DAILY_SPEND_CAP_USD` (1.00) | The part of that pool one open-tier account may use per UTC day. A document that reaches it keeps all its pages, the rest as pictures that can be converted the next day; its owner's uploads and queued jobs wait for the next day |
 | `ADMIN_EMAILS` | Comma-separated; made allowed admins at every start-up |
 | `DEV_LOGIN_ENABLED` | Enables `/dev-login` (only with `ENV=dev` or `test`) |
 | `DAILY_SPEND_CAP_USD` | Global model spend per UTC day (`spend_days`) |
@@ -100,7 +99,7 @@ the owner shared the document with by email has it if their right is that one or
 
 | Method and path | Who | What |
 |---|---|---|
-| GET `/` | anyone | A headline, one line, "Hear the difference" (equation 2.4 of the demo twice: an equation-only crop of the PDF and the live MathML, each with what a screen reader says and a Play button), "How accurate it is" (`_proof_chart.html` with `compact=true`: the two `headline` rows of `proof_facts.chart`, what a listener hears and the wrong equations nobody is asked about, for ReadableSTEM, the Opus chatbot and the Haiku chatbot on the newest registered held-out test, bars drawn from `data/realworld/results-fresh5.json` through `web/proof_facts.py`, with a real table behind them, one line of words with the sample, and one link, "All results and other tools", to the comparison guide), three lines on what it handles (from the feature flags), and the questions folded (who can use it, what happens to documents, why now, offices, who makes it). The review load, daily limits and the four measures with their methods are on `/limits`; the earlier chatbot-ahead result is history there, in `PROOF.md` and in the README, reached from the guide and `/limits`. The full chart (six measures, the first test's heading and figure counts and the evidence link) is on the comparison guide and the offices page |
+| GET `/` | anyone | A headline, one line, "Hear the difference" (equation 2.4 of the demo twice: an equation-only crop of the PDF and the live MathML, each with what a screen reader says and a Play button), "How accurate it is" (the December 2026 test of finished typed pages in words, who graded it, and links to all results and to the comparison with a chatbot), three lines on what it handles (from the feature flags), and the questions folded (who can use it, what happens to documents, why now, offices, who makes it). The other results, the review load and the daily limits are on `/limits`; the comparison with a chatbot is there, on the comparison guide and on the offices page (`_whole_pages.html`, one text for the three) |
 | GET `/demo/source.pdf` | anyone | Page 3 of the demo's source PDF, linked from the landing page (`web/demo/source.pdf`) |
 | GET `/style` | dev/test only | The tokens and components on one page for the screenshot and axe checks; 404 in production (`web/dev_only.py`) |
 | GET `/demo` | anyone | `web/demo/index.html` if present (served with the sandbox CSP, an `ETag` and `Cache-Control: public, max-age=3600`, and a 304 for a matching `If-None-Match`: "Security headers"), else a "being prepared" page |
@@ -810,9 +809,13 @@ this unchanged. The privacy page's three lines are the beta wording.
 When today's budget is spent, the upload form is replaced by a notice saying when
 uploads open again (the next midnight UTC, shown in the reader's time), instead of a form
 that would send the whole file to be refused (UX review MF20). The same goes for a
-person's daily page limit once no page is left ("You have converted all 150 pages you can
+person's daily page limit once no page is left ("You have converted all the pages you can
 today. Uploads open again at ..."); before that, the hint under the file field says how
-many pages are left and when the count starts again.
+many pages are left and when the count starts again. A new account is told first about how many
+pages what is left of its own share of today's money pays for (`deps.pages_covered`), since that
+runs out long before its page limit: under the file field, on the page chooser and on the Account
+page. When it covers fewer pages than a document, a batch or the chosen parts have left to read,
+the job, batch or chooser page says so before it runs out (`quota.part_read_today`).
 
 ### Word files read from the file (`FEATURE_WORD_SOURCE`, WS18.14 and WS18.15)
 
@@ -1463,9 +1466,12 @@ offer and the admin queue (F-213).
 | `stopped_limit` | Stopped: too large for one conversion | the job's own caps, out of memory | Needs you | Upload it again |
 | `stopped_unknown` | Stopped | a missing or unknown code; names the step it stopped in | Needs you | Try again (N left) |
 | `needs_decisions` | Needs your decisions | finished, decisions open | Needs you | Review |
+| `not_finished` | Not finished | finished, but the model service or the day's budget stopped before parts were read, and a try is left | Needs you | Convert the missing items, then Review or Download |
 | `partly_converted` | Partly converted | finished, none open, a gap note | Ready | Convert the missing items, or Download |
 | `ready` | Ready to post | finished, none open, no gap note, and the summary says ready (below) | Ready | Download, Share |
+| `not_checked` | Converted, not checked yet | what would be `ready` or `ready_remains`, but nobody who can review it has opened the review, the preview or the listening page since it was converted (`jobs.opened_at`) | Ready | Download, Share |
 | `ready_remains` | Ready | finished, none open, no gap note, but a part is a picture, a page is left out or a structure check failed: the message says which | Ready | Download, Share |
+| `newer_version` | Converted by a newer version | finished, but its stored result holds a value this version does not know (the tool was rolled back; `Facts.readable`): the page and the file open, the review and the settings answer 409 with the same sentence (`app._on_unreadable`) | Ready | Download |
 | `look_first` | Converted: 2 things to look at | finished, none open, no gap note, but lines hold it until a person has looked (`holds` in `core.page_checks`): the message lists every one, then what remains | Ready | See the empty pages or Confirm the language when that is one of them, Download, Share |
 | `sample` | Sample | the recorded sample | its state's | Open |
 | `deleted` | Deleted on Nov 11, 2026 | past its deletion time (the batch page) | Needs you | Upload it again |
@@ -1473,7 +1479,7 @@ offer and the admin queue (F-213).
 A finished job's gaps (an outage, a budget stop, pages kept as pictures) are notes under
 the state ("Outcome codes on finished jobs", below); a note with nothing in it is not
 shown (F-319). A stopped job says nothing about decisions in its old result (F-314) and is
-not offered "Keep for 7 days": only `needs_decisions`, `partly_converted`, `ready`,
+not offered "Keep for 7 days": only `needs_decisions`, `not_finished`, `partly_converted`, `ready`,
 `ready_remains` and `look_first` have something to keep (F-316). Steps are the owner's; a reviewer gets Review, a viewer none.
 The badge color (`status-*` in app.css) comes from the tone and only repeats the words.
 `tests/test_web_batch.py` walks every key and checks each surface prints its label.
@@ -1649,52 +1655,6 @@ names (`Fix.sources`).
 the start of the random user id, never an email). Events are deleted after 400 days by
 the hourly purge, and with their user (docs/operations.md, "Usage events").
 `EVENTS_ENABLED=false` writes nothing (and turns the questions off).
-
-## Product analytics (`web/analytics.py`, `web/static/analytics.js`)
-
-Off unless `ANALYTICS_ENABLED=true`. It answers one question: did a visitor who followed a
-link to the site only look at the landing page, or sign up and try the tool? PostHog Cloud (US,
-project 700458, the one `harishmanoharan.com` reports to), loaded and reported through this
-app's own `/m/` path so the policy stays `script-src 'self'; default-src 'self'` and nothing
-is requested from another host. With it off, `/m/` does not exist and no page includes the
-script.
-
-- **Proxy.** `/m/static/*` goes to PostHog's assets host (cacheable for an hour);
-  `/m/array/<token>/config(.js)` goes there too, with the browser's `Origin`, never cached;
-  everything else goes to the API host with cookies and the referrer removed, only a
-  `Bearer phc_...` authorization kept. The visitor's address is not sent on: there is no
-  `X-Forwarded-For`, so PostHog records the relay's address (PostHog uses the capture
-  request's address unless an `$ip` property is given). The "Discard client IP data" setting in
-  the PostHog project drops even that; it is a setting there, not in this repo. The relay is
-  rate limited per address (`analytics`: 300 calls per 10 minutes). Otherwise the same rules
-  as the personal site's edge Worker.
-  An upstream error is a 502; nothing waits on analytics.
-- **Loader.** `static/analytics.js`, included by `base.html` (app pages only). Converted
-  documents, the demo, downloads and exports are built from other code and served under
-  `VIEW_CSP`; none carries it (`tests/test_analytics.py`). It does nothing unless the host is
-  `readablestem.com` (or `www.`), `navigator.webdriver` is false and the browser has not
-  opted out (`?notrack=1` stores `hm_notrack`, `?notrack=0` clears it, as on the personal
-  site). The visitor id is kept in `localStorage`; the loader sets no cookie.
-- **What is sent.** `site: readablestem` on every event; page views and page leaves; the
-  funnel events `signup_completed`, `login_completed` (`provider`), `document_uploaded`
-  (`page_count`, `source`), `conversion_completed` (`page_count`, `duration_s`, `status`,
-  `sample`), `result_opened`, `demo_opened`. No autocapture, replay, heatmaps, dead clicks,
-  exception or performance capture, no surveys or feature flags; no file name, title,
-  document text, note or email in any property, and `identify` is never called. The pages
-  announce events with a hidden `<span data-ph-event>` (sign-in and upload through a one-time
-  entry in the session; the conversion in the job status box) or a `data-ph-event` attribute
-  on a link; the loader copies only numbers, booleans and short strings from them. A direct
-  visit to `/demo` (no script runs there) with the personal site's `hm_id` is sent from the
-  server.
-- **From the personal site.** `?hm_id=<id>` becomes the PostHog `distinctID` (it must look
-  like an id) and `ref: harishmanoharan.com` is registered once; `?ref=<tag>` registers `ref`
-  and `first_ref`. Both, `notrack` and `utm_*` are then removed from the address bar.
-- **Before turning it on.** Production refuses `ANALYTICS_ENABLED=true` while the notice
-  still says there are no analytics or does not name PostHog. The privacy page's "Cookies" section says "There are no
-  analytics, advertising or third-party tracking cookies" and the usage-events paragraph
-  says "No cookies or scripts are used for this". Both need rewording first (the notice is
-  Harish's to write); a one-line disclosure belongs in the "Cookies" section, beside the
-  sentence about the sign-in cookie.
 
 ## After a download (`web/feedback.py`)
 
@@ -2292,9 +2252,11 @@ whose worker died is requeued when its lease runs out, whichever worker notices 
   whose lease ran out; after 3 attempts a job is failed with `lease_expired` instead.
   On shutdown (`Worker.stop`) the running conversion is cancelled and its lease ended at
   once, so another instance requeues the job straight away.
-- **Time limit.** `JOB_BASE_S + JOB_PER_PAGE_S * pages`, plus `SECOND_LOOK_S` (230 s, the longest
-  one call may take) when `FEATURE_SECOND_LOOK` is on (180 s + 30 s per page, so
-  53 minutes for 100 pages; constants in `web/worker.py`, not settings yet). A 100-page
+- **Time limit.** `JOB_BASE_S + JOB_PER_PAGE_S * pages` (180 s + 30 s per page; constants in
+  `web/worker.py`, not settings yet), plus the longest one call may take for each step that is on
+  whose calls may take minutes: the page reader (297 s), its close-ups (230 s) and the second look
+  (230 s). They follow one another, so no single call can outlast its job: one page has about 12
+  minutes, 100 pages have 62. A 100-page
   document of the repository's own fixtures converted in 31 s (fake models, one CPU) and in
   193 s with a simulated 2 s of model latency a call (8 at once), so the limit is 16 times
   the slower figure (2026-11-03). Past it the
@@ -2374,7 +2336,8 @@ whose worker died is requeued when its lease runs out, whichever worker notices 
   none. Only a converter that takes `stage_progress` gets it.
 - **Outcome codes on finished jobs** (`worker.result_outcome`; status `done`, results
   available, but incomplete). They are gap notes of the job's state (`states.gaps_of`,
-  words from `web/outcome.py`): the state is "Needs your decisions" while any decision is
+  words from `web/outcome.py`): the state is "Not finished" while the service or a
+  limit left parts unread and a try is left, "Needs your decisions" while any other decision is
   open, else "Partly converted", never "Ready to post". A note with nothing in it is not
   shown (F-319: never "0 of N were not converted"). `ops.aggregate` counts them as
   `job error:<code>`:
@@ -2383,16 +2346,15 @@ whose worker died is requeued when its lease runs out, whichever worker notices 
   |---|---|---|
   | `budget_daily` | The daily cap ran out part way | Note "Stopped early": N of M equations and figures not converted, originals kept; "Convert the missing items" after 00:00 UTC |
   | `budget_job_usd`, `budget_job_calls` | The job's own cap ran out | Note "Stopped early": split the PDF |
+  | `model_unanswered` | The model service failed for some pages or items, however few | Note "Service outage": which pages the model did not read; "Convert the missing items" asks again for those only |
   | `pages_not_converted` | Pages kept as images, not converted (handwritten, scanned, or with drawings or writing nothing could be read from), or handwriting on typed pages kept as images | Note "Pages kept as pictures": which pages are handwritten, scanned or unread, or have handwriting on typed text; that the HTML keeps it (or each one) as an image marked “Not converted”; that hidden text guessed from them was not used. No OCR advice |
   | `scanned_pages` | Jobs from before page types: some pages were only scanned images | The same sentence, for scanned pages |
 
-  A finished job with no code whose equations, figures and tables mostly failed with
-  `model_api_error` or `model_timeout` has the note "Service outage" ("The model did
-  not answer for N of M ..."; read from the stored result on the job page; nothing is
-  stored on the job, and it goes away once enough of them are filled in). Each of those
-  items is an open decision, so the lists, which read no result, show the job as "Needs
-  your decisions". "Convert the missing items" on that page tries it again ("Trying a
-  document again", below).
+  Which pages the service or a limit stopped is one question with one answer,
+  `outcome.stopped_pages`, read from the stored result: the page reader's own record of each page
+  (`image_pages.per_page`) and its notices, less the pages a person has since decided. The message,
+  "Convert the missing items", the answers kept for the next try and the choice between an older
+  file and a new one all ask it.
 
   A finished LaTeX source job with no code whose reader left words or pictures unread
   (`SourceReport.unread_words`, `unread_pictures`) has the note "Parts not read", with the
@@ -2481,8 +2443,17 @@ and of 3 give-backs by a stopped worker count from there). What it does not do:
 memory. When the most recent 5 requests, all within 10 minutes, ended in `api_error` or
 `timeout`, the public `/status` page says "Not answering since ...", and a document that is
 waiting or converting says so on its page and in its status box; one answered request ends
-it. It is a hint from this server's own traffic (per process, forgotten on restart), never a
-gate: nothing is refused because of it.
+it. A request refused for the key or the account (no credit) counts at once. While it is so the
+worker claims no new document (log `claims_paused reason=model_service`): each would only end
+unread. It asks the model one tiny question a minute, with nothing from any document, and the
+first answer lets the waiting documents start. `/healthz/ops` answers 503 meanwhile
+(`model_service` on the admin page). It is this server's own memory, forgotten on restart.
+
+**A short overload costs seconds, not pages.** A 5xx, an overload or a connection that could not
+be made (`models.base.SendReply.failing`) pauses every request of the process, as a 429 does, and
+is sent again after 1, 2, 4, 8, 15 and 30 seconds (`next_send`). The requests in flight share that
+minute, so a service that stays down is given up once, not once for each page. Nothing is billed
+for those sends.
 
 **The conversion runs in a child process.** MuPDF reads the untrusted PDF on every page (layout
 analysis, page types, the table detector, the text pass, tagged structure, source facts, every
@@ -2604,8 +2575,8 @@ From top to bottom:
    equation is an image marked "Not converted"."). The polled status links to the first
    decision as soon as the job finishes ("Start the review"), so it is one click from
    finished to deciding. With none open, the state's label (BW1, MF9) and the finish line
-   from the summary ("You reviewed 3 of 5 flagged parts, the last on October 9." or "The
-   tool flagged nothing in this file for review, and nobody has reviewed it."), the
+   from the summary ("You reviewed 3 of 5 flagged parts, the last on October 9." or
+   "No decision was needed in this file, and nobody has reviewed it."), the
    download as the main button, the student version, then **"Where will you post it?"**
    (ux2-lane-a): one flat list of the ways the file leaves the tool, each with its own
    link and the recommended one first. "A course site or any web page (Recommended)" is
@@ -2991,8 +2962,9 @@ image itself without script).
   typed page; docs/layout.md "Hidden text and page types"): one card for every page of
   one reason (`routes/review.py page_group_view`; their fixes share a "pg-" group key).
   It says which pages and what they are ("Pages 2 and 3 are handwritten."), what students
-  get ("This tool does not convert handwriting. In the HTML each page is an image marked
-  “Not converted”, so a student using a screen reader hears only that."), when "Convert
+  get ("They were not read. In the HTML each page is an image marked “Not converted”, so a
+  student using a screen reader hears only that."); while the job page offers "Read the pages
+  kept as pictures" (`states.read_pages_step`), the card offers it to the owner too; when "Convert
   scanned or handwritten pages" was checked and the page was tried and stayed an image,
   says instead that it could not be read this time ("Pages 1 and 2 could not be read this
   time."; `PAGE_GROUP_NOT_READ`, whatever reason the page was kept for: the fix keeps the reason
@@ -3060,7 +3032,8 @@ is decided (required, optional or none): a fix is required when the pipeline ask
 says, as in a result stored before tiers existed. Every counter and the review queue call it.
 `SOURCES` is the one table of what can raise a required decision: `pipeline` (the conversion's
 own steps and the reading of a scanned page), `text` (layout doubts a paragraph or list item:
-`text.rtl_order`, `text.option_labels`), `source_read` (a LaTeX or Word source: a picture with no
+`text.rtl_order`, `text.option_labels`; the text-layer check puts back lines the page reader
+left out: `text.lines_missing`), `source_read` (a LaTeX or Word source: a picture with no
 file, a formula that could not be read) and `decoration` (a figure called decorative that nothing
 proves is). Each row says whether its flags are doubts or rules and, for a row with one, its
 band. A fix keeps the list of sources that raised it (`Fix.sources`, empty meaning `pipeline`,
@@ -3733,15 +3706,19 @@ whose write was then refused as stale is spent.
 
 `pipeline/page_reader_layer_check.py` (docs/page-reader.md, "The text-layer check") compares the
 reader's words with the PDF's own text at $0 and leaves a note of kind `layer` where it put a
-word back or where a number, sign or unit differs (other stretches it cannot settle are only
-counted). Those notes are the reviewer's:
+word back, where a number, sign or unit differs, or where a table's numbers are not those of
+the lines it cites. (Whole lines the page lacks are a decision, not a note: `text.lines_missing`.) Those notes are the reviewer's:
 the split view shows them on
 the page's card under "Checked against the page's own text" (`web.reading_chips.layer_notes`,
 `PageView.layers`), and they are never written in the student's file
 (`inline_text.STUDENT_NOTE_KINDS` is the `look` kind only): they are for checking the
 reading against the PDF, not part of the page. The job page says how many pages have one (notice
 `layer_words_noted`, optional, never a decision, derived from the stored result by
-`notices.from_layer_notes`, so a job converted before the notice shows it too). The note prints
+`notices.from_layer_notes`, so a job converted before the notice shows it too). The page
+reader's own notes to the reviewer (`DocumentResult.reader_notes`) are on the job page the same
+way (`notices.from_reader_notes`): one line, `reader_noted`, with the pages and the notes to open,
+and before it one of their own, `reader_noted_exam`, for notes that say a test was not converted
+as one. The note prints
 the words put back with powers and subscripts as plain `x^2` and never as LaTeX.
 
 ### The list view (`/jobs/{id}/review/list`)
@@ -4187,8 +4164,11 @@ every component.
 - "Hear the difference" is built by `scripts/hero_assets.py` from `web/demo/`: a crop of one
   equation, its text layer, MathML, readings and a font subset, written to `web/static/hero/` and
   `vendor/fonts/`.
-- The proof tiles on `/limits` and the comparison chart come from `web/proof_facts.py`, which reads the
-  newest registered report into `proof_facts.json`.
+- The December 2026 results on `/limits`, the offices page and the comparison guide are one text,
+  `_whole_pages.html`; the landing page and the offices summary state part of it. Their numbers are
+  [eval-whole-pages.md](eval-whole-pages.md)'s: change them together.
+- What a new account can convert in a day is one text, `_new_account_pages.html`, from the money it may
+  spend (`deps.open_allowance`); how well handwriting is read is another, `_handwriting_accuracy.html`.
 - The icons and the social card are drawn from `web/static/icon.svg` by `scripts/brand_icons.py`,
   offline. Run it after a change to the mark, the accent or the card's words.
 
@@ -4220,7 +4200,7 @@ Strict-Transport-Security: max-age=31536000; includeSubDomains   (production onl
 ```
 
 Three public pages (`/`, `/privacy`, `/limits`) are the exception to `no-store` for a visitor
-who is signed out, has no flash message and no queued analytics events: they answer
+who is signed out and has no flash message: they answer
 `Cache-Control: public, no-cache` with an `ETag` (`cached_html` in `web/assets.py`, called
 from `public_page` in `routes/pages.py`) and a 304 with no body for a matching
 `If-None-Match`. Any other visitor, or a page that printed the CSRF token, gets the normal
@@ -4266,8 +4246,7 @@ for `/static/app.<12 hex>.css` and `.js` (`web/assets.py`, `static_url`; the has
 file's SHA-256, read again only when the file changes), `vendor/` files carry their version
 in the name, and anything else is kept for an hour and then checked with its ETag (304, no
 body, when nothing changed). The demo (688 KB) is the same for
-everyone, so it carries an ETag (a hash of the body) and `max-age=3600` too (`assets.cached_html`; a visit the server counts, `/demo?hm_id=`, is
-revalidated every time with `no-cache`, still a 304, so cached hits are not lost);
+everyone, so it carries an ETag (a hash of the body) and `max-age=3600` too (`assets.cached_html`);
 only pages of a signed-in person stay `no-store`. The math font is sent as
 WOFF2 (392 KB, against 733 KB for the OpenType file kept beside it). Our own script, `web/static/app.js`, places error summary links (below), shows times in
 the reader's time zone ("Times"), checks a chosen upload before it is sent ("Uploads and

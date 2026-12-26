@@ -42,7 +42,6 @@ from sqlalchemy.orm import Session, sessionmaker
 from readablestem.config import Settings
 from readablestem.web import (
     access,
-    analytics,
     events,
     forms,
     linked_emails,
@@ -407,10 +406,6 @@ def signed_in(
     if created:
         log_event(logger, "signup", user_id=user_id, provider=provider)
     events.record(ctx.factory, ctx.settings, user_id, events.SIGNED_IN)  # usage event
-    # Product analytics (web.analytics); after start_session, which clears the queue.
-    analytics.queue_event(
-        request, "signup_completed" if created else "login_completed", provider=provider
-    )
     return RedirectResponse(target, status_code=303)
 
 

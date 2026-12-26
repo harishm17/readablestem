@@ -75,8 +75,8 @@
           <li>{% with accepted_types = acc %}{% include "_accepted_types.html" %}{% endwith %}</li>
           <li>{% if revising %}One file, up to {{ one_document }}.{% else %}Up to {{ max_files }} files at a time, each up to {{ one_file }}.{% endif %}</li>
           {% if pages_left is not none %}
-          <li>{{ allowance(page_quota - pages_left, page_quota, "page", next_reset) }}{% if new_account %}
-            That is the limit for a new account.{% endif %} {{ PAGES_RULE }}</li>
+          <li>{% if pages_covered is not none %}{{ covered_phrase(pages_covered) }} The page limit for a new
+            account: {% endif %}{{ allowance(page_quota - pages_left, page_quota, "page", next_reset) }} {{ PAGES_RULE }}</li>
           {% endif %}
           {% if latex_source and not revising %}
           <li>Have the LaTeX file this PDF was made from? Upload that instead: its headings, lists, tables
@@ -189,7 +189,7 @@
             <p class="hint" id="image-pages-hint">Reads a PDF that is all scans or handwriting
               (without it, such a PDF waits for you to ask). In a mixed PDF, scanned pages stay pictures marked
               “Not converted” unless you check it. Slower; compare each such page with the original
-              before you post it. {{ image_pages_cost|default("") }}{% for m in sent_material|default([]) if m.key == "scanned_pages" %} A
+              before you post it. {% include "_handwriting_accuracy.html" %} {{ image_pages_cost|default("") }}{% for m in sent_material|default([]) if m.key == "scanned_pages" %} A
               picture of each such page goes to {{ m.to|join(" and ") }}.{% endfor %}</p>
           </div>
           {% endif %}

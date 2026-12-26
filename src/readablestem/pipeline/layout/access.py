@@ -130,20 +130,27 @@ def _zoom(zoom: float, turn: int) -> pymupdf.Matrix:
     return matrix.prerotate(turn) if turn else matrix
 
 
+def padded(element: Element) -> pymupdf.Rect:
+    x0, y0, x1, y1 = element.bbox
+    return pymupdf.Rect(x0 - CROP_PAD, y0 - CROP_PAD, x1 + CROP_PAD, y1 + CROP_PAD)
+
+
 def crop(
     pdf_bytes: bytes,
     element: Element,
     *,
     dpi: int = 200,
     tag_dpi: bool = False,
+    region: BBox | None = None,
 ) -> bytes:
     """PNG of the element's region (padded), long side capped at `CROP_MAX_SIDE_PX`.
 
-    The region is `element.bbox` grown by `CROP_PAD` points on every side and clipped to the
-    page, rendered at `dpi` on a white background, then scaled down if its long side would
-    exceed `CROP_MAX_SIDE_PX`. Opened documents are cached (see `release`), so cropping every
-    element of one PDF parses it once. A page is only rendered here after it rendered in a
-    child process (`analyze` already did that for the pages it analysed). Safe to call from
+    The region is `region` when given (`edges.clear_region`), else `element.bbox` grown by
+    `CROP_PAD` points on every side; it is clipped to the page, rendered at `dpi` on a white
+    background, then scaled down if its long side would exceed `CROP_MAX_SIDE_PX`. Opened documents
+    are cached (see `release`), so cropping every element of one PDF parses it once. A page
+    is only rendered here after it rendered in a child process (`analyze` already did that for
+    the pages it analysed). Safe to call from
     several threads, but calls are serialised by the module lock, so there is nothing to
     gain from a thread pool here. `tag_dpi`: write the resolution it was cut at into the PNG
     header (pHYs), so whoever shows it can size it (`pipeline.equation_scale.png_dpi`); the
@@ -154,8 +161,7 @@ def crop(
     with _cached_page(pdf_bytes, element.page) as page:
         if page is None:
             raise ValueError(f"element page {element.page} is not in the PDF")
-        x0, y0, x1, y1 = element.bbox
-        clip = pymupdf.Rect(x0 - CROP_PAD, y0 - CROP_PAD, x1 + CROP_PAD, y1 + CROP_PAD)
+        clip = pymupdf.Rect(region) if region is not None else padded(element)
         clip &= page.rect
         if clip.is_empty or clip.width < 0.5 or clip.height < 0.5:
             raise ValueError("element region is empty or outside the page")
@@ -344,13 +350,29 @@ def render_box_at(
         return pixmap.tobytes("png"), float(area.width)
 
 
+def without_covered(blocks: list[dict[str, Any]], sheet: pymupdf.Page) -> list[dict[str, Any]]:
+    """A raw text dictionary's blocks, changed in place: without the characters nobody sees
+    although their span looks visible (`page_type.covered_origins`), each span with its `text`."""
+    covered = page_type.covered_origins(sheet)
+    for block in blocks:
+        for line in block.get("lines", ()):
+            for span in line["spans"]:
+                span["chars"] = [
+                    c for c in span["chars"] if page_type.origin_key(c["origin"]) not in covered
+                ]
+                span["text"] = "".join(c["c"] for c in span["chars"])
+            line["spans"] = [span for span in line["spans"] if span["chars"]]
+    return blocks
+
+
 def page_blocks(pdf_bytes: bytes, page: int) -> list[dict[str, Any]]:
     """The blocks of the page's own text layer as PyMuPDF's "dict" extraction gives them
     (lines, spans, fonts, sizes, origins), default flags, without the characters nobody sees
     although their span looks visible: under a picture or a fill painted later, or in the
     colour of what is behind them (`page_type.covered_origins`, what layout leaves out too).
     Where a font states a size nobody could read, the sizes and boxes are the drawn ones
-    (`glyph_boxes.fit`).
+    (`glyph_boxes.fit`). The codes of symbol fonts are as they are stored (the model has the
+    picture); `rows.shown_blocks` has them read, for words that are shown to a person.
     Same document cache, turn and lock as `render_page`; [] for a page the file does not
     have."""
     with _cached_page(pdf_bytes, page) as sheet:
@@ -365,15 +387,7 @@ def page_blocks(pdf_bytes: bytes, page: int) -> list[dict[str, Any]]:
         raw = sheet.get_text("rawdict")["blocks"]
         if small:
             glyph_boxes.fit(raw)
-        for block in raw:
-            for line in block.get("lines", ()):
-                for span in line["spans"]:
-                    span["chars"] = [
-                        c for c in span["chars"] if page_type.origin_key(c["origin"]) not in covered
-                    ]
-                    span["text"] = "".join(c["c"] for c in span["chars"])
-                line["spans"] = [span for span in line["spans"] if span["chars"]]
-        return list(raw)
+        return without_covered(raw, sheet)
 
 
 def page_rotation(pdf_bytes: bytes, page: int) -> int:

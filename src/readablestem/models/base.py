@@ -29,7 +29,7 @@ from typing import Final, Protocol, TypeVar
 
 from pydantic import BaseModel
 
-from readablestem.core.types import ModelCall, Step
+from readablestem.core.types import ModelCall, Outcome, Step
 
 T = TypeVar("T", bound=BaseModel)
 
@@ -124,6 +124,11 @@ class RateGate:
     request that was not refused waits out the rest of the pause, the others carry on at
     once. One gate per provider (`rate_gate`) because a limit belongs to an API key.
     Sleeps in slices of at most `MAX_WAIT_S` so a cancelled job is not held for long.
+
+    An overloaded or failing service (`failed`: a 5xx, or a connection that was never made)
+    pauses everybody the same way. The gate also keeps when it stopped answering, so the
+    requests in flight share one wait of `OUTAGE_WAIT_S` (`may_wait_out`) and a job does not
+    spend its time on one such wait for each page.
     """
 
     MAX_WAIT_S = 60.0
@@ -137,7 +142,28 @@ class RateGate:
         self._clock = clock
         self._sleep = sleep
         self._until = 0.0
+        self._failing_since: float | None = None
+        self._failed_at = 0.0
         self._lock = threading.Lock()
+
+    def failed(self) -> None:
+        """The service itself could not take a request. A run of these begins with the first one
+        after an answer, or after `OUTAGE_WAIT_S` with none."""
+        with self._lock:
+            now = self._clock()
+            if self._failing_since is None or now - self._failed_at > OUTAGE_WAIT_S:
+                self._failing_since = now
+            self._failed_at = now
+
+    def answered(self) -> None:
+        with self._lock:
+            self._failing_since = None
+
+    def may_wait_out(self) -> bool:
+        """Is it still worth waiting for the service to come back?"""
+        with self._lock:
+            since = self._failing_since
+            return since is None or self._clock() - since < OUTAGE_WAIT_S
 
     def pause(self, seconds: float) -> None:
         """No request is sent for `seconds` (the longest pause already set stays)."""
@@ -177,6 +203,16 @@ def rate_gate(provider: str) -> RateGate:
 # Backoff between sends, as in the OpenAI SDK: 0.5 s doubling up to 8 s, minus 0-25% jitter.
 INITIAL_RETRY_DELAY_S: Final = 0.5
 MAX_RETRY_DELAY_S: Final = 8.0
+# While the service itself is failing (`RateGate.failed`) the waits are longer, about a minute in
+# all: an overload that lasts seconds then costs seconds, not the pages that were being read. Such
+# a send was never billed. A job's own time is 3 minutes and more (`web.worker.job_time_limit_s`).
+OUTAGE_DELAYS_S: Final = (1.0, 2.0, 4.0, 8.0, 15.0, 30.0)
+OUTAGE_WAIT_S: Final = sum(OUTAGE_DELAYS_S)
+# The provider's codes for "the account cannot be used" (no credit, a key that is not accepted) and
+# for an overload it reports inside an answer already begun.
+ACCOUNT_STATUSES: Final = frozenset({401, 402, 403})
+ACCOUNT_CODES: Final = frozenset({"billing_error", "insufficient_quota", "no_credit"})
+OVERLOADED: Final = "overloaded_error"
 # A server asking for a longer wait is not retried on the same model: the router's fallback
 # to the other model is a better use of that time than a step sitting idle.
 MAX_RETRY_AFTER_S: Final = 60.0
@@ -196,6 +232,56 @@ RETRYABLE_STATUSES: Final[frozenset[int]] = frozenset({408, 409, 429})
 # had waited the time of every retry.
 FIRST_TOKEN_ALLOWANCE_S: Final = 30.0
 FLOOR_OUTPUT_TOKENS_PER_S: Final = 60.0
+
+
+@dataclass(frozen=True)
+class SendReply:
+    """How one send ended, for either client. Content-free."""
+
+    outcome: Outcome
+    error: str | None = None  # exception class name, or a body category, when it failed
+    status: int | None = None  # HTTP status, when there was one
+    code: str | None = None  # provider error code or refusal category, sanitised
+    retryable: bool = False  # transient: worth sending again to the same model
+    retry_after_s: float | None = None  # the wait the server asked for, if it said
+    billed_unseen: bool = False  # the provider may have billed it, but no usage came back
+
+    @property
+    def failing(self) -> bool:
+        """The service itself is overloaded, failing or out of reach: it did none of the work."""
+        if self.outcome != "api_error":
+            return False
+        if self.status is None:
+            return self.retryable and not self.billed_unseen  # no connection was made
+        return self.status >= 500 or self.code == OVERLOADED
+
+    @property
+    def account_refused(self) -> bool:
+        """The provider refused the key, or the account has no credit: nothing can be read until
+        the owner acts."""
+        return self.status in ACCOUNT_STATUSES or self.code in ACCOUNT_CODES
+
+
+def next_send(
+    gate: RateGate, reply: SendReply, *, sends: int, delay_s: float, max_retries: int
+) -> float | None:
+    """The seconds to wait before a request that failed is sent again, or None when it is not.
+    A failing service (`SendReply.failing`) is waited out, up to `OUTAGE_WAIT_S`; any other
+    passing failure is sent again at most `max_retries` times. A refusal for the rate and a
+    failing service pause every other request of the process too."""
+    if reply.failing:
+        gate.failed()
+    elif reply.outcome not in ("api_error", "timeout"):
+        gate.answered()
+    if not reply.retryable or not max_retries:
+        return None
+    if reply.failing and sends <= len(OUTAGE_DELAYS_S) and gate.may_wait_out():
+        delay_s = max(delay_s, OUTAGE_DELAYS_S[sends - 1])
+    elif sends > max_retries:
+        return None
+    if reply.failing or reply.status == 429:
+        gate.pause(delay_s)
+    return max(delay_s, gate.remaining())
 
 
 def send_timeout_s(default_s: float, max_tokens: int, *, own_s: float | None = None) -> float:

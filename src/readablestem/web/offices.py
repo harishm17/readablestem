@@ -51,11 +51,12 @@ class DataItem:
     The page's two tables (by kind of data, and by company) and the one-page summary are all
     written from the list `data_items` builds, so they cannot name different data, different
     companies or different times. `sent_to` holds company names from `web.recipients`, the
-    host first (it stores everything below except page views); `kept` is how long, in words."""
+    host first (it stores everything below); `kept` is how long, in words."""
 
     label: str
     sent_to: tuple[str, ...]
     kept: str
+    brief: str = ""  # a short name for the one-page summary, where `label` is a sentence
 
 
 # What each model company says about keeping API requests (the long wording is in
@@ -86,7 +87,7 @@ def data_items(context: dict[str, Any]) -> list[DataItem]:
     # One row per kind of material sent to a model, in the privacy page's words
     # (web/recipients.py `sent_material`).
     items += [
-        DataItem(m.what, ("Railway", *m.to), f"{same}. {with_company(m.to)}")
+        DataItem(m.what, ("Railway", *m.to), f"{same}. {with_company(m.to)}", m.label)
         for m in context["sent_material"]
     ]
     items += [
@@ -94,7 +95,7 @@ def data_items(context: dict[str, Any]) -> list[DataItem]:
             "The result and the review decisions",
             ("Railway",),
             "The same schedule; a deleted document can stay in a database backup for up to "
-            "about a week",
+            "about a week, longer if new backups fail",
         ),
         DataItem(
             "The instructor's email address, name and sign-in id",
@@ -110,14 +111,6 @@ def data_items(context: dict[str, Any]) -> list[DataItem]:
             "Railway keeps its standard logs for a limited time",
         )
     )
-    if context["analytics_on"]:
-        items.append(
-            DataItem(
-                "Page views and a few named events, such as “uploaded a document”",
-                ("PostHog",),
-                "Set in the PostHog project; nobody is identified",
-            )
-        )
     return items
 
 
@@ -144,7 +137,6 @@ def offices_context(settings: Settings) -> dict[str, Any]:
         "word_export": export_docx.available(),
         "backup_days": BACKUP_DAYS,
         "pilot_steps": PILOT_STEPS,
-        "analytics_on": settings.analytics_enabled,
         "retention_hours": settings.retention_hours,
         "opt_in_days": settings.opt_in_retention_days,
     }

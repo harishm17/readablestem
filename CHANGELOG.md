@@ -1,5 +1,91 @@
 # Changelog
 
+## Pipeline 0.5.41, render 18 (2026-12-26): no page or line is lost without saying so, and outages wait
+
+- The public pages lead with the December tests of finished pages, in words: a serious error on 23 of 840
+  typed pages over six tests, 1 of 170 in the last, graded by AI models. The November equation test is
+  history on /limits, and its charts, the code that read its report and the old heading table are gone.
+- Both comparisons with a chatbot stand wherever one does (5 against 3 of 85 single pages, 4 against 4 of
+  85 pages in 11 whole files, no clear difference), with the two facts about the whole files.
+- No page says or hints that the tool points out its errors: it had asked about 2 of the 23 on typed pages.
+- Every page that names a new account's 150 pages a day says first about how many its $1 pays for, counted
+  from the settings, also with the second look on.
+- Where scanned and handwritten pages are offered, the page says how often handwriting was read right.
+- Four wrong sentences of the security and privacy pages are corrected: what a hidden instruction in a PDF
+  can do, where the converted files are for a time, what is read in memory, and who makes the backups.
+- The backup service deletes old backups also when a new one fails, and always keeps the newest good one.
+- "Who can use it" and "what happens to your documents" on the home page open their answers.
+- Removed the PostHog analytics integration, which was off and never used, with its settings and texts.
+- docs/deploy.md gives one current reason for each spend limit; the outdated ones are gone.
+- "Figure 4.32" in the text links to that figure. Before, a PDF's own link could lead to the picture of
+  the whole page.
+- Transcriber's notes: one on a box stands in its own paragraph and is one short sentence, and there
+  is none where the box has a heading. It no longer sits inside the list item or answer before it.
+- A compound unit in math ("m/s", "kg·m") is marked as units, so a screen reader says "metres divided
+  by seconds" and not the letters.
+- A figure's or a table's picture is cut clear of the line of text above or below it.
+- In a zoomed or narrow window a figure keeps its printed size and scrolls sideways, as a kept
+  equation does. Photos still shrink with the column.
+- No stray space between a formula and the comma or bracket after it in a figure's description or its
+  caption.
+- "Show the original page 137" and the alt texts name the page as its marker does. Before, they gave
+  its place in the PDF.
+- Word keeps the page numbers: "Page 137" is a short paragraph in the style "Page Marker".
+- Lines of a typed page that the page reader left out are put back in place, and the page gets one required decision that names them and shows where they are (`text.lines_missing`). What the reader says it left out is held to the same rule, and so are a table's cells and, outside tables, a line printed more than once.
+- Text in a figure's box, in the margins and on a page with hidden text is now compared with the page's own text layer; stretches that were only counted (`layer_flags`, `layer_unrestored`) are gone.
+- A table whose numbers are not those of the lines it was read from has a note for the reviewer.
+- The dots that lead to a page number no longer cause a note about a changed number.
+- A word the page reader marked as unsure is a required decision in every place: it stays in the count
+  after it is answered, and a doubted paragraph or list item shows its picture on the review screen.
+- An overload, a server error or a failed connection at the model service pauses every request and
+  is waited out for about a minute. Before, a 5-second overload left most pages of a document
+  unread. While the service is down, or refuses the key or the account for lack of credit, no
+  waiting document is started: one small question a minute finds out when it is back. `/healthz/ops`
+  answers 503 meanwhile.
+- A document the model service or the day's budget stopped part way says "Not finished", names the
+  pages the model did not read, and offers "Convert the missing items" before any decision. Before, a
+  file with no page read could say "Ready to post". What was already paid for is kept for the next
+  try, and a new conversion with more pages unread never replaces the file from before it.
+- A finished file nobody has opened says "Converted, not checked yet". It says "Ready to post" once
+  somebody who can review it has opened the review, the preview or Listen (`jobs.opened_at`).
+- What the page reader told the reviewer is on the job page under "Worth a look", with its pages. A
+  test that was not converted as an exam or quiz is said first. Before, the page said that the tool
+  had flagged nothing.
+- A new account is told about how many pages its daily budget still pays for, before its page limit:
+  at upload, on the page chooser and on the Account page. A document or batch that does not fit is
+  told so while it waits. Before, the form promised 150 pages when the money covered about 14.
+- The review card of scanned or handwritten pages no longer says that the tool does not convert them.
+  It says they were not read and has the button that reads them, where the job page has it.
+- The job page's card says how many links the file has and how many were left out because they were
+  not web addresses. Before, "7 of 11 links kept" named a loss that had not happened.
+- After a rollback, a document a newer version converted says "Converted by a newer version": its page
+  and its file open, and its review says to wait. Before, both pages answered 500.
+- A page the page reader could not build (the model service failed, a spend limit was reached, no usable
+  answer) is shown as its picture with the PDF's own text lines and one required decision that says
+  why, and "Convert the missing parts" is offered. Before, the old rules' version was served, on half
+  of the documents with no decision, so an unread page could pass as finished.
+- An answer that came and cannot be used is asked for once more, of Opus 5.6, when the limits allow it.
+- A fault in layout no longer costs a page or the document: the page reader still reads it.
+- A dense page is read once. The second reading as two halves is gone: the first answers were complete.
+- A page's figure close-ups are asked at the same time, and a small logo whose words the reader has
+  already written gets none.
+- Layout does not search for tables on pages the reader reads, and pictures for the model are encoded
+  six times faster with the same pixels.
+- A job's time limit leaves room for its longest calls: before, one slow call could end a one-page job.
+- CI's replay of the open test files also holds what every page says: a lost heading, a changed
+  word or a changed sign fails until the replay record is made again, and the run prints the
+  difference. Before, only the number of decisions was compared.
+- Removed: `eval order`, `eval ledger`, `make reproduce-rerun` and the headings and tables gates,
+  with their records and docs. The replay of the corpus holds what a page says, headings and tables
+  included.
+- The page reader is on in the code's defaults (`FEATURE_PAGE_READER`, `PAGE_READER_SCANS`,
+  `PAGE_READER_TYPED_PAGES`), as it is in production. The CLI and a new installation read pages the way
+  the site does; with `MODEL_PROVIDER=openai` it stays off.
+- A page that crashes the PDF library no longer takes the whole file with it when the page reader is
+  on: it is left out with a note and a decision, as before the page reader.
+- `docs/dependencies.md` holds no versions, so a dependency update that changes nothing else passes
+  as it is. A new package, a changed license or a missing limit still fails.
+
 ## Pipeline 0.5.40, speech 9 (2026-12-26): a second look at each finished page, one level for a numbered series of headings
 
 - New, off until 2026-12-27 UTC (`FEATURE_SECOND_LOOK`): once a file is built, each page read from its

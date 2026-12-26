@@ -125,11 +125,12 @@
   <li>Everything that reaches a web page is escaped or checked against an allowed list, and the
     converted file is served with a policy that blocks scripts.</li>
   {% if latex_source %}<li>LaTeX source is read by LaTeXML in a sandbox with no network.</li>{% endif %}
-  <li>Some steps write a temporary copy of derived content to a private folder on the server,
-    which is removed when the step ends. The uploaded file itself is kept in the database, not
-    on disk.</li>
-  <li>A crafted PDF can still make a conversion worse. The review screen is how a person
-    catches that; it is not a security control.</li>
+  <li>The uploaded file is stored in the database. Some steps write a temporary copy of the file
+    or of what was made from it to a private folder on the server, which is removed when the
+    step ends: {% include "_folder_steps.html" %}.</li>
+  <li>Instructions printed in a PDF can try to steer the model that reads its pages. They can
+    remove or change any text of that document's own result, and the tool may not ask about it,
+    so compare the result with the original. They reach no other document or account.</li>
 </ul>
 
 <h2 id="tested">What has and has not been tested</h2>

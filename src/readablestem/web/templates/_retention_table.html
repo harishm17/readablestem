@@ -35,7 +35,7 @@
     </tr>
     <tr>
       <th scope="row">Database backups</th>
-      <td>A deleted document can stay in a backup for up to about a week</td>
+      <td>A deleted document can stay in a backup for up to about a week; longer only if new backups fail</td>
       <td>Used only to recover the service</td>
     </tr>
     {% for r in recipients if r.gets_documents %}

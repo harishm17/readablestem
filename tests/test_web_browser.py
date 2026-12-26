@@ -236,7 +236,6 @@ def test_the_one_page_summary_prints_on_one_letter_and_one_a4_page(tmp_path, bro
         tmp_path,
         model_provider="anthropic",
         feature_image_pages=True,
-        analytics_enabled=True,
         contact_email="help@readablestem.com",
     )
     with env.running() as client:
@@ -254,3 +253,11 @@ def test_the_one_page_summary_prints_on_one_letter_and_one_a4_page(tmp_path, bro
     )
     page.close()
     assert sizes[0] >= 1.4 * sizes[1] and sizes[1] >= 1.35 * sizes[2], sizes
+
+
+def test_a_link_to_a_folded_answer_opens_it(site, browser):
+    page = browser.new_page()
+    page.goto(site.base + "/")
+    page.get_by_role("link", name="Who can use it").click()
+    page.get_by_text("never student records").wait_for(state="visible", timeout=5000)
+    page.close()

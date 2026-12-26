@@ -27,7 +27,7 @@ On this page: [Results and how they are measured](#results-and-how-they-are-meas
 |---|---|
 | What are all the results, and which were measured on documents the system had never seen? | [results.md](results.md) |
 | What is the newest registered result, and what may be claimed from it? | [eval-equation-fresh5.md](eval-equation-fresh5.md) (fresh5, 26 documents, 2026-11-04: no difference from the Opus chatbot this set can detect) |
-| How often does a finished page hold an error that would mislead a student, and how does that compare with a chatbot? | [eval-whole-pages.md](eval-whole-pages.md) (December 2026: 23 of 840 typed pages; no clear difference from a current chatbot) |
+| How often does a finished page hold an error that would mislead a student, and how does that compare with a chatbot? | [eval-whole-pages.md](eval-whole-pages.md) (December 2026: 23 of 840 typed pages, 1 of 170 in the last round; no clear difference from a current chatbot in two tests) |
 | How is quality measured, on what data, with what error bars? | [eval.md](eval.md): "The idea", "Metrics", then "What the numbers do not show"; the numbers are in [results.md](results.md) |
 | How is the recorded proof run replayed with one command (`make proof` at its tag)? | [proof.md](proof.md); [../PROOF.md](../PROOF.md) |
 | Where are older reports and release notes? | [history.md](history.md) |

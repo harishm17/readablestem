@@ -4,8 +4,8 @@
    `matrix` is the table. `matrix_stack` writes the same rows as a list, which the stylesheet
    shows instead of the table on a phone (three columns of sentences do not fit 320px; the
    view that is not shown is not rendered, so a screen reader reads each row once; app.css,
-   "ux2-lane-d"). #}
-{% macro matrix(items, caption) -%}
+   "ux2-lane-d"). `brief`: the short name of each kind, for the summary's one page. #}
+{% macro matrix(items, caption, brief=false) -%}
 <table class="data-matrix">
   <caption>{{ caption }}</caption>
   <thead>
@@ -14,7 +14,7 @@
   <tbody>
     {% for item in items %}
     <tr>
-      <th scope="row">{{ item.label }}</th>
+      <th scope="row">{{ item.brief or item.label if brief else item.label }}</th>
       <td>{{ item.sent_to|join(", ") }}</td>
       <td>{{ item.kept }}</td>
     </tr>

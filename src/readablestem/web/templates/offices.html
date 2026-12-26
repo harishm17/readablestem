@@ -9,7 +9,7 @@
    web/recipients.py, the same source as /privacy; the two tables are written from one list
    (`data_items`) and so is the one-page summary (offices_summary.html). The rest repeats what
    /privacy, /terms and /limits say; when one of them changes, change this page. The summary,
-   the two tables and the chart come first; each section's detail is folded below its heading.
+   the two tables and the test results come first; each section's detail is folded below its heading.
    No sentence here may say that the tool or a document meets a standard or a law. #}
 <h1>For accessibility offices</h1>
 <p class="lede">ReadableSTEM assists instructors who turn a STEM course PDF into an accessible
@@ -32,13 +32,12 @@
   <li>Uploads are not used to train models. The terms forbid student records, and no data
     processing agreement is offered.</li>
   <li>It makes no claim that a document meets WCAG, the ADA or Section 508. The instructor
-    decides every change the tool is unsure about.</li>
+    answers what the tool asks, can edit anything, and compares the result with the original.</li>
 </ul>
 
 <h2 id="evidence">How accurate it is</h2>
-{% from "_proof_chart.html" import proof_chart %}
 {% include "_whole_pages.html" %}
-{{ proof_chart(proof_facts) }}
+<p><a href="/limits#accuracy">All results, including earlier tests</a>.</p>
 
 {% from "_contents.html" import contents %}
 {{ contents([
@@ -78,8 +77,8 @@
       </ul>
       The PDF file itself, its file name and the instructor's email address are not
       sent{% if whole_pages_sent %}; pictures of whole pages are, as listed{% endif %}.</li>
-    <li>Automatic checks compare each proposal with the PDF's own text. The instructor decides
-      what the tool is unsure about and can edit anything. A document can be shared with named
+    <li>Automatic checks compare each proposal with the PDF's own text. The instructor answers
+      what the tool asks and can edit anything. A document can be shared with named
       colleagues, who must sign in with the exact email address entered.</li>
     <li>The instructor downloads the result and posts it in the course: a web page (one HTML
       file), and if wanted the same document as {% if word_export %}Word, {% endif %}EPUB, a zip
@@ -128,8 +127,8 @@
   <ul>
     <li>Its proposals can be wrong: the results above are what was measured, and
       <a href="/limits#accuracy">the evidence page</a> has all of it, including earlier tests.
-      In {{ proof_facts.numbers.chem_sections }} chemistry sections, {{ proof_facts.numbers.chem_right }} of the equations were right as chemistry. The tool asks the
-      instructor about the items it is unsure about and accepts the rest on its own checks.</li>
+      In 3 chemistry sections (November 2026), 0.33 of the equations were right as chemistry. The tool
+      asks the instructor about the items its checks doubt and accepts the rest.</li>
     <li>The automatic checks look at structure (language, title, headings, lists, tables, links,
       the alt attribute of images), not at whether a description or an equation reading is
       right.</li>
@@ -143,7 +142,7 @@
     <li>There has been no independent security test.</li>
     <li>Scanned and handwritten pages are converted only when the instructor asks. Nothing in the PDF
       can confirm what was read from them, so the instructor must compare each one with the
-      original. Chemistry is the weakest area.
+      original. {% include "_handwriting_accuracy.html" %} Chemistry is the weakest area.
       <a href="/limits">All known limits</a>.</li>
   </ul>
 </details>

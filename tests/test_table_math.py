@@ -205,7 +205,7 @@ def convert(pdf: bytes, *, table: dict):
     budget = JobBudget(guard=InMemorySpendGuard(cap_usd=1.0), max_usd=1.0, max_calls=100)
     return run.convert_pdf(
         pdf,
-        settings=Settings(_env_file=None),  # type: ignore[call-arg]
+        settings=Settings(_env_file=None, feature_page_reader=False),  # type: ignore[call-arg]
         client=FakeVisionClient(defaults={"table": table}, budget=budget),
     )
 

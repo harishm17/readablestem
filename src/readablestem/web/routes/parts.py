@@ -46,6 +46,7 @@ from readablestem.web.deps import (
     get_ctx,
     give_back,
     limited,
+    pages_covered,
     render,
     require_csrf,
 )
@@ -56,7 +57,7 @@ from readablestem.web.intake import (
     store_job,
 )
 from readablestem.web.logsafe import log_event
-from readablestem.web.quota import next_day_start, pages_left, retry_after
+from readablestem.web.quota import next_day_start, pages_left, part_read_today, retry_after
 from readablestem.web.uploads import (
     ExtractFailed,
     UploadRejected,
@@ -132,6 +133,7 @@ def chooser_context(
         left = pages_left(
             session, user.id, quota=access.page_quota(s, user.access_tier), day=utc_today(now)
         )
+        covered = pages_covered(ctx, session, user)
         session.expunge(row)
     done = {p for p in (row.done_pages or []) if isinstance(p, int)}
     remaining = row.pages - len(done)
@@ -166,7 +168,7 @@ def chooser_context(
         else "Choose which pages to convert",
         "only_cost": image_pages_cost(s, pending.image_count(row.scans_json).found or None),
         "preview_rows": rows,
-        "preview_summary": preview_summary(rows, left, next_day_start(now)),
+        "preview_summary": preview_summary(rows, left, next_day_start(now), covered),
         "pending": row,
         "size_text": pending.size_text(row.size_bytes),
         "examples": ranges.examples(s.max_pages_per_job, row.pages),
@@ -178,6 +180,7 @@ def chooser_context(
         "done_label": ranges.label(sorted(done)) if done else "",
         "done_count": len(done),
         "pages_left": left,
+        "pages_covered": covered,
         "page_quota": access.page_quota(s, user.access_tier),
         "next_reset": next_day_start(now),
         "typed_parts": shown_text,
@@ -193,12 +196,18 @@ def chooser_context(
     return context
 
 
-def preview_summary(rows: list[ranges.PreviewRow], left: int | None, resets_at: datetime) -> Markup:
+def preview_summary(
+    rows: list[ranges.PreviewRow],
+    left: int | None,
+    resets_at: datetime,
+    covered: int | None = None,
+) -> Markup:
     """The preview in whole sentences, from `ranges.schedule`: which parts start now and which
     can start after the day's pages reset ("Part 1 (pages 1 to 80) starts now. Parts 2 and 3
     can start after Nov 19, 2026, 00:00 UTC, when your pages reset."). The parts that wait are
     not started by the page: `_start_parts` stops at the first part today's pages cannot start
-    and the file stays, so the person sends them again after the reset."""
+    and the file stays, so the person sends them again after the reset. When a new account's
+    money does not cover the parts that start (`covered`), it is said (`part_read_today`)."""
     if not rows:
         return Markup("No parts yet.")
     plan = ranges.schedule(rows, left)
@@ -224,6 +233,9 @@ def preview_summary(rows: list[ranges.PreviewRow], left: int | None, resets_at: 
         text = Markup("{} {} {} after {}, when your pages reset.").format(
             text, _numbers(plan.later), "can start", time_tag(resets_at)
         )
+    starting = sum(r.count for r in plan.now)
+    if short := part_read_today(starting, covered, time_tag(resets_at)):
+        text = Markup("{} {}").format(text, short)
     return Markup(text.strip())
 
 

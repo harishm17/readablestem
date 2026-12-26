@@ -262,7 +262,7 @@ def test_only_decoration_with_evidence_has_empty_alt_text_in_every_output(answer
     from readablestem.web import listen, review
 
     client = FakeVisionClient(defaults={"figure": answer} if answer else {})
-    settings = Settings(_env_file=None)  # type: ignore[call-arg]
+    settings = Settings(_env_file=None, feature_page_reader=False)  # type: ignore[call-arg]
     output = convert_pdf(decorated_pdf(), settings=settings, client=client)
     result, html = output.result, output.result.html
     (photo,) = [e for e in result.elements if e.kind is Kind.FIGURE and e.bbox[3] - e.bbox[1] > 100]
@@ -352,6 +352,10 @@ def test_the_keyboard_opens_the_description_and_reaches_the_table_at_320_px():
                     break
             page.keyboard.press("Enter")
             is_open = page.evaluate("() => document.querySelector('details').open")
+            picture = page.evaluate(
+                """() => { const i = document.querySelector('figure img');
+                           return [i.clientWidth, Number(i.getAttribute('width'))]; }"""
+            )
             page.keyboard.press("Tab")
             box = page.evaluate(
                 """() => [document.activeElement.className,
@@ -364,4 +368,5 @@ def test_the_keyboard_opens_the_description_and_reaches_the_table_at_320_px():
     assert focused == "SUMMARY" and is_open
     name, table_overflows, page_width, viewport = box
     assert name == "table-scroll" and table_overflows  # the table scrolls in its box...
+    assert picture[0] == picture[1] > 288  # ...as the picture does, at its printed size...
     assert page_width <= viewport  # ...and the page does not (WCAG 1.4.10)

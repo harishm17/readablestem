@@ -123,27 +123,10 @@ A page past a limit keeps layout's text, and the job page says so. `readablestem
 therefore warns that the daily cap is below one invited user's quota of 300 pages: that is true and
 accepted, because the caps bound the money.
 
-The table and the reasons below are from before the page reader read every typed page; their
-$0.015 a page is that time's rate.
-
-How the numbers were chosen, so they can be re-chosen. Every figure is Claude
-(measured before the 5.6 models, on `claude-opus-5-5` at effort medium and `claude-haiku-5-5` at effort low, the
-Decisions second check off), measured with `readablestem convert` on 1 vCPU
-(`taskset -c 0`) on 2026-10-14, plus the existing development reports in
-`.local/eval/claude-dev/`.
-
-| What was measured | Result |
-|---|---|
-| Three development sections, 43 PDF pages, 3 runs (document task) | $0.0030-0.0047 per page; 71-89 calls, about 2 a page |
-| 30 dense pages (physics 2.1 + 2.2), figures and equations, no long descriptions | $0.131, 62 calls: $0.0044 a page |
-| The same with long descriptions (what every conversion does now) | $0.209, 61 calls: $0.0070 a page |
-| 5 table pages, tables off / on | $0.036 / $0.083: $0.0067 more per rebuilt table |
-| Dense held-out pages (the held-out run) | about $0.014 a page |
-
-`readablestem eval cost` measures these from a replay of the test corpus, by page kind and
+`readablestem eval cost` measures a page from a replay of the test corpus, by page kind and
 by step, and `readablestem eval speed` the seconds and the memory (eval.md, "What a page
 costs, how long it takes"). The two figures the public pages are built from,
-`TYPICAL_PAGE_USD` and `DENSE_PAGE_USD` are kept in `ops/limits.py` (with the values) and are
+`TYPICAL_PAGE_USD` and `DENSE_PAGE_USD`, are kept in `ops/limits.py` (with the values) and are
 changed only from a replay of held-out documents.
 
 The planning rate is `PLANNING_USD_PER_PAGE` in `ops/limits.py`, the mean page's cost
@@ -158,13 +141,14 @@ calls are in flight at once (`MODEL_CONCURRENCY`, "Concurrency" below).
 | `MAX_USD_PER_JOB` | **$6.00** | $6.00 | With every typed page read, a 100-page document of average pages is about $5.70 (above); a dearer one stops part way and keeps layout's text for the rest. It was $3.00 and $2.00 when a job took 30 pages |
 | `MAX_MODEL_CALLS_PER_JOB` / `_PER_PAGE` | 1200 / 80 | 1200 / 80 | Measured 2-2.7 calls a page before the model's page order. That step (on since 0.5.23) adds one call a page (none on a page the page reader builds), two when a call falls back to the other model (the held-out run: 1,013 calls for 1,013 pages), so 3-3.7 a page and about 370 calls for 100 pages: 3x room. Our own densest 100-page test document (equations, figures and tables on most pages) made 652 calls with the offline client before the step, so about 752 with it, which the old 400 would have stopped at about 53 pages. The step also runs layout a second time when an answer holds: the 100-page bench document (offline client, production profile, one core, 2026-11-27) took 54.7 s and 568 MB peak with it on against 30.8 s and 523 MB with it off, the second layout run 18.8 s of the difference |
 | `IMAGE_PAGES_USD_PER_PAGE` / `IMAGE_PAGES_MAX_USD_PER_JOB` | **$0.25** / **$7.50** (only with `FEATURE_IMAGE_PAGES=true`) | any | A job that asked for its scanned and handwritten pages to be converted may spend this much per page of the document, at most this per job (the main model reads a page for $0.10 to $0.13; $0.33 for the densest held-out paper's pages). At $7.50 a job (unchanged when the page limit went from 30 to 100) a fully scanned document is converted to about 55 pages at the measured $0.136 a page and stops on the cap after that ("not converted" pages, as for any budget stop); a typed 100-page document is not affected. The daily cap and the open pool still bound it |
-| `FEATURE_PAGE_READER` / `page_reader` in `ANTHROPIC_STEP_MODELS` | **on from 2026-12-12 UTC** / `claude-sonnet-5-6` | refused at start-up | New in 0.5.29; on in production from 2026-12-12 UTC for typed pages with maths (a start before that day is refused: the privacy row's start). On, each typed page with maths is read by one whole-page call; with `PAGE_READER_SCANS=true` (**on from 2026-12-13 UTC**; a start before that day is refused: the privacy row `page_reader_scans`'s start) each page the image-page pass would read is too; with `PAGE_READER_TYPED_PAGES=true` (the code's default is off; **on from 0.5.39**; a production start with it on is refused before 2026-12-26, the start of its privacy row `page_reader_typed`) every other typed page is too ("Large documents with every page read", below). Each is one whole-page call on that model (output cap 16,000 tokens, thinking included) and each figure on it by one 400 dpi close-up; every call reserves its worst case on that model. Start-up is refused for a (model, prompt version) pair that was never measured. It went on after a blind-graded run over 11 real course PDFs: typed maths pages with a high-severity error 2 of 45 with the reader against 10 of 45 before. Scanned pages follow after OP-46 step 3 and a second run over the course PDFs: a high-severity error on 19 of 31 switched pages with the reader against 21 of 31 without (`docs/page-reader.md`) |
-| `DAILY_SPEND_CAP_USD` | **$10** (set by you) | any | One instructor converting the full quota of 300 pages is 300 x $0.015 = $4.50, plus the calls in flight (two instances x $1.1) = $6.70. Two of them reach the cap, so the cap, not the quota, is the bound on a busy day |
+| `FEATURE_PAGE_READER` / `page_reader` in `ANTHROPIC_STEP_MODELS` | **on from 2026-12-12 UTC** / `claude-sonnet-5-6` | refused at start-up | New in 0.5.29; on in production from 2026-12-12 UTC for typed pages with maths (a start before that day is refused: the privacy row's start). On, each typed page with maths is read by one whole-page call; with `PAGE_READER_SCANS=true` (**on from 2026-12-13 UTC**; a start before that day is refused: the privacy row `page_reader_scans`'s start) each page the image-page pass would read is too; with `PAGE_READER_TYPED_PAGES=true` (**on from 0.5.39**; a production start with it on is refused before 2026-12-26, the start of its privacy row `page_reader_typed`) every other typed page is too ("Large documents with every page read", below). Each is one whole-page call on that model (output cap 16,000 tokens, thinking included) and each figure on it by one 400 dpi close-up; every call reserves its worst case on that model. Start-up is refused for a (model, prompt version) pair that was never measured. It went on after a blind-graded run over 11 real course PDFs: typed maths pages with a high-severity error 2 of 45 with the reader against 10 of 45 before. Scanned pages follow after OP-46 step 3 and a second run over the course PDFs: a high-severity error on 19 of 31 switched pages with the reader against 21 of 31 without (`docs/page-reader.md`) |
+| `DAILY_SPEND_CAP_USD` | **$10** (set by you) | any | The bound on a busy day's money, about 175 pages at the mean; the page quotas below are above what it pays for |
 | `PER_USER_DAILY_PAGE_QUOTA` | **300** (set by you) | any | Three full-size (100-page) documents a day each; a course week of lecture notes |
 | `SIGNUP_MODE` | `allowlist` (default), **`open`** for a beta anyone can try | any | See "Open sign-up" below |
-| `OPEN_TIER_DAILY_PAGE_QUOTA` / `OPEN_TIER_DAILY_REREADS` | **150** / **30** | any | A new account can convert one full-size (100-page) document and a shorter one, or several handouts, and read 30 marked regions a day. At $0.015 a page, 150 pages is $2.25: two accounts at their quota would use the pool below |
-| `MAX_NEW_ACCOUNTS_PER_DAY` | **100** | any | 100 accounts x 150 pages x $0.015 is $225 if every one used its quota, far more than the pool pays for: the pool, not the count, is the bound on money |
-| `OPEN_TIER_DAILY_SPEND_CAP_USD` | **$4** | any | Inside `DAILY_SPEND_CAP_USD`; about 260 dense pages a day for all new accounts together, or about 725 pages at the measured median of $0.0055 a page (`eval cost`, 2026-11); pages dense with equations use more of it, and `/limits` says so. The value is not in `ops/production.profile.toml` (it is listed there as an operations setting, never valued), and the live value was not read: $4 is the code default |
+| `OPEN_TIER_DAILY_PAGE_QUOTA` / `OPEN_TIER_DAILY_REREADS` | **150** / **30** | any | The most pages and marked regions a new account can ask for a day; its $1 stops the reading long before, and the public pages say that number first |
+| `MAX_NEW_ACCOUNTS_PER_DAY` | **100** | any | Stops a flood of sign-ups; the pool below, not this count, bounds the money |
+| `OPEN_TIER_DAILY_SPEND_CAP_USD` | **$4** | any | Inside `DAILY_SPEND_CAP_USD`; about 70 pages a day at the mean for all new accounts together. The value is not in `ops/production.profile.toml` (it is listed there as an operations setting, never valued), and the live value was not read: $4 is the code default |
+| `OPEN_TIER_USER_DAILY_SPEND_CAP_USD` | **$1** | any | One new account's share of that pool: about 13 pages at the mean |
 
 **Large documents with every page read** (`PAGE_READER_TYPED_PAGES`; worked out 2026-12-23 from
 the recorded 5.6 answers and the code, not from a live 100-page run). A 100-page typed document asks
@@ -179,15 +163,14 @@ hold $1.88.
 | The dearest corpus paper (`r17`) | $0.131 | $13 | stops at about page 45 |
 
 The last two rows are nearly the same with the setting off, because most of their pages hold math and
-are the reader's already. A job that stops keeps every page, with layout's text and a note on the
-pages the reader did not get to. Time is not the limit: at eight at once and about 26 seconds a page
+are the reader's already. A job that stops keeps every page: the ones the reader did not get to are
+their pictures with the PDF's own text lines, and "Convert the missing parts" reads them later. Time is not the limit: at eight at once and about 26 seconds a page
 (7 answers that kept their time) 100 pages take about 6 minutes, 10 with close-ups, against a job
-limit of 53 minutes. One such document also uses most of the open tier's $4 a day.
+limit of about an hour. One such document also uses most of the open tier's $4 a day.
 
 If you set `MAX_USD_PER_PAGE`/`MAX_USD_PER_JOB` yourself, they apply to whichever provider
 is selected. The worst case for the day: $10 a day is $300 a month; the Anthropic
-workspace limit is the hard stop above that. A realistic month for
-3-5 instructors converting a few documents a week is under $15.
+workspace limit is the hard stop above that.
 
 **Open sign-up.** With `SIGNUP_MODE=open` accounts that signed themselves up (the open tier)
 get the lower daily limits above and draw on `OPEN_TIER_DAILY_SPEND_CAP_USD`, a pool that is a
@@ -411,8 +394,8 @@ properties**) before they approve a multi-tenant app; only you can enrol for tha
 ## Uptime checks from GitHub
 
 Set the repository variable `LIVE_URL` (Settings > Secrets and variables > Actions > Variables)
-to the site's address, `https://readablestem.com` for production. The `uptime.yml` workflow then fetches `/readyz` every 5 minutes, and `/healthz/ops` and `/demo`
-every 3 hours, and fails (GitHub emails you) if one does not answer 2xx (`/healthz/ops` is
+to the site's address, `https://readablestem.com` for production. The `uptime.yml` workflow then fetches `/readyz`, `/healthz/ops` and `/demo`
+a few times a day (GitHub starts far fewer runs than the schedule asks for: operations.md), and fails (GitHub emails you) if one does not answer 2xx (`/healthz/ops` is
 503 until the hourly cron and the daily backup have both reported). In a public repository GitHub disables scheduled
 workflows after 60 days without activity; re-enable it from the Actions tab.
 
@@ -433,9 +416,10 @@ Stored results are the other limit. A release reads the results that earlier rel
 not always the ones a later release stores. A newer release can store a value the older code
 does not know: an element or fix kind, a notice code, a link kind, a run kind, a block role or a
 source origin. The older release then does one of two things with it. It ignores it (a role it
-has no word for loads as a plain paragraph), or it refuses to load the result, and the job page
-and the review screens of that document answer 500 until the newer release is back (the download
-still works). Which of the two each release does is written in this section; write it here when
+has no word for loads as a plain paragraph), or it refuses to load the result: that document
+is "Converted by a newer version", its page and its download work, and its review and settings
+answer 409 with that sentence until the newer release is back (releases before 0.5.41 answer 500
+on all but the download). Which of the two each release does is written in this section; write it here when
 `PIPELINE_VERSION` is raised.
 
 So the rule for a rollback is: roll back across a release that adds such a value only before the
@@ -487,5 +471,12 @@ a4d8e2f6b915` makes that table again, empty.
 From 0.5.40, roll back to 0.5.39 freely while `FEATURE_SECOND_LOOK` is off: nothing new is stored.
 Once it has been on, a result it checked holds fields and a decision source 0.5.39 refuses to
 load: turn the switch off instead, or fix forward.
+
+From 0.5.41, roll back to 0.5.40 only before the first document with a figure whose close-up was
+`not_needed`: 0.5.40 refuses to load that outcome, so after that, fix forward. The rest it loads, but
+it has no words for the notice `lines_missing` and the reasons `reader_service_failed`,
+`reader_limit_reached` and `reader_answer_unusable`, and shows a note that stands apart inside its
+paragraph. The migration (`jobs.opened_at`) only adds a column
+and can stay; `alembic downgrade c6f1b3d8e047` drops it.
 
 If data has to come back, restore a backup: operations.md, "Restoring for real".

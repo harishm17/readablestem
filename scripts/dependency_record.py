@@ -1,12 +1,13 @@
-"""Write and check docs/dependencies.md: every dependency, its version, license and rule.
+"""Write and check docs/dependencies.md: every dependency, its license and rule.
 
 Usage:
-    uv run python scripts/dependency_record.py --write   # after uv.lock or the Dockerfile changes
+    uv run python scripts/dependency_record.py --write   # after a dependency is added or removed
     uv run python scripts/dependency_record.py --check   # what the test suite runs
 
-A version comes from uv.lock or the Dockerfile and a Python package's license from the
-package's own metadata (the installed copy; for a package this machine has not installed,
-the same metadata as the package index serves it, asked for only by `--write`). What people
+The record holds no version (uv.lock and the Dockerfile do), so an update that changes only
+versions passes as it is. A Python package's license comes from the package's own metadata (the
+installed copy; for a package this machine has not installed, the recorded one, or for a new
+package the metadata the package index serves, asked for only by `--write`). What people
 decide is in data/dependency_facts.toml: why a package is here, the licenses that are
 allowed, and for a package that reads a stranger's bytes, the process that limits it and the
 tests that feed it hostile input. The check fails for anything the record does not cover.
@@ -29,7 +30,7 @@ PROJECT = "readablestem"
 INDEX_URL = "https://pypi.org/pypi/{name}/{version}/json"
 NOT_STATED = "not stated"
 IMAGE, DEVELOPMENT, BROWSER = ("image", "development", "browser checks")
-HEADER = "| Package | Version | License, as the package states it | Where | Why it is here |"
+HEADER = "| Package | License, as the package states it | Where | Why it is here |"
 
 
 # ------------------------------------------------------------------------------ the lock
@@ -80,17 +81,6 @@ def direct_names(packages: dict[str, dict]) -> set[str]:
     lists += project.get("optional-dependencies", {}).values()
     lists += project.get("dev-dependencies", {}).values()
     return {d["name"] for items in lists for d in items}
-
-
-def needed_by(packages: dict[str, dict], name: str) -> list[str]:
-    found = []
-    for other, package in packages.items():
-        named = [d["name"] for d in package.get("dependencies", [])]
-        for extra in package.get("optional-dependencies", {}).values():
-            named += [d["name"] for d in extra]
-        if name in named and other != PROJECT:
-            found.append(other)
-    return sorted(found)
 
 
 def outside_image(root: Path) -> set[str]:
@@ -211,18 +201,18 @@ def dockerfile_installs(root: Path) -> list[dict]:
 # -------------------------------------------------------------------------------- the record
 
 
-def recorded(root: Path) -> dict[str, tuple[str, str]]:
-    """The rows of the record as it stands: name -> (version, license)."""
+def recorded(root: Path) -> dict[str, str]:
+    """The rows of the record as it stands: name -> license."""
     path = root / RECORD
     if not path.is_file():
         return {}
-    rows: dict[str, tuple[str, str]] = {}
+    rows: dict[str, str] = {}
     section = path.read_text(encoding="utf-8").split(HEADER, 1)
     for line in section[1].splitlines()[2:] if len(section) == 2 else []:
         if not line.startswith("|"):
             break
         cells = [cell.strip() for cell in line.strip().strip("|").split(" | ")]
-        rows[cells[0].strip("`")] = (cells[1], cells[2])
+        rows[cells[0].strip("`")] = cells[1]
     return rows
 
 
@@ -261,8 +251,8 @@ def build(root: Path, *, fetch: bool = False) -> tuple[str, list[str]]:
     for name in sorted(n for n in packages if n != PROJECT):
         version = packages[name]["version"]
         stated = installed_license(name, version)
-        if stated is None and known.get(name, ("", ""))[0] == version:
-            stated = known[name][1]
+        if stated is None:
+            stated = known.get(name)
         if stated is None and fetch:
             stated = index_license(name, version)
         if stated is None:
@@ -287,13 +277,8 @@ def build(root: Path, *, fetch: bool = False) -> tuple[str, list[str]]:
                 f"{name} {version}: the license {stated!r} is not on the allowed list and "
                 f"{FACTS} does not accept it"
             )
-        users = needed_by(packages, name)
-        why = entry.get("use") or (
-            "needed by "
-            + ", ".join(users[:3])
-            + (f" and {len(users) - 3} more" if users[3:] else "")
-        )
-        rows.append(f"| `{name}` | {version} | {_cell(stated)} | {where[name]} | {_cell(why)} |")
+        why = entry.get("use") or "needed by another package"
+        rows.append(f"| `{name}` | {_cell(stated)} | {where[name]} | {_cell(why)} |")
         reader(f"`{name}`", name, entry)
 
     for name in sorted(set(python_facts) - set(packages)):
@@ -311,7 +296,7 @@ def build(root: Path, *, fetch: bool = False) -> tuple[str, list[str]]:
             problems.append(f"{name}: the Dockerfile installs it and {FACTS} has no [system] entry")
             continue
         if item["version"]:
-            version = item["version"]
+            version = "fixed in the `Dockerfile`"
         elif item["kind"] == "Debian package" and entry.get("follows"):
             version = f"not fixed: {entry['follows']}"
         else:
@@ -345,12 +330,12 @@ def build(root: Path, *, fetch: bool = False) -> tuple[str, list[str]]:
         [
             "# Dependencies",
             "",
-            "Written by `scripts/dependency_record.py --write`; do not edit it by hand. Versions",
-            "come from `uv.lock` and the `Dockerfile`, a Python package's license from the",
-            "package's own metadata, and the rest from `data/dependency_facts.toml`. The test",
-            "suite fails when this file is out of date, when a locked package has no row, when",
-            "a license is neither on the allowed list nor accepted below, when a package that",
-            "reads a stranger's bytes names no limits or no hostile-input tests, and when the",
+            "Written by `scripts/dependency_record.py --write`; do not edit it by hand. A",
+            "Python package's license comes from the package's own metadata, and the rest from",
+            "`data/dependency_facts.toml`. Versions are in `uv.lock` and the `Dockerfile`. The",
+            "test suite fails when this file is out of date, when a locked package has no row,",
+            "when a license is neither on the allowed list nor accepted below, when a package",
+            "that reads a stranger's bytes names no limits or no hostile-input tests, and when the",
             "`Dockerfile` installs something with neither a version nor a stated rule.",
             "",
             f"Allowed licenses: {allowed}. A program that is only ever run as a child process",
@@ -374,7 +359,7 @@ def build(root: Path, *, fetch: bool = False) -> tuple[str, list[str]]:
             "the browser checks.",
             "",
             HEADER,
-            "|---|---|---|---|---|",
+            "|---|---|---|---|",
             *rows,
             "",
             "## What the `Dockerfile` installs",

@@ -17,8 +17,15 @@ from fixtures import office
 from fixtures.web.support import ALICE, WebEnv, csrf_from, login
 
 # The vendor line is built from what the settings send (web/recipients.py `sent_material`);
-# its two forms, each pinned: what every conversion sends; and scanned pages on (production's
-# sentence).
+# its forms, each pinned: production's settings (the defaults), what every conversion sends with
+# the page reader off, and scanned pages with it off.
+READER_LINE = (
+    "Pictures of the equations, figures and tables in your file, with a little nearby text and, "
+    "for a document in one of your courses, the course's notation, go to Anthropic's Claude "
+    "models to propose readings, and so do pictures of every page of a PDF, with its text, that "
+    "the tool reads and pictures of the pages the tool takes when you ask for scans. They are not "
+    "used to train models."
+)
 ALWAYS_LINE = (
     "Pictures of the equations, figures and tables in your file, with a little nearby text and, "
     "for a document in one of your courses, the course's notation, go to Anthropic's Claude "
@@ -31,7 +38,8 @@ ANTHROPIC_LINE = (
     "models to propose readings, and so do whole pages, to say in what order to read them and "
     "whole pages you ask to have read as scans. They are not used to train models."
 )
-SCANS = {"feature_image_pages": True}
+NO_READER = {"feature_page_reader": False}
+SCANS = {**NO_READER, "feature_image_pages": True}
 DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 NO_OFFICE_NOTE = "For a Word or PowerPoint file, save a copy as a PDF first."
 
@@ -63,10 +71,11 @@ def upload(env: WebEnv, name: str, data: bytes, content_type: str):
 @pytest.mark.parametrize(
     "sending,line",
     [
-        ({}, ALWAYS_LINE),
+        ({}, READER_LINE),
+        (NO_READER, ALWAYS_LINE),
         (SCANS, ANTHROPIC_LINE),
     ],
-    ids=["always", "scans"],
+    ids=["default", "no_reader", "scans"],
 )
 def test_the_vendor_line_names_anthropic_beside_the_upload_button_and_on_the_landing_page(
     tmp_path, sending, line

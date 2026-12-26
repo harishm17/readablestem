@@ -82,9 +82,11 @@ from readablestem.models.base import (  # (the retry constants live there, for t
     MAX_RETRY_AFTER_S,
     MAX_RETRY_DELAY_S,
     RETRYABLE_STATUSES,
+    SendReply,
     T,
     VisionRequest,
     fenced_context,
+    next_send,
     rate_gate,
     resend_after_timeout,
     send_timeout_s,
@@ -127,18 +129,11 @@ class Usage:
 
 
 @dataclass(frozen=True)
-class _Reply:
+class _Reply(SendReply):
     """What one send to the provider produced. Content-free apart from `parsed`."""
 
-    outcome: Outcome
     parsed: Any = None
     usage: Usage = field(default_factory=Usage)
-    error: str | None = None  # exception class name, or a body category, when it failed
-    status: int | None = None  # HTTP status, when there was one
-    code: str | None = None  # provider error code, sanitised by _safe_code
-    retryable: bool = False  # transient: worth sending again to the same model
-    retry_after_s: float | None = None  # the wait the server asked for, if it said
-    billed_unseen: bool = False  # the provider may have billed it, but no usage came back
 
 
 class OpenAIVisionClient:
@@ -217,7 +212,7 @@ class OpenAIVisionClient:
         )
         started = time.perf_counter()
         gate = rate_gate("openai")
-        gate.wait()  # after a 429 anywhere in this process, wait out its retry-after
+        gate.wait()  # refused or failing anywhere in this process: wait out the pause
         reservation = self._budget.reserve(estimate)  # BudgetExceeded: nothing was sent
         replies: list[_Reply] = []
         charged = 0.0
@@ -228,7 +223,14 @@ class OpenAIVisionClient:
             charged += charge
             if reply.billed_unseen:
                 unseen += charge
-            if not reply.retryable or len(replies) > self._settings.model_max_retries:
+            delay = next_send(
+                gate,
+                reply,
+                sends=len(replies),
+                delay_s=_retry_delay_s(len(replies), reply.retry_after_s),
+                max_retries=self._settings.model_max_retries,
+            )
+            if delay is None:
                 break
             try:
                 reservation = self._budget.reserve(estimate)
@@ -244,11 +246,6 @@ class OpenAIVisionClient:
                     budget_scope=exc.scope,
                 )
                 break
-            delay = _retry_delay_s(len(replies), reply.retry_after_s)
-            if reply.status == 429:
-                gate.pause(
-                    delay
-                )  # the other steps in flight wait too, instead of each being refused
             _log_retry(request, reply, sends=len(replies), delay_s=delay)
             try:
                 _sleep(delay)
@@ -270,6 +267,7 @@ class OpenAIVisionClient:
             is_fallback=is_fallback,
             outcome=last.outcome,
             billed_unseen_usd=unseen,
+            account_refused=last.account_refused,
         )
         _log_call(call, last, sends=len(replies))
         return cast("T | None", last.parsed), call

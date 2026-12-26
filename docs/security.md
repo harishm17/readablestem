@@ -86,7 +86,6 @@ cannot skip these checks unnoticed.
 | Public | `/`, `/demo`, `/demo/listen` (the stored demo's listening transcript; read-only, no user data), `/demo/source.pdf` (page 3 of the demo's source, CC BY 4.0), `/privacy`, `/privacy/retention` (the retention summary download), `/terms`, `/limits`, `/pricing`, `/security`, `/for-accessibility-offices` and its `/summary` download, `/help`, `/help/review`, `/help/posting`, `/help/latex`, `/status`, `/healthz`, `/healthz/ops` (the status word only), `/readyz`, `/login` (GET, POST), `/login/microsoft`, `/auth/callback`, `/auth/microsoft/callback`, `/logout`, `/static/*`; `/dev-login` and `/style` (the design tokens and components; `noindex`, no data) exist only where `ENV` is `dev` or `test` and answer 404 in production (`web/dev_only.py`) |
 | Signed-in user, owner or a person the owner shared the document with (below) | `/account`, `/account/delete` (GET, POST), `POST /account/keep-default` and `POST /account/name` (CSRF-checked; set the caller's own "keep 7 days by default" and name only), `GET /account/export` ("Download everything": the caller's own ready documents in each file type, their review records, courses and settings, built from the same rows as `/app/download`), `/app`, `/app/documents`, `/app/download`, `/app/batch/{id}` and `/app/batch/{id}/download` (the answer to an upload of several files, kept an hour; the uploader only), `POST /jobs`, `POST /sample`, everything under `/jobs/{id}/...`, everything under `/uploads/{id}` (a large file kept for choosing its pages, including the owner-only `GET /uploads/{id}/preview`), everything under `/courses/...` (including `/courses/{id}/download`, and the CSRF-checked `POST /courses/{id}/starter` and `POST /courses/{id}/documents`, which touch only the caller's own course and documents) |
 | Admin | `/admin`, `/admin/health` (late scheduled tasks, storage, sandbox probe), `POST /admin/allowlist`, `POST /admin/allowlist/remove` and `POST /admin/users/block` (each answers with a question first and acts only with `confirm=yes`; the address is in the form, never in a URL), `POST /admin/users/unblock`, `POST /admin/linked-emails`, `POST /admin/linked-emails/remove`, `GET /admin/reports`, `POST /admin/reports/{report_id}/close` (the problem reports, readable by the operator only) |
-| Analytics proxy (only with `ANALYTICS_ENABLED`) | `GET`/`POST /m/{path}`: no sign-in, no cookie, reaches PostHog's two hosts only (fixed in code, `..` refused), rate limited per address (`analytics`, 300 per 10 minutes), the visitor's address is not forwarded (PostHog sees the relay's own), bodies capped by the global 1 MiB limit; `tests/test_analytics.py` checks it. Absent from the route table above while the setting is off |
 
 `GET /jobs/{id}/share` and `POST /jobs/{id}/share` and `/share/{share_id}/revoke` (who can open a document, below) are owner-only; the POSTs are CSRF-checked and not rate limited (they send nothing, and a document holds at most 10 shares).
 
@@ -292,7 +291,6 @@ script injected into an app page is refused by the policy.
 | Sign-in callbacks, per address | 20 per 5 minutes | `web/abuse.py` |
 | Uploads, per address / per person | 30 / 15 per 10 minutes; 60 per person for an invited or office account (`access.uploads_per_window`) | `web/abuse.py`, `web/access.py` |
 | Zip downloads, per person (`/app/download`, `/courses/{id}/download`, `/app/batch/{id}/download`, `/account/export`: one allowance for the four) | 15 per 10 minutes | `web/abuse.py` (`zip_user`), counted in `routes/bundle.py` |
-| Analytics relay `/m/` (only with `ANALYTICS_ENABLED`), per address | 300 per 10 minutes | `web/abuse.py` (`analytics`) |
 
 A zip build loads every ready document of the person and builds each one's files, which takes a
 minute or more for a large set; 15 in 10 minutes is more than anyone downloads by hand (the
@@ -813,8 +811,10 @@ of the background (white on white, navy on a navy box), or painted over (`docs/l
 kinds only.
 
 PDF text reaches a model only inside a fenced context field. The model has no tools and no
-way to act; its output is validated as above. A prompt injection in a PDF can at worst make
-a wrong alt text or equation, which the instructor reviews.
+way to act; its output is validated as above. But the page
+reader writes whole pages, so an instruction printed in a PDF can at worst remove, change or add
+any text of that document's own result, and nobody may be asked about it. The instructor sees it
+only by comparing the result with the pages. It reaches no other document or account.
 
 ### Privacy, retention and erasure
 
@@ -901,9 +901,10 @@ can remain at the provider for up to 30 days.
 - The session cookie is readable by its owner (signed, not encrypted).
 - A copy of the converted HTML opened from disk has no CSP; it is built to need none.
 - Ingress is the public internet; nothing here is behind an identity-aware proxy.
-- Deleted documents live on in the database's dead rows and in the daily backups for up to about a week (the last 6 dumps are kept),
+- Deleted documents live on in the database's dead rows and in the daily backups for up to about a week (the last 6 dumps are kept;
+  the newest good one stays longer while new ones fail),
   and at the model provider for up to 30 days.
-- Prompt injection in a PDF can degrade a conversion (not leak or act); review catches it.
+- Prompt injection in a PDF can remove or change any text of that document's result (not leak or act), and the tool may ask nobody about it.
 - A compromised parser child (`sandbox.confined`, "Uploads and abuse limits") still runs as the
   web process's user. It can connect to a pathname Unix socket that user may open (none is
   served in the image), and LibreOffice's child can make socket files in `/tmp`; before

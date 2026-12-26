@@ -2,28 +2,30 @@
 
 It replaces nothing the old code did for a page the reader does not take: `page_type.kept_reason`,
 `image_kind` and `keeps_text`, the layout safety net and the handwriting regions of a typed page
-(`page_type.HANDWRITING_REGION`) keep doing what they did for those pages. For a page this
-decides on, the reader (`page_reader_pass`) reads the page, and what it builds replaces what
-today's path made for it; with `feature_page_reader` off nothing is asked and nothing changes.
+(`page_type.HANDWRITING_REGION`) keep doing what they did for those pages. For a page this decides
+on, the reader (`page_reader_pass`) reads the page, and what it builds replaces what layout made
+for it (a page it does not build is its picture: `run`); with `feature_page_reader` off nothing is
+asked and nothing changes.
 
 - **R1, visible content with no trustworthy reading.** A page kept as its image (a scan, a
-  picture-only page, handwriting, vector ink, a page over the drawings cap, a page whose reading
-  failed), a scan with one typed line (a title slide on a photo is one: `image_kind` does not
-  read it, the reader does), a typed page that has handwriting regions or something painted that
-  nothing was read from (mixed pages), and text turned into outlines under a recognition layer.
+  picture-only page, handwriting, vector ink, a page over the drawings cap, a page layout raised
+  on, which is read like a typed page when it has typed text: `is_typed`), a scan with one typed
+  line (a title slide on a photo is one: `image_kind` does not read it, the reader does), a typed
+  page that has handwriting regions or something painted that nothing was read from (mixed pages),
+  and text turned into outlines under a recognition layer.
 - **R2, typed maths the equation step would read:** a typed page with an equation element that
   today's path sends to the equation model step (`equation_step.transcribe`: every equation
-  element, inline or display, except a bold letter in running text, which `bold_letter_fix`
-  settles from the text layer with no model). Pseudocode alone is no reason (plan 2.1): layout
-  reads it.
+  element, inline or display, except a bold letter in running text, which `bold_letter_fix` settles
+  from the text layer with no model). Pseudocode alone is no reason (plan 2.1): layout reads it.
 - **R3, every other typed page.** The reason says what is on it: a figure, a table, a text layer
   with a glyph no Unicode value was found for (layout writes an unreadable-character mark there),
-  or plain text alone (`typed_text`). Measured on real course pages, graded blind: layout's build
-  of a page with a table or a figure had a serious error on 9 of 20, the reader's on 1 of 20;
-  layout printed unreadable-character marks on 5 of 40 pages that the reader read cleanly; and on
-  40 other pages of plain text layout had a serious error on 9 and the reader on 1 (4 of the 9 lost
-  only emphasis; one set of courses: docs/page-reader.md). A page layout found nothing on (blank,
-  or only a running head or a page number) is never routed.
+  or plain text alone (`typed_text`). Layout makes no table search when the reader takes every
+  typed page, so `typed_table` is on older results only. Measured on real course pages, graded
+  blind: layout's build of a page with a table or a figure had a serious error on 9 of 20, the
+  reader's on 1 of 20; layout printed unreadable-character marks on 5 of 40 pages that the reader
+  read cleanly; and on 40 other pages of plain text layout had a serious error on 9 and the reader
+  on 1 (4 of the 9 lost only emphasis; one set of courses: docs/page-reader.md). A page layout
+  found nothing on (blank, or only a running head or a page number) is never routed.
 
 The decision is made once, by layout, before it joins paragraphs over page breaks (it leaves the
 breaks beside a page the reader takes open; `page_joins` decides them once the page is read), from
@@ -36,7 +38,7 @@ the probe could not draw has no picture to read and is not routed.
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 
 from readablestem.core.types import Element, Kind, PageRoute, ReaderReason, ReaderRoute
@@ -91,6 +93,12 @@ ROUTES: Mapping[ReaderReason, ReaderRoute] = {
     TEXT_LAYER_GAPS: R3,
     TYPED_TEXT: R3,
 }
+
+
+def is_typed(route: PageRoute) -> bool:
+    """A page whose own text layer holds its words: an R2 or R3 page, and a typed page layout
+    failed on."""
+    return route.route in TYPED_ROUTES or (route.reason == READ_FAILED and bool(route.also))
 
 
 @dataclass(frozen=True)
@@ -209,7 +217,7 @@ def reasons_for(
     if kept == page_type.PAGE_NOT_RENDERED:
         return []  # no picture of it can be drawn
     if kept == page_type.PAGE_READ_FAILED:
-        return [READ_FAILED]
+        return [READ_FAILED, TYPED_TEXT] if facts and facts.typed else [READ_FAILED]
     if result is None:
         return []
     if facts is None:
@@ -249,14 +257,16 @@ def reader_routes(
     elements: Iterable[Element],
     *,
     typed_pages: bool = False,
+    failed_typed: Collection[int] = (),
 ) -> list[PageRoute]:
     """The pages the reader takes, in page order, each with its route and reasons. A failed
-    page is in `kept`. `typed_pages` (`Settings.page_reader_typed_pages`): pages with no maths
+    page is in `kept`, and in `failed_typed` when it holds typed text: it is then the reader's
+    like any typed page. `typed_pages` (`Settings.page_reader_typed_pages`): pages with no maths
     are routed too (R3)."""
     facts = facts_of(elements)
     routes: list[PageRoute] = []
     for page in sorted({*types, *kept}):
-        seen = facts.get(page, PageFacts())
+        seen = facts.get(page, PageFacts(typed=page in failed_typed))
         reasons = reasons_for(types.get(page), kept.get(page), seen, typed_pages=typed_pages)
         if reasons:
             first, *also = reasons

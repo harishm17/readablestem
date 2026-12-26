@@ -49,6 +49,7 @@ from readablestem.pipeline import assemble, checked, output_chars
 from readablestem.web import retention, states, titles
 from readablestem.web.database import as_utc
 from readablestem.web.db import SOURCE_MEDIA_PREFIX, Blob, Job, JobStatus
+from readablestem.web.provider_health import HEALTH
 
 
 def plural(n: int, one: str, many: str) -> str:
@@ -77,6 +78,7 @@ class DocumentRow:
     # The file is Word read from the file itself, LaTeX or a project zip: `pages` is the count
     # it counts as (one per 3,000 characters or picture, `source.intake`), not a printed count.
     estimated: bool = False
+    begun: bool = False  # a model has read some of it, in this run or an earlier one
 
     @property
     def page_words(self) -> str:
@@ -137,8 +139,8 @@ class DocumentRow:
 
     @property
     def decide(self) -> bool:
-        """Finished, with decisions open: a row "Review next" can open."""
-        return self.group == states.NEEDS and not (self.state and self.state.stopped)
+        """Finished, and the next step is its decisions: a row "Review next" can open."""
+        return self.action is not None and self.action.kind == "review"
 
 
 def ready_newest_first(rows: Sequence[DocumentRow]) -> list[DocumentRow]:
@@ -319,16 +321,25 @@ def list_version(
 ) -> str:
     """Changes whenever the list would look different, from the jobs' columns alone."""
     rows = session.execute(
-        select(Job.id, Job.status, Job.pages_done, Job.result_version, Job.error_code)
-        .where(*_live(user_id, now, course_id, job_ids))
-        .order_by(Job.id)
+        select(*_VERSION_COLUMNS).where(*_live(user_id, now, course_id, job_ids)).order_by(Job.id)
     ).all()
     return _version([tuple(row) for row in rows], budget_closed)
 
 
+# What a row of the list is drawn from, besides the day's budget and the model service.
+_VERSION_COLUMNS = (
+    Job.id,
+    Job.status,
+    Job.pages_done,
+    Job.result_version,
+    Job.error_code,
+    Job.opened_at,
+)
+
+
 def _version(rows: list[tuple[Any, ...]], budget_closed: bool) -> str:
-    """The digest of (id, status, pages_done, result_version, error_code) per job, by id."""
-    raw = repr([*rows, budget_closed])
+    """The digest of `_VERSION_COLUMNS` per job, by id."""
+    raw = repr([*rows, budget_closed, HEALTH.is_down()])
     return hashlib.sha256(raw.encode()).hexdigest()[:16]
 
 
@@ -355,6 +366,8 @@ def documents(
             Job.part_label,
             Job.is_sample,
             Job.exam_mode,
+            Job.opened_at,
+            Job.model_calls,
         )
         .where(*_live(user_id, now, course_id, job_ids))
         .order_by(Job.created_at.desc(), Job.id)
@@ -391,6 +404,7 @@ def documents(
             is_sample=bool(job.is_sample),
             exam_mode=bool(job.exam_mode),
             estimated=job.id in estimated,
+            begun=bool(job.model_calls),
             state=found.get(job.id),
         )
         by_key[row.group].rows.append(row)
@@ -400,7 +414,7 @@ def documents(
         r for r in needs if not r.decide
     ]
     # The same digest `list_version` makes, from the rows already read: no second query.
-    keys = sorted((j.id, j.status, j.pages_done, j.result_version, j.error_code) for j in jobs)
+    keys = sorted(tuple(getattr(j, c.key) for c in _VERSION_COLUMNS) for j in jobs)
     return DocumentList(groups=groups, version=_version(keys, budget_closed))
 
 

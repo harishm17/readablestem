@@ -2,8 +2,9 @@
 close-up of its box.
 
 The reader sees the whole page at 200 dpi, which is too coarse for the geometry of a
-sketch. After its answer is parsed, each figure that is not decoration and names a box
-(`data-src="box:x0,y0,x1,y1"`, in the pixels of the page picture) gets one call: the box
+sketch. After its answer is parsed, each figure that names a box (`data-src="box:x0,y0,x1,y1"`,
+in the pixels of the page picture) and may hold more than the reader wrote (not decoration, a
+photo or a logo: `_needs_no_look`) gets one call, a page's figures at the same time: the box
 padded by 4 % and 10 picture pixels on each side, drawn at 400 dpi (within the sizes the API
 keeps), the reader's own `<figure>` element as the draft, and the exam option
 (`ConversionOptions.exam_mode`). The prompt (`models/prompts/page_reader_figure.md`, v9:
@@ -15,8 +16,8 @@ through the same closed vocabulary as the page (`page_reader_answer.parse_answer
 one figure with a summary that is not decoration; the figure keeps the reader's `data-src` (the
 box stays where the reader put it). In every other case the reader's figure stands and the
 outcome is counted: cut off, refused, not parsed, a model error, no box, decoration, the spend
-limit, or the answer's figures not matching the drafts. Each figure is described once. The
-reader's own figure is kept beside the one that ships (`FigureFix.first_reading`), and the
+limit, no need of one, or the answer's figures not matching the drafts. Each figure is described
+once. The reader's own figure is kept beside the one that ships (`FigureFix.first_reading`), and the
 call goes onto the figure's fix like today's figure step's calls (`Fix.calls`), so the job's
 budget and its cost figures count it.
 
@@ -29,7 +30,9 @@ import io
 import logging
 import math
 import re
+import threading
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Final, get_args
 
@@ -70,6 +73,9 @@ MARGIN_PX: Final = 10  # picture pixels, on each side
 EFFORT: Final = "high"
 MAX_OUTPUT_TOKENS: Final = 12000  # the whole `max_tokens`, thinking included (P5)
 TIMEOUT_S: Final = 150.0
+# The most of the page a picture of a few words covers. A full page of type is about 500 words, so
+# this much of one holds ten or so: a name, not lines of writing.
+FEW_WORDS_AREA: Final = 0.02
 LEAD_IN: Final = "The close-up of the figure:"
 DRAFT_TAG: Final = "draft"
 
@@ -209,12 +215,12 @@ def drafts(piece: Piece) -> list[tuple[list[Any], int, Node, str]] | None:
     return out
 
 
-def _box_of(node: Node, offset_y: int) -> tuple[float, float, float, float] | None:
+def _box_of(node: Node) -> tuple[float, float, float, float] | None:
     found = _BOX.search(node.attrs.get("data-src", ""))
     if found is None:
         return None
     x0, y0, x1, y1 = (float(v) for v in found.groups())
-    return x0, y0 + offset_y, x1, y1 + offset_y
+    return x0, y0, x1, y1
 
 
 def replacement(text: str | None, original: Node) -> tuple[Node, Counter[str]] | None:
@@ -280,6 +286,25 @@ def _is_data_table(child: Node | str) -> bool:
     return isinstance(child, Node) and child.tag == "table" and "data" in child.classes
 
 
+def _needs_no_look(
+    node: Node, whole: tuple[int, int], box: tuple[float, float, float, float]
+) -> bool:
+    """A logo, or another picture of a few words (`FEW_WORDS_AREA`): the reader's summary says it,
+    and the reader said that is enough and had nothing to add (no longer description, no fact, no
+    table). A close-up of one adds the shapes and colors of the lettering, which nobody needs to
+    hear, and no writing of it is lost (`page_reader_build.ask_for_lost_writing`)."""
+    x0, y0, x1, y1 = box
+    return (
+        node.attrs.get("data-role") == "text-image"
+        and node.attrs.get("data-enough") == "yes"
+        and (x1 - x0) * (y1 - y0) <= FEW_WORDS_AREA * whole[0] * whole[1]
+        and not any(
+            isinstance(c, Node) and "summary" not in c.classes and c.text().strip()
+            for c in node.children
+        )
+    )
+
+
 def _send(
     client: TextClient,
     pdf_bytes: bytes,
@@ -338,26 +363,47 @@ def refine(
     *,
     model: str,
     exam: bool = False,
+    concurrency: int = 1,
 ) -> list[Look]:
     """Read each figure of `piece` once more from its close-up (the module's rule), in place:
     a figure the call replaced is swapped in the piece's answer, and every figure's `Look` is
     kept in `piece.looks` under the node that stands in the answer (the new figure, or the
-    reader's own when it stands). A spend limit refused for one figure stops the calls for the
-    rest of the piece (the reader's figures stand: its answer was paid for). Returns the looks
-    in figure order."""
+    reader's own when it stands). Up to `concurrency` figures are read at the same time. A spend
+    limit refused for one figure stops the calls not yet made for the rest of the piece (the
+    reader's figures stand: its answer was paid for). Returns the looks in figure order."""
     planned = drafts(piece)
     if planned is None:
         looks = [Look("unaligned") for _ in _figures(piece.answer.nodes)]
         for (_, _, node), look in zip(_figures(piece.answer.nodes), looks, strict=True):
             piece.looks[id(node)] = look
         return looks
+    if not planned:
+        return []
+    stopped = threading.Event()
+    workers = max(1, min(concurrency, len(planned)))
+    with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="figure") as pool:
+        asked = [
+            pool.submit(
+                _read_one,
+                client,
+                pdf_bytes,
+                number,
+                piece.request.picture_size,
+                node,
+                draft,
+                model=model,
+                exam=exam,
+                stopped=stopped,
+            )
+            for _, _, node, draft in planned
+        ]
     looks = []
-    stopped = False
-    for holder, index, node, draft in planned:
-        look = _read_one(
-            client, pdf_bytes, number, piece, node, draft, model=model, exam=exam, stopped=stopped
-        )
-        stopped = stopped or look.outcome == "budget"
+    error: BaseException | None = None
+    for (holder, index, node, _), future in zip(planned, asked, strict=True):
+        if (failed := future.exception()) is not None:  # raised once the others' calls are kept
+            error = error or failed
+            continue
+        look = future.result()
         if look.fresh is not None:
             look.first = node
             holder[index] = look.fresh
@@ -365,6 +411,8 @@ def refine(
         else:
             piece.looks[id(node)] = look
         looks.append(look)
+    if error is not None:
+        raise error
     return looks
 
 
@@ -372,24 +420,23 @@ def _read_one(
     client: TextClient,
     pdf_bytes: bytes,
     number: int,
-    piece: Piece,
+    whole: tuple[int, int],
     node: Node,
     draft: str,
     *,
     model: str,
     exam: bool,
-    stopped: bool,
+    stopped: threading.Event,
 ) -> Look:
-    if node.attrs.get("data-role") == "decoration":
-        return Look("decoration")
-    if node.attrs.get("data-role") == "photo":  # (what it shows needs no measuring)
-        return Look("photo")
-    if stopped:  # (before the picture is drawn: nothing is sent)
-        return Look("budget")
-    box = _box_of(node, piece.request.offset_y)
+    if (role := node.attrs.get("data-role")) in ("decoration", "photo"):
+        return Look(role)  # (what a photo shows needs no measuring)
+    box = _box_of(node)
     if box is None:
         return Look("no_box")
-    whole = piece.request.whole_size
+    if _needs_no_look(node, whole, box):
+        return Look("not_needed")
+    if stopped.is_set():  # (before the picture is drawn: nothing is sent)
+        return Look("budget")
     close = close_up(pdf_bytes, number, whole, box)
     if close is None:
         return Look("no_box")
@@ -399,6 +446,7 @@ def _read_one(
             client, pdf_bytes, number, whole, box, close, draft, calls, model=model, exam=exam
         )
     except BudgetExceeded:
+        stopped.set()
         return Look("budget", calls)
     except (ConfigError, UnknownModelError):
         raise

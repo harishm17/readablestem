@@ -15,7 +15,7 @@
   {% set in_status = state is defined and state.download_in_status and not job.is_sample %}
   <ul class="actions">
     {% if not in_status %}<li><a class="button" href="/jobs/{{ job.id }}/download">Download the HTML file</a></li>{% endif %}
-    <li><a href="/jobs/{{ job.id }}/view" data-ph-event="result_opened">Preview the student version</a></li>
+    <li><a href="/jobs/{{ job.id }}/view">Preview the student version</a></li>
     <li><a href="/jobs/{{ job.id }}/listen">{{ "Listen as a student" if job.is_owner else "Listen to it" }}</a></li>
   </ul>
 

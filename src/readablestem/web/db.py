@@ -143,6 +143,10 @@ class Job(Base):
     # (`sqlalchemy.orm.undefer`): a detached row cannot fetch them.
     result_json: Mapped[dict | None] = mapped_column(JSON, deferred=True)  # without html
     html: Mapped[str | None] = mapped_column(Text, deferred=True)
+    # When somebody who can review it first opened the converted file, in the review or the
+    # preview; NULL again when a new conversion's result replaces it (`web.states`,
+    # "not_checked").
+    opened_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     aggregated: Mapped[bool] = mapped_column(Boolean, default=False)  # counted in aggregates
     # The course whose notation the conversion used; a deleted course leaves the job.
     # Named, so the migration can drop it again (SQLite rebuilds the table to do so).
@@ -271,6 +275,18 @@ class Job(Base):
         hold. It never falls while a job runs, and it is the job's cost when the job ends.
         `held_usd` is the rest of `cost_usd`."""
         return max(0.0, float(self.cost_usd or 0.0) - float(self.held_usd or 0.0))
+
+    def seen(self) -> None:
+        """Somebody who can review it has the converted file in front of them (`opened_at`)."""
+        if self.opened_at is None and self.status == JobStatus.DONE:
+            self.opened_at = utcnow()
+
+    @property
+    def file_current(self) -> bool:
+        """The stored HTML says what the stored result says. A first conversion's file is marked
+        out of date only so that it is made again with its version line
+        (`output.output_changed`)."""
+        return not self.html_stale or (self.output_version or 1) == 1
 
     @property
     def has_html(self) -> bool:

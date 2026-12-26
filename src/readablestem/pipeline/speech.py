@@ -3422,7 +3422,7 @@ def _local_name(node: ET.Element) -> str:
     return node.tag.rsplit("}", 1)[-1]
 
 
-_HINTED = frozenset({"mi", "mo", "msubsup"})
+_HINTED = frozenset({"mi", "mtext", "mo", "msubsup"})
 # The hints of the reading in progress (`spoken_hints`), by `SOURCE`; None when no one is asking.
 _HINTS: ContextVar[dict[int, str] | None] = ContextVar("speech_hints", default=None)
 
@@ -3441,8 +3441,8 @@ def _note_units(nodes: Iterable[ET.Element], said: str) -> None:
         return
     heard = said.lower()
     for node in nodes:
-        for token in node.iter("mi"):
-            name = unit_words(_text_of(token), "1")
+        for token in node.iter():
+            name = unit_words(_text_of(token), "1") if token.tag in {"mi", "mtext"} else None
             if name and name.lower() in heard:
                 _hint(token, UNIT_INTENT)
 

@@ -245,6 +245,7 @@ def _set_state(job: Job, key: str) -> None:
             )
         job.error_code = "pages_not_converted" if key == "partly_converted" else None
         job.is_sample = key == "sample"
+        job.opened_at = now
     elif key == "deleted":
         job.retain_until = now - timedelta(minutes=1)
 

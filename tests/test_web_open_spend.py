@@ -9,6 +9,7 @@ tests/test_web_spend.py, which keeps pinning the guard's behaviour without a poo
 from __future__ import annotations
 
 import contextlib
+import re
 import threading
 from datetime import date
 
@@ -29,7 +30,7 @@ from readablestem.core.budget import BudgetExceeded
 from readablestem.models.fake import FakeVisionClient
 from readablestem.web import db, reread
 from readablestem.web.database import utc_today
-from readablestem.web.db import QuotaDay, SpendDay, User, session_scope
+from readablestem.web.db import Job, QuotaDay, SpendDay, User, session_scope
 from readablestem.web.spend import DbSpendGuard, PersonExhausted, PoolExhausted
 
 OPEN = "open"
@@ -232,6 +233,37 @@ def test_a_new_account_that_used_its_share_waits_and_others_go_on(tmp_path):
         with session_scope(env.ctx.factory) as session:
             session.query(QuotaDay).delete()
         assert worker.run_once() == waiting
+
+
+def test_a_new_account_is_told_what_its_money_covers_and_an_invited_one_is_not(tmp_path):
+    """The money runs out long before the page limit, so it is said first and falls as it is
+    spent, and a document it does not cover says so while it waits."""
+
+    def covered(client, path: str) -> int:
+        found = re.search(r"About (\d+) more pages? can be read today", client.get(path).text)
+        assert found, path
+        return int(found[1])
+
+    env = make_env(tmp_path, max_pages_per_job=50)
+    with env.running() as client:
+        login(client, ALICE)
+        whole = covered(client, "/app")
+        assert 0 < whole < env.ctx.settings.open_tier_daily_page_quota
+        assert covered(client, "/account") == whole
+        fits = job_id_from(upload(client, make_pdf(1)))
+        assert 'id="part-read-note"' not in client.get(f"/jobs/{fits}").text
+        with session_scope(env.ctx.factory) as session:
+            session.get(QuotaDay, (env.job(fits).user_id, utc_today())).spent_usd = 0.5
+        assert covered(client, "/app") < whole
+        long = job_id_from(upload(client, make_pdf(whole)))
+        assert 'id="part-read-note"' in client.get(f"/jobs/{long}").text
+        with session_scope(env.ctx.factory) as session:  # waiting again, some of it read before
+            session.get(Job, long).model_calls = 3
+        assert 'id="part-read-note"' not in client.get(f"/jobs/{long}").text
+        env.allow(BOB)
+        invited = env.client()
+        login(invited, BOB)
+        assert "can be read today" not in invited.get("/app").text
 
 
 def test_a_review_read_for_a_new_account_draws_on_the_pool(tmp_path):

@@ -1,6 +1,6 @@
 # Common tasks. Everything runs through uv; no global installs needed.
 .PHONY: test test-fast test-network lint fmt check ci-local gold gold-licenses eval-latex-check \
-	table-model fuzz-tables proof proof-check proof-sources proof-live reproduce reproduce-rerun
+	table-model fuzz-tables proof proof-check proof-sources proof-live reproduce
 
 # Sample gold set: 3 numbered sections of chapter 2 of OpenStax Physics (CC BY 4.0).
 # Harish picks the real gold-set pages; override with e.g. make gold GOLD_CHAPTER=5.
@@ -14,12 +14,6 @@ SAMPLE_PREDICTIONS = tests/fixtures/sample_latex_predictions.jsonl
 # key, no network, no browser; a few seconds (eval/reproduce.py, docs/eval.md).
 reproduce:
 	uv run python -m readablestem.eval.reproduce
-
-# The same, plus a re-run of the two tasks that call no model (headings, tables in local
-# mode) compared with the committed reports. Needs network on the first run, Chromium
-# (uv run playwright install chromium) and the fonts in docs/development.md.
-reproduce-rerun:
-	uv run python -m readablestem.eval.reproduce --rerun-offline
 
 test:
 	uv run pytest

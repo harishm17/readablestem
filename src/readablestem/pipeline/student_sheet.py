@@ -124,10 +124,13 @@ SKIP_LINK = """\
 NARROW = """\
 /* A kept picture holds what could not be read as text. When the column is narrow, as it is in
    a zoomed window, it keeps its size and scrolls sideways instead of shrinking with the
-   column, so its writing stays as large as the text around it. */
+   column, so its writing stays as large as the text around it. So does a figure's picture (not
+   a photo's: `figure` with a tab stop), and its caption stays in view. */
 @media screen and (max-width: 40em) {
   .flagged { overflow-x: auto; }
-  .flagged > img { max-width: none; }
+  .flagged > img, figure[tabindex] > img { max-width: none; }
+  figure[tabindex] { overflow-x: auto; }
+  figure[tabindex] > figcaption { position: sticky; left: 0; }
 }
 """
 PRINT = """\

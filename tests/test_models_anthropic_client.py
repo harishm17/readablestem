@@ -21,11 +21,11 @@ from pydantic import BaseModel, Field
 
 from readablestem.config import Settings
 from readablestem.core.budget import BudgetExceeded, InMemorySpendGuard, JobBudget
-from readablestem.models import anthropic_client
+from readablestem.models import anthropic_client, base
 from readablestem.models.anthropic_client import (
     AnthropicVisionClient,
 )
-from readablestem.models.base import VisionRequest
+from readablestem.models.base import VisionRequest, rate_gate
 from readablestem.models.openai_client import PNG_SIGNATURE
 from readablestem.models.pricing import (
     ANTHROPIC_MODELS,
@@ -295,6 +295,36 @@ def test_rate_limit_is_retried_after_the_wait_the_server_asked_for(no_backoff):
     assert parsed is not None and call.outcome == "ok"
     assert no_backoff == [3.0]
     assert len(wire.requests) == 2
+
+
+def test_a_failing_service_is_waited_out_by_every_request_and_costs_nothing(no_backoff):
+    """An overload that lasts seconds: before, three quick tries and the page was given up."""
+    down = [httpx2.Response(529, json=error_body("overloaded_error")) for _ in range(3)]
+    wire = Wire(*down, httpx2.ConnectError("no route"), message_body())
+    budget = make_budget()
+    _, call = run(wire, settings=make_settings(model_max_retries=2), budget=budget)
+    assert call.outcome == "ok" and len(wire.requests) == 5
+    assert 10 < sum(no_backoff) < 60
+    assert rate_gate("anthropic").remaining() > 0  # the other requests wait too
+    assert budget.spent_usd == pytest.approx(call.cost_usd) and not call.billed_unseen_usd
+    # A service that stays down is given up after about a minute.
+    base._GATES.clear()
+    no_backoff.clear()
+    gone = Wire(*(httpx2.Response(500, json=error_body("api_error")) for _ in range(20)))
+    _, call = run(gone, settings=make_settings(model_max_retries=2))
+    assert call.outcome == "api_error" and 30 < sum(no_backoff) <= 90
+
+
+@pytest.mark.parametrize(
+    "status, body",
+    [
+        (401, error_body("authentication_error")),
+        (400, error_body("invalid_request_error", "Your credit balance is too low to access")),
+    ],
+)
+def test_a_refused_key_or_account_is_told_apart(status, body):
+    _, call = run(Wire(httpx2.Response(status, json=body)))
+    assert call.outcome == "api_error" and call.account_refused
 
 
 def test_a_timeout_after_sending_is_charged_its_full_reservation():

@@ -1,4 +1,4 @@
-"""Production settings that guard the privacy notice and the session cookie, and the
+"""Production settings that guard the session cookie, and the
 proxy-hops warning (docs/security.md)."""
 
 from __future__ import annotations
@@ -6,11 +6,9 @@ from __future__ import annotations
 import json
 from base64 import b64encode
 
-import pytest
 from itsdangerous import TimestampSigner
 
 from fixtures.web.support import WebEnv, make_settings
-from readablestem.config import ConfigError
 
 PROD = {
     "env": "prod",
@@ -28,15 +26,6 @@ NEW = "n" * 40
 
 def prod(tmp_path, **kw):
     return make_settings(tmp_path, **{**PROD, **kw})
-
-
-# ------------------------------------------------------------------ analytics and the notice
-
-
-def test_production_refuses_analytics_while_the_notice_says_there_is_none(tmp_path):
-    with pytest.raises(ConfigError, match="ANALYTICS_ENABLED=true is refused"):
-        prod(tmp_path, analytics_enabled=True).check_production()
-    prod(tmp_path).check_production()  # off: fine
 
 
 # ------------------------------------------------------------------ session secret rotation

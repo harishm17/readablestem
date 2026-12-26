@@ -21,10 +21,11 @@ from sqlalchemy.orm import Session, sessionmaker
 from starlette.responses import Response
 
 from readablestem.config import Settings
+from readablestem.core.types import ModelCall
+from readablestem.ops import limits as spend_limits
 from readablestem.source import intake as source_intake
 from readablestem.source import pandoc as pandoc_step
 from readablestem.web import (
-    analytics,
     bulk_accept,
     dev_only,
     office_convert,
@@ -37,10 +38,11 @@ from readablestem.web import (
     uploads,
 )
 from readablestem.web.abuse import RateLimiter, client_ip
+from readablestem.web.database import utc_today
 from readablestem.web.db import User, session_scope
 from readablestem.web.logsafe import log_event
 from readablestem.web.provider_health import HEALTH, ProviderHealth
-from readablestem.web.quota import retry_after
+from readablestem.web.quota import retry_after, spent_today
 from readablestem.web.sandbox_status import SandboxStatus
 from readablestem.web.security import CARRIES_SECRET
 from readablestem.web.spend import DbSpendGuard
@@ -88,10 +90,10 @@ class AppContext:
         memory: the worker is a thread here)."""
         return HEALTH
 
-    def record_provider_call(self, outcome: str) -> None:
-        """A model request made in this (web) process ended with `outcome`: a reread. `HEALTH`
-        is the very memory the status page reads."""
-        HEALTH.record(outcome)
+    def record_provider_call(self, call: ModelCall) -> None:
+        """A model request made in this (web) process ended: a reread. `HEALTH` is the
+        very memory the status page reads."""
+        HEALTH.record(call)
 
     @property
     def dev_login_enabled(self) -> bool:
@@ -296,6 +298,17 @@ async def require_csrf(request: Request) -> None:
 # --------------------------------------------------------------------------- spend
 
 
+def pages_covered(ctx: AppContext, session: Session, user: CurrentUser) -> int | None:
+    """About how many ordinary pages what is left of a new account's share of today's money pays
+    for (None: an account with no share of its own). Shown before the page limit wherever the app
+    states one."""
+    if user.access_tier != "open":
+        return None
+    share = ctx.settings.open_tier_user_daily_spend_cap_usd
+    left = share - spent_today(session, user.id, utc_today())
+    return _pages_for(ctx, left, spend_limits.TYPICAL_PAGE_USD)
+
+
 def conversions_closed(ctx: AppContext, user: CurrentUser) -> str | None:
     """Why no new conversion can start for `user` today, or None while one can: "daily"
     (the day's spend cap is used up: for everybody) or "open" (the pool for new accounts
@@ -311,6 +324,27 @@ def conversions_closed(ctx: AppContext, user: CurrentUser) -> str | None:
     if user.access_tier == "open" and ctx.guard.used_share(user.id, headroom):
         return "person"
     return None
+
+
+def _pages_for(ctx: AppContext, usd: float, page_usd: float) -> int:
+    """How many pages at `page_usd` each `usd` of a new account's share pays for. Reading stops
+    when less than one call's worth is left; the second look adds its own part to each page."""
+    second = spend_limits.SECOND_LOOK_USD_PER_PAGE if ctx.settings.feature_second_look else 0.0
+    return int(max(0.0, usd - ctx.min_headroom_usd) / (page_usd + second))
+
+
+def open_allowance(ctx: AppContext) -> dict[str, Any]:
+    """What one new account may spend a day and about how many pages that pays for
+    (`_new_account_pages.html`): the money runs out long before the page limit. None without such
+    a limit."""
+    share = ctx.settings.open_tier_user_daily_spend_cap_usd
+    if share is None:
+        return {"open_user_usd": None, "open_user_pages": None, "open_user_dense_pages": None}
+    return {
+        "open_user_usd": share,
+        "open_user_pages": _pages_for(ctx, share, spend_limits.TYPICAL_PAGE_USD),
+        "open_user_dense_pages": _pages_for(ctx, share, spend_limits.DENSE_PAGE_USD[1]),
+    }
 
 
 # --------------------------------------------------------------------------- rate limits
@@ -558,16 +592,13 @@ def render(
         # (docs/web.md "Sign-up modes").
         "signup_open": ctx.settings.signup_open,
         "open_page_quota": ctx.settings.open_tier_daily_page_quota,
+        **open_allowance(ctx),
         "open_rereads": ctx.settings.open_tier_daily_rereads,
         # Search engines: only the public pages are indexed (web.seo).
         "indexable": seo.is_indexable(request.url.path),
         # Signed-in pages (everything that is not a public page) get the compact footer.
         "compact_footer": current_user(request) is not None
         and not seo.is_indexable(request.url.path),
-        # Product analytics (web.analytics): off unless ANALYTICS_ENABLED; the events queued
-        # by the page before are handed to its loader once.
-        "analytics_on": ctx.settings.analytics_enabled,
-        "analytics_events": analytics.pop_events(request),
     }
     return ctx.templates.TemplateResponse(
         request, template, base | (context or {}), status_code=status_code, headers=headers

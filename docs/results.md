@@ -6,6 +6,7 @@ the definitions; each result's own report is linked from its section.
 
 | Result set | Run on | Pipeline | Seen before the run? | Report |
 |---|---|---|---|---|
+| [Finished pages](#finished-pages-december-2026): 840 typed pages, 40 hard ones, and two comparisons with a chatbot | 2026-12 | up to 0.5.39 | The rounds no; the comparisons partly: said in the report. The pages cannot be published | [eval-whole-pages.md](eval-whole-pages.md) |
 | [fresh5](#latest-registered-result-fresh5-2026-11-04): 26 documents, 1,715 equations | 2026-11-04 | 0.5.9 | No: registered, run once; strata A to C read again at 0.5.23 (2026-11-27) to decide the flag policy, since withdrawn ([ADR 0011](decisions/0011-flag-policy-withdrawn.md)) | [eval-equation-fresh5.md](eval-equation-fresh5.md) |
 | [First registered held-out run](#first-registered-held-out-result-2026-10-14): 15 OpenStax sections, 242 pages | 2026-10-14 | 0.4.0 | No: registered | [PROOF.md](../PROOF.md) |
 | [Re-measurement on the same 15 sections](#re-measurement-on-the-same-sections-2026-10-21-not-a-blind-result) | 2026-10-21 | 0.5.0 and later | Yes: not a blind result | [history.md](history.md) |
@@ -21,9 +22,25 @@ on documents the system had never been run on, with the protocol written down be
 run. The second kind comes from the sample on which the checks were developed. The scan
 numbers and the re-measurement below are neither, and say so where they appear.
 
+## Finished pages (December 2026)
+
+Does a finished page hold an error that would mislead a student? AI models that saw the original
+and did not know which tool made the page graded them; no student and no expert took part.
+
+- **Typed course pages:** a serious error on 23 of 840 pages (2.7%, 95% interval 1.7% to 4.1%) over six
+  rounds on different pages, with the tool repaired after each; on 1 of 170 (0.6%, 0.01% to 3.2%) in the last.
+  A required decision stood on 2 of the 23.
+- **Scanned, photographed and handwritten pages:** 4 of 40 (10%, 2.8% to 23.7%).
+- **Against a chatbot (Claude Opus 5.6):** 5 pages against 3 of 85 single pages, and 4 against 4 of 85
+  pages in 11 whole files: no clear difference in either. The files had been used for repairs before, and
+  3 of ReadableSTEM's 4 were counted in advance. Cost of the whole files: $0.058 a page against $0.049.
+
+Report: [eval-whole-pages.md](eval-whole-pages.md). The results below measure parts of a page, on versions
+that read a page in another way than today's does.
+
 ## Latest registered result: fresh5 (2026-11-04)
 
-The newest held-out result is the fifth fresh split, run once on 2026-11-04 under
+The newest registered result that others can check is the fifth fresh split, run once on 2026-11-04 under
 [`data/realworld/PREREGISTRATION-FRESH5.md`](../data/realworld/PREREGISTRATION-FRESH5.md) (hash in
 `data/realworld/REGISTRATION-fresh5.sha256`, merged to `main` before the first request). It tests
 equations only, on ReadableSTEM pipeline 0.5.9 (the result file did not record its settings, and
@@ -37,6 +54,8 @@ decks), 131 pages, 1,715 gold equations. Report: [docs/eval-equation-fresh5.md](
 | Spoken-equal, end to end (primary) | 0.840 [0.791, 0.876] | 0.836 [0.778, 0.878] | 0.816 [0.750, 0.860] |
 | Exact match (secondary) | 0.793 [0.736, 0.834] | 0.770 [0.704, 0.824] | 0.732 [0.657, 0.793] |
 | Cost per page | $0.0222 | $0.0681 | $0.0017 |
+
+The costs are that version's; today's are in "Finished pages" above.
 
 **Verdict, as registered:** on the primary score ReadableSTEM and the Opus chatbot show **no
 difference this set can detect** (+0.004, 97.5% interval [-0.023, +0.036]); the set was powered
@@ -238,7 +257,7 @@ a different job; [docs/eval-image-pages.md](eval-image-pages.md), [ADR 0007](dec
   pass read the two physics pages well and the three linear-algebra pages mostly right; so nine
   handwritten pages in all, none with an answer key. A held-out answer key of 24 pages of real
   handwriting (205 expressions) was measured afterwards: 0.566 exactly right end to end, no wrong
-  equation without a decision, 5.7 decisions a page ([docs/eval-handwriting.md](eval-handwriting.md)).
+  equation without a decision, 5.7 decisions a page; the rule behind that was withdrawn on 2026-12-05 ([docs/eval-handwriting.md](eval-handwriting.md)).
 - **Real papers as scans, never used to build the feature** (the real-world held-out set, 9 of 15
   papers because the $9 spending cap for the run was reached; 42 pages, 1,147 equations, registered
   before the run): 0.66 exactly right (0.69 on the symbols score) against 0.62 (0.66) for the typed
@@ -270,8 +289,8 @@ end, on older pipelines; the full reports are in git ([history.md](history.md)).
 
 Three sections of OpenStax *Physics* chapter 2 (CC BY 4.0). The detection and review
 rules were tuned on these pages, so these figures flatter the system. They are listed
-because they are committed and reproducible, and because the regression gate compares
-CI runs with them (`data/eval/baseline-*.json`).
+because they are committed and reproducible, and because `eval gate`, which is run by hand,
+compares with them (`data/eval/baseline-*.json`).
 
 | Task | n | Result | Cost |
 |---|---|---|---|

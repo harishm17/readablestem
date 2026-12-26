@@ -4,8 +4,11 @@ conversion that asks for more fails."""
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 
 from readablestem.cli.main import main
+from readablestem.core.types import DocumentResult
+from readablestem.eval import content
 from readablestem.eval.measure import Converted
 
 PAGES = 10
@@ -122,3 +125,49 @@ def test_a_decision_of_a_high_band_that_became_optional_fails_the_bar(tmp_path, 
     assert burden("--from", records(tmp_path, "d", measured()), "--out", plain) == 0
     assert burden("--from", records(tmp_path, "e", measured()), "--against", plain) == 0
     assert "band check was not made" in capsys.readouterr().out
+
+
+def test_a_page_that_says_something_else_fails_until_the_record_is_made_again(tmp_path, capsys):
+    """A lost heading or a changed sign asks no more decisions, so the counts pass it. The words
+    of a file that may be in the repository are shown; of any other only that a page changed."""
+
+    def pages(*lines: str, in_clear: bool) -> list[dict]:
+        html = "".join(f"<p>{line}</p>" for line in lines)
+        result = DocumentResult.model_construct(html=f"<main>{html}</main>", fixes=[])
+        return content.pages_of(result, in_clear=in_clear)
+
+    def run(sign: str) -> list[Converted]:
+        lecture, scan = measured()
+        mark = {"minus": "\u2212", "plus": "+"}[sign]  # in the page's own MathML
+        formula = f"<math><mi>a</mi><mo>{mark}</mo><mi>b</mi></math>"
+        open_file = pages("Energy", formula, in_clear=True)
+        kept_out = pages(f"private {sign} words", in_clear=False)
+        return [replace(lecture, content=open_file), replace(scan, content=kept_out)]
+
+    record, old = tmp_path / "record.json", tmp_path / "old.json"
+    assert burden("--from", records(tmp_path, "a", run("minus")), "--out", record) == 0
+    assert "private" not in record.read_text()
+    same = records(tmp_path, "b", run("minus"))
+    assert burden("--from", same, "--against", record, "--same") == 0
+    capsys.readouterr()
+
+    changed = records(tmp_path, "c", run("plus"))
+    assert burden("--from", changed, "--against", record, "--same") == 1
+    said = capsys.readouterr().out
+    assert "a minus b" in said and "a plus b" in said and "Energy" not in said
+    assert "w_scan_slides+image_pages" in said and "private" not in said
+
+    # A file that converted for the record and fails now is a difference; one that this machine
+    # does not have is not.
+    lecture, scan = run("minus")
+    for error, met in (("internal_error", 1), ("not_fetched", 0)):
+        broken = [lecture, Converted(scan.upload, error=error)]
+        stopped = records(tmp_path, error, broken)
+        assert burden("--from", stopped, "--against", record, "--same") == met
+    assert "w_scan_slides+image_pages: its conversion failed now" in capsys.readouterr().out
+
+    # A record that holds no words cannot vouch for them.
+    was = json.loads(record.read_text())
+    del was["metrics"]["content"]
+    old.write_text(json.dumps(was))
+    assert burden("--from", same, "--against", old, "--same") == 1

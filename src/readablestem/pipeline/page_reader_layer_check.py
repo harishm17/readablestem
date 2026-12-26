@@ -1,68 +1,28 @@
-"""The page reader's words against the page's own text layer, at $0 (OP-46 step 2, "Fix 2").
+"""The page reader's words against the page's own text layer, at $0.
 
-The reader is told to reproduce a typed page and sometimes leaves words out without saying so
-(OP-46: four words of an author's grammar slips on one page, in a run of 36 typed pages). A
-page whose text layer is visible and decodes cleanly has those words in it, so the answer can be
-compared with them without a model. This runs on the pages the reader built (`run`, after the
-pass and before the steps), and only on a page where the layer is the page's own words. That
-is every page the reader built, whichever pass built it: a page of the reader's route and a page
-of the image-page pass (`image_page` / ADR 0007) are both checked, the image-page pages only
-counted (`layer_unrestored`: they have no `data-src` lines to restore into):
+The reader is told to reproduce a page and sometimes leaves words out without saying so. The text
+layer of a typed page has those words, so the two can be compared without a model. This runs on
+every page the reader built (`run`, after the pass and before the steps).
 
-- Scope. Not a page with hidden, covered or unseen text (`PageTypeResult.text.left_out`), not a
-  turned or /Rotate'd page, not one whose text layer has too many characters it cannot name, and
-  not a page too long to align in a moment. Each skip has a code in the page's counts.
-- What is compared. The layer's lines as the reader was shown them (`page_reader.layer_lines`,
-  so the numbers are the ones a `data-src` cites), minus lines that rules independent of the
-  model leave out: page furniture (the lines layout's own ledger let go of as running heads,
-  footers and page numbers, `PageLedger.lost["furniture"]`, matched by their glyph ids; and, as a
-  fallback, a line of page digits in the top or bottom `PAGE_NUMBER_BAND` of the page, as
-  `layout.furniture` finds them), the running-head and footer strips
-  (`layout.furniture.MARGIN_BAND`), lines inside the figures layout made of the page (a frame, a
-  shaded box or a page's background is no figure: its text is the page's), lines
-  holding a character the layer cannot name or its font stores for another glyph
-  (`stored_wrongly`, the equation step's test), and maths-font runs. A line the reader listed in
-  `left_out` as not on the page is compared like any other: a visible, cleanly decoded line is
-  on the page.
-- How. The layer's words (letters and digits) are aligned with the words of everything the page
-  built (text, list markers, equation LaTeX with its commands taken out, table cells) as
-  sequences of words; only inside a stretch the words do not settle (a ligature or a hyphen split
-  a word, MathML splits maths into one-letter tokens) are the letters aligned. A stretch of 3 or
-  more layer characters (or any digit) with no partner is a flag, unless:
-  every line it touches has `MOVED_MIN` or more letters and appears in the page's output as a
-  run of the same words (the line moved: a short line such as "Figure 2" is not enough, so a
-  dropped short line is never excused by an equal-looking one elsewhere); or the stretch has
-  `MOVED_MIN` or more letters and the same run of words is found elsewhere in the document (a
-  caption or footnote moved to another page); or the stretch has `MOVED_MIN` or more letters
-  and stands as a run of the same words in one stretch of the page's output that has no layer
-  partner either (moved within the page).
-- 2a, restore. Only when a flag is whole words missing between two words that align, all of one
-  layer line without a maths, raised or lowered run, and those two aligning words are next to
-  each other, one space apart, in the text of one paragraph or list item whose `data-src` cites
-  that line, with no run boundary, note, link, colour or script run between them. The restored
-  words are the layer's own characters (sliced from the line, never from the letter stream) and
-  every offset after them is moved.
-  A restore never takes a slice with a character drawn as a maths letter or digit. A restore
-  makes a note of kind "layer" (the words put back, a power or subscript as `x^2`, never the
-  LaTeX braces). The notes are the reviewer's: they are on the review screen and never in the
-  student's file (`inline_text.STUDENT_NOTE_KINDS` is the "look" kind only), and the job page
-  says how many pages have one (`notices.LAYER_WORDS_NOTED`).
-- 2b, every other flag is counted (`layer_unrestored`) and not noted. In a blind check of the
-  notes on census pages (2026-12-11) 1 of 12 was a real loss; the rest were words the reader
-  wrote in another block (a margin note, a table read row by row), running heads outside the
-  margin band and pieces of equations.
+- What is compared: the words of the layer's lines, numbered as the reader was shown them
+  (`page_reader.layer_lines`, so a `data-src` cites them), without page furniture, maths runs and
+  words with a character the layer cannot name or its font stores for another glyph
+  (`stored_wrongly`). Hidden text is in no such line. A turned page, a page with no layer and one
+  too long to align are skipped, with a code in the page's counts.
+- Lost lines (`_lost_lines`). A line with several ordinary words the page has nowhere, in any
+  order, is put back in its place as a paragraph, and the page gets one required decision
+  (`LINES_MISSING_REASON`; the decisions of a page are one, `triage.PAGE_TEXT_DOUBTS`). So is a
+  short line nothing cites, and a cell of a table that is missing whole. What the
+  reader says it left out is no excuse, except for a line that repeats or stands in the margin.
+- A word dropped inside a line (`_restorable`) is put back when the words on both sides agree, in
+  one plain text that cites the line. The restored words are the layer's own characters.
+- A changed number, sign or unit in a sentence (`_changed_numbers`), and a table whose numbers are
+  not those of its lines (`_table_numbers`), are noted and not changed.
 
-- 2c, a changed number. The words above are letters and digits, so a sign or a "%" is in none of
-  them, and a wrong digit is one more count. Each text is therefore also compared with the lines
-  it cites, word by word with its signs (`_changed_numbers`): one word that differs between two
-  words that agree, and is a number or the sign or unit beside one, gets a "layer" note at its
-  place, with both readings. The reading stands: the note is for the reviewer's eye. On the 40
-  pages the reader built of twelve test documents (706 numbers) it makes no note; of 277 wrong
-  digits, signs and units planted there it notes 185 (2026-12-22).
+A restore and a number leave a note of kind "layer". The notes are the reviewer's: they are on the
+review screen and never in the student's file (`inline_text.STUDENT_NOTE_KINDS`).
 
-The counts go on the page's reader counts like the other page checks (`record_counts`): letters
-compared, flags, restored, unrestored, numbers noted, the skip code, milliseconds. Never a word of
-the document: a note carries its words to the reviewer's screen only.
+The counts go on the page's reader counts (`record_counts`), and never a word of the document.
 """
 
 from __future__ import annotations
@@ -73,17 +33,35 @@ import re
 import time
 import unicodedata
 from collections import Counter
-from collections.abc import Collection, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
+from itertools import groupby
 from typing import Final
 
-from readablestem.core.types import INLINE_MARKER_RE, BBox, Element, Fix, Kind, Note
+from readablestem.core import triage
+from readablestem.core.types import (
+    INLINE_MARKER_RE,
+    BBox,
+    Element,
+    Fix,
+    Kind,
+    Note,
+    Status,
+    TableGrid,
+)
 from readablestem.pipeline import hyphens, layout, page_reader, text_layer_compare
-from readablestem.pipeline.image_page import Built
+from readablestem.pipeline.image_page import (
+    IMAGE_PAGE_OMISSION_REASON,
+    IMAGE_PAGE_REASON,
+    Built,
+    is_original,
+)
 from readablestem.pipeline.layout import access
 from readablestem.pipeline.layout.furniture import MARGIN_BAND, box_zone, is_page_digits
 from readablestem.pipeline.layout.ownership import PageLedger
+from readablestem.pipeline.notices import LINES_MISSING_REASON
 from readablestem.pipeline.output_chars import NOT_TEXT
+from readablestem.pipeline.page_reader_build import HEAD_BAND, RUNNING
 from readablestem.pipeline.page_type import PageTypeResult
 from readablestem.pipeline.signs import MINUS, sign_class
 from readablestem.pipeline.text_layer_compare import UNNAMED, Stored, mathml_text, without
@@ -91,22 +69,70 @@ from readablestem.pipeline.text_layer_compare import UNNAMED, Stored, mathml_tex
 log = logging.getLogger(__name__)
 
 
-LETTERS_MIN: Final = 3  # a stretch with no partner shorter than this is not a flag (a digit is)
+LETTERS_MIN: Final = 3  # a dropped stretch shorter than this is not put back (a digit is)
 MOVED_MIN: Final = 20  # a stretch this long found whole elsewhere in the document was moved
 UNDECODED_SHARE: Final = 0.05  # share of the layer's characters it cannot name: not a clean layer
 MAX_TOKENS: Final = 4000  # words (layer or output) past which a page is not aligned
+# Ordinary words a line must miss to be lost: fewer are often a formula's names or a label.
+LOST_WORDS: Final = 3
+ORDINARY_LETTERS: Final = 4  # a word with fewer may be a name in a formula ("log", "max")
+_LETTER_MARK: Final = 9  # Unicode's combining classes up to here: a letter's own marks
+_NUMBERS_NAMED: Final = 6  # of a table's numbers that differ, in the note about it
+_SPLIT: Final = 4  # pieces a word may be stored in (a hyphen, a ligature, an accent)
 
-_TOKEN = re.compile(r"[^\W_]+")
+
+def _marks() -> str:
+    """The combining marks of the first plane as a character class. Python's word characters
+    leave them out, which would cut a Hindi or a vowelled Arabic word into letters."""
+    codes = [c for c in range(0x300, 0xFE30) if unicodedata.category(chr(c))[0] == "M"]
+    starts = sorted(set(codes) - {c + 1 for c in codes})
+    ends = sorted(set(codes) - {c - 1 for c in codes})
+    return "".join(f"{chr(a)}-{chr(b)}" for a, b in zip(starts, ends, strict=True))
+
+
+# Scripts with no space between words, each letter of which is compared as a word: Chinese and
+# Japanese, where a word has about two letters; Thai, Lao, Burmese and Khmer, where it has more.
+_IDEOGRAPHS: Final = "\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff"
+_UNSPACED: Final = "\u0e00-\u0eff\u1000-\u109f\u1780-\u17ff"
+_MARKS: Final = _marks()
+_TOKEN = re.compile(
+    rf"[{_IDEOGRAPHS}{_UNSPACED}][{_MARKS}]*"
+    rf"|(?:(?![{_IDEOGRAPHS}{_UNSPACED}])[^\W_]|(?<=\w)[{_MARKS}])+"
+)
+_IDEOGRAPH = re.compile(f"[{_IDEOGRAPHS}]")
+_UNSPACED_LETTER = re.compile(f"[{_UNSPACED}]")
 _MATHRUN = re.compile(r"⟨[^⟩]*⟩|\^\{[^}]*\}|_\{[^}]*\}")
+_UNNAMED_WORD = re.compile(
+    rf"\w*(?:{NOT_TEXT.pattern}|{re.escape(UNNAMED)})(?:\w|{NOT_TEXT.pattern})*"
+)
 _MATH_ALNUM = re.compile("[\U0001d400-\U0001d7ff]")  # letters and digits drawn as maths symbols
 _COMMAND = re.compile(r"\\[A-Za-z]+")
 _CITES = re.compile(r"L(\d+)(?:\s*-\s*L?(\d+))?")
+_NUMBER = re.compile(r"\d+(?:[.,]\d+)*")
 _TEXT_KINDS = frozenset({Kind.PARAGRAPH, Kind.LIST_ITEM})
 
 
 def fold(text: str) -> str:
-    """A word as the layer and the output compare it: ligatures spelled out, case folded."""
-    return unicodedata.normalize("NFKC", text).casefold()
+    """A word as the layer and the output compare it: ligatures spelled out, case folded, and
+    without its accents, which a PDF may draw as characters of their own (a mark that is a part of
+    its letter, as the vowels of Hindi are, stays). The letters of a right-to-left word are in no
+    order: a PDF stores the two of a ligature the other way round."""
+    plain = unicodedata.normalize("NFKD", text).casefold()
+    letters = [c for c in plain if unicodedata.combining(c) <= _LETTER_MARK]
+    if any(unicodedata.bidirectional(c) in ("R", "AL") for c in letters):
+        letters.sort()
+    return "".join(letters)
+
+
+def ordinary(folded: str) -> float:
+    """How much of an ordinary word these letters are, in any alphabet: 1 for a word of
+    `ORDINARY_LETTERS` or more, 0 for a shorter one or one with a digit, and a part of one for a
+    letter of a script that has no spaces."""
+    if _IDEOGRAPH.match(folded):
+        return 1 / 2
+    if _UNSPACED_LETTER.match(folded):
+        return 1 / ORDINARY_LETTERS
+    return float(len(folded) >= ORDINARY_LETTERS and not any(map(str.isnumeric, folded)))
 
 
 # ------------------------------------------------------------------------------ the layer
@@ -121,13 +147,22 @@ class _Word:
 
 
 def _words(text: str, owner: int) -> list[_Word]:
-    return [_Word(fold(m.group()), m.start(), m.end(), owner) for m in _TOKEN.finditer(text)]
+    return [
+        _Word(folded, m.start(), m.end(), owner)
+        for m in _TOKEN.finditer(text)
+        if (folded := fold(m.group()))
+    ]
 
 
 @dataclass
 class _Layer:
     lines: dict[int, str]  # number -> the line's text as the reader was shown it
+    boxes: dict[int, BBox]
     words: list[_Word]  # the words of the lines that are compared, in order
+    fonts: dict[int, str]  # number -> the font most of the line is set in
+    wordless: set[int]  # the compared lines with no word to compare (a formula)
+    height: float  # of the page
+    clean: bool = True  # few enough characters without a name to vouch for the page
     skipped: str = ""  # why the page is not compared ("" when it is)
 
 
@@ -187,49 +222,54 @@ def stored_wrongly(pdf_bytes: bytes, built: Mapping[int, Built]) -> frozenset[St
     return text_layer_compare.stored_wrongly(pieces)
 
 
+def _inside(box: BBox, boxes: Iterable[BBox | tuple]) -> bool:
+    x, y = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
+    return any(a <= x <= c and b <= y <= d for a, b, c, d in boxes)
+
+
 def _layer(
     pdf_bytes: bytes,
     page: int,
     furniture: Collection[int],
-    figures: Collection[BBox],
     wrong: Collection[Stored],
 ) -> _Layer:
     """The compared words of a page's text layer, or why it is not compared. `furniture`: the
     page's glyph ids that layout let go of as furniture (`PageLedger.lost["furniture"]`).
-    `figures`: the boxes of the figures layout made of the page.
     `wrong`: the characters a font stores for another glyph, which have no name here; the rest
     of their lines is compared as ever."""
+
+    def skipped(why: str) -> _Layer:
+        return _Layer({}, {}, [], {}, set(), 0.0, skipped=why)
+
     check = layout.check_page(pdf_bytes, page)
     if check is None:
-        return _Layer({}, [], "no_page")
+        return skipped("no_page")
     if access.page_rotation(pdf_bytes, page):
-        return _Layer({}, [], "rotated")
+        return skipped("rotated")
     lines = page_reader.layer_lines(access.page_blocks(pdf_bytes, page))
     if not lines:
-        return _Layer({}, [], "no_layer")
+        return skipped("no_layer")
     furnished = _furniture_boxes(check, furniture)
     total = sum(len(line.text) for line in lines)
     undecoded = sum(len(NOT_TEXT.findall(line.text)) for line in lines)
-    if total and undecoded / total > UNDECODED_SHARE:
-        return _Layer({}, [], "layer_not_clean")
-    named = {line.number: without(line.text, line.glyphs, wrong) for line in lines}
-    words: list[_Word] = []
+    layer = _Layer({}, {}, [], {}, set(), check.height)
+    layer.clean = undecoded <= UNDECODED_SHARE * total
     for line in lines:
-        x0, y0, x1, y1 = line.bbox
-        if y1 < MARGIN_BAND * check.height or y0 > (1 - MARGIN_BAND) * check.height:
-            continue  # running head, footer or page number
-        cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
-        if any(a <= cx <= c and b <= cy <= d for a, b, c, d in figures):
-            continue  # the figure's own text
-        if any(a <= cx <= c and b <= cy <= d for a, b, c, d in furnished):
+        text = layer.lines[line.number] = without(line.text, line.glyphs, wrong)
+        layer.boxes[line.number] = line.bbox
+        layer.fonts[line.number] = Counter(font for font, _ in line.glyphs).most_common(1)[0][0]
+        if _inside(line.bbox, furnished):
             continue  # a running head or foot, a page number, a watermark
-        if NOT_TEXT.search(line.text):
-            continue
-        prose = named[line.number].replace(UNNAMED, " ")
-        prose = _MATHRUN.sub(lambda m: " " * len(m.group()), prose)
+        prose = _MATHRUN.sub(lambda m: " " * len(m.group()), text)
         prose = _MATH_ALNUM.sub(" ", prose)  # a maths symbol in a text font is maths, not a word
-        words += _words(prose, line.number)
-    return _Layer(named, words, "" if words else "no_lines")
+        # (a word with a character that has no name is not known)
+        prose = _UNNAMED_WORD.sub(lambda m: " " * len(m.group()), prose)
+        words = _words(prose, line.number)
+        layer.words += words
+        if not words:
+            layer.wordless.add(line.number)
+    layer.skipped = "" if layer.words else "no_lines"
+    return layer
 
 
 # ----------------------------------------------------------------------------- the output
@@ -257,8 +297,11 @@ def _output(built: Built) -> list[_Word]:
             equations[e.id] = e.page_latex or (
                 fix.equation.latex if fix is not None and fix.equation is not None else None
             )
+    within = {m.group(1) for e in built.elements for m in INLINE_MARKER_RE.finditer(e.text or "")}
     out: list[_Word] = []
     for index, e in enumerate(built.elements):
+        if e.id in within:
+            continue  # (its marker's place in the text says it)
         if e.kind is Kind.FIGURE:  # the picture says nothing; its caption is the page's text
             out += _plain_words(e.caption, index)
             continue
@@ -293,12 +336,41 @@ def _output(built: Built) -> list[_Word]:
     return out
 
 
+def _strings(value: object) -> Iterable[str]:
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, Mapping):
+        for inner in value.values():
+            yield from _strings(inner)
+    elif isinstance(value, list | tuple):
+        for inner in value:
+            yield from _strings(inner)
+
+
+def _commands(built: Built) -> set[str]:
+    """The names the page's LaTeX writes as commands (`\\cosh`), which are words in the PDF."""
+    latex = [e.page_latex for e in built.elements]
+    for fix in built.fixes.values():
+        if fix.equation is not None:
+            latex.append(fix.equation.latex)
+        if fix.table is not None:
+            latex += [cell.latex for cell in fix.table.grid.cells]
+    return {fold(c[1:]) for text in latex for c in _COMMAND.findall(text or "")}
+
+
+# The kinds whose own text is what the PDF prints there, not what the page shows.
+_SHOWN_OTHERWISE = frozenset({Kind.FIGURE, Kind.EQUATION, Kind.TABLE})
+
+
 def letters(elements: Iterable[Element]) -> str:
     """The words of the elements' own text, one space between and around them (the document's,
     for the "moved elsewhere" rule, which matches a run of whole words); formulas and tables
     are not in it."""
     words = [
-        w.folded for e in elements if e.kind is not Kind.FIGURE for w in _words(e.text or "", 0)
+        w.folded
+        for e in elements
+        if e.kind not in _SHOWN_OTHERWISE
+        for w in _words(e.text or "", 0)
     ]
     return f" {' '.join(words)} " if words else " "
 
@@ -307,14 +379,12 @@ def letters(elements: Iterable[Element]) -> str:
 
 
 @dataclass
-class Flag:
-    """A stretch of the layer's words (`first` to `stop`) the output has no partner for."""
+class Dropped:
+    """A stretch of the layer's words (`first` to `stop`) with nothing in its place."""
 
     first: int
     stop: int
     at: int  # the output word index the gap is at: the words before it are `out[:at]`
-    pure: bool  # whole words with the output's words equal on both sides, nothing in between
-    stretch: str
 
 
 def _run(words: Sequence[str]) -> str:
@@ -322,85 +392,149 @@ def _run(words: Sequence[str]) -> str:
     return f" {' '.join(words)} "
 
 
-def _flags(layer: list[_Word], out: list[_Word], elsewhere: str) -> list[Flag]:
+def _dropped(layer: list[_Word], out: list[_Word], elsewhere: str) -> list[Dropped]:
+    """The stretches the output leaves out between two words that agree."""
     ostream = _run([w.folded for w in out])
     by_line: dict[int, list[str]] = {}
     for w in layer:
         by_line.setdefault(w.owner, []).append(w.folded)
     lf = [w.folded for w in layer]
     of = [w.folded for w in out]
-    flags: list[Flag] = []
-    matcher = difflib.SequenceMatcher(None, lf, of, autojunk=False)
-    opcodes = matcher.get_opcodes()
+    opcodes = difflib.SequenceMatcher(None, lf, of, autojunk=False).get_opcodes()
     # The output's words that have no partner among the layer's, page-wide (a block, a table's
     # cell or a figure's caption anywhere on the page), as the runs they stand in: a stretch the
     # layer has that one of these runs holds whole was moved or written elsewhere, not left out.
     spare: list[tuple[int, str]] = [
-        (j1, _run(of[j1:j2])) for tag, _i1, _i2, j1, j2 in opcodes if tag in ("insert", "replace")
+        (j1, _run(of[j1:j2])) for tag, _, _, j1, j2 in opcodes if tag in ("insert", "replace")
     ]
-    for tag, i1, i2, j1, j2 in opcodes:
-        if tag == "delete":
-            runs = [(i1, i2, j1, True)]
-        elif tag == "replace":
-            runs = [(a, b, j1, False) for a, b in _letter_gaps(lf[i1:i2], of[j1:j2], i1)]
-        else:
+    found: list[Dropped] = []
+    for tag, a, b, at, _ in opcodes:
+        if tag != "delete":
             continue
-        for a, b, at, pure in runs:
-            stretch = "".join(lf[a:b])
-            if len(stretch) < LETTERS_MIN and not any(c.isdigit() for c in stretch):
-                continue
-            touched = {layer[k].owner for k in range(a, b)}
-            if all(
-                sum(map(len, by_line[t])) >= MOVED_MIN and _run(by_line[t]) in ostream
-                for t in touched
-            ):
-                continue  # every line it touches stands whole on the page: moved
-            if len(stretch) >= MOVED_MIN and _run(lf[a:b]) in elsewhere:
-                continue  # found whole elsewhere in the document: moved
-            # (a stretch shorter than MOVED_MIN letters is never excused here: a word of a line the
-            # reader dropped is likely to stand in some other block of the page by chance)
-            if len(stretch) >= MOVED_MIN and any(
-                start != j1 and _run(lf[a:b]) in text for start, text in spare
-            ):
-                continue  # the page has these words as a run elsewhere, with no partner there
-            flags.append(Flag(a, b, at, pure, stretch))
-    return flags
+        stretch = "".join(lf[a:b])
+        if len(stretch) < LETTERS_MIN and not any(c.isdigit() for c in stretch):
+            continue
+        touched = {layer[k].owner for k in range(a, b)}
+        if all(
+            sum(map(len, by_line[t])) >= MOVED_MIN and _run(by_line[t]) in ostream for t in touched
+        ):
+            continue  # every line it touches stands whole on the page: moved
+        if len(stretch) >= MOVED_MIN and _run(lf[a:b]) in elsewhere:
+            continue  # found whole elsewhere in the document: moved
+        # (a stretch shorter than MOVED_MIN letters is never excused here: a word of a line the
+        # reader dropped is likely to stand in some other block of the page by chance)
+        if len(stretch) >= MOVED_MIN and any(
+            start != at and _run(lf[a:b]) in text for start, text in spare
+        ):
+            continue  # the page has these words as a run elsewhere, with no partner there
+        found.append(Dropped(a, b, at))
+    return found
 
 
-def _letter_gaps(layer: Sequence[str], out: Sequence[str], base: int) -> list[tuple[int, int]]:
-    """Inside a stretch the words do not settle: the ranges (layer word indices, whole-sequence
-    numbering from `base`) whose letters have no partner among the output's letters."""
-    starts: list[int] = []
-    stream = ""
-    for w in layer:
-        starts.append(len(stream))
-        stream += w
-    other = "".join(out)
-    gaps: list[tuple[int, int]] = []
-    matcher = difflib.SequenceMatcher(None, stream, other, autojunk=False)
-    for tag, i1, i2, *_ in matcher.get_opcodes():
-        if tag not in ("delete", "replace"):
-            continue
-        first = max(k for k, s in enumerate(starts) if s <= i1)
-        last = max(k for k, s in enumerate(starts) if s < i2)
-        if gaps and gaps[-1][1] > first + base:
-            gaps[-1] = (gaps[-1][0], last + base + 1)
-        else:
-            gaps.append((first + base, last + base + 1))
-    return gaps
+# ---------------------------------------------------------------------------- lost lines
+
+
+def _by_line(layer: _Layer) -> dict[int, list[int]]:
+    """The words of each line, by index."""
+    found: dict[int, list[int]] = {}
+    for i, word in enumerate(layer.words):
+        found.setdefault(word.owner, []).append(i)
+    return found
+
+
+def _named(built: Built, *, running: bool = False) -> set[int]:
+    """The lines the reader says it left out; `running`: as a running head or foot."""
+    return {
+        n
+        for entry in getattr(built.reader_report, "left_out", ())
+        if not running or any(x.search(f"{entry.get('what')} {entry.get('why')}") for x in RUNNING)
+        for n in _cites(entry.get("where"))
+    }
+
+
+def _missing(layer: _Layer, built: Built) -> set[int]:
+    """The layer's words (by index) the page has nowhere, in any order: a word the page has
+    fewer times than its text layer does is missing as many times, first on the lines the reader
+    says it left out, then on those the page has the least of, then on those nothing cites."""
+    out = [w.folded for w in _output(built)]
+    lf = [w.folded for w in layer.words]
+    have = Counter(out)
+    joined = {
+        "".join(out[i : i + n]) for n in range(1, _SPLIT + 1) for i in range(len(out) - n + 1)
+    } | _commands(built)
+
+    def split(i: int) -> bool:  # stored in pieces, or together with its neighbours
+        return any(
+            "".join(lf[a : a + n]) in joined
+            for n in range(1, _SPLIT + 1)
+            for a in range(max(0, i - n + 1), i + 1)
+        )
+
+    runs = {tuple(out[i : i + 2]) for i in range(len(out) - 1)}
+    named = _named(built)
+    cited = {n for e in built.elements for n in _cites(e.source_hint)}
+    kept: dict[int, tuple[bool, float, bool]] = {}
+    for line, at in _by_line(layer).items():
+        pairs = [(lf[i], lf[i + 1]) for i in at[:-1]]
+        share = sum(p in runs for p in pairs) / len(pairs) if pairs else 1.0
+        kept[line] = line not in named, share, line in cited
+    places: dict[str, list[int]] = {}
+    for i, word in enumerate(lf):
+        places.setdefault(word, []).append(i)
+    missing: set[int] = set()
+    for word, at in places.items():
+        short = len(at) - have[word]
+        if have[word] == 0:
+            missing.update(i for i in at if not split(i))
+        elif short > 0:
+            missing.update(sorted(at, key=lambda i: kept[layer.words[i].owner])[:short])
+    return missing
+
+
+def _unread_fonts(pages: Iterable[tuple[_Layer, Built, set[int]]]) -> set[str]:
+    """The fonts whose characters say other letters than the page shows: most of their words on
+    lines an element cites are not on the page, and the element has other words in their place.
+    A lost line has no other words in its place. And the fonts most of whose words hold a
+    character that has no name."""
+    words: Counter[str] = Counter()
+    absent: Counter[str] = Counter()
+    other: Counter[str] = Counter()
+    printed: Counter[str] = Counter()
+    unnamed: Counter[str] = Counter()
+    for layer, built, missing in pages:
+        for n, text in layer.lines.items():
+            for word in text.split():
+                printed[layer.fonts[n]] += 1
+                unnamed[layer.fonts[n]] += _UNNAMED_WORD.search(word) is not None
+        stored = Counter(w.folded for w in layer.words)
+        by_line = _by_line(layer)
+        read: dict[int, list[str]] = {}
+        for w in _output(built):
+            read.setdefault(w.owner, []).append(w.folded)
+        for index, element in enumerate(built.elements):
+            cited = [n for n in _cites(element.source_hint) if n in by_line]
+            spare = sum(1 for w in read.get(index, ()) if w not in stored)
+            for n in cited:
+                gone = sum(1 for i in by_line[n] if i in missing)
+                words[layer.fonts[n]] += len(by_line[n])
+                absent[layer.fonts[n]] += gone
+                other[layer.fonts[n]] += min(gone, spare)
+                spare -= min(gone, spare)
+    unread = {f for f in words if 2 * absent[f] > words[f] and 2 * other[f] > absent[f]}
+    return unread | {f for f in printed if 2 * unnamed[f] > printed[f]}
 
 
 # ------------------------------------------------------------------------------ the repair
 
 
 def _restorable(
-    flag: Flag, layer: list[_Word], out: list[_Word], lines: dict[int, str], built: Built
+    flag: Dropped, layer: list[_Word], out: list[_Word], lines: dict[int, str], built: Built
 ) -> tuple[int, int, str] | None:
-    """(element index, offset of the right-hand word, words to put there) when the flag meets
-    every condition of 2a, else None."""
+    """(element index, offset of the right-hand word, words to put there) when the stretch meets
+    every condition of a restore, else None."""
     i1, i2 = flag.first, flag.stop
     j = flag.at
-    if not flag.pure or i1 == 0 or i2 >= len(layer) or j < 1 or j >= len(out):
+    if i1 == 0 or i2 >= len(layer) or j < 1 or j >= len(out):
         return None
     line = layer[i1].owner
     if any(layer[k].owner != line for k in range(i1 - 1, i2 + 1)):
@@ -507,7 +641,8 @@ def _spaced_words(text: str) -> list[tuple[str, int]]:
         plain = unicodedata.normalize("NFKC", found.group()).strip(_EDGE)
         word = "".join("-" if sign_class(c) == MINUS else c for c in plain)
         unread = _UNREAD in word or NOT_TEXT.search(word)
-        words.append((_UNREAD if unread else word, found.end()))
+        if word:  # (not the dots that lead to a page number)
+            words.append((_UNREAD if unread else word, found.end()))
     return words
 
 
@@ -545,68 +680,345 @@ def _changed_numbers(element: Element, lines: Mapping[int, str]) -> list[tuple[i
     return found
 
 
+def _table_numbers(element: Element, grid: TableGrid, lines: Mapping[int, str]) -> str:
+    """What a table's numbers and those of the lines it cites say of each other, in any order, or
+    "" when they agree. Cells and lines with maths can give a number and are asked for none."""
+    cited = [lines[n] for n in _cites(element.source_hint) if n in lines]
+    if not cited:
+        return ""
+
+    def numbers(texts: Iterable[str | None]) -> Counter[str]:
+        plain = (unicodedata.normalize("NFKC", t) for t in texts if t)
+        return Counter(n for t in plain for n in _NUMBER.findall(t))
+
+    unsure = [t for t in cited if _MATHRUN.search(t) or UNNAMED in t or NOT_TEXT.search(t)]
+    printed = numbers(t for t in cited if t not in unsure)
+    read = numbers(cell.text for cell in grid.cells if not cell.latex)
+    either = numbers(
+        [grid.caption, element.caption, element.equation_label, *unsure]
+        + [cell.latex for cell in grid.cells]
+        + [note.text for note in element.notes]
+    )
+    absent = list((printed - read - either).elements())
+    # (a value of a cell that spans rows may be printed once and read in each)
+    other = [n for n in read if n not in printed and n not in either]
+    if not absent and not other:
+        return ""
+    said = [
+        ", ".join(ns[:_NUMBERS_NAMED]) + (", …" if ns[_NUMBERS_NAMED:] else "") or "none"
+        for ns in (absent, other)
+    ]
+    return (
+        "The numbers of this table are not those of the page's own text. Only in the page's own "
+        f"text: {said[0]}. Only in the reading: {said[1]}."
+    )
+
+
+# ----------------------------------------------------------------- the lost lines put back
+
+
+def _line_words(layer: _Layer) -> dict[int, str]:
+    return {n: _run([layer.words[i].folded for i in at]) for n, at in _by_line(layer).items()}
+
+
+def _edge(layer: _Layer) -> dict[int, str]:
+    """The lines at the page's head and foot, with their words: in the band, or with no other
+    text above them, or below (a small book page printed on a large sheet)."""
+    band = HEAD_BAND * layer.height
+    lines = _line_words(layer)
+    boxes = {n: layer.boxes[n] for n in lines}
+    first = min((b[3] for b in boxes.values()), default=0.0)
+    last = max((b[1] for b in boxes.values()), default=layer.height)
+    return {
+        n: lines[n]
+        for n, b in boxes.items()
+        if b[3] <= band or b[1] >= layer.height - band or b[1] < first or b[3] > last
+    }
+
+
+def _left_out_rightly(
+    built: Built, layer: _Layer, elsewhere: str, repeated: Mapping[str, int]
+) -> set[int]:
+    """The lines that are no loss. At the page's edge: a running head or foot by the reader's own
+    word, or a line another page has (they are read once, where the document starts:
+    `page_reader_build.keep_head`). Anywhere, of the lines the reader says it left out: one the
+    document has more than once (`repeated`: the foot of each slide on a sheet), and one in the
+    margin (a printer's mark)."""
+    edge = _edge(layer)
+    head = _named(built, running=True)
+    band = MARGIN_BAND * layer.height
+    out = {n for n, words in edge.items() if n in head or words in elsewhere}
+    for n, words in _line_words(layer).items():
+        box = layer.boxes[n]
+        margin = box[3] <= band or box[1] >= layer.height - band
+        if n in _named(built) and (margin or repeated.get(words, 0) > 1):
+            out.add(n)
+    return out
+
+
+def _described(built: Built, layer: _Layer, words: Mapping[int, set[str]]) -> set[int]:
+    """The lines whose missing words (`words`) are in one figure's description: its own labels,
+    in or beside its box, or a longer line the description has as it stands."""
+    found: set[int] = set()
+    for element in built.elements:
+        fix = built.fixes.get(element.id)
+        if fix is None or fix.figure is None:
+            continue
+        said = [
+            w.folded
+            for text in _strings(fix.figure.model_dump(exclude={"first_reading", "crop"}))
+            for w in _words(text, 0)
+        ]
+        known, stream = set(said), _run(said)
+        x0, y0, x1, y1 = element.bbox
+        for line, lost in words.items():
+            box = layer.boxes[line]
+            pad = 2 * (box[3] - box[1])
+            beside = _inside(box, [(x0 - pad, y0 - pad, x1 + pad, y1 + pad)])
+            if (beside and lost <= known) or _run(
+                [layer.words[i].folded for i in _by_line(layer)[line]]
+            ) in stream:
+                found.add(line)
+    return found
+
+
+def _copies(layer: _Layer, whole: Mapping[int, str]) -> dict[int, int]:
+    """How many times the page prints the words of each line. Two on the same spot are one: a
+    PDF can draw a line twice to make it bold."""
+    spots: dict[str, list[tuple[float, float]]] = {}
+    for line, words in whole.items():
+        x0, y0, x1, y1 = layer.boxes[line]
+        middle, near = ((x0 + x1) / 2, (y0 + y1) / 2), (y1 - y0) / 2
+        seen = spots.setdefault(words, [])
+        if not any(abs(x - middle[0]) < near and abs(y - middle[1]) < near for x, y in seen):
+            seen.append(middle)
+    return {line: len(spots[words]) for line, words in whole.items()}
+
+
+def _lost_lines(
+    built: Built,
+    layer: _Layer,
+    missing: set[int],
+    excused: Collection[int],
+    apart: Collection[int] = (),
+) -> set[int]:
+    """The lines whose words the page lacks: `LOST_WORDS` ordinary words of one line; or, with one
+    ordinary word, a line of a table none of whose words is there (a cell), and a line, or lines
+    in a row, that no element cites and most of whose words are not there ("4. Define momentum."),
+    but for the lines `apart` (a figure's labels). Not a line whose words stand together on the
+    page as often as the PDF prints them, nor one that was read otherwise: the text that cites it
+    has as many words the page's text layer lacks, each counted for one line, those with the least
+    to explain first."""
+    lf = [w.folded for w in layer.words]
+    # (a word cut at the end of a line is stored in pieces)
+    stored = {"".join(lf[i : i + n]) for n in range(1, _SPLIT + 1) for i in range(len(lf))}
+    out = _output(built)
+    gone = {n: [i for i in at if i in missing] for n, at in _by_line(layer).items()}
+    unexplained = {n: len(at) for n, at in gone.items()}
+    for index, element in enumerate(built.elements):
+        other = sum(w.owner == index and w.start >= 0 and w.folded not in stored for w in out)
+        cited = {n for n in _cites(element.source_hint) if unexplained.get(n)}
+        for line in sorted(cited, key=lambda n: (unexplained[n], n)):
+            read = min(unexplained[line], other)
+            unexplained[line] -= read
+            other -= read
+    said = _run([w.folded for w in out])
+    whole = _line_words(layer)
+    copies = _copies(layer, whole)
+
+    def there(line: int) -> bool:
+        return len(re.findall(f"(?={re.escape(whole[line])})", said)) >= copies[line]
+
+    cells = {n for e in built.elements if e.kind is Kind.TABLE for n in _cites(e.source_hint)}
+    lines = _by_line(layer)
+    found: set[int] = set()
+    words: dict[int, set[str]] = {}
+    for line, at in gone.items():
+        plain = [lf[i] for i in at if ordinary(lf[i])]
+        cell = line in cells and line not in apart and len(at) == len(lines[line])
+        if line in excused or len(plain) < (1 if cell else LOST_WORDS) or not unexplained[line]:
+            continue
+        # (a table that goes on in a second column prints its head again: one is enough)
+        if not (whole[line] in said if cell else there(line)):
+            found.add(line)
+            words[line] = set(plain)
+    cited = {n for e in built.elements for n in _cites(e.source_hint)}
+    order = {n: k for k, n in enumerate(whole)}
+    unsaid = [
+        n
+        for n, at in lines.items()
+        if n not in cited and n not in excused and n not in apart
+        if 2 * len(gone[n]) > len(at) and not there(n)
+    ]
+    for _, group in groupby(enumerate(unsaid), key=lambda pair: order[pair[1]] - pair[0]):
+        row = [n for _, n in group]
+        if any(ordinary(lf[i]) for n in row for i in gone[n]):
+            found.update(row)
+            words.update({n: {lf[i] for i in gone[n]} for n in row})
+    return found - _described(built, layer, words)
+
+
+def _stretches(
+    layer: _Layer, lines: Collection[int], missing: set[int], apart: Collection[int]
+) -> list[range]:
+    """The stretches of words the lost `lines` hold, in order: from a line's first missing word
+    to its last (the whole of a line that misses most of its words: the page has the others for
+    another place), with the missing words that go on from it into the lines beside it, but for
+    the lines `apart`, which are no part of the text (a running head, a figure's labels)."""
+    at: dict[int, list[int]] = {}
+    for number, words in _by_line(layer).items():
+        gone = [i for i in words if i in missing]
+        at[number] = words if 2 * len(gone) > len(words) else gone
+    missing = {i for n, words in at.items() if n in lines or n not in apart for i in words}
+    found: list[range] = []
+    for line in sorted(lines, key=lambda n: at[n][0]):
+        first, stop = at[line][0], at[line][-1] + 1
+        while first - 1 in missing:
+            first -= 1
+        while stop in missing:
+            stop += 1
+        if found and first <= found[-1].stop:
+            found[-1] = range(found[-1].start, max(stop, found[-1].stop))
+        else:
+            found.append(range(first, stop))
+    return found
+
+
+@dataclass
+class _Lost:
+    """A paragraph of lost words, as the page prints them."""
+
+    lines: list[int]
+    text: str
+    box: BBox
+
+
+def _joined(before: str, after: str) -> str:
+    """Two printed lines as one text: a word cut at a hyphen is one word, and keeps the hyphen
+    only when it is a compound's."""
+    if not re.search(r"[^\W\d_][-\u2010]$", before) or hyphens.is_suspended(before, after):
+        return f"{before} {after}"
+    cut = after[:1].islower() and not hyphens.keeps_hyphen(before, after)
+    return f"{before[:-1] if cut else before}{after}"
+
+
+def _paragraphs(layer: _Layer, stretch: range, cited: Collection[int]) -> list[_Lost]:
+    """The printed text of a lost stretch, a paragraph for each block of its lines: a line that
+    starts lower than the next, or a gap between them, starts another."""
+    words = layer.words
+    first, last = words[stretch.start], words[stretch.stop - 1]
+    owners = {words[i].owner for i in stretch}
+    # (the formulas between two lost lines are lost with them, unless an element cites them)
+    owners |= {n for n in layer.wordless - set(cited) if first.owner < n < last.owner}
+    found: list[_Lost] = []
+    for number in sorted(owners):
+        text = layer.lines[number]
+        starts = (
+            number != first.owner or not stretch.start or words[stretch.start - 1].owner != number
+        )
+        ends = (
+            number != last.owner
+            or stretch.stop == len(words)
+            or words[stretch.stop].owner != number
+        )
+        text = _printed(text[0 if starts else first.start : None if ends else last.end])
+        box = layer.boxes[number]
+        height = box[3] - box[1]
+        above = found[-1] if found else None
+        if above is not None:
+            before = layer.boxes[above.lines[-1]]
+            same_row = min(box[3], before[3]) - max(box[1], before[1]) > height / 2
+            follows = -height / 2 < box[1] - before[3] < height and (
+                box[0] < before[2] and before[0] < box[2]
+            )
+            if same_row or follows:
+                above.lines.append(number)
+                above.text = _joined(above.text, text)
+                above.box = (
+                    min(above.box[0], box[0]),
+                    min(above.box[1], box[1]),
+                    max(above.box[2], box[2]),
+                    max(above.box[3], box[3]),
+                )
+                continue
+        found.append(_Lost([number], text, box))
+    return found
+
+
+def _place(elements: Sequence[Element], lost: _Lost) -> int:
+    """Where a lost paragraph goes among the page's elements: after the one that cites the
+    nearest line before it, else before the first that cites a later one, else by its box."""
+    line, top = lost.lines[0], lost.box[1]
+    before: dict[int, int] = {}
+    after: list[int] = []
+    for index, element in enumerate(elements):
+        cited = _cites(element.source_hint)
+        if earlier := [n for n in cited if n < line]:
+            before[index] = max(earlier)
+        elif cited:
+            after.append(index)
+    if before:
+        nearest = max(before.values())
+        ties = [i for i, n in before.items() if n == nearest]
+        above = [i for i in ties if elements[i].bbox[1] <= top]
+        index = above[-1] if above else ties[0]
+        inside = {elements[index].id}
+        index += 1
+        while index < len(elements) and elements[index].parent_id in inside:
+            index += 1
+        return index
+    if after:
+        return after[0]
+    return max((i + 1 for i, e in enumerate(elements) if e.bbox[1] <= top), default=0)
+
+
+def _put_back(built: Built, losses: Sequence[_Lost]) -> None:
+    """Each lost paragraph as an element of the page with a decision, in place: the decisions of
+    a page are one (`triage.PAGE_TEXT_DOUBTS`)."""
+    used = [int(n) for e in built.elements for n in re.findall(r"-e(\d+)", e.id)]
+    for number, lost in enumerate(losses, max(used, default=-1) + 1):
+        at = _place(built.elements, lost)
+        inside = None
+        if 0 < at < len(built.elements):
+            above, below = built.elements[at - 1], built.elements[at]
+            above = next((e for e in built.elements if e.id == above.parent_id), above)
+            if below.item_level or (below.kind is Kind.LIST_ITEM and not below.list_start):
+                inside = above.list_level if above.kind is Kind.LIST_ITEM else above.item_level
+        element = Element(
+            id=f"p{built.page + 1}-e{number}",
+            kind=Kind.PARAGRAPH,
+            page=built.page,
+            bbox=lost.box,
+            order=0,
+            text=lost.text,
+            reasons=[IMAGE_PAGE_REASON],
+            source_hint=",".join(f"L{n}" for n in lost.lines),
+            item_level=inside,
+        )
+        built.elements.insert(at, element)
+        built.fixes[element.id] = Fix(
+            element_id=element.id,
+            kind=element.kind,
+            status=Status.NEEDS_REVIEW,
+            review=triage.required(LINES_MISSING_REASON, element.kind, element_id=element.id),
+            sources=["text"],
+            reason=LINES_MISSING_REASON,
+        )
+    built.elements[:] = [e.model_copy(update={"order": i}) for i, e in enumerate(built.elements)]
+
+
 # ----------------------------------------------------------------------------------- the pass
 
 
-def check_page(
-    pdf_bytes: bytes,
-    page: int,
-    built: Built,
-    elsewhere: str,
-    page_type: PageTypeResult | None,
-    furniture: Collection[int] = (),
-    figures: Collection[BBox] = (),
-    wrong: Collection[Stored] = (),
-) -> Counter[str]:
-    """Compare one built page with its text layer and repair or note what it finds, in place.
-    `wrong`: the characters the document's fonts store for another glyph (`stored_wrongly`).
-    Returns the page's counts."""
-    counts: Counter[str] = Counter()
-    started = time.perf_counter()
-    try:
-        _compare(pdf_bytes, page, built, elsewhere, page_type, furniture, figures, wrong, counts)
-    except Exception as exc:  # report and repair only: a page it cannot judge is left as built
-        log.warning("layer check failed on page %d: %s", page, type(exc).__name__)
-        counts["layer_skipped_failed"] += 1
-    counts["layer_ms"] = int((time.perf_counter() - started) * 1000)
-    return counts
-
-
-def _compare(
-    pdf_bytes: bytes,
-    page: int,
-    built: Built,
-    elsewhere: str,
-    page_type: PageTypeResult | None,
-    furniture: Collection[int],
-    figures: Collection[BBox],
-    wrong: Collection[Stored],
-    counts: Counter[str],
-) -> None:
-    if page_type is not None and (page_type.text.left_out or page_type.turn):
-        counts[
-            "layer_skipped_hidden_text" if page_type.text.left_out else "layer_skipped_turned"
-        ] += 1
-        return
-    layer = _layer(pdf_bytes, page, furniture, figures, wrong)
-    if layer.skipped:
-        counts[f"layer_skipped_{layer.skipped}"] += 1
-        return
+def _restore(built: Built, layer: _Layer, elsewhere: str, counts: Counter[str]) -> None:
+    """Put back what stands between two words that agree, and note the numbers that differ, in
+    place."""
     out = _output(built)
-    if len(layer.words) > MAX_TOKENS or len(out) > MAX_TOKENS:
-        counts["layer_skipped_too_long"] += 1
-        return
-    counts["layer_letters"] += sum(len(w.folded) for w in layer.words)
-    flags = _flags(layer.words, out, elsewhere)
-    counts["layer_flags"] += len(flags)
     elements = list(built.elements)
     restores: dict[int, list[tuple[int, str]]] = {}
-    unrestored: list[Flag] = []
-    for flag in flags:
-        found = _restorable(flag, layer.words, out, layer.lines, built)
-        if found is None:
-            unrestored.append(flag)
-        else:
+    for gap in _dropped(layer.words, out, elsewhere):
+        found = _restorable(gap, layer.words, out, layer.lines, built)
+        if found is not None:
             restores.setdefault(found[0], []).append((found[1], found[2]))
     for index, places in restores.items():
         for at, words in sorted(places, reverse=True):  # right to left: earlier offsets stand
@@ -616,11 +1028,6 @@ def _compare(
                 at=at + len(words),
             )
             counts["layer_restored"] += 1
-    # A flag that is not restored is counted, not noted: in a blind check of the notes on
-    # census pages (2026-12-11) 1 of 12 was a real loss, the rest words written in another
-    # block, running heads and pieces of equations. Only a restore, which puts the page's own
-    # words back between two words that align, is noted.
-    counts["layer_unrestored"] += len(unrestored)
     for index, element in enumerate(elements):
         for at, printed, read in _changed_numbers(element, layer.lines):
             elements[index] = _noted(
@@ -629,6 +1036,11 @@ def _compare(
                 at=at,
             )
             counts["layer_numbers_noted"] += 1
+        fix = built.fixes.get(element.id)
+        grid = fix.table.grid if fix is not None and fix.table is not None else None
+        if grid is not None and (differ := _table_numbers(element, grid, layer.lines)):
+            elements[index] = _noted(elements[index], differ)
+            counts["layer_tables_noted"] += 1
     built.elements[:] = elements
 
 
@@ -639,26 +1051,71 @@ def check_pages(
     page_types: Mapping[int, PageTypeResult],
     ledgers: Mapping[int, PageLedger] | None = None,
 ) -> dict[int, Counter[str]]:
-    """`check_page` on every page the reader built. `laid`: what layout read of the whole
-    document: its elements on the pages the reader did not build are, with the other built pages'
-    own text, "elsewhere" for the moved rule; its figures on a built page are that page's.
-    `ledgers`: what layout let go of on each page (`PageLedger`), whose furniture the check
+    """Compare every page the reader built with its text layer, and put back or note what it
+    finds, in place. `laid`: what layout read of the whole document: its elements on the pages the
+    reader did not build are, with the other built pages' own text, "elsewhere" for the moved
+    rule. `ledgers`: what layout let go of on each page (`PageLedger`), whose furniture the check
     leaves out. Returns the counts by page, for `record_counts`."""
     rest = letters(e for e in laid if e.page not in built)
     streams = {n: letters(b.elements) for n, b in built.items()}
     wrong = stored_wrongly(pdf_bytes, built)
-    out: dict[int, Counter[str]] = {}
-    for number in sorted(built):
-        elsewhere = rest + " ".join(s for n, s in streams.items() if n != number)
+    counts: dict[int, Counter[str]] = {n: Counter() for n in sorted(built)}
+    compared: dict[int, tuple[_Layer, str, set[int]]] = {}
+    repeated: Counter[str] = Counter()  # the lines of all the pages, by their words
+
+    def on_page(number: int, step: Callable[[int], None]) -> None:
+        started = time.perf_counter()
+        try:
+            step(number)
+        except Exception as exc:  # report and repair only: a page it cannot judge is left as built
+            log.warning("layer check failed on page %d: %s", number, type(exc).__name__)
+            counts[number]["layer_skipped_failed"] += 1
+        counts[number]["layer_ms"] += int((time.perf_counter() - started) * 1000)
+
+    def compare(number: int) -> None:
+        page_type = page_types.get(number)
         ledger = (ledgers or {}).get(number)
-        out[number] = check_page(
-            pdf_bytes,
-            number,
-            built[number],
-            elsewhere,
-            page_types.get(number),
-            ledger.lost.get("furniture", ()) if ledger is not None else (),
-            [e.bbox for e in laid if e.page == number and e.kind is Kind.FIGURE],
-            wrong,
-        )
-    return out
+        furniture = ledger.lost.get("furniture", ()) if ledger is not None else ()
+        turned = page_type is not None and page_type.turn
+        layer = _layer(pdf_bytes, number, furniture, wrong)
+        skipped = "turned" if turned else layer.skipped
+        if not skipped and max(len(layer.words), len(_output(built[number]))) > MAX_TOKENS:
+            skipped = "too_long"
+        if skipped:
+            counts[number][f"layer_skipped_{skipped}"] += 1
+            return
+        if not layer.clean:
+            counts[number]["layer_unclean"] += 1
+        counts[number]["layer_letters"] += sum(len(w.folded) for w in layer.words)
+        elsewhere = rest + " ".join(s for n, s in streams.items() if n != number)
+        repeated.update(_line_words(layer).values())
+        _restore(built[number], layer, elsewhere, counts[number])
+        compared[number] = layer, elsewhere, _missing(layer, built[number])
+
+    def put_back(number: int) -> None:
+        page = built[number]
+        layer, elsewhere, missing = compared[number]
+        # a stretch with a decision of its own already
+        asked = [e.bbox for e in page.elements if IMAGE_PAGE_OMISSION_REASON in e.reasons]
+        excused = _left_out_rightly(page, layer, elsewhere, repeated) | {
+            n for n, box in layer.boxes.items() if layer.fonts[n] in unread or _inside(box, asked)
+        }
+        figures = [e.bbox for e in page.elements if e.kind is Kind.FIGURE and not is_original(e)]
+        labels = {n for n, box in layer.boxes.items() if _inside(box, figures)}
+        lines = _lost_lines(page, layer, missing, excused, labels)
+        cited = {n for e in page.elements for n in _cites(e.source_hint)}
+        losses = [
+            lost
+            for stretch in _stretches(layer, lines, missing, excused | labels)
+            for lost in _paragraphs(layer, stretch, cited)
+        ]
+        if losses:
+            _put_back(page, losses)
+            counts[number]["layer_lost"] += len(losses)
+
+    for number in counts:
+        on_page(number, compare)
+    unread = _unread_fonts((x, built[n], missing) for n, (x, _, missing) in compared.items())
+    for number in compared:
+        on_page(number, put_back)
+    return counts

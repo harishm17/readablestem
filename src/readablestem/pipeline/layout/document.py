@@ -56,6 +56,7 @@ from readablestem.pipeline.layout.blocks import (
 )
 from readablestem.pipeline.layout.bold import _glossary_entries, _lead_entries, _settle_bold_letters
 from readablestem.pipeline.layout.context import (
+    _STOPS,
     Layout,
     LayoutError,
     PageBreak,
@@ -205,32 +206,100 @@ def analyze(
                 unrendered = probe_failures(pdf_bytes, _digest(pdf_bytes), selected)
                 for number, error in unrendered.items():  # the page and the code, no content
                     log.warning("layout could not draw page %d: %s", number + 1, error.code)
-                unhunted = hunt_failures(
-                    pdf_bytes,
-                    _digest(pdf_bytes),
-                    [n for n in selected if n not in unrendered],
-                    limited=table_search_limited,
+                document = _Document(
+                    image_pages=image_pages,
+                    reader_takes=reader_takes,
+                    detector=tables.DetectorBudget(None if table_search_limited else math.inf),
+                    trace=PageTrace(),
                 )
-                return _analyze_document(
-                    doc,
-                    selected,
-                    _Document(
-                        image_pages=image_pages,
-                        reader_takes=reader_takes,
-                        detector=tables.DetectorBudget(None if table_search_limited else math.inf),
-                        detector_sources=unhunted,
-                        trace=PageTrace(),
-                    ),
-                    on_page,
-                    unrendered,
-                    page_order,
-                )
+                if _searches_tables(document):
+                    document.detector_sources = hunt_failures(
+                        pdf_bytes,
+                        _digest(pdf_bytes),
+                        [n for n in selected if n not in unrendered],
+                        limited=table_search_limited,
+                    )
+                try:
+                    return _analyze_document(
+                        doc, selected, document, on_page, unrendered, page_order
+                    )
+                except _STOPS:
+                    raise
+                except Exception as exc:
+                    # The page reader needs none of it: the pages it can read are still its pages.
+                    bare = _bare_layout(doc, selected, unrendered, reader_takes)
+                    if bare is None:
+                        raise
+                    log.warning("layout failed on the document: %s", type(exc).__name__)
+                    return bare
             except (RuntimeError, pymupdf.mupdf.FzErrorBase) as exc:  # damaged content
                 raise unreadable(exc, "the PDF could not be parsed") from exc
             finally:
                 doc.close()
         finally:
             pymupdf.TOOLS.reset_mupdf_warnings()  # the warning store quotes PDF content
+
+
+def _searches_tables(document: _Document) -> bool:
+    """Are tables looked for? Not when the page reader reads every typed page
+    (`Takes.typed_pages`): it reads the tables itself, and nothing layout finds is kept."""
+    return document.reader_takes is None or not document.reader_takes.typed_pages
+
+
+def _bare_layout(
+    doc: pymupdf.Document,
+    selected: list[int],
+    unrendered: dict[int, LayoutError],
+    takes: reader_route.Takes | None,
+) -> Layout | None:
+    """The layout of a document whose analysis raised: every page a failed page, those with typed
+    text routed to the page reader. None when the reader would take no page of it."""
+    if takes is None:
+        return None
+    kept = {
+        n: page_type.PAGE_NOT_RENDERED if n in unrendered else page_type.PAGE_READ_FAILED
+        for n in selected
+    }
+    routes = _routes_of(doc, {}, kept, [], takes)
+    if not any(takes.takes(route) for route in routes):
+        return None
+    return Layout(
+        elements=[],
+        page_count=doc.page_count,
+        pages=list(selected),
+        page_sizes=[_kept_page(doc, n, unrendered).size for n in selected],
+        title=_meaningful_title(doc.metadata.get("title") if doc.metadata else None),
+        lang=_document_lang(doc),
+        kept_pages=kept,
+        reader_routes=routes,
+    )
+
+
+def _routes_of(
+    doc: pymupdf.Document,
+    types: Mapping[int, page_type.PageTypeResult],
+    kept: Mapping[int, str],
+    elements: Sequence[Element],
+    takes: reader_route.Takes,
+) -> list[PageRoute]:
+    """`reader_route.reader_routes`, told which failed pages hold typed text that can be read."""
+    failed = [n for n, reason in kept.items() if reason == page_type.PAGE_READ_FAILED]
+    return reader_route.reader_routes(
+        types,
+        kept,
+        elements,
+        typed_pages=takes.typed_pages,
+        failed_typed={n for n in failed if takes.typed_pages and _has_typed_text(doc[n])},
+    )
+
+
+def _has_typed_text(page: pymupdf.Page) -> bool:
+    """At least about a line of visible typed text (`page_type.TEXT_MIN`), on a page nothing else
+    is known of."""
+    blocks = page.get_text("dict")["blocks"]
+    spans = [s for b in blocks for line in b.get("lines", ()) for s in line["spans"]]
+    shown = "".join(s["text"] for s in spans if not page_type.span_hidden(s))
+    return len("".join(shown.split())) >= page_type.TEXT_MIN
 
 
 def tagged_level(element: Element) -> int | None:
@@ -542,6 +611,7 @@ def _analyze_document(
     guard.settle()
     not_searched: list[int] = []  # pages whose detector search was not made (a limit)
     not_made: list[int] = []  # pages whose detector search could not be made
+    search = _searches_tables(document)
     searched = guard.live(selected)
     for done, number in enumerate(searched):
         if on_page is not None:
@@ -567,7 +637,7 @@ def _analyze_document(
             lap = document.trace.lap(number)
             found[number] = (
                 []
-                if number in text_kept
+                if number in text_kept or not search
                 else _claim_tables(
                     doc[number],
                     number,
@@ -672,13 +742,16 @@ def _analyze_document(
     apart = {n for n in text_kept if document.image_pages and page_type.reads_image(types[n])}
     reader_routes: list[PageRoute] | None = None
     if document.reader_takes is not None:
-        # A fault in the decision leaves every page to today's path (an empty list, not None:
-        # None makes `run.py` decide again after the join); it never fails the conversion.
+        # A fault in the decision never fails the conversion: with every typed page the reader's,
+        # it still gets them (`_bare_layout`); without, every page is left to today's path (an
+        # empty list, not None: None makes `run.py` decide again after the join).
         try:
             reader_routes = _reader_routes(
                 doc, pages, ctx, document, kept, types, paths, margins, guard, set(selected)
             )
-        except Exception as exc:  # the decision is optional
+        except Exception as exc:
+            if document.reader_takes.typed_pages:
+                raise
             log.warning("page reader routing failed: %s", type(exc).__name__)
             reader_routes = []
         apart |= {r.page for r in reader_routes if document.reader_takes.takes(r)}
@@ -846,14 +919,15 @@ def _reader_routes(
     for number in guard.failed:  # (`keep_failed`, which runs once the real elements are made)
         if number in selected:
             decided.setdefault(number, page_type.PAGE_READ_FAILED)
-    live = [p if guard.ok(p.number) else _kept_page(doc, p.number, {}) for p in pages]
+    # (a failed page's size is on it already: a page MuPDF cannot build is not built here)
+    live = [p if guard.ok(p.number) else _PageBlocks(p.number, p.size, []) for p in pages]
     _safety_net(doc, live, elements, decided, types, paths, margins, guard)
-    takes = document.reader_takes
-    return reader_route.reader_routes(
+    return _routes_of(
+        doc,
         {n: t for n, t in types.items() if n in selected},
         decided,
         elements,
-        typed_pages=takes is not None and takes.typed_pages,
+        document.reader_takes or reader_route.Takes(),
     )
 
 

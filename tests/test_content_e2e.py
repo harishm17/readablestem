@@ -70,7 +70,7 @@ LONG_DESCRIPTION = (
 
 
 def settings() -> Settings:
-    return Settings(_env_file=None)  # type: ignore[call-arg]
+    return Settings(_env_file=None, feature_page_reader=False)  # type: ignore[call-arg]
 
 
 def figure_answer(request: VisionRequest) -> dict:

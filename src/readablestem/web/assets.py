@@ -25,7 +25,6 @@ import hashlib
 import re
 from pathlib import Path
 
-from starlette.background import BackgroundTask
 from starlette.requests import Request
 from starlette.responses import FileResponse, HTMLResponse, Response
 from starlette.staticfiles import StaticFiles
@@ -97,20 +96,19 @@ def cached_html(
     *,
     max_age: int,
     headers: dict[str, str] | None = None,
-    background: BackgroundTask | None = None,
     revalidate: bool = False,
 ) -> Response:
     """A public page that is the same for everyone (the demo): an `ETag` (a hash of the body),
     `Cache-Control: public, max-age=<max_age>`, and a 304 with no body when the visitor's
     `If-None-Match` names the ETag. `revalidate`: asked again every time (the ETag still makes
-    it a 304), for a page whose visit is counted by the server. Pages of a signed-in person
+    it a 304), for a page that changes with the settings. Pages of a signed-in person
     never come through here: they stay `no-store` (`web.security`)."""
     etag = '"' + hashlib.sha256(body.encode("utf-8")).hexdigest()[:32] + '"'
     control = "public, no-cache" if revalidate else f"public, max-age={max_age}"
     sent = {**(headers or {}), "ETag": etag, "Cache-Control": control}
     if asked_for(request, etag):
-        return Response(status_code=304, headers=sent, background=background)
-    return HTMLResponse(body, headers=sent, background=background)
+        return Response(status_code=304, headers=sent)
+    return HTMLResponse(body, headers=sent)
 
 
 def asked_for(request: Request, etag: str) -> bool:

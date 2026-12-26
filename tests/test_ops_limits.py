@@ -60,5 +60,5 @@ def test_a_job_cap_below_one_reservation_for_each_step_at_once_is_refused_when_i
         s.check_production()
     # the run cap of a command line is refused the same way, before anything is sent
     claude = settings(model_provider="anthropic")
-    assert limits.run_cap_problem(claude, 0.2, claude.model_concurrency)
-    assert limits.run_cap_problem(claude, 0.2, 1) is None
+    assert limits.run_cap_problem(claude, 0.3, claude.model_concurrency)
+    assert limits.run_cap_problem(claude, 0.3, 1) is None

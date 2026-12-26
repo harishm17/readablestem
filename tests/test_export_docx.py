@@ -238,8 +238,15 @@ def test_a_list_says_one_marker_per_item(page):
         if num is not None:
             level = num.find(f"{W}ilvl").get(f"{W}val")
             written[p.text] = formats[abstract[num.find(f"{W}numId").get(f"{W}val")]][level]
-    assert written["(A) Nucleus"] == written["(B) Wall"] == "none"
+    assert written["[Page 3] (A) Nucleus"] == written["(B) Wall"] == "none"
     assert written["one"] == "decimal" and written["inner"] != "none"  # the browser's numbers
+
+
+def test_the_page_numbers_are_kept_and_take_no_items_number(page):
+    _, document = page
+    said = [p.text for p in document.paragraphs]
+    assert "Page 2" in said
+    assert "[Page 3] (A) Nucleus" in said  # in the item's own paragraph
 
 
 def test_nothing_that_runs_or_loads_is_carried(page):
@@ -441,14 +448,14 @@ def test_every_link_in_a_word_file_lands_and_a_note_is_a_word_footnote():
     anchors = [h.get(f"{W}anchor") for h in body.iter(f"{W}hyperlink")]
     assert anchors == ["h1", "p3", "fig", "l2", "c", "d", "pic"]
     assert set(anchors) <= bookmarks
-    # A list item's bookmark is in its words, past a page marker: an empty paragraph before
-    # them would take the item's number.
+    # A list item's bookmark is in its words, with the page's number: a paragraph before them
+    # would take the item's number.
     held = [
         p
         for p in body.iter(f"{W}p")
         if "l2" in {b.get(f"{W}name") for b in p.iter(f"{W}bookmarkStart")}
     ]
-    assert ["".join(t.text or "" for t in p.iter(f"{W}t")) for p in held] == ["a"]
+    assert ["".join(t.text or "" for t in p.iter(f"{W}t")) for p in held] == ["[Page 2] a"]
     # One bookmark to a name, with any pandoc: 3.7 writes a figure's own id as well as the span.
     names = [b.get(f"{W}name") for b in body.iter(f"{W}bookmarkStart")]
     assert len(names) == len(set(names))

@@ -12,6 +12,7 @@ import logging
 import re
 import subprocess
 import sys
+import time
 from html import unescape
 from pathlib import Path
 
@@ -32,6 +33,7 @@ from fixtures.web.support import (
 )
 from readablestem.config import ConfigError, Settings
 from readablestem.core.budget import InMemorySpendGuard, JobBudget
+from readablestem.core.types import ModelCall
 from readablestem.models import OFFLINE_DEFAULTS, make_vision_client
 from readablestem.models.fake import FakeVisionClient
 from readablestem.models.pricing import estimate_max_cost_usd
@@ -40,6 +42,7 @@ from readablestem.web import states
 from readablestem.web.auth import set_allowed
 from readablestem.web.database import utc_today
 from readablestem.web.db import Job, SpendDay, User, session_scope
+from readablestem.web.health import ops_freshness
 from readablestem.web.spend import largest_reservation_usd
 from readablestem.web.worker import (
     Worker,
@@ -153,7 +156,9 @@ def huge_image_pdf() -> bytes:
 
 def test_a_job_the_daily_cap_stops_part_way_is_not_shown_as_a_normal_success(env):
     """The audit's at-cap scenario: before, this ended "Finished. The accessible HTML is
-    ready." with error_code None and no hint that most of it was not converted."""
+    ready." with error_code None and no hint that most of it was not converted. With the page
+    reader off: the job then has many small requests, so the cap falls among them."""
+    env.settings.feature_page_reader = False
     job_id = job_id_from(upload(env.browser, (LAYOUT / "lecture_notes.pdf").read_bytes()))
     leave_under_cap(env, 0.2)  # more than one call's worth, so the job is claimed
     assert real_worker(env, costly_client).run_once() == job_id
@@ -173,7 +178,7 @@ def test_a_job_the_daily_cap_stops_part_way_is_not_shown_as_a_normal_success(env
     # The list says what is left to do, never that it is ready (F-033).
     listed = page_text(env.browser.get("/app").text)
     assert states.TABLE["ready"].label not in listed
-    assert any(states.TABLE[k].label in listed for k in ("needs_decisions", "partly_converted"))
+    assert states.TABLE["not_finished"].label in listed
     # The partial result is still there to use.
     assert fetch(env.browser, f"/jobs/{job_id}/download").status_code == 200
 
@@ -200,6 +205,64 @@ def test_the_worker_claims_nothing_while_the_daily_budget_is_spent(env, caplog):
     assert worker.run_once() == job_id
     assert env.job(job_id).status == "done"
     assert any(r.getMessage().startswith("claims_resumed") for r in caplog.records)
+
+
+@pytest.mark.parametrize("account", [True, False], ids=["no credit", "one model down"])
+def test_documents_wait_while_the_model_service_refuses_and_start_when_it_answers(
+    env, monkeypatch, account
+):
+    """An account with no credit, or the model that reads the pages down while the other one
+    answers: before, every waiting document was claimed in turn and ended with nothing read."""
+    service = {"up": False, "asked": 0}
+    reader = env.settings.model_for("page_reader")
+    assert reader != env.settings.main_model
+
+    class Client:
+        def __init__(self, inner):
+            self.inner = inner
+
+        def refused(self, request):
+            service["asked"] += 1
+            return None, ModelCall(
+                step=request.step,
+                model=request.model,
+                prompt_version=request.prompt_version,
+                outcome="api_error",
+                account_refused=account,
+            )
+
+        def answers(self, request):
+            return service["up"] or not (account or request.model == reader)
+
+        def run(self, request, schema, *, is_fallback=False):
+            if self.answers(request):
+                return self.inner.run(request, schema, is_fallback=is_fallback)
+            return self.refused(request)
+
+        def run_text(self, request, *, is_fallback=False):
+            if self.answers(request):
+                call = ModelCall(
+                    step=request.step, model=request.model, prompt_version=request.prompt_version
+                )
+                return "ready", call
+            return self.refused(request)
+
+    worker = real_worker(env, lambda settings, budget: Client(offline_client(settings, budget)))
+    first = job_id_from(upload(env.browser, make_pdf(6)))
+    second = job_id_from(upload(env.browser, make_pdf(1)))
+    assert worker.run_once() == first and service["asked"]
+    assert worker.run_once() is None and env.job(second).status == "queued"
+    waiting = page_text(env.browser.get(f"/jobs/{second}").text)
+    assert "not answering" in waiting and "to go (an estimate)" not in waiting
+    assert "model_service" in ops_freshness(env.ctx)[1]
+
+    asked = service["asked"]
+    assert worker.run_once() is None and service["asked"] == asked  # once a minute, not each poll
+    service["up"] = True
+    later = time.monotonic() + 61
+    monkeypatch.setattr("readablestem.web.worker.time.monotonic", lambda: later)
+    assert worker.run_once() == second and env.job(second).status == "done"
+    assert "model_service" not in ops_freshness(env.ctx)[1]
 
 
 def test_uploads_close_when_less_than_the_largest_single_call_is_left(env):
@@ -284,9 +347,9 @@ def test_scanned_pages_in_a_mixed_pdf_are_kept_flagged_and_reported(env):
     for element_id in ("p1-e0", "p2-e0"):  # the page images are kept, not sent to a model
         crop = env.browser.get(f"/jobs/{job_id}/crops/{element_id}.png")
         assert crop.status_code == 200 and crop.content.startswith(b"\x89PNG")
-    # the only requests are the page order's, one for the text page (the scans send nothing)
-    assert job.model_calls == job.result_json["page_order"]["calls"]
-    assert job.result_json["page_order"]["pages"] == 1
+    # the only request is the page reader's for the text page (the scans send nothing)
+    read = job.result_json["image_pages"]
+    assert [p["page"] for p in read["per_page"]] == [2] and job.model_calls == read["calls"] == 1
 
     text = page_text(env.browser.get(f"/jobs/{job_id}").text)
     assert "Pages 1 and 2 are scanned images, so they were not converted" in text

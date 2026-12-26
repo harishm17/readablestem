@@ -48,6 +48,9 @@ and `judge` fails a record in which an element that was a decision of band 1 or 
 above the review's stopping line, `core.triage.STOP_AFTER_BAND`, that matter most) is optional.
 A record made before the rows held these says so and is compared by the counts alone.
 
+The record also holds what every page says (`eval.content`), and with `same` a page that says
+something else fails: no count of decisions can see a lost heading or a changed sign.
+
 The corpus is a development set, chosen to cover kinds of document and not as a sample of
 what people upload.
 """
@@ -59,7 +62,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
-from readablestem.eval import measure
+from readablestem.eval import content, measure
 from readablestem.eval.measure import Converted
 from readablestem.ops.step_report import percentile
 
@@ -87,6 +90,13 @@ def _spread(values: Sequence[float]) -> dict[str, float]:
         "mean": round(sum(values) / len(values), 4) if values else 0.0,
         "max": round(max(values), 4) if values else 0.0,
     }
+
+
+# What stops a replay on a machine and says nothing of the code: files that are not there, and a
+# search for tables that a busy machine did not finish.
+NOT_ITS_FAULT = frozenset(
+    {"not_fetched", "answers_kept_out", "no_table_model", measure.TABLE_SEARCH_STOPPED}
+)
 
 
 def report(measured: Sequence[Converted]) -> dict[str, Any]:
@@ -139,6 +149,9 @@ def report(measured: Sequence[Converted]) -> dict[str, Any]:
             "answers_missing": dict(sorted(short.items())),
             "not_recorded": sum(short.values()),
             "not_measured": failed,
+            "failed": sorted(
+                done.upload for done in measured if done.error and done.error not in NOT_ITS_FAULT
+            ),
         },
         "pages": pages,
         "decisions": decisions,
@@ -172,6 +185,13 @@ def report(measured: Sequence[Converted]) -> dict[str, Any]:
             "causes": dict(sorted(not_compared.items())),
         },
         "documents": sorted(rows, key=lambda row: (-row["per_page"], row["upload"])),
+        # What each page says (`eval.content`), for every upload converted, answers missing or
+        # not: the same recording gives the same page either way.
+        "content": {
+            done.upload: done.content
+            for done in sorted(measured, key=lambda done: done.upload)
+            if not done.error and done.content is not None
+        },
     }
 
 
@@ -216,6 +236,22 @@ def moved_to_optional(one: dict[str, Any], other: dict[str, Any]) -> tuple[list[
     return found, compared
 
 
+def _other_words(one: dict[str, Any], other: dict[str, Any]) -> list[str]:
+    """The uploads whose pages say something else than in `other`, each with what differs."""
+    if "content" not in other:
+        return ["the record does not hold what the pages say: make it again (--out)"]
+    found: list[str] = []
+    for upload, pages in one["content"].items():
+        if (was := other["content"].get(upload)) is None:
+            found.append(f"{upload}: what its pages say is not in the record")
+        elif differs := content.changed(pages, was):
+            found += [
+                f"{upload}: its pages say something else than the record has",
+                *(f"  {line}" for line in differs),
+            ]
+    return found
+
+
 def judge(
     now: dict[str, Any],
     before: dict[str, Any],
@@ -230,17 +266,25 @@ def judge(
     `same`: the bar of a record that is kept up to date with the code. Every upload measured
     now asks for as many decisions on as many pages as it did in `before`, fewer or more:
     a rule that stops asking about something wrong is as much a change as one that asks more.
-    An upload that was not measured now (this machine cannot replay it) is not compared, so a
-    machine with fewer recordings than the one that made `before` can still hold the bar."""
+    And every page says what the record holds (`eval.content`): a heading, a word or a sign
+    that is gone fails until the record is made again, whose diff then shows it.
+    An upload whose file or answers this machine does not have is not compared, so a machine
+    with fewer recordings than the one that made `before` can still hold the bar; one whose
+    conversion failed now is a difference."""
     one, other = now["metrics"], before["metrics"]
     moved, bands_checked = moved_to_optional(one, other)
     if same:
         # The set's hash names the uploads measured, so a machine with fewer recordings has
         # another one; the uploads themselves are what is compared.
-        if not one["documents"]:
+        failed = one["uploads"].get("failed", [])
+        if not one["documents"] and not failed:
             return Verdict(False, "no upload was measured, so none could be compared")
         kept = {row["upload"]: row for row in other["documents"]}
-        differ = []
+        differ = [
+            f"{upload}: its conversion failed now"
+            for upload in failed
+            if upload not in other["uploads"].get("failed", [])
+        ]
         for row in one["documents"]:
             was = kept.get(row["upload"])
             if was is None:
@@ -262,7 +306,12 @@ def judge(
                 differ.append(
                     f"{upload}: {now_n} answers missing from the recording, {was_n} in the record"
                 )
-        return Verdict(True, more=[*differ, *moved], same=True, bands_checked=bands_checked)
+        return Verdict(
+            True,
+            more=[*differ, *moved, *_other_words(one, other)],
+            same=True,
+            bands_checked=bands_checked,
+        )
     here = (now.get("split") or {}).get("set_sha256")
     there = (before.get("split") or {}).get("set_sha256")
     if not here or here != there:
@@ -379,7 +428,10 @@ def render(record: dict[str, Any], verdict: Verdict | None = None, *, worst: int
         if not verdict.judged:
             lines.append(f"The bar was not judged: {verdict.why}.")
         elif verdict.met and verdict.same:
-            lines.append("The bar is met: every upload asks for the decisions the record has.")
+            lines.append(
+                "The bar is met: every page says what the record has, and every upload asks for "
+                "its decisions."
+            )
         elif verdict.met:
             lines.append("The bar is met: no page kind asks for more decisions than before.")
         else:

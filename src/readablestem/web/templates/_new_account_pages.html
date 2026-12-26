@@ -1,0 +1,3 @@
+{# What a new account can convert in a day, for every page that says so. The money comes first,
+   because it runs out long before the page limit does (web/deps.py `open_allowance`). #}
+{% if open_user_pages is not none %}about {{ open_user_pages }} ordinary pages a day, or {{ open_user_dense_pages }} dense with equations ({{ "$%.2f"|format(open_user_usd) }} of model calls), and never more than {{ open_page_quota }}{% else %}{{ open_page_quota }} pages a day{% endif %}

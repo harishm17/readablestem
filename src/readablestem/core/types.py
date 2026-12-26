@@ -229,6 +229,9 @@ class ModelCall(BaseModel):
     # read the document is `served_model`. None: the model asked answered (and every record
     # made before this field), left out of the JSON then.
     served_by: str | None = Field(default=None, exclude_if=lambda v: v is None)
+    # The provider refused the key, or the account has no credit: no request succeeds until the
+    # owner acts (`web.provider_health`). Left out of the JSON when false.
+    account_refused: bool = Field(default=False, exclude_if=lambda v: not v)
     # Width and height the provider said the largest picture it keeps is, when it refused one
     # that was too large (`outcome` "oversized_image"). Left out of the JSON when None.
     picture_limit: list[int] | None = Field(default=None, exclude_if=lambda v: v is None)
@@ -512,9 +515,9 @@ class Fact(BaseModel):
 # What became of the page reader's close-up call for one figure (`CropRead.outcome`): "replaced"
 # (its figure is the one shipped), or why the reader's own figure stands: "cut_off" (the answer
 # ran into its limit), "refused", "unparsed" (the answer was no figure the vocabulary reads),
-# "failed" (a model error), "no_box" (the figure names no box), "decoration", "budget" (the
-# job's spend limit refused the call), "unaligned" (the answer's figures could not be matched
-# to the call's drafts).
+# "failed" (a model error), "no_box" (the figure names no box), "decoration", "photo",
+# "not_needed" (a logo: its words are its whole content), "budget" (the job's spend limit refused
+# the call), "unaligned" (the answer's figures could not be matched to the call's drafts).
 CropOutcome = Literal[
     "replaced",
     "cut_off",
@@ -524,6 +527,7 @@ CropOutcome = Literal[
     "no_box",
     "decoration",
     "photo",
+    "not_needed",
     "budget",
     "unaligned",
 ]
@@ -765,11 +769,14 @@ class Note(BaseModel):
     never holds a note's words, so every check that compares an element with its source reads
     the page's words only, and a reviewer's edit over the anchor moves the note
     (`core.inline`) instead of dropping words. On a heading, code, display maths, a glossary
-    entry, a table or a figure the note is written after the block, whatever `at` is."""
+    entry, a table or a figure the note is written after the block, whatever `at` is. `apart`: it
+    stood alone on the page after this paragraph or list item (`at` is the end), so it is a
+    paragraph of its own after the block and never part of the block's last sentence."""
 
     at: int = Field(ge=0)
     text: str = Field(min_length=1)
     kind: NoteKind = "slip"
+    apart: bool = Field(default=False, exclude_if=lambda v: not v)
 
 
 class ReaderDoubt(BaseModel):
@@ -1464,11 +1471,11 @@ class ImagePageRecord(BaseModel):
     recovered: int = 0  # blocks read from a picture of a left-out region (not in `omitted`)
     required: int = 0  # required decisions the page's blocks start with
     optional: int = 0  # optional notes the page's blocks start with
-    # The page reader's pass over this page (`pipeline.page_reader_pass`): which way the page
-    # went ("page_reader", "page_reader_halves", or "page_reader_fallback" when the reader's
-    # answer was not used and the page went down the image-page path), and counts of what it
-    # said: doubts landed and turned into decisions, transcriber's notes kept, figures,
-    # `left_out` and `unreadable` entries, attributes dropped by the parser. Content-free.
+    # "page_reader" for a page the page reader read (`pipeline.page_reader_pass`; older stored
+    # results also have "page_reader_halves", and "page_reader_fallback" where something else read
+    # the page), and counts of what it said: doubts landed and turned into decisions,
+    # transcriber's notes kept, figures, `left_out` and `unreadable` entries, attributes dropped by
+    # the parser. Content-free.
     route: str = Field(default="", exclude_if=lambda v: not v)
     reader: dict[str, int] = Field(default_factory=dict, exclude_if=lambda v: not v)
 

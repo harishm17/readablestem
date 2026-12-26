@@ -80,9 +80,12 @@ from readablestem.config import Settings
 from readablestem.core.budget import BudgetExceeded, JobBudget, Reservation
 from readablestem.core.types import ModelCall, Outcome
 from readablestem.models.base import (
+    OVERLOADED,
     WORKSPACE_HEADER,
+    SendReply,
     T,
     VisionRequest,
+    next_send,
     rate_gate,
     resend_after_timeout,
     send_timeout_s,
@@ -143,19 +146,12 @@ class Usage:
 
 
 @dataclass(frozen=True)
-class _Reply:
+class _Reply(SendReply):
     """What one send to the provider produced. Content-free apart from `parsed`."""
 
-    outcome: Outcome
     parsed: Any = None
     usage: Usage = field(default_factory=Usage)
     charge: float | None = None  # the cost of the usage; None: priced from `usage` alone
-    error: str | None = None  # exception class name, or a body category, when it failed
-    status: int | None = None  # HTTP status, when there was one
-    code: str | None = None  # provider error type / refusal category, sanitised
-    retryable: bool = False  # transient: worth sending again to the same model
-    retry_after_s: float | None = None
-    billed_unseen: bool = False  # the provider may have billed it, but no usage came back
     served_by: str | None = None  # the model that answered, when it is not the one asked
     picture_limit: list[int] | None = None  # the size a refused oversized picture should be
 
@@ -295,7 +291,7 @@ class AnthropicVisionClient:
         waiting behind this one go, called as its first reply begins."""
         started = time.perf_counter()
         gate = rate_gate("anthropic")
-        gate.wait()  # after a 429 anywhere in this process, wait out its retry-after
+        gate.wait()  # refused or failing anywhere in this process: wait out the pause
         reservation = self._budget.reserve(estimate)  # BudgetExceeded: nothing was sent
         replies: list[_Reply] = []
         charged = 0.0
@@ -311,11 +307,17 @@ class AnthropicVisionClient:
             charged += charge
             if reply.billed_unseen:
                 unseen += charge
+            delay = next_send(
+                gate,
+                reply,
+                sends=len(replies),
+                delay_s=_retry_delay_s(len(replies), reply.retry_after_s),
+                max_retries=self._settings.model_max_retries,
+            )
             if reply.code == _SCHEMA_FAILED:
-                again = [r.code for r in replies].count(_SCHEMA_FAILED) == 1
-            else:
-                again = reply.retryable and len(replies) <= self._settings.model_max_retries
-            if not again:
+                once = [r.code for r in replies].count(_SCHEMA_FAILED) == 1
+                delay = _retry_delay_s(len(replies), None) if once else None
+            if delay is None:
                 break
             try:
                 reservation = self._budget.reserve(estimate)
@@ -329,11 +331,6 @@ class AnthropicVisionClient:
                     budget_scope=exc.scope,
                 )
                 break
-            delay = _retry_delay_s(len(replies), reply.retry_after_s)
-            if reply.status == 429:
-                gate.pause(
-                    delay
-                )  # the other steps in flight wait too, instead of each being refused
             _log_retry(request, reply, sends=len(replies), delay_s=delay)
             try:
                 _sleep(delay)
@@ -356,6 +353,7 @@ class AnthropicVisionClient:
             is_fallback=is_fallback,
             outcome=last.outcome,
             billed_unseen_usd=unseen,
+            account_refused=last.account_refused,
             served_by=last.served_by,
         )
         if last.outcome == "oversized_image":
@@ -879,11 +877,15 @@ def _error_reply(exc: anthropic.AnthropicError) -> _Reply:
         headers = exc.response.headers
         retry_after = _retry_after_s(headers)
         retryable = _status_is_retryable(exc.status_code, headers, retry_after)
+        # (an overload can also come inside an answer that had begun, under a 200)
+        retryable = retryable or getattr(exc, "type", None) == OVERLOADED
+    no_credit = "credit balance is too low" in str(getattr(exc, "message", "") or "").lower()
     return _Reply(
         exception_outcome(exc),
         error=type(exc).__name__,
         status=getattr(exc, "status_code", None),
-        code=_safe_code(getattr(exc, "type", None)),
+        # (an account out of credit gets an ordinary 400: only its words say so)
+        code="no_credit" if no_credit else _safe_code(getattr(exc, "type", None)),
         retryable=retryable,
         retry_after_s=retry_after,
         billed_unseen=_may_have_reached_provider(exc),

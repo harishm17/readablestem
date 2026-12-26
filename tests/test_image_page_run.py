@@ -22,7 +22,8 @@ from readablestem.pipeline.assemble import CHECKER, IMAGE_PAGE_NOTE, say
 
 
 def settings(**kw: Any) -> Settings:
-    return Settings(_env_file=None, **kw)  # type: ignore[call-arg]
+    # the image-page pass is the fallback for the page reader, which takes scans when it is on
+    return Settings(_env_file=None, feature_page_reader=False, **kw)  # type: ignore[call-arg]
 
 
 PAGE = {

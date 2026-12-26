@@ -3,19 +3,17 @@ py/polynomial-redos): a long run that never completes a match must not take quad
 
 from __future__ import annotations
 
-import time
-
 import pytest
 
 from readablestem.pipeline import validate
+from work_support import cpu_limit
 
 N = 50_000
 
 
 def _fast(fn) -> None:
-    start = time.perf_counter()
-    fn()
-    assert time.perf_counter() - start < 0.5
+    with cpu_limit(0.5):
+        fn()
 
 
 @pytest.mark.parametrize(

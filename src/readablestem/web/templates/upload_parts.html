@@ -52,6 +52,7 @@
     <div class="field checkbox-field">
       <input type="radio" id="images-read" name="images" value="read">
       <label for="images-read">Read them too</label>
+      <p class="hint">{% include "_handwriting_accuracy.html" %}</p>
     </div>
   </fieldset>
   <button type="submit" class="button">Convert the document</button>
@@ -64,7 +65,7 @@
 {% else %}
 {% if scans_note %}<p id="parts-scans">{{ scans_note }}</p>{% endif %}
 <p><strong>{{ pending.filename }}</strong> has {{ pending.pages }} pages ({{ size_text }}). Each part is its own document, up to {{ one_document }}. Nothing is converted or counted yet.
-  {% if pages_left is not none %}{{ allowance(page_quota - pages_left, page_quota, "page", next_reset) }}{% endif %}</p>
+  {% if pages_covered is not none %}{{ covered_phrase(pages_covered) }} The page limit: {% endif %}{% if pages_left is not none %}{{ allowance(page_quota - pages_left, page_quota, "page", next_reset) }}{% endif %}</p>
 {% if done_label %}
 <p id="parts-done">Pages {{ done_label }} {{ "is" if done_count == 1 else "are" }} already sent.</p>
 {% endif %}

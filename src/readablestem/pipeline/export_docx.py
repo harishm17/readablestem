@@ -51,7 +51,7 @@ the file would hold the sentence and nothing of the equation), the export fails
 and EPUB stay available.
 
 What is not carried: scripts and styles (the Word styles are pandoc's), inline SVG,
-remote pictures, the page markers, and the colours of the flagged boxes (the words of a flag
+remote pictures, and the colours of the flagged boxes (the words of a flag
 and an image's alt text are kept).
 """
 
@@ -117,6 +117,7 @@ for _prefix, _uri in _NAMESPACES.items():
 # list styles draw their bullets with Symbol and Wingdings glyphs at private-use code points
 # (U+F0B7, U+F0A7), as Word itself does; Word shows them as list markers, not as text.
 _STYLE_PARTS = frozenset({"word/numbering.xml"})
+PAGE_STYLE = "Page Marker"  # the Word style of a page's number
 # The parts that hold text, and so links.
 _LINK_PARTS = ("word/document.xml", "word/footnotes.xml")
 
@@ -328,6 +329,26 @@ def _lines_of(pre: _Node) -> _Node:
     return paragraph
 
 
+def _page_marker(node: _Node) -> None:
+    """ "Page 137", the number a class cites, as a short paragraph of its own style. In a list item
+    or a table cell it is "[Page 137]" before the first words: a paragraph there would take the
+    item's number from them."""
+    said = next(
+        (n.attrs["aria-label"] for n in node.walk() if "aria-label" in n.attrs), _text(node)
+    )
+    holder = node.parent
+    while holder is not None and holder.tag not in ("li", "dt", "dd", "td", "th"):
+        holder = holder.parent
+    if holder is None:
+        node.attrs["custom-style"] = PAGE_STYLE
+        paragraph = _Node("p", {}, [said])
+        paragraph.parent = node
+        node.children = [paragraph]
+        return
+    _replace(node, [])
+    _first_words(holder).children.insert(0, f"[{said}] ")
+
+
 def _prepare(root: _Node) -> None:
     """The changes only the page's own markup can carry (pandoc drops the elements): a long
     description's `<details>` as a bold line and paragraphs, a sidebar's `<aside>` as a div in
@@ -335,8 +356,8 @@ def _prepare(root: _Node) -> None:
     block that holds an equation as lines of a paragraph (`_lines_of`). Pandoc's
     HTML reader reads only what is inside `<main>` when there is one (3.7.0.2); the Contents
     and a draft's banner stand before it and are in the file. (The note "About this version"
-    is inside `<main>`.) The page markers, the skip link and a figure with no picture are
-    changed on pandoc's side, in `data/export_docx.lua`."""
+    is inside `<main>`.) A page marker is its words (`_page_marker`). The skip link and a figure
+    with no picture are changed on pandoc's side, in `data/export_docx.lua`."""
     for node in list(root.walk()):
         if node.parent is None:
             continue
@@ -345,7 +366,9 @@ def _prepare(root: _Node) -> None:
             # filter moves the note's words to the mark (`data/export_docx.lua`).
             del node.attrs["role"]
             node.attrs["data-rsnote"] = "1"
-        if node.tag == "aside":
+        if "pagebreak" in node.attrs.get("class", "").split():
+            _page_marker(node)
+        elif node.tag == "aside":
             # Pandoc drops `<aside>` and its label: the paragraphs would read as body text.
             # A div with `custom-style` gives them Word's own style, named "Sidebar".
             node.tag = "div"
@@ -434,15 +457,28 @@ _OPENERS = frozenset(["p", "div", "blockquote", "dd", "dt"])
 
 
 def _opening(node: _Node) -> _Node | None:
-    """The element `node`'s content starts with, past blank text and page markers (the Word
-    filter drops those, `data/export_docx.lua`); None when it starts with text."""
+    """The element `node`'s content starts with, past blank text; None when it starts with text."""
     for child in node.children:
         if isinstance(child, str):
             if child.strip():
                 return None
-        elif "pagebreak" not in child.attrs.get("class", "").split():
+        else:
             return child
     return None
+
+
+def _first_words(node: _Node) -> _Node:
+    """The element that holds the first words of `node`: itself, or an item, a cell or a paragraph
+    it opens with."""
+    while True:
+        if node.tag in _GROUPS:
+            first = next((c for c in node.children if isinstance(c, _Node)), None)
+        else:
+            first = _opening(node)
+            first = first if first is not None and first.tag in _OPENERS else None
+        if first is None:
+            return node
+        node = first
 
 
 def _land_links(root: _Node) -> None:
@@ -466,20 +502,11 @@ def _land_links(root: _Node) -> None:
         # one without is written as paragraphs by the filter.
         if node.tag == "figure" and any(n.tag == "img" for n in node.walk()):
             continue
-        if node.tag == "hr":  # nothing can stand in it (a page marker, which is left out)
+        if node.tag == "hr":  # nothing can stand in it
             continue
         del node.attrs["id"]
         mark = _Node("span", {"id": ident})
-        inside = node
-        while True:
-            if inside.tag in _GROUPS:
-                first = next((c for c in inside.children if isinstance(c, _Node)), None)
-            else:
-                first = _opening(inside)
-                first = first if first is not None and first.tag in _OPENERS else None
-            if first is None:
-                break
-            inside = first
+        inside = _first_words(node)
         if inside.tag in _INLINE:
             before = inside.parent if inside.parent and "data-eq" in inside.parent.attrs else inside
             assert before.parent is not None
@@ -495,8 +522,7 @@ def _mark_printed_lists(root: _Node, prefix: str) -> None:
     """Pandoc numbers every `<ol>`, so a list that keeps its printed markers as text would be
     read "1. (A) Nucleus". Each such list gets a bookmark (`prefix` and a count) in the
     printed marker of its first item, which tells `_unnumber` the list's numbering in the Word
-    file. (In the marker, not at the start of the item: a page marker may open the item, and
-    a bookmark before it would be a numbered paragraph of its own.)"""
+    file."""
     lists = [
         n
         for n in root.walk()

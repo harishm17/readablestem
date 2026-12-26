@@ -1,20 +1,25 @@
 """Is the model provider answering? (T3-1)
 
-When the model provider is down, conversions finish with their equations and figures "not
-converted", and the person is left to wonder whether the file or the tool is at fault.
 This module answers from what the worker already sees: the outcome of each request it
 sends (`ModelCall.outcome`), kept for a few minutes in memory.
 
-The service counts as **not answering** when at least `MIN_CALLS` requests were sent in
-the last `WINDOW_S` seconds and the most recent `MIN_CALLS` all ended in `api_error` or
-`timeout`. A refusal or an unusable answer is the model's, not an outage, and a single
-failure among successes is noise. One success ends it at once. Per process, forgotten on
-restart: it is a hint for a status line, never a gate, and it holds only times and outcome
-words, nothing from a document.
+The service counts as **not answering** when at least `MIN_CALLS` requests were sent to one model
+in the last `WINDOW_S` seconds and the most recent `MIN_CALLS` of them all ended in `api_error` or
+`timeout` (one model can be down alone, and a document needs them all), or when the last request
+of any was refused for the key or the account (`ModelCall.account_refused`: no credit, a key that
+is not accepted), which no other request can get past. A refusal or an unusable answer is the
+model's, not an outage, and a single failure among successes is noise. One success of that model
+ends it at once.
+
+While it is down the worker claims no new document (`Worker.provider_closed`): each would only end
+unread. It asks the model that failed one tiny question a minute instead (`ask`), and the first
+answer ends the pause. So does a restart, and so do `WINDOW_S` seconds in which nothing could be
+asked. While the question itself fails, the pause goes on, and `/healthz/ops` says so. Per
+process; it holds only times and outcome words, nothing from a document.
 
 The converter reports each request's `ModelCall` (`convert_pdf(call_observer=)`, passed by
 the worker, and by `web.reread` for an "Ask the model to read it again"); the public `/status`
-page and the job page read `HEALTH`.
+page, the job page and `/healthz/ops` read `HEALTH`.
 """
 
 from __future__ import annotations
@@ -24,6 +29,14 @@ import time
 from collections import deque
 from collections.abc import Callable
 from datetime import UTC, datetime
+from typing import TYPE_CHECKING
+
+from readablestem.core.budget import JobBudget, SpendGuard
+from readablestem.models.base import VisionClient, VisionRequest
+
+if TYPE_CHECKING:
+    from readablestem.config import Settings
+    from readablestem.core.types import ModelCall
 
 WINDOW_S = 600.0
 MIN_CALLS = 5
@@ -38,23 +51,37 @@ class ProviderHealth:
     def __init__(self, clock: Callable[[], float] = time.time) -> None:
         self._clock = clock
         self._lock = threading.Lock()
-        self._calls: deque[tuple[float, bool]] = deque(maxlen=KEEP)
+        self._calls: deque[tuple[float, bool, str]] = deque(maxlen=KEEP)
+        self._account_refused = False  # by the last request
 
-    def record(self, outcome: str) -> None:
-        """One request ended with `outcome` (a `ModelCall.outcome`)."""
-        if outcome in IGNORED:
+    def record(self, call: ModelCall) -> None:
+        """One request ended."""
+        if call.outcome in IGNORED:
             return
         with self._lock:
-            self._calls.append((self._clock(), outcome in FAILURES))
+            self._calls.append((self._clock(), call.outcome in FAILURES, call.model))
+            self._account_refused = call.account_refused
 
-    def _recent(self) -> list[tuple[float, bool]]:
+    def _recent(self) -> list[tuple[float, bool, str]]:
         cutoff = self._clock() - WINDOW_S
         return [c for c in self._calls if c[0] >= cutoff]
 
-    def is_down(self) -> bool:
+    def _down(self, recent: list[tuple[float, bool, str]]) -> str | None:
+        if self._account_refused and recent:
+            return recent[-1][2]
+        for model in dict.fromkeys(m for _, _, m in reversed(recent)):
+            last = [failed for _, failed, m in recent if m == model][-MIN_CALLS:]
+            if len(last) == MIN_CALLS and all(last):
+                return model
+        return None
+
+    def down_model(self) -> str | None:
+        """The model that does not answer, None while they all do."""
         with self._lock:
-            recent = self._recent()
-        return len(recent) >= MIN_CALLS and all(failed for _, failed in recent[-MIN_CALLS:])
+            return self._down(self._recent())
+
+    def is_down(self) -> bool:
+        return self.down_model() is not None
 
     def observed(self) -> tuple[int, int, datetime | None]:
         """What the last `WINDOW_S` seconds show: requests answered or failed, how many of them
@@ -64,7 +91,7 @@ class ProviderHealth:
             recent = self._recent()
         if not recent:
             return 0, 0, None
-        failed = sum(1 for _, was_failure in recent if was_failure)
+        failed = sum(was_failure for _, was_failure, _ in recent)
         return len(recent), failed, datetime.fromtimestamp(recent[-1][0], UTC)
 
     def down_since(self) -> datetime | None:
@@ -72,10 +99,12 @@ class ProviderHealth:
         of the unbroken run, at most `WINDOW_S` ago), else None."""
         with self._lock:
             recent = self._recent()
-            if len(recent) < MIN_CALLS or not all(f for _, f in recent[-MIN_CALLS:]):
+            if (model := self._down(recent)) is None:
                 return None
-            started = recent[-MIN_CALLS][0]
-            for at, failed in reversed(recent):
+            started = recent[-1][0]
+            for at, failed, asked in reversed(recent):
+                if asked != model:
+                    continue
                 if not failed:
                     break
                 started = at
@@ -84,7 +113,41 @@ class ProviderHealth:
     def reset(self) -> None:
         with self._lock:
             self._calls.clear()
+            self._account_refused = False
 
 
 # One per process: the worker thread writes, the pages read.
 HEALTH = ProviderHealth()
+
+
+# Seconds between two questions while the service is down, and the most one may write: enough for
+# an answer to begin, so one that is billed (the last of an outage) costs well under a cent.
+ASK_EVERY_S = 60.0
+ASK_MAX_TOKENS = 16
+
+
+def ask(
+    client_factory: Callable[[Settings, JobBudget], VisionClient],
+    settings: Settings,
+    guard: SpendGuard,
+) -> None:
+    """Ask the model that failed whether it answers, with nothing from any document, and tell
+    `HEALTH` how it ended. Drawn on the day's budget like every request. When there is no way to
+    ask (the client cannot send it), `HEALTH` starts over and the next document finds out."""
+    once = settings.model_copy(update={"model_max_retries": 0})
+    client = client_factory(once, JobBudget(guard=guard, max_usd=1.0, max_calls=1))
+    request = VisionRequest(
+        step="check",
+        model=HEALTH.down_model() or settings.main_model,
+        prompt_version="ready",
+        instructions="Answer with the word ready.",
+        context_text="Ready?",
+        max_output_tokens=ASK_MAX_TOKENS,
+        effort="low",
+        free_text=True,
+    )
+    _, call = client.run_text(request)
+    if call.outcome == "skipped":
+        HEALTH.reset()
+    else:
+        HEALTH.record(call)

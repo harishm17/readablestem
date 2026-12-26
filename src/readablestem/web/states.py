@@ -49,6 +49,7 @@ from readablestem.web import outcome as words
 from readablestem.web.database import as_utc
 from readablestem.web.dates import format_day, format_time
 from readablestem.web.db import Job, JobStatus, utcnow
+from readablestem.web.provider_health import HEALTH
 
 if TYPE_CHECKING:
     from readablestem.config import Settings
@@ -108,10 +109,16 @@ TABLE: dict[str, Row] = {
     "stopped_limit": Row("Stopped: too large for one conversion", FAILED, True),
     "stopped_unknown": Row("Stopped", FAILED, True),
     "needs_decisions": Row("Needs your decisions", NEEDS_YOU, True),
+    # Finished, but the model service or the day's budget stopped before parts of it were read:
+    # the owner can have them converted, which comes before any decision about them.
+    "not_finished": Row("Not finished", NEEDS_YOU, True),
     # What a reader sees of "needs_decisions": the decisions are the owner's (`views.audience_of`).
     "being_checked": Row("Being checked", NEEDS_YOU, True),
     "partly_converted": Row("Partly converted", GAPS, True),
     "ready": Row("Ready to post", DONE, True),
+    # Would be "ready" or "ready_remains", but nobody who can review it has opened its pages or
+    # its preview (`jobs.opened_at`): the tool finished, which is not a check.
+    "not_checked": Row("Converted, not checked yet", GAPS, True),
     # Finished with no decision open, but some lines hold it until a person has looked
     # (`core.page_checks`, `holds`): the message lists every one. A document already shared
     # stays shared.
@@ -119,14 +126,19 @@ TABLE: dict[str, Row] = {
     # Finished with no decision open, but a part is a picture, a page is left out or a
     # structure check failed (or none is stored): "Ready" and what remains (SW7).
     "ready_remains": Row("Ready", GAPS, True),
+    # Its stored result holds something this version does not know (the tool was rolled back):
+    # the file is served as it was stored, and the review waits for the newer version.
+    "newer_version": Row("Converted by a newer version", GAPS, True),
     "sample": Row("Sample", SAMPLE, True),
     "deleted": Row("Deleted on {date}", WAITING, True),
 }
 # The finished states with no decision open and no gap note: their message is the
 # summary's (`pipeline.checked`) and the notices', never a template's.
-READY_KEYS = frozenset({"ready", "ready_remains", "look_first"})
+READY_KEYS = frozenset({"ready", "ready_remains", "look_first", "not_checked"})
 # The states that have something to keep, so "Keep for 7 days" is offered (F-316).
-KEEPS = READY_KEYS | {"needs_decisions", "partly_converted"}
+KEEPS = READY_KEYS | {"needs_decisions", "not_finished", "partly_converted", "newer_version"}
+# Gap notes of parts nobody has read yet, because the service or the day's budget stopped first.
+STOPPED_GAPS = frozenset({"service_outage", "stopped_early"})
 # Gap notes that converting again cannot close, so the job can still be shared.
 FINAL_GAPS = frozenset({"pages_as_pictures", "source_unread"})
 
@@ -260,7 +272,7 @@ class State:
     @property
     def task(self) -> str:
         """The heading over a finished job's actions: the task, never the label again (F-415)."""
-        return "Review" if self.key == "needs_decisions" else "Download"
+        return "Review" if any(s.kind == "review" for s in self.steps) else "Download"
 
     @property
     def download_in_status(self) -> bool:
@@ -286,6 +298,9 @@ class Facts:
     given_back: int = 0
     lease_until: datetime | None = None
     is_sample: bool = False
+    opened: bool = False  # somebody who can review it has opened the converted file
+    readable: bool = True  # this version can read the stored result
+    file_current: bool = True  # its file can be served without that (`Job.file_current`)
     deleted: bool = False
     deleted_on: datetime | None = None
     image_pages: bool = False  # the box "Convert scanned or handwritten pages" was checked
@@ -311,6 +326,8 @@ class Facts:
             given_back=job.given_back or 0,
             lease_until=job.lease_until,
             is_sample=bool(job.is_sample),
+            opened=job.opened_at is not None,
+            file_current=job.file_current,
             image_pages=bool(job.image_pages),
             cancel_requested=job.cancel_requested_at is not None,
             rerun_version=job.rerun_version,
@@ -385,6 +402,8 @@ def state_of(
         if ctx.budget_closed:
             reset = _next_reset(ctx.now)
             return _make("waiting_reset", words.WAITING_BUDGET, time=format_time(reset))
+        if HEALTH.is_down():  # the worker claims nothing until it answers
+            return _make("waiting", words.WAITING_SERVICE)
         return _make("waiting", ctx.waiting_line or "Waiting for its turn.")
     if job.status == JobStatus.RUNNING:
         if job.cancel_requested:
@@ -395,6 +414,8 @@ def state_of(
         return _make("converting", job_page.stage_sentence(dict(job.progress or {})))
     if job.status == JobStatus.FAILED:
         return _stopped(job, left, viewer, ctx)
+    if not job.readable:
+        return _newer_version(job, counts)
     if job.unfinished_code == CANCELED:  # converting what its owner stopped uses no try
         left = max(1, left)
     state = _done(job, counts, left, viewer, ctx)
@@ -402,6 +423,16 @@ def state_of(
         return state
     again = rerun_step(job) if state.retry is None else None
     return replace(state, rerun=again, unfinished=_unfinished_message(job.unfinished_code))
+
+
+def _newer_version(job: Facts, counts: Counts) -> State:
+    # A draft waits too: the page that asks before one leaves is made from the result.
+    takes_file = job.file_current and not counts.open
+    return _make(
+        "newer_version",
+        f"{words.NEWER_VERSION} {words.NEWER_VERSION_FILE}" if takes_file else words.NEWER_VERSION,
+        (Step("download", "Download", f"/jobs/{job.id}/download"),) if takes_file else (),
+    )
 
 
 def _unfinished_message(code: str | None) -> str:
@@ -622,13 +653,13 @@ def gaps_of(job: Facts, left: int, viewer: str = "owner", ctx: Context | None = 
     out: list[Gap] = []
     data = dict(result) if result else None
     offered = missing is not None
-    if not code and (outage := words.outage_message(data, offered=offered)):
+    if outage := words.outage_message(data, offered=offered):
         out.append(Gap("service_outage", "Service outage", outage, missing))
     if code in RETRYABLE_STOPS and (text := words.budget_message(data, code, offered=offered)):
         out.append(Gap("stopped_early", "Stopped early", text, missing))
     if code in LIMIT_STOPS and (text := words.budget_message(data, code)):
         out.append(Gap("too_large", "Stopped early", text))
-    if code in words.PAGES_NOT_CONVERTED and (text := words.pages_message(data)):
+    if _keeps_pictures(job) and (text := words.pages_message(data)):
         text, action = _offer(job, data, text, owner, ctx)
         if action is None and missing is not None and words.read_again_pages(data):
             # Pages the job asked to be read that the model did not answer for (ux-instructor
@@ -640,9 +671,19 @@ def gaps_of(job: Facts, left: int, viewer: str = "owner", ctx: Context | None = 
                 "counted against your daily pages, and your decisions are kept.",
             )
         out.append(Gap("pages_as_pictures", "Pages kept as pictures", text, action))
-    if not code and (text := words.unread_message(data)):
+    if text := words.unread_message(data):
         out.append(Gap(words.SOURCE_UNREAD, "Parts not read", text))
     return out
+
+
+def _keeps_pictures(job: Facts) -> bool:
+    """A finished document that keeps pages as pictures: by its code, or by its result when the
+    code says that a stop came first."""
+    if job.error_code in words.PAGES_NOT_CONVERTED:
+        return True
+    return job.error_code == words.MODEL_UNANSWERED and bool(
+        words.kept_pages(dict(job.result_json or {}))
+    )
 
 
 # The try that reads again the pages a job asked to be read and could not (`gaps_of`); the
@@ -689,7 +730,7 @@ def read_pages_step(job: Facts, settings: Settings | None) -> Step | None:
             explain="Converts this document from the file you uploaded, with its scanned and "
             "handwritten pages read. Its pages count against today's pages, as for an upload.",
         )
-    if job.status != JobStatus.DONE or job.error_code not in words.PAGES_NOT_CONVERTED:
+    if job.status != JobStatus.DONE or not _keeps_pictures(job):
         return None
     if not words.image_pages_in(dict(job.result_json or {})).possible:
         return None
@@ -784,14 +825,21 @@ def finished_facts(result: object) -> dict[str, Any] | None:
 
 def _done(job: Facts, counts: Counts, left: int, viewer: str, ctx: Context | None = None) -> State:
     gaps = gaps_of(job, left, viewer, ctx)
+    review = Step("review", "Review", f"/jobs/{job.id}/review")
+    download = Step("download", "Download", f"/jobs/{job.id}/download")
+    missing = [g for g in gaps if g.code in STOPPED_GAPS and g.action is not None]
+    if missing:
+        # What was never read is converted first: a decision about it would be made for nothing.
+        asks = job_page.open_decisions_line(counts.open, viewer) if counts.open else ""
+        assert missing[0].action is not None
+        steps = (missing[0].action, review if counts.open else download)
+        return _make("not_finished", _said(*(g.text for g in gaps), asks), steps, gaps)
     if counts.open:
         if viewer == "reader":  # a reader gets nothing of it until the owner is done (SW16)
             return _make("being_checked", job_page.OWNER_STILL_CHECKING, (), gaps)
-        steps = (Step("review", "Review", f"/jobs/{job.id}/review"),)
         return _make(
-            "needs_decisions", job_page.open_decisions_line(counts.open, viewer), steps, gaps
+            "needs_decisions", job_page.open_decisions_line(counts.open, viewer), (review,), gaps
         )
-    download = Step("download", "Download", f"/jobs/{job.id}/download")
     share = Step("share", "Share", f"/jobs/{job.id}#sharing-heading")
     held = _held(job.result_json, owner=viewer == "owner")
     things = list(dict.fromkeys(CHECK_LINES[c].holds for c in held))
@@ -813,6 +861,9 @@ def _done(job: Facts, counts: Counts, left: int, viewer: str, ctx: Context | Non
             (*answers, *steps),
             things=checked_words.plural(len(things), "thing"),
         )
+    if not job.opened:
+        remains = checked_words.READY_ALL if counts.whole else counts.remains
+        return _make("not_checked", _said(remains, words.NOT_OPENED), steps)
     if counts.whole:
         return _make("ready", checked_words.READY_ALL, steps)
     # Not known to be whole (no summary), or a part is a picture, a page is left out or a
@@ -838,6 +889,7 @@ _COLUMNS = (
     Job.given_back,
     Job.lease_until,
     Job.is_sample,
+    Job.opened_at,
     Job.open_decisions,
     Job.state_facts,
     Job.cancel_requested_at,
@@ -877,7 +929,7 @@ def load(
         and (r.error_code or not r.open_decisions)
         and not _stored_plain(r)
     ]
-    results: dict[str, tuple[Any, int | None]] = {}
+    results: dict[str, tuple[Any, int | None, bool]] = {}
     if with_result:
         for job in session.scalars(select(Job).where(Job.id.in_(with_result))):
             # The set event stores the list's facts: for a row from before a column, and for
@@ -887,13 +939,17 @@ def load(
                 not job.open_decisions and not _facts_current(job.state_facts)
             ):
                 job.result_json = job.result_json
-            results[job.id] = (job.result_json, job.open_decisions)
+            results[job.id] = (job.result_json, job.open_decisions, job.file_current)
     out: dict[str, State] = {}
     for r in rows:
-        result, opened = results.get(r.id, (None, r.open_decisions))
+        result, opened, current = results.get(r.id, (None, r.open_decisions, True))
         counts = Counts(open=int(opened or 0))
+        readable = True
         if result:
-            counts = counts_of(checked.of_result(DocumentResult.model_validate(result)))
+            try:
+                counts = counts_of(checked.of_result(DocumentResult.model_validate(result)))
+            except ValidationError:
+                readable = False
         elif _stored_plain(r):
             stored = r.state_facts
             counts = Counts(0, stored.get("whole"), stored.get("remains") or "")
@@ -910,6 +966,9 @@ def load(
             given_back=r.given_back or 0,
             lease_until=r.lease_until,
             is_sample=bool(r.is_sample),
+            opened=r.opened_at is not None,
+            readable=readable,
+            file_current=current,
             cancel_requested=r.cancel_requested_at is not None,
         )
         out[r.id] = state_of(facts, counts, context=context)

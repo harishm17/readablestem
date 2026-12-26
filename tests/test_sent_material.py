@@ -29,6 +29,12 @@ ONLY_CUTOUTS = (
     "Pictures of the equations and figures in your file, with a little nearby text, go to "
     "Anthropic's Claude models to propose readings. They are not used to train models."
 )
+# Each test turns on the sending it is about: the page reader is on unless it is turned off.
+NO_READER = {
+    "feature_page_reader": False,
+    "page_reader_scans": False,
+    "page_reader_typed_pages": False,
+}
 PROD = {
     "env": "prod",
     "dev_login_enabled": False,
@@ -62,8 +68,9 @@ def places(env: WebEnv) -> dict[str, str]:
     "switch", ["feature_page_reader", "page_reader_typed_pages", "feature_image_pages"]
 )
 def test_each_sending_setting_moves_every_place_together(tmp_path, switch):
-    base_env = WebEnv(tmp_path / "base", model_provider="anthropic")
-    on_env = WebEnv(tmp_path / "on", model_provider="anthropic", **{switch: True})
+    off = {"model_provider": "anthropic", **NO_READER}
+    base_env = WebEnv(tmp_path / "base", **off)
+    on_env = WebEnv(tmp_path / "on", **{**off, switch: True})
     base, on = places(base_env), places(on_env)
     row = next(m for m in recipients.sent_material(on_env.settings) if switch in m.switches)
     line = vendor_sentence(on_env.settings)
@@ -75,7 +82,8 @@ def test_each_sending_setting_moves_every_place_together(tmp_path, switch):
     coming = {m.key for m in recipients.coming_material(base_env.settings)}
     for name in ("privacy", "offices", "summary"):
         before = name == "privacy" and row.key in coming
-        assert row.what in on[name] and (row.what in base[name]) == before, name
+        said = row.label if name == "summary" else row.what  # one page: the short names
+        assert said in on[name] and (said in base[name]) == before, name
     # The one-line notes: the drawing's description and the account deletion notes.
     short = f"{row.short} " if row.short else ""
     # (the page order's row is always sent and shares its name with the page reader's)
@@ -101,7 +109,8 @@ def test_every_page_being_sent_is_announced_first_and_then_stands_alone(tmp_path
     start = today + timedelta(days=2)
 
     def privacy(name: str, **kw: Any) -> str:
-        env = WebEnv(tmp_path / name, model_provider="anthropic", feature_page_reader=True, **kw)
+        on = {**NO_READER, "feature_page_reader": True, **kw}
+        env = WebEnv(tmp_path / name, model_provider="anthropic", **on)
         with env.running() as client:
             return html_text(client.get("/privacy").text)
 

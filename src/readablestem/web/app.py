@@ -31,6 +31,7 @@ from fastapi.responses import RedirectResponse, Response
 from fastapi.templating import Jinja2Templates
 from itsdangerous.exc import BadSignature
 from markupsafe import Markup
+from pydantic import ValidationError
 from sqlalchemy.exc import InterfaceError, OperationalError
 from sqlalchemy.exc import TimeoutError as SATimeoutError
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -40,11 +41,11 @@ from starlette.types import ASGIApp
 
 from readablestem.config import ConfigError, Settings, get_settings
 from readablestem.core import sandbox
+from readablestem.core.types import DocumentResult
 from readablestem.observability.logging import configure_logging, request_logging_middleware
 from readablestem.ops.launch import launch_blockers
 from readablestem.pipeline import checked_words, language
 from readablestem.web import (
-    analytics,
     dev_only,
     forms,
     output,
@@ -72,7 +73,8 @@ from readablestem.web.exam import word_in as exam_word_in
 from readablestem.web.health import stop_worker_on_sigterm
 from readablestem.web.listen import speakable
 from readablestem.web.logsafe import log_event, log_exception
-from readablestem.web.quota import PAGES_RULE, allowance_phrase
+from readablestem.web.outcome import NEWER_VERSION
+from readablestem.web.quota import PAGES_RULE, allowance_phrase, covered_phrase
 from readablestem.web.reread import SHARED_NOTE as REREAD_SHARED_NOTE
 from readablestem.web.return_to import (
     build_pages,
@@ -230,6 +232,7 @@ def make_templates(site_url: str = "") -> Jinja2Templates:
     env.filters["day"] = format_day
     env.globals["zip_limit"] = zip_limit  # ty: ignore[invalid-assignment]
     env.globals["allowance"] = _allowance  # ty: ignore[invalid-assignment]
+    env.globals["covered_phrase"] = covered_phrase  # ty: ignore[invalid-assignment]
     env.globals["PAGES_RULE"] = PAGES_RULE  # ty: ignore[invalid-assignment]
     env.globals["strings"] = strings  # ty: ignore[invalid-assignment]
     # Beside a button that starts a model read, for a person the document was shared with.
@@ -295,6 +298,20 @@ def _on_page_error(request: Request, exc: Exception) -> Response:
     context: dict[str, Any] = {"title": exc.title, "message": exc.message, "job_id": None}
     context |= {"status": exc.status_code} | exc.context
     return render(request, exc.template, context, status_code=exc.status_code, headers=exc.headers)
+
+
+def _on_unreadable(request: Request, exc: Exception) -> Response:
+    """A stored result holds a value this version does not know (an element kind, a page route):
+    a newer release stored it and the tool was rolled back. The routes that need the result (the
+    review, the settings, the record) say so and lead back to the document's page, which serves
+    the stored file. Any other model that does not validate is a fault, as before."""
+    assert isinstance(exc, ValidationError)
+    if exc.title != DocumentResult.__name__:
+        raise exc
+    log_event(logger, "stored_result_unreadable", route=route_of(request))
+    context = {"job_id": request.path_params.get("job_id")}
+    said = PageError(409, "Converted by a newer version", NEWER_VERSION, context=context)
+    return _on_page_error(request, said)
 
 
 def _is_htmx(request: Request) -> bool:
@@ -564,6 +581,7 @@ def create_app(
     app.middleware("http")(request_logging_middleware)
 
     app.add_exception_handler(PageError, _on_page_error)
+    app.add_exception_handler(ValidationError, _on_unreadable)
     app.add_exception_handler(LoginRequired, _on_login_required)
     app.add_exception_handler(CsrfFailed, _on_csrf_failed)
     app.add_exception_handler(output.DraftConfirm, _on_draft_confirm)
@@ -603,8 +621,6 @@ def create_app(
     routers.append(auth_router)
     if dev_only.available(settings):  # builder pages (web.dev_only): 404 in production
         routers.append(dev.router)
-    if settings.analytics_enabled:  # the /m/ proxy to PostHog (web.analytics); absent when off
-        routers.append(analytics.router)
     for router in routers:
         app.include_router(router)
     app.state.return_pages = build_pages(routers)  # the pages sign-in comes back to

@@ -37,6 +37,7 @@ from readablestem.web.deps import (
     UserDep,
     flash,
     get_ctx,
+    pages_covered,
     render,
     require_csrf,
     require_user,
@@ -60,6 +61,7 @@ def _context(request: Request, user: CurrentUser) -> dict[str, Any]:
     allowance = access.reread_allowance(s, user.access_tier)
     with session_scope(ctx.factory) as session:
         left = pages_left(session, user.id, quota=quota, day=utc_today(now))
+        covered = pages_covered(ctx, session, user)
         rereads = rereads_used(session, user.id, utc_today(now))
         # The same documents storage counts: not the sample, not one past its deletion time.
         documents = int(
@@ -83,6 +85,7 @@ def _context(request: Request, user: CurrentUser) -> dict[str, Any]:
         "tier_open": access.is_open(user.access_tier),
         "page_quota": quota,
         "pages_left": left,
+        "pages_covered": covered,
         "reread_allowance": allowance,
         "rereads_used": rereads,
         "documents": documents,

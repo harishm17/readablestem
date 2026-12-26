@@ -62,6 +62,7 @@ from readablestem.pipeline.layout.drawings import (
     MIN_IMAGE_PT,
     _page_paths,
 )
+from readablestem.pipeline.layout.edges import clear_region
 from readablestem.pipeline.layout.glyphs import (
     _BOLD_FONT,
     _TEXT_MAP,
@@ -136,6 +137,7 @@ __all__ = [
     "_page_rows",
     "analyze",
     "check_page",
+    "clear_region",
     "crop",
     "crop_line",
     "heading_levels",

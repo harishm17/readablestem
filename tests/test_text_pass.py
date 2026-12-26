@@ -12,6 +12,7 @@ import re
 import pytest
 
 from readablestem.core.types import (
+    IMAGE_PAGE_ORIGINAL_REASON,
     INLINE_MARKER_RE,
     DocumentResult,
     DocumentStats,
@@ -153,6 +154,22 @@ def test_an_internal_link_points_at_the_element_there():
     link = PdfLink(0, rect_of(text, "section 2"), "goto", dest_page=1, dest_point=(72, 96))
     result = annotate([source, *page_two()], pdf_with(line(text), link))
     assert links_of(result, "p1-e0") == [("internal", "section 2", "p2-e0")]
+
+
+def test_an_internal_link_on_a_number_goes_to_the_thing_with_that_number():
+    # The PDF's point is at the top of the page; the page's own picture holds every point.
+    text = "See Figure 1, then the next page."
+    original = el("p2-e9", Kind.FIGURE, bbox=(0, 0, 612, 792), page=1, order=9,
+                  reasons=[IMAGE_PAGE_ORIGINAL_REASON])  # fmt: skip
+    links = [
+        PdfLink(0, rect_of(text, words), "goto", dest_page=1, dest_point=(72, 96))
+        for words in ("1", "next page")
+    ]
+    result = annotate([el("p1-e0", text=text), original, *page_two()], pdf_with(line(text), *links))
+    assert links_of(result, "p1-e0") == [
+        ("internal", "Figure 1", "p2-e2"),
+        ("internal", "next page", "p2-e0"),
+    ]
 
 
 # --------------------------------------------------------------------------- cross-references

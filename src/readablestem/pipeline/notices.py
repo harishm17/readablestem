@@ -12,7 +12,9 @@ written by the steps (the figure and table work only set their fix fields):
   the step did not rebuild it, a spend cap stopped it, or the reviewer kept the image;
 - `scanned_page`, `handwritten_page`, `unread_page`, `page_read_failed` (required): the
   figure that stands for a page kept as its image (scanned, handwritten, painted with
-  nothing read from it, or one that layout raised on), `page_not_rendered` (required):
+  nothing read from it, or one that layout raised on), `reader_service_failed`,
+  `reader_limit_reached`, `reader_answer_unusable` (required): the same for a page the page
+  reader took and did not build (`page_type.UNREAD_BY_READER`), `page_not_rendered` (required):
   the figure that stands for a page that could not be drawn at all (nothing was read from
   it and there is no picture of it), and `handwriting_on_page`
   (required): the image of handwriting on a typed page.
@@ -29,6 +31,8 @@ written by the steps (the figure and table work only set their fix fields):
   one line for the document with the first page and how many: words the reading had left out
   were put back from the page's own text, or a number, sign or unit differs from it; noted for
   the reviewer, never for the student;
+- `reader_noted` and `reader_noted_exam` (optional): the pages the page reader left a note to the
+  reviewer on (`from_reader_notes`), the notes about the "Exam or quiz" choice apart;
 - `colour_only` (optional): a figure with `FigureFix.colour_only`;
 - `long_description_missing` (optional): a chart or diagram without a long
   description, when long descriptions are on;
@@ -60,6 +64,7 @@ Content-free: codes, pages, element ids and counts only (rule 1).
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterable, Mapping
 
 from readablestem.core import triage
@@ -80,12 +85,19 @@ HANDWRITTEN_PAGE = "handwritten_page"
 UNREAD_PAGE = "unread_page"
 PAGE_READ_FAILED = "page_read_failed"
 PAGE_NOT_RENDERED = "page_not_rendered"
+READER_SERVICE_FAILED = "reader_service_failed"
+READER_LIMIT_REACHED = "reader_limit_reached"
+READER_ANSWER_UNUSABLE = "reader_answer_unusable"
 HANDWRITING_ON_PAGE = "handwriting_on_page"
 COLOUR_ONLY = "colour_only"
 LONG_DESCRIPTION_MISSING = "long_description_missing"
 PICTURE_WRITING_NOT_TRANSCRIBED = "picture_writing_not_transcribed"
 STRUCK_TEXT = "struck_text"
 LAYER_WORDS_NOTED = "layer_words_noted"
+# The page reader's own notes to the reviewer (`DocumentResult.reader_notes`). Those that say the
+# "Exam or quiz" choice looks wrong (the prompt calls it "the exam option") have their own line.
+READER_NOTED, READER_NOTED_EXAM = "reader_noted", "reader_noted_exam"
+_EXAM_OPTION = re.compile(r"\bexam option\b[^.]*\boff\b", re.IGNORECASE)
 TABLE_HEADER_MISSING = "table_header_missing"
 TABLE_HEADER_CARRIED = "table_header_carried"
 # Text decisions layout raises on a paragraph or list item (`Element.reasons`), WS2.4a and
@@ -98,7 +110,10 @@ RTL_TEXT = "rtl_text"
 # list item, a heading, a table's cells and caption, a figure's caption) whose words are not in
 # the page the student is given and that the page does not mark.
 TEXT_NOT_ON_PAGE = "text_not_on_page"
-TEXT_CODES = (OPTION_LABELS, RTL_TEXT, TEXT_NOT_ON_PAGE)
+# Raised by the check of a page's reading against its own text layer
+# (`page_reader_layer_check`): a paragraph of the words the reading had left out.
+LINES_MISSING = "lines_missing"
+TEXT_CODES = (OPTION_LABELS, RTL_TEXT, TEXT_NOT_ON_PAGE, LINES_MISSING)
 # The reason of the decision each of those raises (`Fix.reason`), in the order one is chosen
 # when a block has both: words in the wrong order change what is read more than run-together
 # options do. The decision is the fix of the element itself, the shape a scanned page's
@@ -106,10 +121,12 @@ TEXT_CODES = (OPTION_LABELS, RTL_TEXT, TEXT_NOT_ON_PAGE)
 RTL_ORDER_REASON = "text.rtl_order"
 OPTION_LABELS_REASON = "text.option_labels"
 NOT_ON_PAGE_REASON = "text.not_on_page"
+LINES_MISSING_REASON = "text.lines_missing"
 TEXT_REASONS = {
     RTL_TEXT: RTL_ORDER_REASON,
     OPTION_LABELS: OPTION_LABELS_REASON,
     TEXT_NOT_ON_PAGE: NOT_ON_PAGE_REASON,
+    LINES_MISSING: LINES_MISSING_REASON,
 }
 TEXT_NOTICE_OF = {reason: code for code, reason in TEXT_REASONS.items()}
 TEXT_DECISION_KINDS = (Kind.PARAGRAPH, Kind.LIST_ITEM)
@@ -138,6 +155,9 @@ KEPT_IMAGE_CODES = frozenset(
         PAGE_READ_FAILED,
         PAGE_NOT_RENDERED,
         HANDWRITING_ON_PAGE,
+        READER_SERVICE_FAILED,
+        READER_LIMIT_REACHED,
+        READER_ANSWER_UNUSABLE,
     }
 )
 # Codes this module derives from the fixes; any stored notice with one of them is
@@ -150,6 +170,8 @@ DERIVED_CODES = frozenset(
         PICTURE_WRITING_NOT_TRANSCRIBED,
         STRUCK_TEXT,
         LAYER_WORDS_NOTED,
+        READER_NOTED,
+        READER_NOTED_EXAM,
         TABLE_HEADER_MISSING,
         TABLE_HEADER_CARRIED,
         *TEXT_CODES,
@@ -317,6 +339,7 @@ def current(result: DocumentResult) -> list[Notice]:
         *from_fixes(result.elements, result.fixes),
         *from_runs(result.elements),
         *from_layer_notes(result.elements),
+        *from_reader_notes(result.reader_notes),
         *from_medium(result.elements),
         *from_reasons(result.elements, result.fixes),
     ]
@@ -365,6 +388,27 @@ def from_layer_notes(elements: Iterable[Element]) -> list[Notice]:
     if not pages:
         return []
     return [make(LAYER_WORDS_NOTED, page=pages[0], count=len(pages))]
+
+
+def reader_notes_by_kind(notes: dict[int, list[str]]) -> dict[str, list[tuple[int, str]]]:
+    """The page reader's notes under the code of the line that lists them, the exam choice
+    first: (0-based page, text), in page order."""
+    kinds: dict[str, list[tuple[int, str]]] = {READER_NOTED_EXAM: [], READER_NOTED: []}
+    for page, texts in sorted(notes.items()):
+        for text in texts:
+            kinds[READER_NOTED_EXAM if _EXAM_OPTION.search(text) else READER_NOTED].append(
+                (page, text)
+            )
+    return {code: found for code, found in kinds.items() if found}
+
+
+def from_reader_notes(notes: dict[int, list[str]]) -> list[Notice]:
+    """One line for the document per kind of note the page reader left (`reader_notes_by_kind`),
+    with the first page and how many notes: "Worth a look", never a decision."""
+    return [
+        make(code, page=found[0][0], count=len(found))
+        for code, found in reader_notes_by_kind(notes).items()
+    ]
 
 
 def from_medium(elements: Iterable[Element]) -> list[Notice]:

@@ -67,9 +67,9 @@ REPEATED_LABEL = "heading.repeated_label"
 # `Fix.group_key` of the places of one page that `join_places` made one decision: "sg-" + the
 # first one's element id.
 SAME_GROUP_PREFIX = "sg-"
-# Doubts about the order of a page's own text: what a person looks at is the page, not the words
-# of one block, so one look answers every block that has them.
-PAGE_TEXT_DOUBTS = frozenset({"text.rtl_order"})
+# Doubts about a page's own text (its order, the lines its reading left out): what a person looks
+# at is the page, not the words of one block, so one look answers every block that has them.
+PAGE_TEXT_DOUBTS = frozenset({"text.rtl_order", "text.lines_missing"})
 
 
 # --------------------------------------------------------------------------- sources
@@ -104,9 +104,15 @@ SOURCE_ROWS = (
     Source(PIPELINE, DOUBT, None, frozenset()),
     # layout doubts a paragraph or list item: right-to-left words, or option labels
     # (`pipeline.notices.text_decisions`); or the finished page lacks an element's words
-    # (`pipeline.notices.not_on_page_decisions`)
+    # (`pipeline.notices.not_on_page_decisions`), or the reading of a page lacks lines of the
+    # PDF's own text (`pipeline.page_reader_layer_check`)
     Source(
-        "text", DOUBT, 2, frozenset({"text.rtl_order", "text.option_labels", "text.not_on_page"})
+        "text",
+        DOUBT,
+        2,
+        frozenset(
+            {"text.rtl_order", "text.option_labels", "text.not_on_page", "text.lines_missing"}
+        ),
     ),
     # a LaTeX or Word source: a picture with no file, a formula the reader could not read
     # (`source.ltx_reader`, `source.docx_reader`)
@@ -145,7 +151,8 @@ def has_picture(element: Element, fix: Fix | None) -> bool:
     """Is a picture of this element's own region stored with a PDF's result? One is cut of every
     equation, figure and table, and of words only where they needed a decision, whichever step
     asked for it (`pipeline.run`, `crop_asked_words`). A rejection keeps the picture; words
-    without one stay as they are, and nothing may say otherwise."""
+    without one stay as they are, and nothing may say otherwise. (The stored tier and not
+    `tier_for`: an older result can wait for a person on words no picture was cut of.)"""
     if element.kind not in (Kind.PARAGRAPH, Kind.LIST_ITEM):
         return True
     return is_read_prose(element) and fix is not None and fix.review == "required"
@@ -366,6 +373,8 @@ REASONS: tuple[Reason, ...] = (
     # the page reader said a figure's description cannot give what the task needs
     *_rows(NOTHING_MADE, _F, "description_not_enough"),
     *_rows(LAYOUT, _P, "text.rtl_order", "text.option_labels"),
+    # lines of the PDF's own text that the reading of the page lacks, put back in their place
+    *_rows(LAYOUT, _P, "text.lines_missing"),
     # the finished page lacks the words of an element: every kind whose words the check holds
     # (`pipeline.output_audit.held_words`; an equation's are counted by another check)
     *_rows(LAYOUT, _P | _T | _F, "text.not_on_page"),

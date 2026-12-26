@@ -68,10 +68,6 @@ RULES: dict[str, Rule] = {
     "upload_user": Rule(15, 600),
     "retry": Rule(20, 600),  # "Try again" on a stopped document, per address
     "retry_user": Rule(10, 600),  # ... per signed-in person
-    # The /m/ analytics relay (only with ANALYTICS_ENABLED), per address: PostHog's script
-    # batches its events, so a person browsing makes a few requests a minute; a shared
-    # university address still has room. It stops the relay being used as an open proxy.
-    "analytics": Rule(300, 600),
     "sample": Rule(10, 600),  # opening the sample document, per address
     # Review edits that cost something (T3-5, T3-11): a region cut from the PDF and a read
     # by the model, per signed-in person. Generous for a person fixing a document, tight

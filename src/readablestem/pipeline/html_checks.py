@@ -85,7 +85,7 @@ from typing import Any, Literal
 
 from readablestem.core.captions import TABLE_CAPTION
 from readablestem.core.types import Check, is_safe_href
-from readablestem.pipeline import output_chars
+from readablestem.pipeline import output_chars, page_type
 from readablestem.pipeline.assemble import AUTHORED_CLASS, DECORATIVE_CLASS, UNREAD_PARTS_CLASS
 from readablestem.pipeline.language import is_language_tag
 
@@ -259,7 +259,7 @@ class _Collector(HTMLParser):
             return
         if not self._unread:
             return
-        if attrs.get("data-reason") == "unread_page":  # the picture: the page's text is over
+        if attrs.get("data-reason") in _PICTURE_AFTER_TEXT:  # the page's text is over
             self._unread = False
         elif tag in _TEXT_BLOCKS:
             self.unread_text.append([])
@@ -502,6 +502,10 @@ def _text_checks(doc: _Collector) -> list[Check]:
             "invalid_lang",
         ),
     ]
+
+
+# The reasons of a page's picture that stands after the text the note opens (`assemble.lead`).
+_PICTURE_AFTER_TEXT = page_type.UNREAD_BY_READER | {page_type.UNREAD_PAGE}
 
 
 def _unread_page_rules(doc: _Collector) -> list[Check]:

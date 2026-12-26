@@ -21,17 +21,13 @@
     own. When two or more parts are finished, a “Combine parts” link on a part's page joins the
     ones you still have into one file, in page order; a part you deleted is left out.{% else %}Split longer documents.{% endif %}</dd></div>
   <div><dt>Daily limits</dt><dd>{% if signup_open %}A new account (one you made by signing in) can convert
-    {{ open_page_quota }} pages and start {{ open_rereads }} reads with the model from the
-    review screen (marking an equation, reading a table cell) a day{% if invited_page_quota %}; an
-    invited account can convert {{ invited_page_quota }} pages a day{% endif %}. New accounts
-    also share a small part of the day's budget for model calls: when it is used up,
-    conversions for new accounts pause until midnight UTC while others go on. Pages dense with
-    equations use more of that share than plain pages, so it lasts for fewer of them. One new
-    account can use at most {{ "$%.2f"|format(open_user_usd) }} of it a day, about {{ open_user_dense_pages }}
-    pages dense with equations or {{ open_user_pages }} ordinary ones. A document that reaches a
-    limit part way keeps all its pages: the rest are converted without the model, and you can
-    ask for them again the next day. New accounts
-    are limited in number each day too.
+    {% include "_new_account_pages.html" %}. A document that reaches the limit part way keeps all
+    its pages: the rest stay as pictures, not converted, and you can have them converted the next
+    day. A new account can also start {{ open_rereads }} reads with the model from the review screen
+    (marking an equation, reading a table cell) a day. New accounts share a part of the day's
+    budget for model calls: when it is used up, conversions for new accounts pause until midnight UTC while
+    others go on. New accounts are limited in number each day too.{% if invited_page_quota %} An
+    invited account can convert up to {{ invited_page_quota }} pages a day.{% endif %}
     {% elif invited_page_quota %}You can convert {{ invited_page_quota }} pages a day.
     {% endif %}
     All limits start again at midnight UTC, and the whole service pauses for the day when its

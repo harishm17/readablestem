@@ -6,10 +6,10 @@
 {% block head %}<script src="{{ static_url('listen.js') }}" defer></script>{% endblock %}
 {% block content %}
 {# Layout (DESIGN.md): a headline, one line, "Hear the difference" (one equation, two readings),
-   the two headline accuracy charts, three short lines on what it handles, and the questions
+   the newest accuracy test in words, three short lines on what it handles, and the questions
    folded. Detail lives on /limits, /privacy and the guides. The lines read the same flags as
    /limits (routes/pages.py `_features`), so a server never lists a feature it has off. The
-   chart is web/proof_facts.py (the registered report), from `_proof_chart.html` (compact). #}
+   accuracy numbers are docs/eval-whole-pages.md's, as in `_whole_pages.html`. #}
 <section class="hero" aria-labelledby="hero-title">
   <div class="hero-copy">
     <h1 id="hero-title">Turn STEM course PDFs into accessible web pages, equations included</h1>
@@ -17,7 +17,7 @@
        should only be added once it is checked against it and the university's own page
        (UX review BW9). #}
     <p class="lede">Upload your lecture notes, slides or problem sets. Get a web page whose
-      equations a screen reader can speak, and review what the tool is unsure of.</p>
+      equations a screen reader can speak, and a screen to check and correct it.</p>
     <p class="hero-actions">
       {% if user %}
       <a class="button" href="/app">Go to my documents</a>
@@ -67,19 +67,24 @@
 </section>
 
 <h2 id="compare">How accurate it is</h2>
-{% from "_proof_chart.html" import proof_chart %}
-{{ proof_chart(proof_facts, compact=true) }}
-<p><a href="/guides/readablestem-mathpix-latexml">All results and other tools</a></p>
+<p>In December 2026 we tested finished pages of typed course material for errors that would mislead a
+  student. One was confirmed on <strong>23 of 840 pages</strong> over six tests on different pages, with
+  the tool repaired after each, and on <strong>1 of 170</strong> in the last (95% interval 0.01% to 3.2%).</p>
+<p>AI models did the grading. No student and no accessibility specialist took part. The tool seldom points
+  out its own errors, so compare the result with your original before you post it.</p>
+<p><a href="/limits#accuracy">All results</a>, and
+  <a href="/guides/readablestem-mathpix-latexml#equations">how it compares with a chatbot</a></p>
 
 <h2 id="handles">What it handles</h2>
 {# One line each; the detail is on /limits ("What it handles, with limits"). #}
 <ul>
-  <li><strong>Equations</strong> become MathML a screen reader can speak. What it is unsure of
-    goes to you to accept, edit or reject.</li>
+  <li><strong>Equations</strong> become MathML a screen reader can speak. The tool asks you
+    about some of them, and you can edit any.</li>
   <li><strong>The rest:</strong> real headings and lists, tables with header cells
     and described figures.</li>
   <li><strong>Your files:</strong> {% include "_accepted_types.html" %} Up to {{ max_pages }}
     pages at a time{% if image_pages_on %}; scanned and handwritten pages when you ask{% endif %}.
+    {% if image_pages_on %}{% include "_handwriting_accuracy.html" %}{% endif %}
     You get one HTML file to post
     ({% if word_export %}Word, {% endif %}EPUB and Canvas too).</li>
 </ul>
@@ -89,21 +94,24 @@
 <h2>Questions</h2>
 <div class="faq">
   <details>
-    <summary id="who">Who can use it</summary>
+    <summary>Who can use it</summary>
+    {# The id is on the answer, not on the summary, so that a link to it opens the section. #}
+    <div id="who">
     {% if signup_open %}
     <p>ReadableSTEM is a free beta. Anyone with a {{ sign_in_words or "Google" }} account can sign in and try it{% if microsoft_login %}
       (a Microsoft account must be from a university that is set up for it){% endif %}. Signing in
-      the first time makes your account. New accounts have <a href="/limits">daily limits</a>: {{ open_page_quota }} pages a day, and a small budget for model calls.
+      the first time makes your account. A new account can convert {% include "_new_account_pages.html" %} (<a href="/limits">all limits</a>).
       The demo needs no sign-in. Upload only materials you wrote or have the
       right to adapt, never student records.</p>
     {% else %}
     <p>The beta is open to a small group of instructors, by invitation. Upload only materials
       you wrote or have the right to adapt, never student records.</p>
     {% endif %}
+    </div>
   </details>
   <details>
-    <summary id="documents">What happens to your documents</summary>
-    <p>Your file and everything made from it are deleted {{ retention_hours }} hours after you
+    <summary>What happens to your documents</summary>
+    <p id="documents">Your file and everything made from it are deleted {{ retention_hours }} hours after you
       last work on it. You can keep a document for {{ week_days }} days, or {{ strings.OPT_IN }} for
       {{ opt_in_days }} days to find mistakes in the tool. You can delete it at any time.
       {% include "_vendor_line.html" %}

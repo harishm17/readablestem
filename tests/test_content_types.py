@@ -5,7 +5,6 @@ and `grid_problems` reports structural problems as content-free codes."""
 from __future__ import annotations
 
 import json
-import time
 from pathlib import Path
 
 import pytest
@@ -32,6 +31,7 @@ from readablestem.core.types import (
     inline_marker,
     is_safe_href,
 )
+from work_support import cpu_limit
 
 FIXTURE = Path(__file__).parent / "fixtures" / "assemble" / "sample_document.json"
 
@@ -150,9 +150,8 @@ def test_a_hostile_grid_is_judged_quickly():
     """Thousands of cells each spanning the whole grid: reported, not measured."""
     big = TableCell(row=0, col=0, row_span=MAX_TABLE_ROWS, col_span=MAX_TABLE_COLS)
     grid = TableGrid(rows=MAX_TABLE_ROWS, cols=MAX_TABLE_COLS, cells=[big] * 5000)
-    started = time.perf_counter()
-    assert "cells_overlap" in grid_problems(grid)
-    assert time.perf_counter() - started < 2.0
+    with cpu_limit(2):
+        assert "cells_overlap" in grid_problems(grid)
 
 
 # --------------------------------------------------------------------------- links, colour, lang

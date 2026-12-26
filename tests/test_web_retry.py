@@ -23,6 +23,7 @@ from fixtures.web.support import (
     csrf_from,
     job_id_from,
     login,
+    make_pdf,
     make_settings,
     upload,
 )
@@ -40,7 +41,7 @@ from readablestem.core.types import (
 from readablestem.models import make_vision_client
 from readablestem.models.fake import image_key
 from readablestem.pipeline import run as pipeline_run
-from readablestem.web import retry
+from readablestem.web import retry, states
 from readablestem.web.app import create_app
 from readablestem.web.auth import set_allowed
 from readablestem.web.db import (
@@ -60,7 +61,8 @@ PDF = Path(__file__).parent / "fixtures" / "layout" / "worked_example.pdf"
 class Flaky:
     """The offline client, except that it can stop answering: for every request
     (`down`), for the pictures in `down_for`, or by raising a configuration error after
-    `fatal_after` requests (a run that dies half way)."""
+    `fatal_after` requests (a run that dies half way). A whole page read as text is not answered
+    after `reads` of them."""
 
     def __init__(self, inner, state: dict) -> None:
         self._inner = inner
@@ -88,6 +90,20 @@ class Flaky:
             return None, call
         return self._inner.run(request, schema, **kwargs)
 
+    def run_text(self, request, **kwargs):
+        state = self._state
+        state["asked"].append(request.step)
+        if state["asked"].count(request.step) > state["reads"]:
+            call = ModelCall(
+                step=request.step,
+                model=request.model,
+                prompt_version=request.prompt_version,
+                outcome="api_error",
+                latency_ms=1,
+            )
+            return None, call
+        return self._inner.run_text(request, **kwargs)
+
     def __getattr__(self, name):
         return getattr(self._inner, name)
 
@@ -95,8 +111,11 @@ class Flaky:
 class Site:
     def __init__(self, tmp_path: Path, **settings) -> None:
         self.state: dict = {"down": False, "down_for": set(), "fatal_after": None, "asked": []}
+        self.state["reads"] = 1000
         self.responders: dict = {}  # what the offline client answers for a step, when not its own
-        values = {"max_pages_per_job": 30, "model_concurrency": 1} | settings
+        self.pages: dict = {}  # and for a whole page read as text
+        values = {"max_pages_per_job": 30, "model_concurrency": 1, "feature_page_reader": False}
+        values |= settings
         self.settings = make_settings(tmp_path, **values)
         self.app = create_app(self.settings, client_factory=self.make_client)
         self.ctx = self.app.state.ctx
@@ -104,6 +123,7 @@ class Site:
     def make_client(self, settings, budget):
         offline = make_vision_client(settings, budget, fake=True)
         offline.responders.update(self.responders)
+        offline.text_responders.update(self.pages)
         return Flaky(offline, self.state)
 
     def worker(self) -> Worker:
@@ -482,6 +502,45 @@ def test_a_new_run_that_does_not_finish_leaves_the_finished_file_and_its_offer(s
     assert site.job(job_id).status == "done"
     assert site.result(job_id).pipeline_version == pipeline_run.PIPELINE_VERSION
     assert 'id="unfinished-note"' not in site.browser.get(page).text
+
+
+READER = {"feature_page_reader": True, "page_reader_typed_pages": True}
+
+
+@pytest.mark.parametrize("site", [READER], indirect=True)
+def test_pages_the_service_did_not_answer_for_are_said_offered_and_sent_alone(site):
+    """A service that fails half way through a file (or refuses the key) leaves pages unread: the
+    document is not finished, its button sends only those pages, and a later run that reads fewer
+    pages never replaces the file."""
+    words = "<p>Read by the model.</p>"
+    answer = f"<page_html>{words}</page_html><page_report>{{}}</page_report>"
+    site.pages["page_reader"] = lambda request: answer
+    site.state["reads"] = 3
+    job_id = job_id_from(upload(site.browser, make_pdf(5), filename="five.pdf"))
+    assert site.run_worker() == job_id
+    job = site.job(job_id)
+    assert (job.status, job.error_code) == ("done", "model_unanswered")
+    shown = text_of(site.browser.get(f"/jobs/{job_id}").text)
+    assert "were not read by the model" in shown
+    assert states.TABLE["not_finished"].label in text_of(site.browser.get("/app").text)
+
+    site.state["asked"], site.state["reads"] = [], 1000
+    assert site.post_retry(site.browser, job_id).status_code == 303
+    assert site.run_worker() == job_id
+    assert site.state["asked"].count("page_reader") == 2
+    whole = site.job(job_id)
+    assert (whole.status, whole.error_code) == ("done", None)
+
+    with session_scope(site.ctx.factory) as session:  # made by an older version: offered again
+        row = session.get(Job, job_id)
+        assert row is not None and row.result_json is not None
+        row.result_json = row.result_json | {"pipeline_version": "0.0.1"}
+    before = site.job(job_id).result_json
+    site.state["reads"] = 0
+    assert site.post_retry(site.browser, job_id).status_code == 303
+    assert site.run_worker() == job_id
+    after = site.job(job_id)
+    assert (after.result_json, after.unfinished_code) == (before, "model_unanswered")
 
 
 def test_a_new_run_that_keeps_failing_is_bounded_like_a_stopped_document(site):

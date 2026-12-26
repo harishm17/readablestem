@@ -8,6 +8,6 @@
     scrambled fingerprint of the address stays until the next day so the day's limits do not
     reset, and one line of a one-way hash of the account id and the time stays so a restored
     backup can delete the account again.</li>
-  <li>Not reached by deleting: database backups keep a copy for about {{ backup_days }} days,
-    and the model provider's own retention is its own.</li>
+  <li>Not reached by deleting: database backups keep a copy for about {{ backup_days }} days
+    (the last good one for longer, if new backups fail), and the model provider's own retention is its own.</li>
 </ul>

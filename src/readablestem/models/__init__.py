@@ -16,6 +16,7 @@ cheap and needs no key.
 from __future__ import annotations
 
 import copy
+import re
 
 from readablestem.config import Settings
 from readablestem.core.budget import JobBudget
@@ -96,6 +97,17 @@ def _offline_figure(defaults: dict[str, dict | None]):
     return answer
 
 
+def _offline_page(request: VisionRequest) -> str | None:
+    """The offline page reader's answer: each numbered line of the page's own text as a paragraph
+    that cites it, so that a page of text goes through as one that was read. None (a refusal) for
+    a page with no text: nothing here can read a picture."""
+    lines = re.findall(r"^(L\d+) (.*\S)", request.context_text or "", re.M)
+    if not lines:
+        return None
+    said = "".join(f'<p data-src="{number}">{text}</p>' for number, text in lines)
+    return f'<page_html>{said}</page_html><page_report>{{"left_out": []}}</page_report>'
+
+
 def make_vision_client(
     settings: Settings, budget: JobBudget, *, fake: bool = False
 ) -> VisionClient:
@@ -111,6 +123,7 @@ def make_vision_client(
         return FakeVisionClient(
             defaults=defaults,
             responders={"figure": _offline_figure(defaults)},
+            text_responders={"page_reader": _offline_page},
             budget=budget,
         )
     if settings.model_provider == "anthropic":

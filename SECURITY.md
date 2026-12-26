@@ -69,7 +69,8 @@ These are design statements that the tests exercise; they are not guarantees.
   set when the package is imported and in every PDF child's environment).
 - **Logs carry no document content.** Event names, ids, counts, costs and category codes
   only; exceptions are logged as their type and code location, never their message.
-- **Uploads are short-lived.** They live in the database, never on disk, and are deleted
+- **Uploads are short-lived.** They are stored in the database, not in files (some steps write a temporary copy to a private
+  folder, removed when the step ends), and are deleted
   24 hours after the last activity (7 days if the user keeps it, 30 days from upload if they also let the developer look).
 - **Spend is capped** per job and per day, and every model request reserves its worst-case
   cost before it is sent. OpenAI requests are sent with `store=False`; Anthropic's retention

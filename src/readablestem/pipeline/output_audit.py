@@ -57,7 +57,7 @@ the eyes (a formula in a table cell) is one thing: a Word file that shows both i
 as text twice.
 
 Nothing here changes an output or gates one. It is a measuring tool: the eval runs it
-(`readablestem eval outputs`) and the counts are a lane of the quality ledger.
+(`readablestem eval outputs`).
 """
 
 from __future__ import annotations
@@ -116,7 +116,7 @@ MIN_WORDS = 4
 # contents in an EPUB (its nav) and is not read as text there; the visible page label
 # stands beside a page break that each format writes in its own way.
 ABSENT_BY_DESIGN: dict[str, frozenset[str]] = {
-    DOCX: frozenset({"skip_link", "page_label"}),
+    DOCX: frozenset({"skip_link"}),
     EPUB: frozenset({"skip_link", "toc", "page_label"}),
     CANVAS_INDEX: frozenset(),
     CANVAS_PAGE: frozenset({"skip_link"}),
@@ -917,14 +917,6 @@ def _gap(block: Block) -> bool:
     sentence before it."""
     text = (THING if block.follows else "") + block.text
     return block.part in ("", "about") and has_hole(text)
-
-
-def holes_by_page(html: str) -> Counter[int]:
-    """The places of a student page with a gap in a sentence (`out_hole`), by page number (the
-    one the page's break marker gives, from 1)."""
-    return Counter(
-        block.page + 1 for block in read_html(html).blocks if block.page is not None and _gap(block)
-    )
 
 
 def _own_counts(inventory: Inventory, lang: str) -> Iterator[Count]:

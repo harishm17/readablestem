@@ -48,7 +48,7 @@ DEFAULT_MAX_CALLS = 5000
 # Same as eval.pipeline_eval.TASKS (a test checks); kept here so building the parser
 # does not import the pipeline.
 TASKS = ("equations", "headings", "figures", "document")
-# The tables task (eval.tables) runs beside them: its own gold, modes and floors.
+# The tables task (eval.tables) runs beside them: its own gold and modes.
 TABLES_TASK = "tables"
 PIPELINE_TASKS = (*TASKS, TABLES_TASK)
 TABLE_GOLD_DIR = Path("data/gold/tables")
@@ -716,7 +716,7 @@ def _cmd_gate(args: argparse.Namespace) -> int:
     from readablestem.eval.gate import run_gate
 
     for path in (args.current, args.baseline):
-        if path is not None and not path.is_file():
+        if not path.is_file():
             return _error(f"report not found: {path}")
     tolerances = args.tolerance_file
     if tolerances is None and _default(EVAL_DIR / "tolerances.json").is_file():
@@ -745,61 +745,6 @@ def _cmd_bar(args: argparse.Namespace) -> int:
     )
     print(verdict.line)
     return verdict.exit_code
-
-
-def _cmd_ledger(args: argparse.Namespace) -> int:
-    """`eval ledger`: every row of the quality ledger, from the records the evals keep, each
-    figure with its counts, a bound and a label, held against its two bars (`eval.ledger`).
-    Measures nothing and spends nothing. Exit code 0: no held-out figure is worse than its
-    release bar; 1: one is, or `--for-release` and a row with a release bar has no held-out
-    figure of this release; 2: refused."""
-    from readablestem.config import Settings
-    from readablestem.eval import corpus, ledger, order, run_record
-    from readablestem.ops import profile
-
-    folder: Path = args.records or _default(Path("data/eval"))
-    bars_path: Path = args.bars or folder / ledger.BARS_FILE
-    try:
-        production = profile.load()
-    except (OSError, ValueError) as exc:
-        return _error(f"refused: no production profile to name the release by ({exc})")
-    # The profile's own settings, so the stamp also names the switches this image counts off.
-    settings = production.apply(Settings(_env_file=None, env="test"))  # type: ignore[call-arg]
-    sha, dirty = run_record.source_state(corpus.REPO)
-    stamps = ledger.stamps(profile.stamp(settings, production), sha + ("+changes" if dirty else ""))
-    release = f"{stamps['pipeline_version']}+{production.sha256[:12]}"
-    try:
-        bars = ledger.read_bars(bars_path)
-        made = ledger.build(ledger.read_records(folder), bars, release=release, stamps=stamps)
-        if args.register_bars or args.replace_bar:
-            # A bar is written from the figures of the current version of the order scorer.
-            to_register = ledger.build(
-                ledger.read_records(folder),
-                bars,
-                release=release,
-                stamps=stamps,
-                scorer=order.VERSION,
-            )
-            bars, written, left_out = ledger.register(
-                to_register, bars, replace=args.replace_bar, sets=args.bar_set
-            )
-            if written:
-                _write_record(bars_path, ledger.bars_file(bars))
-                made = ledger.build(
-                    ledger.read_records(folder), bars, release=release, stamps=stamps
-                )
-            print(
-                "release bars written: " + (", ".join(written) or "none"),
-                file=sys.stderr,
-            )
-            for why in left_out:
-                print(f"release bar not written, {why}", file=sys.stderr)
-    except ledger.Refused as exc:
-        return _error(f"refused: {exc}")
-    failed = ledger.failures(made, for_release=args.for_release)
-    _write_record(args.out, made)
-    print(ledger.render(made, failed))
-    return 1 if failed else 0
 
 
 def _kept_source(kept: Any) -> tuple[str, bool]:
@@ -969,9 +914,9 @@ def _cmd_burden(args: argparse.Namespace) -> int:
     and by why it was asked, from a replay of the corpus under the production profile, and
     the bar against an earlier record (`eval.burden`). Spends nothing. Exit code 0: the bar
     is met or none was asked; 1: a page kind asks for more than before (with `--same`: an
-    upload asks for other decisions than the record has); 2: the two records cannot be
-    compared, or `--out` was not written over a record because this replay could not run
-    uploads it measured."""
+    upload asks for other decisions than the record has, or a page says something else);
+    2: the two records cannot be compared, or `--out` was not written over a record because
+    this replay could not run uploads it measured."""
     from readablestem.eval import burden, measure
 
     before = None
@@ -1000,242 +945,6 @@ def _cmd_burden(args: argparse.Namespace) -> int:
     )
     print(burden.render(record, verdict))
     if not metrics["uploads"]["measured"]:
-        return _error("no upload could be measured")
-    if verdict is None or verdict.met:
-        return 0
-    return 1 if verdict.judged else 2
-
-
-def _scored_set(
-    args: argparse.Namespace,
-) -> tuple[list[Any], dict[str, Any], tuple[str, bool]] | int:
-    """`eval order --set`: the documents of a layout gold set scored (or read from
-    `--from`), the set's registry, and the state of the source they were scored on (taken before
-    the run and checked again when it ends; for `--from`, the one the kept file carries); an
-    exit code when it cannot be done. The folder must be the registered one, and a held-out set
-    is scored only when the caller says the score is for a release."""
-    from readablestem.cli import layout_gold as sets
-    from readablestem.eval import corpus, measure, order_report, run_record, split
-    from readablestem.gold import layout_gold
-
-    listed = sets.registry_path(args.set, args.registry)
-    root = sets.set_root(args.set, args.root)
-    if not listed.is_file():
-        return _error(f"no registry at {listed}")
-    registry = json.loads(listed.read_text(encoding="utf-8"))
-    if registry.get("side") not in split.SIDES:
-        return _error(f"{listed}: the side of a set is one of {', '.join(split.SIDES)}")
-    if sets.held_out(registry):
-        if not args.for_release:
-            return _error(
-                f"{args.set} is a held-out set: it is scored for a release, once, and a score "
-                "read while the reader is being changed spends it (--for-release)"
-            )
-        if args.out is None:
-            return _error(
-                f"{args.set} is a held-out set: --for-release needs --out, because a run that "
-                "writes no record cannot be told from a run that never ran, and can only be "
-                "repeated by setting its entry in the runs list aside"
-            )
-        if args.against is not None:
-            return _error("a held-out set is held to its release bar, not compared page by page")
-        if args.records is not None or args.records_from is not None:
-            return _error(
-                "a held-out set's pages are not kept: --records and --from are not for it"
-            )
-        if args.only:
-            return _error("a held-out set is scored whole: --only is not for it")
-    known = {row["id"] for row in registry["documents"]}
-    if args.records_from is not None:
-        try:
-            kept = json.loads(args.records_from.read_text(encoding="utf-8"))
-            run = [measure.Converted.from_dict(row) for row in kept["runs"][0]]
-        except (OSError, ValueError, KeyError, TypeError, IndexError) as exc:
-            return _error(f"cannot read {args.records_from}: {exc}")
-        unknown = sorted({done.upload for done in run} - known)
-        if unknown:
-            return _error(f"{args.records_from}: not documents of {args.set}: {', '.join(unknown)}")
-        return run, registry, _kept_source(kept)
-    if not (root / "gold").is_dir():
-        return _error(f"no set at {root} (a folder with files/ and gold/)")
-    problems = layout_gold.verify_set(root, registry)
-    if problems:
-        return _error(f"{root} is not the registered set: " + "; ".join(problems[:5]))
-    unknown = sorted(set(args.only or ()) - known)
-    if unknown:
-        return _error(f"not in {args.set}: {', '.join(unknown)}")
-    source = run_record.source_state(corpus.REPO)  # before the run: the stamp names its code
-    after_listing = None
-    if sets.held_out(registry):
-        # A release run lists itself in a tracked file first: the source as it was before that
-        # write is the one to stamp, and the tree after it the one that must still hold.
-        noted = _note_release_run(listed, args.set)
-        if isinstance(noted, str):
-            return _error(noted)
-        source = noted
-        after_listing = run_record.source_state(corpus.REPO)
-
-    def said(done: Any) -> None:
-        print(f"{done.upload}: {done.error or f'{done.pages} pages'}", file=sys.stderr, flush=True)
-
-    answers = _order_answers(args)
-    if isinstance(answers, str):
-        return _error(answers)
-    run = order_report.set_run(
-        root, only=args.only or (), at_once=args.at_once, said=said, answers=answers
-    )
-    source = run_record.source_at_write(source, taken=after_listing)
-    if args.records is not None:
-        args.records.parent.mkdir(parents=True, exist_ok=True)
-        kept = {"runs": [[done.as_dict() for done in run]], "source": list(source)}
-        args.records.write_text(json.dumps(kept), encoding="utf-8")
-    return run, registry, source
-
-
-def _order_answers(args: argparse.Namespace) -> Any:
-    """`eval order --set --model-order`: where the page order step's answers come from, or the
-    error (a str) that says why the options do not make a run. The recording is replayed;
-    `--live` asks the model for what it lacks, up to `--max-usd` dollars for the whole run."""
-    from readablestem.eval import order_report
-
-    if not args.model_order:
-        if args.live or args.order_answers is not None or args.max_usd is not None:
-            return "--live, --order-answers and --max-usd are for --model-order"
-        return None
-    if args.set is None:
-        return "--model-order is for a layout gold set (--set NAME)"
-    if args.live:
-        if args.max_usd is None:
-            return "--live asks the model: it needs --max-usd (a cap in dollars for the run)"
-    elif args.max_usd is not None:
-        return "--max-usd is for --live"
-    path = args.order_answers or _order_answers_path(args)
-    if not args.live and not path.is_file():
-        return f"no recording at {path}: replay needs one (--order-answers FILE)"
-    if args.live and (problem := _live_order_problem(args.max_usd)):
-        return problem
-    return order_report.OrderAnswers(str(path), args.max_usd if args.live else None)
-
-
-def _live_order_problem(max_usd: float) -> str | None:
-    """Why a live page order run with this cap cannot start, or None."""
-    from readablestem.config import get_settings
-    from readablestem.eval import order_report
-    from readablestem.ops.limits import run_cap_problem
-
-    settings = order_report.set_settings(live=True)
-    if settings.model_provider != "anthropic":
-        return "the page order is asked of a Claude model: MODEL_PROVIDER must be anthropic"
-    # (the page order asks a call at a time per page, `model_concurrency` pages at once)
-    if problem := run_cap_problem(get_settings(), max_usd, settings.model_concurrency):
-        return f"--max-usd: {problem}"
-    return None
-
-
-def _order_answers_path(args: argparse.Namespace) -> Path:
-    """Beside the set's folder: `<cache>/layout-gold/<set>-order-answers.jsonl`. Answers are
-    kept outside the repository and outside the set's own folder."""
-    from readablestem.cli import layout_gold as sets
-
-    root = sets.set_root(args.set, args.root)
-    return root.parent / f"{args.set}-order-answers.jsonl"
-
-
-def _note_release_run(listed: Path, name: str) -> tuple[str, bool] | str:
-    """The stop rule of docs/eval.md ("Development and held-out, and the two bars", rule 5),
-    kept by the command: a held-out set is scored once for a pipeline version. The set's runs
-    are listed beside its registry (`<set>.runs.json`: the version, the source and the day,
-    nothing of the set). This run is written there before a document is read, so a run that
-    was started counts; a run for a version already listed is refused, with the reason
-    returned.
-
-    The list is a tracked file, so writing it changes the tree the run's record is stamped
-    with. What is returned for a run that may go on is therefore the state of the source read
-    before the write (`run_record.source_state`), for the record; and an entry made on a
-    tree that already had changes says `changed`: that run was not made on the head that is
-    to be released. (Two runs started in the same moment both pass, and the later write
-    drops the earlier entry: there is no lock.)"""
-    from readablestem.eval import corpus, run_record
-    from readablestem.pipeline.run import PIPELINE_VERSION
-
-    path = listed.with_suffix(".runs.json")
-    try:
-        runs = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else []
-        if not (isinstance(runs, list) and all(isinstance(run, dict) for run in runs)):
-            raise ValueError("not a list of runs")
-    except (OSError, ValueError) as exc:
-        return f"cannot read {path}: {exc}"
-    earlier = [run for run in runs if run.get("pipeline_version") == PIPELINE_VERSION]
-    if earlier:
-        return (
-            f"{name} was already scored for {PIPELINE_VERSION} ({earlier[0].get('date')}, "
-            f"source {earlier[0].get('source')}): a held-out set is scored once for a release, "
-            "and a release that failed a bar is not scored again (docs/eval.md, rule 5)"
-        )
-    source = run_record.source_state(corpus.REPO)
-    entry: dict[str, Any] = {
-        "pipeline_version": PIPELINE_VERSION,
-        "source": source[0][:8],
-        "date": dt.date.today().isoformat(),
-    }
-    if source[1]:
-        entry["changed"] = True
-    try:
-        path.write_text(json.dumps([*runs, entry], indent=2) + "\n", encoding="utf-8")
-    except OSError as exc:
-        return f"cannot write {path}: {exc}"
-    return source
-
-
-def _cmd_order(args: argparse.Namespace) -> int:
-    """`eval order`: whether each gold page of the corpus is read in order, and what else
-    is wrong on a page that is, in the page a student is given and in what the pipeline
-    holds, from a replay under the production profile, and the bar against an earlier
-    record (`eval.order_report`). With `--set`, the pages of a layout gold set, each file
-    converted with no model. Spends nothing. Exit code 0: the bar is met or none was
-    asked; 1: a page that was right is not right now; 2: the two records cannot be
-    compared, or nothing could be measured."""
-    from readablestem.eval import corpus, measure, order_report
-
-    before = None
-    if args.against is not None:
-        try:
-            before = json.loads(args.against.read_text(encoding="utf-8"))
-        except (OSError, ValueError) as exc:
-            return _error(f"cannot read {args.against}: {exc}")
-    if args.set is not None:
-        scored = _scored_set(args)
-        if isinstance(scored, int):
-            return scored
-        run, registry, source = scored
-        settings = order_report.set_settings()
-        from readablestem.cli import layout_gold as sets
-
-        held_out = sets.held_out(registry)
-        metrics = order_report.report(run, order_report.set_groups(registry), listed=not held_out)
-        of_set = order_report.set_stamp(registry, [done.upload for done in run])
-        client = (
-            "none"
-            if not args.model_order
-            else ("page-order-live" if args.live else "page-order-replay")
-        )
-        record = measure.record(
-            run, settings, metrics, of_set=of_set | {"client": client}, source=source
-        )
-    else:
-        if not (args.only or args.records_from):
-            with_gold = (entry.id for entry in corpus.load_manifest().values() if entry.gold)
-            args.only = sorted(with_gold)
-        measured = _measured(args, runs=1)
-        if isinstance(measured, int):
-            return measured
-        (run,), settings, source = measured[0][:1], measured[1], measured[2]
-        metrics = order_report.report(run)
-        record = measure.record(run, settings, metrics, source=source)
-    _write_record(args.out, record)
-    verdict = None if before is None else order_report.judge(record, before)
-    print(order_report.render(record, verdict))
-    if not metrics["uploads"]["measured"] and not metrics["uploads"]["answers_missing"]:
         return _error("no upload could be measured")
     if verdict is None or verdict.met:
         return 0
@@ -1798,15 +1507,9 @@ def register(
     )
     pipeline.set_defaults(func=_cmd_pipeline)
 
-    gate = group.add_parser(
-        "gate", help="fail when a tracked metric regressed vs a baseline, or is below a floor"
-    )
+    gate = group.add_parser("gate", help="fail when a tracked metric regressed vs a baseline")
     gate.add_argument("--current", type=Path, required=True)
-    gate.add_argument(
-        "--baseline",
-        type=Path,
-        help="baseline report (optional for tasks with floors: tables checks its floors alone)",
-    )
+    gate.add_argument("--baseline", type=Path, required=True)
     gate.add_argument(
         "--tolerance-file",
         type=Path,
@@ -1875,101 +1578,11 @@ def register(
     burden.add_argument(
         "--same",
         action="store_true",
-        help="with --against: every upload measured now must ask for exactly the decisions "
-        "the record has, fewer or more (CI's eval gate); an upload this machine cannot "
-        "replay is not compared",
+        help="with --against: every page measured now must say exactly what the record has, "
+        "and every upload ask for exactly its decisions, fewer or more (CI's eval gate); an "
+        "upload this machine cannot replay is not compared",
     )
     burden.set_defaults(func=_cmd_burden)
-
-    ledger = group.add_parser(
-        "ledger",
-        help="the quality ledger: every row from the records the evals keep, with counts, a "
-        "bound and a label, held against its release bar and its goal bar (measures nothing)",
-    )
-    ledger.add_argument(
-        "--records", type=Path, metavar="DIR", help="the kept records (default: data/eval)"
-    )
-    ledger.add_argument(
-        "--bars", type=Path, metavar="FILE", help="default: ledger-bars.json beside the records"
-    )
-    ledger.add_argument("--out", type=Path, help="write the ledger here as JSON")
-    ledger.add_argument(
-        "--for-release",
-        action="store_true",
-        help="also fail when a row that has a release bar has no held-out figure of this release",
-    )
-    ledger.add_argument(
-        "--register-bars",
-        action="store_true",
-        help="write this run's held-out figures as the release bars of rows that have none "
-        "on that set",
-    )
-    ledger.add_argument(
-        "--replace-bar",
-        action="append",
-        default=[],
-        metavar="ROW",
-        help="replace this row's release bar with this run's held-out figure (repeat); a "
-        "reading-order bar is then written under the current version of the scorer",
-    )
-    ledger.add_argument(
-        "--bar-set",
-        action="append",
-        default=[],
-        metavar="SET",
-        help="write release bars only from this held-out set (repeat); a row may hold a bar "
-        "for each set",
-    )
-    ledger.set_defaults(func=_cmd_ledger)
-
-    order = group.add_parser(
-        "order",
-        help="whether each gold page is read in order and what else is wrong on it, in the "
-        "page a student is given, from a replay of the corpus, and the bar against an "
-        "earlier record (spends nothing)",
-    )
-    _add_measure_args(order, at_once=4)
-    order.add_argument("--against", type=Path, help="an earlier record to hold the bar against")
-    order.add_argument(
-        "--set",
-        metavar="NAME",
-        help="score a layout gold set (data/gold/layout/NAME.json) and not the corpus: each "
-        "file converted with no model",
-    )
-    order.add_argument("--root", type=Path, help="the set's folder (default: the cache's)")
-    order.add_argument("--registry", type=Path, help="default: data/gold/layout/<set>.json")
-    order.add_argument(
-        "--model-order",
-        action="store_true",
-        help="with --set: convert with the model's page order on, its answers replayed from a "
-        "recording (--order-answers); every other model step stays off. Spends nothing "
-        "unless --live",
-    )
-    order.add_argument(
-        "--order-answers",
-        type=Path,
-        metavar="FILE",
-        help="the page order's recording (default: <cache>/layout-gold/<set>-order-answers.jsonl)",
-    )
-    order.add_argument(
-        "--live",
-        action="store_true",
-        help="with --model-order: ask the model for the answers the recording lacks and add "
-        "them to it; one document at a time, and it needs --max-usd. Not for a builder",
-    )
-    order.add_argument(
-        "--max-usd",
-        type=float,
-        metavar="USD",
-        help="with --live: the cap in dollars for the whole run (it bounds reservations, not "
-        "spend: several times the expected cost)",
-    )
-    order.add_argument(
-        "--for-release",
-        action="store_true",
-        help="score a held-out set: once, for a release, never while the reader is changed",
-    )
-    order.set_defaults(func=_cmd_order)
 
     outputs = group.add_parser(
         "outputs",

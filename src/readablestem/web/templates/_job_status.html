@@ -20,6 +20,8 @@
     {% elif state.download_in_status %}
       {% set next_step = ("/jobs/" ~ job.id ~ "/download", "Download the HTML file") %}
     {% endif %}
+  {% elif state.key == "newer_version" and state.steps %}{# its result cannot be read, its file can #}
+    {% set next_step = (state.steps[0].href, "Download the HTML file") %}
   {% endif %}
   <div class="status-head">
     <p class="status-line"><span class="status-badge status-{{ state.badge }}">{{ state.label }}</span>
@@ -45,9 +47,11 @@
   {% endif %}
   {# What of a finished job was not converted, beside its open decisions (a partly
      converted job says it as its message). #}
-  {% if state.key != "partly_converted" %}{% for gap in state.gaps %}
+  {% if state.key not in ("partly_converted", "not_finished") %}{% for gap in state.gaps %}
   <p class="gap-note">{{ gap.text }}</p>
   {% endfor %}{% endif %}
+  {# Parts nobody has read yet: converting them is the main action, before any decision. #}
+  {% if state.key == "not_finished" and job.is_owner %}{% include "_job_retry.html" %}{% endif %}
   {# The way to ask for scanned and handwritten pages to be read: one button that converts the
      same document again with the box checked (`states.read_pages_step`, `web.retry.read_pages`):
      a gap's action, or the next step of a document that stopped because every page is one. #}
@@ -61,15 +65,10 @@
   {% if paused_sentence|default("") %}
   <p id="paused-note">{{ paused_sentence }}</p>
   {% endif %}
-  {% if provider_down|default(false) and job.status in ("queued", "running") %}
+  {% if provider_down|default(false) and job.status == "running" %}
   <p id="provider-down-note">The model is not answering right now, so this document
     may stop early with items not converted. If it does, “Try again” converts them once the
     service is back; nothing is lost.</p>
-  {% endif %}
-  {# Product analytics (web/analytics.py): the person has just seen the job finish. The
-     loader sends it once per job in this browser. Counts and a status, nothing else. #}
-  {% if analytics_on|default(false) and conversion_event|default(none) %}
-  <span hidden data-ph-event="conversion_completed" data-ph-once="conv-{{ job.id }}" data-ph-props='{{ conversion_event|tojson }}'></span>
   {% endif %}
 </div>
 {% if finished_swap|default(false) %}

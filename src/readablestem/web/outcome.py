@@ -17,11 +17,11 @@ quote the document.
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Literal
 
-from readablestem.core.types import PageType, Status
+from readablestem.core.types import PENDING_STATUSES, PageType, Status
 from readablestem.pipeline import page_type
 from readablestem.pipeline.checked_words import source_noun
 from readablestem.web import strings
@@ -62,7 +62,11 @@ def _not_converted(result_json: dict[str, Any] | None, reason: str) -> tuple[int
     if not result_json:
         return None
     fixes = [f for f in result_json.get("fixes") or [] if isinstance(f, dict)]
-    model_fixes = [f for f in fixes if f.get("kind") in _MODEL_KINDS]
+    model_fixes = [
+        f
+        for f in fixes
+        if f.get("kind") in _MODEL_KINDS and f.get("reason") not in page_type.KEPT_IMAGE_REASONS
+    ]
     stopped = [f for f in model_fixes if f.get("status") == "failed" and f.get("reason") == reason]
     return len(stopped), len(model_fixes), _kinds_phrase(model_fixes)
 
@@ -87,58 +91,123 @@ def _pages_text(pages: list[int]) -> str:
     return f"{_plural(len(pages), 'Page', 'Pages')} {listed}"
 
 
-def _left_to_rules(notices: Iterable[Any]) -> list[int]:
-    """The 0-based pages a spend cap stopped the page reader before, which stand as this tool's
-    own rules read them (`page_reader_stopped`), from a stored result's notices."""
-    found = (n for n in notices if isinstance(n, dict) and n.get("code") == "page_reader_stopped")
-    return sorted({n["page"] for n in found if isinstance(n.get("page"), int)})
+@dataclass(frozen=True)
+class Stopped:
+    """The 0-based pages of a stored result that nobody has read yet, by what stopped them:
+    the model service (it failed, refused the call or did not answer in time) or a spend cap."""
+
+    service: tuple[int, ...] = ()
+    limit: tuple[int, ...] = ()
+
+    @property
+    def pages(self) -> tuple[int, ...]:
+        return (*self.service, *self.limit)
+
+
+# The outcomes of a page's record (`ImagePageRecord.outcome`) that mean the service stopped it. The
+# page reader writes the outcome of its last call as "model:<outcome>".
+SERVICE_STOPS = frozenset({"api_error", "timeout"})
+# The notices that say it of a page: the spend caps', and the service's.
+LIMIT_NOTICES = frozenset({"page_reader_stopped", "reader_limit_reached"})
+SERVICE_NOTICES = frozenset({"reader_service_failed"})
+
+
+def stopped_pages(result_json: Mapping[str, Any] | None) -> Stopped:
+    """Which pages did the service or a limit stop? The one place that says it: the notes on a
+    finished job, "Convert the missing items", whether a new run replaces an earlier file
+    (`cut_short`) and whether the answers already paid for are kept all ask here.
+
+    Read from the page records (`image_pages.per_page`) and from the notices that name such a page
+    (`LIMIT_NOTICES`, `SERVICE_NOTICES`). An answer that came and could not be used is not here:
+    asking again is not known to help. A page kept as a picture that a person has decided about is
+    not here either."""
+    data = result_json or {}
+    service: set[int] = set()
+    limit: set[int] = set()
+    summary = data.get("image_pages")
+    records = summary.get("per_page") if isinstance(summary, dict) else None
+    for record in records or []:
+        if not isinstance(record, dict) or not isinstance(page := record.get("page"), int):
+            continue
+        outcome = str(record.get("outcome") or "").removeprefix("model:")
+        if outcome in SERVICE_STOPS:
+            service.add(page)
+        elif outcome.startswith("budget_"):
+            limit.add(page)
+    for notice in data.get("notices") or []:
+        if not isinstance(notice, dict) or not isinstance(page := notice.get("page"), int):
+            continue
+        if notice.get("code") in LIMIT_NOTICES:
+            limit.add(page)
+        elif notice.get("code") in SERVICE_NOTICES:
+            service.add(page)
+    decided = _decided_pages(data)
+    return Stopped(tuple(sorted(service - limit - decided)), tuple(sorted(limit - decided)))
+
+
+def _decided_pages(data: Mapping[str, Any]) -> set[int]:
+    """The pages kept whole as a picture whose decision a person has made."""
+    made = {
+        f.get("element_id")
+        for f in data.get("fixes") or []
+        if isinstance(f, dict)
+        and f.get("reason") in page_type.KEPT_PAGE_REASONS
+        and f.get("status") not in PENDING_STATUSES
+    }
+    return {
+        e["page"]
+        for e in (data.get("elements") or [] if made else [])
+        if isinstance(e, dict) and e.get("id") in made and isinstance(e.get("page"), int)
+    }
 
 
 KEPT = "The HTML keeps their original images, marked “Not converted”."
 
-# A finished job converted while the model provider was down: most of its equations, figures
-# and tables failed because the service returned errors or did not answer in time. Read
-# from the stored result (the job itself carries no code); every such item is an open
-# decision, so a list that reads no result shows the job as needing decisions, and the
-# note goes away once the instructor has filled enough of them in on the review screen.
+# Why an equation, figure or table failed when the model service is the cause: it returned errors or
+# did not answer in time.
 OUTAGE_REASONS = frozenset({"model_api_error", "model_timeout"})
 
 
-def _outage(result_json: dict[str, Any] | None) -> tuple[int, int, str] | None:
-    """(fixes the service failed, model fixes, what they are) when more than half failed
-    that way."""
-    if not result_json:
-        return None
-    fixes = [f for f in result_json.get("fixes") or [] if isinstance(f, dict)]
+def _outage(result_json: Mapping[str, Any] | None) -> tuple[int, int, str]:
+    """(fixes the service failed, model fixes, what they are)."""
+    fixes = [f for f in (result_json or {}).get("fixes") or [] if isinstance(f, dict)]
     model = [
         f
         for f in fixes
         if f.get("kind") in _MODEL_KINDS and f.get("reason") not in page_type.KEPT_IMAGE_REASONS
     ]
     failed = [f for f in model if f.get("status") == "failed" and f.get("reason") in OUTAGE_REASONS]
-    if failed and 2 * len(failed) > len(model):
-        return len(failed), len(model), _kinds_phrase(model)
-    return None
+    return len(failed), len(model), _kinds_phrase(model)
+
+
+def service_stopped(result_json: Mapping[str, Any] | None) -> bool:
+    """The model service left part of this finished document unread or unconverted."""
+    return bool(stopped_pages(result_json).service or _outage(result_json)[0])
 
 
 def cut_short(new: DocumentResult, earlier: dict[str, Any] | None) -> str | None:
     """Why a new conversion of a finished document is not kept, as the code of a run that did
     not finish, or None when it is kept: a spend cap or the model service ended its model work
-    early, and it leaves more items unconverted, or more pages not read by the model, than the
-    `earlier` result does. One that leaves fewer ("Convert the missing parts" that got part of
-    the way) replaces the earlier file."""
-    failed = [fix.reason or "" for fix in new.fixes if fix.status == Status.FAILED]
+    early, and it leaves more items unconverted, or more pages unread, than the `earlier` result
+    does. One that leaves fewer ("Convert the missing items" that got part of the way) replaces
+    the earlier file."""
+    made = new.model_dump(mode="json", include={"fixes", "elements", "image_pages", "notices"})
+    failed = [f.get("reason") or "" for f in made["fixes"] if f["status"] == Status.FAILED]
+    stopped = stopped_pages(made)
     capped = new.stopped_by or next((r for r in failed if r.startswith("budget_")), None)
-    if capped is None and OUTAGE_REASONS.isdisjoint(failed):
+    if capped is None and not stopped.pages and OUTAGE_REASONS.isdisjoint(failed):
         return None
     before = [f for f in (earlier or {}).get("fixes") or [] if isinstance(f, dict)]
-    pages = sum(n.code == "page_reader_stopped" for n in new.notices)
-    if len(failed) <= sum(f.get("status") == Status.FAILED for f in before) and pages <= len(
-        _left_to_rules((earlier or {}).get("notices") or [])
-    ):
+    if len(failed) <= sum(f.get("status") == Status.FAILED for f in before) and len(
+        stopped.pages
+    ) <= len(stopped_pages(earlier).pages):
         return None
-    return capped or "model_unanswered"
+    return capped or MODEL_UNANSWERED
 
+
+# The code of a run the model service ended early: of a finished job that holds parts it left out
+# (`service_stopped`), and of a new run that is not kept for them (`cut_short`).
+MODEL_UNANSWERED = "model_unanswered"
 
 # A LaTeX source job whose reader left words or pictures out (`source.ltx_reader`, the
 # `source_unread` notice): the file is finished but not whole. Read from the stored result's
@@ -236,7 +305,7 @@ FAILURES: dict[str, Failure] = {
         "Conversions are not set up on this server yet. Nothing was "
         "converted or sent anywhere. Tell the person who runs this site.",
     ),
-    "model_unanswered": Failure(
+    MODEL_UNANSWERED: Failure(
         "service",
         "The model service did not answer for part of it.",
         hint="Use “Try again” in a little while.",
@@ -448,24 +517,49 @@ WAITING_BUDGET = (
     "Your document stays in the queue and starts then; you can leave this page."
 )
 
+# A finished document nobody has opened (`states`, "not_checked").
+NOT_OPENED = (
+    "Nobody has looked at the converted file yet, so read it through before it goes to students."
+)
+
+# The same while the model service is down (`web.provider_health`): the worker claims nothing.
+# A finished document whose stored result this version cannot read: a newer version of the tool
+# made it, before the tool was rolled back.
+NEWER_VERSION = (
+    "This document was made by a newer version of this tool than the one running now, so its "
+    "review and its details open again when the tool is updated. Nothing is lost."
+)
+NEWER_VERSION_FILE = "The converted file is as it was, and can be downloaded."
+WAITING_SERVICE = (
+    "The model is not answering right now, so no conversion can start. Your document stays in "
+    "the queue and starts by itself when the model answers again; you can leave this page."
+)
+
+
+def _were_not_read(pages: tuple[int, ...]) -> str:
+    verb = _plural(len(pages), "was", "were")
+    return f"{_pages_text(list(pages))} {verb} not read by the model."
+
 
 def outage_message(result_json: dict[str, Any] | None, *, offered: bool = True) -> str:
-    """The gap note of a finished job converted while the model provider was down, or "".
-    `offered`: "Convert the missing parts" is offered, so the note may say to use it."""
-    outage = _outage(result_json)
-    if outage is None:
+    """The gap note of a finished job the model service left parts of, or "" when it answered for
+    all of it. `offered`: "Convert the missing items" is offered, so the note may say to use it."""
+    n, total, kinds = _outage(result_json)
+    pages = stopped_pages(result_json).service
+    if not (n or pages):
         return ""
-    n, total, kinds = outage
-    text = (
-        f"The model did not answer for {n} of {total} {kinds}, so they were not "
-        f"converted. Nothing is wrong with your PDF. {KEPT}"
-    )
+    said = ["The model service failed or did not answer in time for part of this document."]
+    if pages:
+        said.append(_were_not_read(pages))
+    if n:
+        said.append(f"{n} of {total} {kinds} were not converted. {KEPT}")
+    said.append("Nothing is wrong with your PDF.")
     if offered:
-        text += (
-            f" Use “{strings.CONVERT_MISSING_ITEMS}” below, now or later: only those items "
-            "are sent again, and it does not use up your daily pages."
+        said.append(
+            f"Use “{strings.CONVERT_MISSING_ITEMS}”, now or later: only what is missing "
+            "is sent again, and it does not use up your daily pages."
         )
-    return text
+    return " ".join(said)
 
 
 def budget_message(result_json: dict[str, Any] | None, code: str, *, offered: bool = True) -> str:
@@ -473,28 +567,21 @@ def budget_message(result_json: dict[str, Any] | None, code: str, *, offered: bo
     left unconverted by it (F-319: never "0 of N were not converted"). Pages the page reader did
     not get to are named after the items. `offered`: as in `outage_message`."""
     counts = _not_converted(result_json, code)
-    pages = _left_to_rules((result_json or {}).get("notices") or [])
+    pages = stopped_pages(result_json).limit
     none_left = counts is not None and counts[0] == 0
     if none_left and not pages:
         return ""
 
     def left(cause: str) -> str:
         said = f"{cause}." if none_left else f"{_count_sentence(counts, cause)} {KEPT}"
-        if pages:
-            have = _plural(
-                len(pages),
-                "was not read by the model, so it has",
-                "were not read by the model, so they have",
-            )
-            said += f" {_pages_text(pages)} {have} the text and layout this tool's rules found."
-        return said
+        return f"{said} {_were_not_read(pages)}" if pages else said
 
     if code == "budget_daily":
         text = left("Today's conversion budget ran out part way through")
         if offered:
             text += (
-                f" After 00:00 UTC use “{strings.CONVERT_MISSING_ITEMS}” below to convert "
-                "them: only those items are sent again, and it does not use up your daily pages."
+                f" After 00:00 UTC use “{strings.CONVERT_MISSING_ITEMS}” to convert "
+                "them: only what is missing is sent again, and it does not use up your daily pages."
             )
         return text
     return (
@@ -507,8 +594,9 @@ def budget_message(result_json: dict[str, Any] | None, code: str, *, offered: bo
 def pages_message(result_json: dict[str, Any] | None) -> str:
     """The gap note of a finished job with pages kept as images, or "" when every such page
     was left out of the file (T3-16)."""
-    by_reason, handwriting, _ = _kept(result_json)
-    if not (by_reason or handwriting) and (result_json or {}).get("omitted"):
+    by_reason, handwriting = _kept_and_final(result_json)
+    data = result_json or {}
+    if not (by_reason or handwriting) and (data.get("omitted") or stopped_pages(data).pages):
         return ""
     return _pages_message(result_json)
 
@@ -526,6 +614,18 @@ PAGE_WORDS = {
     ),
     "page_read_failed": ("could not be read", "could not be read"),
     "page_not_rendered": ("could not be shown", "could not be shown"),
+    page_type.READER_SERVICE_FAILED: (
+        "got no answer from the model service",
+        "got no answer from the model service",
+    ),
+    page_type.READER_LIMIT_REACHED: (
+        "could not be read before a spending limit was reached",
+        "could not be read before a spending limit was reached",
+    ),
+    page_type.READER_ANSWER_UNUSABLE: (
+        "got no answer from the model that could be used",
+        "got no answer from the model that could be used",
+    ),
 }
 HANDWRITING_ON_PAGE = "handwriting_on_page"
 HIDDEN_FEW = 3  # pipeline.page_type.HIDDEN_FEW: hidden characters that count as a layer
@@ -563,6 +663,21 @@ def _kept(result_json: dict[str, Any] | None) -> tuple[dict[str, list[int]], lis
         for t in data.get("page_types") or []
     )
     return {r: sorted(set(p)) for r, p in by_reason.items()}, sorted(handwriting), hidden
+
+
+def kept_pages(result_json: dict[str, Any] | None) -> list[int]:
+    """The 0-based pages of a stored result kept whole or in part as pictures."""
+    by_reason, handwriting, _ = _kept(result_json)
+    return sorted({p for pages in by_reason.values() for p in pages}.union(handwriting))
+
+
+def _kept_and_final(result_json: dict[str, Any] | None) -> tuple[dict[str, list[int]], list[int]]:
+    """`_kept` without the pages the service or a limit stopped: those have a note and an offer of
+    their own (`stopped_pages`)."""
+    by_reason, handwriting, _ = _kept(result_json)
+    stopped = set(stopped_pages(result_json).pages)
+    final = {r: left for r, p in by_reason.items() if (left := [q for q in p if q not in stopped])}
+    return final, handwriting
 
 
 # The kinds `page_type.ImagePageCount` counts, in the words of `PAGE_WORDS` (the job page's
@@ -673,8 +788,8 @@ def image_pages_offer(
 # A page the image page pass was asked to read and kept as an image: the job asked for its
 # scanned and handwritten pages (ux-instructor row 6). Its fix keeps the reason the page was
 # kept for ("scanned_page", ...), as for a page never sent, so what is said of it comes from
-# the pass's record of it (`ImagePageRecord.outcome`): it "could not be read this time", never
-# "this tool does not convert scans". A try asks again for every answer that was not kept
+# the pass's record of it (`ImagePageRecord.outcome`): it "could not be read this time".
+# A try asks again for every answer that was not kept
 # (`pipeline.run._PageAnswers` keeps an answer it could read, nothing else), so a page with one
 # of these outcomes may be read on another try; "empty" (an answer with nothing usable, kept),
 # "no_image" and a spend cap's stop would not change.
@@ -708,7 +823,7 @@ def not_read_pages(result: DocumentResult) -> frozenset[int]:
 
 def read_again_pages(result_json: dict[str, Any] | None) -> list[int]:
     """The 0-based pages kept as images whose reading may work on another try."""
-    by_reason, _, _ = _kept(result_json)
+    by_reason, _ = _kept_and_final(result_json)
     kept = {p for pages in by_reason.values() for p in pages}
     return sorted(
         p for p, why in tried_in(result_json).items() if p in kept and why in READ_AGAIN_OUTCOMES
@@ -719,9 +834,13 @@ def _pages_message(result_json: dict[str, Any] | None) -> str:
     """ "Pages 2 and 5 are handwritten, so they were not converted. ..." from the result. A
     page the job asked to be read and that was tried is said apart: it could not be read this
     time (`tried_in`)."""
-    by_reason, handwriting, hidden = _kept(result_json)
+    by_reason, handwriting = _kept_and_final(result_json)
+    hidden = _kept(result_json)[2]
     tried = tried_in(result_json)
     sentences = []
+    # (a page the page reader took has its own words, which say it was tried)
+    own = {r: pages for r, pages in by_reason.items() if r in page_type.UNREAD_BY_READER}
+    tried = {p: why for p, why in tried.items() if not any(p in pages for pages in own.values())}
     missed = sorted({p for pages in by_reason.values() for p in pages if p in tried})
     if missed:
         it = _plural(len(missed), "it", "they")

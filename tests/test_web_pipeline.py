@@ -36,7 +36,7 @@ PDF = Path(__file__).parent / "fixtures" / "layout" / "worked_example.pdf"
 
 class Site:
     def __init__(self, tmp_path: Path) -> None:
-        settings = make_settings(tmp_path, max_pages_per_job=30)
+        settings = make_settings(tmp_path, feature_page_reader=False, max_pages_per_job=30)
         self.app = create_app(
             settings, client_factory=lambda s, b: make_vision_client(s, b, fake=True)
         )

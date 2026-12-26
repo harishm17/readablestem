@@ -97,7 +97,6 @@ from readablestem.pipeline import (
     equation_step,
     figure_details,
     figure_step,
-    hyphens,
     image_page,
     inline_text,
     language,
@@ -108,7 +107,6 @@ from readablestem.pipeline import (
     table_step,
 )
 from readablestem.pipeline.image_page import Block, Built, _Builder
-from readablestem.pipeline.layout.joins import text_goes_on
 from readablestem.pipeline.maths_marks import formulas
 from readablestem.pipeline.page_reader import VOCABULARY, LayerLine, ReaderPage
 from readablestem.pipeline.page_reader_answer import Answer, Node, Report
@@ -179,8 +177,7 @@ _STYLE_RUNS = {"strong": "strong", "em": "emphasis", "code": "code", "mark": "hi
 
 @dataclass
 class Piece:
-    """One answer and the request it answered (a page read whole is one piece; a page read in
-    two halves is two, top first)."""
+    """A page's answer and the request it answered."""
 
     answer: Answer
     request: ReaderPage
@@ -287,23 +284,19 @@ def inline_hosts(element: Element) -> bool:
     return inline_text.hosts_notes(element)
 
 
-def merged_report(pieces: Sequence[Piece]) -> PageReport:
-    """The reports of a page's pieces as one (a page's top half says whether it continues from
-    the previous page, its bottom half whether it continues to the next)."""
-    out = PageReport()
-    for index, piece in enumerate(pieces):
-        report: Report = piece.answer.report
-        out.page_label = out.page_label or report.page_label
-        out.left_out += report.left_out
-        out.unreadable += report.unreadable
-        out.too_dense += report.too_dense
-        out.logical_pages += report.logical_pages
-        out.reviewer_notes += report.reviewer_notes
-        if index == 0:
-            out.continues_from_previous = report.continues_from_previous
-        if index == len(pieces) - 1:
-            out.continues_to_next = report.continues_to_next
-    return out
+def report_of(piece: Piece) -> PageReport:
+    """What the answer's report says about the page."""
+    report: Report = piece.answer.report
+    return PageReport(
+        page_label=report.page_label,
+        left_out=report.left_out,
+        unreadable=report.unreadable,
+        too_dense=report.too_dense,
+        logical_pages=report.logical_pages,
+        continues_from_previous=report.continues_from_previous,
+        continues_to_next=report.continues_to_next,
+        reviewer_notes=report.reviewer_notes,
+    )
 
 
 # ------------------------------------------------------------------------------ placing
@@ -318,11 +311,10 @@ def _units_of_box(
     box: tuple[float, float, float, float], piece: Piece
 ) -> tuple[int, int, int, int] | None:
     """A box in the picture the model saw, as thousandths of the whole page's picture."""
-    width, height = piece.request.whole_size
+    width, height = piece.request.picture_size
     if width <= 0 or height <= 0:
         return None
     x0, y0, x1, y1 = box
-    y0, y1 = y0 + piece.request.offset_y, y1 + piece.request.offset_y
     units = (
         round(x0 / width * 1000),
         round(y0 / height * 1000),
@@ -381,65 +373,65 @@ def _cited_lines(src: str) -> list[int]:
 
 # A running head stands in this share of the page's height at the top, a running foot in as
 # much at the bottom.
-_HEAD_BAND: Final = 0.15
+HEAD_BAND: Final = 0.15
 _QUOTES: Final = re.compile(r"\s*»|«\s*|[\"\u201c\u201d]")
-_RUNNING: Final = (re.compile("head", re.I), re.compile(r"\bfoot(er)?\b", re.I))
+# (not another "heading": a title of the text)
+RUNNING: Final = (
+    re.compile(r"head(?!ing)|\b(?:running|page) heading", re.I),
+    re.compile(r"\bfoot(er)?\b", re.I),
+)
 _PAGE = r"(?:p ?a ?g ?e|pg|seite|p[a\u00e1]gina|p[a\u00e1]g|strona|sida|sivu)"
 _OF = r"(?:\s*(?:/|of|von|de|di|sur|av|z)\s*[\divxlc]{1,7}(?!\w))?"
 _RAISED: Final = re.compile(r"[A-Za-z0-9]+(?:[,;\u2013-][A-Za-z0-9]+)*")
 
 
-def keep_head(pieces: Sequence[Piece], frame: BBox) -> None:
+def keep_head(piece: Piece, frame: BBox) -> None:
     """Put the running head and foot the reader left out back at the top of the document's first
-    page (`pieces`: whole, or its two halves). They repeat what the document is (the course, the
-    sheet's number, the day it is due, who teaches it and where), so they are read once, where
-    the document starts, and left out of the pages after it. The words are the PDF's own lines,
-    or the report's where those are the same characters (a raised "th" is a line of its own in
-    the PDF) and leave no blank out; words the page has already are not said twice. Only what the
-    report calls a head or a foot: a page number, a stamp and a line that is not on the page stay
-    out."""
-    band = _HEAD_BAND * (frame[3] - frame[1])
-    said = _source_text(Node("#root", children=[n for p in pieces for n in p.answer.nodes]))
+    page. They repeat what the document is (the course, the sheet's number, the day it is due,
+    who teaches it and where), so they are read once, where the document starts, and left out of
+    the pages after it. The words are the PDF's own lines, or the report's where those are the
+    same characters (a raised "th" is a line of its own in the PDF) and leave no blank out; words
+    the page has already are not said twice. Only what the report calls a head or a foot: a page
+    number, a stamp and a line that is not on the page stay out."""
+    band = HEAD_BAND * (frame[3] - frame[1])
+    said = _source_text(Node("#root", children=piece.answer.nodes))
     kept: list[Node | str] = []
     for foot in (False, True):
         words: dict[int, str] = {}  # (by the line each starts with)
         cited: list[int] = []
-        label = next(
-            (p.answer.report.page_label for p in pieces if p.answer.report.page_label), None
-        )
-        for piece in pieces:
-            layer = {
-                line.number: line
-                for line in piece.request.layer
-                if (line.bbox[1] >= frame[3] - band if foot else line.bbox[3] <= frame[1] + band)
-            }
-            for entry in piece.answer.report.left_out:
-                what, why = entry.get("what") or "", entry.get("why") or ""
-                if _RUNNING[foot].search(f"{what} {why}") is None:
-                    continue
-                lines = [n for n in _cited_lines(entry.get("where") or "") if n in layer]
-                own = {n: _without_page_number(layer[n].stored, label) for n in lines}
-                new = [n for n in lines if n not in cited and own[n] and not _says(said, own[n])]
-                printed = " ".join(own[n] for n in new)
-                if sum(map(str.isalpha, printed)) < 3:
-                    continue
-                kept_lines = [" ".join(own[n].split()).rstrip(",;") for n in new]
-                words[new[0]] = ", ".join(dict.fromkeys(kept_lines))
-                if new == [n for n in lines if own[n]] and "__" not in printed:
-                    # the report writes the words after a colon or in brackets, maybe quoted
-                    for read in (what.partition(": ")[2], what.partition("(")[2].rstrip(")")):
-                        if not _QUOTES.search(printed):
-                            read = _QUOTES.sub("", read)
-                        read = _without_page_number(read, label)
-                        if _letters(read) == _letters(printed):
-                            words[new[0]] = " ".join(read.split())
-                cited += new
-                said += f" {printed}"
+        label = piece.answer.report.page_label or None
+        layer = {
+            line.number: line
+            for line in piece.request.layer
+            if (line.bbox[1] >= frame[3] - band if foot else line.bbox[3] <= frame[1] + band)
+        }
+        for entry in piece.answer.report.left_out:
+            what, why = entry.get("what") or "", entry.get("why") or ""
+            if RUNNING[foot].search(f"{what} {why}") is None:
+                continue
+            lines = [n for n in _cited_lines(entry.get("where") or "") if n in layer]
+            own = {n: _without_page_number(layer[n].stored, label) for n in lines}
+            new = [n for n in lines if n not in cited and own[n] and not _says(said, own[n])]
+            printed = " ".join(own[n] for n in new)
+            if sum(map(str.isalpha, printed)) < 3:
+                continue
+            kept_lines = [" ".join(own[n].split()).rstrip(",;") for n in new]
+            words[new[0]] = ", ".join(dict.fromkeys(kept_lines))
+            if new == [n for n in lines if own[n]] and "__" not in printed:
+                # the report writes the words after a colon or in brackets, maybe quoted
+                for read in (what.partition(": ")[2], what.partition("(")[2].rstrip(")")):
+                    if not _QUOTES.search(printed):
+                        read = _QUOTES.sub("", read)
+                    read = _without_page_number(read, label)
+                    if _letters(read) == _letters(printed):
+                        words[new[0]] = " ".join(read.split())
+            cited += new
+            said += f" {printed}"
         if words:
             source = ",".join(f"L{n}" for n in sorted(cited))
             text = ", ".join(words[n] for n in sorted(words))
             kept.append(Node("p", {"data-src": source}, children=[text]))
-    pieces[0].answer.nodes[:0] = kept
+    piece.answer.nodes[:0] = kept
 
 
 def _without_page_number(line: str, label: str | None) -> str:
@@ -720,11 +712,10 @@ def _wide_space_around(latex: str) -> tuple[bool, str, bool]:
 
 
 class _Walker:
-    def __init__(self, builder: _Builder, pieces: Sequence[Piece], counts: Counter[str]) -> None:
+    def __init__(self, builder: _Builder, piece: Piece, counts: Counter[str]) -> None:
         self.builder = builder
-        self.pieces = list(pieces)
         self.counts = counts
-        self.piece = self.pieces[0]
+        self.piece = piece
         # Notes of a block that holds nothing else, before any block of the page has come:
         # they go on the first block. Every other note is placed by the block it is found in,
         # which passes a list of its own to whatever reads the words under it (`plain`), so
@@ -764,7 +755,7 @@ class _Walker:
         # Captions that stood outside their table or figure, by the `id` of the one they belong
         # to, each with whether it stood before it (`_attach_captions`).
         self._extra_captions: dict[int, list[tuple[Node, bool]]] = {}
-        self._cited: tuple[Piece, Counter[int]] | None = None  # (`_citations`, made once a piece)
+        self._cited: Counter[int] | None = None  # (`_citations`, made once)
         # The page's footnotes (the mark of each, "" when it has none, and its element's id) and
         # the marks that stand in the text: linked once the page is built (`_link_footnotes`).
         self.footnotes: list[tuple[str, str]] = []
@@ -998,8 +989,8 @@ class _Walker:
         self.counts[f"notes_on_{host}"] += 1
 
     def _hang(self, notes: Sequence[tuple[str, str]]) -> None:
-        """Notes that stand alone: the note of the block before them, at its end (of the
-        first block of the page when none is before), with the doubts read in them."""
+        """Notes that stand alone: the note of the block before them, after it (`Note.apart`; of
+        the first block of the page when none is before), with the doubts read in them."""
         stray, self.stray[:] = list(self.stray), []
         self._adopt(stray)
         if not notes:
@@ -1010,14 +1001,15 @@ class _Walker:
             self.leading.extend(notes)
             return
         host = elements[at]
-        end = len(host.text or "") if inline_hosts(host) else 0
+        apart = inline_hosts(host)
+        end = len(host.text or "") if apart else 0
         for kind, _ in notes:
             self._counted(kind, host.kind.value)
         elements[at] = host.model_copy(
             update={
                 "notes": [
                     *host.notes,
-                    *(Note(at=end, text=t, kind=k) for k, t in notes),  # ty: ignore[invalid-argument-type]
+                    *(Note(at=end, text=t, kind=k, apart=apart) for k, t in notes),  # ty: ignore[invalid-argument-type]
                 ]
             }
         )
@@ -1128,7 +1120,10 @@ class _Walker:
                 cleaned = equation_step.read_latex(clean)
                 ok = clean.strip() and equation_step._convert(cleaned, "inline")[0] is not None
                 maths.append(cleaned if ok else None)
-                pieces.append(f"{_MARK}{len(maths) - 1}{_MARK} {self._tag_words(labels)}")
+                mark = f"{_MARK}{len(maths) - 1}{_MARK}"
+                pieces.append(
+                    _apart("".join(pieces), mark, text[found.end :]) + self._tag_words(labels)
+                )
                 at = found.end
                 continue
             if marking is not None and clean.strip():  # a formula of a caption: an equation
@@ -1136,7 +1131,8 @@ class _Walker:
                 element = image_page._inline_equation(clean, parent, box, self.builder, _carrier())
                 if element is not None:
                     found_equations.append(element)
-                    pieces.append(f" {inline_marker(element.id)} {self._tag_words(labels)}")
+                    mark = _apart("".join(pieces), inline_marker(element.id), text[found.end :])
+                    pieces.append(mark + self._tag_words(labels))
                     at = found.end
                     continue
             cleaned = equation_step.read_latex(clean)
@@ -1234,7 +1230,8 @@ class _Walker:
                 self.counts["description_unconverted"] += 1
                 self._unspoken(clean)
             kept = reading[0] if reading is not None else image_page._clean_literal(clean)
-            pieces.append(f" \\({kept}\\) " if kept else " ")
+            said = "".join(pieces)
+            pieces.append(_apart(said, f"\\({kept}\\)", text[found.end :]) if kept else " ")
             pieces.append(self._tag_words(labels))
             at = found.end
         pieces.append(text[at:])
@@ -1580,9 +1577,9 @@ class _Walker:
         return any(self._citations()[n] > 1 for n in _cited_lines(src or ""))
 
     def _citations(self) -> Counter[int]:
-        """How many blocks of the piece being read cite each layer line: the innermost ones (a
-        list and its items cite the same lines)."""
-        if self._cited is None or self._cited[0] is not self.piece:
+        """How many blocks of the answer cite each layer line: the innermost ones (a list and
+        its items cite the same lines)."""
+        if self._cited is None:
             counted: Counter[int] = Counter()
 
             def walk(node: Node) -> bool:
@@ -1595,8 +1592,8 @@ class _Walker:
             for block in self.piece.answer.nodes:
                 if isinstance(block, Node):
                     walk(block)
-            self._cited = (self.piece, counted)
-        return self._cited[1]
+            self._cited = counted
+        return self._cited
 
     # -- lists ------------------------------------------------------------------------
 
@@ -2466,7 +2463,8 @@ class _Walker:
         )
         if not enough:
             _not_enough(fix)
-        if not lifted and figure_step.picture_writing_untranscribed(fix):
+        few_words = look is not None and look.outcome == "not_needed"  # (its summary says them)
+        if not lifted and not few_words and figure_step.picture_writing_untranscribed(fix):
             self.writing.append((fix, box, usable))  # (a decision once the page is built)
         if has_errors(checks) or (not alt and not figure.decorative) or required:
             fix.status = Status.NEEDS_REVIEW
@@ -2641,6 +2639,13 @@ def _replaced_labels(first: Node, fresh: Node | None) -> list[Node]:
     return [n for nodes in waiting.values() for n in nodes]
 
 
+def _apart(before: str, formula: str, after: str) -> str:
+    """A formula among flat words, parted from a word or another formula it touches, not from
+    the comma or the bracket beside it."""
+    touches = not before or before[-1].isalnum() or before.endswith(("\\)", "\u27e7", _MARK))
+    return f"{' ' if touches else ''}{formula}{' ' if after[:1].isalnum() else ''}"
+
+
 def _is_note(node: Node) -> bool:
     return node.tag in {"span", "p"} and "tn" in node.classes
 
@@ -2807,141 +2812,20 @@ def _picture_around(bbox: BBox, pictures: Sequence[tuple[str, BBox]]) -> str | N
     return next((i for i, (a, b, c, d) in pictures if a <= x <= c and b <= y <= d), None)
 
 
-def _worded(node: Node | str) -> bool:
-    return isinstance(node, Node) or bool(node.strip())
-
-
-def _last_words(last: Node | str | None) -> Node | None:
-    """The paragraph, list item or caption that ends a block."""
-    while isinstance(last, Node) and last.tag in {"ul", "ol", "li", "div", "figure"}:
-        inside = last.find("figcaption") if last.tag == "figure" else last.children
-        end = next(filter(_worded, reversed(inside)), None)
-        if last.tag == "li" and (isinstance(end, str) or (end is not None and end.tag in _INLINE)):
-            break
-        last = end if isinstance(end, Node) else None
-    ends = isinstance(last, Node) and last.tag in {"p", "li", "figcaption"} and not last.classes
-    return last if isinstance(last, Node) and ends else None
-
-
-def _runs_on(last: Node, first: Node) -> bool:
-    """Do the words of `first` go on from those of `last`? A block with a printed label of its
-    own, or in another hand or language, starts there."""
-    alike = all(last.attrs.get(a) == first.attrs.get(a) for a in ("data-medium", "lang"))
-    if not alike or first.attrs.get("data-label"):
-        return False
-    before, after = (
-        re.sub(r"\\\(.*?\\\)", "\u27e6eq:cut\u27e7", n.text(), flags=re.S) for n in (last, first)
-    )
-    return text_goes_on(before, after)
-
-
-def _join_at_cut(top: list[Node | str], bottom: list[Node | str]) -> bool:
-    """What runs over the cut of a page read in two halves, written once: the first paragraph
-    of the bottom half goes onto the paragraph, list item or figure caption that ends the top
-    half, when its words go on by layout's test (`joins.text_goes_on`). A figure or a table at
-    the cut is looked past, to the words before it; when those and a caption could both take the
-    words, neither does (as over a page break, `page_joins`)."""
-    first = next(filter(_worded, bottom), None)
-    if not isinstance(first, Node) or first.tag != "p" or first.classes:
-        return False
-    ends: list[Node | None] = []
-    for block in filter(_worded, reversed(top)):
-        ends.append(_last_words(block))
-        if not isinstance(block, Node) or block.tag not in {"figure", "table"}:
-            break
-    open_ends = [end for end in ends if end is not None and _runs_on(end, first)]
-    if len(open_ends) != 1:
-        return False
-    last = open_ends[0]
-    # (a word cut at a hyphen is one word, and keeps the hyphen only when it is a compound's)
-    before, after = last.text().rstrip(), first.text().lstrip()
-    cut_word = re.search(r"[^\W\d_]-$", before) and not hyphens.is_suspended(before, after)
-    space = "" if cut_word else " "
-    if not space and isinstance(last.children[-1], str):
-        last.children[-1] = last.children[-1].rstrip()
-        if after[:1].islower() and not hyphens.keeps_hyphen(before, after):
-            last.children[-1] = last.children[-1].removesuffix("-")
-    last.children = [*last.children, space, *first.children]
-    cited = [n.attrs.get("data-src", "") for n in (last, first)]
-    if last.tag != "figcaption" and all(map(_cited_lines, cited)):
-        last.attrs = {**last.attrs, "data-src": ",".join(cited)}  # (one text layer for both)
-    bottom.remove(first)
-    return True
-
-
-def _stands(node: Node | str, piece: Piece, frame: BBox) -> tuple[int, int, list[int]] | None:
-    """Where a block says it stands from left to right, and the layer lines it names."""
-    if not isinstance(node, Node):
-        return None
-    src = node.attrs.get("data-src", "")
-    units = place(src, piece, frame)
-    return None if units is None else (units[0], units[2], _cited_lines(src))
-
-
-def _places(
-    nodes: list[Node | str], piece: Piece, frame: BBox
-) -> list[tuple[int, int, list[int]] | None]:
-    """Where each block stands. One that names no line (a figure, words with no place) goes with
-    its neighbour: the block before it, else the one after."""
-    found = [_stands(node, piece, frame) for node in nodes]
-    lined = [i for i, at in enumerate(found) if at is not None and at[2]]
-    for i, at in enumerate(found):
-        if lined and (at is None or not at[2]):
-            near = found[max((j for j in lined if j < i), default=lined[0])]
-            assert near is not None
-            found[i] = near if at is None else (at[0], at[1], near[2])
-    return found
-
-
-def _columns(top: Piece, bottom: Piece, frame: BBox) -> list[tuple[Piece, list[Node | str]]]:
-    """The two halves of a page as the page is read. A cut across a page of columns leaves the
-    start of every column in the top half and the rest of it in the bottom half, so each column's
-    rest goes in before the next column starts. What makes columns: the blocks that end the top
-    half stand to the right of those that start the bottom half, and the PDF wrote their lines
-    after them (slides in two rows, or problems side by side, are written row by row)."""
-    parts: list[tuple[Piece, list[Node | str]]] = []
-    above, below = (
-        list(filter(_worded, top.answer.nodes)),
-        list(filter(_worded, bottom.answer.nodes)),
-    )
-    ups, downs = _places(above, top, frame), _places(below, bottom, frame)
-    while above and below:
-        if (start := downs[0]) is None:
-            break
-        _, edge, lines = start
-        rest = len(above)
-        ends: list[tuple[int, int, list[int]]] = []
-        while rest and (at := ups[rest - 1]) is not None and at[0] >= edge:
-            ends.append(at)
-            rest -= 1
-        later = [n for at in ends for n in at[2]]
-        if not rest or not later or not lines or max(lines) >= min(later):
-            break
-        gutter, count = min(at[0] for at in ends), 0
-        for at in downs:
-            if at is None or at[1] > gutter or (at[2] and max(at[2]) >= min(later)):
-                break
-            count += 1
-        parts += [(top, above[:rest]), (bottom, below[:count])]
-        above, below, ups, downs = above[rest:], below[count:], ups[rest:], downs[count:]
-    return [*parts, (top, above), (bottom, below)]
-
-
 # ------------------------------------------------------------------------------- the page
 
 
 def build_page(
     page: int,
-    pieces: Sequence[Piece],
+    piece: Piece,
     *,
     box: BBox,
     png: bytes | None,
     model: str | None,
-    route: str = "page_reader",
 ) -> Built | None:
-    """The page the answer (or the two halves' answers) makes, or None when nothing on it was
-    usable. `png` is the whole page's picture the first request sent (it trims the boxes to
-    the ink as the image-page path does)."""
+    """The page the answer makes, or None when nothing on it was usable. `png` is the page's
+    picture the first request sent (it trims the boxes to the ink as the image-page path
+    does)."""
     try:
         ink = image_page.Ink(png) if png else None
     except Exception:  # an unreadable picture only costs the trimming
@@ -2949,71 +2833,57 @@ def build_page(
     builder = _Builder(page, box, ink, model=model)
     builder.elements.append(image_page._original_figure(builder).model_copy(update={"order": 0}))
     counts: Counter[str] = Counter()
-    walker = _Walker(builder, pieces, counts)
-    parts = [(piece, piece.answer.nodes) for piece in pieces]
-    if len(pieces) == 2:
-        parts = _columns(*pieces, box)
-        counts["halves_in_columns"] += len(parts) > 2
-    for (_, before), (_, after) in pairwise(parts):
-        counts["halves_joined"] += _join_at_cut(before, after)
-    for piece in pieces:  # (what the join took out of a half is counted where it went)
-        piece.answer.nodes[:] = [n for of, nodes in parts if of is piece for n in nodes]
-    for piece, nodes in parts:
-        walker.piece = piece
-        walker.blocks(nodes, _Ctx())
-    for piece in pieces:
-        dropped = piece.answer.dropped
-        counts["attrs_dropped"] += sum(
-            n for name, n in dropped.items() if not name.startswith("tag:")
-        )
-        for name, n in dropped.items():  # ("attr:x" as "dropped_attr_x"): only the
-            # vocabulary's own words are named, the model's own are "other" (they may be words
-            # of the page)
-            kind, _, word = name.partition(":")
-            if kind != "tag":
-                known = word in VOCABULARY.attributes or word in VOCABULARY.classes
-                counts[f"dropped_{kind}_{word if known else 'other'}"] += n
-        # (a close-up's figure stands in the answer where the reader's stood: its labels are
-        # the page's)
-        hosts = {id(n) for n in _labelled_nodes(piece.answer.nodes)}
-        read = walker.labels_text | walker.labels_field
-        counts["labels_as_text"] += len((hosts & walker.labels_text) - walker.labels_field)
-        counts["labels_lost"] += len(hosts - read)
-        for look in piece.looks.values():  # (a label of the reader's figure that the
-            # close-up's does not print is lost with it, and one the close-up's loses)
-            if look.first is not None:
-                counts["labels_lost"] += len(_replaced_labels(look.first, look.fresh))
-        if tags := sum(n for name, n in dropped.items() if name.startswith("tag:")):
-            counts["tags_dropped"] += tags
-        # (the tags of a figure the close-up replaced count as the tags of the page's)
-        unwrapped = piece.answer.unwrapped + sum(
-            (look.unwrapped for look in piece.looks.values() if look.fresh is not None),
-            Counter[str](),
-        )
-        counts["tags_unwrapped"] += sum(unwrapped.values())
-        for tag, number in unwrapped.items():
-            counts[f"unwrapped_{tag}"] += number
-        # (words of the answer no wrapper read, and a report that could not be read: what the
-        # reader said it could not read is lost with it; both get the omitted-words note)
-        if piece.answer.outside_chars:
-            counts["outside_chars"] += piece.answer.outside_chars
-        if piece.answer.report_unreadable:
-            counts["report_unreadable"] += piece.answer.report_unreadable
-        counts["left_out"] += len(piece.answer.report.left_out)
-        counts["page_label"] += bool(piece.answer.report.page_label)
-        counts["too_dense"] += len(piece.answer.report.too_dense)
-        counts["reviewer_notes"] += len(piece.answer.report.reviewer_notes)
-        counts["notes_found"] += count_notes(piece.answer.nodes)
-        for entry in piece.answer.report.unreadable:
-            counts["unreadable"] += 1
-            units = place(entry.get("where"), piece, box)
-            bbox, _ = builder.bbox_units(units)
-            picture = _picture_around(bbox, walker.pictures) if units is not None else None
-            if picture is not None:  # (writing in a picture: its description stands for it)
-                _not_enough(builder.fixes[picture])
-                counts["unreadable_in_picture"] += 1
-                continue
-            image_page.add_omitted_region(builder, bbox)
+    walker = _Walker(builder, piece, counts)
+    walker.blocks(piece.answer.nodes, _Ctx())
+    dropped = piece.answer.dropped
+    counts["attrs_dropped"] += sum(n for name, n in dropped.items() if not name.startswith("tag:"))
+    for name, n in dropped.items():  # ("attr:x" as "dropped_attr_x"): only the
+        # vocabulary's own words are named, the model's own are "other" (they may be words
+        # of the page)
+        kind, _, word = name.partition(":")
+        if kind != "tag":
+            known = word in VOCABULARY.attributes or word in VOCABULARY.classes
+            counts[f"dropped_{kind}_{word if known else 'other'}"] += n
+    # (a close-up's figure stands in the answer where the reader's stood: its labels are
+    # the page's)
+    hosts = {id(n) for n in _labelled_nodes(piece.answer.nodes)}
+    read = walker.labels_text | walker.labels_field
+    counts["labels_as_text"] += len((hosts & walker.labels_text) - walker.labels_field)
+    counts["labels_lost"] += len(hosts - read)
+    for look in piece.looks.values():  # (a label of the reader's figure that the
+        # close-up's does not print is lost with it, and one the close-up's loses)
+        if look.first is not None:
+            counts["labels_lost"] += len(_replaced_labels(look.first, look.fresh))
+    if tags := sum(n for name, n in dropped.items() if name.startswith("tag:")):
+        counts["tags_dropped"] += tags
+    # (the tags of a figure the close-up replaced count as the tags of the page's)
+    unwrapped = piece.answer.unwrapped + sum(
+        (look.unwrapped for look in piece.looks.values() if look.fresh is not None),
+        Counter[str](),
+    )
+    counts["tags_unwrapped"] += sum(unwrapped.values())
+    for tag, number in unwrapped.items():
+        counts[f"unwrapped_{tag}"] += number
+    # (words of the answer no wrapper read, and a report that could not be read: what the
+    # reader said it could not read is lost with it; both get the omitted-words note)
+    if piece.answer.outside_chars:
+        counts["outside_chars"] += piece.answer.outside_chars
+    if piece.answer.report_unreadable:
+        counts["report_unreadable"] += piece.answer.report_unreadable
+    counts["page_label"] += bool(piece.answer.report.page_label)
+    counts["too_dense"] += len(piece.answer.report.too_dense)
+    counts["reviewer_notes"] += len(piece.answer.report.reviewer_notes)
+    counts["notes_found"] += count_notes(piece.answer.nodes)
+    for entry in piece.answer.report.unreadable:
+        counts["unreadable"] += 1
+        units = place(entry.get("where"), piece, box)
+        bbox, _ = builder.bbox_units(units)
+        picture = _picture_around(bbox, walker.pictures) if units is not None else None
+        if picture is not None:  # (writing in a picture: its description stands for it)
+            _not_enough(builder.fixes[picture])
+            counts["unreadable_in_picture"] += 1
+            continue
+        image_page.add_omitted_region(builder, bbox)
     walker.place_leading()
     ask_for_lost_writing(builder.elements, builder.fixes, builder.unplaced, walker.writing)
     counts["doubts_raised"] = raise_doubts(builder.elements, builder.fixes)
@@ -3034,7 +2904,7 @@ def build_page(
     blocks = sum(by_kind.values())
     if blocks == 0:
         return None
-    required = sum(1 for f in builder.fixes.values() if f.review == "required")
+    required = sum(1 for f in builder.fixes.values() if triage.tier_for(f) == "required")
     optional = sum(1 for f in builder.fixes.values() if f.review == "optional")
     record = ImagePageRecord(
         page=page,
@@ -3045,12 +2915,11 @@ def build_page(
         omitted=builder.omitted,
         required=required,
         optional=optional,
-        route=route,
+        route="page_reader",
         reader=dict(sorted(counts.items())),
     )
-    report = merged_report(pieces)
     built = Built(page, builder.elements, builder.fixes, record)
-    built.reader_report = report
+    built.reader_report = report_of(piece)
     built.footnotes = [element_id for _, element_id in walker.footnotes]
     built.labelled = frozenset(walker.labelled)
     return built
@@ -3151,8 +3020,6 @@ def raise_doubts(elements: list[Element], fixes: dict[str, Fix]) -> int:
         if any(c.name == DOUBT_CHECK for c in fix.checks):
             continue
         fix.checks = [*fix.checks, _doubt_check()]
-        if fix.status is Status.ACCEPTED:
-            fix.status = Status.NEEDS_REVIEW
         triage.ask_if_checked(fix)
     return raised
 
@@ -3262,7 +3129,5 @@ def add_doubt_checks(elements: Sequence[Element], fixes: dict[str, Fix]) -> int:
         if fix.status is Status.FAILED or any(c.name == DOUBT_CHECK for c in fix.checks):
             continue
         fix.checks = [*fix.checks, _doubt_check()]
-        if fix.status is Status.ACCEPTED:
-            fix.status = Status.NEEDS_REVIEW
         asked += triage.ask_if_checked(fix)
     return asked

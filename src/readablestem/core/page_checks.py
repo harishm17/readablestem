@@ -96,6 +96,10 @@ ROWS: tuple[CheckLine, ...] = (
     _page("page_read_failed", "required"),
     # the page could not be drawn by the probe
     _page("page_not_rendered", "required"),
+    # the page reader took the page and did not build it: its picture, with its stored text
+    _page("reader_service_failed", "required"),
+    _page("reader_limit_reached", "required"),
+    _page("reader_answer_unusable", "required"),
     # ink analysis stopped by its work or time limit
     _page(
         "drawings_not_analysed",
@@ -146,6 +150,9 @@ ROWS: tuple[CheckLine, ...] = (
     _page("picture_writing_not_transcribed", "optional"),
     # pages where words the reading had left out were put back from the PDF's own text
     _page("layer_words_noted", "optional"),
+    # pages the page reader left a note to the reviewer on; its notes on the exam choice apart
+    _page("reader_noted", "optional"),
+    _page("reader_noted_exam", "optional"),
     # words the page strikes through, kept and marked
     _page("struck_text", "optional"),
     # struck words in a table or an equation, which the converted file shows plain
@@ -156,6 +163,8 @@ ROWS: tuple[CheckLine, ...] = (
     _page("rtl_text", "required", holds="right-to-left text, whose words may be out of order"),
     # a paragraph or list item whose words the page lacks
     _page("text_not_on_page", "required"),
+    # lines of the PDF's own text that the reading of the page had left out
+    _page("lines_missing", "required"),
     # --- the text pass
     # passages printed in color, which the converted file does not keep
     _document("colour_used", "optional", not_checked=True),
@@ -188,9 +197,10 @@ ROWS: tuple[CheckLine, ...] = (
     _page("page_order_stopped", "optional", not_checked=True),
     # a page whose page-order answer failed its check or never came: the rules' order stands
     _page("page_order_unchecked", "optional", not_checked=True),
-    # a typed page the budget stopped the page reader before: this tool's rules read it
+    # (stored results before the three reader codes above) a typed page the budget stopped the
+    # page reader before: this tool's rules read it
     _page("page_reader_stopped", "optional", not_checked=True),
-    # a typed page the page reader gave no usable answer for: this tool's rules read it
+    # (the same) a typed page the page reader gave no usable answer for
     _page("page_reader_unread", "optional", not_checked=True),
     # a page the second look did not reach or gave no usable answer for
     _page("second_look_missing", "optional", not_checked=True),
