@@ -46,7 +46,7 @@ def test_the_limits_page_names_the_configured_limits(web):
     text = flat(web.alice.get("/limits").text)
     assert "One document is up to 77 pages and 66 MB" in text
     assert "One file is up to 333 pages and 88 MB" in text
-    assert "can convert 111 pages and start" in text
-    assert "an invited account can convert 222 pages a day" in text
+    assert "never more than 111" in text
+    assert "invited account can convert up to 222 pages a day" in text
     for old in OLD:
         assert old not in text, old

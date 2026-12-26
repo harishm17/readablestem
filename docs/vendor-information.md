@@ -10,7 +10,7 @@ file: headings, lists, tables, links, figure descriptions and equations as MathM
 screen reader can read, and on request the same as Word, EPUB or a Canvas package. A model
 reads a picture of each page beside the PDF's own text and proposes the words, equations, tables
 and figure descriptions. Automatic checks compare what it wrote with the PDF's text. The instructor
-decides the parts the tool is unsure about, can edit any part, and posts the file in their
+answers what the tool asks, can edit any part, and posts the file in their
 course. The tool assists the instructor. It does not make a document accessible by itself, and
 it does not say that a document meets a standard or a law.
 
@@ -21,10 +21,10 @@ decided and when, what was not converted, and what was not checked.
 
 | Question | Answer |
 |---|---|
-| Who can use it | Anyone with a Google account (or a Microsoft school or work account of a university that is set up), with lower daily limits for new accounts; a server can instead be set to an allowlist (`SIGNUP_MODE`). Each person sees only their own documents and can delete their account. Students do not sign in. |
+| Who can use it | Anyone with a Google account (or a Microsoft school or work account of a university that is set up), with lower daily limits for new accounts (about 10 to 15 ordinary pages a day, or 5 or 6 dense with equations, and never more than 150); a server can instead be set to an allowlist (`SIGNUP_MODE`). Each person sees only their own documents and can delete their account. Students do not sign in. |
 | What may be uploaded | Course material the instructor wrote or may adapt. Not student records or graded work. No school-official or data processing agreement is offered. |
 | What is stored | The PDF and file name, images cut from it, the conversion result, the HTML, and the review decisions with their times. |
-| How long | Deleted 24 hours after the instructor last worked on it; 7 days if the instructor keeps it; 30 days if the instructor also lets us look at the results. Deleting by hand is immediate. Backups are kept about 6 days. |
+| How long | Deleted 24 hours after the instructor last worked on it; 7 days if the instructor keeps it; 30 days if the instructor also lets us look at the results. Deleting by hand is immediate. Backups are kept about 6 days, the last good one longer if new backups fail. |
 | Where it goes | Railway hosts the application and database (United States). What the next row lists goes to the model provider's API (Anthropic or OpenAI, as set). Never sent: the PDF file, its file name, the email address. Providers say API data is not used for training by default; OpenAI requests are sent with `store` off; Anthropic's policy is to delete API data within 30 days (longer if flagged). |
 | What is sent to a model | Always: pictures of the equations, figures and tables cut from the file, with a little nearby text; a course's notation, for a document uploaded to that course; and a picture of a region or table cell the instructor asks to have read on the review screen. With `FEATURE_IMAGE_PAGES`: a picture of each scanned or handwritten page, only if the instructor asks for those pages to be converted. A picture of each whole page, with its lines of text as a list, to say which lines belong together and in what order to read them. With `FEATURE_PAGE_READER`: a picture of each page the page reader takes (typed pages that hold math, also when they have handwriting or a picture on them; scanned and handwritten pages only if the instructor asks for those pages to be converted, and to the page reader only with `PAGE_READER_SCANS`; every other page of a PDF with something on it only with `PAGE_READER_TYPED_PAGES`, announced on the privacy page before it started), with the page's text, and a larger picture of a figure that needs a closer look, to read the page. With `FEATURE_SECOND_LOOK`: the picture of each of those pages once more, with the finished page's words, to check it. Which of these settings are on in production is in `src/readablestem/ops/production.profile.toml`; the site's privacy page lists what its settings send, with the day each kind was first stated there, and a kind stated before it starts under "Coming changes" with the first day it may start (UTC). |
 | Logs and usage notes | Event names, random ids, counts, timings, costs and error categories; for a review decision, fixed categories of what was decided and the tool's version. No document text, images, file names or email addresses. |
@@ -33,12 +33,14 @@ decided and when, what was not converted, and what was not checked.
 
 ## Where it falls short
 
-- **It makes mistakes, and it does not beat a good chatbot on serious ones.** In December 2026
+- **It makes mistakes, and no test shows fewer serious ones than a good chatbot makes.** In December 2026
   finished pages were graded by AI models that did not know which tool made them; no student or
   specialist took part. A serious error was confirmed on 23 of 840 typed course pages over six
-  versions of the tool (2.7%, 95% interval 1.7% to 4.1%), and on 1 of 170 in the last. On 11 whole
-  files (85 pages) ReadableSTEM and Claude Opus 5.6 each had one on 4 pages: no clear difference. The
-  chatbot added words that are not in the original on 46 pages, ReadableSTEM on 1
+  versions of the tool (2.7%, 95% interval 1.7% to 4.1%), and on 1 of 170 in the last. The tool had asked
+  the instructor about only 2 of the 23. Against Claude Opus 5.6 there was no clear difference in either of
+  two tests: 5 pages against 3 of 85 single pages, 4 against 4 of 85 pages in 11 whole files. Those files had
+  been used for repairs before, and 3 of ReadableSTEM's 4 were counted in advance. The chatbot added words
+  that are not in the original on 46 of the 85 pages in whole files, ReadableSTEM on 1
   ([eval-whole-pages.md](eval-whole-pages.md)).
 - **Equations alone** were measured on 26 documents the tool had not seen (registered before the
   run; version 0.5.9, November 4, 2026; 1,715 equations). 0.79 of equations came out exactly

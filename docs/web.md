@@ -99,7 +99,7 @@ the owner shared the document with by email has it if their right is that one or
 
 | Method and path | Who | What |
 |---|---|---|
-| GET `/` | anyone | A headline, one line, "Hear the difference" (equation 2.4 of the demo twice: an equation-only crop of the PDF and the live MathML, each with what a screen reader says and a Play button), "How accurate it is" (`_proof_chart.html` with `compact=true`: the two `headline` rows of `proof_facts.chart`, what a listener hears and the wrong equations nobody is asked about, for ReadableSTEM, the Opus chatbot and the Haiku chatbot on the newest registered held-out test, bars drawn from `data/realworld/results-fresh5.json` through `web/proof_facts.py`, with a real table behind them, one line of words with the sample, and one link, "All results and other tools", to the comparison guide), three lines on what it handles (from the feature flags), and the questions folded (who can use it, what happens to documents, why now, offices, who makes it). The review load, daily limits and the four measures with their methods are on `/limits`; the earlier chatbot-ahead result is history there, in `PROOF.md` and in the README, reached from the guide and `/limits`. The full chart (six measures, the first test's heading and figure counts and the evidence link) is on the comparison guide and the offices page |
+| GET `/` | anyone | A headline, one line, "Hear the difference" (equation 2.4 of the demo twice: an equation-only crop of the PDF and the live MathML, each with what a screen reader says and a Play button), "How accurate it is" (the December 2026 test of finished typed pages in words, who graded it, and links to all results and to the comparison with a chatbot), three lines on what it handles (from the feature flags), and the questions folded (who can use it, what happens to documents, why now, offices, who makes it). The other results, the review load and the daily limits are on `/limits`; the comparison with a chatbot is there, on the comparison guide and on the offices page (`_whole_pages.html`, one text for the three) |
 | GET `/demo/source.pdf` | anyone | Page 3 of the demo's source PDF, linked from the landing page (`web/demo/source.pdf`) |
 | GET `/style` | dev/test only | The tokens and components on one page for the screenshot and axe checks; 404 in production (`web/dev_only.py`) |
 | GET `/demo` | anyone | `web/demo/index.html` if present (served with the sandbox CSP, an `ETag` and `Cache-Control: public, max-age=3600`, and a 304 for a matching `If-None-Match`: "Security headers"), else a "being prepared" page |
@@ -4140,8 +4140,11 @@ every component.
 - "Hear the difference" is built by `scripts/hero_assets.py` from `web/demo/`: a crop of one
   equation, its text layer, MathML, readings and a font subset, written to `web/static/hero/` and
   `vendor/fonts/`.
-- The proof tiles on `/limits` and the comparison chart come from `web/proof_facts.py`, which reads the
-  newest registered report into `proof_facts.json`.
+- The December 2026 results on `/limits`, the offices page and the comparison guide are one text,
+  `_whole_pages.html`; the landing page and the offices summary state part of it. Their numbers are
+  [eval-whole-pages.md](eval-whole-pages.md)'s: change them together.
+- What a new account can convert in a day is one text, `_new_account_pages.html`, from the money it may
+  spend (`deps.open_allowance`); how well handwriting is read is another, `_handwriting_accuracy.html`.
 - The icons and the social card are drawn from `web/static/icon.svg` by `scripts/brand_icons.py`,
   offline. Run it after a change to the mark, the accent or the card's words.
 

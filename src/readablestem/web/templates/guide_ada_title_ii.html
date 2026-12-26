@@ -138,8 +138,8 @@
 <p>ReadableSTEM assists instructors who need to turn a STEM course PDF into an accessible web
   page. It reads the PDF, rebuilds equations as MathML a screen reader can speak, restores
   headings and lists, rebuilds tables with header cells and
-  writes alt text for figures. Every change it is unsure about goes to a review screen where
-  the instructor accepts, edits or rejects it. The result is a self-contained web page, with
+  writes alt text for figures. A review screen asks about what its checks doubt, and the
+  instructor can edit anything there. The result is a self-contained web page, with
   {% if word_export %}Word, {% endif %}EPUB and Canvas versions if wanted.</p>
 <p><strong>It assists; it does not certify.</strong> Nothing here establishes conformance with
   WCAG, the ADA or any other standard, and the output still needs a person to look at it. That
@@ -147,7 +147,7 @@
 <ul>
   <li>It is not a compliance checker. The checks look at structure, not meaning, and nothing
     here replaces testing with a screen reader.</li>
-  <li>It makes mistakes, so look over the equations your students rely on.
+  <li>It makes mistakes, and asks about few of them, so compare the result with the original.
     <a href="/limits#accuracy">How accurate it is</a> and the
     <a href="/limits">known limits</a>, including scanned and handwritten pages.</li>
   <li>{% include "_accepted_types.html" %}{% if word_source %} A Word file is read from the file itself.{% endif %}{% if office_to_pdf %}

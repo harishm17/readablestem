@@ -109,7 +109,7 @@ PUBLIC_PAGES = (
         "/",
         "Home",
         "what it handles, what you download, how accurate it is, who can use it",
-        (_T + "landing.html", _T + "_proof_chart.html", _T + "_vendor_line.html", _RECIPIENTS),
+        (_T + "landing.html", _T + "_vendor_line.html", _RECIPIENTS),
     ),
     PublicPage(
         "/demo",
@@ -128,7 +128,7 @@ PUBLIC_PAGES = (
         "/limits",
         "Known limits",
         "what it does not do yet, and every measured result with its sample size",
-        (_T + "limits.html", _T + "_proof_strip.html"),
+        (_T + "limits.html", _T + "_upload_limits.html", _T + "_whole_pages.html"),
     ),
     PublicPage(
         "/pricing",
@@ -272,9 +272,6 @@ def llms_txt(site: str, sign_in: str) -> str:
     """llms.txt (llmstxt.org): what the site is and where its readable pages are. The pages
     are the ones the sitemap lists (`PUBLIC_PAGES`). `sign_in`: the methods that make an
     account, in words (`web.signin_words`)."""
-    from readablestem.web import proof_facts
-
-    facts = proof_facts.load()
     lines = [
         f"# {SITE_NAME}",
         "",
@@ -282,8 +279,8 @@ def llms_txt(site: str, sign_in: str) -> str:
         "accessible web page. It reads the PDF, rebuilds equations as MathML a screen reader "
         "can speak, restores headings and lists, rebuilds tables and describes figures. It "
         "reads lecture notes, problem sets and Beamer slide decks, and scanned or handwritten "
-        "pages when the instructor asks. Every change it is unsure about goes to a review "
-        "screen where the instructor accepts, edits or rejects it. The result is one "
+        "pages when the instructor asks. A review screen asks about what its checks doubt, and "
+        "the instructor can edit anything there. The result is one "
         "self-contained HTML file, with Word, EPUB and Canvas versions.",
         "",
         "It assists; it does not certify. Nothing here establishes conformance with WCAG, the "
@@ -310,9 +307,10 @@ def llms_txt(site: str, sign_in: str) -> str:
         "",
         "## Evidence",
         "",
-        f"- [PROOF.md]({PROOF_URL}): the pre-registered evaluations on held-out "
-        f"documents: the newest ({facts.numbers['units']} documents, {facts.pipeline}) found no "
-        "difference it could detect between ReadableSTEM and a general chatbot on equations",
+        f"- [Finished pages]({SOURCE_URL}/blob/main/docs/eval-whole-pages.md): the December 2026 "
+        "tests: a serious error on 23 of 840 typed pages, graded by AI models, and no clear "
+        "difference from a current chatbot in two tests",
+        f"- [PROOF.md]({PROOF_URL}): the first pre-registered evaluation, on held-out documents",
         "",
         "## Source and author",
         "",

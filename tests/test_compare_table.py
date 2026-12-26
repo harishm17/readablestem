@@ -30,10 +30,11 @@ def test_no_cell_claims_conformance_and_accuracy_appears_only_where_measured(pag
     text = " ".join(" ".join(row) for row in cells(page)).lower()
     for word in ("conforms", "compliant", "certified", "guarantee"):
         assert word not in text, word
-    # The only accuracy numbers are ReadableSTEM's and the chatbot recipe's (the fresh5 report).
+    # The only accuracy numbers are ReadableSTEM's and the chatbot recipe's (the December tests).
     rows = cells(page)
-    accuracy = next(row for row in rows if "0.793 exactly right" in row[0])
-    assert "eval-equation-fresh5.md" in accuracy[0]
-    assert "0.770" in accuracy[3] and "0.836" in accuracy[3]
+    accuracy = next(row for row in rows if "eval-whole-pages.md" in row[0])
+    assert "5 of 85" in accuracy[0] and "4 of 85" in accuracy[0]
+    assert "3 of 85" in accuracy[3] and "4 of 85" in accuracy[3]
+    assert "No clear difference" in accuracy[3]
     for index in (1, 2, 4):
         assert "%" not in re.sub(r"<[^>]+>", "", accuracy[index]).replace("not run", "")

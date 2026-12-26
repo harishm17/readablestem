@@ -22,7 +22,7 @@
 {% elif tier_open %}
 <p>Signing in again makes a new, empty account. Today's limits do not reset.</p>
 {% else %}
-<p>Signing in again makes a new, empty account with new-account limits ({{ open_page_quota }} pages a day).{% if is_admin %} It has no admin rights.{% endif %}</p>
+<p>Signing in again makes a new, empty account with new-account limits ({% include "_new_account_pages.html" %}).{% if is_admin %} It has no admin rights.{% endif %}</p>
 {% endif %}
 <div class="confirm-actions">
   {% call form("account.delete", "/account/delete", {"class": "inline-form"}) %}

@@ -15,6 +15,10 @@ rule were registered before any model call
 prompt or the settings was changed after any number. Every model answer was recorded once and
 every table below is re-scored from the recordings (`scripts/handwriting_eval.py report`).
 
+**Since then.** The rule that made every handwritten equation a decision was withdrawn on 2026-12-05
+([ADR 0007](decisions/0007-image-pages.md), point 12), so "no wrong equation without a review item"
+below describes that version only.
+
 **The short version.** On 24 pages of real human handwriting (205 expressions, held-out), the image
 page pass with `claude-opus-5-5` ends with **0.566** of the equations exactly right end to end on
 the primary score (95% cluster interval 0.515 to 0.618; 0.576 on the symbols score), and **no wrong

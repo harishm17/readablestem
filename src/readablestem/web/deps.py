@@ -21,6 +21,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from starlette.responses import Response
 
 from readablestem.config import Settings
+from readablestem.ops import limits as spend_limits
 from readablestem.source import intake as source_intake
 from readablestem.source import pandoc as pandoc_step
 from readablestem.web import (
@@ -312,6 +313,22 @@ def conversions_closed(ctx: AppContext, user: CurrentUser) -> str | None:
     return None
 
 
+def open_allowance(ctx: AppContext) -> dict[str, Any]:
+    """What one new account may spend a day and about how many pages that pays for
+    (`_new_account_pages.html`): the money runs out long before the page limit. Reading stops
+    when less than one call's worth is left of the share. None without such a limit."""
+    share = ctx.settings.open_tier_user_daily_spend_cap_usd
+    if share is None:
+        return {"open_user_usd": None, "open_user_pages": None, "open_user_dense_pages": None}
+    usable = max(0.0, share - ctx.min_headroom_usd)
+    second = spend_limits.SECOND_LOOK_USD_PER_PAGE if ctx.settings.feature_second_look else 0.0
+    return {
+        "open_user_usd": share,
+        "open_user_pages": int(usable / (spend_limits.TYPICAL_PAGE_USD + second)),
+        "open_user_dense_pages": int(usable / (spend_limits.DENSE_PAGE_USD[1] + second)),
+    }
+
+
 # --------------------------------------------------------------------------- rate limits
 
 
@@ -557,6 +574,7 @@ def render(
         # (docs/web.md "Sign-up modes").
         "signup_open": ctx.settings.signup_open,
         "open_page_quota": ctx.settings.open_tier_daily_page_quota,
+        **open_allowance(ctx),
         "open_rereads": ctx.settings.open_tier_daily_rereads,
         # Search engines: only the public pages are indexed (web.seo).
         "indexable": seo.is_indexable(request.url.path),

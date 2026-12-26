@@ -6,8 +6,8 @@
 ReadableSTEM (formerly a11y-stem) assists instructors who need to turn a STEM course PDF into an
 accessible web page. It reads the PDF, rebuilds equations as MathML a screen reader can speak,
 restores headings and lists, writes short alt text for figures, and returns one self-contained
-HTML file. Every change it is unsure about goes to a review screen where the instructor accepts,
-edits or rejects it.
+HTML file. A review screen asks about what its checks doubt, and the instructor can edit
+anything there.
 
 It assists; it does not certify. Nothing here establishes conformance with WCAG, the ADA or any
 other standard, and the output still needs a person to look at it, which is what the review
@@ -44,7 +44,8 @@ The pipeline is version 0.5.40 (`PIPELINE_VERSION`). Questions go to hello@reada
 - **Slides.** A Beamer deck is read frame by frame; each frame title is a heading.
 - **Scans and handwriting** are converted only on request (an upload option): a model reads each
   page's picture, a person should compare each such page with the original, and the original
-  page stays in the file. Without the request those pages are kept as images and flagged.
+  page stays in the file. Handwriting is often misread: an earlier version got 57% of the equations exactly
+  right on 24 test pages. Without the request those pages are kept as images and flagged.
 - **LaTeX source.** A `.tex` file or a zip of a LaTeX project is read through LaTeXML in a
   sandbox (on at readablestem.com since 2026-11-04; the PDF stays the main path).
 - **Downloads and sharing.** One self-contained HTML file, the same document as Word (.docx)
@@ -57,38 +58,40 @@ a PDF, on a server set up for that.
 
 ## Results
 
-There are two kinds of number, and they must not be mixed: numbers measured on documents the
-system had never been run on, with the protocol written down before the run, and numbers from
-the sample the checks were developed on. [docs/results.md](docs/results.md) has every result
-with its tables, intervals, costs and what it does not show. The short version:
+[docs/results.md](docs/results.md) has every result with its tables, intervals, costs and what it
+does not show. The short version:
 
-**Newest registered result (fresh5, 2026-11-04, pipeline 0.5.9).** 26 documents the system had
-never seen (12 arXiv papers, 6 OpenStax sections, 8 course LaTeX documents), 131 pages, 1,715
-equations, run once under a registration merged before the first request.
+**Finished pages (December 2026).** Does a finished page hold an error that would mislead a student?
+AI models that saw the original and did not know which tool made the page graded them. No student and
+no expert took part, and the pages cannot be published.
 
-| Strata A to C, 26 documents, 1,715 gold equations | ReadableSTEM | Chatbot, Opus | Chatbot, Haiku |
-|---|---|---|---|
-| Spoken-equal, end to end (primary) | 0.840 [0.791, 0.876] | 0.836 [0.778, 0.878] | 0.816 [0.750, 0.860] |
-| Exact match (secondary) | 0.793 [0.736, 0.834] | 0.770 [0.704, 0.824] | 0.732 [0.657, 0.793] |
-| Cost per page | $0.0222 | $0.0681 | $0.0017 |
+| Test | Pages with a confirmed serious error |
+|---|---|
+| Typed course pages, six rounds on different pages, the tool repaired after each | 23 of 840 (2.7%, 95% interval 1.7% to 4.1%) |
+| The last of those rounds | 1 of 170 (0.6%, 0.01% to 3.2%) |
+| Scanned, photographed and handwritten pages | 4 of 40 (10%, 2.8% to 23.7%) |
+| Against a chatbot (Claude Opus 5.6), 85 single pages | ReadableSTEM 5, chatbot 3: no clear difference |
+| The same, 85 pages in 11 whole files of one course | ReadableSTEM 4, chatbot 4: no clear difference |
 
-On the primary score ReadableSTEM and the Opus chatbot show no difference this set can detect
-(+0.004, 97.5% interval [-0.023, +0.036]), at about a third of the chatbot's cost per page. The
-registered claim that ReadableSTEM beats the chatbot baseline on equations is **not made**.
-A separate stratum of 3 OpenStax chemistry sections (123 equations) is not a success: 0.333
-right as chemistry against the registered 0.80. How many wrong equations pass without a decision is being scored again, so no
-figure is stated for it. Report: [docs/eval-equation-fresh5.md](docs/eval-equation-fresh5.md).
+The tool had asked the instructor about only 2 of the 23 errors on typed pages, so compare the result
+with the original. The 11 files had been used for repairs before, and 3 of ReadableSTEM's 4 were
+counted in advance. The chatbot added words of its own on 46 of those 85 pages, ReadableSTEM on 1. A page
+of them cost $0.058 with ReadableSTEM and $0.049 with the chatbot. Report:
+[docs/eval-whole-pages.md](docs/eval-whole-pages.md).
 
 **Earlier and other results**, each in [docs/results.md](docs/results.md):
 
 | Result | When | What it showed |
 |---|---|---|
+| [Newest registered test that others can check](docs/eval-equation-fresh5.md) (fresh5), equations only, 26 documents, 1,715 equations | 2026-11-04, pipeline 0.5.9 | Spoken the same as the original: 0.840 against 0.836 for the Opus chatbot, no difference this set can detect. The registered claim of being better than the chatbot is **not made**. 3 chemistry sections: 0.333 right against a goal of 0.80 |
 | [First registered held-out run](docs/results.md#first-registered-held-out-result-2026-10-14), 15 OpenStax sections, replayed byte for byte by `make proof` at its tag ([PROOF.md](PROOF.md)) | 2026-10-14, pipeline 0.4.0 | Equations exactly right end to end 0.504; heading F1 0.961 with every matched heading's level right; 0.971 of figure descriptions passed a model judge; 1.76 required decisions per page. The comparison with the chatbot recipe and three open parsers is in the report |
 | [The same sections, measured again](docs/results.md#re-measurement-on-the-same-sections-2026-10-21-not-a-blind-result) | 2026-10-21, pipeline 0.5.0 and later | Equations 0.596. Not a blind result: the sections had been examined since the registered run |
-| [Scanned and handwritten pages](docs/results.md#scanned-and-handwritten-pages-converted-on-request-2026-10-21) | 2026-10-21 and later | 0.66 of equations exactly right on 9 real papers as scans; 0.566 on 24 held-out pages of real handwriting, with no wrong equation left without a decision |
+| [Scanned and handwritten pages](docs/results.md#scanned-and-handwritten-pages-converted-on-request-2026-10-21) | 2026-10-21 and later | 0.66 of equations exactly right on 9 real papers as scans; 0.566 on 24 held-out pages of real handwriting |
 | [Development sample](docs/results.md#development-sample-pipeline-040-2026-10-12) | 2026-10-12 | The numbers the CI regression gate compares against. The rules were tuned on these pages, so they flatter the system |
 
-None of these numbers comes from testing with screen-reader users, and automated HTML checks
+There are two kinds of number, and they must not be mixed: numbers measured on documents the system
+had never been run on, with the protocol written down before the run, and numbers from the sample the
+checks were developed on. None of them comes from testing with screen-reader users, and automated HTML checks
 find only what a machine can find.
 
 ## How it works
@@ -198,9 +201,8 @@ ones:
   `src/readablestem/web/recipients.py`, and the privacy page prints it), are sent to Anthropic's
   Claude API (the beta's provider), or to OpenAI's API (with `store=False`) if you set
   `MODEL_PROVIDER=openai`. Models are not deterministic, so two runs on the same file can differ.
-- **Equations are the hard part.** On the newest registered test 0.840 of equations were spoken
-  the same as the original end to end. A symbol, sign or relation that differs from the PDF's
-  text layer is sent to review, but an error that agrees with the text layer, or a PDF with no
+- **It seldom points out its own errors.** On typed pages it had asked about 2 of 23 serious ones. A
+  symbol, sign or relation that differs from the PDF's text layer is sent to review, but an error that agrees with the text layer, or a PDF with no
   usable text layer, can still pass.
 - **Scans and handwriting** are converted only on request, and a model can misread handwriting
   and small symbols. The accuracy is measured on synthetic scans, nine papers and 24 held-out
@@ -214,8 +216,9 @@ ones:
 - **Formats and sizes.** readablestem.com takes PDF and LaTeX; Word and PowerPoint files are
   taken only on a server with LibreOffice. Beamer source is not taken (upload the
   PDF), nor is a zip of several documents (upload the files together). One upload is 100 pages and 50 MB by default; a bigger file, up to 500 pages and
-  100 MB, is kept so you can choose which pages to convert, in parts. A new account has 150
-  pages a day (the settings are in [`.env.example`](.env.example)).
+  100 MB, is kept so you can choose which pages to convert, in parts. A new account can
+  convert about 10 to 15 ordinary pages a day, or 5 or 6 dense with equations ($1 of model calls), and never more than 150
+  (the settings are in [`.env.example`](.env.example)).
 
 ## Documentation
 

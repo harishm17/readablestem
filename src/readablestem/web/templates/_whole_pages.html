@@ -1,19 +1,27 @@
 {# The December 2026 tests of finished pages, for /limits, the offices page and
    the comparison guide. The numbers are in
    docs/eval-whole-pages.md, with how they were made: change both together. The registered result
-   of the comparison is "no clear difference", so no sentence may say that this tool is better. #}
+   of both comparisons is "no clear difference", so no sentence may say that this tool is better. #}
 <h3 id="whole-pages">Finished pages, as a student gets them (December 2026)</h3>
 <p>These tests ask whether a finished page has an error that would mislead a student. The graders were AI
   models that saw the original page and did not know which tool made the version. No student and no
   accessibility specialist took part, and the pages cannot be published.</p>
 <ul>
   <li><strong>Typed course pages:</strong> a serious error was confirmed on 23 of 840 pages (2.7%, 95%
-    interval 1.7% to 4.1%). That is six rounds on different pages, with the tool repaired after each. In
-    the last round it was 1 of 170 (0.6%, 0.01% to 3.2%).</li>
-  <li><strong>Against a current chatbot</strong> (Claude Opus 5.6, given the file and asked for accessible
-    HTML), on 11 whole files with 85 pages: a serious error on 4 pages each. That is no clear difference.
-    The chatbot added words that are not in the original on 46 of the 85 pages, ReadableSTEM on 1.
-    ReadableSTEM cost $0.058 a page, the chatbot $0.049.</li>
+    interval 1.7% to 4.1%). That is six tests on different pages, with the tool repaired after each. In
+    the last it was 1 of 170 (0.6%, 0.01% to 3.2%).</li>
+  <li><strong>The tool seldom points these errors out.</strong> It had asked the instructor about 2 of those
+    23 (9%, 1% to 28%). Compare the result with the original, also where it asks nothing.</li>
+  <li><strong>Scanned, photographed and handwritten pages:</strong> 4 of 40 hard pages (10%, 3% to 24%).</li>
+  <li><strong>Against a current chatbot</strong> (Claude Opus 5.6, given the file and one sentence asking for
+    accessible HTML), no clear difference in either of two tests. On 85 single pages, a serious error on 5 of
+    ReadableSTEM's and 3 of the chatbot's. On 85 pages in 11 whole files of one course, 4 and 4. Those files
+    were not new to ReadableSTEM: faults found in them had been repaired before. And 3 of its 4 were
+    counted in advance, from the earlier test on the same files; the graders confirmed 1 this time.</li>
+  <li><strong>Words that are not in the original,</strong> such as headings, captions and hints, most of them
+    small: the chatbot added some on 70 of the 85 single pages and 46 of the 85 in whole files, ReadableSTEM
+    on 6 and 1.</li>
+  <li><strong>Cost</strong> of the whole files, a page: $0.058 for ReadableSTEM, $0.049 for the chatbot.</li>
 </ul>
 <p><a href="{{ source_url }}/blob/main/docs/eval-whole-pages.md">How the finished pages were tested</a>, with
-  every round and what the tests do not show.</p>
+  every test and what they do not show.</p>
