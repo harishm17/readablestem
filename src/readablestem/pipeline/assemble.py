@@ -63,12 +63,14 @@ from readablestem.core.types import (
     Fix,
     Kind,
     Link,
+    Note,
     Status,
     TableGrid,
 )
 from readablestem.core.types import INLINE_MARKER_RE as INLINE_MARKER_RE
 from readablestem.pipeline import (
     assemble_tables,
+    box_notes,
     checked,
     checked_words,
     decoration,
@@ -968,6 +970,11 @@ def _depth(element: Element) -> int:
     return element.item_level or 0
 
 
+def _in_words(element: Element) -> list[Note]:
+    """The element's notes but the ones that stand apart, after it."""
+    return [n for n in element.notes if not n.apart]
+
+
 def _sibling_family(element: Element) -> tuple[str, ...] | None:
     """Which neighbours an element shares a list with; None for a block that is no item."""
     if element.kind is Kind.LIST_ITEM:
@@ -1487,11 +1494,16 @@ class _Renderer:
             if _holds(first):
                 mark = self.lead(first)
                 run, i = self.run_of(ordered, i)
+                last, depth = run[-1]
+                after = self.notes_apart(last)
+                if after:  # written after the whole list, not in its last item
+                    run[-1] = last.model_copy(update={"notes": _in_words(last)}), depth
                 chunks.extend(
                     [
                         *([mark] if mark else []),
                         *self.medium_note(first),
                         *self.siblings(_nested(run)),
+                        *([after] if after else []),
                     ]
                 )
                 continue
@@ -1523,6 +1535,8 @@ class _Renderer:
             element = ordered[i]
             if element.id in self.placed:
                 pass  # (an item's inline equations are written inside it)
+            elif not _depth(element) and len(_in_words(run[-1][0])) < len(run[-1][0].notes):
+                break  # a note stands between them: the list ends before it
             elif element.kind is Kind.LIST_ITEM:
                 if entries and not _depth(element):
                     break
@@ -1562,11 +1576,21 @@ class _Renderer:
     def block_notes(self, element: Element) -> str:
         """The transcriber's notes written after a block (`inline_text.hosts_notes`: a
         heading, code, display maths, a table, a figure). A paragraph's, a list item's, a glossary
-        entry's and a text cell's are written inside its words. Only the kinds the student's page
-        shows (`inline_text.STUDENT_NOTE_KINDS`)."""
+        entry's and a text cell's are written inside its words, but for the ones that stand
+        apart (`Note.apart`). Only the kinds the student's page shows
+        (`inline_text.STUDENT_NOTE_KINDS`)."""
         if inline_text.hosts_notes(element):
+            return self.notes_apart(element)
+        return self.note_blocks(element.notes)
+
+    def notes_apart(self, element: Element) -> str:
+        """The notes that stood alone after a paragraph or a list item, as paragraphs."""
+        if not inline_text.hosts_notes(element):
             return ""
-        notes = inline_text.student_notes(element.notes)
+        return self.note_blocks([n for n in element.notes if n.apart])
+
+    def note_blocks(self, notes: Sequence[Note]) -> str:
+        notes = inline_text.student_notes(notes)
         if notes:
             self.add_style(inline_text.NOTE_CLASS, student_sheet.NOTE)
         return "".join(inline_text.note_block(n) for n in notes)
@@ -1600,7 +1624,12 @@ class _Renderer:
         if element.id in self.footnote_ids:
             return self.footnote(element, text)
         attrs = self.id_attr(element.id) + inline_text.passage_attrs(element)
-        written = f"<p{attrs}>{self.rich(text, element)}</p>"
+        # A note before the first word is about the whole paragraph: one of its own before it.
+        first = [n for n in element.notes if n.at == 0 and not n.apart]
+        if first:
+            rest = [n for n in element.notes if n not in first]
+            element = element.model_copy(update={"notes": rest})
+        written = f"{self.note_blocks(first)}<p{attrs}>{self.rich(text, element)}</p>"
         if element.role is None or element.term_end is not None or element.list_marker:
             return written
         if element.role == "aside":
@@ -1676,7 +1705,7 @@ class _Renderer:
             said = self.part(entry, end, len(text))
             out.append(
                 f"<dt{attrs}>{page}<strong>{term}</strong></dt>"
-                f"<dd>{said}{''.join(self.siblings(inside))}</dd>"
+                f"<dd>{said}{''.join(self.siblings(inside))}{self.notes_apart(entry)}</dd>"
             )
         return f"<dl>{''.join(out)}</dl>"
 
@@ -1749,7 +1778,7 @@ class _Renderer:
             marker = f'<span class="list-marker">{shown}</span> ' if style.printed else ""
             text = self.rich(item.text or "", item)
             item_attrs = self.id_attr(item.id) + inline_text.passage_attrs(item)
-            within = "".join(self.siblings(inside))
+            within = "".join(self.siblings(inside)) + self.notes_apart(item)
             lis.append(f"<li{item_attrs}>{page}{medium}{marker}{text}{within}</li>")
         return f"<{style.tag}{attrs}>{''.join(lis)}</{style.tag}>"
 
@@ -2671,7 +2700,9 @@ def render_html(
     renderer.unread_parts = _unread_parts(ordered, first_fix, renderer.placed)
     renderer.carried = assemble_tables.carry_headers(ordered, first_fix)[0]
     renderer.table_names = assemble_tables.table_names(ordered, first_fix)
-    body = _name_sidebars(renderer.fill_backlinks(renderer.render_all(ordered)))
+    body = _name_sidebars(
+        renderer.fill_backlinks(renderer.render_all(box_notes.shortened(ordered)))
+    )
     body = _count_figures(body, renderer.unnumbered_figures)
     kept_pages = [
         e.page

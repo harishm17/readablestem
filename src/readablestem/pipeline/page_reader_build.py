@@ -998,8 +998,8 @@ class _Walker:
         self.counts[f"notes_on_{host}"] += 1
 
     def _hang(self, notes: Sequence[tuple[str, str]]) -> None:
-        """Notes that stand alone: the note of the block before them, at its end (of the
-        first block of the page when none is before), with the doubts read in them."""
+        """Notes that stand alone: the note of the block before them, after it (`Note.apart`; of
+        the first block of the page when none is before), with the doubts read in them."""
         stray, self.stray[:] = list(self.stray), []
         self._adopt(stray)
         if not notes:
@@ -1010,14 +1010,15 @@ class _Walker:
             self.leading.extend(notes)
             return
         host = elements[at]
-        end = len(host.text or "") if inline_hosts(host) else 0
+        apart = inline_hosts(host)
+        end = len(host.text or "") if apart else 0
         for kind, _ in notes:
             self._counted(kind, host.kind.value)
         elements[at] = host.model_copy(
             update={
                 "notes": [
                     *host.notes,
-                    *(Note(at=end, text=t, kind=k) for k, t in notes),  # ty: ignore[invalid-argument-type]
+                    *(Note(at=end, text=t, kind=k, apart=apart) for k, t in notes),  # ty: ignore[invalid-argument-type]
                 ]
             }
         )

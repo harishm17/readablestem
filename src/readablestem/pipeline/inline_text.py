@@ -254,7 +254,9 @@ def render_inline_text(
                 *((r.start, r.end) for r in (*scripts, *struck, *tokens, *hand)),
                 *((r.start, r.end) for mine in styled.values() for r in mine),
             ]
-            notes = _note_points(student_notes(found.notes), text, covers)
+            notes = _note_points(
+                [n for n in student_notes(found.notes) if not n.apart], text, covers
+            )
     if not (links or scripts or struck or tokens or styled or line_ends or hand or notes):
         return _plain(text, placed)
     picked = _picked(text, styled)
