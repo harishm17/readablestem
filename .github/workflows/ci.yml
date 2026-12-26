@@ -421,9 +421,10 @@ jobs:
   #    against their baselines. Equations, figures and document cost money to re-make: their
   #    reports are historical records here, re-made by hand (docs/eval.md).
   # 2. When the change touches the pipeline, the burden replay (`eval burden`) converts the
-  #    corpus's public files from the recorded answers, as the worker does, and every upload
-  #    must ask for exactly the decisions `data/eval/burden-corpus.json` has. A difference
-  #    fails unless the record is re-made in the same PR (`eval burden --out`, on a machine
+  #    corpus's public files from the recorded answers, as the worker does. Every page must say
+  #    exactly what `data/eval/burden-corpus.json` holds (headings, words, spoken formulas) and
+  #    every upload must ask for exactly its decisions. A difference is printed,
+  #    and fails unless the record is re-made in the same PR (`eval burden --out`, on a machine
   #    that has the kept-out answers). The files whose answers are kept out of the repository
   #    are not replayed here, and are compared where they are.
   eval-gate:
@@ -496,7 +497,7 @@ jobs:
         name: Fetch the corpus's public files (each checked against its hash)
         run: uv run python -m readablestem.eval.corpus check --fetch
       - if: steps.replay.outputs.run == 'true'
-        name: Fail if the corpus asks for other decisions than the committed record
+        name: Fail if a page of the corpus says or asks something else than the committed record
         run: uv run readablestem eval burden --against data/eval/burden-corpus.json --same
 
   secret-scan:

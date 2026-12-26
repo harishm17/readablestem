@@ -18,7 +18,8 @@ one at a time unless asked otherwise, so that
 
 What is measured is content-free: page kinds, step facts (`pipeline.step_facts`), seconds,
 megabytes and dollars, and a hash of each part of the result with its timing left out
-(`parts`).
+(`parts`). The one exception is what the student page says (`eval.content`), kept in words
+only for a file that may be in the repository.
 
 The same replay answers a second question: does a slower machine give the same document?
 `run(..., share=0.25)` holds every conversion back to a quarter of the time, and
@@ -59,7 +60,7 @@ from typing import TYPE_CHECKING, Any
 
 from readablestem.core import triage
 from readablestem.core.types import DocumentResult, Kind, StepFacts
-from readablestem.eval import corpus
+from readablestem.eval import content, corpus
 from readablestem.pipeline import step_facts
 
 if TYPE_CHECKING:
@@ -151,6 +152,10 @@ class Converted:
     # How many formulas the conversion accepted with nothing to hold them against, and why
     # (`held_against_nothing`). Counts only. None in a record made before this was kept.
     not_compared: dict[str, Any] | None = None
+    # What each page of the student page says (`eval.content.pages_of`): its lines where the
+    # file may be in the repository, else a hash and counts. None in a record made before this
+    # was kept.
+    content: list[dict[str, Any]] | None = None
     # What the page order step did when the replay turned it on (`pipeline.page_order`,
     # `eval order --model-order`): its summary's counts, and the requests of the other steps
     # that were refused. Counts only. None when it was off.
@@ -525,6 +530,7 @@ def convert(upload: Upload, settings: Settings, *, outputs: bool = False) -> Con
         order_bar=bar_rows,
         error=TABLE_SEARCH_STOPPED if _table_search_stopped(facts) else "",
         not_compared=held_against_nothing(result),
+        content=content.pages_of(result, in_clear=corpus.load_manifest()[upload.entry].may_commit),
     )
 
 

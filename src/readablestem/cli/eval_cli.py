@@ -969,9 +969,9 @@ def _cmd_burden(args: argparse.Namespace) -> int:
     and by why it was asked, from a replay of the corpus under the production profile, and
     the bar against an earlier record (`eval.burden`). Spends nothing. Exit code 0: the bar
     is met or none was asked; 1: a page kind asks for more than before (with `--same`: an
-    upload asks for other decisions than the record has); 2: the two records cannot be
-    compared, or `--out` was not written over a record because this replay could not run
-    uploads it measured."""
+    upload asks for other decisions than the record has, or a page says something else);
+    2: the two records cannot be compared, or `--out` was not written over a record because
+    this replay could not run uploads it measured."""
     from readablestem.eval import burden, measure
 
     before = None
@@ -1875,9 +1875,9 @@ def register(
     burden.add_argument(
         "--same",
         action="store_true",
-        help="with --against: every upload measured now must ask for exactly the decisions "
-        "the record has, fewer or more (CI's eval gate); an upload this machine cannot "
-        "replay is not compared",
+        help="with --against: every page measured now must say exactly what the record has, "
+        "and every upload ask for exactly its decisions, fewer or more (CI's eval gate); an "
+        "upload this machine cannot replay is not compared",
     )
     burden.set_defaults(func=_cmd_burden)
 

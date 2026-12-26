@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- CI's replay of the open test files also holds what every page says: a lost heading, a changed
+  word or a changed sign fails until the replay record is made again, and the run prints the
+  difference. Before, only the number of decisions was compared.
+
 ## Pipeline 0.5.40, speech 9 (2026-12-26): a second look at each finished page, one level for a numbered series of headings
 
 - New, off until 2026-12-27 UTC (`FEATURE_SECOND_LOOK`): once a file is built, each page read from its

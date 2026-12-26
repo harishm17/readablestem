@@ -2463,11 +2463,23 @@ this figure and raises the errors nobody is told about. The bar is read with the
 silent errors (the lane evals), never alone.
 
 **The replay record, and CI.** `data/eval/burden-corpus.json` is also the record CI's eval
-gate holds a pull request to. With `--same` the bar is not "no more decisions" but "the
-decisions the record has": every upload measured now must ask for exactly the decisions, on
-exactly the pages, that the record has, fewer as well as more, because a rule that stops
-asking about something wrong is as much a change as one that asks more (and raises the
-silent errors the lane evals count). An upload measured now and not in the record is a
+gate holds a pull request to. With `--same` the bar is not "no more decisions" but "what the
+record has", in two parts:
+
+- **the decisions**: every upload measured now must ask for exactly the decisions, on exactly
+  the pages, that the record has, fewer as well as more, because a rule that stops asking
+  about something wrong is as much a change as one that asks more;
+- **what each page says** (`content` in the record, `eval/content.py`): the page as Listen
+  says it, one line for each heading with its level, paragraph, list item, table row and
+  picture description, with each formula in spoken words. No count of decisions sees a lost
+  heading or a minus sign that became a plus; this does. The tool's own notes on a page (the
+  note before the document, the contents list, the closing note) are not in it, and neither
+  is bold or italic type, which Listen does not say.
+
+A page of an openly licensed file is kept as its lines, so the failed run prints what changed as
+a diff, and the re-made record shows it in the pull request. Of a file whose answers are kept
+out of the repository only a hash and the counts of lines and words are kept. A record made
+before the pages' words were kept fails until it is made again. An upload measured now and not in the record is a
 difference; an upload the record has and this machine cannot replay is not compared. CI
 holds the public files only: the answers for the CC BY-NC-SA files are kept out of the
 repository (`corpus.KEPT_OUT`), so CI replays about half the uploads and the box replays
@@ -2480,7 +2492,7 @@ uv run readablestem eval burden --against data/eval/burden-corpus.json --same   
 ```
 
 A pull request that changes the pipeline fails the second command when its change moves any
-upload's decisions, and passes when the record was re-made in the same pull request. The
+upload's decisions or any page's words, and passes when the record was re-made in the same pull request. The
 eval guard (`eval-guard.yml`) asks for the re-made record when a change touches a rule that
 decides acceptance ("Eval guard"); the replay finds the change the guard could not name.
 
