@@ -121,15 +121,19 @@ def test_an_accept_is_not_carried_over_an_error_found_since():
 
 def test_an_edit_stays_on_an_item_that_asks_again_until_it_is_decided():
     """An error found since asks about an edited item. Nobody answers, and the document is
-    converted again: the item still has the edit and still asks. Accepted, it keeps the edit."""
+    converted again: the item still has the edit and still asks, also where the tool now accepts
+    its own reading. Accepted by the person, it keeps the edit."""
     before_e, before_f = equation("p1-e0", latex="z")
     decide(before_f, Status.EDITED)
     old = result_of((before_e, before_f))
-    for accepted_before in (False, False, True):
+    for accepted_before, by_tool in ((False, False), (False, True), (False, False), (True, False)):
         if accepted_before:
             decide(old.fixes[0], Status.ACCEPTED)
         new_e, new_f = equation("p1-e0")
-        new_e.findings = [PageFinding(version_says="x", page_shows="y", why="Another letter.")]
+        if by_tool:
+            new_f.status = Status.ACCEPTED
+        else:
+            new_e.findings = [PageFinding(version_says="x", page_shows="y", why="Another letter.")]
         new = result_of((new_e, new_f))
         carry.carry_decisions(old, {"p1-e0": png(1)}, new, {"p1-e0": png(1)})
         assert new_f.equation is not None and new_f.equation.latex == "z"

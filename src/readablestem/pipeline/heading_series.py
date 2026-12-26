@@ -154,25 +154,35 @@ def level_series(headings: Sequence[Element], levels: Mapping[str, int]) -> dict
     page shows keeps the level it was read at. Only a level the page reader gave is changed, and
     what stands under that heading on its page moves with it, before the series it holds are
     looked at. A series that starts again after a new heading, on pages that show nothing above it
-    ("Step 1" of "Experiment B"), goes as deep as the series of that name before it. `headings` are
-    in reading order."""
+    ("Step 1" of "Experiment B"), goes as deep as the series of that name before it; not where its
+    headings hold others and those before held none ("Week 1" of a schedule and week 1 itself).
+    `headings` are in reading order."""
     read = _numbered(headings)
     page_of = {h.id: h.page for h in headings}
     place = {h.id: n for n, h in enumerate(headings)}
     out = dict(levels)
     placed: set[str] = set()
-    last: dict[tuple[str, int], tuple[int, str]] = {}  # each name's last series: level, last id
+    last: dict[tuple[str, int], tuple[int, list[str]]] = {}  # each name's last series, its level
+
+    def hold(ids: Sequence[str]) -> bool:
+        after = ((i, h) for i in ids for h in headings[place[i] + 1 : place[i] + 2])
+        return any(h.page == page_of[i] and out[h.id] > out[i] for i, h in after)
+
     for ids in _lists(headings, read, levels):
         under = _under(headings, out, {i: out[i] for i in ids})
         counts = Counter(out[i] for i in under or ids)
         usual = max((n, level) for level, n in counts.items())[1]
         again = False
         if name := read[ids[0]].name:
-            level, end = last.get((name, read[ids[0]].depth), (0, ids[0]))
-            between = headings[place[end] + 1 : place[ids[0]]]
-            again = not under and level > usual and any(out[h.id] < level for h in between)
+            level, earlier = last.get((name, read[ids[0]].depth), (0, ids))
+            between = headings[place[earlier[-1]] + 1 : place[ids[0]]]
+            again = (
+                any(usual < out[h.id] < level for h in between)
+                and not under
+                and (hold(earlier) or not hold(ids))
+            )
             usual = level if again else usual
-            last[name, read[ids[0]].depth] = (usual, ids[-1])
+            last[name, read[ids[0]].depth] = (usual, ids)
         alone = len({read[i].number for i in ids}) < 2 or len({page_of[i] for i in ids}) < 2
         if alone and not again:
             continue

@@ -138,6 +138,12 @@ def test_an_edit_made_again_does_not_answer_an_error_found_since():
         fix = new.fix_for(item)
         assert fix is not None and fix.pending
         assert element(new, item).text == (element(old, item).text if done.items else said)
+        if edit is leave_plain_out:  # left out in answer to that error, it stays out
+            answer = leave_plain_out(new)
+            later, later_crops = fresh()
+            element(later, item).findings = list(found.findings)
+            carry_all(new, new_crops, later, later_crops, rows_of(answer))
+            assert all(e.id != item for e in later.elements)
 
 
 # --------------------------------------------------------------------------- left out

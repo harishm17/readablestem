@@ -303,6 +303,7 @@ def found_since(old: DocumentResult, element: Element, told: Iterable[Element] =
     `old` as they were then, with the errors shown on them. The same error may be explained in
     other words by the next look, so only what the version says and the page shows count."""
     waiting = {fix.element_id for fix in old.fixes if fix.pending}
+    waiting -= {block.element.id for block in old.left_out_blocks}  # to leave it out is an answer
 
     def said(elements: Iterable[Element]) -> set[tuple[str, str]]:
         return {(f.version_says, f.page_shows) for e in elements for f in e.findings}
@@ -420,7 +421,7 @@ def carry_decisions(
     """Put the decisions made on `old` onto `new` (in place) where the item is the same. Where
     an error was found since (`found_since`), an edit is kept and its item asks again, and any
     other decision is not used. An edit to an item that still waited (`Fix.by_hand`) is kept too,
-    and the item asks if the new one does.
+    and the item still asks.
     `reworded` are the earlier ids whose words a person changed and `carry_edits` could not
     change again, `made` those whose edits it made again, and `asked` the new ids it left to
     be decided (`EditsCarried`).
@@ -495,7 +496,7 @@ def carry_decisions(
             new_crops,
         )
         decided = _onto(old_fix, old_element, fix, element, names, reworded=old_id in reworded)
-        ask = found_since(old, element) or (waited and fix.pending)
+        ask = found_since(old, element) or waited
         if (
             decided is None
             or (accepted and not _same_proposal(decided, fix))
