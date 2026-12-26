@@ -184,9 +184,8 @@ ANTHROPIC_REPORTS = (
     "latest-figures.json",
     "latest-document.json",
 )
-# The page reader (`pipeline/page_reader*.py`) runs only under the production profile, so the
-# one committed record that sends its requests is the replay record; the `latest-*` reports are
-# made at the code defaults, where it is off.
+# The one committed record that sends the page reader's requests (`pipeline/page_reader*.py`) is
+# the replay record: the `latest-*` reports were made while its default was off.
 PAGE_READER_REPORTS = (REPLAY_RECORD,)
 # The two records that run the whole pipeline: the document task (code defaults) and the replay
 # (production profile). Text every request carries is measured by both.

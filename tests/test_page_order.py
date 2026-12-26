@@ -115,7 +115,7 @@ def _convert() -> tuple[object, list[str]]:
             "furniture": [0],
         }
 
-    settings = Settings(_env_file=None, env="test")  # type: ignore[call-arg]
+    settings = Settings(_env_file=None, env="test", feature_page_reader=False)  # type: ignore[call-arg]
     output = convert_pdf(
         TWO_COLUMNS.read_bytes(),
         settings=settings,
@@ -157,7 +157,7 @@ def test_a_model_block_of_a_question_and_its_options_stays_a_question_and_its_op
         count = len(request.context_text.split("\n"))  # type: ignore[attr-defined]
         return {"blocks": [{"kind": "paragraph", "items": list(range(count))}], "furniture": []}
 
-    settings = Settings(_env_file=None, env="test")  # type: ignore[call-arg]
+    settings = Settings(_env_file=None, env="test", feature_page_reader=False)  # type: ignore[call-arg]
     output = convert_pdf(
         pdf,
         settings=settings,
@@ -188,7 +188,7 @@ def test_a_model_block_across_a_column_break_is_one_block_in_the_models_order() 
         left = [n for n, line in enumerate(lines) if "left column" in line]
         return {"blocks": [{"kind": "paragraph", "items": right + left}], "furniture": []}
 
-    settings = Settings(_env_file=None, env="test")  # type: ignore[call-arg]
+    settings = Settings(_env_file=None, env="test", feature_page_reader=False)  # type: ignore[call-arg]
     output = convert_pdf(
         pdf,
         settings=settings,
@@ -232,7 +232,7 @@ def test_a_page_the_model_order_did_not_reach_keeps_the_rules_and_the_job_page_s
     page lists the page, linked to its review, as worth a look."""
     if image is not None:
         monkeypatch.setattr(layout, "render_page", image)
-    settings = Settings(_env_file=None, env="test")  # type: ignore[call-arg]
+    settings = Settings(_env_file=None, env="test", feature_page_reader=False)  # type: ignore[call-arg]
     result = convert_pdf(
         TWO_COLUMNS.read_bytes(),
         settings=settings,

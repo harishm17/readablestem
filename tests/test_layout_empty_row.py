@@ -156,8 +156,7 @@ def test_a_page_that_raises_in_any_step_is_its_picture_and_a_notice_and_the_othe
     assert "This page could not be read" in result.html
     for page in range(3):
         read = f"Page {page + 1}." in result.html
-        # (the safety net only adds the picture beside a page: what was read from it stays)
-        assert read == (page != bad or stage == "safety_net")
+        assert read == (page != bad)
     # The pages that were read keep the ids, positional and stable, they have when no page
     # raises: taking the failed page's elements back renames nothing around it.
     assert _ids(result, without=bad) == _ids(unbroken, without=bad)

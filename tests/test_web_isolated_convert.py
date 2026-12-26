@@ -409,12 +409,12 @@ def test_a_sigkill_from_outside_is_run_once_more_and_then_said_by_its_cause(
         {"model": "gpt-not-configured"},
         {"timeout_s": "soon"},
         {"schema": "os:system"},
-        {"free_text": True},  # only the page reader asks in free text, and it is off
+        {"free_text": True},  # only the page reader asks in free text, and it is off here
     ],
 )
 def test_a_model_request_outside_the_bounds_is_answered_with_an_error_not_sent(changes):
     sent: list = []
-    c = conversion()
+    c = conversion(settings=offline_settings(feature_page_reader=False))
     record = lambda *a, **k: sent.append(a)  # noqa: E731
     c.client = type("Never", (), {"run": record, "run_text": record})()  # type: ignore[assignment]
     replies: list = []

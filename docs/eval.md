@@ -926,9 +926,8 @@ document; `judge_*`: figures; `table.md`: tables local and document; `image_page
 pages pass (the document task reads typed PDFs and never calls that pass; the committed one is the
 36-page typed-scans run of `scripts/typed_scans_check.py`, first made at 0.5.28, docs/eval-image-pages.md;
 `page_order.md` and the page order settings: document; `page_reader*.md` and
-`PAGE_READER_MODEL` (a constant of `config.py`): the replay record `burden-corpus.json`, the one record made under the
-production profile, because the `latest-*` reports run at the code defaults, where the page
-reader is off); a change to the Claude model pair
+`PAGE_READER_MODEL` (a constant of `config.py`): the replay record `burden-corpus.json`, the one record that
+sends its requests: the committed `latest-*` reports were made while the code's default was off); a change to the Claude model pair
 needs all four Claude reports (equations, headings, figures, document); the OpenAI pair
 needs none, because no committed report was made with it. A prompt or a model setting the tables
 do not list fails with the name of the table to add it to (`PROMPT_REPORTS`, `MODEL_REPORTS`): no

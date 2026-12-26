@@ -290,8 +290,9 @@ class Settings(BaseSettings):
     # currently promises no analytics); the script also runs only on readablestem.com.
     analytics_enabled: bool = False
 
-    # --- content features. Each is off by default in code until its eval
-    # says it helps (which ones production turns on: ops/production.profile.toml).
+    # --- content features. Each is off by default in code until its eval says it helps (which
+    # ones production turns on: ops/production.profile.toml). The page reader's three are on, as
+    # in production, so that the CLI, the tests and the evals run the product people get.
     # Scanned and handwritten pages (`page_type`) can be read from an image of the page by one
     # vision call each and put into the document as elements that are all review items (ADR 0007,
     # pipeline/image_page.py). In the web app this flag only OFFERS the option: the upload form
@@ -306,24 +307,24 @@ class Settings(BaseSettings):
     # free-text call each that gives the page as HTML in a closed vocabulary plus a page report,
     # and land as one `image_page.Built` per page. A page whose answer cannot be used goes the
     # image-page way; a typed one stays as layout read it.
-    # Off: nothing changes. It only matters where the image-pages pass runs
-    # (`feature_image_pages` and the job's own choice). With it on, `model_for("page_reader")`
-    # reads the page and the figure close-up, and `_page_reader_measured` refuses a start
-    # whose model and prompt version were never measured together, or a provider
-    # other than Anthropic.
-    feature_page_reader: bool = False
-    # Which pages the page reader takes besides typed pages with maths (route R2). Off (the
-    # default): every scanned, handwritten, picture or mixed page is read by the image-page pass
-    # exactly as with the reader off. On: the reader also takes the pages the image-page pass
-    # would read. It matters only when `feature_page_reader` is on.
-    page_reader_scans: bool = False
-    # Every typed page (route R3, `reader_route`). Off (the default): of the typed pages only those
-    # with maths are the reader's, and layout reads the rest. On: the reader takes every typed page
-    # that has something on it, whatever `page_reader_scans` and the job's choice say. It sends
+    # Off: layout reads every typed page. `model_for("page_reader")` reads the page and the
+    # figure close-up, and `_page_reader_measured` refuses a start whose model and prompt version
+    # were never measured together. It runs on Claude only: with another provider it is off
+    # unless the setting asks for it, which is refused.
+    feature_page_reader: bool = True
+    # Which pages the page reader takes besides typed pages with maths (route R2). Off: every
+    # scanned, handwritten, picture or mixed page is read by the image-page pass exactly as with
+    # the reader off. On: the reader also takes the pages the image-page pass would read, where
+    # that pass runs (`feature_image_pages` and the job's own choice). It matters only when
+    # `feature_page_reader` is on.
+    page_reader_scans: bool = True
+    # Every typed page (route R3, `reader_route`). Off: of the typed pages only those with maths
+    # are the reader's, and layout reads the rest. On: the reader takes every typed page that has
+    # something on it, whatever `page_reader_scans` and the job's choice say. It sends
     # pictures of pages the privacy notice did not name before, so it has its own row
     # (`web.recipients`, `page_reader_typed`), and a production start with it on is refused before
     # the day that row names. It matters only when `feature_page_reader` is on.
-    page_reader_typed_pages: bool = False
+    page_reader_typed_pages: bool = True
     # The second look (`pipeline.second_look`): once a document is built, each page read from its
     # picture is compared with that picture again, and what would mislead a student becomes a
     # required decision. About 2 cents a page. It matters only with `feature_page_reader` on.
@@ -446,8 +447,17 @@ class Settings(BaseSettings):
     def _page_reader_measured(self) -> Settings:
         """The page reader runs only on a (model, prompt version) pair that was measured, and
         only on Anthropic: web, worker and CLI all refuse to start otherwise, so a changed
-        main model or an edited prompt cannot put an unmeasured reader in front of students."""
+        main model or an edited prompt cannot put an unmeasured reader in front of students.
+        With another provider the default is off, and with the reader off so are the defaults of
+        the pages it takes: the privacy notice says what is sent from these three. (As in
+        `_provider_limits`, a default changed here does not count as set.)"""
+        if self.model_provider != "anthropic" and (
+            "feature_page_reader" not in self.model_fields_set
+        ):
+            self.__dict__["feature_page_reader"] = False
         if not self.feature_page_reader:
+            for pages in {"page_reader_scans", "page_reader_typed_pages"} - self.model_fields_set:
+                self.__dict__[pages] = False
             return self
         from readablestem.pipeline import page_reader, page_reader_figures
 

@@ -8,6 +8,11 @@
 - Removed: `eval order`, `eval ledger`, `make reproduce-rerun` and the headings and tables gates,
   with their records and docs. The replay of the corpus holds what a page says, headings and tables
   included.
+- The page reader is on in the code's defaults (`FEATURE_PAGE_READER`, `PAGE_READER_SCANS`,
+  `PAGE_READER_TYPED_PAGES`), as it is in production. The CLI and a new installation read pages the way
+  the site does; with `MODEL_PROVIDER=openai` it stays off.
+- A page that crashes the PDF library no longer takes the whole file with it when the page reader is
+  on: it is left out with a note and a decision, as before the page reader.
 - `docs/dependencies.md` holds no versions, so a dependency update that changes nothing else passes
   as it is. A new package, a changed license or a missing limit still fails.
 

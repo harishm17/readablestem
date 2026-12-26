@@ -510,6 +510,9 @@ def test_every_note_in_an_answer_is_placed_once_wherever_it_stands():
 def settings(**kw: Any) -> Settings:
     kw.setdefault("model_provider", "anthropic")  # the reader runs on Claude only (Settings)
     kw.setdefault("page_reader_scans", True)  # (most tests here read a scan with the reader)
+    # (each test turns on the routes it is about: the others show what the reader replaces)
+    kw.setdefault("feature_page_reader", False)
+    kw.setdefault("page_reader_typed_pages", False)
     return Settings(_env_file=None, feature_image_pages=True, **kw)  # type: ignore[call-arg]
 
 
