@@ -9,6 +9,7 @@ import pytest
 
 from readablestem.core import sandbox
 from readablestem.core.childenv import child_env
+from readablestem.web import uploads
 from readablestem.web.isolated_convert import child_environment
 
 REACH = """
@@ -43,5 +44,14 @@ def test_a_parser_child_cannot_read_the_parents_environ_or_open_a_socket():
         port = listener.getsockname()[1]
         command = [sys.executable, "-I", "-S", "-c", REACH, str(os.getpid()), str(port)]
         done = sandbox.run_confined(command, child_env(), b"", 60)
-    assert done.returncode == 0, done.stderr[-500:]
+    assert done.returncode == 0
     assert done.stdout.decode().split() == []
+
+
+def test_a_child_that_never_stops_writing_is_ended_before_it_fills_this_process():
+    flood = "import sys\nwhile True: sys.stdout.buffer.write(bytes(1 << 20))"
+    command = [sys.executable, "-I", "-S", "-c", flood]
+    with pytest.raises(sandbox.TooMuchOutput):
+        sandbox.run_confined(command, child_env(), b"", 60, max_output=4 << 20)
+    with pytest.raises(uploads.UploadRejected, match="office_failed"):
+        uploads._office_child(command, b"", 60, max_output=4 << 20)

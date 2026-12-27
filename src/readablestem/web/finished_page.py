@@ -39,12 +39,27 @@ from pydantic import BaseModel
 
 from readablestem.core import sandbox
 from readablestem.core.types import ConversionOptions, DocumentResult
+from readablestem.models.pricing import png_size
 from readablestem.pipeline.assemble import Stamp
 
 # 100 pages, 85 of them kept as pictures, take about 40 s of processor time, nearly all of it
 # encoding (2026-12-26). Past this the document is stored without its page, which is then made on
 # the first view.
 LIMIT_S = 240.0
+# What the child may answer beside the pictures, which are at most the crops as they are.
+MAX_TEXT_BYTES = 64 * 1024 * 1024
+# The most of that which may be JSON. 100 dense pages are about 5 MB; hostile JSON takes up to 50
+# times its size once read (measured).
+MAX_HEAD_BYTES = 16 * 1024 * 1024
+# The page of a short document is made in the web process, as a first view makes it: starting the
+# child alone takes over a second. Nothing stops it there, so its time is estimated before it
+# starts, from the most each part was found to take with hostile documents (2026-12-27). The time
+# of a formula grows with the square of its length and the rest with the size of the document: the
+# length of the result's JSON times the longest text in it bounds both.
+QUICK_S = 1.2
+S_PER_SQUARE_CHARACTER = 4e-8
+QUICK_PAGES = 500  # a mark is written for every page up to an element's last one
+S_PER_PIXEL = 3e-7  # noise; the pictures of a real document take under half of it
 EXIT_FAILED = 1
 
 
@@ -79,6 +94,26 @@ class PageFailed(Exception):
     """The child did not make the page. Says how it ended, nothing of the document."""
 
 
+def quick(inputs: PageInputs) -> bool:
+    """Is the page certainly made here in about the time it takes to start a child?"""
+    sizes = [png_size(png) for png in inputs.crops.values()]
+    last_pages = [element.get("last_page") or 0 for element in inputs.result.get("elements", [])]
+    if None in sizes or max(last_pages, default=0) > QUICK_PAGES:
+        return False
+    pixels = sum(size[0] * size[1] for size in sizes if size)
+    text = len(json.dumps(inputs.result)) * _longest(inputs.result)
+    return S_PER_PIXEL * pixels + S_PER_SQUARE_CHARACTER * text <= QUICK_S
+
+
+def _longest(value: Any) -> int:
+    """The length of the longest text in a JSON value; 100 at least, which bounds the number of
+    short ones."""
+    if isinstance(value, str):
+        return max(len(value), 100)
+    inner = value.values() if isinstance(value, dict) else value if isinstance(value, list) else ()
+    return max(map(_longest, inner), default=100)
+
+
 def make(
     inputs: PageInputs,
     options: ConversionOptions | None,
@@ -86,8 +121,8 @@ def make(
     memory_mb: int = 0,
     waiting: Callable[[], None] | None = None,
 ) -> FinishedPage:
-    """The page, made in this process (the child, and a worker whose conversions run in its own
-    process: `memory_mb` and `waiting` are `make_isolated`'s)."""
+    """The page, made in this process (the child, a worker whose conversions run in its own
+    process, and for a `quick` document: `memory_mb` and `waiting` are `make_isolated`'s)."""
     from readablestem.pipeline import figure_images
     from readablestem.pipeline import options as run_options
     from readablestem.web.review import rerender_html
@@ -138,10 +173,13 @@ def make_isolated(
         lambda stdin: pickle.dump((inputs, options), stdin, protocol=pickle.HIGHEST_PROTOCOL),
         LIMIT_S,
         waiting=waiting,
+        max_output=MAX_TEXT_BYTES + 2 * crops,
     )
     if done.returncode != 0:
         raise PageFailed(f"exit status {done.returncode}")
     head, _, html = done.stdout.partition(b"\n")
+    if len(head) > MAX_HEAD_BYTES:
+        raise PageFailed("answer too large")
     answer = _Answer.model_validate_json(head)
     return FinishedPage(inputs, html.decode("utf-8"), _stored(answer.result), answer.pictures)
 
