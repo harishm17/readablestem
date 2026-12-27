@@ -79,7 +79,7 @@ def test_an_owner_and_a_reviewer_write_a_report_a_reader_and_a_stranger_cannot(s
     rows = stored(site)
     assert len(rows) == 2 and {r.status for r in rows} == {"open"}
     with session_scope(site.ctx.factory) as session:
-        emails = [session.get(User, r.from_user_id).email for r in rows]  # ty: ignore[unresolved-attribute]
+        emails = [session.get(User, r.from_user_id).email for r in rows]  # ty: ignore[missing-attribute]
     assert sorted(emails) == [ALICE, REVIEWER]
     row = rows[0]
     # Ids and codes from the stored document, not from the form: nothing of the document.

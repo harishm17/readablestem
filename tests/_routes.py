@@ -119,7 +119,7 @@ def install() -> None:
 
         await inner(self, scope, receive, watched)
 
-    call._notes_routes = True  # ty: ignore[unresolved-attribute]
+    call._notes_routes = True  # ty: ignore[missing-attribute]
     FastAPI.__call__ = call  # ty: ignore[invalid-assignment]
 
 
