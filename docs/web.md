@@ -1458,7 +1458,9 @@ The job page's own polls (`/jobs/{id}/status` and `/jobs/{id}/progress`) read no
 deferred on the model (`web/db.py`): reading a job loads neither, and the first use of one loads it,
 inside the session. A detached row can't load them, so a route reads what it needs before its session
 closes, and a query that needs them for every row, or a row handed out of its session, loads them with
-the row (`db.LARGE_COLUMNS`). `jobs.html_version` (the render version written in the page's head, set
+the row (`db.LARGE_COLUMNS`). A waiting large file's bytes (`pending_uploads.content`) are deferred the
+same way: only the page that reads its outline and the cutting of parts load them
+(`routes.parts.owned_pending`, `content=True`). `jobs.html_version` (the render version written in the page's head, set
 whenever `html` is assigned; NULL for no page, or for an older row, which `Job.has_html` fills in)
 answers "is there a page" and "was it made by an older renderer" (`routes.jobs.current_file`,
 `require_done`, `output.export_state`), and `jobs.open_decisions` answers the draft gate. Only a finished
