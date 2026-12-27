@@ -20,7 +20,6 @@ from __future__ import annotations
 
 import json
 import logging
-from contextlib import nullcontext
 from dataclasses import dataclass, field
 
 from fastapi import APIRouter, Request
@@ -29,7 +28,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import load_only
 
 from readablestem.pipeline import export_docx, export_epub
-from readablestem.web import bundle, documents, events, notation, output, retention
+from readablestem.web import bundle, documents, drawing, events, notation, output, retention
 from readablestem.web.dates import machine_date
 from readablestem.web.db import Job, JobStatus, User, session_scope, utcnow
 from readablestem.web.deps import JOB_ID, PageError, UserDep, enforce, get_ctx
@@ -157,7 +156,7 @@ def _ready_files(
             else:
                 try:
                     content = exports.stored_file(
-                        lambda: nullcontext(session),
+                        lambda: drawing.lent(session),
                         job.id,
                         job.result_version or 0,
                         file_type,

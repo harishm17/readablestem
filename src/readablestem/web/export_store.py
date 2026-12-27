@@ -168,7 +168,7 @@ def get_or_build(
 ) -> bytes:
     """The kept file for this version, or `build()` (kept for next time). `sessions` opens a
     session for the lookup and again for the keeping, so no connection is held while the file
-    is built; a caller that already holds one passes `lambda: nullcontext(session)`."""
+    is built; a caller that already holds one passes `lambda: drawing.lent(session)`."""
     key = key_for(result_version, file_type, html, title, options)
     with sessions() as session:
         data = get(session, job_id, key)

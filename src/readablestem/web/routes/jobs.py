@@ -13,14 +13,12 @@ while decisions are open; and the language control's POST.
 
 from __future__ import annotations
 
-import contextlib
 import hashlib
 import logging
 import re
-import threading
 import time
 import unicodedata
-from collections.abc import Callable, Generator, Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from dataclasses import asdict, dataclass, replace
 from datetime import date, datetime
 from functools import partial
@@ -61,6 +59,7 @@ from readablestem.web import (
     bundle,
     documents,
     drafts,
+    drawing,
     events,
     export_store,
     notation,
@@ -607,61 +606,22 @@ def _unchanged(session: Session, job: Job) -> bool:
     return now is not None and tuple(now) == _moves(job)
 
 
-# How many whole documents requests draw at once. The drawings share one interpreter, so more
-# at once end no sooner: they take memory, and time from every small request beside them.
-DRAWN_AT_ONCE = 2
-TURN_WAIT_S = 30.0  # what the pool waits for a connection, too (`db.make_engine`)
-_turns = threading.BoundedSemaphore(DRAWN_AT_ONCE)
-
-# `session.info` key: the session keeps its document's row to the end of the request.
-_KEEPS_ROW = "keeps_the_row"
-
-
-class NoTurn(SATimeoutError):
-    """Too many documents are being drawn. Answered as when no connection comes free."""
-
-
-@contextlib.contextmanager
-def _turn() -> Generator[None]:
-    if not _turns.acquire(timeout=TURN_WAIT_S):
-        raise NoTurn
-    try:
-        yield
-    finally:
-        _turns.release()
-
-
-def _give_back(session: Session) -> None:
-    """Give the session's connection back to the pool. What was read stays as it is, and the
-    next statement takes a connection again. A session that keeps its row keeps both."""
-    if not session.info.get(_KEEPS_ROW):
-        session.commit()
-
-
 def _drawn(
     session: Session, job: Job, checked_on: date | None, audience: str = "student"
 ) -> tuple[str, DocumentResult]:
-    """`job`'s page made from its stored result, and that result as the render left it.
-
-    The one place where a request for a file draws the document, which takes seconds for a long
-    one. No connection is held for it: ten such requests would hold all there are, and every
-    other page would wait for a drawing to end. So the wait for a turn holds none, what the page
-    is made from is read when the turn comes, and the connection goes back before the drawing.
-
-    The row may change or go meanwhile, as it always could: nothing here stores anything, and
-    the callers ask for the row again before they store or serve (`_remade`, `current_file`)."""
+    """`job`'s page made from its stored result, and that result as the render left it: the one
+    place where a request for a file draws it, with no connection held (`web.drawing`). Nothing is
+    stored here: the callers ask for the row again before they store or serve."""
     from readablestem.web.review import rerender_job_html
 
     def stored_page() -> str | None:
-        html = job.html  # asked for in the drawing, only when a picture is not in memory
-        _give_back(session)
+        html = job.html  # read in the drawing, only when a picture is not in memory
+        drawing.give_back(session)
         return html
 
-    _give_back(session)
-    # Whoever keeps the row draws at once: others wait for it.
-    with contextlib.nullcontext() if session.info.get(_KEEPS_ROW) else _turn():
+    with drawing.turn(session):
         crops, stored, _ = _crops(session, job.id), job.result_json or {}, job.pictures
-        _give_back(session)
+        drawing.give_back(session)
         result = DocumentResult.model_validate(stored)
         with drafts.cleaned_equations(job.id):
             html = rerender_job_html(
@@ -781,7 +741,7 @@ def current_file[T](
 
     for tries_left in range(RENDER_TRIES, 0, -1):
         last = tries_left == 1
-        session.info[_KEEPS_ROW] = last
+        session.info[drawing.KEEPS_ROW] = last
         job = job_access(session, job_id, user, VIEW, lock=last, again=True)
         state = allowed(job)
         if job.status == JobStatus.DONE and _out_of_date(job):
@@ -830,9 +790,13 @@ def served_html(ctx: AppContext, session: Session, job: Job, state: output.Expor
                 checked_on,
                 None if options is None else options.model_dump_json(),
             )
-            if session.info.get(_KEEPS_ROW):  # nor does it wait for who may need a connection
+            if session.info.get(
+                drawing.KEEPS_ROW
+            ):  # nor does it wait for who may need a connection
                 return make()
-            _give_back(session)  # another request may be drawing it: the wait for that holds none
+            drawing.give_back(
+                session
+            )  # another request may be drawing it: the wait for that holds none
             return drafts.page_of(job.id, made_from, make)
     except SATimeoutError:
         raise
