@@ -7,7 +7,6 @@ disagree about who receives a document or what is switched on.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -30,8 +29,8 @@ RETENTION_FILENAME = "readablestem-retention-summary.html"
 SUMMARY_CSS = Path(__file__).resolve().parent / "static" / "offices-summary.css"
 
 
-# The pilot checklist in short, for the one-page summary; the page words the same eight steps
-# at more length (templates/offices.html, "Pilot checklist"). A test counts both.
+# The pilot in eight steps, for the one-page summary; the page words the same steps at more
+# length (templates/offices.html, "Run a pilot").
 PILOT_STEPS = (
     "Pick one course and one document, with no student records in it.",
     "Read the privacy notice with your privacy or legal contact.",
@@ -44,95 +43,15 @@ PILOT_STEPS = (
 )
 
 
-@dataclass(frozen=True)
-class DataItem:
-    """One kind of data a conversion moves, who gets it and how long they keep it.
-
-    The page's two tables (by kind of data, and by company) and the one-page summary are all
-    written from the list `data_items` builds, so they cannot name different data, different
-    companies or different times. `sent_to` holds company names from `web.recipients`, the
-    host first (it stores everything below); `kept` is how long, in words."""
-
-    label: str
-    sent_to: tuple[str, ...]
-    kept: str
-    brief: str = ""  # a short name for the one-page summary, where `label` is a sentence
-
-
-# What each model company says about keeping API requests (the long wording is in
-# `templates/_recipients.html`; keep the two in step: a test compares their numbers).
-COMPANY_KEEPS = {
-    "Anthropic": "up to 30 days, longer if its safety systems flag the material",
-    "OpenAI": "as set out in OpenAI's API data policies",
-}
-
-
-def data_items(context: dict[str, Any]) -> list[DataItem]:
-    """The data a conversion moves, from the context `offices_context` builds (the settings'
-    features, the companies that receive documents, the retention times)."""
-    hours, days = context["retention_hours"], context["opt_in_days"]
-    ours = (
-        f"{hours} hours after the instructor last works on it; {context['week_days']} days if "
-        f"the instructor keeps it; {days} days if the instructor also lets us look at the "
-        "results"
-    )
-    same = "With us: the same schedule"
-
-    def with_company(names: tuple[str, ...]) -> str:
-        return "; ".join(
-            f"{name}: {COMPANY_KEEPS[name]}" for name in names if name in COMPANY_KEEPS
-        )
-
-    items = [DataItem("The uploaded file and its file name", ("Railway",), ours)]
-    # One row per kind of material sent to a model, in the privacy page's words
-    # (web/recipients.py `sent_material`).
-    items += [
-        DataItem(m.what, ("Railway", *m.to), f"{same}. {with_company(m.to)}", m.label)
-        for m in context["sent_material"]
-    ]
-    items += [
-        DataItem(
-            "The result and the review decisions",
-            ("Railway",),
-            "The same schedule; a deleted document can stay in a database backup for up to "
-            "about a week, longer if new backups fail",
-        ),
-        DataItem(
-            "The instructor's email address, name and sign-in id",
-            ("Railway",),
-            "Until the instructor deletes the account",
-        ),
-    ]
-    items.append(
-        DataItem(
-            "Timings, counts, costs and error categories; never document text, images or "
-            "file names",
-            ("Railway",),
-            "Railway keeps its standard logs for a limited time",
-        )
-    )
-    return items
-
-
-def received_by(items: list[DataItem], company: str) -> list[str]:
-    """What `company` receives, from the same list: the recipient table's cells."""
-    return [item.label for item in items if company in item.sent_to]
-
-
 def offices_context(settings: Settings) -> dict[str, Any]:
     """The variables both templates render with, besides the page-wide ones."""
     context = privacy_context(settings)
-    recipients = context["recipients"]
-    model_companies = [r.name for r in recipients if r.gets_documents]
     context |= {
         "page_path": PAGE_PATH,
         "summary_path": SUMMARY_PATH,
         "summary_filename": SUMMARY_FILENAME,
-        # The companies that receive pictures cut from a document, in the order the privacy
-        # page lists them, and the one that gets the model requests.
-        "model_companies": model_companies,
-        "model_names": " and ".join(model_companies),
-        "model_company": recipients[0].name,
+        # The companies that receive pictures of a document, in the privacy page's order.
+        "model_names": " and ".join(r.name for r in context["recipients"] if r.gets_documents),
         # Word downloads need pandoc on the server; the data flow names the formats.
         "word_export": export_docx.available(),
         "backup_days": BACKUP_DAYS,
@@ -140,8 +59,6 @@ def offices_context(settings: Settings) -> dict[str, Any]:
         "retention_hours": settings.retention_hours,
         "opt_in_days": settings.opt_in_retention_days,
     }
-    context["data_items"] = data_items(context)
-    context["received_by"] = lambda company: received_by(context["data_items"], company)
     return context
 
 

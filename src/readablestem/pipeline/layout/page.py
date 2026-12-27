@@ -1110,7 +1110,7 @@ def _covered_points(
 ) -> list[tuple[float, float]]:
     """Origins (display space) of the visible characters something was painted over."""
     display = _Display.of(page)
-    return [display.point(x / 2, y / 2) for x, y in kind.text.covered]
+    return [display.point(x / 2, y / 2) for x, y, *_ in kind.text.covered]
 
 
 def _figure_labels(

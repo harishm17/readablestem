@@ -7,24 +7,19 @@
 {% block content %}
 {% if blocked %}
 <h1>This account cannot be used</h1>
-<p>You signed in as <strong>{{ email }}</strong>. That account has been blocked, so it
-  cannot sign in or convert documents.</p>
+<p class="lede">The account <strong>{{ email }}</strong> has been blocked.</p>
 {% if contact_email %}
 <p>If you think this is a mistake, email <a href="mailto:{{ contact_email }}">{{ contact_email }}</a>.
   Please say which address you signed in with.</p>
 {% endif %}
-<p>In the meantime you can <a href="/demo">look at the demo</a>, which needs no
-  sign-in.</p>
 {% else %}
 <h1>You are not on the beta list yet</h1>
-<p>Thank you for your interest. You signed in as <strong>{{ email }}</strong>, and that
-  address is not on the list for this beta. The beta is open to a small group of
-  instructors, by invitation.</p>
+<p class="lede">The beta is by invitation, and <strong>{{ email }}</strong> is not on the list.</p>
 {% if contact_email %}
 <p>To ask for access, email <a href="mailto:{{ contact_email }}">{{ contact_email }}</a>.
   Please mention the course you would like to use it for.</p>
 {% endif %}
-<p>We did not keep your email address. In the meantime you can
-  <a href="/demo">look at the demo</a>.</p>
+<p>We did not keep your email address.</p>
 {% endif %}
+<p><a class="act" href="/demo/compare">See the demo without signing in</a></p>
 {% endblock %}

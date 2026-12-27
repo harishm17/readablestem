@@ -153,5 +153,5 @@ def test_reading_a_cell_is_refused_when_the_document_has_used_its_allowance(tabl
     tables.ctx.guard.cap_usd = 0.0001
     response = read_post(tables)
     assert response.status_code == 422
-    assert "allowance" in text_of(response.text)
+    assert "reached its daily limit" in text_of(response.text)
     assert not tables.clients[0].requests

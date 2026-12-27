@@ -272,7 +272,10 @@ def unexplained(quick: Converted, slow: Converted) -> list[str]:
 
 
 def replay_settings(answers: Path) -> Settings:
-    """Production's behaviour settings, with the recorded answers in place of the provider."""
+    """Production's behaviour settings, with the recorded answers in place of the provider.
+
+    The second look is off: the recording holds no answer for it, and what it says depends on the
+    finished page, so every change of the code would ask it again."""
     from readablestem.config import Settings
     from readablestem.ops import profile
 
@@ -286,7 +289,7 @@ def replay_settings(answers: Path) -> Settings:
         table_search_unlimited=True,
         **ROOM,
     )
-    return profile.load().apply(base)
+    return profile.load().apply(base).model_copy(update={"feature_second_look": False})
 
 
 def answers_file(folder: Path) -> Path:

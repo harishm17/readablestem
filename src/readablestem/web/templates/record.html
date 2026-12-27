@@ -7,27 +7,27 @@
    it, its words with a note when it is no longer in the document. #}
 {% macro item_ref(r) %}{% if r.href %}<a href="{{ r.href }}">{{ r.text }}</a>{% else %}{{ r.text }}{% if r.note %} ({{ r.note }}){% endif %}{% endif %}{% endmacro %}
 {% block content %}
+<p class="crumb no-print"><a href="/jobs/{{ job_id }}">Back to the document</a></p>
 <h1>Review record</h1>
-<p class="doc-file">{{ record.title }}</p>
+<p class="lede">{{ record.title }}</p>
 <p>{{ statement }}</p>
 <p class="no-print">{{ keep_note }}</p>
-{# The owner's, moved here from the document page: what the document has cost in all, from
-   the stored total (after a re-run, both runs). Not printed: the record is about the document. #}
-{% if cost_usd is not none %}<p class="no-print" id="settled-cost">Converting this document has cost {{ cost_usd|usd }} in all.</p>{% endif %}
+
 <ul class="actions no-print">
   <li><a class="button" href="/jobs/{{ job_id }}/record.csv">Download as a CSV file</a></li>
-  <li><a href="/jobs/{{ job_id }}">Back to the document</a></li>
 </ul>
 
+<div class="rows">
 <section aria-labelledby="record-document">
   <h2 id="record-document">The document</h2>
-  <dl class="summary-list">
+  <div>
+  <dl class="limits-list">
     <div><dt>Title</dt><dd>{{ record.title }}</dd></div>
-    <div class="summary-long"><dt>File name</dt><dd>{{ record.filename|breakable }}</dd></div>
+    <div><dt>File name</dt><dd>{{ record.filename|breakable }}</dd></div>
     {% if record.checked.origin == "pdf" %}<div><dt>Pages</dt><dd>{{ record.pages }}</dd></div>{% endif %}
     <div><dt>Converted on</dt><dd>{{ long_when(record.converted_at) or "Not recorded" }}</dd></div>
     <div><dt>Converted by</dt><dd>{{ record.owner }}</dd></div>
-    <div><dt>Tool</dt><dd>{{ record.tool }}</dd></div>
+    <div><dt>Software</dt><dd>{{ record.tool }}</dd></div>
     <div><dt>Language</dt><dd>{{ record.language }}</dd></div>
     {% if record.checked.origin == "pdf" %}<div><dt>Exam or quiz</dt><dd>{{ exam_words.on if record.exam_mode else exam_words.off }}</dd></div>{% endif %}
     <div><dt>Record made on</dt><dd>{{ long_when(record.made_at) }}</dd></div>
@@ -35,16 +35,18 @@
     {% if record.state %}<div><dt>State</dt><dd>{{ record.state }}</dd></div>{% endif %}
     {% if record.downloaded is not none %}<div><dt>File types downloaded</dt><dd>{{ record.downloaded|join(", ") or "None yet" }}</dd></div>{% endif %}
   </dl>
+  </div>
 </section>
 
 <section aria-labelledby="record-done">
-  <h2 id="record-done">What the tool did</h2>
+  <h2 id="record-done">Conversion</h2>
+  <div>
   {% set c = record.counts %}
   <ul>
     <li>{{ c.items }} {{ "item" if c.items == 1 else "items" }} found
-      {%- if record.by_kind %} ({% for kind, n in record.by_kind.items() %}{{ n }} {{ kind }}{{ ", " if not loop.last }}{% endfor %}){% endif %}.</li>
-    <li>{{ c.accepted }} accepted by the tool after its own automatic checks, with no decision from a person.</li>
-    <li>{{ record.count_line }} Each is listed below.</li>
+      {%- if record.by_kind %} ({% for kind, n in record.by_kind.items() %}{{ n }} {{ kind }}{{ "s" if n != 1 }}{{ ", " if not loop.last }}{% endfor %}){% endif %}.</li>
+    <li>{{ c.accepted }} passed the automatic checks and had no decision from a person.</li>
+    <li>{{ record.count_line }}{% if c.decided or record.changes %} Each is listed below.{% endif %}</li>
     <li>{{ c.decisions }} {{ "decision" if c.decisions == 1 else "decisions" }} still open.</li>
     {% if record.checked.pictures %}<li>{{ checked_words.not_converted_sentence(record.checked) }}</li>
     {% elif record.checked.all_found_converted %}<li>{{ checked_words.READY_ALL }}</li>{% endif %}
@@ -55,16 +57,18 @@
     {% if record.left_out_blocks %}<li>{{ record.left_out_blocks|length }} {{ "paragraph or list item" if record.left_out_blocks|length == 1 else "paragraphs or list items" }} left out of the student file:
       <ul>{% for page, words in record.left_out_blocks %}<li>Page {{ page }}{% if words %}: “{{ words }}”{% endif %}</li>{% endfor %}</ul></li>{% endif %}
   </ul>
+  </div>
 </section>
 
 <section aria-labelledby="record-decisions">
   <h2 id="record-decisions">Decisions and changes made by a person</h2>
+  <div>
   {% if record.decisions %}
   <div class="table-scroll" role="group" aria-label="Decisions table" tabindex="0">
   <table>
     <caption class="visually-hidden">Decisions, oldest first</caption>
     <thead>
-      <tr><th scope="col">When</th><th scope="col">Item</th><th scope="col">Page</th><th scope="col">The tool had</th><th scope="col">Decision</th><th scope="col">By</th></tr>
+      <tr><th scope="col">When</th><th scope="col">Item</th><th scope="col">Page</th><th scope="col">Before</th><th scope="col">Decision</th><th scope="col">By</th></tr>
     </thead>
     <tbody>
       {% for d in record.decisions %}
@@ -89,10 +93,12 @@
     {% for item in record.open_items %}<li>{{ item_ref(item) }}</li>{% endfor %}
   </ul>
   {% endif %}
+  </div>
 </section>
 
 <section aria-labelledby="record-images">
   <h2 id="record-images">{{ "Items not converted" if record.checked.written else "Items shown as pictures" }}</h2>
+  <div>
   {% if record.kept_as_images %}
   {# A Word or LaTeX source has no picture of an equation: its LaTeX is shown. #}
   <p>{{ checked_words.not_converted_sentence(record.checked) if record.checked.written else "These items could not be converted to text. Screen readers cannot read them." }}</p>
@@ -102,46 +108,61 @@
   {% else %}
   <p>{{ checked_words.record_pictures(record.checked) }}</p>
   {% endif %}
+  </div>
 </section>
 
 <section aria-labelledby="record-checks">
   <h2 id="record-checks">Structure checks</h2>
+  <div>
   <p>{{ checked_words.record_checks(record.checked) }}</p>
   {% if record.failed_checks %}
   <ul>
     {% for ch in record.failed_checks %}<li><strong>{{ ch.severity }}:</strong> {{ ch.text }}</li>{% endfor %}
   </ul>
   {% endif %}
+  </div>
 </section>
 
 <section aria-labelledby="record-not-checked">
-  <h2 id="record-not-checked">What was not checked</h2>
+  <h2 id="record-not-checked">Not checked</h2>
+  <div>
   <ul>
     {% for line in record.not_checked %}<li>{{ line }}</li>{% endfor %}
   </ul>
+  </div>
 </section>
 
 {% if record.handled %}
 <section aria-labelledby="record-handled">
   <h2 id="record-handled">Handled in this file</h2>
+  <div>
   <ul>
     {% for line in record.handled %}<li>{{ line }}</li>{% endfor %}
   </ul>
+  </div>
 </section>
 {% endif %}
 
 <section aria-labelledby="record-settings">
-  <h2 id="record-settings">What the instructor set</h2>
+  <h2 id="record-settings">Instructor settings</h2>
+  <div>
   <ul>
     <li>Title students hear: {{ "chosen by the instructor" if record.title_chosen else "taken from the PDF" }}.</li>
     <li>Contact line for students in the file: {{ "set" if record.contact_set else "not set" }}.</li>
   </ul>
+  </div>
 </section>
 
 <section aria-labelledby="record-office">
   <h2 id="record-office">For the accessibility office</h2>
-  <p>Reviewed by: ______________________________ &nbsp; Date: ________________</p>
-  <p>Notes:</p>
-  <p>______________________________________________________________</p>
+  <div>
+  {# Blanks to fill in on paper: a rule, not underscores a screen reader would read out. #}
+  <dl class="sign-off">
+    <div><dt>Reviewed by</dt><dd></dd></div>
+    <div><dt>Date</dt><dd></dd></div>
+    <div class="sign-notes"><dt>Notes</dt><dd></dd></div>
+  </dl>
+  </div>
 </section>
+</div>
 {% endblock %}

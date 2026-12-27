@@ -1,4 +1,6 @@
 {% from "components/forms.html" import form with context %}
+{% from "components/status.html" import status_badge %}
+{% from "_icon.html" import icon %}
 {# The documents of one upload with their status now, what to do next, and "Download all"
    (routes/batch.py). While a document is waiting or converting, htmx polls this address and
    swaps this block (204 while nothing changed; the version includes the minute, so the elapsed
@@ -11,7 +13,7 @@
   {% if oob|default(false) %}<p id="batch-summary" class="batch-summary" hx-swap-oob="innerHTML">{{ summary }}</p>{% endif %}
   {% if rows %}
   <section aria-label="Next step" class="batch-next">
-    <p id="batch-next">{{ next_step.text }}{% if elapsed %} <span class="batch-elapsed" id="batch-elapsed">Uploaded {{ elapsed }} ago.</span>{% endif %}</p>
+    <p id="batch-next">{% if next_step %}{{ next_step.text }} {% endif %}{% if elapsed %}<span class="batch-elapsed" id="batch-elapsed">Uploaded {{ elapsed }} ago.</span>{% endif %}</p>
     {% if part_read %}<p id="batch-part-read">{{ part_read }}</p>{% endif %}
     {% if next_step.href %}<p><a class="button" id="batch-next-link" href="{{ next_step.href }}">{{ next_step.label }}</a></p>{% endif %}
   </section>
@@ -23,18 +25,22 @@
         <tr role="row">
           <th scope="col" role="columnheader">Document</th>
           <th scope="col" role="columnheader">Status</th>
+          <th scope="col" role="columnheader">Next step</th>
         </tr>
       </thead>
       <tbody role="rowgroup">
         {% for row in rows %}
         <tr role="row">
           <th scope="row" role="rowheader">
-            {% if row.state == "deleted" %}{{ row.name }}{% else %}<a id="batch-doc-{{ row.id }}" href="/jobs/{{ row.id }}">{{ row.name }}</a>{% endif %}
+            {% if row.state == "deleted" %}{{ row.name }}{% else %}<a class="doc-name" id="batch-doc-{{ row.id }}" href="/jobs/{{ row.id }}">{{ row.name }}</a>{% endif %}
             <span class="doc-file">{% if row.also %}{{ row.also }} · {% endif %}{{ row.pages }}{% if row.exam_mode %} · {{ exam_words.short }}{% endif %}</span>
             {% if row.note %}<span class="doc-file batch-scans">{{ row.note }}</span>{% endif %}
           </th>
-          <td role="cell" data-label="Status">
-            <span class="status-badge status-{{ row.badge }}">{{ row.label }}</span>
+          <td role="cell">
+            {{ status_badge(row.badge, row.label) }}
+          </td>
+          <td role="cell">
+            <div class="row-actions">
             {# The state's next step (web/states.py): a link, or "Try again" as a form. #}
             {% set step = row.action %}
             {% if step and step.form %}
@@ -42,8 +48,9 @@
               <button type="submit" id="batch-act-{{ row.id }}" class="button-secondary button-small">{{ step.label }}<span class="visually-hidden"> {{ row.name }}</span></button>
             {% endcall %}
             {% elif step %}
-            <a id="batch-act-{{ row.id }}" href="{{ step.href }}">{{ step.label }}<span class="visually-hidden"> {{ row.name }}</span></a>
+            <a id="batch-act-{{ row.id }}" class="act" href="{{ step.href }}">{{ step.label }}<span class="visually-hidden"> {{ row.name }}</span>{{ icon("download" if step.kind == "download" else "arrow") }}</a>
             {% endif %}
+            </div>
           </td>
         </tr>
         {% endfor %}
@@ -56,10 +63,10 @@
     {% if unfinished %}
     <p id="batch-download-note">Offered when every document has finished converting.</p>
     {% elif ready %}
-    <p><a class="button" id="batch-download" href="/app/batch/{{ result_id }}/download">Download {{ ready }} ready {{ "document" if ready == 1 else "documents" }} as one zip</a></p>
+    <p><a class="button" id="batch-download" href="/app/batch/{{ result_id }}/download">Download {{ ready }} {{ "document" if ready == 1 else "documents" }} (zip)</a></p>
     {% if held_back %}<p id="batch-download-note">{{ held_back }} left out: decisions still to make.</p>{% endif %}
     {% else %}
-    <p id="batch-download-note">No document in this batch is ready to post yet{% if held_back %}: {{ held_back }} still {{ "needs" if held_back == 1 else "need" }} decisions{% endif %}.</p>
+    <p id="batch-download-note">No document here is ready to download yet{% if held_back %}: {{ held_back }} still {{ "needs" if held_back == 1 else "need" }} review{% endif %}.</p>
     {% endif %}
   </section>
   {% endif %}

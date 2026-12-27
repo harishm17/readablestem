@@ -578,7 +578,7 @@ def add_starter(
             parts.append("Nothing was added.")
         if refused:
             parts.append(
-                f"{len(refused)} could not be added: this tool cannot read the symbol, or the "
+                f"{len(refused)} could not be added: the symbol was not recognized, or the "
                 "course already has it."
             )
         flash(request, " ".join(parts), undo=False, kind="success" if added else "info")

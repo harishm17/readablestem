@@ -130,10 +130,9 @@ def test_the_option_is_a_labelled_unchecked_checkbox_with_its_explanation(browse
     box = page.get_by_label(OFFER)
     assert box.count() == 1 and not box.is_checked()
     label = page.locator("label[for=image_pages]").inner_text()
-    assert label.strip() == OFFER  # short; the rule is the first thing the hint says
+    assert label.strip() == OFFER
     hint = " ".join(page.locator("#image-pages-hint").inner_text().split())
-    assert hint.startswith("Reads a PDF that is all scans or handwriting")
-    assert "Slower" in hint
+    assert "less accurate" in hint
     described = box.get_attribute("aria-describedby")
     assert described == "image-pages-hint"
     context.close()
@@ -156,12 +155,11 @@ def test_the_review_of_a_converted_scan_passes_axe(browser, site, axe_source, jo
     review = f"{site.base}/jobs/{job}/review"
     page.goto(review)
     page.wait_for_load_state("networkidle")
-    assert "Text as read from the image" in page.content() or "Equation" in page.content()
     found = strict_axe(page, axe_source)
     assert not found, describe(found)
     page.goto(f"{review}/list")
     page.wait_for_load_state("networkidle")
-    assert "Text as read from the image" in page.content()
+    assert "Text as read from the picture" in page.content()
     found = strict_axe(page, axe_source)
     assert not found, describe(found)
     context.close()

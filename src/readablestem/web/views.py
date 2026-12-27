@@ -45,7 +45,7 @@ from readablestem.web.outcome import FAILURES
 FIX_STATUS_LABELS = {
     Status.ACCEPTED: "Accepted automatically",
     Status.NEEDS_REVIEW: "Needs your decision",
-    Status.ABSTAINED: "Not converted (no confident proposal)",
+    Status.ABSTAINED: "Not converted (hard to read)",
     Status.FAILED: "Not converted (error)",
     Status.EDITED: "Edited by you",
     Status.REJECTED: strings.KEPT_ORIGINAL,
@@ -88,10 +88,8 @@ WORD_STOP_MESSAGES = {
     + WORD_SAVE_AS_PDF,
     "source_unreadable": "This Word file could not be read, so nothing was converted. "
     + WORD_SAVE_AS_PDF,
-    "source_timeout": "This Word file did not finish in the time or memory one conversion may "
-    "use, which usually means a very large file. Trying again will not change that. "
-    + WORD_SAVE_AS_PDF,
-    "source_refused": "This Word file has something this tool will not read, so nothing was "
+    "source_timeout": "This Word file is too large to convert in one piece. " + WORD_SAVE_AS_PDF,
+    "source_refused": "This Word file has something that cannot be read safely, so nothing was "
     "converted. " + WORD_SAVE_AS_PDF,
 }
 
@@ -153,13 +151,13 @@ def source_stop_message(code: str | None, detail: dict[str, Any] | None) -> str:
         )
     if code == "source_unsupported_class" and detail.get("class"):
         return (
-            f"This source uses the document class {detail['class']}, which this tool cannot "
-            "read from source yet, so nothing was converted. Upload the PDF."
+            f"This source uses the document class {detail['class']}, which is not "
+            "supported yet, so nothing was converted. Upload the PDF."
         )
     if code == "source_unsupported_package" and detail.get("package") and not first:
         # Refused by name in the conversion child (`source.intake.check_support`).
         return (
-            f"This source loads the package {detail['package']}, which this tool cannot read "
+            f"This source loads the package {detail['package']}, which is not supported "
             "yet, so nothing was converted. Compile it to a PDF and upload that."
         )
     if code in ("source_undefined", "source_unsupported_package") and first:
@@ -172,23 +170,23 @@ def source_stop_message(code: str | None, detail: dict[str, Any] | None) -> str:
         # not read yet, or the instructor's own, whose file in the upload is not read.
         if code == "source_unsupported_package" and detail.get("origin") == "distribution":
             return (
-                f"This source uses {count} from the package {detail['package']}, which this "
-                f"tool cannot read yet: {names}{first_at}. {they} would appear to students as "
+                f"This source uses {count} from the package {detail['package']}, which is "
+                f"not supported yet: {names}{first_at}. {they} would appear to students as "
                 "raw code, so nothing was converted. Upload the PDF."
             )
         if code == "source_unsupported_package" and detail.get("origin") == "own":
             return (
                 f"This source uses {count} from the package {detail['package']}, which is not "
-                f"a standard TeX package: {names}{first_at}. This tool does not read package "
-                f"files from the upload, so {they.lower()} would appear to students as raw code "
+                f"a standard TeX package: {names}{first_at}. Package files in the "
+                f"upload are not read, so {they.lower()} would appear to students as raw code "
                 "and "
                 f"nothing was converted. Copy the definitions you use into the source (a file "
                 "it reads with \\input counts), or upload the PDF."
             )
         if code == "source_unsupported_package" and detail.get("package"):
             return (
-                f"This source uses {count} from the package {detail['package']}, which this "
-                f"tool cannot read yet: {names}{first_at}. {they} would appear to students as "
+                f"This source uses {count} from the package {detail['package']}, which is "
+                f"not supported yet: {names}{first_at}. {they} would appear to students as "
                 "raw code, so nothing was converted. A package file in the upload is not read "
                 "either: copy the definitions you use into the source, or upload the PDF."
             )
@@ -220,7 +218,7 @@ def job_error_message(code: str | None, *, with_hint: bool = True) -> str:
     is left."""
     failure = FAILURES.get(code or "")
     if failure is None:
-        return "The conversion stopped, and the tool has no more specific reason to show."
+        return "The conversion stopped for an unknown reason."
     return f"{failure.words} {failure.hint}" if with_hint and failure.hint else failure.words
 
 
@@ -294,7 +292,7 @@ class JobView:
     slow_after_s: float = 0.0
     # How many tries it has had ("Try again", T3-1, `web.retry`).
     retries: int = 0
-    # The review screens: "Read the pages kept as pictures", when it is offered to the owner
+    # The review screens: "Convert the remaining pages", when it is offered to the owner
     # (`states.read_pages_step`). The job page has it in `state`.
     read_pages: states.Step | None = None
     # While converting: the stored live progress (`jobs.progress_json`).
@@ -419,7 +417,7 @@ class JobView:
 
     @property
     def retry(self) -> states.Step | None:
-        """The "Try again" or "Convert the missing parts" form the state offers, if any."""
+        """The "Try again" or "Convert the missing items" form the state offers, if any."""
         return self.state.retry if self.state is not None else None
 
     @property
@@ -474,12 +472,12 @@ DECISION_NOUNS = {
 }
 
 
-# The pages (or handwriting) kept as images for one reason are one decision, named by
+# The pages (or handwriting) kept as pictures for one reason are one decision, named by
 # what they are, never as "repeated figures" (pipeline.page_type; web.review).
 KEPT_IMAGE_NOUNS = {
     "handwritten_page": ("the handwritten page", "the handwritten pages"),
     "scanned_page": ("the scanned page", "the scanned pages"),
-    "unread_page": ("the page kept as an image", "the pages kept as images"),
+    "unread_page": ("the page kept as a picture", "the pages kept as pictures"),
     "page_read_failed": ("the page that could not be read", "the pages that could not be read"),
     "page_not_rendered": ("the page that could not be shown", "the pages that could not be shown"),
     **dict.fromkeys(
@@ -493,7 +491,7 @@ KEPT_IMAGE_NOUNS = {
 def decisions_label(units: list[list[Fix]], kind: Kind) -> str:
     """'2 equations', '1 group of repeated headings', '3 equations and 1 group of
     equations': decisions of one kind (a group is one decision). Pages
-    kept as images are named by why ('the handwritten pages and the scanned page')."""
+    kept as pictures are named by why ('the handwritten pages and the scanned page')."""
     one, many = DECISION_NOUNS[kind]
     kept: list[list[Fix]] = []
     rest: list[list[Fix]] = []
@@ -524,7 +522,7 @@ def summarise(result_json: dict[str, Any] | None) -> ResultSummary | None:
     statuses = Counter(f.status for f in result.fixes)
     waiting = triage.units(f for f in result.fixes if f.pending)
     failed = [c for c in result.html_checks if not c.passed]
-    # Kinds as the job page names them: pages and handwriting kept as images are figures
+    # Kinds as the job page names them: pages and handwriting kept as pictures are figures
     # in the data model, but not in words (`job_page.word_kind`).
     word = job_page.word_kind
     by_word: dict[str, list[list[Fix]]] = {}
@@ -643,9 +641,16 @@ def queue_wait(session: Session, job: Job) -> tuple[int, float]:
 
 
 def last_decision(session: Session, job: Job) -> date | None:
-    """The day (UTC) of the job's most recent review decision, if any."""
+    """The day (UTC) of the job's most recent review decision, if any. Saying that the file
+    was read decides nothing (it has its own day, `read_through_on`)."""
+    from readablestem.web.review import READ_ACTIONS
+
     when = as_utc(
-        session.scalar(select(func.max(ReviewEdit.created_at)).where(ReviewEdit.job_id == job.id))
+        session.scalar(
+            select(func.max(ReviewEdit.created_at)).where(
+                ReviewEdit.job_id == job.id, ReviewEdit.action.not_in(READ_ACTIONS)
+            )
+        )
     )
     return when.date() if when is not None else None
 
@@ -695,6 +700,9 @@ def job_view(
     if with_page and job.status == JobStatus.QUEUED:
         since = as_utc(job.queued_at) or as_utc(job.created_at)
         slow_s = job_page.slow_after(wait_s)
+        # An estimate that has run out is no estimate: only the place in line is said.
+        if wait_s is not None and since is not None and (utcnow() - since).total_seconds() > wait_s:
+            wait_s = None
     elif with_page and job.status == JobStatus.RUNNING:
         since = as_utc(job.started_at) or as_utc(job.created_at)
         pace = seconds_per_page(session)
