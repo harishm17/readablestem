@@ -1,0 +1,170 @@
+"""The student file of a document that has just been converted, made before anybody waits for it.
+
+The conversion writes a file too, but it knows no job: not its version line, its file name (the
+title of last resort), the pages a part has in the longer file, or the decisions carried from an
+earlier version. The worker adds those when it stores the result, so the file has to be made once
+more from what is stored. Made on the first view, that was seconds of the web process's time (every
+picture encoded again) while a person waited. `Worker._page_ahead` has it made here instead, before
+the document is called done, and `Worker._write_result` stores it as current only if it was made
+from exactly what is stored (`PageInputs`, compared as a whole). Otherwise the file is marked out of
+date as before, and `routes.jobs.current_file` makes it on the first view.
+
+Why not the conversion child's own file: that process has read the hostile PDF, and what it sends
+is checked as data. Its HTML never was: the page a person opens has always been made from the
+checked result. So `make_isolated` starts another confined child, which gets the checked result
+and the crops and never the PDF. It runs `make`, the render the web process runs
+(`review.rerender_html`), so the file is byte for byte the one the first view would have made.
+
+`python -m readablestem.web.finished_page MEMORY_BYTES CPU_SECONDS` is that child: a pickle from
+the parent on stdin (the parent is trusted), and on stdout one line of JSON, then the HTML. The
+parent never unpickles what comes back. The child writes no file and no log: a failure is its exit
+status.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import pickle
+import sys
+from collections.abc import Callable
+from contextlib import nullcontext
+from dataclasses import dataclass
+from datetime import date
+from typing import Any
+
+from pydantic import BaseModel
+
+from readablestem.core import sandbox
+from readablestem.core.types import ConversionOptions, DocumentResult
+from readablestem.pipeline.assemble import Stamp
+
+# A dense document of 100 pages takes seconds and a scanned one about twenty. Past this the
+# document is stored without its page, which is then made on the first view.
+LIMIT_S = 120.0
+EXIT_FAILED = 1
+
+
+@dataclass(frozen=True)
+class PageInputs:
+    """Everything the file is made from. Two that are equal make the same file."""
+
+    result: dict[str, Any]  # `Job.result_json`
+    crops: dict[str, bytes]
+    title_override: str | None
+    contact: str | None
+    filename: str
+    stamp: Stamp
+    checked_on: date | None
+
+
+class _Answer(BaseModel):
+    result: DocumentResult
+    pictures: dict[str, str]
+
+
+@dataclass(frozen=True)
+class FinishedPage:
+    inputs: PageInputs
+    html: str
+    # The result as the render leaves it (its checks are those of this file), to be stored.
+    result: dict[str, Any]
+    pictures: dict[str, str]  # `Job.pictures`
+
+
+class PageFailed(Exception):
+    """The child did not make the page. Says how it ended, nothing of the document."""
+
+
+def make(
+    inputs: PageInputs,
+    options: ConversionOptions | None,
+    *,
+    memory_mb: int = 0,
+    waiting: Callable[[], None] | None = None,
+) -> FinishedPage:
+    """The page, made in this process (the child, and a worker whose conversions run in its own
+    process: `memory_mb` and `waiting` are `make_isolated`'s)."""
+    from readablestem.pipeline import figure_images
+    from readablestem.pipeline import options as run_options
+    from readablestem.web.review import rerender_html
+
+    result = DocumentResult.model_validate(inputs.result)
+    in_force = nullcontext() if options is None else run_options.using(options)
+    with in_force, figure_images.recorded() as pictures:
+        html = rerender_html(
+            result,
+            inputs.crops,
+            checked_on=inputs.checked_on,
+            title_override=inputs.title_override,
+            contact=inputs.contact,
+            filename=inputs.filename,
+            stamp=inputs.stamp,
+        )
+    return FinishedPage(inputs, html, _stored(result), pictures)
+
+
+def _stored(result: DocumentResult) -> dict[str, Any]:
+    return result.model_dump(mode="json", exclude={"html"})
+
+
+def make_isolated(
+    inputs: PageInputs,
+    options: ConversionOptions | None,
+    *,
+    memory_mb: int,
+    waiting: Callable[[], None] | None = None,
+) -> FinishedPage:
+    """`make` in a confined child of at most `memory_mb`. `waiting` is called while it runs
+    (`sandbox.run_confined`). Raises `PageFailed`, what `subprocess.run` raises, or what
+    `waiting` raised."""
+    from readablestem.web.isolated_convert import child_environment
+
+    data = pickle.dumps((inputs, options))
+    memory = memory_mb * 1024 * 1024 + 2 * len(data)
+    done = sandbox.run_confined(
+        [
+            sys.executable,
+            "-m",
+            "readablestem.web.finished_page",
+            str(memory),
+            str(int(LIMIT_S)),
+        ],
+        child_environment(),
+        data,
+        LIMIT_S,
+        waiting=waiting,
+    )
+    if done.returncode != 0:
+        raise PageFailed(f"exit status {done.returncode}")
+    head, _, html = done.stdout.partition(b"\n")
+    answer = _Answer.model_validate_json(head)
+    return FinishedPage(inputs, html.decode("utf-8"), _stored(answer.result), answer.pictures)
+
+
+def main() -> int:
+    from readablestem.web.conversion_child import harden
+
+    sandbox.make_undumpable()
+    # The answer has standard output to itself: what a library prints goes nowhere.
+    out = os.dup(1)
+    quiet = os.open(os.devnull, os.O_WRONLY)
+    os.dup2(quiet, 1)
+    harden(int(sys.argv[1]), int(sys.argv[2]))
+    try:
+        inputs, options = pickle.load(sys.stdin.buffer)
+        page = make(inputs, options)
+        head = json.dumps({"result": page.result, "pictures": page.pictures})
+        with os.fdopen(out, "wb") as stream:
+            stream.write(head.encode("utf-8") + b"\n")
+            stream.write(page.html.encode("utf-8"))
+    except Exception:
+        return EXIT_FAILED
+    return 0
+
+
+if __name__ == "__main__":
+    # The parent pickles `readablestem.web.finished_page.PageInputs`, not `__main__`'s.
+    from readablestem.web import finished_page
+
+    sys.exit(finished_page.main())

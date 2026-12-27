@@ -367,7 +367,7 @@ class ProxyStepCache:
 # --------------------------------------------------------------------------- the child
 
 
-def _harden(memory_bytes: int, cpu_seconds: int) -> None:
+def harden(memory_bytes: int, cpu_seconds: int) -> None:
     """Cap address space and CPU time, no core file (it would hold the PDF), and die with
     the parent (Linux). Each step is best effort where the platform lacks it."""
     from readablestem.web.pdf_probe import limit_memory
@@ -475,7 +475,7 @@ def _prepare(init: dict[str, Any]):
 
 def _main(args: list[str]) -> int:
     sock = socket.socket(fileno=int(args[0]))
-    _harden(int(args[1]), int(args[2]))
+    harden(int(args[1]), int(args[2]))
     link = Link(sock)
     init = link.wait_for_init()
     faults = _Faults(init.get("fault"), init.get("fault_at", "start"), int(args[1]))

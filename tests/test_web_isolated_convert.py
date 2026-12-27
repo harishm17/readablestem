@@ -342,6 +342,7 @@ def test_a_poison_pdf_fails_its_job_at_once_and_the_next_job_converts(env):
     # The web process is still here, and the queue goes on.
     assert worker_with(env).run_once() == good
     assert env.job(good).status == "done"
+    assert not env.job(good).html_stale  # its page was made in a child too
     assert env.worker().requeue_expired() == (0, 0)
 
 

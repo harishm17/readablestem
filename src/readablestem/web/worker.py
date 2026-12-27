@@ -118,6 +118,7 @@ from readablestem.web import (
     carry_edits,
     carry_snapshot,
     events,
+    finished_page,
     office_census,
     outcome,
     provider_health,
@@ -466,6 +467,8 @@ class _Attempt:
     # Whether each region carry-over asks about looks the same in the earlier file and the new
     # one, drawn before the result is stored (`Worker._compare_ahead`), keyed by (page, box).
     compared: dict[tuple[int, carry_edits.Box | None], bool] = field(default_factory=dict)
+    # The student file, made before the result is stored (`Worker._page_ahead`), or None.
+    page: finished_page.FinishedPage | None = None
 
 
 @dataclass
@@ -495,6 +498,10 @@ class Worker:
         self.settings = settings
         self.factory = factory
         self.converter = converter
+        # Where the finished file is made (`_page_ahead`): where the conversion runs.
+        self._make_page = (
+            finished_page.make_isolated if converter is convert_isolated else finished_page.make
+        )
         self.client_factory = client_factory
         self.guard: SpendGuard = guard or DbSpendGuard(
             factory,
@@ -1232,6 +1239,7 @@ class Worker:
     def _store(self, attempt: _Attempt, output: ConversionOutput, seconds: float) -> str:
         job_id = attempt.claim.job_id
         attempt.compared = self._compare_ahead(attempt)
+        attempt.page = self._page_ahead(attempt, output)
         try:
             stored = self._write_result_retrying(attempt, output)
         except Exception as exc:
@@ -1308,43 +1316,21 @@ class Worker:
                 or job.attempts != attempt.claim.attempt
             ):
                 return False
-            from readablestem.web import notation
-            from readablestem.web import output as output_rules  # imports the app's deps
-
-            result.notation_applied = notation.applied_record(job, result, attempt.notation)
-            earlier = self._earlier_version(session, job)  # before its crops are replaced
-            session.execute(delete(Blob).where(Blob.job_id == job.id, Blob.kind == "crop"))
-            for element_id, png in output.crops.items():
-                session.add(
-                    Blob(
-                        job_id=job.id,
-                        kind="crop",
-                        element_id=element_id,
-                        media_type="image/png",
-                        content=png,
-                    )
-                )
-            if earlier is not None:
-                self._carry_decisions(session, job, result, output.crops, earlier, attempt.compared)
-            # A part of a longer file: its pages are numbered as in that file, and the file
-            # is made again from the result (lazily, `current_file`) to say so.
-            combine_rules.number_part_pages(job, result)
-            # A Word or PowerPoint upload: what its PDF route left out or kept open (T3-30).
-            result.notices = office_census.with_notices(
-                result.notices, office_census.parse(job.office_json), result.origin
-            )
-            job.result_json = db_safe(result.model_dump(mode="json", exclude={"html"}))
+            self._settle(session, job, attempt, result, output.crops)
             job.opened_at = None  # nobody has seen this one yet
-            # A job that already had a file (a part tried again, a re-run after a release) has
-            # its output changed by this one; the first file is version 1 (WS20.1).
-            had_output = job.has_html
-            job.html = db_safe(result.html)
-            # The file is made again from the stored result on first use, with its version id
-            # (the pipeline has no job to name), the file name when the PDF and its headings
-            # have no title (SW14) and the part's page numbers.
-            output_rules.output_changed(
-                job, output_rules.RERUN if had_output else output_rules.CONVERTED, self.clock()
-            )
+            page = attempt.page
+            if page is not None and page.inputs == self._page_inputs(session, job, output.crops):
+                # Made from exactly this: stored as `current_file` would store it.
+                job.html = db_safe(page.html)
+                job.result_json = db_safe(page.result)
+                job.pictures = page.pictures
+                job.html_stale = False
+            else:
+                # No page, or something it says changed while it was made (a title, the day):
+                # the conversion's own file, marked out of date by `_settle`, is made again from
+                # the stored result on first use.
+                job.html = db_safe(result.html)
+                job.pictures = None
             # The row already counts every reservation (`_hold_on_job`). A converter that
             # reports more than went through the budget (a test fake) is counted as well.
             # The steps given back by the cache cost this much when they were first run: it
@@ -1381,6 +1367,117 @@ class Worker:
         if attempt.step_cache is not None:
             attempt.step_cache.log_reuse()
         return True
+
+    def _settle(
+        self,
+        session: Session,
+        job: Job,
+        attempt: _Attempt,
+        result: DocumentResult,
+        crops: dict[str, bytes],
+        *,
+        ahead: bool = False,
+    ) -> None:
+        """What the store adds to a conversion, on `result`, `crops` and the job's row: the
+        notation record, the crops, the decisions carried from an earlier version, a part's page
+        numbers, the Office notices, and the change of its output counted. `ahead`: a look before
+        the store, in a session that is thrown away (`_page_ahead`); it writes nothing."""
+        from readablestem.web import notation
+        from readablestem.web import output as output_rules  # imports the app's deps
+
+        result.notation_applied = notation.applied_record(job, result, attempt.notation)
+        # Before its crops are replaced.
+        earlier = self._earlier_version(session, job, keep_snapshot=ahead)
+        if not ahead:
+            session.execute(delete(Blob).where(Blob.job_id == job.id, Blob.kind == "crop"))
+            for element_id, png in crops.items():
+                session.add(
+                    Blob(
+                        job_id=job.id,
+                        kind="crop",
+                        element_id=element_id,
+                        media_type="image/png",
+                        content=png,
+                    )
+                )
+        if earlier is not None:
+            self._carry_decisions(session, job, result, crops, earlier, attempt, ahead=ahead)
+        # A part of a longer file: its pages are numbered as in that file.
+        combine_rules.number_part_pages(job, result)
+        # A Word or PowerPoint upload: what its PDF route left out or kept open (T3-30).
+        result.notices = office_census.with_notices(
+            result.notices, office_census.parse(job.office_json), result.origin
+        )
+        job.result_json = db_safe(result.model_dump(mode="json", exclude={"html"}))
+        # A job that already had a file (a part tried again, a re-run after a release) has
+        # its output changed by this one; the first file is version 1 (WS20.1).
+        output_rules.output_changed(
+            job, output_rules.RERUN if job.has_html else output_rules.CONVERTED, self.clock()
+        )
+
+    # ------------------------------------------------------------------ the finished file
+
+    def _page_ahead(
+        self, attempt: _Attempt, output: ConversionOutput
+    ) -> finished_page.FinishedPage | None:
+        """The student file as the store will want it (`web.finished_page`), made before the
+        store's transaction and before the document is called done, so nobody waits for it on the
+        first view. The lease is beaten as it goes, and a deleted or canceled job ends it. Never
+        fails the conversion: without a page the first view makes it."""
+        from readablestem.web import notation
+
+        job_id = attempt.claim.job_id
+        beaten = time.monotonic()
+
+        def waiting() -> None:
+            nonlocal beaten
+            if time.monotonic() - beaten >= self.lease_s / 3:
+                self._beat(attempt)
+                beaten = time.monotonic()
+            if attempt.cancelled.is_set():
+                raise JobCancelled()
+
+        try:
+            waiting()
+            # Closed without a commit: what `_settle` changes here is only read.
+            with self.factory() as session, session.no_autoflush:
+                job = session.get(Job, job_id)
+                if job is None:
+                    return None
+                result, crops = output.result.model_copy(deep=True), dict(output.crops)
+                self._settle(session, job, attempt, result, crops, ahead=True)
+                inputs = self._page_inputs(session, job, crops, ahead=True)
+            return self._make_page(
+                inputs,
+                notation.conversion_options(self.factory, self.settings, job_id),
+                memory_mb=self.settings.conversion_memory_mb,
+                waiting=waiting,
+            )
+        except JobCancelled:
+            return None
+        except Exception as exc:
+            log_exception(logger, "page_ahead_failed", exc, job_id=job_id)
+            return None
+
+    def _page_inputs(
+        self, session: Session, job: Job, crops: dict[str, bytes], *, ahead: bool = False
+    ) -> finished_page.PageInputs:
+        """What the file of `job` is made from, once `_settle` has run on it: what
+        `routes.jobs._remade` would read of the stored row."""
+        from readablestem.web import output as output_rules
+        from readablestem.web.views import last_decision
+
+        # A carried decision is recorded with the result: ahead of the store, that is today.
+        carried = ahead and any(isinstance(row, ReviewEdit) for row in session.new)
+        return finished_page.PageInputs(
+            result=job.result_json or {},
+            crops=dict(crops),
+            title_override=job.title_override,
+            contact=job.contact_line,
+            filename=job.filename,
+            stamp=output_rules.stamp_of(job),
+            checked_on=utcnow().date() if carried else last_decision(session, job),
+        )
 
     # ------------------------------------------------------------------ earlier decisions
 
@@ -1490,19 +1587,25 @@ class Worker:
         result: DocumentResult,
         crops: dict[str, bytes],
         earlier: Earlier,
-        compared: dict[tuple[int, carry_edits.Box | None], bool],
+        attempt: _Attempt,
+        *,
+        ahead: bool,
     ) -> None:
         """Put the earlier result's decisions and edits on the new result
-        (`carry.carry_decisions`, `carry_edits`) and make the HTML file again from it. For a
+        (`carry.carry_decisions`, `carry_edits`). For a
         revised upload, also record a `ReviewEdit` per carried decision and edit and keep
         the report on the job; for a job tried again the decisions already are its own review
         edits, so nothing is recorded. Never fails the conversion: a problem here leaves the
-        result as the pipeline made it, with every decision to be made again."""
+        result as the pipeline made it, with every decision to be made again.
+
+        A result that cannot be made into a file is such a problem. The file made ahead of the
+        store proves that it can (`_page_ahead`); without one it is made here, to see."""
         from readablestem.web import carry
         from readablestem.web.review import rerender_job_html
 
         backup = result.model_copy(deep=True)
         crops_before = dict(crops)
+        compared = attempt.compared
         edits = carry_edits.EditsCarried()
         try:
             # The earlier file with its omitted pages back, so what was decided or edited
@@ -1543,13 +1646,14 @@ class Worker:
             report.edits = edits.ids
             report.edits_dropped = edits.dropped
             report.edits_not_applied = edits.not_applied
-            if changes or edits.items:
+            if (changes or edits.items) and attempt.page is None and not ahead:
                 from readablestem.web import notation
 
                 with notation.in_force(self.factory, self.settings, job.id):
                     result.html = rerender_job_html(job, result, crops)
         except Exception as exc:  # the result is as the pipeline made it, with every decision new
-            log_exception(logger, "carry_failed", exc, job_id=job.id)
+            if not ahead:  # the store meets it too, and says it once
+                log_exception(logger, "carry_failed", exc, job_id=job.id)
             for name in type(result).model_fields:
                 setattr(result, name, getattr(backup, name))
             crops.clear()
@@ -1592,6 +1696,8 @@ class Worker:
                     )
                 )
             job.carried_json = report.to_json() | {"from_name": earlier.name}
+        if ahead:
+            return
         log_event(
             logger,
             "decisions_carried",
