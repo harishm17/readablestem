@@ -7,13 +7,12 @@
 <title>ReadableSTEM: summary for accessibility offices</title>
 {# A self-contained file: its stylesheet (static/offices-summary.css) is put inline by
    web/offices.py, no script, no outside request. It is the short form of
-   /for-accessibility-offices and is written from the same settings and the same list of data
-   (web/offices.py `data_items`), so the two cannot name different recipients or times. It
+   /for-accessibility-offices and is written from the same settings and the same list
+   (`_who_holds.html`), so the two cannot name different recipients or times. It
    should fit one printed Letter or A4 page. #}
 {{ style_tag }}
 </head>
 <body>
-{% from "_data_matrix.html" import matrix %}
 <main>
 <h1>ReadableSTEM: summary for accessibility offices</h1>
 <p class="meta">Facts as they were on {{ as_of }}. This describes the beta; it is not a
@@ -26,17 +25,8 @@
   maintained by Harish Manoharan; the code is open source
   (<a href="{{ source_url }}">source code</a>).</p>
 
-<h2>What is sent where</h2>
-<p>The instructor uploads a PDF over HTTPS to the app, hosted by Railway in the United States.
-  Students do not sign in. The PDF file, its file name and the instructor's email address are
-  never sent to {{ model_names }}{% if whole_pages_sent %}; pictures of whole pages are, as the
-  table says{% endif %}.</p>
-{{ matrix(data_items, "What is sent where, and for how long", brief=true) }}
-<p>{{ model_names }} {{ "states" if model_companies|length == 1 else "state" }} that
-  {{ "it does" if model_companies|length == 1 else "they do" }} not train on API data by
-  default; see {{ "its" if model_companies|length == 1 else "their" }} own policies.
-  {% if model_company == "OpenAI" %}Requests are sent with <code>store</code> off.{% else %}The <code>store</code> setting is for the OpenAI path only.{% endif %}
-  Uploads are not used to train any model. Deleting by hand is immediate.</p>
+<h2>Who receives a document</h2>
+{% include "_who_holds.html" %}
 
 <h2>Student records (FERPA)</h2>
 <ul>

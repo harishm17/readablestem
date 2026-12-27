@@ -15,3 +15,7 @@
 {% macro retention_short(name) %}
 {% if name == "Anthropic" %}Anthropic's published policy is to delete API inputs and outputs within 30 days, longer for material its safety systems flag.{% elif name == "OpenAI" %}For OpenAI, see its API data policies.{% endif %}
 {% endmacro %}
+
+{% macro training(name) %}
+{% if name == "Anthropic" or name == "OpenAI" %}{{ name }} states that it does not use API data to train its models by default.{% endif %}
+{% endmacro %}

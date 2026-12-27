@@ -5,31 +5,36 @@
 {% block content %}
 {% from "_recipients.html" import retention %}
 <h1>Privacy</h1>
-<p class="hint">This page describes how the beta works today. If it changes in a way that
-  matters to you, see "Changes to this notice" below.</p>
+<p class="lede">Your PDF is deleted {{ retention_hours }} hours after you last worked on it, unless you choose
+  to keep it longer. {{ recipients|selectattr("gets_documents")|map(attribute="name")|join(" and ") }} reads
+  pictures of its pages to convert them. We do not train models on it, sell it or share it with anyone else.</p>
 
-<h2 id="retention-at-a-glance">How long a document is kept, at a glance</h2>
-<p>By default it is deleted {{ retention_hours }} hours after you last worked on it. The two
-  boxes on the upload form change that, and you can delete it sooner. The full list is under
-  “What is stored, and for how long”.</p>
+{% from "_contents.html" import contents %}
+{{ contents([
+  ("upload", "What you may upload"),
+  ("retention-at-a-glance", "How long a document is kept"),
+  ("who-else-sees", "Who else sees your documents"),
+  ("account", "Your account"),
+  ("cookies", "Cookies and browser storage"),
+  ("logs", "What is logged"),
+  ("protected", "How it is protected"),
+  ("changes", "Changes to this notice"),
+  ("contact", "Who runs this, and your rights")
+]) }}
+
+<h2 id="upload">What you may upload</h2>
+<p>Course materials you wrote yourself, or have the right to adapt, such as lecture notes,
+  slides and problem sets. Do not upload student records, graded work, or anything else
+  with students' personal information in it.</p>
+
+<h2 id="retention-at-a-glance">How long a document is kept</h2>
 {% from "_table_scroll.html" import table_scroll %}
 {% call table_scroll("How long a document is kept") %}
 {% include "_retention_table.html" %}
 {% endcall %}
 
-<h2>Who runs this</h2>
-<p>ReadableSTEM is a free, open-source beta built and maintained by Harish Manoharan.
-  <a href="/for-accessibility-offices#continuity">Support and continuity</a>.{% if contact_email %} Contact:
-  <a href="mailto:{{ contact_email }}">{{ contact_email }}</a>.{% endif %}</p>
-
-<h2>What you may upload</h2>
-<p>Course materials you wrote yourself, or have the right to adapt, such as lecture notes,
-  slides and problem sets. Do not upload student records, graded work, or anything else
-  with students' personal information in it.</p>
-
-<h2>What is stored, and for how long</h2>
 <details>
-<summary>What is stored, and the exact clocks</summary>
+<summary>Everything that is stored, and the exact times</summary>
 <p>For each upload we store the file as you uploaded it: the PDF{% if latex_source %}, the LaTeX .tex file or the
   zip of the LaTeX project{% endif %}{% if word_source %}, the Word .docx file{% endif %}.{% if office_on %}
   {{ office_to_pdf }} is turned into a PDF first, and we store that PDF:
@@ -96,38 +101,41 @@
     converted in a course keeps the list of symbols it was read with, and their meanings,
     until the document is deleted, also when you delete the course first.</li>
 </ul>
-<p><a href="/privacy/retention" download>Download a one-page summary</a> of what is kept, for how
-  long, who receives it and how it is deleted, for a disability or privacy office.</p>
 </details>
+<p><a href="/privacy/retention" download>Download the retention summary</a>, one file for a disability or
+  privacy office.</p>
 
 <h2 id="who-else-sees">Who else sees your documents</h2>
-<ul>
   {# What each company receives is the list of what is sent (web/recipients.py
      `sent_material`): one item per kind of material the settings send, with what is kept
      from the answer. A setting that sends something new adds its item here, and a
      production start is refused until it shows (ops/launch.py). #}
   {% for r in recipients %}
   {% if r.gets_documents %}
-  <li><strong>{{ r.name }}.</strong> Sent to {{ r.name }}'s API{% if r.name == "Anthropic" %}
-    (the Claude models){% endif %}:
-    <ul>
-      {% for m in sent_material if r.name in m.to %}
-      <li>{{ m.what }} {{ m.stored }}</li>
-      {% endfor %}
-    </ul>
-    {{ retention(r.name) }}</li>
+<h3>{{ r.name }}, whose {% if r.name == "Anthropic" %}Claude {% endif %}models read the document</h3>
+<p>Sent to {{ r.name }}'s API:</p>
+<ul>
+  {% for m in sent_material if r.name in m.to %}
+  <li>{{ m.what }} {{ m.stored }}</li>
+  {% endfor %}
+</ul>
+<p>{{ retention(r.name) }}</p>
   {% elif "hosting" in r.purposes %}
-  <li><strong>{{ r.name }}</strong> hosts the app and its database (Railway Postgres), in its
-    United States region.</li>
+<h3>{{ r.name }}, which hosts the service</h3>
+<p>It runs the app and its database (Railway Postgres), in its United States region.</p>
   {% endif %}
   {% endfor %}
-  <li>No one else. We do not use your uploads to train models, sell them or share them
-    beyond the services named here.</li>
-</ul>
+<h3>No one else</h3>
+<p>We do not use your uploads to train models, sell them or share them
+  beyond the services named here.</p>
+<p>The app and its database, and the companies named above, process documents in the United States. If you are
+  outside the United States, your documents are therefore transferred there.</p>
 
-<h2>Your account</h2>
+<h2 id="account">Your account</h2>
+<p>We keep your email address, your name and the id your sign-in provider gives you. Your first sign-in makes the
+  account, and you can delete it on the <a href="/account">Account</a> page.</p>
 <details>
-<summary>Account details and deleting your account</summary>
+<summary>What the account stores, and what deleting it removes</summary>
 {% if signup_open %}
 {# SIGNUP_MODE=open. Keep in step with web/auth.py, web/routes/account.py and the checks of
    ops/launch.py (this page must say that the first sign-in makes an account, and how to
@@ -149,8 +157,7 @@
   to you: daily totals of spend and of error categories. If you cannot sign in,
   {% if contact_email %}email <a href="mailto:{{ contact_email }}">{{ contact_email }}</a>
   and we will delete it{% else %}use the contact address of this service{% endif %}.
-  Deleting does not reach what is described under "What is stored, and for how long" and "Who else
-  sees your documents": database backups (about 6 days) and what the model provider has
+  Deleting does not reach database backups (about 6 days) and what the model provider has
   already received. For the rest of that day we keep a scrambled fingerprint of the address
   (a keyed hash, not the address) with the day's page and read counts, so that deleting an
   account and signing up again does not reset the day's limits; it is deleted the next day.
@@ -170,7 +177,7 @@
 {% endif %}
 </details>
 
-<h2>Cookies</h2>
+<h2 id="cookies">Cookies and browser storage</h2>
 <p>One cookie keeps you signed in (for up to {{ session_days }} days) and protects forms against forgery.
   There are no analytics, advertising or third-party tracking cookies. While you type a
   review decision, the text is kept in your browser tab until you save it, close the tab or
@@ -181,9 +188,10 @@
   document's id and the ids of places in it, never its text, and it is not sent to the server.
   It stays until you clear this site's data in your browser.</p>
 
-<h2>What is logged</h2>
+<h2 id="logs">What is logged</h2>
+<p>What happened, never what is in your documents.</p>
 <details>
-<summary>Logs and usage notes</summary>
+<summary>Logs, usage notes and problem reports</summary>
 {# Platform logs: Railway keeps its own request logs; how long depends on the plan, so the
    sentence does not give a number. #}
 <p>The app's logs record what happened, not what was in your document: event names, random
@@ -223,13 +231,13 @@
   send it at the latest, and is deleted with your account.</p>
 </details>
 
-<h2>How it is protected</h2>
+<h2 id="protected">How it is protected</h2>
+<p>Only you, and the people you name, can open your documents. The site is served over HTTPS only.</p>
 <details>
-<summary>How it is protected</summary>
+<summary>Sharing, uploaded files and temporary copies</summary>
 {# Every line below is a behaviour the tests exercise (docs/security.md, tests/test_audit_*.py);
    keep it that way when editing. #}
 <ul>
-  <li>The site is served over HTTPS only.</li>
   <li>Only you can open your documents, and the people you name. You can give a named
     person the right to view or to review one document{% if course_grants_on %}, or every document
     in one of your courses, including the ones you add later{% endif %}; they must sign in with the
@@ -261,26 +269,14 @@
 </ul>
 </details>
 
-<h2>Where it is processed</h2>
-<p>The app and its database run on Railway, in its United States region. What is listed
-  under “Who else sees your documents” is sent to {{ recipients|selectattr("gets_documents")|map(attribute="name")|join(" and ") }} in
-  the United States for processing. If you are outside the United States, your documents are
-  therefore transferred there.</p>
-
-<h2>Changes to this notice</h2>
+<h2 id="changes">Changes to this notice</h2>
 <p>If this notice changes in a way that affects what is stored or who receives it, we will
   say so on this page, with the date, before the change takes effect{% if not signup_open %}, and email the people
   on the beta list{% endif %}.</p>
 {# One line per kind of material sent, with the day it was first stated here
    (web/recipients.py `Material.stated`). #}
-<p>When each kind of material sent to a model was first named on this page:</p>
-<ul>
-  {% for m in stated_material %}
-  <li>{{ m.label }}: {{ m.stated_text or "not yet dated" }}.</li>
-  {% endfor %}
-</ul>
 {% if coming_material %}
-<p>Coming changes, stated here before they take effect:</p>
+<p><strong>Coming changes,</strong> stated here before they take effect:</p>
 <ul>
   {% for m in coming_material %}
   <li>Not before {{ m.starts_text }} (UTC), and not sent yet; to be sent to
@@ -288,8 +284,19 @@
   {% endfor %}
 </ul>
 {% endif %}
+<details>
+<summary>When each kind of material was first named on this page</summary>
+<ul>
+  {% for m in stated_material %}
+  <li>{{ m.label }}: {{ m.stated_text or "not yet dated" }}.</li>
+  {% endfor %}
+</ul>
+</details>
 
-<h2>Requests, takedowns and rights</h2>
+<h2 id="contact">Who runs this, and your rights</h2>
+<p>ReadableSTEM is a free, open-source beta built and maintained by Harish Manoharan.
+  <a href="/for-accessibility-offices#continuity">Support and continuity</a>.{% if contact_email %} Contact:
+  <a href="mailto:{{ contact_email }}">{{ contact_email }}</a>.{% endif %}</p>
 <p>You can delete your account and everything in it yourself, any time you are signed in
   (<a href="/account">Account</a>, "Delete my account"). To have your data deleted by us,
   to report material that should not be here, or for any

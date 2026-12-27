@@ -179,7 +179,7 @@ PUBLIC_PAGES = (
         "For accessibility offices",
         "where a document goes, who receives it, how long it is kept, and what the tool "
         "does not do",
-        (_T + "offices.html", _T + "_data_flow.html", _T + "_data_matrix.html", _RECIPIENTS),
+        (_T + "offices.html", _T + "_who_holds.html", _RECIPIENTS),
     ),
     PublicPage(
         "/status",

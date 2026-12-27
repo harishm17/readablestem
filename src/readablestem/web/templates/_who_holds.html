@@ -1,0 +1,35 @@
+{# Who holds what, and for how long: one list per company, from the settings (`recipients`,
+   `sent_material`, the retention times). The offices page, the security page and the two
+   downloadable summaries include it, so they cannot name different data, companies or times.
+   The exact words for each item are on the privacy notice. No heading is written for a company
+   that receives nothing from a document. #}
+{% from "_recipients.html" import retention_short, training %}
+<h3>ReadableSTEM, hosted by Railway in the United States</h3>
+<dl class="limits-list">
+  <div><dt>The uploaded file, the result and the review decisions</dt><dd>Deleted <strong>{{ retention_hours }}
+    hours</strong> after the instructor last worked on them, or <strong>{{ week_days }} days</strong> if the
+    instructor keeps the document. If the instructor also lets us look at the results, <strong>{{ opt_in_days }}
+    days</strong> after upload. “Delete now” removes them at once.</dd></div>
+  <div><dt>The instructor's email address, name, sign-in id and course notation</dt><dd>Kept until the
+    instructor deletes the account, or the course.</dd></div>
+  <div><dt>Timings, counts, costs and error categories</dt><dd>Never document text, pictures or file names.
+    Railway keeps its standard logs for a limited time.</dd></div>
+  <div><dt>Database backups</dt><dd>A deleted document can stay in a backup for up to about a week, longer only if
+    new backups fail.</dd></div>
+</dl>
+{% for r in recipients if r.gets_documents %}
+<h3>{{ r.name }}, whose {% if r.name == "Anthropic" %}Claude {% endif %}models read the document</h3>
+<dl class="limits-list">
+  <div><dt>Receives</dt><dd>
+    <ul class="cell-list">
+      {% for m in sent_material if r.name in m.to %}
+      <li>{{ m.label }}</li>
+      {% endfor %}
+    </ul></dd></div>
+  <div><dt>Does not receive</dt><dd>The PDF file itself, its file name and the instructor's email
+    address{% if whole_pages_sent %}; pictures of whole pages are sent, as listed{% endif %}.</dd></div>
+  <div><dt>Keeps it for</dt><dd>{{ retention_short(r.name) }} No zero-retention agreement is in place.</dd></div>
+  <div><dt>Training</dt><dd>{{ training(r.name) }} That is its own statement, which ReadableSTEM cannot
+    check. ReadableSTEM does not train on uploads either.</dd></div>
+</dl>
+{% endfor %}

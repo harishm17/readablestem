@@ -1619,10 +1619,6 @@ section + #upload > h2 { font-size: var(--step-3); }
   .sheet { forced-color-adjust: none; }
 }
 
-/* The offices page (templates/offices.html): "On this page", what is sent where (a table from
-   40rem, a list on a phone), the recipients, and the data-flow diagram. Tables that may be wider
-   than a phone scroll in a focusable box (templates/_table_scroll.html); a table that fits is
-   not squeezed. */
 /* "On this page" (templates/_contents.html): a short ruled list after the opening paragraph, and
    from 66rem a column of its own beside the text, which stays in view while the page scrolls. */
 .toc { max-width: var(--prose-max); margin: var(--space-5) 0 var(--space-6); padding: var(--space-3) 0; border-block: 1px solid var(--border-subtle); font-size: var(--step-0); }
@@ -1639,32 +1635,23 @@ section + #upload > h2 { font-size: var(--step-3); }
   .toc a:hover, .toc a:focus-visible { color: var(--accent-hover); text-decoration-color: currentcolor; }
 }
 @media (forced-colors: active) { .toc { border-color: CanvasText; } }
-.recipients-table, .retention-table { min-width: 34rem; }
-.recipients-table td:nth-child(2) { width: 42%; }
+.retention-table { min-width: 34rem; }
 .cell-list { margin: 0; padding-left: var(--space-4); }
 .cell-list li { margin: 0 0 var(--space-1); }
 .cell-list li:last-child { margin-bottom: 0; }
-/* What is sent where (templates/_data_matrix.html): a table from 40rem, a list on a phone. */
-.matrix-stack { display: none; }
-.matrix-caption { margin: 0 0 var(--space-2); font-weight: 700; }
-.matrix-stack li { padding: var(--space-3) 0; border-top: 1px solid var(--border-subtle); }
-.matrix-stack li:last-child { border-bottom: 1px solid var(--border-subtle); }
-.matrix-line { display: block; margin-top: var(--space-1); color: var(--ink-muted); }
-.matrix-key { font-weight: 700; color: var(--ink); }
-@media (max-width: 39.99rem) {
-  .matrix-wide-view { display: none; }
-  .matrix-stack { display: block; }
-  .mode-read main > .matrix-stack { max-width: none; }
-}
-/* The data-flow diagram: one column, scaled to the screen. It is drawn for white, so it stays on
-   white paper in dark mode. */
-.data-flow-figure { margin: var(--space-2) 0 var(--space-4); max-width: 26rem; background: var(--paper); color: var(--paper-ink); padding: var(--space-4); border-radius: var(--radius-frame); border: 1px solid var(--border-subtle); }
-.data-flow { display: block; width: 100%; height: auto; }
-.data-flow-figure figcaption { color: var(--paper-ink-muted); font-size: var(--step-0); margin-top: var(--space-1); }
+/* Where a document goes (templates/offices.html): the people and services in order, side by side
+   when they fit, with an arrow on the rule from each to the next. */
+.data-path { list-style: none; margin: var(--space-4) 0 var(--space-6); padding: 0; display: grid; gap: var(--space-5); }
+.mode-read main > .data-path { max-width: 52rem; }
+@media (min-width: 36rem) { .data-path { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 72rem) { .data-path { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.data-path li { position: relative; margin: 0; padding-top: var(--space-4); border-top: 2px solid var(--ink); }
+.data-path strong { display: block; }
+.data-path li:not(:last-child)::after { content: ""; position: absolute; top: -0.36rem; inset-inline-end: 0; width: 0.55rem; height: 0.55rem; border: solid var(--ink); border-width: 2px 2px 0 0; rotate: 45deg; }
 
 /* Limits: a term and what it is, side by side from 40rem. */
 .limits-list { margin: var(--space-3) 0 var(--space-5); }
-.limits-list > div { display: grid; grid-template-columns: 9rem minmax(0, 1fr); gap: var(--space-1) var(--space-4); padding: var(--space-3) 0; border-top: 1px solid var(--border-subtle); }
+.limits-list > div { display: grid; grid-template-columns: 11rem minmax(0, 1fr); gap: var(--space-1) var(--space-4); padding: var(--space-3) 0; border-top: 1px solid var(--border-subtle); }
 .limits-list > div:last-child { border-bottom: 1px solid var(--border-subtle); }
 .limits-list dt { font-weight: 700; }
 .limits-list dd { margin: 0; }

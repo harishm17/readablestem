@@ -142,7 +142,7 @@ MATERIALS: tuple[Material, ...] = (
         what="Pictures of the equations and figures cut from your file, with a little of the "
         "nearby text, to propose LaTeX for equations and alt text for figures.",
         stored="The proposed LaTeX, MathML and alt text are kept with the document.",
-        short="equation and figure images and nearby text",
+        short="pictures of equations and figures with nearby text",
         label="Pictures of equations and figures, with a little nearby text",
         vendor=(("parts", "equations"), ("parts", "figures")),
         stated=date(2026, 10, 7),
@@ -152,7 +152,7 @@ MATERIALS: tuple[Material, ...] = (
         switches=(),
         what="Pictures of the tables cut from your file, to rebuild them as tables.",
         stored="The rebuilt table is kept with the document.",
-        short="table images",
+        short="pictures of tables",
         label="Pictures of tables",
         vendor=(("parts", "tables"),),
         stated=date(2026, 10, 9),
@@ -175,7 +175,7 @@ MATERIALS: tuple[Material, ...] = (
         "model can say which lines belong together and in what order to read them.",
         stored="Only the grouping and the order that come back are used; the text of your "
         "document stays the text of your file, and what is kept is counts.",
-        short="page pictures",
+        short="pictures of whole pages",
         label="Pictures of whole pages, with their lines of text, to group and order the text",
         vendor=(("pages", "each page"),),
         # Stated in public as a coming change on 2026-11-27, a day before the switch goes on in
@@ -196,7 +196,7 @@ MATERIALS: tuple[Material, ...] = (
         stored="The page as read, its text, its equations, tables and figure descriptions, is "
         "kept with the document, and what it read that needs your decision is shown to you "
         "to decide.",
-        short="page pictures",
+        short="pictures of whole pages",
         label="Pictures of whole pages the tool takes, with their text, and of figures",
         vendor=(("pages", "each page that holds math, with its text"),),
         # Stated in public as a coming change on 2026-12-11, a day before the switch goes on in
@@ -216,7 +216,7 @@ MATERIALS: tuple[Material, ...] = (
         stored="The page as read, its text, its equations, tables and figure descriptions, is "
         "kept with the document, and what it read that needs your decision is shown to you "
         "to decide.",
-        short="page pictures",
+        short="pictures of whole pages",
         label="Pictures of every page of a PDF, with their text, and of figures",
         vendor=(("pages", "every page of a PDF, with its text"),),
         # To be stated in public as a coming change before the switch goes on in production
@@ -260,7 +260,7 @@ MATERIALS: tuple[Material, ...] = (
         "of a figure that needs a closer look, to read it.",
         stored="The page as read is kept with the document, and what it read that needs your "
         "decision is shown to you to decide.",
-        short="page pictures",
+        short="pictures of whole pages",
         label="Pictures of scanned, handwritten and other pages the tool takes when you "
         "ask for scans",
         vendor=(("asked", "Scanned or handwritten pages go only if you ask."),),
@@ -277,7 +277,7 @@ MATERIALS: tuple[Material, ...] = (
         "the finished page as text, so a model can compare the two and say what is wrong.",
         stored="What it says is wrong is kept with the document and shown to you to decide. "
         "Students do not see it.",
-        short="page pictures",
+        short="pictures of whole pages",
         label="Pictures of the pages the tool read, once more, with the finished page, to check it",
         vendor=(("why", "to check the finished page"),),
         # Stated in public as a coming change before the switch goes on in production
@@ -293,7 +293,7 @@ MATERIALS: tuple[Material, ...] = (
         "or handwritten page, and of parts of it that need a second look, to read it.",
         stored="The text read from the page is kept with the document, and what it read that needs "
         "your decision is shown to you to decide.",
-        short="page pictures",
+        short="pictures of whole pages",
         label="Pictures of scanned or handwritten pages you ask to have converted",
         vendor=(("asked", "Scanned or handwritten pages go only if you ask."),),
         stated=date(2026, 10, 21),
@@ -419,8 +419,8 @@ def material_context(settings: Settings) -> dict[str, Any]:
         "stated_material": stated_material(settings),
         "coming_material": coming_material(settings),
         "vendor_sentence": vendor_sentence(settings),
-        # The short names, for the one-line notes: "equation and figure images and nearby
-        # text and page pictures".
+        # The short names, for the one-line notes: "pictures of equations and
+        # figures with nearby text and pictures of whole pages".
         "sent_short": _join(list(dict.fromkeys(m.short for m in sent if m.short))),
         "whole_pages_sent": any(m.whole_pages for m in sent),
         # A page is read from its picture (text comes back), not only put in order.
