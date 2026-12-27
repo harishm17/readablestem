@@ -35,7 +35,9 @@ jobs:
     outputs:
       skip: ${{ steps.decide.outputs.skip }}
     steps:
+      # A failed checkout must mean a full run, not a failed one: the script is then missing and `skip` stays empty.
       - if: github.event_name == 'push'
+        continue-on-error: true
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false

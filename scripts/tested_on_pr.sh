@@ -34,7 +34,7 @@ tree="$(git rev-parse --verify "$GITHUB_SHA^{tree}")" || decide false "no tree f
 for wait in 0 10 20; do
   sleep "$wait"
   pr="$(gh api "$api/commits/$GITHUB_SHA/pulls" --jq \
-    '.[] | select(.merged_at != null and .merge_commit_sha == env.GITHUB_SHA) | "\(.number) \(.head.sha)"')" \
+    '.[] | select(.merged_at != null and .base.ref == "main" and .merge_commit_sha == env.GITHUB_SHA) | "\(.number) \(.head.sha)"')" \
     || decide false "cannot read the commit's pull requests"
   [ -n "$pr" ] && break
 done
