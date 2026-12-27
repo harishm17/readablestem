@@ -10,14 +10,17 @@ from __future__ import annotations
 
 import io
 import json
+import subprocess
 import sys
 import time
 import zlib
+from pathlib import Path
 
 import pymupdf
 import pytest
 from sqlalchemy import func, select
 
+from fixtures import office
 from fixtures.web.support import (
     ALICE,
     WebEnv,
@@ -28,6 +31,7 @@ from fixtures.web.support import (
     upload,
 )
 from readablestem.core import sandbox, structure_move
+from readablestem.core.childenv import child_env
 from readablestem.pipeline.layout import analyze
 from readablestem.web import page_images, pdf_probe, uploads
 from readablestem.web.db import Blob, Job, QuotaDay, session_scope
@@ -316,6 +320,26 @@ def test_the_probe_child_gets_no_secrets_from_the_environment(monkeypatch):
     assert inspect_pdf_isolated(make_pdf(1), max_pages=5) == 1
     assert seen and "INHERITED" not in seen, "the child inherited the whole environment"
     assert "not-a-real-value" not in seen.values()
+
+
+def test_the_upload_children_do_not_load_the_pipeline():
+    """Every file of an upload has fresh processes of its own, so what one loads is paid for each
+    file: a module of the conversion they do not use took half of the time a small file did."""
+    scan = (Path(__file__).parent / "fixtures" / "handwriting" / "scan_ocr.pdf").read_bytes()
+    for args, sent in (
+        (["readablestem.web.pdf_probe", "5", "image_pages"], scan),
+        (["readablestem.web.office_convert", "--check"], office.docx()),
+    ):
+        done = subprocess.run(
+            [sys.executable, "-X", "importtime", "-m", *args],
+            input=sent,
+            env=child_env(),
+            capture_output=True,
+            check=True,
+        )
+        assert json.loads(done.stdout)["ok"] is True
+        loaded = done.stderr.decode()
+        assert "readablestem.core" in loaded and "readablestem.core.types" not in loaded, args
 
 
 def test_a_file_that_grows_past_its_size_when_moved_is_refused_as_too_large(monkeypatch, tmp_path):

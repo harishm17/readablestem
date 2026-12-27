@@ -11,6 +11,7 @@
   half a minute, and is ready to read sooner overall. The job page names that step.
 - After an edit, pictures that did not change are no longer encoded again, also after a restart.
 - A question about a decorative picture no longer appears and then goes away by itself.
+- Checking a Word file at upload takes a fifth of the time, and each PDF starts its check sooner.
 - My documents and the page chooser stay quick while a large file waits for its pages to be chosen: the file
   is read from the database only to show the chooser and to cut out parts. With a 96 MB file waiting, My
   documents takes 15 ms of server time, not 570.
