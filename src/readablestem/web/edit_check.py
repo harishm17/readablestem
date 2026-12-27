@@ -297,7 +297,7 @@ def _speech(mathml: str, readings: dict[str, str] | None = None) -> tuple[str, C
 
 def latex_problems(latex: str, failed: list[Check]) -> list[str]:
     """One sentence per failed error-level check, naming the problem where the LaTeX
-    shows it ("It has one more { than }.", "\\foo is not a command this tool supports.").
+    shows it ("It has one more { than }.", "\\foo is not a command ReadableSTEM can use.").
     No check codes: those are for bug reports, not for the person typing."""
     out: list[str] = []
     for check in failed:

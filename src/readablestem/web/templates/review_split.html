@@ -672,8 +672,7 @@
 {% endif %}
 {% endmacro %}
 
-{# A notice about text (T3-7): which link or line, the words around it, and the way to
-   change them. Document content, shown to the owner only. #}
+{# What the reader noted about the page as a whole, for the person who reviews it. #}
 {% macro about_page() %}
 {% if page.reader_notes %}
 <section class="chips reader-notes about-page" aria-labelledby="about-page-title">
@@ -684,6 +683,8 @@
 {% endif %}
 {% endmacro %}
 
+{# A notice about text (T3-7): which link or line, the words around it, and the way to
+   change them. Document content, shown to the owner only. #}
 {% macro notice_body(p) %}
 {% set n = p.notice %}
 <p class="notice-names-line">{{ n.lead }}{% if n.names %}:{% for name in n.names %} “{{ name }}”{% if not loop.last %},{% endif %}{% endfor %}.{% else %} is on page {{ n.page }}.{% endif %}</p>
