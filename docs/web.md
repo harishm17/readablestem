@@ -704,7 +704,8 @@ private profile in a private temporary directory (removed in a `finally`; the co
 file system is not kept across restarts), macros off, links never updated, an unreachable proxy set for
 every protocol (a second line behind the check, also tested), `RLIMIT_AS` 2 GiB, a CPU
 limit, an output size limit and 256 open files, and its whole process group is killed at
-`OFFICE_TIMEOUT_S`. It makes a **tagged** PDF (`UseTaggedPDF`), so the headings and alt
+`OFFICE_TIMEOUT_S`. The web process takes at most 104 MB from that child (4 MB from the one that only
+checks a Word file). It makes a **tagged** PDF (`UseTaggedPDF`), so the headings and alt
 text of T2-18 (`pipeline/tagged.py`) apply as for a PDF exported from Word. The PDF is then
 probed and limited like any upload (pages, size, scanned or blank), stored as the job's
 upload, and converted as usual; the Word file itself is not kept, and the daily pages
@@ -2194,7 +2195,7 @@ is `convert_isolated`, which has `convert_pdf`'s signature.
   in the parent, against the job caps and the daily cap, and every database write is the
   parent's. Child to parent messages are JSON plus raw bytes, validated (a model request
   is bounded in images, tokens and size; its schema must be a pydantic model of this package);
-  the parent never unpickles what the child sends. A model request is sent only for a model the deployment is configured with (every `*_model` setting and the fallbacks) and a schema one of the steps defines; progress must satisfy 0 <= done <= total <= `MAX_PAGES_PER_JOB`; at most `max(4, 2 x concurrency)` requests are open at once. At most 128 MB of the child's output waits to be handled at once (later frames wait on the socket), read in place without a second copy; the images of model requests not yet answered count toward that. The result's crops come first, in frames of about 8 MB, and the parent keeps them to the end: with what waits, at most 400 MB (`MAX_KEPT_BYTES`; the reason is in docs/deploy-railway.md, "Memory, CPU and request size"). An answer over that, one frame over 128 MB, or over 64 MB of JSON in one (`MAX_JSON_BYTES`: once read, hostile JSON takes about 27 times its size), is refused before it is read, and the job fails `result_too_large` (`conversion_child_frame_refused`). A crop sent twice or with a name over 64 characters, or a last frame that counts other crops than came, is not the protocol: `conversion_crashed`. So is a child that does not read an answer for 60 s (`REPLY_LIMIT_S`): the loop that ends a child also answers it, and must not wait for ever. The result comes back as JSON
+  the parent never unpickles what the child sends. A model request is sent only for a model the deployment is configured with (every `*_model` setting and the fallbacks) and a schema one of the steps defines; progress must satisfy 0 <= done <= total <= `MAX_PAGES_PER_JOB`; at most `max(4, 2 x concurrency)` requests are open at once. At most 128 MB of the child's output waits to be handled at once (later frames wait on the socket), read in place without a second copy; model requests not yet answered count toward that, their images and their JSON, and the parent keeps only the checked request, not the message it came in. A request of over 1 MB of JSON (`MAX_REQUEST_JSON_BYTES`; the largest measured is 22 KB) is answered with an error and not sent. The result's crops come first, in frames of about 8 MB, and the parent keeps them to the end: with what waits, at most 400 MB (`MAX_KEPT_BYTES`; the reason is in docs/deploy-railway.md, "Memory, CPU and request size"). An answer over that, one frame over 128 MB, or over 64 MB of JSON in one (`MAX_JSON_BYTES`: once read, hostile JSON takes about 27 times its size), is refused before it is read, and the job fails `result_too_large` (`conversion_child_frame_refused`). A crop sent twice or with a name over 64 characters, or a last frame that counts other crops than came, is not the protocol: `conversion_crashed`. So is a child that does not read an answer for 60 s (`REPLY_LIMIT_S`): the loop that ends a child also answers it, and must not wait for ever. The result comes back as JSON
   (`DocumentResult`) and PNG crops, and is the same as an in-process run's apart from the
   timings (`tests/test_web_isolated_convert.py`). A model call still running when the child is
   killed finishes and settles in the parent; its spend counts, as an abandoned thread's did.
@@ -2250,15 +2251,21 @@ is `convert_isolated`, which has `convert_pdf`'s signature.
   row holds in the transaction that stores it. A title set in between means it is stored
   marked out of date, and the first view makes the file again with the pictures it holds. A child
   that failed, wrote too much, or took over `finished_page.LIMIT_S` (240 s), means the conversion's own file is
-  stored, marked out of date. For a document of at most 100 elements and 4 million pixels of pictures
-  (`finished_page.quick`) the worker makes the page itself, in under about 0.8 s, as a first view would:
-  starting the child takes longer than that. The cost is one more start of Python (about 1 s) and the render,
+  stored, marked out of date. A short document's page the worker makes itself, as a first view would, because
+  starting the child takes longer. Nothing stops it there, so `finished_page.quick` estimates the time first,
+  from the pixels of the pictures and from the length of the result's JSON times the longest text in it (the
+  time of a formula grows with the square of its length), and allows 1.2 s. The slowest documents found that it
+  accepts take about that; of eight real short ones seven are accepted and take under 0.4 s (2026-12-27). The cost is one more start of Python (about 1 s) and the render,
   nearly all of it encoding the pictures (100 pages with 85 kept as pictures: about 25 s on a quiet
   machine, 40 s on a busy one). The conversion does not encode them as well: the worker asks it for
   a page that only names each picture by the SHA-256 of its crop (`pictures_by_name`,
   `figure_images.by_name`), as only the checks of its words read that page. Stored in place of
   the finished file it stays that small; only if the first view cannot make the page either is it
   shown, with the crops themselves put in (`figure_images.filled`, in `routes/jobs.py` `_remade`).
+- *What the web process takes from the other children that read an upload.* At most 256 MB of a part cut out of
+  a PDF or a drawn page (`sandbox.MAX_CONFINED_OUTPUT`; a server whose `MAX_LARGE_UPLOAD_MB` is set above that needs it raised
+  too), 4 MB of an answer in JSON (`sandbox.MAX_JSON_OUTPUT`), and of the upload check the size of the file it
+  was allowed and two lines of 4 KB. A child that writes more is ended, and the step fails as for one that crashed.
 - *Still in the web process.* Not conversions: the sample document's crops (`web/sample.py`,
   once per process, from a file shipped in the repository) and what the review screen cuts
   through `web/page_images.py`, which already uses the probe's child.
