@@ -896,12 +896,13 @@ Every notice the tool writes is built through one helper, `assemble.say(Words, a
 says who hears it. `STUDENT` words are in the student file and in every file made from it
 (Word, EPUB, the Canvas zip, the cartridge, the Listen transcript and speech): what is missing
 and whom to ask. `CHECKER` words are written to the person who checks the file, and appear only
-in a draft's page (`render_html(audience="checker")`, made again from the stored result when a
-draft leaves, never stored): the image-page note "Converted from an image of the page. Check it
-against the original." (the student's is "This page was read from a picture of the original, so
-small errors are possible."), the alt text of that page's original ("..., shown for checking the
-converted text."), the equation alt suffix "...; not checked" (the student's: "as written in the
-PDF"), the figure label "Needs a description." (the student's: "No description.") and the
+in a draft's page (`render_html(audience="checker")`, made from the stored result when a draft
+leaves, never stored; `web/drafts.py` keeps it in memory for a few minutes): the image-page
+note "Converted from an image of the page. Check it against the original." (the student's is
+"This page was read from a picture of the original, so small errors are possible."), the alt
+text of that page's original ("..., shown for checking the converted text."), the equation alt
+suffix "...; not checked" (the student's: "as written in the PDF"), the figure label "Needs a
+description." (the student's: "No description.") and the
 statement's last sentence "Check it before students use it.". `RENDER_VERSION` was raised to 8 for these
 words. A student file with no checker sentence is a rule (`tests/test_assemble_render.py`),
 not a wording. Which audience a notice has does not depend on `core.triage.REASONS`: a note on
