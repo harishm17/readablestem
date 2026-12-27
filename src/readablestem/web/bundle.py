@@ -146,7 +146,7 @@ def _contents(bundle: Bundle) -> str:
             "",
             f"Not included: {bundle.held_back} "
             f"{'document' if bundle.held_back == 1 else 'documents'} with questions still to "
-            "make. Finish the review, then download again.",
+            "answer. Finish the review, then download again.",
         ]
     if bundle.failed:
         lines += [
