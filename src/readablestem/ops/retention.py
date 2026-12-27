@@ -305,11 +305,12 @@ def delete_jobs(
     # The student-file images made from the figures are kept in memory for a while
     # (`pipeline.figure_images`); a deleted document's go with it.
     from readablestem.pipeline import figure_images
-    from readablestem.web import drafts, page_images
+    from readablestem.web import drafts, listen, page_images
 
     figure_images.clear_cache()
     page_images.forget_job(ids)  # and the review screen's page pictures (this process's memory)
     drafts.forget_job(ids)  # and the last draft of each
+    listen.forget_job(ids)  # and what "Listen as a student" says of each
     return PurgeStats(jobs_deleted=jobs, blobs_deleted=blobs, unaggregated_deleted=unaggregated)
 
 

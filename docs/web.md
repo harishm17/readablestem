@@ -1823,8 +1823,9 @@ transcript** and an optional player (`_listen_player.html`).
   from their words. They are folded, and Play starts at the first item after them
   (`data-listen-lesson`), else at the first heading. The demo starts at its
   title: what its file says about the demo itself comes last (`routes.listen._demo_items`).
-- **Kept for each result version** in memory (`listen.CACHE`, the last 32; the key also holds a digest
-  of the HTML). Nothing is stored in the database, logged, or put in an exported file.
+- **Kept for each result version** in memory (`listen.CACHE`, at most 16 MB and for ten minutes; the key
+  also holds a digest of the HTML), and dropped when the document is deleted. Nothing is stored in the
+  database, logged, or put in an exported file.
 - **What listen.js reads.** Each item is `#item-N` with `data-listen-item`, `data-listen-id`,
   `data-kinds` and `data-say`; the script reads these and `data-listen-*`, never the words on the page.
   The index (headings, equations, pages) is plain links; the filter needs the script.
@@ -2652,9 +2653,9 @@ at most 2000 px), regions at most 1600 px. A render needs a slot (`page_images.r
 before the upload is loaded, so no waiting request holds a copy of the PDF: four for each person
 (`MAX_RENDERS_PER_USER`; a fifth is refused at once, 429 with `Retry-After: 2`) and two children for
 each instance (a request waits at most 3 s, then 503). The web process keeps at most 32 MB of the
-pictures it just made in memory (`CACHE_BYTES`), behind the access check, and drops a job's when it is
-deleted or expires (`forget_job`). Nothing is stored on disk or in the browser (`private, no-store`), and a job past its
-retention time, deleted, or someone else's answers 404. A failed render answers 503 (logged as
+pictures it just made in memory (`CACHE_BYTES`), each for at most an hour (`KEEP_S`), behind the access
+check, and drops a job's when it is deleted (`forget_job`). Nothing is stored on disk or in the browser
+(`private, no-store`), and a job past its retention time, deleted, or someone else's answers 404. A failed render answers 503 (logged as
 `page_image_failed` with a code, no content). `app.js` asks once more after 1.5 s and then says the
 picture could not be shown; the decision still works.
 

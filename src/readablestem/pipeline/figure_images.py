@@ -84,6 +84,7 @@ Key = tuple[str, str | None]  # a crop's SHA-256 and the figure type
 _cache: OrderedDict[Key, tuple[float, tuple[str, bytes]]] = OrderedDict()
 _cache_bytes = 0
 _cache_lock = threading.Lock()
+_timer: threading.Timer | None = None  # drops the images whose time has come
 # The images of the render in progress, by key (`recorded`); None outside one.
 _record: ContextVar[dict[str, str] | None] = ContextVar("figure_images_record", default=None)
 # Is the page in progress to name its pictures only (`by_name`)?
@@ -102,10 +103,13 @@ def _lock() -> contextlib.AbstractContextManager[object]:
 
 def clear_cache() -> None:
     """Forget every kept image."""
-    global _cache_bytes
+    global _cache_bytes, _timer
     with _cache_lock:
         _cache.clear()
         _cache_bytes = 0
+        if _timer is not None:
+            _timer.cancel()
+            _timer = None
 
 
 def _key(png: bytes, figure_type: str | None) -> Key:
@@ -139,6 +143,7 @@ def _keep(key: Key, made: tuple[str, bytes]) -> None:
             while _cache_bytes > CACHE_BYTES:
                 _, (_, (_, dropped)) = _cache.popitem(last=False)
                 _cache_bytes -= len(dropped)
+            _wake(now)
 
 
 def _name(key: Key) -> str:
@@ -224,10 +229,32 @@ def _expire(now: float) -> None:
     global _cache_bytes
     while _cache:
         key, (used, (_, data)) = next(iter(_cache.items()))
-        if now - used <= CACHE_TTL_S:
+        if now - used < CACHE_TTL_S:
             return
         del _cache[key]
         _cache_bytes -= len(data)
+
+
+def _wake(now: float) -> None:
+    """Have the oldest image dropped at its time, also when no other is asked for: a document
+    can be deleted by another process, which cannot reach this memory. Hold `_cache_lock`."""
+    global _timer
+    if _cache and _timer is None:
+        used, _ = next(iter(_cache.values()))
+        timer = threading.Timer(max(0.0, used + CACHE_TTL_S - now), _on_time)
+        timer.daemon = True
+        with contextlib.suppress(RuntimeError):  # no thread can start: the next image tries
+            timer.start()
+            _timer = timer
+
+
+def _on_time() -> None:
+    global _timer
+    with _cache_lock:
+        now = time.monotonic()
+        _expire(now)
+        _timer = None
+        _wake(now)
 
 
 def _student_image(png: bytes, figure_type: str | None) -> tuple[str, bytes]:

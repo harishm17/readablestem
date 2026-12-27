@@ -20,9 +20,11 @@ from fixtures.web.support import (
     make_pdf,
     upload,
 )
+from readablestem.ops import retention
 from readablestem.pipeline.figure_images import img_html
 from readablestem.web import listen
 from readablestem.web.db import Job, session_scope
+from readablestem.web.page_images import RenderCache
 from test_assemble_figures import png
 from test_job_shares import _settled, give
 
@@ -86,7 +88,6 @@ def site(tmp_path):
 
 
 def test_the_owner_hears_the_converted_page(site):
-    listen.CACHE.clear()
     with session_scope(site.ctx.factory) as session:  # p1-e2 was read by rules since replaced
         job = session.get(Job, site.job_id)
         stored = json.loads(json.dumps(job.result_json))
@@ -132,6 +133,19 @@ def test_a_person_it_was_shared_with_can_open_it_and_a_stranger_gets_the_404(sit
     assert stranger.status_code == missing.status_code == 404
     assert "Kinematics" not in stranger.text
     assert site.owner.post(path, data={}).status_code in {403, 405}
+
+
+def test_a_transcript_is_made_once_and_goes_with_its_document(site, monkeypatch):
+    kept = RenderCache(listen.CACHE_BYTES)
+    monkeypatch.setattr(listen, "CACHE", kept)
+    path = f"/jobs/{site.job_id}/listen"
+    said = re.findall(r'data-say="[^"]*"', site.owner.get(path).text)
+    monkeypatch.setattr(listen, "build_transcript", None)  # a second one would fail
+    assert said and re.findall(r'data-say="[^"]*"', site.owner.get(path).text) == said
+    assert kept.size()[0] == 1
+    with session_scope(site.ctx.factory) as session:
+        retention.delete_jobs(session, [site.job_id])
+    assert kept.size() == (0, 0)
 
 
 def test_the_demo_is_public(site):
