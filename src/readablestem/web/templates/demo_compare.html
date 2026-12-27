@@ -19,9 +19,9 @@
 <p class="hint">Converted on {{ shown.credit.date|day }}. {% if shown.pages|selectattr("questions")|list %}The questions are the ones the tool asked;
   nobody has answered them.{% else %}No person has corrected it.{% endif %}</p>
 <ul class="actions">
-  <li><a href="/demo">Read the whole page</a></li>
+  <li><a href="/demo">Read the whole converted page</a></li>
   <li><a href="#read-aloud">Hear the equations</a></li>
-  <li><a href="/demo/listen">Listen to the page</a></li>
+  <li><a href="/demo/listen">Listen to it</a></li>
 </ul>
 
 {% for page in shown.pages %}

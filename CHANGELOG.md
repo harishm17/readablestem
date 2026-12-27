@@ -16,8 +16,10 @@
 - While a document converts, its page shows the steps with their counts.
 - The review screen asks one question per decision, with the picture from the PDF whole and before the
   answers. Two readings of an equation stand side by side, and words to judge come first.
-- The answer stays at the foot of the window while the picture and the text are scrolled. The A key
-  moves to the main answer and Enter chooses it, so no key decides by itself.
+- In a large window the answer stays at the foot while the picture and the text are scrolled; on a phone
+  or a small laptop it follows what is judged, so it covers nothing. The A key moves to the main answer
+  and Enter chooses it, so no key decides by itself.
+- An equation carries the number printed in the PDF ("Equation 2.4"), and one without a number says so.
 - A figure's draft description comes straight after its picture, before the alt text. The review list is
   plain rows with one item open at a time.
 - With no decision left, the review screen shows the student page beside the PDF page, one page at a
@@ -27,7 +29,7 @@
 - After an answer the screen says what the answer did. Undo gives back the words that were typed, and
   only real differences between the PDF and the student page are counted.
 - An equation the tool could not read offers its choices in one list, and one whose reading cannot stand
-  opens its LaTeX. A picture that fails to load says so at the top of the screen. Words still marked
+  opens its LaTeX. A picture that fails to load says so where it should be, with what to use instead. Words still marked
   [illegible] are kept with “Keep it marked [illegible]”, not “Looks right”.
 - Accepting many, Symbols, Listen, the review record, courses, sharing, the account and choosing the
   pages of a long file are redrawn the same way.

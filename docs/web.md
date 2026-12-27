@@ -2694,8 +2694,9 @@ card and no shortcuts.
 - *Enlarge* opens a crop in a dialog (without script, the picture itself), and *Fit the page to the screen width* is
   kept for the tab. A crop box is a tab stop only while its picture is wider than the box.
 
-- *The answer bar stays in reach.* `.decision-bar` is sticky at the foot of a window at least 40rem
-  high, and `scroll-padding-bottom` keeps what takes focus clear of it. For a figure the bar says
+- *The answer bar stays in reach.* `.decision-bar` is sticky at the foot of a window at least 64rem
+  wide and 50rem high; in a smaller one it stands after the evidence, where it covers nothing.
+  `scroll-padding-bottom` keeps what takes focus clear of it. For a figure the bar says
   that it answers for the alt text, the longer description and the data table.
 
 **Comparing whole pages** (`mode=page`, "Compare it with the PDF, page by page" on the job page).
@@ -2835,7 +2836,9 @@ the headings are of the whole document, and every bulk action works on the whole
 in closed rows with `loading="lazy"`, so one is asked for only when its row is open and on screen.
 
 **Numbers.** Every item is numbered within its kind in reading order ("Equation 3"), so a number stays
-the same while the list reorders. Tables carry the number their captions print instead
+the same while the list reorders. An equation carries the number printed beside it in the PDF ("Equation
+2.4"), and in such a document one without a number is "Unnumbered equation 3"; if two share a printed
+number, all keep their ordinals. Tables carry the number their captions print instead
 (`web.review.item_labels`) when every table has a "Table N" caption of its own; otherwise all keep
 their ordinals, so no two names clash. A page kept as a picture is named by its page.
 
