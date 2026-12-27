@@ -11,6 +11,8 @@
   files in half. The bytes to store leave that process before it opens a page.
 - Uploading a revised version compares its left-out pages and hand-added pictures in one process for each
   file: 22 of them in 2 seconds, not 11.
+- The PDFs of one upload are checked up to three at once while nobody else uploads, each in its own process.
+  Ten course files take about half the time again.
 
 ## Pipeline 0.5.42, render 19 (2026-12-27): the whole site redrawn and reworded, and review asks only what matters
 
