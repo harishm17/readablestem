@@ -145,6 +145,15 @@ def test_upload_rejects_files_that_are_not_readable_pdfs(web, data, status, mess
     assert count(web, Job) == 0
 
 
+def test_a_file_too_slow_to_check_is_told_so_and_not_called_damaged(web, monkeypatch):
+    monkeypatch.setattr("readablestem.web.routes.jobs.INSPECT_TIMEOUT_S", 0.01)
+    response = upload(web.browser, make_pdf(1), filename="notes.pdf")
+    assert response.status_code == 422
+    assert "notes.pdf was not converted: checking it took too long" in response.text
+    assert "could not be opened" not in response.text
+    assert count(web, Job) == 0
+
+
 def test_upload_rejects_encrypted_pdfs(web):
     response = upload(web.browser, encrypted_pdf())
     assert response.status_code == 422

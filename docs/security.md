@@ -754,9 +754,9 @@ times slower than normal, with generated files; times are as measured there):
 - **One form drawn many times.** A form is counted once per page, but each `Do` runs it
   again. A 1 MB form of white space drawn 300 times (5.4 KB file) took the upload probe 11.5 s,
   600 times 21.8 s, 1000 times 38.1 s, with 69 MB of memory in every case. The probe's own
-  limit stops it: past `INSPECT_TIMEOUT_S` (30 s) the upload is refused as `too_slow`
-  (`unreadable` until 0.5.42), and the address-space cap of 768 MB bounds memory. A file the probe takes is converted inside the job's time limit (180 s and 30 s a
-  page): the 600-draw file took 141.8 s in a conversion with the model steps stubbed (child
+  limit stops it: past `INSPECT_TIMEOUT_S` (30 s) the upload is refused as `too_slow`,
+  and the address-space cap of 768 MB bounds memory. A file the probe takes is converted
+  inside the job's time limit (180 s and 30 s a page): the 600-draw file took 141.8 s in a conversion with the model steps stubbed (child
   peak 105 MB), and a slower one ends with the time-limit message. Bounding the draws
   themselves needs the drawing operators counted, which means scanning every page's content
   for them; the three limits above are what stop a larger file until then.
