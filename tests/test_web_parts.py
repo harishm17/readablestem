@@ -14,7 +14,8 @@ from html import unescape
 
 import pymupdf
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import event, func, select
+from sqlalchemy.orm import undefer
 
 from fixtures.web.support import ALICE, BOB, WebEnv, csrf_from, login, make_pdf, token
 from readablestem.web.db import Blob, Job, PendingUpload, QuotaDay, session_scope
@@ -83,7 +84,7 @@ def jobs_of(env) -> list[Job]:
 
 def pending_rows(env) -> list[PendingUpload]:
     with session_scope(env.ctx.factory) as session:
-        rows = list(session.scalars(select(PendingUpload)))
+        rows = list(session.scalars(select(PendingUpload).options(undefer(PendingUpload.content))))
         session.expunge_all()
         return rows
 
@@ -233,3 +234,32 @@ def test_the_preview_is_a_fragment_for_the_typed_text_and_only_the_owners(web):
     # Someone else's file answers as a missing one (htmx is told to reload).
     other = web.bob.get(url, params={"parts": "1"}, headers=hx)
     assert other.status_code == 404
+
+
+def test_only_what_cuts_or_reads_the_file_loads_its_bytes(web):
+    """The waiting file is up to 100 MB: My documents, the preview made while the person types and
+    the discard question once loaded all of it to show its name and pages."""
+    page = f"/uploads/{keep_big(web)}"
+    form = {"csrf_token": token(web.alice, page)}
+    loads = 0
+
+    @event.listens_for(web.ctx.engine, "before_cursor_execute")
+    def count(_conn, _cursor, statement, *_rest) -> None:
+        nonlocal loads
+        loads += statement.startswith("SELECT") and "pending_uploads.content" in statement
+
+    def loaded(response, status: int = 200) -> int:
+        nonlocal loads
+        assert response.status_code == status, response.text[:300]
+        seen, loads = loads, 0
+        return seen
+
+    hx = {"HX-Request": "true"}
+    assert loaded(web.alice.get("/app")) == 0
+    assert loaded(web.alice.get(f"{page}/preview", params={"parts": "1-2"}, headers=hx)) == 0
+    assert loaded(web.alice.post(f"{page}/delete", data=form)) == 0
+    # The page itself reads the file's outline, and a part is cut out of it: once each.
+    assert loaded(web.alice.get(page)) == 1
+    assert loaded(web.alice.post(page, data=form | {"parts": "1-4"}), 303) == 1
+    assert loaded(web.alice.post(f"{page}/delete", data=form | {"confirm": "yes"}), 303) == 0
+    assert pending_rows(web) == []
