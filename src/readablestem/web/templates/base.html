@@ -20,15 +20,16 @@
   <meta property="og:site_name" content="ReadableSTEM">
   <meta property="og:title" content="{{ self.title() }} | ReadableSTEM">
   <meta property="og:description" content="{{ self.description() }}">
+  {% set card_alt = "ReadableSTEM. Turn PDFs into web pages with spoken equations. The fraction in the PDF is read aloud as “cap delta bold d over cap delta t”." %}
   <meta property="og:image" content="{{ site_url }}{{ static_url('social-card.png') }}">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="ReadableSTEM: accessible HTML from STEM course PDFs. An equation from a PDF beside the note that the web page has it as real maths (MathML) a screen reader can read.">
+  <meta property="og:image:alt" content="{{ card_alt }}">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="{{ self.title() }} | ReadableSTEM">
   <meta name="twitter:description" content="{{ self.description() }}">
   <meta name="twitter:image" content="{{ site_url }}{{ static_url('social-card.png') }}">
-  <meta name="twitter:image:alt" content="ReadableSTEM: accessible HTML from STEM course PDFs. An equation from a PDF beside the note that the web page has it as real maths (MathML) a screen reader can read.">
+  <meta name="twitter:image:alt" content="{{ card_alt }}">
   <meta name="htmx-config" content='{"includeIndicatorStyles": false, "allowEval": false, "allowScriptTags": false, "historyCacheSize": 0, "refreshOnHistoryMiss": true, "selfRequestsOnly": true}'>
   {# The icons are drawn from static/icon.svg by scripts/brand_icons.py; the .ico is the fallback. #}
   <link rel="icon" href="{{ static_url('icon.svg') }}" type="image/svg+xml" sizes="any">
@@ -58,7 +59,7 @@
   {% set active = active|default("") %}
   <header class="site-header">
     <div class="wrap{% if 'wrap-review' in self.main_class() %} wrap-review{% endif %} header-row">
-      <a class="brand" href="/"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="3" width="18" height="18" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 9h8M8 13h5M8 17h8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>ReadableSTEM</a>
+      <a class="brand" href="/"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="3" width="18" height="18" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M9 7.5h6M7 12h10M10 16.5h4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>ReadableSTEM</a>
       {# Closed in the markup, so a narrow screen paints the same before and after the script;
          on a wide screen the stylesheet shows the links whatever the state (::details-content),
          and app.js opens it for a browser without that. Without JavaScript the Menu button
