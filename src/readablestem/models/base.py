@@ -232,6 +232,9 @@ RETRYABLE_STATUSES: Final[frozenset[int]] = frozenset({408, 409, 429})
 # had waited the time of every retry.
 FIRST_TOKEN_ALLOWANCE_S: Final = 30.0
 FLOOR_OUTPUT_TOKENS_PER_S: Final = 60.0
+# Making the connection has a limit of its own. A connection that was never made cost nothing, so
+# it is not a timed-out answer but a service out of reach, and is waited out (`SendReply.failing`).
+CONNECT_LIMIT_S: Final = 10.0
 
 
 @dataclass(frozen=True)
@@ -291,6 +294,11 @@ def send_timeout_s(default_s: float, max_tokens: int, *, own_s: float | None = N
     longest."""
     limit = max(default_s, own_s or 0.0)
     return max(limit, FIRST_TOKEN_ALLOWANCE_S + max_tokens / FLOOR_OUTPUT_TOKENS_PER_S)
+
+
+def never_connected(exc: BaseException) -> bool:
+    """Whether an SDK's timeout error is that of the connection (`CONNECT_LIMIT_S`)."""
+    return type(exc.__cause__).__name__ == "ConnectTimeout"
 
 
 def resend_after_timeout(timeout_s: float, default_s: float) -> bool:

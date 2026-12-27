@@ -7,14 +7,17 @@ the outcome it reads from each kind of answer.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
 import threading
 import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Literal
 
+import anthropic
 import httpx2
 import pytest
 from pydantic import BaseModel, Field
@@ -299,8 +302,9 @@ def test_rate_limit_is_retried_after_the_wait_the_server_asked_for(no_backoff):
 
 def test_a_failing_service_is_waited_out_by_every_request_and_costs_nothing(no_backoff):
     """An overload that lasts seconds: before, three quick tries and the page was given up."""
-    down = [httpx2.Response(529, json=error_body("overloaded_error")) for _ in range(3)]
-    wire = Wire(*down, httpx2.ConnectError("no route"), message_body())
+    down = [httpx2.Response(529, json=error_body("overloaded_error")) for _ in range(2)]
+    unreachable = httpx2.ConnectTimeout("no connection made"), httpx2.ConnectError("no route")
+    wire = Wire(*down, *unreachable, message_body())
     budget = make_budget()
     _, call = run(wire, settings=make_settings(model_max_retries=2), budget=budget)
     assert call.outcome == "ok" and len(wire.requests) == 5
@@ -360,6 +364,64 @@ def test_a_send_may_take_as_long_as_the_answer_it_may_write():
         settings=make_settings(model_max_retries=2),
     )
     assert (call.outcome, len(hung.requests)) == ("timeout", 1)
+
+
+def test_a_stream_that_only_pings_ends_at_its_limit_and_a_whole_answer_is_kept(monkeypatch):
+    """The SDK drops pings unseen and each one starts its read timeout again, so only a real
+    connection shows whether the limit holds. The answer whose stream stays open after its last
+    event is whole: it is not thrown away and not paid for twice."""
+    monkeypatch.setattr(base, "FIRST_TOKEN_ALLOWANCE_S", 0.0)
+    events = [{"type": "message_start", "message": message_body(content=[], stop_reason="")}]
+    whole = [
+        *events,
+        {"type": "content_block_start", "index": 0, "content_block": {"type": "text", "text": "x"}},
+        {"type": "content_block_stop", "index": 0},
+        {"type": "message_delta", "delta": {"stop_reason": "end_turn"}, "usage": usage_block()},
+        {"type": "message_stop"},
+    ]
+    streams = [events, whole]
+
+    class Pings(BaseHTTPRequestHandler):
+        def do_POST(self) -> None:
+            self.rfile.read(int(self.headers["content-length"]))
+            self.send_response(200)
+            self.send_header("content-type", "text/event-stream")
+            self.end_headers()
+            with contextlib.suppress(OSError):  # until the client hangs up
+                for event in streams.pop(0):
+                    self.wfile.write(
+                        f"event: {event['type']}\ndata: {json.dumps(event)}\n\n".encode()
+                    )
+                while True:
+                    self.wfile.write(b'event: ping\ndata: {"type": "ping"}\n\n')
+                    time.sleep(0.05)
+
+        def log_message(self, *_: object) -> None:
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Pings)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    budget = make_budget()
+    client = AnthropicVisionClient(
+        make_settings(model_timeout_s=1.0, model_max_retries=2),
+        budget,
+        client=anthropic.Anthropic(
+            api_key="sk-ant-test", base_url=f"http://127.0.0.1:{server.server_port}"
+        ),
+    )
+    request = make_request(free_text=True, max_output_tokens=16)
+    try:
+        text, call = client.run_text(request)
+        assert (text, call.outcome) == (None, "timeout")
+        assert 900 < call.latency_ms < 10_000 and len(streams) == 1  # ended, and not sent again
+        assert (
+            call.cost_usd == call.billed_unseen_usd == pytest.approx(client.estimate_usd(request))
+        )
+        text, call = client.run_text(request)
+        assert (text, call.outcome, call.billed_unseen_usd) == ("x", "ok", 0)
+    finally:
+        server.shutdown()
+        server.server_close()
 
 
 def test_errors_never_log_the_provider_message(caplog: pytest.LogCaptureFixture, no_backoff):

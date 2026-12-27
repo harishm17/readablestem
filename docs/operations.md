@@ -483,7 +483,9 @@ and `log_exception`; the OpenAI and Anthropic clients log `model_call`, `model_c
 `model_call_retry_skipped`) goes through `observability.logging.log_fields`: the message
 is the event name alone and the fields become top-level keys, so
 `@message:job_failed AND @error_code:internal_error` or
-`@message:model_call AND @code:project_spend_limit_exceeded` work as written. `log_exception` adds `error_type` and `stack`, as the chain does for
+`@message:model_call AND @code:project_spend_limit_exceeded` work as written. `longest_silence_s` on
+Claude's `model_call` is the longest wait between two events of a streamed answer (pings are not seen,
+so they count as silence); a call that went well is logged only with `LOG_LEVEL=DEBUG`. `log_exception` adds `error_type` and `stack`, as the chain does for
 `exc_info`.
 
 ## Health, readiness and shutdown
