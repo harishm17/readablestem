@@ -146,6 +146,8 @@ def test_a_draft_is_made_once_for_each_version_and_goes_with_its_document(site, 
         retention.delete_jobs(session, [site.job_id])
     assert site.browser.get(f"{job}/view").status_code == 404
     assert kept.size() == (0, 0)
+    statements = site.ctx.factory.kw["bind"]._compiled_cache.values()  # SQLAlchemy keeps these
+    assert not [b for s in statements for b in s.binds.values() if "Named later" in str(b.value)]
 
 
 def test_a_page_made_by_an_older_renderer_is_made_again_once(site):

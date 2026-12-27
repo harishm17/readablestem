@@ -36,8 +36,9 @@
   172.
 - The web process holds about a quarter less memory in everyday use (`MALLOC_ARENA_MAX=2`).
 - A database upgrade writes its log lines as information, not as errors.
-- Deleting a document also drops what “Listen as a student” kept of it in memory, and page pictures and
-  transcripts leave the memory after an hour and ten minutes at the latest.
+- A deleted document leaves more of the web process's memory: also its “Listen as a student” transcript,
+  its last finished page and its pictures. What another process deletes leaves it on a timer: transcripts
+  after ten minutes, figures after fifteen, page pictures after an hour.
 
 ## Pipeline 0.5.42, render 19 (2026-12-27): the whole site redrawn and reworded, and review asks only what matters
 

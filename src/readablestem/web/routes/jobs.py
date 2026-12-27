@@ -30,7 +30,7 @@ from fastapi import APIRouter, Depends, Form, Query, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import RedirectResponse, Response
 from pydantic import ValidationError
-from sqlalchemy import func, select, update
+from sqlalchemy import bindparam, func, select, update
 from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import set_committed_value
 
@@ -650,6 +650,9 @@ def _remade(ctx: AppContext, session: Session, job: Job) -> bool:
         "result_title": title,
         "state_facts": None if still_open else states.finished_facts(stored),
     }
+    # Given as parameters: a value written into the statement stays in SQLAlchemy's cache of
+    # compiled statements, so one whole document would outlive its deletion.
+    given = {f"made_{name}": value for name, value in made.items()}
     if not rowcount(
         session.execute(
             update(Job)
@@ -660,8 +663,9 @@ def _remade(ctx: AppContext, session: Session, job: Job) -> bool:
                 Job.result_version == result_version,
                 Job.output_version == output_version,
             )
-            .values(**made)
-            .execution_options(synchronize_session=False)
+            .values({name: bindparam(f"made_{name}") for name in made})
+            .execution_options(synchronize_session=False),
+            given,
         )
     ):
         return False

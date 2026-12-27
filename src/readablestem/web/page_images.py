@@ -177,9 +177,11 @@ class RenderCache:
         """Have the next one to leave dropped at its time. With the lock held."""
         if self._keep_s < math.inf and self._items and self._timer is None:
             first = min(until for _, until in self._items.values())
-            self._timer = threading.Timer(max(0.0, first - time.monotonic()), self._expire)
-            self._timer.daemon = True
-            self._timer.start()
+            timer = threading.Timer(max(0.0, first - time.monotonic()), self._expire)
+            timer.daemon = True
+            with contextlib.suppress(RuntimeError):  # no thread can start: the next `put` tries
+                timer.start()
+                self._timer = timer
 
     def _expire(self) -> None:
         with self._lock:
