@@ -535,11 +535,6 @@ more while two Word files are made. Check the build log for the pandoc version l
 
 ## Ship a new version
 
-If the change alters how the public demo page or the student page looks, take the landing
-page's picture again first (`PYTHONPATH=tests uv run python scripts/hero_screenshot.py`, which
-writes `web/static/hero/product.png`), look at it, and commit it with the change. No test
-compares the picture with the page, so nothing else tells you it is out of date.
-
 Production is deployed from a checkout; none of its services is connected to GitHub (`source` is empty
 in `railway.ts`, so `railway config apply` does not change that).
 

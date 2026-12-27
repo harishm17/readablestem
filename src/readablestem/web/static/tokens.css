@@ -67,11 +67,13 @@
   --step-2: 1.4375rem;
   --step-3: clamp(1.625rem, 1.45rem + 0.8vw, 2rem);
   --step-4: clamp(2.125rem, 1.7rem + 1.8vw, 3rem);
-  --step-5: clamp(2.625rem, 1.5rem + 4.2vw, 4.5rem);
+  --step-6: clamp(2.75rem, 1.2rem + 5vw, 5rem); /* the landing headline, nothing else */
+  /* What a screen reader says, wherever a page shows it: never smaller than the text round it. */
+  --step-say: clamp(1.25rem, 1.1rem + 0.5vw, 1.4375rem);
   --lh-body: 1.6;
   --lh-ui: 1.4;
   --lh-head: 1.2;
-  --lh-display: 1.05;
+  --lh-say: 1.42;
 
   /* Spacing, a 4px grid. */
   --space-1: 0.25rem;
@@ -83,6 +85,7 @@
   --space-7: 3rem;
   --space-8: 4rem;
   --space-9: 6rem;
+  --space-section: clamp(4rem, 2.5rem + 5vw, 6rem); /* between the sections of a page people read */
 
   /* Radius: 5 on controls, tags and code; 8 on framed containers; 0 on full-width bands. No pills. */
   --radius-control: 5px;
@@ -130,6 +133,8 @@
   --visited: #553168;
   --focus-outline: #0b3d91;
   --focus-halo: #ffd33d;
+  /* "Here": the item a question is about, on the PDF page and on the student page. */
+  --here: #1a4fa0;
 
   /* Status: always shown with words. Text color on its tint is at least 7:1. */
   --ok: #155a36;
@@ -183,6 +188,7 @@
     --visited: #c9a7f0;
     --focus-outline: #ffd33d;
     --focus-halo: #131717;
+    --here: #8ab4ff;
 
     --ok: #7fd69b;
     --ok-tint: #12261a;

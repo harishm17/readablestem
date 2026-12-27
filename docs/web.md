@@ -3066,8 +3066,8 @@ After converting the demo again (`readablestem demo build`, [eval.md](eval.md) "
 
 1. Run `tests/test_demo_compare.py`. If it fails, choose new `PAGES` and `EQUATIONS`. Look at the page
    either way: the choice is editorial.
-2. Run `scripts/hero_assets.py` and `scripts/hero_screenshot.py`, and commit what they write. Both name
-   the equation they use.
+2. Run `scripts/hero_assets.py --font` and commit what it writes. It names the pieces it uses by their
+   ids.
 3. Commit, then run `scripts/page_dates.py` and commit `page_dates.json`.
 
 **Search engines and AI crawlers.** `PUBLIC_PAGES` in `web/seo.py` is the one list of public pages:
@@ -3087,11 +3087,10 @@ account's day, from the money it may spend, `deps.open_allowance`), `_handwritin
 landing page and the offices summary type part of the December results themselves, and all three take
 their numbers from [eval-whole-pages.md](eval-whole-pages.md): change them together.
 
-**Pictures of the product.** `web/static/hero/product.png` is `/demo` in Chromium
-(`scripts/hero_screenshot.py`): take it again when the demo or the student page looks different
-([deploy-railway.md](deploy-railway.md), "Ship a new version"). "Hear the difference" is built by
-`scripts/hero_assets.py` from `web/demo/`: a crop of one equation, its text layer, MathML, readings
-and a font subset, written to `web/static/hero/` and `vendor/fonts/`. The icons and the social card
+**The landing page's evidence.** The table "what a screen reader says" and the example question are
+built by `scripts/hero_assets.py` from `web/demo/`: crops of the PDF page, what its text layer says,
+the stored MathML and readings, and a font subset, written to `web/static/hero/` and `vendor/fonts/`.
+Run it again when the demo is converted again. The icons and the social card
 are drawn from `web/static/icon.svg` by `scripts/brand_icons.py`, offline; run it after a change to
 the mark, the accent or the card's words.
 
