@@ -128,8 +128,10 @@ def test_an_element_outside_the_vocabulary_is_read_dropped_or_unwrapped_by_what_
     assert cells == ["1. Release", "(3) Hold", "(4) Set", "B. ☐ Keep", "Mix", "S Rest"]
     assert "Area \\(x^{2}\\) here" in [n.text() for n in answer.nodes]
     assert (reader["labels_as_text"], reader["labels_lost"]) == (8, 1)
-    asking = [f for f in built.fixes.values() if any(c.code == "reader_doubt" for c in f.checks)]
-    assert len(asking) == 2 and reader["doubts"] == reader["doubts_raised"] == 3
+    noted = [
+        f for f in built.fixes.values() if any(c.name == "page_reader.doubt" for c in f.checks)
+    ]
+    assert len(noted) == 2 and reader["doubts"] == reader["doubts_raised"] == 3
 
 
 def test_a_less_than_sign_that_is_not_markup_does_not_open_a_tag():
@@ -308,6 +310,41 @@ def test_a_running_head_and_foot_are_put_back_with_every_line_the_page_does_not_
         ["Due 3/2018, Paper P1"],
         ["Name ____ Score ____, Dr. André Roy, Room 1"],
     ]
+
+
+def test_a_formula_in_a_sentence_is_where_the_page_prints_it():
+    """Not on its whole paragraph, which the review screen would frame and show for each of them.
+    One with no words of the page around it (handwriting) keeps the paragraph's place."""
+    lines = ("Let F(x)=2x be the map and", "take G=3 as its bound.")
+    layer = tuple(
+        LayerLine(
+            n,
+            words,
+            (100.0, 100.0 * n, 100.0 + 10 * len(words), 100.0 * n + 12),
+            tuple(("F", c) for c in words),
+            across=tuple((100.0 + 10 * k, 110.0 + 10 * k) for k in range(len(words))),
+        )
+        for n, words in enumerate(lines, 1)
+    )
+    built = page_reader_build.build_page(
+        0,
+        page_reader_build.Piece(
+            parse_answer(
+                "<page_html><p data-src='L1-L2'>Let \\(F(x)=2x\\) be the map and take \\(G=3\\) "
+                "as its bound.</p><p data-src='box:100,500,500,560'>So \\(z=1\\).</p>"
+                "</page_html><page_report>{}</page_report>"
+            ),
+            ReaderPage(None, (1000, 1000), 2, layer),  # type: ignore[arg-type]
+        ),
+        box=(0.0, 0.0, 1000.0, 1000.0),
+        png=None,
+        model="m",
+    )
+    assert built is not None
+    first, second, unplaced = (e.bbox for e in built.elements if e.kind is Kind.EQUATION)
+    assert first == (140.0, 100.0, 210.0, 112.0)  # the seven characters of "F(x)=2x"
+    assert second == (150.0, 200.0, 180.0, 212.0)
+    assert unplaced == next(e.bbox for e in built.elements if "So " in (e.text or ""))
 
 
 def test_a_formulas_own_number_becomes_the_equations_label_and_a_check_mark_converts():
@@ -849,8 +886,9 @@ def test_a_close_up_that_is_cut_off_or_refused_leaves_the_readers_figure_and_is_
 
 def test_every_doubt_the_reader_writes_is_counted_once_and_asks_on_the_block_that_holds_it():
     """A doubt in a heading, a paragraph, a list item, a cell, a figure's summary or fact, a
-    note or a formula is one entry on its block, which asks for a decision; a cell keeps its
-    struck words and blank as runs."""
+    note or a formula is one entry on its block, which asks for a decision, but for a figure: its
+    description stands for a label nobody could read. A cell keeps its struck words and blank as
+    runs."""
     answer = parse_answer(
         "<page_html>"
         '<h1>Motion <mark class="unsure">fast</mark></h1>'
@@ -881,11 +919,78 @@ def test_every_doubt_the_reader_writes_is_counted_once_and_asks_on_the_block_tha
         if fix is None:
             assert page_reader_build.DOUBT_REASON in element.reasons, element.kind
         else:
-            assert any(c.code == "reader_doubt" for c in fix.checks), element.kind
-            assert fix.review == "required", element.kind  # (also once somebody has answered)
+            assert any(c.name == "page_reader.doubt" for c in fix.checks), element.kind
+            asks = "optional" if element.kind is Kind.FIGURE else "required"
+            assert fix.review == asks, element.kind  # (also once somebody has answered)
     table = next(f.table for f in built.fixes.values() if f.table is not None)
     first = next(c for c in table.grid.cells if (c.row, c.col) == (0, 0))
     assert {r.kind for r in first.runs} == {"deleted", "blank"}
+
+
+SCRIPT = r"<p>Let \(\unsure{\mathcal{L}}{L}\) be one.</p>"
+DIAGRAM = '<figure data-role="diagram"><p class="summary">A box.</p>{}</figure>'
+SIGN = '<figure data-role="text-image"><p class="summary">Turn {} off.</p></figure>'
+MARK = '<mark class="unsure" data-alt="ten">two</mark>'
+
+
+@pytest.mark.parametrize(
+    ("block", "review"),
+    [
+        (r"<p>Let \(\unsure{\mathbf{v}}{v}\) be one.</p>", "optional"),
+        (SCRIPT, "required"),
+        ('<p>It fell 5<mark class="unsure" data-alt="">%</mark> in all.</p>', "required"),
+        ('<p>It fell<mark class="unsure" data-alt=".">,</mark> we saw.</p>', "optional"),
+        ('<p>It fell 3<mark class="unsure" data-alt=",">.</mark>5 m.</p>', "required"),
+        (DIAGRAM.format(f'<ul class="facts"><li>edge {MARK}</li></ul>'), "optional"),
+        (DIAGRAM.format(f"<figcaption>Boxes, {MARK} of them.</figcaption>"), "required"),
+        (SIGN.format(MARK), "required"),  # the picture's words are what the student reads
+        (r'<p data-label="(3)">\[a=b \tag{4}\]</p>', "optional"),
+    ],
+    ids=["bold", "script", "percent", "comma", "decimal", "label", "caption", "sign", "number"],
+)
+def test_a_doubt_is_a_decision_only_where_the_other_reading_would_tell_a_student_something_else(
+    block: str, review: str
+):
+    built = page_reader_build.build_page(
+        0,
+        page_reader_build.Piece(
+            parse_answer(f"<page_html>{block}</page_html><page_report>{{}}</page_report>"),
+            None,  # type: ignore[arg-type]
+        ),
+        box=(0.0, 0.0, 612.0, 792.0),
+        png=None,
+        model="m",
+    )
+    assert built is not None
+    (held,) = [e for e in built.elements if e.doubts]
+    assert built.fixes[held.id].review == review
+
+
+@pytest.mark.parametrize(
+    ("first", "close_up", "unread", "reviews"),
+    [
+        # the close-up is sure of the doubted words, or reads others
+        (f"Dose {MARK} mg.", "Dose two mg.", False, {"optional"}),
+        (f"Dose {MARK} mg.", "Dose ten mg.", False, {"required"}),
+        # a line the reader could not read: the close-up says no more, or has the line
+        ("Dose two mg.", "Dose two mg.", True, {"optional", "required"}),
+        ("Dose two mg.", "Dose two mg. Never after a meal.", True, {"optional"}),
+    ],
+    ids=["sure", "other", "still-unread", "read"],
+)
+def test_what_the_reader_doubted_in_a_picture_of_writing_asks_until_the_close_up_settles_it(
+    first: str, close_up: str, unread: bool, reviews: set[str]
+):
+    sign = (
+        '<figure data-role="text-image" data-src="box:10,10,80,40"><p class="summary">A label.</p>'
+        '<div class="long">{}</div></figure>'
+    )
+    report = '{"unreadable": [{"where": "box:20,20,40,24"}]}' if unread else "{}"
+    result, _ = convert_figures(
+        lambda request: sign.format(close_up),
+        f"<page_html>{sign.format(first)}</page_html><page_report>{report}</page_report>",
+    )
+    assert {f.review for f in result.fixes if f.kind is Kind.FIGURE} == reviews
 
 
 def test_a_page_that_fails_after_calls_were_made_keeps_those_calls(
@@ -971,43 +1076,42 @@ def test_a_typed_maths_page_is_the_readers_when_it_is_on_and_stays_layouts_other
     record = on.image_pages.per_page[0]  # type: ignore[union-attr]
     assert (record.route, record.outcome) == ("page_reader", "converted")
     words = " ".join(e.text or "" for e in on.elements)
-    # The lines the reader did not write are back, once each and in their places, and the page
-    # asks one question about all of them, whose card shows each place.
+    # The lines the reader did not write are back, once each and in their places. The words are
+    # the PDF's own, so each has a note and nobody is asked.
     assert "Reader words only." in words and on.html.count("Cart number 3 runs") == 1
     assert words.index("Cart number 0") < words.index("Then cart 3 slows")
-    (decision,) = [d for d in triage.decisions(on) if "text.lines_missing" in d.reasons]
-    lost = [f for f in on.fixes if f.reason == "text.lines_missing"]
-    assert decision.members == len(lost) >= 2
-    assert [n.page for n in on.notices if n.code == "lines_missing"] == [0] * len(lost)
+    lost = [f for f in on.fixes if any(c.code == "text.lines_added" for c in f.checks)]
+    assert len(lost) >= 2 and all(f.optional_note for f in lost)
+    assert not [d for d in triage.decisions(on) if d.element_id in {f.element_id for f in lost}]
     # its words were held against its own text layer: it was not read from a picture
     assert "image-page-note" not in on.html
     assert not [n for n in on.notices if n.code == "image_page_converted"]
     assert not [c for f in on.fixes for c in f.checks if c.name.endswith(".no_text_layer")]
 
-    # One short line left out is asked about too, but not when the page has it all the same: in a
+    # One short line left out is put back too, but not when the page has it all the same: in a
     # table's cell, or read otherwise than the PDF stores it.
     lines = [f"Cart number {n} runs along the track." for n in range(6)]
     lines += ["v = d / t", *(f"Then cart {n} slows on rough ground." for n in range(4))]
     whole = [f'<p data-src="L{n}">{text}</p>' for n, text in enumerate(lines, 1)]
 
-    def asked(page: list[str], left_out: list[dict[str, Any]] | None = None) -> list[str]:
+    def added(page: list[str], left_out: list[dict[str, Any]] | None = None) -> list[str]:
         report = json.dumps({"left_out": left_out or []})
         answer = f"<page_html>{''.join(page)}</page_html><page_report>{report}</page_report>"
         result, _ = convert_maths(answer, feature_page_reader=True)
-        back = {f.element_id for f in result.fixes if f.reason == "text.lines_missing"}
+        back = {f.element_id for f in result.fixes if "text.lines_added" in triage.tier_reasons(f)}
         return [e.text or "" for e in result.elements if e.id in back]
 
     cell = f'<table class="data"><tbody><tr><td>{lines[2]}</td><td>A</td></tr></tbody></table>'
     misread = '<p data-src="L3">Kart nomber 2 rans olong tha trock.</p>'
-    assert asked(whole) == []
-    assert asked([*whole[:2], cell, *whole[3:]]) == []
-    assert asked([*whole[:2], misread, *whole[3:]]) == []
-    assert asked([*whole[:2], *whole[3:]]) == [lines[2]]
+    assert added(whole) == []
+    assert added([*whole[:2], cell, *whole[3:]]) == []
+    assert added([*whole[:2], misread, *whole[3:]]) == []
+    assert added([*whole[:2], *whole[3:]]) == [lines[2]]
     # ... and also when the reader names it as left out, or a table that cites it lacks it.
     named = [{"where": "L3", "what": "a sentence", "why": "not needed"}]
-    assert asked([*whole[:2], *whole[3:]], named) == [lines[2]]
+    assert added([*whole[:2], *whole[3:]], named) == [lines[2]]
     short = cell.replace(lines[2], "B").replace("<table", '<table data-src="L3"')
-    assert asked([*whole[:2], short, *whole[3:]]) == [lines[2]]
+    assert added([*whole[:2], short, *whole[3:]]) == [lines[2]]
 
     # No usable answer: neither layout's version nor another step's stands in for the page.
     failed, fake = convert_maths("not an answer", feature_page_reader=True)

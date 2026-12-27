@@ -6,6 +6,7 @@ several independent apps (each with its own database) in one process.
 
 from __future__ import annotations
 
+import base64
 import hmac
 import logging
 import re
@@ -44,7 +45,6 @@ from readablestem.web.logsafe import log_event
 from readablestem.web.provider_health import HEALTH, ProviderHealth
 from readablestem.web.quota import retry_after, spent_today
 from readablestem.web.sandbox_status import SandboxStatus
-from readablestem.web.security import CARRIES_SECRET
 from readablestem.web.spend import DbSpendGuard
 from readablestem.web.uploads import UploadGate
 from readablestem.web.worker import ClientFactory, Converter, Worker
@@ -54,8 +54,9 @@ SESSION_USER = "uid"
 SESSION_VERSION = "sv"  # users.session_version when the session was signed in
 SESSION_VERIFIED = "ev"  # this sign-in proved the account's own address (shares need it)
 SESSION_CSRF = "csrf"
+PRINTED_CSRF = "printed_csrf"  # `request.state`: this answer's masked token
 SESSION_FLASH = "flash"
-RETENTION_NOTE = "retention_note"  # `request.state`: the new deletion time, said once
+NOTICE_NOTES = "notice_notes"  # `request.state`: sentences for the next notice, said once
 
 logger = logging.getLogger(__name__)
 
@@ -258,15 +259,31 @@ def start_session(
 # --------------------------------------------------------------------------- CSRF
 
 
-def csrf_token(request: Request) -> str:
-    # The page that prints this is never compressed (`security.CompressionMiddleware`) and
-    # never cached for everyone (`routes/pages.py`, `public_page`).
-    setattr(request.state, CARRIES_SECRET, True)
+def session_secret(request: Request) -> str:
+    """The session's CSRF secret, made when it is first needed. A page prints `csrf_token`,
+    never this."""
     token = request.session.get(SESSION_CSRF)
     if not isinstance(token, str) or not token:
         token = secrets.token_urlsafe(32)
         request.session[SESSION_CSRF] = token
     return token
+
+
+def csrf_token(request: Request) -> str:
+    """The token a form carries: the session's secret under a mask made for this answer, so
+    no two answers print the same one. A token that stayed the same could be guessed from the
+    sizes of compressed answers (BREACH), and the hosting edge compresses every page."""
+    secret = session_secret(request).encode()
+    printed = getattr(request.state, PRINTED_CSRF, None)
+    if printed is None:
+        mask = secrets.token_bytes(len(secret))
+        printed = base64.urlsafe_b64encode(mask + _xor(secret, mask)).decode()
+        setattr(request.state, PRINTED_CSRF, printed)
+    return printed
+
+
+def _xor(data: bytes, mask: bytes) -> bytes:
+    return bytes(a ^ b for a, b in zip(data, mask, strict=True))
 
 
 class LazyCsrfToken:
@@ -285,7 +302,17 @@ def csrf_valid(request: Request, submitted: object) -> bool:
     expected = request.session.get(SESSION_CSRF)
     if not isinstance(expected, str) or not expected or not isinstance(submitted, str):
         return False
-    return hmac.compare_digest(expected.encode(), submitted.encode())
+    # A form drawn by 0.5.41 or before carries the secret itself: remove after 2027-01-31.
+    if hmac.compare_digest(expected.encode(), submitted.encode()):
+        return True
+    try:
+        sent = base64.urlsafe_b64decode(submitted.encode())
+    except ValueError:
+        return False
+    half = len(sent) // 2
+    if len(sent) != 2 * half:
+        return False
+    return hmac.compare_digest(expected.encode(), _xor(sent[half:], sent[:half]))
 
 
 async def require_csrf(request: Request) -> None:
@@ -334,14 +361,12 @@ def _pages_for(ctx: AppContext, usd: float, page_usd: float) -> int:
 
 
 def open_allowance(ctx: AppContext) -> dict[str, Any]:
-    """What one new account may spend a day and about how many pages that pays for
-    (`_new_account_pages.html`): the money runs out long before the page limit. None without such
-    a limit."""
+    """About how many pages a new account's daily share pays for (`_new_account_pages.html`): it
+    runs out long before the page limit. None without such a share."""
     share = ctx.settings.open_tier_user_daily_spend_cap_usd
     if share is None:
-        return {"open_user_usd": None, "open_user_pages": None, "open_user_dense_pages": None}
+        return {"open_user_pages": None, "open_user_dense_pages": None}
     return {
-        "open_user_usd": share,
         "open_user_pages": _pages_for(ctx, share, spend_limits.TYPICAL_PAGE_USD),
         "open_user_dense_pages": _pages_for(ctx, share, spend_limits.DENSE_PAGE_USD[1]),
     }
@@ -457,11 +482,9 @@ def flash(
     decisions and its Undo is "Undo this change"."""
     items = list(request.session.get(SESSION_FLASH, []))
     # An action that restarted the deletion clock says the new time in its first notice
-    # (`say_new_time`, web/retention.py).
-    note = getattr(request.state, RETENTION_NOTE, "")
-    if note:
-        message = f"{message} {note}"
-        setattr(request.state, RETENTION_NOTE, "")
+    # (`say_also`, web/retention.py).
+    message = " ".join([message, *getattr(request.state, NOTICE_NOTES, [])])
+    setattr(request.state, NOTICE_NOTES, [])
     entry: dict[str, Any] = {"message": message, "element_id": element_id}
     if not undo:
         entry["undo"] = False
@@ -473,11 +496,12 @@ def flash(
     request.session[SESSION_FLASH] = items[-5:]
 
 
-def say_new_time(request: Request, note: str) -> None:
-    """Hand the sentence `retention.restart_clock_and_say` returned to the notice this
-    request flashes next. A download has no notice, so its sentence is never used."""
+def say_also(request: Request, note: str) -> None:
+    """Hand a sentence to the notice this request flashes next: the new deletion time
+    (`retention.restart_clock_and_say`), a statement the change took back. A download has no
+    notice, so its sentence is never used."""
     if note:
-        setattr(request.state, RETENTION_NOTE, note)
+        setattr(request.state, NOTICE_NOTES, [*getattr(request.state, NOTICE_NOTES, []), note])
 
 
 def pop_flash(request: Request) -> list[dict[str, Any]]:
@@ -500,7 +524,6 @@ SECTIONS: dict[str, str] = {
     "/account": "account",
     "/admin": "admin",
     "/demo": "demo",
-    "/demo/compare": "demo-compare",
     "/help": "help",
     "/help/review": "help-review",
     "/help/latex": "help-latex",

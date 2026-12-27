@@ -133,6 +133,7 @@ from readablestem.web.db import (
     JobStatus,
     ReviewEdit,
     User,
+    db_safe,
     session_scope,
     upload_of,
     utcnow,
@@ -279,12 +280,12 @@ def result_outcome(result: DocumentResult) -> tuple[JobStatus, str | None]:
     is certainly handwritten or scanned (`page_type.refusal_code` on the stored page
     types; for a result without them, "scanned" when every page was only a picture of a
     page; not when the image page pass ran, `result.image_pages`: such a PDF was let in to
-    be read, and the pages it could not read are kept as images), "no_content" when the
+    be read, and the pages it could not read are kept as pictures), "no_content" when the
     result has no elements at all. Otherwise the job is done, with a code when it is incomplete:
     the spend cap that stopped model work ("budget_<scope>"), "model_unanswered" when the model
     service failed for part of it, else "pages_not_converted" when pages or handwriting were
-    kept as images. A page the probe could not be sure of (a full-page picture with a short
-    title, ink not analysed in time) is kept as an image with a decision, never failed.
+    kept as pictures. A page the probe could not be sure of (a full-page picture with a short
+    title, ink not analysed in time) is kept as a picture with a decision, never failed.
     """
     from readablestem.pipeline.page_type import KEPT_IMAGE_REASONS, refusal_code
 
@@ -352,21 +353,6 @@ def job_caps(settings: Settings, page_count: int, image_pages: bool = False) -> 
         usd,
         min(settings.max_model_calls_per_job, pages * settings.max_model_calls_per_page),
     )
-
-
-def db_safe(value: Any) -> Any:
-    """`value` with NUL characters removed from every string (keys included).
-
-    Text extracted from a PDF can contain U+0000, which Postgres refuses in text and
-    JSON columns. Left in, the result could never be stored.
-    """
-    if isinstance(value, str):
-        return value.replace("\x00", "") if "\x00" in value else value
-    if isinstance(value, dict):
-        return {db_safe(k): db_safe(v) for k, v in value.items()}
-    if isinstance(value, list):
-        return [db_safe(v) for v in value]
-    return value
 
 
 def _accepts(function: Callable[..., Any], name: str) -> bool:
@@ -1390,7 +1376,7 @@ class Worker:
         """The result whose decisions this one inherits, with its crops, or None.
 
         A job being tried again inherits from its own earlier result (T3-1: the decisions
-        made on a partly converted document survive "Convert the missing parts"). Else the
+        made on a partly converted document survive "Convert the missing items"). Else the
         earlier version the upload said it revises (T3-2, `web.carry`), if it is still the
         owner's, finished and not past its deletion time. When it is not (deleted, or past
         its time, while this one waited or converted) the snapshot taken at the upload is

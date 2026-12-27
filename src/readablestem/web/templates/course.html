@@ -1,19 +1,22 @@
 {% extends "base.html" %}
 {% from "components/forms.html" import form with context %}
 {% from "components/fields.html" import field %}
-{# One course (routes/courses.py), in three parts that are kept apart: its notation (the
-   symbols, the starter set when there are none, what its documents suggest, adding one), its
-   documents (and adding ones already converted), and the course's settings (rename, delete). #}
+{# One course (routes/courses.py), each part a row of its own: its notation (the symbols, the
+   starter set when there are none, what its documents suggest, adding one), its documents (and
+   adding ones already converted), the people, and the course's settings (rename, delete). #}
 {% set field_errors = field_errors|default({}) %}
 {% block title %}{% if errors|default([]) %}Error: {% endif %}{{ course.name }}{% endblock %}
 {% block content %}
+<p class="crumb"><a href="/courses">All your courses</a></p>
 <h1>{{ course.name }}</h1>
 {% include "_error_summary.html" %}
-<p class="lede">The symbols this course writes in a special way. {{ notation_words.course }}</p>
 
+<div class="rows">
 <section aria-labelledby="entries-heading" id="course-notation">
   <h2 id="entries-heading">Notation</h2>
+  <div>
   {% if entries %}
+  {% set with_notes = entries|selectattr("note")|list or entries|selectattr("source", "in", ("review", "document"))|list %}
   <div class="table-scroll" role="group" aria-label="Symbols of {{ course.name }}" tabindex="0">
   <table>
     <caption class="visually-hidden">Symbols of {{ course.name }}</caption>
@@ -21,18 +24,16 @@
       <tr>
         <th scope="col">Symbol</th>
         <th scope="col">Means</th>
-        <th scope="col">Note</th>
-        <th scope="col">Added</th>
+        {% if with_notes %}<th scope="col">Note</th>{% endif %}
         <th scope="col">Change</th>
       </tr>
     </thead>
     <tbody>
       {% for entry in entries %}
       <tr>
-        <th scope="row"><span aria-hidden="true">{{ entry.canonical }}</span> {{ entry.words }}{% if entry.symbol != entry.words %} <span class="meta">(you wrote “{{ entry.symbol }}”)</span>{% endif %}</th>
+        <th scope="row"><span class="symbol-glyph" aria-hidden="true">{{ entry.canonical }}</span> {{ entry.words }}{% if entry.symbol != entry.words %} <span class="meta">(you wrote “{{ entry.symbol }}”)</span>{% endif %}</th>
         <td>{{ entry.meaning_label }}</td>
-        <td>{{ entry.note or "" }}</td>
-        <td>{{ {"review": "From a review", "document": "From a document"}.get(entry.source, "By you") }}</td>
+        {% if with_notes %}<td>{{ entry.note or "" }}{% if entry.source in ("review", "document") %}{{ " " if entry.note }}<span class="meta">{{ {"review": "From a review", "document": "From a document"}[entry.source] }}</span>{% endif %}</td>{% endif %}
         <td><a href="/courses/{{ course.id }}/entries/{{ entry.id }}">Edit or remove<span class="visually-hidden"> {{ entry.words }}</span></a></td>
       </tr>
       {% endfor %}
@@ -40,40 +41,34 @@
   </table>
   </div>
   {% else %}
-  <p>No symbols yet.</p>
+  <p>No symbols yet. Add the ones this course writes in a special way, so equations are read as you mean them.</p>
   {% endif %}
 
   {% if starter %}
   {% call form("course.starter", "/courses/" ~ course.id ~ "/starter", {"class": "starter-form", "aria-labelledby": "starter-heading"}) %}
     <h3 id="starter-heading">Start from common symbols</h3>
-    <p class="hint" id="starter-hint">Check the ones your course uses. Edit any row.</p>
+    <p class="hint" id="starter-hint">Select the ones your course uses. You can change the symbol or its meaning.</p>
     <ul class="starter-list" aria-describedby="starter-hint">
       {% for sym, mean in starter %}
       <li class="starter-row">
-        <div class="checkbox-field">
-          <input type="checkbox" id="starter-pick-{{ loop.index0 }}" name="pick" value="{{ loop.index0 }}">
-          <label for="starter-pick-{{ loop.index0 }}">{{ sym }}</label>
-        </div>
-        <div class="field">
-          <input type="text" id="starter-symbol-{{ loop.index0 }}" aria-label="Symbol {{ loop.index }}" name="symbol" value="{{ sym }}" maxlength="64" autocomplete="off" spellcheck="false">
-        </div>
-        <div class="field">
-          <select id="starter-meaning-{{ loop.index0 }}" aria-label="Meaning {{ loop.index }}" name="meaning">
-            {% for value, label in meanings.items() %}<option value="{{ value }}"{% if mean == value %} selected{% endif %}>{{ label }}</option>{% endfor %}
-          </select>
-        </div>
+        <input type="checkbox" id="starter-pick-{{ loop.index0 }}" name="pick" value="{{ loop.index0 }}" aria-label="Add {{ sym }}">
+        <input type="text" id="starter-symbol-{{ loop.index0 }}" aria-label="Symbol {{ loop.index }}" name="symbol" value="{{ sym }}" maxlength="64" autocomplete="off" spellcheck="false">
+        <select id="starter-meaning-{{ loop.index0 }}" aria-label="Meaning {{ loop.index }}" name="meaning">
+          {% for value, label in meanings.items() %}<option value="{{ value }}"{% if mean == value %} selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select>
       </li>
       {% endfor %}
     </ul>
-    <button type="submit" class="button">Add the checked symbols</button>
+    <button type="submit" class="button">Add the selected symbols</button>
   {% endcall %}
   {% endif %}
 
-  {% include "_notation_suggestions.html" %}
+  {% with hl = 3 %}{% include "_notation_suggestions.html" %}{% endwith %}
 
   <h3 id="add-heading">Add a symbol</h3>
-  {% call form("course.add_entry", "/courses/" ~ course.id ~ "/entries", {"novalidate": true, "aria-labelledby": "add-heading"}) %}
-    {% call(aria) field("symbol", "Symbol", error=field_errors.get("symbol"), hint="For example “bold d” or “\\mathbf{d}”.") %}
+  <p class="hint" id="symbol-forms">Write it in words (“bold d”), in LaTeX (<code>\mathbf{d}</code>) or as the character itself. The note is for you only.</p>
+  {% call form("course.add_entry", "/courses/" ~ course.id ~ "/entries", {"novalidate": true, "class": "field-row", "aria-labelledby": "add-heading"}) %}
+    {% call(aria) field("symbol", "Symbol", error=field_errors.get("symbol"), describedby="symbol-forms") %}
       <input type="text" id="symbol" name="symbol" maxlength="64" autocomplete="off" spellcheck="false" value="{{ values.get('symbol', '') }}"{{ aria }}>
     {% endcall %}
     {% call(aria) field("meaning", "What it means", error=field_errors.get("meaning")) %}
@@ -81,21 +76,26 @@
         {% for value, label in meanings.items() %}<option value="{{ value }}"{% if values.get("meaning") == value %} selected{% endif %}>{{ label }}</option>{% endfor %}
       </select>
     {% endcall %}
-    {% call(aria) field("note", "Note (optional)", error=field_errors.get("note"), hint="For you only.") %}
+    {% call(aria) field("note", "Note (optional)", error=field_errors.get("note")) %}
       <input type="text" id="note" name="note" maxlength="200" autocomplete="off" value="{{ values.get('note', '') }}"{{ aria }}>
     {% endcall %}
-    <button type="submit" class="button">Add symbol</button>
+    <button type="submit" class="button-secondary">Add symbol</button>
   {% endcall %}
+  <p class="hint">Only you can open this list. The symbols and their meanings are used when the course’s documents are converted; your notes stay private. People who review a shared document see the course’s name and the symbols it uses.</p>
+  </div>
 </section>
 
 <section aria-labelledby="course-documents-heading" id="course-documents">
-  <h2 id="course-documents-heading">Documents in this course</h2>
+  <h2 id="course-documents-heading">Documents</h2>
+  <div>
   {% if documents.rows %}
   {% include "_documents.html" %}
   {% if documents.unfinished %}<div role="status">{% include "_poll_failed.html" %}</div>{% endif %}{# the list is not a live region: a failed poll is said here #}
   {% if ready_documents >= 2 %}{# one ready document is downloaded from its own page #}
-  <p><a id="download-all" href="/courses/{{ course.id }}/download">Download all {{ ready_documents }} ready documents (zip)</a></p>
-  {% set download_all_url = "/courses/" ~ course.id ~ "/download" %}{% include "_download_all_formats.html" %}
+  {% set zip_url = "/courses/" ~ course.id ~ "/download" %}
+  <p>Download all {{ ready_documents }} converted documents in one zip:
+    <a id="download-all" href="{{ zip_url }}">HTML files</a>,
+    {% if word_export|default(false) %}<a href="{{ zip_url }}?format=docx">Word files{% if ready_documents > zip_limit("docx") %} (newest {{ zip_limit("docx") }}){% endif %}</a> or {% else %}or {% endif %}<a href="{{ zip_url }}?format=epub">EPUB files</a>.</p>
   {% endif %}
   {% else %}
   <p>No documents yet. Choose this course when you <a href="/app#upload-heading">convert a document</a>.</p>
@@ -103,9 +103,9 @@
 
   {% if attachable %}
   <details class="attach-documents" id="attach-documents">
-    <summary>Add converted documents ({{ attachable|length }})</summary>
+    <summary>Add documents you have converted ({{ attachable|length }})</summary>
+    <p>They are listed here and show this notation in review. To convert a PDF with this notation, upload it again for this course.</p>
     {% if people and people.rows %}<p><strong>People with access to this course can open a document as soon as you add it.</strong></p>{% endif %}
-    <p>Lists the document here and shows this notation on its review screen. It is not converted again: to read the PDF with this notation, upload it again for this course.</p>
     {% call form("course.attach", "/courses/" ~ course.id ~ "/documents") %}
       <fieldset class="field">
         <legend>Documents in no course</legend>
@@ -118,28 +118,31 @@
           {% endfor %}
         </ul>
       </fieldset>
-      <button type="submit" class="button-secondary">Add the checked documents</button>
+      <button type="submit" class="button-secondary">Add the selected documents</button>
     {% endcall %}
   </details>
   {% endif %}
+  </div>
 </section>
 
 {% if people %}{% include "_course_people.html" %}{% endif %}
 
-<section aria-labelledby="settings-heading" class="course-settings">
+<section aria-labelledby="settings-heading">
   <h2 id="settings-heading">Rename or delete</h2>
-  {% call form("course.rename", "/courses/" ~ course.id ~ "/rename", {"novalidate": true, "aria-label": "Rename the course"}) %}
+  <div>
+  {% call form("course.rename", "/courses/" ~ course.id ~ "/rename", {"novalidate": true, "class": "field-row", "aria-label": "Rename the course"}) %}
     {% call(aria) field("rename", "Course name", error=field_errors.get("rename")) %}
       <input type="text" id="rename" name="name" maxlength="200" autocomplete="off" value="{{ rename_value }}"{{ aria }}>
     {% endcall %}
     <button type="submit" class="button-secondary">Rename</button>
   {% endcall %}
-  <h3 id="delete-heading">Delete</h3>
-  <p>Documents keep their results.</p>
+  <h3 id="delete-heading">Delete the course</h3>
+  <p>Its notation goes. Its documents stay in My documents with their results.</p>
   {# Posts without confirm=yes: the next page asks before anything is deleted. #}
   {% call form("course.delete", "/courses/" ~ course.id ~ "/delete", {"aria-labelledby": "delete-heading"}) %}
     <button type="submit" class="button-danger-outline">Delete course</button>
   {% endcall %}
+  </div>
 </section>
-<p><a href="/courses">All your courses</a></p>
+</div>
 {% endblock %}

@@ -29,7 +29,6 @@ from fixtures.web.support import (
 )
 from readablestem.ops.retention import purge_expired
 from readablestem.web.database import as_utc
-from readablestem.web.dates import format_when
 from readablestem.web.db import Job, JobStatus, User, session_scope, utcnow
 from readablestem.web.routes import job_settings
 
@@ -128,7 +127,7 @@ def test_a_download_restarts_the_clock_of_a_day_and_a_week_job(env):
 
 def test_keep_7_more_days_on_the_job_page(env):
     html = env.browser.get(f"/jobs/{env.job_id}").text
-    until = format_when(stored(env).retain_until)
+    until = f"{as_utc(stored(env).retain_until):%H:%M} UTC"
     line = html.split('id="retention-line"', 1)[1].split("</div>", 1)[0]
     assert until in text_of(line) and f'action="/jobs/{env.job_id}/keep"' in line
     assert html.count(f'action="/jobs/{env.job_id}/keep"') == 1  # once, not repeated below
@@ -138,14 +137,14 @@ def test_keep_7_more_days_on_the_job_page(env):
     set_retain_until(env, utcnow() + timedelta(hours=1))
     soon = env.browser.get(f"/jobs/{env.job_id}").text
     assert soon.count('id="retention-line"') == 1
-    assert soon.index('id="retention-line"') < soon.index('id="review-and-download"')
+    assert soon.index('id="retention-line"') < soon.index('id="results-heading"')
     response = keep(env)
     assert response.status_code == 303
     job = stored(env)
     assert (job.retention_mode, job.opt_in_retention) == ("week", False)
     assert timedelta(days=6, hours=23) < retain_in(env) <= timedelta(days=7)
     after = env.browser.get(f"/jobs/{env.job_id}").text
-    assert format_when(job.retain_until) in text_of(after)  # the notice and the line
+    assert f"{as_utc(job.retain_until):%H:%M} UTC" in text_of(after)
     assert response.headers["location"] == f"/jobs/{env.job_id}"
 
 

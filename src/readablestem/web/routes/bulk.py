@@ -46,7 +46,7 @@ from readablestem.web.routes.review import (
 from readablestem.web.routes.split import review_url
 
 logger = logging.getLogger(__name__)
-NONE_TICKED = "Nothing was ticked, so nothing was accepted."
+NONE_TICKED = "Nothing was selected, so nothing was accepted."
 router = APIRouter()
 
 

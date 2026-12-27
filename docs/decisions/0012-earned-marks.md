@@ -37,9 +37,9 @@
 3. **Notes, not decisions:** `equation.glyph_style_mismatch`, `equation.no_text_layer`, the
    style comparisons (an equation's and a table's `style_mismatch`: a heuristic about a font),
    and the headings' weak-evidence and repeated-group checks. They are still written and shown
-   as notes. The one style difference that asks is `course_notation_mismatch`: a letter the
-   course's notation memory has settled (what the instructor stated) written in another style
-   than the course says. That is held against something the file's owner said.
+   as notes. So is `course_notation_mismatch`, a letter the course's notation memory has settled
+   written in another style than the course says. It asked until 0.5.42; the symbol is the same
+   one, and the note offers the course's style.
 4. **"Not an equation".** Only the main model's verdict counts. The main model reads every
    box first, so a cheap verdict exists only when the main model could not be asked: it gets the
    check `not_equation_unconfirmed`, which asks. The verdict is the trigger, and the page then

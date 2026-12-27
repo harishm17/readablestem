@@ -23,7 +23,7 @@ browser = shared.browser
 
 pytestmark = pytest.mark.browser
 
-BUTTON = "For Canvas (zip with images)"
+BUTTON = "Download for this course"
 
 
 def ready_job(site, page) -> str:
@@ -36,7 +36,7 @@ def ready_job(site, page) -> str:
     job_id = upload_pdf(page, site.base)
     assert site.run_worker() == job_id
     page.goto(f"{site.base}/jobs/{job_id}")
-    assert page.locator("#ready-heading").is_visible()
+    assert page.locator("#next-step").is_visible()
     return job_id
 
 
@@ -51,17 +51,15 @@ def test_the_form_is_named_and_works_from_the_keyboard(site, browser):
     sign_in(page, site.base, ALICE)
     job_id = ready_job(site, page)
 
-    field = page.get_by_label("Canvas course number (optional)")
+    field = page.get_by_label("Canvas course number")
     assert field.get_attribute("inputmode") == "numeric"
-    # Tab order: the plain Canvas link follows the recommended route's posting link, then the
-    # part that opens the form, then the form's field before its button.
-    page.get_by_role("link", name="How to post it in your course").first.focus()
+    # Tab order: the plain Canvas link, the fold that opens the form, its field, its button.
+    page.locator("summary", has_text="Other formats").focus()
+    page.keyboard.press("Enter")
     page.keyboard.press("Tab")
-    assert page.evaluate("document.activeElement.textContent.trim()") == BUTTON
+    assert page.evaluate("document.activeElement.textContent.trim()") == "Canvas (zip)"
     page.keyboard.press("Tab")
     page.keyboard.press("Enter")
-    button = page.get_by_role("button", name=BUTTON)
-    assert button.get_attribute("aria-describedby") == "canvas-help"
     page.keyboard.press("Tab")
     assert page.evaluate("document.activeElement.id") == "canvas-course"
     page.keyboard.type("48213")

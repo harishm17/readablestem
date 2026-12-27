@@ -59,7 +59,7 @@ import statistics
 import time
 import unicodedata
 from collections import Counter
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
@@ -115,6 +115,7 @@ COVER_CORE = 0.6
 COVER_ZOOM = 2.0
 COVER_PIXEL_DELTA = 24
 COVER_CHANGED_SHARE = 0.01
+COVER_SEEN_SHARE = 0.2  # of the text's box, clear of other text, for the test to say anything
 COVER_TEST_SPANS = 24
 REDACT_INSET = 0.5  # pt: how far inside a run of glyphs the removal stays
 THICK_STROKE = 3.0  # pt: a stroked line this wide can cover the middle of a glyph
@@ -496,6 +497,17 @@ def origin_keys(origins: Iterable[Sequence[float]]) -> list[tuple[int, int]]:
     return [(round(x * 2), round(y * 2)) for x, y in origins]
 
 
+def is_covered(char: Mapping[str, Any], covered: Collection[tuple]) -> bool:
+    """Is this character of a raw text dictionary one of `TextStats.covered`?"""
+    key = origin_key(char["origin"])
+    return key in covered or _spot(key, char["origin"], char["c"]) in covered
+
+
+def _spot(key: tuple[int, int], origin: Sequence[float], char: str) -> tuple:
+    """A character by its exact place, where another one that is seen shares its `origin_key`."""
+    return (*key, round(origin[0] * 20), round(origin[1] * 20), char)
+
+
 def _ink(ch: str) -> bool:
     return ord(ch[:1] or " ") not in SPACES
 
@@ -515,8 +527,8 @@ class TextStats:
     ocr_font_chars: int = 0  # GlyphLessFont (Tesseract), Apple ".SF..." (iOS)
     # Origins (`origin_key`) of the characters layout must leave out although their span
     # looks visible: covered ones, and clip text nothing was painted through (counted as
-    # invisible).
-    covered: set[tuple[int, int]] = field(default_factory=set)
+    # invisible). With the character where another one that is seen starts on the same spot.
+    covered: set[tuple] = field(default_factory=set)
     text_share: float = 0.0  # share of the page the visible text's boxes cover
     uncovered_picture: float = 0.0  # share of the page that is picture with no visible text
     # Measured only when the picture rule might apply: the share of the page, outside the
@@ -846,11 +858,11 @@ def text_stats(
     return stats
 
 
-def covered_origins(page: pymupdf.Page) -> set[tuple[int, int]]:
+def covered_origins(page: pymupdf.Page) -> set[tuple]:
     """`TextStats.covered` of a page read outside layout: the origins (`origin_key`) of the
-    characters whose span looks visible and that nobody sees. The boxes are the fitted ones
-    (`glyph_boxes`): a large integral hangs below the box its font states."""
-    return {origin for origin, _ in _covered_glyphs(page)}
+    characters whose span looks visible and that nobody sees, for `is_covered`. The boxes are
+    the fitted ones (`glyph_boxes`): a large integral hangs below the box its font states."""
+    return _covered_glyphs(page)[0]
 
 
 def unseen_boxes(page: pymupdf.Page) -> tuple[list[pymupdf.Rect], list[pymupdf.Rect]]:
@@ -863,14 +875,14 @@ def unseen_boxes(page: pymupdf.Page) -> tuple[list[pymupdf.Rect], list[pymupdf.R
         for span in line["spans"]
         if span_hidden(span) and not _unpainted(span)
     ]
-    return [pymupdf.Rect(box) for _, box in _covered_glyphs(page)], tiny
+    return [pymupdf.Rect(box) for box in _covered_glyphs(page)[1]], tiny
 
 
-def _covered_glyphs(page: pymupdf.Page) -> list[tuple[tuple[int, int], BBox]]:
+def _covered_glyphs(page: pymupdf.Page) -> tuple[set[tuple], list[BBox]]:
     raw = glyph_boxes.raw_blocks(page)
     covered = text_stats(page, raw, image_boxes(page)[0], page_drawings(page)).covered
     if not covered:
-        return []
+        return set(), []
     chars = (
         ch
         for block in raw
@@ -878,7 +890,7 @@ def _covered_glyphs(page: pymupdf.Page) -> list[tuple[tuple[int, int], BBox]]:
         for span in line["spans"]
         for ch in span["chars"]
     )
-    return [(key, ch["bbox"]) for ch in chars if (key := origin_key(ch["origin"])) in covered]
+    return covered, [ch["bbox"] for ch in chars if is_covered(ch, covered)]
 
 
 def wash_out(
@@ -1155,13 +1167,14 @@ def _across(span: Sequence[float], shape: Sequence[float]) -> bool:
     )
 
 
-def _covered(page: pymupdf.Page, thick: Sequence[BBox] | None = None) -> set[tuple[int, int]]:
+def _covered(page: pymupdf.Page, thick: Sequence[BBox] | None = None) -> set[tuple]:
     """Origins of visible characters painted before an image, a shading, a filled shape
     or a thick stroke that covers them, and that do not show through it (`_cover_test`).
     Annotations are painted after the page, so a box drawn with an annotation tool is a
     cover like any other. A stroke is a cover only when it matches one of the `thick`
     strokes (`_thick_strokes`; None: any stroke may be), so the thin rules of a table drawn
-    over its cells are not tested."""
+    over its cells are not tested. Words typed on the cover can start on the very spot of the
+    words under it: such an origin comes with its character."""
     log = page.get_bboxlog()
     covers = [
         (i, box)
@@ -1176,20 +1189,22 @@ def _covered(page: pymupdf.Page, thick: Sequence[BBox] | None = None) -> set[tup
         return set()
     # One run per line of a trace span (a span can hold a whole paragraph): the box of its
     # covered glyphs only, so the render test removes nothing else.
-    runs: list[tuple[BBox, list[tuple[int, int]], int]] = []  # (glyphs' box, origins, chars)
-    for span in glyph_boxes.trace(page):
-        if span.get("type") not in (0, 1) or float(span.get("opacity", 1.0)) <= INVISIBLE_OPACITY:
-            continue
+    runs: list[tuple[BBox, list[tuple[int, int]], int]] = []  # (glyphs' box, places, chars)
+    spans = [
+        span
+        for span in glyph_boxes.trace(page)
+        if span.get("type") in (0, 1) and float(span.get("opacity", 1.0)) > INVISIBLE_OPACITY
+    ]
+    for s, span in enumerate(spans):
         seq = int(span.get("seqno", -1))
         sbox = span["bbox"]
         later = [b for i, b in covers if i > seq and _overlap(sbox, b)]
         if not later:
             continue
         lines: dict[int, list[tuple[Sequence[float], tuple[int, int]]]] = {}
-        for ch in span.get("chars", ()):
-            text = chr(ch[0]) if isinstance(ch[0], int) else str(ch[0])
-            if _ink(text) and any(_core_inside(ch[3], b) for b in later):
-                lines.setdefault(round(ch[2][1]), []).append((ch[3], origin_key(ch[2])))
+        for c, ch in enumerate(span.get("chars", ())):
+            if _ink(_char(ch)) and any(_core_inside(ch[3], b) for b in later):
+                lines.setdefault(round(ch[2][1]), []).append((ch[3], (s, c)))
         for glyphs in lines.values():
             box = (
                 min(g[0][0] for g in glyphs),
@@ -1200,8 +1215,35 @@ def _covered(page: pymupdf.Page, thick: Sequence[BBox] | None = None) -> set[tup
             runs.append((box, [g[1] for g in glyphs], len(glyphs)))
     if not runs:
         return set()
-    hidden = _cover_test(page, runs)
-    return {o for (_, origins, _), h in zip(runs, hidden, strict=True) if h for o in origins}
+    under = {place for _, places, _ in runs for place in places}
+    over = [
+        ch[3]
+        for s, span in enumerate(spans)
+        if any(_overlap(span["bbox"], box) for box, _, _ in runs)
+        for c, ch in enumerate(span.get("chars", ()))
+        if (s, c) not in under
+    ]
+    tested = _cover_test(page, runs, over)
+    hidden = {p for (_, places, _), h in zip(runs, tested, strict=True) if h for p in places}
+    if not hidden:
+        return set()
+    shown: set[tuple] = set()
+    for s, span in enumerate(spans):
+        for c, ch in enumerate(span.get("chars", ())):
+            if (s, c) not in hidden:
+                key = origin_key(ch[2])
+                shown |= {key, _spot(key, ch[2], _char(ch))}
+    found: set[tuple] = set()
+    for s, c in hidden:
+        ch = spans[s]["chars"][c]
+        key = origin_key(ch[2])
+        found.add(_spot(key, ch[2], _char(ch)) if key in shown else key)
+    return found - shown  # (a letter drawn twice on one spot is seen)
+
+
+def _char(glyph: Sequence[Any]) -> str:
+    """The character of a glyph of the paint-order trace."""
+    return chr(glyph[0]) if isinstance(glyph[0], int) else str(glyph[0])
 
 
 def _overlap(a: Sequence[float], b: Sequence[float]) -> bool:
@@ -1219,12 +1261,16 @@ def _same_box(a: Sequence[float], b: Sequence[float]) -> bool:
 
 
 def _cover_test(
-    page: pymupdf.Page, runs: list[tuple[BBox, list[tuple[int, int]], int]]
+    page: pymupdf.Page,
+    runs: list[tuple[BBox, list[tuple[int, int]], int]],
+    over: Sequence[BBox] = (),
 ) -> list[bool]:
     """For each candidate run of covered text: is it really hidden? Render the page (a
     one-page copy, unrotated, with its annotations: a box drawn with an annotation tool
     hides like one in the page), remove the runs with redactions that remove text only,
-    render again: text that still showed changes pixels in its box. The largest
+    render again: text that still showed changes pixels in its box. `over`: the boxes of the
+    page's other glyphs, which are not looked at: a redaction takes them too where they are
+    printed on top of the cover. The largest
     COVER_TEST_SPANS runs are tested; the rest follow the majority. Any failure means
     "not hidden", so the text is kept as it was before this check existed."""
     order = sorted(range(len(runs)), key=lambda i: -runs[i][2])
@@ -1261,7 +1307,7 @@ def _cover_test(
         if (before.width, before.height) != (after.width, after.height):
             return [False] * len(runs)
         for i in tested:
-            verdict[i] = _unchanged(before, after, clip, runs[i][0])
+            verdict[i] = _unchanged(before, after, clip, runs[i][0], over)
     except Exception:  # a page the redaction cannot rewrite: keep its text
         return [False] * len(runs)
     finally:
@@ -1399,24 +1445,48 @@ def _drop_icons(page: pymupdf.Page) -> None:
 
 
 def _unchanged(
-    before: pymupdf.Pixmap, after: pymupdf.Pixmap, clip: pymupdf.Rect, box: BBox
+    before: pymupdf.Pixmap,
+    after: pymupdf.Pixmap,
+    clip: pymupdf.Rect,
+    box: BBox,
+    over: Sequence[BBox] = (),
 ) -> bool:
-    """Removing the text in `box` changed almost no pixels of it."""
-    x0 = max(0, int((box[0] - clip.x0) * COVER_ZOOM))
-    y0 = max(0, int((box[1] - clip.y0) * COVER_ZOOM))
-    x1 = min(before.width, math.ceil((box[2] - clip.x0) * COVER_ZOOM))
-    y1 = min(before.height, math.ceil((box[3] - clip.y0) * COVER_ZOOM))
+    """Removing the text in `box` changed almost no pixels of it, or almost none outside the
+    boxes `over` (where that leaves COVER_SEEN_SHARE of it to look at)."""
+
+    def pixels(box: Sequence[float]) -> tuple[int, int, int, int]:
+        return (
+            max(0, int((box[0] - clip.x0) * COVER_ZOOM)),
+            max(0, int((box[1] - clip.y0) * COVER_ZOOM)),
+            min(before.width, math.ceil((box[2] - clip.x0) * COVER_ZOOM)),
+            min(before.height, math.ceil((box[3] - clip.y0) * COVER_ZOOM)),
+        )
+
+    x0, y0, x1, y1 = pixels(box)
     if x1 <= x0 or y1 <= y0:
         return False
+    masks = [pixels(other) for other in over if _overlap(other, box)]
     a, b, stride = before.samples, after.samples, before.stride
-    changed = 0
+    changed = seen = whole = 0
     for y in range(y0, y1):
         row = y * stride
-        ra, rb = a[row + x0 : row + x1], b[row + x0 : row + x1]
+        ra, rb = bytearray(a[row + x0 : row + x1]), bytearray(b[row + x0 : row + x1])
+        if ra != rb:
+            whole += sum(1 for p, q in zip(ra, rb, strict=True) if abs(p - q) > COVER_PIXEL_DELTA)
+        looked = bytearray(b"\x01") * (x1 - x0)
+        for mx0, my0, mx1, my1 in masks:
+            # (a pixel more on each side: a letter's edge is drawn a little outside its box)
+            left, right = max(0, mx0 - 1 - x0), min(x1 - x0, mx1 + 1 - x0)
+            if my0 - 1 <= y <= my1 and left < right:
+                rb[left:right] = ra[left:right]
+                looked[left:right] = bytes(right - left)
+        seen += sum(looked)
         if ra != rb:
             changed += sum(1 for p, q in zip(ra, rb, strict=True) if abs(p - q) > COVER_PIXEL_DELTA)
     total = (x1 - x0) * (y1 - y0)
-    return changed <= max(2, COVER_CHANGED_SHARE * total)
+    if whole <= max(2, COVER_CHANGED_SHARE * total):
+        return True
+    return seen >= COVER_SEEN_SHARE * total and changed <= max(2, COVER_CHANGED_SHARE * seen)
 
 
 # ---------------------------------------------------------------------------- ink

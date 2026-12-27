@@ -20,8 +20,10 @@ from readablestem.core.types import (
     Check,
     Element,
     EquationFix,
+    FigureFix,
     Fix,
     Kind,
+    ReaderDoubt,
     ReadingAlternatives,
     Status,
 )
@@ -159,3 +161,66 @@ def test_the_mark_is_only_for_a_reading_the_card_offered():
     # without the form's say-so a matching edit is an ordinary one
     result = handwritten_output().result
     assert CHOICE_KEY not in apply_review(result, ID, "edit", {"latex": "x + y = 2"}).after
+
+
+def _bold_too(element, fix):
+    element.text = "X + \U0001d432 = 2"  # the y is bold in the PDF
+
+
+def _read_again(element, fix):
+    element.alternatives, element.doubts = None, [ReaderDoubt(reading="Z", alt="z")]
+
+
+def _nothing_held_it(element, fix):
+    fix.checks.append(
+        Check(name="equation.no_text_layer", passed=False, severity="warning", code="no_text_layer")
+    )
+    fix.confidence = 0.1
+
+
+def _missing(element, fix):
+    fix.reason = "text.not_on_page"
+
+
+@pytest.mark.parametrize(
+    ("change", "names_it"),
+    [(_bold_too, True), (_read_again, False), (_nothing_held_it, False), (_missing, False)],
+)
+def test_the_card_asks_about_one_doubt_only_when_that_is_all_there_is(tmp_path, change, names_it):
+    """A button that keeps one reading answers the whole item, so the card names the doubt only
+    when the student page has that reading and nothing else asks. A letter that is also bold in
+    the PDF is only listed: its one-click repair would close the doubt unseen."""
+    output = handwritten_output()
+    element = next(e for e in output.result.elements if e.id == ID)
+    fix = next(f for f in output.result.fixes if f.element_id == ID)
+    fix.checks = [Check(name="page_reader", passed=False, severity="warning", code="reader_doubt")]
+    change(element, fix)
+    env = WebEnv(tmp_path)
+    env.converter.output = output
+    with env.running() as client:
+        env.allow(ALICE)
+        login(client, ALICE)
+        env.browser = client
+        env.job_id = job_id_from(upload(client, review_pdf()))
+        env.run_worker()
+        bar = section(card(env), 'class="decision-bar"', "</div>")
+    assert ("Keep “" in bar) is names_it and "mathbf" not in bar
+
+
+@pytest.mark.parametrize(
+    ("alt", "again", "stands"),
+    [
+        ("An arrow of 10 N and one of 10.5 N.", None, True),
+        ("An arrow of 10.5 N.", None, False),
+        # A close-up has corrected one 10; which of the two was doubted is not known.
+        ("An arrow of 10 N and one of 18 N.", "An arrow of 10 N and one of 10 N.", False),
+    ],
+)
+def test_a_figures_doubt_stands_only_for_the_words_it_was_noted_on(alt, again, stands):
+    figure = FigureFix(alt=alt, first_reading=FigureFix(alt=again) if again else None)
+    fix = Fix(element_id="f", kind=Kind.FIGURE, status=Status.NEEDS_REVIEW, figure=figure)
+    element = next(e for e in review_output().result.elements if e.kind is Kind.FIGURE)
+    element.doubts = [ReaderDoubt(reading="10", alt="18")]
+    [doubt] = reading_chips.doubts_of(element, fix)
+    assert doubt.stands is stands
+    assert (reading_chips.one_doubt(None, [doubt]) is not None) is stands

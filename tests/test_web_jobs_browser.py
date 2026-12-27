@@ -320,7 +320,7 @@ def test_my_documents_offers_the_sample_first_and_it_opens_and_passes_axe(
     expect(page.get_by_role("heading", name="Try a sample first")).to_be_visible()
     clean(page, axe_source, "my documents with the sample offered")
     shoot(page, "sample-offered", viewport)
-    page.get_by_role("button", name="Open the sample document").click()
+    page.get_by_role("button", name="Open the sample").click()
     page.wait_for_url(re.compile(r"/jobs/[0-9a-f]{32}$"))
     expect(page.locator("#sample-note")).to_contain_text("This is a sample document, not your file")
     clean(page, axe_source, "the sample's job page")

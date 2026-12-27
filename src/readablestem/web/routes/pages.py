@@ -20,12 +20,12 @@ from readablestem.web.assets import cached_html, fixed_file, static_url
 from readablestem.web.database import ping
 from readablestem.web.dates import format_day
 from readablestem.web.db import Job, JobStatus, session_scope, utcnow
-from readablestem.web.deps import SESSION_FLASH, current_user, get_ctx, render
+from readablestem.web.deps import PRINTED_CSRF, SESSION_FLASH, current_user, get_ctx, render
 from readablestem.web.health import ops_freshness, readiness, worker_paused
 from readablestem.web.quota import next_day_start
 from readablestem.web.recipients import privacy_context
 from readablestem.web.sample import DEMO_DIR
-from readablestem.web.security import CARRIES_SECRET, VIEW_CSP
+from readablestem.web.security import VIEW_CSP
 from readablestem.web.speech_diff import read_text_layer
 
 router = APIRouter()
@@ -51,9 +51,11 @@ def _hero() -> dict[str, object]:
     # How the speech rules read that text layer, for the hero's Play control (the same
     # reading the review screen shows beside an equation).
     data["text_layer_speech"] = read_text_layer(str(data["text_layer"]))
-    # The whole-product picture (scripts/hero_screenshot.py), shown whole at its own size.
+    # The whole-product picture (scripts/hero_screenshot.py), shown whole. It is drawn at two
+    # pixels to the CSS pixel.
     shot = (STATIC_DIR / "hero" / "product.png").read_bytes()
-    data["product_width"], data["product_height"] = struct.unpack(">II", shot[16:24])
+    width, height = struct.unpack(">II", shot[16:24])
+    data["product_width"], data["product_height"] = width // 2, height // 2
     return data
 
 
@@ -84,7 +86,7 @@ def public_page(request: Request, template: str, context: dict[str, object]) -> 
     session = request.session
     own = current_user(request) is not None or session.get(SESSION_FLASH)
     page = render(request, template, context)
-    if own or getattr(request.state, CARRIES_SECRET, False):
+    if own or hasattr(request.state, PRINTED_CSRF):
         return page
     return cached_html(request, bytes(page.body).decode("utf-8"), max_age=0, revalidate=True)
 
@@ -273,7 +275,7 @@ def limits_context(request: Request) -> dict[str, object]:
         "storage_mb": settings.storage_per_user_mb,
         "open_storage_mb": settings.storage_open_tier_mb,
         # What reading scanned and handwritten pages costs: the upload form's words.
-        "image_pages_cost": outcome.image_pages_cost(settings),
+        "scan_page_limit": outcome.scan_page_limit(settings),
     } | _features(request)
 
 
