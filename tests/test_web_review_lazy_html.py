@@ -4,6 +4,8 @@ for a run of clicks. The real pipeline and the offline client, as test_web_pipel
 
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 import pytest
 from sqlalchemy import select
 
@@ -147,6 +149,20 @@ def test_a_draft_is_made_once_for_each_version_and_goes_with_its_document(site, 
     assert site.browser.get(f"{job}/view").status_code == 404
     assert kept.size() == (0, 0)
     assert "Named later" not in statement_values(site.ctx)
+
+
+def test_a_draft_is_kept_while_it_is_looked_at_and_not_for_long_after(site, monkeypatch):
+    """A process that did not delete the document itself has to let go of the text by the clock."""
+    made, real, now = [], assemble.render_html, [1000.0]
+    monkeypatch.setattr(page_images, "time", SimpleNamespace(monotonic=lambda: now[0]))
+    monkeypatch.setattr(assemble, "render_html", lambda **kw: made.append(1) or real(**kw))
+
+    def asked_after(share: float) -> int:
+        now[0] += share * drafts.KEEP_S
+        assert site.browser.get(f"/jobs/{site.job_id}/view").status_code == 200
+        return len(made)
+
+    assert [asked_after(share) for share in (0, 0.9, 0.9, 1.0)] == [1, 1, 1, 2]
 
 
 def test_a_page_made_by_an_older_renderer_is_made_again_once(site):

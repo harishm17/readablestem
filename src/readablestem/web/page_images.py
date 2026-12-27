@@ -125,18 +125,25 @@ class RenderCache:
     (and by `MAX_ENTRIES`, so that many tiny ones cannot fill it). One bigger than `largest` (a
     quarter of the bound) is not kept. One of a job that was deleted is not kept either: a render
     that was still running when its job went finishes after `forget_job`. With `keep_s`, each
-    leaves the memory that many seconds after it was made, asked for or not: a timer drops it,
-    as the deletion of its job may run in another process. Per process, thread safe."""
+    leaves the memory that many seconds after it was made, or with `from_use` after it was last
+    asked for: a timer drops it, as the deletion of its job may run in another process. Per
+    process, thread safe."""
 
     MAX_ENTRIES = 512
     MAX_GONE = 4096  # deleted jobs remembered, so a late render of one keeps nothing
 
     def __init__(
-        self, limit_bytes: int, *, largest: int | None = None, keep_s: float = math.inf
+        self,
+        limit_bytes: int,
+        *,
+        largest: int | None = None,
+        keep_s: float = math.inf,
+        from_use: bool = False,
     ) -> None:
         self._limit = limit_bytes
         self._largest = limit_bytes // 4 if largest is None else largest
         self._keep_s = keep_s
+        self._from_use = from_use
         self._timer: threading.Timer | None = None
         # each with the time (`time.monotonic`) it leaves at
         self._items: OrderedDict[_Key, tuple[bytes, float]] = OrderedDict()
@@ -150,6 +157,8 @@ class RenderCache:
             made, until = self._items.get(key, (None, math.inf))
             if made is None or until <= time.monotonic():
                 return None
+            if self._from_use:
+                self._items[key] = made, time.monotonic() + self._keep_s
             self._items.move_to_end(key)
             return made
 

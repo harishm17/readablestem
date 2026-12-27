@@ -11,8 +11,9 @@ rendered once for each version and not once for each request.
   passes before anything is looked up here.
 - At most `CACHE_BYTES` in all and `LARGEST` for one page: a bigger page is made again for each
   request. One page for each document: a new version takes the place of the one before.
-- A page leaves the memory `KEEP_S` after it was made, and at once when its document is deleted
-  in this process (`forget_job`, called by `ops.retention.delete_jobs`).
+- A page leaves the memory `KEEP_S` after it was last asked for, and at once when its document is
+  deleted in this process (`forget_job`, called by `ops.retention.delete_jobs`). Once another
+  process has deleted the document nobody passes the access check, so nothing renews it.
 - Of several requests for the same document at once, one makes the page and the others wait for it.
 """
 
@@ -28,8 +29,8 @@ from readablestem.web.page_images import RenderCache
 # 100 pages, about 30 MB for a scanned one.
 CACHE_BYTES = 64 * 1024 * 1024
 LARGEST = CACHE_BYTES // 2
-KEEP_S = 10 * 60
-CACHE = RenderCache(CACHE_BYTES, largest=LARGEST, keep_s=KEEP_S)
+KEEP_S = 5 * 60  # longer than most people look at one page before they turn to the next
+CACHE = RenderCache(CACHE_BYTES, largest=LARGEST, keep_s=KEEP_S, from_use=True)
 
 # One lock for each document being asked for; it goes when the last request lets go of it.
 _LOCKS: WeakValueDictionary[str, threading.Lock] = WeakValueDictionary()
