@@ -109,7 +109,7 @@ def test_an_open_account_gets_the_open_tiers_number(web, monkeypatch):
     assert refused.status_code == 400 and "more than 2 files" in text_of(refused.text)
     assert jobs(web) == []
     app = text_of(web.alice.get("/app").text).lower()
-    assert "up to 2 files" in app or "2 at a time" in app
+    assert "2 files at a time" in app
 
 
 # --------------------------------------------------------------------------- the batch page

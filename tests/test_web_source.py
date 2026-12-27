@@ -399,7 +399,10 @@ def test_with_the_word_switch_on_a_docx_is_read_from_the_file_and_not_made_into_
         # No compile witness ran for a source: the page says so beside how the file was read,
         # the record says it was not checked, and it holds nothing back.
         said = " ".join(page.split())
-        assert "not compared with its printed pages" in said.partition("How this file was read")[2]
+        assert (
+            "not compared with its printed pages"
+            in said.partition("What was converted and checked")[2]
+        )
         assert READY_ALL in said
         sheet = client.get(f"/jobs/{job_id}/record.csv").text
         assert "not compared with its printed pages" in sheet

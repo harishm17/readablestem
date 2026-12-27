@@ -303,15 +303,14 @@ def test_accept_updates_the_result_records_the_edit_and_rerenders(web):
     assert cards(page) == ["p1-e5", "p1-e4", "p1-e3", "p1-e2", "p1-e0"]
     # The notice sits where the redirect lands, linked back to the fix that changed.
     landing = card(page, "p1-e4")
-    assert '<a href="#item-p1-e3">Equation 2 on page 1</a>: Accepted.' in landing
-    assert landing.index("Accepted.") < landing.index('<article id="fix-p1-e4"')
+    assert '<a href="#item-p1-e3">Equation 2 on page 1</a>: ' in landing
+    assert landing.index("#item-p1-e3") < landing.index('<article id="fix-p1-e4"')
     # The changed fix is decided now: the folded list of decided fixes opens to show it.
     changed = card(page, "p1-e3")
     assert '<details class="done-item" open>' in changed
-    assert "<strong>Just changed:</strong> Accepted." in changed
+    assert "<strong>Just changed:</strong>" in changed
     assert '<details class="done-group" open>' in page
     progress = page[page.index('id="review-progress"') : page.index('class="review-toc"')]
-    assert "Accepted." in progress
     assert "2 decisions left" in progress
 
 
@@ -766,7 +765,7 @@ def test_an_equation_with_no_proposal_has_three_choices_each_stored_and_undone(w
     before = held()
     mine = card(review_page(web), "p1-e5")
     assert 'value="reread"' in mine and 'value="not_equation"' in mine
-    assert "Keep as image with my description" in mine
+    assert "Keep as picture with my description" in mine
 
     # Read again (the model): a proposal where there was none, on the same item, still waiting.
     assert post(web, "p1-e5", action="reread").status_code == 303

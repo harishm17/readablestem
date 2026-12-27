@@ -275,7 +275,7 @@ def test_a_course_pdf_with_kept_pages_is_reported_and_decided_once_per_reason(en
     split = text_of(env.browser.get(f"/jobs/{job_id}/review").text)
     assert "Decision 1 of 2" in split
     assert "Pages 2 and 3 are handwritten." in split
-    assert "Keep as image" in split
+    assert "Keep as picture" in split
     assert "type them up (for example in LaTeX or Word)" in split
     assert "Hidden text in the PDF" in split and "52 characters" in split
 
@@ -306,7 +306,7 @@ def test_one_click_keeps_every_page_of_the_group(env):
     assert statuses["p2-e0"] == statuses["p3-e0"] == ("rejected", True)
     assert statuses["p4-e0"] == ("failed", False)  # the scan is its own decision
     after = text_of(env.browser.get(response.headers["location"]).text)
-    assert "Handwritten pages, not converted: Kept 2 as images" in after
+    assert "Handwritten pages, not converted: Kept 2 as pictures" in after
     assert "1 decision left" in after
     html = env.job(job_id).html or ""
     assert html.count('data-reason="handwritten_page"') == 2  # still kept, marked

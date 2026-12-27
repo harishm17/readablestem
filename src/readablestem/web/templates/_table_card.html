@@ -225,11 +225,11 @@
 
 {# The other choices for a table, folded: keep the picture, or write its words as text, each with
    what students get. #}
-{% macro table_ways(item, open=False, only=False) %}
+{% macro table_ways(item, open=False, bare=False) %}
 {% set t = item.table %}
 {% set eid = item.element_id %}
 {% set name = item.label|lower %}
-{% call other_ways(open=open or item.errors.get("description") or item.values.get("description"), only=only) %}
+{% call other_ways(open=open or item.errors.get("description") or item.values.get("description"), bare=bare) %}
 {% call form("review.decide", "/jobs/" ~ job.id ~ "/review/" ~ eid, {"class": "inline-form"}) %}
   {{ table_fields("split") }}
   {{ way(item.reject.button, "reject", item.reject.consequence, "reject-note-" ~ eid, "reject", none, name) }}
@@ -303,7 +303,7 @@
 </div>
 {% endif %}
 {% if p.continue_href %}<p class="table-continue"><a class="button" href="{{ p.continue_href }}">{{ p.continue_label }}</a></p>{% endif %}
-{{ table_ways(item, open=not t.proposal and t.local_flat, only=item.pending and not t.proposal and not t.local) }}
+{{ table_ways(item, open=not t.proposal and t.local_flat, bare=item.pending and not t.proposal and not t.local) }}
 {{ accept_clean(p.clean_tables, "split") }}
 {% endmacro %}
 

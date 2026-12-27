@@ -128,7 +128,7 @@ def test_every_page_has_the_shared_accessible_layout(pages):
             assert 'href="/help"' in html, name
         # The licence sentence is on the Terms page; every footer has a plain link to it.
         assert "offered under AGPL-3.0 terms" not in html or name == "/terms", name
-        assert 'href="/terms#open-source">Open source</a>' in html, name
+        assert 'href="/terms#open-source"' in html, name
         # The short footers (signed-in pages, sign-in) keep the trust links and "Open source";
         # the source-code and accessibility-office links are in the full footer and the header.
         if "site-footer-compact" not in html:

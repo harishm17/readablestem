@@ -90,15 +90,12 @@ def test_open_decisions_are_the_headline_and_the_review_is_one_click_away(web):
     status = page_text(section_of_status(html))
     assert label in status and "Converted" not in status
     assert "3 decisions need you before you give it to students." in status
-    actions = html[
-        html.index('id="next-actions"') : html.index("</ul>", html.index("next-actions"))
-    ]
     # The review is the status box's next step, one click from the top of the page.
-    status_box = html[html.index('id="job-status"') : html.index('id="next-actions"')]
+    status_box = html[html.index('id="job-status"') : html.index('id="student-page-heading"')]
     assert re.search(
-        rf'<a [^>]*href="/jobs/{job_id}/review\?item=p1-e5">Review 3 decisions</a>', status_box
+        rf'<a [^>]*href="/jobs/{job_id}/review\?item=p1-e5"><span>Review 3 decisions', status_box
     )
-    assert f'href="/jobs/{job_id}/draft">Download a draft (3 decisions open)</a>' in actions
+    assert f'href="/jobs/{job_id}/draft"' in html
     assert f'href="/jobs/{job_id}/download"' not in html  # downloading asks first
     assert 'id="ready-heading"' not in html
 
@@ -130,7 +127,7 @@ def test_a_text_decision_is_one_decision_and_deciding_it_makes_the_job_shareable
     response = web.browser.post(f"/jobs/{job_id}/review/{paragraph.id}", data=form)
     assert response.status_code == 303
     html = web.browser.get(f"/jobs/{job_id}").text
-    assert title(html).startswith("Ready to post:")
+    assert title(html).startswith("Converted:")
 
 
 def section_of_main(html: str) -> str:

@@ -44,7 +44,7 @@
 <a href="{{ links[key][0] }}"{% if active in marks.get(key, ()) %} aria-current="page"{% endif %}>{{ links[key][1] }}</a>
 {%- endmacro %}
 {% macro note() -%}
-<p class="footer-note">Free and open source. Built and maintained by {{ link("author") }}.</p>
+<p class="footer-note">Free and <a href="/terms#open-source">open source</a>. Built and maintained by {{ link("author") }}.</p>
 {%- endmacro %}
 {% if frame_mode == "minimal" %}
 <footer class="site-footer site-footer-compact">
@@ -63,7 +63,7 @@
   <div class="{{ frame_wrap }}">
     <nav aria-label="Footer">
       <ul class="footer-compact-links">
-        {% for key in ("guides", "offices", "limits", "privacy", "terms", "status") %}
+        {% for key in ("guides", "offices", "limits", "privacy", "terms", "open-source", "status") %}
         <li>{{ link(key) }}</li>
         {% endfor %}
         {% if feedback_href is defined %}

@@ -40,5 +40,5 @@
     <a href="/jobs/{{ job.id }}/combine/parts">See what each part needs</a></p>
   {% endif %}
   {# ux-a's part under the download: the two questions, shown once the file was downloaded. #}
-  {% if job.is_owner %}{% with posting_link = false %}{% include "_after_download.html" %}{% endwith %}{% endif %}
+  {% if job.is_owner %}{% include "_after_download.html" %}{% endif %}
 </section>

@@ -64,10 +64,10 @@
 {% endmacro %}
 
 {# The answers besides "it is right" and "change it", folded: each a button with what it does
-   beside it (`way`), so no row of buttons has to be decoded first. `only`: they are all the
+   beside it (`way`), so no row of buttons has to be decoded first. `bare`: they are all the
    answers there are, so they are the answer itself and not folded. #}
-{% macro other_ways(open=False, only=False) %}
-{% if only %}
+{% macro other_ways(open=False, bare=False) %}
+{% if bare %}
 <div class="ways-open">{{ caller() }}</div>
 {% else %}
 <details class="edit-box other-ways"{% if open %} open{% endif %}>

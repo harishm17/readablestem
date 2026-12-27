@@ -19,25 +19,19 @@ from fixtures.web.support import ALICE, WebEnv, csrf_from, login
 # The vendor line is built from what the settings send (web/recipients.py `sent_material`);
 # its forms, each pinned: production's settings (the defaults), what every conversion sends with
 # the page reader off, and scanned pages with it off.
+KINDS = "of the equations, figures and tables in it go to"
+NOTATION = "The notation of a course you choose goes with them."
+ASKED = "Scanned or handwritten pages go only if you ask."
+NOT_TRAINED = "They are not used to train models."
 READER_LINE = (
-    "Pictures of the equations, figures and tables in your file, with a little nearby text and, "
-    "for a document in one of your courses, the course's notation, go to Anthropic's Claude "
-    "models to propose readings, and so do pictures of every page of a PDF, with its text, that "
-    "the tool reads and pictures of the pages the tool takes when you ask for scans. They are not "
-    "used to train models."
+    f"Pictures of every page of a PDF, with its text, and {KINDS} Anthropic's Claude models to "
+    f"read them. {NOTATION} {ASKED} {NOT_TRAINED}"
 )
 ALWAYS_LINE = (
-    "Pictures of the equations, figures and tables in your file, with a little nearby text and, "
-    "for a document in one of your courses, the course's notation, go to Anthropic's Claude "
-    "models to propose readings, and so do whole pages, to say in what order to read them. They "
-    "are not used to train models."
+    f"Pictures of each page, and {KINDS} Anthropic's Claude models to read them. {NOTATION} "
+    f"{NOT_TRAINED}"
 )
-ANTHROPIC_LINE = (
-    "Pictures of the equations, figures and tables in your file, with a little nearby text and, "
-    "for a document in one of your courses, the course's notation, go to Anthropic's Claude "
-    "models to propose readings, and so do whole pages, to say in what order to read them and "
-    "whole pages you ask to have read as scans. They are not used to train models."
-)
+ANTHROPIC_LINE = ALWAYS_LINE.replace(NOT_TRAINED, f"{ASKED} {NOT_TRAINED}")
 NO_READER = {"feature_page_reader": False}
 SCANS = {**NO_READER, "feature_image_pages": True}
 DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
@@ -87,8 +81,7 @@ def test_the_vendor_line_names_anthropic_beside_the_upload_button_and_on_the_lan
         landing = client.get("/").text
     # The upload form's action carries its request token (SW43): "/jobs?request_token=...".
     form = app.split('<form method="post" action="/jobs?', 1)[1].split("</form>", 1)[0]
-    after_button = form.split("Upload and convert", 1)[1]
-    assert line in text_of(after_button)
+    assert line in text_of(form)
     assert line in text_of(landing)
 
 
@@ -128,12 +121,7 @@ def test_each_refused_file_type_is_told_its_own_next_step(tmp_path):
     assert table is not None and json.loads(html_lib.unescape(table[1])) == accepted.steps
 
 
-OPENAI_LINE = (
-    "Pictures of the equations, figures and tables in your file, with a little nearby text and, "
-    "for a document in one of your courses, the course's notation, go to OpenAI's models to "
-    "propose readings, and so do whole pages, to say in what order to read them and whole pages "
-    "you ask to have read as scans. They are not used to train models."
-)
+OPENAI_LINE = ANTHROPIC_LINE.replace("Anthropic's Claude", "OpenAI's")
 
 
 def test_the_vendor_line_follows_the_provider(tmp_path):

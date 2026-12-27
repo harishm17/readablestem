@@ -25,6 +25,8 @@
 {% set from_pdf = not s.checked or s.checked.origin == "pdf" %}
 {% set to_review = state.group == "needs" and c.decisions %}
 <div id="review-and-download" class="doc-main">
+{# Deleted within a few hours: said here, with the way to keep it, and not again in the fold. #}
+{% if retention_soon|default(false) %}{% include "_job_retention.html" %}{% endif %}
 {# A question only the owner can answer comes before the download it holds back (WS14.5). #}
 {% if job.is_owner %}{% include "_job_cut_off.html" %}{% endif %}
 {% if to_review %}
@@ -49,7 +51,7 @@
     {% if job.can_review %}<li><a class="act" href="/jobs/{{ job.id }}/draft">Download a draft</a></li>{% endif %}
   </ul>
   {% if job.can_review %}<p class="hint">A draft marks what is still undecided.</p>{% endif %}
-  {% if job.is_owner %}{% with posting_link = false %}{% include "_after_download.html" %}{% endwith %}{% endif %}
+  {% if job.is_owner %}{% include "_after_download.html" %}{% endif %}
 </section>
 {% else %}
 {% include "_job_ready.html" %}
@@ -165,7 +167,7 @@
 {% if owns %}
 <details id="settings"><summary><h2 id="settings-heading">Storage, sharing and new versions</h2></summary>
   <div>
-  {% if state.keeps %}
+  {% if state.keeps and not retention_soon|default(false) %}
   <h3>Storage</h3>
   {% include "_job_retention.html" %}
   {% endif %}
