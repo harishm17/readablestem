@@ -204,7 +204,7 @@ def test_the_keyboard_reaches_the_decision_and_follows_it(site, browser, job):
     page.keyboard.press("Enter")
     page.wait_for_url(f"{url}?item=p1-e2")
     _wait_focus(page, "decision-title")
-    assert "Undone. It is waiting for your decision again." in (
+    assert "Undone. It is waiting for your answer again." in (
         page.locator("#decision-notice").inner_text()
     )
     context.close()

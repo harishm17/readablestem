@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_icon.html" import icon %}
+{% from "_back_link.html" import back_link %}
 {# The job page (docs/web.md "The job page"). `state` (web/states.py) is the job's state: its
    label, message, next steps and gap notes, from the stored facts. It is said once, in the
    status box, and the tab title, the sections below and their headings follow it. `job.page`
@@ -22,7 +22,7 @@
    the state and what to do on the left with the student page beside it, then the folds. #}
 <div class="doc-top">
 {% include "_error_summary.html" %}
-<p class="back-link"><a class="act" href="/app">{{ icon("back") }}<span>My documents</span></a></p>
+{{ back_link("/app", "My documents") }}
 {% include "_job_heading.html" %}
 {% if not job.is_owner %}{% include "_job_shared.html" %}{% endif %}
 {% if job.is_sample %}{% include "_job_sample.html" %}{% endif %}

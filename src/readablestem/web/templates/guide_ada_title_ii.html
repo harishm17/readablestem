@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_back_link.html" import back_link %}
 {% block body_class %}mode-read{% endblock %}
 {% block title %}ADA Title II and STEM course materials{% endblock %}
 {% block description %}What the ADA Title II web rule asks of STEM course materials: the WCAG 2.1 AA standard, the April 2027 and 2028 dates, and what to do about course files.{% endblock %}
@@ -17,7 +18,7 @@
    page changes. Guidance, not legal advice. Never write that ReadableSTEM makes a document
    conform to WCAG or the ADA. #}
 {% from "_contents.html" import contents %}
-<p class="crumb"><a href="/guides">All guides</a></p>
+{{ back_link("/guides", "All guides") }}
 <h1>ADA Title II and STEM course materials</h1>
 <p class="lede">A federal rule asks public universities to make their online course materials
   accessible from April 2027. This is what it asks, and what to do about STEM files.</p>

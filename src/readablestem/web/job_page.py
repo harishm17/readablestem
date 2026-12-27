@@ -13,7 +13,7 @@ wording is tested in one place. Design notes:
   (`web.states`), one table for every surface; this module gives it the sentence about
   open decisions (`open_decisions_line`) and the progress words.
 - **Counts** (`breakdown`, MF6): one breakdown everywhere. Every item is in exactly one
-  of "waiting for your decision", "accepted for you" and "decided by you", so the three
+  of "waiting for your answer", "accepted for you" and "decided by you", so the three
   add up to the items; decisions are counted as on the review screen (a group of
   repeated headings is one).
 - **Before/after card** (`before_after`): 5-7 rows "Can a screen-reader user ... | In
@@ -555,7 +555,7 @@ def _figure_row(facts: SourceFacts, result: DocumentResult) -> Row | None:
         html += f"; {decorative} {'is' if decorative == 1 else 'are'} marked as decoration"
     waiting = sum(1 for f in figures if f.pending)
     if waiting:
-        html += f"; {waiting} {'waits' if waiting == 1 else 'wait'} for your decision"
+        html += f"; {waiting} {'waits' if waiting == 1 else 'wait'} for your answer"
     return Row("hear what a figure shows", pdf, html + ".")
 
 
@@ -610,7 +610,7 @@ def _table_row(facts: SourceFacts, result: DocumentResult) -> Row | None:
         html += f"; {images} {'is' if images == 1 else 'are'} shown as a picture"
     waiting = sum(1 for f in tables if f.pending)
     if waiting:  # as for figures: a proposal still waiting is not settled yet
-        html += f"; {waiting} {'waits' if waiting == 1 else 'wait'} for your decision"
+        html += f"; {waiting} {'waits' if waiting == 1 else 'wait'} for your answer"
     return Row("read a table cell by cell", pdf, html + ".")
 
 

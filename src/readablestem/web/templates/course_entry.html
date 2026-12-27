@@ -1,11 +1,12 @@
 {% extends "base.html" %}
+{% from "_back_link.html" import back_link %}
 {% from "components/forms.html" import form with context %}
 {% from "components/fields.html" import field %}
 {# Edit one symbol of a course (routes/courses.py). #}
 {% set field_errors = field_errors|default({}) %}
 {% block title %}{% if errors|default([]) %}Error: {% endif %}Edit {{ entry.words }}: {{ course.name }}{% endblock %}
 {% block content %}
-<p class="crumb"><a href="/courses/{{ course.id }}">Back to {{ course.name }}</a></p>
+{{ back_link("/courses/" ~ course.id, "Back to " ~ course.name) }}
 <h1>Edit {{ entry.words }}</h1>
 {% include "_error_summary.html" %}
 {% call form("course.save_entry", "/courses/" ~ course.id ~ "/entries/" ~ entry.id, {"novalidate": true}) %}

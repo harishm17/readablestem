@@ -128,7 +128,7 @@ two downloads include it, so they can't name different data, companies or times.
 
 | Method and path | Who | What |
 |---|---|---|
-| GET `/login` | anyone | Sign-in page, with the consent when sign-up is open. Sign-in pages use the short footer (`footer_mode = "minimal"`) |
+| GET `/login` | anyone | Sign-in page, with the consent when sign-up is open. |
 | POST `/login`, `/login/microsoft` | anyone | Redirect to Google or Microsoft (CSRF-checked form); 503 when Microsoft sign-in is not set up |
 | GET `/auth/callback` | Google | Finishes sign-in; with open sign-up a new verified address gets an account (303 to `/app`); 403 page if not allowlisted (allowlist mode), blocked (open mode) or email not verified; 503 when the day's new accounts are used up; 429 when one address has made too many accounts |
 | GET `/auth/microsoft/callback` | Microsoft | The same for an allowed tenant's address; 403 page if the organization is not set up for the beta or the person is not allowlisted or is blocked, 400 for any token that fails a check. With `admin_consent` (an IT admin back from the approval link, deploy.md, "Microsoft sign-in app"): a notice on `/login`, nothing else |
@@ -1796,7 +1796,8 @@ transcript** and an optional player (`_listen_player.html`).
 - **Before the lesson.** The page title, language, skip link and an unnamed landmark that opens the
   content are marked `Item.before` by `listen._before_the_lesson`, from the items' kinds and never
   from their words. They are folded, and Play starts at the first item after them
-  (`data-listen-lesson`), else at the first heading.
+  (`data-listen-lesson`), else at the first heading. The demo starts at its
+  title: what its file says about the demo itself comes last (`routes.listen._demo_items`).
 - **Kept for each result version** in memory (`listen.CACHE`, the last 32; the key also holds a digest
   of the HTML). Nothing is stored in the database, logged, or put in an exported file.
 - **What listen.js reads.** Each item is `#item-N` with `data-listen-item`, `data-listen-id`,
@@ -1828,7 +1829,7 @@ transcript** and an optional player (`_listen_player.html`).
   for the visit. No other button answers it. The sentences are in `WORDS` at the top of
   `static/listen.js`.
 - **Where it is offered.** The job page, beside the student page; the review's done panel; the demo;
-  `/help/posting#listen`. `_hear.html` puts a "Hear this" button beside an equation (the proposal's
+  `/help/posting#listen`. `_hear.html` puts a "Play" button (the review screen) or "Hear this" (the list view, accept many) beside an equation (the proposal's
   reading, then how the PDF's text reads, `speech_diff.read_text_layer`; only the proposal when
   `listen.text_layer_unknown`), a figure's description or a heading (`listen.hear_for`), in both review
   views and on accept many. It shares the script and keeps no place.
@@ -2667,7 +2668,7 @@ read goes through the cell's checks as if typed. Items read from a picture of a 
 (`IMAGE_PAGE_REASON`) are never part of a many-item accept, whatever their checks say (ADR 0007,
 point 12).
 
-**Keyboard and focus.** "Skip to the decision" leads to `#decision-title`. The shortcuts N (next), P
+**Keyboard and focus.** "Skip to the question" leads to `#decision-title`. The shortcuts N (next), P
 (previous), A (accept) and E (edit) act on the one card this screen shows; the list view has no such
 card and no shortcuts.
 
@@ -2692,13 +2693,12 @@ card and no shortcuts.
 - *The page region* is scrolled so the selected mark is in its visible part. The window is not
   moved to do it: side by side the pane is as high as the space under the header (`--page-top`,
   measured once, so after scrolling it is about a header's height shorter than it could be).
-- *Enlarge* opens a crop in a dialog (without script, the picture itself), and *Fit the page to the screen width* is
+- *Enlarge* opens a crop in a dialog (without script, the picture itself), and *Fit* or *Zoom in* for the page is
   kept for the tab. A crop box is a tab stop only while its picture is wider than the box.
 
-- *The answer bar stays in reach.* `.decision-bar` is sticky at the foot of a window at least 64rem
-  wide and 50rem high; in a smaller one it stands after the evidence, where it covers nothing.
-  `scroll-padding-bottom` keeps what takes focus clear of it. For a figure the bar says
-  that it answers for the alt text, the longer description and the data table.
+- *Nothing floats over a form.* `.decision-bar` stands after the evidence in the flow, so it covers no
+  label, field or focus ring. For a figure the bar says that it answers for the alt text, the longer
+  description and the data table.
 
 **Comparing whole pages** (`mode=page`, "Compare it with the PDF, page by page" on the job page).
 Beside the picture of the PDF page (above it on a narrow screen) stands that page as students get it: a
@@ -3051,18 +3051,19 @@ names its own headings' ids there, so an id and its entry change together.
 
 **The stored demo** is three committed files in `web/demo/`: `report.json` (the result),
 `index.html` (the page) and `source.pdf`. `/demo`, `/demo/listen`, `/demo/compare`, the sample
-document and the landing page's "Hear the difference" all come from them. No page asks a model.
+document and the landing page's table of what a screen reader says all come from them. No page asks a model.
 
 `/demo/compare` shows the parts named at the top of `routes/demo_compare.py`: `PAGES` (pages of the
-PDF) and `EQUATIONS` (element ids). The page's text says nothing about the document that is not
+PDF). "What a screen reader says" takes every numbered equation and every figure of the result, and the
+landing page's heading, so nothing is chosen for it. The page's text says nothing about the document that is not
 read from the result. Its pictures are drawn by the first request for each and kept in memory; only the
 pictures the page shows have an address. The converted side is the demo's own HTML under the demo's own
-stylesheet, held to its box. An id the result no longer has is left out of the page, and
-`tests/test_demo_compare.py` fails.
+stylesheet, held to its box. A page the result no longer has makes
+`tests/test_demo_compare.py` fail.
 
 After converting the demo again (`readablestem demo build`, [eval.md](eval.md) "Public demo"):
 
-1. Run `tests/test_demo_compare.py`. If it fails, choose new `PAGES` and `EQUATIONS`. Look at the page
+1. Run `tests/test_demo_compare.py`. If it fails, choose new `PAGES`. Look at the page
    either way: the choice is editorial.
 2. Run `scripts/hero_assets.py --font` and commit what it writes. It names the pieces it uses by their
    ids.

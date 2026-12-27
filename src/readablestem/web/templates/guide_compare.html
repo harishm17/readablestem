@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_back_link.html" import back_link %}
 {% block body_class %}mode-read{% endblock %}
 {% block title %}Choosing a tool for STEM course files{% endblock %}
 {% block description %}What ReadableSTEM, Mathpix, Aelira, chatbots and LaTeXML take in, give back and cost, each fact with its source and date. The right one depends on your file.{% endblock %}
@@ -15,7 +16,7 @@
    their own documentation, read on 2026-10-28 and listed under Sources. Mathpix changes its
    prices and formats: re-read the sources and update the date in web/seo.py PUBLIC_PAGES
    when this page changes. No accuracy comparison: neither tool was run on our tests. No "better" claims beyond which input each tool starts from. #}
-<p class="crumb"><a href="/guides">All guides</a></p>
+{{ back_link("/guides", "All guides") }}
 <h1>Choosing a tool for STEM course files</h1>
 <p class="lede">Which tool fits depends on the file you have and what you need back.</p>
 <p class="hint">Updated <time datetime="{{ updated }}">{{ updated_text }}</time> by

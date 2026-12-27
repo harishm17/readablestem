@@ -161,8 +161,8 @@ def stopping_words(fixes: Iterable[Fix]) -> str:
     if not line.reached:
         return ""
     left = (
-        "1 lower-risk decision is"
+        "1 lower-risk question is"
         if line.below_open == 1
-        else (f"{line.below_open} lower-risk decisions are")
+        else (f"{line.below_open} lower-risk questions are")
     )
-    return f"{left} left. The document stays a draft until every decision is made."
+    return f"{left} left. The document stays a draft until every question is answered."

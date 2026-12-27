@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_back_link.html" import back_link %}
 {% from "components/forms.html" import form with context %}
 {# The review screen (routes/split.py): one question at a time beside the page it is on.
    Its order never changes: the question, why it is asked, your PDF and the student page, the
@@ -570,7 +571,7 @@
    choices. Deciding one brings you back here while others still wait (`stay`). #}
 {% if hg.members|length > 1 %}
 <details class="edit-box group-members-box" id="group-members"{% if hg.members_open %} open{% endif %}>
-  <summary>Decide them one by one ({{ n }})</summary>
+  <summary>Answer them one by one ({{ n }})</summary>
   <ul class="member-list">
     {% for m in hg.members %}
     <li class="member" id="member-{{ m.element_id }}">
@@ -721,7 +722,7 @@
 {# One line above the question: the way back and the document. #}
 {% block content %}
 <div class="review-head">
-  <p class="back-link"><a class="act" href="/app">{{ icon("back") }}My documents</a></p>
+  {{ back_link("/app", "My documents") }}
   <p class="review-name"><a href="/jobs/{{ job.id }}">{{ job.title }}</a></p>
   {% if stopping_line %}<p class="stopping-line">{{ stopping_line }}</p>{% endif %}
 </div>

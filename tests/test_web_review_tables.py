@@ -177,7 +177,7 @@ def test_the_first_row_made_a_header_and_back(tables):
     assert grid(tables, "p1-e1") == table_1_proposal().model_copy(update={"header_source": "none"})
     fix = fix_of(tables, "p1-e1")
     assert (fix.status, fix.reviewed) == (Status.NEEDS_REVIEW, False)
-    assert "so it waits for your decision" in page
+    assert "so it waits for your answer" in page
     assert [e.action for e in edits(tables)] == ["edit", "edit", "edit"]
     assert version(tables) == 3
 

@@ -10,6 +10,8 @@ colors:
   accent: "#104e49"
   accent-hover: "#073733"
   accent-tint: "#e6f0ee"
+  said-tint: "#e3f2ef"
+  here: "#1a4fa0"
   visited: "#553168"
   border-control: "#687e7b"
   border-subtle: "#ced6d4"
@@ -26,7 +28,7 @@ colors:
 typography:
   display:
     fontFamily: "Source Serif 4, Georgia, serif"
-    fontSize: "clamp(2.625rem, 1.5rem + 4.2vw, 4.5rem)"
+    fontSize: "clamp(2.75rem, 1.2rem + 5vw, 5rem)"
     fontWeight: 600
     lineHeight: 1.05
   headline:
@@ -95,6 +97,8 @@ sheet and is not styled from here.
 
 White ground, near-black green ink, one accent: a deep teal. The accent marks what can be pressed and the
 2px rule over evidence; nothing else. All text is at least 7:1 on its ground in light and dark.
+Two colors mark places, never alone: `said-tint` stands behind the spoken words that differ, which are bold as well,
+and `here` outlines the item a question is about, on the page of the PDF and on the student page.
 `border-control` is for the edge of a control (3:1 or more); `border-subtle` is for rules between rows.
 Status colors always come with a word, and `warn` means only "this needs you". Yellow is for focus alone.
 
@@ -109,8 +113,9 @@ small capitals above headings, grids of icon cards.
 Source Serif 4 600 for every h1 and h2 and for the question on the review screen. Source Sans 3 400 and 700 for
 the rest. Source Code Pro for LaTeX. Latin Modern Math for equations. All self-hosted.
 
-Seven steps, `--step--1` to `--step-5`: 15, 17, 18, 23, 26 to 32, 34 to 48, 42 to 72 pixels. 15 is the floor.
-Only the landing headline takes the largest. The sizes of text and headings are set once at the top of
+Seven steps, `--step--1` to `--step-4` and `--step-6`: 15, 17, 18, 23, 26 to 32, 34 to 48, 44 to 80 pixels. 15 is
+the floor. Only the landing headline takes the largest. What a screen reader says has its own size, `--step-say`,
+20 to 23 pixels: the spoken words are evidence, so they are never smaller than the text around them. The sizes of text and headings are set once at the top of
 `app.css`; a heading that must be an h2 for the outline but should look smaller takes `.card-title`.
 Heading levels never skip.
 
@@ -121,9 +126,10 @@ footer always use the full page width, so they do not move from page to page.
 
 - A Read page with several parts has its text on the left and "On this page" as a rail that stays in view on the
   right from 66rem. Below that width the list stands above the text.
-- A Read page without parts is one column of 50rem in the middle of the page.
+- A Read page without parts is one column at the same left edge as the header.
+- A page with one thing to do (sign in, a confirmation, an error) is one narrow column in the middle.
 - An Operate screen puts what you decide or change on the left and what it is about beside it. The review screen
-  is the other way round: the page of the PDF on the left, the decision on the right, as people hold the two.
+  is the other way round: the page of the PDF on the left, the question on the right, as people hold the two.
 - Settings and facts are `.rows`: the name of the part in a 14rem column, its content beside it, a 2px rule at the
   top and 1px rules between. They stack below 58rem.
 - Prose is at most 68 characters wide. Nothing scrolls sideways at 320 pixels or at 200% zoom, except a picture
@@ -133,7 +139,8 @@ Buttons are at least 44px high, every other target at least 24px, and 44px for a
 
 ## Components
 
-- **Rule and row.** The 2px rule opens a block of evidence or facts. 1px rules separate rows. This replaces the
+- **Rule and row.** The 2px rule in the accent opens a block of evidence, facts or a data table. 1px rules separate
+  rows. A table heading has no tint, and an information notice is a rule at its side. This replaces the
   card nearly everywhere. A frame (1px, 8px radius) is only for a picture of a page or the file field.
 - **Buttons** (`controls.css`, the only file that colors one). One filled button on a screen, for what most people
   come to do. The others are outlined. Bold underlined links with an arrow are for going on to another page.
@@ -144,6 +151,9 @@ Buttons are at least 44px high, every other target at least 24px, and 44px for a
 - **Fields** (`components/fields.html`) and **notices** (`components/notices.html`) are written in one place each.
   An error has a thicker edge and a sign, never color alone, and starts with a hidden "Error:". The error summary
   takes the focus when the page loads.
+- **The way back** (`_back_link.html`): one arrow and link above the title, the same on every page that has one.
+- **What a screen reader says** (`_script_table.html`): one row an item, with its picture, what is read from the PDF
+  and what is read from the web page. The landing and the demo share it.
 - **People** (`components/people.html`): one row a person, with what they may do and the buttons that change it.
 - **Focus ring:** a 3px dark outline with a 5px yellow halo; in dark mode a yellow outline; the system color in forced
   colors. Do not change it.
@@ -152,17 +162,21 @@ Every component is on `/style` (development only) in light, dark and forced colo
 
 ## The review screen
 
-One decision at a time. In this order: where you are ("Decision 2 of 5"), the question in plain words, one or two
-sentences on why it is asked, the picture from the PDF, what the student page has, then the answer.
+One question at a time. In this order: where you are ("Question 2 of 5", with a link to each), the question in plain
+words, then its possible answers as rows. An answer's row has what it looks like, what a screen reader says for it,
+Play, and the button that chooses it. The person compares results and never has to know how the check works.
 
-- The answer comes after the evidence and stays in the flow. It never floats over what it is about.
+- The answer comes after the evidence and stays in the flow. Nothing sticky covers a label, a field or a focus ring.
+- The first Tab after "Skip to the question" reaches the first answer. A one-line equation, its page and its answers
+  fit in 1440 by 900 pixels.
 - The question can be answered by its buttons. "Does equation 1 match the PDF?" is answered with "Looks right" or
-  "Edit the LaTeX". Two readings are answered with "Keep version A" or "Use version B".
+  "Edit the LaTeX". Where one letter is in doubt, the question names it: "Should the d be bold here?"
 - Where nothing could be read, the question is "What should students get for …?" and the choices stand in one list.
 - A field that was changed turns "Looks right" into "Save changes", so one button is always the right one.
-- After a decision the next one opens, with what was saved and Undo above it. Undo also gives back the typed words.
+- After an answer the next question opens, with what was saved and Undo above it. Undo also gives back the typed words.
 - On a phone the picture, the reading and the buttons follow each other, and the page of the PDF is one press away.
-- Accept many, Symbols and the list view are for people who want them, behind links in the header.
+- What the checks found, the record of an item and the accepted items are in the list view. Accept many, Symbols and
+  the list view are for people who want them, behind links.
 - Keyboard shortcuts are optional, listed on the screen, and never answer for a whole page.
 
 ## Words
@@ -171,6 +185,7 @@ sentences on why it is asked, the picture from the PDF, what the student page ha
 - Say "you", "the tool", "your PDF", "the student page". A picture is a "picture", not an "image".
 - The same act has the same verb everywhere: convert, review, keep, delete, download.
 - Give the consequence before the button that causes it.
+- A person answers a question. "Decision" is for what is stored: the review record, privacy and sharing.
 - Say each thing once. Limits are on `/limits` and `/pricing`, who holds what is on `/privacy`; other pages link there.
 - "Checked" is only for what a person decided. Never claim compliance, or that the tool beats another. A number
   comes with its sample size and its month.

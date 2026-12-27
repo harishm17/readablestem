@@ -25,7 +25,7 @@
   <section class="tool-section" id="page-tools-edit" aria-labelledby="edit-title" tabindex="-1">
     <h3 id="edit-title" class="part-label">Text on this page</h3>
     {% if tools.lines %}
-    <p class="hint" id="edit-hint">Choose a line to change its words, make it a heading, set it apart or leave it out. Equations, figures and tables are changed in their own decision.</p>
+    <p class="hint" id="edit-hint">Choose a line to change its words, make it a heading, set it apart or leave it out. Equations, figures and tables are changed on their own.</p>
     <ul class="text-lines" aria-describedby="edit-hint">
       {% for line in tools.lines %}
       {% if line.left_out %}
@@ -52,7 +52,7 @@
         {{ tool_fields() }}<input type="hidden" name="action" value="text">
         <div class="{{ field_classes(ed.errors.get("text")) }}">
           <label for="text-{{ eid }}">Words of this {{ "heading" if ed.heading_level else ed.label|lower }}</label>
-          <p class="hint" id="text-hint-{{ eid }}">Type it as it should read.{% if ed.code %} Line breaks and indentation are kept.{% endif %} Leave a mark like “[equation 3]” where that equation belongs: the equation itself is changed in its own decision. A link on words you change is taken off.</p>
+          <p class="hint" id="text-hint-{{ eid }}">Type it as it should read.{% if ed.code %} Line breaks and indentation are kept.{% endif %} Leave a mark like “[equation 3]” where that equation belongs: the equation itself is changed on its own. A link on words you change is taken off.</p>
           {{ field_error("text-error-" ~ eid, ed.errors.get("text")) }}
           <textarea id="text-{{ eid }}" name="text" rows="{{ 8 if ed.code else 4 }}" maxlength="12000" class="prose-input" data-edit-field{% if ed.code %} spellcheck="false"{% endif %}
                     {{ field_aria("text-error-" ~ eid, ed.errors.get("text"), "text-hint-" ~ eid) }}>{{ ed.text }}</textarea>

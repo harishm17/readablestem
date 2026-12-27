@@ -246,14 +246,14 @@ def test_a_repeated_heading_can_be_decided_one_by_one_on_the_review_screen(split
     body = screen(split, f"?item={GROUP}")
     assert 'id="group-members"' in body
     assert len(re.findall(rf'name="stay" value="{GROUP}"', body)) == 3
-    assert "Decide them one by one in the list view" not in body
+    assert "Answer them one by one in the list view" not in body
     first = post(split, "p1-e7", action="reject", stay=GROUP, view="split")
     assert first.status_code == 303
     assert first.headers["location"].endswith(f"?item={GROUP}#group-members")
     assert stored(split).fix_for("p1-e7").status.value == "rejected"
     assert stored(split).fix_for("p2-e0").status.value != "rejected"
     # the group's own card now asks about the two that still wait
-    assert "Decide them one by one (2)" in text_of(screen(split, f"?item={GROUP}"))
+    assert "Answer them one by one (2)" in text_of(screen(split, f"?item={GROUP}"))
 
 
 # --------------------------------------------------------------------------- one cause, one card

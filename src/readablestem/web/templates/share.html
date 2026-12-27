@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_back_link.html" import back_link %}
 {% from "components/forms.html" import form with context %}
 {% from "components/fields.html" import field %}
 {% from "components/people.html" import role_choice, people_list with context %}
@@ -8,7 +9,7 @@
 {% block title %}{% if errors|default([]) %}Error: {% endif %}Share {{ doc_title }}{% endblock %}
 {% block head %}<script src="{{ static_url('copy-link.js') }}" defer></script>{% endblock %}
 {% block content %}
-<p class="crumb"><a href="/jobs/{{ job_id }}">Back to the document</a></p>
+{{ back_link("/jobs/" ~ job_id, "Back to the document") }}
 <h1>Share {{ doc_title }}</h1>
 <p class="lede">Add a person, then send them the link. ReadableSTEM does not email them.</p>
 {% include "_error_summary.html" %}

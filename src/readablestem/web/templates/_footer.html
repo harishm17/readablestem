@@ -1,6 +1,5 @@
 {# The site footer, in one place: the one list of footer links (each target has one label) and the
-   three arrangements `base.html` asks for through `frame_mode`:
-     "minimal"  the sign-in pages: only the notices that bear on signing in;
+   two arrangements `base.html` asks for through `frame_mode`:
      "compact"  signed-in pages: the links the header does not have;
      "full"     the public pages: every public section, then who makes the site.
    `frame_wrap` is the page's width class. A link marks itself `aria-current="page"` when `active`
@@ -24,7 +23,7 @@
   "pricing": ("/pricing", "Pricing"),
   "security": ("/security", "Security"),
   "guides": ("/guides", "Guides"),
-  "open-source": ("/terms#open-source", "open source" if frame_mode not in ("minimal", "compact") else "Open source"),
+  "open-source": ("/terms#open-source", "open source" if frame_mode != "compact" else "Open source"),
   "openstax": ("https://openstax.org/books/physics/pages/2-3-position-vs-time-graphs", "OpenStax Physics 2.3"),
   "feedback": (feedback_href|default(""), feedback_label|default("")),
   "author": ("https://harishmanoharan.com/?ref=readablestem", "Harish Manoharan"),
@@ -38,10 +37,9 @@
 <a href="{{ links[key][0] }}"{% if active in marks.get(key, ()) %} aria-current="page"{% endif %}>{{ links[key][1] }}</a>
 {%- endmacro %}
 {% set shown = {
-  "minimal": ("terms", "privacy", "limits", "status", "open-source"),
   "compact": ("guides", "offices", "limits", "privacy", "terms", "open-source", "status"),
 }.get(frame_mode, ("demo", "limits", "help", "guides", "offices", "pricing", "security", "privacy", "terms", "status")) %}
-<footer class="site-footer{% if frame_mode in ("minimal", "compact") %} site-footer-compact{% endif %}">
+<footer class="site-footer{% if frame_mode == "compact" %} site-footer-compact{% endif %}">
   <div class="{{ frame_wrap }}">
     <nav aria-label="Footer">
       <ul class="footer-links">
@@ -53,7 +51,7 @@
         {% endif %}
       </ul>
     </nav>
-    {% if frame_mode not in ("minimal", "compact") %}
+    {% if frame_mode != "compact" %}
     <p class="footer-note">Free and {{ link("open-source") }}. Built and maintained by {{ link("author") }}. Examples from
       {{ link("openstax") }}, CC BY 4.0.{% if feedback_href is defined %} {{ link("feedback") }}{% endif %}</p>
     {% endif %}

@@ -121,7 +121,7 @@ def take_return(request: Request) -> str:
 SIGNED_OUT_TITLE = "Please sign in again"
 SESSION_ENDS = "A session ends when you sign out on another device, and after 7 days."
 SIGNED_OUT_MESSAGE = f"Your session ended, so this was not saved. {SESSION_ENDS}"
-BACK_TO_DECISION = "Sign in again to come back to the same decision."
+BACK_TO_DECISION = "Sign in again to come back to the same question."
 ENDED_ON_PAGE = f"Your session ended. {SESSION_ENDS}"
 BACK_TO_PAGE = "Sign in again to come back to the same page."
 

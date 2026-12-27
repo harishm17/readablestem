@@ -219,19 +219,19 @@ DESCRIPTION_REMOVED = "The description was taken away."
 FIGURE_SAVED_ACCEPTED = "Saved. Students get your description."
 FIGURE_SAVED_DECORATIVE = "Saved as decoration: screen readers skip it."
 FIGURE_SAVED_OPEN = (
-    "Saved for later. This figure still needs your decision: choose Looks right when the "
+    "Saved for later. This figure still needs your answer: choose Looks right when the "
     "alt text is right."
 )
 # ... and the same for writing the reading left out (`compare.is_omitted_writing`).
 WRITING_SAVED_ACCEPTED = "Saved. Students now hear your words for this writing."
 WRITING_SAVED_OPEN = (
-    "Saved for later. This writing still needs your decision: choose Looks right when your "
+    "Saved for later. This writing still needs your answer: choose Looks right when your "
     "words are right."
 )
 # A table edit: the decision stays open while a required check fails (web.review
 # `table_still_open`), and the grid read from the PDF is not checked against itself.
 TABLE_OPEN = (
-    "Saved. A check still finds something wrong with this table, so it waits for your decision."
+    "Saved. A check still finds something wrong with this table, so it waits for your answer."
 )
 TABLE_OPEN_NO_TEXT = (
     "Saved. The PDF has no text to check this table against. Compare the rest with the picture, "
@@ -1681,7 +1681,7 @@ class DecisionFilter:
             what.append(f"on page {self.page}")
         tail = f": {' '.join(what)}" if what else ""
         if not self.shown:
-            return f"No decision matches{tail}. {self.total} {n} in all."
+            return f"No question matches{tail}. {self.total} {n} in all."
         return f"Showing {self.shown} of {self.total} {n}{tail}."
 
 
@@ -2237,7 +2237,7 @@ def _stale_page(
     )
 
 
-ALREADY_SAVED = "Already saved: this item has that decision. Nothing was saved twice."
+ALREADY_SAVED = "Already saved: this item has that answer. Nothing was saved twice."
 
 
 def _already_saved(
@@ -2705,7 +2705,7 @@ def _one_answer_action(
     try:
         if action != ("accept" if same else "reject"):
             message = (
-                "Keep all of them, or open one to decide it on its own."
+                "Keep all of them, or open one to answer it on its own."
                 if same
                 else "Choose “Keep”: these pictures have nothing else to accept."
             )
@@ -2738,12 +2738,12 @@ def _one_answer_action(
     if n and same:
         message = f"Kept {n} as they are."
         if outcome.left:
-            message += f" {len(outcome.left)} left to decide one by one."
+            message += f" {len(outcome.left)} left to answer one by one."
     elif n:
         kept = "Kept as a picture" if n == 1 else f"Kept {n} as pictures"
         message = f"{kept}, marked “Not converted”."
     else:
-        message = "Nothing changed: none of these were waiting for a decision."
+        message = "Nothing changed: none of these were waiting for an answer."
     flash(
         request,
         message,
@@ -2770,7 +2770,7 @@ def _group_message(action: str, level: str, outcome: GroupOutcome, *, every: boo
     if not n:
         if every:
             return "Nothing changed: these headings were already like that."
-        return "Nothing changed: none of these headings were waiting for a decision."
+        return "Nothing changed: none of these headings were waiting for an answer."
     if every:  # after "Repeated heading “Teacher Support”: " (the notice's label)
         message = GROUP_REDONE.get(action, "Done.").format(n=n, level=level)
     else:
@@ -2915,7 +2915,7 @@ def undo_offer(request: Request, job_id: str, user: CurrentUser, version: int) -
         return can_undo(last_write(session, job_id, version), user.id)
 
 
-UNDO_PENDING = "Undone. {it} waiting for your decision again."
+UNDO_PENDING = "Undone. {it} waiting for your answer again."
 UNDO_BACK = "Undone. {it} back as {was}."
 UNDO_ITEM = "Undone. It is back as it was."
 

@@ -348,7 +348,7 @@ def _on_csrf_failed(request: Request, exc: Exception) -> Response:
     back = decision_link(request)  # a review decision or Undo (web.return_to)
     message = "For your security, forms stop working when you sign in again or after a while. "
     message += (
-        "Go back to the decision and choose again."
+        "Go back to the question and choose again."
         if back
         else "Go back, reload the page and try again."
     )

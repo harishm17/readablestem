@@ -44,7 +44,7 @@ from readablestem.web.outcome import FAILURES
 
 FIX_STATUS_LABELS = {
     Status.ACCEPTED: "Accepted automatically",
-    Status.NEEDS_REVIEW: "Needs your decision",
+    Status.NEEDS_REVIEW: "Needs your answer",
     Status.ABSTAINED: "Not converted (hard to read)",
     Status.FAILED: "Not converted (error)",
     Status.EDITED: "Edited by you",

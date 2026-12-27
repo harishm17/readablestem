@@ -1146,7 +1146,7 @@ TOO_MANY_FORMULAS = "Not saved: use at most {limit} formulas here."
 LOST_UNCHANGED = (
     "Nothing changed. Correct the long description, then choose \u201cSave changes\u201d."
 )
-NOT_WAITING = "This figure is already decided. Choose \u201cSave changes\u201d to change it."
+NOT_WAITING = "This figure is already answered. Choose \u201cSave changes\u201d to change it."
 LOST_NEEDS_TEXT = "The long description is missing from this form: reload the page and try again."
 LOST_UNCLEAR = (
     "Not saved: the long description still has [unclear] in it. Write what the picture says "
@@ -1573,7 +1573,7 @@ def apply_group(
                 message = (
                     f"Level {level} would skip a level after the heading before one of "
                     f"these, so the document would show it as level {written}. Choose a "
-                    f"level from 1 to {highest} for all of them, or decide them one by one."
+                    f"level from 1 to {highest} for all of them, or answer them one by one."
                 )
                 raise ReviewInvalid([FieldError(fid, message)], {"level": raw})
             text = fix.heading.text if fix.heading is not None else ""

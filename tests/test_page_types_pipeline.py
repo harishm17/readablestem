@@ -282,7 +282,7 @@ def test_a_course_pdf_with_kept_pages_is_reported_and_decided_once_per_reason(en
     assert (
         "Handwritten pages, not converted" in listing and "Scanned page, not converted" in listing
     )
-    assert "Needs your decision (2)" in listing
+    assert "Needs your answer (2)" in listing
 
 
 def test_one_click_keeps_every_page_of_the_group(env):

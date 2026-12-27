@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_icon.html" import icon %}
+{% from "_back_link.html" import back_link %}
 {% from "components/forms.html" import form with context %}
 {% block title %}{% if errors %}Error: {% endif %}Review as a list: {{ job.title }}{% endblock %}
 {% from "_table_card.html" import table_list_proposal, table_list_actions, accept_clean with context %}
@@ -34,7 +34,7 @@
 {%- if g.needs_review %}{{ g.needs_review }} {{ "needs" if g.needs_review == 1 else "need" }} review, {% endif -%}
 {%- if g.not_converted %}{{ g.not_converted }} not converted, {% endif -%}
 {%- if g.optional %}{{ g.optional|length }} with an optional item, {% endif -%}
-{{ g.done|length }} accepted or decided
+{{ g.done|length }} accepted or answered
 {%- endmacro %}
 
 {# The evidence in words, folded: for a reviewer who cannot see the picture, or wants the
@@ -263,7 +263,7 @@
     <h4 id="{{ sg.anchor }}-title">{{ sg.kind|capitalize }} <span class="meta">on page {{ sg.page }}</span></h4>
     {% if sg.why %}<p class="why">{{ sg.why }}</p>{% endif %}
     {{ same_places(sg, own_place, hidden_fields(), page=true) }}
-    {{ member_cards(sg, "Decide them one by one (" ~ sg.members|length ~ ")") }}
+    {{ member_cards(sg, "Answer them one by one (" ~ sg.members|length ~ ")") }}
     {{ report_link(job.id, sg.key, sg.kind) }}
   </article>
 </li>
@@ -312,7 +312,7 @@
       {{ bold_all(false) }}
       {% endif %}
     </div>
-    {% if hg.keep < n %}<p class="hint">{{ counted(n - hg.keep, "heading", "headings") }} would show at another level: choose a level below, or decide {{ "it" if n - hg.keep == 1 else "them" }} one by one.</p>{% endif %}
+    {% if hg.keep < n %}<p class="hint">{{ counted(n - hg.keep, "heading", "headings") }} would show at another level: choose a level below, or answer {{ "it" if n - hg.keep == 1 else "them" }} one by one.</p>{% endif %}
     {% call form("review.decide", "/jobs/" ~ job.id ~ "/review/" ~ key, {"class": "review-form"}) %}
       {{ hidden_fields() }}
       <input type="hidden" name="action" value="edit">
@@ -327,7 +327,7 @@
       </div>
       <button type="submit" class="button-secondary">Set the level for all {{ n }}<span class="visually-hidden"> headings “{{ hg.text }}”</span></button>
     {% endcall %}
-    {{ member_cards(hg, "Decide them one by one (" ~ counted(n, "heading", "headings") ~ ")") }}
+    {{ member_cards(hg, "Answer them one by one (" ~ counted(n, "heading", "headings") ~ ")") }}
     {{ report_link(job.id, key, "repeated heading “" ~ hg.text ~ "”") }}
   </article>
 </li>
@@ -420,14 +420,14 @@
   <nav class="review-toc" aria-labelledby="review-toc-title">
     <h3 id="review-toc-title">Sections</h3>
     <ul>
-      <li><a href="{{ parts.link('needs-decision') }}">Needs your decision</a>: {{ remaining }}
+      <li><a href="{{ parts.link('needs-decision') }}">Needs your answer</a>: {{ remaining }}
         {% if deciding_all %}<ul>
           {% for g in deciding_all %}
           <li><a href="{{ parts.link('group-' ~ g.slug) }}">{{ g.title }}</a>: {{ group_counts(g) }}</li>
           {% endfor %}
         </ul>{% endif %}</li>
       <li><a href="{{ parts.link('optional-checks') }}">{{ strings.OPTIONAL_ITEMS }}</a>: {{ optional_count }}</li>
-      <li><a href="{{ parts.link('decided') }}">Your decisions</a>: {{ mine|length }}</li>
+      <li><a href="{{ parts.link('decided') }}">Your answers</a>: {{ mine|length }}</li>
       <li><a href="{{ parts.link('accepted') }}">Accepted automatically</a>: {{ auto|length }}</li>
       {% if has_pages %}<li><a href="{{ parts.link('page-changes') }}">Page changes</a></li>{% endif %}
     </ul>
@@ -476,7 +476,7 @@
 {% endmacro %}
 
 {% block content %}
-<p class="back-link"><a class="act" href="/jobs/{{ job.id }}">{{ icon("back") }}<span class="visually-hidden">Back to </span>{{ job.title }}</a></p>
+{{ back_link("/jobs/" ~ job.id, job.title, hidden="Back to") }}
 <h1>Review as a list</h1>
 {% include "_error_summary.html" %}
 {% include "_stale_notice.html" %}
@@ -508,7 +508,7 @@
 {% if not decide_here %}{{ list_tools() }}{% endif %}
 {% if decide_here %}
 <section id="needs-decision" class="review-section" aria-labelledby="needs-decision-title" tabindex="-1">
-  <h2 id="needs-decision-title">Needs your decision ({{ remaining }})</h2>
+  <h2 id="needs-decision-title">Needs your answer ({{ remaining }})</h2>
   {# The first decision comes first. What helps to find or to speed up the others (the sections of
      the page, accepting many at once, the filter) is one disclosure, open only while a filter is
      in use. Every item keeps its own anchor, so a link to one still lands on it. #}
@@ -589,14 +589,14 @@
   {% endif %}
 </section>
 
-{# Your decisions apart from what was accepted for you (UX review MF14). #}
+{# Your answers apart from what was accepted for you (UX review MF14). #}
 {% endif %}
 {% if parts.shows("decided", "decided") %}
 <section id="decided" class="review-section" aria-labelledby="decided-title" tabindex="-1">
-  <h2 id="decided-title">Your decisions ({{ mine|length }})</h2>
+  <h2 id="decided-title">Your answers ({{ mine|length }})</h2>
   {% if mine %}
   <details class="done-group"{% if mine_open %} open{% endif %}>
-    <summary>Show {% if mine_shown|length != mine|length %}{{ mine_shown|length }} of the {% else %}the {% endif %}{{ counted(mine|length, "item", "items") }} you decided</summary>
+    <summary>Show {% if mine_shown|length != mine|length %}{{ mine_shown|length }} of the {% else %}the {% endif %}{{ counted(mine|length, "item", "items") }} you answered</summary>
     <ol class="fix-list done-list">
       {% for item in mine_shown %}{{ folded_item(item, false) }}{% endfor %}
     </ol>

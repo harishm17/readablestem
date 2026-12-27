@@ -237,7 +237,7 @@ def test_download_all_zips_what_is_ready_and_says_what_was_left_out(web):
     assert b"<html" in archive.read(html_name)
     contents = archive.read("contents.txt").decode()
     assert f"{html_name}  from {first.filename}" in contents
-    assert "Not included: 1 document with decisions still to make" in contents
+    assert "Not included: 1 document with questions still to answer" in contents
     # Downloaded is recorded for the one document in the zip, and the clock restarted.
     with session_scope(web.ctx.factory) as session:
         downloads = session.scalar(

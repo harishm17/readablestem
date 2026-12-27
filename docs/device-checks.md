@@ -183,16 +183,16 @@ Gates: D4 in the table above. Feeds R2, R3, R8, R14, R15, R16 and R17.
 Steps:
 
 1. Open the job and then its review screen. Press Tab: the first stop is “Skip to main
-   content”, the second “Skip to the decision”. Return lands on the decision's heading, which is
-   read with its question. Does the page title say which decision it is?
+   content”, the second “Skip to the question”. Return lands on the question's heading, which is
+   read with its question. Does the page title say which question it is?
 2. For one item of each kind (equation, figure, table, heading), decide it with the keyboard
    alone: reach its controls, press “Looks right”, or the choice that kind has, and
    write what each control was called and whether its role and state were spoken.
-3. After a decision, listen for the status line, which says what your answer did (for example
-   “Kept as it is.”). Is it spoken without focus jumping away from where you were? Where did focus go?
-4. Press Undo (the first stop after Shift+Tab from the next decision's heading). Is “Undone ...”
+3. After an answer, listen for the status line, which says what your answer did (for example
+   “Saved: bold d.”). Is it spoken without focus jumping away from where you were? Where did focus go?
+4. Press Undo (the first stop after Shift+Tab from the next question's heading). Is “Undone ...”
    spoken?
-5. Open “Edit the LaTeX” (or the alt text field), leave it empty or enter something invalid,
+5. Open “Edit the LaTeX” (or “Change the description”), leave it empty or enter something invalid,
    press “Save changes”. Does the error summary take focus and is it spoken? Does the link in it go
    to the field? Does the field keep what you typed?
 6. While something is working (a read again, a save), is the busy state spoken once, or not at

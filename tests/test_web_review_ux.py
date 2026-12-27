@@ -246,7 +246,7 @@ def test_undo_puts_the_last_decision_back(ux):
     assert version_of(ux) == 2
     assert [e.action for e in edits(ux)] == ["edit", "undo"]
     back = ux.browser.get(response.headers["location"]).text
-    assert "Equation 1: Undone. It is waiting for your decision again." in text_of(back)
+    assert "Equation 1: Undone. It is waiting for your answer again." in text_of(back)
     heading = re.search(r'<h1 id="decision-title"[^>]*>', back).group(0)
     assert "autofocus" in heading  # focus is back on the decision
     assert "/undo" not in section(back, '<div class="decision-notice"', "</div>")  # no undo of undo
@@ -294,7 +294,7 @@ def test_a_decision_after_the_session_ended_comes_back_after_sign_in(ux):
     page = response.text
     assert "<h1>Please sign in again</h1>" in page
     assert "Your session ended, so this was not saved." in page
-    assert "Sign in again to come back to the same decision." in page
+    assert "Sign in again to come back to the same question." in page
     assert 'href="/dev-login"' in page  # the sign-in choices are on the page itself
     # app.js shows this line when this tab kept a draft of that form.
     assert f'<p class="hint" data-draft-for="/jobs/{ux.job_id}/review/p1-e2" hidden>' in page

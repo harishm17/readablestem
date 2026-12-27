@@ -1,7 +1,8 @@
 {% extends "base.html" %}
+{% from "_back_link.html" import back_link %}
 {% block title %}{% if errors %}Error: {% endif %}Two questions about {{ doc_title }}{% endblock %}
 {% block content %}
-<p class="crumb"><a href="/jobs/{{ job_id }}">Back to the document</a></p>
+{{ back_link("/jobs/" ~ job_id, "Back to the document") }}
 <h1>Two questions about {{ doc_title }}</h1>
 {% include "_error_summary.html" %}
 {% if answered %}

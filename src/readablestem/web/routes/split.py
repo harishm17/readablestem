@@ -887,7 +887,7 @@ class SplitBuilder:
         total = len(self.queue)
         if decision is None and fix is None:
             ready = self.ready()
-            title = "Every question is answered." if total else "Nothing needs your decision."
+            title = "Every question is answered." if total else "Nothing needs an answer."
             return Panel(mode="done", title=title, ready=ready)
         if decision is not None:
             lead = decision.lead
@@ -897,7 +897,7 @@ class SplitBuilder:
                 decision_key=decision.key,
             )
             if decision.open:
-                panel.status, panel.status_class = "Needs your decision", "pill-required"
+                panel.status, panel.status_class = "Needs your answer", "pill-required"
             else:
                 states = {self.item(f).status_label for f in decision.fixes}
                 said = ", ".join(_first_lower(s) for s in sorted(states))
@@ -1741,7 +1741,7 @@ def _page_question(group: PageGroupView) -> str:
 def headline(open_count: int, total: int) -> str:
     """The one short line at the top. Counts questions, never fixes."""
     if total == 0:
-        return "Nothing needs your decision."
+        return "Nothing needs an answer."
     if open_count == 0:
         return "Every question is answered."
     if open_count == total:
