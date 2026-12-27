@@ -12,13 +12,17 @@ from __future__ import annotations
 
 import base64
 import re
+import sqlite3
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
+import jinja2
 import pymupdf
 from fastapi.testclient import TestClient
+from sqlalchemy import event
+from sqlalchemy.engine import Engine
 
 from readablestem.config import Settings
 from readablestem.core.budget import JobBudget
@@ -264,6 +268,19 @@ def csrf_from(html: str) -> str:
     return match.group(1)
 
 
+# Compiled templates, kept between tests and runs: each test builds its own app, and without
+# this each app compiles every template again. Keyed by a template's path and the hash of its
+# source, so an edited template is compiled again.
+COMPILED_TEMPLATES = jinja2.FileSystemBytecodeCache()
+
+
+@event.listens_for(Engine, "connect")
+def _no_disk_sync(connection: Any, _record: Any) -> None:
+    """A test database need not survive a power cut, so SQLite does not wait for the disk."""
+    if isinstance(connection, sqlite3.Connection):
+        connection.execute("PRAGMA synchronous=OFF")
+
+
 class WebEnv:
     """One app + database for a test, plus helpers to drive it like a browser."""
 
@@ -274,6 +291,7 @@ class WebEnv:
             self.settings, converter=self.converter, client_factory=fake_client_factory
         )
         self.ctx = self.app.state.ctx
+        self.ctx.templates.env.bytecode_cache = COMPILED_TEMPLATES
         if self.settings.feature_latex_source or self.settings.feature_word_source:
             self.ctx.sandbox.set("pass")  # as if the probe had passed on this machine
 
