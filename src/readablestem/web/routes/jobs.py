@@ -618,7 +618,7 @@ def _remade(ctx: AppContext, session: Session, job: Job) -> bool:
     try:
         result = DocumentResult.model_validate(job.result_json or {})
         with (
-            notation.in_force(ctx.factory, ctx.settings, job.id),
+            notation.in_force(ctx.factory, ctx.settings, job.id, session),
             figure_images.recorded() as pictures,
         ):
             html = rerender_job_html(
@@ -764,7 +764,7 @@ def served_html(ctx: AppContext, session: Session, job: Job, state: output.Expor
             html = rerender_job_html(job, result, crops, checked_on=checked_on, audience=CHECKER)
             return output.marked(html, state)
 
-        with notation.in_force(ctx.factory, ctx.settings, job.id) as options:
+        with notation.in_force(ctx.factory, ctx.settings, job.id, session) as options:
             made_from = (
                 *_moves(job),
                 assemble.RENDER_VERSION,

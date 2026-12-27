@@ -586,8 +586,7 @@ def test_a_wait_is_measured_from_the_last_move_into_the_queue(site):
     assert site.run_worker() == job_id
 
     def waited() -> int:
-        with session_scope(site.ctx.factory) as session:
-            return queue_numbers(session, site.ctx)["oldest_wait_s"]
+        return queue_numbers(site.ctx)["oldest_wait_s"]
 
     day = timedelta(days=1)
     with session_scope(site.ctx.factory) as session:

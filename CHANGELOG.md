@@ -47,6 +47,8 @@
   after ten minutes, figures after fifteen, page pictures after an hour.
 - A deleted account's address leaves the web process's memory with it. The database library kept some
   addresses, course names and sign-in ids until a restart, with the statements it had prepared.
+- Many people opening drafts at the same moment no longer stop the site. Twenty at once made every page wait
+  half a minute and refused some; a request now uses one database connection, not two.
 
 ## Pipeline 0.5.42, render 19 (2026-12-27): the whole site redrawn and reworded, and review asks only what matters
 
