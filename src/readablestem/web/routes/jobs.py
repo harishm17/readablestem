@@ -620,6 +620,7 @@ def _remade(ctx: AppContext, session: Session, job: Job) -> bool:
         with (
             notation.in_force(ctx.factory, ctx.settings, job.id),
             figure_images.recorded() as pictures,
+            drafts.cleaned_equations(job.id),
         ):
             html = rerender_job_html(
                 job,
@@ -837,7 +838,8 @@ def _draft(
         crops = _crops(session, job.id)
         if not settled and settle_pictures(result, crops):
             raise _FileFirst
-        html = rerender_job_html(job, result, crops, checked_on=checked_on, audience=CHECKER)
+        with drafts.cleaned_equations(job.id):
+            html = rerender_job_html(job, result, crops, checked_on=checked_on, audience=CHECKER)
         return output.marked(html, state)
 
     with notation.in_force(ctx.factory, ctx.settings, job.id) as options:
