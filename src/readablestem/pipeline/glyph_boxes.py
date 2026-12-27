@@ -47,9 +47,11 @@ the page is spaced by, still tell it. Text that really is a point high has width
 
 from __future__ import annotations
 
-from collections import Counter
-from collections.abc import Callable, Iterable, Sequence
+from collections import Counter, OrderedDict
+from collections.abc import Callable, Generator, Iterable, Sequence
+from contextlib import contextmanager, suppress
 from dataclasses import dataclass
+from functools import partial
 from statistics import median
 from typing import Any
 
@@ -66,6 +68,128 @@ Box = tuple[float, float, float, float]
 
 # A rectangle no glyph's unfitted box can lie outside of: MuPDF takes `clip=` as the area to read.
 EVERYWHERE = (-1e4, -1e4, 1e4, 1e4)
+
+
+def read_text(page: pymupdf.Page, option: str = "text", **kwargs: Any) -> Any:
+    """`page.get_text(option, **kwargs)`, a "dict" or "rawdict" without its picture blocks (and
+    each block's `number` counted without them).
+
+    Such a dictionary holds the file of each picture on the page, and MuPDF decodes a picture that
+    is not stored as a JPEG and encodes it again for that: 0.25 s for 1,500 x 1,500 pixels, on each
+    of the 13 to 19 reads of a page. Nobody here reads those files, but a crop drawn later needs
+    the pictures decoded (`draw`).
+    `TEXT_PRESERVE_IMAGES` stays as the caller has it too: without the pictures in the text page
+    MuPDF joins the text on both sides of one, and the page has other lines and blocks."""
+    flags = _flags(kwargs, pymupdf.TEXTFLAGS_DICT)
+    textpage = kwargs.get("textpage")
+    pictures = textpage is not None or flags & pymupdf.TEXT_PRESERVE_IMAGES
+    if option not in ("dict", "rawdict") or not pictures:
+        return pymupdf.Page.get_text(page, option, **kwargs)
+    if textpage is None:
+        textpage = page.get_textpage(clip=kwargs.get("clip"), flags=flags)
+    with _pictures_aside(textpage, page.parent):
+        return pymupdf.Page.get_text(page, option, **{**kwargs, "textpage": textpage})
+
+
+@contextmanager
+def _pictures_aside(textpage: pymupdf.TextPage, document: Any) -> Generator[None]:
+    """The boxes of the text page's picture blocks, moved off the page during the block: PyMuPDF
+    leaves a picture that is not on the page out of its dictionaries, before it encodes it. They
+    are put back, since the layout add-on goes on reading its text page."""
+    mupdf, stored = pymupdf.mupdf, textpage.this.m_internal
+    x, y = stored.mediabox.x1 + 1, stored.mediabox.y1 + 1
+    boxes, images = [], []
+    at = mupdf.ll_fz_stext_page_block_iterator_begin_dfs(stored)
+    while at.block:
+        if at.block.type == mupdf.FZ_STEXT_BLOCK_IMAGE:
+            box = at.block.bbox
+            boxes.append((box, (box.x0, box.y0, box.x1, box.y1)))
+            if mupdf.ll_fz_contains_rect(stored.mediabox, box):
+                images.append(mupdf.FzStextBlock(at.block).i_image())
+        at = mupdf.ll_fz_stext_page_block_iterator_next_dfs(at)
+    if images:
+        _note_left_out(images, document)
+    try:
+        for box, _ in boxes:
+            box.x0, box.y0, box.x1, box.y1 = x, y, x + 1, y + 1
+        yield
+    finally:
+        for box, place in boxes:
+            box.x0, box.y0, box.x1, box.y1 = place
+
+
+# The pictures `read_text` left out since the last drawing, by address, the latest read last: each
+# with the number of its document.
+_LEFT_OUT: OrderedDict[int, tuple[Any, int]] = OrderedDict()
+
+
+def _note_left_out(images: Iterable[Any], document: Any) -> None:
+    """Keep hold of the pictures PyMuPDF would have decoded to encode them, and of the masks: a
+    read that carries them leaves them whole in MuPDF's store, for `draw`. The store drops the
+    oldest over its size, and so does this."""
+    for image in images:
+        for part in (image if _encoded(image) else None, image.mask()):
+            if part is not None and part.m_internal:
+                key = part.m_internal_value()
+                _LEFT_OUT[key] = part, document._graft_id
+                _LEFT_OUT.move_to_end(key)
+    size = sum(_decoded_size(part) for part, _ in _LEFT_OUT.values())
+    while size > pymupdf.mupdf.FZ_STORE_DEFAULT and len(_LEFT_OUT) > 1:
+        size -= _decoded_size(_LEFT_OUT.popitem(last=False)[1][0])
+
+
+def _decoded_size(image: Any) -> int:
+    return image.w() * image.h() * max(image.n(), 1)
+
+
+def draw(page: pymupdf.Page, **kwargs: Any) -> pymupdf.Pixmap:
+    """`page.get_pixmap(**kwargs)`, for a page whose text was read with `read_text`. The pictures
+    left out of the reads are decoded whole first, once, as PyMuPDF's own reads leave them: MuPDF
+    then draws a part of the page from the whole picture. Without that it decodes only the part it
+    draws, and sets it down up to half a pixel off."""
+    mupdf = pymupdf.mupdf
+    for image, _ in _LEFT_OUT.values():
+        with suppress(RuntimeError, mupdf.FzErrorBase):  # a broken picture has no pixels
+            mupdf.fz_get_unscaled_pixmap_from_image(image)
+    _LEFT_OUT.clear()
+    return pymupdf.Page.get_pixmap(page, **kwargs)
+
+
+def close(document: pymupdf.Document) -> None:
+    """Close the document, and let go of its pictures the reads left out. Those of another open
+    document stay: its next drawing needs them."""
+    for key in [k for k, (_, number) in _LEFT_OUT.items() if number == document._graft_id]:
+        del _LEFT_OUT[key]
+    document.close()
+
+
+def empty_store() -> None:
+    """Empty MuPDF's store, and what the reads would have left in it."""
+    _LEFT_OUT.clear()
+    pymupdf.TOOLS.store_shrink(100)
+
+
+def _encoded(image: Any) -> bool:
+    """Whether PyMuPDF encodes this picture. The rest it hands on as the file stores them: a JPEG
+    (not one in CMYK, whose colors it turns round) and its like."""
+    mupdf = pymupdf.mupdf
+    stored = mupdf.ll_fz_compressed_image_buffer(image.m_internal)
+    kind = stored.params.type if stored else mupdf.FZ_IMAGE_UNKNOWN
+    if kind < mupdf.FZ_IMAGE_BMP or kind == mupdf.FZ_IMAGE_JBIG2:
+        return True
+    return kind == mupdf.FZ_IMAGE_JPEG and image.n() == 4
+
+
+@contextmanager
+def text_without_pictures(page: pymupdf.Page) -> Generator[None]:
+    """For PyMuPDF's own code that reads `page` (`find_tables` and the layout add-on read it up to
+    six times): during the block its `page.get_text` is `read_text`."""
+    page.get_text = partial(read_text, page)
+    page.get_pixmap = partial(draw, page)
+    try:
+        yield
+    finally:
+        del page.get_text, page.get_pixmap
 
 
 @dataclass(frozen=True)
@@ -115,7 +239,7 @@ def _lost(page: pymupdf.Page, blocks: list[dict[str, Any]], flags: int, kwargs: 
     (`_Clip`). None where no glyph is given back, so `blocks` stands as it is."""
     if "textpage" in kwargs:  # a read of its own: nothing to ask again
         return None
-    wide = page.get_text("rawdict", **{**kwargs, "flags": flags, "clip": EVERYWHERE})["blocks"]
+    wide = read_text(page, "rawdict", **{**kwargs, "flags": flags, "clip": EVERYWHERE})["blocks"]
     moved: list[dict[str, Any]] = []
     fit(wide, moved)
     if not moved:
@@ -182,9 +306,10 @@ def _flags(kwargs: dict[str, Any], default: int) -> int:
 
 
 def raw_blocks(page: pymupdf.Page, **kwargs: Any) -> list[dict[str, Any]]:
-    """`page.get_text("rawdict", **kwargs)["blocks"]`, its boxes fitted, and the glyphs MuPDF
-    lost to a wrong box given back where the fitted box is on the page (module text)."""
-    blocks = page.get_text("rawdict", **kwargs)["blocks"]
+    """`page.get_text("rawdict", **kwargs)["blocks"]` without the pictures (`read_text`), its
+    boxes fitted, and the glyphs MuPDF lost to a wrong box given back where the fitted box is on
+    the page (module text)."""
+    blocks = read_text(page, "rawdict", **kwargs)["blocks"]
     fit(blocks)
     return _lost(page, blocks, _flags(kwargs, pymupdf.TEXTFLAGS_RAWDICT), kwargs) or blocks
 

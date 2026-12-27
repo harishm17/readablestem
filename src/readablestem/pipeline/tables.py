@@ -76,7 +76,7 @@ from readablestem.core.types import (
     TableGrid,
     grid_problems,
 )
-from readablestem.pipeline import hyphens, script_marks, table_model
+from readablestem.pipeline import glyph_boxes, hyphens, script_marks, table_model
 from readablestem.pipeline.output_chars import BRACKET_PIECES
 
 if TYPE_CHECKING:
@@ -726,7 +726,8 @@ def propose(page: pymupdf.Page, budget: DetectorBudget | None = None) -> list[Pr
     started = time.thread_time()  # this thread's CPU time: a busy machine costs none of it
     with _pdf_lock(), _quiet_stdout() as captured:
         try:
-            finder = page.find_tables(union=True, refine=True)
+            with glyph_boxes.text_without_pictures(page):
+                finder = page.find_tables(union=True, refine=True)
         except Exception as exc:  # find_tables catches most errors itself (returns None)
             log.warning("table detection failed on a page: %s", type(exc).__name__)
             _missed(budget)
@@ -2649,7 +2650,7 @@ def _crop(page: pymupdf.Page, box: BBox) -> tuple[np.ndarray, BBox, float] | Non
         if clip.is_empty or clip.width < 2 or clip.height < 2:
             return None
         zoom = CROP_DPI / 72.0
-        pixmap = page.get_pixmap(matrix=pymupdf.Matrix(zoom, zoom), clip=clip, alpha=False)
+        pixmap = glyph_boxes.draw(page, matrix=pymupdf.Matrix(zoom, zoom), clip=clip, alpha=False)
         if pixmap.n < 3:
             return None
         image = np.frombuffer(pixmap.samples, dtype=np.uint8).reshape(

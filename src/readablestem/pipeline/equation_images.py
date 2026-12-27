@@ -31,6 +31,8 @@ from dataclasses import dataclass
 import numpy as np
 import pymupdf
 
+from readablestem.pipeline import glyph_boxes
+
 # `Element.reasons` of an equation that is a picture.
 REASON = "equation image"
 
@@ -99,8 +101,12 @@ def profile_of(page: pymupdf.Page, box: tuple[float, float, float, float]) -> Pr
         return None
     zoom = min(RENDER_DPI / 72.0, RENDER_SIDE / max(clip.width, clip.height))
     try:
-        pix = page.get_pixmap(
-            matrix=pymupdf.Matrix(zoom, zoom), clip=clip, colorspace=pymupdf.csRGB, alpha=False
+        pix = glyph_boxes.draw(
+            page,
+            matrix=pymupdf.Matrix(zoom, zoom),
+            clip=clip,
+            colorspace=pymupdf.csRGB,
+            alpha=False,
         )
     except (RuntimeError, ValueError):
         return None

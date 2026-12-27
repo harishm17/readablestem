@@ -157,7 +157,9 @@ The order and the regions of a page are found by rules, with no learned layout r
    [tables.md](tables.md) "Math cells from glyphs").
 1. **Characters.** PyMuPDF's raw text dictionary with `TEXT_ACCURATE_BBOXES`, so glyph boxes
    are tight. Without it, a fraction's numerator and denominator boxes overlap the main
-   line and cannot be told apart. Ligatures are expanded. A glyph the file's own table does
+   line and cannot be told apart. No read carries the files of the page's pictures, which MuPDF
+   encodes again for each read (`glyph_boxes.read_text`); they are decoded once before the next
+   drawing, which takes its pixels from the whole picture (`glyph_boxes.draw`). Ligatures are expanded. A glyph the file's own table does
    not decode is read by the name the font gives it (`pipeline/glyph_names.py`, "Glyph names"
    below), then, for a font with no usable table, as what the font draws
    (`pipeline/font_codes.py`, "Font code tables" below); one that stays undecoded is a gap mark.

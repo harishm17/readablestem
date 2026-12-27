@@ -12,7 +12,7 @@ import pymupdf
 import pytest
 
 from readablestem.core.types import Element, Kind
-from readablestem.pipeline import tables
+from readablestem.pipeline import glyph_boxes, tables
 from readablestem.pipeline.layout import (
     LayoutError,
     access,
@@ -259,3 +259,55 @@ def test_a_figures_picture_is_cut_clear_of_the_text_beside_it():
     )
     region = clear_region(doc.tobytes(), graph, [])
     assert region is not None and 100 < region[1] < 104
+
+
+def test_a_page_is_read_without_its_pictures_files_and_with_the_same_text():
+    """The words on both sides of an icon in a line stay two blocks, as with the picture read. The
+    table detector's own reads carry no picture either, and find its box in place afterwards."""
+    pixmap = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 40, 40), False)
+    pixmap.clear_with(90)
+    with pymupdf.open() as doc:
+        page = doc.new_page()
+        page.insert_text((72, 100), "Press")
+        page.insert_image((104, 90, 114, 102), pixmap=pixmap)
+        page.insert_text((118, 100), "to start the cart.")
+        data = doc.tobytes()
+
+    def words(blocks):
+        return [[line["bbox"] for line in b["lines"]] for b in blocks if "lines" in b]
+
+    with pymupdf.open(stream=data) as doc:
+        page = doc[0]
+        whole = page.get_text("dict")["blocks"]
+        no_pictures = pymupdf.TEXTFLAGS_DICT & ~pymupdf.TEXT_PRESERVE_IMAGES
+        assert words(page.get_text("dict", flags=no_pictures)["blocks"]) != words(whole)
+        with glyph_boxes.text_without_pictures(page):
+            kept = page.get_textpage(flags=pymupdf.TEXTFLAGS_DICT)
+            seen = page.get_text("dict", textpage=kept)["blocks"]
+        assert page.get_text("dict", textpage=kept)["blocks"] == whole
+    for read in (access.page_blocks(data, 0), seen):
+        assert words(read) == words(whole) and not any("image" in block for block in read)
+
+
+def test_a_crop_is_the_same_whether_or_not_the_text_read_packs_the_pictures():
+    """MuPDF draws a part of a picture from the whole one when a read has left it decoded, and else
+    from that part alone, a little beside it."""
+    pixmap = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 900, 900), False)
+    pixmap.clear_with(255)
+    for n in range(0, 900, 7):
+        pixmap.set_rect(pymupdf.IRect(n, 0, n + 3, 900), (20, 90, 160))
+    with pymupdf.open() as doc:
+        doc.new_page().insert_image((100, 100, 400, 400), pixmap=pixmap)
+        data = doc.tobytes()
+    box = (163, 171, 290, 333)
+
+    def cropped(read):
+        release()
+        glyph_boxes.empty_store()
+        with access._cached_page(data, 0) as page:
+            read(page)
+        return crop(data, element(box))
+
+    whole = cropped(lambda page: page.get_text("dict"))
+    assert cropped(lambda page: None) != whole
+    assert cropped(lambda page: glyph_boxes.read_text(page, "dict")) == whole

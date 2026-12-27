@@ -2242,6 +2242,8 @@ is `convert_isolated`, which has `convert_pdf`'s signature.
   child dies with the web process (`PR_SET_PDEATHSIG` on Linux, and the end of its socket).
   Its own process group is killed with it, which takes the render probes (`layout._probe_pages`)
   too.
+- *Python's collector.* The child raises its thresholds as the web process does, and freezes what
+  the imports made: 1.5 s of collector time on a 100-page file, not 8.7, at the same peak memory.
 - *Wall clock.* The worker's own limit (`job_time_limit_s`) is unchanged. At its end the worker
   cancels the attempt, the converter sees that within 0.2 s, kills the child and the job fails
   `timeout`: no thread is left behind, so `conversion_abandoned` no longer happens for a hung
