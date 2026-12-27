@@ -5,11 +5,16 @@ for a run of clicks. The real pipeline and the offline client, as test_web_pipel
 from __future__ import annotations
 
 import pytest
+from sqlalchemy import select
 
-from fixtures.web.support import fetch
+from fixtures.web.support import fetch, job_id_from, upload
 from readablestem.core.types import DocumentResult
-from readablestem.web.db import Job, session_scope
-from test_web_pipeline import Site, csrf_from, paragraph, review, site  # noqa: F401
+from readablestem.pipeline import figure_images
+from readablestem.web import finished_page
+from readablestem.web.db import Blob, Job, session_scope
+from readablestem.web.worker import Worker
+from test_assemble_figures import png
+from test_web_pipeline import PDF, Site, csrf_from, paragraph, review, site  # noqa: F401
 
 
 def accept(site: Site, element_id: str):
@@ -28,6 +33,81 @@ def test_every_way_to_get_the_file_or_its_checks_refreshes_it(site, path):
     response = fetch(site.browser, f"/jobs/{site.job_id}{path}")
     assert response.status_code == 200, path
     assert site.job(site.job_id).html_stale is False, path
+
+
+def convert_again(site: Site) -> str:
+    """Another conversion of the same file. Its job's id."""
+    job_id = job_id_from(upload(site.browser, PDF.read_bytes(), filename="again.pdf"))
+    worker = Worker(
+        site.ctx.settings,
+        site.ctx.factory,
+        converter=site.ctx.converter,
+        client_factory=site.ctx.client_factory,
+    )
+    assert worker.run_once() == job_id
+    return job_id
+
+
+def test_a_converted_document_is_stored_as_its_first_view_would_make_it(site):
+    """Nobody waits for it: the conversion ends with the file a view would make, and with what
+    is stored beside it."""
+    stored = site.job(site.job_id)
+    assert stored.html_stale is False
+    with session_scope(site.ctx.factory) as session:
+        job = session.get(Job, site.job_id)
+        assert job is not None
+        job.html_stale = True
+    assert site.browser.get(f"/jobs/{site.job_id}").status_code == 200
+    made = site.job(site.job_id)
+    for name in ("html", "html_version", "result_json", "open_decisions", "state_facts"):
+        assert getattr(made, name) == getattr(stored, name), name
+
+
+def test_a_title_set_after_the_page_was_made_is_not_lost(site, monkeypatch):
+    """The page is made before the result is stored: a write in between is in the file."""
+    real = finished_page.make_isolated
+
+    def then_titled(*args, **kwargs):
+        page = real(*args, **kwargs)
+        with session_scope(site.ctx.factory) as session:
+            job = session.scalar(select(Job).where(Job.status == "running"))
+            assert job is not None
+            job.title_override = "Set at the last moment"
+        return page
+
+    monkeypatch.setattr(finished_page, "make_isolated", then_titled)
+    job_id = convert_again(site)
+    assert fetch(site.browser, f"/jobs/{job_id}/download").status_code == 200
+    assert "<title>Set at the last moment</title>" in (site.job(job_id).html or "")
+
+
+def test_a_file_made_again_encodes_only_the_pictures_that_changed(site, monkeypatch):
+    """Also in a process that never saw them: after a restart, or another document's deletion."""
+    encoded, real = [], figure_images._student_image
+    monkeypatch.setattr(
+        figure_images, "_student_image", lambda *args: encoded.append(1) or real(*args)
+    )
+    pictures = site.crops(site.job_id)
+    before = site.job(site.job_id).html or ""
+    assert before.count("data:image/") >= 1
+
+    figure_images.clear_cache()
+    review(site, decisions(site)[0], action="reject")
+    assert site.browser.get(f"/jobs/{site.job_id}").status_code == 200
+    assert encoded == []
+    assert (site.job(site.job_id).html or "") != before
+
+    shown = next(e for e in pictures if f'<figure id="{e}"' in before)
+    figure_images.clear_cache()
+    with session_scope(site.ctx.factory) as session:
+        crop = session.scalar(
+            select(Blob).where(Blob.job_id == site.job_id, Blob.element_id == shown)
+        )
+        job = session.get(Job, site.job_id)
+        assert crop is not None and job is not None
+        crop.content, job.html_stale = png(90, 60), True
+    assert site.browser.get(f"/jobs/{site.job_id}").status_code == 200
+    assert encoded == [1]
 
 
 def test_a_page_made_by_an_older_renderer_is_made_again_once(site):

@@ -316,6 +316,7 @@ def test_accept_updates_the_result_records_the_edit_and_rerenders(web):
 
 def test_an_equation_edit_that_fails_a_check_is_not_saved(web):
     before = settled(web)
+    web.pipeline.rendered.clear()  # the finish made the page once already
     response = post(web, "p1-e3", action="edit", latex="\\bad{y}")
     assert response.status_code == 422
     assert "<title>Error: All items as a list" in response.text

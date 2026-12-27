@@ -40,13 +40,18 @@ import stat
 import subprocess
 import sys
 import tempfile
+import threading
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
+from typing import IO
 
 POLL_SECONDS = 0.1
 # How long the Landlock supervisor has to kill and reap the program's tree after SIGTERM.
 TERM_GRACE_SECONDS = 3.0
+# How often `run_confined` lets its caller look around while the child works (`waiting`).
+WAITING_POLL_SECONDS = 0.5
 # Processes (threads count) the program and what it starts may add to what this user already has,
 # and open files. RLIMIT_NPROC counts every task of the user, the web app's threads included, so
 # the limit is "now plus this much", worked out when the sandbox starts (`_nproc_limit`).
@@ -715,14 +720,18 @@ def confined(
 def run_confined(
     command: list[str],
     env: dict[str, str],
-    data: bytes,
+    data: bytes | Callable[[IO[bytes]], None],
     timeout_s: float,
     *,
     read: tuple[Path, ...] = (),
+    waiting: Callable[[], None] | None = None,
 ) -> subprocess.CompletedProcess[bytes]:
     """`command` run to its end as a `confined` child (reading `read` too), with `data` on its
-    stdin and its stdout and stderr captured; raises what `subprocess.run` raises
-    (`TimeoutExpired`, once `stop` has ended it, and `OSError`)."""
+    stdin (or what `data` writes there itself, from a thread, so a large input is not held twice)
+    and its stdout and stderr captured; raises what `subprocess.run` raises
+    (`TimeoutExpired`, once `stop` has ended it, and `OSError`). `waiting` is called every
+    `WAITING_POLL_SECONDS` while it runs; what it raises ends the child and is raised here."""
+    ends = time.monotonic() + timeout_s
     with (
         confined(command, env, read=read) as (argv, environment),
         subprocess.Popen(
@@ -734,11 +743,34 @@ def run_confined(
         ) as proc,
     ):
         try:
-            out, err = proc.communicate(data, timeout=timeout_s)
-        except subprocess.TimeoutExpired:
+            if waiting is None and isinstance(data, bytes):
+                out, err = proc.communicate(data, timeout=timeout_s)
+            else:
+                # `communicate` called again after a timeout does not go on sending its input.
+                feeder = threading.Thread(target=_feed, args=(proc.stdin, data), daemon=True)
+                proc.stdin = None
+                feeder.start()
+                while True:
+                    try:
+                        out, err = proc.communicate(timeout=WAITING_POLL_SECONDS)
+                        break
+                    except subprocess.TimeoutExpired:
+                        if time.monotonic() >= ends:
+                            raise
+                        if waiting is not None:
+                            waiting()
+        except BaseException:
             stop(proc)
             raise
         return subprocess.CompletedProcess(argv, proc.returncode, out, err)
+
+
+def _feed(stdin: IO[bytes], data: bytes | Callable[[IO[bytes]], None]) -> None:
+    with contextlib.suppress(OSError), stdin:  # the child ended before it had read it all
+        if isinstance(data, bytes):
+            stdin.write(data)
+        else:
+            data(stdin)
 
 
 def stop(proc: subprocess.Popen, *, group: bool = False) -> None:

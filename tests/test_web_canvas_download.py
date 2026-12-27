@@ -43,11 +43,11 @@ def finished_job(env) -> str:
 
 
 def keep_stored_page(env, job_id: str) -> None:
-    """The page as the fake converter wrote it: not made again from the result on first use."""
+    """The page as the fake converter wrote it, not the one made from its result."""
     with session_scope(env.ctx.factory) as session:
         job = session.get(Job, job_id)
         assert job is not None
-        job.html_stale = False
+        job.html, job.html_stale = env.converter.output.result.html, False
 
 
 def ready_job(env) -> str:
