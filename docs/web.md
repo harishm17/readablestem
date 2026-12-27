@@ -1273,9 +1273,16 @@ who should read it or review it with them. Students get the file from the course
   ask `output.check`). Every partial starts with a comment naming its audiences
   (`{# Audiences: owner, reviewer #}`); `tests/test_audit_authz.py` parses the includes and fails when a partial
   is reached by an audience it does not name.
-- **Drafts are made fresh in the checker's words.** The stored page is the student file. A file that leaves as a
-  draft is made again from the stored result with `audience="checker"` (`routes.jobs.served_html`) and marked as
-  a draft; that page is not stored. See docs/output.md "Audiences of notices".
+- **Drafts are made in the checker's words, once for each version.** The stored page is the student file. A file
+  that leaves as a draft is made from the stored result with `audience="checker"` (`routes.jobs.served_html`) and
+  marked as a draft; that page is not stored. The web process keeps the last one of each document in memory
+  (`web/drafts.py`: at most 64 MB in all, 32 MB for one page, 10 minutes), because the review screen's frame asks for
+  it at every page turned. The access check is asked first, on every request. The page is kept by all it is made
+  from: the row's status, attempt, `result_version` and `output_version`, `RENDER_VERSION`, the count of open
+  decisions, the day of the last one and the run options with the course's notation; so a write needs to tell
+  nobody, and two web processes are each right on their own. It leaves the memory with the document
+  (`ops.retention.delete_jobs`); a deletion made by another process, as the hourly purge is, leaves it there until
+  its 10 minutes are over, and nobody can ask for it. See docs/output.md "Audiences of notices".
 - **One check.** Every route loads its job with `job_access(session, job_id, user, need)`, with `need` `"view"`,
   `"review"` or `"owner"`. A stranger or someone whose share was removed gets the same 404 as for an id that does
   not exist; a shared person asking for more than their right gets a 403 page. A document past its retention time
@@ -2379,6 +2386,7 @@ under the field and the typed text kept. None of it is logged.
 | `web/queue.py` | the decisions, numbered, in order |
 | `web/compare.py`, `web/speech_diff.py` | what differs in an equation, crop geometry, where two readings differ |
 | `web/page_images.py`, `web/pdf_probe.py` | rendering in a child process |
+| `web/drafts.py` | the last draft of each document, kept in memory for its next request |
 | `web/routes/review.py`, `web/review.py` | the decision POST, Undo, the list view; the rules (order, eligibility, validation, table edits, the review version) |
 | `web/edit_check.py` | an edit checked like a proposal |
 | `web/table_card.py`, `templates/_table_card.html` | the table card |

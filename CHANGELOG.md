@@ -23,6 +23,8 @@
 - My documents and the page chooser stay quick while a large file waits for its pages to be chosen: the file
   is read from the database only to show the chooser and to cut out parts. With a 96 MB file waiting, My
   documents takes 15 ms of server time, not 570.
+- Checking a document whose decisions are still open is quicker: its draft is made once for each change, not
+  again for each page turned or each download.
 - My documents no longer slows down with documents that have converted only in part: a list of 20 with 5 of
   them takes 25 ms of server time, not 500.
 - “Listen as a student” loads each picture when it is chosen, not all of them with the page. On the demo the

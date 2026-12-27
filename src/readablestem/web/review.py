@@ -2200,7 +2200,8 @@ def rerender_html(
     it is never stored.
 
     The static checks of the new HTML replace `result.html_checks`, so the job page lists
-    the checks of the file the user downloads, not of the one before the review.
+    the checks of the file the user downloads, not of the one before the review. A draft's
+    page is never stored, so it is not checked.
     `checked_on` is the day of the last decision for the student note ("Your instructor
     reviewed ... on ..."); None writes no date, because a day nobody recorded is not one
     to claim (decisions carried from an earlier conversion have none).
@@ -2253,7 +2254,8 @@ def rerender_html(
         **({"omitted_pages": result.omitted_pages} if result.omitted else {}),
         **({"left_out_blocks": result.left_out_block_pages} if result.left_out_blocks else {}),
     )
-    result.html_checks = html_checks.static_checks(html)
+    if audience != assemble.CHECKER:
+        result.html_checks = html_checks.static_checks(html)
     return html
 
 
