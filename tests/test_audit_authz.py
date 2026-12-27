@@ -59,6 +59,7 @@ ROUTES: dict[tuple[str, str], str] = {
     ("GET", "/healthz/ops"): PUBLIC,  # the status word only
     # Crawler files and the old showcase's redirects (routes/discovery.py): no user data.
     ("GET", "/robots.txt"): PUBLIC,
+    ("GET", "/.well-known/security.txt"): PUBLIC,  # where to report a vulnerability
     ("GET", "/sitemap.xml"): PUBLIC,
     ("GET", "/llms.txt"): PUBLIC,
     ("GET", "/favicon.ico"): PUBLIC,

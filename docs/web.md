@@ -116,6 +116,7 @@ settings and from one text for each fact ("The demo and the public pages").
 | GET `/security` | What is stored and who receives it, access, file handling, what was and was not tested. Everything depends on the settings (`offices.offices_context`) |
 | GET `/status` | Whether conversions are open, whether the AI service answers (`provider_health.observed`: the last 10 minutes of this server's own requests, and says so when there were none), documents waiting and converting; numbers only; 503 when the database does not answer. `?refresh=1` reloads it every minute, only when asked for |
 | GET `/favicon.ico`, `/apple-touch-icon.png`, `/site.webmanifest` | The icons at the root and the web app manifest. Every icon and the social card is drawn from `static/icon.svg` by `scripts/brand_icons.py` |
+| GET `/.well-known/security.txt` | Where to report a vulnerability (RFC 9116): GitHub's private reporting and the contact address, valid for 180 days from the request |
 | GET `/style` | Dev and test only: the tokens and components on one page for the screenshot and axe checks; 404 in production (`web/dev_only.py`) |
 
 **Who holds what** is one partial, `_who_holds.html`: for each company, what it receives and for how long,
