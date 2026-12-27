@@ -431,7 +431,7 @@ def test_a_poison_pdf_fails_its_job_at_once_and_the_next_job_converts(env, monke
     assert job.lease_until is None and job.finished_at is not None
     assert job_error_message(code) != job_error_message("no such code")
     # The web process is still here, and the queue goes on.
-    monkeypatch.setattr(finished_page, "QUICK_ELEMENTS", -1)
+    monkeypatch.setattr(finished_page, "QUICK_S", 0)
     assert worker_with(env).run_once() == good
     assert env.job(good).status == "done"
     assert not env.job(good).html_stale  # its page was made in a child too
@@ -444,7 +444,7 @@ def test_a_page_that_cannot_be_made_is_the_conversions_own_with_its_pictures(
 ):
     """The conversion's own page only names its pictures. Shown because neither the worker nor
     the first view could make the page, it holds every one, as cut."""
-    monkeypatch.setattr(finished_page, "QUICK_ELEMENTS", -1)
+    monkeypatch.setattr(finished_page, "QUICK_S", 0)
     monkeypatch.setattr(finished_page, limit, 0)
     job_id = queue_job(env, file=MIXED_COURSE)
     assert worker_with(env).run_once() == job_id
@@ -532,6 +532,7 @@ def test_a_sigkill_from_outside_is_run_once_more_and_then_said_by_its_cause(
         {"timeout_s": "soon"},
         {"schema": "os:system"},
         {"free_text": True},  # only the page reader asks in free text, and it is off here
+        {"padding": "x" * isolated_convert.MAX_REQUEST_JSON_BYTES},
     ],
 )
 def test_a_model_request_outside_the_bounds_is_answered_with_an_error_not_sent(changes):
@@ -541,7 +542,7 @@ def test_a_model_request_outside_the_bounds_is_answered_with_an_error_not_sent(c
     c.client = type("Never", (), {"run": record, "run_text": record})()  # type: ignore[assignment]
     replies: list = []
     c._reply = lambda ident, **kw: replies.append((ident, kw))  # type: ignore[method-assign]
-    c._model({**MODEL_HEADER, **changes}, [])
+    c._handle([json.dumps({**MODEL_HEADER, **changes}).encode()])
     assert not sent
     assert replies and replies[0][0] == 1 and "error" in replies[0][1]
 
@@ -562,11 +563,12 @@ def test_a_child_flooding_the_parent_with_requests_is_refused(monkeypatch):
 
 
 def test_no_more_is_read_of_a_child_than_fits_beside_what_the_model_is_being_asked(monkeypatch):
-    monkeypatch.setattr(isolated_convert, "HELD_BYTES", 10)
+    request = json.dumps(MODEL_HEADER).encode()
+    monkeypatch.setattr(isolated_convert, "HELD_BYTES", len(request) + 10)
     asked, release, admitted = threading.Event(), threading.Event(), threading.Event()
     c = conversion()
     c._model = lambda *_: asked.set() or release.wait(5)  # type: ignore[method-assign]
-    c._handle([json.dumps(MODEL_HEADER).encode(), b"8 bytes."])
+    c._handle([request, b"8 bytes."])
     assert asked.wait(5)
     threading.Thread(target=lambda: c._admit(8) and admitted.set(), daemon=True).start()
     assert not admitted.wait(0.3)

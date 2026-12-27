@@ -120,6 +120,8 @@ _EXTRA_ENV = ("TABLE_MODEL_DIR", "XDG_CACHE_HOME", "HOME", sandbox.BACKEND_ENV)
 _NOT_FOR_CHILD = frozenset({"database_url", "admin_emails"})
 # Bounds on what a model request from the child may ask the parent to send.
 MAX_IMAGES_PER_REQUEST = 32
+# Its JSON: the instructions and the words of a page, 22 KB at most in the documents measured.
+MAX_REQUEST_JSON_BYTES = 1024 * 1024
 # The longest code or element id of a reported pair the parent logs.
 MAX_REPORTED_CHARS = 120
 # The longest name of a picture: what its column holds (`db.Blob.element_id`).
@@ -736,20 +738,21 @@ class _Conversion:
         frame is covered by that, not what the callbacks do with it."""
         try:
             header = json.loads(parts[0])
-            action = self._parse(header["op"], header, [bytes(p) for p in parts[1:]])
+            blobs = [bytes(p) for p in parts[1:]]
+            action = self._parse(header["op"], header, blobs, json_bytes=len(parts[0]))
         except (KeyError, TypeError, IndexError, AttributeError, ValueError) as exc:
             raise _Protocol(type(exc).__name__) from None
         return action()
 
     def _parse(
-        self, op: str, header: dict[str, Any], blobs: list[bytes]
+        self, op: str, header: dict[str, Any], blobs: list[bytes], *, json_bytes: int
     ) -> Callable[[], ConversionOutput | None]:
         """Check one frame and say what to do about it (a function to call): nothing here
         calls out. Raises `_Protocol`, or what reading a missing or misshapen field raises."""
         if op == "model":
             if not isinstance(header["id"], int):
                 raise _Protocol("id")
-            return lambda: self._spawn(header, blobs)
+            return lambda: self._spawn(header, blobs, json_bytes)
         if op == "progress":
             done, total, ident = header["done"], header["total"], header["id"]
             ok = all(isinstance(n, int) and not isinstance(n, bool) for n in (done, total, ident))
@@ -812,21 +815,29 @@ class _Conversion:
     def _fail(failure: Exception) -> None:
         raise failure
 
-    def _spawn(self, header: dict[str, Any], images: list[bytes]) -> None:
+    def _spawn(self, header: dict[str, Any], images: list[bytes], json_bytes: int) -> None:
         """Ask the model on a thread of its own. Until it has answered, no more is read of the
-        child than fits beside the images (`_admit`): many requests can be open, each as large as
-        a frame."""
+        child than fits beside the request (`_admit`): many can be open, each with as many
+        pictures as a frame holds. What is kept of its JSON is what is asked, not what was read."""
+        ident = header["id"]
+        try:
+            if json_bytes > MAX_REQUEST_JSON_BYTES:
+                raise _Protocol("request")
+            ask = self._question(header, images)
+        except Exception as exc:
+            self._reply(ident, error=protocol.error_to_wire(exc))
+            return
         with self.flight_lock:
             if self.in_flight >= self.max_in_flight:
                 raise _Protocol("flood")
             self.in_flight += 1
-        size = sum(map(len, images))
+        size = json_bytes + sum(map(len, images))
         with self.held_changed:
             self.asking += size
 
         def run() -> None:
             try:
-                self._model(header, images)
+                self._model(ident, ask)
             finally:
                 with self.flight_lock:
                     self.in_flight -= 1
@@ -947,21 +958,21 @@ class _Conversion:
             timeout_s=header["timeout_s"],
         )
 
-    def _model(self, header: dict[str, Any], images: list[bytes]) -> None:
-        """One model request, on its own thread: the real client, the job's budget."""
-        ident = header.get("id")
-        if not isinstance(ident, int):
-            return
+    def _question(self, header: dict[str, Any], images: list[bytes]) -> Callable[[], Any]:
+        """The checked request, as a call of the real client with the job's budget."""
+        request, is_fallback = self._request(header, images), bool(header["is_fallback"])
+        if request.free_text:
+            run_text = getattr(self.client, "run_text", None)
+            if run_text is None:
+                raise _Protocol("request")
+            return lambda: run_text(request, is_fallback=is_fallback)
+        schema = resolve_schema(header["schema"])
+        return lambda: self.client.run(request, schema, is_fallback=is_fallback)
+
+    def _model(self, ident: int, ask: Callable[[], Any]) -> None:
+        """One model request, on its own thread."""
         try:
-            request = self._request(header, images)
-            if request.free_text:
-                run_text = getattr(self.client, "run_text", None)
-                if run_text is None:
-                    raise _Protocol("request")
-                value = run_text(request, is_fallback=bool(header["is_fallback"]))
-            else:
-                schema = resolve_schema(header["schema"])
-                value = self.client.run(request, schema, is_fallback=bool(header["is_fallback"]))
+            value = ask()
         except Exception as exc:  # BudgetExceeded and ConfigError reach the child as such
             self._reply(ident, error=protocol.error_to_wire(exc))
             return
