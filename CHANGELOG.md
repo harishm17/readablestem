@@ -22,8 +22,10 @@
   files in half. The bytes to store leave that process before it opens a page.
 - Uploading a revised version compares its left-out pages and hand-added pictures in one process for each
   file: 22 of them in 2 seconds, not 11.
-- The PDFs of one upload are checked up to three at once while nobody else uploads, each in its own process.
-  Ten course files take about half the time again.
+- The PDFs of one upload are checked two at once while nobody else uploads, each in its own process.
+  Ten course files take about half the time again. One place stays free, so the next person's upload does not
+  wait for them. The checks of one upload may take three minutes together, not two.
+- A server that cannot start another thread no longer leaves the process of an upload's check running.
 - My documents and the page chooser stay quick while a large file waits for its pages to be chosen: the file
   is read from the database only to show the chooser and to cut out parts. With a 96 MB file waiting, My
   documents takes 15 ms of server time, not 570.
@@ -31,7 +33,8 @@
   in all; before, more than 128 MB (about 33 pages) ended the job as if the file had crashed the converter.
   A document over the new limit is told so, and to split it into smaller parts.
 - Checking a document whose decisions are still open is quicker: its draft is made once for each change, not
-  again for each page turned or each download.
+  again for each page turned or each download. The draft leaves the web process's memory five minutes
+  after it was last asked for.
 - My documents no longer slows down with documents that have converted only in part: a list of 20 with 5 of
   them takes 25 ms of server time, not 500.
 - “Listen as a student” loads each picture when it is chosen, not all of them with the page. On the demo the
