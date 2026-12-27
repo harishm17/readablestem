@@ -338,11 +338,12 @@ written; a formula that does not convert. A lost table has one shape whatever th
 long description box, so the reviewer corrects one text box. While the check fails
 (`figure_details.writing_lost_open`):
 
-- `web.review.can_accept` is false, so there is no Accept, and bulk accept leaves the figure out;
+- `web.review.can_accept` is false, so the picture can't be accepted as it is, and accepting many leaves the
+  figure out;
 - `assemble` writes no long description of it to any draft or student file; the figure keeps its
   alt text and its notice;
-- only "Save and accept" closes it. It validates the text again (`_edited_details`) and is refused
-  while the box is missing from the form or still holds `[unclear]`. "Save, decide later" keeps the
+- only "Save changes" closes it. It validates the text again (`_edited_details`) and is refused
+  while the box is missing from the form or still holds `[unclear]`. "Save for later" keeps the
   text and the open decision.
 
 Each figure ends in one outcome (`figure_step.Outcome`: `grid`, `read_out`, `lost` or `none`), and

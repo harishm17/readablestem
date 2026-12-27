@@ -83,7 +83,7 @@ cannot skip these checks unnoticed.
 
 | Class | Routes |
 |---|---|
-| Public | `/`, `/demo`, `/demo/listen` (the stored demo's listening transcript; read-only, no user data), `/demo/source.pdf` (page 3 of the demo's source, CC BY 4.0), `/privacy`, `/privacy/retention` (the retention summary download), `/terms`, `/limits`, `/pricing`, `/security`, `/for-accessibility-offices` and its `/summary` download, `/help`, `/help/review`, `/help/posting`, `/help/latex`, `/status`, `/healthz`, `/healthz/ops` (the status word only), `/readyz`, `/login` (GET, POST), `/login/microsoft`, `/auth/callback`, `/auth/microsoft/callback`, `/logout`, `/static/*`; `/dev-login` and `/style` (the design tokens and components; `noindex`, no data) exist only where `ENV` is `dev` or `test` and answer 404 in production (`web/dev_only.py`) |
+| Public | `/`, `/guides` and the guides, `/demo`, `/demo/compare`, `/demo/listen` (the stored demo's listening transcript; read-only, no user data), `/demo/source.pdf` (page 3 of the demo's source, CC BY 4.0), `/privacy`, `/privacy/retention` (the retention summary download), `/terms`, `/limits`, `/pricing`, `/security`, `/for-accessibility-offices` and its `/summary` download, `/help`, `/help/review`, `/help/posting`, `/help/latex`, `/status`, `/healthz`, `/healthz/ops` (the status word only), `/readyz`, `/login` (GET, POST), `/login/microsoft`, `/auth/callback`, `/auth/microsoft/callback`, `/logout`, `/static/*`; `/dev-login` and `/style` (the design tokens and components; `noindex`, no data) exist only where `ENV` is `dev` or `test` and answer 404 in production (`web/dev_only.py`) |
 | Signed-in user, owner or a person the owner shared the document with (below) | `/account`, `/account/delete` (GET, POST), `POST /account/keep-default` and `POST /account/name` (CSRF-checked; set the caller's own "keep 7 days by default" and name only), `GET /account/export` ("Download everything": the caller's own ready documents in each file type, their review records, courses and settings, built from the same rows as `/app/download`), `/app`, `/app/documents`, `/app/download`, `/app/batch/{id}` and `/app/batch/{id}/download` (the answer to an upload of several files, kept an hour; the uploader only), `POST /jobs`, `POST /sample`, everything under `/jobs/{id}/...`, everything under `/uploads/{id}` (a large file kept for choosing its pages, including the owner-only `GET /uploads/{id}/preview`), everything under `/courses/...` (including `/courses/{id}/download`, and the CSRF-checked `POST /courses/{id}/starter` and `POST /courses/{id}/documents`, which touch only the caller's own course and documents) |
 | Admin | `/admin`, `/admin/health` (late scheduled tasks, storage, sandbox probe), `POST /admin/allowlist`, `POST /admin/allowlist/remove` and `POST /admin/users/block` (each answers with a question first and acts only with `confirm=yes`; the address is in the form, never in a URL), `POST /admin/users/unblock`, `POST /admin/linked-emails`, `POST /admin/linked-emails/remove`, `GET /admin/reports`, `POST /admin/reports/{report_id}/close` (the problem reports, readable by the operator only) |
 
@@ -166,8 +166,8 @@ the `job_shares` table). It adds a way in, so it is described in full here.
   question of a file that looks cut off, upload a revision,
   combine parts, use "Download all", add or change or remove a share, or read the course
   notation. A person who is shared a document cannot share it further.
-- **One check.** `job_access(session, job_id, user, need)` with `need` `view`, `review` or
-  `owner` replaces `owned_job` at every call site. A stranger, a person whose share was removed
+- **One check.** Every route calls `job_access(session, job_id, user, need)` with `need` `view`, `review`
+  or `owner`. A stranger, a person whose share was removed
   and a made-up id all get the same 404; a shared person asking for more than they have gets a
   403 page. The share is read from the database on every request, so removing it works on the
   next click; the session holds no copy. A document past its retention time is refused to
@@ -219,13 +219,13 @@ person's right is whatever `shares.role_of` returns, and nothing else decides it
   revised version keeps its course. `job_access` refuses an expired document before it calls
   `role_of`, so no grant is read for it. Rank never goes above `review`: the table only holds
   `view` and `review`. `is_owner`, delete, retry, title, retention, revision, combine, share,
-  the course notation and "Remember for" stay owner-only; the course pages and the People
-  section stay owner-only. Listings scoped by `Job.user_id` stay owner-scoped; "Shared with you"
+  the course notation and "Remember for" stay owner-only, and so do the course pages with their list of
+  people. Listings scoped by `Job.user_id` stay owner-scoped; "Shared with you"
   is the one listing that adds grant-reached documents.
 - **Unproven address.** A person whose session proved nothing gets the plain 404 for a document
   they reach only through a course (`names_unproved` looks at `job_shares` only), the same as a
   stranger, so a course's membership is not revealed.
-- **Who sees addresses.** The owner, on the People section and on the document's share page.
+- **Who sees addresses.** The owner, on the course page and on the document's share page.
   A grantee sees no address; the review record keeps its rule.
 - **Money.** A grantee's re-read is the owner's (`reread.read_equation`, `job.user_id`).
 - **Logs.** Ids, the right and a category, never an address.

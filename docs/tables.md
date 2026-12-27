@@ -541,16 +541,15 @@ person:
 | `header_source` | Set by | Meaning |
 |---|---|---|
 | `model` | `table_step` (the header policy) | the model marked the header cells; the policy kept them |
-| `layout` | `table_step.layout_headers`, "Use this grid instead" | the reader of the PDF found the header rows itself (a ruled line under the row, a gap, a header the table reader marked: `TableGrid.header_rows` of the grid read from the PDF) |
+| `layout` | `table_step.layout_headers`, the `use_local` change | the reader of the PDF found the header rows itself (a ruled line under the row, a gap, a header the table reader marked: `TableGrid.header_rows` of the grid read from the PDF) |
 | `source` | `source/ltx_reader`, `source/docx_reader` | the Word or LaTeX file marks them (a `thead` or `th`, a header row Word repeats, or the table style's first-row flag, which also has the warning check) |
 | `reviewer` | the card's header choice, "Save headers" | a person chose them; Undo puts the earlier grid back whole |
 | `none` | all of the above | no header cell and no evidence for one |
 
 A grid read from the PDF with no header row found (`none`) has no header cell, so
 `table.headers` `no_headers` fails and the table is required: the card offers **Use the first
-row as headers**, **Use the first column as headers**, **Use the first row and column as
-headers** and **This grid is not a table**, and no accept. The first three are the same
-`headers` edit "Change the table" makes.
+row as headers**, **Use the first column as headers**, **Use the first row and column as headers**
+and **It is not a table**, and no accept. The first three are the same `headers` edit "Change the table" makes.
 The field is left out of the stored JSON when it is None. A Word or LaTeX table with no header
 mark (`none`) is the same required choice, with no model call (`ltx_reader.headers_to_choose`);
 a one-row table and a table that is not data are excepted.
