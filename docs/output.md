@@ -2051,7 +2051,12 @@ nothing or "question mark" for them. `render_html` writes each one as
 `<span class="flagged-inline readablestem">[unreadable character]</span>` (with `lang="en"` on a page in another language)
 in the text, and as plain `[unreadable character]` in the title, attributes and math, so
 the student hears where something is missing; `html.characters` then fails so the job page
-says to compare those places with the PDF. Titles from `web/titles.py` and
+says to compare those places with the PDF. The base64 of the embedded pictures is not
+searched, since it can be nine tenths of a page and holds only letters: while `render_html`
+writes and searches a page, a short mark stands in each picture's data URL (half of it random
+and new for each render, so no document can hold one), and the pictures go in last;
+`static_checks`, which gets a finished page, leaves out the base64 letters up to the closing
+quote of a picture's `src` and reads everything else. Titles from `web/titles.py` and
 `web/combine.py` are cleaned the same way, so file names and `contents.txt` are clean too.
 Every export reads the page, and each checks its own built text again: Canvas (and so the
 Cartridge) and EPUB refuse with the code `unreadable_character`, Word with the
