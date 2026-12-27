@@ -182,10 +182,12 @@ def run_latexml(project: Path, main: str, out: Path) -> bytes:
     # The log cannot tell that from a very large source, so both end here.
     if outcome.timed_out or outcome.over_memory:
         raise SourceFailed("source_timeout")
+    # Perl's own stop at the memory cap. Asked before `busy`, which says only that the machine was
+    # full at some moment of a run that failed: this cap is the program's own, whoever else runs.
+    if not outcome.ok and latexml.ran_out_of_memory(out):
+        raise SourceFailed("source_timeout")
     if outcome.busy:
         raise SourceFailed("source_busy")
-    if not outcome.ok and latexml.ran_out_of_memory(out):  # perl's own stop at the memory cap
-        raise SourceFailed("source_timeout")
     document = out / latexml.DOC_PATH
     if not outcome.ok or not document.is_file():
         raise SourceFailed("source_failed")
@@ -337,7 +339,7 @@ def _convert(
         try:
             xhtml = run_latexml(project, main, out)
         except SourceFailed as failed:  # what LaTeXML said names the cause, when it can
-            if failed.code == "source_failed":
+            if failed.code in ("source_failed", "source_busy"):
                 _stop_if_lost(source_report.parse(out, project=project, loaded=loaded))
             raise
         # LaTeXML's messages, read now: the folder holding them goes with this block.
