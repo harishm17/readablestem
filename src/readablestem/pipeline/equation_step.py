@@ -1393,23 +1393,24 @@ def _owes_main_reading(
 
 
 def _page_stream(element: Element) -> list[str] | None:
-    """The symbol stream of the page pass's reading of this span; None without one (the
-    flag is off, layout found the span alone, or the LaTeX does not convert)."""
+    """The symbol stream of the page pass's reading of this span, without its printed number;
+    None without one (the flag is off, layout found the span alone, or the LaTeX does not
+    convert)."""
     if element.page_status != "span" or not element.page_latex:
         return None
-    return math_canonical.latex_stream(element.page_latex)
+    return _without_number(
+        element.page_latex, element.equation_label
+    ) or math_canonical.latex_stream(element.page_latex)
 
 
-def _unnumbered(stream: list[str], label: str | None) -> list[str]:
-    """The stream without the equation's own printed number at either end: one reading may have
-    written "(2.4)" in the formula and the other beside it."""
-    number = math_canonical.latex_stream(label) if label else None
-    if number and len(stream) > len(number):
-        if stream[-len(number) :] == number:
-            return stream[: -len(number)]
-        if stream[: len(number)] == number:
-            return stream[len(number) :]
-    return stream
+def _without_number(latex: str | None, label: str | None) -> list[str] | None:
+    """The stream of a reading that has the equation's own printed number in its formula, set
+    apart from it as `\\quad (2.4)` is, without the number (the other reading may have it beside the
+    formula). None when it has none: `f(4)` in equation (4) keeps its 4."""
+    if not latex or not label:
+        return None
+    numbered = glyph_reconcile.edge_label(latex, [f"({label.strip('() ')})"])
+    return math_canonical.latex_stream(numbered[0]) if numbered is not None else None
 
 
 def _agrees(candidate: _Candidate, page: list[str] | None, label: str | None = None) -> bool | None:
@@ -1419,10 +1420,10 @@ def _agrees(candidate: _Candidate, page: list[str] | None, label: str | None = N
         return None
     if candidate.output is None or not candidate.output.is_equation:
         return None
-    stream = math_canonical.mathml_stream(candidate.mathml)
-    if stream is None:
-        return None
-    return _unnumbered(stream, label) == _unnumbered(page, label)
+    stream = _without_number(candidate.latex, label) or math_canonical.mathml_stream(
+        candidate.mathml
+    )
+    return stream == page if stream is not None else None
 
 
 def _lift(candidate: _Candidate) -> None:

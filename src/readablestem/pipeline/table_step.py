@@ -192,6 +192,10 @@ FALLBACK_CHECK = "table.fallback_reading"
 FALLBACK_CODE = "fallback_not_reread"
 # `grid_problems` codes about the grid itself; the others are about its headers.
 STRUCTURE_PROBLEMS = frozenset({"no_cells", "cell_out_of_bounds", "cells_overlap", "grid_hole"})
+# Header cells that name values that are not theirs: a table with no values left, or a column
+# header among the values. What is left (a value in the header rows, a header that goes on beside
+# the values) names nothing wrongly.
+WRONG_HEADERS = frozenset({"headers_cover_table", "header_below_body"})
 # Placing cells marks each slot it covers; a well-formed grid marks each slot once, so
 # far more marks than slots can only be a broken (or hostile) answer.
 _MAX_SLOT_MARKS = 2 * MAX_TABLE_ROWS * MAX_TABLE_COLS
@@ -1057,11 +1061,12 @@ def structure_checks(grid: TableGrid, *, page_read: bool = False) -> list[Check]
     problems = set(grid_problems(grid))
     grid_code = "grid_invalid" if problems & STRUCTURE_PROBLEMS else None
     has_header = any(c.header and not c.is_empty for c in grid.cells)
-    header_code = (
-        "header_problem"
-        if problems - STRUCTURE_PROBLEMS
-        else (None if has_header else "none_printed" if page_read else "no_headers")
-    )
+    if problems & WRONG_HEADERS:
+        header_code = "header_problem"
+    elif problems - STRUCTURE_PROBLEMS:
+        header_code = "header_irregular"
+    else:
+        header_code = None if has_header else "none_printed" if page_read else "no_headers"
     return [
         Check(name="table.grid", passed=grid_code is None, severity="warning", code=grid_code),
         Check(

@@ -39,6 +39,12 @@ from readablestem.pipeline.validate import has_errors
 
 Display = Literal["block", "inline"]
 _DECIMAL = re.compile(r"\d[.,]\d")
+_LATEX = re.compile(r"[\\^_{}]")
+_SHAPES = str.maketrans(
+    {**dict.fromkeys("\u2010\u2011\u2012\u2013\u2014\u2212", "-")}
+    | dict.fromkeys("\u201c\u201d\u201e", '"')
+    | dict.fromkeys("\u2018\u2019", "'")
+)
 
 # A LaTeX token: a command (`\rho`), an escaped character (`\%`), or one other character.
 _TOKEN = re.compile(r"\\[A-Za-z]+|\\.|\S", re.DOTALL)
@@ -85,14 +91,28 @@ def find_symbol(latex: str, symbol: str, occurrence: int) -> tuple[int, int] | N
 
 def matters(reading: str, other: str, words: str) -> bool:
     """Would a student be told something else if `reading` were `other` ("": the reader gave no
-    other reading)? Not for a mark of punctuation, a space or a letter's style, except where the
-    words it stands in (`words`) have a number with a point or a comma in it."""
-    said, may = math_canonical.latex_stream(reading), math_canonical.latex_stream(other)
-    if said is None or may is None:
-        return True
-    if not said and not may:  # (punctuation: the stream leaves out what ends a formula)
+    other reading)? Not for a mark that ends or parts a sentence, the shape of a dash or a quote,
+    or a letter that is bold, italic or upright; a script or blackboard letter is another symbol.
+    A lone point or comma does matter where the words it stands in (`words`) have a number with
+    one in it."""
+    said, may = _spoken_words(reading), _spoken_words(other)
+    if not said and not may:
         return _DECIMAL.search(words) is not None
-    return said != may
+    if said == may:
+        return False
+    if not _LATEX.search(reading + other):
+        return True
+    streams = [
+        math_canonical.symbols_said(re.sub(r"(?<!\\)%", r"\\%", t)) for t in (reading, other)
+    ]
+    return streams[0] is None or streams[0] != streams[1]
+
+
+def _spoken_words(text: str) -> str:
+    """Plain words without the marks that end or part a sentence, spaces as one."""
+    return " ".join(
+        filter(None, (w.rstrip(".,;:?\u2026") for w in text.translate(_SHAPES).split()))
+    )
 
 
 def _convertible(latex: str, display: Display) -> bool:

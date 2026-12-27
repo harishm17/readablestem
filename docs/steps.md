@@ -305,7 +305,8 @@ string 3 to 4, so a printed table of 700 cells fits only as strings (a measured 
 (`table_step.grid_from_output`), with these rules:
 
 - the grid is written only when it passes `table_step.structure_checks` (no `grid_invalid`,
-  `header_problem` or `no_headers`) and every formula converts;
+  `header_problem`, `header_irregular` or `no_headers`) and every formula
+  converts;
 - a merged cell is written once, with `""` in the cells it covers, and is rebuilt only where that
   cannot be read two ways (`_merged`): in a header row, the `""` cells after a filled heading whose
   columns have a filled cell under them in the next header row ("Density" over "(g/cm3)" and

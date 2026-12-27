@@ -693,8 +693,8 @@ def before_after(
                 f"No: {plural(facts.bold_maths_letters, 'bold letter')} in the math "
                 f"{'is' if facts.bold_maths_letters == 1 else 'are'} stored as plain "
                 "letters, so a vector reads like any other letter.",
-                f"{yes}: bold letters are written as bold math. A letter read differently from "
-                "your PDF is one of your decisions.",
+                f"{yes}: bold letters are written as bold math. A letter whose style differs "
+                "from your PDF has a note in the review.",
             )
         )
     rows += [

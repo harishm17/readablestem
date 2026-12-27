@@ -179,12 +179,16 @@ the student's page too, and is said to be approximate. The marks it makes where 
 ## What the reviewer sees
 
 - **Decisions.** A block that the reader marked unsure asks (`reader_doubt`) when the other
-  reading would change what a student is told (`reading_alternatives.matters`). A full stop or a
-  comma, a letter's weight, and a label inside a picture whose description stands are optional
-  notes (`doubt_noted`, `unread_in_picture`). Asked too: a
-  figure whose description is not enough, a table or equation the existing steps ask about, and
-  a display number that disagrees with the page's label. Each is an ordinary card with the
-  reading and, where the reader gave one, the other reading.
+  reading would change what a student is told (`reading_alternatives.matters`): another word,
+  number or symbol, a script letter for a plain one, a decimal point for a comma. A mark that ends
+  or parts a sentence, the shape of a dash or a quote, and a bold, italic or upright letter are
+  optional notes (`doubt_noted`). So is a doubt about something the student does not depend on
+  (`ReaderDoubt.aside`): a label inside a picture whose description stands
+  (`unread_in_picture`), or a display's printed number that disagrees with the page's label. A
+  figure's caption, and the words of a picture of text or of a table, are read as the page's text
+  is and ask as it does. Asked too: a figure whose description is not enough, and a table or
+  equation the existing steps ask about. Each is an ordinary card with the reading and, where the
+  reader gave one, the other reading.
 - **Two readings of a display on a page with no text layer.** The reader's reading of a display
   equation is the one served; the equation step still reads the crop, and the crop's reading is
   the second reading. When the two agree the equation carries a passed note; when they differ it
@@ -225,9 +229,12 @@ the student's page too, and is said to be approximate. The marks it makes where 
   compared on the words that do decode, and does not count as held against its layer
   (`layer_unclean`). Four things can follow:
   - **Lost lines are put back** (`layer_lost`). The words of a sentence are the file's own, so each
-    has an optional note (`text.lines_added`). A line with maths, which a PDF stores as
-    letters in a row, makes one required decision for the page (reason `text.lines_missing`,
-    notice `lines_missing`). Until 0.5.42 every one asked: on 795 real pages it put back 12
+    has an optional note (`text.lines_added`). Where the words in a row may not be what the page
+    shows, there is one required decision for the page (reason `text.lines_missing`, notice
+    `lines_missing`): a line with maths, with letters or digits at two heights that the layer does
+    not mark (a power or a fraction at full size), with a bar drawn over or through its words or
+    between two lines, or on the same spot as another line (one of the two is covered). No single
+    word is put back into such a line either. Until 0.5.42 every one asked: on 795 real pages it put back 12
     paragraphs, and none was a loss of the document's content. A line is lost when the page lacks, in any
     order, `LOST_WORDS` (3) ordinary words of it, and no element that cites it has as many words
     of its own (a PDF can store other letters than it prints) that no line it cites explains. The

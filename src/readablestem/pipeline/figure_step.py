@@ -563,7 +563,11 @@ def picture_grid(table: FigureTableOutput) -> TableGrid | None:
     if grid is None:
         return None
     failed = {check.code for check in table_step.structure_checks(grid) if not check.passed}
-    return None if failed & {"grid_invalid", "header_problem", "no_headers"} else grid
+    return (
+        None
+        if failed & {"grid_invalid", "header_problem", "header_irregular", "no_headers"}
+        else grid
+    )
 
 
 def _rows_as_text(table: FigureTableOutput, *, raw: bool = False) -> str:

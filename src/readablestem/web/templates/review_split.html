@@ -67,8 +67,8 @@
 {% if p.layers %}
 {% set eid = p.item.element_id %}
 <section class="chips reader-notes" aria-labelledby="layers-title-{{ eid }}">
-  <h3 id="layers-title-{{ eid }}" class="part-label">Checked against the page's own text</h3>
-  <p class="hint">Differences between the PDF's own text and the reading. Students do not see {{ "this note" if p.layers|length == 1 else "these notes" }}. A restored word is already on the student page.</p>
+  <h3 id="layers-title-{{ eid }}" class="part-label">Differences from the PDF's text</h3>
+  <p class="hint">Words that differ between the PDF's stored text and the converted page. Students do not see {{ "this note" if p.layers|length == 1 else "these notes" }}. A restored word is already on the student page.</p>
   <ul>{% for note in p.layers %}<li>{{ note }}</li>{% endfor %}</ul>
 </section>
 {% endif %}

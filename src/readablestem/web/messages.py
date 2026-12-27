@@ -376,6 +376,10 @@ CHECK_MESSAGES: dict[tuple[str, str], str] = {
         "table.headers",
         "header_problem",
     ): "The header cells look wrong. Check which cells are headers.",
+    (
+        "table.headers",
+        "header_irregular",
+    ): "The header rows or columns are irregular. Screen readers still name each value.",
     ("table.headers", "no_headers"): "No cell is marked as a header, so screen readers cannot "
     "say what each value means: mark the header row or column.",
     ("table.headers", "none_printed"): (
@@ -625,8 +629,8 @@ REASON_MESSAGES: dict[str, str] = {
     "them as one block. Splitting them makes each one an item of its own.",
     "text.not_on_page": "Words of this part are not in the page students are given. Read it "
     "against the original, and put the words back if students need them.",
-    "text.lines_missing": "These lines were added from the PDF's own text, which does not store "
-    "how maths is laid out. Check them against the page.",
+    "text.lines_missing": "These lines were added from the PDF's own text, which does not say how "
+    "they are laid out. Check them against the page.",
     # Table step (pipeline.table_step)
     "table_not_rebuilt": "This table could not be rebuilt, so the student page has a picture of "
     "it. Screen readers cannot read the cells of a picture.",
@@ -798,7 +802,7 @@ NOTICE_MESSAGES: dict[str, str] = {
         "students need them."
     ),
     "lines_missing": (
-        "Some lines with maths were added from the PDF's own text. Check them against the page."
+        "Some lines were added from the PDF's own text. Check them against the page."
     ),
     "link_scheme_dropped": "A link in the PDF was not kept: it is not a web or email address.",
     "link_text_unclear": "This link's text does not say where it goes (for example, “click here”).",

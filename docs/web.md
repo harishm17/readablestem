@@ -2809,7 +2809,7 @@ kept, never an error page. The money of a read whose write was then refused as s
 reader's words with the PDF's own text and leaves a note of kind `layer` where it put a word back,
 where a number, sign or unit differs, or where a table's numbers are not those of the lines it cites.
 (Whole lines the page lacks are put back as paragraphs of their own: an optional note,
-`text.lines_added`, or a decision when they hold maths, `text.lines_missing`.) Those notes are the
+`text.lines_added`, or a decision when their layout is unsure, as maths is, `text.lines_missing`.) Those notes are the
 reviewer's: the review screen shows them (`web.reading_chips.layer_notes`, `PageView.layers`), and
 they are never written in the student's file (`inline_text.STUDENT_NOTE_KINDS` is the `look` kind
 only). The job page says how many pages have one (notice `layer_words_noted`, optional, never a

@@ -288,7 +288,7 @@ def test_the_job_page_passes_axe_also_with_the_language_control_open(
     page.locator("details.inline-details > summary").click()
     expect(page.get_by_label("Language of this document")).to_be_visible()
     clean(page, axe_source, "job page, language open")
-    page.locator("summary", has_text="What was converted and checked").click()
+    page.locator("summary", has_text="Conversion details").click()
     expect(page.get_by_text("Did not run on this file:")).to_be_visible()
     clean(page, axe_source, "job page, checks disclosure open")
     shoot(page, "job-page-open", viewport)

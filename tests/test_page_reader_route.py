@@ -892,6 +892,45 @@ def test_every_doubt_the_reader_writes_is_counted_once_and_asks_on_the_block_tha
     assert {r.kind for r in first.runs} == {"deleted", "blank"}
 
 
+SCRIPT = r"<p>Let \(\unsure{\mathcal{L}}{L}\) be one.</p>"
+DIAGRAM = '<figure data-role="diagram"><p class="summary">A box.</p>{}</figure>'
+SIGN = '<figure data-role="text-image"><p class="summary">Turn {} off.</p></figure>'
+MARK = '<mark class="unsure" data-alt="ten">two</mark>'
+
+
+@pytest.mark.parametrize(
+    ("block", "review"),
+    [
+        (r"<p>Let \(\unsure{\mathbf{v}}{v}\) be one.</p>", "optional"),
+        (SCRIPT, "required"),
+        ('<p>It fell 5<mark class="unsure" data-alt="">%</mark> in all.</p>', "required"),
+        ('<p>It fell<mark class="unsure" data-alt=".">,</mark> we saw.</p>', "optional"),
+        ('<p>It fell 3<mark class="unsure" data-alt=",">.</mark>5 m.</p>', "required"),
+        (DIAGRAM.format(f'<ul class="facts"><li>edge {MARK}</li></ul>'), "optional"),
+        (DIAGRAM.format(f"<figcaption>Boxes, {MARK} of them.</figcaption>"), "required"),
+        (SIGN.format(MARK), "required"),  # the picture's words are what the student reads
+        (r'<p data-label="(3)">\[a=b \tag{4}\]</p>', "optional"),
+    ],
+    ids=["bold", "script", "percent", "comma", "decimal", "label", "caption", "sign", "number"],
+)
+def test_a_doubt_is_a_decision_only_where_the_other_reading_would_tell_a_student_something_else(
+    block: str, review: str
+):
+    built = page_reader_build.build_page(
+        0,
+        page_reader_build.Piece(
+            parse_answer(f"<page_html>{block}</page_html><page_report>{{}}</page_report>"),
+            None,  # type: ignore[arg-type]
+        ),
+        box=(0.0, 0.0, 612.0, 792.0),
+        png=None,
+        model="m",
+    )
+    assert built is not None
+    (held,) = [e for e in built.elements if e.doubts]
+    assert built.fixes[held.id].review == review
+
+
 def test_a_page_that_fails_after_calls_were_made_keeps_those_calls(
     monkeypatch: pytest.MonkeyPatch,
 ):

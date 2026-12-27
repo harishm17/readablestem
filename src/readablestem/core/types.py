@@ -784,14 +784,15 @@ class ReaderDoubt(BaseModel):
     """Something the page reader marked as doubtful in a block: the reading it wrote (`reading`:
     words, or the LaTeX of a symbol) and what else it may be (`alt`; "" when the reader says only
     that it is unclear on the page). It is the reviewer's, never the student's: the block asks
-    for a decision (`reader_doubt`), or has an optional note when the doubt changes no meaning or
-    is inside a described picture (`doubt_noted`), and the review card lists each doubt beside the
-    picture. Every
-    doubt in a block, in whatever part of it (words, a cell, a figure's description, a formula),
-    is one entry on the element that holds it."""
+    for a decision (`reader_doubt`), or has an optional note when the doubt changes no meaning
+    (`doubt_noted`), and the review card lists each doubt beside the picture. Every doubt in a
+    block, in whatever part of it (words, a cell, a figure's description, a formula), is one entry
+    on the element that holds it. `aside`: it is about something the student does not depend on,
+    whatever the readings are: a label in a described picture, or an equation's printed number."""
 
     reading: str
     alt: str = Field(default="", exclude_if=lambda v: not v)
+    aside: bool = Field(default=False, exclude_if=lambda v: not v)
 
 
 class PageFinding(BaseModel):

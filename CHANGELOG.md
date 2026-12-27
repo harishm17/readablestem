@@ -11,6 +11,8 @@
   pages it now asks 28 questions where it asked 54, and 14 documents of 35 still need a person. Bold or
   not, punctuation, a formula's printed number, unread writing inside a picture and a plain sentence put
   back from the PDF are notes to look at.
+- A page read from its picture says so once, not on every line of it, and a note that holds for several
+  figures of a page is one line naming them.
 - The picture beside a question about words shows the lines around them.
 - Text that a slide hides under another box is no longer put on the student page.
 - A line of the PDF whose bullet or numbers are stored as other letters is no longer added a second time.

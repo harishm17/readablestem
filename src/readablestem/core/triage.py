@@ -281,6 +281,8 @@ REASONS: tuple[Reason, ...] = (
         "no_pdf_text",
         "flattened_maths",
         "local_grid",
+        # a header where its name is said of the wrong cells (`table_step.WRONG_HEADERS`)
+        "header_problem",
         "no_headers",
         "numbers_not_a_table",
     ),
@@ -303,8 +305,8 @@ REASONS: tuple[Reason, ...] = (
         "whitespace_differs",
         "style_cosmetic",
         "row_headers_dropped",
-        # the table has headers, and one of them heads nothing or stands in an unusual place
-        "header_problem",
+        # the table has headers, and one of its header rows or columns is irregular
+        "header_irregular",
         # the reader saw the page, and no cell of the table is a header there
         "none_printed",
         "written_as_text",
@@ -801,8 +803,9 @@ def tier_reasons(fix: Fix) -> list[str]:
     if tier == "none":
         return []
     failed = [c for c in fix.checks if not c.passed]
-    codes = {c.code or c.name for c in failed}
+    codes = named = {c.code or c.name for c in failed}
     if tier == "required":
+        codes = set(named)
         for check in failed:
             row = reason_of(fix.kind, check.code or check.name)
             if check.severity != "error" and row is not None and not row.asks:
@@ -812,7 +815,8 @@ def tier_reasons(fix: Fix) -> list[str]:
         if fix.group_key and fix.kind is Kind.HEADING:
             codes.add(REPEATED_LABEL)
         if not codes:
-            codes.add(BELOW_ACCEPT)
+            # (a result stored when one of its notes was a question still waits for that one)
+            codes = named if fix.review == "required" and named else {BELOW_ACCEPT}
     return sorted(codes)
 
 

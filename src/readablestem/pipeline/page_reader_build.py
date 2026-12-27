@@ -755,7 +755,7 @@ class _Walker:
         # could be placed: `ask_for_lost_writing` decides once the whole page is built.
         self.writing: list[tuple[Fix, BBox, bool]] = []
         # Pictures whose description stands for writing in them that could not be read: every
-        # one but a picture of text or of a table whose words are said to be all there.
+        # one but a picture of text or of a table, whose words are its content.
         self.pictures: list[tuple[str, BBox]] = []
         # Captions that stood outside their table or figure, by the `id` of the one they belong
         # to, each with whether it stood before it (`_attach_captions`).
@@ -836,11 +836,14 @@ class _Walker:
     def _plain(self, text: str, out: _Text) -> None:
         out.add(image_page.scrub(text) if out.raw else re.sub(r"\s+", " ", image_page.scrub(text)))
 
-    def _doubt(self, reading: str, alt: str, into: list[ReaderDoubt] | None = None) -> ReaderDoubt:
+    def _doubt(
+        self, reading: str, alt: str, into: list[ReaderDoubt] | None = None, *, aside: bool = False
+    ) -> ReaderDoubt:
         """One doubt the reader wrote, counted, on the part being read (or on `into`)."""
         doubt = ReaderDoubt(
             reading=image_page._clean_literal(_MARKER.sub(" a formula ", reading)),
             alt=image_page._clean_literal(alt),
+            aside=aside,
         )
         self.counts["doubts"] += 1
         (self._sink if into is None else into).append(doubt)
@@ -1544,10 +1547,12 @@ class _Walker:
         held = [self._doubt(d.symbol, d.alt, []) for d in doubts]
         if label and tagged and not _same_label(label, tagged):
             self.counts["maths_tags_disagree"] += 1
-            held.append(self._doubt(f"number {tagged}", f"number {label}", []))
+            held.append(self._doubt(f"number {tagged}", f"number {label}", [], aside=True))
         if several:
             held.append(
-                self._doubt(f"numbers {' '.join(tags)}", "one display, several numbers", [])
+                self._doubt(
+                    f"numbers {' '.join(tags)}", "one display, several numbers", [], aside=True
+                )
             )
         if len(self.builder.elements) == before:  # nothing to write: the block before holds them
             self.counts["display_empty"] += 1
@@ -2137,7 +2142,8 @@ class _Walker:
         long_parts: list[str] = []
         if captions := self._captions_of(node, "figcaption"):
             read = captions[0] if len(captions) == 1 else Node("figcaption", children=[*captions])
-            content.caption = image_page._clean_literal(self.plain(read, held)) or None
+            with self._holding(content.caption_doubts):
+                content.caption = image_page._clean_literal(self.plain(read, held)) or None
             if owner is not None and content.caption:
                 content.caption_marked, content.caption_equations = self._marked_caption(
                     read, *owner
@@ -2290,12 +2296,13 @@ class _Walker:
         found_doubts: list[ReaderDoubt] = []
         try:
             with self._holding(found_doubts):
-                self._figure_content(first, found_notes)
+                content = self._figure_content(first, found_notes)
         finally:
             self.counts.clear()
             self.counts.update(saved)
         held.extend(n for n in dict.fromkeys(found_notes) if n not in held)
-        for doubt in found_doubts:
+        writing = first.attrs.get("data-role") in figure_step.WRITING_ROLES
+        for doubt in _figure_doubts(content.caption_doubts, found_doubts, writing):
             if doubt not in doubts:
                 doubts.append(doubt)
                 self.counts["doubts"] += 1
@@ -2381,6 +2388,8 @@ class _Walker:
             self.builder.unplaced.add(element_id)
         with self._holding(doubts):
             content = self._figure_content(node, held, (element_id, box), lifted)
+        writing = node.attrs.get("data-role") in figure_step.WRITING_ROLES
+        doubts[:] = _figure_doubts(content.caption_doubts, doubts, writing)
         look = self.piece.looks.get(id(node))
         first = look.first if look is not None else None
         attrs = node.attrs
@@ -2447,7 +2456,8 @@ class _Walker:
             "" if figure.decorative else alt, decorative=figure.decorative, caption=caption
         )
         tier, required = image_page._tier_checks(Kind.FIGURE, "high", illegible)
-        if usable:
+        # (what a picture of writing says is its text)
+        if usable and role not in figure_step.WRITING_ROLES:
             self.pictures.append((element_id, box))
         if look is not None:
             self.counts[f"figure_close_up_{look.outcome}"] += 1
@@ -2699,6 +2709,7 @@ class _FigureContent:
     caption: str | None = None
     caption_marked: str | None = None  # with a marker for each formula (`caption_equations`)
     caption_equations: list[Element] = field(default_factory=list)
+    caption_doubts: list[ReaderDoubt] = field(default_factory=list)
     summary: str = ""
     long_text: str | None = None
     facts: list[Fact] = field(default_factory=list)
@@ -2800,16 +2811,26 @@ class _NoteRef:
     cell: TableCell | None = None
 
 
+def _figure_doubts(
+    caption: Sequence[ReaderDoubt], inside: Sequence[ReaderDoubt], writing: bool
+) -> list[ReaderDoubt]:
+    """A figure's doubts, its caption's first. One about a label `inside` the picture is an aside:
+    the description stands, and a reader who says it is not enough asks by itself. The caption,
+    and the words of a picture of `writing`, are read as the page's text is."""
+    aside = [d if writing else d.model_copy(update={"aside": True}) for d in inside]
+    return [*caption, *aside]
+
+
 def _doubt_check(element: Element, fix: Fix) -> Check:
     """The check for the doubts an element holds: a question when one of them matters
-    (`reading_alternatives.matters`), else a note. A doubt about a label in a picture is a note:
-    the description stands, and a reader who says it is not enough asks by itself."""
+    (`ReaderDoubt.aside`, `reading_alternatives.matters`), else a note."""
     cells = fix.table.grid.cells if fix.table is not None else ()
     latex = fix.equation.latex if fix.equation is not None else None
-    said = (element.text, element.page_latex, latex, *(c.text for c in cells))
+    said = (element.text, element.caption, element.page_latex, latex, *(c.text for c in cells))
     words = " ".join(filter(None, said))
-    asks = element.kind is not Kind.FIGURE and any(
-        reading_alternatives.matters(d.reading, d.alt, words) for d in element.doubts
+    asks = any(
+        not d.aside and reading_alternatives.matters(d.reading, d.alt, words)
+        for d in element.doubts
     )
     code = DOUBT_CODE if asks else DOUBT_NOTED_CODE
     return Check(name=DOUBT_CHECK, passed=False, severity="warning", code=code)

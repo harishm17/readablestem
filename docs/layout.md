@@ -1535,8 +1535,9 @@ for a block that is still whole is "Split it" in the page tools (docs/web.md, "T
 tools"); the notice's words say so.
 
 Lines the page reader left out are put back as paragraphs (docs/page-reader.md, "The text-layer
-check"). Those with maths have the reason `text.lines_missing`, and all of a page's are one
-decision; the others have an optional note, `text.lines_added`.
+check"). Those whose words in a row may not be what the page shows (maths, a power at full size, a
+line under another) have the reason `text.lines_missing`, and all of a page's are one decision;
+the others have an optional note, `text.lines_added`.
 
 Another doubt is found after the page is drawn, not by layout: the conservation check
 (`output_audit.text_off_page`, called by `run` straight after `assemble.render_html`, on PDF

@@ -36,6 +36,7 @@ import unicodedata
 from collections import Counter
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
+from functools import cache
 from itertools import groupby
 from typing import Final
 
@@ -64,6 +65,7 @@ from readablestem.pipeline.layout.furniture import MARGIN_BAND, box_zone, is_pag
 from readablestem.pipeline.layout.ownership import PageLedger
 from readablestem.pipeline.notices import LINES_MISSING_REASON
 from readablestem.pipeline.output_chars import NOT_TEXT
+from readablestem.pipeline.page_reader import LEVEL
 from readablestem.pipeline.page_reader_build import HEAD_BAND, RUNNING
 from readablestem.pipeline.page_type import PageTypeResult
 from readablestem.pipeline.signs import MINUS, sign_class
@@ -79,6 +81,8 @@ UNDECODED_SHARE: Final = 0.05  # share of the layer's characters it cannot name:
 MAX_TOKENS: Final = 4000  # words (layer or output) past which a page is not aligned
 # Ordinary words a line must miss to be lost: fewer are often a formula's names or a label.
 LOST_WORDS: Final = 3
+SAME_SPOT: Final = 0.5  # of the smaller line's box: two lines that share more are on one spot
+BELOW_LETTERS: Final = 0.35  # of a line's box: the part under the middle of its letters' feet
 ORDINARY_LETTERS: Final = 4  # a word with fewer may be a name in a formula ("log", "max")
 _LETTER_MARK: Final = 9  # Unicode's combining classes up to here: a letter's own marks
 _NUMBERS_NAMED: Final = 6  # of a table's numbers that differ, in the note about it
@@ -166,6 +170,8 @@ class _Layer:
     fonts: dict[int, str]  # number -> the font most of the line is set in
     wordless: set[int]  # the compared lines with no word to compare (a formula)
     height: float  # of the page
+    uneven: set[int]  # the lines that print more than their words in a row (`_uneven`)
+    rules: Callable[[], list[BBox]]  # the thin lines drawn on the page
     clean: bool = True  # few enough characters without a name to vouch for the page
     skipped: str = ""  # why the page is not compared ("" when it is)
 
@@ -244,7 +250,7 @@ def _layer(
     as ever."""
 
     def skipped(why: str) -> _Layer:
-        return _Layer({}, {}, [], {}, set(), 0.0, skipped=why)
+        return _Layer({}, {}, [], {}, set(), 0.0, set(), list, skipped=why)
 
     check = layout.check_page(pdf_bytes, page)
     if check is None:
@@ -257,7 +263,8 @@ def _layer(
     furnished = _furniture_boxes(check, furniture)
     total = sum(len(line.text) for line in lines)
     undecoded = sum(len(NOT_TEXT.findall(line.text)) for line in lines)
-    layer = _Layer({}, {}, [], {}, set(), check.height)
+    rules = cache(lambda: layout.page_rules(pdf_bytes, page))
+    layer = _Layer({}, {}, [], {}, set(), check.height, set(), rules)
     layer.clean = undecoded <= UNDECODED_SHARE * total
     for line in lines:
         bullets = {g for g in line.glyphs if draws_no_letters(g[0]) and g[1].isalnum()}
@@ -275,8 +282,55 @@ def _layer(
         layer.words += words
         if not words:
             layer.wordless.add(line.number)
+    layer.uneven = _uneven(lines)
     layer.skipped = "" if layer.words else "no_lines"
     return layer
+
+
+def _uneven(lines: Sequence[page_reader.LayerLine]) -> set[int]:
+    """The lines whose words in a row are not what the page shows: letters or digits at another
+    height with no mark of it in the layer's text (a power, the parts of a fraction), or other
+    words on the same spot (one of the two is covered, or they are parts of one formula)."""
+    found = {line.number for line in lines if not line.level}
+    for i, a in enumerate(lines):
+        for b in lines[i + 1 :]:
+            width = min(a.bbox[2], b.bbox[2]) - max(a.bbox[0], b.bbox[0])
+            height = min(a.bbox[3], b.bbox[3]) - max(a.bbox[1], b.bbox[1])
+            if width <= 0 or height <= 0 or a.text == b.text:
+                continue
+            if width * height >= SAME_SPOT * min(_size(a.bbox), _size(b.bbox)):
+                found |= {a.number, b.number}
+    return found
+
+
+def _size(box: BBox) -> float:
+    return (box[2] - box[0]) * (box[3] - box[1])
+
+
+def _ruled(layer: _Layer, number: int, after: int | None = None) -> bool:
+    """Is a line drawn through the words of line `number`, or over them within the line, as the
+    bar of a root is? With `after`, the line printed under it: is a fraction's bar between the
+    two? An underline is neither, and a line much longer than the words is a table's or a
+    frame's."""
+    box = layer.boxes[number]
+    height = box[3] - box[1]
+    foot = box[3] - BELOW_LETTERS * height  # where the letters stand, and an underline is under
+    if after is None:
+        return any(
+            box[0] - height <= x0 < box[2]
+            and box[0] < x1 <= box[2] + height
+            and box[1] <= (y0 + y1) / 2 <= foot
+            for x0, y0, x1, y1 in layer.rules()
+        )
+    under = layer.boxes[after]
+    return any(
+        x0 - 2 <= under[0]
+        and under[2] <= x1 + 2
+        and abs((x0 + x1) - (under[0] + under[2])) <= height
+        and x1 - x0 <= max(box[2] - box[0], under[2] - under[0]) + 2 * height
+        and foot <= (y0 + y1) / 2 <= under[1] + BELOW_LETTERS * height
+        for x0, y0, x1, y1 in layer.rules()
+    )
 
 
 # ----------------------------------------------------------------------------- the output
@@ -547,10 +601,11 @@ def _has_maths(text: str) -> bool:
 
 
 def _restorable(
-    flag: Dropped, layer: list[_Word], out: list[_Word], lines: dict[int, str], built: Built
+    flag: Dropped, page: _Layer, out: list[_Word], built: Built
 ) -> tuple[int, int, str] | None:
     """(element index, offset of the right-hand word, words to put there) when the stretch meets
     every condition of a restore, else None."""
+    layer = page.words
     i1, i2 = flag.first, flag.stop
     j = flag.at
     if i1 == 0 or i2 >= len(layer) or j < 1 or j >= len(out):
@@ -558,8 +613,8 @@ def _restorable(
     line = layer[i1].owner
     if any(layer[k].owner != line for k in range(i1 - 1, i2 + 1)):
         return None
-    text = lines[line]
-    if _has_maths(text):
+    text = page.lines[line]
+    if _has_maths(text) or line in page.uneven or _ruled(page, line):
         return None
     left, right = out[j - 1], out[j]
     if left.owner != right.owner or left.start < 0 or right.start < 0:
@@ -918,7 +973,7 @@ class _Lost:
     lines: list[int]
     text: str
     box: BBox
-    maths: bool = False  # what the layer stores is not all that is printed
+    unsure: bool = False  # its words in a row may not be what the page shows
 
 
 def _joined(before: str, after: str) -> str:
@@ -941,7 +996,13 @@ def _paragraphs(layer: _Layer, stretch: range, cited: Collection[int]) -> list[_
     found: list[_Lost] = []
     for number in sorted(owners):
         text = layer.lines[number]
-        maths = number in layer.wordless or _has_maths(text) or bool(_MATH_ALNUM.search(text))
+        unsure = (
+            number in layer.wordless
+            or number in layer.uneven
+            or _has_maths(text)
+            or bool(_MATH_ALNUM.search(text))
+            or _ruled(layer, number)
+        )
         starts = (
             number != first.owner or not stretch.start or words[stretch.start - 1].owner != number
         )
@@ -961,8 +1022,14 @@ def _paragraphs(layer: _Layer, stretch: range, cited: Collection[int]) -> list[_
                 box[0] < before[2] and before[0] < box[2]
             )
             if same_row or follows:
+                # (pieces of one row at two heights, or a fraction's bar between two lines)
+                apart = (
+                    abs(box[3] - before[3]) > LEVEL * height
+                    if same_row
+                    else _ruled(layer, above.lines[-1], number)
+                )
                 above.lines.append(number)
-                above.maths = above.maths or maths
+                above.unsure = above.unsure or unsure or apart
                 above.text = _joined(above.text, text)
                 above.box = (
                     min(above.box[0], box[0]),
@@ -971,7 +1038,7 @@ def _paragraphs(layer: _Layer, stretch: range, cited: Collection[int]) -> list[_
                     max(above.box[3], box[3]),
                 )
                 continue
-        found.append(_Lost([number], text, box, maths))
+        found.append(_Lost([number], text, box, unsure))
     return found
 
 
@@ -1003,8 +1070,8 @@ def _place(elements: Sequence[Element], lost: _Lost) -> int:
 
 
 def _put_back(built: Built, losses: Sequence[_Lost]) -> None:
-    """Each lost paragraph as an element of the page, in place: with a decision when it holds
-    maths, else with an optional note."""
+    """Each lost paragraph as an element of the page, in place: with an optional note when its
+    words can be read one way only, else (`_Lost.unsure`) with a decision."""
     used = [int(n) for e in built.elements for n in re.findall(r"-e(\d+)", e.id)]
     for number, lost in enumerate(losses, max(used, default=-1) + 1):
         at = _place(built.elements, lost)
@@ -1026,7 +1093,7 @@ def _put_back(built: Built, losses: Sequence[_Lost]) -> None:
             item_level=inside,
         )
         built.elements.insert(at, element)
-        if not lost.maths:
+        if not lost.unsure:
             added = Check(
                 name="page_reader.lines", passed=False, severity="warning", code=LINES_ADDED_CODE
             )
@@ -1059,7 +1126,7 @@ def _restore(built: Built, layer: _Layer, elsewhere: str, counts: Counter[str]) 
     elements = list(built.elements)
     restores: dict[int, list[tuple[int, str]]] = {}
     for gap in _dropped(layer.words, out, elsewhere):
-        found = _restorable(gap, layer.words, out, layer.lines, built)
+        found = _restorable(gap, layer, out, built)
         if found is not None:
             restores.setdefault(found[0], []).append((found[1], found[2]))
     for index, places in restores.items():

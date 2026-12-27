@@ -157,28 +157,42 @@ HAN = "\u690d\u7269\u9700\u8981\u6c34\u548c\u9633\u5149"  # (plants need water a
 
 
 @pytest.mark.parametrize(
-    ("line", "answer", "report", "review"),
+    ("line", "answer", "report", "review", "drawn"),
     [
-        (WATER, "", {}, "optional"),
-        (f"{WATER} {ALPHA}", "", {}, "required"),  # maths
-        (HAN, "", {}, "optional"),  # no spaces between its words
+        (WATER, "", {}, "optional", None),
+        # words in a row that are not all the page shows: a power, the bar of a root
+        (WATER, "", {}, "required", "raised"),
+        (WATER, "", {}, "required", -9.5),
+        (WATER, "", {}, "optional", 2),  # underlined
+        (f"{WATER} {ALPHA}", "", {}, "required", None),  # maths
+        (HAN, "", {}, "optional", None),  # no spaces between its words
         # the reader's word that it left the line out is no excuse, but for a line that repeats
-        (WATER, "", {"what": "a paragraph", "where": "L2", "why": "not needed"}, "optional"),
-        (WATER, "", {"what": "running head", "where": "L2", "why": "running head"}, "optional"),
+        (WATER, "", {"what": "a paragraph", "where": "L2", "why": "not needed"}, "optional", None),
+        (
+            WATER,
+            "",
+            {"what": "running head", "where": "L2", "why": "running head"},
+            "optional",
+            None,
+        ),
         # the same words in another order, a formula's names, a figure's description, and a line
         # the PDF stores as other letters than it prints
-        (WATER, f"<p>{' '.join(reversed(WATER.split()))}</p>", {}, None),
-        ("cosh log max lim sup", r"<p>\\(\\cosh \\log \\max\\)</p>", {}, None),
+        (WATER, f"<p>{' '.join(reversed(WATER.split()))}</p>", {}, None, None),
+        ("cosh log max lim sup", r"<p>\\(\\cosh \\log \\max\\)</p>", {}, None, None),
         (
             WATER,
             f'<figure data-role="photo"><p class="summary">A sign: {WATER}</p></figure>',
             {},
             None,
+            None,
         ),
-        ("Skdvh fdqqrw vwduw", "<p>Plants cannot grow well</p>", {}, None),
+        ("Skdvh fdqqrw vwduw", "<p>Plants cannot grow well</p>", {}, None, None),
     ],
     ids=[
         "line",
+        "raised",
+        "bar",
+        "underlined",
         "maths",
         "han",
         "left-out",
@@ -190,16 +204,27 @@ HAN = "\u690d\u7269\u9700\u8981\u6c34\u548c\u9633\u5149"  # (plants need water a
     ],
 )
 def test_a_line_the_reading_lacks_is_put_back_in_place_and_asked_about_when_it_has_maths(
-    line: str, answer: str, report: dict[str, str], review: str | None
+    line: str,
+    answer: str,
+    report: dict[str, str],
+    review: str | None,
+    drawn: str | float | None,
 ) -> None:
+    """`drawn` at the end of the line: a figure at full size raised above it, or a thin line at
+    that distance under the letters' feet."""
     doc = pymupdf.open()
     page = doc.new_page()
     page.insert_text((72, 200), FEED, fontsize=11)
     words = line.removesuffix(ALPHA)
     page.insert_text((72, 300), words, fontsize=11, fontname="china-s" if line == HAN else "helv")
+    after = 72 + pymupdf.get_text_length(words, fontsize=11)
     if words != line:
-        after = 72 + pymupdf.get_text_length(words, fontsize=11)
         page.insert_text((after, 300), ALPHA, fontsize=11, fontname="symb")
+    if drawn == "raised":
+        page.insert_text((after, 295), "2", fontsize=11)
+        line += "2"
+    elif drawn is not None:
+        page.draw_line((after - 40, 300 + drawn), (after, 300 + drawn), width=0.5)
     page.insert_text((72, 400), "The last sentence of this page is here.", fontsize=11)
     left_out = json.dumps({"left_out": [report]} if report else {})
     built = _built(
