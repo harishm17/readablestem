@@ -125,6 +125,7 @@ from readablestem.web.review import (
     KEPT_IMAGES_SLUG,
     NOT_CONVERTED,
     NOT_EQUATION,
+    NOTHING_TO_COMPARE,
     REREAD,
     SAVE_CHANGES,
     SAVE_ONLY,
@@ -171,6 +172,7 @@ from readablestem.web.review import (
     reject_keeps,
     restorable,
     review_anchor,
+    typed_list,
     undo_last,
 )
 from readablestem.web.routes.jobs import (
@@ -372,6 +374,8 @@ def reject_words(
 def status_words(fix: Fix, element: Element | None, origin: str = "pdf") -> str:
     """The item's state in words, a reviewer's "Reject" named for what it did."""
     if fix.status is Status.REJECTED:
+        if fix.described:
+            return strings.KEPT_DESCRIBED
         return reject_words(fix.kind, element, fix, origin).state
     return fix_status_label(fix)
 
@@ -1412,7 +1416,7 @@ def why_asked(fix: Fix, scan_cost: str = "", not_read: bool = False) -> str | No
         return explain_reason(fix.reason, scan_cost=scan_cost, not_read=not_read).text
     for check in fix.failed_checks:
         return explain_check(check, fix=fix).text
-    if fix.pending and fix.confidence is not None:
+    if fix.pending and fix.confidence is not None and fix.kind is not Kind.FIGURE:
         return "No check found a fault, but the tool was not sure of it."
     return None
 
@@ -2409,7 +2413,7 @@ def review_action(
         "cell": cell,
         "header_row": header_row,
         "header_col": header_col,
-        "long_description": long_description,
+        "long_description": long_description and typed_list(long_description),
         "facts": facts,
         "remove_data_table": remove_data_table,
         "description": description,

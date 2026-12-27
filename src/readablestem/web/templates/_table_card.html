@@ -158,7 +158,7 @@
          text in this cell where that changes the meaning (web.edit_check). #}
       <button type="submit" name="action" value="edit_anyway" class="button-secondary" data-role="anyway" aria-describedby="cell-error-{{ eid }}">Use my edit anyway<span class="visually-hidden"> for {{ c.position|lower }}</span></button>
       {% endif %}
-      <a href="{{ here }}">Cancel</a>
+      <a class="cancel-edit" href="{{ here }}#table-correct-{{ eid }}" data-forget-draft>Cancel</a>
     </div>
   {% endcall %}
   {% if c.readable %}
@@ -189,7 +189,7 @@
   {% endif %}
   {% set row_on = (item.values.get("header_row") == "on") if "header_row" in item.values else t.header_row %}
   {% set col_on = (item.values.get("header_col") == "on") if "header_col" in item.values else t.header_col %}
-  {% call form("review.decide", "/jobs/" ~ job.id ~ "/review/" ~ eid, {"class": "decide-form table-headers", "data-draft-key": "headers"}) %}
+  {% call form("review.decide", "/jobs/" ~ job.id ~ "/review/" ~ eid, {"id": "headers-" ~ eid, "class": "decide-form table-headers", "data-draft-key": "headers"}) %}
     {{ table_fields("split") }}<input type="hidden" name="action" value="edit"><input type="hidden" name="change" value="headers">
     <fieldset class="{{ field_classes(header_err, base="table-fieldset") }}"{{ field_aria("header-error-" ~ eid, header_err, invalid=false) }}>
       <legend>Headers</legend>
@@ -225,11 +225,11 @@
 
 {# The other choices for a table, folded: keep the picture, or write its words as text, each with
    what students get. #}
-{% macro table_ways(item, open=False) %}
+{% macro table_ways(item, open=False, only=False) %}
 {% set t = item.table %}
 {% set eid = item.element_id %}
 {% set name = item.label|lower %}
-{% call other_ways(open=open or item.errors.get("description") or item.values.get("description")) %}
+{% call other_ways(open=open or item.errors.get("description") or item.values.get("description"), only=only) %}
 {% call form("review.decide", "/jobs/" ~ job.id ~ "/review/" ~ eid, {"class": "inline-form"}) %}
   {{ table_fields("split") }}
   {{ way(item.reject.button, "reject", item.reject.consequence, "reject-note-" ~ eid, "reject", none, name) }}
@@ -251,22 +251,28 @@
   <p class="cmp-label">{% if not t.in_document %}As a table (the student page has the picture for now){% elif not t.is_data %}Student page: text in reading order, not a table{% else %}Student page{% endif %}</p>
   {{ table_box(t.proposal, item.label ~ " on the student page") }}
   {% elif t.local %}
-  <p class="cmp-label">What students would get instead of the picture</p>
+  <p class="cmp-label">Proposed table</p>
   {{ table_box(t.local, "Rows and columns read from the PDF for " ~ name) }}
   {% if t.local_flat %}{{ flat_hint() }}{% endif %}
   {% else %}
   <p class="cmp-label">Student page</p>
+  {% if item.values.get("description") %}
+  <p class="cmp-none">A picture. Screen readers read your description: “{{ item.values.get("description") }}”</p>
+  {% else %}
   <p class="cmp-none">A picture marked “Not converted”: the tool could not read this table.</p>
+  {% endif %}
   {% endif %}
 </div>
 {{ second_look(item) }}
 {{ table_findings(item) }}
 {{ table_correct(item, p) }}
-{# The choices come after what they are about (the two tables, the findings, the way to
-   correct it), so the bar's sticky bottom holds it in view while those are read. #}
+{# The choices come after what they are about: the two tables, the findings, the way to
+   correct it. The bar follows the headers form: once a header is ticked it saves the headers
+   instead of accepting the table without them. #}
 {{ error_line(item, "actions") }}
 {% if t.proposal and (item.offers_accept or t.needs_headers) %}
-<div class="decision-bar" role="group" aria-label="Your answer for {{ name }}">
+{% set follows = item.offers_accept and not t.needs_headers and t.is_data %}
+<div class="decision-bar" role="group" aria-label="Your answer for {{ name }}"{% if follows %} data-decide-form="headers-{{ eid }}"{% endif %}>
   <div class="decide-row" id="actions-{{ eid }}" tabindex="-1">
     {% if t.needs_headers %}
     {# No cell is a header: a person chooses (WS5.2): the first row, the first column, both, or
@@ -275,8 +281,9 @@
     {% elif item.offers_accept %}
     {% call form("review.decide", "/jobs/" ~ job.id ~ "/review/" ~ eid, {"class": "inline-form"}) %}
       {{ table_fields("split") }}
-      <button type="submit" name="action" value="accept" class="button" data-role="accept">{{ item.accept_label }}<span class="visually-hidden"> ({{ name }})</span></button>
+      <button type="submit" name="action" value="accept" class="button" data-role="accept"{% if follows %} data-when="same"{% endif %}>{{ item.accept_label }}<span class="visually-hidden"> ({{ name }})</span></button>
     {% endcall %}
+    {% if follows %}<button type="submit" form="headers-{{ eid }}" class="button" data-role="save" data-when="edited">Save headers<span class="visually-hidden"> of {{ name }}</span></button>{% endif %}
     {% if t.is_data and not t.editing %}
     <a class="button-secondary" href="#table-correct-{{ eid }}" data-role="edit" data-opens-fold>Change the table<span class="visually-hidden"> ({{ name }})</span></a>
     {% endif %}
@@ -296,7 +303,7 @@
 </div>
 {% endif %}
 {% if p.continue_href %}<p class="table-continue"><a class="button" href="{{ p.continue_href }}">{{ p.continue_label }}</a></p>{% endif %}
-{{ table_ways(item, open=not t.proposal and (not t.local or t.local_flat)) }}
+{{ table_ways(item, open=not t.proposal and t.local_flat, only=item.pending and not t.proposal and not t.local) }}
 {{ accept_clean(p.clean_tables, "split") }}
 {% endmacro %}
 

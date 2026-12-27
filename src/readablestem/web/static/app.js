@@ -653,6 +653,7 @@ document.addEventListener("htmx:beforeRequest", function (event) {
   // edge) of length `size` sits a third of the way in, or as far in as it fits.
   function offset(start, size, visible) {
     if (start >= 0 && start + size <= visible) return 0;
+    // Larger than the space for it (a whole page kept as a picture): from its beginning.
     return start - Math.max(0, Math.min(visible / 3, visible - size));
   }
 
@@ -745,8 +746,10 @@ document.addEventListener("htmx:beforeRequest", function (event) {
   // "Looks right" while nothing is changed, "Save changes" once something is, and back again
   // when the change is taken back. A form the server drew with a refused edit stays edited.
   function watchEdits() {
-    document.querySelectorAll(".decide-form").forEach(function (form) {
+    document.querySelectorAll(".decide-form, .review-form").forEach(function (form) {
+      // The bar outside the form, or the form itself when its buttons are in it (the list view).
       var bars = form.id ? document.querySelectorAll('[data-decide-form="' + form.id + '"]') : [];
+      if (form.classList.contains("review-form")) bars = [form];
       var drawnEdited = form.classList.contains("is-edited");
       bars.forEach(function (bar) { bar.classList.add("follows"); });
       // A card with nothing read: its save button waits for something typed (data-needs-edit).
@@ -774,7 +777,12 @@ document.addEventListener("htmx:beforeRequest", function (event) {
     // The folds the bar opens itself: drawn only while open.
     document.querySelectorAll("a[data-opens-fold]").forEach(function (link) {
       var fold = foldOf(link.getAttribute("href"));
-      if (fold) fold.classList.add("from-bar");
+      if (!fold) return;
+      fold.classList.add("from-bar");
+      // Its own button goes while it is open: it would say again what is already done.
+      var follow = function () { link.hidden = fold.open; };
+      fold.addEventListener("toggle", follow);
+      follow();
     });
   }
 
@@ -877,14 +885,17 @@ document.addEventListener("htmx:beforeRequest", function (event) {
     var box = document.getElementById("shortcuts");
     var toggle = document.getElementById("shortcuts-on");
     if (!box || !toggle) return;
-    box.hidden = false;
-    // On unless this reviewer turned them off: nothing stored is on.
-    var on = true;
+    // On unless this reviewer turned them off: nothing stored is on. A device with only a
+    // touch screen has no keys to press: neither the keys nor their list, unless turned on.
+    var stored = null;
     try {
-      on = window.localStorage.getItem(STORE) !== "off";
+      stored = window.localStorage.getItem(STORE);
     } catch (e) {
-      on = true;
+      stored = null;
     }
+    if (stored !== "on" && window.matchMedia("(any-hover: none) and (any-pointer: coarse)").matches) return;
+    var on = stored !== "off";
+    box.hidden = false;
     toggle.checked = on;
     listKeysTheCardCanUse(box);
     // The list is closed until the reviewer opens it, and stays as they left it.
@@ -972,7 +983,21 @@ document.addEventListener("htmx:beforeRequest", function (event) {
     });
   }
 
-  if (!document.querySelector(".split")) return;
+  // On a phone the page starts with the site's and the review's own links: after a decision the
+  // next one is brought to the top of the window, its notice first.
+  function landOnDecision() {
+    var area = document.getElementById("decision");
+    var heading = document.getElementById("decision-title");
+    if (!area || !heading || !heading.hasAttribute("autofocus") || window.location.hash) return;
+    if (!window.matchMedia("(max-width: 40rem)").matches) return;
+    area.scrollIntoView({ block: "start", behavior: "instant" });
+  }
+
+  if (!document.querySelector(".split")) {
+    if (document.querySelector(".review-form")) watchEdits();
+    return;
+  }
+  landOnDecision();
   sizePane();
   bringMarkIntoView();
   focusHeadingAfterKey();
@@ -996,7 +1021,8 @@ document.addEventListener("htmx:beforeRequest", function (event) {
  *
  * sessionStorage belongs to this browser tab: it is never sent to the server and is gone
  * when the tab is closed. A draft is also forgotten when the decision is saved (the
- * notice after it names the item: data-saved), when the page is drawn with that text
+ * notice after it names the item: data-saved; the last one saved is put aside until the next,
+ * for Undo: data-undone), when the page is drawn with that text
  * anyway, and when Sign out is chosen in this tab. Without JavaScript nothing is kept
  * (the browser's Back button usually still has the text).
  *
@@ -1024,13 +1050,36 @@ document.addEventListener("htmx:beforeRequest", function (event) {
     return PREFIX + form.getAttribute("action") + (own ? "#" + own : "");
   }
 
-  // Every draft kept for one action (all of its forms).
-  function forget(action) {
-    var base = PREFIX + action;
+  // Every draft kept for one action (all of its forms). `saved`: what was typed for the write
+  // just made is put aside until the next one, so that Undo can bring it back.
+  var LAST = PREFIX + "last:";
+  function each(base, act) {
     for (var i = store.length - 1; i >= 0; i--) {
       var name = store.key(i);
-      if (name === base || (name && name.indexOf(base + "#") === 0)) store.removeItem(name);
+      if (name === base || (name && name.indexOf(base + "#") === 0)) act(name);
     }
+  }
+  function forget(action, saved) {
+    each(PREFIX + action, function (name) {
+      try {
+        if (saved) store.setItem(LAST + name.slice(PREFIX.length), store.getItem(name));
+      } catch (e) { /* storage is full: it is only forgotten */ }
+      store.removeItem(name);
+    });
+  }
+  function dropLast() {
+    for (var i = store.length - 1; i >= 0; i--) {
+      var name = store.key(i);
+      if (name && name.indexOf(LAST) === 0) store.removeItem(name);
+    }
+  }
+  function bringBack(action) {
+    each(LAST + action, function (name) {
+      try {
+        store.setItem(PREFIX + name.slice(LAST.length), store.getItem(name));
+      } catch (e) { /* storage is full: it is not brought back */ }
+      store.removeItem(name);
+    });
   }
 
   function kept(action) {
@@ -1158,9 +1207,12 @@ document.addEventListener("htmx:beforeRequest", function (event) {
   }
 
   function start() {
+    var undone = document.querySelector("[data-undone]");
+    if (undone) bringBack(undone.getAttribute("data-undone"));
     var saved = document.querySelector("[data-saved]");
     if (saved) {
-      forget(saved.getAttribute("data-saved"));
+      dropLast();
+      forget(saved.getAttribute("data-saved"), true);
       // Other forms the same save settled (the page tools' text and region forms).
       (saved.getAttribute("data-saved-also") || "").split(" ").forEach(function (action) {
         if (action) forget(action);
@@ -1519,24 +1571,6 @@ document.addEventListener("htmx:beforeRequest", function (event) {
 
 })();
 /* ==== end ux2-lane-b ======================================================================== */
-
-/* The review's decision bar sticks to the bottom of a tall window (app.css). Its height
- * depends on the item (one or two rows of choices, up to three notes), so the room a focused
- * control needs to stay above it is measured, not guessed: app.css reads --decision-bar-height
- * as the page's scroll padding. Without this file the padding is a fixed two rows. */
-(function () {
-  "use strict";
-  var bar = document.querySelector(".decision-area .decision-bar");
-  if (!bar) return;
-  function measure() {
-    var sticky = window.getComputedStyle(bar).position === "sticky";
-    var height = sticky ? Math.ceil(bar.getBoundingClientRect().height) : 0;
-    document.documentElement.style.setProperty("--decision-bar-height", height + "px");
-  }
-  if (window.ResizeObserver) new window.ResizeObserver(measure).observe(bar);
-  window.addEventListener("resize", measure);
-  measure();
-})();
 
 /* Pictures of the PDF (templates/_crop.html) are shown at their own size, so one can be wider
  * than its column: it scrolls inside its box. The box is a tab stop only while there is

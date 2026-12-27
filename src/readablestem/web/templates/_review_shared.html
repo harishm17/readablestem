@@ -64,12 +64,17 @@
 {% endmacro %}
 
 {# The answers besides "it is right" and "change it", folded: each a button with what it does
-   beside it (`way`), so no row of buttons has to be decoded first. #}
-{% macro other_ways(open=False) %}
+   beside it (`way`), so no row of buttons has to be decoded first. `only`: they are all the
+   answers there are, so they are the answer itself and not folded. #}
+{% macro other_ways(open=False, only=False) %}
+{% if only %}
+<div class="ways-open">{{ caller() }}</div>
+{% else %}
 <details class="edit-box other-ways"{% if open %} open{% endif %}>
   <summary>Other choices</summary>
   {{ caller() }}
 </details>
+{% endif %}
 {% endmacro %}
 
 {% macro way(button, action, note, note_id, role, form_id=None, who="") %}
@@ -160,7 +165,7 @@
    (routes/review.py ALT_GUIDANCE); the length follows it. Writing the reading left out
    (`item.omitted_writing`) is not a picture to describe: its field is what the writing says,
    which students hear in its place. #}
-{% macro alt_fields(item, picture="") %}
+{% macro alt_fields(item) %}
 {% set eid = item.element_id %}
 {% set err = item.errors.get("alt") %}
 <div class="{{ field_classes(err) }}">
@@ -170,7 +175,6 @@
   <textarea id="alt-{{ eid }}" name="alt" rows="3" maxlength="1000" class="prose-input" data-edit-field
             {{ field_aria("alt-error-" ~ eid, err, "alt-hint-" ~ eid) }}>{{ item.values.get("alt", "") }}</textarea>
 </div>
-{{ picture }}
 {% set err = item.errors.get("decorative") %}
 <div class="{{ field_classes(err, "checkbox-field") }}">
   {{ error_line(item, "decorative") }}

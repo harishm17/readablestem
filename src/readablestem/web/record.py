@@ -317,6 +317,8 @@ def _reject_words(fix: Fix | None, element: Element | None, origin: str) -> str:
     again, bold where its line is."""
     if fix is None:
         return strings.KEPT_ORIGINAL
+    if fix.described:
+        return strings.KEPT_DESCRIBED
     if is_kept_image(fix):
         return strings.KEPT_AS_NOTE if fix.reason == "page_not_rendered" else strings.KEPT_AS_IMAGE
     keeps = reject_keeps(origin, fix, element)

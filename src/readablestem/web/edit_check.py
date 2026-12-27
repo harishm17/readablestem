@@ -31,6 +31,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Literal
 
+from readablestem.core import triage
 from readablestem.core.types import Check, Element, EquationFix, Fix, Kind
 from readablestem.pipeline.speech import SPEECH_VERSION
 from readablestem.pipeline.validate import tex_white_space

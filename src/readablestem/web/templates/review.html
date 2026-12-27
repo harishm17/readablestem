@@ -115,10 +115,7 @@
     {% endif %}
     {% if item.caption %}<p><strong>Caption in the {{ source|default("PDF") }}:</strong> {{ item.caption }}</p>{% endif %}
     {# Long descriptions on: what students will also get. #}
-    {% if item.not_enough %}
-    <p class="part-label">Words may not be enough for this one</p>
-    {% if item.needs %}<p class="needs-proposal">What students do with it: {{ item.needs }}</p>{% endif %}
-    {% endif %}
+    {% if item.not_enough and item.needs %}<p class="needs-proposal"><strong>What students do with it:</strong> {{ item.needs }}</p>{% endif %}
     {% if item.description_html %}
     <p class="part-label">Longer description{% if item.facts %} and facts{% endif %}</p>
     <div class="long-proposal">{{ item.description_html }}</div>
@@ -175,9 +172,9 @@
   {{ error_line(item, "actions") }}
   <div class="button-row" id="actions-{{ eid }}" tabindex="-1">
     {% if item.offers_accept %}
-    <button type="submit" name="action" value="accept" class="button"{% if item.accept_note %} aria-describedby="accept-note-{{ eid }}"{% endif %}>{{ item.accept_label }}<span class="visually-hidden"> ({{ name }})</span></button>
+    <button type="submit" name="action" value="accept" class="button"{% if item.kind not in ("paragraph", "list_item") %} data-when="same"{% endif %}{% if item.accept_note %} aria-describedby="accept-note-{{ eid }}"{% endif %}>{{ item.accept_label }}<span class="visually-hidden"> ({{ name }})</span></button>
     {% endif %}
-    {% if item.kind not in ("paragraph", "list_item") %}<button type="submit" name="action" value="edit" class="{{ 'button-secondary' if item.offers_accept else 'button' }}">{{ item.save_label }}<span class="visually-hidden"> ({{ name }})</span></button>{% endif %}
+    {% if item.kind not in ("paragraph", "list_item") %}<button type="submit" name="action" value="edit" class="{{ 'button-secondary' if item.offers_accept else 'button' }}" data-role="save"{% if item.offers_accept %} data-when="edited"{% endif %}>{{ item.save_label }}<span class="visually-hidden"> ({{ name }})</span></button>{% endif %}
     {% if item.override %}<button type="submit" name="action" value="edit_anyway" class="button-secondary" aria-describedby="latex-error-{{ eid }}">Use my edit anyway<span class="visually-hidden"> for {{ name }}</span></button>{% endif %}
     {% if item.kind == "heading" and item.can_reject %}<button type="submit" name="action" value="reject" class="button-secondary" aria-describedby="reject-note-{{ eid }}">{{ item.reject.button }}<span class="visually-hidden"> ({{ name }})</span></button>{% endif %}
   </div>

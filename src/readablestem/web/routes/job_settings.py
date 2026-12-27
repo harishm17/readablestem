@@ -191,10 +191,9 @@ def keep_longer(request: Request, job_id: str, user: UserDep) -> Response:
                     context={"job_id": job_id},
                 )
         changed = retention.keep_seven_more_days(job)
-        until = job.retain_until
     if changed:
         log_event(logger, "kept_longer", job_id=job_id)
-        flash(request, retention.keep_done(until), undo=False, kind="success")
+        flash(request, retention.keep_done(), undo=False, kind="success")
     else:
         flash(request, retention.keep_already(), undo=False)
     return RedirectResponse(f"/jobs/{owned_id}", status_code=303)

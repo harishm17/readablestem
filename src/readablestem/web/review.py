@@ -1055,6 +1055,19 @@ def describe_in_words(result: DocumentResult, fix: Fix, form: Mapping[str, str])
 # a form without them (the list view) keeps all of them as they are, so an alt-text edit there
 # never loses them.
 _CHECKED = frozenset({"on", "true", "1"})
+_TYPED_MARK = re.compile(r"^( *)[-*] (?=\S)", re.MULTILINE)
+
+
+def typed_list(text: str) -> str:
+    """A long description as typed, its list items marked the way they are stored: a person
+    starts one with a hyphen or an asterisk. Text with program code in it is left alone."""
+    from readablestem.pipeline import figure_details
+
+    if figure_details.CODE_FENCE in text:
+        return text
+    return _TYPED_MARK.sub(rf"\1{figure_details.LIST_MARK}", text)
+
+
 LONG_TOO_LONG = "Keep the longer description under {limit:,} characters."
 FACTS_TOO_LONG = "Keep the list of facts under {limit:,} characters."
 TOO_MANY_FORMULAS = "Not saved: use at most {limit} formulas here."

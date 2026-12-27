@@ -93,6 +93,7 @@ class Picture:
     kind: str
     page: int
     as_text: bool = False
+    described: bool = False  # a person described it in words: a screen reader reads those
 
 
 @dataclass(frozen=True)
@@ -126,6 +127,11 @@ class Converted:
     def pictures_by_kind(self) -> dict[str, int]:
         """The parts shown as a picture, by kind."""
         return dict(Counter(p.kind for p in self.pictures if not p.as_text))
+
+    @property
+    def described_by_kind(self) -> dict[str, int]:
+        """The parts shown as a picture with a person's description of them, by kind."""
+        return dict(Counter(p.kind for p in self.pictures if p.described))
 
     @property
     def written_by_kind(self) -> dict[str, int]:

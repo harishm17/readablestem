@@ -20,6 +20,7 @@ Rules every sentence here keeps (honesty claims, CONTRIBUTING.md "Wording"):
 
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Mapping
 from datetime import date
 
@@ -128,8 +129,8 @@ def _kept_differing(k: int) -> str:
 
 def review_sentence(s: CheckedSummary) -> str:
     """One of three forms: not reviewed by a person; "Your instructor reviewed N of M parts
-    the tool flagged, on <date>."; and the same with the parts kept although they differ from the original.
-    An optional note nobody opened is in M, never in N."""
+    the tool flagged, on <date>."; and the same with the parts kept although they differ from
+    the original. An optional note nobody opened is in M, never in N."""
     if not s.reviewed:
         return NOT_REVIEWED
     when = f", on {long_date(s.reviewed_on)}" if s.reviewed_on is not None else ""
@@ -299,14 +300,20 @@ CHECKS_SCOPE = "They check structure, not whether the content is right."
 
 def not_converted_sentence(s: CheckedSummary) -> str:
     """What stands between the file and "Ready to post" among its parts, said as each is
-    shown: "2 equations are shown as images that screen readers cannot read." for a picture;
+    shown: "2 equations are shown as pictures, which screen readers cannot read." for a picture
+    ("1 table is shown as a picture with your description." once a person described it);
     "2 equations are shown as LaTeX text, not written so that screen readers can read them
     aloud." for an equation of a Word or LaTeX file, which has no picture ("" when none)."""
     c = s.converted
     said = []
     if s.images:
-        verb = "is shown as an image" if s.images == 1 else "are shown as images"
-        said.append(f"{kinds_phrase(c.pictures_by_kind)} {verb} that screen readers cannot read.")
+        described = c.described_by_kind
+        silent = Counter(c.pictures_by_kind) - Counter(described)
+        for counts, how in ((silent, ", which screen readers cannot read"), (described, "")):
+            if n := sum(counts.values()):
+                verb = "is shown as a picture" if n == 1 else "are shown as pictures"
+                how = how or f" with your {'description' if n == 1 else 'descriptions'}"
+                said.append(f"{kinds_phrase(counts)} {verb}{how}.")
     if s.written:
         verb, it = ("is", "it") if s.written == 1 else ("are", "them")
         said.append(

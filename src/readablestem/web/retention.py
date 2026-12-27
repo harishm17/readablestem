@@ -154,11 +154,10 @@ def keep_hint(until: datetime) -> str:
     return Markup("Deletes {} instead.").format(time_tag(until, "short"))
 
 
-def keep_done(until: datetime | None) -> str:
+def keep_done() -> str:
     """The notice after "Keep for 7 days" worked."""
     return (
-        f"This document will be kept for {WEEK_DAYS} days from now"
-        f"{', until ' + format_when(until) if until else ''}. "
+        f"This document will be kept for {WEEK_DAYS} days from now. "
         "Only you and the people you share it with can see it."
     )
 
@@ -179,7 +178,7 @@ def restart_clock_and_say(job: Job, settings: Settings, now: datetime | None = N
     if not restart_clock(job, settings, now):
         return ""
     after = as_utc(job.retain_until)
-    if before is not None and after is not None and after - before < WORTH_SAYING:
+    if after is None or (before is not None and after - before < WORTH_SAYING):
         return ""
     return f"The document is kept for {span_words(after - (now or utcnow()))} from now."
 

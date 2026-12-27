@@ -379,7 +379,9 @@ class ReadyView:
     """The review screen's finish line (no decision open): what the job page says."""
 
     sentence: str  # what remains, or what was not converted ("" when nothing does)
-    finish: str  # what people reviewed (`pipeline.checked_words.finish_sentence`)
+    students: str  # what the student page says about it (`checked_words.review_sentence`)
+    changes: str  # what would change that, when nobody has reviewed anything yet
+    differs: list[OptionalLine]  # kept although a check found that they differ
     shareable: bool  # the file can go to students (not a job that stopped early)
 
 
@@ -442,7 +444,7 @@ class Panel:
     # when the checks found a difference (`web.speech_diff`).
     spoken: SpokenDiff | None = None
     # A decision whose proposal changes the meaning: the fix comes first (the suggested
-    # one-click fix, else the edit box, open), and Accept is the secondary "Keep it anyway".
+    # one-click fix, else the edit box, open), and Accept is the secondary "Keep it as it is".
     changes_meaning: bool = False
     suggestion: Suggestion | None = None
     # The other readings of a symbol the reader was unsure of, as one-click choices
@@ -865,10 +867,22 @@ class SplitBuilder:
             facts = states.Facts.of(job)
         summary = checked.of_result(self.result, reviewed_on=when)
         state = states.state_of(facts, states.counts_of(summary))
+        differs = [
+            f
+            for unit in triage.units(self.result.fixes)
+            if triage.action_of(unit) == triage.ACCEPTED_FAILING
+            for f in unit
+        ]
+        look = not summary.reviewed and bool(triage.review_load(self.result.fixes).notes)
         # "Ready to post" says it all; the others say what remains.
         return ReadyView(
             sentence="" if state.key == "ready" else state.message,
-            finish=checked_words.finish_sentence(summary),
+            students=checked_words.review_sentence(summary),
+            changes="Answer an optional item below to change that." if look else "",
+            differs=[
+                self._line(f, "", self.url(item=f.element_id, anchor="decision-title"))
+                for f in differs
+            ],
             shareable=state.shareable,
         )
 
@@ -940,9 +954,10 @@ class SplitBuilder:
             panel.clean_tables = clean if clean >= 2 else 0
         if fix.kind is Kind.TABLE and decision is not None and not decision.open:
             onward = queue.next_open(self.queue, decision)
-            if onward is not None:
-                panel.continue_href = self.decision_url(onward)
-                panel.continue_label = f"Go on to decision {onward.number}"
+            panel.continue_href = self.decision_url(onward) if onward is not None else self.url()
+            panel.continue_label = (
+                f"Go on to decision {onward.number}" if onward is not None else "Finish the review"
+            )
         return panel
 
     def _fix_panel(self, panel: Panel, fix: Fix) -> None:
@@ -976,6 +991,8 @@ class SplitBuilder:
             panel.compare = compare
             panel.chips = chips_for(element, fix)
             panel.other = other_reading_for(fix)
+            if panel.other is not None:
+                panel.question = "Which version matches your PDF?"
             if fix.pending and compare.meaning:
                 panel.changes_meaning = True
                 panel.suggestion = suggest_fix(element, fix, compare)
@@ -1028,6 +1045,9 @@ class SplitBuilder:
                         f"{marker} {line}" if marker and not n else line
                         for n, line in enumerate(panel.split_lines.split("\n"))
                     ]
+                    if len(panel.split_shown) > 1:
+                        own = "list item" if element.kind is Kind.LIST_ITEM else "paragraph"
+                        panel.question = f"Should each answer be a {own} of its own?"
         elif fix.kind is Kind.TABLE:
             if element is not None:
                 panel.region_url = f"/jobs/{self.job_id}/regions/{fix.element_id}.png"
@@ -1038,7 +1058,10 @@ class SplitBuilder:
             # the PDF), or that the model was not sure enough.
             rebuilt = item.table is not None and item.table.in_document
             listed = fix.failed_checks or (item.table and item.table.problems)
-            if (fix.reason and not rebuilt) or not (fix.reason or listed):
+            proposed = item.table is not None and item.table.local and not item.table.proposal
+            if fix.pending and proposed:
+                panel.why = PROPOSED_TABLE
+            elif (fix.reason and not rebuilt) or not (fix.reason or listed):
                 panel.why = _why(fix, None, self.scan_cost, self._not_read(element))
             return
         panel.why = _why(fix, panel.compare, self.scan_cost, self._not_read(element))
@@ -1696,6 +1719,13 @@ def _next_document(
         return listing.next_to_review(besides=job_id)
 
 
+# A table the tool did not rebuild, with rows and columns to offer from the PDF itself.
+PROPOSED_TABLE = (
+    "Students get a picture of this table for now. Compare the proposed table with your PDF, "
+    "row by row."
+)
+
+
 def _question(item: ReviewItem) -> str:
     """What the card asks, by the kind of item and whether anything is proposed for it."""
     name = _first_lower(item.label)
@@ -1705,6 +1735,8 @@ def _question(item: ReviewItem) -> str:
         if item.omitted_writing:
             return "What does this writing say?"
         shown = item.alt or item.decorative
+        if shown and item.pending and not item.offers_accept and item.description_html:
+            return f"Are the words and values in {name} right?"
         return f"Does this describe {name}?" if shown else f"What does {name} show?"
     if item.kind == "table":
         table = item.table
@@ -1917,6 +1949,8 @@ def split_page(
         "undo_of_edit": bool(notice) and flashes[-1].get("edit") is True,
         # The item the last decision saved (app.js forgets a kept draft of it).
         "saved_target": target if ELEMENT_ID.match(target) else "",
+        # ... unless it was an Undo: then what was typed for it comes back as a draft.
+        "undone": bool(notice) and str(flashes[-1].get("message", "")).startswith("Undone."),
     }
     # Course notation (notation memory): the card's lines, and "remember for this course"
     # after a decision that settled a styled letter.
