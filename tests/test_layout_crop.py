@@ -262,7 +262,7 @@ def test_a_figures_picture_is_cut_clear_of_the_text_beside_it():
 
 
 def test_a_page_is_read_without_its_pictures_files_and_with_the_same_text():
-    """The words on both sides of an icon in a line stay two lines, as with the picture read. The
+    """The words on both sides of an icon in a line stay two blocks, as with the picture read. The
     table detector's own reads carry no picture either, and find its box in place afterwards."""
     pixmap = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 40, 40), False)
     pixmap.clear_with(90)
@@ -274,7 +274,7 @@ def test_a_page_is_read_without_its_pictures_files_and_with_the_same_text():
         data = doc.tobytes()
 
     def words(blocks):
-        return [line["bbox"] for block in blocks for line in block.get("lines", ())]
+        return [[line["bbox"] for line in b["lines"]] for b in blocks if "lines" in b]
 
     with pymupdf.open(stream=data) as doc:
         page = doc[0]
