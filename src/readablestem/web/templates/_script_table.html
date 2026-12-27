@@ -25,11 +25,11 @@
     <tr role="row">
       <th scope="row" role="rowheader">
         {% if row.mathml is defined %}<div class="script-math">{{ row.mathml|safe }}</div>
-        {% else %}<img src="{{ row.picture.src }}" width="{{ row.picture.width }}" height="{{ row.picture.height }}" alt="{{ row.picture.alt }}">{% endif %}
+        {% else %}<img src="{{ row.picture.src }}" width="{{ row.picture.width }}" height="{{ row.picture.height }}" alt="{{ row.picture.alt }}"{% if loop.index > 3 %} loading="lazy"{% endif %}>{% endif %}
         <span class="script-label">{{ row.label }}</span>
       </th>
       <td role="cell" class="script-pdf"><p class="says" data-say="pdf">{% for part in row.pdf %}{{ part }}{% if not loop.last %} <span class="script-gap" aria-hidden="true">[pause]</span> {% endif %}{% endfor %}</p></td>
-      <td role="cell" class="script-web"><p class="says" data-say="web">{% for words, added in row.web %}{% if added %}<strong>{{ words }}</strong>{% else %}{{ words }}{% endif %}{% if not loop.last and not row.web[loop.index][0].startswith(",") %} {% endif %}{% endfor %}</p>
+      <td role="cell" class="script-web"><p class="says" data-say="web">{% for words, added in row.web %}{% if added %}<strong>{{ words }}</strong>{% else %}{{ words }}{% endif %}{% if not loop.last and row.web[loop.index][0][0] not in ",;" %} {% endif %}{% endfor %}</p>
         {% if row.note %}<p class="hint">{{ row.note }}</p>{% endif %}</td>
     </tr>
   {% endfor %}

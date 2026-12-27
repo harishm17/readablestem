@@ -8,6 +8,7 @@ import json
 import re
 from functools import cache
 from pathlib import Path
+from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse, Response
@@ -36,7 +37,7 @@ DEMO_PDF = DEMO_DIR / "source.pdf"
 
 
 @cache
-def _hero() -> dict[str, object]:
+def hero() -> dict[str, Any]:
     """The landing page's evidence, built from the stored demo by scripts/hero_assets.py: the rows
     of "what a screen reader says" and the equation of the example question."""
     data = json.loads((STATIC_DIR / "hero" / "hero.json").read_text(encoding="utf-8"))
@@ -83,7 +84,7 @@ def landing(request: Request) -> Response:
     return public_page(
         request,
         "landing.html",
-        {"hero": _hero()} | _features(request),
+        {"hero": hero()} | _features(request),
     )
 
 

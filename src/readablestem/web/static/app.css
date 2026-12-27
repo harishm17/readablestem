@@ -63,10 +63,10 @@ h4, h5, h6 { font-size: var(--step-0); margin: var(--space-4) 0 var(--space-2); 
 :is(h1, h2, h3, h4, h5, h6).card-title { font-family: var(--font-sans); font-weight: 700; font-size: var(--step-1); }
 /* A reading column of 68ch (about 65 to 75 characters a line). Tables, figures and the
    comparison keep the page width. */
-.mode-read main > :is(p, ul, ol, dl, h1, h2, h3, h4, details, blockquote, pre, .hint, .crumb, .notice) { max-width: var(--prose-max); }
+.mode-read main > :is(p, ul, ol, dl, h1, h2, h3, h4, details, blockquote, pre, .hint, .back-link, .notice) { max-width: var(--prose-max); }
 /* A read page with a contents list has two columns from 66rem: the text, and the list beside it,
-   which stays in view. A read page without one is a single centered column. */
-.mode-read:not(.mode-landing) main:not(:has(> .toc-rail)):not(.wide) { max-width: 50rem; }
+   which stays in view. A read page without one keeps to the same left edge and the same column. */
+.mode-read:not(.mode-landing) main:not(:has(> .toc-rail)):not(.wide) > * { max-width: 45rem; }
 
 a { color: var(--accent); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.18em; }
 a:visited { color: var(--visited); }
@@ -182,8 +182,8 @@ main:focus { outline: none; }
 .page-confirm .footer-links { gap: 0 var(--space-4); font-size: var(--step--1); }
 
 .small { color: var(--ink-muted); max-width: 48rem; }
-.hint, .small, .diff-source { font-size: var(--step--1); }
-.mode-read :is(.hint, .small, .diff-source) { font-size: var(--step-0); }
+.hint, .small { font-size: var(--step--1); }
+.mode-read :is(.hint, .small) { font-size: var(--step-0); }
 /* A hint that is only a link ("Refresh the status") is a target of its own: 24px high at 14px text. */
 .hint > a:only-child { display: inline-flex; align-items: center; min-height: 1.5rem; }
 
@@ -368,7 +368,9 @@ h1 + .error-summary { margin-top: var(--space-5); }
 table { border-collapse: collapse; width: 100%; margin: var(--space-2) 0 var(--space-4); }
 caption { text-align: left; padding-bottom: var(--space-2); color: var(--ink-muted); }
 th, td { text-align: left; padding: var(--space-2) var(--space-2); border-bottom: 1px solid var(--border-subtle); vertical-align: top; }
-thead th { border-bottom: 2px solid var(--border-control); background: var(--surface); }
+thead th { border-bottom: 1px solid var(--border-control); }
+.mode-read main > .table-scroll > table { border-top: 2px solid var(--accent); }
+.mode-read main > .table-scroll > table :is(th, td):first-child { padding-left: 0; }
 tbody th { font-weight: 700; }
 /* A scrolling box that can be reached with the keyboard (templates/_table_scroll.html). */
 .table-scroll:focus-visible { outline-offset: 0; }
@@ -1153,8 +1155,6 @@ input[type="number"].input-short { width: 6rem; }
 main.job-page { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; }
 main.job-page > #job-body { display: contents; }
 main.job-page :is(.doc-main, .doc-side, .doc-wide, .doc-top, #job-status-region) { min-width: 0; }
-.back-link { margin: var(--space-5) 0 0; }
-.back-link .act { margin-left: -0.2rem; }
 .job-page h1 { margin: var(--space-3) 0 var(--space-2); font-size: clamp(1.875rem, 1.4rem + 1.7vw, 2.75rem); line-height: 1.12; max-width: 34ch; text-wrap: balance; overflow-wrap: anywhere; }
 .meta-line { list-style: none; display: flex; flex-wrap: wrap; gap: 0 var(--space-3); margin: 0 0 var(--space-6); padding: 0; color: var(--ink-muted); max-width: none; }
 .meta-line li { margin: 0; overflow-wrap: anywhere; }
@@ -1293,7 +1293,7 @@ main.job-page :is(.doc-main, #job-status-region) { max-width: var(--column-max);
 .decision-filter select, .decision-filter input[type="number"] { min-height: 2.75rem; }
 .filter-result { font-weight: 700; }
 .bulk-intro, .symbols-intro { max-width: var(--prose-max); }
-.bulk-preview { list-style: none; margin: var(--space-4) 0 0; padding: 0; border-top: 2px solid var(--ink); }
+.bulk-preview { list-style: none; margin: var(--space-4) 0 0; padding: 0; border-top: 2px solid var(--accent); }
 .bulk-preview li { margin: 0; padding: var(--space-4) 0 var(--space-5); border-bottom: 1px solid var(--border-subtle); overflow-wrap: anywhere; }
 .bulk-side > .part-label { margin: 0 0 var(--space-2); font-size: var(--step--1); color: var(--ink-muted); }
 .bulk-side > p { margin: 0 0 var(--space-2); }
@@ -1310,13 +1310,14 @@ main.job-page :is(.doc-main, #job-status-region) { max-width: var(--column-max);
 .notify-box { margin: var(--space-3) 0; }
 .notify-box .hint { margin-top: var(--space-2); }
 .notify-box [aria-disabled="true"] { cursor: default; }
-.guide-list { list-style: none; margin: var(--space-5) 0; padding: 0; border-top: 2px solid var(--ink); }
+.guide-list { list-style: none; margin: var(--space-5) 0; padding: 0; border-top: 2px solid var(--accent); }
 .guide-list li { margin: 0; padding: var(--space-4) 0; border-bottom: 1px solid var(--border-subtle); max-width: none; }
 .guide-list p { margin: 0; }
 .guide-list h2 { margin: 0 0 var(--space-1); }
-.crumb { margin: var(--space-3) 0 0; }
-.crumb + h1 { margin-top: var(--space-4); }
-.crumb a { display: inline-block; min-height: 24px; }
+/* The way back, above the title (templates/_back_link.html). */
+.back-link { margin: var(--space-5) 0 0; }
+.back-link .act { margin-left: -0.2rem; }
+.back-link + h1 { margin-top: var(--space-3); }
 
 @media (forced-colors: active) {
   .bulk-offers, .decision-filter { border: 2px solid CanvasText; }
@@ -1329,7 +1330,7 @@ main.job-page :is(.doc-main, #job-status-region) { max-width: var(--column-max);
 .symbol-family > h2 { margin: 0 0 var(--space-2); }
 .family-glyphs { font-family: "Latin Modern Math", "STIX Two Math", "Cambria Math", serif; letter-spacing: 0.1em; }
 .symbol-form { padding: var(--space-4) 0; border-top: 1px solid var(--border-subtle); }
-.symbol-family > h2 + .symbol-form { border-top: 2px solid var(--ink); }
+.symbol-family > h2 + .symbol-form { border-top: 2px solid var(--accent); }
 .symbol-form h3 { margin: 0 0 var(--space-1); }
 .symbol-glyph { font-family: "Latin Modern Math", "STIX Two Math", "Cambria Math", serif; font-size: var(--step-2); margin-right: var(--space-1); }
 .symbol-count { margin: 0 0 var(--space-2); }
@@ -1436,12 +1437,11 @@ main.job-page :is(.doc-main, #job-status-region) { max-width: var(--column-max);
 /* The comparison guide (templates/guide_compare.html): a four-column table does not fit a phone,
    so it keeps a readable width and scrolls inside its focusable box. Row headings keep whole
    words (the rule for headings breaks them anywhere). The topic column stays in view while the
-   tools scroll, and the ReadableSTEM column is tinted so the page's subject is easy to find. */
+   tools scroll. */
 .compare-table { min-width: 46rem; }
 .compare-table tbody th { overflow-wrap: normal; width: 8rem; }
 .compare-wide tbody th { position: sticky; left: 0; background: var(--bg); z-index: var(--z-raised); }
-.compare-wide thead th:nth-child(2), .compare-wide tbody td:nth-child(2) { background: var(--surface); }
-.compare-wide thead th:first-child { position: sticky; left: 0; z-index: var(--z-raised-top); }
+.compare-wide thead th:first-child { position: sticky; left: 0; background: var(--bg); z-index: var(--z-raised-top); }
 .compare-table .source-note { display: block; margin-top: var(--space-1); color: var(--ink-muted); font-size: var(--step--1); }
 /* The comparison guide's short decision list, and the guides index's audience line. */
 
@@ -1601,7 +1601,8 @@ main.job-page :is(.doc-main, #job-status-region) { max-width: var(--column-max);
   .hero-line { display: inline-block; }
   .hero .lede { margin-top: var(--space-4); font-size: var(--step-1); line-height: 1.625rem; }
   .hero-actions { margin-top: 1.25rem; }
-  .hero + section .script-status:empty { display: none; }
+  :is(.hero + section, .demo-script) .script-status:empty { display: none; }
+  .demo-script > h2 { margin-bottom: var(--space-3); }
   .hero + section { margin-top: 1.75rem; }
   .script thead tr { padding-block: 0.625rem; }
   .script tbody tr:first-child { padding-top: var(--space-4); }
@@ -1645,24 +1646,19 @@ main.job-page :is(.doc-main, #job-status-region) { max-width: var(--column-max);
 .folio .hint { margin: var(--space-3) 0 0; }
 .sheet { background: var(--paper); color: var(--paper-ink); border: 1px solid var(--border-subtle); border-radius: var(--radius-control); padding: var(--space-3); --ink: var(--paper-ink); --ink-muted: var(--paper-ink-muted); --accent: var(--paper-accent); --focus-outline: var(--paper-focus-outline); --focus-halo: var(--paper-focus-halo); }
 
-/* "Two ways to hear the same equation" (/demo/compare): two columns from 48rem. */
-.diff-rows { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: var(--space-6) var(--space-7); margin: var(--space-4) 0 0; }
-.diff-row { min-width: 0; }
-.diff-row :is(h3, h4) { margin: 0 0 var(--space-2); }
-.diff-says { margin: var(--space-3) 0 var(--space-1); line-height: var(--lh-ui); overflow-wrap: anywhere; }
-.diff-says-label { display: block; font-size: var(--step--1); color: var(--ink-muted); }
-.diff-source { margin: var(--space-5) 0 0; color: var(--ink-muted); max-width: 75ch; }
-
 /* The demo beside its PDF (/demo/compare). The converted side is drawn by the document's own
    stylesheet (/demo/compare/document.css); only the box round it is ours. */
-.compare-page { margin-bottom: var(--space-7); border-top: 2px solid var(--ink); }
+.demo-script { margin-bottom: var(--space-section); }
+.demo-script > h2 { margin-bottom: 0; }
+/* The equations here have up to four lines, one of them wide. */
+.demo-script .script-math math { font-size: clamp(1.25rem, 0.75rem + 0.9vw, 1.5rem); }
+#pages { max-width: var(--prose-max); margin-bottom: var(--space-5); }
+.compare-page { margin-bottom: var(--space-7); border-top: 2px solid var(--accent); }
 .compare-page > h2 { margin-top: var(--space-4); }
 .compare-page .panes { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: var(--space-6); align-items: start; margin-bottom: var(--space-5); }
 .compare-page .pane { padding: 0; border: 0; border-radius: 0; background: none; gap: var(--space-2); }
 /* A page is shorter than what it became: it stays in view beside it where it fits. */
 @media (min-width: 52rem) and (min-height: 54rem) { .compare-page .pane:first-child { position: sticky; top: var(--space-4); } }
-.compare-reading { margin-top: var(--space-5); border-top: 1px solid var(--border-subtle); padding-top: var(--space-4); }
-.compare-reading > h3 { margin-top: 0; }
 .compare-sheet { display: block; line-height: 0; background: var(--paper); border: 1px solid var(--border-control); }
 .compare-sheet img { display: block; width: 100%; height: auto; }
 .compare-doc { padding: var(--space-3) var(--space-5); border: 1px solid var(--border-subtle); min-width: 0; }
@@ -1675,19 +1671,11 @@ main.job-page :is(.doc-main, #job-status-region) { max-width: var(--column-max);
 }
 .compare-question { margin: var(--space-4) 0 var(--space-5); max-width: var(--prose-max); }
 .compare-question h4 { margin: 0 0 var(--space-1); }
-.compare-crop img, .compare-eq img { display: block; max-width: 100%; height: auto; background: var(--paper); }
-.compare-eq img { margin: 0 auto; }
+.compare-crop img { display: block; max-width: 100%; height: auto; background: var(--paper); }
 .compare-crop img { border: 1px solid var(--border-subtle); }
 .compare-facts dt { font-weight: 700; }
 .compare-facts dd { margin: 0 0 var(--space-3); }
 .compare-facts ul { margin: 0; }
-.compare-eq { overflow-x: auto; }
-.compare-eq math { font-size: 1.25em; }
-
-@media (forced-colors: active) {
-  .sheet { border-color: CanvasText; }
-  .sheet { forced-color-adjust: none; }
-}
 
 /* "On this page" (templates/_contents.html): a short ruled list after the opening paragraph, and
    from 66rem a column of its own beside the text, which stays in view while the page scrolls. */
@@ -1712,14 +1700,15 @@ main.job-page :is(.doc-main, #job-status-region) { max-width: var(--column-max);
 .mode-read main > .data-path { max-width: 52rem; }
 @media (min-width: 36rem) { .data-path { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (min-width: 72rem) { .data-path { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
-.data-path li { position: relative; margin: 0; padding-top: var(--space-4); border-top: 2px solid var(--ink); }
+.data-path li { position: relative; margin: 0; padding-top: var(--space-4); border-top: 2px solid var(--accent); }
 .data-path strong { display: block; }
-.data-path li:not(:last-child)::after { content: ""; position: absolute; top: -0.36rem; inset-inline-end: 0; width: 0.55rem; height: 0.55rem; border: solid var(--ink); border-width: 2px 2px 0 0; rotate: 45deg; }
+.data-path li:not(:last-child)::after { content: ""; position: absolute; top: -0.36rem; inset-inline-end: 0; width: 0.55rem; height: 0.55rem; border: solid var(--accent); border-width: 2px 2px 0 0; rotate: 45deg; }
 
 /* Limits: a term and what it is, side by side from 40rem. */
-.limits-list { margin: var(--space-3) 0 var(--space-5); }
+.limits-list { margin: var(--space-3) 0 var(--space-5); border-top: 2px solid var(--accent); }
 .limits-list > div { display: grid; grid-template-columns: 11rem minmax(0, 1fr); gap: var(--space-1) var(--space-4); padding: var(--space-3) 0; border-top: 1px solid var(--border-subtle); }
 .limits-list > div:last-child { border-bottom: 1px solid var(--border-subtle); }
+.limits-list > div:first-child { border-top: 0; }
 .limits-list dt { font-weight: 700; }
 .message-list > div { grid-template-columns: 20rem minmax(0, 1fr); }
 .limits-list dd { margin: 0; }
@@ -1757,13 +1746,14 @@ main.job-page :is(.doc-main, #job-status-region) { max-width: var(--column-max);
    row, its name in the left column and what it holds beside it; one column when narrow. */
 .rows { margin-top: var(--space-6); }
 .rows > section { display: grid; grid-template-columns: 14rem minmax(0, 1fr); gap: var(--space-3) var(--space-7); margin: 0; padding: var(--space-6) 0; border-top: 1px solid var(--border-subtle); }
-.rows > section:first-child { border-top: 2px solid var(--ink); }
+.rows > section:first-child { border-top: 2px solid var(--accent); }
 section + .rows > section:first-child { border-top: 1px solid var(--border-subtle); }
 .rows > section > h2 { margin: 0; font-size: var(--step-1); }
 .rows > section > * { min-width: 0; }
 .rows > section > div > :first-child, .rows .limits-list, .rows > section > form > :first-child { margin-top: 0; }
 .rows > section > :last-child, .rows > section > div > :last-child { margin-bottom: 0; }
-.rows .limits-list > div:first-child { border-top: 0; padding-top: 0; }
+.rows .limits-list { border-top: 0; }
+.rows .limits-list > div:first-child { padding-top: 0; }
 .rows .limits-list > div:last-child { border-bottom: 0; }
 .rows h3 { margin: var(--space-6) 0 var(--space-2); }
 @media (max-width: 57.99rem) { .rows > section { grid-template-columns: minmax(0, 1fr); padding: var(--space-5) 0; } }
@@ -1795,7 +1785,7 @@ section + .rows > section:first-child { border-top: 1px solid var(--border-subtl
 
 /* Choosing pages: two page fields and "Add part" (script), the parts as a list with their
    page counts and one summary line, and the typed form folded under "Type the pages instead". */
-.parts-section { margin: var(--space-5) 0 var(--space-4); border-top: 2px solid var(--ink); }
+.parts-section { margin: var(--space-5) 0 var(--space-4); border-top: 2px solid var(--accent); }
 .parts-section > h2 { margin-top: var(--space-4); }
 .parts-foot { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-1) var(--space-5); max-width: 40rem; margin-top: var(--space-6); border-top: 1px solid var(--border-subtle); padding-top: var(--space-3); }
 .parts-foot p { margin: 0; }
@@ -1859,7 +1849,7 @@ section + .rows > section:first-child { border-top: 1px solid var(--border-subtl
 .sign-off .sign-notes dd { min-height: 5rem; }
 
 /* The measured results: a small ruled table, the count first. */
-.results { max-width: var(--prose-max); font-variant-numeric: tabular-nums; border-top: 2px solid var(--ink); }
+.results { max-width: var(--prose-max); font-variant-numeric: tabular-nums; border-top: 2px solid var(--accent); }
 .results caption { text-align: start; font-weight: 700; padding: 0 0 var(--space-2); }
 .results :is(th, td) { text-align: start; vertical-align: top; padding: var(--space-2) var(--space-4) var(--space-2) 0; border-bottom: 1px solid var(--border-subtle); }
 .results thead th { font-size: var(--step--1); color: var(--ink-muted); font-weight: 600; }

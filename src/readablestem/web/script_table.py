@@ -19,7 +19,7 @@ import re
 from readablestem.core.types import DocumentResult, HeadingFix, TableGrid
 
 # What `pipeline/speech.py` says for structure, not for a symbol that is printed.
-_STRUCTURE = re.compile(r"\b(row \d+:|the fraction|over|end fraction|end sub|sub)(?= |$)")
+_STRUCTURE = re.compile(r"\b(row \d+:|the fraction|over|end fraction|end sub|sub)(?=[ ,;]|$)")
 
 
 def said_parts(speech: str) -> list[tuple[str, bool]]:
