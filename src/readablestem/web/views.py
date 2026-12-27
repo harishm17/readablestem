@@ -22,7 +22,7 @@ from sqlalchemy.orm import Session
 
 from readablestem.core import triage
 from readablestem.core.types import DocumentResult, Fix, Kind, Status
-from readablestem.pipeline import checked, page_type
+from readablestem.pipeline import page_type
 from readablestem.pipeline.checked import CheckedSummary
 from readablestem.web import carry as carry_rules
 from readablestem.web import combine as combine_rules
@@ -513,10 +513,9 @@ def _check_line(explained: Explained, severity: str) -> CheckLine:
     return CheckLine(explained.text, explained.code, severity)
 
 
-def summarise(result_json: dict[str, Any] | None) -> ResultSummary | None:
-    if not result_json:
-        return None
-    result = DocumentResult.model_validate(result_json)
+def summarise(result: DocumentResult, summary: CheckedSummary) -> ResultSummary:
+    """What the job page says of a finished job's result; `summary` is its
+    `checked.of_result`, made once for the whole page."""
     statuses = Counter(f.status for f in result.fixes)
     waiting = triage.units(f for f in result.fixes if f.pending)
     failed = [c for c in result.html_checks if not c.passed]
@@ -544,7 +543,7 @@ def summarise(result_json: dict[str, Any] | None) -> ResultSummary | None:
         checks_run=len(result.html_checks),
         failed_checks=[_check_line(explain_check(c), severity_label(c)) for c in failed],
         counts=job_page.breakdown(result.fixes),
-        checked=checked.of_result(result),
+        checked=summary,
     )
 
 
@@ -721,7 +720,7 @@ def job_view(
     # Only a finished job has a summary (the job page shows it for no other); a poll of one
     # that is waiting or converting does not load its result.
     done = job.status == JobStatus.DONE
-    summary = summarise(job.result_json) if with_page and done and readable else None
+    summary = summarise(result, page.checked) if result is not None and page is not None else None
     view = JobView(
         id=job.id,
         filename=job.filename,

@@ -71,7 +71,7 @@ from readablestem.core.types import (
 )
 from readablestem.pipeline import assemble_tables, decoration
 from readablestem.pipeline.notices import KEPT_IMAGE_CODES, cut_off_pages
-from readablestem.pipeline.safe_html import sanitize_mathml
+from readablestem.pipeline.safe_html import accepts_mathml
 
 
 def word_kind(fix: Fix) -> str:
@@ -277,7 +277,7 @@ def _page_accepts(mathml: str) -> bool:
     """Whether the page writes this MathML as math: the renderer's own sanitizer
     (`assemble.converted_mathml`) decides, and a refusal shows the picture. Display does not
     change what it accepts."""
-    return bool(mathml.strip()) and sanitize_mathml(mathml, display="block") is not None
+    return bool(mathml.strip()) and accepts_mathml(mathml)
 
 
 def converted(

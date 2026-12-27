@@ -439,7 +439,7 @@ def test_a_missing_model_key_fails_with_its_own_code_and_message(env, monkeypatc
 def test_the_upload_probe_child_caps_its_own_address_space():
     code = (
         "import resource\n"
-        "from readablestem.web.pdf_probe import limit_memory\n"
+        "from readablestem.core.childenv import limit_memory\n"
         "limit_memory(512 * 1024 * 1024)\n"
         "print(resource.getrlimit(resource.RLIMIT_AS)[0])\n"
     )

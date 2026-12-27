@@ -286,7 +286,7 @@ def test_the_whole_review_is_decided_and_undone_by_keyboard_with_focus_on_the_ne
     assert "/review" in page.url
 
     def lands_on_heading(text: str) -> None:
-        state = focus_summary(page)
+        state = wait_focus(page)  # the heading takes focus by `autofocus`, after the load
         assert state["tag"] == "h1" and state["id"] == "decision-title", state
         assert text in state["text"], state
 

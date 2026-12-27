@@ -286,12 +286,17 @@ def _cmd_db_upgrade(args: argparse.Namespace) -> int:
     from alembic import command
 
     from readablestem.config import ConfigError, get_settings
+    from readablestem.observability.logging import configure_logging
     from readablestem.web.database import alembic_config
 
     try:
-        config = alembic_config(get_settings().database_url)
+        settings = get_settings()
+        config = alembic_config(settings.database_url)
     except ConfigError as exc:
         return _error(str(exc))
+    # alembic.ini logs to stderr, where the host records every line as an error.
+    configure_logging(settings)
+    config.attributes["configure_logger"] = False
     command.upgrade(config, "head")
     print("database schema is at the latest migration")
     return 0

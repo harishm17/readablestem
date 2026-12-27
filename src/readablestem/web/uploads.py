@@ -23,7 +23,9 @@ Uploads are untrusted bytes from the internet, so:
   large as allowed, and near 100 MB for ordinary 5 to 10 MB files, however many requests arrive
   at once; see
   docs/deploy-railway.md, "Request size", for the memory to allow. Over the limit the user
-  gets a short "try again in a moment" page before any of the body is read.
+  gets a short "try again in a moment" page before any of the body is read. The next PDFs of an
+  upload are checked in the places no upload uses (`ChecksAhead`), at most two in all. No more
+  than `MAX_CONCURRENT_UPLOADS` files are checked at once, theirs included (`UploadGate.checking`).
 
 Every rejection is an `UploadRejected` with a category `code`, safe to log.
 """
@@ -41,7 +43,8 @@ import sys
 import threading
 import time
 import unicodedata
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Callable, Generator, Iterable
+from concurrent.futures import Future, ThreadPoolExecutor, wait
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
@@ -76,6 +79,7 @@ REJECTION_STATUS = {
     "encrypted": 422,
     "unreadable": 422,
     "damaged": 422,
+    "too_slow": 422,  # a child was stopped at its time limit: nothing is known of the file
     "no_pages": 422,
     "too_many_pages": 422,
     "page_too_large": 422,
@@ -93,6 +97,7 @@ REJECTION_STATUS = {
     "office_old_or_locked": 422,
     "office_unsafe": 422,
     "office_failed": 422,
+    "office_slow": 422,  # ... and so for a Word or PowerPoint file
     "office_busy": 503,
     "office_budget": 422,  # several Word files in one upload used up the time for them
 }
@@ -110,6 +115,11 @@ class UploadRejected(Exception):
     @property
     def status_code(self) -> int:
         return REJECTION_STATUS.get(self.code, 400)
+
+
+class CheckKilled(UploadRejected):
+    """The check's child was ended by a SIGKILL this process did not send: the kernel, for want of
+    memory. It says as much of what else ran as of the file."""
 
 
 @dataclass
@@ -183,11 +193,30 @@ class UploadGate:
     `enter(user_id)` returns None when admitted (call `leave(user_id)` afterwards, in a
     `finally`), else the reason: "busy" (too many in total) or "own_upload" (this user
     already has one in progress). Per process; each instance has its own memory.
+
+    A place no upload uses may be lent to a file that is checked before its turn
+    (`ChecksAhead`): `lend()` says whether one was free, `give_back()` returns it. Lending never
+    keeps an upload out, and nothing is lent while uploads and loans fill the places: at most
+    `limit - 1` files are checked ahead in the whole process.
+
+    A check runs inside `checking()`: at most `limit` children at once, as many as with no file
+    ahead, so the memory hostile files can fill is the same. An upload that comes while files are
+    checked ahead may wait for one of them to end; nothing more is lent then.
     """
 
     limit: int
     _users: set[str] = field(default_factory=set)
+    _lent: int = 0
     _lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
+    _checks: threading.Semaphore = field(init=False, repr=False)
+
+    def __post_init__(self) -> None:
+        self._checks = threading.BoundedSemaphore(self.limit)
+
+    @contextlib.contextmanager
+    def checking(self) -> Generator[None]:
+        with self._checks:
+            yield
 
     def enter(self, user_id: str) -> str | None:
         with self._lock:
@@ -201,6 +230,17 @@ class UploadGate:
     def leave(self, user_id: str) -> None:
         with self._lock:
             self._users.discard(user_id)
+
+    def lend(self) -> bool:
+        with self._lock:
+            if len(self._users) + self._lent >= self.limit:
+                return False
+            self._lent += 1
+            return True
+
+    def give_back(self) -> None:
+        with self._lock:
+            self._lent -= 1
 
 
 class _InMemoryParser(MultiPartParser):
@@ -307,7 +347,7 @@ def inspect_pdf_isolated(
     allow_image_pages: bool = False,
 ) -> int:
     """The page count, or UploadRejected, from `web.pdf_probe.inspect` in a child process; a crash
-    or hang is "unreadable".
+    is "unreadable", a check stopped at `timeout_s` "too_slow".
 
     Cheap checks (empty, magic bytes) run here first so obvious junk never starts a child.
     Costs about 0.1 s per upload. Call it from a worker thread, not the event loop.
@@ -350,59 +390,143 @@ def inspect_upload(
 ) -> tuple[int, ImagePageCount, bytes]:
     """`inspect_pdf_detail` for an upload, and the upload's bytes: the PDF as MuPDF may run it
     (`core.structure_move`: its structure tree moved to a private key, so no page of it is ever
-    run with a tree to walk). Two children, each in its own time: `move` does the checks that
-    load no page and writes the moved bytes; the probe then runs the page checks on them (told
-    they are moved: the file is moved once), so a file that would take MuPDF long to run never
-    reaches a page run with its tree. The time given is shared between them, two thirds to the
-    move. The moved bytes are at most
-    `structure_move.moved_cap(len(data), max_bytes)` (`max_bytes` is the most a stored file may
-    be): over it the upload is "too_large", and the child's output is not read past it. Raises
-    `UploadRejected`."""
-    started = time.monotonic()
-    pages, moved = _move(
-        data, max_pages=max_pages, max_bytes=max_bytes, timeout_s=timeout_s * 2 / 3
+    run with a tree to walk). One child for each file, in its own time (`pdf_probe`, the `check`
+    mode): it does the checks that load no page, gives back the moved bytes, and runs the page
+    checks on them only once they are all here (`_take_checked`), so a page cannot change what is
+    stored. The moved bytes are at most `structure_move.moved_cap(len(data), max_bytes)`
+    (`max_bytes` is the most a stored file may be): over it the upload is "too_large", and the
+    child's output is not read past it. Raises `UploadRejected`."""
+    _pdf_or_reject(data)
+    first, moved, last = _run_check_child(
+        [
+            "check",
+            str(max_pages),
+            str(len(data)),
+            "-" if max_bytes is None else str(max_bytes),
+            *_page_words(allow_image_pages, count_image_pages),
+        ],
+        data,
+        timeout_s,
+        structure_move.moved_cap(len(data), max_bytes),
     )
-    left = max(timeout_s - (time.monotonic() - started), 1.0)
-    _, found = _probe(
-        moved,
-        max_pages=max_pages,
-        timeout_s=left,
-        allow_image_pages=allow_image_pages,
-        count_image_pages=count_image_pages,
-        moved=True,
-    )
+    pages = _answer(first)["pages"]
+    found = _image_pages(_answer(last))
+    if not looks_like_pdf(moved):
+        raise UploadRejected("unreadable")
     return pages, found, moved
 
 
-def _run_child(args: list[str], data: bytes, timeout_s: float, *, moved: bool = False) -> bytes:
-    """The stdout of a `pdf_probe` child that reads `data`; `UploadRejected("unreadable")` where
-    it does not finish in time or cannot start, `"too_large"` where it ran out of memory without
-    an answer (`_out_of_memory`). The child is told the bytes are moved where
-    `moved` or `data` is `structure_move.Moved`: the server vouches for them."""
+type Checked = tuple[int, ImagePageCount, bytes]  # what `inspect_upload` gives
+
+
+class ChecksAhead:
+    """The PDFs of one upload, the next ones checked while one has its turn: each in its own
+    child as ever (`check`, `inspect_upload` with its bytes and seconds), as many as the gate
+    has free places for (`UploadGate.lend`). `take` gives a file's answer in its turn, so what is
+    done with the answers, and in which order, does not change. A place is lent until its file's
+    turn, so the moved bytes that wait are bounded with the children. Leaving the `with` waits
+    for the children that still run."""
+
+    def __init__(
+        self, gate: UploadGate, files: Iterable[bytes], check: Callable[[bytes, float], Checked]
+    ) -> None:
+        self._gate = gate
+        self._check = check
+        self._waiting = dict.fromkeys(files)  # in order; a file sent twice is checked once
+        self._ahead: dict[bytes, Future[Checked]] = {}
+        self._pool = ThreadPoolExecutor(gate.limit, thread_name_prefix="check-ahead")
+        # Spent on a check that was run again, or on waiting for a place: not the files' own time.
+        self.lost_s = 0.0
+
+    def __enter__(self) -> ChecksAhead:
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        self._pool.shutdown(wait=True)
+        for _file in self._ahead:
+            self._gate.give_back()
+        self._ahead.clear()
+
+    def take(
+        self, data: bytes, timeout_s: float, check: Callable[[bytes, float], Checked] | None = None
+    ) -> Checked:
+        """`check(data, timeout_s)`, begun before if there was a place (`check`: another one than
+        the upload's, for a file that is checked a second time). Files checked side by side
+        slow each other where the processors are few, and share the memory, so a "too_slow" or a
+        `CheckKilled` among them is not believed: the file is checked again with nothing of this
+        upload beside it, and the rest one after another."""
+        started, lost_s = time.monotonic(), self.lost_s
+        check = check or self._check
+        self._waiting.pop(data, None)
+        begun = self._ahead.pop(data, None)
+        if begun is not None:
+            self._gate.give_back()
+        while self._waiting and self._gate.lend():
+            following = next(iter(self._waiting))
+            del self._waiting[following]
+            try:
+                ahead = self._pool.submit(self._run, self._check, following, timeout_s)
+            except RuntimeError:  # no thread can start: one file after another, as without places
+                self._gate.give_back()
+                self._waiting.clear()
+                break
+            self._ahead[following] = ahead
+        beside = begun is not None or not all(ahead.done() for ahead in self._ahead.values())
+        try:
+            return self._run(check, data, timeout_s, own=True) if begun is None else begun.result()
+        except UploadRejected as exc:
+            if not beside or not (exc.code == "too_slow" or isinstance(exc, CheckKilled)):
+                raise
+        self._waiting.clear()
+        wait(self._ahead.values())
+        self.lost_s = lost_s + time.monotonic() - started
+        return self._run(check, data, timeout_s, own=True)
+
+    def _run(
+        self,
+        check: Callable[[bytes, float], Checked],
+        data: bytes,
+        timeout_s: float,
+        *,
+        own: bool = False,
+    ) -> Checked:
+        """`check` once there is a place for its child. `own`: the file whose turn it is, so the
+        wait is the upload's."""
+        asked = time.monotonic()
+        with self._gate.checking():
+            if own:
+                self.lost_s += time.monotonic() - asked
+            return check(data, timeout_s)
+
+
+def _run_child(args: list[str], data: bytes, timeout_s: float) -> bytes:
+    """The stdout of a `pdf_probe` child that reads `data`; `UploadRejected("too_slow")` where it
+    does not finish in time (a long file can be a good one), `"unreadable"` where it cannot start,
+    `"too_large"` where it ran out of memory without an answer (`_out_of_memory`). The child is
+    told the bytes are moved where `data` is `structure_move.Moved`: the server vouches for
+    them."""
     command = [sys.executable, "-m", "readablestem.web.pdf_probe", *args]
     try:
         # no secrets, and confined: no other process's environment, no network. MuPDF's own
         # messages (stderr) are discarded, never logged.
-        env = child_env(moved=moved or isinstance(data, structure_move.Moved))
+        env = child_env(moved=isinstance(data, structure_move.Moved))
         completed = sandbox.run_confined(command, env, data, timeout_s)
-    except (subprocess.TimeoutExpired, OSError):
+    except subprocess.TimeoutExpired:
+        raise UploadRejected("too_slow") from None
+    except OSError:
         raise UploadRejected("unreadable") from None
     if _out_of_memory(completed.returncode):
         raise UploadRejected("too_large")
     return completed.stdout
 
 
-MOVE_ANSWER_ROOM = 4096  # the line the `move` child answers with, before the moved bytes
+ANSWER_ROOM = 4096  # a line the `check` child answers with, before the moved bytes and after
 
 
-def _run_move_child(
+def _run_check_child(
     args: list[str], data: bytes, timeout_s: float, max_bytes: int
-) -> tuple[bytes, bytes]:
-    """`(answer line, moved bytes)` from the `move` child, which is stopped where its output is
-    over `max_bytes` (and a line for its answer): `UploadRejected("too_large")`. The bytes are
-    read as they come, so nothing over the cap is held here. A child that does not end with exit
-    code 0 (it died part-way through its output) gives `UploadRejected("unreadable")`, never
-    its bytes; one that ran out of memory without an answer (`_out_of_memory`), "too_large"."""
+) -> tuple[bytes, bytes, bytes]:
+    """`(first line, moved bytes, last line)` of the `check` child (`_take_checked`)."""
     with sandbox.confined(
         [sys.executable, "-m", "readablestem.web.pdf_probe", *args], child_env()
     ) as (argv, env):
@@ -416,13 +540,24 @@ def _run_move_child(
             )
         except OSError:
             raise UploadRejected("unreadable") from None
-        return _read_moved(child, data, timeout_s, max_bytes)
+        return _take_checked(child, data, timeout_s, max_bytes)
 
 
-def _read_moved(
+def _take_checked(
     child: subprocess.Popen[bytes], data: bytes, timeout_s: float, max_bytes: int
-) -> tuple[bytes, bytes]:
+) -> tuple[bytes, bytes, bytes]:
+    """Feed `data` to the `check` child and take what it says: a line that gives the number of
+    the moved bytes, exactly that many bytes, and the line of the page checks. The child's stdin
+    ends only when all the bytes are here, and the child loads no page before that, so nothing a
+    page does can reach them.
+
+    `UploadRejected`: "too_large" where the bytes would be over `max_bytes` (none of them is
+    read) or the child ran out of memory without an answer (`_out_of_memory`); "too_slow" where
+    it was stopped at `timeout_s`; "unreadable" where it did not end with exit code 0 (it died,
+    before or after the bytes: they are not taken), or gave fewer bytes than it said, or
+    anything but one line after them."""
     fired = threading.Event()
+    taken = threading.Event()  # the moved bytes are here (or the child is stopped)
 
     def expire() -> None:
         fired.set()
@@ -432,33 +567,52 @@ def _read_moved(
     stop.start()
 
     def feed() -> None:
-        try:
-            assert child.stdin is not None
+        assert child.stdin is not None
+        with contextlib.suppress(OSError, ValueError):  # the child ended before it read it all
             child.stdin.write(data)
+            child.stdin.flush()
+            taken.wait()
+        with contextlib.suppress(OSError, ValueError):
             child.stdin.close()
-        except (OSError, ValueError):  # the child ended before it read it all
-            pass
 
     feeder = threading.Thread(target=feed, daemon=True)
     feeder.start()
-    body = bytearray()
     try:
         assert child.stdout is not None
-        line = child.stdout.readline(MOVE_ANSWER_ROOM)
-        while chunk := child.stdout.read(1 << 16):
-            body += chunk
-            if len(body) > max_bytes:
-                raise UploadRejected("too_large")
+        first = child.stdout.readline(ANSWER_ROOM)
+        size = _said_bytes(first)
+        if size > max_bytes:
+            raise UploadRejected("too_large")
+        moved = child.stdout.read(size)
+        taken.set()
+        last = child.stdout.read(ANSWER_ROOM + 1)
+        if len(last) > ANSWER_ROOM:
+            raise UploadRejected("unreadable")
         status = child.wait()
     finally:
         stop.cancel()
         sandbox.stop(child)  # one that is done is not touched; one still running is stopped
+        taken.set()
         feeder.join()
-    if fired.is_set() or status != 0:  # a child that died has not said it all, whatever it said
-        raise UploadRejected(
-            "too_large" if not fired.is_set() and _out_of_memory(status) else "unreadable"
-        )
-    return line, bytes(body)
+    if fired.is_set():
+        raise UploadRejected("too_slow")
+    if status == -signal.SIGKILL:
+        raise CheckKilled("too_large")
+    if status != 0:  # a child that died has not said it all, whatever it said
+        raise UploadRejected("too_large" if _out_of_memory(status) else "unreadable")
+    if len(moved) != size:
+        raise UploadRejected("unreadable")
+    return first, moved, last
+
+
+def _said_bytes(line: bytes) -> int:
+    """How many moved bytes the `check` child says follow its first line: none after a refusal
+    or a line that is no answer (`_answer` then says why)."""
+    try:
+        size = json.loads(line).get("bytes", 0)
+    except (ValueError, AttributeError):
+        return 0
+    return size if isinstance(size, int) and size > 0 else 0
 
 
 def _out_of_memory(status: int) -> bool:
@@ -487,23 +641,16 @@ def _answer(line: bytes) -> dict:
     )
 
 
-def _move(
-    data: bytes, *, max_pages: int, max_bytes: int | None, timeout_s: float
-) -> tuple[int, bytes]:
-    """`(pages, moved bytes)` from the `move` child (`pdf_probe`, module text). Raises
-    `UploadRejected`; a child that does not give back a PDF is not trusted, and its output is read
-    up to `structure_move.moved_cap` (and a line for its answer) and no further."""
+def _pdf_or_reject(data: bytes) -> None:
     if not data:
         raise UploadRejected("empty")
     if not looks_like_pdf(data):
         raise UploadRejected("not_pdf")
-    cap = structure_move.moved_cap(len(data), max_bytes)
-    args = ["move", str(max_pages)] + ([str(max_bytes)] if max_bytes is not None else [])
-    first, moved = _run_move_child(args, data, timeout_s, cap)
-    answer = _answer(first)
-    if not looks_like_pdf(moved):
-        raise UploadRejected("unreadable")
-    return answer["pages"], moved
+
+
+def _page_words(allow_image_pages: bool, count_image_pages: bool) -> list[str]:
+    """What the child is told of scanned and handwritten pages (`pdf_probe`, module text)."""
+    return ["image_pages"] if allow_image_pages else ["count"] if count_image_pages else []
 
 
 def _probe(
@@ -513,25 +660,19 @@ def _probe(
     timeout_s: float,
     allow_image_pages: bool,
     count_image_pages: bool,
-    moved: bool = False,
 ) -> tuple[int, ImagePageCount]:
-    """The probe child's answer, `(pages, image_pages)`. `moved`: `data` is what the `move` child
-    just gave, and the probe does not move it again. Raises `UploadRejected`."""
-    if not data:
-        raise UploadRejected("empty")
-    if not looks_like_pdf(data):
-        raise UploadRejected("not_pdf")
+    """The probe child's answer, `(pages, image_pages)`. Raises `UploadRejected`."""
+    _pdf_or_reject(data)
     out = _run_child(
-        [
-            str(max_pages),
-            *(["image_pages"] if allow_image_pages else ["count"] if count_image_pages else []),
-        ],
-        data,
-        timeout_s,
-        moved=moved,
+        [str(max_pages), *_page_words(allow_image_pages, count_image_pages)], data, timeout_s
     )
     lines = out.decode("utf-8", "replace").strip().splitlines()
     answer = _answer(lines[-1].encode() if lines else b"")
+    return answer["pages"], _image_pages(answer)
+
+
+def _image_pages(answer: dict) -> ImagePageCount:
+    """The image pages the page checks counted (none where they were not asked to)."""
     from readablestem.pipeline.page_type import ImagePageCount
 
     counts = answer.get("image_pages")
@@ -541,7 +682,7 @@ def _probe(
         value = counts.get(key)
         return value if isinstance(value, int) and not isinstance(value, bool) else 0
 
-    return answer["pages"], ImagePageCount(
+    return ImagePageCount(
         max(count("scanned"), 0),
         max(count("handwritten"), 0),
         max(count("unread"), 0),
@@ -561,8 +702,8 @@ def extract_part_isolated(
 ) -> bytes:
     """A new PDF of just the 0-based `pages` of `data` (in that order), cut out in a child
     process like the probe, with the pictures sharper than `pdf_probe.SHRINK_ABOVE_DPI`
-    saved at `SHRINK_TO_DPI` when `shrink`. Raises `ExtractFailed`. Call it from a worker
-    thread, not the event loop."""
+    saved at `SHRINK_TO_DPI` when `shrink`. Raises `ExtractFailed`, or `UploadRejected("too_slow")`
+    where it took over `timeout_s`. Call it from a worker thread, not the event loop."""
     spec = ",".join(str(p) for p in pages)
     command = [
         sys.executable,
@@ -575,7 +716,9 @@ def extract_part_isolated(
     try:
         env = child_env(moved=isinstance(data, structure_move.Moved))
         completed = sandbox.run_confined(command, env, data, timeout_s)
-    except (subprocess.TimeoutExpired, OSError):
+    except subprocess.TimeoutExpired:
+        raise UploadRejected("too_slow") from None
+    except OSError:
         raise ExtractFailed from None
     if completed.returncode != 0 or not looks_like_pdf(completed.stdout):
         raise ExtractFailed
@@ -705,7 +848,8 @@ def _office_child(
     (`sandbox.confined`: LibreOffice writes only its private folder; with `soffice`, the program
     it runs, its install is executable and it makes its pipe in `_OFFICE_PIPE_DIR`, removed
     here), in a process group of its own that is ended with it (`sandbox.stop`);
-    `UploadRejected("office_failed")` where it cannot start or does not end in `timeout_s`."""
+    `UploadRejected("office_failed")` where it cannot start, `"office_slow"` where it does not end
+    in `timeout_s`."""
     libreoffice = soffice is not None
     sockets = (_OFFICE_PIPE_DIR,) if libreoffice else ()
     programs = (office_convert.install_folder(soffice),) if soffice is not None else ()
@@ -724,7 +868,9 @@ def _office_child(
             raise UploadRejected("office_failed") from None
         try:
             out, _ = child.communicate(data, timeout=timeout_s)
-        except (subprocess.TimeoutExpired, OSError):
+        except subprocess.TimeoutExpired:
+            raise UploadRejected("office_slow") from None
+        except OSError:
             raise UploadRejected("office_failed") from None
         finally:
             sandbox.stop(child, group=True)  # LibreOffice starts helpers

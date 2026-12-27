@@ -367,10 +367,10 @@ class ProxyStepCache:
 # --------------------------------------------------------------------------- the child
 
 
-def _harden(memory_bytes: int, cpu_seconds: int) -> None:
+def harden(memory_bytes: int, cpu_seconds: int) -> None:
     """Cap address space and CPU time, no core file (it would hold the PDF), and die with
     the parent (Linux). Each step is best effort where the platform lacks it."""
-    from readablestem.web.pdf_probe import limit_memory
+    from readablestem.core.childenv import limit_memory
 
     limit_memory(memory_bytes)
     try:
@@ -475,7 +475,7 @@ def _prepare(init: dict[str, Any]):
 
 def _main(args: list[str]) -> int:
     sock = socket.socket(fileno=int(args[0]))
-    _harden(int(args[1]), int(args[2]))
+    harden(int(args[1]), int(args[2]))
     link = Link(sock)
     init = link.wait_for_init()
     faults = _Faults(init.get("fault"), init.get("fault_at", "start"), int(args[1]))
@@ -549,17 +549,20 @@ def _convert(link: Link, init: dict[str, Any], faults: _Faults, convert_pdf, set
 
     if init.get("moved"):  # the parent vouches for the bytes: `for_pages` takes them as they are
         structure_move.trust(init["pdf"])
-    return convert_pdf(
-        init["pdf"],
-        settings=settings,
-        client=ProxyClient(link, faults),
-        pages=init["pages"],
-        concurrency=init["concurrency"],
-        notice=init["notice"],
-        source_note=init["source_note"],
-        options=init["options"],
-        **kwargs,
-    )
+    from readablestem.pipeline import figure_images
+
+    with figure_images.by_name() if init["pictures_by_name"] else contextlib.nullcontext():
+        return convert_pdf(
+            init["pdf"],
+            settings=settings,
+            client=ProxyClient(link, faults),
+            pages=init["pages"],
+            concurrency=init["concurrency"],
+            notice=init["notice"],
+            source_note=init["source_note"],
+            options=init["options"],
+            **kwargs,
+        )
 
 
 if __name__ == "__main__":

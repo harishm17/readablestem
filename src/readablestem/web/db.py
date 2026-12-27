@@ -223,6 +223,10 @@ class Job(Base):
     # render, not one each (`web.routes.jobs.current_file`). True: `html` and the checks in
     # `result_json` are from before the last review write.
     html_stale: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    # Which crop each picture inside `html` was made from, by hashes only
+    # (`pipeline.figure_images.recorded`), so making the file again takes the pictures that did
+    # not change from the file before it. NULL: they are encoded again, once. Deleted with the job.
+    pictures: Mapped[dict | None] = mapped_column(JSON, deferred=True)
     # A revised upload (T3-2): the id of the earlier version whose decisions were to be
     # carried over (`web.carry`), not a foreign key (the earlier version may be deleted
     # first), and what happened to them: element ids and counts, never text
@@ -284,9 +288,12 @@ class Job(Base):
 
     @property
     def file_current(self) -> bool:
-        """The stored HTML says what the stored result says. A first conversion's file is marked
-        out of date only so that it is made again with its version line
-        (`output.output_changed`)."""
+        """The stored HTML says what the stored result says, or nobody has decided anything since
+        the conversion. A first conversion's file is marked out of date when no page was made
+        before it was stored (it is then the conversion's own, without its version line and with
+        its pictures only named: `figure_images.filled`), or when something it says, such as the
+        title, changed while the page was made (`web.finished_page`). `routes.jobs.current_file`
+        makes it again either way."""
         return not self.html_stale or (self.output_version or 1) == 1
 
     @property
@@ -625,7 +632,10 @@ class PendingUpload(Base):
     filename: Mapped[str] = mapped_column(String(255))
     pages: Mapped[int] = mapped_column(Integer)
     size_bytes: Mapped[int] = mapped_column(Integer)
-    content: Mapped[bytes] = mapped_column(LargeBinary)
+    # The file, up to `MAX_LARGE_UPLOAD_MB`, deferred like `Job.result_json`: listing, checking or
+    # deleting a waiting file does not load it. What reads it asks for it with the row
+    # (`routes.parts.owned_pending`); a detached row cannot fetch it.
+    content: Mapped[bytes] = mapped_column(LargeBinary, deferred=True)
     # The choices made with the upload, applied to every part: the course, exam mode, how
     # long to keep the documents.
     course_id: Mapped[str | None] = mapped_column(

@@ -4,18 +4,21 @@
 `view`, like the student preview, and like it never read out as a draft to a person who may not
 take one: `output.shown`), and `GET /demo/listen` is public, for the stored demo. Both
 only read: no POST, nothing stored, nothing logged, and the transcript is made from the same
-HTML the student gets (`web.listen`), kept in memory per job result version. A picture too
-large to copy into the page is loaded from the crop route, which gives the same people the same
-access.
+HTML the student gets (`web.listen`), kept in memory per job result version. The page carries
+no picture: each is loaded when its item is chosen, a document's from the crop route (the same
+people have the same access there) and the demo's from `GET /demo/pictures/{element_id}`, which
+serves only the pictures of the stored demo file.
 """
 
 from __future__ import annotations
 
+import base64
 import json
+import re
 from dataclasses import replace
 from functools import cache
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import Response
 
 from readablestem.core.types import DocumentResult
@@ -23,7 +26,7 @@ from readablestem.web import documents, listen, output
 from readablestem.web.db import session_scope
 from readablestem.web.deps import ELEMENT_ID, UserDep, get_ctx, render
 from readablestem.web.routes.jobs import current_file
-from readablestem.web.routes.pages import DEMO_DIR, DEMO_PAGE
+from readablestem.web.routes.pages import DEMO_DIR, DEMO_MAX_AGE, DEMO_PAGE
 from readablestem.web.shares import VIEW, role_of
 from readablestem.web.views import audience_of
 
@@ -53,8 +56,14 @@ def listen_page(request: Request, job_id: str, user: UserDep) -> Response:
     def speeches() -> dict[str, str]:
         return listen.stored_speeches(DocumentResult.model_validate(result_json or {}))
 
-    def crop_url(element_id: str) -> str:  # a picture too large to copy is loaded from its crop
-        return f"/jobs/{job_id}/crops/{element_id}.png" if ELEMENT_ID.match(element_id) else ""
+    def crop_url(element_id: str, mime: str) -> str:
+        """Its crop, made again into the very picture the student page has: a JPEG there is what
+        `student_image` makes of the crop as a photo, whatever the figure's type, and a PNG there
+        is what it makes of it with no type."""
+        if not ELEMENT_ID.match(element_id):
+            return ""
+        size = "photo" if mime == "image/jpeg" else "student"
+        return f"/jobs/{job_id}/crops/{element_id}.png?size={size}"
 
     items = listen.transcript_for(job_id, version, html, speeches, crop_url)
     return render(
@@ -74,17 +83,39 @@ def listen_page(request: Request, job_id: str, user: UserDep) -> Response:
 
 
 @cache
+def _demo_pictures() -> dict[str, tuple[str, bytes]]:
+    """The figures of the stored demo file: element id -> (media type, the picture)."""
+    figure = r'<figure id="([\w-]+)"[^>]*><img src="data:(image/\w+);base64,([^"]+)"'
+    found = re.findall(figure, DEMO_PAGE.read_text(encoding="utf-8"))
+    return {element_id: (mime, base64.b64decode(data)) for element_id, mime, data in found}
+
+
+@cache
 def _demo_items() -> list[listen.Item]:
     """The demo's transcript, from the stored demo file and the readings in its report. Play
     starts at the document's title, and what the file says about the demo comes last."""
     html = DEMO_PAGE.read_text(encoding="utf-8")
     report = json.loads((DEMO_DIR / "report.json").read_text(encoding="utf-8"))
     result = DocumentResult.model_validate(report["result"])
-    items = listen.build_transcript(html, listen.stored_speeches(result))
+
+    def picture_url(element_id: str, _mime: str) -> str:
+        return f"/demo/pictures/{element_id}" if element_id in _demo_pictures() else ""
+
+    items = listen.build_transcript(html, listen.stored_speeches(result), picture_url=picture_url)
     about = [item for item in items if item.ref.startswith("aside1")]
     lesson = [item for item in items if not item.ref.startswith("aside1")]
     title = next((i for i, item in enumerate(lesson) if item.kind == "heading"), 0)
     return [replace(item, before=True) for item in lesson[:title]] + lesson[title:] + about
+
+
+@router.get("/demo/pictures/{element_id}")
+def demo_picture(element_id: str) -> Response:
+    """A picture of the stored demo; any other name is a 404. Kept as long as `/demo` is."""
+    if not DEMO_PAGE.is_file() or element_id not in _demo_pictures():
+        raise HTTPException(status_code=404)
+    mime, data = _demo_pictures()[element_id]
+    kept = {"Cache-Control": f"public, max-age={DEMO_MAX_AGE}"}
+    return Response(data, media_type=mime, headers=kept)
 
 
 @router.get("/demo/listen")

@@ -54,7 +54,8 @@ def retain_until(settings: Settings, now: datetime | None = None) -> datetime:
 
 def live(session: Session, user_id: str, now: datetime | None = None) -> list[PendingUpload]:
     """The person's large files still waiting (past their deletion time they count as
-    deleted before the purge removes them), newest first."""
+    deleted before the purge removes them), newest first. Without their bytes
+    (`PendingUpload.content` is deferred), so a page that lists them stays quick."""
     moment = now or utcnow()
     rows = session.scalars(
         select(PendingUpload)

@@ -89,9 +89,10 @@ def record_of(ctx: AppContext, session: Session, job: Job, user: CurrentUser) ->
     title = documents.document_title(job).text
     role = shares.role_of(session, job, user) or VIEW
     viewer = audience_of(role)
+    summary = checked.of_result(result)
     state = states.state_of(
         states.Facts.of(job),
-        states.counts_of(checked.of_result(result)),
+        states.counts_of(summary),
         viewer=viewer,
     )
     made = record.build(
@@ -115,6 +116,7 @@ def record_of(ctx: AppContext, session: Session, job: Job, user: CurrentUser) ->
         downloaded_formats=(
             events.downloaded_formats(session, job.id) if ctx.settings.events_enabled else None
         ),
+        summary=summary,
         state=state,
         scans_offered=ctx.settings.feature_image_pages,
     )

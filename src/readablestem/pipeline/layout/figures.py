@@ -270,7 +270,7 @@ def _charge(memo: _DecodeMemo, started: float) -> None:
 def _decode_memo(doc: pymupdf.Document) -> _DecodeMemo:
     memo = getattr(doc, "_rs_decode_memo", None)
     if memo is None:
-        memo = doc._rs_decode_memo = _DecodeMemo()  # ty: ignore[unresolved-attribute]
+        memo = doc._rs_decode_memo = _DecodeMemo()  # ty: ignore[missing-attribute]
     return memo
 
 

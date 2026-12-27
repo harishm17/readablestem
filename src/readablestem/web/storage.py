@@ -39,11 +39,12 @@ MB = 1024 * 1024
 FULL_WAIT_S = 3600
 
 # What a stored document is counted as, by the person's figures (`user_bytes` and
-# `finished_job_bytes`). Text lengths are characters, near enough to bytes for a cap in
-# megabytes.
+# `finished_job_bytes`). `octet_length` and not `length` for text: Postgres unpacks the whole
+# HTML to count its characters, but has its bytes from the value's header. `pg_column_size` is
+# the compressed size, not this one. SQLite has `octet_length` from 3.43.
 _BLOB_BYTES = func.length(Blob.content)
-_HTML_BYTES = func.coalesce(func.length(Job.html), 0)
-_RESULT_BYTES = func.coalesce(func.length(cast(Job.result_json, Text)), 0)
+_HTML_BYTES = func.coalesce(func.octet_length(Job.html), 0)
+_RESULT_BYTES = func.coalesce(func.octet_length(cast(Job.result_json, Text)), 0)
 
 
 class StorageRefused(Exception):

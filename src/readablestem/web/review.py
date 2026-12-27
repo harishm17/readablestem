@@ -2200,7 +2200,8 @@ def rerender_html(
     it is never stored.
 
     The static checks of the new HTML replace `result.html_checks`, so the job page lists
-    the checks of the file the user downloads, not of the one before the review.
+    the checks of the file the user downloads, not of the one before the review. A draft's
+    page is never stored, so it is not checked.
     `checked_on` is the day of the last decision for the student note ("Your instructor
     reviewed ... on ..."); None writes no date, because a day nobody recorded is not one
     to claim (decisions carried from an earlier conversion have none).
@@ -2253,7 +2254,8 @@ def rerender_html(
         **({"omitted_pages": result.omitted_pages} if result.omitted else {}),
         **({"left_out_blocks": result.left_out_block_pages} if result.left_out_blocks else {}),
     )
-    result.html_checks = html_checks.static_checks(html)
+    if audience != assemble.CHECKER:
+        result.html_checks = html_checks.static_checks(html)
     return html
 
 
@@ -2268,9 +2270,15 @@ def rerender_job_html(
     """`rerender_html` with the job's own choices for the student file: the title the
     instructor set and the contact line (T1-7, T1-17), and the job's
     version id and date (`output.stamp_of`, WS20.1): the file says which version of the
-    document it is, whoever asks for it and whenever."""
+    document it is, whoever asks for it and whenever.
+
+    The pictures that did not change since the stored file was made are taken from that file
+    (`figure_images.take_back`), not encoded again, unless another renderer made it."""
+    from readablestem.pipeline import assemble, figure_images
     from readablestem.web import output
 
+    if job.html_version == assemble.RENDER_VERSION and job.pictures:
+        figure_images.take_back(job.pictures, lambda: job.html, crops.values())
     return rerender_html(
         result,
         crops,

@@ -204,7 +204,16 @@ def test_a_result_a_newer_version_stored_keeps_its_page_and_its_file(web, part):
             data["elements"] = [{**data["elements"][0], "kind": "hologram"}, *data["elements"][1:]]
         else:
             data["page_routes"] = [{"page": 0, "route": "r9", "reason": "new"}]
+        data["pipeline_version"] = "999.0.0"
+        job.error_code = "budget_daily"
         job.result_json = data
+        if part == "decisions_open":  # a shape only the version that counted them can read
+            job.result_json = {
+                **data,
+                "stopped_by": "budget_daily",
+                "fixes": [{**fix, "reason": {"code": "new"}} for fix in data["fixes"]],
+            }
+            job.open_decisions = 3
         if part == "changed_since":
             output.output_changed(job, output.DECISION)
     has_file = part in ("element", "page_route")
@@ -215,7 +224,9 @@ def test_a_result_a_newer_version_stored_keeps_its_page_and_its_file(web, part):
     assert ("Download the HTML file" in section_of_status(page.text)) is has_file
     file = client.get(f"/jobs/{job_id}/download", follow_redirects=True)
     assert file.status_code == (200 if has_file else 409)
-    assert client.get("/app").status_code == 200
+    listed = client.get("/app")
+    assert listed.status_code == 200 and said in page_text(listed.text)
+    assert f'action="/jobs/{job_id}/retry"' not in listed.text
     review = client.get(f"/jobs/{job_id}/review", follow_redirects=True)
     assert review.status_code == 409 and said in page_text(review.text)
     assert "<form" not in section_of_main(review.text)

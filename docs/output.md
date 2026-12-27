@@ -720,7 +720,9 @@ smaller; charts, diagrams and anything else (flagged figures and scanned pages t
 PNG unless the JPEG is at most half its size, which happens for raster charts that are
 photographs or JPEG scans; an image with transparency is kept. MuPDF does the encoding,
 so there is no new dependency, and the bytes depend only on the crop and the figure
-type, so a stored result re-renders to the same file. Equation images are not touched.
+type, so a stored result re-renders to the same file. A file made again takes the images whose crop
+did not change from the stored file (`figure_images.take_back`, docs/web.md) instead of encoding
+them again. Equation images are not touched.
 
 A figure's box is close, not exact. Where its edge runs through a line of text that is in the
 file as another block's words or as its own caption, the picture is cut just clear of that line
@@ -894,12 +896,13 @@ Every notice the tool writes is built through one helper, `assemble.say(Words, a
 says who hears it. `STUDENT` words are in the student file and in every file made from it
 (Word, EPUB, the Canvas zip, the cartridge, the Listen transcript and speech): what is missing
 and whom to ask. `CHECKER` words are written to the person who checks the file, and appear only
-in a draft's page (`render_html(audience="checker")`, made again from the stored result when a
-draft leaves, never stored): the image-page note "Converted from an image of the page. Check it
-against the original." (the student's is "This page was read from a picture of the original, so
-small errors are possible."), the alt text of that page's original ("..., shown for checking the
-converted text."), the equation alt suffix "...; not checked" (the student's: "as written in the
-PDF"), the figure label "Needs a description." (the student's: "No description.") and the
+in a draft's page (`render_html(audience="checker")`, made from the stored result when a draft
+leaves, never stored; `web/drafts.py` keeps it in memory for a few minutes): the image-page
+note "Converted from an image of the page. Check it against the original." (the student's is
+"This page was read from a picture of the original, so small errors are possible."), the alt
+text of that page's original ("..., shown for checking the converted text."), the equation alt
+suffix "...; not checked" (the student's: "as written in the PDF"), the figure label "Needs a
+description." (the student's: "No description.") and the
 statement's last sentence "Check it before students use it.". `RENDER_VERSION` was raised to 8 for these
 words. A student file with no checker sentence is a rule (`tests/test_assemble_render.py`),
 not a wording. Which audience a notice has does not depend on `core.triage.REASONS`: a note on
@@ -2052,7 +2055,12 @@ nothing or "question mark" for them. `render_html` writes each one as
 `<span class="flagged-inline readablestem">[unreadable character]</span>` (with `lang="en"` on a page in another language)
 in the text, and as plain `[unreadable character]` in the title, attributes and math, so
 the student hears where something is missing; `html.characters` then fails so the job page
-says to compare those places with the PDF. Titles from `web/titles.py` and
+says to compare those places with the PDF. The base64 of the embedded pictures is not
+searched, since it can be nine tenths of a page and holds only letters: while `render_html`
+writes and searches a page, a short mark stands in each picture's data URL (half of it random
+and new for each render, so no document can hold one), and the pictures go in last;
+`static_checks`, which gets a finished page, leaves out the base64 letters up to the closing
+quote of a picture's `src` and reads everything else. Titles from `web/titles.py` and
 `web/combine.py` are cleaned the same way, so file names and `contents.txt` are clean too.
 Every export reads the page, and each checks its own built text again: Canvas (and so the
 Cartridge) and EPUB refuse with the code `unreadable_character`, Word with the

@@ -421,7 +421,8 @@ runs in a child process"), and what the document holds sets the child's peak, no
 0.5 GB for 6 to 30 pages, about 2 GB for a dense 100-page document (hundreds of equations, dozens of
 figures and tables). The web process starts near 0.2 GB beside it and grows with what people open: about
 0.5 GB after five people review a 100-page document with a thousand open decisions, and about 1.2 GB after
-pages of 7 and 29 MB are opened. The image sets `MALLOC_ARENA_MAX=2`: glibc otherwise adds a memory arena
+pages of 7 and 29 MB are opened. What it keeps for the next request is bounded: 64 MB of figure
+images, 32 MB of page pictures and 64 MB of drafts. The image sets `MALLOC_ARENA_MAX=2`: glibc otherwise adds a memory arena
 for nearly every new thread, and the process keeps them. After 5,200 small requests with two bursts it held
 about 215 MiB with the setting and 295 MiB without (2026-12-26, a 16-core machine, five runs each); for
 large documents the saving is small beside what the pages themselves take. LibreOffice adds nothing to the
@@ -429,13 +430,19 @@ peak: it has ended before the child reaches it (measured
 with Word files; PowerPoint is not measured). An upload is held once while it is read and twice more by
 the database driver when it is stored, so one of 100 MB adds about 300 MB, and
 `MAX_CONCURRENT_UPLOADS=3` of them 900 MB. The probe that checks an upload before layout has its own
-address-space cap of 768 MB.
+address-space cap of 768 MB, and 8 times the file more until it loads a page. It uses less (50 to
+220 MB measured for ordinary files, the most for one of 95 MB, and 483 MB for the heaviest altered test file). At most three run at once in the
+process (`MAX_CONCURRENT_UPLOADS`), files checked before their turn included; the checked bytes of those
+(at most 100 MB each) wait in the web process. If hostile files filled every cap, that is 4.7 GB of address space.
 
 `.railway/railway.ts` sets no memory limit for `web` (nor CPU). Leave it unset: Railway bills memory by
-use, not by what is allowed. If you set one (Settings > Resource limits, **confirm**), make it **4 GB**,
-so that a dense 100-page document and the web process fit.
+use, not by what is allowed. The service then has the plan's 8 GB (`railway metrics --memory`, 2026-12-27;
+the most used in the week before was 0.64 GB), which holds that worst case, a dense 100-page conversion (2 GB)
+and a web process of 1.2 GB together. If you set a limit (Settings > Resource limits, **confirm**), **4 GB** is
+the least: a dense 100-page document and the web process fit, but not hostile uploads that fill every cap beside
+them (the kernel then ends the process it picks, first of all the conversion).
 
-**CPU.** One vCPU is enough (deploy.md: about 20 CPU-seconds for a 30-page document, about 25 for 100 pages and 35 for 100 pages with 51 MB of pictures, measured 2026-11-03 on one CPU with fake models: 31 s and 44 s of wall time). Replicas: 1.
+**CPU.** One vCPU is enough (deploy.md: about 20 CPU-seconds for a 30-page document, about 25 for 100 pages and 35 for 100 pages with 51 MB of pictures, measured 2026-11-03 on one CPU with fake models: 31 s and 44 s of wall time). The service may use the plan's 8 vCPU (`railway metrics --cpu`, 2026-12-27), so timings taken on one CPU are the worst case. Replicas: 1.
 
 **Request size.** `MAX_LARGE_UPLOAD_MB=100` (and `MAX_UPLOAD_MB=50`) apply. The app enforces its own limits: it refuses a request whose declared length or
 streamed size is over `MAX_LARGE_UPLOAD_MB` (middleware in `web/security.py`, `web/uploads.py`) and

@@ -105,6 +105,7 @@ settings and from one text for each fact ("The demo and the public pages").
 | GET `/` | The landing page |
 | GET `/demo`, `/demo/source.pdf` | The stored demo (`web/demo/index.html`) under the sandbox CSP, with an `ETag` and `Cache-Control: public, max-age=3600` ("Security headers"), or a page saying it is being prepared; the page of the PDF it was made from |
 | GET `/demo/listen` | "Listen as a student" for the demo; `noindex`, read-only |
+| GET `/demo/pictures/{element_id}` | One picture of the demo, for `/demo/listen`; any other name is a 404. `Cache-Control: public, max-age=3600`, as `/demo` |
 | GET `/demo/compare`, `/demo/compare/document.css`, `/demo/compare/pictures/{name}.png` | A few pages of the demo beside their PDF (`routes/demo_compare.py`) |
 | GET `/showcase`, `/showcase/{rel}` | 301 to where that page of the old static site went (`OLD_SHOWCASE` in `routes/discovery.py`), else to `/demo/compare` |
 | GET `/guides` and the guides | The list is `seo.GUIDES`, also in the sitemap, `llms.txt` and the footer. Pages name LaTeX source as an input only when `latex_source` is on |
@@ -160,7 +161,7 @@ two downloads include it, so they can't name different data, companies or times.
 | GET `/jobs/{id}/view` | view | The student page inline, sandboxed. A draft carries its banner, and a person who can only view gets no draft |
 | GET `/jobs/{id}/preview` | view | The same HTML for the frame on the job page (`security.PREVIEW_HEADERS`: ours alone may frame it, sandboxed). Drawn by a page and not opened by a person, so it doesn't mark the document as looked at (`Job.seen`), isn't counted as a view and restarts no clock |
 | GET `/jobs/{id}/listen` | view | "Listen as a student" below; 409 until the job is done |
-| GET `/jobs/{id}/crops/{element_id}.png` | view | The stored picture of one equation, figure or table |
+| GET `/jobs/{id}/crops/{element_id}.png` | view | The stored picture of one equation, figure or table; with `?size=student`, or `?size=photo` for a picture that is a JPEG in the student file, the student file's own smaller picture (`pipeline/figure_images.py`), which Listen shows; any other `size` gives the original |
 | POST `/jobs/{id}/cancel` | owner | A queued job stops at once (`canceled`) and its pages come back when they were counted today; a running one ends at the worker's next reservation or beat, with nothing given back. The upload is kept, and the retry route starts it again without using a try. A finished document that was being converted again is finished again, with the file it had |
 | POST `/jobs/{id}/retry` | owner | The same job goes back in the queue ("Trying a document again"); 409 when it is not stopped or has had its 3 tries, 429 with too many documents waiting or converting |
 | POST `/jobs/{id}/read-pages` | owner | Converts it again with its scanned and handwritten pages read (`states.read_pages_step`) |
@@ -514,7 +515,10 @@ the first sign-in makes an account and how to delete it (`ops/launch.py`).
    user (`uploads.UploadGate`). Each upload costs about three times its size in memory
    while it is read, copied and probed, so this keeps uploads to at most about 900 MB (three
    of the largest allowed, 100 MB each; near 100 MB for ordinary files) however many
-   requests arrive at once (docs/deploy-railway.md, "Memory, CPU and request size"). Over the limit: a 503
+   requests arrive at once (docs/deploy-railway.md, "Memory, CPU and request size"). A place that
+   is free may be lent to a file of an upload in progress (`UploadGate.lend`, at most two in all);
+   a loan never turns an upload away, but no more than three files are checked at once in the
+   process, so an upload that comes meanwhile may wait for one check to end. Over the limit: a 503
    (busy) or 429 (your own upload is still in progress) page with `Retry-After`, before
    the body is read;
 3. size: a declared `Content-Length` over the limit is refused before reading, and the
@@ -529,8 +533,10 @@ the first sign-in makes an account and how to delete it (`ops/launch.py`).
 5b. the PDF: magic bytes (`%PDF-` in the first 1024 bytes, else 415), then opened in a
    child process (`python -m readablestem.web.pdf_probe`) with a 30 s timeout. A crash or
    hang in MuPDF *while opening the file and counting pages* kills the child, not the
-   server. Password-protected, unreadable or empty files and more than
-   `MAX_PAGES_PER_JOB` pages are refused (422); a file that only opens after MuPDF
+   server. A file whose check, or whose cutting into parts, is stopped at its time limit is
+   `too_slow`, never `unreadable`: nothing is known to be wrong with it. Password-protected,
+   unreadable or empty files and more than `MAX_PAGES_PER_JOB` pages are refused (422); a
+   file that only opens after MuPDF
    repairs it and then has no pages (a download that did not finish) is `damaged`, not
    "no pages"; and so are refused, before any quota is spent:
    a page larger than 5000 pt on a side (`page_too_large`; MuPDF accepts page boxes far
@@ -548,7 +554,9 @@ the first sign-in makes an account and how to delete it (`ops/launch.py`).
    page is blank (`no_content`). A page the probe cannot be sure of (a full-page picture
    with a short title and no hidden layer, which may be a slide; ink beyond the
    probe's allowance of path items) never refuses the upload: the conversion keeps it as a picture with
-   a decision (docs/layout.md "Hidden text and page types"). The child caps its own address space at 768 MB. The conversion
+   a decision (docs/layout.md "Hidden text and page types"). The child caps its own address space at 768 MB.
+   One child does all of it for a file: it gives back the bytes to store first and loads
+   the pages after (docs/security.md, `structure_move`). The conversion
    runs in a child process of its own too; see "Limits of the worker" below;
 6. the page quota: one conditional `UPDATE quota_days SET pages = pages + n WHERE ... AND
    pages + n <= quota`, in the same transaction as the job insert (if over: 429 and the
@@ -1020,7 +1028,7 @@ PDF checks apply; its own (`source/intake.py`, `web/archive_intake.py`):
   sanitiser); a cell that does not pass is its text. The reader fills the fields of today's
   content model that the PDF path fills and it did not: `TableGrid.header_cols` (the leading
   columns LaTeXML wrote as `th`; nothing is guessed from the look of a table), and it counts
-  the color `xcolor` sets on words (by the PDF path's own rule `text_pass.is_run_colour`) for
+  the color `xcolor` sets on words (by the PDF path's own rule `contrast.is_run_colour`) for
   the `colour_used` notice. Runs for emphasis, line breaks, notes, roles, the language of a
   span and the quotation and `babel` definitions need Element v2 (WS16.2) and WS18.2 and are not
   read yet.
@@ -1114,7 +1122,11 @@ soon as they are chosen. Each file becomes **a job of its own**, with the course
 the form (`routes.jobs._place_files`, `intake.store_job`), and each is held to every control an upload has:
 
 - the probe, in a child process with its own 30 s (all the probes of one request share 120 s, so ten files
-  that hang can't hold the person's upload slot for five minutes);
+  that hang can't hold the person's upload slot for five minutes). When all the files are PDFs, up to three
+  are checked at once (`uploads.ChecksAhead`), each in its own process: the next files take the places of
+  `MAX_CONCURRENT_UPLOADS` that no upload uses, and are placed in order whichever check ends first. A check
+  that was too slow beside others, or that the kernel ended for want of memory, is run again alone, and the
+  rest go one after another; the time that cost, and a wait for a place, is added to the 120 s;
 - the daily pages (`quota_days`, one conditional UPDATE in the job's own transaction), the documents waiting
   or converting (the same 30 or 10) and 40 kept (`intake`), checked for each file: one that does not fit is
   refused and the others still go in;
@@ -1260,9 +1272,16 @@ who should read it or review it with them. Students get the file from the course
   ask `output.check`). Every partial starts with a comment naming its audiences
   (`{# Audiences: owner, reviewer #}`); `tests/test_audit_authz.py` parses the includes and fails when a partial
   is reached by an audience it does not name.
-- **Drafts are made fresh in the checker's words.** The stored page is the student file. A file that leaves as a
-  draft is made again from the stored result with `audience="checker"` (`routes.jobs.served_html`) and marked as
-  a draft; that page is not stored. See docs/output.md "Audiences of notices".
+- **Drafts are made in the checker's words, once for each version.** The stored page is the student file. A file
+  that leaves as a draft is made from the stored result with `audience="checker"` (`routes.jobs.served_html`) and
+  marked as a draft; that page is not stored. The web process keeps the last one of each document in memory
+  (`web/drafts.py`: at most 64 MB in all, 32 MB for one page, 10 minutes), because the review screen's frame asks for
+  it at every page turned. The access check is asked first, on every request. The page is kept by all it is made
+  from: the row's status, attempt, `result_version` and `output_version`, `RENDER_VERSION`, the count of open
+  decisions, the day of the last one and the run options with the course's notation; so a write needs to tell
+  nobody, and two web processes are each right on their own. It leaves the memory with the document
+  (`ops.retention.delete_jobs`); a deletion made by another process, as the hourly purge is, leaves it there until
+  its 10 minutes are over, and nobody can ask for it. See docs/output.md "Audiences of notices".
 - **One check.** Every route loads its job with `job_access(session, job_id, user, need)`, with `need` `"view"`,
   `"review"` or `"owner"`. A stranger or someone whose share was removed gets the same 404 as for an id that does
   not exist; a shared person asking for more than their right gets a 403 page. A document past its retention time
@@ -1346,7 +1365,9 @@ current output, not the output of the day it was recorded.
 
 One function, `states.state_of(facts)`, says what state a job is in from its stored facts: its status, error code,
 tries, attempts, lease, sample flag and open decisions, and for a finished job with an outcome code its stored
-result. `states.load` does the same for a list from the jobs' columns alone. Every surface prints what it returns,
+result. `states.load` does the same for a list from the jobs' columns alone; it reads a stored result only for the
+notes to word, never to count its decisions or equations again. A result a later version made is first checked to
+be readable. Every surface prints what it returns,
 and none keeps its own words: the job page and its polled fragment (`data-title` and `data-summary`, for the tab
 title and the browser notice), My documents, the batch page, the parts of a file, the review's done panel, the
 record, the retry route's offer and the admin queue. `components/status.html` draws the icon and the word.
@@ -1385,9 +1406,9 @@ nothing first. `tests/test_web_batch.py` walks every key and checks each surface
 
 Every sentence about what was converted, checked or reviewed is made from one model,
 `pipeline.checked.CheckedSummary`, by one module, `pipeline/checked_words.py`; no template writes such a sentence.
-The summary is computed from the stored result (`checked.of_result`) and is never stored. It holds what was
-converted by kind (equations count only when the page's sanitizer accepts the MathML), what was not converted with
-its kind and page (each shown as a picture or, for an equation of a Word or LaTeX file, as its LaTeX text,
+The summary is computed from the stored result (`checked.of_result`), once for a page, and is never stored. It
+holds what was converted by kind (equations count only when the page's sanitizer accepts the MathML:
+`safe_html.accepts_mathml`, which reads nothing aloud), what was not converted with its kind and page (each shown as a picture or, for an equation of a Word or LaTeX file, as its LaTeX text,
 `Picture.as_text`), the pages left out, the structure checks, what people did for each decision
 (`core.triage.review_load`), what is never checked, the day of the last decision and the version.
 
@@ -1451,7 +1472,9 @@ The job page's own polls (`/jobs/{id}/status` and `/jobs/{id}/progress`) read no
 deferred on the model (`web/db.py`): reading a job loads neither, and the first use of one loads it,
 inside the session. A detached row can't load them, so a route reads what it needs before its session
 closes, and a query that needs them for every row, or a row handed out of its session, loads them with
-the row (`db.LARGE_COLUMNS`). `jobs.html_version` (the render version written in the page's head, set
+the row (`db.LARGE_COLUMNS`). A waiting large file's bytes (`pending_uploads.content`) are deferred the
+same way: only the page that reads its outline and the cutting of parts load them
+(`routes.parts.owned_pending`, `content=True`). `jobs.html_version` (the render version written in the page's head, set
 whenever `html` is assigned; NULL for no page, or for an older row, which `Job.has_html` fills in)
 answers "is there a page" and "was it made by an older renderer" (`routes.jobs.current_file`,
 `require_done`, `output.export_state`), and `jobs.open_decisions` answers the draft gate. Only a finished
@@ -1662,7 +1685,8 @@ elements and fixes (pages left out included; no HTML, notices or stats), the SHA
 crop in place of the crop (a fingerprint is all carry-over uses of one; only the pictures and
 equations added by hand keep their bytes, because they are copied onto the new file), the
 structural review edits, a digest of how each region carry-over compares looked in the earlier
-PDF (so "this page looks the same" can be answered without that PDF), and the earlier file's
+PDF (so "this page looks the same" can be answered without that PDF; one child process draws
+them all, `page_images.region_looks`, each with the time and the memory cap of a review image), and the earlier file's
 name. Nothing about the earlier document's deletion time is changed by taking it. If it cannot
 be taken the upload goes through as before. The worker removes it in the same transaction as
 the carry (`carry_snapshot.peek`), whether or not anything carried; every deletion of a job
@@ -1806,9 +1830,10 @@ transcript** and an optional player (`_listen_player.html`).
 - **The item beside the transcript.** In a window 64rem or wider a second column
   (`data-listen-thing-panel`) draws the selected equation, a table's first 40 rows, or a picture, from
   the item's `<template data-listen-thing>`. It is `aria-hidden`, never takes focus and is not a live
-  region, so a screen reader hears the item once. A picture whose data is under 150,000 characters is
-  copied into the page; a larger one is loaded from `/jobs/{id}/crops/{figure id}.png`, which the same
-  people may open. A narrower window has no such column, because the item would become a second scroll
+  region, so a screen reader hears the item once. No picture is copied into the page, which would hold
+  Play back until all of them had arrived: each is loaded when its item is chosen, from
+  `/jobs/{id}/crops/{element id}.png` with the `size` that gives the student page's own picture, which
+  the same people may open, or for the demo from `/demo/pictures/{element id}`. A narrower window has no such column, because the item would become a second scroll
   area in a short window. Each item links to its place on the student page (`Item.anchor`); the demo
   has none.
 - **The player** uses the browser's Web Speech API and is hidden until the script finds it. Play,
@@ -2206,6 +2231,25 @@ is `convert_isolated`, which has `convert_pdf`'s signature.
   child also loads the table models, which `PRELOAD_TABLE_MODELS` no
   longer does in the web process (the models would only sit in memory there). On one vCPU the
   imports and the model load take longer (deploy.md, "Sizing": 4-5 s for the models alone).
+- *The finished file.* The file the conversion writes knows no job: not its version line, its
+  file name (the title of last resort), a part's page numbers in the longer file, or the decisions
+  carried from an earlier version. So before the document is called done, a second child
+  (`python -m readablestem.web.finished_page`) makes the file again from the checked result and the
+  crops, as the first view would (`Worker._page_ahead`). It is confined like the first and never
+  sees the PDF; it gets its input as a pickle on standard input, from the parent, and answers with
+  JSON and the page, which the parent does not unpickle. `Worker._write_result` stores that page as
+  current only if everything it was made from (`finished_page.PageInputs`: the result, the crops,
+  the title, the contact line, the file name, the version, the day of the last decision) is what the
+  row holds in the transaction that stores it. A title set in between means it is stored
+  marked out of date, and the first view makes the file again with the pictures it holds. A child
+  that failed, or took over `finished_page.LIMIT_S` (240 s), means the conversion's own file is
+  stored, marked out of date. The cost is one more start of Python (about 1 s) and the render,
+  nearly all of it encoding the pictures (100 pages with 85 kept as pictures: about 25 s on a quiet
+  machine, 40 s on a busy one). The conversion does not encode them as well: the worker asks it for
+  a page that only names each picture by the SHA-256 of its crop (`pictures_by_name`,
+  `figure_images.by_name`), as only the checks of its words read that page. Stored in place of
+  the finished file it stays that small; only if the first view cannot make the page either is it
+  shown, with the crops themselves put in (`figure_images.filled`, in `routes/jobs.py` `_remade`).
 - *Still in the web process.* Not conversions: the sample document's crops (`web/sample.py`,
   once per process, from a file shipped in the repository) and what the review screen cuts
   through `web/page_images.py`, which already uses the probe's child.
@@ -2233,7 +2277,8 @@ step, not for each element, so a screen reader hears each step once.
 
 - The steps (`_job_progress.html`, `#job-progress`) are polled apart from the status, outside the live
   region. Each count moves on its own events: the layout's pages (`layout.analyze(on_page=...)`), the
-  pages read from their pictures (`image_page.run(on_page=...)`), then equations, figures and tables.
+  pages read from their pictures (`image_page.run(on_page=...)`), then equations, figures and tables. The last
+  one, `finish`, is the worker's own: the finished file, made once the reading is done.
 - A waiting document says its place in line (`job_page.queue_sentence`). There is no percentage, no
   estimate and no finish time.
 - How long it has been stands outside the live region (`_wait_note.html`, `JobView.waiting_since`; a
@@ -2340,6 +2385,7 @@ under the field and the typed text kept. None of it is logged.
 | `web/queue.py` | the decisions, numbered, in order |
 | `web/compare.py`, `web/speech_diff.py` | what differs in an equation, crop geometry, where two readings differ |
 | `web/page_images.py`, `web/pdf_probe.py` | rendering in a child process |
+| `web/drafts.py` | the last draft of each document, kept in memory for its next request |
 | `web/routes/review.py`, `web/review.py` | the decision POST, Undo, the list view; the rules (order, eligibility, validation, table edits, the review version) |
 | `web/edit_check.py` | an edit checked like a proposal |
 | `web/table_card.py`, `templates/_table_card.html` | the table card |
@@ -2874,8 +2920,9 @@ symbol-list and bulk accepts, an undo), `page_edit` (a page edit), `language`, `
 `contact`, `rerun` (the worker finished a job that already had a file) and `converted` (the
 first file of a job or the sample: sets the time, leaves the count at 1). A write that leaves the
 output alone (keeping the document 7 more days, adding or removing a share, a download) does not
-call it. The lazy render of a stale page (`routes.jobs.current_file`, also the one a new release
-causes) writes the stamp from the job and does not count. The counter is separate from
+call it. The file made at the end of a conversion (`web.finished_page`) and the lazy render of a stale
+page (`routes.jobs.current_file`, also the one a new release causes) write the stamp from the job
+and do not count. The counter is separate from
 `result_version`, which stays what the review forms read; the draft confirm reads this one.
 
 **A decision is one transaction**: lock the job row, refuse a form from an out-of-date page
@@ -2900,7 +2947,10 @@ again from the newer row. The third and last try holds the row's lock, so it alw
 the current file, and a slow render makes a review click wait only then. A zip asks for each
 document in the same way, and leaves out one that stopped being ready while the others were
 made. A run of clicks therefore costs one render, not one each, and the figure images in it are kept
-per crop (`pipeline.figure_images`, 15 minutes, 64 MB).
+per crop (`pipeline.figure_images`, 15 minutes, 64 MB). After a restart, a pause or somebody else's
+deletion (which empties that memory) the images are read back from the stored file itself, which holds
+every one of them: `jobs.pictures` keeps, for each image, the SHA-256 of its crop and of its bytes in the
+file (about 130 bytes an image, no content), so only a picture that changed is encoded again.
 
 A page made by an older renderer is out of date in the same
 way: the page carries the render version in its head (`<meta name="readablestem-render">`,
@@ -3113,7 +3163,8 @@ Cache-Control: no-store            (everything except /static/; page images:
                                    (/static/: public, max-age=31536000, immutable for
                                     hashed names and vendor/ files, public, max-age=3600
                                     with an ETag otherwise; /demo: public,
-                                    max-age=3600 with an ETag and 304s; the pictures
+                                    max-age=3600 with an ETag and 304s;
+                                    /demo/pictures/: public, max-age=3600; the pictures
                                     and stylesheet of /demo/compare: public,
                                     max-age=86400, at addresses that change with the
                                     demo's files)

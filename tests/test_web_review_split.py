@@ -21,6 +21,7 @@ from fixtures.web.review_doc import GROUP, review_output, review_pdf
 from fixtures.web.support import ALICE, WebEnv, job_id_from, login, token, upload
 from readablestem.core import triage
 from readablestem.core.types import DocumentResult, Fix, Kind, Status
+from readablestem.web import listen
 from readablestem.web.db import Job, ReviewEdit, session_scope
 from readablestem.web.review import FIGURE_KEEP_ACK
 
@@ -97,6 +98,20 @@ def test_a_decision_sent_twice_is_saved_once(split):
     # No token, another decision from the old page: refused as before.
     assert post(split, "p1-e2", action="reject", version="0").status_code == 409
     assert split.job(split.job_id).result_version == 1
+
+
+def test_only_the_items_a_page_plays_are_read_aloud(split, monkeypatch):
+    """A decided or optional item is one line of the screen: no speech is made for it, only for
+    the items with a "Hear this" button."""
+    assert post(split, "p1-e2", action="accept", version="0").status_code == 303
+    read: list[str] = []
+    real = listen.hear_for
+    monkeypatch.setattr(listen, "hear_for", lambda *a, **k: read.append(a[0]) or real(*a, **k))
+    for query in ("", "?accepted=1", "/list"):
+        read.clear()
+        page = screen(split, query)
+        assert len(read) <= page.count("data-hear-a="), query
+    assert read  # the list does play some
 
 
 # --------------------------------------------------------------------------- contrast

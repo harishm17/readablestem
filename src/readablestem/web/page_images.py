@@ -32,12 +32,16 @@ The functions here are the seam the web tests replace with fakes.
 
 from __future__ import annotations
 
+import contextlib
 import json
+import math
+import re
 import subprocess
 import sys
 import threading
+import time
 from collections import OrderedDict
-from collections.abc import Callable, Generator, Iterable
+from collections.abc import Callable, Generator, Hashable, Iterable, Iterator, Sequence
 from contextlib import AbstractContextManager, contextmanager
 
 from readablestem.core import sandbox, structure_move
@@ -112,53 +116,88 @@ class RenderGate:
                     self._users.pop(user_id, None)
 
 
+_Key = tuple[str, Hashable, Hashable]
+
+
 class RenderCache:
-    """Pictures already made, by (job, upload, what was drawn): a least-recently-used cache
-    bounded by the bytes of the pictures it holds (and by `MAX_ENTRIES`, so that many tiny
-    ones cannot fill it). A picture bigger than a quarter of the bound is not kept. A
-    picture of a job that was deleted is not kept either: a render that
-    was still running when its job went finishes after `forget_job`. Per process, thread safe."""
+    """Things already made for a job (page pictures here, drafts in `web.drafts`), by (job, what
+    it was made from, what was made): a least-recently-used cache bounded by the bytes it holds
+    (and by `MAX_ENTRIES`, so that many tiny ones cannot fill it). One bigger than `largest` (a
+    quarter of the bound) is not kept. One of a job that was deleted is not kept either: a render
+    that was still running when its job went finishes after `forget_job`. With `keep_s`, each
+    leaves the memory that many seconds after it was made, asked for or not: a timer drops it,
+    as the deletion of its job may run in another process. Per process, thread safe."""
 
     MAX_ENTRIES = 512
     MAX_GONE = 4096  # deleted jobs remembered, so a late render of one keeps nothing
 
-    def __init__(self, limit_bytes: int) -> None:
+    def __init__(
+        self, limit_bytes: int, *, largest: int | None = None, keep_s: float = math.inf
+    ) -> None:
         self._limit = limit_bytes
-        self._items: OrderedDict[tuple[str, str, tuple[str, ...]], bytes] = OrderedDict()
+        self._largest = limit_bytes // 4 if largest is None else largest
+        self._keep_s = keep_s
+        self._timer: threading.Timer | None = None
+        # each with the time (`time.monotonic`) it leaves at
+        self._items: OrderedDict[_Key, tuple[bytes, float]] = OrderedDict()
         self._gone: OrderedDict[str, None] = OrderedDict()
         self._bytes = 0
         self._lock = threading.Lock()
 
-    def get(self, job_id: str, upload_id: str, what: tuple[str, ...]) -> bytes | None:
+    def get(self, job_id: str, made_from: Hashable, what: Hashable) -> bytes | None:
+        key = (job_id, made_from, what)
         with self._lock:
-            png = self._items.get((job_id, upload_id, what))
-            if png is not None:
-                self._items.move_to_end((job_id, upload_id, what))
-            return png
+            made, until = self._items.get(key, (None, math.inf))
+            if made is None or until <= time.monotonic():
+                return None
+            self._items.move_to_end(key)
+            return made
 
-    def put(self, job_id: str, upload_id: str, what: tuple[str, ...], png: bytes) -> None:
-        if len(png) * 4 > self._limit:
+    def put(self, job_id: str, made_from: Hashable, what: Hashable, made: bytes) -> None:
+        if len(made) > self._largest:
             return
-        key = (job_id, upload_id, what)
+        key = (job_id, made_from, what)
         with self._lock:
             if job_id in self._gone:
                 return
-            old = self._items.pop(key, None)
-            if old is not None:
-                self._bytes -= len(old)
-            self._items[key] = png
-            self._bytes += len(png)
-            while self._items and (
-                self._bytes > self._limit or len(self._items) > self.MAX_ENTRIES
-            ):
-                _, gone = self._items.popitem(last=False)
-                self._bytes -= len(gone)
+            self._drop([key])
+            self._items[key] = made, time.monotonic() + self._keep_s
+            self._bytes += len(made)
+            while self._bytes > self._limit or len(self._items) > self.MAX_ENTRIES:
+                self._drop([next(iter(self._items))])
+            self._wake()
+
+    def _drop(self, keys: Iterable[_Key]) -> None:
+        """With the lock held."""
+        for key in keys:
+            if (gone := self._items.pop(key, None)) is not None:
+                self._bytes -= len(gone[0])
+
+    def _wake(self) -> None:
+        """Have the next one to leave dropped at its time. With the lock held."""
+        if self._keep_s < math.inf and self._items and self._timer is None:
+            first = min(until for _, until in self._items.values())
+            self._timer = threading.Timer(max(0.0, first - time.monotonic()), self._expire)
+            self._timer.daemon = True
+            self._timer.start()
+
+    def _expire(self) -> None:
+        with self._lock:
+            now = time.monotonic()
+            self._drop([key for key, (_, until) in self._items.items() if until <= now])
+            self._timer = None
+            self._wake()
+
+    def drop_job(self, job_id: str) -> None:
+        """Drop what is kept of a job that goes on."""
+        with self._lock:
+            self._drop([k for k in self._items if k[0] == job_id])
 
     def forget_job(self, job_ids: Iterable[str]) -> None:
+        """Drop what is kept of deleted jobs, and keep nothing more of theirs."""
         ids = set(job_ids)
         with self._lock:
-            for key in [k for k in self._items if k[0] in ids]:
-                self._bytes -= len(self._items.pop(key))
+            self._drop([k for k in self._items if k[0] in ids])
             self._gone.update(dict.fromkeys(ids))
             while len(self._gone) > self.MAX_GONE:
                 self._gone.popitem(last=False)
@@ -260,6 +299,91 @@ def render_region(
     if cache_as is not None:
         CACHE.put(*cache_as, what, png)
     return png
+
+
+def region_looks(
+    pdf: bytes, regions: Sequence[tuple[int, BBox | None]], *, zoom: float, max_side: int
+) -> Iterator[str | None]:
+    """For each region (a 0-based page, and a box on it or None for all of it) the SHA-256 of
+    what `render_region` draws, or None where that raises RenderFailed. One child draws them
+    all, so a region costs its drawing and not a process; each comes as soon as it is drawn.
+
+    A region has what it has in `render_region`: `RENDER_TIMEOUT_S`, and a new child under the
+    memory cap where the one that drew others before it died on it. One that takes too long, or
+    that a new child dies on, is None, and the regions after it go to another child."""
+    left = list(regions)
+    while left:
+        drawn = 0
+        for look in _looks(pdf, left, zoom, max_side):
+            drawn += 1
+            yield look
+        if not drawn:  # the first region of a new child, and it died on it
+            yield None
+        left = left[drawn or 1 :]
+
+
+_DIGEST = re.compile(rb"[0-9a-f]{64}\n")
+_LINE = 100  # a digest and its newline, with room
+
+
+def _looks(
+    pdf: bytes, regions: list[tuple[int, BBox | None]], zoom: float, max_side: int
+) -> Iterator[str | None]:
+    """What one child says of `regions`, in order, until it dies; None and no more for a region
+    that took over `RENDER_TIMEOUT_S`."""
+    asked = [str(page) if box is None else f"{page}:{_numbers(box)}" for page, box in regions]
+    command = [sys.executable, "-m", "readablestem.web.pdf_probe", "looks"]
+    with sandbox.confined(
+        [*command, f"{zoom:.4f}", str(max_side), *asked],
+        child_env(moved=isinstance(pdf, structure_move.Moved)),
+    ) as (argv, env):
+        try:
+            child = subprocess.Popen(
+                argv,
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,  # MuPDF's own messages can quote the PDF
+                env=env,
+            )
+        except OSError:
+            return
+        assert child.stdin is not None and child.stdout is not None
+        stdin, stdout = child.stdin, child.stdout
+        fired = threading.Event()
+
+        def expire() -> None:
+            fired.set()
+            sandbox.stop(child)
+
+        def in_time(read: Callable[[], bytes]) -> bytes:
+            stop = threading.Timer(RENDER_TIMEOUT_S, expire)
+            stop.start()
+            try:
+                return read()
+            finally:
+                stop.cancel()
+
+        def following() -> bytes:
+            return stdout.readline(_LINE)
+
+        def first() -> bytes:
+            with contextlib.suppress(OSError):  # the child ended before it read it all
+                stdin.write(pdf)
+            with contextlib.suppress(OSError):
+                stdin.close()
+            return following()
+
+        try:
+            for number in range(len(regions)):
+                line = in_time(following if number else first)
+                if fired.is_set():
+                    yield None
+                    return
+                if not line.endswith(b"\n"):
+                    return
+                yield line.decode().strip() if _DIGEST.fullmatch(line) else None
+        finally:
+            sandbox.stop(child)  # one that is done is not touched
 
 
 def render_page(

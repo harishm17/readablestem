@@ -1,9 +1,11 @@
-"""The environment handed to child processes that parse PDFs from the internet.
+"""The environment and the memory of child processes that parse files from the internet.
 
 MuPDF is C code reading untrusted bytes. If a crafted file ever got code running in the child,
 the child's environment would be the first place to look for keys, so it gets only what an
 interpreter needs to start: no API keys, session secret, cron token or database URL
 (`tests/test_audit_uploads.py`).
+
+Kept free of heavy imports: every such child loads this module.
 """
 
 from __future__ import annotations
@@ -43,3 +45,28 @@ def child_env(*, moved: bool = False) -> dict[str, str]:
     if moved:
         env[MOVED_ENV] = "1"
     return env
+
+
+def limit_memory(max_bytes: int) -> None:
+    """Cap this process's address space (Linux, macOS). Best effort elsewhere."""
+    try:
+        import resource
+
+        soft, hard = resource.getrlimit(resource.RLIMIT_AS)
+        if hard != resource.RLIM_INFINITY:
+            max_bytes = min(max_bytes, hard)
+        if soft == resource.RLIM_INFINITY or soft > max_bytes:
+            resource.setrlimit(resource.RLIMIT_AS, (max_bytes, hard))
+    except (ImportError, ValueError, OSError):
+        pass
+
+
+def give_back_memory() -> None:
+    """Return what this process has freed to the system (glibc; best effort elsewhere). The C
+    library otherwise keeps it: resident memory falls, the address space stays."""
+    try:
+        import ctypes
+
+        ctypes.CDLL(None).malloc_trim(0)
+    except (ImportError, OSError, AttributeError):
+        pass

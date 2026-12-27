@@ -43,9 +43,11 @@ from readablestem.pipeline import (
     export_cartridge,
     export_docx,
     export_epub,
+    figure_images,
     text_pass,
 )
 from readablestem.pipeline import language as languages
+from readablestem.pipeline.figure_images import student_image
 from readablestem.source import envelope as source_envelope
 from readablestem.source import intake as source_intake
 from readablestem.source import latexml
@@ -55,6 +57,7 @@ from readablestem.web import (
     access,
     bundle,
     documents,
+    drafts,
     events,
     export_store,
     notation,
@@ -133,12 +136,15 @@ from readablestem.web.shares import OWNER, VIEW
 from readablestem.web.uploads import (
     FORM_OVERHEAD_BYTES,
     INSPECT_TIMEOUT_S,
+    Checked,
+    ChecksAhead,
     UploadedFile,
     UploadRejected,
     check_word_isolated,
     convert_office_isolated,
     inspect_upload,
     is_office_upload,
+    looks_like_pdf,
     max_upload_bytes,
     one_file,
     read_upload_form,
@@ -289,6 +295,8 @@ def upload_error_message(
         "linking them), or save it as a PDF, and upload that.",
         "office_failed": f"{name} could not be turned into a PDF. It may be damaged or too "
         "complicated. Open it in Word or PowerPoint, save it as a PDF, and upload that.",
+        "office_slow": f"{name} was not converted: turning it into a PDF took too long. Open it "
+        "in Word or PowerPoint, save it as a PDF, and upload that.",
         "office_busy": "Another Word or PowerPoint file is being converted at the moment. "
         f"Try again {retry_after(OFFICE_BUSY_WAIT_S).words}: upload {name} again. Nothing was "
         "uploaded.",
@@ -298,6 +306,9 @@ def upload_error_message(
         "encrypted": f"{name} is password-protected. Save a copy without a password (for "
         "example with Print to PDF) and upload that.",
         "unreadable": f"{name} could not be opened. It may be damaged. {FRESH_COPY}",
+        "too_slow": f"{name} was not converted: checking it took too long. This does not mean "
+        "it is damaged: it may be very long or detailed, or the site may be busy. Upload it "
+        "again on its own, or split it into smaller files and upload each one.",
         "damaged": f"{name} looks damaged or incomplete: it may not have finished "
         f"downloading. {FRESH_COPY}",
         "no_pages": f"{name} has no pages. Check that you chose the right file.",
@@ -605,7 +616,10 @@ def _remade(ctx: AppContext, session: Session, job: Job) -> bool:
     status, attempts, result_version, output_version = _moves(job)  # before the render
     try:
         result = DocumentResult.model_validate(job.result_json or {})
-        with notation.in_force(ctx.factory, ctx.settings, job.id):
+        with (
+            notation.in_force(ctx.factory, ctx.settings, job.id),
+            figure_images.recorded() as pictures,
+        ):
             html = rerender_job_html(
                 job,
                 result,
@@ -619,12 +633,16 @@ def _remade(ctx: AppContext, session: Session, job: Job) -> bool:
         # yet. The stored page is still this result's page, so it is served as it was before
         # pages were made again; the failure is ours to read.
         log_exception(logger, "older_page_not_remade", exc, job_id=job.id)
+        # The conversion's own page, stored when none could be made, only names its pictures.
+        whole = figure_images.filled(job.html, lambda: _crops(session, job.id).values())
+        set_committed_value(job, "html", whole)
         return True
     stored = result.model_dump(mode="json", exclude={"html"})
     still_open, title = documents.list_facts(stored, job.filename)
     made = {
         "html": html,
         "html_version": assemble.render_version(html),
+        "pictures": pictures,
         "result_json": stored,
         "html_stale": False,
         "open_decisions": still_open,
@@ -725,26 +743,38 @@ def served_html(ctx: AppContext, session: Session, job: Job, state: output.Expor
     the like), marked as a draft, and not stored: those sentences are written to the person
     who checks the file, so no stored page, student file or export of one holds them. If the
     page cannot be made again the stored one is served, marked, which has fewer notes and
-    no other difference."""
+    no other difference.
+
+    A draft is made once for each version and kept in memory for a few minutes (`web.drafts`),
+    by all it is made from: the row's versions (`_moves`), the renderer's, the count in its
+    banner, the day of the last decision, and the job's run options, whose notation is the
+    course's and changes with no write to the job."""
     if not state.draft:
         return job.html or ""
     from readablestem.pipeline.assemble import CHECKER
     from readablestem.web.review import rerender_job_html
 
-    html = job.html or ""
     try:
-        result = DocumentResult.model_validate(job.result_json or {})
-        with notation.in_force(ctx.factory, ctx.settings, job.id):
-            html = rerender_job_html(
-                job,
-                result,
-                _crops(session, job.id),
-                checked_on=last_decision(session, job),
-                audience=CHECKER,
+        checked_on = last_decision(session, job)
+
+        def make() -> str:
+            result = DocumentResult.model_validate(job.result_json or {})
+            crops = _crops(session, job.id)
+            html = rerender_job_html(job, result, crops, checked_on=checked_on, audience=CHECKER)
+            return output.marked(html, state)
+
+        with notation.in_force(ctx.factory, ctx.settings, job.id) as options:
+            made_from = (
+                *_moves(job),
+                assemble.RENDER_VERSION,
+                state.open_decisions,
+                checked_on,
+                None if options is None else options.model_dump_json(),
             )
+            return drafts.page_of(job.id, made_from, make)
     except Exception as exc:
         log_exception(logger, "draft_page_not_remade", exc, job_id=job.id)
-    return output.marked(html, state)
+    return output.marked(job.html or "", state)
 
 
 # --------------------------------------------------------------------------- /app
@@ -1154,7 +1184,8 @@ def _storage_placed(
 
 
 # How long the probes of one upload may take in all: each file has its own 30 s, but ten
-# files that hang must not hold the person's upload slot for five minutes.
+# files that hang must not hold the person's upload slot for five minutes. The time of a check that
+# was run again (`ChecksAhead.lost_s`, about 30 s, once an upload) comes on top.
 INSPECT_BUDGET_S = 120.0
 # Word and PowerPoint files of one upload are made into PDFs one after another, each in the
 # time `OFFICE_TIMEOUT_S` allows; together they get this long, so ten slow files cannot hold
@@ -1287,7 +1318,55 @@ def _place_files(
     language: str | None = None,
 ) -> list[Placed]:
     """Check each file and queue it, or keep it for choosing its pages, or say why not.
-    A refusal of one file does not stop the others: each is its own document."""
+    A refusal of one file does not stop the others: each is its own document. The files are
+    placed in order; the checks of an upload of PDFs alone run a few at once (`ChecksAhead`)."""
+    s = ctx.settings
+
+    # With the offer on, the probe counts the scanned and handwritten pages
+    # (`page_type.ImagePageCount`): they are read when asked, and said when not.
+    def check(data: bytes, timeout_s: float) -> Checked:
+        return inspect_upload(
+            data,
+            max_pages=s.source_page_limit,
+            timeout_s=timeout_s,
+            allow_image_pages=bool(s.feature_image_pages and image_pages),
+            count_image_pages=s.feature_image_pages,
+            max_bytes=s.upload_limit_bytes,
+        )
+
+    # A Word, PowerPoint or LaTeX file has steps with their own clocks before (or instead of)
+    # the check; checks beside those would take their time, so such an upload has none.
+    pdfs = [file.data for file in files if looks_like_pdf(file.data)]
+    with ChecksAhead(ctx.uploads, pdfs if len(pdfs) == len(files) else [], check) as checks:
+        return _place_each(
+            ctx,
+            user,
+            files,
+            mode,
+            course_id,
+            exam,
+            revises,
+            image_pages,
+            main_file,
+            language,
+            checks,
+        )
+
+
+def _place_each(
+    ctx: AppContext,
+    user: CurrentUser,
+    files: list[UploadedFile],
+    mode: str,
+    course_id: str | None,
+    exam: bool,
+    revises: str | None,
+    image_pages: bool,
+    main_file: str | None,
+    language: str | None,
+    checks: ChecksAhead,
+) -> list[Placed]:
+    """`_place_files`, one file after the other, each with its answer from `checks`."""
     s = ctx.settings
     deadline = time.monotonic() + INSPECT_BUDGET_S
     office_left = OFFICE_BUDGET_S
@@ -1328,9 +1407,9 @@ def _place_files(
                     spent = time.monotonic() - started
                     office_left -= spent
                     deadline += spent  # the probes keep their own time
-            remaining = deadline - time.monotonic()
+            remaining = deadline + checks.lost_s - time.monotonic()
             if remaining < 1.0:
-                raise UploadRejected("unreadable")
+                raise UploadRejected("too_slow")  # the files before it took the upload's time
             limit_s = min(INSPECT_TIMEOUT_S, remaining)
             # what was sent: the size the person's limit is judged by (the moved bytes that are
             # stored are about as large, and at most `structure_move.moved_cap`)
@@ -1339,16 +1418,8 @@ def _place_files(
                 raise UploadRejected("too_large")
             # The PDF is moved first (`core.structure_move`: its structure tree to a private key,
             # so MuPDF never runs a page of it with a tree to walk) and the moved bytes are what
-            # is stored. With the offer on, the probe counts the scanned and handwritten pages
-            # (`page_type.ImagePageCount`): they are read when asked, and said when not.
-            pages, found, data = inspect_upload(
-                data,
-                max_pages=s.source_page_limit,
-                timeout_s=limit_s,
-                allow_image_pages=bool(s.feature_image_pages and image_pages),
-                count_image_pages=s.feature_image_pages,
-                max_bytes=s.upload_limit_bytes,
-            )
+            # is stored.
+            pages, found, data = checks.take(data, limit_s)
             may_have = bool(s.feature_image_pages and image_pages and found.possible)
             convert_images = image_pages and may_have
         except UploadRejected as exc:
@@ -1360,7 +1431,8 @@ def _place_files(
                     file.filename,
                     data,
                     exc.code,
-                    deadline,
+                    deadline + checks.lost_s,
+                    checks,
                     mode,
                     course_id,
                     exam,
@@ -1643,6 +1715,7 @@ def _hold_only_images(
     data: bytes,
     code: str,
     deadline: float,
+    checks: ChecksAhead,
     mode: str,
     course_id: str | None,
     exam: bool,
@@ -1661,15 +1734,19 @@ def _hold_only_images(
     remaining = deadline - time.monotonic()
     if remaining < 1.0:
         return None
-    try:
-        pages, found, moved = inspect_upload(
+
+    def accepting(data: bytes, timeout_s: float) -> Checked:
+        return inspect_upload(
             data,
             max_pages=s.source_page_limit,
-            timeout_s=min(INSPECT_TIMEOUT_S, remaining),
+            timeout_s=timeout_s,
             allow_image_pages=True,
             count_image_pages=True,
             max_bytes=s.upload_limit_bytes,
         )
+
+    try:
+        pages, found, moved = checks.take(data, min(INSPECT_TIMEOUT_S, remaining), accepting)
     except UploadRejected:
         return None
     if pages > s.max_pages_per_job or len(data) > max_upload_bytes(s.max_upload_mb):
@@ -2196,12 +2273,14 @@ def set_language(
 
         output.output_changed(job, output.LANGUAGE)  # counted first: the file says its version
         take_back_reading(request, result)  # `store_change`'s rule, before the file is made
-        job.html = rerender_job_html(
-            job,
-            result,
-            crops,
-            checked_on=last_decision(session, job),
-        )
+        with figure_images.recorded() as pictures:
+            job.html = rerender_job_html(
+                job,
+                result,
+                crops,
+                checked_on=last_decision(session, job),
+            )
+        job.pictures = pictures
         job.result_json = result.model_dump(mode="json", exclude={"html"})
         job.html_stale = False  # made from the stored result, review writes included
         bump_result_version(job)  # review forms open in other tabs are now stale
@@ -2963,7 +3042,10 @@ def after_download_state(
 
 
 @router.get("/jobs/{job_id}/crops/{element_id}.png")
-def crop(request: Request, job_id: str, element_id: str, user: UserDep) -> Response:
+def crop(request: Request, job_id: str, element_id: str, user: UserDep, size: str = "") -> Response:
+    """The original image of one element, or the smaller picture the student file has of it
+    (Listen draws that one beside the transcript): `size=photo` when it is a JPEG there, else
+    `size=student`. Any other `size` is the original."""
     if not ELEMENT_ID.match(element_id):
         raise PageError(404, *NOT_FOUND)
     with session_scope(get_ctx(request).factory) as session:
@@ -2980,7 +3062,10 @@ def crop(request: Request, job_id: str, element_id: str, user: UserDep) -> Respo
         )
     if png is None:
         raise PageError(404, *NOT_FOUND)
-    return Response(png, media_type="image/png")
+    mime = "image/png"
+    if size in ("student", "photo"):
+        mime, png = student_image(png, "photo" if size == "photo" else None)
+    return Response(png, media_type=mime)
 
 
 def _confirm_delete_page(
