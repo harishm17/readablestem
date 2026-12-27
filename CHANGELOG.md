@@ -23,6 +23,14 @@
 - My documents and the page chooser stay quick while a large file waits for its pages to be chosen: the file
   is read from the database only to show the chooser and to cut out parts. With a 96 MB file waiting, My
   documents takes 15 ms of server time, not 570.
+- My documents no longer slows down with documents that have converted only in part: a list of 20 with 5 of
+  them takes 25 ms of server time, not 500.
+- “Listen as a student” loads each picture when it is chosen, not all of them with the page. On the demo the
+  page is 21 kB, not 353, and Play is ready in about a second.
+- The storage check at upload adds up a person's documents without reading them: 17 ms for 40 documents, not
+  172.
+- The web process holds about a quarter less memory in everyday use (`MALLOC_ARENA_MAX=2`).
+- A database upgrade writes its log lines as information, not as errors.
 
 ## Pipeline 0.5.42, render 19 (2026-12-27): the whole site redrawn and reworded, and review asks only what matters
 
