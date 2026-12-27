@@ -177,7 +177,7 @@ def test_the_files_are_checked_side_by_side_only_in_the_free_places_for_uploads(
     most = 0
     others = ["someone-1", "someone-2"]
     for other in others:  # only one place is left, and Bob's upload takes it
-        assert web.ctx.uploads.enter(other) is None
+        assert web.ctx.uploads.enter(other) is None and web.ctx.uploads.take_place(other)
     answer(web.bob, send(web.bob, files[:3]))
     for other in others:
         web.ctx.uploads.leave(other)

@@ -118,7 +118,7 @@ from readablestem.web.security import (
 )
 from readablestem.web.seo import CrawlerRequestsMiddleware
 from readablestem.web.spend import DbSpendGuard, conversion_headroom_usd
-from readablestem.web.uploads import UploadGate
+from readablestem.web.uploads import FORM_OVERHEAD_BYTES, UploadGate
 from readablestem.web.worker import (
     ClientFactory,
     Converter,
@@ -511,7 +511,10 @@ def create_app(
         ),
         oauth=make_oauth(settings),
         min_headroom_usd=conversion_headroom_usd(settings),
-        uploads=UploadGate(limit=settings.max_concurrent_uploads),
+        uploads=UploadGate(
+            limit=settings.max_concurrent_uploads,
+            largest=settings.upload_limit_bytes + FORM_OVERHEAD_BYTES,
+        ),
     )
 
     @asynccontextmanager
