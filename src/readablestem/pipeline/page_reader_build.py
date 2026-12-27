@@ -59,17 +59,19 @@ All counts are numbers (`Built.record.reader`); no text of the page is in them.
 
 from __future__ import annotations
 
+import difflib
 import re
 import unicodedata
 from collections import Counter
 from collections.abc import Generator, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
-from itertools import pairwise
+from itertools import groupby, pairwise
 from typing import Final, Literal
 
 from readablestem.core import triage
 from readablestem.core.types import (
+    INLINE_MARKER_RE,
     TYPE_OF_ROLE,
     BBox,
     Check,
@@ -111,11 +113,17 @@ from readablestem.pipeline.maths_marks import formulas
 from readablestem.pipeline.page_reader import VOCABULARY, LayerLine, ReaderPage
 from readablestem.pipeline.page_reader_answer import Answer, Node, Report
 from readablestem.pipeline.page_reader_figures import Look
-from readablestem.pipeline.validate import check_alt, clean_alt, has_errors
+from readablestem.pipeline.validate import check_alt, clean_alt, has_errors, without_picture_lead
 
 DOUBT_REASON = "page_reader_doubt"
 DOUBT_CHECK = "page_reader.doubt"
 DOUBT_CODE = "reader_doubt"
+# The same check where the doubt is no question for a person (`_doubt_check`): a note.
+DOUBT_NOTED_CODE = "doubt_noted"
+# Writing inside a described picture that the reader said it could not read: a note.
+UNREAD_CHECK = "page_reader.unread"
+UNREAD_CODE = "unread_in_picture"
+LINE_WORDS: Final = 3  # words in a row that one reading of a picture has and another lacks: a line
 # The page check's one flag that is a decision (S3: "omitted (words)" met the bar on both sets;
 # every other kind stays in the log): a note on the page, optional tier, never a required one.
 OMITTED_WORDS_CHECK = "page_reader.omitted_words"
@@ -355,6 +363,104 @@ def place(src: str | None, piece: Piece, frame: BBox) -> tuple[int, int, int, in
         return _units_of_box((x0, y0, x1, y1), piece)
     numbers = _cited_lines(src)
     return _units_of_lines(numbers, piece.request.layer, frame) if numbers else None
+
+
+def _middle_in(box: BBox, area: BBox) -> bool:
+    x, y = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
+    return area[0] <= x <= area[2] and area[1] <= y <= area[3]
+
+
+_WORD: Final = re.compile(r"[^\W_]{2,}")
+
+
+@dataclass(frozen=True)
+class _Printed:
+    """A word as a line of the PDF prints it: the line, and its characters' places in it."""
+
+    line: int
+    start: int
+    end: int
+    folded: str
+
+
+def _printed_words(lines: Sequence[LayerLine]) -> list[_Printed]:
+    """The words of the lines, none across a change of font (a formula's letters are in one of
+    their own, and may stand right beside a word)."""
+    words = []
+    for at, line in enumerate(lines):
+        start = 0
+        for _, run in groupby(line.glyphs, key=lambda glyph: glyph[0]):
+            text = "".join(char for _, char in run)
+            words += [
+                _Printed(at, start + m.start(), start + m.end(), m.group().casefold())
+                for m in _WORD.finditer(text)
+            ]
+            start += len(text)
+    return words
+
+
+def printed_places(text: str, lines: Sequence[LayerLine]) -> dict[str, BBox]:
+    """Inline equation id -> where the PDF prints it, for a block's `text` (with its markers)
+    printed on `lines`: what stands between the words on either side of it, which the lines have
+    too. Two formulas with no word between them have one place. None for an equation with no such
+    word on either side, or on a line that does not run across the page."""
+    printed = _printed_words(lines)
+    said: list[str] = []
+    before: dict[str, int] = {}  # each equation: how many words of the block are before it
+    for k, part in enumerate(INLINE_MARKER_RE.split(text)):
+        if k % 2:
+            before[part] = len(said)
+        else:
+            said.extend(found.group().casefold() for found in _WORD.finditer(part))
+    match = difflib.SequenceMatcher(None, said, [w.folded for w in printed], autojunk=False)
+    same = [(b.a + k, b.b + k) for b in match.get_matching_blocks() for k in range(b.size)]
+    worded = {printed[at].line for _, at in same}
+    places: dict[str, BBox] = {}
+    for equation, count in before.items():
+        left = max((at for word, at in same if word < count), default=None)
+        right = min((at for word, at in same if word >= count), default=None)
+        if left is None and right is None:
+            continue
+        first, start = (printed[left].line, printed[left].end) if left is not None else (0, 0)
+        last, end = (
+            (printed[right].line, printed[right].start)
+            if right is not None
+            else (len(lines) - 1, len(lines[-1].glyphs))
+        )
+        parts: list[BBox] = []
+        for at in range(first, last + 1):
+            line = lines[at]
+            stop = end if at == last else len(line.glyphs)
+            found = [
+                across
+                for (_, char), across in zip(
+                    line.glyphs[start if at == first else 0 : stop],
+                    line.across[start if at == first else 0 : stop],
+                    strict=False,
+                )
+                if not char.isspace() and char not in ",.;:"
+            ]
+            if found:
+                parts.append((found[0][0], line.bbox[1], found[-1][1], line.bbox[3]))
+        if not parts:
+            continue
+        box = _around(parts)
+        # (the parts of a fraction, a limit: lines of the block's own with none of its words)
+        for at, line in enumerate(lines):
+            x0, y0, x1, y1 = line.bbox
+            if (
+                at not in worded
+                and box[0] <= (x0 + x1) / 2 <= box[2]
+                and min(box[3], y1) - max(box[1], y0) > 0
+            ):
+                box = _around([box, line.bbox])
+        places[equation] = box
+    return places
+
+
+def _around(boxes: Sequence[BBox]) -> BBox:
+    x0, y0, x1, y1 = zip(*boxes, strict=True)
+    return (min(x0), min(y0), max(x1), max(y1))
 
 
 def _cited_lines(src: str) -> list[int]:
@@ -750,7 +856,7 @@ class _Walker:
         # could be placed: `ask_for_lost_writing` decides once the whole page is built.
         self.writing: list[tuple[Fix, BBox, bool]] = []
         # Pictures whose description stands for writing in them that could not be read: every
-        # one but a picture of text or of a table whose words are said to be all there.
+        # one but a picture of text or of a table, whose words are its content (`figure`).
         self.pictures: list[tuple[str, BBox]] = []
         # Captions that stood outside their table or figure, by the `id` of the one they belong
         # to, each with whether it stood before it (`_attach_captions`).
@@ -831,11 +937,14 @@ class _Walker:
     def _plain(self, text: str, out: _Text) -> None:
         out.add(image_page.scrub(text) if out.raw else re.sub(r"\s+", " ", image_page.scrub(text)))
 
-    def _doubt(self, reading: str, alt: str, into: list[ReaderDoubt] | None = None) -> ReaderDoubt:
+    def _doubt(
+        self, reading: str, alt: str, into: list[ReaderDoubt] | None = None, *, aside: bool = False
+    ) -> ReaderDoubt:
         """One doubt the reader wrote, counted, on the part being read (or on `into`)."""
         doubt = ReaderDoubt(
             reading=image_page._clean_literal(_MARKER.sub(" a formula ", reading)),
             alt=image_page._clean_literal(alt),
+            aside=aside,
         )
         self.counts["doubts"] += 1
         (self._sink if into is None else into).append(doubt)
@@ -1354,6 +1463,27 @@ class _Walker:
         hint = image_page._clean_literal(src)[:MAX_SOURCE_HINT] if src else None
         return box, usable, hint or None
 
+    def _where_printed(self, out: _Text, src: str | None, box: BBox) -> None:
+        """Give each formula in a sentence the place it is printed at, not its whole paragraph's
+        (`printed_places`): it is what the reviewer is shown, and what is marked. Looked for on
+        the lines the block cites, or those inside the box it gives."""
+        if not out.equations or not src:
+            return
+        cited = set(_cited_lines(src))
+        boxed = _BOX.search(src) is not None
+        lines = [
+            line
+            for line in self.piece.request.layer
+            if line.number in cited or (boxed and _middle_in(line.bbox, box))
+        ]
+        if not lines:
+            return
+        boxes = printed_places(out.text, lines)
+        out.equations = [
+            e.model_copy(update={"bbox": boxes[e.id]}) if e.id in boxes else e
+            for e in out.equations
+        ]
+
     def text_block(
         self,
         node: Node,
@@ -1384,6 +1514,7 @@ class _Walker:
             self.inline(node.children if children is None else children, element_id, box, out)
         out.text = out.text.rstrip()
         out.runs = [r for r in out.runs if r.end <= len(out.text)]
+        self._where_printed(out, node.attrs.get("data-src"), box)
         if not empty and not re.sub(r"\s", "", re.sub(r"⟦[^⟧]*⟧", "x", out.text)):
             self.builder.next_index -= 1 + len(out.equations)
             self.builder.fixes = {
@@ -1539,10 +1670,12 @@ class _Walker:
         held = [self._doubt(d.symbol, d.alt, []) for d in doubts]
         if label and tagged and not _same_label(label, tagged):
             self.counts["maths_tags_disagree"] += 1
-            held.append(self._doubt(f"number {tagged}", f"number {label}", []))
+            held.append(self._doubt(f"number {tagged}", f"number {label}", [], aside=True))
         if several:
             held.append(
-                self._doubt(f"numbers {' '.join(tags)}", "one display, several numbers", [])
+                self._doubt(
+                    f"numbers {' '.join(tags)}", "one display, several numbers", [], aside=True
+                )
             )
         if len(self.builder.elements) == before:  # nothing to write: the block before holds them
             self.counts["display_empty"] += 1
@@ -2132,7 +2265,8 @@ class _Walker:
         long_parts: list[str] = []
         if captions := self._captions_of(node, "figcaption"):
             read = captions[0] if len(captions) == 1 else Node("figcaption", children=[*captions])
-            content.caption = image_page._clean_literal(self.plain(read, held)) or None
+            with self._holding(content.caption_doubts):
+                content.caption = image_page._clean_literal(self.plain(read, held)) or None
             if owner is not None and content.caption:
                 content.caption_marked, content.caption_equations = self._marked_caption(
                     read, *owner
@@ -2232,7 +2366,7 @@ class _Walker:
         decorative = role == "decoration"
         return FigureFix(
             **({"role": role} if role in TYPE_OF_ROLE else {}),  # ty: ignore[invalid-argument-type]
-            alt=clean_alt(content.summary),
+            alt=without_picture_lead(clean_alt(content.summary)),
             decorative=decorative,
             needs=image_page._clean_literal(attrs.get("data-needs", "")) or None,
             enough=attrs.get("data-enough", "yes") != "no",
@@ -2276,21 +2410,35 @@ class _Walker:
             self.counts.update(saved)
 
     def _first_marks(
-        self, first: Node, held: list[tuple[str, str]], doubts: list[ReaderDoubt]
+        self,
+        first: Node,
+        shown: tuple[str | None, FigureFix],
+        held: list[tuple[str, str]],
+        doubts: list[ReaderDoubt],
     ) -> None:
         """The notes and doubts of the reader's own figure, which the close-up call replaced:
-        the ones the shipped figure does not already hold go onto it, counted once."""
+        the ones the figure in its place (`shown`: caption and fix) does not already hold go onto
+        it, counted once. A doubt is an aside where the close-up read the same words and was sure
+        of them."""
         saved = Counter(self.counts)
         found_notes: list[tuple[str, str]] = []
         found_doubts: list[ReaderDoubt] = []
         try:
             with self._holding(found_doubts):
-                self._figure_content(first, found_notes)
+                content = self._figure_content(first, found_notes)
         finally:
             self.counts.clear()
             self.counts.update(saved)
         held.extend(n for n in dict.fromkeys(found_notes) if n not in held)
-        for doubt in found_doubts:
+        writing = first.attrs.get("data-role") in figure_step.WRITING_ROLES
+        sure = not doubts
+        now, before = shown[1], shown[1].first_reading
+        if sure and before is not None and _copy_of(now).split() == _copy_of(before).split():
+            writing = False
+        caption = content.caption_doubts
+        if sure and content.caption == shown[0]:
+            caption = [d.model_copy(update={"aside": True}) for d in caption]
+        for doubt in _figure_doubts(caption, found_doubts, writing):
             if doubt not in doubts:
                 doubts.append(doubt)
                 self.counts["doubts"] += 1
@@ -2376,13 +2524,16 @@ class _Walker:
             self.builder.unplaced.add(element_id)
         with self._holding(doubts):
             content = self._figure_content(node, held, (element_id, box), lifted)
+        writing = node.attrs.get("data-role") in figure_step.WRITING_ROLES
+        doubts[:] = _figure_doubts(content.caption_doubts, doubts, writing)
         look = self.piece.looks.get(id(node))
         first = look.first if look is not None else None
         attrs = node.attrs
-        if first is not None:  # (its status is already in the figure: `page_reader_figures`)
-            self._first_marks(first, held, doubts)
         caption = content.caption
         figure = self._figure_fields(attrs, content)
+        if first is not None:  # (its status is already in the figure: `page_reader_figures`)
+            figure.first_reading = self._first_reading(first)
+            self._first_marks(first, (caption, figure), held, doubts)
         if figure.data_table is not None and figure.data_basis == "printed":
             # (the model's word that the values are printed, held against the PDF's own numbers
             # in the figure's box when that text plausibly is the table's: `figure_details.
@@ -2442,15 +2593,15 @@ class _Walker:
             "" if figure.decorative else alt, decorative=figure.decorative, caption=caption
         )
         tier, required = image_page._tier_checks(Kind.FIGURE, "high", illegible)
-        if usable and (role not in {"text-image", "table-image"} or not enough):
-            self.pictures.append((element_id, box))
         if look is not None:
             self.counts[f"figure_close_up_{look.outcome}"] += 1
             figure.crop = CropRead(
                 outcome=look.outcome, dpi=look.dpi, width=look.width, height=look.height
             )
-            if first is not None:
-                figure.first_reading = self._first_reading(first)
+        # (what a picture of writing says is its text: what the first look could not read in it is
+        # a note only where the close-up read more of it, or marks what it could not read either)
+        if usable and (role not in figure_step.WRITING_ROLES or _reads_more(figure)):
+            self.pictures.append((element_id, box))
         fix = Fix(
             element_id=element_id,
             kind=Kind.FIGURE,
@@ -2694,6 +2845,7 @@ class _FigureContent:
     caption: str | None = None
     caption_marked: str | None = None  # with a marker for each formula (`caption_equations`)
     caption_equations: list[Element] = field(default_factory=list)
+    caption_doubts: list[ReaderDoubt] = field(default_factory=list)
     summary: str = ""
     long_text: str | None = None
     facts: list[Fact] = field(default_factory=list)
@@ -2795,8 +2947,58 @@ class _NoteRef:
     cell: TableCell | None = None
 
 
-def _doubt_check() -> Check:
-    return Check(name=DOUBT_CHECK, passed=False, severity="warning", code=DOUBT_CODE)
+def _figure_doubts(
+    caption: Sequence[ReaderDoubt], inside: Sequence[ReaderDoubt], writing: bool
+) -> list[ReaderDoubt]:
+    """A figure's doubts, its caption's first. One about a label `inside` the picture is an aside:
+    the description stands, and a reader who says it is not enough asks by itself. The caption,
+    and the words of a picture of `writing`, are read as the page's text is."""
+    aside = [d if writing else d.model_copy(update={"aside": True}) for d in inside]
+    return [*caption, *aside]
+
+
+def _copy_of(figure: FigureFix) -> str:
+    """What a figure of writing says was in the picture."""
+    cells = (c.text for t in figure.tables for c in t.cells)
+    return " ".join(filter(None, (figure.long_description or figure.alt, *cells)))
+
+
+def _reads_more(figure: FigureFix) -> bool:
+    """Has a figure a line that the reading before its close-up lacked, or a mark for one that
+    cannot be read?"""
+    if figure.first_reading is None:
+        return False
+    now, before = _copy_of(figure), _copy_of(figure.first_reading)
+    if image_page.count_illegible(now) > image_page.count_illegible(before):
+        return True
+    a, b = before.split(), now.split()
+    steps = difflib.SequenceMatcher(None, a, b, autojunk=False).get_opcodes()
+    return any((j2 - j1) - (i2 - i1) >= LINE_WORDS for _, i1, i2, j1, j2 in steps)
+
+
+def _doubt_check(element: Element, fix: Fix) -> Check:
+    """The check for the doubts an element holds: a question when one of them matters
+    (`ReaderDoubt.aside`, `reading_alternatives.matters`), else a note."""
+    cells = fix.table.grid.cells if fix.table is not None else ()
+    latex = fix.equation.latex if fix.equation is not None else None
+    said = (element.text, element.caption, element.page_latex, latex, *(c.text for c in cells))
+    words = " ".join(filter(None, said))
+    asks = any(
+        not d.aside and reading_alternatives.matters(d.reading, d.alt, words)
+        for d in element.doubts
+    )
+    code = DOUBT_CODE if asks else DOUBT_NOTED_CODE
+    return Check(name=DOUBT_CHECK, passed=False, severity="warning", code=code)
+
+
+def _put_check(fix: Fix, check: Check) -> bool:
+    """One more check on a fix: it asks (`triage.ask_if_checked`), or it is a note, and a fix that
+    listed none is an optional item now. Returns whether it made the fix ask."""
+    fix.checks = [*fix.checks, check]
+    asked = triage.ask_if_checked(fix)
+    if fix.review == "none":
+        fix.review = "optional"
+    return asked
 
 
 def _not_enough(fix: Fix) -> None:
@@ -2880,7 +3082,11 @@ def build_page(
         bbox, _ = builder.bbox_units(units)
         picture = _picture_around(bbox, walker.pictures) if units is not None else None
         if picture is not None:  # (writing in a picture: its description stands for it)
-            _not_enough(builder.fixes[picture])
+            if all(c.code != UNREAD_CODE for c in builder.fixes[picture].checks):
+                unread = Check(
+                    name=UNREAD_CHECK, passed=False, severity="warning", code=UNREAD_CODE
+                )
+                _put_check(builder.fixes[picture], unread)
             counts["unreadable_in_picture"] += 1
             continue
         image_page.add_omitted_region(builder, bbox)
@@ -3001,7 +3207,8 @@ def _within(inner: BBox, box: BBox) -> bool:
 
 def raise_doubts(elements: list[Element], fixes: dict[str, Fix]) -> int:
     """Every element that holds a doubt of the reader (`Element.doubts`) asks for the decision
-    (`reader_doubt`): on its own fix, or, where it has none yet (a heading, a display
+    (`reader_doubt`) or, where no doubt of it matters, has a note (`_doubt_check`): on its own
+    fix, or, where it has none yet (a heading, a display
     equation), by `DOUBT_REASON` for `add_doubt_checks` to make once the steps have made it.
     Returns the doubts the elements hold: with the build's count of doubts written, all of
     them are raised or none is lost."""
@@ -3017,10 +3224,8 @@ def raise_doubts(elements: list[Element], fixes: dict[str, Fix]) -> int:
                     update={"reasons": [*element.reasons, DOUBT_REASON]}
                 )
             continue
-        if any(c.name == DOUBT_CHECK for c in fix.checks):
-            continue
-        fix.checks = [*fix.checks, _doubt_check()]
-        triage.ask_if_checked(fix)
+        if all(c.name != DOUBT_CHECK for c in fix.checks):
+            _put_check(fix, _doubt_check(element, fix))
     return raised
 
 
@@ -3029,14 +3234,10 @@ def _put_omitted_note(fix: Fix) -> None:
     equation is tier "none") is raised to optional so the note shows; a failed fix holds its card
     as at build and takes the note all the same."""
     if not any(c.name == OMITTED_WORDS_CHECK for c in fix.checks):
-        fix.checks = [
-            *fix.checks,
-            Check(
-                name=OMITTED_WORDS_CHECK, passed=False, severity="warning", code=OMITTED_WORDS_CODE
-            ),
-        ]
-    if fix.review == "none":
-        fix.review = "optional"
+        check = Check(
+            name=OMITTED_WORDS_CHECK, passed=False, severity="warning", code=OMITTED_WORDS_CODE
+        )
+        _put_check(fix, check)
 
 
 def add_omitted_words_notes(built: Mapping[int, Built]) -> dict[int, Counter[str]]:
@@ -3119,8 +3320,8 @@ def add_to_records(records: Sequence[ImagePageRecord], counts: Mapping[int, Coun
 
 def add_doubt_checks(elements: Sequence[Element], fixes: dict[str, Fix]) -> int:
     """After the steps have made their fixes: the doubts the reader marked on an element whose
-    fix did not exist at build (a heading, a display equation) become the decision they are
-    (`reader_doubt`). Returns how many fixes were made to ask."""
+    fix did not exist at build (a heading, a display equation) become the decision or the note
+    they are (`_doubt_check`). Returns how many fixes were made to ask."""
     asked = 0
     for element in elements:
         fix = fixes.get(element.id)
@@ -3128,6 +3329,5 @@ def add_doubt_checks(elements: Sequence[Element], fixes: dict[str, Fix]) -> int:
             continue
         if fix.status is Status.FAILED or any(c.name == DOUBT_CHECK for c in fix.checks):
             continue
-        fix.checks = [*fix.checks, _doubt_check()]
-        asked += triage.ask_if_checked(fix)
+        asked += _put_check(fix, _doubt_check(element, fix))
     return asked

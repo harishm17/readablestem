@@ -3,14 +3,14 @@
    others. Use: {% from "_help_pages.html" import help_pages, help_row %}. The paths are in
    web/seo.py PUBLIC_PAGES. #}
 {% set HELP = [
-  ("/help/review", "review", "Reviewing a converted document",
-   "What each decision on the review screen means, what each button does, and when a document is ready to post."),
-  ("/help/posting", "posting", "Posting the file in your course",
-   "How to put the file in Canvas or another course system, and why you link to it instead of pasting it."),
-  ("/help/latex", "latex", "When a LaTeX upload fails",
-   "What a LaTeX file or zip may hold, what each message means, and what to change."),
-  ("/limits", "limits", "Known limits",
-   "What the tool does not do yet, the limits on uploads, and how accurate it is."),
+  ("/help/review", "review", "Reviewing a document",
+   "What each question asks you to compare, and what each answer gives your students."),
+  ("/help/posting", "posting", "Posting it in your course",
+   "Steps for Canvas, Blackboard, Moodle and D2L."),
+  ("/help/latex", "latex", "Uploading LaTeX",
+   "What a file or zip may hold, and what to change when it is refused."),
+  ("/limits", "limits", "Accuracy and limits",
+   "How often it is wrong, what it does not do, and what you can upload."),
 ] %}
 {% macro help_pages() %}
 <ul class="guide-list">

@@ -75,7 +75,7 @@ from readablestem.web import outcome as outcome_words
 from readablestem.web import retry as retry_rules
 from readablestem.web import storage as stored_bytes
 from readablestem.web.database import as_utc, rowcount, utc_today
-from readablestem.web.dates import format_when, time_tag
+from readablestem.web.dates import time_tag
 from readablestem.web.db import (
     SOURCE_MEDIA_PREFIX,
     Blob,
@@ -104,7 +104,7 @@ from readablestem.web.deps import (
     pages_covered,
     render,
     require_csrf,
-    say_new_time,
+    say_also,
 )
 from readablestem.web.forms import submit_once
 from readablestem.web.health import worker_paused
@@ -116,6 +116,7 @@ from readablestem.web.intake import (  # noqa: F401  (re-exported: the caps are 
     store_job,
 )
 from readablestem.web.logsafe import log_event, log_exception
+from readablestem.web.page_cut import one_page, opening, page_marker
 from readablestem.web.pdf_probe import IMAGE_PAGE_REFUSALS, MAX_PAGE_SIDE_PT
 from readablestem.web.pending import MAX_PENDING_PER_USER
 from readablestem.web.quota import (
@@ -126,7 +127,7 @@ from readablestem.web.quota import (
     retry_after,
     try_consume_pages,
 )
-from readablestem.web.security import VIEW_CSP
+from readablestem.web.security import PREVIEW_HEADERS, VIEW_CSP
 from readablestem.web.seo import is_head
 from readablestem.web.shares import OWNER, VIEW
 from readablestem.web.uploads import (
@@ -208,7 +209,7 @@ OFFICE_BUSY_WAIT_S = 60
 UPLOAD_BUSY_WAIT_S = 10
 # A refused upload costs nothing: the probe runs before the daily page count.
 PDF_ADVICE = " Save a copy as a PDF first."
-NOTHING_TAKEN = "Nothing was converted, and no pages were taken from your daily allowance."
+NOTHING_TAKEN = "Nothing was converted or counted."
 # A document made from a source file (LaTeX, Word) has no revised version yet: what carries a
 # decision over to a new version is the picture of the item, and a source item has none.
 SOURCE_REVISE_REFUSED = (
@@ -282,7 +283,7 @@ def upload_error_message(
         # .doc or .ppt: its row says what this installation takes instead; a locked .docx or
         # .pptx (a kind it takes, so no row): a copy without the password.
         + (step or "Save a copy without a password, or save it as a PDF, and upload that."),
-        "office_unsafe": f"{name} has something this tool will not open: macros, content "
+        "office_unsafe": f"{name} has content that cannot be opened safely: macros, content "
         "linked from another file or web address, or far more data inside it than a "
         "document needs. Save a copy without them (put pictures in the file instead of "
         "linking them), or save it as a PDF, and upload that.",
@@ -326,20 +327,18 @@ def upload_error_message(
         # OCR first": that makes exactly the files refused here. One sentence for what
         # happened (the error summary's link), then why and what to do (the field's
         # message, `upload_error_summary`).
-        "scanned": f"{name} is scanned, so this tool cannot convert it. It has no text "
-        f"this tool can use. {NOTHING_TAKEN} If you have the original file (LaTeX, Word or "
+        "scanned": f"{name} is scanned and has no text to convert. "
+        f"{NOTHING_TAKEN} If you have the original file (LaTeX, Word or "
         "PowerPoint), export a PDF from it and upload that instead.",
-        "scanned_ocr": f"{name} is scanned, so this tool cannot convert it. Its text was "
-        "guessed from the images by a text recognition (OCR) program, which is often wrong "
-        f"in math, so it is not used; running OCR again will not help. {NOTHING_TAKEN} If "
+        "scanned_ocr": f"{name} is scanned. Text added by OCR is often wrong in math, so it "
+        f"is not used, and running OCR again will not help. {NOTHING_TAKEN} If "
         "you have the original file (LaTeX, Word or PowerPoint), export a PDF from it and "
         "upload that instead.",
-        "handwritten": f"{name} is handwritten, so this tool cannot convert it. Its hidden "
-        "text, guessed from the handwriting by a tablet or an OCR program, is often wrong in "
-        f"math, so it is not used. {NOTHING_TAKEN} If you have a typed version (LaTeX, Word "
-        "or PowerPoint), export a PDF from it and upload that instead.",
-        "handwritten_no_text": f"{name} is handwritten, so this tool cannot convert it. "
-        f"It has no text this tool can use. {NOTHING_TAKEN} If you have a typed version "
+        "handwritten": f"{name} is handwritten. Text recognized from handwriting is "
+        f"often wrong in math, so it is not used. {NOTHING_TAKEN} If you have a typed version "
+        "(LaTeX, Word or PowerPoint), export a PDF from it and upload that instead.",
+        "handwritten_no_text": f"{name} is handwritten and has no text to convert. "
+        f"{NOTHING_TAKEN} If you have a typed version "
         "(LaTeX, Word or PowerPoint), export a PDF from it and upload that instead.",
         "no_content": f"Every page of {filename or 'this file'} is blank. Check that you "
         "chose the right file.",
@@ -365,8 +364,8 @@ def upload_error_message(
     if code in IMAGE_PAGE_REFUSALS and s.feature_image_pages:
         # Not "cannot convert it": the pages are read when asked for, and this upload did not.
         return (
-            f"{name} {IMAGE_PAGE_WHAT[code]}, which are read only when you ask. "
-            f"{NOTHING_TAKEN} {IMAGE_PAGES_ADVICE} {outcome_words.image_pages_cost(s)}"
+            f"{name} {IMAGE_PAGE_WHAT[code]}, which are converted only when you choose it. "
+            f"{NOTHING_TAKEN} {IMAGE_PAGES_ADVICE}"
         )
     return message
 
@@ -385,26 +384,26 @@ def source_messages(name: str, max_pages: int) -> dict[str, str]:
         "source_zip_limits": f"{name} is too big or has too many files. A project zip may be up "
         f"to {zip_limits()}. Remove what the document "
         f"does not use, or {pdf}",
-        "source_unsafe_zip": f"{name} has a file with a path or a link this tool will not open. "
+        "source_unsafe_zip": f"{name} has a file with an unsafe path or link. "
         f"Zip the project again with plain files only, or {pdf}",
-        "source_unsupported_file": f"{name} has a kind of file this tool does not read (such as "
+        "source_unsupported_file": f"{name} has an unsupported kind of file (such as "
         "an .eps picture or another zip). Convert pictures to PNG, JPEG or PDF and zip the "
         f"project again, or {pdf}",
-        "source_unsafe": f"{name} uses something this tool will not run: a command that starts "
+        "source_unsafe": f"{name} uses something that is not allowed: a command that starts "
         "a program or writes a file, or a path that leaves the project. Remove it, or "
         f"{pdf}",
         "source_no_main": f"No main file was found in {name}. It needs a .tex file with a "
         f"document class and a document body. Check the project, or {pdf}",
         "source_many_mains": f"{name} has more than one main file. Type the name of the one to "
         "convert in “Main file” and upload it again.",
-        "source_beamer": f"{name} is a Beamer slide deck, which this tool cannot convert from "
+        "source_beamer": f"{name} is a Beamer slide deck, which cannot be converted from "
         "source yet. Upload the compiled PDF.",
         # Refused by name (`source.support`): the list is named, so the sentence stays true
         # as it grows.
-        "source_unsupported_class": f"{name} uses a document class this tool cannot read from "
-        f"source yet ({', '.join(sorted(SUPPORT.classes.refused))}). Compile the version "
+        "source_unsupported_class": f"{name} uses a document class that is not supported "
+        f"yet ({', '.join(sorted(SUPPORT.classes.refused))}). Compile the version "
         f"students should see to a PDF and upload that. {NOTHING_TAKEN}",
-        "source_unsupported_package": f"{name} loads a package this tool cannot read yet "
+        "source_unsupported_package": f"{name} loads a package that is not supported yet "
         f"({', '.join(sorted(SUPPORT.packages.refused))}). Compile it to a PDF and upload "
         f"that. {NOTHING_TAKEN}",
         "source_too_many_pages": f"{name} is longer than one conversion takes (about "
@@ -534,7 +533,7 @@ def restart_owner_clock(
     if is_owner(job, user):
         note = retention.restart_clock_and_say(job, settings)
         if request is not None:
-            say_new_time(request, note)
+            say_also(request, note)
 
 
 def _missing(session: Session, job_id: str, user: CurrentUser, job: Job | None) -> PageError:
@@ -850,7 +849,6 @@ def app_context(ctx: AppContext, user: CurrentUser) -> dict[str, Any]:
         **office_convert.office_context(kinds, ctx.word_source_on),
         # "Convert scanned or handwritten pages" is offered (ADR 0007, FEATURE_IMAGE_PAGES).
         "image_pages_offered": ctx.settings.feature_image_pages,
-        "image_pages_cost": outcome_words.image_pages_cost(ctx.settings),
         # `.tex` files and zips of a LaTeX project are taken (FEATURE_LATEX_SOURCE).
         "latex_source": ctx.latex_source_on,
         "word_source": ctx.word_source_on,
@@ -1066,23 +1064,22 @@ def conversions_paused(closed: str, *, kept: bool) -> PageError:
         return PageError(
             503,
             "Conversions for new accounts are paused for today",
-            "The share of today's budget set aside for new accounts has been used up. "
-            f"Uploads from new accounts open again {wait.words}. {nothing} "
+            "New accounts have reached today's limit. Uploads from new accounts open again "
+            f"{wait.words}. {nothing} "
             "Accounts that were invited are not affected.",
             headers=headers,
         )
     if closed == "person":
         return PageError(
             503,
-            "You have used today's budget for a new account",
+            "You have reached today's limit for a new account",
             f"Your uploads open again {wait.words}. {nothing}",
             headers=headers,
         )
     return PageError(
         503,
         "Conversions are paused for today",
-        f"Today's budget for conversions has been used up. New uploads open again {wait.words}. "
-        f"{nothing}",
+        f"The service has reached its daily limit. New uploads open again {wait.words}. {nothing}",
         headers=headers,
     )
 
@@ -1787,7 +1784,7 @@ async def _answer_one(
 
 def scans_note(settings: Settings, item: Placed) -> str:
     """What is said of a document's scanned and handwritten pages when the box was not
-    checked: how many, that they stay pictures, and what reading them would cost ("" when it
+    checked: how many, that they stay pictures, and the limit when they are over it ("" when it
     has none). The upload's answer and the batch page's row both say it, from the stored counts."""
     if not item.scans or not settings.feature_image_pages:
         return ""
@@ -2189,9 +2186,14 @@ def set_language(
         except ValueError:
             raise refused from None
         crops = _crops(session, job.id)
-        from readablestem.web.review import bump_result_version, rerender_job_html
+        from readablestem.web.review import (
+            bump_result_version,
+            rerender_job_html,
+            take_back_reading,
+        )
 
         output.output_changed(job, output.LANGUAGE)  # counted first: the file says its version
+        take_back_reading(request, result)  # `store_change`'s rule, before the file is made
         job.html = rerender_job_html(
             job,
             result,
@@ -2201,7 +2203,7 @@ def set_language(
         job.result_json = result.model_dump(mode="json", exclude={"html"})
         job.html_stale = False  # made from the stored result, review writes included
         bump_result_version(job)  # review forms open in other tabs are now stale
-        say_new_time(request, retention.restart_clock_and_say(job, get_ctx(request).settings))
+        say_also(request, retention.restart_clock_and_say(job, get_ctx(request).settings))
     log_event(logger, "language_set", job_id=job_id)
     flash(
         request,
@@ -2240,7 +2242,7 @@ def continue_cut_off(request: Request, job_id: str, user: UserDep) -> Response:
         from readablestem.web.review import bump_result_version
 
         bump_result_version(job)  # review forms open in other tabs are now stale
-        say_new_time(request, retention.restart_clock_and_say(job, get_ctx(request).settings))
+        say_also(request, retention.restart_clock_and_say(job, get_ctx(request).settings))
     log_event(logger, "cut_off_continued", job_id=job_id)
     flash(request, "You chose to continue with the pages before the empty ones.", kind="success")
     return RedirectResponse(f"/jobs/{owned_id}", status_code=303)
@@ -2308,7 +2310,7 @@ def retry_job(request: Request, job_id: str, user: UserDep) -> Response:
                 session.rollback()  # it stays canceled, and nothing was counted
                 refused = "over_quota"
             else:
-                say_new_time(request, retention.restart_clock_and_say(job, ctx.settings))
+                say_also(request, retention.restart_clock_and_say(job, ctx.settings))
             tries = job.retries or 0
     if refused == "no_tries_left":
         raise PageError(
@@ -2373,7 +2375,7 @@ READ_PAGES_REFUSED = {
 @router.post("/jobs/{job_id}/read-pages", dependencies=[limited("retry"), Depends(require_csrf)])
 @submit_once("job.retry")
 def read_pages_job(request: Request, job_id: str, user: UserDep) -> Response:
-    """ "Read the pages kept as pictures" on a finished document whose box "Convert scanned or
+    """ "Convert the remaining pages" on a finished document whose box "Convert scanned or
     handwritten pages" was not checked, and "Read the pages" on one that stopped because every
     page is scanned or handwritten (ux-instructor row 8, `web.retry.read_pages`): the same job,
     with the file it was uploaded with, goes back in the queue with the box checked. A finished
@@ -2411,7 +2413,7 @@ def read_pages_job(request: Request, job_id: str, user: UserDep) -> Response:
                 refused = "over_quota"
             else:
                 recounted = recount
-                say_new_time(request, retention.restart_clock_and_say(job, ctx.settings))
+                say_also(request, retention.restart_clock_and_say(job, ctx.settings))
     if refused == "already_queued":
         flash(request, RETRY_ALREADY, undo=False)  # a second click: already what was asked
         return RedirectResponse(f"/jobs/{owned_id}", status_code=303)
@@ -2914,6 +2916,38 @@ def view(request: Request, job_id: str, user: UserDep) -> Response:
     )
 
 
+# Text enough to fill the small picture of the student page on the job page, at any width.
+PREVIEW_CHARACTERS = 3000
+
+
+@router.get("/jobs/{job_id}/preview")
+def preview(
+    request: Request, job_id: str, user: UserDep, page: Annotated[int | None, Query(ge=1)] = None
+) -> Response:
+    """The student page in a frame of ours, cut from the same HTML as `view`. Drawn by the page,
+    not opened by a person, so it is not "looked at" (`Job.seen`), not counted as a view and
+    restarts nothing. How the page starts, for the small picture of it on the job page; with
+    `page`, only what stands on that page of the PDF, for the review screen's comparison, so that
+    the frame holds nothing else to tab through or listen to."""
+    ctx = get_ctx(request)
+    with session_scope(ctx.factory) as session:
+        html, stored = current_file(
+            ctx,
+            session,
+            job_id,
+            user,
+            output.shown,
+            lambda job, state: (served_html(ctx, session, job, state), job.result_json or {}),
+        ).taken
+    if page is None:
+        html = opening(html, PREVIEW_CHARACTERS)
+    else:
+        source = stored.get("source_pages") or []
+        with_content = min((e["page"] for e in stored.get("elements", [])), default=page - 1)
+        html = one_page(html, page_marker(source, page - 1), page_marker(source, with_content))
+    return Response(html, media_type="text/html; charset=utf-8", headers=PREVIEW_HEADERS)
+
+
 def after_download_state(
     request: Request, job_id: str, user: CurrentUser
 ) -> feedback_questions.AfterDownload:
@@ -2999,11 +3033,11 @@ def _delete_now(request: Request, job_id: str, user: CurrentUser) -> Response:
 
     with session_scope(get_ctx(request).factory) as session:
         job = job_access(session, job_id, user, OWNER)
-        # The line says which document went (at the end of a term an office deletes tens of
-        # them) by what My documents shows beside it, its upload time and pages: a notice lives
-        # in the session cookie, which carries no content (`deps.flash`), so not its name.
+        # The page before named the document. A notice lives in the session cookie, which carries
+        # no content (`deps.flash`), so the line says only how long it was; and no upload time,
+        # which could only be in UTC here and read as another document's.
         pages = f" ({documents.plural(job.page_count, 'page', 'pages')})" if job.page_count else ""
-        named = f"The document uploaded {format_when(job.created_at)}{pages}"
+        named = f"The document{pages}"
         # The one supported deletion path: counts the job's categories before deleting.
         delete_jobs(session, [job.id])
         events.forget_upload(session, job_id)  # the file's fingerprint goes with it

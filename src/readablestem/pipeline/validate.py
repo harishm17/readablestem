@@ -1578,6 +1578,13 @@ def clean_alt(alt: str) -> str:
     return _visible(alt)
 
 
+def without_picture_lead(alt: str) -> str:
+    """A model's alt text without a leading "An image of": a screen reader has already said
+    that it is one. Only for the tool's own words; a person's are checked, never changed."""
+    rest = _REDUNDANT_PREFIX.sub("", alt, count=1).lstrip()
+    return rest[:1].upper() + rest[1:] if rest and rest != alt else alt
+
+
 def strip_invisible(text: str) -> str:
     """Text without invisible format characters (zero-width space, invisible separators,
     BOM, bidi marks: category Cf) or filler characters; spaces and line breaks stay."""

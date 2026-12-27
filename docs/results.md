@@ -271,7 +271,7 @@ a different job; [docs/eval-image-pages.md](eval-image-pages.md), [ADR 0007](dec
 
 ## Earlier held-out and development results
 
-The site's [Known limits](https://readablestem.com/limits) page cites these. They are equations only, end to
+The site's [Accuracy and limits](https://readablestem.com/limits) page links here. These results are equations only, end to
 end, on older pipelines; the full reports are in git ([history.md](history.md)).
 
 - **Research papers typeset with LaTeX, held out** (2026-10-21, registered before the run): on 15 held-out

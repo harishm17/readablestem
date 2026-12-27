@@ -165,7 +165,7 @@ a bottom):
 | 17 | A footnote mark, if there is one. | The mark is a link, following it reaches the note, “Back to the text” returns. | R11 |
 | 18 | The end of the page. | “About this version” and the short note for students. | R12 |
 | 19 | A paragraph, and a passage in another language if the document has one. | An English voice for the page; another voice for the passage. | R13 |
-| 20 | Listen: from the job page open “Listen as a student” and press play. | There is sound, the voice is reasonable, and the highlighted text follows the speech. | none |
+| 20 | Listen: from the job page open “Listen to it” and press play. | There is sound, the voice is reasonable, and the highlighted text follows the speech. | none |
 | 21 | A table whose column header is only math (a unit or a symbol), if the document has one: arrow across the cells of that column. D5, D6 and D7 run this one too. | Not tested with any reader. The header is named by its reading (`aria-label` on the `<th>`) and holds its MathML: write down what is announced when moving across the data cells (the reading once, twice or not at all), and whether the math inside the header can still be entered. | R10 |
 
 Result: not done
@@ -184,22 +184,23 @@ Steps:
 
 1. Open the job and then its review screen. Press Tab: the first stop is “Skip to main
    content”, the second “Skip to the decision”. Return lands on the decision's heading, which is
-   read (“Decision 1 of N ...”). Does the page title start the same way?
+   read with its question. Does the page title say which decision it is?
 2. For one item of each kind (equation, figure, table, heading), decide it with the keyboard
-   alone: reach its controls, press Accept, Keep as image, or the choice that kind has, and
+   alone: reach its controls, press “Looks right”, or the choice that kind has, and
    write what each control was called and whether its role and state were spoken.
-3. After a decision, listen for the status line (for example “Equation 1: Accepted. 2 decisions
-   left.”). Is it spoken without focus jumping away from where you were? Where did focus go?
+3. After a decision, listen for the status line, which says what your answer did (for example
+   “Kept as it is.”). Is it spoken without focus jumping away from where you were? Where did focus go?
 4. Press Undo (the first stop after Shift+Tab from the next decision's heading). Is “Undone ...”
    spoken?
 5. Open “Edit the LaTeX” (or the alt text field), leave it empty or enter something invalid,
-   press Save edit. Does the error summary take focus and is it spoken? Does the link in it go
+   press “Save changes”. Does the error summary take focus and is it spoken? Does the link in it go
    to the field? Does the field keep what you typed?
 6. While something is working (a read again, a save), is the busy state spoken once, or not at
    all, or over and over?
-7. Tab to the page image region and to a mark: “Page 1 image with N marks”, then marks named
+7. Tab to the picture of the page and to a mark: “Picture of page 1 with N marks”, then marks named
    with their number, kind and state. Does a mark have words, not only a color?
-8. Single-key shortcuts (N, P, A, E) are on until turned off with “Use keyboard shortcuts”.
+8. Single-key shortcuts (N, P, A, E) are on until turned off with “Use keyboard shortcuts” (under
+   “Keyboard shortcuts”; not shown on a device with only a touch screen).
    Do they collide with VoiceOver's quick keys? Write what you find, with them on and off.
 
 Result: not done
@@ -251,7 +252,7 @@ Gates: D7 in the table above.
 
 Steps: with TalkBack on, open the student page in Chrome, then do D3's steps 1 to 19 as far as
 TalkBack can (headings, links and controls through the reading controls; swipe right and left
-for the next and previous item). Then open “Listen as a student” and press play: is there
+for the next and previous item). Then open “Listen to it” and press play: is there
 sound, and is the voice one the phone offers? Write the Android, TalkBack and Chrome versions,
 and which of the steps could not be done on this device.
 
@@ -268,14 +269,14 @@ Gates: D8 in the table above.
 
 Steps:
 
-1. “Download as EPUB”: open it in Apple Books on a Mac or an iPhone. Do equations show? Does the
+1. The EPUB: open it in Apple Books on a Mac or an iPhone. Do equations show? Does the
    table of contents work? Does VoiceOver read the math there?
-2. “Download as Word (.docx)”: open it in Word, then Review, Check Accessibility. Write every
+2. The Word file (.docx): open it in Word, then Review, Check Accessibility. Write every
    error and warning it lists, and whether the equations are editable equations.
-3. If you have any Canvas access (a free Canvas account works): import “For Canvas (zip with
-   images)” and, separately, “Download as a Common Cartridge (.imscc)”. Does each import? How
+3. If you have any Canvas access (a free Canvas account works): import the
+   Canvas zip and, separately, the Common Cartridge (.imscc). Does each import? How
    does the page look, do pictures show, are the equations readable? This is the check that the
-   “not yet tried in a live course” sentences on the posting page and the job page wait for.
+   “not yet tried in a live course” sentences on the job page and the offices page wait for.
 
 Result: not done
 Date:
@@ -288,7 +289,7 @@ Who can run it: anyone who can hear the difference, best a Spanish speaker. Abou
 
 Gates: D9 in the table above.
 
-Steps: convert or open a document written in Spanish, open “Listen as a student” and press
+Steps: convert or open a document written in Spanish, open “Listen to it” and press
 play. Does it switch to a Spanish voice, or read Spanish with an English voice? Does a passage
 in another language inside an English document change voice? Do the highlighted words follow the
 speech? Write the browser, the device and the voice names.

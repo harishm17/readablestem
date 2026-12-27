@@ -225,12 +225,12 @@ def pages_used(env) -> int:
 @pytest.mark.parametrize(
     ("name", "says"),
     [
-        ("ios_notes.pdf", "is handwritten, so this tool cannot convert it. Its hidden text"),
-        ("note_titled_layer.pdf", "is handwritten, so this tool cannot convert it."),
-        ("ink_titled_pages.pdf", "cannot convert it. It has no text this tool can use"),
-        ("ink_no_layer.pdf", "cannot convert it. It has no text this tool can use"),
+        ("ios_notes.pdf", "is handwritten. Text recognized from handwriting"),
+        ("note_titled_layer.pdf", "is handwritten."),
+        ("ink_titled_pages.pdf", "is handwritten and has no text to convert"),
+        ("ink_no_layer.pdf", "is handwritten and has no text to convert"),
         ("scan_ocr.pdf", "running OCR again will not help"),
-        ("scan_text_under_image.pdf", "is scanned, so this tool cannot convert it"),
+        ("scan_text_under_image.pdf", "is scanned"),
     ],
 )  # fmt: skip
 def test_a_pdf_of_only_handwritten_or_scanned_pages_is_refused_before_any_quota(env, name, says):
@@ -238,13 +238,12 @@ def test_a_pdf_of_only_handwritten_or_scanned_pages_is_refused_before_any_quota(
     assert response.status_code == 422
     text = text_of(response.text)
     assert says in text
-    assert "no pages were taken from your daily allowance" in text
-    assert "yet" not in text.split("cannot convert it")[1][:5]  # no promise of later
+    assert "Nothing was converted or counted" in text
     # The error summary links one sentence to the field, which says the rest once.
     found = re.search(r'<div class="error-summary".*?</ul>', response.text, re.S)
-    assert found and "so this tool cannot convert it." in text_of(found.group(0))
-    assert "daily allowance" not in found.group(0)
-    assert text.count("no pages were taken from your daily allowance") == 1
+    assert found and name in text_of(found.group(0))
+    assert "counted" not in found.group(0)
+    assert text.count("Nothing was converted or counted") == 1
     with session_scope(env.ctx.factory) as session:
         assert session.scalar(select(Job.id)) is None
     assert pages_used(env) == 0
@@ -275,7 +274,7 @@ def test_a_course_pdf_with_kept_pages_is_reported_and_decided_once_per_reason(en
     split = text_of(env.browser.get(f"/jobs/{job_id}/review").text)
     assert "Decision 1 of 2" in split
     assert "Pages 2 and 3 are handwritten." in split
-    assert "Keep as image" in split
+    assert "Keep as picture" in split
     assert "type them up (for example in LaTeX or Word)" in split
     assert "Hidden text in the PDF" in split and "52 characters" in split
 
@@ -306,7 +305,7 @@ def test_one_click_keeps_every_page_of_the_group(env):
     assert statuses["p2-e0"] == statuses["p3-e0"] == ("rejected", True)
     assert statuses["p4-e0"] == ("failed", False)  # the scan is its own decision
     after = text_of(env.browser.get(response.headers["location"]).text)
-    assert "Handwritten pages, not converted: Kept 2 as images" in after
+    assert "Handwritten pages, not converted: Kept 2 as pictures" in after
     assert "1 decision left" in after
     html = env.job(job_id).html or ""
     assert html.count('data-reason="handwritten_page"') == 2  # still kept, marked

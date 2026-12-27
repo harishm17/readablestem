@@ -3,12 +3,12 @@
 A reviewer makes decisions, not fixes: a fix that needs a decision is one, and so are the
 fixes that share a `Fix.group_key`: the places of one page with the same doubt and the same
 answer ("sg-" keys, `core.triage.join_places`), a stored result's repeated headings, and the
-pages (or the pieces of handwriting) kept as images for one reason ("pg-" keys,
+pages (or the pieces of handwriting) kept as pictures for one reason ("pg-" keys,
 `web.review.is_kept_image`). The queue holds every decision the pipeline asked for
 (`core.triage.tier_for`), in risk order (`core.triage.risk_rank`): band 1 first (what a
 student cannot get any other way), then what may be wrong, then the weaker flags, and inside a
-band in page and reading order. It is numbered from 1. A table kept as an image is a decision
-like any other (keep the image, or use the grid read from the PDF). Numbers do not change
+band in page and reading order. It is numbered from 1. A table kept as a picture is a decision
+like any other (keep the picture, or use the grid read from the PDF). Numbers do not change
 while the reviewer works (a decision's band is fixed when it is asked, `Fix.band`), so
 "Decision 2 of 3" names the same thing before and after decision 1 is made; a decision is
 *open* while any of its fixes is still waiting.
@@ -38,7 +38,7 @@ from readablestem.web.review import (
 @dataclass(frozen=True)
 class Decision:
     """One decision: a single fix, every place of a page with one doubt and one answer, every
-    heading of a group, or every page kept as an image for one reason (reading order)."""
+    heading of a group, or every page kept as a picture for one reason (reading order)."""
 
     # The element id, or the group key: "sg-p1-e4" (places of a page), "hg-p1-e7" (headings),
     # "pg-p2-e0" (pages).
@@ -54,7 +54,7 @@ class Decision:
 
     @property
     def is_page_group(self) -> bool:
-        """Pages (or handwriting) kept as images for one reason."""
+        """Pages (or handwriting) kept as pictures for one reason."""
         return is_page_group_key(self.key)
 
     @property
@@ -153,7 +153,7 @@ def page_of(fix: Fix, elements: dict[str, Element]) -> int | None:
 
 def open_by_page(queue: list[Decision], elements: dict[str, Element]) -> dict[int, int]:
     """0-based page -> open decisions on it, each counted once, on the page of its first
-    fix still waiting; the pages kept as images for one reason count their decision on
+    fix still waiting; the pages kept as pictures for one reason count their decision on
     each of their pages (each page is waiting for it)."""
     counts: dict[int, int] = {}
     for decision in queue:

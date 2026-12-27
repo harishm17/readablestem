@@ -3,6 +3,7 @@
    the opening paragraphs, so the introduction still comes first. Styled by .toc in app.css.
    Use: {% from "_contents.html" import contents %}{{ contents([("id", "Label"), ...]) }} #}
 {% macro contents(items) -%}
+<div class="toc-rail">
 <nav class="toc" aria-label="On this page">
   <p class="toc-label">On this page</p>
   <ul>
@@ -11,4 +12,5 @@
     {% endfor -%}
   </ul>
 </nav>
+</div>
 {%- endmacro %}

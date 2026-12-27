@@ -16,7 +16,7 @@ import _routes
 import _sharding
 from readablestem.models import base
 from readablestem.ops import launch
-from readablestem.web import provider_health, recipients
+from readablestem.web import provider_health
 
 
 @pytest.fixture(autouse=True)
@@ -35,11 +35,13 @@ def _the_announced_days_have_come(monkeypatch):
     """A production start is refused before the day the privacy notice gives for a new kind of
     material. For the tests of such a start that day has come for every row the code ships, so
     none of them fails until midnight; a test of the refusal gives a row a later day."""
-    last = max(m.starts for m in recipients.MATERIALS if m.starts is not None)
 
     class Clock(datetime):
         @classmethod
         def now(cls, tz=None):
+            from readablestem.web import recipients  # loads the web app: only where it is asked
+
+            last = max(m.starts for m in recipients.MATERIALS if m.starts is not None)
             return max(datetime.now(UTC), datetime(last.year, last.month, last.day, tzinfo=UTC))
 
     monkeypatch.setattr(launch, "datetime", Clock)
@@ -89,6 +91,9 @@ def _is_worker(config) -> bool:
 def pytest_collection_modifyitems(config, items):
     spec = config.getoption("--shard")
     config._shard_collected = [item.nodeid for item in items]
+    for item in items:  # what `--dist loadgroup` keeps on one worker (tests/_sharding.py)
+        if item.get_closest_marker("xdist_group") is None:
+            item.add_marker(pytest.mark.xdist_group(_sharding.unit(item)))
     report = config.getoption("--shard-report")
     # Under xdist the controller never collects; one worker saves the full collection.
     if report and _is_worker(config) and config.workerinput["workerid"] == "gw0":

@@ -123,7 +123,7 @@ def test_sitemap_and_llms_list_the_same_pages_each_with_its_own_date(env):
 
 def test_robots_and_head_requests_are_answered(env):
     with env.running() as client:
-        for path in ("/", "/robots.txt", "/sitemap.xml"):
+        for path in ("/", "/robots.txt", "/sitemap.xml", "/.well-known/security.txt"):
             got, head = client.get(path), client.head(path)
             assert head.status_code == got.status_code == 200, path
             assert head.content == b"", path

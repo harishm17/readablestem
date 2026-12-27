@@ -70,9 +70,9 @@ def stored(env) -> list[Report]:
 
 def test_an_owner_and_a_reviewer_write_a_report_a_reader_and_a_stranger_cannot(site):
     page = site.who["owner"].get(f"/jobs/{site.job_id}/report?item=p1-e1")
-    assert page.status_code == 200 and "Do not type student names" in page.text
+    assert page.status_code == 200 and "No student names" in page.text
     # Who reads it and for how long, before the send button: the clocks the purge runs on.
-    assert f"{reports.CLOSED_DAYS} days after that" in page.text
+    assert f"{reports.CLOSED_DAYS} days after they" in page.text
     assert f"{reports.MAX_DAYS} days after" in page.text
     for actor, status in (("owner", 303), ("reviewer", 303), ("reader", 403), ("stranger", 404)):
         assert send(site, actor).status_code == status, actor

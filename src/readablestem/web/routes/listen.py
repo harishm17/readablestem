@@ -91,7 +91,7 @@ def demo_listen(request: Request) -> Response:
         {
             "items": _demo_items(),
             "title": "OpenStax Physics 2.3, Position vs. Time Graphs (the demo)",
-            "back_url": "/demo",
+            "back_url": "/demo/compare",
             "back_label": "Back to the demo",
             "student_url": "",
             "listen_doc": "demo",
