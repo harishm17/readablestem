@@ -159,7 +159,7 @@ class _Reply(SendReply):
     charge: float | None = None  # the cost of the usage; None: priced from `usage` alone
     served_by: str | None = None  # the model that answered, when it is not the one asked
     picture_limit: list[int] | None = None  # the size a refused oversized picture should be
-    longest_silence_s: float | None = None  # between two events of a streamed answer
+    longest_silence_s: float | None = None  # of a streamed answer, from its opening to its end
 
 
 @dataclass
@@ -216,6 +216,10 @@ class _CacheGate:
 _CACHE_GATE = _CacheGate()
 
 
+# A streamed answer silent for this long is worth a line in production, also when it went well.
+LONG_SILENCE_S = 30.0
+
+
 class _AnswerLimit:
     """Ends a streamed answer that is not whole after `seconds`, whatever the stream does.
 
@@ -224,18 +228,27 @@ class _AnswerLimit:
     down, and the reader, woken by that, sees a broken stream and lets go of the connection
     itself. Shut down and not closed: closing a socket another thread reads does not wake that
     thread, and frees the descriptor's number for the next connection while it is still being
-    read. The connection carries this answer alone (HTTP/1.1; the SDK's client has HTTP/2 off)."""
+    read. The connection carries this answer alone (HTTP/1.1; the SDK's client has HTTP/2 off).
+
+    An answer read to its end gives its connection back by `Response.close`, perhaps to another
+    call. That takes the lock too: the timer is either too late and does nothing, or has shut the
+    connection down before, and the pool drops a connection that has ended."""
 
     def __init__(self, response: httpx2.Response, seconds: float) -> None:
         self.passed = False
         self._response = response
+        self._give_back = response.close
+        response.close = self._close
         self._lock = threading.Lock()
         self._left = False
         self._timer = threading.Timer(max(0.0, seconds), self._end)
         self._timer.daemon = True
 
     def __enter__(self) -> _AnswerLimit:
-        self._timer.start()
+        try:
+            self._timer.start()
+        except RuntimeError:  # the process can start no thread
+            self._end()  # now, not never: the request is sent, and is charged as one cut off
         return self
 
     def __exit__(self, *_: object) -> None:
@@ -243,10 +256,14 @@ class _AnswerLimit:
             self._left = True
         self._timer.cancel()
 
+    def _close(self) -> None:
+        with self._lock:
+            self._left = True
+        self._give_back()
+
     def _end(self) -> None:
         with self._lock:
-            # An answer read to its end has given its connection back, perhaps to another call.
-            if self._left or self._response.is_closed:
+            if self._left:
                 return
             self.passed = True
             stream = self._response.extensions.get("network_stream")
@@ -599,22 +616,24 @@ class AnthropicVisionClient:
         message: Any = None  # the whole answer
         limit: _AnswerLimit | None = None
         silence: float | None = None
-        last: float | None = None
         try:
             with (
                 manager as stream,
                 _AnswerLimit(stream.response, deadline - time.monotonic()) as limit,
             ):
-                for event in stream:
-                    if first is not None:  # the answer has begun: the cache is written
-                        first(True)
-                        first = None
-                    now = time.monotonic()
-                    if last is not None:
+                last = time.monotonic()
+                try:
+                    for event in stream:
+                        if first is not None:  # the answer has begun: the cache is written
+                            first(True)
+                            first = None
+                        now = time.monotonic()
                         silence = max(silence or 0.0, now - last)
-                    last = now
-                    if event.type == "message_stop":
-                        message = _read(event, "message")
+                        last = now
+                        if event.type == "message_stop":
+                            message = _read(event, "message")
+                finally:  # (the silence a stalled answer ends in counts as well)
+                    silence = max(silence or 0.0, time.monotonic() - last)
                 if message is None and not limit.passed:
                     try:
                         message = stream.get_final_message()
@@ -1028,11 +1047,13 @@ def _log_call(
 ) -> None:
     """One line per call, numbers and category codes only; same keys as the OpenAI client's
     (plus the cache write, the model that answered when a fallback served it, and the longest
-    silence between two events of a streamed answer: the SDK shows no pings, so a silence
-    with pings counts whole)."""
+    silence of a streamed answer: the SDK shows no pings, so a silence with pings counts whole).
+    A call that went well is logged at INFO when it was silent for `LONG_SILENCE_S`."""
+    long_silence = longest_silence_s is not None and longest_silence_s >= LONG_SILENCE_S
+    level = logging.INFO if long_silence else logging.DEBUG
     log_fields(
         log,
-        logging.DEBUG if call.outcome == "ok" else logging.WARNING,
+        level if call.outcome == "ok" else logging.WARNING,
         "model_call",
         step=call.step,
         model=call.model,
