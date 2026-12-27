@@ -427,6 +427,30 @@ def test_only_a_child_that_said_it_all_gives_the_bytes_that_are_stored(monkeypat
         assert rejected.value.code == code, says
 
 
+def test_no_child_is_left_when_its_thread_cannot_start(monkeypatch, tmp_path):
+    """A server out of threads fails the check, and still ends the child it had started."""
+    fake_child(monkeypatch, tmp_path / "child.sh", f"{GIVES}; exec sleep 60")
+    started, popen = [], subprocess.Popen
+
+    def child(*args, **kwargs):
+        started.append(popen(*args, **kwargs))
+        return started[-1]
+
+    def no_thread(_thread):
+        raise RuntimeError("can't start new thread")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(uploads.subprocess, "Popen", child)
+        patch.setattr(uploads.threading.Thread, "start", no_thread)
+        with pytest.raises(RuntimeError):
+            uploads.inspect_upload(make_pdf(1), max_pages=5)
+    try:
+        assert [process.poll() is not None for process in started] == [True]
+    finally:
+        for process in started:
+            process.kill()
+
+
 def test_the_bytes_to_store_are_out_of_reach_before_a_page_is_loaded():
     """Code running through a hostile page could rewrite what its process has not handed over: the
     child says nothing of the pages until the parent has every byte and ends its stdin."""

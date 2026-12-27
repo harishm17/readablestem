@@ -516,9 +516,11 @@ the first sign-in makes an account and how to delete it (`ops/launch.py`).
    while it is read, copied and probed, so this keeps uploads to at most about 900 MB (three
    of the largest allowed, 100 MB each; near 100 MB for ordinary files) however many
    requests arrive at once (docs/deploy-railway.md, "Memory, CPU and request size"). A place that
-   is free may be lent to a file of an upload in progress (`UploadGate.lend`, at most two in all);
-   a loan never turns an upload away, but no more than three files are checked at once in the
-   process, so an upload that comes meanwhile may wait for one check to end. Over the limit: a 503
+   is free may be lent to a file of an upload in progress (`UploadGate.lend`), but one
+   place stays free: at most one file in the process is checked before its turn, so the next person's
+   upload does not wait for it. A loan never turns an upload away, but no more than three files are
+   checked at once, so a third person's upload that comes meanwhile may wait for one check to end. Over the
+   limit: a 503
    (busy) or 429 (your own upload is still in progress) page with `Retry-After`, before
    the body is read;
 3. size: a declared `Content-Length` over the limit is refused before reading, and the
@@ -1122,12 +1124,12 @@ account made by open sign-up); more are refused whole. `app.js` checks the numbe
 soon as they are chosen. Each file becomes **a job of its own**, with the course, exam and keeping choices of
 the form (`routes.jobs._place_files`, `intake.store_job`), and each is held to every control an upload has:
 
-- the probe, in a child process with its own 30 s (all the probes of one request share 120 s, so ten files
-  that hang can't hold the person's upload slot for five minutes). When all the files are PDFs, up to three
-  are checked at once (`uploads.ChecksAhead`), each in its own process: the next files take the places of
-  `MAX_CONCURRENT_UPLOADS` that no upload uses, and are placed in order whichever check ends first. A check
-  that was too slow beside others, or that the kernel ended for want of memory, is run again alone, and the
-  rest go one after another; the time that cost, and a wait for a place, is added to the 120 s;
+- the probe, in a child process with its own 30 s (all the probes of one request share 180 s, so ten files
+  that hang can't hold the person's upload slot for five minutes). When all the files are PDFs, two
+  are checked at once while nobody else uploads (`uploads.ChecksAhead`), each in its own process: the next file
+  takes a place of `MAX_CONCURRENT_UPLOADS` that no upload uses, and one place stays free for the next person.
+  The files are placed in order whichever check ends first. A check that was too slow beside others, or that the kernel ended for want of memory, is run again alone, and the
+  rest go one after another; the time that cost, and a wait for a place, is added to the 180 s;
 - the daily pages (`quota_days`, one conditional UPDATE in the job's own transaction), the documents waiting
   or converting (the same 30 or 10) and 40 kept (`intake`), checked for each file: one that does not fit is
   refused and the others still go in;
@@ -1147,7 +1149,7 @@ revised version (`revises`) replaces one document, so it takes one file.
 **Word and PowerPoint among several files, and large ones.** A `.docx` or `.pptx` among the files is made into a
 PDF in the sandbox (above) first, one after another, and from there on the PDF is what is probed, stored,
 counted and converted. The conversions of one request share `OFFICE_BUDGET_S` (180 s); a file the time ran out
-for is refused (`office_budget`), and the probes keep their own 120 s. A Word file whose PDF is over the page or
+for is refused (`office_budget`), and the probes keep their own 180 s. A Word file whose PDF is over the page or
 size limit of one conversion is kept for choosing its pages like a large PDF, as the PDF (never the Word file).
 A PDF over `MAX_LARGE_UPLOAD_MB` is `too_large`. A Word file can be a revised version if it fits one conversion;
 a large one can't.
@@ -2302,7 +2304,8 @@ step, not for each element, so a screen reader hears each step once.
   waiting job that was tried again says nothing, since its upload is not when it began). Past ten
   minutes or twice its own estimate, whichever is more (`job_page.slow_after`), a note in its own
   polite region says it is slow and that nothing is lost.
-- When a poll fails, `_poll_failed.html` says so. A poll that changes nothing (204) is silent.
+- When a poll fails, or one is given up after 40 s or more, `_poll_failed.html` says so. A poll that changes
+  nothing (204) is silent.
 - Without JavaScript the page links to itself, and `?auto=1` reloads it every 15 s, only when chosen.
 - `#notify-box` offers a browser notification. Nothing is asked until its button is pressed, and it is
   sent only when the page is not in front.
@@ -3260,12 +3263,16 @@ labeled navigation, a unique title (prefixed "Error:" when a form has errors), a
 control, error summaries linked to fields, visible focus rings, and status written in words, not
 color alone.
 
-**Polling** (`web/poll.py`). htmx asks for a fragment every 3 s: the job's status and, separately,
-its list of steps; My documents and a course while something converts; the batch page. An unchanged
-fragment is a 204, a hidden tab does not ask, and a fragment address opened by itself redirects to its
-page. The job page's status region is a polite live region that changes per step, not per element;
-the counts are in the list of steps outside it. While htmx polls, the fragment carries a `<title>`
-that htmx moves into the document title.
+**Polling** (`web/poll.py`). htmx asks for a fragment every 3 s: the job's status and, separately, its
+list of steps; My documents and a course while something converts; the batch page. An unchanged fragment
+is a 204, and a fragment address opened by itself redirects to its page. A hidden tab does not ask, with
+one exception: the job's status, at most every 15 s, while the notice below is on and the browser allows
+it. A poll is given up after 10 s without its answer, so a connection that died does not stop the next
+one. After each one given up the next has twice the time, up to 60 s, and it keeps twice what a slow
+answer took, so a slow server's answer still arrives. No other request has a limit. The job page's
+status region is a polite live region that changes per step, not per element; the counts are in the list
+of steps outside it. While htmx polls, the fragment carries a `<title>` that htmx moves into the
+document title.
 
 **When a job finishes** the region says so, and the heading and the body of the page are swapped in
 the same answer ("The job page"). The page is not reloaded under the reader, which would send a
@@ -3275,8 +3282,11 @@ that page, shows one browser notice with the third when the tab is in the backgr
 permission question is asked only when the button is used. Nothing is sent to the server, and there is
 no email: the app has no mail provider in production.
 
-**A poll that fails** is said once, in the page's polite live region (`_poll_failed.html`, `app.js`
-"A poll that fails"); the next poll that succeeds hides it.
+**A poll that fails** (the server cannot be reached, or answers an error) is said once, in the page's
+polite live region (`_poll_failed.html`, `app.js` "The requests a page makes by itself"); the next poll
+that succeeds hides it. A poll given up may only be slow, so silence is said once one was given up after
+40 s: normally the third in a row, after about 70 s. Coming back to a tab that asked while it was hidden starts over: it asks at once or
+within 3 s, and a failure is said again.
 
 **Without JavaScript** the status page does not reload by itself, because a reload the user did not
 choose sends a screen reader back to the top each time (WCAG 2.2.1, failure F41). It has a link that

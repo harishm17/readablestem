@@ -24,7 +24,7 @@ Uploads are untrusted bytes from the internet, so:
   at once; see
   docs/deploy-railway.md, "Request size", for the memory to allow. Over the limit the user
   gets a short "try again in a moment" page before any of the body is read. The next PDFs of an
-  upload are checked in the places no upload uses (`ChecksAhead`), at most two in all. No more
+  upload are checked in the places no upload uses, all but one (`ChecksAhead`). No more
   than `MAX_CONCURRENT_UPLOADS` files are checked at once, theirs included (`UploadGate.checking`).
 
 Every rejection is an `UploadRejected` with a category `code`, safe to log.
@@ -196,12 +196,12 @@ class UploadGate:
 
     A place no upload uses may be lent to a file that is checked before its turn
     (`ChecksAhead`): `lend()` says whether one was free, `give_back()` returns it. Lending never
-    keeps an upload out, and nothing is lent while uploads and loans fill the places: at most
-    `limit - 1` files are checked ahead in the whole process.
+    keeps an upload out, and leaves one place free for the next person's: at most `limit - 2`
+    files are checked ahead in the whole process.
 
     A check runs inside `checking()`: at most `limit` children at once, as many as with no file
-    ahead, so the memory hostile files can fill is the same. An upload that comes while files are
-    checked ahead may wait for one of them to end; nothing more is lent then.
+    ahead, so the memory hostile files can fill is the same. An upload that comes when the free
+    place is taken too may wait for a check to end.
     """
 
     limit: int
@@ -233,7 +233,7 @@ class UploadGate:
 
     def lend(self) -> bool:
         with self._lock:
-            if len(self._users) + self._lent >= self.limit:
+            if len(self._users) + self._lent >= self.limit - 1:  # one place stays free
                 return False
             self._lent += 1
             return True
@@ -566,7 +566,6 @@ def _take_checked(
         sandbox.stop(child)
 
     stop = threading.Timer(timeout_s, expire)
-    stop.start()
 
     def feed() -> None:
         assert child.stdin is not None
@@ -578,8 +577,9 @@ def _take_checked(
             child.stdin.close()
 
     feeder = threading.Thread(target=feed, daemon=True)
-    feeder.start()
     try:
+        stop.start()
+        feeder.start()
         assert child.stdout is not None
         first = child.stdout.readline(ANSWER_ROOM)
         size = _said_bytes(first)
@@ -595,7 +595,8 @@ def _take_checked(
         stop.cancel()
         sandbox.stop(child)  # one that is done is not touched; one still running is stopped
         taken.set()
-        feeder.join()
+        if feeder.ident is not None:  # else no thread could start
+            feeder.join()
     if fired.is_set():
         raise UploadRejected("too_slow")
     if status == -signal.SIGKILL:
