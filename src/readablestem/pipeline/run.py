@@ -179,7 +179,7 @@ log = logging.getLogger(__name__)
 
 # Raise it when what a conversion stores or writes changes, with an entry in CHANGELOG.md; what the
 # release before does with the new values goes in docs/deploy.md ("Roll back").
-PIPELINE_VERSION = "0.5.41"
+PIPELINE_VERSION = "0.5.42"
 CONSERVATION_CHECK = "conservation_check"  # its name among the step facts when it is skipped
 
 ProgressFn = Callable[[int, int], None]  # (pages_done, pages_total)
@@ -1072,7 +1072,7 @@ class _Run:
 
     def crop_asked_words(self, elements: Iterable[Element]) -> None:
         """Crop the words that need a decision and have no picture yet: what the person checks
-        them against, and what "Keep as image" keeps. Called again after every step that raises
+        them against, and what "Keep as picture" keeps. Called again after every step that raises
         decisions on a finished page (`triage.has_picture` counts on it)."""
         for element in elements:
             if (

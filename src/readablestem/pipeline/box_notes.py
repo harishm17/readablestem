@@ -10,6 +10,7 @@ the reviewer reads all of it.
 from __future__ import annotations
 
 import re
+from collections import defaultdict
 from collections.abc import Sequence
 
 from readablestem.core.types import IMAGE_PAGE_ORIGINAL_REASON, Element, Kind, Note
@@ -45,6 +46,8 @@ _PLAIN = frozenset(
 )  # fmt: skip
 _FORWARD = re.compile(r"\b(?:next|following|below)\b", re.IGNORECASE)
 _NAME = re.compile(r"“[^”]*”|\"[^\"]*\"|(?<=[\w,] )[A-Z]\w*")  # a title: quoted, or in capitals
+# Where the box ends, by the name of what stands last in it.
+_END = re.compile(r"\b(?:through|until|to)\b(?=\s+(?:the\s+)?[“\"A-Z])")
 _WORD = re.compile(r"[^\W_]+(?:['\u2019]s\b)?")
 
 
@@ -66,8 +69,19 @@ def _named(element: Element) -> bool:
     return element.kind is Kind.HEADING or element.role == "aside" or element.bold or label
 
 
-def _written(note: Note, host: Element, after: Element | None) -> Note | None:
-    """`note` of `host` as the page writes it, or None; `after`: the block after the host."""
+def _printed_names(element: Element) -> set[str]:
+    """The words of a heading or of a bold label at the start: what the student meets as a name.
+    A word that only stands in a sentence names nothing."""
+    text = element.text or ""
+    if element.kind is Kind.HEADING or element.bold:
+        return _words(text)
+    label = [r.end for r in element.runs if r.kind == "strong" and r.start == 0]
+    return _words(text[: max(label, default=0)])
+
+
+def _written(note: Note, host: Element, after: Element | None, printed: set[str]) -> Note | None:
+    """`note` of `host` as the page writes it, or None; `after`: the block after the host,
+    `printed`: the words of the names printed on the page (`_printed_names`)."""
     heading = host.kind is Kind.HEADING
     title = (host.text or "") if heading else ""
     if note.kind not in STUDENT_NOTE_KINDS or not _only_a_box(note.text, title):
@@ -82,9 +96,12 @@ def _written(note: Note, host: Element, after: Element | None) -> Note | None:
         return note  # in the middle of the words, or about the words before it
     if boxed is None:
         return note
-    names = _words(" ".join(_NAME.findall(note.text)))
-    if not names <= _words(f"{title} {boxed.text or ''}") | _PLAIN | _PART:
-        return note  # the name of the box, which the part itself does not have
+    if _END.search(note.text):
+        return note  # it says where the box ends, which nothing on the page does
+    name = _words(" ".join(_NAME.findall(note.text)))
+    start = _words(" ".join(_WORD.findall(boxed.text or "")[: len(name)]))
+    if not name <= printed | start | _PLAIN:
+        return note  # a name the student meets nowhere else
     if _named(boxed):
         return None
     return note.model_copy(update={"text": BOX_NOTE, "apart": within and not first})
@@ -92,12 +109,17 @@ def _written(note: Note, host: Element, after: Element | None) -> Note | None:
 
 def shortened(ordered: Sequence[Element]) -> list[Element]:
     """The elements, in reading order, with the box notes the student's page writes."""
+    printed: defaultdict[int, set[str]] = defaultdict(set)
+    for element in ordered:
+        printed[element.page] |= _printed_names(element)
     out: list[Element] = []
     after: Element | None = None
     for element in reversed(ordered):
         if element.notes:
             there = after if after is not None and after.page == element.page else None
-            notes = [n for note in element.notes if (n := _written(note, element, there))]
+            names = printed[element.page]
+            written = (_written(note, element, there, names) for note in element.notes)
+            notes = [note for note in written if note is not None]
             element = element.model_copy(update={"notes": notes})
         out.append(element)
         if element.display != "inline" and IMAGE_PAGE_ORIGINAL_REASON not in element.reasons:

@@ -55,13 +55,18 @@ SIGNS = {"-": "minus", "−": "minus", "+": "plus", "±": "plus-minus", "∓": "
 SIGN_CHARS = {"minus": "−", "plus": "+", "plus-minus": "±", "minus-plus": "∓"}
 
 # The compare crop: this many font sizes of page on each side of the equation.
-INLINE_PAD_EM = 4.0
+INLINE_PAD_EM = 7.0  # two or three words
 BLOCK_PAD_EM = 1.5
 VERTICAL_PAD_EM = 0.2  # more pulls in the descenders of the line above
 DEFAULT_FONT_PT = 10.0
 # Shown at most this many CSS px per point (a 10 pt equation at 35 px), and rendered at
 # twice that for sharp text on a 2x screen.
 COMPARE_PX_PER_PT = 3.5
+COMPARE_MIN_PX_PER_PT = 1.6  # 10 pt type at 16 px: below this "x" and "r" look alike
+
+
+# More letters than this missing, and twice as many as the student page has: other text.
+MANY_MISSING = 12
 
 
 @dataclass(frozen=True)
@@ -88,6 +93,9 @@ class EquationCompare:
     pdf_marks: set[str] = field(default_factory=set)  # characters to outline on the crop
     proposal_marks: set[str] = field(default_factory=set)  # ... in the proposed MathML
     summary: str | None = None  # the one sentence that says what to look at
+    # The PDF's box holds far more than the equation (the lines around it, usually): a letter by
+    # letter list would mark nearly every word, so there is none.
+    more_text: bool = False
     # Every sentence, by what it is about: "style" (a style that changes the meaning),
     # "symbol", "sign", "number", "case", "species", "accent", "mark", "cosmetic" (a style that
     # does not) and "unseen".
@@ -101,6 +109,16 @@ class EquationCompare:
     def meaning(self) -> bool:
         """A difference that changes what a student reads."""
         return any(row.meaning for row in self.rows)
+
+    @property
+    def weight_only(self) -> bool:
+        """All that differs is how a letter is set (bold or plain, upright or italic), which is
+        a note and never the question (core.triage); a script letter is another symbol."""
+        return bool(self.rows) and all(
+            row.what == "Style"
+            and not any(s in row.pdf + row.proposal for s in ("double-struck", "script", "fraktur"))
+            for row in self.rows
+        )
 
 
 def _pdf_style(styles: _LetterStyles) -> str:
@@ -137,8 +155,11 @@ def _shown(letter: str, style: str) -> str:
     return letter
 
 
+STUDENT_PAGE = "the student page"  # what the sentences call the tool's reading
+
+
 def _style_sentence(
-    letter: str, pdf: str, proposal: str, meaning: bool, other: str = "the proposal"
+    letter: str, pdf: str, proposal: str, meaning: bool, other: str = STUDENT_PAGE
 ) -> str:
     vector = " (a vector)" if meaning else ""
     if pdf.startswith("bold") and not proposal.startswith("bold"):
@@ -163,7 +184,7 @@ def _signs(text: str) -> Counter[str]:
 
 
 def compare_equation(
-    element: Element | None, fix: Fix, *, other: str = "the proposal"
+    element: Element | None, fix: Fix, *, other: str = STUDENT_PAGE
 ) -> EquationCompare:
     """The differences the step's text-layer checks look at, letter by letter. Empty
     when the PDF has no text layer for the equation or there is no proposal. `other`
@@ -200,7 +221,7 @@ def compare_equation(
                     3,
                     "unseen",
                     f"{_capital(other)} has a {out.unseen[-1]}. The PDF's text cannot show "
-                    "that style, so look at it in the image.",
+                    "that style, so look at it in the picture.",
                 )
             )
             continue
@@ -220,6 +241,12 @@ def compare_equation(
     expected, proposed = _symbol_bag(text), _symbol_bag(mathml_text)
     missing = sorted((expected - proposed).elements())
     extra = sorted((proposed - expected).elements())
+    if len(missing) > MANY_MISSING and len(missing) > 2 * proposed.total():
+        return EquationCompare(
+            summary=f"The PDF has much more text in this place than {other}. Compare them, and "
+            "check that nothing of the equation is missing.",
+            more_text=True,
+        )
     for symbol in sorted(set(expected) | set(proposed)):
         pdf_n, got_n = expected[symbol], proposed[symbol]
         if pdf_n == got_n:
@@ -443,6 +470,7 @@ class Suggestion:
     LaTeX with only that letter's style changed to the PDF's ("Use bold ω")."""
 
     label: str  # the button: "Use bold ω"
+    keep: str  # the button beside it, which leaves the student page as it is: "Keep plain ω"
     latex: str  # posted as an edit, so it goes through the same checks as a typed one
 
 
@@ -594,7 +622,8 @@ def suggest_fix(element: Element | None, fix: Fix, compare: EquationCompare) -> 
     checked = check_equation_edit(element, fix, latex)
     if checked.mathml is None or checked.meaning or checked.unchanged:
         return None
-    return Suggestion(f"Use {style} {meaning[0].letter}", latex)
+    row = meaning[0]
+    return Suggestion(f"Use {style} {row.letter}", f"Keep {row.proposal} {row.letter}", latex)
 
 
 # --------------------------------------------------------------------------- regions
@@ -657,11 +686,15 @@ def is_omitted_writing(element: Element | None) -> bool:
     return element is not None and IMAGE_PAGE_OMISSION_REASON in element.reasons
 
 
+# A heading or a block of text: its picture is a band of the page, the block outlined.
+WORDS = (Kind.HEADING, Kind.PARAGRAPH, Kind.LIST_ITEM)
+
+
 def region_clip(element: Element, kind: Kind, page_size: tuple[float, float] | None) -> BBox:
     """The part of the page a region picture of this item is cut from."""
     if kind is Kind.EQUATION:
         return context_clip(element, page_size)
-    if kind is Kind.HEADING:
+    if kind in WORDS:
         return band_clip(element, page_size)
     if is_omitted_writing(element):
         return writing_clip(element, page_size)
@@ -703,6 +736,7 @@ class CompareGeometry:
     its font size and its left edge, so both rows are drawn at the same scale."""
 
     max_width_px: float  # the crop's natural display width
+    min_width_px: float  # its least width on a phone, where it scrolls sideways instead
     font_cqw: float
     left_cqw: float
     zoom: float  # pixels per point to render the crop at
@@ -713,6 +747,7 @@ def compare_geometry(element: Element, clip: BBox, *, max_side_px: int) -> Compa
     width = max(clip[2] - clip[0], 1.0)
     return CompareGeometry(
         max_width_px=round(width * COMPARE_PX_PER_PT, 1),
+        min_width_px=round(width * COMPARE_MIN_PX_PER_PT, 1),
         font_cqw=round(100 * font / width, 3),
         left_cqw=round(100 * max(element.bbox[0] - clip[0], 0.0) / width, 3),
         zoom=min(2 * COMPARE_PX_PER_PT, (max_side_px - 1) / width),

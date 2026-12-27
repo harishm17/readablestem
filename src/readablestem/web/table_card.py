@@ -103,6 +103,7 @@ FINDING_FIXES = {
     "no_headers": "headers",
     "none_printed": "headers",
     "header_problem": "edit",
+    "header_irregular": "edit",
     "headers_cover_table": "edit",
     "header_span_into_body": "edit",
     "header_below_body": "edit",
@@ -412,4 +413,4 @@ def _reported(problem: str, fix: Fix) -> bool:
         return True
     if problem in STRUCTURE_PROBLEMS:
         return "grid_invalid" in reported
-    return "header_problem" in reported
+    return bool(reported & {"header_problem", "header_irregular"})

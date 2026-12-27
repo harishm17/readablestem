@@ -5,7 +5,7 @@
 <p class="course-notation">Your course notation: {{ course_notation.lines|join("; ") }}.</p>
 {% if course_notation.unseen %}
 {% set letters = course_notation.unseen %}
-<p class="hint">The PDF’s text does not show which letters are bold, and the proposal has a
-  plain {{ letters|join(", ") }}: look at {{ "it" if letters|length == 1 else "them" }} in the image.</p>
+<p class="hint">The PDF’s text does not show which letters are bold, and the student page has a
+  plain {{ letters|join(", ") }}: check {{ "it" if letters|length == 1 else "them" }} in the picture.</p>
 {% endif %}
 {% endif %}

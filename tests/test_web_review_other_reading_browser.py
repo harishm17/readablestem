@@ -83,7 +83,7 @@ def job(site, browser) -> str:
 def open_card(page, site, job: str) -> None:
     page.goto(f"{site.base}/jobs/{job}/review?item={ID}")
     wait_images(page)
-    page.locator(".other-reading").wait_for()
+    page.get_by_role("button", name="Use version B").wait_for()
 
 
 @pytest.mark.parametrize("viewport", [DESKTOP, PHONE], ids=["1440px", "390px"])

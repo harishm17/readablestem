@@ -9,7 +9,7 @@
 FROM ghcr.io/astral-sh/uv:0.14.0@sha256:63f073253f2826c7776cfd6072c08003422c4ada0ed87c7edc734ad2358f2c7f AS uv
 
 # ---------------------------------------------------------------- build: locked venv
-FROM python:3.12-slim-trixie@sha256:a6e34c598f2467ed0e9a8d349809fcd8b5c603269512df273a0bb1784edc11b1 AS build
+FROM python:3.12-slim-trixie@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76 AS build
 
 COPY --from=uv /uv /bin/uv
 # UV_NO_CACHE: the download cache would only bloat this stage.
@@ -34,7 +34,7 @@ RUN uv sync --locked --no-dev --no-editable
 RUN /app/.venv/bin/python -m readablestem.pipeline.table_model --dir /app/models
 
 # ---------------------------------------------------------------- runtime
-FROM python:3.12-slim-trixie@sha256:a6e34c598f2467ed0e9a8d349809fcd8b5c603269512df273a0bb1784edc11b1 AS runtime
+FROM python:3.12-slim-trixie@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76 AS runtime
 
 RUN groupadd --system --gid 10001 app \
     && useradd --system --uid 10001 --gid app --no-create-home --home-dir /app \
@@ -107,9 +107,13 @@ WORKDIR /app
 # Owned by root and read-only to the app user: the process cannot rewrite its own code.
 COPY --from=build /app /app
 
+# MALLOC_ARENA_MAX: glibc otherwise adds memory arenas (up to eight a core) as threads allocate at
+# the same time, and the web process keeps them (docs/deploy-railway.md, "Memory, CPU and request
+# size"). Child processes that read a document set the same value for themselves (core/childenv.py).
 ENV PATH="/app/.venv/bin:${PATH}" \
     PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
+    MALLOC_ARENA_MAX=2 \
     PORT=8080 \
     TABLE_MODEL_DIR=/app/models
 

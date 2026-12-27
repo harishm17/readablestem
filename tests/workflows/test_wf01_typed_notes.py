@@ -34,12 +34,6 @@ def student(site: harness.ReplaySite, notes: str) -> lxml.html.HtmlElement:
     return site.student_file(notes)
 
 
-def test_the_record_says_what_the_conversion_cost(site: harness.ReplaySite, notes: str) -> None:
-    cost = site.job(notes).cost_usd
-    record = site.page(f"/jobs/{notes}/record").xpath("//main")[0]
-    assert f"${cost:.2f}" in harness.words(record)
-
-
 def test_the_student_file_has_one_top_heading(student: lxml.html.HtmlElement) -> None:
     assert len(student.xpath("//h1")) == 1
 

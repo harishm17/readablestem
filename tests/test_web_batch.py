@@ -109,7 +109,7 @@ def test_an_open_account_gets_the_open_tiers_number(web, monkeypatch):
     assert refused.status_code == 400 and "more than 2 files" in text_of(refused.text)
     assert jobs(web) == []
     app = text_of(web.alice.get("/app").text).lower()
-    assert "up to 2 files" in app or "2 at a time" in app
+    assert "2 files at a time" in app
 
 
 # --------------------------------------------------------------------------- the batch page
@@ -157,7 +157,7 @@ def test_download_all_is_offered_when_nothing_is_waiting_and_gives_this_batches_
     after = web.alice.get(url).text
     assert "2 documents: 2 ready to download." in text_of(after)
     link = re.search(r'id="batch-download" href="([^"]+)"', after)
-    assert link and "Download 2 ready documents as one zip" in text_of(after)
+    assert link and "Download 2 documents" in text_of(after)
     zipped = web.alice.get(link.group(1))
     assert zipped.status_code == 200 and zipped.headers["content-type"] == "application/zip"
     import io
