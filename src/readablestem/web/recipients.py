@@ -377,7 +377,8 @@ def vendor_sentence(settings: Settings) -> str:
         what = f"the {parts} in your file, with a little nearby text,"
     why = " and ".join(["to read them", *slots["why"]])
     first = f"Pictures of {what} go to {models} {why}."
-    return " ".join([first, *slots["with"], *slots["asked"], "They are not used to train models."])
+    trained = f"{vendor} says it does not train its models on them, and neither do we."
+    return " ".join([first, *slots["with"], *slots["asked"], trained])
 
 
 def notation_words(settings: Settings) -> dict[str, str]:

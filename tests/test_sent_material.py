@@ -27,7 +27,8 @@ from readablestem.web.recipients import MATERIALS, html_text, vendor_sentence
 
 ONLY_CUTOUTS = (
     "Pictures of the equations and figures in your file, with a little nearby text, go to "
-    "Anthropic's Claude models to read them. They are not used to train models."
+    "Anthropic's Claude models to read them. Anthropic says it does not "
+    "train its models on them, and neither do we."
 )
 # Each test turns on the sending it is about: the page reader is on unless it is turned off.
 NO_READER = {
@@ -59,7 +60,7 @@ def places(env: WebEnv) -> dict[str, str]:
             "privacy": client.get("/privacy").text,
             "offices": client.get(offices.PAGE_PATH).text,
             "summary": client.get(offices.SUMMARY_PATH).text,
-            "account": client.get("/account").text,
+            "account": client.get("/account/delete").text,
         }
     return {name: html_text(page) for name, page in pages.items()}
 

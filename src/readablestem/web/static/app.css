@@ -1377,6 +1377,11 @@ section + #upload > h2 { font-size: var(--step-3); }
 @media (min-width: 58rem) { .start { grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: clamp(3rem, 6vw, 5.5rem); align-items: start; } .start > .start-sample { margin-top: var(--space-7); } }
 .submit-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); margin-top: var(--space-5); }
 .submit-row .upload-status { margin: 0; }
+/* On a phone the button stays in reach of a file just chosen. */
+@media (max-width: 40rem) and (min-height: 40rem) {
+  .upload-form .submit-row { position: sticky; bottom: 0; z-index: 2; padding: var(--space-3) 0; background: var(--bg); }
+  html:has(.upload-form) { scroll-padding-bottom: 6rem; }
+}
 .vendor-line { margin-top: var(--space-3); max-width: 40rem; }
 .upload-status { font-weight: 700; }
 .upload-status:empty { display: none; }

@@ -78,7 +78,7 @@
 
 <div class="folds doc-wide">
 {% if pg.notices.worth_checking %}
-<details id="worth-checking"><summary><span><h2 id="worth-checking-heading">{{ strings.WORTH_A_LOOK }}</h2>
+<details id="worth-checking"><summary><span><h2 id="worth-checking-heading">Notes from the tool</h2>
   <span class="fold-now">{{ pg.notices.worth_checking|length }} {{ "note" if pg.notices.worth_checking|length == 1 else "notes" }}. None holds the file up.</span></span></summary>
   <div>{% with notices_part = "worth_checking" %}{% include "_job_notices.html" %}{% endwith %}</div>
 </details>

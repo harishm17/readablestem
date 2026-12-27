@@ -78,7 +78,7 @@ def _word(n: int, one: str, many: str) -> str:
 
 
 def summary(rows: list[dict[str, Any]], kept: int, refused: int) -> str:
-    """The batch in one sentence: "5 documents: 2 ready to download, 1 needs your decisions, 1
+    """The batch in one sentence: "5 documents: 2 ready to download, 1 needs review, 1
     converting, 1 waiting." Counts only, no names."""
     states = [r["state"] for r in rows]
     parts = []
@@ -87,7 +87,7 @@ def summary(rows: list[dict[str, Any]], kept: int, refused: int) -> str:
     if ready:
         parts.append(f"{ready} ready to download")
     if decide:
-        parts.append(f"{decide} {'needs' if decide == 1 else 'need'} your decisions")
+        parts.append(f"{decide} {'needs' if decide == 1 else 'need'} review")
     for key, label in (
         ("converting", "converting"),
         ("waiting", "waiting"),
@@ -151,7 +151,7 @@ def _next_step(rows: list[dict[str, Any]]) -> dict[str, str]:
         many = len(decide) > 1
         rest = " The others keep converting." if going else ""
         return {
-            "text": f"{_word(len(decide), 'document needs', 'documents need')} your decisions "
+            "text": f"{_word(len(decide), 'document needs', 'documents need')} review "
             f"before posting.{rest}",
             "href": f"/jobs/{decide[0]['id']}/review",
             "label": "Review the first one" if many else "Review it",

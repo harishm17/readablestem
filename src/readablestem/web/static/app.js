@@ -1559,7 +1559,6 @@ document.addEventListener("htmx:beforeRequest", function (event) {
     try { fitOn = window.sessionStorage.getItem(KEEP) === "on"; } catch (e) { fitOn = false; }
     var applyFit = function () {
       region.classList.toggle("fit-width", fitOn);
-      fitButton.setAttribute("aria-pressed", fitOn ? "true" : "false");
       fitButton.textContent = fitOn ? "Show the page at full size" : "Fit the page to the screen width";
     };
     fitButton.addEventListener("click", function () {

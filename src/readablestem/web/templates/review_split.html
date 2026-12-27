@@ -916,11 +916,11 @@
         {% if "accepted" in tiers %}<li><span class="key key-accepted" aria-hidden="true"></span> Accepted</li>{% endif %}
       </ul>
       {% endif %}
-      <a class="toggle-accepted" href="{{ page.accepted_href }}">{% if show_accepted %}Hide accepted{% else %}Show accepted{% if page.hidden_accepted %} ({{ page.hidden_accepted }}){% endif %}{% endif %}</a>
+      <a class="toggle-accepted" href="{{ page.accepted_href }}">{{ "Hide" if show_accepted else "Mark" }} accepted items</a>
     </div>
     {% if page.omitted %}<p class="page-note page-left-out" id="page-left-out">This page is left out of the student file and of the review. <a href="#page-tools-summary">Put it back</a></p>{% endif %}
     <p class="hint page-scroll-hint">Scroll the page sideways.
-      <button type="button" class="button-secondary button-small" data-fit-width hidden aria-pressed="false">Fit to width</button></p>
+      <button type="button" class="button-secondary button-small" data-fit-width hidden>Fit the page to the screen width</button></p>
     <div class="page-scroll" role="region" tabindex="0" aria-label="Picture of page {{ page.number }}{% if page.boxes %} with {{ page.boxes|length }} {{ 'mark' if page.boxes|length == 1 else 'marks' }}{% endif %}">
       <p class="page-note page-failed" hidden>The picture of this page did not load. Reload to try again. Every item is in <a href="{{ list_url }}">the list view</a>.</p>
       <div class="page-frame">

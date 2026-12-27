@@ -251,7 +251,6 @@ class PageView:
     width: float | None  # points; None when unknown (no marks then)
     height: float | None
     boxes: list[Box]
-    hidden_accepted: int  # accepted items on this page not shown
     prev_href: str | None
     next_href: str | None
     accepted_href: str  # toggles "Show accepted"
@@ -833,7 +832,7 @@ class SplitBuilder:
         )
         panel = Panel(
             mode="notice",
-            title=strings.WORTH_A_LOOK,
+            title="A note from the tool",
             subtitle=f"Page {page}",
             status=strings.OPTIONAL_ITEM,
             status_class="pill-optional",
@@ -1296,7 +1295,6 @@ class SplitBuilder:
         index = number - 1
         size = self.sizes.get(index)
         boxes: list[Box] = []
-        hidden = 0
         decision_of = {f.element_id: d for d in self.queue for f in d.fixes}
         for fix in self.result.fixes:
             element = self.elements.get(fix.element_id)
@@ -1307,7 +1305,6 @@ class SplitBuilder:
             tier = _tier(fix)
             is_current = fix.element_id in selected
             if tier == "accepted" and not (self.show_accepted or is_current):
-                hidden += 1
                 continue
             label = _label(fix, self.labels)
             decision = decision_of.get(fix.element_id)
@@ -1374,7 +1371,6 @@ class SplitBuilder:
             width=size[0] if size else None,
             height=size[1] if size else None,
             boxes=boxes,
-            hidden_accepted=hidden,
             prev_href=self._page_href(number - 1, current_key),
             next_href=self._page_href(number + 1, current_key),
             accepted_href=review_url(

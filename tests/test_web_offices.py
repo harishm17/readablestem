@@ -87,7 +87,7 @@ def test_the_retention_summary_is_a_download_written_from_the_settings(tmp_path)
     text = text_of(file.text)
     assert "36 hours" in text and "45 days" in text
     assert all(r.name in text for r in recipients(env.settings))
-    assert "database backups keep a copy" in text and "Delete now" in text
+    assert "database backups keep a copy" in text and "Delete this document" in text
     assert 'href="/privacy/retention"' in privacy
 
 

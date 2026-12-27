@@ -22,7 +22,7 @@ from fixtures.web.support import ALICE, WebEnv, csrf_from, login
 KINDS = "of the equations, figures and tables in it go to"
 NOTATION = "The notation of a course you choose goes with them."
 ASKED = "Scanned or handwritten pages go only if you ask."
-NOT_TRAINED = "They are not used to train models."
+NOT_TRAINED = "Anthropic says it does not train its models on them, and neither do we."
 READER_LINE = (
     f"Pictures of every page of a PDF, with its text, and {KINDS} Anthropic's Claude models to "
     f"read them. {NOTATION} {ASKED} {NOT_TRAINED}"
