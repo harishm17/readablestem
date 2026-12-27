@@ -49,8 +49,8 @@ def test_a_page_of_many_separate_dots_is_read_in_bounded_time():
 
 
 def test_a_page_of_five_thousand_notes_is_read_in_bounded_time():
-    """As many as an upload may have on a page. It takes about 3 s; PyMuPDF's own list of them,
-    which starts again for each note, took 40 s."""
+    """As many as an upload may have on a page. It takes 3 to 10 s; PyMuPDF's own list of
+    them, which starts again for each note, took 40 s."""
     doc = pymupdf.open()
     page = doc.new_page()
     page.insert_text((72, 100), "The words under the notes are still read.")

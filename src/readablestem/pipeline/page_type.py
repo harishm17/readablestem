@@ -1400,7 +1400,8 @@ def page_drawings(page: pymupdf.Page) -> list[dict[str, Any]]:
 
 def annotations(page: pymupdf.Page, *kinds: int) -> Generator[pymupdf.Annot]:
     """`page.annots(types=kinds)` (of every kind with none given), from one walk over the page's
-    list. PyMuPDF starts that list again for each annotation, so 4,000 on a page took a minute."""
+    list. PyMuPDF starts that list again for each annotation, so 4,000 on a page took a minute. None
+    may be deleted during the walk."""
     annot = page.first_annot
     while annot is not None:
         kind = annot.type[0]

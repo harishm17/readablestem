@@ -15,6 +15,7 @@ and a spend cap leave the page as it was, and the page's notice says that nobody
 
 from __future__ import annotations
 
+import contextlib
 import io
 import json
 import logging
@@ -177,7 +178,7 @@ def _look(
     lines: PageLines,
     png: bytes | None,
 ) -> Look:
-    look = Look(page)
+    look, kept = Look(page), png is not None
     try:
         if png is None:
             _, png = page_reader.encode_picture(page_reader.picture_of(pdf_bytes, page))
@@ -195,6 +196,9 @@ def _look(
     except BudgetExceeded as exc:
         look.calls += calls_made(exc)
         look.stopped = exc
+        if kept:  # no page after it is drawn, so this one is what a crop starts from (`look_at`)
+            with contextlib.suppress(Exception):
+                page_reader.picture_of(pdf_bytes, page)
     except (ConfigError, UnknownModelError):
         raise
     except Exception as exc:  # the check never sinks a job: the page stands as it was built
@@ -216,8 +220,8 @@ def look_at(
     reservation is refused, no further page is asked about.
 
     `pictures`: the pictures the page reader sent (`page_reader_pass.pictures_sent`), each taken
-    out as its page is asked about; a page without one is drawn. So is the last page: a crop cut
-    after this can depend on what MuPDF drew before it."""
+    out as its page is asked about; a page without one is drawn. So is the last page, and the one
+    a reservation is refused for: a crop cut after this can depend on what MuPDF drew before it."""
     model = settings.model_for(STEP)
     pictures.pop(max(pages, default=0), None)
     stopped = threading.Event()
