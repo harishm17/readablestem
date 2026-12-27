@@ -44,8 +44,9 @@ from __future__ import annotations
 
 import logging
 from collections import Counter
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field, replace
+from functools import cached_property
 from typing import Annotated, Any
 from urllib.parse import parse_qsl, urlencode
 
@@ -588,9 +589,8 @@ class ReviewItem:
     # What a screen reader gets from the PDF for an equation: its text layer ("" when
     # the PDF has none). Shown only to the job's owner, on the review screens.
     text_layer: str = ""
-    # What "Hear this" speaks for the decision (`web.listen.hear_for`): the proposal and, for
-    # an equation, how the PDF's text layer reads. None when there is nothing to play.
-    hear: listen.Hear | None = None
+    # Makes `hear`, when a page asks for it.
+    speak: Callable[[], listen.Hear | None] = lambda: None
     # A page (or handwriting) kept as an image (`web.review.is_kept_image`): its card says
     # what it is now and offers no figure form (its one decision is the page group's).
     kept_image: bool = False
@@ -615,6 +615,14 @@ class ReviewItem:
     can_not_equation: bool = False
     # ... and the tool read no equation from it: the card says what it can do instead.
     no_proposal: bool = False
+
+    @cached_property
+    def hear(self) -> listen.Hear | None:
+        """What "Hear this" speaks for the decision (`web.listen.hear_for`): the proposal and,
+        for an equation, how the PDF's text layer reads. None when there is nothing to play.
+        Reading an equation aloud is most of the work of a card, so it is done where the button
+        is printed and not for every item built."""
+        return self.speak()
 
     @property
     def offers_accept(self) -> bool:
@@ -1258,7 +1266,7 @@ def _item(
         text_layer=(element.text or "").strip()
         if element is not None and fix.kind is Kind.EQUATION
         else "",
-        hear=listen.hear_for(
+        speak=lambda: listen.hear_for(
             fix.kind.value,
             speech=fix.equation.speech if fix.equation else None,
             alt=fix.figure.alt if fix.figure else None,
@@ -1915,10 +1923,9 @@ def decider_names(
     return {e: names[u] for e, u in last.items() if e in decided and u in names}
 
 
-def name_decider(item: ReviewItem, name: str | None) -> None:
-    """Say who decided `item` when it was not the reader."""
-    if name is not None:
-        item.status_label = item.status_label.replace(" by you", f" by {name}")
+def by_decider(words: str, name: str | None) -> str:
+    """An item's state (`status_words`), saying who decided it when it was not the reader."""
+    return words if name is None else words.replace(" by you", f" by {name}")
 
 
 def _name_deciders(
@@ -1927,7 +1934,7 @@ def _name_deciders(
     """An item someone else decided says so ("Accepted by Sam"), not "by you"."""
     names = decider_names(request, job_id, user, {i.element_id for i in items.values() if i.by_you})
     for element_id, name in names.items():
-        name_decider(items[element_id], name)
+        items[element_id].status_label = by_decider(items[element_id].status_label, name)
 
 
 def _page(

@@ -157,11 +157,13 @@ from readablestem.web.routes.review import (
     _item,
     _load_result,
     _load_versioned,
+    _preview,
+    by_decider,
     decider_names,
-    name_decider,
     page_group_view,
     same_group_view,
     stale_notice,
+    status_words,
     times_phrase,
     undo_offer,
     why_asked,
@@ -695,7 +697,7 @@ class SplitBuilder:
         self.not_read = outcome.not_read_pages(self.result)
         self.page_count = _page_count(self.view.page_count, self.result)
         self.omitted = set(self.result.omitted_pages)
-        self.items: dict[str, ReviewItem] = {}
+        self.items: dict[str, ReviewItem] = {}  # the ones whose card is on the page (`item`)
         # A source's items are not read again from a picture (`review._own_equation`).
         self.tied = (
             table_math.tied_ids(self.result.elements) if self.result.origin == "pdf" else None
@@ -740,16 +742,23 @@ class SplitBuilder:
                 tied=self.tied,
                 not_read=self.not_read,
             )
-            if self.items[fix.element_id].by_you:
-                if self._deciders is None:
-                    self._deciders = decider_names(
-                        self.request,
-                        self.job_id,
-                        self.user,
-                        {f.element_id for f in self.result.fixes if f.decided_by_reviewer},
-                    )
-                name_decider(self.items[fix.element_id], self._deciders.get(fix.element_id))
+            self.items[fix.element_id].status_label = self.state_words(fix)
         return self.items[fix.element_id]
+
+    def state_words(self, fix: Fix) -> str:
+        """The item's state in words, whoever decided it named: what a mark, a line or a title
+        says of an item, without the card (`item`) it does not show."""
+        words = status_words(fix, self.elements.get(fix.element_id))
+        if not fix.decided_by_reviewer:
+            return words
+        if self._deciders is None:
+            self._deciders = decider_names(
+                self.request,
+                self.job_id,
+                self.user,
+                {f.element_id for f in self.result.fixes if f.decided_by_reviewer},
+            )
+        return by_decider(words, self._deciders.get(fix.element_id))
 
     def url(
         self, *, item: str | None = None, page: int | None = None, anchor: str | None = None
@@ -892,7 +901,7 @@ class SplitBuilder:
             if decision.open:
                 panel.status, panel.status_class = "Needs your decision", "pill-required"
             else:
-                states = {self.item(f).status_label for f in decision.fixes}
+                states = {self.state_words(f) for f in decision.fixes}
                 said = ", ".join(_first_lower(s) for s in sorted(states))
                 panel.status = f"Decided: {said[:1].upper()}{said[1:]}"
                 if any(f.element_id in self.view.carried_ids for f in decision.fixes):
@@ -928,11 +937,9 @@ class SplitBuilder:
             tier = _tier(fix)
             panel = Panel(
                 mode="item",
-                title=strings.OPTIONAL_ITEM if tier == "optional" else self.item(fix).status_label,
+                title=strings.OPTIONAL_ITEM if tier == "optional" else self.state_words(fix),
             )
-            panel.status = (
-                "Accepted, with a note" if tier == "optional" else self.item(fix).status_label
-            )
+            panel.status = "Accepted, with a note" if tier == "optional" else self.state_words(fix)
             panel.status_class = "pill-optional" if tier == "optional" else "pill-done"
             current = queue.first_open(self.queue)
             if current is not None:
@@ -1313,7 +1320,7 @@ class SplitBuilder:
             else:
                 tag, name, tier = (
                     "✓",
-                    f"{label}, {_first_lower(self.item(fix).status_label)}",
+                    f"{label}, {_first_lower(self.state_words(fix))}",
                     "accepted",
                 )
             boxes.append(
@@ -1614,12 +1621,11 @@ class SplitBuilder:
 
     def _line(self, fix: Fix, note: str, href: str) -> OptionalLine:
         page = self.page_of(fix)
-        item = self.item(fix)
         return OptionalLine(
             label=_label(fix, self.labels) + (f", page {page}" if page else ""),
             note=note,
             href=href,
-            what=item.preview,
+            what=_preview(fix, self.elements.get(fix.element_id)),
             mathml=try_sanitize_mathml(fix.equation.mathml if fix.equation else None),
         )
 
@@ -1656,7 +1662,7 @@ class SplitBuilder:
                 continue
             for fix in mine:  # each place of a decision that lists several
                 here = href if len(decision.fixes) == 1 else self.url(item=fix.element_id)
-                out.append(self._line(fix, self.item(fix).status_label + ".", here))
+                out.append(self._line(fix, self.state_words(fix) + ".", here))
         far = (1 << 30, 1 << 30)
         rank = {e.id: (e.page, e.order) for e in self.result.elements}
         others = sorted(
@@ -1669,7 +1675,7 @@ class SplitBuilder:
         )
         for fix in others:
             href = self.url(item=fix.element_id, anchor="decision-title")
-            out.append(self._line(fix, self.item(fix).status_label + ".", href))
+            out.append(self._line(fix, self.state_words(fix) + ".", href))
         return out
 
 
