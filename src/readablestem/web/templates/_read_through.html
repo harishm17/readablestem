@@ -1,0 +1,21 @@
+{# Audiences: owner, reviewer #}
+{% from "components/forms.html" import form with context %}
+{# "I have read all 6 pages against the PDF" (routes/job_settings.py `set_read_through`), offered
+   once no decision is open: the only thing a person can put on record about a document with
+   nothing to decide. `day`: when it was said, "" while nobody has; `view`: the screen to come
+   back to; `pages`: how many the PDF has (0 for a source without pages); `version`: the document
+   as this page shows it. `data-today`: app.js fills in the person's own date. #}
+{% macro read_through(job_id, day, source, view, version, pages=0) %}
+{% call form("job.read_through", "/jobs/" ~ job_id ~ "/read-through", {"class": "read-through"}) %}
+  <input type="hidden" name="view" value="{{ view }}">
+  <input type="hidden" name="version" value="{{ version }}">
+  <input type="hidden" name="day" value="" data-today>
+  {% if day %}
+  <p class="hint">Read against the {{ source }} on {{ day }}. The student page says so.</p>
+  <button type="submit" name="read" value="no" class="link-button">Take it back<span class="visually-hidden">: not read against the {{ source }} yet</span></button>
+  {% else %}
+  <button type="submit" name="read" value="yes" class="button-secondary" aria-describedby="read-through-note">I have read {{ "all " ~ pages ~ " pages" if pages > 1 else "it" }} against the {{ source }}</button>
+  <p class="hint" id="read-through-note">Students see the date you read it, until the document changes.</p>
+  {% endif %}
+{% endcall %}
+{% endmacro %}

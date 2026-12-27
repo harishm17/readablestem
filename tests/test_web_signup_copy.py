@@ -44,21 +44,19 @@ def account_pages(
     return page, confirm
 
 
-@pytest.mark.parametrize("which", [0, 1], ids=["account page", "confirmation"])
-def test_deleting_does_not_promise_more_than_it_does(tmp_path, which):
+def test_deleting_does_not_promise_more_than_it_does(tmp_path):
     """Backups keep a copy for about 6 days (docs/deploy-railway.md, the privacy notice) and
     what the model provider already received is under its own retention."""
     env = WebEnv(tmp_path / "a", signup_mode="open", model_provider="anthropic")
-    text = account_pages(env, ALICE)[which]
-    assert "Not reached by deleting" in text
+    _, text = account_pages(env, ALICE)
+    assert "What remains after deleting" in text
     assert "Backups keep a copy for about a week" in text
-    assert "already sent to Anthropic stay under its own retention" in text
-    assert "delete API inputs and outputs within 30 days, longer for material" in text
-    assert "scrambled fingerprint of your address, until tomorrow" in text
+    assert "Anthropic deletes inputs and outputs within 30 days, or later for content" in text
+    assert "hash of your address is kept until tomorrow" in text
     assert 'href="/privacy">privacy notice</a>' in text
     other = WebEnv(tmp_path / "b", signup_mode="open", model_provider="openai")
-    text = account_pages(other, ALICE)[which]
-    assert "OpenAI stay under its own retention" in text and "Anthropic" not in text
+    _, text = account_pages(other, ALICE)
+    assert "See OpenAI's API data policies" in text and "Anthropic" not in text
 
 
 def test_the_privacy_notice_names_what_deletion_does_not_reach(tmp_path):

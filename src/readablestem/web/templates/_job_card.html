@@ -6,7 +6,6 @@
    never logged. #}
 {% set card = pg.card %}
 <section aria-labelledby="changed-heading">
-  <h2 id="changed-heading">What changed for a screen-reader user</h2>
   {# The review screen's compare table style (app.css .diff-table): on a phone each row
      is stacked, every value with its column's name (data-label), so no word is broken
      to fit three columns. Between that and a wide screen the table may scroll inside
@@ -32,12 +31,10 @@
       </tbody>
     </table>
   </div>
-  <p class="hint">Read from your PDF's tags and text layer, and counted in the HTML. The counts
-    say what is there, not whether it is right: look at the equations your students rely on.</p>
+  <p class="hint">Counted from the tags and text of your PDF and from the HTML file.</p>
   {% if card.examples %}
-  <h3 id="hear-heading">Hear the difference</h3>
-  <p>Some of your equations as a screen reader is given them.{% if card.tagged %} Your PDF is
-    tagged, so a reader may get more than its text layer; we did not check the tags.{% endif %}</p>
+  <h3 id="hear-heading">What a screen reader is given</h3>
+  {% if card.tagged %}<p>Your PDF is tagged, so a screen reader may get more than its text layer. The tags were not checked.</p>{% endif %}
   <ul class="fix-list" aria-labelledby="hear-heading">
     {% for example in card.examples %}
     <li class="fix-card">
@@ -47,7 +44,7 @@
       </figure>
       <div class="fix-body">
         <div>
-          <p><strong>{{ "Your PDF's text layer gives:" if card.tagged else "From your PDF a screen reader gets:" }}</strong></p>
+          <p><strong>{{ "Your PDF's text layer gives:" if card.tagged else "In your PDF a screen reader finds:" }}</strong></p>
           <p>“{{ example.pdf_reading }}”</p>
           <p>{{ example.lost }}</p>
         </div>

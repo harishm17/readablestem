@@ -97,6 +97,24 @@ def test_a_reading_the_page_contradicts_is_a_required_decision_with_no_one_left_
     assert equation_step.PAGE_READING_CODE in {c.code for c in fix.failed_checks}
 
 
+@pytest.mark.parametrize(
+    ("label", "page_latex", "review"),
+    [
+        ("(4)", r"y = f \quad (4)", "none"),
+        ("(A.4)", r"y = f \;\; (A.4)", "none"),
+        ("(4)", "y = f(4)", "required"),
+        ("(4)", r"y = f\,(4)", "required"),
+    ],
+)
+def test_the_printed_number_in_one_reading_is_no_difference_and_an_argument_is(
+    label, page_latex, review
+):
+    client = by_model(main=out("y = f", 0.97))
+    shown = element(display="block", page_latex=page_latex, text=None)
+    fix = run(client, shown.model_copy(update={"equation_label": label}))
+    assert fix.review == review
+
+
 def test_a_reread_of_a_readers_display_offers_the_readers_reading_as_the_other_one():
     """ "Read again" of a display the page reader proposed: the fresh crop reading is the
     proposal, and where the reader's differs it is shown beside it, for the reviewer to pick."""

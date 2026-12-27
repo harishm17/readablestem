@@ -1,203 +1,101 @@
 {% extends "base.html" %}
 {% block body_class %}mode-read{% endblock %}
 {% block title %}For accessibility offices{% endblock %}
-{% block description %}For accessibility and procurement offices: where a document goes, who receives it, how long it is kept, student records, and what the tool does not do.{% endblock %}
+{% block description %}For accessibility and procurement offices: requirements to check, accuracy, data handling and retention, and how to run a pilot of ReadableSTEM.{% endblock %}
 {% block content %}
-{% from "_recipients.html" import retention %}
-{# Every fact that depends on how the server is set up (who receives a document, which features
-   are on, the retention times) is read from the settings through web/offices.py and
-   web/recipients.py, the same source as /privacy; the two tables are written from one list
-   (`data_items`) and so is the one-page summary (offices_summary.html). The rest repeats what
-   /privacy, /terms and /limits say; when one of them changes, change this page. The summary,
-   the two tables and the test results come first; each section's detail is folded below its heading.
+{# Every fact that depends on how the server is set up is read from the settings through
+   web/offices.py and web/recipients.py, the same source as /privacy. The rest repeats what
+   /privacy, /terms and /limits say; when one of them changes, change this page. What can stop
+   an office comes first, then the evidence, the data and the pilot.
    No sentence here may say that the tool or a document meets a standard or a law. #}
 <h1>For accessibility offices</h1>
-<p class="lede">ReadableSTEM assists instructors who turn a STEM course PDF into an accessible
-  web page. This page is for the office that decides whether instructors may use it.</p>
-<p class="hint">It describes the beta as it works today. It is not a contract or an audit.
-  <a href="{{ summary_path }}" download="{{ summary_filename }}">Download the one-page
-  summary</a> (an HTML file that prints on one page).</p>
-
-<h2 id="glance">At a glance</h2>
-{% from "_table_scroll.html" import table_scroll %}
-{% from "_data_matrix.html" import matrix, matrix_stack %}
-<div class="matrix-wide-view">
-{% call table_scroll("What is sent where, and for how long") %}
-{{ matrix(data_items, "What is sent where, and for how long") }}
-{% endcall %}
-</div>
-{{ matrix_stack(data_items, "What is sent where, and for how long") }}
-<ul>
-  <li>Students never sign in. Instructors upload course material they wrote or may adapt.</li>
-  <li>Uploads are not used to train models. The terms forbid student records, and no data
-    processing agreement is offered.</li>
-  <li>It makes no claim that a document meets WCAG, the ADA or Section 508. The instructor
-    answers what the tool asks, can edit anything, and compares the result with the original.</li>
+<p class="lede">ReadableSTEM helps instructors turn STEM course PDFs into web pages with real equations,
+  headings, tables and figure descriptions. It is free and open source, and the instructor reviews
+  every document before posting it.</p>
+<ul class="actions">
+  <li><a class="button" href="{{ summary_path }}" download="{{ summary_filename }}">Download the one-page
+    summary</a></li>
+  <li><a href="/demo/compare">Try the demo</a></li>
 </ul>
-
-<h2 id="evidence">How accurate it is</h2>
-{% include "_whole_pages.html" %}
-<p><a href="/limits#accuracy">All results, including earlier tests</a>.</p>
 
 {% from "_contents.html" import contents %}
 {{ contents([
-  ("data-flow", "Where a document goes"),
-  ("subprocessors", "Who receives what"),
-  ("retention", "How long it is kept"),
-  ("training", "No training, and what is stored by the model company"),
-  ("ferpa", "Student records (FERPA)"),
-  ("not-certify", "What the tool does not certify"),
-  ("pilot", "Pilot checklist"),
+  ("rule-out", "Requirements to check first"),
+  ("evidence", "Accuracy"),
+  ("data", "Data handling"),
+  ("pilot", "Run a pilot"),
   ("continuity", "Support and continuity"),
-  ("more", "More")
+  ("more", "Documents")
 ]) }}
 
-<h2 id="data-flow">Where a document goes</h2>
-<figure class="data-flow-figure">
-  {% include "_data_flow.html" %}
-  <figcaption>The same steps are listed below.</figcaption>
-</figure>
-<details>
-  <summary>The steps in words</summary>
-  <ol class="steps-list">
-    <li>The instructor signs in and uploads a PDF{% if latex_source %} (or a LaTeX file or a zip
-      of a LaTeX project){% endif %} over HTTPS to the ReadableSTEM app, which Railway hosts in
-      the United States.</li>
-    <li>The app opens the PDF in a separate short-lived process and cuts out images of the
-      equations, figures and tables, with a little of the nearby text.{% if latex_source %}
-      A LaTeX file or project is read on the server instead, with LaTeXML in a sandbox: its
-      equations come from the source, and its figures are described as a PDF's are.{% endif %}</li>
-    {# What is sent: the list in web/recipients.py (`sent_material`), as on the privacy page. #}
-    <li>What is sent to the API of {{ model_names }}, which returns proposed LaTeX and
-      descriptions{% if pages_read %}, and the text and structure of a page it reads{% endif %}:
-      <ul>
-        {% for m in sent_material %}
-        <li>{{ m.what }}</li>
-        {% endfor %}
-      </ul>
-      The PDF file itself, its file name and the instructor's email address are not
-      sent{% if whole_pages_sent %}; pictures of whole pages are, as listed{% endif %}.</li>
-    <li>Automatic checks compare each proposal with the PDF's own text. The instructor answers
-      what the tool asks and can edit anything. A document can be shared with named
-      colleagues, who must sign in with the exact email address entered.</li>
-    <li>The instructor downloads the result and posts it in the course: a web page (one HTML
-      file), and if wanted the same document as {% if word_export %}Word, {% endif %}EPUB, a zip
-      for a Canvas page or a Common Cartridge.</li>
-  </ol>
-</details>
+<h2 id="rule-out">Requirements to check first</h2>
+<dl class="limits-list">
+  <div id="ferpa"><dt>Data agreement</dt><dd><strong>The hosted beta does not include one</strong>, neither a school-official nor
+    a data processing agreement. An institution that needs one can
+    <a href="{{ source_url }}/blob/main/docs/deploy-railway.md">run its own copy</a>.</dd></div>
+  <div><dt>Student records (FERPA)</dt><dd>The <a href="/terms">terms</a> forbid uploading student records, graded
+    work or students' personal information. Students never sign in. Your privacy or legal office decides
+    what applies.</dd></div>
+  <div><dt>Standards and law</dt><dd>ReadableSTEM does not certify that a document meets WCAG, the ADA, Section 508 or any other
+    standard or law. The instructor or your office checks each one.</dd></div>
+  <div><dt>Conformance report</dt><dd>An accessibility conformance report (VPAT) for the application is in preparation; none is published
+    yet.</dd></div>
+  <div><dt>Not tested yet</dt><dd>Listening with NVDA, JAWS or VoiceOver, use in a live course site, and an
+    independent security test.</dd></div>
+  <div><dt>Support</dt><dd>ReadableSTEM is an independent open-source project in beta, without a contract or service-level
+    agreement.</dd></div>
+</dl>
 
-<h2 id="subprocessors">Who receives what</h2>
-<p>The table above lists what each company receives. <a href="/security#by-company">The same data by company</a>,
-  with what each company says about training and retention, is on the security page.</p>
+<h2 id="evidence">Accuracy</h2>
+{% include "_whole_pages.html" %}
+<p>Chemistry and handwriting need the closest review.
+  <a href="/limits#handles">What to check in every result</a>.</p>
 
-<h2 id="retention">How long it is kept</h2>
-{% set retention_voice = "instructor" %}
-{% call table_scroll("How long a document is kept") %}
-{% include "_retention_table.html" %}
-{% endcall %}
+<h2 id="data">Data handling</h2>
+<ol class="data-path">
+  <li><strong>The instructor</strong> uploads a PDF{% if latex_source %} or LaTeX source{% endif %}, answers the
+    review questions and downloads the result.</li>
+  <li><strong>ReadableSTEM</strong> stores the file and the result, and deletes both on schedule.</li>
+  <li><strong>{{ model_names }}</strong> reads pictures of {% if pages_read %}the pages{% else %}the equations, figures and tables{% endif %} and
+    returns their content.</li>
+  <li><strong>Students</strong> open the page in your course. They never sign in to ReadableSTEM.</li>
+</ol>
+{% include "_who_holds.html" %}
+<p>The <a href="/privacy">privacy notice</a> is the complete statement. The
+  <a href="/security">security page</a> covers access, file handling and testing.</p>
 
-<h2 id="training">No training, and what is stored by the model company</h2>
-<p>ReadableSTEM does not use uploads to train any model, and does not sell or share them
-  beyond the companies listed <a href="/security#by-company">by company</a>.</p>
-<p>What the model company keeps is on <a href="/security#by-company">the security page</a>.</p>
-
-<h2 id="ferpa">Student records (FERPA)</h2>
-<p><strong>No data agreement is offered.</strong> ReadableSTEM does not sign a school-official
-  agreement or a data processing agreement. If your institution requires one for any tool that
-  handles course material, ReadableSTEM does not meet that yet. Students never sign in to
-  ReadableSTEM.</p>
-<details>
-  <summary>What is and is not processed</summary>
-  <ul>
-    <li><strong>Processed:</strong> the instructor's course material, and the instructor's email
-      address, name and sign-in id.</li>
-    <li><strong>Not processed:</strong> student names, grades, submissions or accounts. Students
-      open the converted file in their browser and never sign in to ReadableSTEM.</li>
-  </ul>
-  <p>The <a href="/terms">terms</a> forbid uploading student records, graded work or anything
-    with students' personal information. This page is not legal advice. Your privacy or legal
-    office decides what applies.</p>
-</details>
-
-<h2 id="not-certify">What the tool does not certify</h2>
-<p>It assists the instructor. It does not make a document accessible by itself, and it does not
-  say that a document meets WCAG, the ADA, Section 508 or any other standard or law.</p>
-<details>
-  <summary>More on what it does not do</summary>
-  <ul>
-    <li>Its proposals can be wrong: the results above are what was measured, and
-      <a href="/limits#accuracy">the evidence page</a> has all of it, including earlier tests.
-      In 3 chemistry sections (November 2026), 0.33 of the equations were right as chemistry. The tool
-      asks the instructor about the items its checks doubt and accepts the rest.</li>
-    <li>The automatic checks look at structure (language, title, headings, lists, tables, links,
-      the alt attribute of images), not at whether a description or an equation reading is
-      right.</li>
-    <li>The output has not been tested by listening with NVDA, JAWS or VoiceOver, and it has not
-      been tried in a live course site.</li>
-    <li>There is no accessibility conformance report (VPAT) published for the ReadableSTEM web
-      application itself. A report in the VPAT 2.5 layout (WCAG 2.2, levels A and AA) is in
-      preparation; it will say what has been tested and claim nothing more. Automated tests walk
-      the pages listed in <a href="{{ source_url }}/blob/main/tests/test_web_keyboard_browser.py">the keyboard test</a>
-      with the Tab key alone and run axe-core on the main screens.</li>
-    <li>There has been no independent security test.</li>
-    <li>Scanned and handwritten pages are converted only when the instructor asks. Nothing in the PDF
-      can confirm what was read from them, so the instructor must compare each one with the
-      original. {% include "_handwriting_accuracy.html" %} Chemistry is the weakest area.
-      <a href="/limits">All known limits</a>.</li>
-  </ul>
-</details>
-
-<h2 id="pilot">Pilot checklist</h2>
-<p>A small trial for one course. Each step is for the office or the instructor to do.</p>
-<details>
-  <summary>The eight steps</summary>
-  <ol class="steps-list">
-    <li>Pick one course and one document the instructor wrote or may adapt, with no student
-      records in it.</li>
-    <li>Read the <a href="/privacy">privacy notice</a> and this page with your privacy or legal
-      contact, and decide whether the data flow and the companies above are acceptable.</li>
-    <li>The instructor signs in, uploads the PDF, and works through every decision on the review
-      screen.</li>
-    <li>Check the downloaded file with your own screen readers (for example NVDA, JAWS or
-      VoiceOver): equations, headings, figure descriptions and tables.</li>
-    <li>Check the file with the checker and the review your office normally uses, against the
-      standard your institution applies. ReadableSTEM makes no claim about the result.</li>
-    <li>Post the file as described in <a href="/help/posting">Posting in your course</a>, then
-      open it as a student would.</li>
-    <li>Download the file and the review record (a page to print, and a CSV) before the document
-      is deleted, and keep them where your office keeps its own records.</li>
-    <li>Tell us what was wrong or missing, using “Report this item” on the review screen
-      {% if feedback_url or contact_email %}or the feedback link in the footer{% endif %}.</li>
-  </ol>
-</details>
+<h2 id="pilot">Run a pilot</h2>
+<p>One course and one document are enough to start.</p>
+<ol class="steps-list">
+  <li>Pick a document the instructor wrote or may adapt, with no student records in it.</li>
+  <li>Read the <a href="/privacy">privacy notice</a> with your privacy or legal contact.</li>
+  <li>The instructor uploads the PDF and answers every question on the review screen.</li>
+  <li>Listen to the downloaded page with your own screen readers: equations, headings, figure descriptions
+    and tables.</li>
+  <li>Run the checker and the review your office normally uses.</li>
+  <li><a href="/help/posting">Post it in the course</a> and open it as a student would.</li>
+  <li>Save the file and its review record before the document is deleted.</li>
+  <li>Send feedback with “Report this item” on the review
+    screen{% if contact_email %} or by email to <a href="mailto:{{ contact_email }}">{{ contact_email }}</a>{% endif %}.</li>
+</ol>
 
 {# Owner decision (2026-11-04): plain facts on continuity, no service-level promise. Self-hosting
    is docs/deploy-railway.md; the license wording stays on /terms. #}
 <h2 id="continuity">Support and continuity</h2>
-<ul>
-  <li>The code is open source, so your institution can run its own copy:
-    <a href="{{ source_url }}">the source code</a> and
-    <a href="{{ source_url }}/blob/main/docs/deploy-railway.md">how to deploy it</a>. The license terms
-    are on the <a href="/terms#open-source">terms page</a>.</li>
-  <li>Nothing is locked in. Every result can be downloaded as a web page,
-    {% if word_export %}Word, {% endif %}EPUB and a Canvas package, with the review record.</li>
-  <li>If the hosted service ever closes, a notice goes on this page first. Stored documents are
-    then deleted on their usual schedule (see <a href="/privacy">Privacy</a>), so no copy is
-    left behind.</li>
-  <li>There is no support contract or service-level agreement. To report a problem, use
-    “Report this item” on the review screen{% if contact_email %} or email
-    <a href="mailto:{{ contact_email }}">{{ contact_email }}</a>{% endif %}.</li>
-</ul>
+<dl class="limits-list">
+  <div><dt>No lock-in</dt><dd>Every result downloads as a web page, {% if word_export %}Word, {% endif %}EPUB
+    and a Canvas package, with its review record.</dd></div>
+  <div><dt>Run your own copy</dt><dd>The code is <a href="/terms#open-source">open source</a>, with a
+    <a href="{{ source_url }}/blob/main/docs/deploy-railway.md">deployment guide</a>.</dd></div>
+  <div><dt>If the service closes</dt><dd>A notice is posted here first, and stored documents are deleted on their usual
+    schedule.</dd></div>
+</dl>
 
-<h2 id="more">More</h2>
+<h2 id="more">Documents</h2>
 <ul>
-  <li><a href="/privacy">Privacy</a>, <a href="/terms">Terms</a> and
-    <a href="/limits">Known limits</a>.</li>
-  <li><a href="{{ source_url }}/blob/main/docs/vendor-information.md">The information sheet</a>
-    for procurement offices, and
-    <a href="{{ source_url }}/blob/main/docs/security.md">the security notes</a> (in the source
-    repository).</li>
-  <li><a href="/guides/ada-title-ii-stem-course-materials">The ADA Title II guide</a>, and
-    <a href="/demo">the demo</a> that needs no sign-in.</li>
+  <li><a href="{{ source_url }}/blob/main/docs/vendor-information.md">Information sheet</a> for procurement</li>
+  <li><a href="/privacy/retention" download>Retention summary</a> to keep or print</li>
+  <li><a href="{{ source_url }}/blob/main/docs/security.md">Security notes</a>, with the known risks</li>
+  <li><a href="/guides/ada-title-ii-stem-course-materials">ADA Title II guide</a> for STEM course materials</li>
 </ul>
 {% endblock %}

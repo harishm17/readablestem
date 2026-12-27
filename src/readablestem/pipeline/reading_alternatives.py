@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import difflib
 import re
+import unicodedata
 from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Literal
@@ -34,15 +35,26 @@ from readablestem.core.types import (
     ReadingAlternatives,
     SymbolAlternative,
 )
-from readablestem.pipeline import equation_step
+from readablestem.pipeline import equation_step, math_canonical
 from readablestem.pipeline.validate import has_errors
 
 Display = Literal["block", "inline"]
+_DECIMAL = re.compile(r"\d[.,]\d")
+_LATEX = re.compile(r"[\\^_{}]")
+_SHAPES = str.maketrans(
+    {**dict.fromkeys("\u2010\u2011\u2012\u2013\u2014\u2212", "-")}
+    | dict.fromkeys("\u201c\u201d\u201e", '"')
+    | dict.fromkeys("\u2018\u2019", "'")
+)
 
 # A LaTeX token: a command (`\rho`), an escaped character (`\%`), or one other character.
 _TOKEN = re.compile(r"\\[A-Za-z]+|\\.|\S", re.DOTALL)
 # Tokens that change the look of a formula and not what it says: not a difference between readings.
 _SPACING = frozenset({"\\left", "\\right", "\\,", "\\;", "\\!", "\\ ", "\\displaystyle"})
+_HYPHEN = re.compile(r"(?<=[^\W\d_]{3})-(?=[^\W\d_]{3})")
+_RATIO = re.compile(r"(?<=\S)\s+:\s+(?=\S)")
+_SHOUT = re.compile(r"(?<=[^\W\d_]{3})!$")
+_OTHER_SYMBOL = re.compile(r"SCRIPT|FRAKTUR|DOUBLE-STRUCK")
 MAX_DOUBTS_READ = 4 * MAX_DOUBTS_PER_READING  # doubts looked at, resolved or not
 MAX_REGION_TOKENS = 6  # a longer stretch that differs is another expression, not a symbol
 
@@ -80,6 +92,46 @@ def find_symbol(latex: str, symbol: str, occurrence: int) -> tuple[int, int] | N
         else:
             at += 1
     return None
+
+
+def matters(reading: str, other: str, words: str) -> bool:
+    """Would a student be told something else if `reading` were `other` ("": the reader gave no
+    other reading)? Not for a mark that ends or parts a sentence, the shape of a dash or a quote,
+    or a letter that is bold, italic or upright; a script or blackboard letter is another symbol.
+    A lone point or comma does matter where the words it stands in (`words`) have a number with
+    one in it."""
+    said, may = _spoken_words(reading), _spoken_words(other)
+    if not said and not may:
+        return _DECIMAL.search(words) is not None
+    if said == may:
+        return False
+    if not _LATEX.search(reading + other):
+        return True
+    streams = [
+        math_canonical.symbols_said(re.sub(r"(?<!\\)%", r"\\%", t)) for t in (reading, other)
+    ]
+    return streams[0] is None or streams[0] != streams[1]
+
+
+def _spoken_words(text: str) -> str:
+    """Plain words without the marks that end or part a sentence, spaces as one, and without the
+    hyphen inside a word (`non-zero`). The colon of `1 : 2` is a ratio's and stays, and so does
+    the exclamation mark of a symbol, which is a factorial's."""
+    plain = _HYPHEN.sub("", _upright(text).translate(_SHAPES))
+    words = [_SHOUT.sub("", w.rstrip(".,;:?\u2026")) for w in _RATIO.sub(" \u2236 ", plain).split()]
+    return " ".join(filter(None, words))
+
+
+def _upright(text: str) -> str:
+    """The text with the bold, italic and sans letters of Unicode's maths alphabets as plain ones.
+    A script, fraktur or blackboard letter is another symbol."""
+    return "".join(
+        unicodedata.normalize("NFKC", c)
+        if unicodedata.name(c, "").startswith("MATHEMATICAL ")
+        and not _OTHER_SYMBOL.search(unicodedata.name(c))
+        else c
+        for c in text
+    )
 
 
 def _convertible(latex: str, display: Display) -> bool:

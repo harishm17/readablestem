@@ -66,10 +66,10 @@ def test_the_screen_passes_axe(site, browser, job, axe_source):
     assert not violations, describe(violations)
 
 
-def tab_to(page, matches: str, limit: int = 80) -> None:
+def tab_to(page, matches: str, limit: int = 80, key: str = "Tab") -> None:
     """Press Tab until the focused element matches the selector."""
     for _ in range(limit):
-        page.keyboard.press("Tab")
+        page.keyboard.press(key)
         if page.evaluate("(sel) => !!document.activeElement?.matches(sel)", matches):
             return
     pytest.fail(f"Tab never reached {matches}")
@@ -92,7 +92,7 @@ def test_a_symbol_is_changed_from_the_keyboard_alone_and_undone(site, browser, j
     assert page.evaluate("document.activeElement.checked") is True
     page.keyboard.press("Space")
     assert page.evaluate("document.activeElement.checked") is False
-    tab_to(page, "button[data-role=relabel]")
+    tab_to(page, "button[data-role=relabel]", key="Shift+Tab")
     page.keyboard.press("Enter")
     page.wait_for_url("**/symbols?view=split")
     notice = page.locator(".symbols-notice [role=status]")
@@ -100,7 +100,7 @@ def test_a_symbol_is_changed_from_the_keyboard_alone_and_undone(site, browser, j
     assert "Changed small x to capital X in 1 equation." in notice.inner_text()
     # The one place left out is still a small x; the other two are now capital X.
     page.locator("#sym-x-title").scroll_into_view_if_needed()
-    assert "Read 1 time, in 1 equation." in page.locator("#sym-x-title + p").inner_text()
+    assert "Read 1 time, in 1 equation" in page.locator("#sym-x-title + p").inner_text()
     assert strict_axe(page, axe_source) == []
     # Undo is the next thing in the notice, reached from the keyboard.
     page.locator("h1").focus()
@@ -109,7 +109,7 @@ def test_a_symbol_is_changed_from_the_keyboard_alone_and_undone(site, browser, j
     page.wait_for_url("**/symbols?view=split")
     page.locator(".symbols-notice [role=status]").wait_for()
     assert "Undone." in page.locator(".symbols-notice [role=status]").inner_text()
-    assert "Read 3 times, in 2 equations." in page.locator("#sym-x-title + p").inner_text()
+    assert "Read 3 times, in 2 equations" in page.locator("#sym-x-title + p").inner_text()
     context.close()
 
 

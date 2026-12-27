@@ -197,9 +197,9 @@ def test_the_worker_claims_nothing_while_the_daily_budget_is_spent(env, caplog):
     assert len(paused) == 1  # logged once per pause, not on every poll
 
     text = page_text(env.browser.get(f"/jobs/{job_id}").text)
-    assert "Waiting" in text and "Today's conversion budget has been used up" in text
+    assert "Waiting" in text and "reached its daily limit" in text
     status = env.browser.get(f"/jobs/{job_id}/status", headers={"HX-Request": "true"})
-    assert "used up" in status.text and 'hx-get="/jobs/' in status.text
+    assert "daily limit" in status.text and 'hx-get="/jobs/' in status.text
 
     leave_under_cap(env, CAP)  # a new day
     assert worker.run_once() == job_id
@@ -253,7 +253,10 @@ def test_documents_wait_while_the_model_service_refuses_and_start_when_it_answer
     assert worker.run_once() == first and service["asked"]
     assert worker.run_once() is None and env.job(second).status == "queued"
     waiting = page_text(env.browser.get(f"/jobs/{second}").text)
-    assert "not answering" in waiting and "to go (an estimate)" not in waiting
+    assert (
+        "start automatically when service resumes" in waiting
+        and "to go (an estimate)" not in waiting
+    )
     assert "model_service" in ops_freshness(env.ctx)[1]
 
     asked = service["asked"]
@@ -312,7 +315,7 @@ def test_a_dense_one_page_pdf_cannot_spend_a_whole_job_allowance(env):
 @pytest.mark.parametrize(
     ("data", "code", "message"),
     [
-        (scanned_pdf(2), "scanned", "is scanned, so this tool cannot convert it"),
+        (scanned_pdf(2), "scanned", "is scanned and has no text to convert"),
         (blank_pdf(), "no_content", "Every page of notes.pdf is blank"),
         (huge_page_pdf(), "page_too_large", "too large to convert"),
         (huge_image_pdf(), "image_too_large", "has a picture that is too large to read"),
@@ -427,7 +430,7 @@ def test_a_missing_model_key_fails_with_its_own_code_and_message(env, monkeypatc
     job = env.job(job_id)
     assert job.status == "failed" and job.error_code == "model_not_configured"
     text = page_text(env.browser.get(f"/jobs/{job_id}").text)
-    assert "Conversions are not set up on this server yet" in text
+    assert "Conversions are not set up on this server" in text
 
 
 # --------------------------------------------------------------------------- page kinds

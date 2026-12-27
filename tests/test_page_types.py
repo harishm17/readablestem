@@ -167,6 +167,19 @@ def _page_with(draw) -> page_type.PageTypeResult:
     return result
 
 
+@pytest.mark.parametrize("on_top", [(150, 104), (72, 100)])  # (the second: on the same spot)
+def test_text_under_a_box_with_other_text_on_it_is_covered(on_top: tuple[int, int]):
+    """The check removes the covered words and looks for a change; removing them takes the words
+    printed on the box above them too, which is no sign that the covered ones showed."""
+
+    def slide(page: pymupdf.Page) -> None:
+        page.insert_text((72, 100), "A sentence nobody can see under the box", fontsize=14)
+        page.draw_rect((60, 80, 400, 110), color=None, fill=(1, 1, 1))
+        page.insert_text(on_top, "On top", fontsize=14)
+
+    assert _page_with(slide).text.covered_chars == len("Asentencenobodycanseeunderthebox")
+
+
 def test_a_page_of_paper_rules_alone_is_blank():
     from fixtures.handwriting.make_fixtures import ruled
 

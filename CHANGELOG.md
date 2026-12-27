@@ -1,5 +1,88 @@
 # Changelog
 
+## Unreleased
+
+- A long typed PDF is checked about three times faster at upload, so a dense 500-page file is no longer
+  refused as unreadable.
+- A file whose check takes too long is told so, with what to do, and is no longer called damaged. The same
+  holds for a Word or PowerPoint file that takes too long to turn into a PDF.
+
+## Pipeline 0.5.42, render 19 (2026-12-27): the whole site redrawn and reworded, and review asks only what matters
+
+- Every page is redrawn to one design: one type scale, one accent color, few boxes, the same words for
+  the same thing everywhere, in light and dark. `DESIGN.md` describes it.
+- Every text is rewritten to say what happens and what to do, not how it works inside. Limits are in
+  pages, with no dollar amounts. One sentence says who processes a file; the full list of what is sent is on
+  the privacy notice, unchanged.
+- Review asks only where a mistake would mislead a student and the PDF does not settle it. On 795 real
+  pages it now asks 28 questions where it asked 54, and 14 documents of 35 still need a person. Bold or
+  not, punctuation, a formula's printed number, unread writing inside a picture and a plain sentence put
+  back from the PDF are notes to look at.
+- A page read from its picture says so once, not on every line of it, and a note that holds for several
+  figures of a page is one line naming them.
+- A question about one symbol or word names it ("Does the PDF have “c” or “0” here?") and has a button
+  for each reading. A line added from the PDF can be left out in one step. Every card says why it is
+  shown, and an optional one says it can be skipped.
+- The picture beside a question about words shows the lines around them, and a line says when it shows
+  other items too.
+- A formula in a sentence is marked where the page prints it, not on its whole paragraph, so the marks
+  no longer cover the text, and the picture beside the question shows the formula with a few words
+  around it. A table's card lists what was hard to read in it, each as a whole word.
+- Text that a slide hides under another box is no longer put on the student page.
+- A line of the PDF whose bullet or numbers are stored as other letters is no longer added a second time.
+- The font Math1 stores ω as w: it is read as ω.
+- The home page shows a whole page of a PDF and the student page made from it, then what to do with it.
+- “Demo” opens on pages of the PDF beside what students get; the whole converted page is one link further.
+- My documents is one table: each document with its status in plain words, one next step and Delete.
+  The upload form is short, and the choices most people leave alone are folded.
+- A document's page says its state and the one next step beside a small view of the student page. What
+  was found, other file types, storage, sharing and new versions are folded below it.
+- “Compare with the PDF” stands beside the download. The small view of the student page loads only how
+  the page starts, not the whole file (0.5 MB for the demo document).
+- A document about to be deleted says so at the top of its page, with the way to keep it.
+- While a document converts, its page shows the steps with their counts.
+- The review screen asks one question per decision, with the picture from the PDF whole and before the
+  answers. Two readings of an equation stand side by side, and words to judge come first.
+- In a large window the answer stays at the foot while the picture and the text are scrolled; on a phone
+  or a small laptop it follows what is judged, so it covers nothing. The A key moves to the main answer
+  and Enter chooses it, so no key decides by itself.
+- On a phone a long equation keeps its letters large enough to tell apart, and its picture and the student
+  version scroll sideways together.
+- An equation carries the number printed in the PDF ("Equation 2.4"), and one without a number says so.
+- A figure's draft description comes straight after its picture, before the alt text. The review list is
+  plain rows with one item open at a time.
+- With no decision left, the review screen shows the student page beside the PDF page, one page at a
+  time. "I have read it against the PDF" records the day, and the student page then says so.
+- "Looks right" on an optional note keeps that statement; a change that takes it back says so. In a
+  part of a longer file the comparison shows the right page.
+- After an answer the screen says what the answer did. Undo gives back the words that were typed, and
+  only real differences between the PDF and the student page are counted.
+- An equation that could not be read offers its choices in one list, and one whose reading cannot stand
+  opens its LaTeX. A picture that fails to load says so where it should be, with what to use instead. Words still marked
+  [illegible] are kept with “Keep it marked [illegible]”, not “Looks right”.
+- Accepting many, Symbols, Listen, the review record, courses, sharing, the account and choosing the
+  pages of a long file are redrawn the same way.
+- Crossed-out units and boxed answers are drawn in Chrome and Edge, which had left the lines out, and in
+  the Word file.
+- A note that only says where a printed box ends (“through the Discussion”) is left out or shortened like
+  the other notes about boxes, on the student page and in the demo.
+- The statuses are plain: "Converted" where it said "Ready to post", "Needs review" where it said
+  "Needs your decisions".
+- Accuracy and limits are one table on /limits, and each fact stands there once.
+- Who holds what, and for how long, is one list, the same on the security page, the page for
+  accessibility offices and the files to download from them.
+- A message about how long a document is kept says so in days or hours from now, not as a time in UTC.
+  A time estimate that has run out is no longer shown.
+- The keyboard shortcuts of the review screen are not shown on a device with only a touch screen.
+- The CSRF token on a page is masked anew for each answer: the hosting edge compresses every page, also
+  the ones the app left plain because of the token. Forms opened before the
+  release still work.
+- The second look at each finished page is on in the production profile. Replays of the recorded answers
+  run without it.
+- Where the PDF's own text is read aloud beside the converted page, a decimal is said as one number
+  ("6.4", not "6 period 4") and the full stop of a sentence is not said, as screen readers do. A
+  decimal is no longer marked as a difference between the two readings.
+
 ## Pipeline 0.5.41, render 18 (2026-12-26): no page or line is lost without saying so, and outages wait
 
 - The public pages lead with the December tests of finished pages, in words: a serious error on 23 of 840

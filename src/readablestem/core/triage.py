@@ -67,7 +67,7 @@ REPEATED_LABEL = "heading.repeated_label"
 # `Fix.group_key` of the places of one page that `join_places` made one decision: "sg-" + the
 # first one's element id.
 SAME_GROUP_PREFIX = "sg-"
-# Doubts about a page's own text (its order, the lines its reading left out): what a person looks
+# Doubts about a page's own text (its order, the maths its reading left out): what a person looks
 # at is the page, not the words of one block, so one look answers every block that has them.
 PAGE_TEXT_DOUBTS = frozenset({"text.rtl_order", "text.lines_missing"})
 
@@ -105,7 +105,7 @@ SOURCE_ROWS = (
     # layout doubts a paragraph or list item: right-to-left words, or option labels
     # (`pipeline.notices.text_decisions`); or the finished page lacks an element's words
     # (`pipeline.notices.not_on_page_decisions`), or the reading of a page lacks lines of the
-    # PDF's own text (`pipeline.page_reader_layer_check`)
+    # PDF's own text that hold maths (`pipeline.page_reader_layer_check`)
     Source(
         "text",
         DOUBT,
@@ -213,9 +213,6 @@ REASONS: tuple[Reason, ...] = (
         "case_mismatch",
         "species_mismatch",
         "accent_mismatch",
-        # a letter the course's notation memory has settled (what the instructor stated) written
-        # in another style than the course says; a style difference on any other letter is a note
-        "course_notation_mismatch",
     ),
     # --- equations: readers that disagree, or a second reading that was owed and not made
     *_rows(
@@ -237,10 +234,13 @@ REASONS: tuple[Reason, ...] = (
     *_rows(READERS, _E, "differs_from_table_reading"),
     # --- equations: notes. A style difference is a heuristic about a font, and a picture of an
     # equation has no text layer to be held against (both were required, 2026-12-05 withdrawn).
+    # Bold or not is never a question, on a letter the course has settled either: the symbol is
+    # the same one and the note offers the course's style.
     *_rows(
         NOTE,
         _E,
         "style_mismatch",
+        "course_notation_mismatch",
         "style_cosmetic",
         "glyph_style_mismatch",
         "no_text_layer",
@@ -281,6 +281,7 @@ REASONS: tuple[Reason, ...] = (
         "no_pdf_text",
         "flattened_maths",
         "local_grid",
+        # a header where its name is said of the wrong cells (`table_step.WRONG_HEADERS`)
         "header_problem",
         "no_headers",
         "numbers_not_a_table",
@@ -304,6 +305,8 @@ REASONS: tuple[Reason, ...] = (
         "whitespace_differs",
         "style_cosmetic",
         "row_headers_dropped",
+        # the table has headers, and one of its header rows or columns is irregular
+        "header_irregular",
         # the reader saw the page, and no cell of the table is a header there
         "none_printed",
         "written_as_text",
@@ -346,6 +349,8 @@ REASONS: tuple[Reason, ...] = (
         _H,
         "heading.weak_evidence",
     ),
+    # writing inside a picture that the reader could not read: the description stands for it
+    *_rows(NOTE, _F, "unread_in_picture"),
     # --- the words of a page read from its picture, and of layout's own doubts
     *_rows(NOTHING_MADE, _P, "illegible"),
     # a formula of the words, or of a figure's or table's caption, that did not validate: it
@@ -368,12 +373,18 @@ REASONS: tuple[Reason, ...] = (
     # the page reader said it was unsure of words or a symbol and the doubt could not be put on
     # the thing it is about (no place to offer the other reading, or more doubts than a card holds)
     *_rows(READERS, _P | _E | _T | _F, "reader_doubt"),
+    # ... and a doubt that is no question: a full stop or a comma, a letter's style, or a label
+    # inside a picture whose description stands (`reading_alternatives.matters`)
+    *_rows(NOTE, _ALL, "doubt_noted"),
     # a second model call that saw the finished page beside its picture says a part is wrong
     *_rows(READERS, _ALL, "second_look"),
     # the page reader said a figure's description cannot give what the task needs
     *_rows(NOTHING_MADE, _F, "description_not_enough"),
     *_rows(LAYOUT, _P, "text.rtl_order", "text.option_labels"),
-    # lines of the PDF's own text that the reading of the page lacks, put back in their place
+    # lines of the PDF's own text that the reading of the page lacks, put back in their place.
+    # A sentence's words are the file's own, so they are said and not asked about; a line with
+    # maths is asked about, because a PDF stores a fraction or a power as letters in a row
+    *_rows(NOTE, _P, "text.lines_added"),
     *_rows(LAYOUT, _P, "text.lines_missing"),
     # the finished page lacks the words of an element: every kind whose words the check holds
     # (`pipeline.output_audit.held_words`; an equation's are counted by another check)
@@ -778,6 +789,10 @@ def open_decisions(fixes: Iterable[Fix]) -> int:
     return review_load(list(fixes)).open_decisions
 
 
+# Codes that asked in results still stored, and are notes now.
+ASKED_ONCE = frozenset({"course_notation_mismatch"})
+
+
 def tier_reasons(fix: Fix) -> list[str]:
     """Why a fix has its tier, as content-free codes (sorted, no repeats).
 
@@ -792,8 +807,9 @@ def tier_reasons(fix: Fix) -> list[str]:
     if tier == "none":
         return []
     failed = [c for c in fix.checks if not c.passed]
-    codes = {c.code or c.name for c in failed}
+    codes = named = {c.code or c.name for c in failed}
     if tier == "required":
+        codes = set(named)
         for check in failed:
             row = reason_of(fix.kind, check.code or check.name)
             if check.severity != "error" and row is not None and not row.asks:
@@ -803,18 +819,38 @@ def tier_reasons(fix: Fix) -> list[str]:
         if fix.group_key and fix.kind is Kind.HEADING:
             codes.add(REPEATED_LABEL)
         if not codes:
-            codes.add(BELOW_ACCEPT)
+            # (a result stored when one of its notes was a question still waits for that one)
+            codes = named & ASKED_ONCE if fix.review == "required" else set()
+            codes = codes or {BELOW_ACCEPT}
     return sorted(codes)
 
 
 # What people did, per decision (`action_of`). A heading group is one decision.
 OPEN = "open"  # still waiting for a person
 ACCEPTED = "accepted"  # a person accepted the proposal, every check of it passing
-ACCEPTED_FAILING = "accepted_failing_check"  # "Accept anyway": kept with a check failing
+ACCEPTED_FAILING = "accepted_failing_check"  # kept although it differs from the original
 EDITED = "edited"  # a person changed the proposal
 KEPT_IMAGE = "kept_as_image"  # a person kept the original picture
 DECORATIVE = "marked_decorative"  # a person marked a figure as decoration
 UNOPENED = "optional_unopened"  # accepted by the tool with a note nobody has opened
+# Failed checks that say the reading differs from the original where that changes the meaning. An
+# edit that fails one is used only with "Use my edit anyway" (`web.edit_check`): that is the
+# person's own typing, so the letter styles a proposal no longer asks about (`REASONS`) count too.
+# Any other failed check only says why the item was worth a look, and the person has looked.
+MEANING_CODES = frozenset(
+    {
+        "symbol_mismatch",
+        "text_layer_mismatch",
+        "style_mismatch",
+        "course_notation_mismatch",
+        "glyph_style_mismatch",
+        "sign_mismatch",
+        "number_mismatch",
+        "case_mismatch",
+        "species_mismatch",
+        "accent_mismatch",
+    }
+)
 DECIDED_ACTIONS = (ACCEPTED, ACCEPTED_FAILING, EDITED, KEPT_IMAGE, DECORATIVE)
 ACTIONS = (OPEN, *DECIDED_ACTIONS, UNOPENED)
 
@@ -832,9 +868,11 @@ def action_of(unit: Sequence[Fix]) -> str | None:
             return KEPT_IMAGE
         if fix.figure is not None and fix.figure.decorative and fix.kind is Kind.FIGURE:
             return DECORATIVE
-        if fix.status in (Status.EDITED, Status.REJECTED):  # a heading made bold text
+        # a heading made bold text; a table changed by hand and then accepted
+        if fix.status in (Status.EDITED, Status.REJECTED) or fix.by_hand:
             return EDITED
-        return ACCEPTED_FAILING if any(f.failed_checks for f in decided) else ACCEPTED
+        differs = any(c.code in MEANING_CODES for f in decided for c in f.failed_checks)
+        return ACCEPTED_FAILING if differs else ACCEPTED
     if any(f.optional_note for f in unit):
         return UNOPENED
     return None

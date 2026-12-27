@@ -331,8 +331,8 @@ def writing_lost_open(checks: Sequence[Check]) -> bool:
     formula that does not convert, an `[unclear]` mark). Whatever long description the figure
     has is a proposal for a person to correct and is written to no draft and no student file
     (`assemble`), and the fix is not acceptable as it is (`web.review.can_accept`): the reviewer's
-    "Save and accept" validates the text again and closes the decision; "Save, decide later"
-    does not."""
+    "Save changes" validates the text again and closes the decision; "Save for later" does
+    not."""
     return any(
         check.name == TRANSCRIPTION_CHECK and check.code == WRITING_LOST_CODE and not check.passed
         for check in checks

@@ -31,7 +31,7 @@ def test_a_public_page_answers_a_repeat_visit_with_a_304(client, path):
     assert client.get(path, headers={"If-None-Match": '"another"'}).status_code == 200
 
 
-def test_text_is_compressed_but_never_a_page_that_carries_the_csrf_token(tmp_path):
+def test_text_is_compressed_and_no_two_pages_print_the_same_csrf_token(tmp_path):
     env = WebEnv(tmp_path)
     with env.running() as client:
         page = client.get("/limits", headers={"Accept-Encoding": "gzip"})
@@ -52,11 +52,15 @@ def test_text_is_compressed_but_never_a_page_that_carries_the_csrf_token(tmp_pat
         font = next((STATIC / "vendor" / "fonts").glob("*.woff2")).name
         sent = client.get(f"/static/vendor/fonts/{font}", headers={"Accept-Encoding": "gzip"})
         assert "content-encoding" not in sent.headers
-        # A signed-in page holds the token (the sign-out form), so it is sent plain.
+        # A signed-in page holds the token (the sign-out form). It is masked for each answer, so
+        # the size of a compressed page gives nothing away (BREACH), and each one still works.
         env.allow(ALICE)
         login(client, ALICE)
-        mine = client.get("/app", headers={"Accept-Encoding": "gzip"})
-        assert csrf_from(mine.text) and "content-encoding" not in mine.headers
+        first, second = (csrf_from(client.get("/app").text) for _ in range(2))
+        assert first != second
+        for token in (first, second):
+            named = client.post("/account/name", data={"csrf_token": token, "name": "A"})
+            assert named.status_code < 400
 
 
 def test_nothing_else_loses_its_no_store_and_traversal_is_still_refused(client):
