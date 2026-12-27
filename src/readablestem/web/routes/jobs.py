@@ -769,7 +769,7 @@ def served_html(ctx: AppContext, session: Session, job: Job, state: output.Expor
                 assemble.RENDER_VERSION,
                 state.open_decisions,
                 checked_on,
-                options and options.model_dump_json(),
+                None if options is None else options.model_dump_json(),
             )
             return drafts.page_of(job.id, made_from, make)
     except Exception as exc:
