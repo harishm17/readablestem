@@ -29,7 +29,7 @@ def build_transcript(
     speeches: Mapping[str, str] | None = None,
     *,
     max_rows: int = MAX_TABLE_ROWS,
-    picture_url: Callable[[str], str] | None = None,
+    picture_url: Callable[[str, str], str] | None = None,
 ) -> list[Item]:
     """`listening.build_transcript`, with its equations drawn through the app's allowlist."""
     return listening.build_transcript(
@@ -80,7 +80,7 @@ def transcript_for(
     version: int,
     html: str,
     speeches: Callable[[], Mapping[str, str]] | Mapping[str, str] | None = None,
-    picture_url: Callable[[str], str] | None = None,
+    picture_url: Callable[[str, str], str] | None = None,
 ) -> list[Item]:
     """`build_transcript`, kept per (job, result version, the file's digest). The digest
     guards a file that changed without a version bump. `speeches` may be a function, called
