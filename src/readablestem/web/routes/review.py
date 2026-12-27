@@ -238,6 +238,7 @@ TEXT_LAYER_LABEL = "Text as the PDF gives it"
 LOOKS_RIGHT = "Looks right"
 TEXT_AS_PDF = "Looks right: students get the text as the PDF has it."
 KEEP_AS_HEADING = "Keep as heading"
+KEEP_MARKED = "Keep it marked [illegible]"  # accepting words nobody has read yet
 NOTE_CHECKED = "Checked: students get it as it is."
 NOTE_CHECK_NOTE = "Looks right records that you checked it: students get it as it is."
 ANYWAY_DONE = "Your edit was saved as you wrote it, although it differs from the PDF."
@@ -591,6 +592,7 @@ class ReviewItem:
     read_lang: str = ""
     reason_lead: str = "Not converted"  # "Check this" for a text decision: the words are there
     accept_label: str = LOOKS_RIGHT  # "Keep as heading" on a heading
+    unread: bool = False  # words of it are still marked [illegible]: writing them comes first
     # An optional note the tool accepted that nobody has checked: "Looks right" records it as
     # checked (the accept path sets `reviewed`), apart from `can_accept`.
     can_check: bool = False
@@ -1248,7 +1250,12 @@ def _item(
         read_text=_read_text(fix, element),
         read_label=TEXT_LAYER_LABEL if fix.reason in TEXT_NOTICE_OF else ReviewItem.read_label,
         read_lang=(element.lang or "") if element is not None else "",
-        accept_label=KEEP_AS_HEADING if fix.kind is Kind.HEADING else LOOKS_RIGHT,
+        accept_label=KEEP_AS_HEADING
+        if fix.kind is Kind.HEADING
+        else KEEP_MARKED
+        if _unread(fix)
+        else LOOKS_RIGHT,
+        unread=_unread(fix),
         accept_note=TEXT_AS_PDF
         if fix.reason in TEXT_NOTICE_OF
         else NOTE_CHECK_NOTE
@@ -1419,11 +1426,15 @@ def _check_view(check: Check, fix: Fix, *, note: bool = False) -> CheckView:
     return CheckView(explained.text, explained.code, NOTE_LABEL if note else severity_label(check))
 
 
+def _unread(fix: Fix) -> bool:
+    return any(c.code == "illegible" for c in fix.failed_checks)
+
+
 def why_asked(fix: Fix, scan_cost: str = "", not_read: bool = False) -> str | None:
     """The one sentence that says what to look at. `not_read`: as in `explain_reason`."""
     if fix.reason:
         return explain_reason(fix.reason, scan_cost=scan_cost, not_read=not_read).text
-    for check in fix.failed_checks:
+    for check in sorted(fix.failed_checks, key=lambda c: c.code != "illegible"):
         return explain_check(check, fix=fix).text
     if fix.pending and fix.confidence is not None and fix.kind is not Kind.FIGURE:
         return "No check found a fault, but the tool was not sure of it."

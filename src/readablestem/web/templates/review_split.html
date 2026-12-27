@@ -449,10 +449,12 @@
     {% elif p.split_lines and p.change_href %}
     <a class="button-secondary" href="{{ p.change_href }}" data-role="split-options">Split the options<span class="visually-hidden"> ({{ name }}), in the page tools</span></a>
     {% endif %}
+    {% set write = item.unread and p.change_href and not several %}
+    {% if write %}<a class="button" href="{{ p.change_href }}" data-role="change-words">Write what it says<span class="visually-hidden"> ({{ name }})</span></a>{% endif %}
     {% if item.offers_accept %}
-    <button type="submit" form="decide-{{ eid }}" name="action" value="accept" class="{{ 'button-secondary' if several else 'button' }}" data-role="accept"{% if item.accept_note and not several %} aria-describedby="accept-note-{{ eid }}"{% endif %}>{{ "Keep it together" if several else item.accept_label }}<span class="visually-hidden"> ({{ name }})</span></button>
+    <button type="submit" form="decide-{{ eid }}" name="action" value="accept" class="{{ 'button-secondary' if several or write else 'button' }}" data-role="accept"{% if item.accept_note and not several %} aria-describedby="accept-note-{{ eid }}"{% endif %}>{{ "Keep it together" if several else item.accept_label }}<span class="visually-hidden"> ({{ name }})</span></button>
     {% endif %}
-    {% if p.change_href %}<a class="button-secondary" href="{{ p.change_href }}" data-role="change-words">Change the words<span class="visually-hidden"> of {{ name }}</span></a>{% endif %}
+    {% if p.change_href and not write %}<a class="button-secondary" href="{{ p.change_href }}" data-role="change-words">Change the words<span class="visually-hidden"> of {{ name }}</span></a>{% endif %}
   </div>
   {% if item.offers_accept and item.accept_note and not several %}<p class="hint decide-note" id="accept-note-{{ eid }}">{{ item.accept_note }}</p>{% endif %}
 </div>

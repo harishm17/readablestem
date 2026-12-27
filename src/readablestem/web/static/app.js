@@ -918,7 +918,7 @@ document.addEventListener("htmx:beforeRequest", function (event) {
   // The answer the card puts first: the filled button in view, or the first one there is.
   function mainAnswer(panel) {
     var shown = Array.prototype.filter.call(
-      panel.querySelectorAll('.decision-bar button, .ways-open button, [data-role="save"]'),
+      panel.querySelectorAll('.decision-bar button, .decision-bar a.button, .ways-open button, [data-role="save"]'),
       function (button) { return !button.disabled && button.getClientRects().length > 0; }
     );
     return shown.filter(function (button) { return button.classList.contains("button"); })[0] || shown[0] || null;

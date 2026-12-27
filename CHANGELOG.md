@@ -9,22 +9,29 @@
   The upload form is short, and the choices most people leave alone are folded.
 - A document's page says its state and the one next step beside a small view of the student page. What
   was found, other file types, storage, sharing and new versions are folded below it.
+- “Compare with the PDF” stands beside the download. The small view of the student page loads only how
+  the page starts, not the whole file (0.5 MB for the demo document).
 - A document about to be deleted says so at the top of its page, with the way to keep it.
 - While a document converts, its page shows the steps with their counts.
 - The review screen asks one question per decision, with the picture from the PDF whole and before the
   answers. Two readings of an equation stand side by side, and words to judge come first.
 - The answer stays at the foot of the window while the picture and the text are scrolled. The A key
   moves to the main answer and Enter chooses it, so no key decides by itself.
+- A figure's draft description comes straight after its picture, before the alt text. The review list is
+  plain rows with one item open at a time.
 - With no decision left, the review screen shows the student page beside the PDF page, one page at a
   time. "I have read it against the PDF" records the day, and the student page then says so.
 - After an answer the screen says what the answer did. Undo gives back the words that were typed, and
   only real differences between the PDF and the student page are counted.
-- An equation the tool could not read offers its choices in one list. A picture that fails to load says
-  so at the top of the screen.
+- An equation the tool could not read offers its choices in one list, and one whose reading cannot stand
+  opens its LaTeX. A picture that fails to load says so at the top of the screen. Words still marked
+  [illegible] are kept with “Keep it marked [illegible]”, not “Looks right”.
 - Accepting many, Symbols, Listen, the review record, courses, sharing, the account and choosing the
   pages of a long file are redrawn the same way.
 - Crossed-out units and boxed answers are drawn in Chrome and Edge, which had left the lines out, and in
   the Word file.
+- A note that only says where a printed box ends (“through the Discussion”) is left out or shortened like
+  the other notes about boxes, on the student page and in the demo.
 - The statuses are plain: "Converted" where it said "Ready to post", "Needs review" where it said
   "Needs your decisions".
 - Accuracy and limits are one table on /limits, and each fact stands there once.

@@ -1763,7 +1763,7 @@ def _question(item: ReviewItem, broken: bool = False) -> str:
         return "What should students get for this table?"
     if item.kind == "heading":
         return "Is this line a heading?"
-    return "Is this what the page says?"
+    return "What does the page say here?" if item.unread else "Is this what the page says?"
 
 
 def _page_question(group: PageGroupView) -> str:
