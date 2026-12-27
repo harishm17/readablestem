@@ -47,8 +47,8 @@
   after ten minutes, figures after fifteen, page pictures after an hour.
 - A deleted account's address leaves the web process's memory with it. The database library kept some
   addresses, course names and sign-in ids until a restart, with the statements it had prepared.
-- In review, the pictures of the next question are drawn while you look at this one, so it opens in about a
-  third of the time.
+- In review, the pictures of the next question are drawn while you look at this one. In a document of ten
+  pages it opens in about a third of the time.
 
 ## Pipeline 0.5.42, render 19 (2026-12-27): the whole site redrawn and reworded, and review asks only what matters
 

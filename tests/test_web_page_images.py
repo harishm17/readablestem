@@ -21,12 +21,13 @@ import time
 
 import pymupdf
 import pytest
+from sqlalchemy import select
 
 from fixtures.web.review_doc import PAGE, review_output, review_pdf
 from fixtures.web.support import ALICE, BOB, WebEnv, job_id_from, login, upload
 from readablestem.ops import retention
 from readablestem.web import ahead, page_images, pdf_probe
-from readablestem.web.db import session_scope
+from readablestem.web.db import Job, User, session_scope
 
 
 @pytest.fixture
@@ -273,14 +274,24 @@ def test_the_next_question_opens_with_its_pictures_drawn_and_no_request_waits_fo
     assert web.browser.get(f"/jobs/{web.job_id}/regions/p1-e3.png").status_code == 200
     assert settled() == before + 4
 
-    # A document deleted meanwhile: its access check refuses, and nothing is drawn or kept.
-    page_images.CACHE.drop_job(web.job_id)
-    with page_images.render_slot("someone-else"):
-        web.browser.get(screen + "p1-e6")
+    # Meanwhile the document is no longer this person's, or is deleted: nothing is drawn or kept.
+    login(web.client(), BOB)
+    with session_scope(web.ctx.factory) as session:
+        alice, bob = (session.scalar(select(User.id).where(User.email == e)) for e in (ALICE, BOB))
+
+    def owned_by(user_id):
+        return lambda session: setattr(session.get(Job, web.job_id), "user_id", user_id)
+
+    for change in (owned_by(bob), lambda session: retention.delete_jobs(session, [web.job_id])):
+        page_images.CACHE.drop_job(web.job_id)
         with session_scope(web.ctx.factory) as session:
-            retention.delete_jobs(session, [web.job_id])
-    assert settled() == before + 4
-    assert page_images.CACHE.size() == (0, 0)
+            owned_by(alice)(session)
+        with page_images.render_slot("someone-else"):
+            assert web.browser.get(screen + "p1-e6").status_code == 200
+            with session_scope(web.ctx.factory) as session:
+                change(session)
+        assert settled() == before + 4
+        assert page_images.CACHE.size() == (0, 0)
 
 
 def test_a_region_that_cannot_be_drawn_costs_no_other_region_its_picture(monkeypatch, tmp_path):
