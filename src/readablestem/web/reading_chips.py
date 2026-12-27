@@ -257,21 +257,54 @@ def _whole_word(texts: list[str], reading: str, alt: str) -> tuple[str, str]:
     return before + reading + after, before + alt + after
 
 
+@dataclass(frozen=True)
+class DoubtNote:
+    reading: str  # what the reader wrote
+    alt: str  # ... and what else it may be ("" when it gave none)
+    stands: bool  # the student page has `reading` (a close-up may have read other words since)
+
+    def said(self) -> str:
+        if not self.stands and self.alt:
+            return f"This was first read as “{self.reading}” or “{self.alt}”"
+        if self.alt:
+            return f"“{self.reading}” may be “{self.alt}”"
+        return f"“{self.reading}” is hard to read"
+
+
+def _on_page(element: Element, fix: Fix | None) -> list[str]:
+    """The words, or the LaTeX, that students get for a block."""
+    if fix is not None and fix.equation is not None:
+        return [fix.equation.latex]
+    texts = [element.text, element.caption]
+    if fix is not None and fix.table is not None:
+        texts += [c.text for c in fix.table.grid.cells]
+    if fix is not None and fix.figure is not None:
+        texts += [fix.figure.alt, fix.figure.long_description]
+        grids = [g for g in (fix.figure.data_table, *fix.figure.more_tables) if g is not None]
+        texts += [c.text for g in grids for c in g.cells]
+    return [t for t in texts if t]
+
+
+def _stands(reading: str, texts: list[str]) -> bool:
+    """Is `reading` in `texts` as words of its own ("10" is not in "100")?"""
+    whole = re.escape(" ".join(reading.split()))
+    before = r"(?<![^\W_])" if reading[:1].isalnum() else ""
+    after = r"(?![^\W_])" if reading[-1:].isalnum() else ""
+    return any(re.search(before + whole + after, " ".join(t.split())) for t in texts)
+
+
 def doubts_of(
     element: Element | None, fix: Fix | None = None, chips: Chips | None = None
-) -> list[tuple[str, str]]:
-    """What the reader was unsure of in a block, for the review card: the reading it wrote and
-    the other one ("" when it gave none), a formula's as it is read aloud, and letters with the
-    word they stand in (`fix` has a table's words). Not a doubt whose other reading is one of
-    the card's choices (`chips`). The student's page shows none of it (it is the reviewer's to
-    look at, beside the block's picture)."""
+) -> list[DoubtNote]:
+    """What the reader was unsure of in a block, for the review card, a formula's as it is read
+    aloud, and letters with the word they stand in (`fix` has a table's words). Not a
+    doubt whose other reading is one of the card's choices (`chips`). The student's page shows
+    none of it (it is the reviewer's to look at, beside the block's picture)."""
     if element is None:
         return []
     symbols = element.kind is Kind.EQUATION
     choices = element.alternatives.symbols if chips and element.alternatives else []
-    texts = [element.text or ""]
-    if fix is not None and fix.table is not None:
-        texts += [c.text for c in fix.table.grid.cells]
+    texts = _on_page(element, fix)
     found = []
     for doubt in element.doubts:
         if doubt.alt and any(
@@ -279,34 +312,36 @@ def doubts_of(
         ):
             continue
         reading, alt = doubt.reading, doubt.alt
-        if symbols or "\\" in reading + alt:  # a figure's labels may hold a symbol
+        # A figure's labels may hold a symbol; an equation's aside is about its printed number,
+        # said in words.
+        if (symbols and not doubt.aside) or "\\" in reading + alt:
+            stands = any(reading in t for t in texts)
             reading, alt = _say(reading) or reading, _say(alt) or alt if alt else ""
         else:
             reading, alt = _whole_word(texts, reading, alt)
-        found.append((reading, alt))
+            stands = _stands(reading, texts)
+        found.append(DoubtNote(reading, alt, stands))
     return list(dict.fromkeys(found))
-
-
-def doubt_notes(doubts: list[tuple[str, str]]) -> list[str]:
-    """`doubts_of`, one line each."""
-    return [f"“{a}” may be “{b}”" if b else f"“{a}” is hard to read" for a, b in doubts]
 
 
 ASKED_CHARS = 40  # a longer reading is not put into the question
 
 
-def one_doubt(chips: Chips | None, doubts: list[tuple[str, str]]) -> tuple[str, str] | None:
+def one_doubt(chips: Chips | None, doubts: list[DoubtNote]) -> tuple[str, str] | None:
     """(the question, the words of the button that keeps the reading) for an item with exactly
     one doubt, so that the card asks about that and not about the whole item; None with none or
-    several, or with one too long for a heading."""
+    several, with one too long for a heading, or when the student page does not have the
+    reading (the button would then keep something else)."""
     groups = chips.groups if chips else []
     if len(groups) + len(doubts) != 1:
         return None
     which = ""
     if groups:
         read, others, which = groups[0].name, [c.name for c in groups[0].chips], groups[0].which
+    elif not doubts[0].stands:
+        return None
     else:
-        read, others = doubts[0][0], [doubts[0][1]] if doubts[0][1] else []
+        read, others = doubts[0].reading, [doubts[0].alt] if doubts[0].alt else []
     if not read or any(len(words) > ASKED_CHARS for words in (read, *others)):
         return None
     either = " or ".join(f"“{o}”" for o in others)

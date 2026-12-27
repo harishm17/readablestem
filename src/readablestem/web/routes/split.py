@@ -50,7 +50,7 @@ from pydantic import TypeAdapter
 from sqlalchemy import select
 
 from readablestem.core import triage, uid
-from readablestem.core.triage import asks_check
+from readablestem.core.triage import asks_check, tier_reasons, unchecked_under_line
 from readablestem.core.types import (
     INLINE_MARKER_RE,
     DocumentResult,
@@ -123,9 +123,9 @@ from readablestem.web.page_edits import (
 from readablestem.web.reading_chips import (
     Chip,
     Chips,
+    DoubtNote,
     OtherReading,
     chips_for,
-    doubt_notes,
     doubts_of,
     layer_notes,
     one_doubt,
@@ -469,7 +469,7 @@ class Panel:
     # What the check against the page's own text noted on the block, which the student's page
     # does not carry (`web.reading_chips.layer_notes`).
     layers: list[str] = field(default_factory=list)
-    # What it was unsure of in the block, with the other reading (`web.reading_chips.doubt_notes`).
+    # What it was unsure of in the block, with the other reading (`web.reading_chips.doubts_of`).
     doubts: list[str] = field(default_factory=list)
     # A line put back from the PDF's own text can go again with one click (the page tools'
     # "Leave it out"): a page number or a slide's footer is often such a line.
@@ -708,7 +708,9 @@ class SplitBuilder:
         self.places = heading_places(self.result)
         self.queue = queue.decisions(self.result)
         self.sizes = resolve_page_sizes(request, job_id, user, self.result)
-        self.scans_offered = get_ctx(request).settings.feature_image_pages
+        settings = get_ctx(request).settings
+        self.scans_offered = settings.feature_image_pages
+        self.abstain_confidence = settings.abstain_confidence
         self.not_read = outcome.not_read_pages(self.result)
         self.page_count = _page_count(self.view.page_count, self.result)
         self.omitted = set(self.result.omitted_pages)
@@ -1000,17 +1002,16 @@ class SplitBuilder:
         panel.slips = slip_notes(element, fix)
         panel.layers = layer_notes(element)
         doubts = doubts_of(element, fix, chips_for(element, fix))
-        panel.doubts = doubt_notes(doubts)
+        panel.doubts = [d.said() for d in doubts]
         panel.leave_out = bool(
             element is not None
             and item.offers_accept
-            and {c.code for c in fix.failed_checks} & PUT_BACK_CODES
+            and {fix.reason, *(c.code for c in fix.failed_checks)} & PUT_BACK_CODES
             and not page_edits.left_out_blocked(self.result, element)
         )
-        if panel.leave_out:
+        if panel.leave_out and {c.code for c in fix.failed_checks} == {LINES_ADDED_CODE}:
             item.accept_label = KEEP_IT
-            if {c.code for c in fix.failed_checks} == {LINES_ADDED_CODE}:
-                panel.question = "Do students need this text?"
+            panel.question = "Do students need this text?"
         if page:
             panel.show_on_page = self.url(
                 item=fix.element_id, page=page, anchor=f"box-{fix.element_id}"
@@ -1116,17 +1117,20 @@ class SplitBuilder:
             )
         self._ask_the_doubt(panel, fix, doubts)
 
-    def _ask_the_doubt(self, panel: Panel, fix: Fix, doubts: list[tuple[str, str]]) -> None:
+    def _ask_the_doubt(self, panel: Panel, fix: Fix, doubts: list[DoubtNote]) -> None:
         """An item asked about for one doubt alone: the card's question names the two readings
-        and its main button keeps the one on the student page (`reading_chips.one_doubt`)."""
+        and its main button keeps the one on the student page (`reading_chips.one_doubt`).
+        With any other reason to look (`triage.tier_reasons`: words missing from the page, a
+        confidence under the line) the card asks about the whole item."""
         item = panel.item
-        asking = [c for c in fix.failed_checks if asks_check(fix.kind, c)] or fix.failed_checks
+        reasons = set(tier_reasons(fix))
         if (
             item is None
             or not item.offers_accept
             or item.edited
-            or not asking
-            or not {c.code for c in asking} <= DOUBT_CODES
+            or not reasons
+            or not reasons <= DOUBT_CODES
+            or unchecked_under_line(fix.kind, fix.checks, fix.confidence, self.abstain_confidence)
             or panel.other
             or panel.suggestion
             or panel.changes_meaning
@@ -1142,7 +1146,7 @@ class SplitBuilder:
             panel.instead = panel.chips.groups[0].chips
             panel.chips = None
         # Said by the question; what else is noted on the item stays.
-        said = {explain_check(c, fix=fix).text for c in asking}
+        said = {explain_check(c, fix=fix).text for c in fix.failed_checks if c.code in DOUBT_CODES}
         noted = [c.text for c in panel.checks if c.text not in said]
         panel.why = noted[0] if noted and item.table is None else None
         if item.table is not None:
@@ -1150,14 +1154,16 @@ class SplitBuilder:
 
     def also_shown(self, element: Element) -> str:
         """A line for a card whose picture holds other items of the page too (their middle is
-        inside this one's box), so that nobody takes them for words the student page lost."""
+        inside this one's box), so that nobody takes them for words the student page lost. Not a
+        formula in this item's own words or cells."""
         equation = element.kind is Kind.EQUATION
         x0, y0, x1, y1 = element.bbox if equation else region_clip(element, element.kind, None)
         others = [
             other
             for other in self.result.elements
             if other.page == element.page
-            and other.id != element.id
+            and other.id not in (element.id, element.parent_id, *(self.tied or ()))
+            and other.parent_id != element.id
             and x0 < (other.bbox[0] + other.bbox[2]) / 2 < x1
             and y0 < (other.bbox[1] + other.bbox[3]) / 2 < y1
         ]
