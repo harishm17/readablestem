@@ -472,6 +472,11 @@ def test_a_second_conversion_waits_for_the_first_and_gives_up_as_a_timeout(monke
             "Fatal:recursion:\\a Token \\a expands into itself!\n\tat main.tex; line 3",
             "source_loop",
         ),
+        # (in a formula it converts; a failed run cannot tell where it stood)
+        (
+            "Error:undefined:\\foo The token T_CS[\\foo] is not defined.\n\tat main.tex; line 3",
+            "source_busy",
+        ),
         ("", "source_busy"),
     ],
 )
