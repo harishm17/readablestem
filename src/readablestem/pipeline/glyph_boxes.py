@@ -47,7 +47,7 @@ the page is spaced by, still tell it. Text that really is a point high has width
 
 from __future__ import annotations
 
-from collections import Counter
+from collections import Counter, OrderedDict
 from collections.abc import Callable, Generator, Iterable, Sequence
 from contextlib import contextmanager, suppress
 from dataclasses import dataclass
@@ -77,7 +77,7 @@ def read_text(page: pymupdf.Page, option: str = "text", **kwargs: Any) -> Any:
     Such a dictionary holds the file of each picture on the page, and MuPDF decodes a picture that
     is not stored as a JPEG and encodes it again for that: 0.25 s for 1,500 x 1,500 pixels, on each
     of the 13 to 19 reads of a page. Nobody here reads those files, but a crop drawn later needs
-    the decoded picture, so that stays (`_decode`: a look in MuPDF's store once it is there).
+    the pictures decoded (`draw`).
     `TEXT_PRESERVE_IMAGES` stays as the caller has it too: without the pictures in the text page
     MuPDF joins the text on both sides of one, and the page has other lines and blocks."""
     flags = _flags(kwargs, pymupdf.TEXTFLAGS_DICT)
@@ -98,15 +98,17 @@ def _pictures_aside(textpage: pymupdf.TextPage) -> Generator[None]:
     are put back, since the layout add-on goes on reading its text page."""
     mupdf, stored = pymupdf.mupdf, textpage.this.m_internal
     x, y = stored.mediabox.x1 + 1, stored.mediabox.y1 + 1
-    boxes = []
+    boxes, images = [], []
     at = mupdf.ll_fz_stext_page_block_iterator_begin_dfs(stored)
     while at.block:
         if at.block.type == mupdf.FZ_STEXT_BLOCK_IMAGE:
             box = at.block.bbox
             boxes.append((box, (box.x0, box.y0, box.x1, box.y1)))
             if mupdf.ll_fz_contains_rect(stored.mediabox, box):
-                _decode(mupdf.FzStextBlock(at.block).i_image())
+                images.append(mupdf.FzStextBlock(at.block).i_image())
         at = mupdf.ll_fz_stext_page_block_iterator_next_dfs(at)
+    if images:
+        _note_left_out(images)
     try:
         for box, _ in boxes:
             box.x0, box.y0, box.x1, box.y1 = x, y, x + 1, y + 1
@@ -116,16 +118,46 @@ def _pictures_aside(textpage: pymupdf.TextPage) -> Generator[None]:
             box.x0, box.y0, box.x1, box.y1 = place
 
 
-def _decode(image: Any) -> None:
-    """Leave the picture decoded whole in MuPDF's store, as PyMuPDF does when it encodes it, and
-    its mask: a drawing of a part of the page takes its pixels from there. Without it MuPDF
-    decodes only the part it draws, and sets it down up to half a pixel off."""
+# The pictures `read_text` left out since the last drawing, by address, the latest read last.
+_LEFT_OUT: OrderedDict[int, Any] = OrderedDict()
+
+
+def _note_left_out(images: Iterable[Any]) -> None:
+    """Keep hold of the pictures PyMuPDF would have decoded to encode them, and of the masks: a
+    read that carries them leaves them whole in MuPDF's store, for `draw`. The store drops the
+    oldest over its size, and so does this."""
+    for image in images:
+        for part in (image if _encoded(image) else None, image.mask()):
+            if part is not None and part.m_internal:
+                key = part.m_internal_value()
+                _LEFT_OUT[key] = part
+                _LEFT_OUT.move_to_end(key)
+    size = sum(map(_decoded_size, _LEFT_OUT.values()))
+    while size > pymupdf.mupdf.FZ_STORE_DEFAULT and len(_LEFT_OUT) > 1:
+        size -= _decoded_size(_LEFT_OUT.popitem(last=False)[1])
+
+
+def _decoded_size(image: Any) -> int:
+    return image.w() * image.h() * max(image.n(), 1)
+
+
+def draw(page: pymupdf.Page, **kwargs: Any) -> pymupdf.Pixmap:
+    """`page.get_pixmap(**kwargs)`, for a page whose text was read with `read_text`. The pictures
+    left out of the reads are decoded whole first, once, as PyMuPDF's own reads leave them: MuPDF
+    then draws a part of the page from the whole picture. Without that it decodes only the part it
+    draws, and sets it down up to half a pixel off."""
     mupdf = pymupdf.mupdf
-    for part in (image if _encoded(image) else None, image.mask()):
-        if part is not None and part.m_internal:
-            # A broken picture has no pixels to leave.
-            with suppress(RuntimeError, mupdf.FzErrorBase):
-                mupdf.fz_get_unscaled_pixmap_from_image(part)
+    for image in _LEFT_OUT.values():
+        with suppress(RuntimeError, mupdf.FzErrorBase):  # a broken picture has no pixels
+            mupdf.fz_get_unscaled_pixmap_from_image(image)
+    _LEFT_OUT.clear()
+    return page.get_pixmap(**kwargs)
+
+
+def empty_store() -> None:
+    """Empty MuPDF's store, and what the reads would have left in it."""
+    _LEFT_OUT.clear()
+    pymupdf.TOOLS.store_shrink(100)
 
 
 def _encoded(image: Any) -> bool:

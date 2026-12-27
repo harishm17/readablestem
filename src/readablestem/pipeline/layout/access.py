@@ -170,10 +170,10 @@ def crop(
         zoom = min(dpi / 72.0, (CROP_MAX_SIDE_PX - 1) / max(clip.width, clip.height))
         # A table set sideways on an upright page is cut turned, so it reads upright.
         turn = element.table.turned if element.table is not None else 0
-        pixmap = page.get_pixmap(matrix=_zoom(zoom, turn), clip=clip, alpha=False)
+        pixmap = glyph_boxes.draw(page, matrix=_zoom(zoom, turn), clip=clip, alpha=False)
         if max(pixmap.width, pixmap.height) > CROP_MAX_SIDE_PX:  # defensive; rounding only
             zoom *= (CROP_MAX_SIDE_PX - 1) / max(pixmap.width, pixmap.height)
-            pixmap = page.get_pixmap(matrix=_zoom(zoom, turn), clip=clip, alpha=False)
+            pixmap = glyph_boxes.draw(page, matrix=_zoom(zoom, turn), clip=clip, alpha=False)
         if tag_dpi:
             pixmap.set_dpi(round(zoom * 72), round(zoom * 72))
         return pixmap.tobytes("png")
@@ -236,7 +236,7 @@ def crop_line(
         x0, y0, x1, y1 = element.bbox
         clip = _line_clip(page, element, across)
         zoom = min(LINE_DPI / 72.0, (CROP_MAX_SIDE_PX - 1) / max(clip.width, clip.height))
-        pixmap = page.get_pixmap(matrix=pymupdf.Matrix(zoom, zoom), clip=clip, alpha=False)
+        pixmap = glyph_boxes.draw(page, matrix=pymupdf.Matrix(zoom, zoom), clip=clip, alpha=False)
         ox, oy = pixmap.x, pixmap.y  # the clip's origin in pixels at this zoom
         bx0 = round((x0 - 1) * zoom) - ox
         by0 = round((y0 - 1) * zoom) - oy
@@ -267,7 +267,7 @@ def render_page(pdf_bytes: bytes, page: int, *, dpi: int = 150, max_side_px: int
             raise ValueError(f"page {page} is not in the PDF")
         rect = sheet.rect
         zoom = min(dpi / 72.0, (max_side_px - 1) / max(rect.width, rect.height))
-        pixmap = sheet.get_pixmap(matrix=pymupdf.Matrix(zoom, zoom), alpha=False)
+        pixmap = glyph_boxes.draw(sheet, matrix=pymupdf.Matrix(zoom, zoom), alpha=False)
         return pixmap.tobytes("png")
 
 
@@ -311,7 +311,7 @@ def _draw_fresh(
     Text a person cannot see (almost white on white, or a point high) is washed out: a model
     can read it."""
     unseen = page_type.unseen_boxes(sheet)
-    pymupdf.TOOLS.store_shrink(100)
+    glyph_boxes.empty_store()
     pymupdf.TOOLS.glyph_cache_empty()
     pixmap = sheet.get_pixmap(matrix=matrix, clip=clip, alpha=False)
     turned = sheet.rotation_matrix * matrix

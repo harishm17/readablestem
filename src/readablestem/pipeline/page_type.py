@@ -1002,7 +1002,7 @@ def _flat_spans(
     try:
         if not all(within_budget(i["width"], i["height"]) for i in page.get_image_info()):
             return [False] * len(runs)
-        pix = page.get_pixmap(dpi=FLAT_DPI, colorspace=pymupdf.csRGB, alpha=False)
+        pix = glyph_boxes.draw(page, dpi=FLAT_DPI, colorspace=pymupdf.csRGB, alpha=False)
     except Exception:  # a page MuPDF cannot paint: its text is kept
         return [False] * len(runs)
     pixels = np.frombuffer(pix.samples, dtype=np.uint8).reshape(pix.height, pix.width, 3)
@@ -1085,7 +1085,7 @@ def _ink_outside_text(page: pymupdf.Page, spans: Sequence[BBox]) -> float:
     from the page's usual one (a low-resolution render): writing, a drawing or a photo's
     detail on a picture the text layer does not cover. A blank or see-through picture over
     typed text has none. Measured only for a page the picture rule might apply to."""
-    pix = page.get_pixmap(dpi=INK_RENDER_DPI, colorspace=pymupdf.csGRAY, alpha=False)
+    pix = glyph_boxes.draw(page, dpi=INK_RENDER_DPI, colorspace=pymupdf.csGRAY, alpha=False)
     width, height = pix.width, pix.height
     samples = pix.samples
     if width < 8 or height < 8:

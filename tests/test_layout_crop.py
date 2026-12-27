@@ -302,7 +302,7 @@ def test_a_crop_is_the_same_whether_or_not_the_text_read_packs_the_pictures():
 
     def cropped(read):
         release()
-        pymupdf.TOOLS.store_shrink(100)
+        glyph_boxes.empty_store()
         with access._cached_page(data, 0) as page:
             read(page)
         return crop(data, element(box))

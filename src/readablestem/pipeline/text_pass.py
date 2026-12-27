@@ -93,7 +93,15 @@ from readablestem.core.types import (
     Run,
     is_safe_href,
 )
-from readablestem.pipeline import contrast, inline_text, language, layout, page_links, page_type
+from readablestem.pipeline import (
+    contrast,
+    glyph_boxes,
+    inline_text,
+    language,
+    layout,
+    page_links,
+    page_type,
+)
 from readablestem.pipeline import notices as notice_rules
 from readablestem.pipeline.baseline_rules import STRIKE_X_SLACK, Ink, classify
 from readablestem.pipeline.layout import FormField, Glyph, Highlight, Strike
@@ -1458,7 +1466,8 @@ def _shows(page: pymupdf.Page, box: BBox) -> bool:
         strip = pymupdf.Rect(x0, y0 - 0.1, x1, y1 + 0.1) & page.rect
         if strip.is_empty:
             return True
-        pix = page.get_pixmap(
+        pix = glyph_boxes.draw(
+            page,
             matrix=pymupdf.Matrix(STRIKE_SCALE, STRIKE_SCALE),
             clip=strip,
             colorspace=pymupdf.csGRAY,

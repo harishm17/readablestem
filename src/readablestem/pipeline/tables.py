@@ -2650,7 +2650,7 @@ def _crop(page: pymupdf.Page, box: BBox) -> tuple[np.ndarray, BBox, float] | Non
         if clip.is_empty or clip.width < 2 or clip.height < 2:
             return None
         zoom = CROP_DPI / 72.0
-        pixmap = page.get_pixmap(matrix=pymupdf.Matrix(zoom, zoom), clip=clip, alpha=False)
+        pixmap = glyph_boxes.draw(page, matrix=pymupdf.Matrix(zoom, zoom), clip=clip, alpha=False)
         if pixmap.n < 3:
             return None
         image = np.frombuffer(pixmap.samples, dtype=np.uint8).reshape(
