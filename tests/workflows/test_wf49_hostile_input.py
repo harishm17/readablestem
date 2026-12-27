@@ -212,6 +212,10 @@ def upload_and_work(
     return run
 
 
+def busy(run: Run) -> bool:
+    return run.job is not None and run.job.error_code == "source_busy"
+
+
 @pytest.fixture(scope="module")
 def run(site: harness.ReplaySite) -> Callable[[Case, str], Run]:
     """Uploads a case's file and runs the queue, once for the whole file of tests."""
@@ -224,7 +228,13 @@ def run(site: harness.ReplaySite) -> Callable[[Case, str], Run]:
         able(case, backend)
         key = (case.file, backend)
         if key not in runs:
-            runs[key] = upload_and_work(site, other, case, files[case.file].make(), backend)
+            # "source_busy": the tests beside this one took the user's tasks that the Landlock
+            # limit had counted as free, so the program could not start. It says nothing of the
+            # file, so try again, as a person would.
+            for _ in range(3):
+                runs[key] = upload_and_work(site, other, case, files[case.file].make(), backend)
+                if not busy(runs[key]):
+                    break
         return runs[key]
 
     return one
