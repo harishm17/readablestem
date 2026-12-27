@@ -6,22 +6,24 @@
   "documents": 72
  },
  "profile": {
-  "name": "production",
-  "sha256": "995e021fc5efd496b4dcc64eb529d9b3fb5f81bfa7f4738e304f6648bb9b32ea",
+  "name": "development settings",
+  "sha256": "778ee9373f7b06413c48215f80252ffa432a7e0a8f59622be0abc99048d2f728",
   "confirmed": false,
-  "differs": [],
+  "differs": [
+   "FEATURE_SECOND_LOOK"
+  ],
   "counted_off": [
    "FEATURE_LATEX_SOURCE",
    "OFFICE_INPUT_ENABLED"
   ]
  },
- "pipeline_version": "0.5.41",
- "commit": "d94fc30a010d3484a2577bcc322a50195aafa928",
+ "pipeline_version": "0.5.42",
+ "commit": "e83183f549f7e5493019db63d184b41146df7914",
  "provenance": {
-  "commit": "d94fc30a010d3484a2577bcc322a50195aafa928",
+  "commit": "e83183f549f7e5493019db63d184b41146df7914",
   "clean": true,
-  "pipeline_version": "0.5.41",
-  "render_version": 18,
+  "pipeline_version": "0.5.42",
+  "render_version": 19,
   "tools": {
    "pandoc": "pandoc 3.7.0.2",
    "latexml": "latexml (LaTeXML version 0.8.8)",
@@ -190,13 +192,10 @@
      ]
     ],
     "optional": [
-     "p1-e10",
-     "p1-e13",
      "p1-e18",
      "p1-e20",
      "p1-e22",
-     "p1-e24",
-     "p1-e36"
+     "p1-e24"
     ]
    },
    {
@@ -413,10 +412,7 @@
     "per_page": 0.0,
     "asked": [],
     "optional": [
-     "p1-e2",
      "p10-e13",
-     "p5-e11",
-     "p6-e3",
      "p8-e19",
      "p8-e5",
      "p9-e1",
@@ -514,12 +510,7 @@
     "per_page": 0.0,
     "asked": [],
     "optional": [
-     "p1-e3",
-     "p2-e11",
-     "p2-e12",
-     "p2-e4",
-     "p6-e4",
-     "p6-e8"
+     "p1-e3"
     ]
    },
    {
@@ -1867,7 +1858,7 @@
      "page": "Page 129",
      "lines": [
       "heading: Heading level 2: Chapter 3, Composition of Substances and Solutions",
-      "figure: Figure: A photograph of a curved outdoor swimming pool with clear blue water, a ladder, a stone patio, and surrounding plants and flowers, showing the kind of pool water the chapter introduces.",
+      "figure: Figure: A curved outdoor swimming pool with clear blue water, a ladder, a stone patio, and surrounding plants and flowers, showing the kind of pool water the chapter introduces.",
       "caption: Figure 3.1 The water in a swimming pool is a complex mixture of substances whose relative amounts must be carefully maintained to ensure the health and comfort of people using the pool. (credit: modification of work by Vic Brincat)",
       "heading: Heading level 3: Chapter Outline",
       "list: List, 4 items",
@@ -2001,7 +1992,7 @@
       "paragraph: The mole is an amount unit similar to familiar units like pair, dozen, gross, etc. It provides a specific measure of the number of atoms or molecules in a bulk sample of matter. A mole is defined as the amount of substance containing the same number of discrete entities (such as atoms, molecules, and ions) as the number of atoms in a sample of pure carbon 12 weighing exactly 12 g. One Latin connotation for the word \u201cmole\u201d is \u201clarge mass\u201d or \u201cbulk,\u201d which is consistent with its use as the name for this unit. The mole provides a link between an easily measured macroscopic property, bulk mass, and an extremely important fundamental property, number of atoms, molecules, and so forth.",
       "paragraph: The number of entities composing a mole has been experimentally determined to be 6.02214179 times 10 to the power 23, a fundamental constant named Avogadro\u2019s number ( bold cap N sub bold cap A) or the Avogadro constant in honor of Italian scientist Amedeo Avogadro. This constant is properly reported with an explicit unit of \u201cper mole,\u201d a conveniently rounded version being 6.022 times 10 to the power 23 end power slash mol.",
       "paragraph: Consistent with its definition as an amount unit, 1 mole of any element contains the same number of atoms as 1 mole of any other element. The masses of 1 mole of different elements, however, are different, since the masses of the individual atoms are drastically different. The molar mass of an element (or compound) is the mass in grams of 1 mole of that substance, a property expressed in units of grams per mole (g/mol) (see link Figure 3.5 ).",
-      "figure: Figure: Photograph of element samples on round white discs against a black background, in two rows, each labeled with its mass and symbol; the samples differ visibly in color, form and size of pile.",
+      "figure: Figure: Element samples on round white discs against a black background, in two rows, each labeled with its mass and symbol; the samples differ visibly in color, form and size of pile.",
       "caption: Figure 3.5 Each sample contains 6.022 times 10 to the power 23 atoms \u20141.00 mol of atoms. From left to right (top row): 65.4 g zinc, 12.0 g carbon, 24.3 g magnesium, and 63.5 g copper. From left to right (bottom row): 32.1 g sulfur, 28.1 g silicon, 207 g lead, and 118.7 g tin. (credit: modification of work by Mark Ott)",
       "expandable: Collapsed section: Description of Figure 3.5",
       "list: List, 8 items",
@@ -2019,7 +2010,7 @@
     {
      "page": "Page 134",
      "lines": [
-      "figure: Figure: Photo of four samples, clockwise from the upper left: a capped glass vial of clear liquid, a white dish of bright red powder, a second capped vial with less clear liquid, and a white dish of pale yellow powder.",
+      "figure: Figure: Four samples, clockwise from the upper left: a capped glass vial of clear liquid, a white dish of bright red powder, a second capped vial with less clear liquid, and a white dish of pale yellow powder.",
       "caption: Figure 3.6 Each sample contains 6.02 times 10 to the power 23 molecules or formula units\u20141.00 mol of the compound or element. Clock-wise from the upper left: 130.2 g of C 8 H 17 O H (1-octanol, formula mass 130.2 amu), 454.4 g of H g I 2 (mercury(II) iodide, formula mass 454.4 amu), 32.0 g of C H 3 O H (methanol, formula mass 32.0 amu) and 256.5 g of S 8 (sulfur, formula mass 256.5 amu). (credit: Sahar Atwa)",
       "table: Table, 5 rows, 4 columns. Column headers: Element, Average Atomic Mass (amu), Molar Mass (g/mol), Atoms/Mole",
       "table: Row 1 of 5: C; Average Atomic Mass (amu): 12.01; Molar Mass (g/mol): 12.01; Atoms/Mole: 6.022 times 10 to the power 23",
@@ -2092,7 +2083,7 @@
       "heading: Heading level 3: Example 3.5",
       "heading: Heading level 4: Deriving Number of Atoms from Mass for an Element",
       "paragraph: Copper is commonly used to fabricate electrical wire ( link Figure 3.8 ). How many copper atoms are in 5.00 g of copper wire?",
-      "figure: Figure: Photo of a green spool wound with many turns of thin, shiny copper wire, showing the kind of copper wire the example asks about.",
+      "figure: Figure: A green spool wound with many turns of thin, shiny copper wire, showing the kind of copper wire the example asks about.",
       "caption: Figure 3.8 Copper wire is composed of many, many atoms of Cu. (credit: Emilian Robert Vicol)",
       "heading: Heading level 5: Solution",
       "paragraph: The number of Cu atoms in the wire may be conveniently derived from its mass by a two-step computation: first calculating the molar amount of Cu, and then using Avogadro\u2019s number ( cap N sub cap A) to convert this molar amount to number of Cu atoms:",
@@ -3224,7 +3215,7 @@
       "heading: Heading level 2: What did we want to make happen?",
       "paragraph: We wanted to help more people understand that dementia can affect people\u2019s mental health. By working with people who have lived experience, we set out to co-design a public engagement programme that is inclusive, person-centred, and responsive to real needs.",
       "figure: Figure: FIND ME project logo: three linked stick figures raising their hands together, beside the words \u201cFIND ME\u201d and \u201cFamily Interventions In Dementia Mental Health Environments\u201d.",
-      "figure: Figure: Photo of a group of about nine people posing together outdoors by the sea, with yellow flowering bushes behind them, showing people involved in the project.",
+      "figure: Figure: A group of about nine people posing together outdoors by the sea, with yellow flowering bushes behind them, showing people involved in the project.",
       "figure: Figure: A hand-drawn pencil and watercolour picture of a lone person in a small boat on the sea, thinking a question, far apart from a larger boat labelled \"The Inpatient Unit\" that carries other people.",
       "expandable: Collapsed section: Description of picture 1 of 4",
       "figure: The drawing is on a sheet of white paper lying on a wooden surface. A blue wash covers the sheet, pale towards the top and deeper in streaks towards the bottom. The small boat is left of centre, about halfway down. The large boat is at the right side, with a wide stretch of empty blue between the two.",
@@ -3235,7 +3226,7 @@
       "figure: The large boat is only partly in the picture: its pointed left end shows, and the rest runs off the right edge of the paper. It is much bigger than the small boat and reaches lower down the sheet.",
       "figure: Three stick figures stand close together in the large boat, higher up than the lone figure. The left one has a plain round head with a face; the two to its right have long hair.",
       "figure: \"The Inpatient Unit\" is written along the side of the large boat's hull, slanting down to the right.",
-      "figure: Figure: Photo of a workshop wall display with headed columns for different groups, each with coloured ribbons hanging below the heading and handwritten notes stuck on them.",
+      "figure: Figure: A workshop wall display with headed columns for different groups, each with coloured ribbons hanging below the heading and handwritten notes stuck on them.",
       "expandable: Collapsed section: Description of picture 2 of 4",
       "figure: The columns stand side by side on a pale wall, with a wider gap between the middle and right columns than between the left and middle ones. Each has a pale blue heading sheet at the top. Vertical ribbons hang from under the sheet, run down across a white wall moulding and continue past the bottom of the photo.",
       "figure: Lower down, each column has one large coloured sheet stuck across its ribbons. Each of these sheets has a symbol near its top left: a circle crossed by a thick horizontal bar, like a minus sign. The left column's sheet is orange and sits highest, the right column's is pink and a little lower, and the middle column's is lilac and lowest.",
@@ -3256,7 +3247,7 @@
       "figure: Right column sticky notes, side by side: on the left \u201cPsychiatry\u201d, and on the right, slightly lower, \u201cnurses\u201d.",
       "figure: Pink sheet, main list from top to bottom: \u201cHIDE BEHIND PROTOCOL (RISK AVERSE)\u201d; \u201cBANK STAFF / AGENCY\u201d; \u201cTIME\u201d; \u201cTRAINING OVERLOAD\u201d.",
       "figure: Pink sheet, smaller writing: beside \u201cTIME\u201d, a quotation that seems to begin \u201cmanaging\u201d, the rest not legible; under \u201cTRAINING OVERLOAD\u201d, a line reading roughly \u201cvarious systems on wards\u201d.",
-      "figure: Figure: Photo of a workshop in progress: several people sit around a table covered with papers, drinks and craft materials.",
+      "figure: Figure: A workshop in progress: several people sit around a table covered with papers, drinks and craft materials.",
       "heading: Heading level 2: What did we do?",
       "paragraph: We held creative workshops with people who have lived experience of dementia in the beautiful seaside location of Aberdeen. Together, we co-designed a public engagement programme using the theme of the sea and the metaphor of a \u201cmessage in a bottle\u201d to explore how we communicate with the public.",
       "paragraph: We used this metaphor to guide our thinking:",
@@ -3286,7 +3277,7 @@
       "list: List, 2 items",
       "figure: Large square-within-a-square markers sit in the top left, top right and bottom left corners of the code. The bottom right corner has no large marker.",
       "figure: Six smaller square targets lie within the pattern: one near the top centre; three in a row across the middle (left, centre and right); one near the bottom centre; and one towards the bottom right.",
-      "figure: Figure: Photo of a dolphin surfacing in the grey-green sea.",
+      "figure: Figure: A dolphin surfacing in the grey-green sea.",
       "caption: Dolphin watching during our lunchtime break!",
       "paragraph: This study is funded by the NIHR HSDR programme (NIHR161439)",
       "figure: Figure: Logo of NIHR, National Institute for Health and Care Research.",
@@ -3340,7 +3331,7 @@
       "heading: Heading level 2: Biomedical Research Laboratory (BRL)",
       "heading: Heading level 3: Our Mission",
       "paragraph: The Biomedical Research Laboratory (BRL) was created to support the research mission of Walter Reed National Military Medical Center. We help physicians, nurses, PhDs, therapists, Graduate Medical Education (GME) students, and other interested staff find answers to clinical questions. We provide lab research protocol development and assistance with generating data.",
-      "figure: Figure: Photo of three people in white lab coats in the laboratory: one looks into a microscope in the foreground while the other two, behind, look off toward the left.",
+      "figure: Figure: Three people in white lab coats in the laboratory: one looks into a microscope in the foreground while the other two, behind, look off toward the left.",
       "heading: Heading level 3: Our Services",
       "paragraph: We have over 12,000 square feet of lab space full of advanced instrumentation, including both MALDI-TOF/TOF and LCMS-IT-TOF, a Zeiss confocal microscope, and gel documentation equipment. We offer technical guidance and support on how to execute lab protocols in the following areas:",
       "list: List, 3 items",
@@ -3348,8 +3339,8 @@
       "list-item: Molecular and Cell Biology",
       "list-item: Biochemistry",
       "paragraph: We also teach a course on basic lab techniques, which includes didactic and laboratory components.",
-      "figure: Figure: Photo of a person in a white lab coat working with racks of red-capped tubes beside large laboratory instruments.",
-      "figure: Figure: Photo of a person in a white lab coat and gloves using a pipette at a lab bench.",
+      "figure: Figure: A person in a white lab coat working with racks of red-capped tubes beside large laboratory instruments.",
+      "figure: Figure: A person in a white lab coat and gloves using a pipette at a lab bench.",
       "paragraph: I missed the recent Biomedical Research Lab Open House and am wondering if the team can perform assays to help me answer my clinical research question before I write my protocol. Whom should I call to find out?",
       "paragraph: The two main POCs for this type of question are CDR Janine Danko, Chief of the Lab, and Dr. Yaling Zhou, the Lab\u2019s Science Director. Both can be reached by phone or email. CDR Danko: 301-295-8279; Dr. Zhou: 301-295-8287.",
       "paragraph: If I have lab bench skills and am interested in doing some of my own assays for the conduct of my research project, is this possible?",
@@ -3433,11 +3424,11 @@
       "heading: Heading level 2: What\u2019s New?",
       "heading: Heading level 3: DRP implements its SharePoint site.",
       "paragraph: Everyone in DRP recently received an invitation to our newly implemented SharePoint site. \u201cSharePoint\u201d is a bit of a misnomer: our Intranet site is our SharePoint site. Moving forward, DRP is looking forward to getting everyone onboard with SharePoint, and we have already begun migrating folders and files from our shared drive to our SharePoint-based Intranet site. Our goal is to have all communal and restricted documents located on our Intranet site by the end of Fiscal Year 2014.",
-      "figure: Figure: Photo of two people in camouflage Army uniforms, a man and a woman, shaking hands and holding an award certificate between them, with an American flag behind; it marks Specialist Martinez's award.",
+      "figure: Figure: Two people in camouflage Army uniforms, a man and a woman, shaking hands and holding an award certificate between them, with an American flag behind; it marks Specialist Martinez's award.",
       "paragraph: Specialist Robert Martinez",
       "paragraph: Medical Technologist, BRL, Soldier of the Quarter Award",
       "heading: Heading level 3: Highlights",
-      "figure: Figure: Photo of a woman in a red turtleneck holding a framed certificate, standing between two men in military dress uniforms in front of a decorated Christmas tree; it marks Janet Kapur's retirement.",
+      "figure: Figure: A woman in a red turtleneck holding a framed certificate, standing between two men in military dress uniforms in front of a decorated Christmas tree; it marks Janet Kapur's retirement.",
       "paragraph: Janet Kapur",
       "paragraph: Medical Technologist, BRL, Retirement, with Brigadier General Clark and, Command Master Chief Prince"
      ]
