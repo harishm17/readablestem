@@ -34,7 +34,8 @@ queue is safe with several workers or instances:
   stay in this process.
 - The finished file is made before the job is done (`_page_ahead`, `web.finished_page`), in
   another child, and stored as current if nothing it says changed meanwhile, so the first
-  person to open the document does not wait for it.
+  person to open the document does not wait for it. A small document is made on its first view
+  instead, which is quicker than starting the child (`finished_page.quick`).
 - Every job has a time limit (`job_time_limit_s`). Past it the worker stops extending
   the lease, cancels the conversion (which kills the child within a fraction of a second),
   fails the job with "timeout" and moves on to the next job, so one hung document cannot
@@ -1427,8 +1428,11 @@ class Worker:
         store's transaction and before the document is called done, so nobody waits for it on the
         first view. The lease is beaten as it goes, often enough that a deleted or canceled job
         ends it within seconds. Never fails the conversion: without a page the first view makes
-        it."""
+        it, as it does for a small document (`finished_page.quick`)."""
         from readablestem.web import notation
+
+        if finished_page.quick(output.result, output.crops):
+            return None
 
         job_id = attempt.claim.job_id
         beaten = time.monotonic()

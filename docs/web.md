@@ -2194,7 +2194,7 @@ is `convert_isolated`, which has `convert_pdf`'s signature.
   in the parent, against the job caps and the daily cap, and every database write is the
   parent's. Child to parent messages are JSON plus raw bytes, validated (a model request
   is bounded in images, tokens and size; its schema must be a pydantic model of this package);
-  the parent never unpickles what the child sends. A model request is sent only for a model the deployment is configured with (every `*_model` setting and the fallbacks) and a schema one of the steps defines; progress must satisfy 0 <= done <= total <= `MAX_PAGES_PER_JOB`; at most `max(4, 2 x concurrency)` requests are open at once. At most 128 MB of the child's output waits to be handled at once (later frames wait on the socket), read in place without a second copy. The result's crops come first, in frames of about 8 MB, and the parent keeps them to the end: with what waits, at most 400 MB (`MAX_KEPT_BYTES`; the reason is in docs/deploy-railway.md, "Memory, CPU and request size"). An answer over that, or one frame over 128 MB, is refused before it is read, and the job fails `result_too_large` (`conversion_child_frame_refused`). A crop sent twice or with a name over 64 characters, or a last frame that counts other crops than came, is not the protocol: `conversion_crashed`. So is a child that does not read an answer for 60 s (`REPLY_LIMIT_S`): the loop that ends a child also answers it, and must not wait for ever. The result comes back as JSON
+  the parent never unpickles what the child sends. A model request is sent only for a model the deployment is configured with (every `*_model` setting and the fallbacks) and a schema one of the steps defines; progress must satisfy 0 <= done <= total <= `MAX_PAGES_PER_JOB`; at most `max(4, 2 x concurrency)` requests are open at once. At most 128 MB of the child's output waits to be handled at once (later frames wait on the socket), read in place without a second copy; the images of model requests not yet answered count toward that. The result's crops come first, in frames of about 8 MB, and the parent keeps them to the end: with what waits, at most 400 MB (`MAX_KEPT_BYTES`; the reason is in docs/deploy-railway.md, "Memory, CPU and request size"). An answer over that, one frame over 128 MB, or over 64 MB of JSON in one (`MAX_JSON_BYTES`: once read, hostile JSON takes about 27 times its size), is refused before it is read, and the job fails `result_too_large` (`conversion_child_frame_refused`). A crop sent twice or with a name over 64 characters, or a last frame that counts other crops than came, is not the protocol: `conversion_crashed`. So is a child that does not read an answer for 60 s (`REPLY_LIMIT_S`): the loop that ends a child also answers it, and must not wait for ever. The result comes back as JSON
   (`DocumentResult`) and PNG crops, and is the same as an in-process run's apart from the
   timings (`tests/test_web_isolated_convert.py`). A model call still running when the child is
   killed finishes and settles in the parent; its spend counts, as an abandoned thread's did.
@@ -2243,13 +2243,16 @@ is `convert_isolated`, which has `convert_pdf`'s signature.
   (`python -m readablestem.web.finished_page`) makes the file again from the checked result and the
   crops, as the first view would (`Worker._page_ahead`). It is confined like the first and never
   sees the PDF; it gets its input as a pickle on standard input, from the parent, and answers with
-  JSON and the page, which the parent does not unpickle. `Worker._write_result` stores that page as
+  JSON and the page, which the parent does not unpickle. The parent reads at most twice the crops and
+  64 MB of that (`sandbox.run_confined`, `max_output`), and 16 MB of JSON. `Worker._write_result` stores that page as
   current only if everything it was made from (`finished_page.PageInputs`: the result, the crops,
   the title, the contact line, the file name, the version, the day of the last decision) is what the
   row holds in the transaction that stores it. A title set in between means it is stored
   marked out of date, and the first view makes the file again with the pictures it holds. A child
-  that failed, or took over `finished_page.LIMIT_S` (240 s), means the conversion's own file is
-  stored, marked out of date. The cost is one more start of Python (about 1 s) and the render,
+  that failed, wrote too much, or took over `finished_page.LIMIT_S` (240 s), means the conversion's own file is
+  stored, marked out of date. So it is, with no child started, for a document of at most 100 elements and
+  4 million pixels of pictures (`finished_page.quick`): its first view makes the page in under about 0.8 s,
+  and the child would keep the person waiting longer than that. The cost is one more start of Python (about 1 s) and the render,
   nearly all of it encoding the pictures (100 pages with 85 kept as pictures: about 25 s on a quiet
   machine, 40 s on a busy one). The conversion does not encode them as well: the worker asks it for
   a page that only names each picture by the SHA-256 of its crop (`pictures_by_name`,

@@ -391,11 +391,13 @@ def test_a_result_larger_than_one_frame_is_stored_whole_up_to_the_limit_for_one_
         ).all()
     assert len(crops) == 3 and sum(map(len, crops)) > 14 * 2**20
 
-    monkeypatch.setattr(isolated_convert, "MAX_KEPT_BYTES", 14 * 2**20)
-    job_id = queue_job(env, file=file)
-    assert worker_with(env).run_once() == job_id
-    job = env.job(job_id)
-    assert job.status == "failed" and job.error_code == "result_too_large"
+    for limit, most in (("MAX_JSON_BYTES", 1000), ("MAX_KEPT_BYTES", 14 * 2**20)):
+        with monkeypatch.context() as patched:
+            patched.setattr(isolated_convert, limit, most)
+            job_id = queue_job(env, file=file)
+            assert worker_with(env).run_once() == job_id
+        job = env.job(job_id)
+        assert job.status == "failed" and job.error_code == "result_too_large", limit
     assert "Split it into smaller parts" in job_error_message(job.error_code)
 
 
@@ -417,7 +419,7 @@ def test_a_model_answer_that_comes_after_the_end_is_dropped():
     c._reply(1, value="late")  # (raised, it would end its thread with a traceback)
 
 
-def test_a_poison_pdf_fails_its_job_at_once_and_the_next_job_converts(env):
+def test_a_poison_pdf_fails_its_job_at_once_and_the_next_job_converts(env, monkeypatch):
     fault, code = ("abort", "conversion_crashed")
     poisoned = queue_job(env, age_s=10)
     good = queue_job(env)
@@ -429,16 +431,21 @@ def test_a_poison_pdf_fails_its_job_at_once_and_the_next_job_converts(env):
     assert job.lease_until is None and job.finished_at is not None
     assert job_error_message(code) != job_error_message("no such code")
     # The web process is still here, and the queue goes on.
+    monkeypatch.setattr(finished_page, "QUICK_ELEMENTS", -1)
     assert worker_with(env).run_once() == good
     assert env.job(good).status == "done"
     assert not env.job(good).html_stale  # its page was made in a child too
     assert env.worker().requeue_expired() == (0, 0)
 
 
-def test_a_page_that_cannot_be_made_is_the_conversions_own_with_its_pictures(env, monkeypatch):
+@pytest.mark.parametrize("limit", ["LIMIT_S", "MAX_HEAD_BYTES"])
+def test_a_page_that_cannot_be_made_is_the_conversions_own_with_its_pictures(
+    env, monkeypatch, limit
+):
     """The conversion's own page only names its pictures. Shown because neither the worker nor
     the first view could make the page, it holds every one, as cut."""
-    monkeypatch.setattr(finished_page, "LIMIT_S", 0.0)
+    monkeypatch.setattr(finished_page, "QUICK_ELEMENTS", -1)
+    monkeypatch.setattr(finished_page, limit, 0)
     job_id = queue_job(env, file=MIXED_COURSE)
     assert worker_with(env).run_once() == job_id
     assert env.job(job_id).status == "done" and env.job(job_id).html_stale
@@ -552,6 +559,19 @@ def test_a_child_flooding_the_parent_with_requests_is_refused(monkeypatch):
             c._handle(frame)
     finally:
         release.set()
+
+
+def test_no_more_is_read_of_a_child_than_fits_beside_what_the_model_is_being_asked(monkeypatch):
+    monkeypatch.setattr(isolated_convert, "HELD_BYTES", 10)
+    asked, release, admitted = threading.Event(), threading.Event(), threading.Event()
+    c = conversion()
+    c._model = lambda *_: asked.set() or release.wait(5)  # type: ignore[method-assign]
+    c._handle([json.dumps(MODEL_HEADER).encode(), b"8 bytes."])
+    assert asked.wait(5)
+    threading.Thread(target=lambda: c._admit(8) and admitted.set(), daemon=True).start()
+    assert not admitted.wait(0.3)
+    release.set()
+    assert admitted.wait(5)
 
 
 def test_a_frame_cut_short_is_the_end_and_an_oversized_one_is_refused():

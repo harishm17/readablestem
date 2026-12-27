@@ -39,12 +39,23 @@ from pydantic import BaseModel
 
 from readablestem.core import sandbox
 from readablestem.core.types import ConversionOptions, DocumentResult
+from readablestem.models.pricing import png_size
 from readablestem.pipeline.assemble import Stamp
 
 # 100 pages, 85 of them kept as pictures, take about 40 s of processor time, nearly all of it
 # encoding (2026-12-26). Past this the document is stored without its page, which is then made on
 # the first view.
 LIMIT_S = 240.0
+# What the child may answer beside the pictures, which are at most the crops as they are.
+MAX_TEXT_BYTES = 64 * 1024 * 1024
+# The most of that which may be JSON. 100 dense pages are about 5 MB; hostile JSON takes up to 50
+# times its size once read (measured).
+MAX_HEAD_BYTES = 16 * 1024 * 1024
+# A document with at most this many elements and pixels of pictures is not made ahead: the first
+# view makes it in under about 0.8 s (0.12 s a million pixels, 3 ms an element, measured), and
+# starting the child alone takes over a second, which the person would wait for "done" instead.
+QUICK_ELEMENTS = 100
+QUICK_PIXELS = 4_000_000
 EXIT_FAILED = 1
 
 
@@ -77,6 +88,16 @@ class FinishedPage:
 
 class PageFailed(Exception):
     """The child did not make the page. Says how it ended, nothing of the document."""
+
+
+def quick(result: DocumentResult, crops: dict[str, bytes]) -> bool:
+    """Is the page made faster on the first view than a child is started to make it ahead?"""
+    sizes = [png_size(png) for png in crops.values()]
+    return (
+        len(result.elements) <= QUICK_ELEMENTS
+        and None not in sizes
+        and sum(size[0] * size[1] for size in sizes if size) <= QUICK_PIXELS
+    )
 
 
 def make(
@@ -138,10 +159,13 @@ def make_isolated(
         lambda stdin: pickle.dump((inputs, options), stdin, protocol=pickle.HIGHEST_PROTOCOL),
         LIMIT_S,
         waiting=waiting,
+        max_output=MAX_TEXT_BYTES + 2 * crops,
     )
     if done.returncode != 0:
         raise PageFailed(f"exit status {done.returncode}")
     head, _, html = done.stdout.partition(b"\n")
+    if len(head) > MAX_HEAD_BYTES:
+        raise PageFailed("answer too large")
     answer = _Answer.model_validate_json(head)
     return FinishedPage(inputs, html.decode("utf-8"), _stored(answer.result), answer.pictures)
 

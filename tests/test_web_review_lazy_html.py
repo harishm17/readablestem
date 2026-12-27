@@ -49,17 +49,19 @@ def convert_again(site: Site) -> str:
     return job_id
 
 
-def test_a_converted_document_is_stored_as_its_first_view_would_make_it(site):
+def test_a_converted_document_is_stored_as_its_first_view_would_make_it(site, monkeypatch):
     """Nobody waits for it: the conversion ends with the file a view would make, and with what
     is stored beside it."""
-    stored = site.job(site.job_id)
+    monkeypatch.setattr(finished_page, "QUICK_ELEMENTS", -1)
+    job_id = convert_again(site)
+    stored = site.job(job_id)
     assert stored.status == "done" and stored.html_stale is False
     with session_scope(site.ctx.factory) as session:
-        job = session.get(Job, site.job_id)
+        job = session.get(Job, job_id)
         assert job is not None
         job.html_stale = True
-    assert site.browser.get(f"/jobs/{site.job_id}").status_code == 200
-    made = site.job(site.job_id)
+    assert site.browser.get(f"/jobs/{job_id}").status_code == 200
+    made = site.job(job_id)
     for name in ("html", "html_version", "result_json", "open_decisions", "state_facts"):
         assert getattr(made, name) == getattr(stored, name), name
 
@@ -76,6 +78,7 @@ def test_a_title_set_after_the_page_was_made_is_not_lost(site, monkeypatch):
             job.title_override = "Set at the last moment"
         return page
 
+    monkeypatch.setattr(finished_page, "QUICK_ELEMENTS", -1)
     monkeypatch.setattr(finished_page, "make_isolated", then_titled)
     job_id = convert_again(site)
     assert fetch(site.browser, f"/jobs/{job_id}/download").status_code == 200
@@ -84,6 +87,7 @@ def test_a_title_set_after_the_page_was_made_is_not_lost(site, monkeypatch):
 
 def test_a_file_made_again_encodes_only_the_pictures_that_changed(site, monkeypatch):
     """Also in a process that never saw them: after a restart, or another document's deletion."""
+    assert site.browser.get(f"/jobs/{site.job_id}").status_code == 200  # makes it the first time
     encoded, real = [], figure_images._student_image
     monkeypatch.setattr(
         figure_images, "_student_image", lambda *args: encoded.append(1) or real(*args)
