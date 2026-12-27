@@ -75,7 +75,8 @@ any subdirectory. Outside a checkout they fall back to the working directory. Ba
 ## CI
 
 `.github/workflows/ci.yml` runs on every pull request, every push to `main`, weekly (Monday
-05:41 UTC) and by hand.
+05:41 UTC) and by hand. A push to `main` repeats only what the pull request has not already
+tested ("On `main`", below).
 Jobs, by check name:
 
 | Check | Notes |
@@ -86,7 +87,8 @@ Jobs, by check name:
 | `pytest -m browser (Playwright Chromium, shard i/2)` | Browser tests, two shards of three xdist workers each |
 | `workflow suite (replay of the recorded answers, shard i/2)` | `pytest -m workflow`: corpus files converted by the real app from recorded answers, in two shards. Tests that need answers kept out of the repository are skipped and listed. LaTeXML and bubblewrap are installed and `READABLESTEM_REQUIRE_SANDBOX_TESTS=1` is set, since the hostile-input files include LaTeX sources |
 | `LaTeX source in the real sandbox` | Installs LaTeXML and bubblewrap, runs `ops sandbox-probe` and the LaTeX source tests with `READABLESTEM_REQUIRE_SANDBOX_TESTS=1`, so a missing sandbox fails |
-| `CI passed` | Fails if any job failed or was cancelled; require this one in branch protection |
+| `tested on the pull request?` | On a push to `main`: did the merged pull request already pass on exactly this tree? ("On `main`", below) |
+| `CI passed` | Fails if any job failed, was cancelled, or was skipped without `tested` saying so; require this one in branch protection |
 
 The other jobs (`postgres`, `docker`, `pip-audit`, `eval gate`, `gitleaks`) are described in
 [operations.md](operations.md) and in the comments of `ci.yml`. Branch protection is not configured on the repo today.
@@ -96,12 +98,24 @@ The other jobs (`postgres`, `docker`, `pip-audit`, `eval gate`, `gitleaks`) are 
 which is where a newer interpreter's refusals show; that leg runs on `main`, weekly and by
 hand, not on a pull request. `make ci-local` runs both.
 
+**On `main`.** A merge is not tested twice. The job `tested` (`scripts/tested_on_pr.sh`) finds the
+pull request a push to `main` came from. When its last run passed on exactly the tree that was
+pushed, only `static` on 3.14 runs, because no pull request runs that leg. Three rules make "the
+same tree" true. The pull request's head must hold everything `main` held before the merge, since
+its run tests the head merged with `main`. Its base branch must never have been changed. And the
+two trees must be equal. The script runs everything when a file that a cache key is made from
+changed (`uv.lock`, `pyproject.toml`, `corpus.json`, `tests/test_web_browser.py`, `ci.yml`),
+because `main` and other pull requests cannot read a cache that a pull request saved. It also runs
+everything after a direct push and whenever it cannot tell. The job's log gives the reason. Update
+a branch from `main` before its last run, or the merge is tested again. To run everything on `main`
+anyway, start `ci.yml` by hand.
+
 **What runs elsewhere.** The proof replay at the tag (`make proof`, `.github/workflows/
 proof.yml`) checks out the tag's own code and lockfile, so a branch cannot change its result:
 it runs weekly and by hand. CodeQL (`codeql.yml`) scans on `main` and
 weekly. The slow-machine replay of the whole corpus (`tests/test_determinism.py`, about 17
 minutes) is a `slow` test, run by hand before a release. The EPUB validators (`epub.yml`)
-run on changes to the export. No workflow calls a paid model: the live measurements of
+run on a pull request that changes the export, and by hand. No workflow calls a paid model: the live measurements of
 `docs/eval.md` are run by hand.
 
 **Shards.** `pytest --shard 2/3` runs the second of three shards (`tests/_sharding.py`,
@@ -144,7 +158,7 @@ state.
 Playwright's Chromium (`~/.cache/ms-playwright`) and axe-core are cached with `actions/cache`.
 
 **Cancelling.** A newer push to a pull request cancels that pull request's earlier runs of
-`ci.yml`, `codeql.yml` and `proof.yml` (and `eval-guard.yml`). Runs on `main` and manual
+`ci.yml`, `epub.yml` and `eval-guard.yml`. Runs on `main` and manual
 runs are never cancelled.
 
 ## Speech oracles (optional)

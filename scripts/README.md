@@ -7,7 +7,7 @@ in git at `bfe933e8` (`git show bfe933e8:scripts/<name>.py`).
 
 | Files | What they are for | Explained in |
 |---|---|---|
-| `check_shards.py`, `dead_code.py`, `eval_guard.py`, `check_imagemagick_policy.sh` | Run by CI: every test ran once across the shards, nothing in `src/` is uncalled, a change to a model, a prompt or an acceptance rule comes with its evaluation, and the image's ImageMagick policy | [docs/development.md](../docs/development.md); [docs/eval.md](../docs/eval.md), "Eval guard" |
+| `check_shards.py`, `dead_code.py`, `eval_guard.py`, `check_imagemagick_policy.sh`, `tested_on_pr.sh` | Run by CI: every test ran once across the shards, nothing in `src/` is uncalled, a change to a model, a prompt or an acceptance rule comes with its evaluation, the image's ImageMagick policy, and whether a merge was already tested on its pull request | [docs/development.md](../docs/development.md); [docs/eval.md](../docs/eval.md), "Eval guard" |
 | `dependency_record.py`, `make_glyph_names.py`, `page_dates.py`, `corpus_refresh.py` | Keep generated files and records in step with the code | [docs/development.md](../docs/development.md) |
 | `layout_identity.py`, `glyph_ownership.py` | Layout checks: the same output before and after a change, every glyph accounted for | [docs/development.md](../docs/development.md), [docs/layout.md](../docs/layout.md) |
 | `brand_icons.py`, `hero_assets.py`, `hero_screenshot.py` | Draw the site's icons, the link-preview image and the landing page's equation block; take the landing page's product picture | [docs/web.md](../docs/web.md) |
