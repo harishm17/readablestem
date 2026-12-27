@@ -413,6 +413,23 @@ def edge_label(latex: str, labels: Sequence[str]) -> tuple[str, str] | None:
     return None
 
 
+def without_own_label(latex: str, label: str) -> str | None:
+    """The reading without the equation's own printed number (`label`, "2.4", "A.1" or "3a") where
+    it stands apart from the formula at either end, after a comma or a space wider than the one
+    before an argument; None when it does not. `f(4)` in equation (4) keeps its 4."""
+    number = rf"\(\s*{re.escape(label.strip('() '))}\s*\)"
+    apart = r"(?:\s|~|(?<!\\),|\\[;: ]|\\q?quad(?![A-Za-z]))"
+    ends = r"(?P<end>(?:\\end\{[a-z*]+\}\s*)?)"
+    trailing = re.search(rf"(?P<lead>{apart}+){number}\s*{ends}$", latex)
+    if trailing is not None and trailing["lead"].strip():
+        kept = latex[: trailing.start()].rstrip()
+        return f"{kept} {trailing['end']}".strip() if kept else None
+    leading = re.match(rf"\s*{number}(?P<tail>{apart}+)", latex)
+    if leading is not None and leading["tail"].strip():
+        return latex[leading.end() :].strip() or None
+    return None
+
+
 class Item(NamedTuple):
     """One glyph of the box with its place: character, left and right edge, middle of its height,
     font size."""

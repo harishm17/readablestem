@@ -21,6 +21,7 @@ from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from datetime import UTC, date, datetime
 from enum import StrEnum
+from typing import Any
 
 from sqlalchemy import (
     JSON,
@@ -186,8 +187,8 @@ class Job(Base):
     # stated (`ConversionOptions.language`, read by `web.notation.conversion_options`).
     language: Mapped[str | None] = mapped_column(String(16))
     # The upload form's "Convert scanned or handwritten pages": the pages `page_type` calls
-    # scanned or handwritten are read from an image of the page (ADR 0007) and the job's spend
-    # cap allows for it (`web.worker.job_caps`). Without it they are kept as images.
+    # scanned or handwritten are read from a picture of the page (ADR 0007) and the job's spend
+    # cap allows for it (`web.worker.job_caps`). Without it they are kept as pictures.
     image_pages: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     # One part of a larger file converted in parts (T3-3, `web.routes.parts`): the id of the
     # waiting file it was cut from (the same for every part, not a foreign key: the waiting
@@ -440,6 +441,21 @@ class JobNotFinished(Base):
     reason: Mapped[str] = mapped_column(String(16))  # a `core.types.NotFinishedReason`
     done: Mapped[int] = mapped_column(Integer)
     total: Mapped[int] = mapped_column(Integer)  # `NotFinished.of`
+
+
+def db_safe(value: Any) -> Any:
+    """`value` with NUL characters removed from every string (keys included).
+
+    Text extracted from a PDF can contain U+0000, which Postgres refuses in text and
+    JSON columns. Left in, the result could never be stored.
+    """
+    if isinstance(value, str):
+        return value.replace("\x00", "") if "\x00" in value else value
+    if isinstance(value, dict):
+        return {db_safe(k): db_safe(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [db_safe(v) for v in value]
+    return value
 
 
 class ReviewEdit(Base):

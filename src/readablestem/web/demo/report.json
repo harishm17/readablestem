@@ -15072,7 +15072,7 @@
         "figure": {
           "role": "photo",
           "figure_type": "photo",
-          "alt": "Photo of a long, low jet-powered car seen from the side on a track, with large clouds of smoke behind and around it, showing the kind of car discussed in the text.",
+          "alt": "A long, low jet-powered car seen from the side on a track, with large clouds of smoke behind and around it, showing the kind of car discussed in the text.",
           "decorative": false,
           "needs": "Only to see what the jet car in the example looks like.",
           "long_description": null,
@@ -15099,9 +15099,9 @@
           },
           {
             "name": "alt.no_redundant_prefix",
-            "passed": false,
+            "passed": true,
             "severity": "warning",
-            "code": "redundant_prefix"
+            "code": null
           },
           {
             "name": "alt.not_filename",
@@ -15137,7 +15137,7 @@
         "calls": [],
         "reason": null,
         "reviewed": false,
-        "review": "optional",
+        "review": "none",
         "group_key": null,
         "group_size": null
       },

@@ -7,11 +7,12 @@
 {% set kinds = {"html": "the HTML file", "canvas": "the Canvas zip", "cartridge": "the Common Cartridge", "docx": "the Word file", "epub": "the EPUB"} %}
 {% block title %}Download a draft of {{ job.filename }}?{% endblock %}
 {% block content %}
+<p class="crumb"><a href="/jobs/{{ job.id }}">Back to the document</a></p>
 <h1>Download a draft of {{ job.filename }}?</h1>
 <p>{{ decisions }} {{ "decision is" if decisions == 1 else "decisions are" }} still open.
-  {{ draft }} The file's name ends in &ldquo;-draft&rdquo;, and it opens with this line:</p>
+  {{ draft }}</p>
+<p>The file's name ends in “-draft”, and its first line says:</p>
 <p class="draft-mark" role="note">{{ banner }}</p>
-<p>Make the decisions first, then download it again, before you give it to students.</p>
 <ul class="actions">
   <li><a class="button" href="{{ review_url }}">Review {{ decisions }} {{ "decision" if decisions == 1 else "decisions" }} first</a></li>
   <li>
@@ -23,5 +24,4 @@
     </form>
   </li>
 </ul>
-<p><a href="/jobs/{{ job.id }}">Back to {{ job.filename }}</a></p>
 {% endblock %}

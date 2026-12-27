@@ -74,7 +74,7 @@ def group_card(page) -> None:
     assert images.count() == 3
     for i in range(3):
         assert images.nth(i).evaluate("img => img.complete && img.naturalWidth > 0")
-    expect(page.locator(".group-fact")).to_contain_text("Suggested: keep them as headings.")
+    expect(page.locator(".group-fact")).to_contain_text("Headings fit better.")
     no_overflow(page)
 
 

@@ -128,7 +128,7 @@ def chooser_context(
     process, is not made, and the file's bytes are not loaded."""
     s = ctx.settings
     now = utcnow()
-    from readablestem.web.outcome import image_pages_cost
+    from readablestem.web.outcome import scan_page_limit
     from readablestem.web.routes.jobs import IMAGE_PAGE_WHAT, Placed, scans_note
 
     with session_scope(ctx.factory) as session:
@@ -169,7 +169,7 @@ def chooser_context(
         else "Choose what happens to the scanned pages"
         if choice
         else "Choose which pages to convert",
-        "only_cost": image_pages_cost(s, pending.image_count(row.scans_json).found or None),
+        "scan_limit": scan_page_limit(s, pending.image_count(row.scans_json).found or None),
         "preview_rows": rows,
         "preview_summary": preview_summary(rows, left, next_day_start(now), covered),
         "pending": row,

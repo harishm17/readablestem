@@ -90,15 +90,12 @@ def test_open_decisions_are_the_headline_and_the_review_is_one_click_away(web):
     status = page_text(section_of_status(html))
     assert label in status and "Converted" not in status
     assert "3 decisions need you before you give it to students." in status
-    actions = html[
-        html.index('id="next-actions"') : html.index("</ul>", html.index("next-actions"))
-    ]
     # The review is the status box's next step, one click from the top of the page.
-    status_box = html[html.index('id="job-status"') : html.index('id="next-actions"')]
+    status_box = html[html.index('id="job-status"') : html.index('id="student-page-heading"')]
     assert re.search(
-        rf'<a [^>]*href="/jobs/{job_id}/review\?item=p1-e5">Review 3 decisions</a>', status_box
+        rf'<a [^>]*href="/jobs/{job_id}/review\?item=p1-e5"><span>Review 3 decisions', status_box
     )
-    assert f'href="/jobs/{job_id}/draft">Download a draft (3 decisions open)</a>' in actions
+    assert f'href="/jobs/{job_id}/draft"' in html
     assert f'href="/jobs/{job_id}/download"' not in html  # downloading asks first
     assert 'id="ready-heading"' not in html
 
@@ -130,7 +127,7 @@ def test_a_text_decision_is_one_decision_and_deciding_it_makes_the_job_shareable
     response = web.browser.post(f"/jobs/{job_id}/review/{paragraph.id}", data=form)
     assert response.status_code == 303
     html = web.browser.get(f"/jobs/{job_id}").text
-    assert title(html).startswith("Ready to post:")
+    assert title(html).startswith("Converted:")
 
 
 def section_of_main(html: str) -> str:
@@ -207,7 +204,16 @@ def test_a_result_a_newer_version_stored_keeps_its_page_and_its_file(web, part):
             data["elements"] = [{**data["elements"][0], "kind": "hologram"}, *data["elements"][1:]]
         else:
             data["page_routes"] = [{"page": 0, "route": "r9", "reason": "new"}]
+        data["pipeline_version"] = "999.0.0"
+        job.error_code = "budget_daily"
         job.result_json = data
+        if part == "decisions_open":  # a shape only the version that counted them can read
+            job.result_json = {
+                **data,
+                "stopped_by": "budget_daily",
+                "fixes": [{**fix, "reason": {"code": "new"}} for fix in data["fixes"]],
+            }
+            job.open_decisions = 3
         if part == "changed_since":
             output.output_changed(job, output.DECISION)
     has_file = part in ("element", "page_route")
@@ -218,7 +224,9 @@ def test_a_result_a_newer_version_stored_keeps_its_page_and_its_file(web, part):
     assert ("Download the HTML file" in section_of_status(page.text)) is has_file
     file = client.get(f"/jobs/{job_id}/download", follow_redirects=True)
     assert file.status_code == (200 if has_file else 409)
-    assert client.get("/app").status_code == 200
+    listed = client.get("/app")
+    assert listed.status_code == 200 and said in page_text(listed.text)
+    assert f'action="/jobs/{job_id}/retry"' not in listed.text
     review = client.get(f"/jobs/{job_id}/review", follow_redirects=True)
     assert review.status_code == 409 and said in page_text(review.text)
     assert "<form" not in section_of_main(review.text)
@@ -294,10 +302,9 @@ def test_a_draft_download_asks_first_and_says_what_students_get(web):
     assert page.status_code == 200
     text = page_text(page.text)
     assert "3 decisions are still open." in text
-    assert "For 1 equation and 1 figure, students will get the tool's suggestion as it is." in (
-        text
-    )  # the abstained equation is the image
-    assert "1 equation is an image marked “Not converted”." in text
+    # (the abstained equation is the picture)
+    assert "For 1 equation and 1 figure, students will get the converted version" in text
+    assert "1 equation is a picture marked “Not converted”." in text
     assert (
         f'<a class="button" href="/jobs/{job_id}/review?item=p1-e5">Review 3 decisions first'
         in (page.text)

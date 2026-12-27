@@ -29,16 +29,18 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 from typing import Literal
 
+from markupsafe import Markup
+
 from readablestem.config import Settings
 from readablestem.web import strings
 from readablestem.web.database import as_utc
-from readablestem.web.dates import format_when
+from readablestem.web.dates import format_when, time_tag
 from readablestem.web.db import Job, utcnow
 
 Mode = Literal["day", "week", "dev"]
 WEEK_DAYS = 7
-# Under this long left, the job page says when it is deleted right under the status box; with
-# more, the line sits in "Settings and sharing" (ux-visual-design #3).
+# Under this long left, the job page says when it is deleted at the top; with more, the line
+# sits in the fold `#settings` (ux-visual-design #3).
 SOON = timedelta(hours=6)
 # The documents list marks a document as ending soon when this little of its time is left
 # (a quarter of the shortest window, `retention_hours` by default).
@@ -133,31 +135,29 @@ def window_words(settings: Settings, mode: str) -> str:
 
 
 def kept_line(settings: Settings, mode: str, retain_until: datetime | None) -> str:
-    """The job page's one line: the day and time the document is kept until, and why."""
-    when = format_when(retain_until)
+    """The job page's one line: the day and time the document is deleted, and why."""
+    when = time_tag(retain_until, "short")
     if not when:
         return ""
     if mode == "dev":
-        return (
-            f"Kept until {when}, {window_words(settings, mode)} after upload. "
-            "Working on it does not change that."
+        return Markup("Deletes {}, {} after upload. Working on it does not change that.").format(
+            when, window_words(settings, mode)
         )
-    return (
-        f"Kept until {when}, {window_words(settings, mode)} after you last work on it. "
-        "Your decisions, edits and downloads restart that time; sharing does not."
-    )
+    return Markup(
+        "Deletes {}, {} after you last work on it. Decisions, edits and downloads restart "
+        "that time. Sharing does not."
+    ).format(when, window_words(settings, mode))
 
 
 def keep_hint(until: datetime) -> str:
     """Beside "Keep for 7 days": the time it would be kept until."""
-    return f"Then it is kept until {format_when(until)}."
+    return Markup("Deletes {} instead.").format(time_tag(until, "short"))
 
 
-def keep_done(until: datetime | None) -> str:
+def keep_done() -> str:
     """The notice after "Keep for 7 days" worked."""
     return (
-        f"This document will be kept for {WEEK_DAYS} days from now"
-        f"{', until ' + format_when(until) if until else ''}. "
+        f"This document will be kept for {WEEK_DAYS} days from now. "
         "Only you and the people you share it with can see it."
     )
 
@@ -178,9 +178,9 @@ def restart_clock_and_say(job: Job, settings: Settings, now: datetime | None = N
     if not restart_clock(job, settings, now):
         return ""
     after = as_utc(job.retain_until)
-    if before is not None and after is not None and after - before < WORTH_SAYING:
+    if after is None or (before is not None and after - before < WORTH_SAYING):
         return ""
-    return f"It is now kept until {format_when(after)}."
+    return f"The document is kept for {span_words(after - (now or utcnow()))} from now."
 
 
 def last_hours_note(retain_until: datetime | None, now: datetime | None = None) -> str:

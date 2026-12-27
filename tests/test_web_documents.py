@@ -23,6 +23,7 @@ from fixtures.web.support import (
 from readablestem.core import structure_move
 from readablestem.core.content_budget import PAGE_CONTENT_BUDGET_BYTES
 from readablestem.core.types import Status
+from readablestem.pipeline import checked
 from readablestem.web import states
 from readablestem.web.db import Job, JobStatus, session_scope
 from readablestem.web.pdf_probe import ProbeRejected, inspect
@@ -180,9 +181,27 @@ def test_the_privacy_notice_mentions_usage_events(web):
 # --------------------------------------------------------------------------- list facts
 
 
+def test_a_partly_converted_document_is_listed_without_counting_it_again(web, monkeypatch):
+    """One page kept as a picture gives a document an outcome code. Its result is read for the
+    note about that page, but every view of the list used to count every equation again."""
+    job_id = finish(web, filename="part.pdf", decided=True)
+    with session_scope(web.ctx.factory) as session:
+        job = session.get(Job, job_id)
+        assert job is not None
+        job.result_json = {**(job.result_json or {}), "image_only_pages": [0]}
+        job.error_code = "pages_not_converted"
+
+    def counted_again(*_args, **_kwargs):
+        raise AssertionError("the list counted a stored result again")
+
+    monkeypatch.setattr(checked, "of_result", counted_again)
+    listed = text(web.browser.get("/app").text)
+    assert states.TABLE["partly_converted"].label in listed
+
+
 def test_a_stopped_document_is_listed_with_what_needs_you_and_offers_try_again(web):
-    """F-414: a stopped document is not grouped with the ones still working: it is under
-    "Needs you" with its reason in its label and "Try again" as its next step."""
+    """F-414: a stopped document is listed with its reason in its label and "Try again"
+    as its next step, unlike one still waiting."""
     finish(web, filename="decide.pdf")
     stopped = finish(web, filename="stopped.pdf")
     waiting = job_id_from(upload(web.browser, make_pdf(1), filename="waiting.pdf"))
@@ -191,7 +210,7 @@ def test_a_stopped_document_is_listed_with_what_needs_you_and_offers_try_again(w
         assert job is not None
         job.status, job.error_code = JobStatus.FAILED, "timeout"
     html = web.browser.get("/app/documents", headers={"HX-Request": "true"}).text
-    needs = html[html.index(f'id="docs-{states.NEEDS}"') : html.index("</table>")]
-    assert f'id="doc-{stopped}"' in needs and f'id="doc-{waiting}"' not in needs
-    assert states.TABLE["stopped_service"].label in text(needs)
-    assert re.search(rf'action="/jobs/{stopped}/retry".*?id="act-{stopped}"', needs, re.S)
+    row = next(r for r in html.split("<tr ") if f'id="doc-{stopped}"' in r)
+    assert states.TABLE["stopped_service"].label in text(row)
+    assert re.search(rf'action="/jobs/{stopped}/retry".*?id="act-{stopped}"', row, re.S)
+    assert f'action="/jobs/{waiting}/retry"' not in html

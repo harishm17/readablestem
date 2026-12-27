@@ -78,6 +78,27 @@ mtable[data-aligned-rows="true"] mtd[columnalign="left"] { padding-left: 0; }
 mtable[data-aligned-rows="false"] mtd[columnalign="right"] { padding-right: 0.4em; }
 mtable[data-aligned-rows="false"] mtd[columnalign="left"] { padding-left: 0.4em; }
 """.replace("@MATH_FONT@", math_font.MATH_FONT_STACK)
+# A crossed-out unit or a boxed answer. Chrome and Edge do not draw `menclose` (it is not in MathML
+# Core), so the line or the box is drawn here; Firefox and Safari draw their own, and the test for
+# their prefixed properties keeps this from doubling it. `static/app.css` has the same rules.
+ENCLOSED = """\
+@supports not ((-moz-appearance: none) or (-webkit-hyphens: none)) {
+  menclose { --line: max(1px, 0.06em); --to: calc(50% - var(--line) / 2);
+    --from: calc(50% + var(--line) / 2); --no: linear-gradient(transparent, transparent);
+    --up: initial; --down: initial; --across: initial;
+    padding: 0 0.1em; print-color-adjust: exact;
+    background-image: var(--up, var(--no)), var(--down, var(--no)), var(--across, var(--no)); }
+  menclose[notation~="updiagonalstrike"] { --up: linear-gradient(to bottom right,
+    transparent var(--to), currentColor var(--to), currentColor var(--from),
+    transparent var(--from)); }
+  menclose[notation~="downdiagonalstrike"] { --down: linear-gradient(to bottom left,
+    transparent var(--to), currentColor var(--to), currentColor var(--from),
+    transparent var(--from)); }
+  menclose[notation~="horizontalstrike"] { --across: linear-gradient(transparent var(--to),
+    currentColor var(--to), currentColor var(--from), transparent var(--from)); }
+  menclose[notation~="box"] { padding: 0.25em 0.3em; border: max(1px, 0.06em) solid; }
+}
+"""
 LISTS = """\
 ul, ol { margin: 0 0 1em; padding-left: 1.75em; }
 li > ul, li > ol { margin: 0.25em 0 0; }

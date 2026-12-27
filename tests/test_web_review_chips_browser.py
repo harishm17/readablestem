@@ -77,8 +77,8 @@ def test_the_choices_are_operated_from_the_keyboard_and_nothing_is_preselected(s
     # It is the group's only control, named by what it means, and described by how it would
     # be read aloud.
     described = chip.get_attribute("aria-describedby")
-    assert "read aloud roughly as" in page.locator(f"#{described}").inner_text().lower()
-    group = page.get_by_role("group", name="Where the proposal above has")
+    assert "read aloud" in page.locator(f"#{described}").inner_text().lower()
+    group = page.get_by_role("group", name="Where the student page has")
     assert group.count() == 1
     # Keyboard only: focus it by Tab from the heading, press Enter.
     page.locator("#decision-title").focus()
@@ -94,7 +94,7 @@ def test_the_choices_are_operated_from_the_keyboard_and_nothing_is_preselected(s
     # The notice after a decision is a status region (announced), and the choice was saved.
     notice = page.locator('#decision-notice[role="status"]')
     notice.wait_for()
-    assert "was saved" in notice.inner_text()
+    assert "Saved." in notice.inner_text()
     assert page.get_by_role("button", name="Undo").count() == 1  # and it can be taken back
     context.close()
     # (Space works the same: it is a button)
