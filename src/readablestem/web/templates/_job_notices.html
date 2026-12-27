@@ -2,10 +2,12 @@
 {# What the file does not handle, and what is worth a look, per page (pipeline/notices.py
    and web/job_page.py `notice_lists`). A notice never adds a decision: when one has a
    decision, the line links to it and says whether it is still open. The same notice on several
-   pages is one line, each page number a link to it there (`_one_line_per_repeat`). #}
+   pages is one line, each page number a link to it there (`_one_line_per_repeat`).
+   `notices_part` picks the list: `not_handled` stands on the page, `worth_checking` is a fold and
+   `handled` is in "What was converted and checked". #}
 {% macro notice_items(lines, job_id, links=true) %}
 {% for line in lines %}
-<li><strong>{% if line.pages %}Pages {% for n, place in line.pages %}{% if not loop.first %}{{ " and " if loop.last else ", " }}{% endif %}{% if place and links %}<a href="/jobs/{{ job_id }}/review?{{ place }}">{{ n }}</a>{% else %}{{ n }}{% endif %}{% endfor %}{% else %}{{ line.where }}{% endif %}:</strong> {{ line.text }}{% if line.count > 1 %} ({{ line.count }} times){% endif %}
+<li><strong>{% if line.pages %}Pages {% for n, place in line.pages %}{% if not loop.first %}{{ " and " if loop.last else ", " }}{% endif %}{% if place and links %}<a href="/jobs/{{ job_id }}/review?{{ place }}">{{ n }}</a>{% else %}{{ n }}{% endif %}{% endfor %}{% else %}{{ line.where }}{% endif %}:</strong> {{ line.text }}{% if line.count > 1 and line.code != "image_page_converted" %} ({{ line.count }} times){% endif %}
   {#- T3-7: which link or figure, and where it is. Document content, for the owner only. #}
   {% if line.decision or line.with_label %}{# a decision's own link names it #}
   {% elif line.names %} <span class="notice-names">{{ line.lead }}: {% for name in line.names %}“{{ name }}”{% if not loop.last %}, {% endif %}{% endfor %}.</span>{% elif line.snippet %} <span class="notice-names">In the text “{{ line.snippet }}”.</span>{% endif %}
@@ -19,6 +21,7 @@
   </details>{% endif %}</li>
 {% endfor %}
 {% endmacro %}
+{% if notices_part == "not_handled" %}
 {% if pg.notices.not_handled %}
 <section aria-labelledby="not-handled-heading">
   <h2 id="not-handled-heading">Not handled in this file</h2>
@@ -27,21 +30,18 @@
   </ul>
 </section>
 {% endif %}
-{% if pg.notices.handled %}
+{% endif %}
+{% if notices_part == "handled" and pg.notices.handled %}
 <section aria-labelledby="handled-heading">
-  <h2 id="handled-heading">Handled in this file</h2>
+  <h3 id="handled-heading">Handled in this file</h3>
   <ul class="check-list">
     {% for line in pg.notices.handled %}<li>{{ line.text }}</li>
     {% endfor %}
   </ul>
 </section>
 {% endif %}
-{% if pg.notices.worth_checking %}
-<section aria-labelledby="worth-checking-heading">
-  <h2 id="worth-checking-heading">{{ strings.WORTH_A_LOOK }}</h2>
-  <p class="hint">None of these holds anything up.</p>
-  <ul class="check-list">
-    {{ notice_items(pg.notices.worth_checking, job.id, job.can_review) }}
-  </ul>
-</section>
+{% if notices_part == "worth_checking" %}
+<ul class="check-list" aria-labelledby="worth-checking-heading">
+  {{ notice_items(pg.notices.worth_checking, job.id, job.can_review) }}
+</ul>
 {% endif %}

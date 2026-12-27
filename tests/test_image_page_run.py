@@ -95,11 +95,12 @@ def test_a_scanned_page_becomes_elements_and_fixes_with_a_tier_each():
     assert kinds(result)[:2] == [Kind.FIGURE, Kind.HEADING]  # the original page, then the title
     by_reason = {f.element_id: f for f in result.fixes}
     [heading] = [e for e in result.elements if e.kind is Kind.HEADING]
-    assert by_reason[heading.id].review == "optional"
+    assert by_reason[heading.id].review == "none"
     paragraphs = [e for e in result.elements if e.kind is Kind.PARAGRAPH]
     sure, unsure = (by_reason[p.id] for p in paragraphs)
-    # the sure paragraph holds a formula and nothing failed: a note, not a decision
-    assert (sure.status, sure.review) == (Status.ACCEPTED, "optional")
+    # the page's own notice says once that its words were read from a picture
+    assert [n.review for n in result.notices if n.code == "image_page_converted"] == ["optional"]
+    assert (sure.status, sure.review) == (Status.ACCEPTED, "none")
     assert (unsure.status, unsure.review) == (Status.NEEDS_REVIEW, "required")
     [table] = [e for e in result.elements if e.kind is Kind.TABLE]
     # nothing the table's checks object to: a note (a picture of a table has no text layer)

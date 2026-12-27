@@ -5,9 +5,10 @@ stored on the job as `Job.office_json`). Here the counts become two things:
 
 - notices (`core.types.Notice`, whole document), added to the result when it is stored: open
   tracked changes in a Word file are *required* (listed under "Not handled in this file", and
-  the job is "Ready", not "Ready to post"); speaker notes, hidden slides and comments are
-  *optional* ("Worth a look"). Each says how many; none quotes the file.
-- `read_lines`: the sentences of the job page's "How this file was read" section.
+  the job is held until a person has looked: `look_first`, `web.states`); speaker notes,
+  hidden slides and comments are *optional* ("Worth a look"). Each says how many; none quotes
+  the file.
+- `read_lines`: the sentences the job page adds to how the file was read (`#results`).
 
 The counts the census does not hold (hidden text, fields, text boxes, headers, footers, tables)
 were left out because no sentence needs them.

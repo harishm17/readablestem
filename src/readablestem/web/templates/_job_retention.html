@@ -2,8 +2,8 @@
 {% from "components/forms.html" import form with context %}
 {# When this document is kept until, why, and the one way to keep it longer
    (web/retention.py writes every word: `retention_line`, `keep_label`, `keep_hint`). It sits
-   under the status box on a state that has something to keep, and in the Delete group
-   otherwise (_job_body.html). `keep_until` is when "Keep for 7 days" would end it, or none
+   in the fold `#settings`, or at the top of the page in the document's last hours
+   (`retention_soon`, _job_body.html). `keep_until` is when "Keep for 7 days" would end it, or none
    when the button would change nothing. The time slides: it runs from the owner's last work
    on the document, not from the upload, and what people the document is shared with do never
    moves it (routes/jobs.py `restart_owner_clock`). The opt-in 30 days run from upload and do

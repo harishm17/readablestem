@@ -37,7 +37,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from readablestem.core.types import Element, Fix, ModelCall
-from readablestem.web.db import StepRecord, session_scope
+from readablestem.web.db import StepRecord, db_safe, session_scope
 from readablestem.web.logsafe import log_event, log_exception
 
 logger = logging.getLogger(__name__)
@@ -115,7 +115,7 @@ class DbStepCache:
                         job_id=self._job_id,
                         element_id=element.id,
                         input_key=key,
-                        fix_json=_without_nul(payload),
+                        fix_json=db_safe(payload),
                     )
                 )
         except Exception as exc:  # the job may have been deleted meanwhile; never fatal
@@ -155,7 +155,7 @@ class DbStepCache:
                         job_id=self._job_id,
                         element_id=slot,
                         input_key=key,
-                        fix_json=_without_nul(row),
+                        fix_json=db_safe(row),
                     )
                 )
         except Exception as exc:  # the job may have been deleted meanwhile; never fatal
@@ -170,18 +170,6 @@ class DbStepCache:
                 steps=self.reused,
                 saved_usd=round(self.reused_usd, 6),
             )
-
-
-def _without_nul(value):
-    """The payload with NUL characters taken out of every string (Postgres refuses them in
-    JSON; the same rule as `worker.db_safe`)."""
-    if isinstance(value, str):
-        return value.replace("\x00", "") if "\x00" in value else value
-    if isinstance(value, dict):
-        return {_without_nul(k): _without_nul(v) for k, v in value.items()}
-    if isinstance(value, list):
-        return [_without_nul(v) for v in value]
-    return value
 
 
 def forget(session: Session, job_id: str) -> None:

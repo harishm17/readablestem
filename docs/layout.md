@@ -1530,13 +1530,14 @@ order change what is read more than options run together do); the other flag kee
 required notice. The notice (`option_labels`, `rtl_text`, listed under "Not handled in this
 file") is derived from the pending decision (`notices.from_fixes`) and goes when it is made.
 A result stored before this has only the reason; `notices.from_reasons` still lists the
-notice, and `web.states` still holds that job at "Ready". The reviewer's tool
+notice, and `web.states` still holds that job (`look_first`). The reviewer's tool
 for a block that is still whole is "Split it" in the page tools (docs/web.md, "The page
 tools"); the notice's words say so.
 
-Lines the page reader left out are put back as paragraphs with the reason
-`text.lines_missing` (docs/page-reader.md, "The text-layer check"): all of a page's are
-one decision.
+Lines the page reader left out are put back as paragraphs (docs/page-reader.md, "The text-layer
+check"). Those whose words in a row may not be what the page shows (maths, a power at full size, a
+line under another) have the reason `text.lines_missing`, and all of a page's are one decision;
+the others have an optional note, `text.lines_added`.
 
 Another doubt is found after the page is drawn, not by layout: the conservation check
 (`output_audit.text_off_page`, called by `run` straight after `assemble.render_html`, on PDF
@@ -3004,9 +3005,9 @@ decides each fix:
 |---|---|---|
 | display equation | an equation element with the picture-of-an-equation reason and the page reader's LaTeX in `page_latex`; the equation step reads the crop of its box and compares (ADR 0006's two readings) | **required** only where a check on the list asks (a crop that reads differently, a symbol the box does not show); `equation.no_text_layer` is a note (ADR 0012) |
 | table | a TABLE element, `TableFix` from the model's grid through the table step's constructor and checks | **required** only where a check asks (`no_text_layer` and the reader's confidence are notes) |
-| paragraph, list item | an element and a `PARAGRAPH` fix | optional (the reader's `high`, `medium` or `low` is a note); **required** with an `[illegible]` or with an inline formula that failed |
+| paragraph, list item | an element and a `PARAGRAPH` fix | none at `high` (the page's notice `image_page_converted` says once that its words were read from a picture); optional at `medium` or `low`; **required** with an `[illegible]` or with an inline formula that failed |
 | inline formula | an inline equation element validated like any LaTeX, accepted without a decision of its own (it rides with its paragraph) | none |
-| heading | a heading element with the page reader's level (`REASON_IMAGE_HEADING`); the heading step repairs the outline, then `tier_headings` | optional; required as for prose, or when the heading step asks |
+| heading | a heading element with the page reader's level (`REASON_IMAGE_HEADING`); the heading step repairs the outline, then `tier_headings` | as for prose; required too when the heading step asks |
 | figure | a figure element, the description as its alt text | optional at `high`; required otherwise |
 
 A display equation whose crop cannot be read (box off the page, "not an equation") keeps the page
@@ -3327,7 +3328,7 @@ The document's language (`DocumentResult.lang`, `lang_source`):
 4. else "en": source "default" and the notice `lang_assumed`.
 
 No language holding 60 % of the letters adds `lang_mixed`. `lang_assumed` and
-`lang_mixed` are required checks (`web.states`): the job is not "Ready to post" until the
+`lang_mixed` are required checks (`web.states`): the job says it is a thing to look at until the
 owner confirms or changes the language on the job page
 (`text_pass.set_document_language`, source "user"). `lang_detected` stays optional.
 
@@ -3497,7 +3498,7 @@ adds nothing and no new kind of run exists. The paragraph is made by the text pa
 passage languages, so no model request changes (the context texts were cut before). Ids are one past the
 highest on the page and only `order` is renumbered. Layout keeps no `notes` field, so a
 note is a paragraph whose words an edit can change like any other. The notice `annotations_read`
-(required, the whole document, a count) says how many were read, and holds the job at "Ready".
+(required, the whole document, a count) says how many were read, and holds the job (`look_first`).
 
 An attached file (an annotation on a page or an entry of the file's embedded files) is not
 converted. The optional notice `attachments_not_converted` carries the count and, in

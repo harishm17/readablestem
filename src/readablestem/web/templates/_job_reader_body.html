@@ -6,19 +6,15 @@
    job sends this out of band (web/poll.py, `_job_status.html`). #}
 {% if job.status == "done" and job.exportable %}
 <section id="ready" aria-labelledby="ready-heading">
-  <h2 id="ready-heading">Read it</h2>
+  <h2 id="ready-heading" class="visually-hidden">Read it</h2>
   <ul class="actions">
     <li><a class="button" href="/jobs/{{ job.id }}/view">Open the document</a></li>
-    <li><a href="/jobs/{{ job.id }}/listen">Listen to it</a></li>
+    <li><a class="act" href="/jobs/{{ job.id }}/listen">Listen to it</a></li>
   </ul>
-  <h3 id="files-heading">Download</h3>
-  <ul class="actions" aria-labelledby="files-heading">
-    <li><a class="button-secondary" href="/jobs/{{ job.id }}/download">Download the HTML file</a></li>
-    {% include "_job_files.html" %}
-  </ul>
+  <h2 id="files-heading">Download</h2>
+  {% include "_job_files.html" %}
 </section>
 {% endif %}
 {% if not job.finished %}
 <p class="hint"><a href="/jobs/{{ job.id }}">Refresh the status</a></p>
 {% endif %}
-<p><a href="/app">Back to My documents</a></p>

@@ -60,12 +60,20 @@ def machine_date(value: datetime | None) -> str:
     return when.strftime("%Y-%m-%dT%H:%M:%SZ") if when is not None else ""
 
 
-def time_tag(value: datetime | None) -> Markup:
+def time_tag(value: datetime | None, form: str = "full") -> Markup:
     """A time for the page body: `<time datetime>` saying it in UTC, which app.js rewrites in
     the reader's own time zone; without JavaScript the UTC text stays (the `utc` template
-    filter). Not for <title> or attributes: use `format_when` there."""
-    if value is None:
+    filter). `form="short"` (the `utc_short` filter) is the day and time alone, for a table column:
+    app.js adds the weekday and "in 3 hours" to the full one. Not for <title> or attributes: use
+    `format_when` there."""
+    when = as_utc(value)
+    if when is None:
         return Markup("")
+    if form == "short":
+        words = f"{when:%b} {when.day}, {format_time(when)}"
+        return Markup('<time class="local-time" data-form="short" datetime="{}">{}</time>').format(
+            machine_date(value), words
+        )
     return Markup('<time class="local-time" datetime="{}">{}</time>').format(
         machine_date(value), format_when(value, "short")
     )

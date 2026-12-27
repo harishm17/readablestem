@@ -90,7 +90,7 @@ def test_group_decisions_work_without_javascript(site, browser, job):
     page.goto(url)
     card = page.locator(f"#group-card-{GROUP}")
     assert "appears 3 times" in card.inner_text()
-    card.get_by_role("button", name=re.compile("^Apply to all 3")).click()
+    card.get_by_role("button", name=re.compile("^Keep all 3 as headings")).click()
     assert page.url == f"{url}?at=item-p2-e2#item-p2-e2"  # the next decision: the equation
     assert "Kept 3 headings as they are." in page.locator("#review-progress").inner_text()
     assert page.locator(f"#group-card-{GROUP}").count() == 0

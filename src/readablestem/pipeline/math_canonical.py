@@ -68,6 +68,18 @@ def latex_stream(latex: str) -> list[str] | None:
         return None
 
 
+_WEIGHT = re.compile(r"^(?:bold-italic|bold|italic|normal|sans-serif|monospace):(?=.)")
+
+
+def symbols_said(latex: str) -> list[str] | None:
+    r"""`latex_stream` with the styles that make another symbol of a letter (`\mathcal{P}`,
+    `\mathfrak{g}`) and without those that only set it bold, italic or upright."""
+    try:
+        return [_WEIGHT.sub("", atom) for atom in sym.symbols_of_latex(latex)]
+    except (eq.MathMLError, ValueError, RecursionError):
+        return None
+
+
 def mathml_stream(mathml: str) -> list[str] | None:
     """The same stream for MathML (the equation step's reading)."""
     try:

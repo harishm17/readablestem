@@ -388,7 +388,7 @@ def _field_rows(fields: Sequence[FormField], rows: Sequence[_Row]) -> list[_Row]
 def _page_rows(
     page: pymupdf.Page,
     raw: list[dict] | None = None,
-    covered: set[tuple[int, int]] | frozenset[tuple[int, int]] = frozenset(),
+    covered: set[tuple] | frozenset[tuple] = frozenset(),
     ledger: PageLedger | None = None,
 ) -> list[_Row]:
     """One row per PyMuPDF line (not yet merged), in display coordinates.
@@ -414,7 +414,7 @@ def _page_rows(
                 size, font, flags = float(span["size"]), span["font"], int(span["flags"])
                 colour = int(span.get("color") or 0)
                 for ch in span["chars"]:
-                    if covered and page_type.origin_key(ch["origin"]) in covered:
+                    if covered and page_type.is_covered(ch, covered):
                         if ledger is not None:
                             ledger.drop("covered", (ch.get("gid", -1),))
                         continue
@@ -1373,6 +1373,13 @@ def page_paint(page: pymupdf.Page) -> tuple[list[Strike], list[Highlight]]:
                 box = (min(px, qx), y - half, max(px, qx), y + half)
                 marks.append(Strike(display.box(box)))
     return marks, lit
+
+
+def page_rules(pdf_bytes: bytes, page: int) -> list[BBox]:
+    """The thin horizontal lines drawn on a page (`page_paint`): fraction bars, the bars of
+    roots, underlines, strikes. Same document cache, turn and lock as `render_page`."""
+    with _cached_page(pdf_bytes, page) as sheet:
+        return [] if sheet is None else [mark.bbox for mark in page_paint(sheet)[0]]
 
 
 def _filled_rectangle(drawing: dict[str, Any]) -> bool:

@@ -100,12 +100,17 @@ def unnamed_recipients(settings: Settings) -> list[tuple[str, str]] | None:
 def sent_material_problems(settings: Settings, *, today: date | None = None) -> list[str]:
     """What stops these settings from sending what they send: for each kind of material that
     is on (`web.recipients.sent_material`), the rendered privacy notice must state it in its
-    own words, the rendered vendor line must carry its words, and the row must be dated with
-    the day it was first stated in public, not later than `today` (UTC), and `today` must not be
+    own words, and the row must be dated with the day it was first stated in public, not later than
+    `today` (UTC), and `today` must not be
     before the day the row says it starts (`starts`, when it has one). A setting that sends
     something new therefore cannot start in production before the page says so with its date
     (privacy.html, "Changes to this notice"). Empty when all is stated."""
-    from readablestem.web.recipients import html_text, sent_material, vendor_line_text
+    from readablestem.web.recipients import (
+        html_text,
+        model_vendor,
+        sent_material,
+        vendor_line_text,
+    )
 
     notice = rendered_notice(settings)
     if notice is None:
@@ -115,6 +120,11 @@ def sent_material_problems(settings: Settings, *, today: date | None = None) -> 
         return ["web/templates/_vendor_line.html is missing"]
     today = today or datetime.now(UTC).date()
     problems = []
+    if model_vendor(settings) not in vendor:
+        problems.append(
+            f"web/templates/_vendor_line.html: MODEL_PROVIDER={settings.model_provider} but the "
+            "vendor line does not name the company"
+        )
     for m in sent_material(settings):
         switches = [s.upper() for s in m.switches if getattr(settings, s)] or ["always on"]
         sends = f"{' and '.join(switches)} sends {m.label.lower()}"
@@ -122,12 +132,6 @@ def sent_material_problems(settings: Settings, *, today: date | None = None) -> 
             problems.append(
                 f"web/templates/privacy.html: {sends} but the privacy notice does not say so"
             )
-        for _slot, words in m.vendor:
-            if words.format(to=" and ".join(m.to)) not in vendor:
-                problems.append(
-                    f"web/templates/_vendor_line.html: {sends} but the vendor line does not say so"
-                )
-                break
         if m.stated is None:
             problems.append(
                 f"web/recipients.py: {sends} but its row has no date it was first stated in public"
