@@ -341,3 +341,44 @@ def test_a_decision_opened_while_the_file_is_made_makes_it_a_draft(site, monkeyp
         assert get(reader, job + path).status_code == 403, path
     assert assemble.DRAFT_STATE_META in get(site.browser, f"{job}/view").text
     assert get(site.browser, "/app/download").status_code == 409  # its one document is held back
+
+
+@pytest.mark.parametrize("when", ["while it waits", "while it is drawn"])
+@pytest.mark.parametrize("gone", ["document", "share"])
+def test_a_page_whose_document_or_share_goes_meanwhile_is_not_served(site, monkeypatch, gone, when):
+    from fastapi.testclient import TestClient
+
+    from fixtures.web.support import login
+    from readablestem.web import drawing
+    from readablestem.web import review as review_rules
+    from readablestem.web.auth import set_allowed
+    from readablestem.web.db import JobShare
+
+    with session_scope(site.ctx.factory) as session:
+        set_allowed(session, "reviewer@example.edu", allowed=True)
+        session.add(JobShare(job_id=site.job_id, email="reviewer@example.edu", role="review"))
+    reviewer = TestClient(site.app, follow_redirects=False)
+    login(reviewer, "reviewer@example.edu")
+    took = []
+
+    def take_away():
+        if not took:
+            took.append(gone)
+            with session_scope(site.ctx.factory) as session:
+                if gone == "document":
+                    retention.delete_jobs(session, [site.job_id])
+                else:
+                    session.delete(session.scalars(select(JobShare)).one())
+
+    place, name = (drawing, "wait_for") if "waits" in when else (review_rules, "rerender_job_html")
+    act = getattr(place, name)
+
+    def meanwhile(first, *args, **kwargs):
+        if place is drawing:
+            drawing.give_back(first)
+        take_away()
+        return act(first, *args, **kwargs)
+
+    monkeypatch.setattr(place, name, meanwhile)
+    assert reviewer.get(f"/jobs/{site.job_id}/preview").status_code == 404
+    assert took

@@ -20,7 +20,7 @@ import time
 import unicodedata
 from collections.abc import Callable, Iterator, Mapping
 from dataclasses import asdict, dataclass, replace
-from datetime import datetime
+from datetime import date, datetime
 from functools import partial
 from pathlib import PurePosixPath
 from typing import Annotated, Any, NamedTuple
@@ -31,8 +31,10 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import RedirectResponse, Response
 from pydantic import ValidationError
 from sqlalchemy import func, select, update
+from sqlalchemy.exc import TimeoutError as SATimeoutError
 from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import set_committed_value
+from sqlalchemy.orm.exc import ObjectDeletedError
 
 from readablestem.config import Settings
 from readablestem.core import sandbox, uid
@@ -58,6 +60,7 @@ from readablestem.web import (
     bundle,
     documents,
     drafts,
+    drawing,
     events,
     export_store,
     notation,
@@ -545,6 +548,19 @@ def restart_owner_clock(
             say_also(request, note)
 
 
+def restart_clocks(session: Session, jobs: list[Job], settings) -> list[Job]:
+    """Those of `jobs` that are still there, read again, with their deletion clocks restarted: a
+    file of several documents takes long enough to make for one of them to be deleted."""
+    there = set()
+    for job in sorted(jobs, key=lambda job: job.id):  # one order, so two requests cannot block
+        if session.get(Job, job.id, with_for_update=True, populate_existing=True) is None:
+            continue
+        if not expired(job):
+            retention.restart_clock(job, settings)
+            there.add(job)
+    return [job for job in jobs if job in there]
+
+
 def _missing(session: Session, job_id: str, user: CurrentUser, job: Job | None) -> PageError:
     """The 404 for a job that cannot be shown. Its owner learns that it was deleted and
     why (an expired row still waiting for the purge, or the upload in their own usage
@@ -606,6 +622,30 @@ def _unchanged(session: Session, job: Job) -> bool:
     return now is not None and tuple(now) == _moves(job)
 
 
+def _drawn(
+    session: Session, job: Job, checked_on: date | None, audience: str = "student"
+) -> tuple[str, DocumentResult]:
+    """`job`'s page made from its stored result, and that result as the render left it: the one
+    place where a request for a file draws it, with no connection held (`web.drawing`). Nothing is
+    stored here: the callers ask for the row again before they store or serve."""
+    from readablestem.web.review import rerender_job_html
+
+    def stored_page() -> str | None:
+        html = job.html  # read in the drawing, only when a picture is not in memory
+        drawing.give_back(session)
+        return html
+
+    with drawing.turn(session, short=drawing.is_short(session, job)):
+        crops, stored, _ = _crops(session, job.id), job.result_json or {}, job.pictures
+        drawing.give_back(session)
+        result = DocumentResult.model_validate(stored)
+        with drafts.cleaned_equations(job.id):
+            html = rerender_job_html(
+                job, result, crops, checked_on=checked_on, audience=audience, page=stored_page
+            )
+    return html, result
+
+
 def _remade(ctx: AppContext, session: Session, job: Job) -> bool:
     """Make `job`'s HTML file again from its stored result and store it. False when the row
     changed meanwhile: nothing is stored then, and the caller reads the job again.
@@ -614,22 +654,15 @@ def _remade(ctx: AppContext, session: Session, job: Job) -> bool:
     was made from (`_moves`). What the list and the draft gate read of a result
     (`documents.list_facts`, `states.finished_facts`) is stored with it, as the render can open
     a decision (`decoration.settle`): the gate then answers for this file, not the one before."""
-    from readablestem.web.review import rerender_job_html
-
     status, attempts, result_version, output_version = _moves(job)  # before the render
     try:
-        result = DocumentResult.model_validate(job.result_json or {})
         with (
             notation.in_force(ctx.factory, ctx.settings, job.id, session),
             figure_images.recorded() as pictures,
-            drafts.cleaned_equations(job.id),
         ):
-            html = rerender_job_html(
-                job,
-                result,
-                _crops(session, job.id),
-                checked_on=last_decision(session, job),
-            )
+            html, result = _drawn(session, job, last_decision(session, job))
+    except (SATimeoutError, ObjectDeletedError):
+        raise  # the server is busy, or the document is gone: nothing is wrong with this page
     except Exception as exc:
         if job.html is None or not job.file_current:
             raise  # a review write changed the result: no stored page says what it says
@@ -704,12 +737,13 @@ def current_file[T](
     file or for the checks of it. The student note's date is the day of the last decision, not
     of the render.
 
-    A render holds no lock on the row (a dense 100-page document takes seconds, a scanned one
-    twenty, and every write to the job and every other render of it would wait that long, each
-    holding a pooled connection). A write that comes meanwhile wins: the job is read, asked for
-    and made again, and the last of `RENDER_TRIES` holds the row, so it always ends with the
-    document as it is. No file of an earlier version is ever served. The session's work so
-    far is committed after a render, so call this before any write of the route's own.
+    A render holds no lock on the row and no connection (`_drawn`): a dense 100-page document
+    takes seconds, a scanned one twenty, and every write to the job would wait that long, and
+    every other page of the site once there are ten such renders. A write that comes meanwhile
+    wins: the job is read, asked for and made again, and the last of `RENDER_TRIES` holds the
+    row, so it always ends with the document as it is. No file of an earlier version is ever
+    served. The session's work so far is committed before a render and after it, so call this
+    before any write of the route's own.
 
     A page made by an older renderer is out of date too (`assemble.RENDER_VERSION`, written
     in the page's head): it is made again once from the stored result, so a fix to the
@@ -723,18 +757,24 @@ def current_file[T](
 
     for tries_left in range(RENDER_TRIES, 0, -1):
         last = tries_left == 1
+        session.info[drawing.KEEPS_ROW] = last
         job = job_access(session, job_id, user, VIEW, lock=last, again=True)
         state = allowed(job)
-        if job.status == JobStatus.DONE and _out_of_date(job):
-            remade = _remade(ctx, session, job)
-            if not last:  # the last try keeps the row until the request ends
-                session.commit()
-            if not remade:
-                continue
-            state = allowed(job)
-        taken = read(job, state)
+        try:
+            if job.status == JobStatus.DONE and _out_of_date(job):
+                remade = _remade(ctx, session, job)
+                if not last:  # the last try keeps the row until the request ends
+                    session.commit()
+                if not remade:
+                    continue
+                state = allowed(job)
+            taken = read(job, state)
+        except ObjectDeletedError:  # deleted while it waited to be drawn: `job_access` says so
+            continue
         if last or _unchanged(session, job):
-            return CurrentFile(job, state, taken)
+            # A share can be removed, or the document's time end, while the page waits or is drawn.
+            job_access(session, job_id, user, VIEW)
+            return CurrentFile(job, allowed(job), taken)
     raise RuntimeError("the job's row changed under a lock")
 
 
@@ -756,19 +796,12 @@ def served_html(ctx: AppContext, session: Session, job: Job, state: output.Expor
     if not state.draft:
         return job.html or ""
     from readablestem.pipeline.assemble import CHECKER
-    from readablestem.web.review import rerender_job_html
 
     try:
         checked_on = last_decision(session, job)
 
         def make() -> str:
-            result = DocumentResult.model_validate(job.result_json or {})
-            crops = _crops(session, job.id)
-            with drafts.cleaned_equations(job.id):
-                html = rerender_job_html(
-                    job, result, crops, checked_on=checked_on, audience=CHECKER
-                )
-            return output.marked(html, state)
+            return output.marked(_drawn(session, job, checked_on, CHECKER)[0], state)
 
         with notation.in_force(ctx.factory, ctx.settings, job.id, session) as options:
             made_from = (
@@ -778,7 +811,13 @@ def served_html(ctx: AppContext, session: Session, job: Job, state: output.Expor
                 checked_on,
                 None if options is None else options.model_dump_json(),
             )
-            return drafts.page_of(job.id, made_from, make)
+            # Another request may be drawing it. Who keeps the row does not wait for that: the
+            # other may need a connection to end.
+            if session.info.get(drawing.KEEPS_ROW):
+                return make()
+            return drafts.page_of(session, job.id, made_from, make)
+    except (SATimeoutError, ObjectDeletedError):
+        raise
     except Exception as exc:
         log_exception(logger, "draft_page_not_remade", exc, job_id=job.id)
     return output.marked(job.html or "", state)
@@ -2858,6 +2897,7 @@ def combine_parts(request: Request, job_id: str, user: UserDep, format: str = "h
         if file_type != "html":
             name = name.removesuffix(".html") + "." + file_type
             media = exports.media_type(file_type)
+        as_read = [_moves(k.job) for k in kept]
         try:
             body = combine_rules.combined_file(
                 session,
@@ -2890,10 +2930,17 @@ def combine_parts(request: Request, job_id: str, user: UserDep, format: str = "h
                 "available, and each part is its own document.",
                 context={"job_id": job.id},
             ) from None
-        taken = [k.job.id for k in kept]
-        for item in kept:
-            retention.restart_clock(item.job, ctx.settings)
-    for part_id in taken:
+        # Joined from the parts as they were read: one deleted or changed since is not joined.
+        there = restart_clocks(session, [k.job for k in kept], ctx.settings)
+        if [_moves(job) for job in there] != as_read:
+            raise PageError(
+                409,
+                "The parts changed while they were joined",
+                "A part was deleted or changed meanwhile. Nothing was downloaded. Try again to "
+                "join the parts as they are now.",
+                context={"job_id": job_id},
+            )
+    for part_id in [k.job.id for k in kept]:
         events.record_download(
             ctx.factory,
             ctx.settings,
@@ -2989,15 +3036,14 @@ def view(request: Request, job_id: str, user: UserDep) -> Response:
     with session_scope(ctx.factory) as session:
         # The preview can be saved as it is, so a draft says so here as in its download; a
         # reader is never shown one (`output.shown`).
-        html = current_file(
+        job, _, html = current_file(
             ctx,
             session,
             job_id,
             user,
             output.shown,
             lambda job, state: served_html(ctx, session, job, state),
-        ).taken
-        job = job_access(session, job_id, user, VIEW)
+        )
         if output.may_take_draft(role_of(session, job, user) or VIEW):
             job.seen()
     events.record(
