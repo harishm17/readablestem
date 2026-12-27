@@ -1344,9 +1344,9 @@ def _style_colour(node: Node) -> tuple[int, int, int] | None:
 
 def _coloured_passage(element: Element, start: int, end: int, extra: object) -> bool:
     """Is this span a passage printed in a colour that is not body text (the PDF path's own
-    rule: `text_pass.is_run_colour`), with a letter, a digit or a formula in it once trimmed
+    rule: `contrast.is_run_colour`), with a letter, a digit or a formula in it once trimmed
     of spaces? Such passages are counted (`COLOUR_NOTICE`), not kept."""
-    from readablestem.pipeline.text_pass import is_run_colour
+    from readablestem.pipeline.contrast import is_run_colour
 
     rgb = extra
     if not (isinstance(rgb, tuple) and len(rgb) == 3) or not is_run_colour(rgb, None):

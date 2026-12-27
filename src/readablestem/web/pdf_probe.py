@@ -91,6 +91,7 @@ import unicodedata
 from typing import TYPE_CHECKING, Any
 
 from readablestem.core import content_budget, structure_bound, structure_move
+from readablestem.core.childenv import limit_memory
 from readablestem.core.images import MAX_UPLOAD_IMAGE_PIXELS
 from readablestem.web import tagged_cut
 
@@ -300,20 +301,6 @@ def move_limit(size: int) -> int:
     what holding the file as objects and as the written copies takes (the moved bytes are at
     most `structure_move.moved_cap` of the upload)."""
     return MEMORY_LIMIT_BYTES + MOVE_MEMORY_PER_BYTE * size
-
-
-def limit_memory(max_bytes: int = MEMORY_LIMIT_BYTES) -> None:
-    """Cap this process's address space (Linux, macOS). Best effort elsewhere."""
-    try:
-        import resource
-
-        soft, hard = resource.getrlimit(resource.RLIMIT_AS)
-        if hard != resource.RLIM_INFINITY:
-            max_bytes = min(max_bytes, hard)
-        if soft == resource.RLIM_INFINITY or soft > max_bytes:
-            resource.setrlimit(resource.RLIMIT_AS, (max_bytes, hard))
-    except (ImportError, ValueError, OSError):
-        pass
 
 
 # --------------------------------------------------------------------------- review images

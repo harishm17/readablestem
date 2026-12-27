@@ -65,7 +65,7 @@ from io import BytesIO
 from pathlib import Path
 from typing import TYPE_CHECKING, BinaryIO
 
-from readablestem.core.childenv import child_env
+from readablestem.core.childenv import child_env, limit_memory
 
 if TYPE_CHECKING:
     from readablestem.config import Settings
@@ -744,8 +744,6 @@ def office_context(kinds: tuple[str, ...], word_source: bool) -> dict[str, objec
 
 def main(argv: list[str] | None = None) -> int:
     """`SOFFICE TIMEOUT_S`: file on stdin; a JSON line, then the PDF when it worked."""
-    from readablestem.web.pdf_probe import limit_memory
-
     args = sys.argv[1:] if argv is None else argv
     limit_memory(WRAPPER_MEMORY_BYTES)
     out = sys.stdout.buffer
