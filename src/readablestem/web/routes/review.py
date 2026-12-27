@@ -205,7 +205,8 @@ DONE_MESSAGES = {
 }
 DESCRIPTION_REMOVED = "The description was taken away."
 # A figure's text: "Save changes" settles it; "Save for later" keeps it waiting.
-FIGURE_SAVED_ACCEPTED = "Saved. Students now get your alt text."
+FIGURE_SAVED_ACCEPTED = "Saved. Students get your description."
+FIGURE_SAVED_DECORATIVE = "Saved as decoration: screen readers skip it."
 FIGURE_SAVED_OPEN = (
     "Saved for later. This figure still needs your decision: choose Looks right when the "
     "alt text is right."
@@ -219,8 +220,11 @@ WRITING_SAVED_OPEN = (
 # A table edit: the decision stays open while a required check fails (web.review
 # `table_still_open`), and the grid read from the PDF is not checked against itself.
 TABLE_OPEN = (
-    "Saved, but a required check still fails, so the table still waits for your decision: "
-    "put the rest right, or keep the picture."
+    "Saved. A check still finds something wrong with this table, so it waits for your decision."
+)
+TABLE_OPEN_NO_TEXT = (
+    "Saved. The PDF has no text to check this table against. Compare the rest with the picture, "
+    "then choose Looks right."
 )
 USE_LOCAL_DONE = (
     "Compare it with the picture: the tool could not check its words against anything else."
@@ -388,9 +392,13 @@ def done_message(change: ReviewChange, element: Element | None, origin: str = "p
     message = DONE_MESSAGES.get(change.action, "Done.")
     if change.action == "edit" and change.fix.kind is Kind.FIGURE:
         message = WRITING_SAVED_ACCEPTED if writing else FIGURE_SAVED_ACCEPTED
+        if change.fix.figure is not None and change.fix.figure.decorative:
+            message = FIGURE_SAVED_DECORATIVE
     if change.action == "edit" and change.fix.kind is Kind.TABLE:
         if change.fix.pending:
-            message = TABLE_OPEN
+            asks = [c for c in change.fix.failed_checks if triage.asks_check(Kind.TABLE, c)]
+            alone = all(c.code in NOTHING_TO_COMPARE for c in asks)
+            message = TABLE_OPEN_NO_TEXT if alone else TABLE_OPEN
         elif change.note == USE_LOCAL_NOTE:
             message = USE_LOCAL_DONE
     if change.note:  # what a table edit changed ("Row 2, column 3 changed.")
@@ -1175,6 +1183,7 @@ def _item(
     # A table the reviewer gave a grid (the one read from the PDF) is converted now: the
     # pipeline's reason stays stored, but no longer says why it is not.
     reason = fix.reason if table is None or not table.in_document else None
+    views = [_check_view(c, fix, note=optional) for c in fix.failed_checks]
     return ReviewItem(
         element_id=fix.element_id,
         kind=fix.kind.value,
@@ -1185,7 +1194,8 @@ def _item(
         status_label=status_words(fix, element, origin),
         pending=needs_attention(fix.status),
         confidence_label=confidence_label(fix.confidence),
-        checks=[_check_view(c, fix, note=optional) for c in fix.failed_checks],
+        # two checks that say the same thing are one line
+        checks=list({v.text: v for v in views}.values()),
         reason=explain_reason(
             reason, scan_cost=scan_cost, not_read=element is not None and element.page in not_read
         )
@@ -1403,7 +1413,7 @@ def why_asked(fix: Fix, scan_cost: str = "", not_read: bool = False) -> str | No
     for check in fix.failed_checks:
         return explain_check(check, fix=fix).text
     if fix.pending and fix.confidence is not None:
-        return "Nothing looks wrong, but the tool was not sure enough to use it without asking you."
+        return "No check found a fault, but the tool was not sure of it."
     return None
 
 

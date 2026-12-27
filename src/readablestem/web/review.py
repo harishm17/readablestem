@@ -96,7 +96,6 @@ from readablestem.pipeline.notices import TEXT_DECISION_KINDS, TEXT_NOTICE_OF
 from readablestem.pipeline.page_type import KEPT_IMAGE_REASONS, KEPT_PAGE_REASONS
 from readablestem.pipeline.speech import SPEECH_VERSION
 from readablestem.web import reading_chips
-from readablestem.web.edit_check import MEANING_CODES
 from readablestem.web.messages import explain_check
 
 if TYPE_CHECKING:
@@ -676,13 +675,17 @@ def apply_review(
     # Only a heading decision can move other headings: the outline before it, to compare.
     places = heading_places(result) if fix.kind is Kind.HEADING else {}
     overridden = False
+    waited = fix.pending
     status = STATUS_FOR_ACTION[action]
     if keep_open:
         status = fix.status  # saved, and still waiting for its decision
     if action == "edit" and fix.kind is Kind.TABLE:
         warnings, note = edit_table(fix, element, form, anyway=anyway)
-        overridden = anyway and any(c.code in MEANING_CODES for c in warnings)
-        if table_still_open(warnings, element_id):
+        overridden = anyway and any(c.code in triage.MEANING_CODES for c in warnings)
+        # A table already accepted is not asked about again because the PDF has no text to hold
+        # it against: that was so before, and no edit can change it.
+        clearable = [c for c in warnings if waited or c.code not in NOTHING_TO_COMPARE]
+        if table_still_open(clearable, element_id):
             # A table is changed one cell or setting at a time: while a required check
             # still fails (a header problem, a cell unlike the PDF, flattened maths), the
             # change is saved and the decision stays open, so one edit cannot settle a
@@ -690,7 +693,7 @@ def apply_review(
             status = Status.NEEDS_REVIEW
     elif action == "edit":
         warnings = _edit(result, fix, element, form, anyway=anyway, keep_open=keep_open)
-        overridden = anyway and any(c.code in MEANING_CODES for c in warnings)
+        overridden = anyway and any(c.code in triage.MEANING_CODES for c in warnings)
     fix.status = status
     fix.by_hand = fix.by_hand or action == "edit"
     if status in {Status.ACCEPTED, Status.EDITED}:
@@ -971,8 +974,10 @@ def _edit_figure(
         validate.check_alt(alt, decorative=decorative, caption=element.caption if element else None)
     )
     if failed := _blocking(checks):
+        long = any(c.code == "too_long" for c in failed)
+        now = f" It has {len(alt)} characters now." if long else ""
         raise ReviewInvalid(
-            [FieldError(fid, "Your alt text was not saved. " + plain_failed(failed))], values
+            [FieldError(fid, f"Your alt text was not saved. {plain_failed(failed)}{now}")], values
         )
     details, detail_checks = _edited_details(
         fix, form, values, decorative=decorative, keep_open=keep_open
@@ -1819,6 +1824,10 @@ def cell_region(
     if box is None:
         return "This cell has no place on the page to read from. Type the LaTeX yourself."
     return grid, cell, box
+
+
+# The checks of a table that say only that the PDF has no text to compare it with.
+NOTHING_TO_COMPARE = frozenset({"no_pdf_text", "no_text_layer"})
 
 
 def table_still_open(failed: list[Check], element_id: str) -> bool:

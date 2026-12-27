@@ -38,24 +38,6 @@ from readablestem.web.messages import explain_check
 
 logger = logging.getLogger(__name__)
 
-# Failed checks that are about the meaning: the edit is not used without the reviewer's
-# explicit "Use my edit anyway". This is the reviewer's own typing held against the PDF, so it
-# keeps the letter-style codes that a proposal no longer asks about (`core.triage.REASONS` lists
-# those as notes, 2026-12-05): a person who types a plain omega over a bold one is told so.
-MEANING_CODES = frozenset(
-    {
-        "symbol_mismatch",
-        "text_layer_mismatch",
-        "style_mismatch",
-        "course_notation_mismatch",
-        "glyph_style_mismatch",
-        "sign_mismatch",
-        "number_mismatch",
-        "case_mismatch",
-        "species_mismatch",
-        "accent_mismatch",
-    }
-)
 # What the compare sentences (`web.compare`) are about, for each meaning-level code.
 _SAID_FOR = {
     "style_mismatch": ("style",),
@@ -153,7 +135,7 @@ def check_equation_edit(element: Element | None, fix: Fix, typed: str) -> EditCh
     said = compare_equation(element, edited, other="your edit").said
     for check in out.failed:
         code = check.code or ""
-        if code in MEANING_CODES:
+        if code in triage.MEANING_CODES:
             found = [s for about in _SAID_FOR[code] for s in said.get(about, [])]
             out.meaning.extend(
                 s for s in found or [explain_check(check).text] if s not in out.meaning
@@ -192,7 +174,7 @@ def check_cell_edit(layer: str | None, typed: str, *, current: str | None = None
         return out
     for check in out.failed:
         said = explain_check(check).text
-        if (check.code or "") in MEANING_CODES:
+        if (check.code or "") in triage.MEANING_CODES:
             if said not in out.meaning:
                 out.meaning.append(said)
         elif check.severity != "error" and said not in out.notes:

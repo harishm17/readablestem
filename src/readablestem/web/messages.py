@@ -253,7 +253,7 @@ CHECK_MESSAGES: dict[tuple[str, str], str] = {
         "keep it as a picture."
     ),
     ("page_reader.doubt", "reader_doubt"): (
-        "The tool was unsure of something here. It is listed below with the other way it may read."
+        "The tool was unsure of some of the words. They are listed below."
     ),
     ("page.second_look", "second_look"): (
         "The tool compared the finished page with your PDF a second time and found something to "
@@ -264,8 +264,8 @@ CHECK_MESSAGES: dict[tuple[str, str], str] = {
         "item: compare the page with your PDF and add what is missing."
     ),
     ("page_reader.not_enough", "description_not_enough"): (
-        "Words may not be enough for what this picture is for. Add what is missing, or ask for "
-        "a tactile or data version."
+        "Words may not be enough for what students do with this figure. Add what is missing, "
+        "such as a web address or the values."
     ),
     ("image_page.case_check", "case_mismatch"): (
         "A letter here is taller or shorter than the capital or small letter it was read as. "

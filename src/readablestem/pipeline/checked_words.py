@@ -11,8 +11,8 @@ Rules every sentence here keeps (honesty claims, CONTRIBUTING.md "Wording"):
 
 - A person "reviewed"; the tool's checks are "structure checks". Nothing says "checked" of
   a person's review, and nothing says a document is accessible or conforms to anything.
-- An optional note nobody opened is never counted as reviewed, and an "Accept anyway" is said
-  apart: "kept as the tool wrote them without a check passing".
+- An optional note nobody opened is never counted as reviewed, and an item kept although it
+  differs from the original is said apart.
 - A missing fact never gives a stronger claim: "every part the tool found" (parts it did not
   find are not counted), no date when the day is not known, no "all checks passed" when no
   checks are stored.
@@ -120,9 +120,15 @@ def maths_sentence(s: CheckedSummary) -> str:
     )
 
 
+def _kept_differing(k: int) -> str:
+    """What is said of the `k` items a person kept although a check found that they differ."""
+    were, differ = ("was", "it differs") if k == 1 else ("were", "they differ")
+    return f"{were} kept although a check found that {differ} from the original"
+
+
 def review_sentence(s: CheckedSummary) -> str:
     """One of three forms: not reviewed by a person; "Your instructor reviewed N of M parts
-    the tool flagged, on <date>."; and the same with the parts kept with a check failing.
+    the tool flagged, on <date>."; and the same with the parts kept although they differ from the original.
     An optional note nobody opened is in M, never in N."""
     if not s.reviewed:
         return NOT_REVIEWED
@@ -130,10 +136,7 @@ def review_sentence(s: CheckedSummary) -> str:
     flagged = "item the tool flagged" if s.flagged == 1 else "items the tool flagged"
     text = f"Your instructor reviewed {s.load.decided} of {s.flagged} {flagged}{when}."
     if k := s.accepted_failing:
-        were, them = ("was", "it") if k == 1 else ("were", "them")
-        text += (
-            f" {plural(k, 'item')} {were} kept as the tool wrote {them} without a check passing."
-        )
+        text += f" {plural(k, 'item')} {_kept_differing(k)}."
     return text
 
 
@@ -400,9 +403,7 @@ def finish_sentence(s: CheckedSummary, *, owner: bool = True) -> str:
             else f"{s.load.decided} of {flagged} reviewed{when}."
         )
         if k := s.accepted_failing:
-            text += f" {plural(k, 'item')} kept although a check did not pass."
-    if u := s.unopened:
-        text += f" {plural(u, 'optional item')} not opened."
+            text += f" {plural(k, 'item')} {_kept_differing(k)}."
     return text
 
 
@@ -481,10 +482,7 @@ def record_not_reviewed(s: CheckedSummary) -> list[str]:
             "and never opened by a person: not reviewed."
         )
     if k := s.accepted_failing:
-        lines.append(
-            f"{plural(k, 'item')} {'was' if k == 1 else 'were'} kept as the tool wrote "
-            f"{'it' if k == 1 else 'them'} with a check failing (“Accept anyway”)."
-        )
+        lines.append(f"{plural(k, 'item')} {_kept_differing(k)}.")
     return lines
 
 
@@ -492,9 +490,9 @@ def record_not_reviewed(s: CheckedSummary) -> list[str]:
 ACTION_ROWS = {
     "open": "Decisions still open",
     "accepted": "Accepted as proposed by a person",
-    "accepted_failing_check": "Accepted by a person with a check failing",
+    "accepted_failing_check": "Accepted by a person although it differs from the original",
     "edited": "Edited by a person",
-    "kept_as_image": "Kept as image by a person",
+    "kept_as_image": "Kept as a picture by a person",
     "marked_decorative": "Marked as decoration by a person",
     "optional_unopened": "Optional notes never opened",
 }

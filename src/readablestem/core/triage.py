@@ -810,11 +810,29 @@ def tier_reasons(fix: Fix) -> list[str]:
 # What people did, per decision (`action_of`). A heading group is one decision.
 OPEN = "open"  # still waiting for a person
 ACCEPTED = "accepted"  # a person accepted the proposal, every check of it passing
-ACCEPTED_FAILING = "accepted_failing_check"  # "Accept anyway": kept with a check failing
+ACCEPTED_FAILING = "accepted_failing_check"  # kept although it differs from the original
 EDITED = "edited"  # a person changed the proposal
 KEPT_IMAGE = "kept_as_image"  # a person kept the original picture
 DECORATIVE = "marked_decorative"  # a person marked a figure as decoration
 UNOPENED = "optional_unopened"  # accepted by the tool with a note nobody has opened
+# Failed checks that say the reading differs from the original where that changes the meaning. An
+# edit that fails one is used only with "Use my edit anyway" (`web.edit_check`): that is the
+# person's own typing, so the letter styles a proposal no longer asks about (`REASONS`) count too.
+# Any other failed check only says why the item was worth a look, and the person has looked.
+MEANING_CODES = frozenset(
+    {
+        "symbol_mismatch",
+        "text_layer_mismatch",
+        "style_mismatch",
+        "course_notation_mismatch",
+        "glyph_style_mismatch",
+        "sign_mismatch",
+        "number_mismatch",
+        "case_mismatch",
+        "species_mismatch",
+        "accent_mismatch",
+    }
+)
 DECIDED_ACTIONS = (ACCEPTED, ACCEPTED_FAILING, EDITED, KEPT_IMAGE, DECORATIVE)
 ACTIONS = (OPEN, *DECIDED_ACTIONS, UNOPENED)
 
@@ -832,9 +850,11 @@ def action_of(unit: Sequence[Fix]) -> str | None:
             return KEPT_IMAGE
         if fix.figure is not None and fix.figure.decorative and fix.kind is Kind.FIGURE:
             return DECORATIVE
-        if fix.status in (Status.EDITED, Status.REJECTED):  # a heading made bold text
+        # a heading made bold text; a table changed by hand and then accepted
+        if fix.status in (Status.EDITED, Status.REJECTED) or fix.by_hand:
             return EDITED
-        return ACCEPTED_FAILING if any(f.failed_checks for f in decided) else ACCEPTED
+        differs = any(c.code in MEANING_CODES for f in decided for c in f.failed_checks)
+        return ACCEPTED_FAILING if differs else ACCEPTED
     if any(f.optional_note for f in unit):
         return UNOPENED
     return None

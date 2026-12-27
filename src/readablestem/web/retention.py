@@ -181,7 +181,7 @@ def restart_clock_and_say(job: Job, settings: Settings, now: datetime | None = N
     after = as_utc(job.retain_until)
     if before is not None and after is not None and after - before < WORTH_SAYING:
         return ""
-    return f"It is now kept until {format_when(after)}."
+    return f"The document is kept for {span_words(after - (now or utcnow()))} from now."
 
 
 def last_hours_note(retain_until: datetime | None, now: datetime | None = None) -> str:

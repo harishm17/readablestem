@@ -223,7 +223,7 @@ def doubt_notes(element: Element | None) -> list[str]:
     if element is None:
         return []
     return [
-        f"{d.reading} (or: {d.alt})" if d.alt else f"{d.reading} (unclear on the page)"
+        f"“{d.reading}” may be “{d.alt}”" if d.alt else f"“{d.reading}” is hard to read"
         for d in element.doubts
     ]
 
