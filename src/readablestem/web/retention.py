@@ -29,10 +29,12 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 from typing import Literal
 
+from markupsafe import Markup
+
 from readablestem.config import Settings
 from readablestem.web import strings
 from readablestem.web.database import as_utc
-from readablestem.web.dates import format_when
+from readablestem.web.dates import format_when, time_tag
 from readablestem.web.db import Job, utcnow
 
 Mode = Literal["day", "week", "dev"]
@@ -133,24 +135,23 @@ def window_words(settings: Settings, mode: str) -> str:
 
 
 def kept_line(settings: Settings, mode: str, retain_until: datetime | None) -> str:
-    """The job page's one line: the day and time the document is kept until, and why."""
-    when = format_when(retain_until)
+    """The job page's one line: the day and time the document is deleted, and why."""
+    when = time_tag(retain_until, "short")
     if not when:
         return ""
     if mode == "dev":
-        return (
-            f"Kept until {when}, {window_words(settings, mode)} after upload. "
-            "Working on it does not change that."
+        return Markup("Deletes {}, {} after upload. Working on it does not change that.").format(
+            when, window_words(settings, mode)
         )
-    return (
-        f"Kept until {when}, {window_words(settings, mode)} after you last work on it. "
-        "Your decisions, edits and downloads restart that time; sharing does not."
-    )
+    return Markup(
+        "Deletes {}, {} after you last work on it. Decisions, edits and downloads restart "
+        "that time. Sharing does not."
+    ).format(when, window_words(settings, mode))
 
 
 def keep_hint(until: datetime) -> str:
     """Beside "Keep for 7 days": the time it would be kept until."""
-    return f"Then it is kept until {format_when(until)}."
+    return Markup("Deletes {} instead.").format(time_tag(until, "short"))
 
 
 def keep_done(until: datetime | None) -> str:

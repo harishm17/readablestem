@@ -126,7 +126,7 @@ from readablestem.web.quota import (
     retry_after,
     try_consume_pages,
 )
-from readablestem.web.security import VIEW_CSP
+from readablestem.web.security import PREVIEW_HEADERS, VIEW_CSP
 from readablestem.web.seo import is_head
 from readablestem.web.shares import OWNER, VIEW
 from readablestem.web.uploads import (
@@ -2907,6 +2907,24 @@ def view(request: Request, job_id: str, user: UserDep) -> Response:
         media_type="text/html; charset=utf-8",
         headers={"Content-Security-Policy": VIEW_CSP},
     )
+
+
+@router.get("/jobs/{job_id}/preview")
+def preview(request: Request, job_id: str, user: UserDep) -> Response:
+    """The student page as the job page shows it beside the next step: the same HTML as `view`, in
+    a frame of ours. Drawn by the page, not opened by a person, so it is not "looked at"
+    (`Job.seen`), not counted as a view and restarts nothing."""
+    ctx = get_ctx(request)
+    with session_scope(ctx.factory) as session:
+        html = current_file(
+            ctx,
+            session,
+            job_id,
+            user,
+            output.shown,
+            lambda job, state: served_html(ctx, session, job, state),
+        ).taken
+    return Response(html, media_type="text/html; charset=utf-8", headers=PREVIEW_HEADERS)
 
 
 def after_download_state(

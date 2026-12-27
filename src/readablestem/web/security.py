@@ -53,6 +53,13 @@ APP_CSP = "; ".join(
 # shown from our origin, so it runs sandboxed: no scripts, no forms, no same-origin access.
 VIEW_CSP = "sandbox; default-src 'none'; img-src data:; style-src 'unsafe-inline'"
 
+# The same document as the job page's own picture of it (`/jobs/{id}/preview`): only our pages may
+# frame it, and it still runs nothing.
+PREVIEW_HEADERS = {
+    "Content-Security-Policy": f"{VIEW_CSP}; frame-ancestors 'self'",
+    "X-Frame-Options": "SAMEORIGIN",
+}
+
 HSTS = "max-age=31536000; includeSubDomains"
 
 BASE_HEADERS = {

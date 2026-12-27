@@ -1,0 +1,50 @@
+{# Audiences: owner, reviewer #}
+{% from "components/forms.html" import form with context %}
+{% from "_icon.html" import icon %}
+{# A document that is waiting or converting: the steps so far under the state, and beside them
+   what the person can do meanwhile. Once it is stopping, the status box says so and the steps
+   and the time are gone: they would say it is still going. #}
+<div class="doc-main">
+{% if state.key != "stopping" %}{% include "_job_progress.html" %}{% endif %}
+{% if part_read|default("") and state.key != "stopping" %}<p id="part-read-note">{{ part_read }}</p>{% endif %}
+{# How long it has been, outside the live region (`_wait_note.html`). #}
+{% if job.waiting_since and state.key != "stopping" %}
+{% with wait_lead = "Waiting for" if state.tone == "waiting" else "Converting for", wait_tail = "", wait_text = job.waited_text, wait_since = job.waiting_since.isoformat(), wait_slow_after = job.slow_after_s, wait_slow = job.slow, wait_live = true %}
+{% include "_wait_note.html" %}
+{% endwith %}
+{% endif %}
+{# When the page last asked (static/app.js): outside the live region, shown once the script runs. #}
+<p class="hint" id="last-checked" hidden>Last checked <span data-last-checked></span></p>
+<noscript>
+  {% if auto_reload %}
+  <p>This page reloads every {{ auto_reload_s }} seconds until the conversion finishes. <a href="/jobs/{{ job.id }}">Stop reloading this page</a></p>
+  {% else %}
+  <p><a href="/jobs/{{ job.id }}">Refresh the status</a>, or <a href="/jobs/{{ job.id }}?auto=1">reload this page every {{ auto_reload_s }} seconds until the conversion finishes</a>.</p>
+  {% endif %}
+</noscript>
+</div>
+
+<section class="doc-side folio" aria-labelledby="meanwhile-heading">
+  <h2 id="meanwhile-heading">You can leave this page</h2>
+  <p>The conversion continues without it. The finished document will be in <a href="/app">My documents</a>.</p>
+  {# Opt-in browser notice when the conversion finishes (static/app.js "When a job finishes").
+     Hidden until the script finds the Notification API; nothing is asked until the button is
+     used, and nothing leaves the device. #}
+  <div id="notify-box" class="notify-box" hidden>
+    <button type="button" id="notify-button" class="button-secondary" aria-describedby="notify-hint">Notify me when it finishes</button>
+    <p class="hint" id="notify-hint">Your browser asks first. Keep this page open in a tab.</p>
+    <p class="hint" id="notify-state" role="status"></p>
+  </div>
+  {% if job.exam_mode %}{% include "_job_exam.html" %}{% endif %}
+  {% if job.is_owner %}
+  {# Cancel stops a document that is waiting (at once, its pages back) or converting (at its next
+     step). The upload is kept either way (web/routes/jobs.py `cancel_job`). #}
+  {% if state.key != "stopping" %}
+  {% call form("job.cancel", "/jobs/" ~ job.id ~ "/cancel", {"class": "cancel-form", "id": "cancel-form"}) %}
+    <button type="submit" class="button-secondary" aria-describedby="cancel-explain">Cancel</button>
+    <p id="cancel-explain" class="hint">Stops the conversion and keeps your file.</p>
+  {% endcall %}
+  {% endif %}
+  <p id="delete-link"><a href="/jobs/{{ job.id }}/delete">Delete this document</a></p>
+  {% endif %}
+</section>

@@ -1,99 +1,44 @@
 {# Audiences: owner, reviewer #}
 {# The finish line (BW1, MF9 of the UX review): no decision is open, so the file can go to
-   students. The download is the main action; where to post it, and what to check first, follow.
-   Plain text, no check marks or scores: it assists, it does not certify. The state is said once,
-   in the status box (web/states.py); this heading names the task (F-415).
-
-   ux2-lane-a, then ux-visual-design #12: "Where will you post it?" says the recommended way
-   once, with the posting steps; the other formats are one list of links; the checks before
-   posting are said once, below. #}
+   students. The download is the status box's button when the state asks nothing first
+   (`State.download_in_status`), here otherwise; then what to look at before posting, and where to
+   post it. Plain text, no check marks or scores: it assists, it does not certify. #}
 <section id="ready" aria-labelledby="ready-heading">
-  <h2 id="ready-heading">{{ state.task if state is defined else "Download" }}</h2>
-  <p>{{ pg.finish.line(job.audience) }}</p>
-  {# One filled button, "Download the HTML file": at the end of the status box when the state
-     asks nothing first (`State.download_in_status`), here otherwise. #}
   {% set in_status = state is defined and state.download_in_status and not job.is_sample %}
-  <ul class="actions">
-    {% if not in_status %}<li><a class="button" href="/jobs/{{ job.id }}/download">Download the HTML file</a></li>{% endif %}
-    <li><a href="/jobs/{{ job.id }}/view">Preview the student version</a></li>
-    <li><a href="/jobs/{{ job.id }}/listen">{{ "Listen as a student" if job.is_owner else "Listen to it" }}</a></li>
-  </ul>
-
-  {% if job.is_owner %}
-  {# ux-visual-design #12: where to post the HTML file, said once; then every other format as
-     one plain list of links, each with a one-line note. #}
-  <h3 id="post-heading">Where will you post it?</h3>
-  <div id="route-web">
-    <p><strong>A course site or any web page (recommended).</strong> Upload the HTML file to your
-      course and link to it where the PDF was. Do not paste it into a page editor.
-      <a href="/help/posting">How to post it in your course</a></p>
-  </div>
-  <h3 id="formats-heading">Other formats</h3>
-  <ul class="format-list" aria-labelledby="formats-heading">
-    {# For Canvas (pipeline/export_canvas.py): a plain link, so it works without JavaScript.
-       The course number is optional; with it the zip also holds a page to paste (a GET form). #}
-    <li id="route-canvas">
-      <a href="/jobs/{{ job.id }}/download/canvas">For Canvas (zip with images)</a>:
-      <span id="canvas-help">Canvas strips pictures from pasted pages, so the zip keeps
-        each as a file; a course number (after /courses/ in its address) adds a page to paste.</span>
-      <details class="canvas-course">
-        <summary>With a page to paste</summary>
-        <form class="canvas-download" method="get" action="/jobs/{{ job.id }}/download/canvas">
-          <div class="field">
-            <label for="canvas-course">Canvas course number (optional)</label>
-            <input type="text" id="canvas-course" name="course" class="input-short" inputmode="numeric"
-                   pattern="[0-9]{1,20}" maxlength="20" autocomplete="off">
-          </div>
-          <button type="submit" class="button-secondary" aria-describedby="canvas-help">For Canvas (zip with images)</button>
-        </form>
-      </details>
-    </li>
-    {# T3-8: the same page as an IMS Common Cartridge, which Canvas, Blackboard, Moodle and
-       D2L import. Not yet tried in a live course; the page says so. #}
-    <li id="route-cartridge"><a href="/jobs/{{ job.id }}/download/cartridge">Download as a Common Cartridge (.imscc)</a>:
-      for Canvas, Blackboard, Moodle or D2L. Not yet tried in a live course:
-      <a href="/help/posting#cartridge">steps</a>.</li>
-    {# Word and EPUB (routes/exports.py): plain links to GET routes, so they work without
-       JavaScript. Word needs pandoc on the server (`word_export`). #}
-    {% if word_export|default(false) %}
-    <li id="route-word"><a href="/jobs/{{ job.id }}/download.docx">Download as Word (.docx)</a>
-      {% include "_word_as_words.html" %}</li>
+  {% if not in_status %}<p><a class="button" href="/jobs/{{ job.id }}/download">Download the HTML file</a></p>{% endif %}
+  <h2 id="ready-heading">{{ "Before you post it" if job.is_owner else "Before it is posted" }}</h2>
+  <p>Compare the student page with the PDF. The checks look at the structure of the file, not at
+    whether the content is right.</p>
+  <ul class="need-list" aria-labelledby="ready-heading">
+    {% if pg.notices.not_handled %}
+    <li><a class="act" href="#not-handled-heading">{{ pg.notices.not_handled|length }} {{ "thing" if pg.notices.not_handled|length == 1 else "things" }} not handled in this file</a></li>
     {% endif %}
-    <li id="route-epub"><a href="/jobs/{{ job.id }}/download.epub">Download as EPUB</a></li>
+    {% if job.can_review and pg.has_pages and not job.is_sample %}
+    {# The way to a page's tools from a document with no decision (WS19.6). #}
+    <li id="fix-a-page"><a class="act" href="/jobs/{{ job.id }}/review?mode=page&amp;page=1">Compare and fix pages</a></li>
+    {% endif %}
+    {% if pg.language_check and job.is_owner %}
+    <li><a class="act" href="#language-heading">Confirm the language: {{ pg.language.split(" (")[0] }}</a></li>
+    {% endif %}
+    {% if pg.finish.notes and job.can_review %}
+    <li id="notes-line"><a class="act" href="/jobs/{{ job.id }}/review/list?at=optional-checks#optional-checks">Look at {{ pg.finish.notes }} optional {{ "note" if pg.finish.notes == 1 else "notes" }}</a></li>
+    {% endif %}
   </ul>
-  {% else %}
-  <ul class="actions" id="other-files">
-    {% include "_job_files.html" %}
-  </ul>
+  {% if job.is_owner %}
+  <h2 id="post-heading">Post it in your course</h2>
+  <p id="route-web">Upload the HTML file and link to it where the PDF was. Pasting it into a page
+    editor can break the equations.</p>
+  <p><a class="act" href="/help/posting">Posting steps for your course</a></p>
   {% endif %}
   {# T3-3: one file from the finished parts of a long source (GET /jobs/{id}/combine,
-     web/combine.py). Only on a part, and only when two or more finished parts are kept. #}
-  {% if job.part_label and job.combinable > 1 and job.is_owner %}
-  <p class="canvas-download"><a href="/jobs/{{ job.id }}/combine">Combine the {{ job.combinable }} ready parts{% if job.combine_left_out %} (leaves out {{ job.combine_left_out }}){% endif %}</a>
-    into one HTML file, in page order. A part you deleted, or one that is not finished or
-    still has a decision to make, is left out and the file names the missing pages. See
-    <a href="/jobs/{{ job.id }}/combine/parts">each part and what it needs</a>. The same file as
-    {% if word_export|default(false) %}<a href="/jobs/{{ job.id }}/combine?format=docx">Word (.docx)</a> or {% endif %}<a href="/jobs/{{ job.id }}/combine?format=epub">EPUB</a>.</p>
-  {% elif job.part_label and job.is_owner and job.parts|length > 1 %}
-  <p class="canvas-download">Combining needs at least two ready parts; {{ job.combinable }} {{ "is" if job.combinable == 1 else "are" }}
-    ready now ({{ job.combine_left_out }} of this file's parts {{ "is" if job.combine_left_out == 1 else "are" }} not).
-    See <a href="/jobs/{{ job.id }}/combine/parts">each part and what it needs</a>.</p>
+     web/combine.py). Only on a part. #}
+  {% if job.part_label and job.is_owner and job.parts|length > 1 %}
+  <p class="canvas-download">{% if job.combinable > 1 %}<a href="/jobs/{{ job.id }}/combine">Combine the {{ job.combinable }} ready parts</a>
+    into one HTML file{% if word_export|default(false) %}, <a href="/jobs/{{ job.id }}/combine?format=docx">Word file</a>{% endif %} or <a href="/jobs/{{ job.id }}/combine?format=epub">EPUB</a>.
+    {% if job.combine_left_out %}{{ job.combine_left_out }} {{ "part is" if job.combine_left_out == 1 else "parts are" }} not ready and will be left out; the file names the missing pages.{% endif %}
+    {% else %}Combining needs at least two ready parts. {{ job.combinable }} {{ "is" if job.combinable == 1 else "are" }} ready now.{% endif %}
+    <a href="/jobs/{{ job.id }}/combine/parts">See what each part needs</a></p>
   {% endif %}
-
-  {% if job.is_owner %}
-  <h3 id="before-heading">Before you post</h3>
-  <ul aria-labelledby="before-heading">
-    <li>Read the student version and <a href="/jobs/{{ job.id }}/listen">listen to it</a>:
-      {{ checked_words.CHECKS_NOT_MEANING }} Open Word and EPUB files in their own app.</li>
-    {% if pg.finish.notes %}
-    <li>{{ pg.finish.notes_line }}{% if job.can_review %}: <a href="/jobs/{{ job.id }}/review/list?at=optional-checks#optional-checks">see the notes</a>{% endif %}.</li>
-    {% endif %}
-    {% if pg.finish.not_handled %}
-    <li>Not handled in this file: see <a href="#not-handled-heading">the list</a>.</li>
-    {% endif %}
-  </ul>
-  {# ux-a's part under the download (the two questions); the posting link is in the
-     recommended route above. #}
-  {% with posting_link = false %}{% include "_after_download.html" %}{% endwith %}
-  {% endif %}
+  {# ux-a's part under the download: the two questions, shown once the file was downloaded. #}
+  {% if job.is_owner %}{% with posting_link = false %}{% include "_after_download.html" %}{% endwith %}{% endif %}
 </section>
