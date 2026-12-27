@@ -2,13 +2,13 @@
 
 `pytest --shard 2/4` runs the second of four shards. Tests are grouped by file (module-scoped
 fixtures, such as the browser tests' servers, stay together) and the groups are dealt out
-longest first to the lightest shard. A file named in `BY_CASE` is grouped by case instead: its
-module fixture keeps one run per case, so the tests of a case stay together and the cases
-spread. The same groups are the `xdist_group` of each test (tests/conftest.py), so
-`--dist loadgroup` keeps them on one worker as `--dist loadfile` keeps a file. The result
-depends only on the collected test ids and `tests/shard_durations.json`, so every shard
-computes the same split. A test or file missing from the durations file gets a default weight
-and still lands in exactly one shard.
+longest first to the lightest shard. A test file may group its tests itself with
+`pytest.mark.xdist_group` (the hostile-input workflow does, by case); the group then is the
+unit, so one file's groups can spread. A test with no such mark gets its file as its
+`xdist_group` (tests/conftest.py), so `--dist loadgroup` keeps the same units on one worker
+that the shards keep together. The result depends only on the collected tests and
+`tests/shard_durations.json`, so every shard computes the same split. A test or file missing
+from the durations file gets a default weight and still lands in exactly one shard.
 
 CI proves that nothing is lost: each shard writes a report (`--shard-report`) and
 `scripts/check_shards.py` checks that the shards' collections agree and that every collected
@@ -28,19 +28,14 @@ DURATIONS = Path(__file__).with_name("shard_durations.json")
 # MIN_RECORDED, so most tests are "unknown" by design and cost this much each.
 DEFAULT_SECONDS = 0.02
 MIN_RECORDED = 0.05
-# Files dealt out case by case (the parameters of a test), not whole. The hostile-input set
-# is a third of the workflow suite in one file; whole, it keeps one worker busy while the
-# others wait.
-BY_CASE = frozenset({"tests/workflows/test_wf49_hostile_input.py"})
 
 
-def unit(nodeid: str) -> str:
-    """The group a test is dealt out with: its file, or for a file in `BY_CASE` its file and
-    case (`path::[case]`), shared by every test of that file run on that case."""
-    path = nodeid.split("::", 1)[0]
-    if path in BY_CASE and nodeid.endswith("]") and "[" in nodeid:
-        return f"{path}::[{nodeid[nodeid.index('[') + 1 : -1]}]"
-    return path
+def unit(item) -> str:
+    """What a test is dealt out with: the name of its `xdist_group` mark, else its file."""
+    mark = item.get_closest_marker("xdist_group")
+    if mark is not None:
+        return str(mark.args[0] if mark.args else mark.kwargs.get("name", "default"))
+    return item.nodeid.split("::", 1)[0]
 
 
 def parse_shard(value: str) -> tuple[int, int]:
@@ -61,24 +56,26 @@ def load_durations(path: Path = DURATIONS) -> dict[str, float]:
         return {}
 
 
-def assign(nodeids: list[str], total: int, durations: dict[str, float]) -> dict[str, int]:
-    """Shard number (1..total) for every group in `nodeids` (`unit`), keyed by the group."""
+def assign(tests: list[tuple[str, str]], total: int, durations: dict[str, float]) -> dict[str, int]:
+    """Shard number (1..total) for every unit of `tests`, (unit, test id) pairs."""
     weight: dict[str, float] = defaultdict(float)
-    for nodeid in nodeids:
-        weight[unit(nodeid)] += durations.get(nodeid, DEFAULT_SECONDS)
+    for group, nodeid in tests:
+        weight[group] += durations.get(nodeid, DEFAULT_SECONDS)
     load = [0.0] * total
     shard_of: dict[str, int] = {}
-    for path in sorted(weight, key=lambda p: (-weight[p], p)):
+    for group in sorted(weight, key=lambda g: (-weight[g], g)):
         lightest = min(range(total), key=lambda i: (load[i], i))
-        load[lightest] += weight[path]
-        shard_of[path] = lightest + 1
+        load[lightest] += weight[group]
+        shard_of[group] = lightest + 1
     return shard_of
 
 
 def select(items: list, index: int, total: int, durations: dict[str, float]):
     """Split `items` into (kept, dropped) for shard `index` of `total`."""
-    shard_of = assign([item.nodeid for item in items], total, durations)
+    units = [unit(item) for item in items]
+    tests = [(group, item.nodeid) for group, item in zip(units, items, strict=True)]
+    shard_of = assign(tests, total, durations)
     kept, dropped = [], []
-    for item in items:
-        (kept if shard_of[unit(item.nodeid)] == index else dropped).append(item)
+    for item, group in zip(items, units, strict=True):
+        (kept if shard_of[group] == index else dropped).append(item)
     return kept, dropped

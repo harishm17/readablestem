@@ -15,18 +15,10 @@ import _sharding
 
 
 def test_an_unrecorded_test_lands_in_exactly_one_shard():
-    nodeids = [f"tests/test_new_{i}.py::test_x" for i in range(7)]
-    placed = _sharding.assign(nodeids, 3, {})
-    assert sorted(placed) == sorted({n.split("::")[0] for n in nodeids})
+    tests = [(f"tests/test_new_{i}.py", f"tests/test_new_{i}.py::test_x") for i in range(7)]
+    placed = _sharding.assign(tests, 3, {})
+    assert sorted(placed) == sorted({group for group, _ in tests})
     assert set(placed.values()) <= {1, 2, 3}
-
-
-def test_a_file_dealt_by_case_keeps_each_case_together_and_spreads_the_cases():
-    (path,) = _sharding.BY_CASE
-    nodeids = [f"{path}::{test}[{case}]" for test in ("ends", "next") for case in "abcd"]
-    placed = _sharding.assign(nodeids, 2, {})
-    assert sorted(placed) == [f"{path}::[{case}]" for case in "abcd"]
-    assert set(placed.values()) == {1, 2}
 
 
 ROOT = Path(__file__).resolve().parents[1]
