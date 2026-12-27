@@ -9,8 +9,9 @@ from sqlalchemy import select
 
 from fixtures.web.support import fetch, job_id_from, upload
 from readablestem.core.types import DocumentResult
-from readablestem.pipeline import figure_images
-from readablestem.web import finished_page
+from readablestem.ops import retention
+from readablestem.pipeline import assemble, figure_images
+from readablestem.web import drafts, finished_page, page_images
 from readablestem.web.db import Blob, Job, session_scope
 from readablestem.web.worker import Worker
 from test_assemble_figures import png
@@ -52,7 +53,7 @@ def test_a_converted_document_is_stored_as_its_first_view_would_make_it(site):
     """Nobody waits for it: the conversion ends with the file a view would make, and with what
     is stored beside it."""
     stored = site.job(site.job_id)
-    assert stored.html_stale is False
+    assert stored.status == "done" and stored.html_stale is False
     with session_scope(site.ctx.factory) as session:
         job = session.get(Job, site.job_id)
         assert job is not None
@@ -110,13 +111,50 @@ def test_a_file_made_again_encodes_only_the_pictures_that_changed(site, monkeypa
     assert encoded == [1]
 
 
+def test_a_draft_is_made_once_for_each_version_and_goes_with_its_document(site, monkeypatch):
+    """The frame beside each PDF page asks for the draft again; a write is in the next one."""
+    made, real = [], assemble.render_html
+
+    def render_html(**kwargs):
+        made.append(kwargs.get("audience"))
+        return real(**kwargs)
+
+    monkeypatch.setattr(assemble, "render_html", render_html)
+    kept = page_images.RenderCache(drafts.CACHE_BYTES)  # holds this test's drafts only
+    monkeypatch.setattr(drafts, "CACHE", kept)
+    job = f"/jobs/{site.job_id}"
+    first = site.browser.get(f"{job}/view").text
+    assert "Draft" in first
+    for path in ("view", "preview", "preview?page=1", "preview?page=2"):
+        assert site.browser.get(f"{job}/{path}").status_code == 200
+    assert site.browser.get(f"{job}/view").text == first
+    assert made.count(assemble.CHECKER) == 1
+
+    token = csrf_from(site.browser.get(job).text)
+    site.browser.post(f"{job}/title", data={"csrf_token": token, "title": "Named later"})
+    titled = site.browser.get(f"{job}/view").text
+    assert "<title>Named later</title>" in titled
+    review(site, decisions(site)[0], action="reject")
+    decided = site.browser.get(f"{job}/view").text
+    assert decided != titled
+    assert made.count(assemble.CHECKER) == 3
+    assert kept.size()[0] == 1
+    kept.drop_job(site.job_id)
+    assert site.browser.get(f"{job}/view").text == decided
+
+    with session_scope(site.ctx.factory) as session:
+        retention.delete_jobs(session, [site.job_id])
+    assert site.browser.get(f"{job}/view").status_code == 404
+    assert kept.size() == (0, 0)
+
+
 def test_a_page_made_by_an_older_renderer_is_made_again_once(site):
     """A stored page with no render version (made before pages carried one, or by an older
     release) is made again from the stored result when it is next opened, once, and the
     stored checks become those of the new page."""
     import re
 
-    from readablestem.pipeline import assemble, checked_words, html_checks
+    from readablestem.pipeline import checked_words, html_checks
 
     site.browser.get(f"/jobs/{site.job_id}")  # the first view makes the stored page
     with session_scope(site.ctx.factory) as session:
@@ -143,8 +181,8 @@ def test_a_page_made_by_an_older_renderer_is_made_again_once(site):
     # The file names the pipeline that converted it, not the one that made the page again.
     assert "ReadableSTEM, pipeline 0.4.0" in (stored.html or "")
 
-    # A page at the current version is not made again for the stored file (a draft is made fresh
-    # each time it leaves, and never stored).
+    # A page at the current version is not made again for the stored file (a draft is made
+    # beside it, and never stored).
     with session_scope(site.ctx.factory) as session:
         job = session.get(Job, site.job_id)
         assert job is not None
@@ -229,7 +267,6 @@ def test_a_decision_opened_while_the_file_is_made_makes_it_a_draft(site, monkeyp
     from fastapi.testclient import TestClient
 
     from fixtures.web.support import login
-    from readablestem.pipeline import assemble
     from readablestem.web.auth import set_allowed
     from readablestem.web.db import JobShare
 

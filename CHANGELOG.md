@@ -26,6 +26,8 @@
 - A long document of photographed pages converts. Its pictures come back in several messages, up to 400 MB
   in all; before, more than 128 MB (about 33 pages) ended the job as if the file had crashed the converter.
   A document over the new limit is told so, and to split it into smaller parts.
+- Checking a document whose decisions are still open is quicker: its draft is made once for each change, not
+  again for each page turned or each download.
 - My documents no longer slows down with documents that have converted only in part: a list of 20 with 5 of
   them takes 25 ms of server time, not 500.
 - “Listen as a student” loads each picture when it is chosen, not all of them with the page. On the demo the

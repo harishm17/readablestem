@@ -57,6 +57,7 @@ from readablestem.web import (
     access,
     bundle,
     documents,
+    drafts,
     events,
     export_store,
     notation,
@@ -743,26 +744,38 @@ def served_html(ctx: AppContext, session: Session, job: Job, state: output.Expor
     the like), marked as a draft, and not stored: those sentences are written to the person
     who checks the file, so no stored page, student file or export of one holds them. If the
     page cannot be made again the stored one is served, marked, which has fewer notes and
-    no other difference."""
+    no other difference.
+
+    A draft is made once for each version and kept in memory for a few minutes (`web.drafts`),
+    by all it is made from: the row's versions (`_moves`), the renderer's, the count in its
+    banner, the day of the last decision, and the job's run options, whose notation is the
+    course's and changes with no write to the job."""
     if not state.draft:
         return job.html or ""
     from readablestem.pipeline.assemble import CHECKER
     from readablestem.web.review import rerender_job_html
 
-    html = job.html or ""
     try:
-        result = DocumentResult.model_validate(job.result_json or {})
-        with notation.in_force(ctx.factory, ctx.settings, job.id):
-            html = rerender_job_html(
-                job,
-                result,
-                _crops(session, job.id),
-                checked_on=last_decision(session, job),
-                audience=CHECKER,
+        checked_on = last_decision(session, job)
+
+        def make() -> str:
+            result = DocumentResult.model_validate(job.result_json or {})
+            crops = _crops(session, job.id)
+            html = rerender_job_html(job, result, crops, checked_on=checked_on, audience=CHECKER)
+            return output.marked(html, state)
+
+        with notation.in_force(ctx.factory, ctx.settings, job.id) as options:
+            made_from = (
+                *_moves(job),
+                assemble.RENDER_VERSION,
+                state.open_decisions,
+                checked_on,
+                None if options is None else options.model_dump_json(),
             )
+            return drafts.page_of(job.id, made_from, make)
     except Exception as exc:
         log_exception(logger, "draft_page_not_remade", exc, job_id=job.id)
-    return output.marked(html, state)
+    return output.marked(job.html or "", state)
 
 
 # --------------------------------------------------------------------------- /app
