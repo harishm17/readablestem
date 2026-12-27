@@ -21,11 +21,34 @@ def test_an_unrecorded_test_lands_in_exactly_one_shard():
     assert set(placed.values()) <= {1, 2, 3}
 
 
+def test_a_file_dealt_by_case_keeps_each_case_together_and_spreads_the_cases():
+    (path,) = _sharding.BY_CASE
+    nodeids = [f"{path}::{test}[{case}]" for test in ("ends", "next") for case in "abcd"]
+    placed = _sharding.assign(nodeids, 2, {})
+    assert sorted(placed) == [f"{path}::[{case}]" for case in "abcd"]
+    assert set(placed.values()) == {1, 2}
+
+
 ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location("check_shards", ROOT / "scripts" / "check_shards.py")
 assert spec and spec.loader
 check_shards = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(check_shards)
+gate_spec = importlib.util.spec_from_file_location(
+    "eval_gate_shard", ROOT / "scripts" / "eval_gate_shard.py"
+)
+assert gate_spec and gate_spec.loader
+eval_gate_shard = importlib.util.module_from_spec(gate_spec)
+gate_spec.loader.exec_module(eval_gate_shard)
+
+
+def test_the_eval_gate_shards_replay_every_corpus_file_once():
+    from readablestem.eval import measure
+
+    shards = eval_gate_shard.split(3)
+    dealt = [entry for shard in shards for entry in shard]
+    assert sorted(dealt) == sorted({upload.entry for upload in measure.every_upload()})
+    assert all(shards)
 
 
 def report(shard, collected, ran):

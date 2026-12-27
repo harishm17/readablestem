@@ -1,0 +1,31 @@
+name: exp bytecode (temporary)
+on:
+  push:
+    branches: ["ci-exp/**"]
+permissions:
+  contents: read
+jobs:
+  collect:
+    name: collect (compile=${{ matrix.compile }}, rep ${{ matrix.rep }})
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        compile: ["0", "1"]
+        rep: [1, 2]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.12"
+          enable-cache: true
+      - name: sync
+        env:
+          UV_COMPILE_BYTECODE: ${{ matrix.compile }}
+        run: time uv sync --locked --group browser
+      - name: collect
+        run: time uv run pytest -n logical --collect-only -q | tail -1
+      - name: collect again
+        run: time uv run pytest -n logical --collect-only -q | tail -1
