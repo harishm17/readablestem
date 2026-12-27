@@ -71,6 +71,8 @@
 - Many people opening drafts, or waiting for a document, at the same moment no longer stop the site. Twenty
   drafts at once made every page wait half a minute and refused some; a request now uses one database
   connection, not two.
+- Several people opening the demo right after a release wait less, and no longer hold up other pages. Its
+  pages are made once for all of them, not once for each, and a finished picture no longer waits for another.
 
 ## Pipeline 0.5.42, render 19 (2026-12-27): the whole site redrawn and reworded, and review asks only what matters
 
