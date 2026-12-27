@@ -568,9 +568,9 @@
  * - A poll that fails is said: the server could not be reached, or answered an error. htmx drops
  *   it silently, so a person on bad Wi-Fi believed the page was still looking. The page says so
  *   once, in its live region (_poll_failed.html, words from the server), and the notice goes when
- *   a poll succeeds. A poll given up may only be slow, so silence is said when it lasts: at the
- *   third in a row. A session that ended is not a failure here: its answer sends the page to sign
- *   in (web/return_to.py) before htmx calls it an error.
+ *   a poll succeeds. A poll given up may only be slow, so silence is said when it lasts: once
+ *   one of `SILENT_MS` is given up. A session that ended is not a failure here: its answer sends
+ *   the page to sign in (web/return_to.py) before htmx calls it an error.
  */
 (function () {
   "use strict";
@@ -582,6 +582,7 @@
 
   var limits = {}; // the next poll's limit, by the id of the element that polls
   var asked = 0; // when the job's status was last asked for
+  var away = false; // and whether the tab was hidden then
 
   // The element whose poll the event is about, or null. Its request names it also after the
   // answer has replaced it, when htmx gives the event to the element around it.
@@ -623,7 +624,10 @@
       return;
     }
     event.detail.requestConfig.sentAt = Date.now();
-    if (status) asked = Date.now();
+    if (status) {
+      asked = Date.now();
+      away = document.hidden;
+    }
   });
 
   ["htmx:sendError", "htmx:timeout", "htmx:responseError"].forEach(function (name) {
@@ -649,7 +653,8 @@
   // Back on a tab that asked while it was hidden: ask anew, not after a long limit has run out,
   // and say again what was said to nobody.
   document.addEventListener("visibilitychange", function () {
-    if (document.hidden || !noticeIsOn()) return;
+    if (document.hidden || !away || !noticeIsOn()) return;
+    away = false;
     limits = {};
     say(false);
     window.htmx.trigger("#job-status", "htmx:abort");
