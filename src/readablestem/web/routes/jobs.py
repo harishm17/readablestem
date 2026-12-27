@@ -306,9 +306,9 @@ def upload_error_message(
         "encrypted": f"{name} is password-protected. Save a copy without a password (for "
         "example with Print to PDF) and upload that.",
         "unreadable": f"{name} could not be opened. It may be damaged. {FRESH_COPY}",
-        "too_slow": f"{name} was not converted: checking it took too long. This does not mean "
-        "it is damaged: it may be very long or detailed, or the site may be busy. Upload it "
-        "again on its own, or split it into smaller files and upload each one.",
+        "too_slow": f"{name} was not converted: checking it took too long. It may be "
+        "very long or detailed, or the site may be busy. Upload it again on its own, or split it "
+        "into smaller files.",
         "damaged": f"{name} looks damaged or incomplete: it may not have finished "
         f"downloading. {FRESH_COPY}",
         "no_pages": f"{name} has no pages. Check that you chose the right file.",
