@@ -39,9 +39,10 @@ from readablestem.core import sandbox
 from readablestem.core.types import ConversionOptions, DocumentResult
 from readablestem.pipeline.assemble import Stamp
 
-# A dense document of 100 pages takes seconds and a scanned one about twenty. Past this the
-# document is stored without its page, which is then made on the first view.
-LIMIT_S = 120.0
+# 100 pages, 85 of them kept as pictures, take about 40 s of processor time, nearly all of it
+# encoding (2026-12-26). Past this the document is stored without its page, which is then made on
+# the first view.
+LIMIT_S = 240.0
 EXIT_FAILED = 1
 
 

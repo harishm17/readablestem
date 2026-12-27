@@ -582,7 +582,7 @@ hangs instead of failing, and the job ends as `timeout`. What to look for:
 | `conversion_child_timeout` | The converter's own backstop fired (the worker's limit normally does first: `job_timeout`, `error_code=timeout`). `conversion_child_died signal=24` is the CPU limit |
 | `conversion_child_protocol` | The child sent something that is not the protocol (a bug, or a compromised child): the job is failed `conversion_crashed`. Treat repeated ones on one account as an incident |
 | `conversion_child_unreaped` | A child did not die within 5 s of SIGKILL (a process stuck in the kernel); check the host |
-| `page_ahead_failed` (`error_type`) | The document is done, but its student file could not be made ahead of the first view (`web/finished_page.py`: `PageFailed` is a child that ended with an error, `TimeoutExpired` one that took over 120 s). The first view makes it, in the web process: slower for that person, nothing is lost. Many at once mean the host is short of memory or processor time |
+| `page_ahead_failed` (`error_type`) | The document is done, but its student file could not be made ahead of the first view (`web/finished_page.py`: `PageFailed` is a child that ended with an error, `TimeoutExpired` one that took over 240 s). The first view makes it, in the web process: slower for that person, nothing is lost. Many at once mean the host is short of memory or processor time |
 | `conversion_abandoned` | No longer expected for a hung MuPDF; it would mean a callback in the web process (the database) hung |
 
 A crashed or out-of-memory child fails the job at once; it is not requeued, so one poison PDF

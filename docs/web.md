@@ -2523,10 +2523,10 @@ is `convert_isolated`, which has `convert_pdf`'s signature.
   current only if everything it was made from (`finished_page.PageInputs`: the result, the crops,
   the title, the contact line, the file name, the version, the day of the last decision) is what the
   row holds in the transaction that stores it. A title set in between, a child that failed or one
-  that took over `finished_page.LIMIT_S` (120 s) means the conversion's own file is stored marked out
+  that took over `finished_page.LIMIT_S` (240 s) means the conversion's own file is stored marked out
   of date, and the first view makes it. The cost is one more start of Python (about 2 s) and the
-  render, on the conversion's side of the clock: nobody is waiting on a request, and the web process
-  serves everybody else meanwhile.
+  render (100 pages with 85 kept as pictures: about 40 s, nearly all of it encoding them). The
+  document is called done that much later, and the web process answers everybody else meanwhile.
 - *Still in the web process.* Not conversions: the sample document's crops (`web/sample.py`,
   once per process, from a file shipped in the repository) and what the review screen cuts
   through `web/page_images.py`, which already uses the probe's child.
