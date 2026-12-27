@@ -43,5 +43,12 @@ def test_a_parser_child_cannot_read_the_parents_environ_or_open_a_socket():
         port = listener.getsockname()[1]
         command = [sys.executable, "-I", "-S", "-c", REACH, str(os.getpid()), str(port)]
         done = sandbox.run_confined(command, child_env(), b"", 60)
-    assert done.returncode == 0, done.stderr[-500:]
+    assert done.returncode == 0
     assert done.stdout.decode().split() == []
+
+
+def test_a_child_that_never_stops_writing_is_ended_before_it_fills_this_process():
+    flood = "import sys\nwhile True: sys.stdout.buffer.write(bytes(1 << 20))"
+    command = [sys.executable, "-I", "-S", "-c", flood]
+    with pytest.raises(sandbox.TooMuchOutput):
+        sandbox.run_confined(command, child_env(), b"", 60, max_output=4 << 20)

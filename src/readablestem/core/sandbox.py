@@ -34,6 +34,7 @@ import errno
 import functools
 import os
 import re
+import select
 import shutil
 import signal
 import stat
@@ -52,6 +53,9 @@ POLL_SECONDS = 0.1
 TERM_GRACE_SECONDS = 3.0
 # How often `run_confined` lets its caller look around while the child works (`waiting`).
 WAITING_POLL_SECONDS = 0.5
+# The most a child of `run_confined` may write, for a caller that names no limit of its own: more
+# than the largest honest answer, the part somebody chose of a 100 MB PDF.
+MAX_CONFINED_OUTPUT = 256 * 1024 * 1024
 # Processes (threads count) the program and what it starts may add to what this user already has,
 # and open files. RLIMIT_NPROC counts every task of the user, the web app's threads included, so
 # the limit is "now plus this much", worked out when the sandbox starts (`_nproc_limit`).
@@ -717,6 +721,10 @@ def confined(
         shutil.rmtree(scratch, ignore_errors=True)
 
 
+class TooMuchOutput(OSError):
+    """A child of `run_confined` wrote more than its caller takes."""
+
+
 def run_confined(
     command: list[str],
     env: dict[str, str],
@@ -725,11 +733,14 @@ def run_confined(
     *,
     read: tuple[Path, ...] = (),
     waiting: Callable[[], None] | None = None,
+    max_output: int = MAX_CONFINED_OUTPUT,
 ) -> subprocess.CompletedProcess[bytes]:
     """`command` run to its end as a `confined` child (reading `read` too), with `data` on its
     stdin (or what `data` writes there itself, from a thread, so a large input is not held twice)
-    and its stdout and stderr captured; raises what `subprocess.run` raises
-    (`TimeoutExpired`, once `stop` has ended it, and `OSError`). `waiting` is called every
+    and its stdout captured. Its stderr is discarded: MuPDF's messages can quote the PDF. Raises
+    what `subprocess.run` raises (`TimeoutExpired`, once `stop` has ended it, and `OSError`), and
+    `TooMuchOutput`, an `OSError`, for a child that writes more than `max_output`: it may be one
+    a file has taken over, and what it writes is held here. `waiting` is called every
     `WAITING_POLL_SECONDS` while it runs; what it raises ends the child and is raised here."""
     ends = time.monotonic() + timeout_s
     with (
@@ -738,31 +749,49 @@ def run_confined(
             argv,
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
             env=environment,
         ) as proc,
     ):
+
+        def look() -> None:
+            if time.monotonic() >= ends:
+                raise subprocess.TimeoutExpired(argv, timeout_s)
+            if waiting is not None:
+                waiting()
+
         try:
-            if waiting is None and isinstance(data, bytes):
-                out, err = proc.communicate(data, timeout=timeout_s)
-            else:
-                # `communicate` called again after a timeout does not go on sending its input.
-                feeder = threading.Thread(target=_feed, args=(proc.stdin, data), daemon=True)
-                proc.stdin = None
-                feeder.start()
-                while True:
-                    try:
-                        out, err = proc.communicate(timeout=WAITING_POLL_SECONDS)
-                        break
-                    except subprocess.TimeoutExpired:
-                        if time.monotonic() >= ends:
-                            raise
-                        if waiting is not None:
-                            waiting()
+            threading.Thread(target=_feed, args=(proc.stdin, data), daemon=True).start()
+            proc.stdin = None  # the thread's, which closes it
+            out = _output(proc, max_output, look)
+            while proc.poll() is None:  # it closed its stdout before it ended
+                with contextlib.suppress(subprocess.TimeoutExpired):
+                    proc.wait(WAITING_POLL_SECONDS)
+                    break
+                look()
         except BaseException:
             stop(proc)
             raise
-        return subprocess.CompletedProcess(argv, proc.returncode, out, err)
+        return subprocess.CompletedProcess(argv, proc.returncode, out)
+
+
+def _output(proc: subprocess.Popen[bytes], most: int, look: Callable[[], None]) -> bytes:
+    """What the child writes, to its end. `look` is asked at least every `WAITING_POLL_SECONDS`."""
+    assert proc.stdout is not None
+    fd, out, looked = proc.stdout.fileno(), bytearray(), time.monotonic()
+    ready = select.poll()  # (not `select`: a busy server's descriptors go past 1024)
+    ready.register(fd, select.POLLIN)
+    while True:
+        if ready.poll(WAITING_POLL_SECONDS * 1000):
+            chunk = os.read(fd, 1 << 20)
+            if not chunk:
+                return bytes(out)
+            if len(out) + len(chunk) > most:
+                raise TooMuchOutput("the child wrote more than it may")
+            out += chunk
+        if time.monotonic() - looked >= WAITING_POLL_SECONDS:
+            look()
+            looked = time.monotonic()
 
 
 def _feed(stdin: IO[bytes], data: bytes | Callable[[IO[bytes]], None]) -> None:
