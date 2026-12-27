@@ -24,7 +24,7 @@
   file: 22 of them in 2 seconds, not 11.
 - The PDFs of one upload are checked two at once while nobody else uploads, each in its own process.
   Ten course files take about half the time again. One place stays free, so the next person's upload does not
-  wait for them.
+  wait for them. The checks of one upload may take three minutes together, not two.
 - A server that cannot start another thread no longer leaves the process of an upload's check running.
 - My documents and the page chooser stay quick while a large file waits for its pages to be chosen: the file
   is read from the database only to show the chooser and to cut out parts. With a 96 MB file waiting, My
