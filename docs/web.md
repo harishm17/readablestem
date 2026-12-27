@@ -3177,7 +3177,8 @@ document and the landing page's table of what a screen reader says all come from
 `/demo/compare` shows the parts named at the top of `routes/demo_compare.py`: `PAGES` (pages of the
 PDF). "What a screen reader says" takes every numbered equation and every figure of the result, and the
 landing page's heading, so nothing is chosen for it. The page's text says nothing about the document that is not
-read from the result. Its pictures are drawn by the first request for each and kept in memory; only the
+read from the result. The parts of the page and its pictures are made by the first request for each and kept
+in memory, once however many ask at the same moment (`web/once.py`); only the
 pictures the page shows have an address. The converted side is the demo's own HTML under the demo's own
 stylesheet, held to its box. A page the result no longer has makes
 `tests/test_demo_compare.py` fail.

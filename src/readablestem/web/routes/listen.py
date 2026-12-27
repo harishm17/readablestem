@@ -16,7 +16,6 @@ import base64
 import json
 import re
 from dataclasses import replace
-from functools import cache
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import Response
@@ -25,6 +24,7 @@ from readablestem.core.types import DocumentResult
 from readablestem.web import documents, listen, output
 from readablestem.web.db import session_scope
 from readablestem.web.deps import ELEMENT_ID, UserDep, get_ctx, render
+from readablestem.web.once import made_once
 from readablestem.web.routes.jobs import current_file
 from readablestem.web.routes.pages import DEMO_DIR, DEMO_MAX_AGE, DEMO_PAGE
 from readablestem.web.shares import VIEW, role_of
@@ -82,7 +82,7 @@ def listen_page(request: Request, job_id: str, user: UserDep) -> Response:
     )
 
 
-@cache
+@made_once
 def _demo_pictures() -> dict[str, tuple[str, bytes]]:
     """The figures of the stored demo file: element id -> (media type, the picture)."""
     figure = r'<figure id="([\w-]+)"[^>]*><img src="data:(image/\w+);base64,([^"]+)"'
@@ -90,7 +90,7 @@ def _demo_pictures() -> dict[str, tuple[str, bytes]]:
     return {element_id: (mime, base64.b64decode(data)) for element_id, mime, data in found}
 
 
-@cache
+@made_once
 def _demo_items() -> list[listen.Item]:
     """The demo's transcript, from the stored demo file and the readings in its report. Play
     starts at the document's title, and what the file says about the demo comes last."""
