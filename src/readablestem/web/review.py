@@ -692,7 +692,10 @@ def apply_review(
             # table that is still wrong. Accept (or Keep as picture) decides it.
             status = Status.NEEDS_REVIEW
     elif action == "edit":
+        had_values = fix.figure is not None and fix.figure.data_table is not None
         warnings = _edit(result, fix, element, form, anyway=anyway, keep_open=keep_open)
+        if had_values and fix.figure is not None and fix.figure.data_table is None:
+            note = DATA_TABLE_REMOVED
         overridden = anyway and any(c.code in triage.MEANING_CODES for c in warnings)
     fix.status = status
     fix.by_hand = fix.by_hand or action == "edit"
@@ -1599,6 +1602,7 @@ NO_TEXT_GRID = (
     "There is no text to write for this grid (it has none, or holds math the PDF gives flat). "
     "Keep the picture instead."
 )
+DATA_TABLE_REMOVED = "The data table is removed."
 USE_LOCAL_NOTE = "The table now has the PDF's own rows and columns."
 MAX_CELL_CHARS = 1000
 NO_TABLE_TO_ACCEPT = (
@@ -2171,6 +2175,7 @@ def rerender_html(
         footnote_ids=[
             n.element_id for n in result.notices if n.code == "footnote" and n.element_id
         ],
+        read_on=result.read_through_on,
         **({"omitted_pages": result.omitted_pages} if result.omitted else {}),
         **({"left_out_blocks": result.left_out_block_pages} if result.left_out_blocks else {}),
     )

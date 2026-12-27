@@ -292,7 +292,7 @@ def test_the_whole_review_is_decided_and_undone_by_keyboard_with_focus_on_the_ne
 
     tab_to(page, "^Keep it as it is")
     activate(page)
-    lands_on_heading("Decision 2 of 3: Does this describe figure 1?")
+    lands_on_heading("Decision 2 of 3: Does this describe the figure?")
     tab_to(page, "^Looks right")
     activate(page)
     lands_on_heading("Decision 3 of 3")

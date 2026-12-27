@@ -407,17 +407,17 @@ def test_keyboard_shortcuts_are_on_by_default_listed_in_view_and_never_fire_whil
     page.keyboard.press("n")
     page.wait_for_timeout(300)
     assert "item=p1-e6" not in page.url
-    # A on a group the page advises as bold does not press "Keep as headings": focus goes to
-    # the button and the status line says why.
+    # A decides nothing: focus goes to the main answer, here the one the page advises, and the
+    # status line says how to choose it.
     page.get_by_label("Use keyboard shortcuts").check()
     group_url = f"{site.base}/jobs/{advised_bold_job}/review?item={GROUP}"
     page.goto(group_url)
-    keep = page.get_by_role("button", name=re.compile("^Keep as headings"))
+    bold = page.get_by_role("button", name=re.compile("^Make bold text"))
     page.locator("#decision-title").focus()
     page.keyboard.press("a")
     page.wait_for_function(
-        "() => document.querySelector('#decision-notice').textContent.includes('the other choice')"
+        "() => document.querySelector('#decision-notice').textContent.includes('Press Enter')"
     )
     assert page.url == group_url
-    assert keep.evaluate("e => e === document.activeElement")
+    assert bold.evaluate("e => e === document.activeElement")
     context.close()

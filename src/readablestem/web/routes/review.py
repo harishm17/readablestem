@@ -398,6 +398,9 @@ def done_message(change: ReviewChange, element: Element | None, origin: str = "p
         message = WRITING_SAVED_ACCEPTED if writing else FIGURE_SAVED_ACCEPTED
         if change.fix.figure is not None and change.fix.figure.decorative:
             message = FIGURE_SAVED_DECORATIVE
+        elif change.note:
+            message = f"{message} {change.note}"
+            return message
     if change.action == "edit" and change.fix.kind is Kind.TABLE:
         if change.fix.pending:
             asks = [c for c in change.fix.failed_checks if triage.asks_check(Kind.TABLE, c)]
@@ -1308,7 +1311,7 @@ def _own_equation(
 # One sentence each, to sit under the field; the length goes after it.
 ALT_GUIDANCE = {
     "chart": "Name the chart type, what each axis measures (with units) and the trend.",
-    "diagram": "Say what it shows and how its labeled parts connect.",
+    "diagram": "Say what it shows and, if its parts are labeled, how they connect.",
     "photo": "Say what matters to this lesson; leave out the rest.",
     "illustration": "Say what it shows and what it teaches.",
     "table_image": "Say what the table holds and shows.",

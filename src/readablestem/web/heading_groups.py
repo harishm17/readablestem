@@ -108,7 +108,7 @@ def advice(result: DocumentResult, members: list[Fix]) -> Advice:
             f"“{label.strip()}” starts part of a worked example: usually bold text, not a heading."
         )
         return Advice("bold", fact)
-    fact = "No copy sits directly under a heading with the same words."
+    fact = "None of them repeats the heading just above it."
     return Advice("keep", fact)
 
 

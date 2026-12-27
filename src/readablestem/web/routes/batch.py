@@ -143,14 +143,16 @@ def _next_step(rows: list[dict[str, Any]]) -> dict[str, str]:
     need decisions (the first one), look at the stopped ones, or download. `href` and `label`
     are set when there is a link."""
     states = [r["state"] for r in rows]
-    if any(s in {"waiting", "converting"} for s in states):
-        return {"text": "Nothing to do yet: you can leave, and documents keep converting."}
+    going = any(s in {"waiting", "converting"} for s in states)
     decide = [r for r in rows if r["state"] == "decide"]
+    if going and not decide:
+        return {"text": "Nothing to do yet: you can leave, and documents keep converting."}
     if decide:
         many = len(decide) > 1
+        rest = " The others keep converting." if going else ""
         return {
             "text": f"{_word(len(decide), 'document needs', 'documents need')} your decisions "
-            "before posting.",
+            f"before posting.{rest}",
             "href": f"/jobs/{decide[0]['id']}/review",
             "label": "Review the first one" if many else "Review it",
         }

@@ -111,7 +111,7 @@ from readablestem.pipeline.maths_marks import formulas
 from readablestem.pipeline.page_reader import VOCABULARY, LayerLine, ReaderPage
 from readablestem.pipeline.page_reader_answer import Answer, Node, Report
 from readablestem.pipeline.page_reader_figures import Look
-from readablestem.pipeline.validate import check_alt, clean_alt, has_errors
+from readablestem.pipeline.validate import check_alt, clean_alt, has_errors, without_picture_lead
 
 DOUBT_REASON = "page_reader_doubt"
 DOUBT_CHECK = "page_reader.doubt"
@@ -2232,7 +2232,7 @@ class _Walker:
         decorative = role == "decoration"
         return FigureFix(
             **({"role": role} if role in TYPE_OF_ROLE else {}),  # ty: ignore[invalid-argument-type]
-            alt=clean_alt(content.summary),
+            alt=without_picture_lead(clean_alt(content.summary)),
             decorative=decorative,
             needs=image_page._clean_literal(attrs.get("data-needs", "")) or None,
             enough=attrs.get("data-enough", "yes") != "no",

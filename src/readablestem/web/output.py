@@ -215,7 +215,8 @@ PAGE_EDIT = "page_edit"  # a page edit (text, heading, picture, equation, page l
 LANGUAGE = "language"
 TITLE = "title"
 CONTACT = "contact"
-CAUSES = (CONVERTED, RERUN, DECISION, PAGE_EDIT, LANGUAGE, TITLE, CONTACT)
+READ_THROUGH = "read_through"
+CAUSES = (CONVERTED, RERUN, DECISION, PAGE_EDIT, LANGUAGE, TITLE, CONTACT, READ_THROUGH)
 
 
 def output_changed(job: Job, cause: str, now: datetime | None = None) -> None:

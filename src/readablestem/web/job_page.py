@@ -1025,6 +1025,15 @@ class Finish:
         return self.summary.unopened
 
     @property
+    def read_on(self) -> str:
+        """The day a person said they read it against the original ("" when nobody did)."""
+        return checked_words.long_date(self.summary.read_on) if self.summary.read_on else ""
+
+    @property
+    def source_name(self) -> str:
+        return checked_words.source_noun(self.summary.origin)
+
+    @property
     def notes_line(self) -> str:
         return checked_words.notes_line(self.summary)
 

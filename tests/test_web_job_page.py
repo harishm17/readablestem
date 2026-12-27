@@ -223,3 +223,18 @@ def test_the_contact_line_goes_in_the_student_footer(titled):
     assert "added to the student file" in page_text(page)
     downloaded = fetch(titled.browser, f"/jobs/{titled.job_id}/download").text
     assert 'href="mailto:prof.lee@example.edu?subject=' in downloaded
+
+
+def test_a_person_can_say_they_read_it_and_take_that_back(titled):
+    """Once no decision is open: the student page then names it, with the day, and no longer
+    says that nobody reviewed it."""
+    said, unsaid = "Your instructor read this version against the PDF on", "not been reviewed by"
+    change(titled, "/read-through", read="yes")
+    assert said not in titled.job(titled.job_id).html, "a decision is still open"
+    titled.job_id = convert(titled, fixes=[])
+    change(titled, "/read-through", read="yes")
+    html = titled.job(titled.job_id).html
+    assert said in html and unsaid not in html
+    assert "Read against the PDF on" in page_text(own_page(titled))
+    change(titled, "/read-through", read="no")
+    assert unsaid in titled.job(titled.job_id).html

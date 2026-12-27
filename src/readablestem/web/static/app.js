@@ -875,22 +875,25 @@ document.addEventListener("htmx:beforeRequest", function (event) {
   function listKeysTheCardCanUse(box) {
     var panel = document.getElementById("decision");
     if (!panel) return;
-    var accept = panel.getAttribute("data-card") === "page" ? null : panel.querySelector('[data-role="accept"]');
     var can = {
       n: !!panel.querySelector('.decision-nav a[rel="next"]'),
       p: !!panel.querySelector('.decision-nav a[rel="prev"]'),
-      a: !!accept && !accept.disabled,
+      a: !!mainAnswer(panel),
       e: !!panel.querySelector("[data-edit-field], [data-edit-start]"),
     };
     Object.keys(can).forEach(function (key) {
       var row = box.querySelector('[data-key="' + key + '"]');
       if (row) row.hidden = !can[key];
     });
-    // A on a button that goes against a check or a suggestion only moves focus to it.
-    var word = box.querySelector('[data-key="a"] dd');
-    if (word && accept && accept.hasAttribute("data-anyway")) {
-      word.textContent = "go to “" + accept.firstChild.textContent.trim() + "” (it needs a press)";
-    }
+  }
+
+  // The answer the card puts first: the filled button in view, or the first one there is.
+  function mainAnswer(panel) {
+    var shown = Array.prototype.filter.call(
+      panel.querySelectorAll('.decision-bar button, .ways-open button, [data-role="save"]'),
+      function (button) { return !button.disabled && button.getClientRects().length > 0; }
+    );
+    return shown.filter(function (button) { return button.classList.contains("button"); })[0] || shown[0] || null;
   }
 
   function shortcuts() {
@@ -957,28 +960,14 @@ document.addEventListener("htmx:beforeRequest", function (event) {
         }
         link.click();
       } else if (key === "a") {
-        if (panel.getAttribute("data-card") === "page") {
-          say("A does nothing here: this choice keeps or replaces a whole page, so it needs Tab and a press.");
+        // Focus only: one key never decides anything, on any card.
+        var answer = mainAnswer(panel);
+        if (!answer) {
+          say("There is no answer to choose here.");
           return;
         }
-        var accept = panel.querySelector('[data-role="accept"]');
-        if (!accept || accept.disabled) {
-          say("There is no single answer to press here.");
-        } else if (getComputedStyle(accept).display === "none") {
-          say("You have changed this: save the changes, or cancel them.");
-        } else if (accept.hasAttribute("data-anyway")) {
-          // Accepting goes against a check, or against what the page suggests for a group of
-          // headings: never by a single key. Focus goes to the button.
-          accept.focus();
-          say(
-            (accept.getAttribute("data-anyway") === "advice"
-              ? "A does not press this one, because the page suggests the other choice."
-              : "A does not press this one, because it goes against a check.") +
-              " Focus is on the button: press it if you mean it."
-          );
-        } else {
-          accept.click();
-        }
+        answer.focus();
+        say("Focus is on “" + answer.firstChild.textContent.trim() + "”. Press Enter to choose it.");
       } else {
         // The first field, or where editing starts without being an edit itself (a
         // table's cell list: data-edit-start, which keeps no draft).
@@ -1526,11 +1515,16 @@ document.addEventListener("htmx:beforeRequest", function (event) {
     var image = document.createElement("img");
     image.className = "enlarge-image";
     body.appendChild(image);
+    var more = document.createElement("p");
+    more.className = "hint";
+    more.textContent = "Scroll the picture sideways to see the rest of it.";
+    image.addEventListener("load", function () { more.hidden = body.scrollWidth <= body.clientWidth + 1; });
     var close = document.createElement("button");
     close.type = "button";
     close.className = "button";
     close.textContent = "Close";
     close.addEventListener("click", function () { dialog.close(); });
+    dialog.appendChild(more);
     dialog.appendChild(body);
     dialog.appendChild(close);
     dialog.addEventListener("click", function (event) { if (event.target === dialog) dialog.close(); });

@@ -58,7 +58,7 @@ from readablestem.core.types import (
     Kind,
     Status,
 )
-from readablestem.pipeline import table_math
+from readablestem.pipeline import checked_words, table_math
 from readablestem.pipeline.notices import OPTION_LABELS_REASON
 from readablestem.pipeline.validate import ALT_MAX_CHARS
 from readablestem.web import (
@@ -858,7 +858,7 @@ class SplitBuilder:
     def ready(self) -> ReadyView:
         """The finish line once no decision is open, in the job's state (`web.states`), as
         the job page says it: "Ready to post", or "Partly converted" with what was not."""
-        from readablestem.pipeline import checked, checked_words
+        from readablestem.pipeline import checked
         from readablestem.web import states
 
         with session_scope(get_ctx(self.request).factory) as session:
@@ -958,6 +958,7 @@ class SplitBuilder:
             panel.continue_label = (
                 f"Go on to decision {onward.number}" if onward is not None else "Finish the review"
             )
+            panel.question = "Your answer is saved. Is anything still wrong in this table?"
         return panel
 
     def _fix_panel(self, panel: Panel, fix: Fix) -> None:
@@ -972,7 +973,8 @@ class SplitBuilder:
         }.get(fix.kind, "")
         panel.question = _question(item)
         # The question names an equation, a figure or a table; a line of text it does not.
-        label = "" if _first_lower(item.label) in panel.question else item.label
+        named = fix.kind in (Kind.EQUATION, Kind.FIGURE, Kind.TABLE)
+        label = "" if named else item.label
         place = ", ".join(p for p in (label, f"page {page}" if page else "", where) if p)
         panel.subtitle = place[:1].upper() + place[1:]
         panel.confidence = item.confidence_label
@@ -1727,28 +1729,29 @@ PROPOSED_TABLE = (
 
 
 def _question(item: ReviewItem) -> str:
-    """What the card asks, by the kind of item and whether anything is proposed for it."""
-    name = _first_lower(item.label)
+    """What the card asks, by the kind of item and whether anything is proposed for it. It says
+    "this figure", never "figure 5": that number is the tool's own count, and a document that
+    numbers its figures itself, or not at all, would seem to have others to look for."""
     if item.kind == "equation":
         if item.no_proposal:
-            return f"What should students get for {name}?"
-        return f"Does {name} match the PDF?"
+            return "What should students get for this equation?"
+        return "Does this equation match the PDF?"
     if item.kind == "figure":
         if item.omitted_writing:
             return "What does this writing say?"
         shown = item.alt or item.decorative
         if shown and item.pending and not item.offers_accept and item.description_html:
-            return f"Are the words and values in {name} right?"
-        return f"Does this describe {name}?" if shown else f"What does {name} show?"
+            return "Are the words and values in this figure right?"
+        return "Does this describe the figure?" if shown else "What does this figure show?"
     if item.kind == "table":
         table = item.table
         if table is not None and table.needs_headers:
-            return f"Where are the headers of {name}?"
+            return "Where are the headers of this table?"
         if table is None or table.proposal:
-            return f"Does {name} match the PDF?"
+            return "Does this table match the PDF?"
         if table.local:
-            return f"Are these the right rows and columns for {name}?"
-        return f"What should students get for {name}?"
+            return "Are these the right rows and columns?"
+        return "What should students get for this table?"
     if item.kind == "heading":
         return "Is this line a heading?"
     return "Is this what the page says?"
@@ -1886,6 +1889,7 @@ def split_page(
     optional = builder.optional_lines(number if page_mode else None) + notices
     # "N of M notes checked": the count the job page's "notes not opened" comes from.
     load = triage.review_load(builder.result.fixes)
+    read_on = builder.result.read_through_on
     flashes = pop_flash(request)
     notice = _notice(flashes, builder.result, builder.labels, open_count)
     target = _flash_target(flashes)
@@ -1929,9 +1933,13 @@ def split_page(
         if stale
         else None,
         "decided_lines": [] if page_mode else builder.decided_lines(),
+        # "I have read it against the PDF" (`job_settings.set_read_through`), and its day.
+        "read_on": checked_words.long_date(read_on) if read_on else "",
+        "source_name": checked_words.source_noun(builder.result.origin),
+        "from_source": builder.result.origin != "pdf",
         "tools": builder.page_tools(
             number,
-            opens=tools or bool(change) or page_mode,
+            opens=tools or bool(change) or bool(add),
             change=change,
             add={
                 "add": add,

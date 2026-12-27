@@ -178,7 +178,7 @@ def test_the_tools_of_page_2_are_two_clicks_from_the_job_page_of_a_document_with
         job.result_json = result
     context, page = open_page(browser, doc_site)
     page.goto(f"{doc_site.base}/jobs/{doc_job}")
-    page.get_by_role("link", name="Compare and fix pages").click()
+    page.get_by_role("link", name="Compare it with the PDF, page by page").click()
     page.get_by_role("link", name=re.compile("^Page 2")).first.click()
     page.wait_for_load_state("networkidle")
     assert page.inner_text("#decision-title").strip() == "Page 2"

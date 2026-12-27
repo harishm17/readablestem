@@ -9,8 +9,9 @@ can move them into one string table as they are.
 
 Rules every sentence here keeps (honesty claims, CONTRIBUTING.md "Wording"):
 
-- A person "reviewed"; the tool's checks are "structure checks". Nothing says "checked" of
-  a person's review, and nothing says a document is accessible or conforms to anything.
+- A person "reviewed" items or "read" the version; the tool's checks are "structure checks".
+  Nothing says "checked" of a person's review, and nothing says a document is accessible or
+  conforms to anything.
 - An optional note nobody opened is never counted as reviewed, and an item kept although it
   differs from the original is said apart.
 - A missing fact never gives a stronger claim: "every part the tool found" (parts it did not
@@ -128,14 +129,21 @@ def _kept_differing(k: int) -> str:
 
 
 def review_sentence(s: CheckedSummary) -> str:
-    """One of three forms: not reviewed by a person; "Your instructor reviewed N of M parts
-    the tool flagged, on <date>."; and the same with the parts kept although they differ from
-    the original. An optional note nobody opened is in M, never in N."""
+    """Not reviewed by a person; or that the instructor read the version against the
+    original, how many items they reviewed, each with its day, and how many they kept although
+    they differ. Only what a person did is counted: an optional note nobody opened is the
+    instructor's to look at (`notes_line`), not a doubt a student can act on."""
     if not s.reviewed:
         return NOT_REVIEWED
-    when = f", on {long_date(s.reviewed_on)}" if s.reviewed_on is not None else ""
-    flagged = "item the tool flagged" if s.flagged == 1 else "items the tool flagged"
-    text = f"Your instructor reviewed {s.load.decided} of {s.flagged} {flagged}{when}."
+    said = []
+    if s.read_on is not None:
+        said.append(
+            f"read this version against the {source_noun(s.origin)} on {long_date(s.read_on)}"
+        )
+    if n := s.load.decided:
+        when = "" if s.reviewed_on in (None, s.read_on) else f" on {long_date(s.reviewed_on)}"
+        said.append(f"reviewed {plural(n, 'item')} the tool pointed out{when}")
+    text = f"Your instructor {' and '.join(said)}."
     if k := s.accepted_failing:
         text += f" {plural(k, 'item')} {_kept_differing(k)}."
     return text
@@ -156,11 +164,21 @@ def source_noun(origin: str) -> str:
     return SOURCE_NOUNS.get(origin, "PDF")
 
 
-def pictures_sentence(s: CheckedSummary) -> str:
-    """The parts shown as pictures (as written, for a LaTeX source), with their count."""
-    k = s.pictures
+def _described_sentence(k: int) -> str:
+    """The parts shown as pictures with the instructor's own words for them."""
     if not k:
         return ""
+    shown = "is a picture" if k == 1 else "are pictures"
+    return f"{plural(k, 'item')} {shown} of the original with a description by your instructor."
+
+
+def pictures_sentence(s: CheckedSummary) -> str:
+    """The parts shown as pictures (as written, for a LaTeX source), with their count: first
+    those nobody described, which a reader has to ask for, then those a person described."""
+    k = s.undescribed
+    described = _described_sentence(s.pictures - k)
+    if not k:
+        return described
     parts = f"{plural(k, 'item')} could not be converted"
     if s.origin == "pdf":
         shown = "is shown as a picture" if k == 1 else "are shown as pictures"
@@ -171,10 +189,11 @@ def pictures_sentence(s: CheckedSummary) -> str:
     else:
         shown = "is shown as it was written" if k == 1 else "are shown as they were written"
         shown += f" in the {source_noun(s.origin)}"
-    return (
+    asked = (
         f"{parts} and {shown}, marked “Not converted” or “No description”: ask your "
         "instructor for a version you can read."
     )
+    return f"{asked} {described}".strip()
 
 
 def left_out_sentence(s: CheckedSummary) -> str:
@@ -402,13 +421,15 @@ def finish_sentence(s: CheckedSummary, *, owner: bool = True) -> str:
             return "No decision was needed in this file, and nobody has reviewed it."
         text = "Nobody has reviewed this file yet."
     else:
-        when = f", the last on {long_date(s.reviewed_on)}" if s.reviewed_on else ""
-        flagged = plural(s.flagged, "flagged item")
-        text = (
-            f"You reviewed {s.load.decided} of {flagged}{when}."
-            if owner
-            else f"{s.load.decided} of {flagged} reviewed{when}."
-        )
+        said = []
+        if s.load.decided:
+            items = plural(s.load.decided, "item")
+            when = f", the last on {long_date(s.reviewed_on)}" if s.reviewed_on else ""
+            said.append(f"You reviewed {items}{when}." if owner else f"{items} reviewed{when}.")
+        if s.read_on is not None:
+            read = f"against the {source_noun(s.origin)} on {long_date(s.read_on)}."
+            said.append(f"You read it {read}" if owner else f"Read {read}")
+        text = " ".join(said)
         if k := s.accepted_failing:
             text += f" {plural(k, 'item')} {_kept_differing(k)}."
     return text
@@ -419,7 +440,7 @@ def card_equations(s: CheckedSummary) -> str:
     c = s.converted
     text = f"{c.equations_mathml} of {c.equations} are MathML, read with their structure"
     for n, shown in (
-        (c.pictures_by_kind.get("equation", 0), "an image"),
+        (c.pictures_by_kind.get("equation", 0), "a picture"),
         (c.written_by_kind.get("equation", 0), "LaTeX text"),
     ):
         if n:

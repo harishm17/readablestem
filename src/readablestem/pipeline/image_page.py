@@ -117,7 +117,7 @@ from readablestem.pipeline import image_page_omission as omission
 from readablestem.pipeline.maths_marks import formulas
 from readablestem.pipeline.page_type import PageTypeResult
 from readablestem.pipeline.speech import SPEECH_VERSION
-from readablestem.pipeline.validate import check_alt, clean_alt, has_errors
+from readablestem.pipeline.validate import check_alt, clean_alt, has_errors, without_picture_lead
 
 log = logging.getLogger(__name__)
 
@@ -1234,7 +1234,7 @@ def _add_table(block: Block, builder: _Builder, *, caption_latex: str | None = N
 
 def _add_figure(block: Block, builder: _Builder) -> None:
     box, _ = builder.bbox(block)
-    alt = clean_alt(block.description)
+    alt = without_picture_lead(clean_alt(block.description))
     illegible = count_illegible(alt)
     builder.illegible += illegible
     builder.low_confidence += block.confidence != "high"

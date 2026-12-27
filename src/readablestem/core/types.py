@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterable, Iterator, Sequence
+from datetime import date
 from enum import StrEnum
 from typing import TYPE_CHECKING, Any, Literal
 from urllib.parse import urlsplit
@@ -1663,6 +1664,9 @@ class DocumentResult(BaseModel):
     # Paragraphs and list items the reviewer left out (`LeftOutBlock`); empty for every
     # result before the option existed, and left out of the JSON then.
     left_out_blocks: list[LeftOutBlock] = Field(default_factory=list, exclude_if=lambda v: not v)
+    # The day a person said they had read the converted version against the original
+    # (`web.routes.job_settings.set_read_through`); None: nobody said so, and left out of the JSON.
+    read_through_on: date | None = Field(default=None, exclude_if=lambda v: v is None)
     # 0-based page -> the page's printed label ("iv", "12"): the PDF's own page label, else
     # the number printed in the margin (`pipeline.page_labels`). Only pages that have one;
     # the output's page markers say the PDF position for the rest. Left out of the JSON when

@@ -373,7 +373,7 @@ def test_the_student_note_ends_main_and_speaks_to_students(sample_html):
     assert about_opening() in note and CONTACT in note
     assert "2 of its 5 equations are written so that screen readers can read them aloud" in note
     # Decisions are still open: the 2 a person made are counted, the 4 still open are not.
-    assert "Your instructor reviewed 2 of 6 items the tool flagged." in note
+    assert "Your instructor reviewed 2 items the tool pointed out." in note
     assert "4 items could not be converted and are shown as pictures of the original" in note
     assert "<p>Test note.</p>" in note
     for word in ("needs review", "rejected", "accepted", "reviewer", "checked"):

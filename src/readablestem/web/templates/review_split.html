@@ -14,6 +14,7 @@
 {% from "_report_item.html" import report_link with context %}
 {% from "_leave_out.html" import leave_out_forms with context %}
 {% from "_hear.html" import hear_button %}
+{% from "_read_through.html" import read_through with context %}
 {% from "_icon.html" import icon %}
 {% from "_crop.html" import crop_image, region_image %}
 {# The second Tab stop: straight to the decision's heading, past the site menu, the steps
@@ -27,8 +28,9 @@
 
 {# How every card is laid out, whatever its kind: the question (the panel's heading), your PDF
    and what the student page has, a fold to change it, one bar with the answer, and "Other
-   choices" folded under it. The bar comes after what the decision rests on, in the flow of the
-   page: an answer in reach before the evidence is in view invites approving it unseen.
+   choices" folded under it. The bar comes after what the decision rests on, and stays at the foot
+   of the window while that is longer than the window; when it answers for more than what is in
+   view at once (a figure's longer description, its data table), it says so.
 
    `bar_link`: the bar's way to the fold where the item is changed (`target`, a field's or a
    fold's id). app.js opens the fold and puts the cursor in the field; without it the link
@@ -166,7 +168,7 @@
     <button type="submit" form="suggest-{{ eid }}" class="button" data-role="suggest">{{ p.suggestion.label }}<span class="visually-hidden"> in {{ name }}</span></button>
     {% endif %}
     {% if item.offers_accept %}
-    <button type="submit" form="decide-{{ eid }}" name="action" value="accept" class="{{ 'button-secondary' if (anyway or p.suggestion) else 'button' }}" data-role="accept"{% if anyway %} data-tone="caution" data-anyway aria-describedby="accept-note-{{ eid }}"{% endif %}>{{ "Keep it as it is" if anyway else item.accept_label }}<span class="visually-hidden"> ({{ name }})</span></button>
+    <button type="submit" form="decide-{{ eid }}" name="action" value="accept" class="{{ 'button-secondary' if (anyway or p.suggestion) else 'button' }}" data-role="accept"{% if anyway %} data-tone="caution" aria-describedby="accept-note-{{ eid }}"{% endif %}>{{ "Keep it as it is" if anyway else item.accept_label }}<span class="visually-hidden"> ({{ name }})</span></button>
     {% endif %}
     {{ bar_link("latex-" ~ eid, "Edit the LaTeX", name) }}
   </div>
@@ -393,6 +395,10 @@
 {{ in_words(p) }}
 <div class="decision-bar" role="group" aria-label="Your answer for {{ item.label|lower }}" data-decide-form="decide-{{ eid }}">
   {{ figure_choices(item, "decide-" ~ eid) }}
+  {% if item.offers_accept %}
+  {% set covers = (["the longer description"] if item.description_html else []) + (["the data table"] if item.data_table else []) %}
+  <p class="hint decide-note" data-when="same">{% if covers %}This answers for the alt text{{ ", " ~ covers[0] if covers|length > 1 else "" }} and {{ covers[-1] }}. {% endif %}If something is wrong, change it above.</p>
+  {% endif %}
 </div>
 {% call other_ways(open=item.errors.get("acknowledge")) %}{{ figure_fallback(item, "decide-" ~ eid) }}{% endcall %}
 {% endmacro %}
@@ -491,13 +497,11 @@
 {% macro own_place(place) %}/jobs/{{ job.id }}/review?item={{ place.element_id }}#decision-title{% endmacro %}
 
 {# The two direct answers for a group still waiting. The advice (web/heading_groups.py)
-   decides which is the main button and goes first; the other stays one click away. When the
-   advice is bold text, the A key does not press "Keep as headings" (data-anyway, app.js): one
-   key must not decide every copy against what the page suggests. #}
+   decides which is the main button and goes first; the other stays one click away. #}
 {% macro group_keep_button(hg, main) %}
 {% call form("review.decide", "/jobs/" ~ job.id ~ "/review/" ~ hg.key, {"class": "inline-form"}) %}
   {{ hidden_fields() }}
-  <button type="submit" name="action" value="accept" class="{{ 'button' if main else 'button-secondary' }}" data-role="accept"{% if not main %} data-anyway="advice"{% endif %}>Keep as headings{% if hg.level %} at level {{ hg.level }}{% endif %}<span class="visually-hidden"> (all {{ hg.keep }} “{{ hg.text }}”)</span></button>
+  <button type="submit" name="action" value="accept" class="{{ 'button' if main else 'button-secondary' }}" data-role="accept">Keep as headings{% if hg.level %} at level {{ hg.level }}{% endif %}<span class="visually-hidden"> (all {{ hg.keep }} “{{ hg.text }}”)</span></button>
 {% endcall %}
 {% endmacro %}
 {% macro group_bold_button(hg, main) %}
@@ -701,7 +705,7 @@
     <li><a href="/help/review">How reviewing works</a></li>
   </ul>
   <div class="review-title">
-    <h1>Review<span class="visually-hidden"> {{ job.filename }}</span></h1>
+    <h1>Review <span class="review-file">{{ job.filename }}</span></h1>
     {% if panel.mode == "page" %}<p class="review-lede">{{ headline }}</p>{% endif %}
   </div>
   {% if steps|length > 1 and steps|length <= max_steps %}
@@ -727,7 +731,7 @@
 {% include "_stale_notice.html" %}
 
 <div class="split">
-  <section class="decision-area panel-{{ panel.mode }}" id="decision" aria-labelledby="decision-title"{% if panel.pages %} data-card="page"{% endif %}>
+  <section class="decision-area panel-{{ panel.mode }}" id="decision" aria-labelledby="decision-title">
     {% if notice %}
     {# What the last decision did, with Undo for it (only from the page that decision
        made: the form carries its version). `data-saved` names the item it saved, so
@@ -768,10 +772,11 @@
     <ul class="optional-list">{% for line in ready.differs %}{{ item_line(line) }}{% endfor %}</ul>
     {% endif %}
     {% if ready.shareable %}
-    <p class="done-actions"><a class="button" href="/jobs/{{ job.id }}#ready">Go to the download</a>
+    <p class="done-actions"><a class="button" href="/jobs/{{ job.id }}">Go to the download</a>
       <a class="act" href="/jobs/{{ job.id }}/view">{{ icon("open") }}Open the student page</a>
       <a class="act" href="/jobs/{{ job.id }}/listen">{{ icon("listen") }}Listen to it</a></p>
-    <p>Read the student page through once before you post it. The checks look at its structure, not at whether each item says what you meant.</p>
+    <p>Read it through once before you post it: the checks look at its structure, not at whether each item says what you meant.{% if not from_source %} <a href="/jobs/{{ job.id }}/review?mode=page&amp;page=1">Compare it with the PDF, page by page</a>{% endif %}</p>
+    {{ read_through(job.id, read_on, source_name, "review") }}
     {% else %}
     <p><a class="act" href="/jobs/{{ job.id }}">{{ icon("back") }}Back to the document</a></p>
     {% endif %}
@@ -780,8 +785,15 @@
     <p class="next-document"><a href="/jobs/{{ next_document.id }}/review">Next document that needs you<span class="visually-hidden">: {{ next_document.name }}</span></a> ({{ next_document.open_decisions }} {{ "decision" if next_document.open_decisions == 1 else "decisions" }})</p>
     {% endif %}
     {% elif panel.mode == "page" %}
-    {# "Fix something on a page" (WS19.6): the page's tools are the panel. #}
+    {# One page beside its picture, as students get it, then the page's tools (WS19.6). The frame
+       needs the two columns; narrower, the link opens the student page at that place. #}
+    {% if not page.omitted %}
+    <p class="hint">Compare it with the PDF page. If something is wrong, open “Change page {{ page.number }}”.</p>
+    <iframe class="student-frame" src="/jobs/{{ job.id }}/preview?v={{ result_version }}#pagebreak-{{ page.number }}" title="Student page, at page {{ page.number }}" loading="lazy" sandbox></iframe>
+    <p><a class="act" href="/jobs/{{ job.id }}/view#pagebreak-{{ page.number }}">{{ icon("open") }}Open the student page at page {{ page.number }}</a></p>
+    {% endif %}
     {% include "_page_tools.html" %}
+    {% if not open_count %}{{ read_through(job.id, read_on, source_name, "review") }}{% endif %}
     {% else %}
     {% if panel.why %}<p class="why">{{ panel.why }}</p>{% endif %}
     {% if job.exam_mode %}<p class="hint">{{ exam_words.on }}</p>{% endif %}
@@ -840,7 +852,7 @@
         {% for line in optional %}{{ item_line(line) }}{% endfor %}
       </ul>
     </details>
-    {% else %}
+    {% elif panel.mode != "page" %}
     <p class="optional-none" id="optional-summary">{% if notes_total %}You checked every optional item.{% else %}No optional items.{% endif %}</p>
     {% endif %}
     {% if decided_lines %}
@@ -867,10 +879,10 @@
       <dl class="keys">
         <div data-key="n"><dt><kbd>N</kbd></dt><dd>next decision</dd></div>
         <div data-key="p"><dt><kbd>P</kbd></dt><dd>previous decision</dd></div>
-        <div data-key="a"><dt><kbd>A</kbd></dt><dd>{% if panel.item %}{{ panel.item.accept_label }}{% elif panel.same %}all of them look right{% elif panel.group %}Keep as headings{% else %}looks right{% endif %}</dd></div>
+        <div data-key="a"><dt><kbd>A</kbd></dt><dd>go to the main answer; Enter chooses it</dd></div>
         <div data-key="e"><dt><kbd>E</kbd></dt><dd>change it</dd></div>
       </dl>
-      <p class="hint">The keys this decision can use. They do nothing while you type, and A never presses “Keep it as it is” or answers for a whole page.</p>
+      <p class="hint">The keys this decision can use. They do nothing while you type, and none of them decides anything by itself.</p>
     </details>
     {% endif %}
   </section>
@@ -878,7 +890,7 @@
   <section class="page-area" id="page-view" aria-labelledby="page-title" tabindex="-1">
     <div class="sheet-head">
       <h2 id="page-title" class="card-title">Page {{ page.number }} <span class="page-of">of {{ page.count }}</span></h2>
-      <p class="back-to-decision"><a href="#decision-title">Back to the decision</a></p>
+      <p class="back-to-decision"><a href="#decision-title">{{ "Back to the decision" if panel.mode in ("decision", "item") else "Back to the top" }}</a></p>
       <p class="page-step">
         {% if page.prev_href %}<a href="{{ page.prev_href }}">Previous page</a>{% endif %}
         {% if page.next_href %}<a href="{{ page.next_href }}">Next page</a>{% endif %}

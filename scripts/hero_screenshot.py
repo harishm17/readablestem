@@ -6,9 +6,10 @@ It starts the app on a free port, opens `/demo` in Chromium (the browser the bro
 in a window 720 wide in the light theme, scrolled to Figure 2.11 and just tall enough to end after
 the paragraph that follows equation 2.4 (the equation at the top of the landing page), so no line
 is cut, and writes the window to `web/static/hero/product.png` at two pixels per CSS pixel. Nothing
-is cropped or edited afterwards: the file is the window. The demo is OpenStax Physics 2.3 (CC BY 4.0), converted by
-this tool, so the picture holds no private file. The app never runs this; the committed file is
-what the landing page serves. Take it again when the demo page or the student page's look changes.
+is cropped or edited afterwards: the file is the window. The demo is OpenStax Physics 2.3 (CC BY
+4.0), converted by this tool, so the picture holds no private file. The app never runs this; the
+committed file is what the landing page serves. Take it again when the demo page or the student
+page's look changes.
 """
 
 from __future__ import annotations

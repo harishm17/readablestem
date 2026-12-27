@@ -1,4 +1,5 @@
 {# Audiences: owner, reviewer #}
+{% from "_read_through.html" import read_through with context %}
 {# The finish line (BW1, MF9 of the UX review): no decision is open, so the file can go to
    students. The download is the status box's button when the state asks nothing first
    (`State.download_in_status`), here otherwise; then what to look at before posting, and where to
@@ -15,7 +16,7 @@
     {% endif %}
     {% if job.can_review and pg.has_pages and not job.is_sample %}
     {# The way to a page's tools from a document with no decision (WS19.6). #}
-    <li id="fix-a-page"><a class="act" href="/jobs/{{ job.id }}/review?mode=page&amp;page=1">Compare and fix pages</a></li>
+    <li id="fix-a-page"><a class="act" href="/jobs/{{ job.id }}/review?mode=page&amp;page=1">Compare it with the PDF, page by page</a></li>
     {% endif %}
     {% if pg.language_check and job.is_owner %}
     <li><a class="act" href="#language-heading">Confirm the language: {{ pg.language.split(" (")[0] }}</a></li>
@@ -24,6 +25,7 @@
     <li id="notes-line"><a class="act" href="/jobs/{{ job.id }}/review/list?at=optional-checks#optional-checks">Look at the optional items</a></li>
     {% endif %}
   </ul>
+  {% if job.can_review and not job.is_sample %}{{ read_through(job.id, pg.finish.read_on, pg.finish.source_name, "job") }}{% endif %}
   {% if job.is_owner %}
   <h2 id="post-heading">Post it in your course</h2>
   <p id="route-web">Upload the HTML file and link to it where the PDF was. Pasting it into a page
