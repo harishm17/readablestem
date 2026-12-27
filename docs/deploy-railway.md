@@ -422,7 +422,7 @@ runs in a child process"), and what the document holds sets the child's peak, no
 figures and tables). The web process starts near 0.2 GB beside it and grows with what people open: about
 0.5 GB after five people review a 100-page document with a thousand open decisions, and about 1.2 GB after
 pages of 7 and 29 MB are opened. What it keeps for the next request is bounded: 64 MB of figure
-images, 32 MB of page pictures and 64 MB of drafts. The image sets `MALLOC_ARENA_MAX=2`: glibc otherwise adds a memory arena
+images, 32 MB of page pictures, 64 MB of drafts and 16 MB of listening transcripts. The image sets `MALLOC_ARENA_MAX=2`: glibc otherwise adds a memory arena
 for nearly every new thread, and the process keeps them. After 5,200 small requests with two bursts it held
 about 215 MiB with the setting and 295 MiB without (2026-12-26, a 16-core machine, five runs each); for
 large documents the saving is small beside what the pages themselves take. LibreOffice adds nothing to the

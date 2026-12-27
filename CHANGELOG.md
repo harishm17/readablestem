@@ -36,6 +36,8 @@
   172.
 - The web process holds about a quarter less memory in everyday use (`MALLOC_ARENA_MAX=2`).
 - A database upgrade writes its log lines as information, not as errors.
+- Deleting a document also drops what “Listen as a student” kept of it in memory, and page pictures and
+  transcripts leave the memory after an hour and ten minutes at the latest.
 
 ## Pipeline 0.5.42, render 19 (2026-12-27): the whole site redrawn and reworded, and review asks only what matters
 

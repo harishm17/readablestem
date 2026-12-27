@@ -6,10 +6,10 @@ browser asks, from the job's own upload, and never stored on disk: the route ans
 `Cache-Control: private, no-store` (like the crops). The web process keeps the pictures
 it just made in a small memory cache (`RenderCache`), so a page asked for again, or the
 review screen opened a second time, does not start MuPDF again (F-284). The cache holds at
-most `CACHE_BYTES` of pictures, lives in this process only, and a
-job's pictures leave it when the job is deleted or expires (`forget_job`, called by
-`ops.retention.delete_jobs`). It sits behind the routes' access check: a hit is only ever
-answered to a request that has already been allowed to see the job.
+most `CACHE_BYTES` of pictures and lives in this process only. A job's pictures leave it when
+the job is deleted in this process (`forget_job`, called by `ops.retention.delete_jobs`), and
+each at the latest `KEEP_S` after it was made. It sits behind the routes' access check: a hit is
+only ever answered to a request that has already been allowed to see the job.
 
 MuPDF runs in the upload probe's child process (`web.pdf_probe`, with its 768 MB address
 space cap), never in the web process: a page that crashes or hangs MuPDF kills a child,
@@ -211,7 +211,8 @@ class RenderCache:
 # A 144 dpi page is 100 to 400 KB, so 32 MB holds a 100-page review, and the web process on the
 # small production plan has little memory to give.
 CACHE_BYTES = 32 * 1024 * 1024
-CACHE = RenderCache(CACHE_BYTES)
+KEEP_S = 60 * 60  # the hourly purge deletes documents in a process of its own
+CACHE = RenderCache(CACHE_BYTES, keep_s=KEEP_S)
 
 
 def forget_job(job_ids: Iterable[str]) -> None:
