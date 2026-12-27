@@ -12,6 +12,10 @@
 - After an edit, pictures that did not change are no longer encoded again, also after a restart.
 - A question about a decorative picture no longer appears and then goes away by itself.
 - Checking a Word file at upload takes a fifth of the time, and each PDF starts its check sooner.
+- A PDF is checked in one process at upload, not two: a small file in a third of the time, ten course
+  files in half. The bytes to store leave that process before it opens a page.
+- Uploading a revised version compares its left-out pages and hand-added pictures in one process for each
+  file: 22 of them in 2 seconds, not 11.
 - My documents and the page chooser stay quick while a large file waits for its pages to be chosen: the file
   is read from the database only to show the chooser and to cut out parts. With a 96 MB file waiting, My
   documents takes 15 ms of server time, not 570.

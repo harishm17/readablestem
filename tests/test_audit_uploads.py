@@ -15,6 +15,7 @@ import sys
 import time
 import zlib
 from pathlib import Path
+from select import select as select_ready
 
 import pymupdf
 import pytest
@@ -342,7 +343,7 @@ def test_the_upload_children_do_not_load_the_pipeline():
         assert "readablestem.core" in loaded and "readablestem.core.types" not in loaded, args
 
 
-def test_a_file_that_grows_past_its_size_when_moved_is_refused_as_too_large(monkeypatch, tmp_path):
+def test_a_file_that_grows_past_its_size_when_moved_is_refused_as_too_large(monkeypatch):
     """The moved bytes are what is stored: over the size cap (the upload's size and limit) the
     upload is refused with the usual too-large answer, before they are held."""
     doc = pymupdf.open()
@@ -356,7 +357,7 @@ def test_a_file_that_grows_past_its_size_when_moved_is_refused_as_too_large(monk
     with pytest.raises(UploadRejected) as rejected:
         uploads.inspect_upload(packed, max_pages=5, max_bytes=len(packed))
     assert rejected.value.code == "too_large"
-    # The move child whose write runs out of memory says the same, not "unreadable", and the
+    # A child whose write runs out of memory says the same, not "unreadable", and the
     # file is not written again without object streams (which holds the same objects).
     monkeypatch.setattr(pdf_probe, "limit_memory", lambda *_: None)
     monkeypatch.setattr(sys, "stdin", io.TextIOWrapper(io.BytesIO(packed)))
@@ -366,7 +367,7 @@ def test_a_file_that_grows_past_its_size_when_moved_is_refused_as_too_large(monk
         raise MemoryError
 
     monkeypatch.setattr(pymupdf.Document, "tobytes", exhausted)
-    assert pdf_probe.main(["move", "5"]) == 0
+    assert pdf_probe.main(["check", "5", str(len(packed)), "-"]) == 0
     sys.stdout.flush()
     assert json.loads(sys.stdout.buffer.getvalue().splitlines()[0])["code"] == "too_large"
     # The conversion's own move of such a file is an allocation failure too (the conversion child
@@ -391,50 +392,81 @@ def test_a_file_that_grows_past_its_size_when_moved_is_refused_as_too_large(monk
     with pytest.raises(structure_move.NotMoved):
         structure_move.move(packed)
     monkeypatch.undo()
-    # A child that says "ok" and then dies has not finished its output: the bytes are not taken.
-    dies = tmp_path / "child.sh"  # the move child dies part-way; every other child is well
-    ok = '{"ok": true, "pages": 1}'
-    dies.write_text(
-        f"#!/bin/sh\ncat > /dev/null\n"
-        f"if [ \"$3\" = move ]; then printf '{ok}\\n%%PDF-1.4'; exit 3; fi\n"
-        f"echo '{ok}'\n"
-    )
-    dies.chmod(0o755)
-    monkeypatch.setattr(uploads.sys, "executable", str(dies))
-    with pytest.raises(UploadRejected) as rejected:
-        uploads.inspect_upload(packed, max_pages=5, max_bytes=1 << 20)
-    assert rejected.value.code == "unreadable"
-    # One the kernel killed (its memory ran out: SIGKILL that this process did not send) is too
-    # large, not unreadable.
-    dies.write_text(
-        f"#!/bin/sh\ncat > /dev/null\n"
-        f"if [ \"$3\" = move ]; then printf '{ok}\\n%%PDF-1.4'; kill -9 $$; fi\n"
-        f"echo '{ok}'\n"
-    )
-    with pytest.raises(UploadRejected) as rejected:
-        uploads.inspect_upload(packed, max_pages=5, max_bytes=1 << 20)
-    assert rejected.value.code == "too_large"
+
+
+def fake_child(monkeypatch, path, says: str) -> None:
+    """Every child is a script that reads the upload (its size is an argument) and runs `says`."""
+    path.write_text(f'#!/bin/sh\nhead -c "$5" > /dev/null\n{says}\n')
+    path.chmod(0o755)
+    monkeypatch.setattr(uploads.sys, "executable", str(path))
+
+
+GIVES = """printf '{"ok": true, "pages": 1, "bytes": 8}\\n%%PDF-1.4'"""  # a file of 8 bytes
+CHECKED = """cat > /dev/null; echo '{"ok": true, "pages": 1}'"""  # once the parent has it
+
+
+def test_only_a_child_that_said_it_all_gives_the_bytes_that_are_stored(monkeypatch, tmp_path):
+    """The child of an upload gives the bytes to store before it checks the pages. They are taken
+    only where it then ends well, and only as many as it said."""
+    packed, child = make_pdf(1), tmp_path / "child.sh"
+    fake_child(monkeypatch, child, f"{GIVES}; {CHECKED}")
+    assert uploads.inspect_upload(packed, max_pages=5)[2] == b"%PDF-1.4"
+    for says, code in (
+        (f"{GIVES}; exit 3", "unreadable"),
+        (f"{GIVES}; exit 0", "unreadable"),
+        (f"{GIVES}; {CHECKED}; exit 3", "unreadable"),
+        # one the kernel killed (its memory ran out: SIGKILL that this process did not send)
+        (f"{GIVES}; kill -9 $$", "too_large"),
+        (f"{GIVES}; echo more; {CHECKED}", "unreadable"),  # too many bytes
+        (GIVES.replace("8", "9") + "; exit 0", "unreadable"),  # too few
+        (GIVES.replace("8", str(1 << 40)), "too_large"),
+    ):
+        fake_child(monkeypatch, child, says)
+        with pytest.raises(UploadRejected) as rejected:
+            uploads.inspect_upload(packed, max_pages=5, max_bytes=1 << 20)
+        assert rejected.value.code == code, says
+
+
+def test_the_bytes_to_store_are_out_of_reach_before_a_page_is_loaded():
+    """Code running through a hostile page could rewrite what its process has not handed over: the
+    child says nothing of the pages until the parent has every byte and ends its stdin."""
+    packed = make_pdf(1)
+    args = ["readablestem.web.pdf_probe", "check", "5", str(len(packed)), "-"]
+    with subprocess.Popen(
+        [sys.executable, "-m", *args],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        env=child_env(),
+        bufsize=0,
+    ) as child:
+        assert child.stdin and child.stdout
+        child.stdin.write(packed)
+        size = json.loads(child.stdout.readline())["bytes"]
+        moved = b""
+        while len(moved) < size:
+            moved += child.stdout.read(size - len(moved))
+        assert select_ready([child.stdout], [], [], 0.5)[0] == []
+        child.stdin.close()
+        assert json.loads(child.stdout.read()) == {"ok": True, "pages": 1}
 
 
 def test_a_file_too_slow_to_check_is_never_called_unreadable(monkeypatch, tmp_path):
     """A child stopped at its time limit says nothing of the file: a long typed PDF within the
     limits was refused as unreadable. Each step that reads the upload says "too_slow"."""
     packed = make_pdf(1)
-    slow = tmp_path / "child.sh"  # every child answers at once but the one that is slow
-    slow.touch(0o755)
-    monkeypatch.setattr(uploads.sys, "executable", str(slow))
-    for step, call in {
-        "move": lambda: uploads.inspect_upload(packed, max_pages=5, timeout_s=0.3),
-        "5": lambda: uploads.inspect_upload(packed, max_pages=5, timeout_s=3),
-        "extract": lambda: uploads.extract_part_isolated(packed, [0], timeout_s=0.3),
-    }.items():
-        slow.write_text(
-            f'#!/bin/sh\nif [ "$3" = {step} ]; then exec sleep 60; fi\n'
-            'cat > /dev/null\nprintf \'{"ok": true, "pages": 1}\\n%%PDF-1.4\'\n'
-        )
+    slow = tmp_path / "child.sh"
+    for says, call in (
+        ("exec sleep 60", lambda: uploads.inspect_upload(packed, max_pages=5, timeout_s=0.3)),
+        (
+            f"{GIVES}; exec sleep 60",
+            lambda: uploads.inspect_upload(packed, max_pages=5, timeout_s=1),
+        ),
+        ("exec sleep 60", lambda: uploads.extract_part_isolated(packed, [0], timeout_s=0.3)),
+    ):
+        fake_child(monkeypatch, slow, says)
         with pytest.raises(UploadRejected) as rejected:
             call()
-        assert rejected.value.code == "too_slow", step
+        assert rejected.value.code == "too_slow", says
 
 
 def test_a_child_does_not_move_bytes_the_server_vouches_for_and_moves_every_other():
