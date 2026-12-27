@@ -2,11 +2,8 @@
 {% block title %}Sign-ups are full for today{% endblock %}
 {% block content %}
 <h1>Sign-ups are full for today</h1>
-<p>ReadableSTEM is a free beta, and it takes a limited number of new accounts each day so
-  that it stays affordable. Today's places are taken, so we could not create an account for
-  <strong>{{ email }}</strong>.</p>
-<p>Please try again tomorrow. New places open at {{ next_reset|utc }}. If you already have
-  an account, you can still sign in as usual.</p>
-<p>In the meantime you can <a href="/demo">look at the demo</a>, which needs no
-  sign-in. We did not keep your email address.</p>
+<p class="lede">No account was made for <strong>{{ email }}</strong>. New places open {{ next_reset|utc }}.</p>
+<p>The free beta takes a limited number of new accounts each day. If you already have an account,
+  you can still sign in. We did not keep your email address.</p>
+<p><a class="act" href="/demo">See the demo without signing in</a></p>
 {% endblock %}

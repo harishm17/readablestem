@@ -26,7 +26,7 @@
 {% set to_review = state.group == "needs" and c.decisions %}
 <div id="review-and-download" class="doc-main">
 {# Deleted within a few hours: said here, with the way to keep it, and not again in the fold. #}
-{% if retention_soon|default(false) %}{% include "_job_retention.html" %}{% endif %}
+{% if job.is_owner and retention_soon|default(false) %}{% include "_job_retention.html" %}{% endif %}
 {# A question only the owner can answer comes before the download it holds back (WS14.5). #}
 {% if job.is_owner %}{% include "_job_cut_off.html" %}{% endif %}
 {% if to_review %}
@@ -62,7 +62,7 @@
    links that open and read it. The frame is out of the reading and tab order; the link is not. #}
 <section class="doc-side folio" aria-labelledby="student-page-heading">
   <div class="folio-head"><h2 id="student-page-heading">Student page</h2>{% if to_review %}<span>Draft</span>{% endif %}</div>
-  <div class="sheet" aria-hidden="true" inert><iframe src="/jobs/{{ job.id }}/preview?v={{ job.result_version }}" title="Student page" tabindex="-1" loading="lazy" scrolling="no"></iframe></div>
+  <div class="student-sheet" aria-hidden="true" inert><iframe src="/jobs/{{ job.id }}/preview?v={{ job.result_version }}" title="Student page" tabindex="-1" loading="lazy" scrolling="no"></iframe></div>
   <ul class="actions">
     <li><a class="act" href="/jobs/{{ job.id }}/view">Open student page {{ icon("open") }}</a></li>
     <li><a class="act" href="/jobs/{{ job.id }}/listen">{{ icon("listen") }}<span>Listen to it</span></a></li>

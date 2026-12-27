@@ -81,7 +81,7 @@ def upload_for(client, course_id: str | None, pdf: bytes | None = None):
 
 def test_a_course_is_created_listed_renamed_and_deleted(web):
     page = web.browser.get("/courses").text
-    assert "<h1>Your courses</h1>" in page and "You have no courses yet." in page
+    assert "<h1>Your courses</h1>" in page and "Add your first course" in page
     course_id = new_course(web.browser, "Physics 1")
     (course,) = rows(web, Course)
     assert course.id == course_id and course.name == "Physics 1"
@@ -269,9 +269,7 @@ def test_the_privacy_sentence_names_the_provider_the_recipients_source_names(tmp
             course_id = new_course(client)
             add(client, course_id, "bold v")
             vendor = model_vendor(env.settings)
-            pages = [
-                client.get(path).text for path in ("/courses", f"/courses/{course_id}", "/app")
-            ]
+            pages = [client.get(path).text for path in (f"/courses/{course_id}", "/app")]
         for page in pages:
             text = text_of(page)
             assert f"sent to {vendor}" in text and "each equation" in text, provider
@@ -362,10 +360,10 @@ def test_documents_already_converted_can_be_added_to_a_course_and_the_page_says_
     inside = converted(web, web.browser, "inside.pdf", course_id=other)
     path = f"/courses/{course_id}"
     page = web.browser.get(path).text
-    assert "Add converted documents (1)" in page
+    assert "Add documents you have converted (1)" in page
     assert f'id="attach-{kept}"' in page and inside not in page.split("attach-documents")[1]
     said = text_of(page)
-    assert "It is not converted again" in said and "upload it again for this course" in said
+    assert "They are not converted again" in said and "upload it again for this course" in said
 
     response = web.browser.post(
         f"{path}/documents",

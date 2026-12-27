@@ -17,42 +17,42 @@
    when this page changes. No accuracy comparison: neither tool was run on our tests. No "better" claims beyond which input each tool starts from. #}
 <p class="crumb"><a href="/guides">All guides</a></p>
 <h1>Choosing a tool for STEM course files</h1>
-<p class="lede">Which tool fits depends first on the file you have and what you need back. Where
-  another tool fits better, this page says so.</p>
-<p class="hint">Last updated <time datetime="{{ updated }}">{{ updated_text }}</time>. By
-  <a href="https://harishmanoharan.com">Harish Manoharan</a>, who made ReadableSTEM. Facts about
-  the other tools come from their own pages, each with its source and the day it was read.</p>
+<p class="lede">Which tool fits depends on the file you have and what you need back.</p>
+<p class="hint">Updated <time datetime="{{ updated }}">{{ updated_text }}</time> by
+  <a href="https://harishmanoharan.com">Harish Manoharan</a>, who made ReadableSTEM. Facts about the
+  other tools come from their own pages.</p>
+{% from "_contents.html" import contents %}
+{{ contents([
+  ("start", "Start with your file"),
+  ("equations", "How often each is wrong"),
+  ("side-by-side", "Side by side"),
+  ("sources", "Sources")
+]) }}
 
-<h2 id="start">Start with the file you have</h2>
-{# The short decision guide: what you hold and what you need, then the tool to look at first.
-   The evidence (sources, dates, prices, test results) comes after it. #}
-<ul class="decision-list">
-  <li><strong>The LaTeX source: LaTeXML.</strong> It converts the source itself, so nothing
-    has to be recognized from a PDF.{% if latex_source %} ReadableSTEM also takes a LaTeX file
-    or a zip of a LaTeX project, which it converts with LaTeXML, but not the source of a Beamer
-    deck or of a source that uses the {{ refused_classes }} class.{% else %} ReadableSTEM starts from the PDF and does not work from LaTeX
-    sources.{% endif %}</li>
-  <li><strong>Only a PDF, and you want a web page: Mathpix or ReadableSTEM.</strong> Mathpix is
-    a paid service with a free tier. ReadableSTEM is a free beta with a review screen for the
-    instructor.</li>
-  <li><strong>The file has to stay a PDF: Mathpix.</strong> It documents an accessible PDF
-    output, a tagged PDF that keeps the original pages. ReadableSTEM returns a web page, not a
-    PDF.</li>
-  <li><strong>Other formats, images, handwriting or a large batch: Mathpix.</strong> It takes
-    more kinds of input, has an API for batches and exports to more formats. ReadableSTEM takes
-    {{ accepted.what }}{% if image_pages_on %}, reads scanned and handwritten pages only when you
-    ask{% endif %}, and returns a web page, with {% if word_export %}Word, {% endif %}EPUB, a zip
-    for Canvas and a Common Cartridge.{% if image_pages_on %} {% include "_handwriting_accuracy.html" %}{% endif %}</li>
-  <li><strong>You want to be asked about doubtful items before students see them:
-    ReadableSTEM.</strong> It asks on a review screen, though on typed pages it asks about few of its
-    own errors (below). The Mathpix and LaTeXML pages we read describe no such step.</li>
-</ul>
+<h2 id="start">Start with your file</h2>
+{# What you hold and what you need, then the tool to look at first. The evidence comes after. #}
+<dl class="limits-list message-list">
+  <div><dt>You have the LaTeX source</dt>
+    <dd><strong>LaTeXML</strong> converts the source itself, so nothing has to be read from a
+      PDF.{% if latex_source %} ReadableSTEM also takes LaTeX source and converts it with LaTeXML, except
+      Beamer decks and the {{ refused_classes }} class.{% endif %}</dd></div>
+  <div><dt>You have a PDF and want a web page</dt>
+    <dd><strong>ReadableSTEM</strong> is free and asks you about doubtful places before students see
+      them. <strong>Mathpix</strong> is paid, with a small free plan.</dd></div>
+  <div><dt>The file has to stay a PDF</dt>
+    <dd><strong>Mathpix</strong> can return a tagged PDF that keeps the original pages. ReadableSTEM
+      returns a web page.</dd></div>
+  <div><dt>You have a large batch, or need an API</dt>
+    <dd><strong>Mathpix</strong> has an API and takes more kinds of file.</dd></div>
+  <div><dt>You need to run it on your own servers</dt>
+    <dd><strong>Aelira</strong> can be self-hosted, and <strong>LaTeXML</strong> is a program you run
+      yourself.</dd></div>
+</dl>
 
-<h2 id="equations">How it compares with a chatbot</h2>
+<h2 id="equations">How often each is wrong</h2>
 {% include "_whole_pages.html" %}
-<p>Mathpix, Aelira and LaTeXML were not run on these tests, so this page makes no accuracy
-  comparison with them. <a href="/limits#accuracy">All results, including earlier tests, and how
-  they were measured</a>.</p>
+<p>We have not run Mathpix, Aelira or LaTeXML on these tests, so this page makes no accuracy comparison
+  with them.</p>
 
 <h2 id="side-by-side">Side by side</h2>
 {# Each cell says where it comes from and the day that source was read: Mathpix and LaTeXML on
@@ -60,7 +60,7 @@
    tests (docs/eval-whole-pages.md), not a claim about any chatbot's features. No conformance
    claims, and accuracy only where we measured it. #}
 {% macro src(href, day, label="Source") -%}
-<span class="source-note"><a href="{{ href }}">{{ label }}</a>, read <time datetime="{{ day }}">{{ day|day }}</time></span>
+<span class="source-note"><a href="{{ href }}">{{ label }}, <time datetime="{{ day }}">{{ day|day }}</time></a></span>
 {%- endmacro %}
 {% set RS = source_url ~ "/blob/main/README.md" %}
 {% set WP = source_url ~ "/blob/main/docs/eval-whole-pages.md" %}
@@ -89,14 +89,6 @@
 {% elif tool == 2 %}Not stated on the page we read. {{ src(AE, "2026-11-03") }}
 {% elif tool == 3 %}MathJax, as the sentence asks. {{ src(WP, "2026-12-25", "Report") }}
 {% elif tool == 4 %}Presentation MathML by default for HTML5 and XHTML. Content MathML, OpenMath and math images by option. {{ src("https://dlmf.nist.gov/LaTeXML/manual/commands/latexmlpost.html", "2026-10-28") }}
-{% endif %}
-{%- endmacro %}
-{% macro cell_3(tool) -%}
-{% if tool == 0 %}Finding and rebuilding equations, restoring headings and lists, and writing short alt text for figures, with AI models. {{ src(RS, "2026-11-03") }}
-{% elif tool == 1 %}Recognition and export, through the Snip web editor, an API, a command-line tool and a Files API for batches. {{ src("https://docs.mathpix.com/", "2026-10-28") }}
-{% elif tool == 2 %}Scans with axe-core, and partial fixes for supported content. {{ src(AE, "2026-11-03") }}
-{% elif tool == 3 %}Whatever one prompt gets from the model. {{ src(WP, "2026-12-25", "Report") }}
-{% elif tool == 4 %}The whole conversion, from the command line (<code>latexmlc</code>). {{ src(LX, "2026-10-28") }}
 {% endif %}
 {%- endmacro %}
 {% macro cell_4(tool) -%}
@@ -131,24 +123,14 @@
 {% elif tool == 4 %}We have not run it; it starts from LaTeX source.
 {% endif %}
 {%- endmacro %}
-{% macro cell_8(tool) -%}
-{% if tool == 0 %}Beta; the live service.
-{% elif tool == 1 %}Prices and documentation as read on October 28, 2026.
-{% elif tool == 2 %}Beta software, as its site says on November 3, 2026.
-{% elif tool == 3 %}Claude Opus 5.6, December 2026.
-{% elif tool == 4 %}Version 0.8.8, released February 26, 2024, the latest release on GitHub. {{ src("https://github.com/brucemiller/LaTeXML/releases/tag/v0.8.8", "2026-10-28") }}
-{% endif %}
-{%- endmacro %}
 {% set topics = [
   ("Takes in", cell_0),
   ("Gives back", cell_1),
   ("Math in the HTML", cell_2),
-  ("What is automated", cell_3),
   ("Review by a person", cell_4),
   ("Where the file goes", cell_5),
   ("Cost and licence", cell_6),
-  ("Our tests of finished pages", cell_7),
-  ("Version or date", cell_8)
+  ("Our tests of finished pages", cell_7)
 ] %}
 {% set tools = ["ReadableSTEM", "Mathpix", "Aelira", "Chatbots", "LaTeXML"] %}
 {# Two views of the same cells, so the text exists once in the source: the table below
@@ -191,67 +173,26 @@
   {% endfor %}
 </div>
 
-<h2 id="notes">Notes on each tool</h2>
-<details>
-  <summary>ReadableSTEM</summary>
-  <p>It assists instructors who turn a STEM course PDF into an accessible web page, with a
-    review screen to answer its questions and correct anything. <strong>It assists; it does not
-    certify.</strong> Nothing here establishes conformance with WCAG, the ADA or any other
-    standard. It makes mistakes, so compare the result with the original. Its
-    <a href="/limits">known limits</a> list what it does not do yet.</p>
-</details>
-<details>
-  <summary>Mathpix</summary>
-  <p>Mathpix recognizes printed and handwritten STEM content, including math, text, tables and
-    chemistry diagrams, from images, stroke data or PDF files, and converts it to DOCX, XLSX,
-    LaTeX, HTML, PDF and PPTX. For HTML, equations are SVG by default, with MathML as an option.
-    Its accessible PDF output adds a text layer and PDF/UA tags to the PDF you sent. Mathpix
-    says alt text for figures is not something recognition can invent, so that remains yours to
-    write.</p>
-</details>
-<details>
-  <summary>LaTeXML</summary>
-  <p>LaTeXML converts TeX and LaTeX sources to XML, HTML, MathML and ePub. It was written for the
-    Digital Library of Mathematical Functions at NIST, and the project says plainly that
-    emulating TeX is hard and there are gaps in fidelity and coverage. If you have the LaTeX
-    source it is the better fit; if you only have the PDF it cannot use it. We have not tested
-    how accessible its output is.</p>
-</details>
-<details>
-  <summary>Aelira</summary>
-  <p>Aelira calls itself open-core accessibility tooling for higher education, in beta. Its
-    site says it checks course materials, applies partial fixes to supported content (structure
-    and suggested alt text) and leaves the review to people, and that automated scores do not
-    establish WCAG conformance. We have not run it.</p>
-</details>
-<details>
-  <summary>General chatbots</summary>
-  <p>What many instructors do today is upload the PDF to a general chatbot with one sentence.
-    We tested that recipe, with a published sentence, on Claude Opus 5.6 against ReadableSTEM on
-    the same pages (above). This page does not compare
-    the features of any particular chatbot.</p>
-</details>
-<p>This page is guidance, not legal advice. Your campus accessibility office can say what your
-  courses need, and may already license one of these tools. What the rule asks of course
-  materials is in <a href="/guides/ada-title-ii-stem-course-materials">ADA Title II and STEM
-  course materials</a>.</p>
+<p>ReadableSTEM can be wrong like the others, so compare its result with your PDF.
+  <strong>It assists; it does not certify.</strong> Your accessibility office may already license one of
+  these tools.</p>
 
 <h2 id="sources">Sources</h2>
-<details>
-<summary>The pages read, with their dates</summary>
-<p class="hint">Accessed on October 28, 2026, except where the line says otherwise and the cells above that name November 3, 2026.</p>
 <ul>
-  <li><a href="https://docs.mathpix.com/">Mathpix OCR API introduction</a> (Mathpix docs: inputs, outputs and conversion formats)</li>
-  <li><a href="https://docs.mathpix.com/reference/shared-types">Mathpix shared types</a> (the HTML options <code>math_output_format</code> and <code>accessibility</code>)</li>
-  <li><a href="https://docs.mathpix.com/guides/accessible-pdf">Mathpix accessible PDF</a> (the <code>mmd.overlay.pdf</code> format)</li>
-  <li><a href="https://mathpix.com/pdf-to-html">Mathpix PDF to HTML</a> (accepted files, equations, and what stays yours to write)</li>
-  <li><a href="https://mathpix.com/pricing/snip">Mathpix Snip pricing</a> and <a href="https://mathpix.com/pricing/api">OCR API pricing</a></li>
-  <li><a href="https://dlmf.nist.gov/LaTeXML/">LaTeXML home page</a> and <a href="https://math.nist.gov/~BMiller/LaTeXML/">project description</a> (NIST)</li>
-  <li><a href="https://dlmf.nist.gov/LaTeXML/manual/usage/">LaTeXML manual: using LaTeXML</a> and <a href="https://dlmf.nist.gov/LaTeXML/manual/commands/latexmlpost.html">latexmlpost options</a> (version 0.8.8, February 26, 2024)</li>
-  <li><a href="https://aelira.ai/us">Aelira, United States</a> (what it checks and fixes, its formats, plans and FAQ; read on November 3, 2026)</li>
-  <li><a href="{{ source_url }}/blob/main/docs/eval-whole-pages.md">Report of the tests of finished pages</a> (the recipe and its results, December 2026)</li>
-  <li><a href="https://github.com/brucemiller/LaTeXML/blob/master/LICENSE">LaTeXML license file</a> and <a href="https://github.com/brucemiller/LaTeXML/releases/tag/v0.8.8">release v0.8.8</a> (GitHub)</li>
-  <li><a href="{{ source_url }}/blob/main/README.md">ReadableSTEM README</a>, <a href="/limits">known limits</a>, <a href="/help/posting">posting in your course</a> and <a href="{{ source_url }}/blob/main/PROOF.md">PROOF.md</a></li>
+  <li>Mathpix, read October 28, 2026: <a href="https://docs.mathpix.com/">OCR API introduction</a>,
+    <a href="https://docs.mathpix.com/reference/shared-types">HTML options</a>,
+    <a href="https://docs.mathpix.com/guides/accessible-pdf">accessible PDF</a>,
+    <a href="https://mathpix.com/pdf-to-html">PDF to HTML</a>,
+    <a href="https://mathpix.com/pricing/snip">Snip pricing</a> and
+    <a href="https://mathpix.com/pricing/api">API pricing</a></li>
+  <li>LaTeXML, read October 28, 2026: <a href="https://dlmf.nist.gov/LaTeXML/">home page</a>,
+    <a href="https://math.nist.gov/~BMiller/LaTeXML/">project description</a>,
+    <a href="https://dlmf.nist.gov/LaTeXML/manual/usage/">manual</a> and
+    <a href="https://github.com/brucemiller/LaTeXML/releases/tag/v0.8.8">release 0.8.8</a>, the latest
+    then</li>
+  <li><a href="https://aelira.ai/us">Aelira, United States</a>, in beta when read on November 3, 2026</li>
+  <li>ReadableSTEM: <a href="{{ source_url }}/blob/main/docs/eval-whole-pages.md">report of the tests of
+    finished pages</a>, December 2026, and
+    <a href="{{ source_url }}/blob/main/README.md">README</a></li>
 </ul>
-</details>
 {% endblock %}

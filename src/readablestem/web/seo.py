@@ -78,8 +78,6 @@ class Guide:
     path: str
     title: str
     summary: str
-    # Who it is for and what it helps them do, one line, shown under the title on /guides.
-    audience: str = ""
 
 
 # The guides, in the order /guides lists them (templates/guides.html); each is also in
@@ -88,16 +86,12 @@ GUIDES = (
     Guide(
         ADA_GUIDE,
         "ADA Title II and STEM course materials",
-        "What the Justice Department's web rule asks of STEM course materials, its technical "
-        "standard and dates, with sources, and what ReadableSTEM does and does not do.",
-        "For instructors and accessibility staff. Read it to learn what to do this term.",
+        "What the federal web rule asks of STEM course files, from when, and what to do this term.",
     ),
     Guide(
         COMPARE_GUIDE,
         "Choosing a tool for STEM course files",
-        "ReadableSTEM, Mathpix, Aelira, general chatbots and LaTeXML: what each takes in and "
-        "gives back, what it automates and what it costs, each fact with its source and date.",
-        "For anyone deciding which tool fits the file they have. Start with the short guide.",
+        "ReadableSTEM, Mathpix, Aelira, chatbots and LaTeXML: which one fits the file you have.",
     ),
 )
 _T = "src/readablestem/web/templates/"
@@ -126,8 +120,8 @@ PUBLIC_PAGES = (
     ),
     PublicPage(
         "/limits",
-        "Known limits",
-        "what it does not do yet, and every measured result with its sample size",
+        "Accuracy and limits",
+        "how often it is wrong, what it does not do yet, and what you can upload",
         (_T + "limits.html", _T + "_upload_limits.html", _T + "_whole_pages.html"),
     ),
     PublicPage(
@@ -151,7 +145,7 @@ PUBLIC_PAGES = (
     ),
     PublicPage(
         "/help/review",
-        "Reviewing a converted document",
+        "Reviewing a document",
         "what each decision and button on the review screen does, and when a document is ready",
         (_T + "help_review.html", _T + "_help_pages.html"),
     ),
@@ -163,7 +157,7 @@ PUBLIC_PAGES = (
     ),
     PublicPage(
         "/help/latex",
-        "When a LaTeX upload fails",
+        "Uploading LaTeX",
         "what a LaTeX file or zip may hold, what each message means, and what to change",
         (_T + "help_latex.html", _T + "_help_pages.html"),
     ),

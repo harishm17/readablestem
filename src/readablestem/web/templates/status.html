@@ -9,7 +9,7 @@
 {% block content %}
 <h1>Service status</h1>
 <p class="status-checked" id="status-checked">Checked at {{ checked_at|utc }}. <a href="/status{{ '?refresh=1' if refresh else '' }}">Check again</a>{% if refresh %}. This page refreshes itself every minute: <a href="/status">stop refreshing</a>.{% else %}, or <a href="/status?refresh=1">refresh it every minute</a>.{% endif %}</p>
-<dl class="summary-list">
+<dl class="limits-list">
   <div><dt>Service</dt><dd>{% if database_ok %}<span class="state" aria-hidden="true">✓</span>Up{% else %}<span class="state" aria-hidden="true">⚠</span>Having problems: the database is not answering. Please try again later.{% endif %}</dd></div>
   {% if database_ok %}
   <div><dt>Conversions</dt><dd>{% if conversions_paused %}<span class="state" aria-hidden="true">⚠</span>Paused{% else %}<span class="state" aria-hidden="true">✓</span>Running{% endif %}</dd></div>
@@ -20,9 +20,6 @@
   {% endif %}
 </dl>
 {% if conversions_paused %}<p id="paused-note">{{ paused_sentence }}</p>{% endif %}
-<p class="hint" id="status-window">The AI service line comes from this server's own requests to
-  the model in the last {{ provider_window_minutes }} minutes. With none in that time it says so: it does not test that
-  the service is up. The page changes only when you check again{% if not refresh %} or turn on
-  refreshing{% endif %}. What the tool cannot do yet is on the <a href="/limits">known limits</a>
-  page.</p>
+<p class="hint" id="status-window">The AI service line counts this site's own requests to the model
+  in the last {{ provider_window_minutes }} minutes. It does not test the service itself.</p>
 {% endblock %}

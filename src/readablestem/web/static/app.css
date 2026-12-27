@@ -143,7 +143,9 @@ main:focus { outline: none; }
 .signed-in { color: var(--ink-muted); margin-right: var(--space-2); max-width: 16rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: inline-block; vertical-align: bottom; }
 @media (max-width: 39.99rem) {
   .header-row { flex-wrap: wrap; column-gap: var(--space-2); }
-  .brand { flex: 1 1 auto; }
+  .brand { flex: 1 1 auto; font-size: 1.1875rem; gap: 0.4rem; }
+  .brand svg { width: 1.5rem; height: 1.5rem; }
+  .nav-menu > summary, .account .button-small { padding: 0 var(--space-3); }
   .nav-menu { margin-left: 0; order: 2; }
   .account { order: 3; }
   .nav-menu > summary { display: inline-flex; }
@@ -215,9 +217,9 @@ main :is(.fix-list, .done-list, .bulk-preview) > li { max-width: none; }
 /* The link that opens a delete confirmation: red text on the page color. The label says what
    is deleted, so color is not the only cue (the button form is `.button-danger-outline`,
    controls.css). */
-a.danger-link, a.danger-link:visited { color: var(--err); }
-a.danger-link:hover { color: var(--err-strong); }
-@media (forced-colors: active) { a.danger-link { color: LinkText; } }
+.danger-link, a.danger-link:visited { color: var(--err); }
+.danger-link:hover { color: var(--err-strong); }
+@media (forced-colors: active) { .danger-link { color: LinkText; } }
 
 /* Tags: a status in words. The color only repeats the word; the shape is a 4px box. */
 .tag { display: inline-block; font-weight: 700; font-size: var(--step--1); line-height: 1.2; padding: 0.2em 0.55em; border: 1px solid currentColor; border-radius: var(--radius-control); background: var(--bg); }
@@ -235,13 +237,13 @@ a.danger-link:hover { color: var(--err-strong); }
 
 /* Disclosures: every <summary> has one of two looks, set here and nowhere else. Plain, the
    default: bold, a 44px target, the accent on the marker. Boxed: the summary of a details that
-   has its own frame (.compact-item, .compare-topic): inset to the frame, a rule under it while
+   has its own frame (.compact-item): inset to the frame, a rule under it while
    open. Other rules may lay a summary out (flex, inline) but not restyle it. The header menu
    (.nav-menu > summary) keeps its own rules. */
 summary { display: list-item; cursor: pointer; min-height: 2.75rem; padding: var(--space-2) 0; font-weight: 700; }
 summary::marker { color: var(--accent); }
-:is(.compact-item, .compare-topic) > summary { padding: var(--space-2) var(--space-4); list-style-position: inside; }
-:is(.compact-item, .compare-topic)[open] > summary { border-bottom: 1px solid var(--border-subtle); }
+.compact-item > summary { padding: var(--space-2) var(--space-4); list-style-position: inside; }
+.compact-item[open] > summary { border-bottom: 1px solid var(--border-subtle); }
 
 /* A list of folded sections (questions, settings, detail): ruled rows, the title in the accent, a
    chevron at the end of the row. The whole line is the target. `.faq` is the read pages' name for
@@ -403,6 +405,7 @@ tbody th { font-weight: 700; }
 .job-status .status-next { margin-top: var(--space-5); }
 .job-status > :is(p, form, ul):not(.status-line) { margin-top: var(--space-4); }
 .gap-note { border-left: 3px solid var(--accent); padding-left: var(--space-4); }
+input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); }
 progress { width: 16rem; height: 1.1rem; accent-color: var(--accent); }
 
 .summary-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr)); gap: var(--space-2) var(--space-4); margin: var(--space-2) 0 var(--space-4); }
@@ -411,8 +414,6 @@ progress { width: 16rem; height: 1.1rem; accent-color: var(--accent); }
 .summary-list dt { color: var(--ink-muted); }
 .summary-list dd { margin: 0; }
 /* An address or a file name: the full row, normal weight, breaking only at its <wbr> points. */
-.summary-list .summary-long { grid-column: 1 / -1; }
-.summary-list .summary-long dd { font-weight: 400; overflow-wrap: break-word; }
 /* A state's symbol (✓ fine, ⚠ needs attention, – not known) beside its word: the shape says it
    without color, and the word still says it to a screen reader (the symbol is aria-hidden). */
 .state { margin-right: var(--space-1); }
@@ -729,14 +730,8 @@ p.draft-failed { border-color: var(--warn); background: var(--warn-tint); }
 .chip-list li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-3); }
 .chip { min-height: 44px; min-width: 44px; font-weight: 700; max-width: 100%; white-space: normal; text-align: left; }
 .chip-said { color: var(--ink-muted); overflow-wrap: anywhere; }
-/* The other reading of a typed equation (the crop's or the page reader's): its formula sits in the same
-   framed row as the student page's, its button is a target of 44 px and wraps like the chips. */
-.other-reading .cmp-row { margin: var(--space-1) 0 0; }
-.other-reading .speech { margin: var(--space-1) 0 var(--space-2); }
-.other-form { margin: var(--space-2) 0 var(--space-3); }
-.other-form .button-secondary { min-height: 44px; min-width: 44px; font-weight: 700; max-width: 100%; white-space: normal; text-align: left; }
 @media (forced-colors: active) {
-  .chip, .other-form .button-secondary { border: 2px solid ButtonText; }
+  .chip { border: 2px solid ButtonText; }
 }
 .unseen-line { color: var(--ink-muted); margin: 0 0 var(--space-3); font-size: var(--step-0); }
 /* Also the summary line of an upload option group (set after the review screen's own bold). */
@@ -1177,17 +1172,17 @@ main.job-page :is(.doc-main, .doc-side, .doc-wide, .doc-top, #job-status-region)
 @media (max-width: 57.99rem) { .doc-main, .job-status { max-width: var(--column-max); } }
 
 /* The student page in its frame: paper on the desk, fading at the foot, a click opens it. */
-.sheet { position: relative; height: clamp(20rem, 58vh, 32rem); overflow: hidden; border: 1px solid var(--border-subtle); background: var(--bg); }
-.sheet iframe { display: block; width: 160%; height: 160%; border: 0; pointer-events: none; transform: scale(0.625); transform-origin: 0 0; }
+.student-sheet { position: relative; height: clamp(20rem, 58vh, 32rem); overflow: hidden; border: 1px solid var(--border-subtle); background: var(--bg); }
+.student-sheet iframe { display: block; width: 160%; height: 160%; border: 0; pointer-events: none; transform: scale(0.625); transform-origin: 0 0; }
 .doc-side.folio { position: relative; }
 .doc-side .folio-head { margin-bottom: var(--space-3); }
 .doc-side .actions { margin: var(--space-3) 0 0; }
 @media (max-width: 40rem) {
-  .sheet { height: 18rem; }
+  .student-sheet { height: 18rem; }
   .meta-line { display: block; }
   .meta-line li + li::before { content: none; }
 }
-@media print { .sheet { display: none; } }
+@media print { .student-sheet { display: none; } }
 
 /* The steps of a conversion, one ruled row each. */
 .step-list { list-style: none; margin: var(--space-5) 0 var(--space-4); padding: 0; }
@@ -1222,7 +1217,7 @@ main.job-page :is(.doc-main, .doc-side, .doc-wide, .doc-top, #job-status-region)
 .retention-line form { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
 .retention-line .hint { margin: 0; }
 @media (forced-colors: active) {
-  .wait-slow, .sheet, .step-list li { border-color: CanvasText; }
+  .wait-slow, .student-sheet, .step-list li { border-color: CanvasText; }
 }
 
 /* Notices about text (T3-7) and the page tools (T3-5, T3-16) */
@@ -1280,12 +1275,16 @@ main.job-page :is(.doc-main, .doc-side, .doc-wide, .doc-top, #job-status-region)
 .filter-fields select { width: 100%; }
 .decision-filter select, .decision-filter input[type="number"] { min-height: 2.75rem; }
 .filter-result { font-weight: 700; }
-.bulk-preview { padding-left: var(--space-5); }
-.bulk-preview li { margin: 0 0 var(--space-4); padding-bottom: var(--space-3); border-bottom: 1px solid var(--border-subtle); overflow-wrap: anywhere; }
-.bulk-preview li p { margin: 0 0 var(--space-1); }
-.bulk-pick { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-3); margin: 0 0 var(--space-1); }
+.bulk-intro, .symbols-intro { max-width: var(--prose-max); }
+.bulk-preview { list-style: none; margin: var(--space-4) 0 0; padding: 0; border-top: 2px solid var(--ink); }
+.bulk-preview li { margin: 0; padding: var(--space-4) 0 var(--space-5); border-bottom: 1px solid var(--border-subtle); overflow-wrap: anywhere; }
+.bulk-side > .part-label { margin: 0 0 var(--space-2); font-size: var(--step--1); color: var(--ink-muted); }
+.bulk-side > p { margin: 0 0 var(--space-2); }
+.bulk-pick { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-3); margin: 0 0 var(--space-3); }
 .bulk-pick input { width: 1.5rem; height: 1.5rem; margin: 0; }
 .bulk-pick label { cursor: pointer; }
+.bulk-pick a { margin-left: auto; display: inline-flex; align-items: center; min-height: 2.75rem; }
+.bulk-buttons .button { min-height: 3rem; }
 .report-link { margin: var(--space-3) 0 0; font-size: var(--step-0); }
 .report-link a { display: inline-flex; align-items: center; min-height: 2.75rem; }
 .report-text { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; }
@@ -1294,10 +1293,12 @@ main.job-page :is(.doc-main, .doc-side, .doc-wide, .doc-top, #job-status-region)
 .notify-box { margin: var(--space-3) 0; }
 .notify-box .hint { margin-top: var(--space-2); }
 .notify-box [aria-disabled="true"] { cursor: default; }
-.guide-list { list-style: none; margin: 0; padding: 0; }
-.guide-list li { margin: 0 0 var(--space-5); max-width: 48rem; }
+.guide-list { list-style: none; margin: var(--space-5) 0; padding: 0; border-top: 2px solid var(--ink); }
+.guide-list li { margin: 0; padding: var(--space-4) 0; border-bottom: 1px solid var(--border-subtle); max-width: none; }
+.guide-list p { margin: 0; }
 .guide-list h2 { margin: 0 0 var(--space-1); }
-.crumb { margin: var(--space-2) 0 0; }
+.crumb { margin: var(--space-3) 0 0; }
+.crumb + h1 { margin-top: var(--space-4); }
 .crumb a { display: inline-block; min-height: 24px; }
 
 @media (forced-colors: active) {
@@ -1307,17 +1308,19 @@ main.job-page :is(.doc-main, .doc-side, .doc-wide, .doc-top, #job-status-region)
 
 /* The Symbols screen (templates/review_inventory.html): one form per symbol, the places it
    stands as a list under a <details>, a small picture of each equation beside its LaTeX. */
-.symbols-intro { max-width: 48rem; }
-.symbol-family { margin: var(--space-5) 0; }
+.symbol-family { margin: var(--space-6) 0; max-width: 48rem; }
 .symbol-family > h2 { margin: 0 0 var(--space-2); }
 .family-glyphs { font-family: "Latin Modern Math", "STIX Two Math", "Cambria Math", serif; letter-spacing: 0.1em; }
-.symbol-form { margin: 0 0 var(--space-4); padding: var(--space-3) var(--space-4); border: 1px solid var(--border-subtle); border-radius: var(--radius-control); max-width: 48rem; }
+.symbol-form { padding: var(--space-4) 0; border-top: 1px solid var(--border-subtle); }
+.symbol-family > h2 + .symbol-form { border-top: 2px solid var(--ink); }
 .symbol-form h3 { margin: 0 0 var(--space-1); }
 .symbol-glyph { font-family: "Latin Modern Math", "STIX Two Math", "Cambria Math", serif; font-size: var(--step-2); margin-right: var(--space-1); }
 .symbol-count { margin: 0 0 var(--space-2); }
+.symbol-pick { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-2) var(--space-3); margin: var(--space-3) 0 0; }
+.symbol-pick .field { margin: 0; }
 .symbol-form select { min-height: 2.75rem; max-width: 100%; }
 .symbol-form .button { min-height: 2.75rem; }
-.symbol-places { margin: var(--space-3) 0; }
+.symbol-places { margin: var(--space-3) 0 0; }
 .places { list-style: none; margin: var(--space-1) 0 0; padding: 0; }
 .place { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); align-items: flex-start; padding: var(--space-2) 0; border-top: 1px solid var(--border-subtle); }
 .place-crop { max-height: 3.5rem; max-width: 12rem; width: auto; height: auto; border: 1px solid var(--border-subtle); background: var(--paper); }
@@ -1328,28 +1331,16 @@ main.job-page :is(.doc-main, .doc-side, .doc-wide, .doc-top, #job-status-region)
 .place-keep input { width: 1.5rem; height: 1.5rem; flex: none; }
 .symbols-notice { margin: var(--space-4) 0; }
 .symbols-notice .notice { margin: 0; flex: 1 1 auto; }
-.symbol-affect { margin: var(--space-2) 0; font-weight: 700; }
-/* Symbols: where a change lands, and an empty state with a small example. */
-.symbol-where { margin: var(--space-2) 0; overflow-wrap: anywhere; }
-.symbol-where-label { font-weight: 700; }
-.symbols-empty { max-width: 40rem; }
-.symbols-example { margin: var(--space-4) 0; max-width: 24rem; }
-.symbols-example figcaption { margin-bottom: var(--space-2); font-size: var(--step--1); color: var(--ink-muted); }
-.symbols-example-card { padding: var(--space-3) var(--space-4); background: var(--surface); border: 1px dashed var(--border-control); border-radius: var(--radius-control); }
-.symbols-example-card p { margin: 0 0 var(--space-1); }
-.symbols-example-name { font-weight: 700; }
-
+.symbol-affect { margin: var(--space-2) 0 0; font-weight: 700; }
+.symbol-affect:empty { display: none; }
 @media (forced-colors: active) {
-  .symbol-form, .symbols-notice .notice { border: 2px solid CanvasText; }
+  .symbols-notice .notice { border: 2px solid CanvasText; }
   .symbol-form .button { border: 2px solid ButtonText; }
   .place-crop { forced-color-adjust: none; }
 }
 
 /* The upload form: the file and the button are the form; what most people never change is in
    three folds that each say their current setting. */
-.more-detail { margin: 0 0 var(--space-3); max-width: var(--prose-max); }
-.checkbox-field .more-detail { grid-column: 2; margin: 0; }
-.more-detail ul { margin: var(--space-2) 0 0; padding-left: var(--space-5); }
 
 /* The file field is a box a file can be dropped on: the browser's own file input, made large. */
 #upload { max-width: var(--column-max); }
@@ -1370,7 +1361,7 @@ section + #upload > h2 { font-size: var(--step-3); }
 .start h1 { margin-bottom: var(--space-2); }
 .start .lede { margin-bottom: var(--space-5); }
 .start-sample h2 { margin-top: var(--space-2); }
-@media (min-width: 58rem) { .start { grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: clamp(3rem, 6vw, 5.5rem); align-items: start; } .start-sample { margin-top: var(--space-6); } }
+@media (min-width: 58rem) { .start { grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: clamp(3rem, 6vw, 5.5rem); align-items: start; } .start > .start-sample { margin-top: var(--space-7); } }
 .submit-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); margin-top: var(--space-5); }
 .submit-row .upload-status { margin: 0; }
 .vendor-line { margin-top: var(--space-3); max-width: 40rem; }
@@ -1401,14 +1392,9 @@ section + #upload > h2 { font-size: var(--step-3); }
 .copy-row [hidden] { display: none; }
 #share-copy-state:empty { display: none; }
 .share-list { list-style: none; margin: 0; padding: 0; }
-.share-list li { padding: var(--space-3) 0; border-bottom: 1px solid var(--border-subtle); }
-.share-person { margin: 0 0 var(--space-2); overflow-wrap: anywhere; }
-.share-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
-.share-actions button { overflow-wrap: anywhere; }
-.share-steps { margin: 0 0 var(--space-4); max-width: var(--prose-max); }
-.share-submit { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); }
-.share-submit .hint { margin: 0; flex: 1 1 16rem; }
-.share-help { margin: var(--space-5) 0; max-width: var(--prose-max); }
+.share-list li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-1) var(--space-5); padding: var(--space-2) 0; border-bottom: 1px solid var(--border-subtle); }
+.share-person { margin: 0; overflow-wrap: anywhere; }
+.share-actions { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-5); }
 @media (forced-colors: active) {
   .field .role-row, .field .role-row:hover { border-color: CanvasText; }
   .field .role-row:has(input:checked) { border-color: Highlight; outline: 2px solid Highlight; outline-offset: 1px; }
@@ -1425,9 +1411,6 @@ section + #upload > h2 { font-size: var(--step-3); }
 .compare-wide thead th:first-child { position: sticky; left: 0; z-index: var(--z-raised-top); }
 .compare-table .source-note { display: block; margin-top: var(--space-1); color: var(--ink-muted); font-size: var(--step--1); }
 /* The comparison guide's short decision list, and the guides index's audience line. */
-.decision-list { padding-left: var(--space-5); }
-.decision-list li { margin: 0 0 var(--space-3); }
-.guide-for { margin: 0 0 var(--space-1); font-weight: 700; color: var(--ink-muted); }
 
 /* The same cells twice: the table from 52rem up, and under it one native <details> per topic on a
    phone. Closed, it shows the topic and ReadableSTEM's answer (as plain text); open, it lists
@@ -1438,17 +1421,19 @@ section + #upload > h2 { font-size: var(--step-3); }
   .compare-wide-view { display: none; }
   .compare-stack { display: block; }
   .mode-read main > .compare-stack { max-width: none; }
-  .compare-topic { margin: 0 0 var(--space-3); border: 1px solid var(--border-subtle); border-radius: var(--radius-frame); background: var(--bg); }
+  .compare-topic { border-top: 1px solid var(--border-subtle); }
+  .compare-topic:last-child { border-bottom: 1px solid var(--border-subtle); }
+  .compare-topic > summary { padding: var(--space-3) 0; }
   .compare-topic-name { font-weight: 700; font-size: var(--step-1); }
-  .compare-lead { display: block; margin-top: var(--space-1); color: var(--ink-muted); overflow-wrap: anywhere; }
+  .compare-lead { display: block; margin-top: var(--space-1); font-weight: 400; color: var(--ink-muted); overflow-wrap: anywhere; }
   .compare-topic[open] .compare-lead { display: none; }
-  .compare-topic dl { margin: 0; padding: var(--space-3) var(--space-4) var(--space-4); }
+  .compare-topic dl { margin: 0; padding: 0 0 var(--space-4); }
   .compare-topic dt { margin: var(--space-3) 0 var(--space-1); font-weight: 700; }
   .compare-topic dt:first-child { margin-top: 0; }
   .compare-topic dd { margin: 0; overflow-wrap: anywhere; }
   .compare-topic dd .source-note { display: block; margin-top: var(--space-1); color: var(--ink-muted); }
 }
-@media (forced-colors: active) { .compare-topic, .compare-topic[open] summary { border-color: CanvasText; } }
+@media (forced-colors: active) { .compare-topic { border-color: CanvasText; } }
 
 /* The /style page (templates/style.html). */
 .style-display { font-family: var(--font-display); font-weight: 600; font-size: var(--step-5); line-height: var(--lh-display); margin: 0 0 var(--space-3); }
@@ -1589,18 +1574,21 @@ section + #upload > h2 { font-size: var(--step-3); }
 
 /* The demo beside its PDF (/demo/compare). The converted side is drawn by the document's own
    stylesheet (/demo/compare/document.css); only the box round it is ours. */
-.compare-page { margin-bottom: var(--space-7); }
-.compare-page .panes { align-items: start; margin-bottom: var(--space-6); }
+.compare-page { margin-bottom: var(--space-7); border-top: 2px solid var(--ink); }
+.compare-page > h2 { margin-top: var(--space-4); }
+.compare-page .panes { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: var(--space-6); align-items: start; margin-bottom: var(--space-5); }
+.compare-page .pane { padding: 0; border: 0; border-radius: 0; background: none; gap: var(--space-2); }
 /* A page is shorter than what it became: it stays in view beside it where it fits. */
 @media (min-width: 52rem) and (min-height: 54rem) { .compare-page .pane:first-child { position: sticky; top: var(--space-4); } }
-.compare-reading { margin-top: var(--space-6); }
+.compare-reading { margin-top: var(--space-5); border-top: 1px solid var(--border-subtle); padding-top: var(--space-4); }
+.compare-reading > h3 { margin-top: 0; }
 .compare-sheet { display: block; line-height: 0; background: var(--paper); border: 1px solid var(--border-control); }
 .compare-sheet img { display: block; width: 100%; height: auto; }
-.compare-doc { padding: var(--space-4); border: 1px solid var(--border-subtle); }
+.compare-doc { padding: var(--space-3) var(--space-5); border: 1px solid var(--border-subtle); min-width: 0; }
+@media (max-width: 51.99rem) { .compare-page .panes { grid-template-columns: minmax(0, 1fr); } }
 /* On a phone the document gets the whole column, as at /demo: which of its equations take focus
    to be scrolled was decided for that width. */
 @media (max-width: 40rem) {
-  .compare-page .pane { padding: 0; border: 0; background: none; }
   .compare-doc { padding: var(--space-3) 0; border-width: 1px 0; }
 }
 .compare-question { margin: var(--space-4) 0 var(--space-5); max-width: var(--prose-max); }
@@ -1654,7 +1642,9 @@ section + #upload > h2 { font-size: var(--step-3); }
 .limits-list > div { display: grid; grid-template-columns: 11rem minmax(0, 1fr); gap: var(--space-1) var(--space-4); padding: var(--space-3) 0; border-top: 1px solid var(--border-subtle); }
 .limits-list > div:last-child { border-bottom: 1px solid var(--border-subtle); }
 .limits-list dt { font-weight: 700; }
+.message-list > div { grid-template-columns: 20rem minmax(0, 1fr); }
 .limits-list dd { margin: 0; }
+@media (max-width: 47.99rem) { .message-list > div { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 39.99rem) { .limits-list > div { grid-template-columns: minmax(0, 1fr); } }
 
 /* Short pages with one thing to do (sign in, a confirmation, an error): one narrow column in the
@@ -1669,8 +1659,7 @@ section + #upload > h2 { font-size: var(--step-3); }
 .signin-form button { width: 100%; min-height: 3.25rem; }
 
 /* Status: when it was checked, and the optional refresh, above the facts. */
-.status-checked { margin: 0 0 var(--space-4); font-weight: 700; }
-.status-checked a { font-weight: 400; }
+.status-checked { margin: 0 0 var(--space-4); }
 
 /* Confirmations: the danger button names its object and "No, keep it" is a button of the same
    size beside it (side by side when they fit). */
@@ -1685,10 +1674,25 @@ section + #upload > h2 { font-size: var(--step-3); }
   .confirm-actions .button-danger { width: 100%; }
 }
 
-/* Account: the one setting people change (how long documents are kept) is its own block,
-   before the limits. The deletion notes are a short list with the long wording folded away. */
-.account-keep { background: var(--surface); border: 1px solid var(--border-subtle); border-radius: var(--radius-frame); padding: var(--space-3) var(--space-5) var(--space-4); margin: var(--space-5) 0; }
-@media (forced-colors: active) { .account-keep { border-color: CanvasText; } }
+/* A page of settings or facts (account, course, share, report, record): each section is a ruled
+   row, its name in the left column and what it holds beside it; one column when narrow. */
+.rows { margin-top: var(--space-6); }
+.rows > section { display: grid; grid-template-columns: 14rem minmax(0, 1fr); gap: var(--space-3) var(--space-7); margin: 0; padding: var(--space-6) 0; border-top: 1px solid var(--border-subtle); }
+.rows > section:first-child { border-top: 2px solid var(--ink); }
+section + .rows > section:first-child { border-top: 1px solid var(--border-subtle); }
+.rows > section > h2 { margin: 0; font-size: var(--step-1); }
+.rows > section > * { min-width: 0; }
+.rows > section > div > :first-child, .rows .limits-list, .rows > section > form > :first-child { margin-top: 0; }
+.rows > section > :last-child, .rows > section > div > :last-child { margin-bottom: 0; }
+.rows .limits-list > div:first-child { border-top: 0; padding-top: 0; }
+.rows .limits-list > div:last-child { border-bottom: 0; }
+.rows h3 { margin: var(--space-6) 0 var(--space-2); }
+@media (max-width: 57.99rem) { .rows > section { grid-template-columns: minmax(0, 1fr); padding: var(--space-5) 0; } }
+/* A short form on one line: its fields side by side with the button on their base line. */
+.field-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-3) var(--space-4); margin: var(--space-3) 0; }
+.field-row .field { margin: 0; flex: 1 1 12rem; max-width: 22rem; }
+.field-row .field > :is(input, select) { width: 100%; }
+@media (forced-colors: active) { .rows, .rows > section { border-color: CanvasText; } }
 
 /* Courses: documents and symbols per course, a jump list on a course page, the starter set
    as rows (a tick, an editable symbol and its meaning), adding documents, and the settings
@@ -1697,27 +1701,25 @@ section + #upload > h2 { font-size: var(--step-3); }
 .course-table td a { display: inline-flex; align-items: center; min-height: 1.5rem; }
 .starter-form { margin: var(--space-4) 0 var(--space-5); max-width: 40rem; }
 .starter-form h3 { margin-bottom: var(--space-1); }
-.starter-list { list-style: none; margin: var(--space-3) 0; padding: 0; display: grid; gap: var(--space-2); }
-.starter-row { display: grid; grid-template-columns: 8rem minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-2) var(--space-3); align-items: center; padding: var(--space-1) 0; border-top: 1px solid var(--border-subtle); }
-.starter-row .field, .starter-row .checkbox-field { margin: 0; }
+.starter-list { list-style: none; margin: var(--space-3) 0; padding: 0; }
+.starter-row { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-2) var(--space-3); align-items: center; padding: var(--space-2) 0; border-top: 1px solid var(--border-subtle); }
+.starter-row input[type="checkbox"] { width: 1.5rem; height: 1.5rem; margin: 0; }
 .starter-row input[type="text"], .starter-row select { width: 100%; min-height: 2.75rem; }
 @media (max-width: 37.5rem) {
-  .starter-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-  .starter-row .checkbox-field { grid-column: 1 / -1; }
   .course-table thead { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .course-table, .course-table tbody, .course-table tr, .course-table th, .course-table td { display: block; }
   .course-table tr { padding: var(--space-2) 0; border-bottom: 1px solid var(--border-subtle); }
   .course-table th, .course-table td { border: 0; padding: var(--space-1) 0; }
   .course-table td[data-label]::before { content: attr(data-label) ": "; content: attr(data-label) ": " / ""; color: var(--ink-muted); }
 }
-.attach-documents { margin: var(--space-4) 0; max-width: var(--prose-max); }
-.course-settings { margin-top: var(--space-7); padding-top: var(--space-3); border-top: 1px solid var(--border-subtle); }
-.course-settings h3 { margin-top: var(--space-4); }
-
+.attach-documents { margin: var(--space-4) 0 0; max-width: var(--prose-max); }
 
 /* Choosing pages: two page fields and "Add part" (script), the parts as a list with their
    page counts and one summary line, and the typed form folded under "Type the pages instead". */
-.parts-section { margin: var(--space-4) 0; }
+.parts-section { margin: var(--space-5) 0 var(--space-4); border-top: 2px solid var(--ink); }
+.parts-section > h2 { margin-top: var(--space-4); }
+.parts-foot { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-1) var(--space-5); max-width: 40rem; margin-top: var(--space-6); border-top: 1px solid var(--border-subtle); padding-top: var(--space-3); }
+.parts-foot p { margin: 0; }
 .parts-builder { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-3); align-items: flex-end; margin: var(--space-3) 0 var(--space-2); }
 .parts-builder[hidden] { display: none; }
 .parts-builder .field { margin: 0; }
@@ -1770,6 +1772,12 @@ section + #upload > h2 { font-size: var(--step-3); }
   .table-scroll { overflow: visible; }
   tr, section { break-inside: avoid; }
 }
+
+/* The record's blanks, to fill in on paper. */
+.sign-off { display: grid; grid-template-columns: 2fr 1fr; gap: var(--space-6) var(--space-5); margin: 0; }
+.sign-off dd { margin: 0; min-height: 2.5rem; border-bottom: 1px solid var(--ink); }
+.sign-off .sign-notes { grid-column: 1 / -1; }
+.sign-off .sign-notes dd { min-height: 5rem; }
 
 /* The measured results: a small ruled table, the count first. */
 .results { max-width: var(--prose-max); font-variant-numeric: tabular-nums; border-top: 2px solid var(--ink); }

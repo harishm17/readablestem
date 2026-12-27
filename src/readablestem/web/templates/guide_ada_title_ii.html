@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block body_class %}mode-read{% endblock %}
 {% block title %}ADA Title II and STEM course materials{% endblock %}
-{% block description %}What the ADA Title II web rule asks of STEM course materials: the WCAG 2.1 AA standard, the April 2027 and 2028 dates, and what ReadableSTEM does and does not do.{% endblock %}
+{% block description %}What the ADA Title II web rule asks of STEM course materials: the WCAG 2.1 AA standard, the April 2027 and 2028 dates, and what to do about course files.{% endblock %}
 {% block og_type %}article{% endblock %}
 {% block head %}
 <meta property="article:published_time" content="{{ published }}">
@@ -10,56 +10,37 @@
 {% endblock %}
 {% block content %}
 {# R2 of the content-pages plan. Every date and rule on this page was checked against the
-   sources listed at the bottom on 2026-10-28 (the eCFR text of 28 CFR 35.200 as amended
-   on 2026-04-20, the interim final rule 91 FR 20902, the Federal Register's list of
-   documents that affect 28 CFR part 35, ADA.gov). The landing page states no deadline
-   (the note in landing.html: a date is added only once it is checked against the rule).
+   sources listed at the bottom on 2026-12-26 (the eCFR text of 28 CFR 35.200 to 35.202,
+   current to 2026-12-22, and the Federal Register's list of documents that affect 28 CFR
+   part 35, whose newest is 91 FR 20902 of 2026-04-20). The landing page states no deadline.
    Check the dates again, and update the date in web/seo.py PUBLIC_PAGES, whenever this
    page changes. Guidance, not legal advice. Never write that ReadableSTEM makes a document
    conform to WCAG or the ADA. #}
+{% from "_contents.html" import contents %}
 <p class="crumb"><a href="/guides">All guides</a></p>
 <h1>ADA Title II and STEM course materials</h1>
-<p class="lede">The Department of Justice's ADA Title II web rule asks public universities to
-  make their online course materials accessible. This is what it asks, when, and what to do
-  about STEM files. It is guidance, not legal advice.</p>
-<p class="hint">Last updated <time datetime="{{ updated }}">{{ updated_text }}</time>. By
-  <a href="https://harishmanoharan.com">Harish Manoharan</a>. The rules and dates below were
-  checked against the sources at the bottom of the page on October 28, 2026.</p>
-
-<h2 id="this-term">What to do this term</h2>
-<ul>
-  <li>Under the rule as it stood on October 28, 2026, online course materials at a public
-    university must meet WCAG 2.1 Level AA from April 26, 2027, or from April 26, 2028 for a
-    smaller public entity (<a href="#dates">the dates</a>).</li>
-  <li>Start with the files students use now. For each PDF, post an accessible version with
-    equations as real math, real headings and described figures.</li>
-  <li>Post the accessible version as the main one, in place of the PDF, not beside it.</li>
-  <li>Ask your campus accessibility office which date and which exceptions apply to you.</li>
-</ul>
-
-{% from "_contents.html" import contents %}
+<p class="lede">A federal rule asks public universities to make their online course materials
+  accessible from April 2027. This is what it asks, and what to do about STEM files.</p>
+<p class="hint">Updated <time datetime="{{ updated }}">{{ updated_text }}</time> by
+  <a href="https://harishmanoharan.com">Harish Manoharan</a>. Rules and dates checked against the
+  sources below on December 26, 2026. Guidance, not legal advice.</p>
 {{ contents([
-  ("rule", "What the rule requires"),
+  ("this-term", "What to do this term"),
   ("dates", "When it applies"),
-  ("stem-materials", "What it means for STEM course materials"),
-  ("fall-short", "Where STEM files usually fall short"),
-  ("what-it-does", "What ReadableSTEM does and does not do"),
-  ("accessibility-office", "Check with your accessibility office"),
+  ("rule", "What the rule requires"),
+  ("stem-materials", "Which files count"),
+  ("fall-short", "Where STEM files fall short"),
+  ("what-it-does", "What ReadableSTEM does"),
   ("sources", "Sources")
 ]) }}
 
-<h2 id="rule">What the rule requires</h2>
-<details>
-<summary>The rule in full</summary>
-<p>The rule is 28 CFR part 35, subpart H. The Department of Justice published it in the
-  Federal Register on April 24, 2024. It covers the web content and mobile apps that a public
-  entity provides or makes available, directly or through contractual, licensing, or other
-  arrangements (28 CFR 35.200(a)).</p>
-<p>The technical standard is the Web Content Accessibility Guidelines (WCAG) version 2.1,
-  Level A and Level AA (28 CFR 35.200(b)). A public entity does not have to meet it where it
-  can show that doing so would fundamentally alter a service, program or activity, or cause
-  undue financial and administrative burdens.</p>
-</details>
+<h2 id="this-term">What to do this term</h2>
+<ol class="steps-list">
+  <li>Ask your accessibility office which date and which exceptions apply to you.</li>
+  <li>Start with the files students use now. Each needs equations as real math, real headings,
+    table headers and described figures.</li>
+  <li>Post the accessible version in place of the PDF, not beside it.</li>
+</ol>
 
 <h2 id="dates">When it applies</h2>
 <div class="table-scroll" role="group" aria-label="Compliance dates" tabindex="0">
@@ -69,121 +50,76 @@
       <tr><th scope="col">Public entity</th><th scope="col">Must comply from</th></tr>
     </thead>
     <tbody>
-      <tr><th scope="row">Total population of 50,000 or more (not a special district government)</th><td>April 26, 2027</td></tr>
-      <tr><th scope="row">Total population of less than 50,000, or a special district government</th><td>April 26, 2028</td></tr>
+      <tr><th scope="row">Population of 50,000 or more</th><td>April 26, 2027</td></tr>
+      <tr><th scope="row">Population under 50,000, or a special district government</th><td>April 26, 2028</td></tr>
     </tbody>
   </table>
 </div>
-<p>The 2024 rule set April 24, 2026 and April 26, 2027. On April 20, 2026 the Department
-  published an interim final rule (91 FR 20902) that moved each date by one year. It took
-  effect that day, and comments were due by June 22, 2026.</p>
-<p>As of October 28, 2026 we found nothing newer: the Federal Register lists no later change
-  to 28 CFR part 35. But the dates may still change. The Department plans more rulemaking on
-  the 2024 rule, and says that if it proposes nothing during the extension it &ldquo;fully
-  anticipates implementing the regulation at the new deadline.&rdquo; Check
-  <a href="https://www.ada.gov/resources/2024-03-08-web-rule/">ADA.gov</a> before you rely on
-  a date.</p>
-<p>Which date applies to a university depends on its total population as 28 CFR 35.104
-  defines it. For a public entity that has no Census population estimate of its own and is an
-  instrumentality of a State or local government, the population of that government counts.
-  Your campus accessibility office can say which date applies to you.</p>
-<p>The dates are not the start of the duty. The interim final rule says that, whatever the
-  compliance dates, public entities have an ongoing obligation to make the services,
-  programs and activities they offer on the web accessible under their existing obligations
-  under title II of the ADA.</p>
+<p>For a state university the population that counts is usually the state’s: an entity with no Census
+  estimate of its own takes that of the government it belongs to (28 CFR 35.104).</p>
+<p>Each date was a year earlier until an interim final rule moved it (91 FR 20902). The Department of
+  Justice plans more rulemaking, so check
+  <a href="https://www.ada.gov/resources/2024-03-08-web-rule/">ADA.gov</a> before you rely on a
+  date.</p>
+<p>The dates are not the start of the duty. The same rule says public entities already have an ongoing
+  obligation under Title II to make what they offer on the web accessible.</p>
 
-<h2 id="stem-materials">What it means for STEM course materials</h2>
-<details>
-<summary>What counts as course material, and the exception</summary>
-<p>Course materials put online are web content. The rule names PDF, word processor,
-  presentation and spreadsheet files as &ldquo;conventional electronic documents&rdquo; and
-  lists them as web content (28 CFR 35.104).</p>
-<p>In 2023 the Department proposed an exception for password-protected course content. The
-  final rule leaves it out (28 CFR 35.201 has no such exception), so a course file behind a
-  login is not excepted for that reason.</p>
-<p>One exception may matter. Conventional electronic documents that were available before the
-  date a public entity must comply are excepted, unless they are currently used to apply for,
-  gain access to, or participate in its services, programs, or activities (28 CFR 35.201(b)).
-  The Department's fact sheet gives an example of a document that loses the exception once it
-  is updated. Whether a given course file falls under the exception is for your campus to
-  decide. This page does not decide it.</p>
-</details>
+<h2 id="rule">What the rule requires</h2>
+<p>Web content must meet the Web Content Accessibility Guidelines (WCAG) 2.1, Level A and Level AA (28 CFR
+  35.200(b)). It covers what a public entity provides itself and what it provides through a contractor
+  or a licence.</p>
+<p>There is an exception where the entity can show that meeting it would fundamentally alter a service,
+  or cause undue financial and administrative burdens.</p>
+<p>A separate accessible version is allowed only where the content cannot be made accessible itself, for
+  technical or legal reasons (28 CFR 35.202(a)). That is why the accessible version should be the main
+  one.</p>
 
-<h2 id="fall-short">Where STEM files usually fall short</h2>
-<details>
-<summary>The five usual problems</summary>
-<p>These are the parts of WCAG 2.1 that STEM files meet most often. The list is not complete.</p>
-<ul>
-  <li><strong>Equations.</strong> An equation that is a picture needs a text alternative that
-    serves the equivalent purpose (success criterion 1.1.1). An equation written as MathML
-    is text, so a screen reader reads it aloud, for example &ldquo;v equals d over t&rdquo;,
-    and lets students explore it.</li>
-  <li><strong>Figures.</strong> The same criterion: a figure needs a text alternative. A
-    chart or a diagram may need a longer description than a short alt text.</li>
-  <li><strong>Tables.</strong> The relationships between cells and their headers have to be
-    in the code (success criterion 1.3.1). Without them, screen readers stop saying which row
-    and column a value belongs to.</li>
-  <li><strong>Headings.</strong> Headings have to be real headings, not larger bold text
-    (success criterion 1.3.1), so that students can move through the document by them.</li>
-  <li><strong>Scanned pages and handwriting.</strong> A scanned page is a picture of text.
-    WCAG 2.1 asks for text rather than images of text (success criterion 1.4.5, with
-    exceptions), so the text has to be recovered, and the math checked. A tool can misread
-    handwriting and small symbols.</li>
-</ul>
-</details>
+<h2 id="stem-materials">Which files count</h2>
+<p>PDF, Word, PowerPoint and spreadsheet files posted online are web content (28 CFR 35.104). A course
+  file is not excepted because it sits behind a login: the Department proposed that exception in 2023
+  and left it out of the final rule.</p>
+<p>Files that were online before your date are excepted, unless students currently use them to take part
+  in the course (28 CFR 35.201(b)). A file can lose the exception when it is updated. Your campus
+  decides which files it covers.</p>
 
-<h2 id="what-it-does">What ReadableSTEM does and does not do</h2>
-<details>
-<summary>What ReadableSTEM does and does not do</summary>
-<p>ReadableSTEM assists instructors who need to turn a STEM course PDF into an accessible web
-  page. It reads the PDF, rebuilds equations as MathML a screen reader can speak, restores
-  headings and lists, rebuilds tables with header cells and
-  writes alt text for figures. A review screen asks about what its checks doubt, and the
-  instructor can edit anything there. The result is a self-contained web page, with
-  {% if word_export %}Word, {% endif %}EPUB and Canvas versions if wanted.</p>
-<p><strong>It assists; it does not certify.</strong> Nothing here establishes conformance with
-  WCAG, the ADA or any other standard, and the output still needs a person to look at it. That
-  is what the review screen is for.</p>
-<ul>
-  <li>It is not a compliance checker. The checks look at structure, not meaning, and nothing
-    here replaces testing with a screen reader.</li>
-  <li>It makes mistakes, and asks about few of them, so compare the result with the original.
-    <a href="/limits#accuracy">How accurate it is</a> and the
-    <a href="/limits">known limits</a>, including scanned and handwritten pages.</li>
-  <li>{% include "_accepted_types.html" %}{% if word_source %} A Word file is read from the file itself.{% endif %}{% if office_to_pdf %}
-    {{ office_to_pdf }} is turned into a PDF first.{% endif %}{% if not latex_source %} It does not work from LaTeX source files.{% endif %}</li>
-</ul>
-<p>The rule allows a separate accessible version of a page only where it is not possible to
-  make the web content directly accessible because of technical or legal limitations (28 CFR
-  35.202(a)). So post the HTML as the main course material, not as an extra beside an
-  inaccessible PDF. <a href="/help/posting">How to post it in your course</a>, and
-  <a href="/demo">the demo</a> to look at first.</p>
-</details>
+<h2 id="fall-short">Where STEM files fall short</h2>
+<dl class="limits-list">
+  <div><dt>Equations</dt><dd>A picture of an equation needs words that do the same job (WCAG 1.1.1).
+    Written as MathML, it is text a screen reader can speak, such as “v equals d over t”.</dd></div>
+  <div><dt>Figures</dt><dd>Each needs a text alternative (1.1.1). A chart or a diagram may need more
+    than one sentence.</dd></div>
+  <div><dt>Tables</dt><dd>The link between a value and its headers has to be in the code (1.3.1), or a
+    screen reader cannot say which row and column it belongs to.</dd></div>
+  <div><dt>Headings</dt><dd>Real headings, not large bold text (1.3.1), so students can move by
+    them.</dd></div>
+  <div><dt>Scans and handwriting</dt><dd>A scanned page is a picture of text. The text has to be
+    recovered (1.4.5, with exceptions) and the math checked.</dd></div>
+</dl>
 
-<h2 id="accessibility-office">Check with your accessibility office</h2>
-<p>This page is guidance, not legal advice. Your campus accessibility office can say what your
-  courses need, and can help with documents this tool does not handle well.</p>
+<h2 id="what-it-does">What ReadableSTEM does</h2>
+<p>It turns a course PDF into a web page with equations as MathML, headings, tables with header cells and
+  alt text for figures, and asks you about what it is unsure of. <a href="/demo">See the demo</a>, or
+  <a href="/help/posting">how to post the result</a>.</p>
+<p><strong>It assists; it does not certify.</strong> It is not a compliance checker, and it does not
+  establish conformance with WCAG or the ADA. It makes mistakes and asks about few of them, so compare
+  the result with your PDF. <a href="/limits#accuracy">How accurate it is</a>.</p>
 
 <h2 id="sources">Sources</h2>
-<details>
-<summary>Sources, all read on October 28, 2026</summary>
-<p class="hint">All accessed on October 28, 2026.</p>
 <ul>
-  <li><a href="https://www.ecfr.gov/current/title-28/chapter-I/part-35/subpart-H/section-35.200">28 CFR 35.200, requirements for web and mobile accessibility</a> (eCFR; shows the April 20, 2026 amendment)</li>
-  <li><a href="https://www.ecfr.gov/current/title-28/chapter-I/part-35/subpart-H/section-35.201">28 CFR 35.201, exceptions</a> (eCFR)</li>
-  <li><a href="https://www.ecfr.gov/current/title-28/chapter-I/part-35/subpart-H/section-35.202">28 CFR 35.202, conforming alternate versions</a> (eCFR)</li>
-  <li><a href="https://www.ecfr.gov/current/title-28/chapter-I/part-35/subpart-A/section-35.104">28 CFR 35.104, definitions</a> (conventional electronic documents, total population, web content; eCFR)</li>
-  <li><a href="https://www.federalregister.gov/documents/2026/04/20/2026-07663/extension-of-compliance-dates-for-nondiscrimination-on-the-basis-of-disability-accessibility-of-web">Extension of compliance dates, interim final rule, 91 FR 20902</a> (Federal Register, April 20, 2026)</li>
-  <li><a href="https://www.federalregister.gov/documents/search?conditions%5Bcfr%5D%5Btitle%5D=28&amp;conditions%5Bcfr%5D%5Bpart%5D=35&amp;order=newest">Federal Register documents that affect 28 CFR part 35</a> (newest first; the newest is the April 20, 2026 rule)</li>
-  <li><a href="https://www.federalregister.gov/documents/2024/04/24/2024-07758/nondiscrimination-on-the-basis-of-disability-accessibility-of-web-information-and-services-of-state">Nondiscrimination on the Basis of Disability; Accessibility of Web Information and Services of State and Local Government Entities, final rule, 89 FR 31320</a> (Federal Register, April 24, 2024)</li>
-  <li><a href="https://www.ada.gov/resources/2024-03-08-web-rule/">Fact sheet: new rule on the accessibility of web content and mobile apps</a> (ADA.gov, U.S. Department of Justice)</li>
-  <li><a href="https://www.ada.gov/resources/web-rule-first-steps/">First steps toward complying with the Title II web and mobile application accessibility rule</a> (ADA.gov, U.S. Department of Justice)</li>
-  <li><a href="https://www.w3.org/TR/2018/REC-WCAG21-20180605/">Web Content Accessibility Guidelines (WCAG) 2.1</a> (W3C Recommendation, June 5, 2018), with
-    <a href="https://www.w3.org/WAI/WCAG21/Understanding/non-text-content.html">Understanding 1.1.1</a>,
+  <li>28 CFR part 35 (eCFR, current to December 22, 2026):
+    <a href="https://www.ecfr.gov/current/title-28/chapter-I/part-35/subpart-H/section-35.200">35.200, requirements</a>;
+    <a href="https://www.ecfr.gov/current/title-28/chapter-I/part-35/subpart-H/section-35.201">35.201, exceptions</a>;
+    <a href="https://www.ecfr.gov/current/title-28/chapter-I/part-35/subpart-H/section-35.202">35.202, alternate versions</a>;
+    <a href="https://www.ecfr.gov/current/title-28/chapter-I/part-35/subpart-A/section-35.104">35.104, definitions</a></li>
+  <li><a href="https://www.federalregister.gov/documents/2026/04/20/2026-07663/extension-of-compliance-dates-for-nondiscrimination-on-the-basis-of-disability-accessibility-of-web">Extension of compliance dates, 91 FR 20902</a> (April 20, 2026), the
+    <a href="https://www.federalregister.gov/documents/search?conditions%5Bcfr%5D%5Btitle%5D=28&amp;conditions%5Bcfr%5D%5Bpart%5D=35&amp;order=newest">newest rule on part 35</a></li>
+  <li><a href="https://www.federalregister.gov/documents/2024/04/24/2024-07758/nondiscrimination-on-the-basis-of-disability-accessibility-of-web-information-and-services-of-state">The final rule, 89 FR 31320</a> (April 24, 2024)</li>
+  <li>U.S. Department of Justice, ADA.gov:
+    <a href="https://www.ada.gov/resources/2024-03-08-web-rule/">fact sheet on the rule</a> and
+    <a href="https://www.ada.gov/resources/web-rule-first-steps/">first steps toward complying</a></li>
+  <li><a href="https://www.w3.org/TR/2018/REC-WCAG21-20180605/">WCAG 2.1</a> (W3C), with notes on
+    <a href="https://www.w3.org/WAI/WCAG21/Understanding/non-text-content.html">1.1.1</a>,
     <a href="https://www.w3.org/WAI/WCAG21/Understanding/info-and-relationships.html">1.3.1</a> and
     <a href="https://www.w3.org/WAI/WCAG21/Understanding/images-of-text.html">1.4.5</a></li>
-  <li><a href="{{ source_url }}/blob/main/README.md">ReadableSTEM README</a> and the <a href="/limits">known limits</a> (what it does and does not do)</li>
 </ul>
-</details>
-
 {% endblock %}

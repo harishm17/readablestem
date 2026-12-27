@@ -178,6 +178,7 @@ ROUTES: dict[tuple[str, str], str] = {
     # Listen as a student: the transcript of what a screen reader says. Read-only (no POST),
     # access `view`: the owner and anyone it is shared with; a stranger gets the 404.
     ("GET", "/jobs/{job_id}/listen"): USER,
+    ("GET", "/jobs/{job_id}/preview"): USER,
     # G1: who has access to a document. The owner only; a person it is shared with gets a 403,
     # a stranger the same 404 as for a made-up id (tests/test_job_shares.py has the matrix).
     ("GET", "/jobs/{job_id}/share"): USER,

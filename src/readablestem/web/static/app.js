@@ -1435,7 +1435,7 @@ document.addEventListener("htmx:beforeRequest", function (event) {
     var summary = form.querySelector(".symbol-places > summary");
     var changeable = Number(form.getAttribute("data-changeable")) || 0;
     var said = "";
-    // The count in the "Places (n of m checked)" summary changes silently; this hidden status
+    // The count in the "Choose which places (n of m selected)" summary changes silently; this hidden status
     // says it, politely, when it changes. With a replacement chosen the status line under it
     // already says the count, so this one stays quiet then.
     var counter = form.querySelector("[data-symbol-count]");
@@ -1453,25 +1453,20 @@ document.addEventListener("htmx:beforeRequest", function (event) {
       var n = ticked();
       var chosen = select.value !== "";
       var target = chosen ? select.options[select.selectedIndex].text : "";
-      if (summary) summary.textContent = "Places (" + n + " of " + changeable + " checked)";
+      if (summary) summary.textContent = "Choose which places (" + n + " of " + changeable + " selected)";
       if (counter && n !== counted) {
         // The first call (counted is -1) only sets the count: nothing is announced on load.
         var changed = counted !== -1;
         counted = n;
         counter.textContent = changed && !chosen
-          ? n + " of " + changeable + (changeable === 1 ? " place" : " places") + " checked."
+          ? n + " of " + changeable + (changeable === 1 ? " place" : " places") + " selected."
           : "";
       }
       var ready = chosen && n > 0;
-      if (ready) button.removeAttribute("aria-disabled");
-      else button.setAttribute("aria-disabled", "true");
-      if (!chosen) {
-        say("Choose a symbol first.");
-      } else if (n === 0) {
-        say("No place is checked. Check at least one.");
-      } else {
-        say(n + " of " + total + " places change to " + target + ".");
-      }
+      button.setAttribute("data-ready", ready ? "yes" : "no");
+      if (!chosen) say("");
+      else if (n === 0) say("Select at least one place.");
+      else say(n + " of " + total + (total === 1 ? " place changes to " : " places change to ") + target + ".");
     }
 
     select.addEventListener("change", update);
@@ -1479,9 +1474,9 @@ document.addEventListener("htmx:beforeRequest", function (event) {
       if (event.target && event.target.name === "include") update();
     });
     button.addEventListener("click", function (event) {
-      if (button.getAttribute("aria-disabled") !== "true") return;
+      if (button.getAttribute("data-ready") === "yes") return;
       event.preventDefault();
-      if (select.value === "") select.focus();
+      if (select.value === "") { say("Choose a symbol first."); select.focus(); }
       else { var first = form.querySelector('input[name="include"]'); if (first) first.focus(); }
     });
     update();

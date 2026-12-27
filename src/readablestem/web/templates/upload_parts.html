@@ -58,14 +58,16 @@
   <button type="submit" class="button">Convert the document</button>
 {% endcall %}
 {% endif %}
-<p class="hint">Kept until {{ pending.retain_until|utc }}, then deleted.</p>
+<div class="parts-foot">
+<p class="hint">This file is deleted {{ pending.retain_until|utc }}.</p>
 {% call form("upload.discard", "/uploads/" ~ pending.id ~ "/delete", {"class": "inline-form"}) %}
-  <button type="submit" data-busy-label="Opening…" class="button-danger-outline">Discard this file</button>
+  <button type="submit" data-busy-label="Opening…" class="link-button danger-link">Discard this file</button>
 {% endcall %}
+</div>
 {% else %}
 {% if scans_note %}<p id="parts-scans">{{ scans_note }}</p>{% endif %}
-<p><strong>{{ pending.filename }}</strong> has {{ pending.pages }} pages ({{ size_text }}). Each part is its own document, up to {{ one_document }}. Nothing is converted or counted yet.
-  {% if pages_covered is not none %}{{ covered_phrase(pages_covered) }} The page limit: {% endif %}{% if pages_left is not none %}{{ allowance(page_quota - pages_left, page_quota, "page", next_reset) }}{% endif %}</p>
+<p class="lede"><strong>{{ pending.filename }}</strong> has {{ pending.pages }} pages. It is converted in parts, each its own document of up to {{ one_document }}.</p>
+<p class="hint">Nothing is converted or counted yet. {% if pages_covered is not none %}{{ covered_phrase(pages_covered) }} The page limit: {% endif %}{% if pages_left is not none %}{{ allowance(page_quota - pages_left, page_quota, "page", next_reset) }}{% endif %}</p>
 {% if done_label %}
 <p id="parts-done">Pages {{ done_label }} {{ "is" if done_count == 1 else "are" }} already sent.</p>
 {% endif %}
@@ -76,11 +78,6 @@
 {% endif %}
 {% call form("upload.parts", "/uploads/" ~ pending.id, {"novalidate": true, "class": "upload-form parts-form"}) %}
   {% set parts_error = field_errors.get("parts") %}
-  <div class="field checkbox-field">
-    <input type="checkbox" id="shrink" name="shrink" value="on" aria-describedby="shrink-hint"{% if shrink %} checked{% endif %}>
-    <label for="shrink">Shrink large pictures first</label>
-    <p class="hint" id="shrink-hint">{% if heavy %}Checked because this file is large. {% endif %}Pictures above {{ shrink_from }} dpi are saved at {{ shrink_to }}; text is unchanged.</p>
-  </div>
   <section aria-labelledby="parts-heading" class="parts-section">
     <h2 id="parts-heading">Parts</h2>
     {# Script shows these: two page fields and a button that adds one line to the box below. #}
@@ -107,14 +104,21 @@
     <p id="parts-summary" class="parts-summary" role="status">{{ preview_summary }}</p>
     {% include "_parts_preview.html" %}
   </section>
+  <div class="field checkbox-field">
+    <input type="checkbox" id="shrink" name="shrink" value="on" aria-describedby="shrink-hint"{% if shrink %} checked{% endif %}>
+    <label for="shrink">Shrink large pictures first</label>
+    <p class="hint" id="shrink-hint">{% if heavy %}Selected because this file is large. {% endif %}Pictures above {{ shrink_from }} dpi are saved at {{ shrink_to }}; text is unchanged.</p>
+  </div>
   <button type="submit" class="button">Convert these parts</button>
 {% endcall %}
 {% else %}
 <p>All pages have been sent. <a href="/app">Go to My documents</a></p>
 {% endif %}
-<p class="hint">Kept until {{ pending.retain_until|utc }}, then deleted.</p>
+<div class="parts-foot">
+<p class="hint">This file is deleted {{ pending.retain_until|utc }}.</p>
 {% call form("upload.discard", "/uploads/" ~ pending.id ~ "/delete", {"class": "inline-form"}) %}
-  <button type="submit" data-busy-label="Opening…" class="button-danger-outline">Discard this file</button>
+  <button type="submit" data-busy-label="Opening…" class="link-button danger-link">Discard this file</button>
 {% endcall %}
+</div>
 {% endif %}
 {% endblock %}

@@ -401,10 +401,10 @@ def notation_words(settings: Settings) -> dict[str, str]:
 
     return {
         "course": (
-            "Only you can open a course\u2019s list. A person you share a document with to review "
-            "sees the course\u2019s name, the symbols the document was read with and, for each "
-            "equation they review, the ones that apply to it. The symbols and their meanings "
-            f"{sent('the documents you convert in the course')}. Your notes are not sent."
+            "Only you can open this list. The symbols and their meanings "
+            f"{sent('the documents you convert in the course')}. Your notes are not sent. A person "
+            "who reviews a document you shared sees the course\u2019s name and the symbols it was "
+            "read with."
         ),
         "upload": (f"If the course has symbols, they and their meanings {sent('this document')}."),
     }

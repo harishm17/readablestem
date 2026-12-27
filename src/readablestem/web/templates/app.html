@@ -7,13 +7,18 @@
    file field are together. Someone with no documents gets a page that is the form, with the
    sample beside it. #}
 {% set starting = not documents.rows %}
+{% set sent = shared_documents|default([]) or shared_courses|default([]) %}
 {% set upload_first = starting or errors|default([])|length > 0 or revises|default(none) %}
-{% block title %}{% if errors|default([]) %}Error: {% endif %}{{ "Convert a document" if starting else documents.page_title }}{% endblock %}
+{% block title %}{% if errors|default([]) %}Error: {% endif %}{{ documents.page_title if not starting else "My documents" if sent else "Convert a document" }}{% endblock %}
 {% block content %}
 {% if starting %}
 {% include "_error_summary.html" %}
+{% if sent %}
+<h1>My documents</h1>
+{% include "_shared_with_you.html" %}{# first: it may be all this person came for #}
+{% endif %}
 <div class="start">
-  {% include "_upload_form.html" %}
+  {% with starting = not sent %}{% include "_upload_form.html" %}{% endwith %}
   {% if sample_available|default(false) %}
   {# A recorded sample to practise on before a real file is risked (web/sample.py). #}
   <section class="start-sample folio" aria-labelledby="sample-heading" id="sample">
@@ -70,28 +75,7 @@
 </section>
 {% endif %}
 
-{# Documents other people shared with this address (web/shares.py): a plain list of links. #}
-{% if shared_documents|default([]) or shared_courses|default([]) %}
-<section aria-labelledby="shared-heading">
-  <h2 id="shared-heading">Shared with you</h2>
-  {% if shared_documents %}
-  <ul>
-    {% for item in shared_documents %}
-    <li><a href="/jobs/{{ item.id }}">{{ item.title }}</a>: {% if item.owner %}shared by {{ item.owner }}{% else %}shared with you{% endif %}, you can {{ "review" if item.role == "Review" else "view" }} it.</li>
-    {% endfor %}
-  </ul>
-  {% endif %}
-  {# Documents reached through a course the owner gave access to (FEATURE_COURSE_GRANTS), under its name. #}
-  {% for group in shared_courses|default([]) %}
-  <h3>Course: {{ group.name }}{% if group.owner %}, shared by {{ group.owner }}{% endif %}</h3>
-  <ul>
-    {% for item in group["items"] %}
-    <li><a href="/jobs/{{ item.id }}">{{ item.title }}</a>: you can {{ "review" if item.role == "Review" else "view" }} it.</li>
-    {% endfor %}
-  </ul>
-  {% endfor %}
-</section>
-{% endif %}
+{% if not starting %}{% include "_shared_with_you.html" %}{% endif %}
 
 {% if pending|default([]) %}
 {# Files kept while their pages, or what happens to their scanned pages, are chosen (web/pending.py). #}

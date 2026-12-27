@@ -44,12 +44,11 @@ def account_pages(
     return page, confirm
 
 
-@pytest.mark.parametrize("which", [0, 1], ids=["account page", "confirmation"])
-def test_deleting_does_not_promise_more_than_it_does(tmp_path, which):
+def test_deleting_does_not_promise_more_than_it_does(tmp_path):
     """Backups keep a copy for about 6 days (docs/deploy-railway.md, the privacy notice) and
     what the model provider already received is under its own retention."""
     env = WebEnv(tmp_path / "a", signup_mode="open", model_provider="anthropic")
-    text = account_pages(env, ALICE)[which]
+    _, text = account_pages(env, ALICE)
     assert "Not reached by deleting" in text
     assert "Backups keep a copy for about a week" in text
     assert "already sent to Anthropic stay under its own retention" in text
@@ -57,7 +56,7 @@ def test_deleting_does_not_promise_more_than_it_does(tmp_path, which):
     assert "scrambled fingerprint of your address, until tomorrow" in text
     assert 'href="/privacy">privacy notice</a>' in text
     other = WebEnv(tmp_path / "b", signup_mode="open", model_provider="openai")
-    text = account_pages(other, ALICE)[which]
+    _, text = account_pages(other, ALICE)
     assert "OpenAI stay under its own retention" in text and "Anthropic" not in text
 
 

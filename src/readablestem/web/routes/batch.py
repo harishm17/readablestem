@@ -157,9 +157,7 @@ def _next_step(rows: list[dict[str, Any]]) -> dict[str, str]:
     stopped = states.count("stopped")
     if stopped:
         return {"text": f"{_word(stopped, 'document', 'documents')} stopped. Open it to see why."}
-    if states.count("ready"):
-        return {"text": "Every document is converted."}
-    return {}
+    return {}  # all converted: the summary above has said so
 
 
 def _context(request: Request, result_id: str, user) -> dict[str, Any] | None:

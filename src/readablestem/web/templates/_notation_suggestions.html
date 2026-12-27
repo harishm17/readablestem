@@ -11,7 +11,7 @@
   <h{{ hl|default(2) }} id="suggest-heading">Symbols found in {{ "this document" if suggest_job else "your documents" }}</h{{ hl|default(2) }}>
   <p>{{ "This document uses" if suggest_job else "Your documents use" }}
     {{ suggestions|length }} {{ "symbol" if suggestions|length == 1 else "symbols" }} not in
-    {{ course.name }} yet. Check the ones to add; the meaning is a guess, so correct it.</p>
+    {{ course.name }} yet. Select the ones to add. The meaning is a guess, so correct it.</p>
   {% call form("course.suggestions", "/courses/" ~ course.id ~ "/suggestions", {"class": "suggestion-form"}) %}
     {% if suggest_job %}<input type="hidden" name="job" value="{{ suggest_job }}">{% endif %}
     <ul class="suggestion-list">
@@ -32,7 +32,7 @@
       </li>
       {% endfor %}
     </ul>
-    <button type="submit" class="button">Add the checked symbols to {{ course.name }}</button>
+    <button type="submit" class="button">Add the selected symbols to {{ course.name }}</button>
   {% endcall %}
 </section>
 {% endif %}

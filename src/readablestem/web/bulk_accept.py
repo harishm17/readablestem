@@ -43,6 +43,7 @@ class BulkKind:
     one: str
     many: str
     title: str  # the action in words, without a count
+    passed: str  # what the tool can say of every item listed
     nothing: str
     tail: str  # after "Accepted 3 equations": what they have in common
 
@@ -53,8 +54,9 @@ BULK_KINDS = {
         Kind.EQUATION,
         "equation",
         "equations",
-        "Accept equations that passed every check",
-        "No equation is waiting with every check passed.",
+        "Accept many equations",
+        "The tool found nothing wrong with these equations.",
+        "No equations are left to accept together.",
         "whose checks passed",
     ),
     "figures": BulkKind(
@@ -62,8 +64,9 @@ BULK_KINDS = {
         Kind.FIGURE,
         "figure",
         "figures",
-        "Accept figures with generated alt text",
-        "No figure is waiting with alt text and every check passed.",
+        "Accept many figures",
+        "The tool wrote these descriptions and found nothing wrong with them.",
+        "No figures are left to accept together.",
         "with generated alt text",
     ),
 }
