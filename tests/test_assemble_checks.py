@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import json
+import re
+from html.parser import HTMLParser
 from pathlib import Path
 
 import pymupdf
@@ -108,6 +111,52 @@ def test_a_character_that_is_not_text_never_reaches_any_output():
         docx = export_docx.export_docx(html, title="Forces").data
         # Word's own bullet glyphs (Wingdings) live in its list styles, which hold no text.
         assert output_chars.count_in_zip(docx, skip=frozenset({"word/numbering.xml"})) == 0
+
+
+def test_no_search_reads_the_embedded_pictures_and_none_hides_a_character(monkeypatch):
+    """The base64 of a page's pictures is most of it and holds nothing to find: neither the
+    characters rule nor a parser is given it. Words that look like picture data, or like what
+    stands for it, are still words: an unreadable character among them is marked."""
+    noise = hashlib.shake_256(b"picture").digest(300 * 200 * 3)
+    crop = pymupdf.Pixmap(pymupdf.csRGB, 300, 200, noise, False).tobytes("png")
+    data = json.loads(FIXTURE.read_text(encoding="utf-8"))
+    elements = [Element.model_validate(e) for e in data["elements"]]
+    fixes = [Fix.model_validate(f) for f in data["fixes"]]
+    trap = '<img src="data:image/png;base64,\ue000AAAA" alt=""> picture-0. ;base64,\ue001"'
+    next(e for e in elements if e.kind == "paragraph").text = trap
+    figure = next(e for e in elements if e.kind == "figure")
+    proposal = next(f for f in fixes if f.element_id == figure.id).figure
+    assert proposal is not None
+    proposal.alt = "Described ;base64,\ue000"
+
+    searched = 0
+    count, feed = output_chars.count, HTMLParser.feed
+
+    def counted(text: str) -> int:
+        nonlocal searched
+        searched += len(text)
+        return count(text)
+
+    def fed(self: HTMLParser, text: str) -> None:
+        nonlocal searched
+        searched += len(text)
+        feed(self, text)
+
+    monkeypatch.setattr(output_chars, "count", counted)
+    monkeypatch.setattr(HTMLParser, "feed", fed)
+    html = render_html(
+        title="T", lang="en", elements=elements, fixes=fixes, crops={figure.id: crop}
+    )
+    checks = static_checks(html)
+    pictures = re.findall(r'<img src="data:image/\w+;base64,([^"]+)"', html)
+    assert pictures and all(base64.b64decode(p, validate=True) for p in pictures)
+    assert searched < len(html) / 2
+
+    assert count(html) == 0
+    assert html.count(output_chars.UNREADABLE) == 3  # the paragraph's two, the alt text's
+    assert "unreadable_character" in [c.code for c in checks]
+    hidden = '<img src="data:image/png;base64,AAAA\ue000" alt="A">'
+    assert "unreadable_character" in failed_codes(doc(hidden))
 
 
 # --------------------------------------------------------------------------- axe (no browser)

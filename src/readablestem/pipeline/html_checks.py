@@ -302,8 +302,15 @@ def _skips_a_level(levels: list[int]) -> bool:
     return any(b > a + 1 for a, b in pairwise(levels))
 
 
+# The data of an embedded picture, as the page's `<img>`s are written: most of many pages, and
+# nothing a rule reads. Only base64 letters up to the closing quote are left out, so whatever a
+# document puts there, no character that is not text goes unseen.
+_PICTURE_DATA = re.compile(r'(<img src="data:image/[a-z]+;base64,)[A-Za-z0-9+/]*+=*+(?=")')
+
+
 def static_checks(html: str) -> list[Check]:
     """One Check per rule (see the module docstring). Content-free: codes only."""
+    html = _PICTURE_DATA.sub(r"\1", html)
     doc = _Collector()
     doc.feed(html)
     doc.close()
