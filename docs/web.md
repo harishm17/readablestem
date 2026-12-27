@@ -2292,7 +2292,8 @@ step, not for each element, so a screen reader hears each step once.
   waiting job that was tried again says nothing, since its upload is not when it began). Past ten
   minutes or twice its own estimate, whichever is more (`job_page.slow_after`), a note in its own
   polite region says it is slow and that nothing is lost.
-- When a poll fails or is given up, `_poll_failed.html` says so. A poll that changes nothing (204) is silent.
+- When a poll fails, or the third in a row is given up, `_poll_failed.html` says so. A poll that changes
+  nothing (204) is silent.
 - Without JavaScript the page links to itself, and `?auto=1` reloads it every 15 s, only when chosen.
 - `#notify-box` offers a browser notification. Nothing is asked until its button is pressed, and it is
   sent only when the page is not in front.
@@ -3269,8 +3270,11 @@ that page, shows one browser notice with the third when the tab is in the backgr
 permission question is asked only when the button is used. Nothing is sent to the server, and there is
 no email: the app has no mail provider in production.
 
-**A poll that fails**, or is given up, is said once, in the page's polite live region
-(`_poll_failed.html`, `app.js` "The requests a page makes by itself"); the next poll that succeeds hides it.
+**A poll that fails** (the server cannot be reached, or answers an error) is said once, in the page's
+polite live region (`_poll_failed.html`, `app.js` "The requests a page makes by itself"); the next poll
+that succeeds hides it. A poll given up may only be slow, so silence is said at the third in a row,
+after about 70 s. Coming back to a tab that asked while it was hidden starts over: it asks at once or
+within 3 s, and a failure is said again.
 
 **Without JavaScript** the status page does not reload by itself, because a reload the user did not
 choose sends a screen reader back to the top each time (WCAG 2.2.1, failure F41). It has a link that

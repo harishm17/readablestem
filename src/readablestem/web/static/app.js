@@ -565,17 +565,19 @@
  *   then waited a quarter of an hour. The browser drops a request that is given up, so its
  *   answer can no longer arrive. A server that is only slow is given twice the time at each try,
  *   and keeps it while its answers are slow, so they do arrive. Other requests have no limit.
- * - A poll that fails is said: the server could not be reached, did not answer in time, or
- *   answered an error. htmx drops it silently, so a person on bad Wi-Fi believed the page was
- *   still looking. The page says so once, in its live region (_poll_failed.html, words from the
- *   server), and the notice goes when a poll succeeds. A session that ended is not a failure
- *   here: its answer sends the page to sign in (web/return_to.py) before htmx calls it an error.
+ * - A poll that fails is said: the server could not be reached, or answered an error. htmx drops
+ *   it silently, so a person on bad Wi-Fi believed the page was still looking. The page says so
+ *   once, in its live region (_poll_failed.html, words from the server), and the notice goes when
+ *   a poll succeeds. A poll given up may only be slow, so silence is said when it lasts: at the
+ *   third in a row. A session that ended is not a failure here: its answer sends the page to sign
+ *   in (web/return_to.py) before htmx calls it an error.
  */
 (function () {
   "use strict";
 
   var LIMIT_MS = 10000;
   var MOST_MS = 60000; // longer than a request waits for one of the server's database connections
+  var SILENT_MS = 40000; // the limit of the third poll in a row: given up after less, a poll may be slow
   var AWAY_MS = 15000; // between two polls of a hidden tab
 
   var limits = {}; // the next poll's limit, by the id of the element that polls
@@ -628,8 +630,9 @@
     document.addEventListener(name, function (event) {
       var elt = polling(event);
       if (!elt) return;
-      if (name === "htmx:timeout") limits[elt.id] = Math.min(MOST_MS, 2 * event.detail.xhr.timeout);
-      say(true);
+      var limit = event.detail.xhr.timeout;
+      if (name === "htmx:timeout") limits[elt.id] = Math.min(MOST_MS, 2 * limit);
+      if (name !== "htmx:timeout" || limit >= SILENT_MS) say(true);
     });
   });
 
@@ -641,6 +644,15 @@
       limits[elt.id] = Math.min(MOST_MS, Math.max(LIMIT_MS, 2 * took));
     }
     if (event.detail.successful) say(false);
+  });
+
+  // Back on a tab that asked while it was hidden: ask anew, not after a long limit has run out,
+  // and say again what was said to nobody.
+  document.addEventListener("visibilitychange", function () {
+    if (document.hidden || !noticeIsOn()) return;
+    limits = {};
+    say(false);
+    window.htmx.trigger("#job-status", "htmx:abort");
   });
 })();
 
