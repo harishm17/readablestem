@@ -349,7 +349,7 @@ def test_deleting_an_account_asks_first_and_changes_nothing_until_confirmed(open
     client = client_for(open_web, CAROL)
     confirm = client.get("/account/delete")
     assert confirm.status_code == 200 and "Delete your account?" in confirm.text
-    assert "Signing in again makes a new, empty account" in confirm.text
+    assert "Signing in again creates a new, empty account" in confirm.text
     assert "invitation list" not in confirm.text
     csrf = csrf_from(confirm.text)
     # A POST without the confirmation is only the confirmation page again.

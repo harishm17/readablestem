@@ -251,8 +251,9 @@ class ReplaySite:
             # Replay sends nothing, so any key will do; a live refresh brings the real one.
             anthropic_api_key=os.environ.get("ANTHROPIC_API_KEY") or "sk-ant-replay-sends-nothing",
         )
-        applied = profile.load().apply(base)
-        self.settings = Settings(**(applied.model_dump() | overrides)) if overrides else applied
+        # The recording holds no second look (`eval.measure.replay_settings`).
+        changed = {"feature_second_look": False} | overrides
+        self.settings = Settings(**(profile.load().apply(base).model_dump() | changed))
         self._clients: list[Any] = []
         self._folder = folder
         self._log = _Lines()

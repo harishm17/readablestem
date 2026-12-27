@@ -33,9 +33,9 @@ grows with the marks that are near each other, not with the square of all of the
 
 A mark's number sits just left of its frame, except for an equation in a line of text,
 where it would cover the word before: its number goes in the page margin on the same
-line (`Mark.tag_x`), when the margin has room. Numbers of neighbouring lines are 22 px high
-and the lines 12 pt apart, so a number that would cover an earlier one moves outward along
-its line, as far as the margin goes (`_space_tags`).
+line (`Mark.tag_x`), when the margin has room. Numbers are 22 px high and the lines 12 pt
+apart, so a number that would cover an earlier one moves along its line, outward and then
+into the other margin (`_space_tags`).
 """
 
 from __future__ import annotations
@@ -46,6 +46,7 @@ BBox = tuple[float, float, float, float]
 
 FRAME_PAD_PT = 3.0  # the frame is this much bigger than the element on every side (its border
 # is drawn inside, so this is the room between the border and the item)
+LINE_PAD_PT = 1.0  # above and below an item in a line of text: the next lines are that near
 MIN_TARGET_PX = 24  # WCAG 2.5.8
 MIN_PAGE_PX = 576  # the page frame's min-width (36rem at the default 16 px), app.css
 COMFORT_PX = 44  # the size a link is grown to where the page has room (WCAG 2.5.5)
@@ -57,7 +58,7 @@ TRIES_PER_MARK = 150  # pairs tried for each mark before laying out gives up (`_
 # Bump when `place` or the rules made from its marks (`routes.split._box_rules`) change what
 # they write for the same boxes: the stylesheet's `ETag` carries it, so a browser holding
 # the old stylesheet asks again.
-PLACEMENT_VERSION = 2
+PLACEMENT_VERSION = 3
 NEAR_PT = 1e-6  # two boxes this close count as touching (rounding never hides a neighbour)
 MARGIN_TAG_PT = 28.0  # room a number needs in the page margin
 TAG_WIDTH_PX = 26  # a two-digit number (app.css `.box-tag`: 14 px digits, 5 px padding)
@@ -182,24 +183,49 @@ def place(
     *,
     inline: frozenset[str] = frozenset(),
     text: tuple[float, float] | None = None,
+    asked: frozenset[str] = frozenset(),
 ) -> dict[str, Mark]:
     """element id -> its mark, for the elements of one page (`page_size` in points).
     `inline` names the elements set in a line of text (their number goes in the margin),
-    `text` is the page content's left and right edge."""
+    `text` is the page content's left and right edge, `asked` the elements a person has to decide
+    (now or before), whose numbers are always shown and get their places first."""
     side = min_target_pt(page_size[0])
     marks = []
     for element_id, element in boxes.items():
-        pad = FRAME_PAD_PT
-        frame = _clamp(
-            (element[0] - pad, element[1] - pad, element[2] + pad, element[3] + pad), page_size
-        )
+        x0, y0, x1, y1 = element
+        pad, above = FRAME_PAD_PT, LINE_PAD_PT if element_id in inline else FRAME_PAD_PT
+        frame = _clamp((x0 - pad, y0 - above, x1 + pad, y1 + above), page_size)
         link = _centred(element, frame, side, page_size)
         tag_x = _margin_x(element, page_size[0], text) if element_id in inline else None
         marks.append(Mark(element_id, element, frame, link, tag_x))
     _separate_all(marks, side)
     _grow(marks, page_size, comfortable_pt(page_size[0]))
-    _space_tags(marks, page_size, text)
+    _space_tags(marks, page_size, text, asked)
     return {m.element_id: m for m in marks}
+
+
+def same_spot(boxes: list[tuple[str, BBox]]) -> set[str]:
+    """The marks whose frame is not drawn at rest: another drawn before it (`boxes` is in that
+    order) is on much the same spot, and two frames there would only cross the text. Each keeps
+    its number, and its frame while it is pointed at, focused or selected. A small item inside
+    a much larger one is not on the same spot."""
+    drawn: list[BBox] = []
+    without: set[str] = set()
+    for element_id, box in boxes:
+        size = _size(box)
+        for other in drawn:
+            wide, high = _overlap(box, other)
+            small, large = sorted((size, _size(other)))
+            if wide > 0 and high > 0 and wide * high >= small / 4 and small >= large / 2:
+                without.add(element_id)
+                break
+        else:
+            drawn.append(box)
+    return without
+
+
+def _size(box: BBox) -> float:
+    return (box[2] - box[0]) * (box[3] - box[1])
 
 
 def tag_box(mark: Mark, page_width: float) -> BBox:
@@ -217,15 +243,20 @@ def tag_box(mark: Mark, page_width: float) -> BBox:
 
 
 def _space_tags(
-    marks: list[Mark], page_size: tuple[float, float], text: tuple[float, float] | None
+    marks: list[Mark],
+    page_size: tuple[float, float],
+    text: tuple[float, float] | None,
+    asked: frozenset[str],
 ) -> None:
     """Keep two numbers from covering each other. A number is 22 CSS px high, so the numbers
     of items on neighbouring lines (12 pt apart) overlap when they sit one above the other.
     A number that covers another moves along its own line to a free place: in a margin one
-    of the places one number wide that fit in it (nearest first), beside a frame further
-    left; where there is none it stays. Every number counts, shown at rest or not: the layout
-    never depends on a decision. Sizes are those of a page drawn `MIN_PAGE_PX` wide, the
-    smallest, where the numbers are largest against the page."""
+    of the places one number wide that fit in it (nearest first), then of the other margin,
+    beside a frame further left; where there is none it stays. The numbers of one line in one
+    margin stand in the order of its items. Every number counts, shown at rest or not (those of
+    `asked`, which are shown, first): the layout never depends on a decision. Sizes are those of
+    a page drawn `MIN_PAGE_PX` wide, the smallest, where the numbers are largest against the
+    page."""
     px = page_size[0] / MIN_PAGE_PX  # points in a CSS px
     tag_w = TAG_WIDTH_PX * px
     base = [tag_box(m, page_size[0]) for m in marks]
@@ -245,27 +276,38 @@ def _space_tags(
             if _overlaps_box(box(lefts[i], i), box(lefts[j], j)):
                 crowded.update((i, j))
     taken = [box(lefts[i], i) for i in range(len(marks)) if i not in crowded]
-    for i in sorted(crowded):
+
+    def fitting(margin: tuple[float, float], near: float) -> list[float]:
+        count = int((margin[1] - margin[0]) / tag_w + 1e-6)
+        places = (margin[0] + k * tag_w for k in range(count))
+        return sorted(places, key=lambda at: abs(at - near))[:MAX_TAG_COLUMNS]
+
+    rows: dict[tuple[float, bool], list[int]] = {}  # (a line, its right margin): its numbers
+    for i in sorted(crowded, key=lambda i: (marks[i].element_id not in asked, i)):
         margin = None  # the margin the number is in, if it is in one
         tag_x = marks[i].tag_x
         if text is not None and tag_x is not None:
             margin = (text[1], page_size[0]) if tag_x > page_size[0] / 2 else (0.0, text[0])
         elif text is not None and lefts[i] >= 0.0 and lefts[i] + tag_w <= text[0] + NEAR_PT:
             margin = (0.0, text[0])  # beside a frame, and in the left margin
-        if margin is None:
+        if margin is None or text is None:
             places = [lefts[i] - k * tag_w for k in range(1, MAX_TAG_COLUMNS + 1)]
             places = [at for at in places if at >= 0.0]
         else:
-            count = int((margin[1] - margin[0]) / tag_w + 1e-6)
-            places = sorted(
-                (margin[0] + k * tag_w for k in range(count)), key=lambda at: abs(at - lefts[i])
-            )
-        for at in places[:MAX_TAG_COLUMNS]:
+            opposite = (0.0, text[0]) if margin[0] > 0 else (text[1], page_size[0])
+            places = fitting(margin, lefts[i]) + fitting(opposite, page_size[0] / 2)
+        for at in places:
             if not any(_overlaps_box(box(at, i), other) for other in taken):
                 marks[i].tag_x = at + TAG_HALF_PX * px
                 lefts[i] = at
+                if margin is not None:
+                    rows.setdefault((middles[i], at > page_size[0] / 2), []).append(i)
                 break
         taken.append(box(lefts[i], i))
+    for row in rows.values():
+        across = sorted(lefts[i] for i in row)
+        for at, i in zip(across, sorted(row, key=lambda i: marks[i].element[0]), strict=True):
+            marks[i].tag_x = at + TAG_HALF_PX * px
 
 
 def _separate_all(marks: list[Mark], side: float) -> None:

@@ -195,6 +195,11 @@ def _utc(value: datetime | None) -> Markup:
     return time_tag(value)
 
 
+def _utc_short(value: datetime | None) -> Markup:
+    """The `utc_short` filter: the day and time alone, for a table column (`web.dates`)."""
+    return time_tag(value, form="short")
+
+
 _BREAK_AFTER = re.compile(r"([@._-])")
 
 
@@ -229,6 +234,7 @@ def make_templates(site_url: str = "") -> Jinja2Templates:
         lstrip_blocks=True,
     )
     env.filters["utc"] = _utc
+    env.filters["utc_short"] = _utc_short
     env.filters["day"] = format_day
     env.globals["zip_limit"] = zip_limit  # ty: ignore[invalid-assignment]
     env.globals["allowance"] = _allowance  # ty: ignore[invalid-assignment]

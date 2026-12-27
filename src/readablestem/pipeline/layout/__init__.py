@@ -90,6 +90,7 @@ from readablestem.pipeline.layout.rows import (
     line_glyphs,
     page_glyphs,
     page_paint,
+    page_rules,
     take_form_fields,
 )
 from readablestem.pipeline.layout.shared import (
@@ -147,6 +148,7 @@ __all__ = [
     "page_ink",
     "page_paint",
     "page_read_level",
+    "page_rules",
     "release",
     "render_page",
     "tagged_level",

@@ -108,7 +108,7 @@ def test_the_phone_comparison_topics_are_keyboard_disclosures(site, browser, axe
     path = "/guides/readablestem-mathpix-latexml"
     context, page = open_as(browser, site, path, scheme=scheme, viewport=PHONE, signed_in=False)
     topics = page.locator("details.compare-topic")
-    assert topics.count() == 9
+    assert topics.count() == 7
     assert page.locator("details.compare-topic[open]").count() == 0  # collapsed by default
     first = topics.first
     summary = first.locator("summary")

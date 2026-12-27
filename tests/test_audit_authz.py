@@ -59,6 +59,7 @@ ROUTES: dict[tuple[str, str], str] = {
     ("GET", "/healthz/ops"): PUBLIC,  # the status word only
     # Crawler files and the old showcase's redirects (routes/discovery.py): no user data.
     ("GET", "/robots.txt"): PUBLIC,
+    ("GET", "/.well-known/security.txt"): PUBLIC,  # where to report a vulnerability
     ("GET", "/sitemap.xml"): PUBLIC,
     ("GET", "/llms.txt"): PUBLIC,
     ("GET", "/favicon.ico"): PUBLIC,
@@ -133,6 +134,7 @@ ROUTES: dict[tuple[str, str], str] = {
     ("POST", "/jobs/{job_id}/report"): USER,  # CSRF, review right, 5 per 10 minutes per person
     ("GET", "/jobs/{job_id}/feedback"): USER,
     ("POST", "/jobs/{job_id}/feedback"): USER,
+    ("POST", "/jobs/{job_id}/read-through"): USER,  # CSRF, owner or reviewer, as a decision
     ("POST", "/jobs/{job_id}/contact"): USER,  # T1-17: CSRF, owner only, not rate limited
     ("POST", "/jobs/{job_id}/keep"): USER,  # T1-8: CSRF, owner only, per-person kept cap
     ("POST", "/jobs/{job_id}/language"): USER,
@@ -178,6 +180,7 @@ ROUTES: dict[tuple[str, str], str] = {
     # Listen as a student: the transcript of what a screen reader says. Read-only (no POST),
     # access `view`: the owner and anyone it is shared with; a stranger gets the 404.
     ("GET", "/jobs/{job_id}/listen"): USER,
+    ("GET", "/jobs/{job_id}/preview"): USER,
     # G1: who has access to a document. The owner only; a person it is shared with gets a 403,
     # a stranger the same 404 as for a made-up id (tests/test_job_shares.py has the matrix).
     ("GET", "/jobs/{job_id}/share"): USER,

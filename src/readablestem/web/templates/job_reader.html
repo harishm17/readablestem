@@ -6,6 +6,7 @@
    on the owner's page. #}
 {% block title %}{{ state.label }}: {{ job.title }}{% endblock %}
 {% block content %}
+<p class="crumb"><a href="/app">My documents</a></p>
 {% include "_job_heading.html" %}
 {% include "_job_shared.html" %}
 <div id="job-status-region" role="status">

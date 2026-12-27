@@ -89,7 +89,7 @@ def test_a_scan_without_the_option_waits_for_one_button_that_reads_it(offered):
     assert response.status_code == 303 and response.headers["location"].startswith("/uploads/")
     held = response.headers["location"]
     said = " ".join(client.get(held).text.split())
-    assert "has only scanned pages" in said and "Nothing is converted" in said
+    assert "has only scanned pages" in said and "only when you ask" in said
     assert 'name="images" value="read"' in client.get(held).text
     with session_scope(offered.ctx.factory) as session:
         assert session.query(Job).count() == 0
@@ -112,15 +112,10 @@ def test_a_mixed_pdf_with_the_option_converts_and_without_it_keeps_the_scans_as_
     assert asked.image_pages is True and plain.image_pages is False
     assert asked.page_count == plain.page_count == 2
 
-    # Without the box the answer says how many pages are scans, that they stay pictures
-    # and what reading them would cost (1 page, up to the per-page setting: $0.25 by default).
+    # Without the box the answer says how many pages are scans and that they stay pictures.
     said = " ".join(offered.browser.get(plain_at.headers["location"]).text.split())
     assert "1 page is scanned or handwritten (1 scanned image)" in said
-    assert (
-        "kept as pictures" in said
-        and "up to $0.25" in said
-        and "1 page at up to $0.25 each" in said
-    )
+    assert "It is kept as a picture" in said and "$" not in said
     # With it, nothing is offered: the pages are being read.
     assert "scanned or handwritten (" not in offered.browser.get(asked_at.headers["location"]).text
 
@@ -225,8 +220,7 @@ def test_a_file_of_mostly_scans_waits_for_the_choice_before_anything_is_converte
     held = response.headers["location"]
     said = " ".join(client.get(held).text.split())
     assert "2 pages are scanned or handwritten (2 scanned images)" in said
-    assert "up to $0.50" in said and "2 pages at up to $0.25 each" in said
-    assert "Nothing is converted" in said
+    assert "They are kept as pictures" in said and "$" not in said
     with session_scope(offered.ctx.factory) as session:
         assert session.query(Job).count() == 0
     sent = client.post(

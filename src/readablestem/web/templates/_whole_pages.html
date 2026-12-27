@@ -1,27 +1,37 @@
 {# The December 2026 tests of finished pages, for /limits, the offices page and
-   the comparison guide. The numbers are in
+   the comparison guide. `compared`: also the two comparisons with a chatbot. The numbers are in
    docs/eval-whole-pages.md, with how they were made: change both together. The registered result
    of both comparisons is "no clear difference", so no sentence may say that this tool is better. #}
-<h3 id="whole-pages">Finished pages, as a student gets them (December 2026)</h3>
-<p>These tests ask whether a finished page has an error that would mislead a student. The graders were AI
-  models that saw the original page and did not know which tool made the version. No student and no
-  accessibility specialist took part, and the pages cannot be published.</p>
-<ul>
-  <li><strong>Typed course pages:</strong> a serious error was confirmed on 23 of 840 pages (2.7%, 95%
-    interval 1.7% to 4.1%). That is six tests on different pages, with the tool repaired after each. In
-    the last it was 1 of 170 (0.6%, 0.01% to 3.2%).</li>
-  <li><strong>The tool seldom points these errors out.</strong> It had asked the instructor about 2 of those
-    23 (9%, 1% to 28%). Compare the result with the original, also where it asks nothing.</li>
-  <li><strong>Scanned, photographed and handwritten pages:</strong> 4 of 40 hard pages (10%, 3% to 24%).</li>
-  <li><strong>Against a current chatbot</strong> (Claude Opus 5.6, given the file and one sentence asking for
-    accessible HTML), no clear difference in either of two tests. On 85 single pages, a serious error on 5 of
-    ReadableSTEM's and 3 of the chatbot's. On 85 pages in 11 whole files of one course, 4 and 4. Those files
-    were not new to ReadableSTEM: faults found in them had been repaired before. And 3 of its 4 were
-    counted in advance, from the earlier test on the same files; the graders confirmed 1 this time.</li>
-  <li><strong>Words that are not in the original,</strong> such as headings, captions and hints, most of them
-    small: the chatbot added some on 70 of the 85 single pages and 46 of the 85 in whole files, ReadableSTEM
-    on 6 and 1.</li>
-  <li><strong>Cost</strong> of the whole files, a page: $0.058 for ReadableSTEM, $0.049 for the chatbot.</li>
-</ul>
-<p><a href="{{ source_url }}/blob/main/docs/eval-whole-pages.md">How the finished pages were tested</a>, with
-  every test and what they do not show.</p>
+<p>Tests of finished pages, as a student gets them. A serious error is one that would mislead a student.</p>
+<table class="results" id="whole-pages">
+  <caption>Pages with a serious error (December 2026)</caption>
+  <thead><tr><th scope="col">Pages tested</th><th scope="col">With a serious error</th><th scope="col">95% interval</th></tr></thead>
+  <tbody>
+    <tr><th scope="row">Typed, the last test</th><td>1 of 170 (0.6%)</td><td>0.01% to 3.2%</td></tr>
+    <tr><th scope="row">Typed, all six tests</th><td>23 of 840 (2.7%)</td><td>1.7% to 4.1%</td></tr>
+    <tr><th scope="row">Scanned, photographed or handwritten</th><td>4 of 40 (10%)</td><td>3% to 24%</td></tr>
+  </tbody>
+</table>
+<p><strong>Compare every page with the original, not only the ones with a question.</strong> The review had
+  asked about 2 of those 23 pages.</p>
+<details>
+  <summary>How the pages were graded</summary>
+  <p>AI models compared each finished page with the original, without knowing what had made it. No students or
+    accessibility specialists took part. Each of the six tests used new pages, and ReadableSTEM was improved
+    after each. The pages are course files under copyright and are not published.</p>
+</details>
+{% if compared|default(false) %}
+<details>
+  <summary>Compared with a chatbot</summary>
+  <p>Claude Opus 5.6 was given the same files and asked for accessible HTML in one sentence. Two tests showed
+    no clear difference in serious errors:</p>
+  <ul>
+    <li>85 single pages: 5 with ReadableSTEM, 3 with the chatbot.</li>
+    <li>85 pages in 11 whole files of one course: 4 and 4. ReadableSTEM had been improved on these files
+      before.</li>
+  </ul>
+  <p>Words that are not in the original, most of them small, were added on 70 and 46 of the 85 pages by the
+    chatbot, and on 6 and 1 by ReadableSTEM.</p>
+</details>
+{% endif %}
+<p><a href="{{ source_url }}/blob/main/docs/eval-whole-pages.md">Read the full test report</a></p>

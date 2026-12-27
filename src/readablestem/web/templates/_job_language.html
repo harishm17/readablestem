@@ -4,10 +4,10 @@
    (POST /jobs/{id}/language: CSRF-checked, owner only; the HTML file is made again with
    the new language). Screen readers choose their voice from it. T1-11: one line, the
    control folded behind "Change" (a details element, so it works without JavaScript). #}
-<section aria-labelledby="language-heading" class="card">
+<section aria-labelledby="language-heading" class="setting">
   <h{{ hl|default(2) }} id="language-heading">Language</h{{ hl|default(2) }}>
   <div class="setting-line">
-    <p>Language: {{ pg.language }}.{% if pg.language_check %} Screen readers use it to choose a voice, so look at whether it is right.{% endif %}</p>
+    <p>Language: {{ pg.language }}.{% if pg.language_check %} Is this right? Screen readers choose their voice from it.{% endif %}</p>
     <details class="inline-details"{% if pg.language_check %} id="change-language"{% endif %}>
       <summary class="button-secondary">Change<span class="visually-hidden"> the language</span></summary>
       {% call form("job.language", "/jobs/" ~ job.id ~ "/language") %}

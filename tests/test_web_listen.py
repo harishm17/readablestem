@@ -235,3 +235,13 @@ def test_very_long_transcripts_stop_with_a_note():
     items = listen.build_transcript(doc(f"<main>{body}</main>"))
     assert len(items) == listening.MAX_ITEMS + 1
     assert items[-1].kind == "note"
+
+
+def test_a_decimal_in_the_pdfs_text_is_not_a_difference():
+    """The PDF's side of a comparison is read as fairly as the page's: "6.4" is one number, and
+    the full stop after a sentence is not said."""
+    from readablestem.web.speech_diff import read_text_layer, spoken_diff
+
+    assert read_text_layer("v = 6.4.") == "v equals 6.4"
+    assert spoken_diff("v equals 6.4", "v = 6.4") is None
+    assert spoken_diff("v equals 6.4", "v = 6.5") is not None

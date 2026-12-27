@@ -438,13 +438,19 @@ def test_a_full_width_header_in_the_body_is_a_section_heading():
     )
 
 
-def test_a_table_without_any_header_needs_review():
-    rows = [["1", "9.8"], ["2", "19.6"]]
-    fix = run(
-        by_model(main=answer(rows)),
-        element(local([["1", "9.8"], ["2", "19.6"]])),
-    )
-    assert fix.status is Status.NEEDS_REVIEW and codes(fix) == {"no_headers"}
+@pytest.mark.parametrize(
+    ("first", "last", "code"),
+    [
+        (["1", "9.8"], ["2", "19.6"], "no_headers"),
+        # a column header among the values, which would name the ones under it
+        ([head("t"), head("v")], ["2", head("19.6")], "header_problem"),
+    ],
+)
+def test_a_table_whose_headers_are_missing_or_name_other_values_needs_review(first, last, code):
+    rows = [first, ["1", "4.9"], last, ["3", "29.4"]]
+    printed = [[c if isinstance(c, str) else c["text"] for c in row] for row in rows]
+    fix = run(by_model(main=answer(rows)), element(local(printed)))
+    assert fix.status is Status.NEEDS_REVIEW and codes(fix) == {code}
 
 
 # --------------------------------------------------------------------------- the grid

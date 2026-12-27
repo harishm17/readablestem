@@ -1,0 +1,8 @@
+{# A document's status: an icon and the word, never the icon or the color alone. The words are
+   the state's label (web/states.py); the badge class picks the icon and the color. #}
+{% from "_icon.html" import icon %}
+{% set status_icons = {"done": "check", "decisions": "ask", "failed": "alert", "queued": "clock",
+  "running": "clock", "partial": "file", "sample": "file"} %}
+{% macro status_badge(badge, label) -%}
+<span class="status-badge status-{{ badge }}">{{ icon(status_icons.get(badge, "file")) }}<span>{{ label }}</span></span>
+{%- endmacro %}

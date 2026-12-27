@@ -46,7 +46,7 @@ the crops, the result JSON, the HTML, the filename, the review edits and the ste
 the database cascade alone.
 
 Every sentence about retention is written in `web/retention.py` from the settings: the job page's
-"Kept until ..." line (under the status box, with "Keep for 7 days" beside it), the notice that
+line that says when the document is deleted (`#retention-line`, with "Keep for 7 days" beside it), the notice that
 names the new time after an action that moved it by an hour or more, the expired-document page and
 the list's mark on a document with `LAST_HOURS` (6) or less left. A download restarts the clock
 silently: it has no notice to put the time in.

@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_icon.html" import icon %}
 {# The job page (docs/web.md "The job page"). `state` (web/states.py) is the job's state: its
    label, message, next steps and gap notes, from the stored facts. It is said once, in the
    status box, and the tab title, the sections below and their headings follow it. `job.page`
@@ -15,24 +16,24 @@
 <noscript><meta http-equiv="refresh" content="{{ auto_reload_s }}"></noscript>
 {% endif %}
 {% endblock %}
-{% block main_class %}wrap job-page{% endblock %}
+{% block main_class %}wrap job-page{% if job.finished %} job-finished{% endif %}{% endblock %}
 {% block content %}
+{# Three parts in one grid (static/app.css "The document page"): the top across the page, then
+   the state and what to do on the left with the student page beside it, then the folds. #}
+<div class="doc-top">
 {% include "_error_summary.html" %}
+<p class="back-link"><a class="act" href="/app">{{ icon("back") }}<span>My documents</span></a></p>
 {% include "_job_heading.html" %}
 {% if not job.is_owner %}{% include "_job_shared.html" %}{% endif %}
-{% if job.audience != "reader" %}{% include "_job_course.html" %}{% endif %}
 {% if job.is_sample %}{% include "_job_sample.html" %}{% endif %}
 {% if job.part_label and job.is_owner %}{% include "_job_parts.html" %}{% endif %}
+</div>
 {# A polite live region that changes per step, not per element: the counts are in the
    list below it, outside the region (_job_progress.html). #}
 <div id="job-status-region" role="status">
   {% include "_job_status.html" %}
   {% if not job.finished %}{% include "_poll_failed.html" %}{% endif %}
 </div>
-{% if not job.finished %}
-{# When the page last asked (static/app.js): outside the live region, shown once the script runs. #}
-<p class="hint" id="last-checked" hidden>Last checked <span data-last-checked></span></p>
-{% endif %}
 <div id="job-body">
 {% include "_job_body.html" %}
 </div>

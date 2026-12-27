@@ -25,13 +25,16 @@ decision is open and for the proposal the other reading was made against.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 
 from markupsafe import Markup
 
 from readablestem.core.types import (
     Element,
+    FigureFix,
     Fix,
+    Kind,
     OtherSource,
     ReadingAlternatives,
     SymbolAlternative,
@@ -47,6 +50,7 @@ class Chip:
     phrase: str  # what the choice means: "capital X"
     latex: str  # the whole equation with this choice in place (posted as an edit)
     speech: str  # that equation read aloud, roughly ("" when it could not be made)
+    name: str  # the symbol alone, as the card's question names it: "capital X", "x sub i"
 
 
 @dataclass(frozen=True)
@@ -54,7 +58,9 @@ class ChipGroup:
     symbol: str  # the proposal's LaTeX for this symbol
     which: str  # "the 2nd " when the symbol stands more than once, else ""
     said: str  # ... and how it is spoken
+    name: str  # ... and named beside the choices ("small x" or "capital X")
     chips: list[Chip]
+    mathml: Markup | None = None  # ... and drawn (None: the LaTeX is shown)
 
 
 @dataclass(frozen=True)
@@ -92,6 +98,19 @@ def phrase(symbol: SymbolAlternative, option: str) -> str:
     return said
 
 
+def _name(symbol: SymbolAlternative, option: str) -> str:
+    """`option` as the card's question names it: `phrase`, but a raised or lowered part is
+    said ("x sub i"), not described."""
+    return _say(option) or option if symbol.kind == "script" else phrase(symbol, option)
+
+
+def _drawn(latex: str) -> Markup | None:
+    from readablestem.pipeline import equation_step
+
+    mathml, checks = equation_step._convert(latex, "inline")
+    return try_sanitize_mathml(mathml) if mathml is not None and not has_errors(checks) else None
+
+
 def _ordinal(n: int) -> str:
     suffix = "th" if 10 <= n % 100 <= 20 else {1: "st", 2: "nd", 3: "rd"}.get(n % 10, "th")
     return f"{n}{suffix}"
@@ -113,9 +132,15 @@ def _group(reading: ReadingAlternatives, index: int) -> ChipGroup:
     chips = []
     for number, option in enumerate(symbol.options):
         whole = reading.apply(index, number)
-        chips.append(Chip(phrase(symbol, option), whole, _say(whole, "block")))
+        said = _say(whole, "block")
+        chips.append(Chip(phrase(symbol, option), whole, said, _name(symbol, option)))
     return ChipGroup(
-        symbol.symbol, _which(reading, symbol), _say(symbol.symbol) or symbol.symbol, chips
+        symbol.symbol,
+        _which(reading, symbol),
+        _say(symbol.symbol) or symbol.symbol,
+        _name(symbol, symbol.symbol),
+        chips,
+        _drawn(symbol.symbol),
     )
 
 
@@ -137,9 +162,9 @@ def chips_for(element: Element | None, fix: Fix) -> Chips | None:
 @dataclass(frozen=True)
 class OtherReading:
     """The reading the proposal was not chosen over, for the card: its LaTeX (posted as an
-    edit by "Use the other reading"), the rendered formula, how it is said, where it came from
+    edit by "Use version B"), the rendered formula, how it is said, where it came from
     ("crop": the reading of the picture of the formula; "page_reader": the page reader's
-    reading, after "Read again"), why the item is
+    reading, after the reviewer had it read again), why the item is
     asked, and the symbols in which it differs as chips (None when it differs in too much for
     single symbols, or in one symbol only: then the button for the whole reading is the same
     choice)."""
@@ -155,12 +180,12 @@ class OtherReading:
 def _why(source: str) -> str:
     if source == "page_reader":
         lead = (
-            "The proposal above is the reading of the picture of the formula, read again. "
-            "This is the tool's reading of the whole page."
+            "The student page has the reading of a close-up of the formula. This is the reading of "
+            "the whole page."
         )
     else:
         lead = (
-            "The proposal above is the reading of the whole page. A close-up of this "
+            "The student page has the reading of the whole page. A close-up of this "
             "formula's box was read too and differs; this is the close-up's reading."
         )
     return lead + " Look at the picture, then choose."
@@ -216,16 +241,133 @@ def offered_other_latex(fix: Fix) -> set[str]:
     }
 
 
-def doubt_notes(element: Element | None) -> list[str]:
-    """What the reader was unsure of in a block, one line each, for the review card: the
-    reading it wrote, and the other reading (or "unclear" when it gave none). The student's
-    page shows none of it (it is the reviewer's to look at, beside the block's picture)."""
+def _whole_word(texts: list[str], reading: str, alt: str) -> tuple[str, str]:
+    """The two readings with the rest of the word they stand in: a reader that doubts two
+    letters marks only those ("ce", not "cœ"), which nobody can find in a table. As they are
+    when they stand in no word of `texts`, or in different ones."""
+    found = {
+        (text[m.start() : at], text[at + len(reading) : m.end()])
+        for text in texts
+        for m in re.finditer(r"[^\W\d_]+", text)
+        for at in range(m.start(), m.end())
+        if text.startswith(reading, at) and at + len(reading) <= m.end()
+    }
+    if len(found) != 1 or not (reading.isalpha() and alt.isalpha()):
+        return reading, alt
+    before, after = found.pop()
+    return before + reading + after, before + alt + after
+
+
+@dataclass(frozen=True)
+class DoubtNote:
+    reading: str  # what the reader wrote
+    alt: str  # ... and what else it may be ("" when it gave none)
+    stands: bool  # what the student page has is `reading`
+    read_again: bool = False  # a close-up has read the block since, and has other words
+
+    def said(self) -> str:
+        if self.read_again and self.alt:
+            return f"This was first read as “{self.reading}” or “{self.alt}”"
+        if self.alt:
+            return f"“{self.reading}” may be “{self.alt}”"
+        return f"“{self.reading}” is hard to read"
+
+
+def _on_page(element: Element, fix: Fix | None) -> list[str]:
+    """The words, or the LaTeX, that students get for a block."""
+    if fix is not None and fix.equation is not None:
+        return [fix.equation.latex]
+    texts = [element.text, element.caption]
+    if fix is not None and fix.table is not None:
+        texts += [c.text for c in fix.table.grid.cells]
+    if fix is not None and fix.figure is not None:
+        texts += _figure_words(fix.figure)
+    return [t for t in texts if t]
+
+
+def _figure_words(figure: FigureFix) -> list[str | None]:
+    grids = [g for g in (figure.data_table, *figure.more_tables) if g is not None]
+    return [figure.alt, figure.long_description, *(c.text for g in grids for c in g.cells)]
+
+
+def _read_again(fix: Fix | None) -> bool:
+    """Has a close-up written other words for a figure than the reading its doubts come from?
+    Which of the doubted places it changed is not known, so none is taken to stand."""
+    figure = fix.figure if fix is not None else None
+    before = figure.first_reading if figure is not None else None
+    if figure is None or before is None:
+        return False
+    return _figure_words(figure) != _figure_words(before)
+
+
+def _stands(reading: str, texts: list[str]) -> bool:
+    """Is `reading` in `texts` as words of its own ("10" is not in "100", nor in "10.5")?"""
+    whole = re.escape(" ".join(reading.split()))
+    before = r"(?<![^\W_])(?<!\d[.,])" if reading[:1].isalnum() else ""
+    after = r"(?![^\W_])(?![.,]\d)" if reading[-1:].isalnum() else ""
+    return any(re.search(before + whole + after, " ".join(t.split())) for t in texts)
+
+
+def doubts_of(
+    element: Element | None, fix: Fix | None = None, chips: Chips | None = None
+) -> list[DoubtNote]:
+    """What the reader was unsure of in a block, for the review card, a formula's as it is read
+    aloud, and letters with the word they stand in (`fix` has a table's words). Not a
+    doubt whose other reading is one of the card's choices (`chips`). The student's page shows
+    none of it (it is the reviewer's to look at, beside the block's picture)."""
     if element is None:
         return []
-    return [
-        f"{d.reading} (or: {d.alt})" if d.alt else f"{d.reading} (unclear on the page)"
-        for d in element.doubts
-    ]
+    symbols = element.kind is Kind.EQUATION
+    choices = element.alternatives.symbols if chips and element.alternatives else []
+    texts = _on_page(element, fix)
+    again = _read_again(fix)
+    found = []
+    for doubt in element.doubts:
+        if doubt.alt and any(
+            doubt.reading in s.symbol and any(doubt.alt in o for o in s.options) for s in choices
+        ):
+            continue
+        reading, alt = doubt.reading, doubt.alt
+        # A figure's labels may hold a symbol; an equation's aside is about its printed number,
+        # said in words.
+        if (symbols and not doubt.aside) or "\\" in reading + alt:
+            stands = any(reading in t for t in texts)
+            reading, alt = _say(reading) or reading, _say(alt) or alt if alt else ""
+        else:
+            reading, alt = _whole_word(texts, reading, alt)
+            stands = _stands(reading, texts)
+        found.append(DoubtNote(reading, alt, stands and not again, again))
+    return list(dict.fromkeys(found))
+
+
+ASKED_CHARS = 40  # a longer reading is not put into the question
+
+
+def one_doubt(chips: Chips | None, doubts: list[DoubtNote]) -> tuple[str, str] | None:
+    """(the question, the words of the button that keeps the reading) for an item with exactly
+    one doubt, so that the card asks about that and not about the whole item; None with none or
+    several, with one too long for a heading, or when the student page does not have the
+    reading (the button would then keep something else)."""
+    groups = chips.groups if chips else []
+    if len(groups) + len(doubts) != 1:
+        return None
+    which = ""
+    if groups:
+        read, others, which = groups[0].name, [c.name for c in groups[0].chips], groups[0].which
+    elif not doubts[0].stands:
+        return None
+    else:
+        read, others = doubts[0].reading, [doubts[0].alt] if doubts[0].alt else []
+    if not read or any(len(words) > ASKED_CHARS for words in (read, *others)):
+        return None
+    either = " or ".join(f"“{o}”" for o in others)
+    if which:
+        question = f"Is {which}“{read}” right, or is it {either}?"
+    elif others:
+        question = f"Does the PDF have “{read}” or {either} here?"
+    else:
+        question = f"Is “{read}” what the PDF says?"
+    return question, f"Keep “{read}”"
 
 
 def slip_notes(element: Element | None, fix: Fix | None) -> list[str]:

@@ -21,10 +21,10 @@ What a change is:
   that does not pass is left as it was and counted, and the others are changed.
 - It is one write: one `ReviewEdit` per changed equation (what Undo puts back), all marked
   `INVENTORY_KEY`, which the review record shows as one row (`web.record`), and one Undo.
-- Equations already decided (accepted, edited, kept as an image) are listed but never
+- Equations already decided (accepted, edited, kept as a picture) are listed but never
   changed: the decision was about the reading they had.
 
-Which equations: display and inline equation items read from an image page (`IMAGE_PAGE_REASON`)
+Which equations: display and inline equation items read from a picture page (`IMAGE_PAGE_REASON`)
 whose page is not measured as a scan (`PageType.kind` "scan_*": printed, not handwritten).
 Typed documents have no such items, and their symbols are not inventoried: a typed
 equation's letters come from the PDF's own text layer and are not read by a model, so there
@@ -360,7 +360,7 @@ class Inventory:
 
 
 def handwritten_equations(result: DocumentResult) -> list[tuple[Element, Fix]]:
-    """The equation items read from an image page that have a proposal, in the review's order,
+    """The equation items read from a picture page that have a proposal, in the review's order,
     except those on a page measured as a scan (printed, not handwritten)."""
     scans = {p.page for p in result.page_types if p.kind.startswith("scan")}
     elements = {e.id: e for e in result.elements}
