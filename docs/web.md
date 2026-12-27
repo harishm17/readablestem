@@ -1446,8 +1446,9 @@ One function, `states.state_of(facts)`, says what state a job is in from its sto
 its status, error code, tries, attempts, lease, sample flag and open decisions, and for a
 finished job with an outcome code its stored result. `states.load` does the same for a list
 from the jobs' columns alone; it reads a stored result only for the notes to word, never to
-count its decisions or equations again. Every surface prints what it returns, and none keeps
-its own words (F-033): the job page's title, status box, next steps and "What you can do", the
+count its decisions or equations again. A result a later version made is first checked to be
+readable, and facts made again after a release are stored only if nothing wrote the result
+meanwhile. Every surface prints what it returns, and none keeps its own words (F-033): the job page's title, status box, next steps and "What you can do", the
 polled fragment's `data-title` and `data-summary` (the tab title and the browser notice),
 My documents (label, badge, group, next step), the batch page, the parts listed on a
 part's page, the review screen's finish line, the record (page and CSV), the retry route's

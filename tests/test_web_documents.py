@@ -199,6 +199,32 @@ def test_a_partly_converted_document_is_listed_without_counting_it_again(web, mo
     assert states.TABLE["partly_converted"].label in listed
 
 
+def test_a_list_view_does_not_overwrite_what_a_decision_stored_meanwhile(web, monkeypatch):
+    """The first view after a release makes the stored facts again. A decision saved while it
+    does so stores its own, which that view used to replace with those of the result before."""
+    job_id = finish(web, decided=True)
+    make = states.finished_facts
+    with session_scope(web.ctx.factory) as session:
+        job = session.get(Job, job_id)
+        assert job is not None
+        job.state_facts = {"by": "another release"}
+
+    def decided_meanwhile(result):
+        monkeypatch.setattr(states, "finished_facts", make)
+        with session_scope(web.ctx.factory) as session:
+            job = session.get(Job, job_id)
+            assert job is not None
+            fixes = [{**f, "status": "edited"} for f in result["fixes"]]
+            job.result_json = {**result, "fixes": fixes}
+            job.result_version += 1
+        return make(result)
+
+    monkeypatch.setattr(states, "finished_facts", decided_meanwhile)
+    assert web.browser.get("/app").status_code == 200
+    job = web.job(job_id)
+    assert job.result_version == 1 and job.state_facts == make(job.result_json)
+
+
 def test_a_stopped_document_is_listed_with_what_needs_you_and_offers_try_again(web):
     """F-414: a stopped document is not grouped with the ones still working: it is under
     "Needs you" with its reason in its label and "Try again" as its next step."""

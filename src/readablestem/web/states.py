@@ -795,6 +795,24 @@ def _facts_current(stored: object) -> bool:
     return isinstance(stored, dict) and stored.get("by") == _facts_stamp()
 
 
+def _can_read(result: object) -> bool:
+    """This version can read a stored result. One made by this version or an earlier one was
+    checked when it was stored; one made by a later version (the tool was rolled back) or by an
+    unknown one is checked here."""
+    from readablestem.pipeline.run import PIPELINE_VERSION
+
+    version = result.get("pipeline_version") if isinstance(result, dict) else None
+    made = _version_key(version) if isinstance(version, str) else None
+    now = _version_key(PIPELINE_VERSION)
+    if made is not None and now is not None and made <= now:
+        return True
+    try:
+        DocumentResult.model_validate(result)
+    except ValidationError:
+        return False
+    return True
+
+
 def finished_facts(result: object) -> dict[str, Any] | None:
     """What the state of a finished job with no outcome code reads of its stored result, kept
     in `jobs.state_facts` whenever a result is stored (the `Job.result_json` set event in
@@ -896,6 +914,22 @@ _COLUMNS = (
 )
 
 
+# One of these changes with every write of a job's result: a decision or an edit, a new run, a
+# new title or contact, the page made again.
+_WRITES = (Job.result_version, Job.attempts, Job.output_version, Job.html_version, Job.html_stale)
+
+
+def _drop_late_facts(session: Session, remade: dict[str, tuple[Job, tuple]]) -> None:
+    """Store the facts a view made again only on rows that still hold the result they were made
+    from: a write that came between has stored its own. The rows stay locked until the view
+    ends; one that is being written now is passed over."""
+    held = select(Job.id, *_WRITES).where(Job.id.in_(remade)).with_for_update(skip_locked=True)
+    same = {row[0]: tuple(row[1:]) for row in session.execute(held)}
+    for job_id, (job, read) in remade.items():
+        if same.get(job_id) != read:
+            session.expire(job)
+
+
 def _stored_plain(row: Any) -> bool:
     """A finished job whose state needs no result: no outcome code, no decision open, and
     stored facts, made by this code, that say its result has nothing else to word
@@ -932,7 +966,8 @@ def load(
         and not _stored_plain(r)
     ]
     results: dict[str, tuple[Any, int | None, bool, Any]] = {}
-    if with_result:
+    remade: dict[str, tuple[Job, tuple]] = {}
+    with session.no_autoflush:  # nothing is stored before `_drop_late_facts` has looked
         for job in session.scalars(select(Job).where(Job.id.in_(with_result))):
             # The set event stores the list's facts: for a row from before a column, and for
             # facts another release made. A job with decisions open keeps none, by design, so
@@ -940,9 +975,12 @@ def load(
             if job.open_decisions is None or (
                 not job.open_decisions and not _facts_current(job.state_facts)
             ):
+                remade[job.id] = (job, tuple(getattr(job, c.key) for c in _WRITES))
                 job.result_json = job.result_json
             read = (job.result_json, job.open_decisions, job.file_current, job.state_facts)
             results[job.id] = read
+        if remade:
+            _drop_late_facts(session, remade)
     out: dict[str, State] = {}
     for r in rows:
         unread = (None, r.open_decisions, True, r.state_facts)
@@ -954,6 +992,8 @@ def load(
             readable = _facts_current(stored)
             if readable:
                 counts = Counts(0, stored.get("whole"), stored.get("remains") or "")
+        elif result:
+            readable = _can_read(result)
         elif _stored_plain(r):
             counts = Counts(0, stored.get("whole"), stored.get("remains") or "")
             version = stored.get("version")
