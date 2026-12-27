@@ -678,7 +678,6 @@ mark.said-diff {
   text-decoration: underline 2px var(--mark-required); text-underline-offset: 0.2em;
 }
 .text-layer { font-family: "Latin Modern Math", "STIX Two Math", "Cambria Math", serif; color: var(--ink); }
-.said-key { font-size: var(--step--1); margin: var(--space-1) 0 0; }
 .item-math {
   display: inline-block; max-width: 100%; overflow: hidden; vertical-align: middle; white-space: nowrap;
   font-family: var(--font-math);
@@ -1021,7 +1020,7 @@ fieldset.fallback > legend { font-weight: 700; padding: 0; margin: 0 0 var(--spa
 .table-fieldset { border: 0; padding: 0; margin: 0 0 var(--space-2); min-width: 0; }
 .table-fieldset legend { font-weight: 700; padding: 0; margin-bottom: var(--space-1); }
 .table-fieldset .checkbox-field { margin: var(--space-1) 0; }
-.table-continue { margin: var(--space-3) 0 0; font-weight: 700; }
+.table-continue { margin: var(--space-4) 0; }
 @media (forced-colors: active) {
   .table-view { border-color: CanvasText; }
 }

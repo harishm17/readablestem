@@ -279,12 +279,12 @@ def result_outcome(result: DocumentResult) -> tuple[JobStatus, str | None]:
     is certainly handwritten or scanned (`page_type.refusal_code` on the stored page
     types; for a result without them, "scanned" when every page was only a picture of a
     page; not when the image page pass ran, `result.image_pages`: such a PDF was let in to
-    be read, and the pages it could not read are kept as images), "no_content" when the
+    be read, and the pages it could not read are kept as pictures), "no_content" when the
     result has no elements at all. Otherwise the job is done, with a code when it is incomplete:
     the spend cap that stopped model work ("budget_<scope>"), "model_unanswered" when the model
     service failed for part of it, else "pages_not_converted" when pages or handwriting were
-    kept as images. A page the probe could not be sure of (a full-page picture with a short
-    title, ink not analysed in time) is kept as an image with a decision, never failed.
+    kept as pictures. A page the probe could not be sure of (a full-page picture with a short
+    title, ink not analysed in time) is kept as a picture with a decision, never failed.
     """
     from readablestem.pipeline.page_type import KEPT_IMAGE_REASONS, refusal_code
 

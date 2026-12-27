@@ -1244,7 +1244,7 @@ NOT_AN_EQUATION_NO_TEXT = (
 )
 NOT_AN_EQUATION_IN_TABLE = (
     "This equation is a cell of a table. Change the cell in the table, or keep the table "
-    "as an image."
+    "as a picture."
 )
 NOT_AN_EQUATION_WHERE = "The text this belongs to is not there any more."
 
@@ -1254,7 +1254,7 @@ READ_AGAIN = "The tool read it again. Look at what it read."
 READ_BEFORE = (
     "The tool has already read this picture a second time, and this is the reading it gave. "
     "It was not asked again and nothing was counted. If the reading is wrong, edit the LaTeX "
-    "or keep the equation as an image."
+    "or keep the equation as a picture."
 )
 
 

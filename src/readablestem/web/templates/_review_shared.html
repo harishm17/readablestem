@@ -48,19 +48,18 @@
 {# How the equation on the student page is read aloud, with "Hear this". `spoken` is this reading
    and the PDF's with the differing words marked, when the checks found a difference. #}
 {% macro said_line(item, spoken=None) %}
-{% if item.speech|speakable %}<p class="speech"><span class="speech-label">Read aloud:</span> “{% if spoken %}{{ said(spoken.said) }}{% else %}{{ item.speech|speakable }}{% endif %}”</p>{% endif %}
-{% if spoken and item.text_layer %}{{ pdf_said_line(item, spoken) }}
-<p class="hint said-key">The marked words differ.</p>{% endif %}
+{% if item.speech|speakable %}<p class="speech"><span class="speech-label">{% if spoken and item.text_layer %}Student page, read aloud{% else %}Read aloud{% endif %}:</span> “{% if spoken %}{{ said(spoken.said) }}{% else %}{{ item.speech|speakable }}{% endif %}”</p>{% endif %}
+{% if spoken and item.text_layer %}<p class="speech"><span class="speech-label">Your {{ source|default("PDF") }}, read aloud (roughly):</span> “{{ said(spoken.pdf_said) }}”</p>{% endif %}
 {{ hear_button(item) }}
 {% endmacro %}
 
 {# What a screen reader gets for it from the PDF itself: its text layer (shown to the
    document's owner only). #}
-{% macro pdf_said_line(item, spoken=None) %}
+{% macro pdf_said_line(item) %}
 {% if from_source|default(false) %}{% elif item.text_layer %}
-<p class="speech"><span class="speech-label">From your {{ source|default("PDF") }} a screen reader gets:</span> “<span class="text-layer">{{ item.text_layer }}</span>”{% if spoken %}, roughly “{{ said(spoken.pdf_said) }}”{% endif %}</p>
+<p class="speech"><span class="speech-label">In your {{ source|default("PDF") }} a screen reader finds:</span> “<span class="text-layer">{{ item.text_layer }}</span>”</p>
 {% else %}
-<p class="speech"><span class="speech-label">From your PDF a screen reader gets</span> nothing here: the PDF has no text for this equation.</p>
+<p class="speech"><span class="speech-label">In your PDF a screen reader finds</span> nothing here: the equation has no text.</p>
 {% endif %}
 {% endmacro %}
 
@@ -161,7 +160,7 @@
    (routes/review.py ALT_GUIDANCE); the length follows it. Writing the reading left out
    (`item.omitted_writing`) is not a picture to describe: its field is what the writing says,
    which students hear in its place. #}
-{% macro alt_fields(item) %}
+{% macro alt_fields(item, picture="") %}
 {% set eid = item.element_id %}
 {% set err = item.errors.get("alt") %}
 <div class="{{ field_classes(err) }}">
@@ -171,6 +170,7 @@
   <textarea id="alt-{{ eid }}" name="alt" rows="3" maxlength="1000" class="prose-input" data-edit-field
             {{ field_aria("alt-error-" ~ eid, err, "alt-hint-" ~ eid) }}>{{ item.values.get("alt", "") }}</textarea>
 </div>
+{{ picture }}
 {% set err = item.errors.get("decorative") %}
 <div class="{{ field_classes(err, "checkbox-field") }}">
   {{ error_line(item, "decorative") }}
@@ -203,7 +203,7 @@
 {# "Keep without a description": the one choice that takes the description away from students
    who use a screen reader. Its own block, apart from the choices above it, with the
    consequence in words and a tick box to confirm it (the server refuses it without the tick).
-   Left-out writing (`item.omitted_writing`) is kept as an image of it, and the words say so.
+   Left-out writing (`item.omitted_writing`) is kept as a picture of it, and the words say so.
    `form_id`: the decision form it posts, when it sits after it (the review screen). #}
 {% macro figure_fallback(item, form_id=None) %}
 {% set eid = item.element_id %}

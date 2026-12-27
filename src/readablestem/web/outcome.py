@@ -2,7 +2,7 @@
 was not converted. `web.states` decides which state a job is in and asks here for the words.
 
 The worker records outcomes on *finished* jobs (`worker.result_outcome`): a spend cap that
-stopped model work part way ("budget_<scope>") or pages kept as images, not converted
+stopped model work part way ("budget_<scope>") or pages kept as pictures, not converted
 ("pages_not_converted": handwritten, scanned, or with nothing readable on them, and
 handwriting on typed pages; jobs from before page types say "scanned_pages"). A finished job
 converted during a model provider outage, with most of its equations and figures failed, is read
@@ -592,7 +592,7 @@ def budget_message(result_json: dict[str, Any] | None, code: str, *, offered: bo
 
 
 def pages_message(result_json: dict[str, Any] | None) -> str:
-    """The gap note of a finished job with pages kept as images, or "" when every such page
+    """The gap note of a finished job with pages kept as pictures, or "" when every such page
     was left out of the file (T3-16)."""
     by_reason, handwriting = _kept_and_final(result_json)
     data = result_json or {}
@@ -601,9 +601,9 @@ def pages_message(result_json: dict[str, Any] | None) -> str:
     return _pages_message(result_json)
 
 
-# Done with pages kept as images ("scanned_pages" is the code jobs had before page types).
+# Done with pages kept as pictures ("scanned_pages" is the code jobs had before page types).
 PAGES_NOT_CONVERTED = frozenset({"pages_not_converted", "scanned_pages"})
-# How the job page names the pages kept whole as images, by their fix's reason
+# How the job page names the pages kept whole as pictures, by their fix's reason
 # (pipeline.page_type), in this order. Final wording for the beta (design, section 3.3).
 PAGE_WORDS = {
     "handwritten_page": ("is handwritten", "are handwritten"),
@@ -632,8 +632,8 @@ HIDDEN_FEW = 3  # pipeline.page_type.HIDDEN_FEW: hidden characters that count as
 
 
 def _kept(result_json: dict[str, Any] | None) -> tuple[dict[str, list[int]], list[int], bool]:
-    """From a stored result: the pages kept whole as images, by reason; the pages whose
-    handwriting is kept as an image; and whether hidden text on the kept pages was left
+    """From a stored result: the pages kept whole as pictures, by reason; the pages whose
+    handwriting is kept as a picture; and whether hidden text on the kept pages was left
     out. Only codes, page numbers and counts are read."""
     data = result_json or {}
     page_of = {
@@ -785,7 +785,7 @@ def image_pages_offer(
     return " ".join(sentences)
 
 
-# A page the image page pass was asked to read and kept as an image: the job asked for its
+# A page the image page pass was asked to read and kept as a picture: the job asked for its
 # scanned and handwritten pages (ux-instructor row 6). Its fix keeps the reason the page was
 # kept for ("scanned_page", ...), as for a page never sent, so what is said of it comes from
 # the pass's record of it (`ImagePageRecord.outcome`): it "could not be read this time".
@@ -822,7 +822,7 @@ def not_read_pages(result: DocumentResult) -> frozenset[int]:
 
 
 def read_again_pages(result_json: dict[str, Any] | None) -> list[int]:
-    """The 0-based pages kept as images whose reading may work on another try."""
+    """The 0-based pages kept as pictures whose reading may work on another try."""
     by_reason, _ = _kept_and_final(result_json)
     kept = {p for pages in by_reason.values() for p in pages}
     return sorted(
@@ -857,10 +857,10 @@ def _pages_message(result_json: dict[str, Any] | None) -> str:
     if sentences:
         kept = sum(len(p) for p in by_reason.values())
         each = "it" if kept == 1 else "each one"
-        sentences.append(f"The HTML keeps {each} as an image, marked “Not converted”.")
+        sentences.append(f"The HTML keeps {each} as a picture, marked “Not converted”.")
     elif not handwriting:  # a stored result without the details
         sentences.append(
-            "Some pages were not converted. The HTML keeps each one as an image, marked "
+            "Some pages were not converted. The HTML keeps each one as a picture, marked "
             "“Not converted”."
         )
     if hidden:
@@ -872,6 +872,6 @@ def _pages_message(result_json: dict[str, Any] | None) -> str:
         have = _plural(len(handwriting), "has", "have")
         sentences.append(
             f"{_pages_text(handwriting)} {have} handwriting on typed text: the typed text was "
-            "converted, and the handwriting is kept as an image, marked “Not converted”."
+            "converted, and the handwriting is kept as a picture, marked “Not converted”."
         )
     return " ".join(sentences)

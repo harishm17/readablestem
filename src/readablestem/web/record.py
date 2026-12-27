@@ -312,7 +312,7 @@ REJECT_WORDS = {
 
 def _reject_words(fix: Fix | None, element: Element | None, origin: str) -> str:
     """What a reviewer's "reject" kept for this item, in the words the review screen gives its
-    state (`routes.review.reject_words`): a page kept as an image is an image whatever its
+    state (`routes.review.reject_words`): a page kept as a picture is an image whatever its
     kind, a formula of a source with no picture is left as written, and a heading is text
     again, bold where its line is."""
     if fix is None:

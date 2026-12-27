@@ -27,7 +27,7 @@ Templates read this module as the `strings` global (`{{ strings.KEEP_AS_IMAGE }}
 
 # The one label for keeping the original picture, and how the record and the item's state say
 # it afterwards.
-KEEP_AS_IMAGE = "Keep as image"
+KEEP_AS_IMAGE = "Keep as picture"
 KEPT_AS_IMAGE = "Kept as image (your choice)"
 # A page that could not be drawn has no image to keep: its note is what stays.
 KEEP_AS_NOTE = "Keep the note"

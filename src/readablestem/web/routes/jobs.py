@@ -2368,7 +2368,7 @@ READ_PAGES_REFUSED = {
 @router.post("/jobs/{job_id}/read-pages", dependencies=[limited("retry"), Depends(require_csrf)])
 @submit_once("job.retry")
 def read_pages_job(request: Request, job_id: str, user: UserDep) -> Response:
-    """ "Read the pages kept as pictures" on a finished document whose box "Convert scanned or
+    """ "Convert the remaining pages" on a finished document whose box "Convert scanned or
     handwritten pages" was not checked, and "Read the pages" on one that stopped because every
     page is scanned or handwritten (ux-instructor row 8, `web.retry.read_pages`): the same job,
     with the file it was uploaded with, goes back in the queue with the box checked. A finished

@@ -251,7 +251,7 @@
   <p class="cmp-label">{% if not t.in_document %}As a table (the student page has the picture for now){% elif not t.is_data %}Student page: text in reading order, not a table{% else %}Student page{% endif %}</p>
   {{ table_box(t.proposal, item.label ~ " on the student page") }}
   {% elif t.local %}
-  <p class="cmp-label">The PDF's own rows and columns (the student page has the picture for now)</p>
+  <p class="cmp-label">What students would get instead of the picture</p>
   {{ table_box(t.local, "Rows and columns read from the PDF for " ~ name) }}
   {% if t.local_flat %}{{ flat_hint() }}{% endif %}
   {% else %}
@@ -295,9 +295,9 @@
   <p class="hint decide-note" id="local-note-{{ eid }}">You can change its headers and cells next.</p>
 </div>
 {% endif %}
+{% if p.continue_href %}<p class="table-continue"><a class="button" href="{{ p.continue_href }}">{{ p.continue_label }}</a></p>{% endif %}
 {{ table_ways(item, open=not t.proposal and (not t.local or t.local_flat)) }}
 {{ accept_clean(p.clean_tables, "split") }}
-{% if p.continue_href %}<p class="table-continue"><a href="{{ p.continue_href }}">{{ p.continue_label }}</a></p>{% endif %}
 {% endmacro %}
 
 {# ------------------------------------------------------------------ list view #}
@@ -328,7 +328,7 @@
 {% endmacro %}
 
 {# The list's decision buttons for a table: the ones that repair or accept it, then the ones
-   that leave it as an image or as text, apart and with what students get. #}
+   that leave it as a picture or as text, apart and with what students get. #}
 {% macro table_list_actions(item) %}
 {% set t = item.table %}
 {% set eid = item.element_id %}

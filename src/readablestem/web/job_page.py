@@ -281,7 +281,7 @@ class Breakdown:
     decisions: int = 0  # ... as decisions
     accepted: int = 0  # accepted for you (the pipeline's own acceptance)
     notes: int = 0  # ... of them with a note nobody has acted on
-    decided: int = 0  # accepted, changed or kept as an image by the instructor
+    decided: int = 0  # accepted, changed or kept as a picture by the instructor
     decided_units: int = 0  # ... as decisions
 
 
@@ -622,7 +622,7 @@ def _table_row(facts: SourceFacts, result: DocumentResult) -> Row | None:
     if as_text:  # the model judged them not tables of data: their text, in reading order
         html += f"; {as_text} written as text, not a table"
     if images:
-        html += f"; {images} {'is' if images == 1 else 'are'} shown as an image"
+        html += f"; {images} {'is' if images == 1 else 'are'} shown as a picture"
     waiting = sum(1 for f in tables if f.pending)
     if waiting:  # as for figures: a proposal still waiting is not settled yet
         html += f"; {waiting} {'waits' if waiting == 1 else 'wait'} for your decision"
@@ -723,7 +723,7 @@ class NoticeLine:
     element_id: str | None
     decision: Literal["open", "made"] | None  # the fix that is its decision, if any
     label: str = ""  # that decision's item ("Table 2"), so two "Decide it" links differ
-    # A page kept as an image whose decision is its group's, listed with its first page:
+    # A page kept as a picture whose decision is its group's, listed with its first page:
     # that page's name ("page 2"), and no "Decide it" of its own.
     with_label: str = ""
     # T3-7: the link, figure or table it is about (document content, for the owner's page
@@ -742,8 +742,8 @@ class NoticeLine:
     notes: tuple[tuple[int, str], ...] = ()
 
 
-# Notices whose element's fix is the decision they describe (a table kept as an image, a
-# page or a region of handwriting kept as an image). Any other notice on an element with
+# Notices whose element's fix is the decision they describe (a table kept as a picture, a
+# page or a region of handwriting kept as a picture). Any other notice on an element with
 # a decision (a figure telling things apart by colour alone) is about something else: it
 # gets no "Decide it".
 DECISION_NOTICES = (
@@ -921,7 +921,7 @@ def _unknown_commands(result: DocumentResult) -> tuple[str, ...]:
 def _one_line_per_kept_page(
     lines: list[NoticeLine], fixes: dict[str, Fix], labels: dict[str, str]
 ) -> list[NoticeLine]:
-    """A page kept as an image says it once: its hidden text that was not used joins its
+    """A page kept as a picture says it once: its hidden text that was not used joins its
     line, and the pages kept for one reason have one "Decide it", on the first of them
     (the others say they are decided with it)."""
     kept_codes = notice_rules.KEPT_IMAGE_CODES
@@ -1106,7 +1106,7 @@ TITLE_SOURCE_WORDS = {
 
 
 def found_sentence(result: DocumentResult) -> str:
-    """ "Found 3 equations and 2 figures on 4 pages." Pages kept as images are not
+    """ "Found 3 equations and 2 figures on 4 pages." Pages kept as pictures are not
     "found": the outcome says which they are."""
     kinds = Counter(
         word_kind(f) for f in _first_fixes(result).values() if word_kind(f) == f.kind.value

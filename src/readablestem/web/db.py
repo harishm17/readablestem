@@ -186,8 +186,8 @@ class Job(Base):
     # stated (`ConversionOptions.language`, read by `web.notation.conversion_options`).
     language: Mapped[str | None] = mapped_column(String(16))
     # The upload form's "Convert scanned or handwritten pages": the pages `page_type` calls
-    # scanned or handwritten are read from an image of the page (ADR 0007) and the job's spend
-    # cap allows for it (`web.worker.job_caps`). Without it they are kept as images.
+    # scanned or handwritten are read from a picture of the page (ADR 0007) and the job's spend
+    # cap allows for it (`web.worker.job_caps`). Without it they are kept as pictures.
     image_pages: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     # One part of a larger file converted in parts (T3-3, `web.routes.parts`): the id of the
     # waiting file it was cut from (the same for every part, not a foreign key: the waiting

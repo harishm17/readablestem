@@ -3,7 +3,7 @@
 {% from "components/forms.html" import form with context %}
 {# "Describe it in words" (T3-16), on the review screen and in the list view. Import it
    with context: it uses `job`, `csrf_field`, `csrf_token` and `result_version`. For an
-   item kept as an image (an equation, a table, a page): the text becomes the image's alt
+   item kept as a picture (an equation, a table, a page): the text becomes the image's alt
    text, after the same checks as any alt text. One form of its own, so it never sends the
    fields of another form; it is a plain POST, so it works without JavaScript. #}
 {% macro describe_box(item, view) %}

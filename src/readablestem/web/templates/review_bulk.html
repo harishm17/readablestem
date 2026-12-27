@@ -45,7 +45,7 @@
     <div class="fix-body">
     <figure class="crop">
       {% if item.crop_url %}
-      {{ crop_image(item, "The original " ~ item.label|lower ~ " from page " ~ item.page ~ " of the PDF, as an image.") }}
+      {{ crop_image(item, "The original " ~ item.label|lower ~ " from page " ~ item.page ~ " of the PDF, as a picture.") }}
       {% else %}
       <p>No image of the original is available.</p>
       {% endif %}

@@ -400,9 +400,9 @@ def finish_sentence(s: CheckedSummary, *, owner: bool = True) -> str:
             else f"{s.load.decided} of {flagged} reviewed{when}."
         )
         if k := s.accepted_failing:
-            text += f" {plural(k, 'item')} kept with a check failing."
+            text += f" {plural(k, 'item')} kept although a check did not pass."
     if u := s.unopened:
-        text += f" {plural(u, 'optional note')} not opened."
+        text += f" {plural(u, 'optional item')} not opened."
     return text
 
 

@@ -294,7 +294,7 @@ class JobView:
     slow_after_s: float = 0.0
     # How many tries it has had ("Try again", T3-1, `web.retry`).
     retries: int = 0
-    # The review screens: "Read the pages kept as pictures", when it is offered to the owner
+    # The review screens: "Convert the remaining pages", when it is offered to the owner
     # (`states.read_pages_step`). The job page has it in `state`.
     read_pages: states.Step | None = None
     # While converting: the stored live progress (`jobs.progress_json`).
@@ -474,12 +474,12 @@ DECISION_NOUNS = {
 }
 
 
-# The pages (or handwriting) kept as images for one reason are one decision, named by
+# The pages (or handwriting) kept as pictures for one reason are one decision, named by
 # what they are, never as "repeated figures" (pipeline.page_type; web.review).
 KEPT_IMAGE_NOUNS = {
     "handwritten_page": ("the handwritten page", "the handwritten pages"),
     "scanned_page": ("the scanned page", "the scanned pages"),
-    "unread_page": ("the page kept as an image", "the pages kept as images"),
+    "unread_page": ("the page kept as a picture", "the pages kept as pictures"),
     "page_read_failed": ("the page that could not be read", "the pages that could not be read"),
     "page_not_rendered": ("the page that could not be shown", "the pages that could not be shown"),
     **dict.fromkeys(
@@ -493,7 +493,7 @@ KEPT_IMAGE_NOUNS = {
 def decisions_label(units: list[list[Fix]], kind: Kind) -> str:
     """'2 equations', '1 group of repeated headings', '3 equations and 1 group of
     equations': decisions of one kind (a group is one decision). Pages
-    kept as images are named by why ('the handwritten pages and the scanned page')."""
+    kept as pictures are named by why ('the handwritten pages and the scanned page')."""
     one, many = DECISION_NOUNS[kind]
     kept: list[list[Fix]] = []
     rest: list[list[Fix]] = []
@@ -524,7 +524,7 @@ def summarise(result_json: dict[str, Any] | None) -> ResultSummary | None:
     statuses = Counter(f.status for f in result.fixes)
     waiting = triage.units(f for f in result.fixes if f.pending)
     failed = [c for c in result.html_checks if not c.passed]
-    # Kinds as the job page names them: pages and handwriting kept as images are figures
+    # Kinds as the job page names them: pages and handwriting kept as pictures are figures
     # in the data model, but not in words (`job_page.word_kind`).
     word = job_page.word_kind
     by_word: dict[str, list[list[Fix]]] = {}

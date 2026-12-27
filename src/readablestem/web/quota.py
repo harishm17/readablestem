@@ -16,7 +16,7 @@ must not depend on whether it could. This gives no way to retry without bound: t
 accepted upload for the per-person rate rule (`web.abuse` `upload_user`, 15 or 60 in 10
 minutes by tier; only a refusal in the request gives that count back), and such a file is not
 offered "Try again". Running the same job again counts nothing: "Try again", "Convert it again"
-and "Read the pages kept as pictures" (`web.retry`) send no new file, and the file's pages were
+and "Convert the remaining pages" (`web.retry`) send no new file, and the file's pages were
 counted when it was uploaded; each is bounded by the job's own spend caps and by the tries or
 versions it is offered for.
 

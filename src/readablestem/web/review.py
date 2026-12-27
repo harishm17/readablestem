@@ -118,7 +118,7 @@ FIGURE_KEEP_ACK = (
     "Check the box to confirm. Students who use a screen reader will get no description of "
     "this figure."
 )
-# "Describe it in words" on an item kept as an image (T3-16): the text becomes the image's
+# "Describe it in words" on an item kept as a picture (T3-16): the text becomes the image's
 # alt text after the same checks as any alt text (`describe_in_words`).
 DESCRIBE = "describe"
 # "Ask the model to read it again" and "Not an equation" on an equation card (WS8.5, WS4.5):
@@ -131,7 +131,7 @@ ITEM_WRITES = frozenset({"read_again", NOT_EQUATION})
 MAX_LATEX_CHARS = 5000
 TEXT_EDIT_ELSEWHERE = (
     "Change the words of this text with “Change the words” on the page, then choose Looks right; "
-    "or keep it as an image."
+    "or keep it as a picture."
 )
 MAX_ALT_CHARS = 1000
 
@@ -143,7 +143,7 @@ GROUP_SLUGS = {
     Kind.FIGURE: "figures",
     Kind.TABLE: "tables",
     Kind.HEADING: "headings",
-    # Text with a decision of its own: read from an image of a scanned or handwritten page
+    # Text with a decision of its own: read from a picture of a scanned or handwritten page
     # (ADR 0007), or a paragraph or list item layout doubts (`pipeline.notices.text_decisions`).
     # Accept it; a scanned page's text can also be kept as the picture. Its words are
     # changed in the split view (`web.page_edits.edit_text`).
@@ -307,7 +307,7 @@ KEPT_IMAGES_SLUG = "pages"
 
 def kept_images_apart(groups: list[FixGroup]) -> list[FixGroup]:
     """The figure group split in two for the list view: the figures, then the pages and
-    handwriting kept as images (`is_kept_image`), which are not figures in words."""
+    handwriting kept as pictures (`is_kept_image`), which are not figures in words."""
     out: list[FixGroup] = []
     for group in groups:
         if group.kind is not Kind.FIGURE:
@@ -363,7 +363,7 @@ def item_numbers(result: DocumentResult) -> dict[str, int]:
             key=position.__getitem__,
         )
         numbers.update({element_id: i for i, element_id in enumerate(ordered, start=1)})
-    # A page kept as an image is named by its page (`item_labels`), not as a figure.
+    # A page kept as a picture is named by its page (`item_labels`), not as a figure.
     numbers.update({f.element_id: 0 for f in result.fixes if is_kept_image(f)})
     return numbers
 
@@ -401,7 +401,7 @@ def item_labels(result: DocumentResult) -> dict[str, str]:
 
 
 def _kept_image_labels(result: DocumentResult) -> dict[str, str]:
-    """ "Page 3" for a page kept as an image; "Handwriting on page 3" for handwriting on a
+    """ "Page 3" for a page kept as a picture; "Handwriting on page 3" for handwriting on a
     typed page ("Handwriting 2 on page 3" when there is more than one there)."""
     page_of = {e.id: e.page + 1 for e in result.elements}
     kept = [f for f in result.fixes if is_kept_image(f) and f.element_id in page_of]
@@ -625,7 +625,7 @@ def apply_review(
     if action == DESCRIBE:
         return describe_in_words(result, fix, form)
     if is_kept_image(fix) and action != "reject":
-        # A page (or handwriting) kept as an image has one decision, keep it: alt text or
+        # A page (or handwriting) kept as a picture has one decision, keep it: alt text or
         # "decorative" would take its "Not converted" mark, or the page, from students.
         raise ReviewInvalid([FieldError(field_id("actions", element_id), KEPT_IMAGE_ONLY)])
     if action not in ACTIONS or (keep_open and (action != "edit" or fix.kind is not Kind.FIGURE)):
@@ -686,7 +686,7 @@ def apply_review(
             # A table is changed one cell or setting at a time: while a required check
             # still fails (a header problem, a cell unlike the PDF, flattened maths), the
             # change is saved and the decision stays open, so one edit cannot settle a
-            # table that is still wrong. Accept (or Keep as image) decides it.
+            # table that is still wrong. Accept (or Keep as picture) decides it.
             status = Status.NEEDS_REVIEW
     elif action == "edit":
         warnings = _edit(result, fix, element, form, anyway=anyway, keep_open=keep_open)
@@ -990,15 +990,15 @@ def _edit_figure(
 # --------------------------------------------------------------------------- describe
 
 DESCRIBE_FIRST = (
-    "Keep it as an image first: a description in words is for an item shown as an image."
+    "Keep it as a picture first: a description in words is for an item shown as a picture."
 )
 DESCRIBE_EMPTY = "Write a description of it in words, or leave it as it is."
 
 
 def can_describe(fix: Fix) -> bool:
-    """An item shown as an image that a description in words can stand for (T3-16): an
+    """An item shown as a picture that a description in words can stand for (T3-16): an
     equation or a table whose original is kept (the reviewer's choice, or nothing usable
-    was made), or a page or handwriting kept as an image. A figure has alt text of its
+    was made), or a page or handwriting kept as a picture. A figure has alt text of its
     own."""
     if fix.kind in {Kind.EQUATION, Kind.TABLE}:
         return fix.status in KEPT_ORIGINAL_STATUSES
@@ -1010,7 +1010,7 @@ def describe_in_words(result: DocumentResult, fix: Fix, form: Mapping[str, str])
     as. It is cleaned and checked exactly like a figure's alt text (invisible format
     characters out, whitespace collapsed, `validate.check_alt`: length, no "image of", no
     file name, no address or markup, not a placeholder), and written escaped like every
-    alt text. Describing an item that waits for a decision keeps it as an image (it is
+    alt text. Describing an item that waits for a decision keeps it as a picture (it is
     the decision); an empty box takes a description away again. Raises ReviewInvalid."""
     from readablestem.pipeline import validate
 
@@ -1036,7 +1036,7 @@ def describe_in_words(result: DocumentResult, fix: Fix, form: Mapping[str, str])
     before = snapshot(fix)
     fix.described = text or None
     if text and fix.status is not Status.REJECTED:
-        fix.status = Status.REJECTED  # described = kept as an image, by the reviewer
+        fix.status = Status.REJECTED  # described = kept as a picture, by the reviewer
         fix.reviewed = True
     _recount(result)
     return ReviewChange(
@@ -1399,7 +1399,7 @@ def is_group_key(target: str) -> bool:
 
 
 def is_page_group_key(target: str) -> bool:
-    """Pages (or handwriting) kept as images for one reason."""
+    """Pages (or handwriting) kept as pictures for one reason."""
     return target.startswith(PAGE_GROUP_PREFIX)
 
 
@@ -1498,11 +1498,11 @@ def apply_group(
 
 # --------------------------------------------------------------------------- kept images
 
-# Pages and handwriting the pipeline kept as images before any model work
+# Pages and handwriting the pipeline kept as pictures before any model work
 # (pipeline.page_type; there is no handwriting or scan conversion). The fixes with one
 # reason share a group key ("pg-" + the first one's element id, pipeline.run) and are one
-# decision: keep them as images, marked "Not converted". A kept image has no proposal,
-# so the decision is the same as "Keep as image" (reject) on each of them.
+# decision: keep them as pictures, marked "Not converted". A kept image has no proposal,
+# so the decision is the same as "Keep as picture" (reject) on each of them.
 KEPT_IMAGE_ONLY = (
     "This stays an image of the original, marked “Not converted”: there is nothing else "
     "to choose for it."
@@ -1538,13 +1538,13 @@ def reject_keeps(origin: str, fix: Fix, element: Element | None) -> str:
 
 
 def is_kept_image(fix: Fix) -> bool:
-    """A page (or a region of handwriting) kept as an image before any model work."""
+    """A page (or a region of handwriting) kept as a picture before any model work."""
     return fix.kind is Kind.FIGURE and fix.reason in KEPT_IMAGE_REASONS
 
 
 def apply_to_waiting(result: DocumentResult, group_key: str) -> GroupOutcome:
     """The one answer of a group for every place of it still waiting: kept images are kept as
-    they are, marked "Not converted" (each one's "Keep as image"), and places with the same
+    they are, marked "Not converted" (each one's "Keep as picture"), and places with the same
     doubt and the same answer are accepted. One that cannot be accepted as it is (`can_accept`)
     is left waiting. Raises LookupError for an unknown group."""
     members = group_members(result, group_key)
@@ -1579,13 +1579,13 @@ TABLE_CHANGES = ("cell", "headers", "use_local", "not_a_table")
 NOT_A_TABLE_NOTE = "It is now written as text, one cell after another, not as a table."
 NO_TEXT_GRID = (
     "There is no text to write for this grid (it has none, or holds math the PDF gives flat). "
-    "Keep the image instead."
+    "Keep the picture instead."
 )
-USE_LOCAL_NOTE = "The table now uses the grid read from the PDF."
+USE_LOCAL_NOTE = "The table now has the PDF's own rows and columns."
 MAX_CELL_CHARS = 1000
 NO_TABLE_TO_ACCEPT = (
     "There is no rebuilt table to accept. Use the grid read from the PDF, if there is one, "
-    "or keep the image."
+    "or keep the picture."
 )
 NO_HEADERS_TO_ACCEPT = (
     "No cell of this table is a header, so it cannot be accepted as it is. Choose the first "
@@ -1749,7 +1749,7 @@ def edit_table(
     if fix.table is None:
         message = (
             "There is no rebuilt table to change. Use the grid read from the PDF, if there "
-            "is one, or keep the image."
+            "is one, or keep the picture."
         )
         raise ReviewInvalid([FieldError(field_id("actions", eid), message)])
     if not fix.table.grid.is_data and change in {"headers", "cell"}:
@@ -1981,7 +1981,7 @@ def is_clean_table(fix: Fix, element: Element | None = None) -> bool:
     """A table that waits for a decision although nothing was found wrong with it (the model
     was not sure enough of it to accept it): a data table with a proposal, no failed check
     of any kind, no structural problem and no maths the PDF gives flat. Accepting it is the
-    answer. A table with a finding, a table kept as an image and a table written as text
+    answer. A table with a finding, a table kept as a picture and a table written as text
     are each their own decision."""
     from readablestem.pipeline.assemble_tables import flattened_cells
 

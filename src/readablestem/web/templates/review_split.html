@@ -166,7 +166,7 @@
 {% endmacro %}
 
 {# What the card rests on, in words (routes/split.py `Evidence`): for a reviewer who cannot
-   see the page image. Document content, shown where the PDF's own text is. #}
+   see the page picture. Document content, shown where the PDF's own text is. #}
 {% macro evidence_lines(ev) %}
 {% if ev.sentence %}<p class="speech"><span class="speech-label">With the words around it:</span> “{{ ev.sentence }}”</p>{% endif %}
 {% if ev.reference %}<p class="speech"><span class="speech-label">Where the text refers to it:</span> “{{ ev.reference }}”</p>{% endif %}
@@ -235,6 +235,8 @@
 {% set rows = p.compare.rows|sort(attribute="meaning", reverse=true) %}
 {% set folded = rows[5:] %}
 {% set grave = folded|selectattr("meaning")|list|length %}
+{# One letter to change, with its button in the bar: the reason above has said it. #}
+{% if not (p.suggestion and rows|length == 1) %}
 <div class="diff-wrap">
 {{ diff_table(rows[:5], "What differs") }}
 {% if folded %}
@@ -244,6 +246,7 @@
 </details>
 {% endif %}
 </div>
+{% endif %}
 {% endif %}
 {% if p.compare and p.compare.same %}<p class="same-line">Same in both: {{ p.compare.same|join(", ") }}.</p>{% endif %}
 {% if p.compare and p.compare.unseen and p.compare.rows %}<p class="unseen-line">The PDF's text does not show the letter style of {{ p.compare.unseen|join(", ") }}. Check {{ "it" if p.compare.unseen|length == 1 else "them" }} in the picture.</p>{% endif %}
@@ -310,6 +313,10 @@
 {% macro figure_body(p) %}
 {% set item = p.item %}
 {% set eid = item.element_id %}
+{# What is judged comes first, then the picture it is judged by, so both are in view with the
+   answers. Without words to judge (writing to copy, no alt text yet) the picture is first. #}
+{% set words_first = item.values.get("alt") and not item.omitted_writing %}
+{% set picture %}
 <figure class="figure-view">
   {% if item.omitted_writing and p.region_url %}
   {# writing the reading left out: the page's width round it, the part to copy outlined #}
@@ -322,22 +329,24 @@
   {% endif %}
   {% if item.caption %}<figcaption><span class="cap-label">Caption in the PDF:</span> {{ item.caption }}</figcaption>{% endif %}
 </figure>
+{% endset %}
+{% if not words_first %}{{ picture }}{% endif %}
 {% set edits_long = item.long_description is not none or item.facts is not none %}
 {% set long_err = item.errors.get("longdesc") or item.errors.get("facts") %}
 {% call form("review.decide", "/jobs/" ~ job.id ~ "/review/" ~ eid, {"id": "decide-" ~ eid, "class": "decide-form" ~ (" is-edited" if item.edited else "")}) %}
   {{ hidden_fields() }}
-  {{ alt_fields(item) }}
+  {{ alt_fields(item, picture if words_first else "") }}
   {{ hear_button(item) }}
   {# The longer description and the facts as students get them (lists as lists, maths as maths),
      then, folded, the same words to change: shown once, not twice. #}
   {% if item.description_html %}
   <div class="description-view">
-    <p class="part-label">Longer description on the student page</p>
+    <p class="part-label">Longer description{% if item.offers_accept %} on the student page{% endif %}</p>
     <div class="long-proposal">{{ item.description_html }}</div>
   </div>
   {% endif %}
   {% if edits_long %}
-  <details class="edit-box" id="edit-long-{{ eid }}"{% if long_err or item.edited or not item.description_html %} open{% endif %}>
+  <details class="edit-box" id="edit-long-{{ eid }}"{% if long_err or item.edited or not item.description_html or not item.offers_accept %} open{% endif %}>
     <summary>{{ "Edit" if item.description_html else "Add" }} the longer description</summary>
     {% if item.long_description is not none %}
     {% set err = item.errors.get("longdesc") %}
@@ -383,7 +392,7 @@
 {% call other_ways(open=item.errors.get("acknowledge")) %}{{ figure_fallback(item, "decide-" ~ eid) }}{% endcall %}
 {% endmacro %}
 
-{# Text read from an image of a scanned or handwritten page (ADR 0007): the picture, the words
+{# Text read from a picture of a scanned or handwritten page (ADR 0007): the picture, the words
    as read, and the answer. The words are changed with the page tools. When its options run
    together and it can be split (`p.split_lines`), splitting is the main answer: with two or
    more parts found it posts them (the page tools' split, routes/edits.py `edit_element`),
@@ -599,7 +608,7 @@
 {% endif %}
 {% endmacro %}
 
-{# Pages (or handwriting) kept as images for one reason: one decision for all of them
+{# Pages (or handwriting) kept as pictures for one reason: one decision for all of them
    (routes/review.py `page_group_view`): keep them, marked "Not converted"; the hint says how
    to do better. Pages the job asked to be read that were not read this time say why, and
    the owner can read them again (ux-instructor row 6). #}

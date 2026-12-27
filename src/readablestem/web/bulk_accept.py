@@ -13,7 +13,7 @@ Only an undecided fix (`needs_review`) in exactly those states is touched. Each 
 through the ordinary Accept (`web.review.apply_review`), so each is recorded as a
 `ReviewEdit` marked `bulk` and the whole action is one write that one Undo takes back.
 Nothing is decided for a fix with a failed check, a heading group, or a
-page kept as an image: those stay for a person.
+page kept as a picture: those stay for a person.
 """
 
 from __future__ import annotations

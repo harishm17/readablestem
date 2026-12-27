@@ -191,7 +191,7 @@ def _page_action(
     view: str = "",
     flt: str = "",
 ) -> Response:
-    """`after` "review": the form is on a decision's card (the pages kept as images), so
+    """`after` "review": the form is on a decision's card (the pages kept as pictures), so
     the reviewer goes on to the next decision, in the view the form was on, instead of to
     the page tools."""
     from readablestem.web.routes.review import LIST_VIEW, keep_filter, list_url

@@ -18,7 +18,7 @@ decisions they made, or pay for the pages a second time.
   waiting or converting, at most `MAX_RETRIES_PER_JOB` tries, and the per-person and
   per-address rate limits on the route.
 
-A finished document that is converted again (a re-run, "Read the pages kept as pictures",
+A finished document that is converted again (a re-run, "Convert the remaining pages",
 "Convert the missing parts") keeps its file until the new run stores one. A run that ends
 without a result (`stop`: a failure, a cancel, lost leases, access removed) puts the job back to
 finished with that file, its decisions and the same offer, and a notice that the new run did not

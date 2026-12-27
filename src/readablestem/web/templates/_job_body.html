@@ -34,7 +34,7 @@
   <h2 id="decisions-heading">What needs you</h2>
   {% if job.can_review %}
   {# One link per kind, straight to its first decision on the review screen. A group of repeated
-     headings is one decision, and so are the pages kept as images for one reason. #}
+     headings is one decision, and so are the pages kept as pictures for one reason. #}
   <ul class="need-list" id="review-breakdown">
     {% for kind, many in [("equation", "equations"), ("figure", "figures"), ("table", "tables"), ("heading", "headings"), ("page", "pages"), ("handwriting", "pieces of handwriting")] if s.review_by_kind.get(kind) %}
     <li><a class="act" href="/jobs/{{ job.id }}/review{% if s.review_first.get(kind) %}?item={{ s.review_first[kind] }}{% endif %}">{{ s.review_labels.get(kind, s.review_by_kind[kind] ~ " " ~ many) }}</a></li>
@@ -129,8 +129,8 @@
      in My documents. A group of repeated headings is one decision. #}
   <h3 id="counts-heading">Counts</h3>
   <dl class="summary-list" id="counts-detail">
-    {% if s.by_kind.get("page") %}<div><dt>Pages kept as images</dt><dd>{{ s.by_kind["page"] }}</dd></div>{% endif %}
-    {% if s.by_kind.get("handwriting") %}<div><dt>Handwriting kept as images</dt><dd>{{ s.by_kind["handwriting"] }}</dd></div>{% endif %}
+    {% if s.by_kind.get("page") %}<div><dt>Pages kept as pictures</dt><dd>{{ s.by_kind["page"] }}</dd></div>{% endif %}
+    {% if s.by_kind.get("handwriting") %}<div><dt>Handwriting kept as pictures</dt><dd>{{ s.by_kind["handwriting"] }}</dd></div>{% endif %}
     <div><dt>List items</dt><dd>{{ s.list_items }}</dd></div>
     <div><dt>{{ "Decisions to make" if job.can_review else "Decisions still open" }}</dt><dd>{{ c.decisions }}</dd></div>
     <div><dt>Decisions made</dt><dd>{{ c.decided_units }}</dd></div>

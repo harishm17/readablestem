@@ -14,13 +14,13 @@ decision first):
   which redirects to the next decision still open (`?item=<key>`), where the decision's
   heading takes focus and says what just changed;
 - the optional items (accepted automatically with a note), folded;
-- the page the decision is on, as an image rendered on demand from the upload
+- the page the decision is on, as a picture rendered on demand from the upload
   (`web.page_images`), with every fix on it marked: a numbered box per decision still
   open, a quieter "Note" box per optional item, and the accepted ones only on request
   ("Show accepted"). Each mark is a link to its item.
 
 Everything is a link or a form, so it works without JavaScript (`static/app.js` only
-adds keyboard shortcuts, scrolls the page image to the item, makes "Save changes" the main
+adds keyboard shortcuts, scrolls the page picture to the item, makes "Save changes" the main
 button once a field is changed and keeps a draft of what is typed in this browser tab;
 htmx checks LaTeX while it is typed, `live_check`). Every form carries the review
 version its page was drawn at, so a form from an out-of-date tab is refused, not applied
@@ -179,7 +179,7 @@ NOTE_KEY = re.compile(r"^[a-z_]{1,40}:[A-Za-z0-9_-]{1,64}$")
 EXCERPT_CHARS = 400  # of a paragraph a notice is about, shown in its panel
 # Elements with words of their own that the page tools can change (T3-5).
 TEXT_KINDS = frozenset({Kind.PARAGRAPH, Kind.LIST_ITEM, Kind.HEADING})
-IMAGE_ONLY = "This can only be compared with the page image."
+IMAGE_ONLY = "This can only be compared with the page picture."
 NO_TEXT_ROUTES = frozenset({"vision_page", "nothing"})  # where a page's content comes from
 MAX_EVIDENCE_CHARS = 300  # of a sentence shown as evidence
 SENTENCE_END = re.compile(r"(?<=[.!?])\s+")
@@ -212,7 +212,7 @@ SHORT_NOTES = {
 
 @dataclass
 class Box:
-    """One mark on the page image: a link to its item."""
+    """One mark on the page picture: a link to its item."""
 
     element_id: str
     href: str
@@ -409,7 +409,7 @@ class Reading:
 
 @dataclass
 class Evidence:
-    """What a card rests on, in words, for a reviewer who cannot see the page image (WS19.7).
+    """What a card rests on, in words, for a reviewer who cannot see the page picture (WS19.7).
     Document content, shown where the card's own text layer is."""
 
     sentence: str = ""  # an equation: the sentence around it, the proposal read aloud in its place
@@ -431,7 +431,7 @@ class Panel:
     item: ReviewItem | None = None
     same: SameGroupView | None = None  # places of a page with one doubt and one answer
     group: HeadingGroupView | None = None
-    pages: PageGroupView | None = None  # pages (or handwriting) kept as images
+    pages: PageGroupView | None = None  # pages (or handwriting) kept as pictures
     why: str | None = None
     checks: list[CheckView] = field(default_factory=list)
     reason_code: str | None = None
@@ -462,7 +462,7 @@ class Panel:
     region_url: str | None = None  # the item with the page around it
     region_alt: str = ""
     region_size: tuple[int, int] | None = None  # its size in pixels (width, height), about
-    # Text read from an image of a page: the page tools with this paragraph open to change.
+    # Text read from a picture of a page: the page tools with this paragraph open to change.
     change_href: str | None = None
     # Answer options run together (`text.option_labels`) in a block that can be split: its
     # words with a break before each later option label (`page_edits.proposed_lines`), which
@@ -763,7 +763,7 @@ class SplitBuilder:
 
     @property
     def page_anchor(self) -> str:
-        """Where a link to another page lands: the page image, or in page mode the page's
+        """Where a link to another page lands: the page picture, or in page mode the page's
         tools, which are the first panel."""
         return "decision-title" if self.page_mode else "page-view"
 
@@ -1047,7 +1047,7 @@ class SplitBuilder:
 
     def _no_text_layer(self, index: int) -> bool:
         """The page's content did not come from a text layer (a scan, handwriting, a page
-        kept as an image): what the page says is only in its picture."""
+        kept as a picture): what the page says is only in its picture."""
         return any(t.page == index and t.route in NO_TEXT_ROUTES for t in self.result.page_types)
 
     def _said(self, element_id: str) -> str:
@@ -1197,7 +1197,7 @@ class SplitBuilder:
         )
 
     def _page_group_panel(self, panel: Panel, decision: queue.Decision) -> None:
-        """Pages (or handwriting) kept as images: one card for all of them, with the
+        """Pages (or handwriting) kept as pictures: one card for all of them, with the
         first one's image."""
         for fix in decision.fixes:
             self.item(fix)
@@ -1721,7 +1721,7 @@ def _question(item: ReviewItem) -> str:
 
 
 def _page_question(group: PageGroupView) -> str:
-    """What the card of pages (or handwriting) kept as images asks."""
+    """What the card of pages (or handwriting) kept as pictures asks."""
     if group.reason == "handwriting_on_page":
         return "What should students get for this handwriting?"
     if len(group.pages) == 1:

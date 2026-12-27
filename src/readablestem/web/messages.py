@@ -250,7 +250,7 @@ CHECK_MESSAGES: dict[tuple[str, str], str] = {
     ),
     ("image_page.omitted_region", "omitted_region"): (
         "There is writing here that the student page seems to leave out. Write what it says, or "
-        "keep it as an image."
+        "keep it as a picture."
     ),
     ("page_reader.doubt", "reader_doubt"): (
         "The tool was unsure of something here. It is listed below with the other way it may read."
@@ -411,7 +411,7 @@ CHECK_MESSAGES: dict[tuple[str, str], str] = {
     ): "The math in a cell could not be converted, so that cell shows plain text.",
     ("table.math", "flattened_maths"): (
         "Some cells hold math that the PDF's text does not store fully, such as a fraction or a "
-        "vector arrow. Write those cells as LaTeX, or keep the image."
+        "vector arrow. Write those cells as LaTeX, or keep the picture."
     ),
     ("table.math_symbols", "symbol_mismatch"): (
         "A letter, digit or Greek letter in a math cell differs from the text stored in the PDF."
@@ -560,15 +560,13 @@ CHECK_MESSAGES: dict[tuple[str, str], str] = {
     "or a place in the document itself.",
     ("html.lang_tags", "invalid_lang"): "A language marked in the document is not a valid "
     "language code.",
-    ("html.characters", "unreadable_character"): "Some characters in the document are not "
-    "text (a symbol the PDF gives no letter for, or a damaged character), so a screen reader "
-    'would say nothing or "question mark" there. Students see "[unreadable character]" in '
-    "each place instead; compare those places with the PDF.",
+    ("html.characters", "unreadable_character"): "Some characters in the PDF are damaged or "
+    'have no letter behind them. Students see "[unreadable character]" there. Compare those '
+    "places with the PDF.",
     # A page kept as a picture for unread content (pipeline.html_checks, F-451)
-    ("html.sentence_holes", "sentence_hole"): "A sentence on a page that could not be read in "
-    "full has a gap where something is missing, often an equation drawn as lines, so a screen "
-    "reader reads the sentence with nothing in its place. Students are told so at the start "
-    "of that page's text; compare the text with the picture of the page.",
+    ("html.sentence_holes", "sentence_hole"): "A sentence has a gap where something could not "
+    "be read, often a drawn equation. Compare the text with the picture of the page. Students "
+    "are told about the gap.",
     ("axe", "skipped"): "The automatic accessibility check (axe-core) was skipped because no "
     "browser was available.",
     ("axe", "axe_error"): "The automatic accessibility check (axe-core) could not run on the "
@@ -612,13 +610,10 @@ REASON_MESSAGES: dict[str, str] = {
     "heading.empty_text": "This heading has no text, so it cannot be used as a heading.",
     # A paragraph or list item layout doubts (`pipeline.notices.text_decisions`): the proposal
     # is its own text, as the PDF gives it.
-    "text.rtl_order": "This text is written right to left (Arabic or Hebrew). The PDF may store "
-    "its words in a different order from the one they are read in, so compare them with the "
-    "original: if they read right, choose Looks right; if not, change the words.",
-    "text.option_labels": "Answer options (A, B, C and so on) run together in one paragraph or "
-    "list item, so a screen reader reads them as one block. If each option can still be told "
-    "from the next, choose Looks right; if not, split it into one part per option, or change "
-    "the words.",
+    "text.rtl_order": "This text reads right to left (Arabic or Hebrew), and the PDF may store "
+    "its words in another order. Check that the order is right.",
+    "text.option_labels": "The answer options (A, B, C) run together, so a screen reader reads "
+    "them as one block. Splitting them makes each one an item of its own.",
     "text.not_on_page": "Words of this part are not in the page students are given. Read it "
     "against the original, and put the words back if students need them.",
     "text.lines_missing": "The reading of this page left these lines out. They were put back from "
@@ -647,7 +642,7 @@ REASON_MESSAGES: dict[str, str] = {
     "was converted.",
     "budget_cancelled": "The conversion was stopped before this item was converted.",
     "budget_unknown": "A spending limit was reached before this item was converted.",
-    # Pages and handwriting kept as images before any model work (pipeline.page_type).
+    # Pages and handwriting kept as pictures before any model work (pipeline.page_type).
     # Final wording for the beta (handwriting design, section 3.3).
     # Where such pages are read when asked for, `explain_reason` adds how to ask.
     "handwritten_page": "This page is handwritten and was not converted, so it is kept as an "
@@ -656,7 +651,7 @@ REASON_MESSAGES: dict[str, str] = {
     "image, marked “Not converted”.",
     "unread_page": "Nothing on this page could be read as text, so the page is kept as an "
     "image, marked “Not converted”.",
-    "page_read_failed": "This page could not be read, so it is kept as an image, marked "
+    "page_read_failed": "This page could not be read, so it is kept as a picture, marked "
     "“Not converted”. The rest of the document was read.",
     "page_not_rendered": "This page could not be shown, so nothing was read from it and the "
     "file says so, marked “Not converted”. The rest of the document was read.",
@@ -667,7 +662,7 @@ REASON_MESSAGES: dict[str, str] = {
     "reader_answer_unusable": "The model gave no answer that could be used for this page, so it "
     "is not converted yet. The file has a picture of it, after any words stored in the PDF.",
     "handwriting_on_page": "This is handwriting on a typed page and was not converted, so "
-    "it is kept as an image after the typed text.",
+    "it is kept as a picture after the typed text.",
 }
 
 # DocumentResult.notices: one sentence per notice code for the job page's list ("Not
@@ -675,26 +670,26 @@ REASON_MESSAGES: dict[str, str] = {
 # check and fix-reason tables because a notice is not a review decision. Every code in
 # core.page_checks.TABLE has an entry (tests/test_web_review_messages.py).
 NOTICE_MESSAGES: dict[str, str] = {
-    "table_not_rebuilt": "A table is kept as an image of the original, so screen readers "
+    "table_not_rebuilt": "A table is kept as a picture of the original, so screen readers "
     "cannot read its cells.",
     # Pages and hidden text (pipeline.page_type). "{count}" is replaced by the number of
     # characters (web.job_page). Final wording for the beta (handwriting design, 3.3).
-    "scanned_page": "A scanned image, not converted: the page is kept as an image.",
-    "handwritten_page": "Handwritten, not converted: the page is kept as an image.",
+    "scanned_page": "A scanned image, not converted: the page is kept as a picture.",
+    "handwritten_page": "Handwritten, not converted: the page is kept as a picture.",
     "unread_page": "Drawings or writing this tool could not read, not converted: the page is "
-    "kept as an image, after any text read from it.",
-    "page_read_failed": "This page could not be read, so it is kept as an image. The rest of "
+    "kept as a picture, after any text read from it.",
+    "page_read_failed": "This page could not be read, so it is kept as a picture. The rest of "
     "the document was read.",
     "page_not_rendered": "This page could not be shown, so nothing was read from it. The rest "
     "of the document was read: compare the file with the original.",
     "reader_service_failed": "Not converted yet, because the model service did not answer: the "
-    "page is kept as an image, after any words stored in the PDF.",
+    "page is kept as a picture, after any words stored in the PDF.",
     "reader_limit_reached": "Not converted yet, because a spending limit was reached: the page is "
-    "kept as an image, after any words stored in the PDF.",
+    "kept as a picture, after any words stored in the PDF.",
     "reader_answer_unusable": "Not converted yet, because the model gave no answer that could be "
-    "used: the page is kept as an image, after any words stored in the PDF.",
+    "used: the page is kept as a picture, after any words stored in the PDF.",
     "handwriting_on_page": "Handwriting on a typed page: the typed text was converted, and "
-    "the handwriting is kept as an image after it.",
+    "the handwriting is kept as a picture after it.",
     "ocr_text_layer_ignored": "Hidden text that a tablet or a text recognition (OCR) program "
     "guessed from the page ({count} characters) was not used.",
     "drawings_not_analysed": (
@@ -917,7 +912,7 @@ UNKNOWN_CHECK_MESSAGE = "A check did not pass, so compare it with your PDF close
 # A table check with no sentence of its own is still named by the part of the table it is about,
 # so the reviewer is told where to look (rows, headers, words, maths), not only that one failed.
 UNKNOWN_TABLE_CHECK_MESSAGE = (
-    "A check on the {part} of this table did not pass, so compare them with the image."
+    "A check on the {part} of this table did not pass, so compare them with the picture."
 )
 TABLE_CHECK_PARTS = {
     "table.grid": "rows and columns",
@@ -957,12 +952,9 @@ class Explained:
 # rows as it gave them), which nobody has corrected. It is in no file a student gets until the
 # reviewer decides with "Save changes".
 PICTURE_TEXT_PROPOSED = (
-    "This picture holds writing, a table or values printed on it, and the model's copy of it "
-    "could not be relied on. The long description box below holds the model's reading as it gave "
-    "it (for a table, its rows), uncorrected, and a part of the picture may be missing from it: "
-    "compare it with the picture and correct it, then choose \u201cSave changes\u201d. "
-    "\u201cSave for later\u201d keeps the figure waiting. Until you save it, it is in no file "
-    "a student gets, and the figure has only its alt text."
+    "This picture has writing, a table or values on it, and the tool may have copied them "
+    "wrongly. Correct the longer description below, then save it. Until then students get only "
+    "the alt text."
 )
 
 
@@ -1025,15 +1017,17 @@ def source_item_notes(result: DocumentResult) -> dict[str, str]:
     return notes
 
 
-# A page kept as an image that its job asked to be read and that was tried
+# A page kept as a picture that its job asked to be read and that was tried
 # (`outcome.not_read_pages`, ux-instructor row 6): whatever it was kept for, it could not be
 # read this time. "Upload again with the box checked" is for a page that was never sent.
 NOT_READ_CODES = frozenset({"scanned_page", "handwritten_page", "unread_page"})
 NOT_READ_REASON = (
-    "This page was sent to be read from an image, but it could not be read this time, so it is "
-    "kept as an image, marked “Not converted”."
+    "This page was sent to be read from a picture, but it could not be read this time, so it is "
+    "kept as a picture, marked “Not converted”."
 )
-NOT_READ_NOTICE = "Sent to be read from an image, not read this time: the page is kept as an image."
+NOT_READ_NOTICE = (
+    "Sent to be read from a picture, not read this time: the page is kept as a picture."
+)
 
 
 # The two reasons that point to the scan option, where it is offered: the way to ask is the
@@ -1041,7 +1035,7 @@ NOT_READ_NOTICE = "Sent to be read from an image, not read this time: the page i
 # reading such pages uses is added (`outcome.image_pages_cost_offered`), as everywhere else the
 # option is offered. A page its job asked to be read is `NOT_READ_REASON` instead.
 SCAN_OPTION_REASONS = ("handwritten_page", "scanned_page")
-READ_PAGES_ROUTE = "“Read the pages kept as pictures” on the document's page reads it."
+READ_PAGES_ROUTE = "“Convert the remaining pages” on the document's page reads it."
 
 
 def explain_reason(reason: str, *, scan_cost: str = "", not_read: bool = False) -> Explained:

@@ -80,7 +80,7 @@
     {% if item.omitted_writing %}
     {{ region_image("/jobs/" ~ job.id ~ "/regions/" ~ eid ~ ".png", item.label ~ " in the PDF, outlined, with the lines around it.", none, name) }}
     {% elif item.crop_url %}
-    {{ crop_image(item, "The original " ~ name ~ " from page " ~ item.page ~ " of the " ~ (source|default("PDF")) ~ ", as an image.") }}
+    {{ crop_image(item, "The original " ~ name ~ " from page " ~ item.page ~ " of the " ~ (source|default("PDF")) ~ ", as a picture.") }}
     {% else %}
     <p>No image of the original is available.</p>
     {% endif %}
@@ -197,7 +197,7 @@
 {% endif %}
 {% endmacro %}
 
-{# A page (or handwriting) kept as an image: what it is now, and no figure form. Its one
+{# A page (or handwriting) kept as a picture: what it is now, and no figure form. Its one
    decision, keep it, is made on its page group's card; there is no handwriting or scan
    conversion, so no alt text and no "decorative". #}
 {% macro kept_image_body(item) %}
@@ -208,7 +208,7 @@
 <div class="fix-body">
   <figure class="crop">
     {% if item.crop_url %}
-    {{ crop_image(item, item.label ~ " of the PDF, as an image.") }}
+    {{ crop_image(item, item.label ~ " of the PDF, as a picture.") }}
     {% else %}
     <p>No image of the original is available.</p>
     {% endif %}
@@ -321,7 +321,7 @@
 </li>
 {% endmacro %}
 
-{# Pages (or handwriting) kept as images for one reason: one decision for all of them
+{# Pages (or handwriting) kept as pictures for one reason: one decision for all of them
    (routes/review.py `page_group_view`). Nothing on them was converted; the hidden text
    is shown as a count only. #}
 {% macro page_group_card(pg) %}

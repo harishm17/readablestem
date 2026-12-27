@@ -198,7 +198,7 @@ router = APIRouter()
 
 DONE_MESSAGES = {
     "accept": "Kept as it is.",
-    "edit": "Your edit passed the required checks and was saved.",
+    "edit": "Saved. Students get this version.",
     "reject": "The original from the PDF is kept in the document.",
     DESCRIBE: "Your description is now the alt text of the image: students using a screen "
     "reader hear it.",
@@ -220,11 +220,10 @@ WRITING_SAVED_OPEN = (
 # `table_still_open`), and the grid read from the PDF is not checked against itself.
 TABLE_OPEN = (
     "Saved, but a required check still fails, so the table still waits for your decision: "
-    "put the rest right, or keep the image."
+    "put the rest right, or keep the picture."
 )
 USE_LOCAL_DONE = (
-    "Its words are the PDF's own, so the checks could not compare them with anything: "
-    "compare it with the image."
+    "Compare it with the picture: the tool could not check its words against anything else."
 )
 EDIT_ANYWAY = "edit_anyway"  # the action of "Use my edit anyway"
 # What the words of a text decision are called on its card: the text layer's, not a picture's.
@@ -253,7 +252,7 @@ REJECT_WORDS = {
         strings.KEEP_AS_IMAGE,
         "Students see a picture. Screen readers read the characters the PDF holds for it, "
         "and warn first where fractions and exponents may run together.",
-        "Kept as an image of the original. Screen readers will hear the characters the PDF "
+        "Kept as a picture of the original. Screen readers will hear the characters the PDF "
         "holds for the equation, with a warning first where fractions and exponents may "
         "run together.",
         strings.KEPT_AS_IMAGE,
@@ -263,14 +262,14 @@ REJECT_WORDS = {
     Kind.TABLE: RejectWords(
         strings.KEEP_AS_IMAGE,
         "Students see a picture marked “Not converted”; screen readers get no table.",
-        "The image of the table is kept in the document, marked “Not converted”.",
+        "The picture of the table is kept in the document, marked “Not converted”.",
         strings.KEPT_AS_IMAGE,
     ),
-    # Text read from an image of a scanned or handwritten page (ADR 0007).
+    # Text read from a picture of a scanned or handwritten page (ADR 0007).
     Kind.PARAGRAPH: RejectWords(
         strings.KEEP_AS_IMAGE,
         "Students see a picture marked “Not converted”; screen readers get no text.",
-        "The text is kept as an image of the original, marked “Not converted”.",
+        "The text is kept as a picture of the original, marked “Not converted”.",
         strings.KEPT_AS_IMAGE,
     ),
     Kind.FIGURE: RejectWords(
@@ -319,11 +318,11 @@ AS_TEXT_WORDS = RejectWords(
 )
 
 
-# A page (or handwriting) kept as an image before any model work (pipeline.page_type).
+# A page (or handwriting) kept as a picture before any model work (pipeline.page_type).
 KEPT_IMAGE_WORDS = RejectWords(
     strings.KEEP_AS_IMAGE,
     "Students see a picture marked “Not converted”; screen readers hear only that.",
-    "Kept as an image, marked “Not converted”.",
+    "Kept as a picture, marked “Not converted”.",
     strings.KEPT_AS_IMAGE,
 )
 
@@ -333,7 +332,7 @@ OMITTED_WRITING_WORDS = RejectWords(
     strings.KEEP_AS_IMAGE,
     "Students see this part of the page as a picture marked “Not converted”; a screen "
     "reader says only that it is not converted, not what it says.",
-    "Kept as an image, marked “Not converted”.",
+    "Kept as a picture, marked “Not converted”.",
     strings.KEPT_AS_IMAGE,
 )
 
@@ -350,7 +349,7 @@ def reject_words(
     kind: Kind, element: Element | None, fix: Fix | None = None, origin: str = "pdf"
 ) -> RejectWords:
     """What rejecting does here. A heading becomes a paragraph, bold when its line is
-    bold in the PDF (as `assemble` writes it); a page kept as an image stays one; a source's
+    bold in the PDF (as `assemble` writes it); a page kept as a picture stays one; a source's
     formula with no picture stays as written."""
     if fix is not None and is_kept_image(fix):
         return NOT_RENDERED_WORDS if fix.reason == "page_not_rendered" else KEPT_IMAGE_WORDS
@@ -398,8 +397,7 @@ def done_message(change: ReviewChange, element: Element | None, origin: str = "p
         message = f"{change.note} {message}"
     if change.warnings:
         n = len(change.warnings)
-        message += f" {n} {'check gives a warning' if n == 1 else 'checks give warnings'}: "
-        message += "see the notes on it."
+        message += f" {n} {'check has' if n == 1 else 'checks have'} a warning about it."
     return message
 
 
@@ -411,12 +409,12 @@ HEADING_GROUP_FLASH = "heading-group:"
 # equations at once. `SYMBOLS_VIEW` is the `view` its Undo form sends, to come back to it.
 SYMBOLS_FLASH = "symbols"
 SYMBOLS_VIEW = "symbols"
-# The list view's own section for pages and handwriting kept as images
+# The list view's own section for pages and handwriting kept as pictures
 # (`web.review.kept_images_apart`): figures in the data, not in words.
 KEPT_IMAGE_NOUNS = {
-    "page": ("page kept as an image", "pages kept as images"),
-    "handwriting": ("piece of handwriting kept as an image", "handwriting kept as images"),
-    "both": ("page or handwriting kept as an image", "pages and handwriting kept as images"),
+    "page": ("page kept as a picture", "pages kept as pictures"),
+    "handwriting": ("piece of handwriting kept as a picture", "handwriting kept as pictures"),
+    "both": ("page or handwriting kept as a picture", "pages and handwriting kept as pictures"),
 }
 
 
@@ -567,13 +565,13 @@ class ReviewItem:
     # What the item is, in a few words, for lists that name it (UX review MF15): the
     # heading's text or the start of the alt text. Equations show `mathml` instead.
     preview: str = ""
-    # The words of a paragraph or list item fix, as read from an image of a scanned or
+    # The words of a paragraph or list item fix, as read from a picture of a scanned or
     # handwritten page or as the text layer gave them (`pipeline.notices.text_decisions`): an
     # inline equation shown as "[equation]". Document content, owner only. `read_label` names
     # them, `read_lang` is the passage's language (written as `lang`, with `dir="auto"`, so
     # right-to-left words are drawn as they are read).
     read_text: str = ""
-    read_label: str = "Text as read from the image"
+    read_label: str = "Text as read from the picture"
     read_lang: str = ""
     reason_lead: str = "Not converted"  # "Check this" for a text decision: the words are there
     accept_label: str = LOOKS_RIGHT  # "Keep as heading" on a heading
@@ -592,7 +590,7 @@ class ReviewItem:
     # What "Hear this" speaks for the decision (`web.listen.hear_for`): the proposal and, for
     # an equation, how the PDF's text layer reads. None when there is nothing to play.
     hear: listen.Hear | None = None
-    # A page (or handwriting) kept as an image (`web.review.is_kept_image`): its card says
+    # A page (or handwriting) kept as a picture (`web.review.is_kept_image`): its card says
     # what it is now and offers no figure form (its one decision is the page group's).
     kept_image: bool = False
     # A source job: what LaTeX reported about this item, named (`messages.source_item_notes`):
@@ -601,7 +599,7 @@ class ReviewItem:
     # "Reject" keeps something (`web.review.reject_keeps`): not offered where it keeps nothing.
     can_reject: bool = True
     kept_state: str = ""  # what students get, once decided
-    # "Describe it in words" (T3-16): offered on an item kept as an image; what it replaces.
+    # "Describe it in words" (T3-16): offered on an item kept as a picture; what it replaces.
     can_describe: bool = False
     describe_hint: str = ""
     # A figure: what its alt text should say for the kind of figure it is (`ALT_GUIDANCE`).
@@ -698,7 +696,7 @@ class HeadingGroupView:
 
 @dataclass
 class PageGroupView:
-    """One decision for the pages (or the handwriting) kept as images for one reason
+    """One decision for the pages (or the handwriting) kept as pictures for one reason
     ("pg-" keys, `web.review.group_members`): keep them, marked "Not converted". There is no
     handwriting or scan conversion; the card says what students get and how to do better.
     Content-free: page numbers and counts only."""
@@ -711,16 +709,16 @@ class PageGroupView:
     explain: str  # what students get
     hint: str  # what to do to make them accessible
     hidden: str  # the hidden text that was not used, as a count; "" when none
-    button: str  # "Keep as image"
+    button: str  # "Keep as picture"
     members: list[ReviewItem]  # the ones still waiting, reading order
     pages: list[int]  # 1-based, of every member
     size: int
     state: str = ""  # once decided: what they are now
-    reading: str = ""  # when they were tried from an image (the option): why they stayed images
+    reading: str = ""  # when they were tried from an image (the option): why they stayed pictures
     # The job asked for them to be read, and reading them again may work (ux-instructor row 6):
     # the card offers the try that sends those pages again: its label (`states.READ_AGAIN`).
     read_again: str = ""
-    # Whole pages that "Read the pages kept as pictures" would read (`JobView.read_pages`).
+    # Whole pages that "Convert the remaining pages" would read (`JobView.read_pages`).
     readable: bool = False
     values: dict[str, str] = field(default_factory=dict)
     error: str | None = None
@@ -729,7 +727,7 @@ class PageGroupView:
     # Every page or piece of handwriting of the group, to describe in words (T3-16).
     describe: list[ReviewItem] = field(default_factory=list)
     # The pages (1-based) of the ones still waiting that can be left out of the HTML with
-    # one button each (`web.page_edits.omit_page`): whole pages kept as images, not
+    # one button each (`web.page_edits.omit_page`): whole pages kept as pictures, not
     # handwriting on a typed page, whose text was converted.
     leave_out: list[int] = field(default_factory=list)
     # Decisions still waiting on each of those pages (this one included): they go with it.
@@ -759,7 +757,7 @@ PAGE_GROUP_WORDS: dict[str, dict[str, tuple[str, str]]] = {
         "explain": PICTURE_ONLY,
     },
     "unread_page": {
-        "title": ("Page kept as an image", "Pages kept as images"),
+        "title": ("Page kept as a picture", "Pages kept as pictures"),
         "lead": (
             "{pages} has drawings or writing that this tool could not read.",
             "{pages} have drawings or writing that this tool could not read.",
@@ -836,7 +834,7 @@ PAGE_GROUP_WORDS: dict[str, dict[str, tuple[str, str]]] = {
         ),
     },
 }
-# Pages the job asked to be read from an image and that were tried but stayed images
+# Pages the job asked to be read from a picture and that were tried but stayed pictures
 # (`outcome.tried_pages`, ux-instructor row 6): whatever reason they were kept for, they could
 # not be read this time. A job that did not ask is offered it (`JobView.read_pages`).
 PAGE_GROUP_NOT_READ = {
@@ -850,9 +848,9 @@ READ_AGAIN_HINT = (
     "Reading them again may work: only the pages that could not be read are sent, and no "
     "pages are counted against the day's.",
 )
-# A decided page (or piece of handwriting) kept as an image, in the list of decisions.
+# A decided page (or piece of handwriting) kept as a picture, in the list of decisions.
 KEPT_IMAGE_STATE = (
-    "Kept as an image, marked “Not converted”: a screen reader cannot read it. There is nothing "
+    "Kept as a picture, marked “Not converted”: a screen reader cannot read it. There is nothing "
     "else to choose for it."
 )
 PAGE_GROUP_HINTS = {
@@ -881,7 +879,7 @@ PAGE_GROUP_HINTS = {
 }
 
 
-# Why a page asked to be read from an image stayed an image (`ImagePageRecord.outcome`).
+# Why a page asked to be read from a picture stayed an image (`ImagePageRecord.outcome`).
 READING_FAILED = {
     "refused": "the model did not give an answer",
     "invalid_output": "the answer could not be used",
@@ -896,7 +894,7 @@ READING_FAILED_OTHER = "it did not work"
 
 def reading_note(result: DocumentResult, pages: list[int]) -> str:
     """When "Convert scanned or handwritten pages" was on and these pages were tried and
-    stayed images, say so and why (1-based `pages`); "" when the option was off or a page
+    stayed pictures, say so and why (1-based `pages`); "" when the option was off or a page
     was not tried. Content-free: a code from `READING_FAILED` per page."""
     summary = result.image_pages
     if summary is None:
@@ -964,9 +962,9 @@ def page_group_view(
     state = ""
     if not waiting:
         state = (
-            "Kept as images, marked “Not converted”."
+            "Kept as pictures, marked “Not converted”."
             if many or len(members) > 1
-            else "Kept as an image, marked “Not converted”."
+            else "Kept as a picture, marked “Not converted”."
         )
     leave_out = [] if region else sorted({m.page for m in waiting if m.page})
     waiting_on: Counter[int] = Counter()
@@ -1058,7 +1056,7 @@ def same_group_view(
 @dataclass
 class UnitView:
     """One decision in the "Needs your decision" list: a fix, the places of a page with the
-    same doubt and the same answer, a heading group, or the pages kept as images for one
+    same doubt and the same answer, a heading group, or the pages kept as pictures for one
     reason."""
 
     item: ReviewItem | None = None
@@ -1311,7 +1309,7 @@ ALT_GUIDANCE = {
 }
 
 
-# What a description in words replaces, by the kind of item kept as an image (T3-16).
+# What a description in words replaces, by the kind of item kept as a picture (T3-16).
 DESCRIBE_HINTS = {
     "equation": "Students using a screen reader hear this instead of the {source}'s own text of "
     "the equation. Say the equation in words, for example “v equals d over t”.",
@@ -1475,7 +1473,7 @@ def _group(
     places: dict[str, HeadingPlace],
 ) -> GroupView:
     one, many = DECISION_NOUNS[group.kind]
-    if group.name:  # pages and handwriting kept as images
+    if group.name:  # pages and handwriting kept as pictures
         words = {word_kind(f) for f in (*group.pending, *group.done, *group.optional)}
         one, many = KEPT_IMAGE_NOUNS[words.pop() if len(words) == 1 else "both"]
     units = [
@@ -2349,7 +2347,7 @@ def review_action(
 ) -> Response:
     """One decision on one fix; when it is a group's key, one decision for every member of
     that group still waiting: the places of a page with the same doubt and the same answer
-    ("sg-p1-e4"), the pages kept as images ("pg-p2-e0"), or a stored result's repeated
+    ("sg-p1-e4"), the pages kept as pictures ("pg-p2-e0"), or a stored result's repeated
     headings ("hg-p1-e7"; with `scope=all`, for every heading of the group: a decided group
     decided again). The previewed bulk
     actions are `POST /jobs/{id}/accept/{kind}` (`routes/bulk.py`).
@@ -2632,8 +2630,8 @@ def _one_answer_action(
     version: str = "",
 ) -> Response:
     """The one answer of a group, for every place of it still waiting
-    (`web.review.apply_to_waiting`): pages (or handwriting) kept as images are kept, marked
-    "Not converted" ("reject", as "Keep as image" is for one figure), and the places of a page
+    (`web.review.apply_to_waiting`): pages (or handwriting) kept as pictures are kept, marked
+    "Not converted" ("reject", as "Keep as picture" is for one figure), and the places of a page
     with the same doubt and the same answer are accepted. The places are the ones the form
     showed: a place that changed since refuses it (`refuse_stale`)."""
     same = is_same_group_key(group_key)
@@ -2642,7 +2640,7 @@ def _one_answer_action(
             message = (
                 "Keep all of them, or open one to decide it on its own."
                 if same
-                else "Choose “Keep”: these images have nothing else to accept."
+                else "Choose “Keep”: these pictures have nothing else to accept."
             )
             raise ReviewInvalid([FieldError(f"group-actions-{group_key}", message)])
         with session_scope(get_ctx(request).factory) as session:
@@ -2676,7 +2674,8 @@ def _one_answer_action(
         if outcome.left:
             message += f" {len(outcome.left)} left to decide one by one."
     elif n:
-        message = f"Kept {n} as {'an image' if n == 1 else 'images'}, marked “Not converted”."
+        kept = "Kept as a picture" if n == 1 else f"Kept {n} as pictures"
+        message = f"{kept}, marked “Not converted”."
     else:
         message = "Nothing changed: none of these were waiting for a decision."
     flash(

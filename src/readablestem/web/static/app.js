@@ -1182,6 +1182,8 @@ document.addEventListener("htmx:beforeRequest", function (event) {
       event.preventDefault();
       form.reset();
       form.querySelectorAll("details[open]").forEach(function (fold) { fold.open = false; });
+      var around = form.closest("details");
+      if (around) around.open = false;
       var first = fieldsOf(form)[0];
       if (first) first.dispatchEvent(new Event("input", { bubbles: true }));
       var heading = document.getElementById("decision-title");
