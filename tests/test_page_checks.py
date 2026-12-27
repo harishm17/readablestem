@@ -164,6 +164,7 @@ HAN = "\u690d\u7269\u9700\u8981\u6c34\u548c\u9633\u5149"  # (plants need water a
         (WATER, "", {}, "required", "raised"),
         (WATER, "", {}, "required", -9.5),
         (WATER, "", {}, "optional", 2),  # underlined
+        (WATER, "", {}, "optional", "heading"),  # the line right above it is
         (f"{WATER} {ALPHA}", "", {}, "required", None),  # maths
         (HAN, "", {}, "optional", None),  # no spaces between its words
         # the reader's word that it left the line out is no excuse, but for a line that repeats
@@ -193,6 +194,7 @@ HAN = "\u690d\u7269\u9700\u8981\u6c34\u548c\u9633\u5149"  # (plants need water a
         "raised",
         "bar",
         "underlined",
+        "under-a-heading",
         "maths",
         "han",
         "left-out",
@@ -211,10 +213,12 @@ def test_a_line_the_reading_lacks_is_put_back_in_place_and_asked_about_when_it_h
     drawn: str | float | None,
 ) -> None:
     """`drawn` at the end of the line: a figure at full size raised above it, or a thin line at
-    that distance under the letters' feet."""
+    that distance under the letters' feet. "heading": the line before it is right above it and
+    underlined."""
     doc = pymupdf.open()
     page = doc.new_page()
-    page.insert_text((72, 200), FEED, fontsize=11)
+    above = 300 - 13.2 if drawn == "heading" else 200
+    page.insert_text((72, above), FEED, fontsize=11)
     words = line.removesuffix(ALPHA)
     page.insert_text((72, 300), words, fontsize=11, fontname="china-s" if line == HAN else "helv")
     after = 72 + pymupdf.get_text_length(words, fontsize=11)
@@ -223,6 +227,8 @@ def test_a_line_the_reading_lacks_is_put_back_in_place_and_asked_about_when_it_h
     if drawn == "raised":
         page.insert_text((after, 295), "2", fontsize=11)
         line += "2"
+    elif drawn == "heading":
+        page.draw_line((72, above + 1.5), (200, above + 1.5), width=0.5)
     elif drawn is not None:
         page.draw_line((after - 40, 300 + drawn), (after, 300 + drawn), width=0.5)
     page.insert_text((72, 400), "The last sentence of this page is here.", fontsize=11)

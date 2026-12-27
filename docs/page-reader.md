@@ -186,9 +186,10 @@ the student's page too, and is said to be approximate. The marks it makes where 
   (`ReaderDoubt.aside`): a label inside a picture whose description stands
   (`unread_in_picture`), or a display's printed number that disagrees with the page's label. A
   figure's caption, and the words of a picture of text or of a table, are read as the page's text
-  is and ask as it does; what the first look could not read in such a picture asks unless the
-  close-up call has read the picture since. Asked too: a figure whose description is not enough, and a table or
-  equation the existing steps ask about. Each is an ordinary card with the reading and, where the
+  is and ask as it does, unless the close-up call read the same words and was sure of them. What
+  the first look could not read in such a picture asks unless the close-up has a line more
+  (`LINE_WORDS`) or marks what cannot be read. Asked too: a figure whose description is not
+  enough, and a table or equation the existing steps ask about. Each is an ordinary card with the reading and, where the
   reader gave one, the other reading.
 - **Two readings of a display on a page with no text layer.** The reader's reading of a display
   equation is the one served; the equation step still reads the crop, and the crop's reading is

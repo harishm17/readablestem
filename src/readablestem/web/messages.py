@@ -253,8 +253,8 @@ CHECK_MESSAGES: dict[tuple[str, str], str] = {
         "Part of this was hard to read. The other readings are listed below."
     ),
     ("page_reader.lines", "text.lines_added"): (
-        "These lines were added from the PDF's own text. If students do not need them, leave them "
-        "out."
+        "These lines were added from the PDF's own text. If students do not need them, choose "
+        "“Change the words”, then “Leave it out”."
     ),
     ("page_reader.doubt", "doubt_noted"): (
         "A small detail here was hard to read. It is listed below."
@@ -1114,7 +1114,7 @@ def confidence_word(confidence: float) -> str:
 
 
 def confidence_label(confidence: float | None) -> str:
-    """'Low (45%)'. A word first, so the number is not the only cue."""
+    """'Low (45%)'. A word first, so the number is not the only cue; empty when none was given."""
     if confidence is None:
-        return "Not given"
+        return ""
     return f"{confidence_word(confidence)} ({confidence_percent(confidence)}%)"

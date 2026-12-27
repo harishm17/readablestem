@@ -98,12 +98,20 @@ def test_a_reading_the_page_contradicts_is_a_required_decision_with_no_one_left_
 
 
 @pytest.mark.parametrize(
-    ("page_latex", "review"), [(r"y = f \quad (4)", "none"), ("y = f(4)", "required")]
+    ("label", "page_latex", "review"),
+    [
+        ("(4)", r"y = f \quad (4)", "none"),
+        ("(A.4)", r"y = f \;\; (A.4)", "none"),
+        ("(4)", "y = f(4)", "required"),
+        ("(4)", r"y = f\,(4)", "required"),
+    ],
 )
-def test_the_printed_number_in_one_reading_is_no_difference_and_an_argument_is(page_latex, review):
+def test_the_printed_number_in_one_reading_is_no_difference_and_an_argument_is(
+    label, page_latex, review
+):
     client = by_model(main=out("y = f", 0.97))
     shown = element(display="block", page_latex=page_latex, text=None)
-    fix = run(client, shown.model_copy(update={"equation_label": "(4)"}))
+    fix = run(client, shown.model_copy(update={"equation_label": label}))
     assert fix.review == review
 
 

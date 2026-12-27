@@ -37,7 +37,7 @@ from collections import Counter
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from functools import cache
-from itertools import groupby
+from itertools import groupby, islice
 from typing import Final
 
 from readablestem.core import triage
@@ -65,7 +65,6 @@ from readablestem.pipeline.layout.furniture import MARGIN_BAND, box_zone, is_pag
 from readablestem.pipeline.layout.ownership import PageLedger
 from readablestem.pipeline.notices import LINES_MISSING_REASON
 from readablestem.pipeline.output_chars import NOT_TEXT
-from readablestem.pipeline.page_reader import LEVEL
 from readablestem.pipeline.page_reader_build import HEAD_BAND, RUNNING
 from readablestem.pipeline.page_type import PageTypeResult
 from readablestem.pipeline.signs import MINUS, sign_class
@@ -292,8 +291,11 @@ def _uneven(lines: Sequence[page_reader.LayerLine]) -> set[int]:
     height with no mark of it in the layer's text (a power, the parts of a fraction), or other
     words on the same spot (one of the two is covered, or they are parts of one formula)."""
     found = {line.number for line in lines if not line.level}
-    for i, a in enumerate(lines):
-        for b in lines[i + 1 :]:
+    down = sorted(lines, key=lambda line: line.bbox[1])
+    for i, a in enumerate(down):
+        for b in islice(down, i + 1, None):
+            if b.bbox[1] >= a.bbox[3]:
+                break  # (so does every line after it)
             width = min(a.bbox[2], b.bbox[2]) - max(a.bbox[0], b.bbox[0])
             height = min(a.bbox[3], b.bbox[3]) - max(a.bbox[1], b.bbox[1])
             if width <= 0 or height <= 0 or a.text == b.text:
@@ -310,8 +312,8 @@ def _size(box: BBox) -> float:
 def _ruled(layer: _Layer, number: int, after: int | None = None) -> bool:
     """Is a line drawn through the words of line `number`, or over them within the line, as the
     bar of a root is? With `after`, the line printed under it: is a fraction's bar between the
-    two? An underline is neither, and a line much longer than the words is a table's or a
-    frame's."""
+    two? An underline is neither, of this line or of the one above, and a line much longer than
+    the words is a table's or a frame's."""
     box = layer.boxes[number]
     height = box[3] - box[1]
     foot = box[3] - BELOW_LETTERS * height  # where the letters stand, and an underline is under
@@ -320,6 +322,7 @@ def _ruled(layer: _Layer, number: int, after: int | None = None) -> bool:
             box[0] - height <= x0 < box[2]
             and box[0] < x1 <= box[2] + height
             and box[1] <= (y0 + y1) / 2 <= foot
+            and not _underlines(layer, number, (x0, y0, x1, y1))
             for x0, y0, x1, y1 in layer.rules()
         )
     under = layer.boxes[after]
@@ -330,6 +333,19 @@ def _ruled(layer: _Layer, number: int, after: int | None = None) -> bool:
         and x1 - x0 <= max(box[2] - box[0], under[2] - under[0]) + 2 * height
         and foot <= (y0 + y1) / 2 <= under[1] + BELOW_LETTERS * height
         for x0, y0, x1, y1 in layer.rules()
+    )
+
+
+def _underlines(layer: _Layer, number: int, rule: BBox) -> bool:
+    """Is `rule`, at the top of line `number`, under the letters of a line above it?"""
+    x0, x1, y = rule[0], rule[2], (rule[1] + rule[3]) / 2
+    top = layer.boxes[number][1]
+    return any(
+        box[1] < top
+        and box[3] - BELOW_LETTERS * (box[3] - box[1]) <= y <= box[3]
+        and box[0] - 2 <= x0
+        and x1 <= box[2] + 2
+        for box in layer.boxes.values()
     )
 
 
@@ -1024,7 +1040,7 @@ def _paragraphs(layer: _Layer, stretch: range, cited: Collection[int]) -> list[_
             if same_row or follows:
                 # (pieces of one row at two heights, or a fraction's bar between two lines)
                 apart = (
-                    abs(box[3] - before[3]) > LEVEL * height
+                    abs(box[3] - before[3]) > page_reader.LEVEL * height
                     if same_row
                     else _ruled(layer, above.lines[-1], number)
                 )

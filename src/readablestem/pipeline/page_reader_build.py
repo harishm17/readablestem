@@ -59,6 +59,7 @@ All counts are numbers (`Built.record.reader`); no text of the page is in them.
 
 from __future__ import annotations
 
+import difflib
 import re
 import unicodedata
 from collections import Counter
@@ -121,6 +122,7 @@ DOUBT_NOTED_CODE = "doubt_noted"
 # Writing inside a described picture that the reader said it could not read: a note.
 UNREAD_CHECK = "page_reader.unread"
 UNREAD_CODE = "unread_in_picture"
+LINE_WORDS: Final = 3  # words in a row that one reading of a picture has and another lacks: a line
 # The page check's one flag that is a decision (S3: "omitted (words)" met the bar on both sets;
 # every other kind stays in the log): a note on the page, optional tier, never a required one.
 OMITTED_WORDS_CHECK = "page_reader.omitted_words"
@@ -2287,10 +2289,16 @@ class _Walker:
             self.counts.update(saved)
 
     def _first_marks(
-        self, first: Node, held: list[tuple[str, str]], doubts: list[ReaderDoubt]
+        self,
+        first: Node,
+        shown: tuple[str | None, FigureFix],
+        held: list[tuple[str, str]],
+        doubts: list[ReaderDoubt],
     ) -> None:
         """The notes and doubts of the reader's own figure, which the close-up call replaced:
-        the ones the shipped figure does not already hold go onto it, counted once."""
+        the ones the figure in its place (`shown`: caption and fix) does not already hold go onto
+        it, counted once. A doubt is an aside where the close-up read the same words and was sure
+        of them."""
         saved = Counter(self.counts)
         found_notes: list[tuple[str, str]] = []
         found_doubts: list[ReaderDoubt] = []
@@ -2302,7 +2310,14 @@ class _Walker:
             self.counts.update(saved)
         held.extend(n for n in dict.fromkeys(found_notes) if n not in held)
         writing = first.attrs.get("data-role") in figure_step.WRITING_ROLES
-        for doubt in _figure_doubts(content.caption_doubts, found_doubts, writing):
+        sure = not doubts
+        now, before = shown[1], shown[1].first_reading
+        if sure and before is not None and _copy_of(now).split() == _copy_of(before).split():
+            writing = False
+        caption = content.caption_doubts
+        if sure and content.caption == shown[0]:
+            caption = [d.model_copy(update={"aside": True}) for d in caption]
+        for doubt in _figure_doubts(caption, found_doubts, writing):
             if doubt not in doubts:
                 doubts.append(doubt)
                 self.counts["doubts"] += 1
@@ -2393,10 +2408,11 @@ class _Walker:
         look = self.piece.looks.get(id(node))
         first = look.first if look is not None else None
         attrs = node.attrs
-        if first is not None:  # (its status is already in the figure: `page_reader_figures`)
-            self._first_marks(first, held, doubts)
         caption = content.caption
         figure = self._figure_fields(attrs, content)
+        if first is not None:  # (its status is already in the figure: `page_reader_figures`)
+            figure.first_reading = self._first_reading(first)
+            self._first_marks(first, (caption, figure), held, doubts)
         if figure.data_table is not None and figure.data_basis == "printed":
             # (the model's word that the values are printed, held against the PDF's own numbers
             # in the figure's box when that text plausibly is the table's: `figure_details.
@@ -2456,17 +2472,15 @@ class _Walker:
             "" if figure.decorative else alt, decorative=figure.decorative, caption=caption
         )
         tier, required = image_page._tier_checks(Kind.FIGURE, "high", illegible)
-        # (what a picture of writing says is its text, unless a close-up read it once more: what
-        # the first look could not read in it is then read, or marked in the new text)
-        if usable and (role not in figure_step.WRITING_ROLES or first is not None):
-            self.pictures.append((element_id, box))
         if look is not None:
             self.counts[f"figure_close_up_{look.outcome}"] += 1
             figure.crop = CropRead(
                 outcome=look.outcome, dpi=look.dpi, width=look.width, height=look.height
             )
-            if first is not None:
-                figure.first_reading = self._first_reading(first)
+        # (what a picture of writing says is its text: what the first look could not read in it is
+        # a note only where the close-up read more of it, or marks what it could not read either)
+        if usable and (role not in figure_step.WRITING_ROLES or _reads_more(figure)):
+            self.pictures.append((element_id, box))
         fix = Fix(
             element_id=element_id,
             kind=Kind.FIGURE,
@@ -2820,6 +2834,25 @@ def _figure_doubts(
     and the words of a picture of `writing`, are read as the page's text is."""
     aside = [d if writing else d.model_copy(update={"aside": True}) for d in inside]
     return [*caption, *aside]
+
+
+def _copy_of(figure: FigureFix) -> str:
+    """What a figure of writing says was in the picture."""
+    cells = (c.text for t in figure.tables for c in t.cells)
+    return " ".join(filter(None, (figure.long_description or figure.alt, *cells)))
+
+
+def _reads_more(figure: FigureFix) -> bool:
+    """Has a figure a line that the reading before its close-up lacked, or a mark for one that
+    cannot be read?"""
+    if figure.first_reading is None:
+        return False
+    now, before = _copy_of(figure), _copy_of(figure.first_reading)
+    if image_page.count_illegible(now) > image_page.count_illegible(before):
+        return True
+    a, b = before.split(), now.split()
+    steps = difflib.SequenceMatcher(None, a, b, autojunk=False).get_opcodes()
+    return any((j2 - j1) - (i2 - i1) >= LINE_WORDS for _, i1, i2, j1, j2 in steps)
 
 
 def _doubt_check(element: Element, fix: Fix) -> Check:

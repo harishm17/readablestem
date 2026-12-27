@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import difflib
 import re
+import unicodedata
 from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Literal
@@ -50,6 +51,10 @@ _SHAPES = str.maketrans(
 _TOKEN = re.compile(r"\\[A-Za-z]+|\\.|\S", re.DOTALL)
 # Tokens that change the look of a formula and not what it says: not a difference between readings.
 _SPACING = frozenset({"\\left", "\\right", "\\,", "\\;", "\\!", "\\ ", "\\displaystyle"})
+_HYPHEN = re.compile(r"(?<=[^\W\d_]{3})-(?=[^\W\d_]{3})")
+_RATIO = re.compile(r"(?<=\S)\s+:\s+(?=\S)")
+_SHOUT = re.compile(r"(?<=[^\W\d_]{3})!$")
+_OTHER_SYMBOL = re.compile(r"SCRIPT|FRAKTUR|DOUBLE-STRUCK")
 MAX_DOUBTS_READ = 4 * MAX_DOUBTS_PER_READING  # doubts looked at, resolved or not
 MAX_REGION_TOKENS = 6  # a longer stretch that differs is another expression, not a symbol
 
@@ -109,9 +114,23 @@ def matters(reading: str, other: str, words: str) -> bool:
 
 
 def _spoken_words(text: str) -> str:
-    """Plain words without the marks that end or part a sentence, spaces as one."""
-    return " ".join(
-        filter(None, (w.rstrip(".,;:?\u2026") for w in text.translate(_SHAPES).split()))
+    """Plain words without the marks that end or part a sentence, spaces as one, and without the
+    hyphen inside a word (`non-zero`). The colon of `1 : 2` is a ratio's and stays, and so does
+    the exclamation mark of a symbol, which is a factorial's."""
+    plain = _HYPHEN.sub("", _upright(text).translate(_SHAPES))
+    words = [_SHOUT.sub("", w.rstrip(".,;:?\u2026")) for w in _RATIO.sub(" \u2236 ", plain).split()]
+    return " ".join(filter(None, words))
+
+
+def _upright(text: str) -> str:
+    """The text with the bold, italic and sans letters of Unicode's maths alphabets as plain ones.
+    A script, fraktur or blackboard letter is another symbol."""
+    return "".join(
+        unicodedata.normalize("NFKC", c)
+        if unicodedata.name(c, "").startswith("MATHEMATICAL ")
+        and not _OTHER_SYMBOL.search(unicodedata.name(c))
+        else c
+        for c in text
     )
 
 

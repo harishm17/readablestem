@@ -789,6 +789,10 @@ def open_decisions(fixes: Iterable[Fix]) -> int:
     return review_load(list(fixes)).open_decisions
 
 
+# Codes that asked in results still stored, and are notes now.
+ASKED_ONCE = frozenset({"course_notation_mismatch"})
+
+
 def tier_reasons(fix: Fix) -> list[str]:
     """Why a fix has its tier, as content-free codes (sorted, no repeats).
 
@@ -816,7 +820,8 @@ def tier_reasons(fix: Fix) -> list[str]:
             codes.add(REPEATED_LABEL)
         if not codes:
             # (a result stored when one of its notes was a question still waits for that one)
-            codes = named if fix.review == "required" and named else {BELOW_ACCEPT}
+            codes = named & ASKED_ONCE if fix.review == "required" else set()
+            codes = codes or {BELOW_ACCEPT}
     return sorted(codes)
 
 

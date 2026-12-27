@@ -931,6 +931,33 @@ def test_a_doubt_is_a_decision_only_where_the_other_reading_would_tell_a_student
     assert built.fixes[held.id].review == review
 
 
+@pytest.mark.parametrize(
+    ("first", "close_up", "unread", "reviews"),
+    [
+        # the close-up is sure of the doubted words, or reads others
+        (f"Dose {MARK} mg.", "Dose two mg.", False, {"optional"}),
+        (f"Dose {MARK} mg.", "Dose ten mg.", False, {"required"}),
+        # a line the reader could not read: the close-up says no more, or has the line
+        ("Dose two mg.", "Dose two mg.", True, {"optional", "required"}),
+        ("Dose two mg.", "Dose two mg. Never after a meal.", True, {"optional"}),
+    ],
+    ids=["sure", "other", "still-unread", "read"],
+)
+def test_what_the_reader_doubted_in_a_picture_of_writing_asks_until_the_close_up_settles_it(
+    first: str, close_up: str, unread: bool, reviews: set[str]
+):
+    sign = (
+        '<figure data-role="text-image" data-src="box:10,10,80,40"><p class="summary">A label.</p>'
+        '<div class="long">{}</div></figure>'
+    )
+    report = '{"unreadable": [{"where": "box:20,20,40,24"}]}' if unread else "{}"
+    result, _ = convert_figures(
+        lambda request: sign.format(close_up),
+        f"<page_html>{sign.format(first)}</page_html><page_report>{report}</page_report>",
+    )
+    assert {f.review for f in result.fixes if f.kind is Kind.FIGURE} == reviews
+
+
 def test_a_page_that_fails_after_calls_were_made_keeps_those_calls(
     monkeypatch: pytest.MonkeyPatch,
 ):

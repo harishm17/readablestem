@@ -1404,13 +1404,12 @@ def _page_stream(element: Element) -> list[str] | None:
 
 
 def _without_number(latex: str | None, label: str | None) -> list[str] | None:
-    """The stream of a reading that has the equation's own printed number in its formula, set
-    apart from it as `\\quad (2.4)` is, without the number (the other reading may have it beside the
-    formula). None when it has none: `f(4)` in equation (4) keeps its 4."""
+    """The stream of a reading that has the equation's own printed number in its formula, without
+    the number (the other reading may have it beside the formula). None when it has none."""
     if not latex or not label:
         return None
-    numbered = glyph_reconcile.edge_label(latex, [f"({label.strip('() ')})"])
-    return math_canonical.latex_stream(numbered[0]) if numbered is not None else None
+    kept = glyph_reconcile.without_own_label(latex, label)
+    return math_canonical.latex_stream(kept) if kept is not None else None
 
 
 def _agrees(candidate: _Candidate, page: list[str] | None, label: str | None = None) -> bool | None:

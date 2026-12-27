@@ -832,15 +832,17 @@
        has fewer competing controls. #}
     <details class="more-box" id="more-about">
       <summary>More about this {{ "item" if panel.item else "decision" }}</summary>
-      {% if panel.item and (panel.checks or panel.reason_code or panel.other) %}
+      {# What the card says above is not said again here. #}
+      {% set told = panel.checks|rejectattr("text", "equalto", panel.why)|list %}
+      {% if panel.item and (told or panel.other or panel.item.reason or panel.confidence) %}
       <div class="tech">
         <p class="part-label">Details for this item</p>
-        <p>Confidence: {{ panel.confidence }}</p>
+        {% if panel.confidence %}<p>Confidence: {{ panel.confidence }}</p>{% endif %}
         {% if panel.other %}<p>{{ panel.other.why }}</p>{% endif %}
         {% if panel.item.reason %}<p>{{ panel.item.reason.text }}</p>{% endif %}
-        {% if panel.checks %}
+        {% if told %}
         <ul class="check-list">
-          {% for check in panel.checks %}<li><strong>{{ check.severity }}:</strong> {{ check.text }}</li>{% endfor %}
+          {% for check in told %}<li><strong>{{ check.severity }}:</strong> {{ check.text }}</li>{% endfor %}
         </ul>
         {% endif %}
       </div>
