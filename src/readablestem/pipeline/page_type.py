@@ -2545,6 +2545,8 @@ def surely_convertible(page: pymupdf.Page) -> bool:
     tests, over_text = 0, False
     log = page.get_bboxlog()
     for kind, box in log:
+        if not all(map(math.isfinite, box)):  # a matrix that overflows: its place is not known
+            return False
         if kind in _TEXT_PAINT:
             texts.append(box)
             continue

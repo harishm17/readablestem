@@ -8,6 +8,7 @@ write, and the design review's failing cases rebuilt. No real handwriting or sca
 from __future__ import annotations
 
 import json
+import math
 from pathlib import Path
 
 import pymupdf
@@ -114,15 +115,21 @@ def test_the_upload_check_reads_only_the_doubtful_pages_glyph_by_glyph(monkeypat
     line = "A typed line of a course page, long enough to count."
     with pymupdf.open(HANDWRITING / "scan_ocr.pdf") as scan:
         photo = scan[0].get_pixmap()
-    for kind in ("typed", "blank", "invisible", "short", "over a picture", "under a picture"):
+    kinds = ("typed", "blank", "invisible", "short", "over a picture", "under a picture", "nowhere")
+    for kind in kinds:
         page = doc.new_page()
         if kind == "over a picture":
             page.insert_image(page.rect, pixmap=photo)
         if kind != "blank":
             text = "Week 3" if kind == "short" else line
             page.insert_text((72, 90), text, render_mode=3 if kind == "invisible" else 0)
-        if kind == "under a picture":
+        if kind in ("under a picture", "nowhere"):
             page.insert_image(page.rect, pixmap=photo)
+        if kind == "nowhere":  # its matrix overflows, so MuPDF gives the picture a box of NaN
+            drawn = page.get_contents()[-1]
+            huge = b"1000000000000000 0 0 1000000000000000 0 0 cm\n" * 3
+            doc.update_stream(drawn, doc.xref_stream(drawn).replace(b"q\n", b"q\n" + huge, 1))
+            assert any(math.isnan(box[0]) for _, box in page.get_bboxlog())
     read = []
     real = page_type.glyph_boxes.raw_blocks
     monkeypatch.setattr(
@@ -132,7 +139,7 @@ def test_the_upload_check_reads_only_the_doubtful_pages_glyph_by_glyph(monkeypat
     )
     answer = page_type.probe_pages(doc, count=True)
     doubtful = set(read)
-    assert not doubtful & {0, first} and doubtful >= {1, 2, 3, *range(first + 1, first + 6)}
+    assert not doubtful & {0, first} and doubtful >= {1, 2, 3, *range(first + 1, first + 7)}
     monkeypatch.setattr(page_type, "surely_convertible", lambda page: False)
     assert page_type.probe_pages(doc, count=True) == answer
     assert set(read) == set(range(doc.page_count))
