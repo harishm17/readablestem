@@ -3250,15 +3250,16 @@ labeled navigation, a unique title (prefixed "Error:" when a form has errors), a
 control, error summaries linked to fields, visible focus rings, and status written in words, not
 color alone.
 
-**Polling** (`web/poll.py`). htmx asks for a fragment every 3 s: the job's status and, separately,
-its list of steps; My documents and a course while something converts; the batch page. An unchanged
-fragment is a 204, and a fragment address opened by itself redirects to its page. A hidden tab does not
-ask, with one exception: the job's status, at most every 15 s, while the notice below is on and the
-browser allows it. A poll is given up after 10 s without its answer, so a connection that died does not
-stop the next one. After each one given up the next has twice the time, up to 60 s, and it keeps
-twice what a slow answer took, so a slow server's answer still arrives. No other request has a limit. The job page's status region is a polite live region that changes per step, not per element;
-the counts are in the list of steps outside it. While htmx polls, the fragment carries a `<title>`
-that htmx moves into the document title.
+**Polling** (`web/poll.py`). htmx asks for a fragment every 3 s: the job's status and, separately, its
+list of steps; My documents and a course while something converts; the batch page. An unchanged fragment
+is a 204, and a fragment address opened by itself redirects to its page. A hidden tab does not ask, with
+one exception: the job's status, at most every 15 s, while the notice below is on and the browser allows
+it. A poll is given up after 10 s without its answer, so a connection that died does not stop the next
+one. After each one given up the next has twice the time, up to 60 s, and it keeps twice what a slow
+answer took, so a slow server's answer still arrives. No other request has a limit. The job page's
+status region is a polite live region that changes per step, not per element; the counts are in the list
+of steps outside it. While htmx polls, the fragment carries a `<title>` that htmx moves into the
+document title.
 
 **When a job finishes** the region says so, and the heading and the body of the page are swapped in
 the same answer ("The job page"). The page is not reloaded under the reader, which would send a
@@ -3268,8 +3269,8 @@ that page, shows one browser notice with the third when the tab is in the backgr
 permission question is asked only when the button is used. Nothing is sent to the server, and there is
 no email: the app has no mail provider in production.
 
-**A poll that fails**, or is given up, is said once, in the page's polite live region (`_poll_failed.html`, `app.js`
-"A poll that fails"); the next poll that succeeds hides it.
+**A poll that fails**, or is given up, is said once, in the page's polite live region
+(`_poll_failed.html`, `app.js` "The requests a page makes by itself"); the next poll that succeeds hides it.
 
 **Without JavaScript** the status page does not reload by itself, because a reload the user did not
 choose sends a screen reader back to the top each time (WCAG 2.2.1, failure F41). It has a link that
