@@ -18,7 +18,7 @@
   {% if entries %}
   {% set with_notes = entries|selectattr("note")|list or entries|selectattr("source", "in", ("review", "document"))|list %}
   <div class="table-scroll" role="group" aria-label="Symbols of {{ course.name }}" tabindex="0">
-  <table class="symbol-table">
+  <table>
     <caption class="visually-hidden">Symbols of {{ course.name }}</caption>
     <thead>
       <tr>

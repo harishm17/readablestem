@@ -29,8 +29,8 @@ RETENTION_FILENAME = "readablestem-retention-summary.html"
 SUMMARY_CSS = Path(__file__).resolve().parent / "static" / "offices-summary.css"
 
 
-# The pilot checklist in short, for the one-page summary; the page words the same eight steps
-# at more length (templates/offices.html, "Pilot checklist"). A test counts both.
+# The pilot in eight steps, for the one-page summary; the page words the same steps at more
+# length (templates/offices.html, "Run a pilot").
 PILOT_STEPS = (
     "Pick one course and one document, with no student records in it.",
     "Read the privacy notice with your privacy or legal contact.",
