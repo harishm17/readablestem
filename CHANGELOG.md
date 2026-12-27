@@ -42,6 +42,9 @@
 - “Listen as a student” loads each picture when it is chosen, not all of them with the page. On the demo the
   page is 21 kB, not 353, and Play is ready in about a second. In a long document, Next takes
   half the time.
+- A page that waits for a document no longer stops looking when its connection dies without a word: it asks
+  again after 10 seconds, not after up to a quarter of an hour. If the silence lasts, it says so.
+- “Notify me when it finishes” also works while the tab is in the background, where it never came before.
 - The storage check at upload adds up a person's documents without reading them: 17 ms for 40 documents, not
   172.
 - The web process holds about a quarter less memory in everyday use (`MALLOC_ARENA_MAX=2`).
