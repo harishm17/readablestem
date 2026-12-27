@@ -137,10 +137,12 @@ def read_frame(
     sock: socket.socket,
     *,
     limit: int | None = None,
+    head_limit: int | None = None,
     admit: Callable[[int], bool] | None = None,
 ) -> list[bytearray] | None:
     """The parts of the next frame; None at the end of the stream (a frame cut short is
-    the end too). Raises ValueError for a frame larger than `limit` or with too many parts.
+    the end too). Raises ValueError for a frame larger than `limit`, with a first part larger than
+    `head_limit`, or with too many parts.
     `admit(held_size)` is called once the sizes are known, before any part is allocated: it
     may wait (to bound what is held) and returns False to stop reading (the stream ends)."""
     raw = _read_exact(sock, _COUNT.size)
@@ -155,6 +157,8 @@ def read_frame(
     sizes = [_LENGTH.unpack_from(raw, i * _LENGTH.size)[0] for i in range(count)]
     if sum(sizes) > (MAX_FRAME_BYTES if limit is None else limit):
         raise ValueError("frame too large")
+    if head_limit is not None and sizes and sizes[0] > head_limit:
+        raise ValueError("first part too large")
     if admit is not None and not admit(held_size(sizes)):
         return None
     parts = []

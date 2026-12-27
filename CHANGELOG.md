@@ -15,6 +15,10 @@
 - A finished document opens at once the first time. Its page is made before the document is called done,
   which comes a few seconds later than before. A long document of scans then opens in under a second, not
   half a minute, and is ready to read sooner overall. The job page names that step.
+- A short document is ready a second or two sooner: no second process is started to make its page.
+- What the web process takes from a process that reads an uploaded file is bounded in every case, Word and
+  PowerPoint files and requests to the model included. One that a hostile file had taken over could write until
+  the web process ran out of memory.
 - After an edit, pictures that did not change are no longer encoded again, also after a restart.
 - A question about a decorative picture no longer appears and then goes away by itself.
 - Checking a Word file at upload takes a fifth of the time, and each PDF starts its check sooner.
@@ -25,6 +29,8 @@
 - The PDFs of one upload are checked two at once while nobody else uploads, each in its own process.
   Ten course files take about half the time again. One place stays free, so the next person's upload does not
   wait for them. The checks of one upload may take three minutes together, not two.
+- A few people on slow connections no longer close uploading for everybody. An upload whose connection was lost
+  is ended after 30 seconds, so the same person can upload again; it took up to five minutes.
 - A server that cannot start another thread no longer leaves the process of an upload's check running.
 - My documents and the page chooser stay quick while a large file waits for its pages to be chosen: the file
   is read from the database only to show the chooser and to cut out parts. With a 96 MB file waiting, My
@@ -35,6 +41,8 @@
 - Checking a document whose decisions are still open is quicker: its draft is made once for each change, not
   again for each page turned or each download. The draft leaves the web process's memory five minutes
   after it was last asked for.
+- After an answer in review, or a change of a document's title or language, the draft and the file come back
+  sooner: only the equations that changed are worked out again, not all of them.
 - My documents no longer slows down with documents that have converted only in part: a list of 20 with 5 of
   them takes 25 ms of server time, not 500.
 - “Listen as a student” loads each picture when it is chosen, not all of them with the page. On the demo the
@@ -50,10 +58,21 @@
 - A deleted document leaves more of the web process's memory: also its “Listen as a student” transcript,
   a finished page of it and its pictures. What another process deletes leaves it on a timer: transcripts
   after ten minutes, figures after fifteen, page pictures after an hour.
+- A model answer that stops while its connection is kept alive ends at the time limit of one call, about
+  5 minutes. Before, it held its document until the document failed, and every document waiting behind it.
+- A connection to the model provider that is not made in 10 seconds is tried again, as a refused one is.
 - A deleted account's address leaves the web process's memory with it. The database library kept some
   addresses, course names and sign-in ids until a restart, with the statements it had prepared.
 - A document with screenshots or other lossless pictures converts with much less work: a page's pictures are no
   longer decoded and packed again each time its text is read. Slides and notes with screenshots gain most.
+- In review, the pictures of the next question are drawn while you look at this one. In a document of ten
+  pages it opens in about a third of the time.
+- Two documents convert at once, at most one of them over 20 pages, so a short file no longer waits for a
+  long one, and a model service that asks for a slower pace is waited out for up to a minute. No spending
+  limit changed: the second starts only when the money both may need is free.
+- Many people opening drafts, or waiting for a document, at the same moment no longer stop the site. Twenty
+  drafts at once made every page wait half a minute and refused some; a request now uses one database
+  connection, not two.
 
 ## Pipeline 0.5.42, render 19 (2026-12-27): the whole site redrawn and reworded, and review asks only what matters
 

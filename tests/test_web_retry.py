@@ -252,6 +252,7 @@ def test_canceling_gives_the_pages_back_only_before_a_worker_began_the_document(
     assert site.pages_used() == before
     # Pressed while the finished page is made, after the conversion itself.
     late = job_id_from(upload(site.browser, PDF.read_bytes(), filename="late.pdf"))
+    monkeypatch.setattr(finished_page, "QUICK_S", 0)
     make, shown = finished_page.make_isolated, []
 
     def then_canceled(*args, **kwargs):
@@ -586,8 +587,7 @@ def test_a_wait_is_measured_from_the_last_move_into_the_queue(site):
     assert site.run_worker() == job_id
 
     def waited() -> int:
-        with session_scope(site.ctx.factory) as session:
-            return queue_numbers(session, site.ctx)["oldest_wait_s"]
+        return queue_numbers(site.ctx)["oldest_wait_s"]
 
     day = timedelta(days=1)
     with session_scope(site.ctx.factory) as session:

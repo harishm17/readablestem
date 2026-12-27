@@ -10,7 +10,7 @@ Anything that could not be confirmed from it is marked **confirm**.
 
 ```
 Instructors ── https://readablestem.com ──> Railway edge ──> web service "web"
-                                                              (Dockerfile; web app + worker thread)
+                                                              (Dockerfile; web app + 2 worker threads)
                                                                  │  private network
                                                                  ▼
                                                               Postgres service
@@ -321,8 +321,8 @@ Publisher verification (Branding & properties) is only needed if an IT team asks
 
 ## Rules for the web service
 
-- **One replica.** Rate limits and the upload gate are per process, and a second worker would only
-  take pages.
+- **One replica.** Rate limits and the upload gate are per process. Two documents already convert at
+  once in it (docs/web.md, "Worker").
 - **`DATABASE_URL`** uses the `postgresql+psycopg://` scheme and Railway's private hostname, as a
   reference to the Postgres service (for example
   `postgresql+psycopg://${{Postgres.PGUSER}}:${{Postgres.PGPASSWORD}}@${{Postgres.RAILWAY_PRIVATE_DOMAIN}}:${{Postgres.PGPORT}}/${{Postgres.PGDATABASE}}`).
@@ -422,7 +422,7 @@ runs in a child process"), and what the document holds sets the child's peak, no
 figures and tables). The web process starts near 0.2 GB beside it and grows with what people open: about
 0.5 GB after five people review a 100-page document with a thousand open decisions, and about 1.2 GB after
 pages of 7 and 29 MB are opened. What it keeps for the next request is bounded: 64 MB of figure
-images, 32 MB of page pictures, 64 MB of drafts and 16 MB of listening transcripts. The image sets `MALLOC_ARENA_MAX=2`: glibc otherwise adds a memory arena
+images, 32 MB of page pictures, 64 MB of drafts, 16 MB of their equations and 16 MB of listening transcripts. The image sets `MALLOC_ARENA_MAX=2`: glibc otherwise adds a memory arena
 for nearly every new thread, and the process keeps them. After 5,200 small requests with two bursts it held
 about 215 MiB with the setting and 295 MiB without (2026-12-26, a 16-core machine, five runs each); for
 large documents the saving is small beside what the pages themselves take. LibreOffice adds nothing to the
@@ -441,15 +441,20 @@ and its child together peaked at 2.2 GB, while the finished page was made (2026-
 each further MB of pictures adds 4.4 MB. So the web process takes at most 400 MB of one conversion's answer
 (`isolated_convert.MAX_KEPT_BYTES`), which is 2.3 GB at the peak.
 
+Two documents convert at once, at most one of them over 20 pages (docs/web.md, "Worker"), so the second adds
+a short one. Measured 2026-12-27 in a scope limited to 8 GB with no swap: those 100 photographed pages alone
+peaked at 2.4 GB; beside 20-page photographed files (77 MB of pictures each), with both finished pages made at
+the same moment and files of 81 MB uploaded meanwhile, at 3.6 GB.
+
 `.railway/railway.ts` sets no memory limit for `web` (nor CPU). Leave it unset: Railway bills memory by
 use, not by what is allowed. The service then has the plan's 8 GB (`railway metrics --memory`, 2026-12-27;
-the most used in the week before was 0.64 GB), which holds that worst case, a conversion (2 GB for a
-dense 100-page document) and a web process of 1.2 GB together; or that worst case, 2.3 GB for the largest
-answer (the web process's first 0.3 GB is in it) and 0.9 GB for what else the web process does. That is the sum for an honest conversion: one whose process a hostile file took over may use all of its own cap (3 GB and twice the file). If you set a limit (Settings > Resource limits, **confirm**), **4 GB** is
-the least: a dense 100-page document and the web process fit, but not hostile uploads that fill every cap beside
-them (the kernel then ends the process it picks, first of all the conversion).
+the most used in the week before was 0.64 GB), which holds the two documents at their peak (3.6 GB, uploads in it) and 0.9 GB for what else the web
+process does. It does not hold hostile uploads that fill every cap (4.7 GB) at that same moment: with one
+document it just did. The kernel then ends the process it picks, first of all a conversion. That is the sum
+for honest conversions: one whose process a hostile file took over may use all of its own cap (3 GB and twice
+the file). If you set a limit (Settings > Resource limits, **confirm**), **5 GB** is the least.
 
-**CPU.** One vCPU is enough (deploy.md: about 20 CPU-seconds for a 30-page document, about 25 for 100 pages and 35 for 100 pages with 51 MB of pictures, measured 2026-11-03 on one CPU with fake models: 31 s and 44 s of wall time). The service may use the plan's 8 vCPU (`railway metrics --cpu`, 2026-12-27), so timings taken on one CPU are the worst case. Replicas: 1.
+**CPU.** One vCPU is enough for one document, and two at once share it (deploy.md: about 20 CPU-seconds for a 30-page document, about 25 for 100 pages and 35 for 100 pages with 51 MB of pictures, measured 2026-11-03 on one CPU with fake models: 31 s and 44 s of wall time). The service may use the plan's 8 vCPU (`railway metrics --cpu`, 2026-12-27), so timings taken on one CPU are the worst case. Replicas: 1.
 
 **Request size.** `MAX_LARGE_UPLOAD_MB=100` (and `MAX_UPLOAD_MB=50`) apply. The app enforces its own limits: it refuses a request whose declared length or
 streamed size is over `MAX_LARGE_UPLOAD_MB` (middleware in `web/security.py`, `web/uploads.py`) and
@@ -459,7 +464,9 @@ may run up to 15 minutes while data moves (5 minutes idle), headers are limited 
 are 10,000 concurrent connections. So the app's 100 MB cap should be the effective one, but that is an absence of a documented limit and not a
 guarantee: **confirm after the first deploy by uploading a PDF of about 95 MB at the domain**, and if Railway
 refuses it, lower `MAX_LARGE_UPLOAD_MB`. The 5-minute upload window matters for slow
-connections: 100 MB in 5 minutes needs about 2.7 Mbit/s (30 MB needed 0.8). A slower upload fails with the browser's own error, before the app sees the file.
+connections: 100 MB in 5 minutes needs about 2.7 Mbit/s (30 MB needed 0.8). A slower upload fails with the browser's own error. Railway's
+proxy passes a body on as it arrives (2026-12-27: the app answered a request, over HTTP/1.1 and HTTP/2, with 4 kB of its 2 MB sent), so a
+slow upload occupies the app all that time (docs/web.md, "Uploads and limits").
 
 **LibreOffice.** The Dockerfile declares `ARG INSTALL_LIBREOFFICE=false` in its final stage, and
 Railway makes a service's variables available to Dockerfile builds, which a Dockerfile must pick up

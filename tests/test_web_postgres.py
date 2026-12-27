@@ -15,7 +15,7 @@ from datetime import timedelta
 from pathlib import Path
 
 import pytest
-from sqlalchemy import create_engine, func, select, text
+from sqlalchemy import create_engine, func, select, text, update
 from sqlalchemy.engine import make_url
 
 from fixtures.web.support import (
@@ -81,7 +81,7 @@ def add_user(factory) -> str:
         return user.id
 
 
-def queue_jobs(factory, n: int) -> list[str]:
+def queue_jobs(factory, n: int, pages: int = 1) -> list[str]:
     user_id = add_user(factory)
     ids = []
     now = db.utcnow()
@@ -90,7 +90,7 @@ def queue_jobs(factory, n: int) -> list[str]:
             job = db.Job(
                 user_id=user_id,
                 filename="f.pdf",
-                page_count=1,
+                page_count=pages,
                 retain_until=now + timedelta(hours=1),
                 created_at=now + timedelta(milliseconds=i),
             )
@@ -187,9 +187,30 @@ def test_two_workers_claim_every_job_exactly_once(factory, tmp_path):
         while (claim := worker.claim()) is not None:
             with lock:
                 claimed.append(claim.job_id)
+            with db.session_scope(factory) as session:
+                done = update(db.Job).where(db.Job.id == claim.job_id)
+                session.execute(done.values(status=db.JobStatus.DONE))
 
     run_threads(2, drain)
     assert sorted(claimed) == sorted(ids)
+
+
+def test_two_claims_at_once_start_only_one_of_two_long_documents(factory, tmp_path):
+    """The rules for a second document hold only if each claim sees the other's: without the
+    lock both start in nearly every round."""
+    ids = [queue_jobs(factory, 1, pages=50)[0] for _ in range(2)]
+    workers = [make_worker(factory, tmp_path), make_worker(factory, tmp_path)]
+    for _ in range(5):
+        turn, claimed = iter(workers), []
+
+        def claim(turn=turn, claimed=claimed) -> None:
+            claimed.append(next(turn).claim())
+
+        run_threads(2, claim)
+        assert sum(one is not None for one in claimed) == 1
+        with db.session_scope(factory) as session:
+            again = update(db.Job).where(db.Job.id.in_(ids))
+            session.execute(again.values(status=db.JobStatus.QUEUED, started_at=None, attempts=0))
 
 
 def worker_caps(worker: Worker) -> tuple[float, int]:

@@ -235,6 +235,51 @@ def test_a_new_account_that_used_its_share_waits_and_others_go_on(tmp_path):
         assert worker.run_once() == waiting
 
 
+@pytest.mark.parametrize(
+    "limits, email, spent, starts",
+    [
+        pytest.param({}, BOB, 0.0, True, id="room for both"),
+        pytest.param({}, BOB, 9.0, False, id="the day"),
+        # The document's own cap, not a dear page, bounds what it can need.
+        pytest.param({"max_usd_per_page": 0.3}, BOB, 9.2, True, id="the day, a low job cap"),
+        pytest.param({}, "carol@example.org", 3.0, False, id="the pool"),
+        pytest.param({}, ALICE, 0.0, False, id="one account's share"),
+        pytest.param(
+            {"open_tier_user_daily_spend_cap_usd": 3.0}, ALICE, 0.0, True, id="a larger share"
+        ),
+    ],
+)
+def test_a_document_starts_beside_another_only_when_the_money_for_both_is_free(
+    tmp_path, limits, email, spent, starts
+):
+    """`spent` today of $10, of which new accounts may use $4 and one of them $1. One that does
+    not fit stays queued, and starts under today's rule when nothing else converts."""
+    env = make_env(
+        tmp_path,
+        daily_spend_cap_usd=10.0,
+        open_tier_daily_spend_cap_usd=4.0,
+        **limits,
+    )
+    with env.running() as client:
+        env.allow(BOB)
+        login(client, ALICE)
+        first = job_id_from(upload(client, make_pdf(1)))
+        other = env.client()
+        login(other, email)
+        second = job_id_from(upload(other, make_pdf(1, "Optics")))
+        spend_pool(env, **{"daily_spent" if email == BOB else "spent": spent})
+        worker = env.worker()
+        claim = worker.claim()
+        assert claim is not None and claim.job_id == first
+        beside = env.worker().claim()
+        assert (beside is not None) is starts
+        if not starts:
+            assert env.job(second).status == "queued"
+            env.finish(first)
+            beside = env.worker().claim()
+        assert beside is not None and beside.job_id == second
+
+
 def test_a_new_account_is_told_what_its_money_covers_and_an_invited_one_is_not(tmp_path):
     """The money runs out long before the page limit, so it is said first and falls as it is
     spent, and a document it does not cover says so while it waits."""

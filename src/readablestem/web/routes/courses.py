@@ -157,6 +157,7 @@ def _course_page(
     status: int = 200,
 ) -> Response:
     ctx = get_ctx(request)
+    closed = conversions_closed(ctx, user) is not None  # reads the budget over its own connection
     with session_scope(ctx.factory) as session:
         course = _course(session, course_id, user)
         # The documents converted for this course (T3-4), listed as My documents lists them.
@@ -164,7 +165,7 @@ def _course_page(
             session,
             user.id,
             now=utcnow(),
-            budget_closed=conversions_closed(ctx, user) is not None,
+            budget_closed=closed,
             course_id=course.id,
         )
         context = {

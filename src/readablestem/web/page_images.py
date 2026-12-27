@@ -25,7 +25,12 @@ burst of image requests cannot park threads each holding a copy of a large PDF:
   hundred requests does;
 - at most `MAX_CONCURRENT_RENDERS` children run at once per instance; a request waits
   at most `SLOT_WAIT_S` for one (`RenderBusy`, 503). With the per-user cap, one user can
-  keep at most four threads waiting.
+  keep at most four threads waiting;
+- the next question's pictures (`web.ahead`) take no slot: one is drawn at a time, started only
+  while no request draws or waits to (`RenderGate.idle`).
+
+A picture asked for while it is being drawn is not drawn twice: the second one waits for the first,
+`SLOT_WAIT_S` at most.
 
 The functions here are the seam the web tests replace with fakes.
 """
@@ -43,6 +48,7 @@ import time
 from collections import OrderedDict
 from collections.abc import Callable, Generator, Hashable, Iterable, Iterator, Sequence
 from contextlib import AbstractContextManager, contextmanager
+from weakref import WeakValueDictionary
 
 from readablestem.core import sandbox, structure_move
 from readablestem.core.childenv import child_env
@@ -93,6 +99,11 @@ class RenderGate:
         self._slots = threading.BoundedSemaphore(total)
         self._users: dict[str, int] = {}
         self._lock = threading.Lock()
+
+    def idle(self) -> bool:
+        """No request is rendering, or waiting to."""
+        with self._lock:
+            return not self._users
 
     @contextmanager
     def slot(self, user_id: str) -> Generator[None]:
@@ -241,10 +252,13 @@ def render_slot(user_id: str) -> AbstractContextManager[None]:
     return GATE.slot(user_id)
 
 
-def _child(args: list[str], data: bytes, timeout_s: float) -> bytes:
+def _child(
+    args: list[str], data: bytes, timeout_s: float, *, most: int = sandbox.MAX_CONFINED_OUTPUT
+) -> bytes:
     """Run `python -m readablestem.web.pdf_probe ARGS` with the PDF on stdin; its stdout, or
-    RenderFailed. The caller holds a render slot (`render_slot`). MuPDF's own messages
-    (stderr) are discarded, never logged: they can quote the PDF."""
+    RenderFailed, also for one of over `most` bytes. The caller holds a render slot
+    (`render_slot`). MuPDF's own messages (stderr) are discarded, never logged: they can quote
+    the PDF."""
     try:
         # no keys or secrets for the process that reads the PDF, and confined (no other
         # process's environment, no network); told where the server vouches the PDF is moved
@@ -254,12 +268,18 @@ def _child(args: list[str], data: bytes, timeout_s: float) -> bytes:
             child_env(moved=isinstance(data, structure_move.Moved)),
             data,
             timeout_s,
+            max_output=most,
         )
     except (subprocess.TimeoutExpired, OSError):
         raise RenderFailed() from None
     if completed.returncode != 0:
         raise RenderFailed()
     return completed.stdout
+
+
+# One lock for each picture being drawn; it goes when the last request lets go of it.
+_LOCKS: WeakValueDictionary[_Key, threading.Lock] = WeakValueDictionary()
+_LOCKS_GUARD = threading.Lock()
 
 
 def _numbers(box: BBox) -> str:
@@ -290,7 +310,9 @@ def render_region(
     in, and kept in, `CACHE` under the exact arguments of the render. `upload_id` names the
     upload row, which is never rewritten (a different upload is a different row), so a hit
     is always the picture of this upload. `pdf` may then be a function that loads the PDF,
-    called only on a miss: a repeat loads nothing."""
+    called only on a miss: a repeat loads nothing. Of several asking for one picture at once,
+    one draws it and the others wait for it, `SLOT_WAIT_S` at most: then they draw it too, so a
+    page that hangs costs each of them little more than its own time limit."""
     args = ["render", str(page), f"{zoom:.4f}", str(max_side)]
     if clip is not None:
         args += ["--clip", _numbers(clip)]
@@ -303,14 +325,27 @@ def render_region(
         args += ["--snap", "1"]
     if trim:
         args += ["--trim", "1"]
+    if cache_as is None:
+        return _drawn(args, pdf)
     what = tuple(args)
-    if cache_as is not None and (hit := CACHE.get(*cache_as, what)) is not None:
-        return hit
+    with _LOCKS_GUARD:
+        lock = _LOCKS.setdefault((*cache_as, what), threading.Lock())
+    alone = lock.acquire(timeout=SLOT_WAIT_S)
+    try:
+        png = CACHE.get(*cache_as, what)
+        if png is None:
+            png = _drawn(args, pdf)
+            CACHE.put(*cache_as, what, png)
+    finally:
+        if alone:
+            lock.release()
+    return png
+
+
+def _drawn(args: list[str], pdf: bytes | Callable[[], bytes]) -> bytes:
     png = _child(args, pdf if isinstance(pdf, bytes) else pdf(), RENDER_TIMEOUT_S)
     if not png.startswith(PNG_MAGIC):
         raise RenderFailed()
-    if cache_as is not None:
-        CACHE.put(*cache_as, what, png)
     return png
 
 
@@ -409,7 +444,7 @@ def render_page(
 def page_sizes(pdf: bytes) -> dict[int, tuple[float, float]]:
     """0-based page -> (width, height) in points, for results stored before they recorded
     page sizes. Raises RenderFailed."""
-    out = _child(["sizes"], pdf, SIZES_TIMEOUT_S)
+    out = _child(["sizes"], pdf, SIZES_TIMEOUT_S, most=sandbox.MAX_JSON_OUTPUT)
     try:
         answer = json.loads(out.decode("utf-8").strip().splitlines()[-1])
         sizes = answer["sizes"]
@@ -421,7 +456,8 @@ def page_sizes(pdf: bytes) -> dict[int, tuple[float, float]]:
 def region_text(pdf: bytes, page: int, clip: BBox) -> str:
     """The words inside `clip` on page `page` (0-based): the text layer of a region the
     reviewer marked. Raises RenderFailed."""
-    out = _child(["text", str(page), _numbers(clip)], pdf, SIZES_TIMEOUT_S)
+    args = ["text", str(page), _numbers(clip)]
+    out = _child(args, pdf, SIZES_TIMEOUT_S, most=sandbox.MAX_JSON_OUTPUT)
     try:
         answer = json.loads(out.decode("utf-8").strip().splitlines()[-1])
         text = answer["text"]
