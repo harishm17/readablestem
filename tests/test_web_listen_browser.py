@@ -1,7 +1,7 @@
 """Listen as a student in a real browser (Playwright Chromium), with a stubbed
 `speechSynthesis` so no sound is needed: Play, Pause, Stop and next work, the item being spoken
 is marked, voices on the device are the default and online ones need a choice, the page works
-without speech, "Hear this" plays the proposal and the PDF's reading, the landing page's table
+without speech, "Play" beside an answer reads it, the landing page's table
 plays a column from top to bottom, and the pages pass axe (WCAG 2.2 AA and best practice).
 
 Run with: uv run pytest -m browser tests/test_web_listen_browser.py
@@ -191,18 +191,17 @@ def test_with_no_voice_at_all_the_menu_goes_and_a_line_beside_play_says_why(site
     context.close()
 
 
-def test_hear_this_on_the_review_screen_plays_the_proposal_then_the_pdf(site, browser, job):
+def test_play_beside_an_answer_reads_that_answer(site, browser, job):
     context, page = open_listen(browser, site, f"/jobs/{job}/review?item=p1-e3")
     button = page.locator("[data-hear]").first
     button.wait_for(state="visible")
-    assert button.inner_text().startswith("Hear this")
+    assert button.inner_text().startswith("Play")
     button.click()
     text = spoken(page)
-    assert text and text[0].startswith("Converted page: x plus 1")
-    assert "PDF text: nothing" in " ".join(text)
+    assert "x plus 1" in " ".join(text)
     assert button.inner_text().startswith("Stop")
     button.click()  # a second press stops it
-    assert button.inner_text().startswith("Hear this")
+    assert button.inner_text().startswith("Play")
     context.close()
 
 

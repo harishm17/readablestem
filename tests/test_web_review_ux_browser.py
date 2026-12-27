@@ -179,9 +179,9 @@ def test_the_keyboard_reaches_the_decision_and_follows_it(site, browser, job):
     page.keyboard.press("Tab")
     assert focused(page) == "Skip to main content"
     page.keyboard.press("Tab")
-    assert focused(page) == "Skip to the decision"
+    assert focused(page) == "Skip to the question"
     page.keyboard.press("Enter")
-    assert focused(page).startswith("#decision-title Decision 1 of 3")
+    assert focused(page).startswith("#decision-title Should the ω be bold here?")
     tabs = 2
     while not focused(page).startswith("Use bold ω"):
         page.keyboard.press("Tab")
@@ -195,7 +195,7 @@ def test_the_keyboard_reaches_the_decision_and_follows_it(site, browser, job):
     assert "Equation 1: Saved. Students get this version." in (
         page.locator("#decision-notice").inner_text()
     )
-    assert page.title().startswith("Decision 2 of 3: Review")
+    assert page.title().startswith("Question 2 of 3: Review")
     # Undo is just before the heading: one Shift+Tab.
     page.keyboard.press("Shift+Tab")
     assert focused(page).startswith("Undo")
@@ -254,7 +254,7 @@ def test_stale_undo_and_anyway_work_without_javascript(site, browser, job):
     assert "Equation 1 is now: edited by you." in notice.inner_text()
     _wait_active(page, "stale-notice")  # it takes focus, like the error summary
     page.get_by_role("link", name="Reload this page").click()
-    assert page.locator("#decision-title").inner_text().startswith("Decision 1 of 3")
+    assert page.locator("#decision-title").inner_text().startswith("Should the ω be bold here?")
     # Undo the other tab's decision from that tab, then use a plain omega anyway here.
     # Wait for the Undo's form post to land before closing the tab: closing it mid-request
     # (JavaScript off, so the click is a real navigation) can hang the close.

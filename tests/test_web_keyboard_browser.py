@@ -287,22 +287,22 @@ def test_the_whole_review_is_decided_and_undone_by_keyboard_with_focus_on_the_ne
 
     def lands_on_heading(text: str) -> None:
         state = focus_summary(page)
-        assert state["tag"] == "h2" and state["id"] == "decision-title", state
+        assert state["tag"] == "h1" and state["id"] == "decision-title", state
         assert text in state["text"], state
 
     tab_to(page, "^Keep plain ω")
     activate(page)
-    lands_on_heading("Decision 2 of 3: Does this describe the figure?")
+    lands_on_heading("Does this describe the figure?")
     tab_to(page, "^Looks right")
     activate(page)
-    lands_on_heading("Decision 3 of 3")
+    lands_on_heading("Is “Teacher Support” a heading?")
     tab_to(page, "^Make bold text")
     activate(page)
-    lands_on_heading("All decisions made")
+    lands_on_heading("Every question is answered.")
     # Undo is a button in the notice; focus goes back to the decision it reopened.
     tab_to(page, "^Undo")
     activate(page)
-    lands_on_heading("Decision 3 of 3")
+    lands_on_heading("Is “Teacher Support” a heading?")
     # The decision before it is one Shift+Tab away from its heading.
     context.close()
 

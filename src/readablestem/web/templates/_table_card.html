@@ -1,7 +1,7 @@
 {# Audiences: owner, reviewer #}
 {% from "components/forms.html" import form with context %}
 {% from "components/fields.html" import field_classes, field_aria %}
-{% from "_review_shared.html" import error_line, slips_card, other_ways, way with context %}
+{% from "_review_shared.html" import error_line, slips_card, answer, other_ways, way with context %}
 {# The table card (web/table_card.py), on the review screen (routes/split.py) and in the
    list view (routes/review.py). Import it with context: it uses `job`, `csrf_field` and
    `csrf_token`. The table is shown as the student would get it (the output's own
@@ -223,20 +223,24 @@
 {% endif %}
 {% endmacro %}
 
-{# The other choices for a table, folded: keep the picture, or write its words as text, each with
-   what students get. #}
-{% macro table_ways(item, open=False, bare=False) %}
+{# The other choices for a table, folded: its words as text, or a picture with a description. #}
+{% macro table_ways(item, picture=False, bare=False) %}
 {% set t = item.table %}
 {% set eid = item.element_id %}
 {% set name = item.label|lower %}
-{% call other_ways(open=open or item.errors.get("description") or item.values.get("description"), bare=bare) %}
+{% set text = t and t.can_text and not (t.proposal and t.needs_headers) %}
+{% if picture or text or item.can_describe %}
+{% call other_ways(open=item.errors.get("description") or item.values.get("description"), bare=bare, id="ways-" ~ eid) %}
+{% if picture %}
 {% call form("review.decide", "/jobs/" ~ job.id ~ "/review/" ~ eid, {"class": "inline-form"}) %}
   {{ table_fields("split") }}
   {{ way(item.reject.button, "reject", item.reject.consequence, "reject-note-" ~ eid, "reject", none, name) }}
 {% endcall %}
-{% if not (t.proposal and t.needs_headers) %}{{ not_a_table(item, "split") }}{% endif %}
+{% endif %}
+{% if text %}{{ not_a_table(item, "split") }}{% endif %}
 {{ describe_box(item, "split") }}
 {% endcall %}
+{% endif %}
 {% endmacro %}
 
 {% macro table_split_body(p) %}
@@ -265,20 +269,26 @@
 </div>
 {{ table_findings(item) }}
 {{ slips_card(p) }}
-{{ table_correct(item, p) }}
-{# The choices come after what they are about: the two tables, the findings, the way to
-   correct it. The bar follows the headers form: once a header is ticked it saves the headers
-   instead of accepting the table without them. #}
+{# The answers come after what they are about: the two tables and the findings. The first follows
+   the headers form (app.js): once a header is ticked it saves the headers instead of accepting the
+   table without them. #}
 {{ error_line(item, "actions") }}
-{% if t.proposal and (item.offers_accept or t.needs_headers) %}
-{% set follows = item.offers_accept and not t.needs_headers and t.is_data %}
-<div class="decision-bar" role="group" aria-label="Your answer for {{ name }}"{% if follows %} data-decide-form="headers-{{ eid }}"{% endif %}>
-  <div class="decide-row" id="actions-{{ eid }}" tabindex="-1">
-    {% if t.needs_headers %}
-    {# No cell is a header: a person chooses (WS5.2): the first row, the first column, both, or
-       not a table. Accepting without headers is not one of the answers. #}
-    {{ header_choice(item, "split") }}
-    {% elif item.offers_accept %}
+{% set follows = t.proposal and item.offers_accept and not t.needs_headers and t.is_data %}
+{% set grid = t.local and not t.proposal %}
+{# While it waits, a picture is one of the answers; afterwards it is among the other choices. #}
+{% set picture = item.pending and (grid or t.proposal) %}
+{% if picture or (t.proposal and (item.offers_accept or t.needs_headers)) %}
+<ol class="answers" id="actions-{{ eid }}" tabindex="-1" aria-label="What students would get"{% if follows %} data-decide-form="headers-{{ eid }}"{% endif %}>
+  {% if t.proposal and t.needs_headers %}
+  {# No cell is a header: a person chooses (WS5.2): the first row, the first column, both, or
+     not a table. Accepting without headers is not one of the answers. #}
+  {% call answer("As a table with these headers") %}
+  <p class="hint" id="headers-note-{{ eid }}">Screen readers read each header with its cells.</p>
+  <div class="answer-do">{{ header_choice(item, "split") }}</div>
+  {% endcall %}
+  {% elif t.proposal and item.offers_accept %}
+  {% call answer("As a table" if t.is_data else "As text") %}
+  <div class="answer-do">
     {% call form("review.decide", "/jobs/" ~ job.id ~ "/review/" ~ eid, {"class": "inline-form"}) %}
       {{ table_fields("split") }}
       <button type="submit" name="action" value="accept" class="button" data-role="accept"{% if follows %} data-when="same"{% endif %}>{{ item.accept_label }}<span class="visually-hidden"> ({{ name }})</span></button>
@@ -287,23 +297,35 @@
     {% if t.is_data and not t.editing %}
     <a class="button-secondary" href="#table-correct-{{ eid }}" data-role="edit" data-opens-fold>Change the table<span class="visually-hidden"> ({{ name }})</span></a>
     {% endif %}
-    {% endif %}
   </div>
-  {% if t.needs_headers %}<p class="hint decide-note" id="headers-note-{{ eid }}">Screen readers read each header with its cells.</p>{% endif %}
-</div>
-{% elif t.local and not t.proposal %}
-<div class="decision-bar" role="group" aria-label="Your answer for {{ name }}">
-  <div class="decide-row" id="actions-{{ eid }}" tabindex="-1">
+  {% endcall %}
+  {% elif grid %}
+  {% call answer("As a table") %}
+  <p class="hint" id="local-note-{{ eid }}">You can change its headers and cells next.</p>
+  <div class="answer-do">
     {% call form("review.decide", "/jobs/" ~ job.id ~ "/review/" ~ eid, {"class": "inline-form"}) %}
       {{ table_fields("split") }}<input type="hidden" name="action" value="edit"><input type="hidden" name="change" value="use_local">
       <button type="submit" class="{{ 'button-secondary' if t.local_flat else 'button' }}" data-role="use-local" aria-describedby="local-note-{{ eid }}">Use this table<span class="visually-hidden"> for {{ name }}</span></button>
     {% endcall %}
   </div>
-  <p class="hint decide-note" id="local-note-{{ eid }}">You can change its headers and cells next.</p>
-</div>
+  {% endcall %}
+  {% endif %}
+  {% if picture %}
+  {% call answer("As a picture") %}
+  <p class="hint" id="reject-note-{{ eid }}">{{ item.reject.consequence }}</p>
+  <div class="answer-do">
+    {% call form("review.decide", "/jobs/" ~ job.id ~ "/review/" ~ eid, {"class": "inline-form"}) %}
+      {{ table_fields("split") }}
+      <button type="submit" name="action" value="reject" class="button-secondary" data-role="reject" aria-describedby="reject-note-{{ eid }}">{{ item.reject.button }}<span class="visually-hidden"> ({{ name }})</span></button>
+    {% endcall %}
+  </div>
+  {% endcall %}
+  {% endif %}
+</ol>
 {% endif %}
+{{ table_correct(item, p) }}
 {% if p.continue_href %}<p class="table-continue"><a class="button" href="{{ p.continue_href }}">{{ p.continue_label }}</a></p>{% endif %}
-{{ table_ways(item, open=not t.proposal and t.local_flat, bare=item.pending and not t.proposal and not t.local) }}
+{{ table_ways(item, picture=not picture, bare=item.pending and not t.proposal and not t.local) }}
 {{ accept_clean(p.clean_tables, "split") }}
 {% endmacro %}
 

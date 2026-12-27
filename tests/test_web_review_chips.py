@@ -70,7 +70,7 @@ def chipped(tmp_path):
 
 
 def card(env) -> str:
-    return section(screen(env, f"?item={ID}"), 'id="decision"', 'class="optional-area"')
+    return section(screen(env, f"?item={ID}"), 'id="decision"', 'id="page-view"')
 
 
 def pick(env, latex: str):
@@ -103,7 +103,7 @@ def test_a_choice_is_an_ordinary_edit_checked_audited_and_undoable(chipped):
         edits = [e for e in session.scalars(select(ReviewEdit)).all() if e.element_id == ID]
     assert [e.action for e in edits] == ["edit"]
     # the choices are not offered again for a decided item, nor for another reading
-    assert "chips" not in card(chipped)
+    assert 'value="x + y = 2"' not in card(chipped)
     page = screen(chipped, f"?item={ID}")
     version = re.search(r'name="version" value="(\d+)"', page).group(1)  # type: ignore[union-attr]
     undone = chipped.browser.post(
@@ -118,7 +118,7 @@ def test_a_choice_is_an_ordinary_edit_checked_audited_and_undoable(chipped):
     back = stored(chipped).fix_for(ID)
     assert back is not None and back.status is Status.NEEDS_REVIEW
     assert back.equation.latex == "X + y = 2"  # type: ignore[union-attr]
-    assert 'class="chips"' in card(chipped)  # the choice is open again
+    assert 'value="x + y = 2"' in card(chipped)  # the choice is open again
 
 
 # --------------------------------------------------------------------------- the pieces
@@ -203,7 +203,7 @@ def test_the_card_asks_about_one_doubt_only_when_that_is_all_there_is(tmp_path, 
         env.browser = client
         env.job_id = job_id_from(upload(client, review_pdf()))
         env.run_worker()
-        bar = section(card(env), 'class="decision-bar"', "</div>")
+        bar = section(card(env), 'class="answers', "</ol>")
     assert ("Keep “" in bar) is names_it and "mathbf" not in bar
 
 

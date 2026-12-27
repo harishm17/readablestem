@@ -147,11 +147,8 @@
 
   /* Review marks used in the interface (steps, pills, legend). The marks drawn on the page
      image use the fixed --pmark-* below, because that image stays white in every theme. */
-  --mark-required: var(--warn);
   --mark-optional: #3f4c66;
   --mark-current: var(--accent);
-  --on-mark: #ffffff;
-  --desk: #ebefee;
 
   /* Documents drawn as pictures stay white "paper" in dark mode. */
   --paper: #ffffff;
@@ -169,7 +166,6 @@
   --pmark-optional: #4b5a75;
   --pmark-accepted: #1d6b35;
   --pmark-current: #1a4fa0;
-  --tint-required: #fdf3e1;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -199,9 +195,6 @@
     --err-strong: #ffb8b2;
 
     --mark-optional: #aab6cc;
-    --on-mark: #131717;
-    --desk: #232a29;
-    --tint-required: #2a2010;
   }
 }
 

@@ -1113,6 +1113,10 @@ class SplitBuilder:
         decided = ""
         if not fix.pending and fix.decided_by_reviewer:
             decided = "Your answer" if " by you" in item.status_label else "The answer given"
+        # One doubtful symbol and no other repair: its other readings are answers too.
+        chips = panel.chips
+        if chips is not None and len(chips.groups) == 1 and not (found or panel.other):
+            panel.instead, panel.chips = chips.groups[0].chips, None
         panel.answers = equation_answers(
             speech=item.speech or "",
             display=element.display or "inline",

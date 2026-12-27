@@ -1,4 +1,5 @@
 {# Audiences: owner, reviewer #}
+{% from "_icon.html" import icon %}
 {# "Hear this": one small button beside a decision that plays the proposal's spoken form
    and, for an equation, how the PDF's own text layer reads, with the browser's own speech
    (static/listen.js). Hidden until the script finds a speech engine, so without JavaScript
@@ -8,5 +9,15 @@
 <p class="hear"><button type="button" class="button-secondary button-small" data-hear hidden
     data-hear-a="{{ item.hear.a }}"{% if item.hear.a_lead %} data-hear-a-lead="{{ item.hear.a_lead }}"{% endif %}{% if item.hear.b %}
     data-hear-b="{{ item.hear.b }}" data-hear-b-lead="{{ item.hear.b_lead }}"{% endif %}><span data-hear-label>Hear this</span><span class="visually-hidden"> ({{ item.label|lower }})</span></button><span class="hear-note" data-hear-note role="status"></span></p>
+{% endif %}
+{% endmacro %}
+
+{# The same as "Play", beside the button of an answer on the review screen. #}
+{% macro play_button(item, what) %}
+{% if item.hear %}
+<button type="button" class="button-secondary play" data-hear hidden data-hear-idle="Play"
+    data-hear-a="{{ item.hear.a }}"{% if item.hear.a_lead %} data-hear-a-lead="{{ item.hear.a_lead }}"{% endif %}{% if item.hear.b %}
+    data-hear-b="{{ item.hear.b }}" data-hear-b-lead="{{ item.hear.b_lead }}"{% endif %}>{{ icon("play") }}{{ icon("stop") }}<span><span data-hear-label>Play</span><span class="visually-hidden">: {{ what }}</span></span></button>
+<span class="hear-note" data-hear-note role="status"></span>
 {% endif %}
 {% endmacro %}

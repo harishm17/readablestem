@@ -263,7 +263,7 @@ def test_focus_moves_to_the_next_decisions_heading_after_each_decision(site, bro
     page.wait_for_url(f"{url}?item=p1-e6")
     _wait_focus(page, "decision-title")
     status = page.get_by_role("status")
-    assert "Equation 1: Kept as it is. 2 decisions left." in status.inner_text()
+    assert "Equation 1: Kept as it is." in status.inner_text()
     described = page.locator("#decision-title").get_attribute("aria-describedby")
     assert described == "decision-notice"
     context.close()
@@ -284,14 +284,15 @@ def test_the_whole_review_can_be_done_without_javascript(site, browser, job):
     url = f"{site.base}/jobs/{job}/review"
     page.goto(f"{site.base}/jobs/{job}")
     page.get_by_role("link", name=re.compile(r"^Review \d+ decisions?$")).click()
-    assert page.locator("#decision-title").inner_text().startswith("Decision 1 of 3")
+    assert page.locator("#decision-title").inner_text().startswith("Should the ω be bold here?")
     # Decision 1: the omega must be bold; the suggested fix is one button.
     page.get_by_role("button", name="Use bold ω in equation 1").click()
     page.wait_for_url(f"{url}?item=p1-e6")
     assert (
-        "Equation 1: Saved. Students get this version." in page.get_by_role("status").inner_text()
+        "Saved: bold ω." in page.get_by_role("status").inner_text()
     )
     # Decision 2: write better alt text.
+    page.get_by_text("Change the description").first.click()
     page.get_by_label("Short description (alt text) for figure 1").fill(
         "A car drives along a road from a house."
     )
@@ -300,17 +301,16 @@ def test_the_whole_review_can_be_done_without_javascript(site, browser, job):
     # Decision 3: the group, one button for all three.
     page.get_by_role("button", name=re.compile("^Keep as headings at level 2")).click()
     page.wait_for_url(url)
-    assert page.locator("#decision-title").inner_text() == "All decisions made"
-    assert page.get_by_role("link", name="Go to the download").is_visible()
+    assert page.locator("#decision-title").inner_text() == "Every question is answered."
+    assert page.get_by_role("link", name="Download the HTML file").is_visible()
     assert page.locator(".page-scroll .box-required").count() == 0
     review_page = page.url
     page.goto(f"{site.base}/jobs/{job}")
     assert page.locator("#job-status .status-badge").inner_text() == "Converted"
     page.goto(review_page)
     # The optional checks still open without scripts.
-    page.locator("#optional-summary").click()
-    page.get_by_role("link", name="Equation 2, page 1").click()
-    assert page.locator("#decision-title").inner_text().startswith("Optional item")
+    page.get_by_role("link", name="List view").click()
+    assert page.locator("#optional-checks, #item-p1-e5").first.is_visible()
     context.close()
 
 
@@ -367,12 +367,13 @@ def test_keyboard_shortcuts_are_on_by_default_listed_in_view_and_never_fire_whil
     context, page = open_page(browser, site)
     url = f"{site.base}/jobs/{job}/review"
     page.goto(url)
-    # On for someone who never chose. The switch and the keys are in one closed disclosure in
-    # the review header; opened, it stays open on the next page (the switch is used below).
+    # On for someone who never chose. The switch and the keys are in the list view.
+    page.get_by_role("link", name="List view").click()
     assert page.get_by_label("Use keyboard shortcuts").is_checked()
     assert not page.locator("#shortcuts .keys").is_visible()
     page.get_by_text("Keyboard shortcuts", exact=True).click()
     assert page.locator("#shortcuts .keys").is_visible()
+    page.goto(url)
     page.locator("details.edit-box:has(#latex-p1-e2)").evaluate(
         "d => { d.open = true; }"
     )  # closed by default
@@ -402,15 +403,18 @@ def test_keyboard_shortcuts_are_on_by_default_listed_in_view_and_never_fire_whil
     page.keyboard.press("e")
     assert page.evaluate("document.activeElement.id") == "latex-p1-e2"
     # The same switch turns them off, and a reload keeps it off.
+    page.goto(f"{url}/list")
     page.get_by_label("Use keyboard shortcuts").uncheck()
     page.reload()
     assert not page.get_by_label("Use keyboard shortcuts").is_checked()
+    page.goto(f"{url}?item=p1-e2")
     page.locator("#decision-title").focus()
     page.keyboard.press("n")
     page.wait_for_timeout(300)
     assert "item=p1-e6" not in page.url
     # A decides nothing: focus goes to the main answer, here the one the page advises, and the
     # status line says how to choose it.
+    page.goto(f"{url}/list")
     page.get_by_label("Use keyboard shortcuts").check()
     group_url = f"{site.base}/jobs/{advised_bold_job}/review?item={GROUP}"
     page.goto(group_url)

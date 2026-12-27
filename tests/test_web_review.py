@@ -311,14 +311,14 @@ def test_accept_updates_the_result_records_the_edit_and_rerenders(web):
     assert "<strong>Just changed:</strong>" in changed
     assert '<details class="done-group" open>' in page
     progress = page[page.index('id="review-progress"') : page.index('class="review-toc"')]
-    assert "2 decisions left" in progress
+    assert "2 questions left" in progress
 
 
 def test_an_equation_edit_that_fails_a_check_is_not_saved(web):
     before = settled(web)
     response = post(web, "p1-e3", action="edit", latex="\\bad{y}")
     assert response.status_code == 422
-    assert "<title>Error: All items as a list" in response.text
+    assert "<title>Error: Review as a list" in response.text
     assert '<a href="#latex-p1-e3">' in response.text  # error summary links to the field
     # Explained in words that name the problem; the code is for the Details, not here.
     assert (

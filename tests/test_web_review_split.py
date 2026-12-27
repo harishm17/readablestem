@@ -60,7 +60,7 @@ def section(html: str, start: str, end: str) -> str:
 
 
 def panel(html: str) -> str:
-    return section(html, 'id="decision"', 'class="optional-area"')
+    return section(html, 'id="decision"', 'id="page-view"')
 
 
 def stored(env) -> DocumentResult:
@@ -127,12 +127,11 @@ def test_the_review_colours_have_enough_contrast():
     # The numbers on the discs and the page counts are white text: 4.5:1.
     for disc in ("--pmark-required", "--pmark-current", "--ok"):
         assert _contrast(white, colours[disc]) >= 4.5, disc
-    # Text on the review screen's tinted backgrounds.
+    # Text on the review screen's own background.
     pairs = [
-        ("--pmark-required", "--tint-required"),
-        ("--ink", "--desk"),
-        ("--ink-muted", "--desk"),
-        ("--accent", "--desk"),
+        ("--here", "--bg"),
+        ("--ink-muted", "--bg"),
+        ("--accent", "--bg"),
         ("--mark-optional", "--surface"),
     ]
     for text, background in pairs:
@@ -165,7 +164,7 @@ def test_results_stored_before_page_sizes_and_tiers_still_load(split):
     _make_old(split)
     page = screen(split)
     # Without group keys each waiting heading is its own decision again.
-    assert "Decision 1 of 5" in page
+    assert "Question 1 of 5" in page
     # Page sizes come from the PDF itself, so the marks are still placed.
     assert "The marks could not be placed" not in page
     css = split.browser.get(f"/jobs/{split.job_id}/review/marks.css?page=1").text
@@ -199,7 +198,7 @@ def test_the_reader_notes_of_a_page_are_shown_for_every_block_with_or_without_a_
                 }
                 element["findings"] = [words]
         job.result_json = data
-    html = screen(split, "?page=1&accepted=1")
+    html = screen(split, "?page=1&mode=page")
     card = section(html, 'id="page-reader-notes-title"', "</section>")
     about = section(html, 'id="about-page-title"', "</section>")
     assert "could not read the last line &lt;b&gt;x&lt;/b&gt;" in about
@@ -309,7 +308,7 @@ def test_places_of_a_page_with_one_doubt_are_one_card_that_shows_each_of_them(pl
     url = f"/jobs/{places.job_id}/review"
     on_page = ("p1-e0", "p1-e1", "p1-e4")
     # The equation, the figure, the headings, the three places of page 1, the one of page 2.
-    assert "Decision 1 of 5" in text_of(screen(places))
+    assert "Question 1 of 5" in text_of(screen(places))
     # Every place is there to see, on the page and by its words, and opens alone, in both views.
     for page, link in (
         (screen(places, "?item=sg-p1-e0"), "/review?item={}#decision-title"),

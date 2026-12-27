@@ -272,7 +272,7 @@ def test_a_course_pdf_with_kept_pages_is_reported_and_decided_once_per_reason(en
     assert "OCR on" not in page and "run text recognition" not in page
 
     split = text_of(env.browser.get(f"/jobs/{job_id}/review").text)
-    assert "Decision 1 of 2" in split
+    assert "Question 1 of 2" in split
     assert "Pages 2 and 3 are handwritten." in split
     assert "Keep as picture" in split
     assert "type them up (for example in LaTeX or Word)" in split
@@ -306,6 +306,6 @@ def test_one_click_keeps_every_page_of_the_group(env):
     assert statuses["p4-e0"] == ("failed", False)  # the scan is its own decision
     after = text_of(env.browser.get(response.headers["location"]).text)
     assert "Handwritten pages, not converted: Kept 2 as pictures" in after
-    assert "1 decision left" in after
+    assert "Question 2 of 2" in after
     html = env.job(job_id).html or ""
     assert html.count('data-reason="handwritten_page"') == 2  # still kept, marked

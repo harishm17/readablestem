@@ -588,7 +588,6 @@ mtable[data-aligned-rows="false"] mtd[columnalign="left"] { padding-left: 0.4em;
 .undo-form .link-button { min-height: 44px; min-width: 44px; padding: 0; text-align: left; font-weight: 700; }
 .panel-head h1 { margin: 0; max-width: none; font-size: clamp(1.9rem, 1.4rem + 1.6vw, 2.75rem); line-height: 1.08; text-wrap: pretty; }
 #decision-title { scroll-margin-top: var(--space-4); }
-.panel-page .panel-head { margin-bottom: var(--space-3); }
 .question-step { margin: 0 0 var(--space-1); color: var(--ink-muted); }
 .question-status { font-weight: 700; color: var(--ok); }
 .why { margin: var(--space-3) 0; max-width: 46rem; text-wrap: pretty; }
@@ -603,6 +602,7 @@ mtable[data-aligned-rows="false"] mtd[columnalign="left"] { padding-left: 0.4em;
 .pair-side { min-width: 0; }
 .pair-side + .pair-side { margin-top: var(--space-4); }
 .pair .cmp-label { margin-top: 0; }
+.pair .cmp-label:not(:first-child) { margin-top: var(--space-4); }
 /* The student page's side stands on the page itself, like the student page. */
 .pair-side .cmp-frame { padding: var(--space-1) 0; }
 @media (min-width: 30rem) {
@@ -612,7 +612,7 @@ mtable[data-aligned-rows="false"] mtd[columnalign="left"] { padding-left: 0.4em;
 .pair-beside .cmp-math { white-space: normal; }
 /* The item among its words. Forced colors keep the outline. */
 .here { display: inline-block; margin: 0 0.22em; padding: 0 0.08em; outline: 2.5px solid var(--here); outline-offset: 2px; border-radius: 2px; }
-.pair-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); }
+.pair-head { margin-top: var(--space-5); display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); }
 .pair-head .cmp-label, .pair-head .enlarge-link { margin: 0; white-space: nowrap; }
 .cmp-frame { container-type: inline-size; width: 100%; }
 .cmp-label { margin: var(--space-3) 0 var(--space-1); font-size: var(--step-0); font-weight: 700; color: var(--ink); }
@@ -638,8 +638,6 @@ mtable[data-aligned-rows="false"] mtd[columnalign="left"] { padding-left: 0.4em;
 .speech { margin: var(--space-3) 0 0; color: var(--ink-muted); }
 .speech-label { font-weight: 700; }
 /* Words the student page has, as it has them: text read from a picture, a heading. */
-.on-page-text { max-width: none; margin: 0 0 var(--space-3); padding: var(--space-3) var(--space-4); background: var(--paper); color: var(--paper-ink); border: 1px solid var(--border-subtle); border-radius: var(--radius-control); }
-.on-page-heading { font-size: var(--step-2); font-weight: 700; line-height: var(--lh-head); }
 .split-parts { margin: 0 0 var(--space-3); padding: var(--space-3) var(--space-4) var(--space-3) var(--space-6); background: var(--paper); color: var(--paper-ink); border: 1px solid var(--border-subtle); border-radius: var(--radius-control); }
 @media (forced-colors: active) {
   .cmp-row, .cmp-none { border-color: CanvasText; }
@@ -657,13 +655,17 @@ mtable[data-aligned-rows="false"] mtd[columnalign="left"] { padding-left: 0.4em;
 .answer .cmp-math { padding: 0.1em 0; }
 .answer .cmp-math math { display: inline; display: inline math; }
 .says { margin: var(--space-1) 0 0; max-width: 46rem; font-size: var(--step-say); line-height: var(--lh-say); color: var(--ink-muted); overflow-wrap: anywhere; }
-.says b { color: var(--ink); }
+.says b, .says-alone { color: var(--ink); }
 .says[data-saying] { color: var(--ink); }
 .answer .hint { margin: var(--space-2) 0 0; }
 .answer-do { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); margin-top: var(--space-4); }
-.answer-do > button { min-height: var(--target-touch); min-width: 7rem; font-weight: 700; }
+.answer-do > :is(button, a), .answer-do > .inline-form > button { min-height: var(--target-touch); min-width: 7rem; font-weight: 700; }
 .answers.is-open .answer-do { display: none; }
-@media (max-width: 40rem) { .answer-do > button { flex: 1 1 auto; } .answer-do > .play { flex: 0 1 auto; } }
+@media (max-width: 40rem) {
+  .answer-do > :is(button, a, .inline-form) { flex: 1 1 auto; }
+  .answer-do > .inline-form > button { width: 100%; }
+  .answer-do > .play { flex: 0 1 auto; }
+}
 @media (forced-colors: active) { .answers { border-top-color: CanvasText; } }
 
 /* The last line of a question: quiet links. */
@@ -679,7 +681,7 @@ mtable[data-aligned-rows="false"] mtd[columnalign="left"] { padding-left: 0.4em;
 
 /* Equation: the PDF's picture can be shown larger. */
 .enlarge-link { display: inline-flex; align-items: center; min-height: 1.5rem; margin: var(--space-1) 0 var(--space-2); font-size: var(--step--1); }
-@media (max-width: 63.99rem) { .enlarge-link { min-height: 2.75rem; } }
+@media (max-width: 61.99rem) { .enlarge-link { min-height: 2.75rem; } }
 .enlarge-dialog { width: min(96vw, 60rem); max-height: 92vh; padding: var(--space-3); border: 2px solid var(--ink); border-radius: var(--radius-frame); background: var(--bg); color: var(--ink); }
 .enlarge-dialog::backdrop { background: rgb(0 0 0 / 0.6); }
 .enlarge-body { overflow: auto; max-height: 72vh; margin-bottom: var(--space-3); background: var(--paper); border: 1px solid var(--border-subtle); }
@@ -815,7 +817,6 @@ img.image-failed { width: 100%; min-width: 16rem; height: auto; padding: var(--s
    to a fold that has its own save button. The fold the bar opens has no summary of its own. */
 .follows:not(.is-edited) [data-when="edited"], .follows.is-edited [data-when="same"], .table-headers.has-bar [data-role="save"] { display: none; }
 .is-edited [data-role="save"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
-.decision-bar[data-yields].is-open { display: none; }
 .edit-box.from-bar:not([open]) { display: none; }
 .edit-box.from-bar > summary { list-style: none; pointer-events: none; cursor: default; }
 .edit-box.from-bar > summary::-webkit-details-marker { display: none; }
@@ -825,13 +826,9 @@ button[data-tone="quiet"] { background: var(--bg); color: var(--ink); border-col
 button[data-tone="quiet"]:hover { background: var(--surface); color: var(--ink); border-color: var(--ink); }
 /* The details a person rarely needs: folded under "More about this item". Small controls here
    are at least 24px high. */
-.tech { margin-top: var(--space-4); font-size: var(--step-0); }
 /* "More about this item": the details and the report link, folded. */
-.more-box { border-top: 1px solid var(--border-subtle); }
-.more-box > summary { padding: var(--space-2) 0; }
 /* What stands apart from the answer is quieter than the folds that help with it. */
-:is(.more-box, .optional-box, .other-ways) > summary { font-weight: 400; }
-.more-box .tech { margin-top: 0; }
+:is(.optional-box, .other-ways) > summary { font-weight: 400; }
 /* One page as students get it, beside the picture of it; above the picture on a narrow screen,
    where a link goes down to that. */
 .student-frame { display: block; box-sizing: border-box; width: 100%; height: clamp(16rem, 60vh, 32rem); border: 1px solid var(--border-control); background: var(--bg); }
@@ -844,29 +841,6 @@ button[data-tone="quiet"]:hover { background: var(--surface); color: var(--ink);
 .keys div[hidden] { display: none; }
 .keys dd { margin: 0; }
 kbd { border: 1px solid var(--border-control); border-bottom-width: 2px; border-radius: 4px; padding: 0 var(--space-1); background: var(--bg); }
-
-/* The decision bar: the answer, in one block after what it rests on. In a large window, with the
-   picture beside it, the bar stays at the foot while the rest is longer than the window, and what
-   takes focus is scrolled clear of it. In a small one it would cover what is being judged. */
-@media (min-height: 50rem) and (min-width: 64rem) {
-  .decision-bar { position: sticky; bottom: 0; z-index: 2; }
-  .bar-form { display: contents; }
-  html:has(.decision-bar) { scroll-padding-bottom: 10rem; }
-}
-.decision-bar {
-  margin: var(--space-4) 0 var(--space-3); padding: var(--space-3) 0;
-  background: var(--bg); border-top: 2px solid var(--accent);
-  /* what scrolls under it fades out, so a field is not cut off by the line */
-  box-shadow: 0 -0.75rem 0.75rem -0.25rem var(--bg);
-}
-.decision-bar .decide-row { margin: 0; }
-.decision-bar .decide-note { margin: var(--space-2) 0 0; }
-.decision-bar .error-message { margin-top: 0; }
-@media (forced-colors: active) { .decision-bar { border-top-color: CanvasText; } }
-@media (min-width: 64rem) {
-  .decision-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-5); }
-  .decision-bar .decide-note { flex: 1 1 12rem; margin: 0; }
-}
 
 /* What is kept apart from the choices: leaving the original, or the item out of the conversion. */
 fieldset.fallback { margin: var(--space-2) 0 var(--space-3); padding: 0; border: 0; min-width: 0; }
@@ -883,7 +857,6 @@ fieldset.fallback > legend { font-weight: 700; padding: 0; margin: 0 0 var(--spa
 .optional-list { list-style: none; margin: 0; padding: 0; }
 .optional-list li { padding: var(--space-2) 0; border-top: 1px solid var(--border-subtle); }
 .optional-note { display: block; color: var(--ink-muted); font-size: var(--step-0); }
-.optional-none { color: var(--ink-muted); margin: 0; }
 
 /* The page */
 .page-area { min-width: 0; }
@@ -1655,9 +1628,6 @@ section + #upload > h2 { font-size: var(--step-3); }
 }
 @media (forced-colors: active) { .toc { border-color: CanvasText; } }
 .retention-table { min-width: 34rem; }
-.cell-list { margin: 0; padding-left: var(--space-4); }
-.cell-list li { margin: 0 0 var(--space-1); }
-.cell-list li:last-child { margin-bottom: 0; }
 /* Where a document goes (templates/offices.html): the people and services in order, side by side
    when they fit, with an arrow on the rule from each to the next. */
 .data-path { list-style: none; margin: var(--space-4) 0 var(--space-6); padding: 0; display: grid; gap: var(--space-5); }
@@ -1794,7 +1764,7 @@ section + .rows > section:first-child { border-top: 1px solid var(--border-subtl
    grow to --target-touch. The page chips, the Previous and Next page links and every
    .link-button (also where a rule above makes one smaller). */
 @media (pointer: coarse) {
-  .page-chip, .link-button, .parts-row .link-button { min-height: var(--target-touch); min-width: var(--target-touch); }
+  .link-button, .parts-row .link-button { min-height: var(--target-touch); min-width: var(--target-touch); }
   .page-step a { min-height: var(--target-touch); }
 }
 

@@ -101,7 +101,7 @@ def section(html: str, start: str, end: str) -> str:
 
 
 def panel(html: str) -> str:
-    return section(html, 'id="decision"', 'class="optional-area"')
+    return section(html, 'id="decision"', 'id="page-view"')
 
 
 def stored(env) -> DocumentResult:
@@ -134,8 +134,8 @@ def edits(env) -> list[ReviewEdit]:
 
 def test_accept_moves_on_and_the_document_has_the_table(tables):
     page = follow(tables, post(tables, "p1-e1", action="accept"))
-    assert "Decision 1 of 3" in panel(page)
-    assert re.search(r"Table 1: [^<]*2 decisions left", page)
+    assert "Question 1 of 3" in panel(page)
+    assert "Table 1: " in section(page, 'class="decision-notice"', "</div>")
     fix = fix_of(tables, "p1-e1")
     assert (fix.status, fix.reviewed) == (Status.ACCEPTED, True)
     html = with_file(tables).html

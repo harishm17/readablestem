@@ -6,6 +6,7 @@
    `alt_guideline`. Every control is a form field or a button, so it all works without
    JavaScript. #}
 {% from "_hear.html" import hear_button %}
+{% from "_icon.html" import icon %}
 {% from "components/forms.html" import form, submit_button with context %}
 {% from "_crop.html" import crop_image, region_image %}
 {% from "_describe.html" import describe_box with context %}
@@ -93,6 +94,16 @@
 {% endif %}
 {% endmacro %}
 
+{# One row of the answers on the review screen: its name, what students would get, then the
+   buttons (`caller`). `says`: words, set like a reading; `strong`: they are bold on the page. #}
+{% macro answer(name, says="", made=False, attrs="", strong=False) %}
+<li class="answer">
+  <h2 class="answer-name">{% if made %}{{ icon("check") }}{% endif %}{{ name }}</h2>
+  {% if says %}<p class="says says-alone"{{ attrs }}>{% if strong %}<b>{{ says }}</b>{% else %}{{ says }}{% endif %}</p>{% endif %}
+  {{ caller() }}
+</li>
+{% endmacro %}
+
 {# The answers besides "it is right" and "change it", folded: each a button with what it does
    beside it (`way`), so no row of buttons has to be decoded first. `bare`: they are all the
    answers there are, so they are the answer itself and not folded. #}
@@ -134,13 +145,13 @@
 </ul>
 {{ field_error("group-error-" ~ sg.key, sg.error) }}
 {% if sg.accepts %}
-{% call form("review.decide", "/jobs/" ~ job.id ~ "/review/" ~ sg.key, {"class": "bar-form"}) %}
+{% call form("review.decide", "/jobs/" ~ job.id ~ "/review/" ~ sg.key) %}
   {{ hidden }}
-  <div class="decision-bar" role="group" aria-label="One answer for all of them">
-    <div class="decide-row" id="group-actions-{{ sg.key }}" tabindex="-1">
-      <button type="submit" name="action" value="accept" class="button" data-role="accept">{% if sg.accepts == n %}{{ "It looks right" if n == 1 else ("Both look right" if n == 2 else "All " ~ n ~ " look right") }}{% else %}{{ sg.accepts }} of the {{ n }} {{ "looks" if sg.accepts == 1 else "look" }} right{% endif %}</button>
-    </div>
-  </div>
+  <ol class="answers" id="group-actions-{{ sg.key }}" tabindex="-1" aria-label="One answer for all of them">
+    {% call answer("As they are now" if n > 1 else "As it is now") %}
+    <div class="answer-do"><button type="submit" name="action" value="accept" class="button" data-role="accept">{% if sg.accepts == n %}{{ "It looks right" if n == 1 else ("Both look right" if n == 2 else "All " ~ n ~ " look right") }}{% else %}{{ sg.accepts }} of the {{ n }} {{ "looks" if sg.accepts == 1 else "look" }} right{% endif %}</button></div>
+    {% endcall %}
+  </ol>
 {% endcall %}
 {% endif %}
 {% endmacro %}
@@ -216,7 +227,7 @@
 {# A figure's decision. Its fields are open for typing, so the bar follows them (app.js,
    `data-when`): "Looks right" while they are as the student page has them; "Save changes" and
    "Save for later" once one is changed. Without JavaScript every choice shows. #}
-{% macro figure_choices(item, form_id=None) %}
+{% macro figure_choices(item) %}
 {% set eid = item.element_id %}
 {% set name = item.label|lower %}
 {% set same = item.offers_accept %}
@@ -224,14 +235,14 @@
 {% if item.status == "edited" %}<p class="saved-state" id="saved-{{ eid }}">Your changes are on the student page.</p>{% endif %}
 <div class="decide-row" id="actions-{{ eid }}" tabindex="-1">
   {% if same %}
-  <button type="submit"{% if form_id %} form="{{ form_id }}"{% endif %} name="action" value="accept" class="button" data-role="accept" data-when="same">{{ item.accept_label }}<span class="visually-hidden"> ({{ name }})</span></button>
+  <button type="submit" name="action" value="accept" class="button" data-role="accept" data-when="same">{{ item.accept_label }}<span class="visually-hidden"> ({{ name }})</span></button>
   {% endif %}
-  <button type="submit"{% if form_id %} form="{{ form_id }}"{% endif %} name="action" value="edit" class="{{ 'button-secondary' if same else 'button' }}" data-role="save"{% if same %} data-when="edited"{% endif %}>{{ item.save_label }}<span class="visually-hidden"> ({{ name }})</span></button>
+  <button type="submit" name="action" value="edit" class="{{ 'button-secondary' if same else 'button' }}" data-role="save"{% if same %} data-when="edited"{% endif %}>{{ item.save_label }}<span class="visually-hidden"> ({{ name }})</span></button>
   {% if item.pending %}
-  <button type="submit"{% if form_id %} form="{{ form_id }}"{% endif %} name="action" value="save" class="button-secondary" data-tone="quiet" data-role="save-later" data-when="edited" aria-describedby="later-note-{{ eid }}">Save for later<span class="visually-hidden"> ({{ name }})</span></button>
+  <button type="submit" name="action" value="save" class="button-secondary" data-tone="quiet" data-role="save-later" data-when="edited" aria-describedby="later-note-{{ eid }}">Save for later<span class="visually-hidden"> ({{ name }})</span></button>
   {% endif %}
 </div>
-{% if item.pending %}<p class="hint decide-note" id="later-note-{{ eid }}" data-when="edited">Save for later keeps your words and leaves the decision open.</p>{% endif %}
+{% if item.pending %}<p class="hint decide-note" id="later-note-{{ eid }}" data-when="edited">Save for later keeps your words and leaves the question open.</p>{% endif %}
 {% endmacro %}
 
 {# "Keep without a description": the one choice that takes the description away from students
