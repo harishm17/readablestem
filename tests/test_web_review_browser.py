@@ -215,9 +215,9 @@ def test_decisions_work_without_javascript(site, browser, job):
     url = review_url(site, job)
     page.goto(url)
     assert page.get_by_role("button", name=re.compile("^Accept (all|these)")).count() == 0
-    page.locator("#acknowledge-p3-e1").check()
-    page.locator("#fix-p3-e1").get_by_role(
-        "button", name="Keep without a description (figure 2)"
+    page.locator("#acknowledge-p1-e2").check()
+    page.locator("#fix-p1-e2").get_by_role(
+        "button", name="Keep without a description (figure 1)"
     ).click()
-    assert page.url == f"{url}?at=item-p3-e2#item-p3-e2"
+    assert page.url == f"{url}?at=item-p1-e3#item-p1-e3"
     context.close()
