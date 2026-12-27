@@ -3,15 +3,15 @@
 Run: uv run python scripts/brand_icons.py          (writes the files below)
      uv run python scripts/brand_icons.py --check  (exits 1 when a committed file differs)
 
-The mark is the header's: an outlined page with three lines of text. It is drawn once, in the
+The mark is the header's: an outlined page with a fraction. It is drawn once, in the
 accent color, in `web/static/icon.svg` (the SVG icon; the file also carries the dark-mode accent).
 The script renders that file with PyMuPDF and writes, into `web/static/`:
 
-- `favicon.ico`: 16, 32 and 48 px, the mark alone on a transparent ground;
+- `favicon.ico`: 16, 32 and 48 px, the mark on white for tabs without theme support;
 - `icon-192.png`, `icon-512.png` (the web manifest) and `apple-touch-icon.png` (180 px): the mark
   on the page background, opaque (iOS fills a transparent ground with black);
 - `social-card.png`: 1200 by 630, the mark, the name and the equation block, set in the site's own
-  fonts (Source Sans 3, and Latin Modern Math for the equation, both under `static/vendor/fonts`).
+  fonts (Source Sans 3, Source Serif 4 and Latin Modern Math).
 
 Colors come from `static/tokens.css` (the light values), so a token change and a rerun keep the
 files in step; the script refuses to run when the SVG's color is not the `--accent` token.
@@ -36,6 +36,7 @@ ROOT = Path(__file__).resolve().parent.parent
 STATIC = ROOT / "src" / "readablestem" / "web" / "static"
 FONTS = STATIC / "vendor" / "fonts"
 SANS = FONTS / "source-sans-3-5.3.1-latin-{weight}.woff2"
+SERIF = FONTS / "source-serif-4-5.3.1-latin-600.woff2"
 MATH = ROOT / "scripts" / "assets" / "latinmodern-math.otf"
 
 ICO_SIZES = (16, 32, 48)
@@ -56,10 +57,14 @@ def rgb(color: str) -> tuple[int, int, int]:
     return int(color[1:3], 16), int(color[3:5], 16), int(color[5:7], 16)
 
 
-def render_mark(side: int) -> Image.Image:
-    """The SVG icon at `side` pixels square, with a transparent ground."""
-    page = pymupdf.open(STATIC / "icon.svg")[0]
-    pixmap = page.get_pixmap(matrix=pymupdf.Matrix(side / page.rect.width, side / page.rect.height))
+def render_mark(side: int, paper: str | None = None) -> Image.Image:
+    """Keep the corners transparent. Only the ICO needs its own paper on a dark tab."""
+    svg = (STATIC / "icon.svg").read_text(encoding="utf-8")
+    if paper:
+        svg = svg.replace("<rect ", f'<rect fill="{paper}" ')
+    page = pymupdf.open(stream=svg.encode(), filetype="svg")[0]
+    scale = pymupdf.Matrix(side / page.rect.width, side / page.rect.height)
+    pixmap = page.get_pixmap(matrix=scale, alpha=True)
     return Image.open(io.BytesIO(pixmap.tobytes("png"))).convert("RGBA")
 
 
@@ -69,10 +74,10 @@ def png(image: Image.Image) -> bytes:
     return out.getvalue()
 
 
-def ico() -> bytes:
+def ico(paper: str) -> bytes:
     """An ICO holding one PNG frame per size, each drawn from the SVG at that size (Pillow's own
     writer scales one image down, which blurs the 16 px frame)."""
-    frames = [png(render_mark(size)) for size in ICO_SIZES]
+    frames = [png(render_mark(size, paper)) for size in ICO_SIZES]
     header = struct.pack("<HHH", 0, 1, len(frames))
     offset = len(header) + 16 * len(frames)
     entries = b""
@@ -95,61 +100,43 @@ def font(weight: int, size: int) -> ImageFont.FreeTypeFont:
 
 
 def social_card(color: dict[str, str]) -> Image.Image:
-    width = CARD[0]
-    ground, ink, muted = rgb(color["--bg"]), rgb(color["--ink"]), rgb(color["--ink-muted"])
-    image = Image.new("RGBA", CARD, (*ground, 255))
+    """Line up the bar of the landing page fraction with the word students hear."""
+    ink, muted = rgb(color["--ink"]), rgb(color["--ink-muted"])
+    accent, rule = rgb(color["--accent"]), rgb(color["--border-subtle"])
+    image = Image.new("RGB", CARD, rgb(color["--bg"]))
     draw = ImageDraw.Draw(image)
-    draw.rectangle((0, 0, width, 16), fill=rgb(color["--accent"]))
 
-    left = 88
-    image.alpha_composite(render_mark(88), (left, 76))
-    draw.text((left + 88 + 28, 118), "ReadableSTEM", font=font(700, 84), fill=ink, anchor="lm")
+    left = 72
+    mark = render_mark(68)
+    image.paste(mark, (left, 58), mark)
+    draw.text((160, 91), "ReadableSTEM", font=font(700, 68), fill=ink, anchor="lm")
     draw.text(
-        (left, 218),
-        "Accessible HTML from STEM course PDFs",
-        font=font(400, 44),
-        fill=muted,
+        (left, 191),
+        "Turn PDFs into web pages with spoken equations.",
+        font=ImageFont.truetype(str(SERIF), 44),
+        fill=ink,
         anchor="lm",
     )
 
-    panel = (left, 270, width - left, 500)
-    draw.rounded_rectangle(panel, radius=16, fill=rgb(color["--surface"]))
-    middle = 560
-    draw.line(
-        (middle, panel[1] + 28, middle, panel[3] - 28), fill=rgb(color["--border-subtle"]), width=2
-    )
-    label = font(700, 28)
-    draw.text((left + 36, 318), "In the PDF", font=label, fill=muted, anchor="lm")
-    draw.text((middle + 44, 318), "In the web page", font=label, fill=muted, anchor="lm")
+    pdf, speech = 310, CARD[0] - 310
+    for x, label in ((pdf, "In the PDF"), (speech, "What students hear")):
+        half = pdf - left
+        draw.line((x - half, 256, x + half, 256), fill=rule, width=3)
+        draw.text((x, 300), label, font=font(700, 34), fill=muted, anchor="mm")
 
-    # The equation v = Δx / Δt in Latin Modern Math (math italic letters U+1D463, U+1D465, U+1D461).
-    math = ImageFont.truetype(str(MATH), 72)
-    baseline, gap = 440, 28
-    lead = "\U0001d463 ="
-    draw.text((left + 36, baseline), lead, font=math, fill=ink, anchor="ls")
-    top, bottom = "Δ\U0001d465", "Δ\U0001d461"
-    fraction_x = left + 36 + int(math.getlength(lead)) + gap
-    fraction_w = int(max(math.getlength(top), math.getlength(bottom))) + 24
-    centre = fraction_x + fraction_w / 2
-    bar = baseline - 24
-    draw.text((centre, bar - 14), top, font=math, fill=ink, anchor="ms")
-    draw.text((centre, bar + 62), bottom, font=math, fill=ink, anchor="ms")
-    draw.line((fraction_x, bar, fraction_x + fraction_w, bar), fill=ink, width=3)
+    # Equation 2.4 in the demo. Bold upright d and italic t match the original.
+    math = ImageFont.truetype(str(MATH), 108)
+    bar, reach = 453, 86
+    draw.text((pdf, bar - 19), "Δ\U0001d41d", font=math, fill=ink, anchor="ms")
+    draw.line((pdf - reach, bar, pdf + reach, bar), fill=accent, width=7)
+    draw.text((pdf, bar + 97), "Δ\U0001d461", font=math, fill=ink, anchor="ms")
 
-    body = font(400, 38)
-    for number, line in enumerate(
-        ("Real maths (MathML) that a", "screen reader can read,", "not a picture of it")
-    ):
-        draw.text((middle + 44, 376 + 46 * number), line, font=body, fill=ink, anchor="lm")
-
-    draw.text(
-        (left, 566),
-        "readablestem.com  ·  free and open source  ·  instructor reviews before sharing",
-        font=font(400, 30),
-        fill=muted,
-        anchor="lm",
-    )
-    return image.convert("RGB")
+    voice = ImageFont.truetype(str(SERIF), 54)
+    draw.rectangle((speech - reach, bar - 28, speech + reach, bar + 29), fill=accent)
+    draw.text((speech, bar - 75), "cap delta bold d", font=voice, fill=ink, anchor="mm")
+    draw.text((speech, bar - 3), "over", font=voice, fill=rgb(color["--on-accent"]), anchor="mm")
+    draw.text((speech, bar + 69), "cap delta t", font=voice, fill=ink, anchor="mm")
+    return image
 
 
 def build() -> dict[str, bytes]:
@@ -158,7 +145,7 @@ def build() -> dict[str, bytes]:
     svg = (STATIC / "icon.svg").read_text(encoding="utf-8")
     if color["--accent"] not in svg:
         sys.exit(f"icon.svg does not use the --accent token {color['--accent']}")
-    files = {"favicon.ico": ico(), "social-card.png": png(social_card(color))}
+    files = {"favicon.ico": ico(color["--bg"]), "social-card.png": png(social_card(color))}
     for name, side in TOUCH.items():
         files[name] = png(touch_icon(side, color["--bg"]))
     return files

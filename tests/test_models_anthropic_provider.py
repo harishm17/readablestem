@@ -64,11 +64,11 @@ def test_the_privacy_page_names_the_provider_that_receives_the_images(tmp_path):
 
     with WebEnv(tmp_path / "openai", model_provider="openai").running() as client:
         page = client.get("/privacy").text
-    assert "OpenAI." in page and "Anthropic" not in page
+    assert "Sent to OpenAI's API" in page and "Anthropic" not in page
 
     claude = WebEnv(tmp_path / "claude", model_provider="anthropic", fake_models=True)
     with claude.running() as client:
         page = client.get("/privacy").text
-    assert "<strong>Anthropic.</strong>" in page and "Anthropic's API" in page
+    assert "Sent to Anthropic's API" in page
     assert "OpenAI" not in page
     assert "TODO(Harish)" not in page  # the note for Harish is a template comment

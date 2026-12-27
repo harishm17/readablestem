@@ -6,7 +6,7 @@ The web route owns the transaction; this module owns the rules:
   fix has nothing to accept, and an invalid proposal must be edited, which re-validates
   it; the reviewer can also keep the original by rejecting it), and never with a field
   of the form changed from the proposal (the change would be dropped silently: the
-  reviewer is asked to Save edit it or undo it),
+  reviewer is asked to save it or undo it),
 - edit: the reviewer's LaTeX / alt text / heading level (and a figure's long
   description, `pipeline.figure_details`) goes through the same cleaning
   and deterministic validators as model output (`equation_step.clean_latex`,
@@ -92,14 +92,17 @@ from readablestem.core.types import (
     TableGrid,
     grid_problems,
 )
+from readablestem.pipeline.assemble import equation_number
 from readablestem.pipeline.notices import TEXT_DECISION_KINDS, TEXT_NOTICE_OF
 from readablestem.pipeline.page_type import KEPT_IMAGE_REASONS, KEPT_PAGE_REASONS
 from readablestem.pipeline.speech import SPEECH_VERSION
 from readablestem.web import reading_chips
-from readablestem.web.edit_check import MEANING_CODES
+from readablestem.web.db import db_safe
 from readablestem.web.messages import explain_check
 
 if TYPE_CHECKING:
+    from fastapi import Request
+
     from readablestem.pipeline.assemble import Stamp
     from readablestem.web.db import Job
     from readablestem.web.page_edits import StructureChange
@@ -108,7 +111,7 @@ logger = logging.getLogger(__name__)
 
 ACTIONS = ("accept", "edit", "reject")
 STATUS_FOR_ACTION = {"accept": Status.ACCEPTED, "edit": Status.EDITED, "reject": Status.REJECTED}
-# A figure's alt text saved without deciding (the form's "Save, decide later"): posted as its
+# A figure's alt text saved without deciding (the form's "Save for later"): posted as its
 # own action, applied as an edit that leaves a waiting item waiting (`apply_review(keep_open)`).
 SAVE_ONLY = "save"
 _TICKED = {"on", "true", "1"}
@@ -118,7 +121,7 @@ FIGURE_KEEP_ACK = (
     "Check the box to confirm. Students who use a screen reader will get no description of "
     "this figure."
 )
-# "Describe it in words" on an item kept as an image (T3-16): the text becomes the image's
+# "Describe it in words" on an item kept as a picture (T3-16): the text becomes the image's
 # alt text after the same checks as any alt text (`describe_in_words`).
 DESCRIBE = "describe"
 # "Ask the model to read it again" and "Not an equation" on an equation card (WS8.5, WS4.5):
@@ -130,8 +133,8 @@ NOT_EQUATION = "not_equation"
 ITEM_WRITES = frozenset({"read_again", NOT_EQUATION})
 MAX_LATEX_CHARS = 5000
 TEXT_EDIT_ELSEWHERE = (
-    "Change the words of this text with “Change the words” on the page, then Accept it; "
-    "or keep it as an image."
+    "Change the words of this text with “Change the words” on the page, then choose Looks right; "
+    "or keep it as a picture."
 )
 MAX_ALT_CHARS = 1000
 
@@ -143,7 +146,7 @@ GROUP_SLUGS = {
     Kind.FIGURE: "figures",
     Kind.TABLE: "tables",
     Kind.HEADING: "headings",
-    # Text with a decision of its own: read from an image of a scanned or handwritten page
+    # Text with a decision of its own: read from a picture of a scanned or handwritten page
     # (ADR 0007), or a paragraph or list item layout doubts (`pipeline.notices.text_decisions`).
     # Accept it; a scanned page's text can also be kept as the picture. Its words are
     # changed in the split view (`web.page_edits.edit_text`).
@@ -207,6 +210,35 @@ def bump_result_version(job: Job) -> int:
     return job.result_version
 
 
+READ_TAKEN_BACK = "The student page no longer says it was read against the original."
+
+
+def store_change(
+    request: Request,
+    job: Job,
+    result: DocumentResult,
+    changes: Sequence[ReviewChange | StructureChange],
+) -> int:
+    """Store the result a review write or a page edit has changed (`changes`), and count the
+    write (its number is returned). Every such write goes through here, because a change to what
+    students get takes back "I have read it against the PDF" (nobody has read this version), and
+    the write's notice says so; "Looks right" on an optional note changes nothing they get. The
+    caller has marked the file out of date (`output.output_changed`)."""
+    if not all(isinstance(c, ReviewChange) and c.same_content for c in changes):
+        take_back_reading(request, result)
+    job.result_json = db_safe(result.model_dump(mode="json", exclude={"html"}))
+    return bump_result_version(job)
+
+
+def take_back_reading(request: Request, result: DocumentResult) -> None:
+    """The document is about to change: nobody has read the new version."""
+    from readablestem.web.deps import say_also
+
+    if result.read_through_on is not None:
+        result.read_through_on = None
+        say_also(request, READ_TAKEN_BACK)
+
+
 def is_stale(current: int | None, sent: str) -> bool:
     """A form drawn at another version than the job's now. A form without the field (a
     page opened before the guard existed, a script) is not stale: the guard is there for
@@ -231,7 +263,7 @@ class ReviewChange:
     note: str = ""
     # An edit used although it differs from the PDF where it changes the meaning.
     anyway: bool = False
-    # A figure's text saved without deciding ("Save, decide later"): the item still waits.
+    # A figure's text saved without deciding ("Save for later"): the item still waits.
     kept_open: bool = False
     # What the same edit changed in another fix: a table cell and the equation behind it are one
     # reading (`pipeline.table_math`), so editing one writes the other. Recorded and undone with it.
@@ -245,6 +277,12 @@ class ReviewChange:
             and self.before.get("status") == Status.ACCEPTED.value
             and not self.before.get("reviewed")
         )
+
+    @property
+    def same_content(self) -> bool:
+        """Students get the same: a person only looked at what was there, or undid that."""
+        kept = (SNAPSHOT_FIELDS | LATER_SNAPSHOT_FIELDS) - {"checks", "reviewed"}
+        return all(self.before.get(name) == self.after.get(name) for name in kept)
 
     @property
     def element_id(self) -> str:
@@ -307,7 +345,7 @@ KEPT_IMAGES_SLUG = "pages"
 
 def kept_images_apart(groups: list[FixGroup]) -> list[FixGroup]:
     """The figure group split in two for the list view: the figures, then the pages and
-    handwriting kept as images (`is_kept_image`), which are not figures in words."""
+    handwriting kept as pictures (`is_kept_image`), which are not figures in words."""
     out: list[FixGroup] = []
     for group in groups:
         if group.kind is not Kind.FIGURE:
@@ -354,16 +392,18 @@ def group_fixes(result: DocumentResult) -> list[FixGroup]:
 def item_numbers(result: DocumentResult) -> dict[str, int]:
     """element_id -> 1-based number within its kind, in reading order. Stable while the
     reviewer works (unlike a position in the review order, which changes after every
-    decision), so "Equation 3" means the same equation in every message."""
+    decision), so "Equation 3" means the same equation in every message. Equations that are
+    named by their printed number (`_printed_equations`) are counted after the others."""
     position = _positions(result)
+    printed = _printed_equations(result)
     numbers: dict[str, int] = {}
     for kind in GROUP_KINDS:
         ordered = sorted(
             (f.element_id for f in result.fixes if f.kind is kind and not is_kept_image(f)),
-            key=position.__getitem__,
+            key=lambda element_id: (element_id in printed, position[element_id]),
         )
         numbers.update({element_id: i for i, element_id in enumerate(ordered, start=1)})
-    # A page kept as an image is named by its page (`item_labels`), not as a figure.
+    # A page kept as a picture is named by its page (`item_labels`), not as a figure.
     numbers.update({f.element_id: 0 for f in result.fixes if is_kept_image(f)})
     return numbers
 
@@ -374,10 +414,11 @@ _PRINTED_TABLE_NUMBER = re.compile(r"\s*table\s+(\d+(?:[.\-]\d+)*[a-z]?)\b", re.
 
 def item_labels(result: DocumentResult) -> dict[str, str]:
     """element_id -> the item's name in messages ("Equation 3", "Table 4"). Numbers count
-    within a kind (`item_numbers`), except that tables carry the number their captions
-    print when every table has a "Table N" caption and no two share one: a table the
-    detector missed would otherwise shift every number, and the card titled "Table 3"
-    would show the caption "Table 4"."""
+    within a kind (`item_numbers`), except where the document prints its own. Tables carry the
+    number their captions print when every table has a "Table N" caption and no two share one:
+    a table the detector missed would otherwise shift every number, and the card titled
+    "Table 3" would show the caption "Table 4". An equation carries its printed number
+    ("Equation 2.4"), and the others are then "Unnumbered equation 3"."""
     from readablestem.web.messages import KIND_LABELS
 
     numbers = item_numbers(result)
@@ -386,6 +427,15 @@ def item_labels(result: DocumentResult) -> dict[str, str]:
         if fix.element_id in numbers and fix.element_id not in labels:
             kind = KIND_LABELS.get(fix.kind, fix.kind.value.title())
             labels[fix.element_id] = f"{kind} {numbers[fix.element_id]}"
+    if numbered := _printed_equations(result):
+        for fix in result.fixes:
+            if fix.kind is Kind.EQUATION and not is_kept_image(fix):
+                number = numbered.get(fix.element_id)
+                labels[fix.element_id] = (
+                    f"Equation {number}"
+                    if number
+                    else f"Unnumbered equation {numbers[fix.element_id]}"
+                )
     captions = {e.id: e.caption for e in result.elements if e.kind is Kind.TABLE}
     printed: dict[str, str] = {}
     for fix in result.fixes:
@@ -400,8 +450,26 @@ def item_labels(result: DocumentResult) -> dict[str, str]:
     return labels
 
 
+# One printed number, with a letter or a prime at most: not "(1) (2)", and not "*".
+_ONE_NUMBER = re.compile(r"[^\s()\[\],;]*\d[^\s()\[\],;]*")
+
+
+def _printed_equations(result: DocumentResult) -> dict[str, str]:
+    """element_id -> the number printed beside the equation ("2.4"). Empty when two equations
+    share one (chapters joined in one file): a name must mean one item."""
+    shown = {f.element_id for f in result.fixes if f.kind is Kind.EQUATION and not is_kept_image(f)}
+    printed = {
+        e.id: number
+        for e in result.elements
+        if e.id in shown
+        and (number := equation_number(e.equation_label))
+        and _ONE_NUMBER.fullmatch(number)
+    }
+    return printed if len(set(printed.values())) == len(printed) else {}
+
+
 def _kept_image_labels(result: DocumentResult) -> dict[str, str]:
-    """ "Page 3" for a page kept as an image; "Handwriting on page 3" for handwriting on a
+    """ "Page 3" for a page kept as a picture; "Handwriting on page 3" for handwriting on a
     typed page ("Handwriting 2 on page 3" when there is more than one there)."""
     page_of = {e.id: e.page + 1 for e in result.elements}
     kept = [f for f in result.fixes if is_kept_image(f) and f.element_id in page_of]
@@ -517,7 +585,7 @@ def has_proposal(fix: Fix) -> bool:
 
 def can_accept(fix: Fix) -> bool:
     """Only a proposal that passed every error-level check may be accepted as it is;
-    anything else goes through "Save edit", which validates it again. So does a figure whose
+    anything else goes through "Save changes", which validates it again. So does a figure whose
     copy of the picture is lost or unreliable (`figure_details.writing_lost_open`): what it holds
     is the model's uncorrected reading, for a person to correct."""
     from readablestem.pipeline import figure_details
@@ -612,8 +680,8 @@ def apply_review(
 ) -> ReviewChange:
     """Apply one decision to `result` in place. Raises LookupError or ReviewInvalid.
 
-    `keep_open`: a figure's alt text saved without deciding (the figure form's "Save, decide
-    later"): the same edit and checks as "Save and accept", but an item still waiting keeps
+    `keep_open`: a figure's alt text saved without deciding (the figure form's "Save for
+    later"): the same edit and checks as "Save changes", but an item still waiting keeps
     waiting, so the reviewer can come back and accept it.
 
     `anyway`: the reviewer chose "Use my edit anyway" for LaTeX that differs from the
@@ -625,13 +693,13 @@ def apply_review(
     if action == DESCRIBE:
         return describe_in_words(result, fix, form)
     if is_kept_image(fix) and action != "reject":
-        # A page (or handwriting) kept as an image has one decision, keep it: alt text or
+        # A page (or handwriting) kept as a picture has one decision, keep it: alt text or
         # "decorative" would take its "Not converted" mark, or the page, from students.
         raise ReviewInvalid([FieldError(field_id("actions", element_id), KEPT_IMAGE_ONLY)])
     if action not in ACTIONS or (keep_open and (action != "edit" or fix.kind is not Kind.FIGURE)):
         raise ReviewInvalid([FieldError(field_id("actions", element_id), "Choose an action.")])
     if keep_open and not fix.pending:
-        # "Save, decide later" keeps a waiting figure waiting; a decided one has nothing to keep
+        # "Save for later" keeps a waiting figure waiting; a decided one has nothing to keep
         # open (the card does not offer it), so a stale or hand-made form would leave a decision
         # open on a fix nobody is asked about (review 210 L1).
         raise ReviewInvalid([FieldError(field_id("actions", element_id), NOT_WAITING)])
@@ -655,7 +723,7 @@ def apply_review(
     warnings: list[Check] = []
     note = ""
     if action == "accept" and not has_proposal(fix):
-        message = "There is no proposal to accept. Edit it, or reject it to keep the original."
+        message = "Nothing was read here to keep. Edit it, or keep the original."
         if fix.kind is Kind.TABLE:
             message = NO_TABLE_TO_ACCEPT
         elif fix.figure is not None:
@@ -664,33 +732,40 @@ def apply_review(
             )
         raise ReviewInvalid([FieldError(field_id("actions", element_id), message)])
     if action == "accept" and not can_accept(fix):
-        message = "This proposal failed a required check, so it cannot be accepted as it is. "
+        message = "This failed a required check, so it cannot be kept as it is. "
         message += "Edit it, or reject it to keep the original."
         raise ReviewInvalid([FieldError(field_id("actions", element_id), message)])
     if action == "accept" and headers_required(fix):
         raise ReviewInvalid([FieldError(field_id("actions", element_id), NO_HEADERS_TO_ACCEPT)])
     if action == "accept" and fix.heading is not None:
-        _refuse_moved_level(result, element_id, fix.heading.level, then="then Save edit")
+        _refuse_moved_level(result, element_id, fix.heading.level, then="then Save changes")
     if action == "accept":
         _refuse_unsaved_change(fix, form)
     # Only a heading decision can move other headings: the outline before it, to compare.
     places = heading_places(result) if fix.kind is Kind.HEADING else {}
     overridden = False
+    waited = fix.pending
     status = STATUS_FOR_ACTION[action]
     if keep_open:
         status = fix.status  # saved, and still waiting for its decision
     if action == "edit" and fix.kind is Kind.TABLE:
         warnings, note = edit_table(fix, element, form, anyway=anyway)
-        overridden = anyway and any(c.code in MEANING_CODES for c in warnings)
-        if table_still_open(warnings, element_id):
+        overridden = anyway and any(c.code in triage.MEANING_CODES for c in warnings)
+        # A table already accepted is not asked about again because the PDF has no text to hold
+        # it against: that was so before, and no edit can change it.
+        clearable = [c for c in warnings if waited or c.code not in NOTHING_TO_COMPARE]
+        if table_still_open(clearable, element_id):
             # A table is changed one cell or setting at a time: while a required check
             # still fails (a header problem, a cell unlike the PDF, flattened maths), the
             # change is saved and the decision stays open, so one edit cannot settle a
-            # table that is still wrong. Accept (or Keep as image) decides it.
+            # table that is still wrong. Accept (or Keep as picture) decides it.
             status = Status.NEEDS_REVIEW
     elif action == "edit":
+        had_values = fix.figure is not None and fix.figure.data_table is not None
         warnings = _edit(result, fix, element, form, anyway=anyway, keep_open=keep_open)
-        overridden = anyway and any(c.code in MEANING_CODES for c in warnings)
+        if had_values and fix.figure is not None and fix.figure.data_table is None:
+            note = DATA_TABLE_REMOVED
+        overridden = anyway and any(c.code in triage.MEANING_CODES for c in warnings)
     fix.status = status
     fix.by_hand = fix.by_hand or action == "edit"
     if status in {Status.ACCEPTED, Status.EDITED}:
@@ -782,20 +857,13 @@ def _written_through(
     return []
 
 
-UNSAVED = "Choose {save} to use your change, or {undo} to keep the proposal."
+SAVE_CHANGES = "Save changes"  # the save button of every card
+UNSAVED = "Choose {save} to use your change, or {undo} to keep it as it was."
 
 
-def save_label(fix: Fix) -> str:
-    """The save button on this item's card: a figure's "Save and accept" while it waits,
-    else "Save changes"; "Save edit" on every other card."""
-    if fix.figure is not None:
-        return "Save and accept" if fix.pending else "Save changes"
-    return "Save edit"
-
-
-def _unsaved(fix: Fix, undo: str) -> str:
-    """`UNSAVED`, naming the save button the item's card shows."""
-    return UNSAVED.format(save=save_label(fix), undo=undo)
+def _unsaved(undo: str) -> str:
+    """`UNSAVED`, naming the save button the cards show."""
+    return UNSAVED.format(save=SAVE_CHANGES, undo=undo)
 
 
 def _same_text(typed: str, stored: str) -> bool:
@@ -804,9 +872,9 @@ def _same_text(typed: str, stored: str) -> bool:
 
 
 def _refuse_unsaved_change(fix: Fix, form: Mapping[str, str]) -> None:
-    """Raise ReviewInvalid when Accept comes with a field changed from the proposal.
+    """Raise ReviewInvalid when "Looks right" comes with a field changed from the proposal.
 
-    Accept and Save edit share one form, so the fields always come with Accept; Accept
+    Accepting and saving share one form, so the fields always come with Accept; Accept
     keeps the proposal and never reads them. A reviewer who typed a correction and then
     pressed Accept out of habit would lose it without a word (and with it the fix the
     screen asked for), so that is refused with the change kept in the field. Only fields
@@ -816,7 +884,7 @@ def _refuse_unsaved_change(fix: Fix, form: Mapping[str, str]) -> None:
     if fix.equation is not None and "latex" in form:
         typed = form["latex"]
         if not _same_text(typed, fix.equation.latex):
-            message = "You changed the LaTeX. " + _unsaved(fix, "undo it")
+            message = "You changed the LaTeX. " + _unsaved("undo it")
             raise ReviewInvalid([FieldError(field_id("latex", eid), message)], {"latex": typed})
     if fix.figure is not None and "alt" in form:
         from readablestem.pipeline import validate
@@ -825,14 +893,14 @@ def _refuse_unsaved_change(fix: Fix, form: Mapping[str, str]) -> None:
         decorative = form.get("decorative") in {"on", "true", "1"}
         values = {"alt": alt, "decorative": "on" if decorative else "", **_details_values(form)}
         if decorative != fix.figure.decorative:
-            message = "You changed “Decorative”. " + _unsaved(fix, "change it back")
+            message = "You changed “Decorative”. " + _unsaved("change it back")
             raise ReviewInvalid([FieldError(field_id("decorative", eid), message)], values)
         if not decorative and alt != validate.clean_alt(fix.figure.alt):
-            message = "You changed the alt text. " + _unsaved(fix, "undo it")
+            message = "You changed the alt text. " + _unsaved("undo it")
             raise ReviewInvalid([FieldError(field_id("alt", eid), message)], values)
         _refuse_unsaved_details(fix, form, values)
     if fix.heading is not None and "level" in form and form["level"] != str(fix.heading.level):
-        message = "You changed the level. " + _unsaved(fix, "set it back")
+        message = "You changed the level. " + _unsaved("set it back")
         raise ReviewInvalid([FieldError(field_id("level", eid), message)], {"level": form["level"]})
 
 
@@ -892,9 +960,9 @@ def _refuse_no_op(
     """Saving a field as it was is not a correction: say so instead of recording one (it
     would also count as an edit in ops). A rejected fix is the exception: saving its
     proposal unchanged puts it back in the document. So does a figure with an open
-    `picture_writing_lost` decision when the save decides (`deciding`, "Save and accept"): its
+    `picture_writing_lost` decision when the save decides (`deciding`, "Save changes"): its
     text, saved as it is, is the reviewer's own (it has been validated again) and closes the
-    decision. "Save, decide later" decides nothing, so unchanged it is refused as any other."""
+    decision. "Save for later" decides nothing, so unchanged it is refused as any other."""
     from readablestem.pipeline import figure_details
 
     if fix.status is Status.REJECTED or (deciding and figure_details.writing_lost_open(fix.checks)):
@@ -902,7 +970,9 @@ def _refuse_no_op(
     if figure_details.writing_lost_open(fix.checks):
         message = LOST_UNCHANGED
     elif fix.pending and can_accept(fix):
-        message = f"Nothing changed. Choose Accept to keep it as it is, or change the {what} first."
+        message = (
+            f"Nothing changed. Choose Looks right to keep it as it is, or change the {what} first."
+        )
     else:
         message = f"Nothing changed: this is the {what} it already has."
     raise ReviewInvalid([FieldError(fid, message)], values)
@@ -976,8 +1046,10 @@ def _edit_figure(
         validate.check_alt(alt, decorative=decorative, caption=element.caption if element else None)
     )
     if failed := _blocking(checks):
+        long = any(c.code == "too_long" for c in failed)
+        now = f" It has {len(alt)} characters now." if long else ""
         raise ReviewInvalid(
-            [FieldError(fid, "Your alt text was not saved. " + plain_failed(failed))], values
+            [FieldError(fid, f"Your alt text was not saved. {plain_failed(failed)}{now}")], values
         )
     details, detail_checks = _edited_details(
         fix, form, values, decorative=decorative, keep_open=keep_open
@@ -995,15 +1067,15 @@ def _edit_figure(
 # --------------------------------------------------------------------------- describe
 
 DESCRIBE_FIRST = (
-    "Keep it as an image first: a description in words is for an item shown as an image."
+    "Keep it as a picture first: a description in words is for an item shown as a picture."
 )
 DESCRIBE_EMPTY = "Write a description of it in words, or leave it as it is."
 
 
 def can_describe(fix: Fix) -> bool:
-    """An item shown as an image that a description in words can stand for (T3-16): an
+    """An item shown as a picture that a description in words can stand for (T3-16): an
     equation or a table whose original is kept (the reviewer's choice, or nothing usable
-    was made), or a page or handwriting kept as an image. A figure has alt text of its
+    was made), or a page or handwriting kept as a picture. A figure has alt text of its
     own."""
     if fix.kind in {Kind.EQUATION, Kind.TABLE}:
         return fix.status in KEPT_ORIGINAL_STATUSES
@@ -1015,7 +1087,7 @@ def describe_in_words(result: DocumentResult, fix: Fix, form: Mapping[str, str])
     as. It is cleaned and checked exactly like a figure's alt text (invisible format
     characters out, whitespace collapsed, `validate.check_alt`: length, no "image of", no
     file name, no address or markup, not a placeholder), and written escaped like every
-    alt text. Describing an item that waits for a decision keeps it as an image (it is
+    alt text. Describing an item that waits for a decision keeps it as a picture (it is
     the decision); an empty box takes a description away again. Raises ReviewInvalid."""
     from readablestem.pipeline import validate
 
@@ -1041,7 +1113,7 @@ def describe_in_words(result: DocumentResult, fix: Fix, form: Mapping[str, str])
     before = snapshot(fix)
     fix.described = text or None
     if text and fix.status is not Status.REJECTED:
-        fix.status = Status.REJECTED  # described = kept as an image, by the reviewer
+        fix.status = Status.REJECTED  # described = kept as a picture, by the reviewer
         fix.reviewed = True
     _recount(result)
     return ReviewChange(
@@ -1055,11 +1127,24 @@ def describe_in_words(result: DocumentResult, fix: Fix, form: Mapping[str, str])
 # a form without them (the list view) keeps all of them as they are, so an alt-text edit there
 # never loses them.
 _CHECKED = frozenset({"on", "true", "1"})
+_TYPED_MARK = re.compile(r"^( *)[-*] (?=\S)", re.MULTILINE)
+
+
+def typed_list(text: str) -> str:
+    """A long description as typed, its list items marked the way they are stored: a person
+    starts one with a hyphen or an asterisk. Text with program code in it is left alone."""
+    from readablestem.pipeline import figure_details
+
+    if figure_details.CODE_FENCE in text:
+        return text
+    return _TYPED_MARK.sub(rf"\1{figure_details.LIST_MARK}", text)
+
+
 LONG_TOO_LONG = "Keep the longer description under {limit:,} characters."
 FACTS_TOO_LONG = "Keep the list of facts under {limit:,} characters."
 TOO_MANY_FORMULAS = "Not saved: use at most {limit} formulas here."
 LOST_UNCHANGED = (
-    "Nothing changed. Correct the long description, then choose \u201cSave and accept\u201d."
+    "Nothing changed. Correct the long description, then choose \u201cSave changes\u201d."
 )
 NOT_WAITING = "This figure is already decided. Choose \u201cSave changes\u201d to change it."
 LOST_NEEDS_TEXT = "The long description is missing from this form: reload the page and try again."
@@ -1168,15 +1253,15 @@ def _refuse_unsaved_details(fix: Fix, form: Mapping[str, str], values: dict[str,
     if "long_description" in form:
         typed = figure_details.clean_long_description(form["long_description"])
         if typed != (figure.long_description or ""):
-            message = "You changed the longer description. " + _unsaved(fix, "undo it")
+            message = "You changed the longer description. " + _unsaved("undo it")
             raise ReviewInvalid([FieldError(field_id("longdesc", eid), message)], values)
     if "facts" in form and [f.text for f in _typed_facts(figure, form["facts"])] != [
         f.text for f in figure.facts
     ]:
-        message = "You changed the facts. " + _unsaved(fix, "undo it")
+        message = "You changed the facts. " + _unsaved("undo it")
         raise ReviewInvalid([FieldError(field_id("facts", eid), message)], values)
     if form.get("remove_data_table") in _CHECKED and figure.data_table is not None:
-        message = "You chose to remove the data table. " + _unsaved(fix, "uncheck it")
+        message = "You chose to remove the data table. " + _unsaved("uncheck it")
         raise ReviewInvalid([FieldError(field_id("datatable", eid), message)], values)
 
 
@@ -1197,8 +1282,8 @@ def _edited_details(
     removed; when it stays, so do its `figure.data_values` and `figure.values_checked` checks
     (where its values came from is still true), and a figure the reader said a description
     cannot be enough for keeps that decision. A figure with an open `picture_writing_lost`
-    decision is closed only by a deciding save (`keep_open` false, "Save and accept"), which
-    needs the long description in the form and no `[unclear]` left in it; "Save, decide later"
+    decision is closed only by a deciding save (`keep_open` false, "Save changes"), which
+    needs the long description in the form and no `[unclear]` left in it; "Save for later"
     saves the text and keeps the decision open (its check stays on the fix)."""
     from readablestem.pipeline import figure_details, figure_step
 
@@ -1404,7 +1489,7 @@ def is_group_key(target: str) -> bool:
 
 
 def is_page_group_key(target: str) -> bool:
-    """Pages (or handwriting) kept as images for one reason."""
+    """Pages (or handwriting) kept as pictures for one reason."""
     return target.startswith(PAGE_GROUP_PREFIX)
 
 
@@ -1503,13 +1588,13 @@ def apply_group(
 
 # --------------------------------------------------------------------------- kept images
 
-# Pages and handwriting the pipeline kept as images before any model work
+# Pages and handwriting the pipeline kept as pictures before any model work
 # (pipeline.page_type; there is no handwriting or scan conversion). The fixes with one
 # reason share a group key ("pg-" + the first one's element id, pipeline.run) and are one
-# decision: keep them as images, marked "Not converted". A kept image has no proposal,
-# so the decision is the same as "Keep as image" (reject) on each of them.
+# decision: keep them as pictures, marked "Not converted". A kept image has no proposal,
+# so the decision is the same as "Keep as picture" (reject) on each of them.
 KEPT_IMAGE_ONLY = (
-    "This stays an image of the original, marked “Not converted”: there is nothing else "
+    "This stays a picture of the original, marked “Not converted”: there is nothing else "
     "to choose for it."
 )
 
@@ -1543,13 +1628,13 @@ def reject_keeps(origin: str, fix: Fix, element: Element | None) -> str:
 
 
 def is_kept_image(fix: Fix) -> bool:
-    """A page (or a region of handwriting) kept as an image before any model work."""
+    """A page (or a region of handwriting) kept as a picture before any model work."""
     return fix.kind is Kind.FIGURE and fix.reason in KEPT_IMAGE_REASONS
 
 
 def apply_to_waiting(result: DocumentResult, group_key: str) -> GroupOutcome:
     """The one answer of a group for every place of it still waiting: kept images are kept as
-    they are, marked "Not converted" (each one's "Keep as image"), and places with the same
+    they are, marked "Not converted" (each one's "Keep as picture"), and places with the same
     doubt and the same answer are accepted. One that cannot be accepted as it is (`can_accept`)
     is left waiting. Raises LookupError for an unknown group."""
     members = group_members(result, group_key)
@@ -1584,13 +1669,14 @@ TABLE_CHANGES = ("cell", "headers", "use_local", "not_a_table")
 NOT_A_TABLE_NOTE = "It is now written as text, one cell after another, not as a table."
 NO_TEXT_GRID = (
     "There is no text to write for this grid (it has none, or holds math the PDF gives flat). "
-    "Keep the image instead."
+    "Keep the picture instead."
 )
-USE_LOCAL_NOTE = "The table now uses the grid read from the PDF."
+DATA_TABLE_REMOVED = "The data table is removed."
+USE_LOCAL_NOTE = "The table now has the PDF's own rows and columns."
 MAX_CELL_CHARS = 1000
 NO_TABLE_TO_ACCEPT = (
     "There is no rebuilt table to accept. Use the grid read from the PDF, if there is one, "
-    "or keep the image."
+    "or keep the picture."
 )
 NO_HEADERS_TO_ACCEPT = (
     "No cell of this table is a header, so it cannot be accepted as it is. Choose the first "
@@ -1754,7 +1840,7 @@ def edit_table(
     if fix.table is None:
         message = (
             "There is no rebuilt table to change. Use the grid read from the PDF, if there "
-            "is one, or keep the image."
+            "is one, or keep the picture."
         )
         raise ReviewInvalid([FieldError(field_id("actions", eid), message)])
     if not fix.table.grid.is_data and change in {"headers", "cell"}:
@@ -1824,6 +1910,10 @@ def cell_region(
     if box is None:
         return "This cell has no place on the page to read from. Type the LaTeX yourself."
     return grid, cell, box
+
+
+# The checks of a table that say only that the PDF has no text to compare it with.
+NOTHING_TO_COMPARE = frozenset({"no_pdf_text", "no_text_layer"})
 
 
 def table_still_open(failed: list[Check], element_id: str) -> bool:
@@ -1986,7 +2076,7 @@ def is_clean_table(fix: Fix, element: Element | None = None) -> bool:
     """A table that waits for a decision although nothing was found wrong with it (the model
     was not sure enough of it to accept it): a data table with a proposal, no failed check
     of any kind, no structural problem and no maths the PDF gives flat. Accepting it is the
-    answer. A table with a finding, a table kept as an image and a table written as text
+    answer. A table with a finding, a table kept as a picture and a table written as text
     are each their own decision."""
     from readablestem.pipeline.assemble_tables import flattened_cells
 
@@ -2032,6 +2122,11 @@ def accept_clean_tables(result: DocumentResult) -> list[ReviewChange]:
 # --------------------------------------------------------------------------- undo
 
 UNDO_ACTION = "undo"  # ReviewEdit.action of an undo (a write of its own)
+# "I have read it against the PDF", said and taken back (`routes.job_settings`): writes about the
+# whole document, recorded under `WHOLE_DOCUMENT`. They decide no item.
+READ_ACTION, NOT_READ_ACTION = "read_through", "not_read_through"
+READ_ACTIONS = frozenset({READ_ACTION, NOT_READ_ACTION})
+WHOLE_DOCUMENT = "document"
 
 
 def restorable(before: object) -> bool:
@@ -2154,6 +2249,7 @@ def rerender_html(
         footnote_ids=[
             n.element_id for n in result.notices if n.code == "footnote" and n.element_id
         ],
+        read_on=result.read_through_on,
         **({"omitted_pages": result.omitted_pages} if result.omitted else {}),
         **({"left_out_blocks": result.left_out_block_pages} if result.left_out_blocks else {}),
     )

@@ -11,7 +11,7 @@ on it. The pipeline that feeds it is in docs/steps.md.
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="generator" content="ReadableSTEM, pipeline 0.5.41">
+<meta name="generator" content="ReadableSTEM, pipeline 0.5.42">
 <meta name="readablestem-render" content="6">   (assemble.RENDER_VERSION: an older page is made again)
 <meta name="readablestem-version" content="b9487b-12">   (the version id, only when the caller gives one)
 <meta name="dcterms.modified" content="2026-11-10">      (the day of the last change, UTC)
@@ -79,7 +79,7 @@ export's.
 The paragraph above is about the file as written. For Canvas there is a second form of the
 same document, made from the finished HTML alone (no pipeline step changes, and the
 default file is byte for byte as before; the golden tests cover that). The job page's
-"For Canvas (zip with images)" (`GET /jobs/{id}/download/canvas`, owner only; optional
+Canvas zip (`GET /jobs/{id}/download/canvas`, listed for the owner; optional
 `?course=<digits>`) returns a zip:
 
 | File | What it is |
@@ -128,8 +128,8 @@ shows which happens.
 
 ### The Common Cartridge export (`pipeline/export_cartridge.py`, T3-8)
 
-The job page also offers "Download as a Common Cartridge (.imscc)"
-(`GET /jobs/{id}/download/cartridge`, owner only): an IMS Common Cartridge 1.3 package that
+The job page also offers a Common Cartridge (`.imscc`,
+`GET /jobs/{id}/download/cartridge`, listed for the owner): an IMS Common Cartridge 1.3 package that
 Canvas, Blackboard, Moodle and D2L import. It wraps the Canvas export's `index.html` and
 pictures; nothing in the text, MathML, alt text, headings, tables or links is changed.
 
@@ -173,14 +173,15 @@ What Canvas still removes, and why that is accepted:
   width of a space, an attribute Canvas removes, goes into its `style`. Canvas
   draws it with its own MathJax when the page has equations (`enhance-user-content/mathml.js`);
   that happens in the browser and is not tested here.
-- Not tested against a live Canvas, UT Dallas's included; the README says so.
+- Not tested against a live Canvas, UT Dallas's included; the zip's README, the job page and the offices
+  page say so.
 
 ### The Word export (`pipeline/export_docx.py`)
 
 A fourth form of the same document, made from the finished HTML alone (no pipeline step
 changes): a `.docx` with native equations. `readablestem export docx FILE.html OUT.docx
-[--title T]` writes it, and the job page's "Download as Word (.docx)" (`GET
-/jobs/{id}/download.docx`) serves it. Nothing is read but the file: no model, no network.
+[--title T]` writes it, and the job page's Word download
+(`GET /jobs/{id}/download.docx`) serves it. Nothing is read but the file: no model, no network.
 How many equations the file has as words is kept with it (`export_store.NOTE_KIND`) and said on
 the job page beside the download, from the second visit after the file was first made.
 
@@ -191,7 +192,7 @@ is run as a separate program, never linked (THIRD_PARTY_NOTICES.md). The Docker 
 it from the distribution (about 200 MB on disk; the Ubuntu 3.7 package's installed size is
 201,810 kB, so read the real figure from the first Railway build). The tests pass with pandoc
 3.1.3 (Ubuntu 24.04's own package), 3.1.11.1 (Debian trixie, the image, and the version CI installs from pandoc's release, `.github/actions/pandoc`) and 3.7. Without pandoc on `PATH` there is no Word download: the route is a 503 and the
-job page shows no button. The pure-Python alternative was not taken: the Office MathML-to-OMML
+job page lists no Word file. The pure-Python alternative was not taken: the Office MathML-to-OMML
 stylesheet (`MML2OMML.XSL`) ships with Office and is not redistributable, and a converter of
 our own would be a second MathML reader to keep right.
 
@@ -282,7 +283,7 @@ our own would be a second MathML reader to keep right.
 
 A third form of the same document, made from the finished HTML alone like the two above
 (no pipeline step changes). `readablestem export epub FILE.html OUT.epub [--title T]` writes an
-EPUB 3; the job page's "Download as EPUB" (`GET /jobs/{id}/download.epub`) serves the same file. "Download all" (`?format=epub` on `/app/download` and
+EPUB 3; the job page's EPUB download (`GET /jobs/{id}/download.epub`) serves the same file. "Download all" (`?format=epub` on `/app/download` and
 `/courses/{id}/download`) and "Combine parts" (`?format=epub`) give a zip of EPUB files and the
 joined file as an EPUB, up to the HTML zip's 25 documents; a document with a picture the EPUB
 cannot hold is left out of the zip and counted in `contents.txt`. Nothing is read but the file:
@@ -1181,8 +1182,8 @@ is listed under what was not checked. Only files stored before the structure tre
 catalog (`core/structure_move.py`) can say it: a file uploaded now keeps its tree and is read.
 
 `lang_assumed` and `lang_mixed` are required checks: until the owner confirms the language
-or changes it, the job is not "Ready to post" (the state says it is a thing to look at,
-`web.states`). Where the document language
+or changes it, the job's state says it is a thing to look at
+(`look_first`, `web.states`). Where the document language
 came from is `DocumentResult.lang_source`. The job page shows the language and lets the
 instructor change it: the route calls `text_pass.set_document_language(result, tag)` (a
 BCP 47 tag such as "fr" or "pt-BR", or an English name such as "French"; ValueError
@@ -1873,9 +1874,9 @@ so it says no more than was done. It has no review screen's words ("needs review
   of its 5 equations are written so that screen readers can read them aloud; the others are
   pictures." when some are, nothing when none is (the pictures sentence says so);
 - what a person reviewed, in one of three forms: "This version has not been reviewed by a
-  person." until someone makes a decision; "Your instructor reviewed 3 of 5 parts the tool
-  flagged, on October 9, 2026."; and the same with " 1 part was kept as the tool wrote it
-  without a check passing." after an "Accept anyway". An optional note nobody opened is
+  person." until someone makes a decision; "Your instructor reviewed 3 of 5 items the tool
+  flagged, on October 9, 2026."; and the same with " 1 item was kept although a check found that
+  it differs from the original." after such an answer. An optional note nobody opened is
   among the flagged parts and never among the reviewed ones. The date is the day of the
   last decision (`render_html(checked_on=...)`, which the job page's re-render reads from
   the review log); with no recorded decision (decisions carried from an earlier
@@ -1911,7 +1912,7 @@ job id, a hyphen and a count of the changes that have reached the document's out
 (`jobs.output_changed_at`), written in full with no time. The student file says both in its About
 note and its head (`readablestem-version`, `dcterms.modified`); the Word, EPUB and Canvas files
 carry the note's line because they are made from the same page, and nothing is added to their own
-metadata. The job page shows the same line under the title, to the owner and a reviewer. The
+metadata. The job page shows the same line to the owner and a reviewer. The
 assembler takes the stamp as a parameter and reads no clock and no database: the web app passes
 `web.output.stamp_of(job)`; the command line has no job, so it gives none and its files say
 nothing of a version rather than invent an id. Which changes count is in docs/web.md "The output
@@ -2106,15 +2107,14 @@ draws bullets with Symbol glyphs at private-use code points); the HTML file stay
    the PDF (also when the run fails), so a long-lived worker does not keep a user's
    document in memory until newer jobs evict it.
 9. `pipeline.source_facts.measure` reads the PDF once more for the job page's
-   before/after card (tagged, /Lang, title, bookmarks, pictures and, in a tagged PDF,
+   comparison with the PDF (tagged, /Lang, title, bookmarks, pictures and, in a tagged PDF,
    pictures with alt text, links; from the elements and fixes: equations, those whose
    text layer loses a fraction, root or script, bold math letters stored as plain
    characters, tables). Numbers only; a fact it cannot read keeps its default, and it
    never fails the run.
 10. `render_html` (with the caller's optional `notice` and `source_note`), then
    `static_checks`.
-11. `pipeline.notices.from_fixes` derives the notices that follow from the fixes (a
-   table shown as an image, a scanned page, a color-only figure, a chart or diagram
+11. `pipeline.notices.from_fixes` derives the notices that follow from the fixes (a table shown as a picture, a scanned page, a color-only figure, a chart or diagram
    without a long description) and merges them with the
    others on `DocumentResult.notices` (one per code and element, or code and page with a
    count).
@@ -2213,7 +2213,7 @@ Keep the two in step when a limit changes.
   in a figure's caption. A link whose rectangle covers only part of a word links that
   part.
 - Link text is kept as printed, also when it says nothing on its own ("click here"):
-  only the instructor can reword it (the job page lists it as “Worth a look”).
+  only the instructor can reword it (the job page lists it in `#worth-checking`).
 - Language detection needs about 100 letters of prose; a short handout of mostly math is
   assumed to be English unless the PDF says otherwise, and the job then waits for you to
   confirm the language. You can also choose the language when you upload. A passage is

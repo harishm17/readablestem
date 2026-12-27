@@ -111,7 +111,8 @@ def test_a_part_with_a_decision_open_is_held_back_like_in_download_all(web):  # 
     assert "p5-e0" not in ids_of(html) and {"p1-e0", "p9-e0"} <= set(ids_of(html))
     assert "Pages 5, 6, 7 and 8 of the original PDF were left out of this file." in html
     page = text_of(web.alice.get(f"/jobs/{jobs[0].id}").text)
-    assert "Combine the 2 ready parts (leaves out 1)" in page  # as the combine page counts
+    assert "Combine the 2 ready parts" in page  # as the combine page counts
+    assert "1 part is not ready and will be left out" in page
     with session_scope(web.ctx.factory) as session:  # a second part with a decision open
         row = session.get(Job, jobs[2].id)
         result = dict(row.result_json)
@@ -120,7 +121,7 @@ def test_a_part_with_a_decision_open_is_held_back_like_in_download_all(web):  # 
         ]
         row.result_json = result
     page = text_of(web.alice.get(f"/jobs/{jobs[0].id}").text)
-    assert "Combining needs at least two ready parts; 1 is ready now (2 of" in page
+    assert "Combining needs at least two ready parts. 1 is ready now." in page
 
 
 # ------------------------------------------------------------------- Word and EPUB

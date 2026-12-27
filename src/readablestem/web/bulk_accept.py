@@ -4,16 +4,16 @@ A document with 300 pages asks for about 540 single decisions (`docs/web.md`, "R
 scale"). Two groups of them are waiting only because the model was not sure enough to
 accept them itself, while every automatic check passed:
 
-- *equations* whose proposal failed no check and had no reason to be set aside ("Accept all
-  remaining equations whose checks passed");
+- *equations* whose proposal failed no check and had no reason to be set aside ("Accept many
+  equations");
 - *figures* that have generated alt text (not marked decorative, not empty) and failed no
-  check ("Accept all figures that have generated alt text").
+  check.
 
 Only an undecided fix (`needs_review`) in exactly those states is touched. Each one goes
 through the ordinary Accept (`web.review.apply_review`), so each is recorded as a
 `ReviewEdit` marked `bulk` and the whole action is one write that one Undo takes back.
 Nothing is decided for a fix with a failed check, a heading group, or a
-page kept as an image: those stay for a person.
+page kept as a picture: those stay for a person.
 """
 
 from __future__ import annotations
@@ -43,6 +43,7 @@ class BulkKind:
     one: str
     many: str
     title: str  # the action in words, without a count
+    passed: str  # what the tool can say of every item listed
     nothing: str
     tail: str  # after "Accepted 3 equations": what they have in common
 
@@ -53,8 +54,9 @@ BULK_KINDS = {
         Kind.EQUATION,
         "equation",
         "equations",
-        "Accept equations that passed every check",
-        "No equation is waiting with every check passed.",
+        "Accept many equations",
+        "The automatic checks found nothing wrong with these equations.",
+        "No equations are left to accept together.",
         "whose checks passed",
     ),
     "figures": BulkKind(
@@ -62,8 +64,9 @@ BULK_KINDS = {
         Kind.FIGURE,
         "figure",
         "figures",
-        "Accept figures with generated alt text",
-        "No figure is waiting with alt text and every check passed.",
+        "Accept many figures",
+        "These descriptions were written automatically and passed the automatic checks.",
+        "No figures are left to accept together.",
         "with generated alt text",
     ),
 }

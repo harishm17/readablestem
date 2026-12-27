@@ -108,7 +108,7 @@ def test_a_page_a_cap_stopped_the_reader_before_is_named_as_left_to_the_rules(we
     job_id = convert(web, stopped_by="budget_daily", notices=[left])
     assert web.job(job_id).error_code == "budget_daily"
     text = page_text(web.browser.get(f"/jobs/{job_id}").text)
-    assert "Page 1 was not read" in text
+    assert "Page 1 was not converted" in text
     assert "equations and figures were not converted" not in text
 
 
@@ -141,18 +141,15 @@ def test_a_pdf_with_no_content_says_so_in_the_status_box(web):
 
 
 def test_the_job_page_shows_no_model_cost(web):
-    """T1-11, then WS10.9: the model's cost is for the admin page. The owner is told one thing
-    about money, once the job is done, on the document's Record page (not the document page):
-    what the document has cost in all (`$0.50` here)."""
+    """T1-11: what the models cost is for the admin page, on neither page of the document."""
     job_id = convert(web)
     with session_scope(web.ctx.factory) as session:
         job = session.get(Job, job_id)
         assert job is not None
         job.cost_usd = 0.5  # an earlier attempt was interrupted after spending
-    html = web.browser.get(f"/jobs/{job_id}").text
-    assert "Model cost" not in html and "$0.012" not in html and "$0.50" not in html
-    record = web.browser.get(f"/jobs/{job_id}/record").text
-    assert record.count("$0.50") == 1 and 'id="settled-cost"' in record
+    for path in (f"/jobs/{job_id}", f"/jobs/{job_id}/record"):
+        html = web.browser.get(path).text
+        assert "Model cost" not in html and "$0.012" not in html and "$0.50" not in html
 
 
 @pytest.fixture
@@ -223,3 +220,51 @@ def test_the_contact_line_goes_in_the_student_footer(titled):
     assert "added to the student file" in page_text(page)
     downloaded = fetch(titled.browser, f"/jobs/{titled.job_id}/download").text
     assert 'href="mailto:prof.lee@example.edu?subject=' in downloaded
+
+
+def test_a_person_can_say_they_read_it_until_something_changes(titled):
+    """Once no decision is open: the student page then names it, with the day, and no longer
+    says that nobody reviewed it. Taken back by the person, or by any later change to what
+    they read; never said from a page drawn before one."""
+    said, unsaid = "Your instructor read this version against the PDF on", "not been reviewed by"
+    change(titled, "/read-through", read="yes")
+    assert said not in titled.job(titled.job_id).html, "a decision is still open"
+    note = titled.converter.output.result.fix_for("p1-e5")  # an optional one
+    titled.job_id = convert(titled, fixes=[note])
+    change(titled, "/read-through", read="yes")
+    html = titled.job(titled.job_id).html
+    assert said in html and unsaid not in html
+    change(titled, "/review/p1-e5", action="accept")  # "Looks right": students get the same
+    assert said in titled.browser.get(f"/jobs/{titled.job_id}/view").text
+    assert "Read against the PDF on" in page_text(own_page(titled))
+    assert (
+        "read the whole version against" in titled.browser.get(f"/jobs/{titled.job_id}/record").text
+    )
+    change(titled, "/read-through", read="no")
+    assert unsaid in titled.job(titled.job_id).html
+    before = titled.job(titled.job_id).result_version
+    change(titled, "/read-through", read="yes")
+    change(titled, "/language", lang="fr")
+    assert said not in titled.job(titled.job_id).html
+    assert "no longer says it was read against" in page_text(own_page(titled))
+    change(titled, "/read-through", read="yes", version=str(before))
+    assert said not in titled.job(titled.job_id).html
+
+
+def test_the_preview_of_one_page_holds_only_that_page(titled):
+    """The review screen's comparison: nothing of the other pages to tab through or hear."""
+    change(titled, "/title", title="Vectors")  # the file made for real, not the stand-in
+    whole = titled.job(titled.job_id).html
+    pages = {n: set(re.findall(rf'id="(p{n}-e\d+)"', whole)) for n in (1, 2)}
+    assert pages[1] and pages[2]
+    start = titled.browser.get(f"/jobs/{titled.job_id}/preview").text
+    assert pages[1] <= set(re.findall(r'id="([^"]+)"', start))  # the job page's picture of it
+    for number, other in ((1, 2), (2, 1)):
+        shown = titled.browser.get(f"/jobs/{titled.job_id}/preview?page={number}").text
+        assert pages[number] <= set(re.findall(r'id="([^"]+)"', shown))
+        assert not re.search(rf'id="p{other}-e', shown) and "skip-link readable" not in shown
+    # A part of a longer file: its first page is page 41 of the whole one, and marked so.
+    titled.job_id = convert(titled, source_pages=[40, 41, 42])
+    change(titled, "/title", title="Vectors, part 2")
+    shown = titled.browser.get(f"/jobs/{titled.job_id}/preview?page=2").text
+    assert 'id="pagebreak-42"' in shown and pages[2] <= set(re.findall(r'id="([^"]+)"', shown))

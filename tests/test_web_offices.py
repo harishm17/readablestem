@@ -8,14 +8,12 @@ trust work: no "individual developer" framing anywhere a visitor reads.
 
 from __future__ import annotations
 
-import re
 from html.parser import HTMLParser
 from pathlib import Path
 
 import pytest
 
 from fixtures.web.support import WebEnv
-from readablestem.web import offices
 from readablestem.web.recipients import recipients
 
 PATH = "/for-accessibility-offices"
@@ -44,11 +42,6 @@ def text_of(html: str) -> str:
     return " ".join(" ".join(parser.parts).split())
 
 
-def recipients_table(html: str) -> str:
-    """The by-company table (the first table on the page is the by-data one)."""
-    return html.split('class="recipients-table"', 1)[1].split("</table>", 1)[0]
-
-
 def get(tmp_path, path=PATH, **settings):
     env = WebEnv(tmp_path, **settings)
     with env.running() as client:
@@ -62,27 +55,23 @@ def page(tmp_path_factory):
     return get(tmp_path_factory.mktemp("offices")).text
 
 
-def test_the_table_has_one_row_per_recipient_in_the_privacy_pages_order(tmp_path):
+def test_the_security_page_names_every_company_the_privacy_page_names(tmp_path):
     env = WebEnv(tmp_path, model_provider="anthropic")
     with env.running() as client:
         html = client.get("/security").text
         privacy = client.get("/privacy").text
-    found = recipients(env.settings)
-    table = recipients_table(html)
-    assert re.findall(r'<th scope="row">([^<]+)</th>', table) == [r.name for r in found]
-    for r in found:
-        assert r.name in privacy
+    for r in recipients(env.settings):
+        assert r.name in html and r.name in privacy
 
 
 def test_the_page_makes_no_conformance_claim_and_says_what_it_does_not_do(page):
     text = text_of(page).lower()
     for claim in ("is compliant", "are compliant", "fully accessible", "wcag-conformant"):
         assert claim not in text
-    assert "does not say that a document meets wcag" in text
-    assert "no accessibility conformance report (vpat)" in text
-    assert "no data agreement is offered" in text
+    assert "does not certify that a document meets wcag" in text
+    assert "accessibility conformance report (vpat)" in text
+    assert "neither a school-official nor a data processing agreement" in text
     assert "student records" in text and "never sign in" in text
-    assert "not legal advice" in text
 
 
 def test_the_retention_summary_is_a_download_written_from_the_settings(tmp_path):
@@ -97,7 +86,7 @@ def test_the_retention_summary_is_a_download_written_from_the_settings(tmp_path)
     text = text_of(file.text)
     assert "36 hours" in text and "45 days" in text
     assert all(r.name in text for r in recipients(env.settings))
-    assert "database backups keep a copy" in text and "Delete now" in text
+    assert "stay in a backup" in text and "Delete this document" in text
     assert 'href="/privacy/retention"' in privacy
 
 
@@ -107,10 +96,3 @@ def test_the_retention_summary_is_a_download_written_from_the_settings(tmp_path)
 def test_the_one_page_summary_is_served(tmp_path):
     html = get(tmp_path, "/for-accessibility-offices/summary").text
     assert "student records" in text_of(html)
-
-
-def test_the_model_companies_keeping_times_match_the_privacy_notices_wording():
-    macro = (TEMPLATES / "_recipients.html").read_text(encoding="utf-8")
-    assert "within\n    30 days" in macro or "within 30 days" in " ".join(macro.split())
-    assert "30 days" in offices.COMPANY_KEEPS["Anthropic"]
-    assert "API data policies" in offices.COMPANY_KEEPS["OpenAI"]

@@ -191,7 +191,7 @@ def test_the_privacy_page_says_how_these_files_are_handled_only_when_they_are_ta
     with word_only.running() as client:
         word_only.allow(ALICE)
         login(client, ALICE)
-        details = client.get("/app").text.split("More about file types", 1)[1]
+        details = client.get("/app").text.split("File types and daily limits", 1)[1]
         details = details.split("</details>", 1)[0]
         assert "Word" in details and "PowerPoint" not in details
         for page in ("/privacy", "/limits"):  # "a deck exported from PowerPoint" is about PDFs

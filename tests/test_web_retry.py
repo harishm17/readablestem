@@ -354,7 +354,7 @@ def test_a_run_that_dies_half_way_keeps_its_finished_steps_and_pays_only_for_the
 
     # The page offers "Try again" and says what it will and will not do.
     page = text_of(site.browser.get(f"/jobs/{job_id}").text)
-    assert "Try again" in page and "Nothing is counted against your daily pages" in page
+    assert "Try again" in page and "does not count toward your daily pages" in page
 
     site.state.update(fatal_after=None, asked=[])
     response = site.post_retry(site.browser, job_id)
@@ -535,7 +535,7 @@ def test_pages_the_service_did_not_answer_for_are_said_offered_and_sent_alone(si
     job = site.job(job_id)
     assert (job.status, job.error_code) == ("done", "model_unanswered")
     shown = text_of(site.browser.get(f"/jobs/{job_id}").text)
-    assert "were not read by the model" in shown
+    assert "Pages 4 and 5 were not converted" in shown
     assert states.TABLE["not_finished"].label in text_of(site.browser.get("/app").text)
 
     site.state["asked"], site.state["reads"] = [], 1000

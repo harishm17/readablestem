@@ -44,8 +44,9 @@ The rules (the claims each surface may make):
 - `all_found_converted`: every part the tool found was converted (no picture, no page left
   out). It is said as "every part the tool found", never "everything": parts the tool did not
   find (ink it could not read) are not counted until the page facts exist.
-- `reviewed`: a person made a decision. The student note counts reviewed decisions among
-  the flagged ones and never counts an optional note nobody opened as reviewed.
+- `reviewed`: a person made a decision, or said they read the version against the original
+  (`DocumentResult.read_through_on`). The student note counts the decisions a person made and
+  never an optional note nobody opened.
 - `text_sufficient`: a reader needs nothing but the text (no picture, nothing left out,
   nothing open), for the EPUB's `accessModeSufficient`.
 """
@@ -93,6 +94,7 @@ class Picture:
     kind: str
     page: int
     as_text: bool = False
+    described: bool = False  # a person described it in words: a screen reader reads those
 
 
 @dataclass(frozen=True)
@@ -128,6 +130,11 @@ class Converted:
         return dict(Counter(p.kind for p in self.pictures if not p.as_text))
 
     @property
+    def described_by_kind(self) -> dict[str, int]:
+        """The parts shown as a picture with a person's description of them, by kind."""
+        return dict(Counter(p.kind for p in self.pictures if p.described))
+
+    @property
     def written_by_kind(self) -> dict[str, int]:
         """The parts shown as their LaTeX text (a source has no picture of them), by kind."""
         return dict(Counter(p.kind for p in self.pictures if p.as_text))
@@ -147,6 +154,7 @@ class CheckedSummary:
     checks_run: int | None = None  # None: no structure checks known for this page
     checks_failed: tuple[Check, ...] = ()
     reviewed_on: date | None = None
+    read_on: date | None = None  # the day a person said they read it against the original
     version: str = ""
     origin: str = "pdf"
 
@@ -158,7 +166,16 @@ class CheckedSummary:
 
     @property
     def reviewed(self) -> bool:
-        return self.load.decided > 0
+        return self.load.decided > 0 or self.read_on is not None
+
+    @property
+    def gone_through(self) -> bool:
+        """A person read the version against the original, or answered every decision the tool
+        asked for. An optional note somebody answered is neither: the rest was looked at by
+        nobody, as far as anyone has said."""
+        return self.read_on is not None or (
+            self.load.required_decisions > 0 and not self.open_required and self.reviewed
+        )
 
     @property
     def flagged(self) -> int:
@@ -179,6 +196,11 @@ class CheckedSummary:
         """The parts not converted, whether shown as a picture or as text (`written`): the
         count the rules read."""
         return len(self.converted.pictures)
+
+    @property
+    def undescribed(self) -> int:
+        """Of those, the parts nobody described in words: what a screen reader cannot read."""
+        return sum(not p.described for p in self.converted.pictures)
 
     @property
     def written(self) -> int:
@@ -228,10 +250,10 @@ class CheckedSummary:
 
     @property
     def needs_notice(self) -> bool:
-        """The student page opens with the statement: nobody reviewed it, or a part is a
+        """The student page opens with the statement: nobody went through it, or a part is a
         picture, left out or not read."""
         return (
-            not self.reviewed
+            not self.gone_through
             or bool(self.pictures)
             or bool(self.left_out)
             or bool(self.left_out_blocks)
@@ -278,12 +300,14 @@ def converted(
     for element in sorted(elements, key=lambda e: e.order):
         fix = first.get(element.id)
         page = element.page + 1
+        told = fix is not None and bool((fix.described or "").strip())
         if element.kind is Kind.EQUATION:
             counts["equations"] += 1
             if not _kept(fix) and fix and fix.equation and _page_accepts(fix.equation.mathml):
                 counts["equations_mathml"] += 1
             else:
-                pictures.append(Picture(element.id, "equation", page, as_text=origin != "pdf"))
+                written = origin != "pdf"
+                pictures.append(Picture(element.id, "equation", page, written, told))
         elif element.kind is Kind.FIGURE:
             if IMAGE_PAGE_ORIGINAL_REASON in element.reasons:
                 continue  # the original of a page converted from its image, shown beside it
@@ -300,7 +324,7 @@ def converted(
                 kind = word_kind(fix) if fix is not None else "figure"
                 if IMAGE_PAGE_OMISSION_REASON in element.reasons:
                     kind = "paragraph"  # writing on a converted page that was left out
-                pictures.append(Picture(element.id, kind, page))
+                pictures.append(Picture(element.id, kind, page, described=told))
             elif proposal.decorative:
                 counts["figures_decorative"] += 1
             else:
@@ -312,7 +336,7 @@ def converted(
             elif assemble_tables.rebuilt_grid(fix) is not None:
                 counts["tables_rebuilt"] += 1
             else:
-                pictures.append(Picture(element.id, "table", page))
+                pictures.append(Picture(element.id, "table", page, described=told))
         elif element.kind is Kind.HEADING:
             counts["headings"] += 1
         elif (
@@ -321,7 +345,8 @@ def converted(
             and fix.status in KEPT_ORIGINAL_STATUSES
             and triage.has_picture(element, fix)
         ):
-            pictures.append(Picture(element.id, "paragraph", page))  # kept as its picture
+            # kept as its picture
+            pictures.append(Picture(element.id, "paragraph", page, described=told))
         elif element.kind in (Kind.PARAGRAPH, Kind.LIST_ITEM):
             counts["text_blocks"] += 1
     return Converted(
@@ -347,6 +372,7 @@ def summarize(
     unread: tuple[int, int] = (0, 0),
     cut_off_pages: Iterable[int] = (),
     left_out_blocks: Iterable[int] = (),
+    read_on: date | None = None,
 ) -> CheckedSummary:
     """The summary from the parts of a result. `html_checks` None: the page has not been
     checked yet (the renderer, before the checks run), which is not the same as none run.
@@ -367,6 +393,7 @@ def summarize(
         checks_run=len(checks) if checks is not None else None,
         checks_failed=tuple(c for c in checks or () if not c.passed),
         reviewed_on=reviewed_on if load.decided else None,
+        read_on=read_on,
         version=version,
         origin=origin,
     )
@@ -390,6 +417,7 @@ def of_result(
         unread=unread_of(result),
         cut_off_pages=cut_off_of(result),
         left_out_blocks=result.left_out_block_pages,
+        read_on=result.read_through_on,
     )
 
 

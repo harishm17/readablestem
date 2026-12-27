@@ -10,17 +10,27 @@
   li { margin: 0.2rem 0; }
   table { border-collapse: collapse; width: 100%; margin: 0.5rem 0; font-size: 0.9375rem; line-height: 1.4; }
   th, td { border: 1px solid #6b6b76; padding: 0.35rem 0.5rem; text-align: left; vertical-align: top; }
-  thead th { background: #eceef2; }
+  thead th { background: #ebefee; }
   tbody th { font-weight: 700; width: 38%; }
+  h3 { font-size: 1.0625rem; margin: 1rem 0 0.25rem; break-after: avoid; }
+  dl { margin: 0.5rem 0; }
+  dl > div { display: grid; grid-template-columns: 11rem 1fr; gap: 0 1rem; padding: 0.35rem 0; border-top: 1px solid #b9bfc4; break-inside: avoid; }
+  dt { font-weight: 700; }
+  dd { margin: 0; }
+  dd ul { margin: 0; padding-left: 1.1rem; }
   tr { break-inside: avoid; }
   caption { text-align: left; font-weight: 700; padding-bottom: 0.25rem; }
-  a { color: #1a4fa0; }
+  a { color: #104e49; }
   .meta { color: #4a4a55; }
   @media print {
     body { font-size: 8pt; line-height: 1.28; margin: 0; max-width: none; padding: 0; }
     h1 { font-size: 18pt; margin-bottom: 3pt; }
     h2 { font-size: 11.5pt; margin: 7pt 0 2pt; padding-top: 3pt; border-top-width: 1.5pt; }
     p, ul, ol { margin: 2pt 0; }
+    h3 { font-size: 9pt; margin: 4pt 0 1pt; }
+    dl { margin: 2pt 0; font-size: 7.5pt; line-height: 1.2; }
+    dl > div { grid-template-columns: 120pt 1fr; padding: 1.5pt 0; }
+    dd ul { columns: 2; column-gap: 12pt; }
     li { margin: 1pt 0; }
     table { font-size: 7.5pt; line-height: 1.2; }
     th, td { padding: 1.5pt 3.5pt; }

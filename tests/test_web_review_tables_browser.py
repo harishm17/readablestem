@@ -76,7 +76,7 @@ def walk(page, site, job: str, check) -> None:
     page.locator(".error-summary").wait_for()
     check("a refused cell")
     page.goto(f"{url}?item=p1-e1")
-    page.locator(".table-edit > summary").click()
+    page.get_by_role("link", name="Change the table (table 1)").click()
     page.get_by_label("The first row is a header").check()
     page.get_by_role("button", name="Save headers of table 1").click()
     page.wait_for_url(f"{url}?item=p1-e1")
@@ -84,7 +84,8 @@ def walk(page, site, job: str, check) -> None:
     # A form from before that change (the version it carries is now old).
     page.goto(f"{url}?item=p1-e1")
     page.evaluate("document.querySelectorAll('input[name=version]').forEach(i => i.value = '0')")
-    page.get_by_role("button", name="Keep as image (table 1)").click()
+    page.locator("#decision summary", has_text="Other choices").click()
+    page.get_by_role("button", name="Keep as picture (table 1)").click()
     page.locator(".error-summary").wait_for()
     check("a stale form refused")
     page.goto(f"{url}?item=p1-e3")
@@ -101,7 +102,7 @@ def test_a_wide_table_scrolls_in_its_own_box(site, browser, job):
     viewport = NARROW
     context, page = open_page(browser, site, viewport=viewport)
     page.goto(f"{site.base}/jobs/{job}/review?item=p2-e2")
-    box = page.get_by_role("group", name="Proposed table 5")
+    box = page.get_by_role("group", name="Table 5 on the student page")
     assert box.get_attribute("tabindex") == "0"
     scroll, client = box.evaluate("e => [e.scrollWidth, e.clientWidth]")
     assert scroll > client  # twelve columns: wider than the card at both sizes
@@ -151,25 +152,26 @@ def test_the_keyboard_reaches_everything_in_reading_order(site, browser, job):
     context, page = open_page(browser, site)
     page.goto(f"{site.base}/jobs/{job}/review?item=p1-e1")
     page.locator("#decision-title").focus()
-    seen = tab_until(page, "button:Keep as image")
+    seen = tab_until(page, "summary:Other choices")
     stops = [s for s in seen if not s.startswith("a:Decision") and s != "a:"]
-    assert stops[:7] == [
+    assert stops == [
         "a:Show on the page",
         "a:Enlarge",
-        "div:Proposed table 1",
-        "a:Change the table",  # the finding's correction
-        "summary:Change the table",  # the grid read from the PDF is inside it
-        "button:Accept",  # the choices follow what they decide (DESIGN.md)
-        "button:Keep as image",
+        "div:Table 1 on the student page",
+        "button:Looks right",  # the choices follow what they decide (DESIGN.md)
+        "a:Change the table",
+        "summary:Other choices",
     ], seen
-    # Open "Change the table" from the keyboard: the cell list, then the header boxes.
+    # "Change the table" from the keyboard: focus goes to the cell list, then the header boxes,
+    # and the bar's button saves them once one is changed.
     page.locator("#decision-title").focus()
-    tab_until(page, "summary:Change the table")
+    tab_until(page, "a:Change the table")
     page.keyboard.press("Enter")
-    inside = tab_until(page, "button:Save headers")
-    assert [s.split(":")[0] for s in inside] == [
-        "select", "button", "input", "input", "button",
-    ], inside  # fmt: skip
+    assert focused(page).startswith("select:")
+    inside = tab_until(page, "input")
+    page.keyboard.press("Space")
+    inside += tab_until(page, "button:Save headers")
+    assert [s.split(":")[0] for s in inside[:3]] == ["button", "input", "input"], inside
     context.close()
 
 
@@ -179,14 +181,14 @@ def test_the_table_decisions_can_be_made_without_javascript(site, browser, job):
     page.goto(url)
     assert page.locator("#decision-title").inner_text().startswith("Decision 1 of 3")
     # Tables nothing was read for come first: table 2, then table 3, then the proposal.
-    page.get_by_role("button", name="Use the grid read from the PDF for table 2").click()
+    page.get_by_role("button", name="Use this table for table 2").click()
     page.wait_for_url(f"{url}?item=p1-e3")  # stays on the table it changed
     assert "Decided: Edited by you" in page.locator("#decision").inner_text()
     page.get_by_role("link", name="Go on to decision 1").click()  # decided ones go last
-    page.get_by_role("button", name="Keep as image (table 3)").click()
-    page.get_by_role("button", name="Accept table 1").click()
+    page.get_by_role("button", name="Keep as picture (table 3)").click()
+    page.get_by_role("button", name="Looks right (table 1)").click()
     page.wait_for_url(url)
-    assert page.locator("#decision-title").inner_text() == "Ready"  # a table stays an image
+    assert page.locator("#decision-title").inner_text() == "All decisions made"
     context.close()
     statuses = {f["element_id"]: f["status"] for f in site.job(job).result_json["fixes"]}
     assert statuses["p1-e1"] == "accepted"
@@ -201,7 +203,7 @@ def test_choosing_a_cell_keeps_no_draft_and_one_tables_draft_stays_with_it(site,
     context, page = open_page(browser, site)
     url = f"{site.base}/jobs/{job}/review"
     page.goto(f"{url}?item=p1-e1")
-    page.locator("summary", has_text="Change the table").click()
+    page.get_by_role("link", name="Change the table (table 1)").click()
     page.locator("#cell-pick-p1-e1").select_option("r1c1")
     page.get_by_role("button", name="Change this cell").click()
     page.wait_for_url(re.compile(r".*cell=r1c1$"))
@@ -210,10 +212,13 @@ def test_choosing_a_cell_keeps_no_draft_and_one_tables_draft_stays_with_it(site,
     page.wait_for_url(f"{url}?item=p1-e1")
     assert "Row 2, column 2 changed" in page.get_by_role("status").inner_text()
     assert page.locator(".kept-draft").count() == 0
-    drafts = "Object.keys(sessionStorage).filter(k => k.includes('draft'))"
+    # (`draft:last:` holds the words just saved, for Undo.)
+    drafts = (
+        "Object.keys(sessionStorage).filter(k => k.includes('draft') && !k.includes('draft:last:'))"
+    )
     assert page.evaluate(drafts) == []
     # A cell picked on table 1, then table 2 opened: its box stays closed.
-    page.locator("summary", has_text="Change the table").click()
+    page.locator("#decision summary", has_text="Change the table").click()
     page.locator("#cell-pick-p1-e1").select_option("r2c0")
     page.goto(f"{url}?item=p2-e1")
     assert page.locator("details.table-edit[open]").count() == 0
