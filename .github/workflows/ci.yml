@@ -100,7 +100,7 @@ jobs:
           PY
 
   pytest:
-    name: pytest (shard ${{ matrix.shard }}/3)
+    name: pytest (shard ${{ matrix.shard }}/6)
     needs: tested
     if: needs.tested.outputs.skip != 'true'
     runs-on: ubuntu-24.04
@@ -108,9 +108,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4, 5, 6]
     env:
-      SHARD: ${{ matrix.shard }}/3
+      SHARD: ${{ matrix.shard }}/6
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -168,11 +168,11 @@ jobs:
       - name: Offline suite
         run: |
           mkdir rpytest && cp reports/*/shard-pytest-*.json rpytest/
-          python3 scripts/check_shards.py rpytest 3 --routes
+          python3 scripts/check_shards.py rpytest 6 --routes
       - name: Browser tests
         run: |
           mkdir rbrowser && cp reports/*/shard-browser-*.json rbrowser/
-          python3 scripts/check_shards.py rbrowser 2
+          python3 scripts/check_shards.py rbrowser 4
       - name: Workflow suite
         run: |
           mkdir rworkflow && cp reports/*/shard-workflow-*.json rworkflow/
@@ -389,7 +389,7 @@ jobs:
         run: uv run pytest -m postgres
 
   browser:
-    name: pytest -m browser (Playwright Chromium, shard ${{ matrix.shard }}/2)
+    name: pytest -m browser (Playwright Chromium, shard ${{ matrix.shard }}/4)
     needs: tested
     if: needs.tested.outputs.skip != 'true'
     runs-on: ubuntu-24.04
@@ -397,9 +397,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2]
+        shard: [1, 2, 3, 4]
     env:
-      SHARD: ${{ matrix.shard }}/2
+      SHARD: ${{ matrix.shard }}/4
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -434,7 +434,7 @@ jobs:
       # pandoc for the Word button: the version production runs, as in the pytest job.
       - name: Install pandoc (the Word button)
         uses: ./.github/actions/pandoc
-      # Two shards (`--shard`, by recorded duration), each with -n 3 on the 4-core runner:
+      # Four shards (`--shard`, by recorded duration), each with -n 3 on the 4-core runner:
       # each worker runs its own Chromium, and `--dist loadfile` keeps a file's tests on one
       # worker so its module-scoped server and browser start once. Every server binds its
       # own free port and keeps its data in tmp_path_factory, so workers share nothing but
@@ -519,15 +519,24 @@ jobs:
   # fails unless the record is re-made in the same PR (`eval burden --out`, on a machine that
   # has the kept-out answers). The files whose answers are kept out of the repository are not
   # replayed here, and are compared where they are.
+  #
+  # Two shards: each replays half of the corpus's files (scripts/eval_gate_shard.py deals every
+  # file of the manifest to exactly one, by its pages in the record). `--same` compares only the
+  # uploads a run measured, so the two together hold the whole record's bar.
   eval-gate:
-    name: eval gate (replay of the committed record)
+    name: eval gate (replay of the committed record, shard ${{ matrix.shard }}/2)
     needs: tested
     if: needs.tested.outputs.skip != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     env:
       EVENT: ${{ github.event_name }}
       BASE_SHA: ${{ github.event.pull_request.base.sha }}
+      SHARD: ${{ matrix.shard }}/2
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -553,7 +562,7 @@ jobs:
             # A diff that cannot be made replays.
             if names="$(git diff --name-only "$BASE_SHA" HEAD)"; then
               changed="$(grep -E -v '^src/readablestem/web/' <<<"$names" || true)"
-              if ! grep -E -q '^(src/readablestem/|tests/workflows/corpus/|data/eval/burden-corpus\.json|pyproject\.toml|uv\.lock|\.github/workflows/ci\.yml)' <<<"$changed"; then
+              if ! grep -E -q '^(src/readablestem/|tests/workflows/corpus/|data/eval/burden-corpus\.json|pyproject\.toml|uv\.lock|\.github/workflows/ci\.yml|scripts/eval_gate_shard\.py)' <<<"$changed"; then
                 run=false
               fi
             fi
@@ -585,7 +594,11 @@ jobs:
         run: uv run python -m readablestem.eval.corpus check --fetch
       - if: steps.replay.outputs.run == 'true'
         name: Fail if a page of the corpus says or asks something else than the committed record
-        run: uv run readablestem eval burden --against data/eval/burden-corpus.json --same
+        run: |
+          set -euo pipefail
+          files="$(uv run python scripts/eval_gate_shard.py "$SHARD")"
+          mapfile -t only <<<"$files"
+          uv run readablestem eval burden --against data/eval/burden-corpus.json --same "${only[@]}"
 
   secret-scan:
     name: gitleaks

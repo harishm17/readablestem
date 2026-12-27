@@ -82,15 +82,15 @@ Jobs, by check name:
 | Check | Notes |
 |---|---|
 | `ruff + ty (Python 3.12)`, `(Python 3.14)` | ruff, ty, a compile of every Python file and an import of every module. A pull request runs 3.12 only; 3.14 runs on `main`, weekly and by hand |
-| `pytest (shard i/3)` | The offline suite on Python 3.12, in three shards |
+| `pytest (shard i/6)` | The offline suite on Python 3.12, in six shards |
 | `every test ran in exactly one shard` | Fails if any collected test ran in no shard or in two, or if a route of the app gave no test its own answer |
-| `pytest -m browser (Playwright Chromium, shard i/2)` | Browser tests, two shards of three xdist workers each |
+| `pytest -m browser (Playwright Chromium, shard i/4)` | Browser tests, four shards of three xdist workers each |
 | `workflow suite (replay of the recorded answers, shard i/2)` | `pytest -m workflow`: corpus files converted by the real app from recorded answers, in two shards. Tests that need answers kept out of the repository are skipped and listed. LaTeXML and bubblewrap are installed and `READABLESTEM_REQUIRE_SANDBOX_TESTS=1` is set, since the hostile-input files include LaTeX sources |
 | `LaTeX source in the real sandbox` | Installs LaTeXML and bubblewrap, runs `ops sandbox-probe` and the LaTeX source tests with `READABLESTEM_REQUIRE_SANDBOX_TESTS=1`, so a missing sandbox fails |
 | `tested on the pull request?` | On a push to `main`: did the merged pull request already pass on exactly this tree? ("On `main`", below) |
 | `CI passed` | Fails if any job failed, was cancelled, or was skipped without `tested` saying so; require this one in branch protection |
 
-The other jobs (`postgres`, `docker`, `pip-audit`, `eval gate`, `gitleaks`) are described in
+The other jobs (`postgres`, `docker`, `pip-audit`, `eval gate` in two shards, `gitleaks`) are described in
 [operations.md](operations.md) and in the comments of `ci.yml`. Branch protection is not configured on the repo today.
 
 **Python versions.** Production runs 3.12 (the Dockerfile), so the suite runs on 3.12. On
@@ -118,7 +118,7 @@ minutes) is a `slow` test, run by hand before a release. The EPUB validators (`e
 run on a pull request that changes the export, and by hand. No workflow calls a paid model: the live measurements of
 `docs/eval.md` are run by hand.
 
-**Shards.** `pytest --shard 2/3` runs the second of three shards (`tests/_sharding.py`,
+**Shards.** `pytest --shard 2/6` runs the second of six shards (`tests/_sharding.py`,
 hooks in `tests/conftest.py`). Test files are dealt to shards longest first, by the durations
 in `tests/shard_durations.json` (tests of 0.05 s or more; every other test counts 0.02 s).
 A file is never split, so module-scoped servers and browsers start once. A file may group its
@@ -145,9 +145,10 @@ uv run pytest -n 4 --dist loadfile -m "not network and not live_model and not sl
 ```
 
 To change a shard count, edit the matrix and `SHARD` of the job (`pytest`, `browser` or
-`workflows`) and its count in `shard-coverage` in `ci.yml`.
+`workflows`) and its count in `shard-coverage` in `ci.yml`. The eval gate's shards are dealt by
+`scripts/eval_gate_shard.py`, by each file's pages in the record.
 
-**Browser tests in parallel.** `pytest -m browser -n 3 --dist loadfile --shard i/2` (two
+**Browser tests in parallel.** `pytest -m browser -n 3 --dist loadfile --shard i/4` (four
 jobs, also checked by `every test ran in exactly one shard`): each worker starts
 its own uvicorn server on a free port, keeps its files under `tmp_path_factory` and runs its
 own Chromium. The one shared file is the axe-core download in `.cache/axe-core`, written
