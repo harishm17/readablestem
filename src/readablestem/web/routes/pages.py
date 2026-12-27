@@ -51,9 +51,11 @@ def _hero() -> dict[str, object]:
     # How the speech rules read that text layer, for the hero's Play control (the same
     # reading the review screen shows beside an equation).
     data["text_layer_speech"] = read_text_layer(str(data["text_layer"]))
-    # The whole-product picture (scripts/hero_screenshot.py), shown whole at its own size.
+    # The whole-product picture (scripts/hero_screenshot.py), shown whole. It is drawn at two
+    # pixels to the CSS pixel.
     shot = (STATIC_DIR / "hero" / "product.png").read_bytes()
-    data["product_width"], data["product_height"] = struct.unpack(">II", shot[16:24])
+    width, height = struct.unpack(">II", shot[16:24])
+    data["product_width"], data["product_height"] = width // 2, height // 2
     return data
 
 

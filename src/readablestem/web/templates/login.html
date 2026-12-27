@@ -1,44 +1,29 @@
 {% extends "base.html" %}
 {% set footer_mode = "minimal" %}
+{% block body_class %}page-door{% endblock %}
 {% block title %}Sign in{% endblock %}
 {% block description %}Sign in to ReadableSTEM to turn a STEM course PDF into an accessible web page.{% endblock %}
 {% block content %}
-<h1>Sign in</h1>
-{% if signup_open %}
-{# SIGNUP_MODE=open: the first sign-in makes the account (web/auth.py). The consent sits right
-   under the buttons it is about, in plain text, not in the paragraph above them. #}
-{% if microsoft_login and google_login %}
-<p class="lede">Sign in with your Google account, or with your university's Microsoft account if your
-  university is set up for it.</p>
-{% elif microsoft_login %}
-<p class="lede">Sign in with your university's Microsoft account.</p>
-{% else %}
-<p class="lede">Sign in with your Google account.</p>
-{% endif %}
-{% include "_signin.html" %}
-<p class="signin-consent">{% if sign_in_words %}<strong>If you do not have an account yet, signing in with {{ sign_in_words }} makes one.</strong>
-  {% endif %}By signing in you accept the <a href="/terms">terms</a> and the
-  <a href="/privacy">privacy notice</a>. You can delete your account yourself at any time.</p>
-<p>ReadableSTEM is a free beta built and maintained by Harish Manoharan, open to anyone. <a href="/for-accessibility-offices#continuity">Support and continuity</a>. A new account can
-  convert {% include "_new_account_pages.html" %} (<a href="/limits">all limits</a>).</p>
-<p>Not ready to sign in? You can <a href="/demo">look at the demo</a> first. It
-  needs no sign-in.{% if contact_email %} Questions? Email
-  <a href="mailto:{{ contact_email }}">{{ contact_email }}</a>.{% endif %}</p>
-{% else %}
-{% if microsoft_login and google_login %}
-<p class="lede">Sign in with your university's Microsoft account, or with the Google account your
-  invitation was sent to. The beta is open to a small group of instructors.</p>
-{% elif microsoft_login %}
-<p class="lede">Sign in with your university's Microsoft account. The beta is open to a small group of
-  instructors.</p>
-{% else %}
-<p class="lede">Sign in with the Google account your invitation was sent to. The beta is open to a small
-  group of instructors.</p>
-{% endif %}
-{% include "_signin.html" %}
-{% if contact_email %}
-<p>Not invited yet? Email <a href="mailto:{{ contact_email }}">{{ contact_email }}</a> to ask
-  for access.</p>
-{% endif %}
-{% endif %}
+{# One centered column. The consent sits right under the buttons it is about, in plain text.
+   SIGNUP_MODE=open: the first sign-in makes the account (web/auth.py). #}
+<div class="door">
+  <h1>Sign in</h1>
+  <p class="lede">{% if signup_open %}{% if microsoft_login and google_login %}Use your Google account, or your
+    university&rsquo;s Microsoft account if it is set up.{% elif microsoft_login %}Use your university&rsquo;s
+    Microsoft account.{% else %}Use your Google account.{% endif %}{% else %}{% if microsoft_login and google_login %}Use
+    your university&rsquo;s Microsoft account, or the Google account your invitation was sent to.{% elif microsoft_login %}Use
+    your university&rsquo;s Microsoft account.{% else %}Use the Google account your invitation was sent to.{% endif %}{% endif %}</p>
+  {% include "_signin.html" %}
+  {% if signup_open %}
+  <p class="signin-consent">{% if sign_in_words %}<strong>New here? Signing in makes your account.</strong> {% endif %}By signing in
+    you accept the <a href="/terms">terms</a> and the <a href="/privacy">privacy notice</a>. You can delete
+    your account at any time.</p>
+  <p class="hint">Free during the beta. A new account can convert {% include "_new_account_pages.html" %}.
+    <a href="/limits">All limits</a></p>
+  {% else %}
+  <p class="signin-consent">The beta is open to a small group of instructors.{% if contact_email %} Not invited yet?
+    Email <a href="mailto:{{ contact_email }}">{{ contact_email }}</a>.{% endif %}</p>
+  {% endif %}
+  <p><a class="act" href="/demo">See the demo without signing in</a></p>
+</div>
 {% endblock %}

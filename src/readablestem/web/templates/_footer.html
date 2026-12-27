@@ -21,9 +21,10 @@
   "status": ("/status", "Service status"),
   "privacy": ("/privacy", "Privacy"),
   "terms": ("/terms", "Terms"),
-  "limits": ("/limits", "Known limits"),
+  "limits": ("/limits", "Accuracy and limits"),
   "offices": ("/for-accessibility-offices", "For accessibility offices"),
-  "continuity": ("/for-accessibility-offices#continuity", "Support and continuity"),
+  "pricing": ("/pricing", "Pricing"),
+  "security": ("/security", "Security"),
   "guides": ("/guides", "All guides"),
   "guide-ada": ("/guides/ada-title-ii-stem-course-materials", "ADA Title II guide"),
   "guide-compare": ("/guides/readablestem-mathpix-latexml", "Choosing a tool"),
@@ -31,11 +32,10 @@
   "source": (source_url, "Source code"),
   "demo-compare": ("/demo/compare", "The demo beside its PDF"),
   "feedback": (feedback_href|default(""), feedback_label|default("")),
-  "contact": ("mailto:" ~ (contact_email or ""), "Contact"),
   "author": ("https://harishmanoharan.com/?ref=readablestem", "Harish Manoharan"),
 } %}
 {% set marks = {
-  "help": ("help", "help-review", "help-latex"),
+  "help": ("help", "help-review", "help-latex"), "pricing": ("pricing",), "security": ("security",),
   "demo": ("demo",), "demo-compare": ("demo-compare",), "posting": ("posting",), "status": ("status",), "privacy": ("privacy",),
   "terms": ("terms",), "limits": ("limits",), "offices": ("offices",), "guides": ("guides",),
   "guide-ada": ("guide-ada",), "guide-compare": ("guide-compare",),
@@ -44,9 +44,7 @@
 <a href="{{ links[key][0] }}"{% if active in marks.get(key, ()) %} aria-current="page"{% endif %}>{{ links[key][1] }}</a>
 {%- endmacro %}
 {% macro note() -%}
-<p class="footer-note">Built and maintained by {{ link("author") }}.
-        {{ link("continuity") }}.
-        {% if frame_mode == "full" %}{{ link("source") }}{% if contact_email %} · {{ link("contact") }}{% endif %}{% else %}{{ link("open-source") }}.{% endif %}</p>
+<p class="footer-note">Free and open source. Built and maintained by {{ link("author") }}.</p>
 {%- endmacro %}
 {% if frame_mode == "minimal" %}
 <footer class="site-footer site-footer-compact">
@@ -65,7 +63,7 @@
   <div class="{{ frame_wrap }}">
     <nav aria-label="Footer">
       <ul class="footer-compact-links">
-        {% for key in ("help", "posting", "limits", "privacy", "terms", "status") %}
+        {% for key in ("posting", "guides", "offices", "limits", "privacy", "terms", "status", "open-source") %}
         <li>{{ link(key) }}</li>
         {% endfor %}
         {% if feedback_href is defined %}
@@ -73,7 +71,6 @@
         {% endif %}
       </ul>
     </nav>
-    {{ note() }}
   </div>
 </footer>
 {% else %}
@@ -83,32 +80,25 @@
       <div>
         <h2 class="card-title">Product</h2>
         <ul>
-          {% for key in ("demo", "demo-compare", "help", "posting", "status") %}
+          {% for key in ("demo", "demo-compare", "limits", "pricing", "status") %}
           <li>{{ link(key) }}</li>
           {% endfor %}
         </ul>
       </div>
       <div>
-        <h2 class="card-title">Trust</h2>
+        <h2 class="card-title">Help and guides</h2>
         <ul>
-          {% for key in ("privacy", "terms", "limits", "offices") %}
+          {% for key in ("help", "posting", "guide-ada", "guide-compare", "guides") %}
           <li>{{ link(key) }}</li>
           {% endfor %}
         </ul>
       </div>
       <div>
-        <h2 class="card-title">Guides</h2>
+        <h2 class="card-title">About</h2>
         <ul>
-          {% for key in ("guides", "guide-ada", "guide-compare") %}
+          {% for key in ("offices", "security", "privacy", "terms", "source") %}
           <li>{{ link(key) }}</li>
           {% endfor %}
-        </ul>
-      </div>
-      <div>
-        <h2 class="card-title">Source</h2>
-        <ul>
-          <li>{{ link("source") }}</li>
-          <li>{{ link("open-source") }}</li>
           {% if feedback_href is defined %}
           <li>{{ link("feedback") }}</li>
           {% endif %}

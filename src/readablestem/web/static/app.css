@@ -9,8 +9,14 @@
 
 html { -webkit-text-size-adjust: 100%; }
 
+/* The page is at least as tall as the window and the main column takes the spare room, so the
+   footer is at the bottom of a short page, never floating in the middle of it. */
 body {
   margin: 0;
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
   color: var(--ink);
   background: var(--bg);
   font-family: var(--font-sans);
@@ -19,16 +25,18 @@ body {
   overflow-wrap: break-word;
 }
 
-.wrap { max-width: var(--page-max); margin: 0 auto; padding: 0 var(--space-5); }
+.wrap { width: 100%; max-width: var(--page-max); margin-inline: auto; padding-inline: clamp(1.25rem, 4vw, 2.5rem); }
+main { flex: 1 0 auto; }
 
 /* The type scale, in one place. Two kinds of screen: the ones people operate (the app: upload,
    documents, job page, review, Symbols, courses, account, admin) and the pages people read
    (body.mode-read: landing, guides, help, offices, privacy, terms, limits, pricing, security).
-     operate: text 16px (--step-0); h1 --step-3, h2 --step-2, h3 --step-1, h4 --step-0
+     operate: text 17px (--step-0); h1 --step-4, h2 --step-2, h3 --step-1, h4 --step-0
      read:    text 18px (--step-1); h1 --step-4, h2 --step-3, h3 --step-2, h4 --step-1
-   Headings are Source Sans 3 700; on read pages h1 and h2 are Source Serif 4 600. `.hint` and
-   `.small` are one step below the text (14px, and 16px on read pages). The header and footer
-   are the same on every page, so they stay at 16px. No rule sets a heading's size by where it
+   The h1 is Source Serif 4 600 on every page, and so are the h2 of read pages; the other
+   headings are Source Sans 3 700. `.hint` and `.small` are one step below the text (15px, and
+   17px on read pages). The header and footer are the same on every page, so they stay at
+   --step-0. No rule sets a heading's size by where it
    sits: a title that must be an h2 for the outline but should look smaller takes `.card-title`
    (below); anything else uses a lower level. The one named exception is the landing page's
    h1, which is display size. The student pages (pipeline/student_sheet.py) have their own sheet. */
@@ -40,14 +48,12 @@ h1, h2, h3, h4 { font-family: var(--font-sans); font-weight: 700; line-height: v
    1.4.10), also with the 1.4.12 text-spacing override. Other table cells keep whole
    words; a table wider than the screen scrolls inside its .table-scroll box. */
 h1, h2, h3, .lede, summary, .error-summary, .error-message, tbody th { overflow-wrap: anywhere; }
-h1 { font-size: var(--step-3); margin: var(--space-5) 0 var(--space-4); }
+h1 { font-family: var(--font-display); font-weight: 600; font-size: var(--step-4); line-height: 1.12; letter-spacing: -0.02em; margin: var(--space-7) 0 var(--space-4); }
 h2 { font-size: var(--step-2); margin: var(--space-6) 0 var(--space-3); }
 h3 { font-size: var(--step-1); margin: var(--space-4) 0 var(--space-2); }
 h4, h5, h6 { font-size: var(--step-0); margin: var(--space-4) 0 var(--space-2); }
 
-.mode-read h1, .mode-read h2 { font-family: var(--font-display); font-weight: 600; }
-.mode-read h1 { font-size: var(--step-4); line-height: var(--lh-head); letter-spacing: 0; margin: var(--space-6) 0 var(--space-4); }
-.mode-read h2 { font-size: var(--step-3); margin: var(--space-7) 0 var(--space-3); }
+.mode-read h2 { font-family: var(--font-display); font-weight: 600; font-size: var(--step-3); letter-spacing: -0.015em; margin: var(--space-7) 0 var(--space-3); }
 .mode-read h3 { font-size: var(--step-2); }
 .mode-read :is(h4, h5, h6) { font-size: var(--step-1); }
 .mode-read { font-size: var(--step-1); }
@@ -58,6 +64,9 @@ h4, h5, h6 { font-size: var(--step-0); margin: var(--space-4) 0 var(--space-2); 
 /* A reading column of 68ch (about 65 to 75 characters a line). Tables, figures and the
    comparison keep the page width. */
 .mode-read main > :is(p, ul, ol, dl, h1, h2, h3, h4, details, blockquote, pre, .hint, .crumb, .notice) { max-width: var(--prose-max); }
+/* A read page with a contents list has two columns from 66rem: the text, and the list beside it,
+   which stays in view. A read page without one is a single centered column. */
+.mode-read:not(.mode-landing) main:not(:has(> .toc-rail)):not(.wide) { max-width: 50rem; }
 
 a { color: var(--accent); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.18em; }
 a:visited { color: var(--visited); }
@@ -115,21 +124,19 @@ main:focus { outline: none; }
    into a disclosure ("Menu"); it is a <details> that app.js closes on a narrow screen, so
    without JavaScript the links are simply all shown. */
 .site-header { border-bottom: 1px solid var(--border-subtle); background: var(--bg); }
-.header-row { position: relative; display: flex; align-items: center; gap: var(--space-2) var(--space-5); min-height: 4rem; padding-top: var(--space-2); padding-bottom: var(--space-2); }
-.brand { display: inline-flex; align-items: center; min-height: 2.75rem; gap: var(--space-2); font-weight: 700; font-size: var(--step-1); color: var(--ink); text-decoration: none; }
+.header-row { position: relative; display: flex; align-items: center; gap: var(--space-2) var(--space-6); min-height: 4.75rem; padding-top: var(--space-2); padding-bottom: var(--space-2); }
+.brand { display: inline-flex; align-items: center; min-height: 2.75rem; gap: 0.6rem; font-weight: 700; font-size: 1.375rem; letter-spacing: -0.025em; color: var(--ink); text-decoration: none; }
 .brand:visited, .brand:hover { color: var(--ink); }
-.brand svg { width: 1.5rem; height: 1.5rem; flex: none; }
+.brand svg { width: 1.875rem; height: 1.875rem; flex: none; color: var(--accent); }
 .nav-menu { margin-left: auto; }
 .nav-menu > summary { display: none; list-style: none; cursor: pointer; min-height: 2.75rem; align-items: center; padding: 0 var(--space-4); border: 2px solid var(--border-control); border-radius: var(--radius-control); font-weight: 700; }
 .nav-menu > summary::-webkit-details-marker { display: none; }
 .nav-menu::details-content { content-visibility: visible; }
-.nav-list { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-5); align-items: center; }
+.nav-list { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-6); align-items: center; }
 .nav-list a { color: var(--ink); text-decoration: none; display: inline-flex; align-items: center; min-height: 2.75rem; }
 .nav-list a:visited { color: var(--ink); }
 .nav-list a:hover, .nav-list a:focus-visible { text-decoration: underline; text-decoration-thickness: 2px; }
-.nav-list a[aria-current="page"] { font-weight: 700; text-decoration: underline; text-decoration-thickness: 3px; text-underline-offset: 0.3em; }
-/* Signed in: the workspace links first, the public ones quieter. */
-.nav-list .nav-secondary a, .nav-list .nav-secondary a:visited { color: var(--ink-muted); }
+.nav-list a[aria-current="page"] { font-weight: 700; text-decoration: underline; text-decoration-color: var(--accent); text-decoration-thickness: 2px; text-underline-offset: 0.45em; }
 .account { display: flex; align-items: center; gap: var(--space-3); }
 .account .link-button { min-height: 2.75rem; }
 .account .button-small { min-height: 2.75rem; }
@@ -153,14 +160,15 @@ main:focus { outline: none; }
   .brand svg { forced-color-adjust: auto; }
 }
 
-/* Footer: four columns (Product, Trust, Guides, Source), two on a tablet, one on a phone. */
-.site-footer { margin-top: var(--space-8); padding: var(--space-7) 0 var(--space-6); border-top: 1px solid var(--border-subtle); background: var(--surface); }
-.footer-cols { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-6) var(--space-5); }
+/* Footer: three columns, then who makes it on one line; one column on a phone. */
+.site-footer { margin-top: var(--space-8); padding: var(--space-6) 0; border-top: 1px solid var(--border-subtle); background: var(--surface); }
+.footer-cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-6) var(--space-5); }
 .footer-cols h2 { margin: 0 0 var(--space-3); }
 .footer-cols ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; }
-.footer-cols a { display: inline-flex; align-items: center; min-height: 2.75rem; }
-.footer-note { margin: var(--space-6) 0 0; padding-top: var(--space-4); border-top: 1px solid var(--border-subtle); color: var(--ink-muted); }
-@media (max-width: 52rem) { .footer-cols { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.footer-cols a { display: inline-flex; align-items: center; min-height: 2.25rem; }
+.site-footer a, .site-footer a:visited { color: var(--ink); text-decoration-color: var(--border-control); }
+.site-footer a:hover { color: var(--accent-hover); }
+.footer-note { margin: var(--space-5) 0 0; padding-top: var(--space-4); max-width: none; border-top: 1px solid var(--border-subtle); color: var(--ink-muted); }
 /* On a phone each column's links run in a row that wraps, so 44px targets do not make the
    footer taller than the short pages above it. */
 @media (max-width: 30rem) {
@@ -170,15 +178,13 @@ main:focus { outline: none; }
 
 /* App (signed-in) pages: the trust and help links on one line; public pages keep the full
    footer. */
-.site-footer-compact { padding: var(--space-3) 0 var(--space-4); margin-top: var(--space-6); }
-.site-footer-compact .footer-note { margin-top: var(--space-2); padding-top: var(--space-2); }
+.site-footer-compact { padding: var(--space-3) 0; margin-top: var(--space-7); background: var(--bg); }
 .footer-compact-links { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0 var(--space-5); }
 .footer-compact-links a { display: inline-flex; align-items: center; min-height: 2.75rem; }
 /* A confirmation page: the compact footer is one tight line of links, so the choice above it is
    not pushed down a phone. */
 .page-confirm .site-footer-compact { margin-top: var(--space-5); padding: var(--space-3) 0; }
 .page-confirm .footer-compact-links { gap: 0 var(--space-4); font-size: var(--step--1); }
-.page-confirm .footer-note { margin-top: var(--space-3); padding-top: var(--space-2); }
 
 .small { color: var(--ink-muted); max-width: 48rem; }
 .hint, .small, .diff-source { font-size: var(--step--1); }
@@ -186,7 +192,6 @@ main:focus { outline: none; }
 /* A hint that is only a link ("Refresh the status") is a target of its own: 24px high at 14px text. */
 .hint > a:only-child { display: inline-flex; align-items: center; min-height: 1.5rem; }
 
-main { padding-bottom: var(--space-6); }
 main :is(p, li, dd) { max-width: 75ch; }
 /* A card on the list and bulk screens pairs the picture with the proposal: it takes the page's
    width, and its sentences keep the measure above (ux-office 16). */
@@ -238,13 +243,21 @@ summary::marker { color: var(--accent); }
 :is(.compact-item, .compare-topic) > summary { padding: var(--space-2) var(--space-4); list-style-position: inside; }
 :is(.compact-item, .compare-topic)[open] > summary { border-bottom: 1px solid var(--border-subtle); }
 
-/* FAQ: native <details>; the whole summary line is the target. */
-.faq details { border-top: 1px solid var(--border-subtle); }
-.faq details:last-child { border-bottom: 1px solid var(--border-subtle); }
-.faq details > :not(summary) { padding: 0 var(--space-1); }
+/* A list of folded sections (questions, settings, detail): ruled rows, the title in the accent, a
+   chevron at the end of the row. The whole line is the target. `.faq` is the read pages' name for
+   it and `.folds` the app's. A `.fold-now` after the title says the current choice. */
+:is(.faq, .folds) > details { border-top: 1px solid var(--border-subtle); }
+:is(.faq, .folds) > details:last-of-type { border-bottom: 1px solid var(--border-subtle); }
+:is(.faq, .folds) > details > summary { display: flex; align-items: center; gap: var(--space-1) var(--space-4); min-height: 3.5rem; padding: var(--space-3) 0; list-style: none; color: var(--accent); line-height: 1.35; }
+:is(.faq, .folds) > details > summary::-webkit-details-marker { display: none; }
+:is(.faq, .folds) > details > summary:hover { color: var(--accent-hover); text-decoration: underline; text-underline-offset: 0.2em; }
+:is(.faq, .folds) > details > summary::after { content: ""; flex: none; width: 0.55rem; height: 0.55rem; margin: 0 var(--space-2) 0.25rem auto; border: solid currentcolor; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+:is(.faq, .folds) > details[open] > summary::after { transform: rotate(225deg); margin-bottom: -0.25rem; }
+:is(.faq, .folds) > details > :not(summary) { margin-top: 0; padding-bottom: var(--space-3); }
+.fold-now { font-weight: 400; color: var(--ink-muted); }
 /* A link to an answer opens its section; keep the question in view above it. */
 .faq [id] { scroll-margin-top: var(--space-9); }
-@media (forced-colors: active) { .faq details { border-color: CanvasText; } }
+@media (forced-colors: active) { :is(.faq, .folds) > details { border-color: CanvasText; } }
 
 /* Two panes, equal width: the PDF and the page it became. They stack below 52rem, before
    first, in reading order. */
@@ -1436,10 +1449,10 @@ details.option-group[open] .group-change { display: none; }
 /* The dark preview carries the dark tokens of tokens.css (a test keeps the two equal). */
 .style-scheme-dark {
   color-scheme: dark;
-  --bg: #0f1115; --surface: #171a20; --surface-2: #1e222a; --ink: #e9ebef; --ink-muted: #b4bac4;
-  --border-control: #7d8491; --border-subtle: #343944; --accent: #8ab4ff; --accent-hover: #a8c4ff;
-  --accent-tint: #1a2540; --on-accent: #0f1115; --visited: #c9a7f0; --focus-outline: #ffd33d;
-  --focus-halo: #0f1115; --ok: #7fd69b; --ok-tint: #12261a; --warn: #ffc46b; --warn-tint: #2a2010;
+  --bg: #131717; --surface: #1a2020; --surface-2: #232a29; --ink: #f0f3f1; --ink-muted: #c1cbca;
+  --border-control: #84968f; --border-subtle: #3a4745; --accent: #a0dfd1; --accent-hover: #ccfff3;
+  --accent-tint: #1b302d; --on-accent: #131717; --visited: #c9a7f0; --focus-outline: #ffd33d;
+  --focus-halo: #131717; --ok: #7fd69b; --ok-tint: #12261a; --warn: #ffc46b; --warn-tint: #2a2010;
   --err: #ff9a92; --err-tint: #2c1515; --err-strong: #ffb8b2;
 }
 /* The forced-color preview approximates the system colors: the real rules are in the
@@ -1461,52 +1474,86 @@ details.option-group[open] .group-change { display: none; }
 }
 
 /* ============================================================== Landing (templates/landing.html)
-   Persuade surface: the hero is the real before/after from the demo (scripts/hero_assets.py). */
+   Persuade surface. The hero is one real equation of the demo and its two readings
+   (scripts/hero_assets.py); under it the converted page itself and the three steps. Sections are
+   parted by a rule and white space: no cards, no badges. */
 @font-face {
   font-family: "LM Math Hero";
   src: url("/static/vendor/fonts/lm-math-hero-1.959.woff2") format("woff2");
   font-display: swap;
 }
-.mode-landing .hero { padding: var(--space-6) 0 var(--space-5); }
-.mode-landing .hero h1 { font-size: var(--step-5); line-height: var(--lh-display); letter-spacing: -0.01em; max-width: 28ch; margin: var(--space-4) 0 var(--space-5); }
-.mode-landing .hero .lede { max-width: var(--prose-max); margin: 0 0 var(--space-3); }
-.hero-actions { display: flex; flex-wrap: wrap; gap: var(--space-3) var(--space-4); margin: 0 0 var(--space-7); }
-/* The one line under the buttons keeps the real before/after near the top. */
-.mode-landing .hero .hero-actions { margin-bottom: var(--space-3); }
-.hero-hint { margin: 0 0 var(--space-6); }
-.mode-landing .hero { padding-bottom: 0; }
-.mode-landing .hero .hero-hint { margin-bottom: 0; }
-/* The hero's second column: the whole product, the demo page in a real window. One column
-   below 60rem (the picture drops under the text); the picture is shown whole, at the width of
-   its column, never cropped. It is a picture of a light page, so it keeps its colors in dark
-   mode and the frame says where it ends. */
-.hero-shot { margin: var(--space-5) 0 0; min-width: 0; }
-.hero-shot a { display: block; line-height: 0; background: var(--paper); border: 1px solid var(--border-control); border-radius: var(--radius-frame); overflow: hidden; }
-.hero-shot-img { display: block; width: 100%; height: auto; }
-.hero-shot figcaption { margin-top: var(--space-2); font-size: var(--step--1); color: var(--ink-muted); }
-@media (min-width: 60rem) {
-  .mode-landing .hero { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: var(--space-6); align-items: start; }
-  .hero-shot { margin-top: var(--space-4); }
+.icon { width: 1.25em; height: 1.25em; flex: none; vertical-align: -0.25em; }
+/* Two columns that stack: the text and what stands beside it. */
+.split { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-7); }
+.split > * { min-width: 0; }
+@media (min-width: 58rem) { .split { grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: clamp(3rem, 6vw, 5.5rem); } }
+.act { display: inline-flex; align-items: center; gap: var(--space-2); min-height: 2.75rem; font-weight: 700; }
+
+.hero { align-items: center; padding-block: clamp(2.5rem, 6.5vw, 6rem); }
+.mode-landing .hero h1 { font-size: clamp(3rem, 1.6rem + 5vw, 5rem); line-height: 1.02; letter-spacing: -0.035em; margin: 0; max-width: 11ch; }
+.hero h1 em { font-style: normal; color: var(--accent); }
+.hero .lede { margin: var(--space-5) 0 var(--space-6); max-width: 34ch; }
+.hero-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3) var(--space-5); margin: 0; }
+.hero-hint { margin: var(--space-4) 0 0; }
+
+/* A leaf of the source: a rule in the accent, where it comes from, and one equation, large. */
+.folio { border-top: 2px solid var(--accent); padding-top: var(--space-3); margin: 0; }
+.folio-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 var(--space-4); margin: 0; font-size: var(--step-0); color: var(--ink-muted); max-width: none; }
+.folio-head strong { color: var(--accent); }
+.eq { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; min-height: 11.5rem; }
+.eq math { grid-column: 2; font-family: "LM Math Hero", "Latin Modern Math", "STIX Two Math", "Cambria Math", math; font-size: 3.25rem; }
+.eq-label { justify-self: end; font: 600 1.375rem var(--font-display); }
+/* What each version says: the label, the words and a Play button, one ruled row each. */
+.reading { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr) auto; align-items: center; gap: var(--space-1) var(--space-4); min-height: 4.25rem; padding-block: var(--space-2); border-top: 1px solid var(--border-subtle); }
+.reading:last-of-type { border-bottom: 1px solid var(--border-subtle); }
+.reading :is(h3, p) { margin: 0; }
+.mode-read .reading h3 { font-size: var(--step-0); }
+.reading-says { font-size: 1.25rem; line-height: 1.35; }
+.reading-says mark { background: none; color: var(--accent); font-weight: 700; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 0.2em; }
+.reading .hear { display: contents; }
+.reading .hear .button-small { min-width: 5rem; min-height: 2.75rem; }
+.reading .hear-note:not(:empty) { grid-column: 2 / -1; }
+.folio .hint { margin: var(--space-3) 0 0; }
+@media (max-width: 30rem) {
+  .reading { grid-template-columns: minmax(0, 1fr) auto; }
+  .reading h3 { grid-column: 1 / -1; }
+  .reading .hear-note:not(:empty) { grid-column: 1 / -1; }
+  .eq { min-height: 9rem; }
+  .eq math { font-size: 2.75rem; }
 }
-/* "Hear the difference": one equation, two readings, side by side from 48rem. No card, no badge:
-   a label, the equation on a small sheet of paper, what a screen reader says, one Play button. */
-.diff-rows { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-6); margin: var(--space-4) 0 0; }
-.diff-row { min-width: 0; }
-.diff-row :is(h3, h4) { margin: 0 0 var(--space-2); line-height: var(--lh-ui); color: var(--ink-muted); }
+
+/* The sections under the hero: a rule, then room. */
+.band { border-top: 1px solid var(--border-subtle); padding-block: clamp(2.5rem, 5vw, 4.5rem); }
+.mode-landing .band h2 { margin-top: 0; font-size: clamp(1.75rem, 1.3rem + 1.6vw, 2.5rem); }
+.band > :last-child, .band .split > * > :last-child { margin-bottom: 0; }
+.showcase { align-items: center; }
+@media (min-width: 58rem) { .showcase { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); } }
+/* The converted page, whole (scripts/hero_screenshot.py); a click opens the live demo. It is a
+   picture of a light page, so it keeps its colors in dark mode and the frame says where it ends. */
+.shot { margin: 0; }
+.shot a { display: block; line-height: 0; background: var(--paper); border: 1px solid var(--border-control); }
+.shot img { display: block; width: 100%; height: auto; }
+.shot figcaption { margin-top: var(--space-2); font-size: var(--step--1); color: var(--ink-muted); }
+.numbered { list-style: none; counter-reset: step; margin: var(--space-5) 0 var(--space-4); padding: 0; }
+.numbered > li { counter-increment: step; position: relative; padding: var(--space-4) 0 var(--space-4) 2.75rem; border-top: 1px solid var(--border-subtle); }
+.numbered > li:last-child { border-bottom: 1px solid var(--border-subtle); }
+.numbered > li::before { content: counter(step) "."; content: counter(step) "." / ""; position: absolute; inset-inline-start: 0; top: 0.8rem; font: 600 1.5rem/1.3 var(--font-display); color: var(--accent); }
+/* A term and what it means, in two ruled columns. */
+.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr)); column-gap: clamp(3rem, 6vw, 5.5rem); margin: var(--space-5) 0; }
+.facts > div { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr); gap: var(--space-1) var(--space-4); padding: var(--space-4) 0; border-top: 1px solid var(--border-subtle); }
+.facts dt { font-weight: 700; }
+.facts dd { margin: 0; }
+@media (max-width: 30rem) { .facts > div { grid-template-columns: minmax(0, 1fr); } }
+.figure-line { font: 600 clamp(1.375rem, 1.1rem + 1vw, 1.75rem)/1.3 var(--font-display); letter-spacing: -0.01em; }
 .sheet { background: var(--paper); color: var(--paper-ink); border: 1px solid var(--border-subtle); border-radius: var(--radius-control); padding: var(--space-3); --ink: var(--paper-ink); --ink-muted: var(--paper-ink-muted); --accent: var(--paper-accent); --focus-outline: var(--paper-focus-outline); --focus-halo: var(--paper-focus-halo); }
-.diff-eq { display: flex; align-items: center; justify-content: center; box-sizing: border-box; width: 14rem; max-width: 100%; min-height: 7rem; }
-.diff-eq img { display: block; max-width: 100%; height: auto; }
-.eq { display: flex; justify-content: center; align-items: center; gap: var(--space-5); }
-.eq math { font-family: "LM Math Hero", "Latin Modern Math", "STIX Two Math", "Cambria Math", math; font-size: 1.5em; }
-.eq-label { font-size: var(--step-0); }
+
+/* "Two ways to hear the same equation" (/demo/compare): two columns from 48rem. */
+.diff-rows { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: var(--space-6) var(--space-7); margin: var(--space-4) 0 0; }
+.diff-row { min-width: 0; }
+.diff-row :is(h3, h4) { margin: 0 0 var(--space-2); }
 .diff-says { margin: var(--space-3) 0 var(--space-1); line-height: var(--lh-ui); overflow-wrap: anywhere; }
 .diff-says-label { display: block; font-size: var(--step--1); color: var(--ink-muted); }
-.diff .hear { margin: var(--space-2) 0 0; }
-.diff .button-small { min-height: 2.75rem; }
 .diff-source { margin: var(--space-5) 0 0; color: var(--ink-muted); max-width: 75ch; }
-@media (min-width: 48rem) {
-  .diff-rows { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-7); }
-}
 
 /* The demo beside its PDF (/demo/compare). The converted side is drawn by the document's own
    stylesheet (/demo/compare/document.css); only the box round it is ours. */
@@ -1535,15 +1582,6 @@ details.option-group[open] .group-change { display: none; }
 .compare-eq { overflow-x: auto; }
 .compare-eq math { font-size: 1.25em; }
 
-@media (max-width: 39.99rem) {
-  /* A headline of 36px runs to five or six lines on a phone; 30px keeps it to four. */
-  .mode-landing .hero h1 { font-size: var(--step-3); line-height: 1.15; }
-  .hero-actions { margin-bottom: var(--space-6); }
-  .hero-hint { margin-bottom: var(--space-5); }
-}
-@media (max-width: 51.99rem) {
-  .mode-landing .hero { padding-top: var(--space-4); }
-}
 @media (forced-colors: active) {
   .sheet { border-color: CanvasText; }
   .sheet { forced-color-adjust: none; }
@@ -1553,12 +1591,21 @@ details.option-group[open] .group-change { display: none; }
    40rem, a list on a phone), the recipients, and the data-flow diagram. Tables that may be wider
    than a phone scroll in a focusable box (templates/_table_scroll.html); a table that fits is
    not squeezed. */
-/* "On this page" on the offices page. */
-.toc { margin: 0 0 var(--space-5); padding: var(--space-3) var(--space-4); border: 1px solid var(--border-subtle); border-radius: var(--radius-frame); background: var(--surface); max-width: var(--prose-max); }
-.toc-label { margin: 0 0 var(--space-2); font-weight: 700; }
-.toc ul { margin: 0; padding-left: var(--space-5); columns: 2 18rem; column-gap: var(--space-5); }
-.toc li { margin: 0 0 var(--space-1); break-inside: avoid; }
-.toc a { display: inline-flex; align-items: center; min-height: 1.5rem; }
+/* "On this page" (templates/_contents.html): a short ruled list after the opening paragraph, and
+   from 66rem a column of its own beside the text, which stays in view while the page scrolls. */
+.toc { max-width: var(--prose-max); margin: var(--space-5) 0 var(--space-6); padding: var(--space-3) 0; border-block: 1px solid var(--border-subtle); font-size: var(--step-0); }
+.toc-label { margin: 0 0 var(--space-1); font-weight: 700; }
+.toc ul { list-style: none; margin: 0; padding: 0; columns: 2 16rem; column-gap: var(--space-5); }
+.toc li { break-inside: avoid; }
+.toc a { display: inline-flex; align-items: center; min-height: 2rem; line-height: 1.3; }
+@media (min-width: 66rem) {
+  main:has(> .toc-rail) { position: relative; padding-inline-end: calc(clamp(1.25rem, 4vw, 2.5rem) + 19rem); }
+  .toc-rail { position: absolute; inset-block: var(--space-7) 0; inset-inline-end: clamp(1.25rem, 4vw, 2.5rem); width: 15rem; }
+  .toc { position: sticky; top: var(--space-6); margin: 0; padding: 0 0 0 var(--space-4); border: 0; border-inline-start: 2px solid var(--border-subtle); max-height: calc(100vh - 2 * var(--space-6)); overflow-y: auto; }
+  .toc ul { columns: auto; }
+  .toc a, .toc a:visited { color: var(--ink); text-decoration-color: transparent; padding-block: 0.2rem; }
+  .toc a:hover, .toc a:focus-visible { color: var(--accent-hover); text-decoration-color: currentcolor; }
+}
 @media (forced-colors: active) { .toc { border-color: CanvasText; } }
 .recipients-table, .retention-table { min-width: 34rem; }
 .recipients-table td:nth-child(2) { width: 42%; }
@@ -1591,9 +1638,16 @@ details.option-group[open] .group-change { display: none; }
 .limits-list dd { margin: 0; }
 @media (max-width: 39.99rem) { .limits-list > div { grid-template-columns: minmax(0, 1fr); } }
 
+/* Short pages with one thing to do (sign in, a confirmation, an error): one narrow column in the
+   middle of the window, on the page color, under a rule in the accent. */
+.page-door main { display: flex; flex-direction: column; justify-content: center; align-items: center; }
+.door { width: 100%; max-width: 30rem; margin-block: var(--space-7); border-top: 2px solid var(--accent); padding-top: var(--space-6); }
+.door h1 { margin-top: 0; }
+.door > :last-child { margin-bottom: 0; }
 /* Sign-in: the consent is plain text right under the buttons it is about. */
-.signin-consent { max-width: 40rem; margin: var(--space-4) 0 var(--space-5); padding-top: var(--space-3); border-top: 1px solid var(--border-subtle); }
+.signin-consent { margin: var(--space-5) 0 var(--space-3); }
 .signin-form { margin: 0 0 var(--space-3); }
+.signin-form button { width: 100%; min-height: 3.25rem; }
 
 /* Status: when it was checked, and the optional refresh, above the facts. */
 .status-checked { margin: 0 0 var(--space-4); font-weight: 700; }
