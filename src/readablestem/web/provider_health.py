@@ -53,6 +53,7 @@ class ProviderHealth:
         self._lock = threading.Lock()
         self._calls: deque[tuple[float, bool, str]] = deque(maxlen=KEEP)
         self._account_refused = False  # by the last request
+        self._next_ask = 0.0  # when the service, being down, may be asked again (`may_ask`)
 
     def record(self, call: ModelCall) -> None:
         """One request ended."""
@@ -110,13 +111,23 @@ class ProviderHealth:
                 started = at
         return datetime.fromtimestamp(started, UTC)
 
+    def may_ask(self) -> bool:
+        """True once in `ASK_EVERY_S`, for whichever worker comes first."""
+        with self._lock:
+            now = time.monotonic()
+            if now < self._next_ask:
+                return False
+            self._next_ask = now + ASK_EVERY_S
+            return True
+
     def reset(self) -> None:
         with self._lock:
+            self._next_ask = 0.0
             self._calls.clear()
             self._account_refused = False
 
 
-# One per process: the worker thread writes, the pages read.
+# One per process: the worker threads write, the pages read.
 HEALTH = ProviderHealth()
 
 

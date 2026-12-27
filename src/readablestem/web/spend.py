@@ -56,7 +56,7 @@ from __future__ import annotations
 
 import threading
 import uuid
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from typing import Any
@@ -134,6 +134,25 @@ class SpendSnapshot:
             if x is not None
         ]
         return min(left) if left else None
+
+
+@dataclass(frozen=True)
+class Need:
+    """What one document may still take today, with what its calls hold now counted as unspent."""
+
+    user_id: str
+    pool: str | None
+    most_usd: float  # its own cap leaves it this much, whatever it does
+    pages_usd: float  # its pages at a dear page's price, and one call's hold
+    held_usd: float = 0.0  # what its calls in flight hold now
+
+
+def _together(needs: Sequence[Need], burst_usd: float) -> float:
+    """What must be free for documents that convert side by side, so that none is refused a call
+    for what another holds: each one's pages and one hold, and `burst_usd` for the calls in
+    flight at that moment. Never more than their own caps allow them."""
+    pages = sum(min(n.most_usd, n.pages_usd) for n in needs)
+    return min(sum(n.most_usd for n in needs), pages + burst_usd)
 
 
 class DbSpendGuard:
@@ -472,6 +491,40 @@ class DbSpendGuard:
                     .execution_options(synchronize_session=False)
                 )
         return released, dollars
+
+    def short_of(
+        self,
+        session: Session,
+        books: SpendSnapshot,
+        need: Need,
+        others: Sequence[Need],
+        burst_usd: float,
+    ) -> str | None:
+        """Which of the limits `need` shares with `others` could not hold them all: "day", "pool",
+        "person" (its owner's own share) or None. A limit it shares with none of them binds it as
+        it would alone, so it is not asked here. `books`: `snapshot(session)`, read by the
+        caller in the transaction that claims the document."""
+
+        def short(cap: float | None, spent: float, held: float, sharing: list[Need]) -> bool:
+            if cap is None or not sharing:
+                return False
+            # (what these documents hold is inside their needs; the rest is a re-read's, say)
+            foreign = max(0.0, held - sum(n.held_usd for n in sharing))
+            return cap - spent - foreign < _together([*sharing, need], burst_usd) - _EPSILON
+
+        if short(books.cap_usd, books.spent_usd, books.held_usd, list(others)):
+            return "day"
+        if need.pool != POOL_OPEN:
+            return None
+        pooled = [n for n in others if n.pool == POOL_OPEN]
+        if short(books.open_cap_usd, books.open_spent_usd, books.open_held_usd, pooled):
+            return "pool"
+        own = [n for n in pooled if n.user_id == need.user_id]
+        if own and self.open_user_cap_usd is not None:
+            used = self._used_by(session, need.user_id, books.day)
+            if short(self.open_user_cap_usd, 0.0, used, own):
+                return "person"
+        return None
 
     def snapshot(self, held: Session | None = None) -> SpendSnapshot:
         """Today's money. `held`: the session the caller has open, if it has one (`db.read_scope`).

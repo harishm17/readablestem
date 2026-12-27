@@ -29,6 +29,8 @@
 - The PDFs of one upload are checked two at once while nobody else uploads, each in its own process.
   Ten course files take about half the time again. One place stays free, so the next person's upload does not
   wait for them. The checks of one upload may take three minutes together, not two.
+- A few people on slow connections no longer close uploading for everybody. An upload whose connection was lost
+  is ended after 30 seconds, so the same person can upload again; it took up to five minutes.
 - A server that cannot start another thread no longer leaves the process of an upload's check running.
 - My documents and the page chooser stay quick while a large file waits for its pages to be chosen: the file
   is read from the database only to show the chooser and to cut out parts. With a 96 MB file waiting, My
@@ -61,6 +63,11 @@
 - A connection to the model provider that is not made in 10 seconds is tried again, as a refused one is.
 - A deleted account's address leaves the web process's memory with it. The database library kept some
   addresses, course names and sign-in ids until a restart, with the statements it had prepared.
+- In review, the pictures of the next question are drawn while you look at this one. In a document of ten
+  pages it opens in about a third of the time.
+- Two documents convert at once, at most one of them over 20 pages, so a short file no longer waits for a
+  long one, and a model service that asks for a slower pace is waited out for up to a minute. No spending
+  limit changed: the second starts only when the money both may need is free.
 - Many people opening drafts, or waiting for a document, at the same moment no longer stop the site. Twenty
   drafts at once made every page wait half a minute and refused some; a request now uses one database
   connection, not two.

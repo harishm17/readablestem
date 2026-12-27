@@ -21,7 +21,7 @@ from typing import Any
 import jinja2
 import pymupdf
 from fastapi.testclient import TestClient
-from sqlalchemy import event
+from sqlalchemy import event, update
 from sqlalchemy.engine import Engine
 
 from readablestem.config import Settings
@@ -48,7 +48,7 @@ from readablestem.pipeline.speech import SPEECH_VERSION
 from readablestem.web import uploads
 from readablestem.web.app import create_app
 from readablestem.web.auth import set_allowed
-from readablestem.web.db import LARGE_COLUMNS, Job, session_scope
+from readablestem.web.db import LARGE_COLUMNS, Job, JobStatus, session_scope
 from readablestem.web.routes import jobs
 from readablestem.web.worker import Worker
 
@@ -345,6 +345,11 @@ class WebEnv:
             client_factory=fake_client_factory,
             **kwargs,
         )
+
+    def finish(self, job_id: str) -> None:
+        """A claimed job is done, without converting it."""
+        with session_scope(self.ctx.factory) as session:
+            session.execute(update(Job).where(Job.id == job_id).values(status=JobStatus.DONE))
 
     def run_worker(self) -> str | None:
         return self.worker().run_once()

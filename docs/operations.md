@@ -502,8 +502,8 @@ so `@message:model_call AND @outcome:ok` counts them; the others only with `LOG_
 model name can leak): `database` (`ok`, `unreachable`), `database_write` (`ok`, or `failed`
 when a write that touches no data is not accepted within 1 second, as when another connection
 holds the write lock: pages that only read still work then), `worker` (`ok`; `disabled` when
-`RUN_WORKER=false`; `stopping` after SIGTERM; `stopped` if the thread died; `stalled` if
-neither the loop nor a running conversion has shown life for six minutes; `not_started`),
+`RUN_WORKER=false`; `stopping` after SIGTERM; `stopped` if one of the two threads died; `stalled` if
+one of them, or the conversion it runs, has shown no life for six minutes; `not_started`),
 `model_provider` (`ok`; `no_key` if the selected provider's key is empty; `unpriced_model`;
 `fake` with `FAKE_MODELS`). A spent daily cap is not "not ready": the service is working
 and says so on `/status`.
@@ -548,10 +548,10 @@ reason=...` (the table in "Backups and restore").
 live, then SIGKILL after `RAILWAY_DEPLOYMENT_DRAINING_SECONDS` (docs.railway.com, "Deployment
 Teardown"). Production sets it to 10 seconds (`deploy.drainingSeconds` on `web` in `.railway/railway.ts`;
 Railway's default is 0). The app does what it can in the time it is given: it stops the worker at once (no new
-job is claimed, the running conversion is cancelled so no more model calls are sent, and its
-lease ends now so another run requeues it immediately instead of after two minutes). Then uvicorn
+job is claimed, the running conversions are cancelled so no more model calls are sent, and their
+leases end now so another run requeues them immediately instead of after two minutes). Then uvicorn
 drains open connections for at most 5 seconds (`GRACEFUL_SHUTDOWN_S`) and the app's shutdown
-makes sure the worker is stopped (3 seconds). If the process is killed before the lease is
+makes sure both workers are stopped (3 seconds in all). If the process is killed before the lease is
 ended, the lease runs out and the job is requeued by the next worker. The requeued job restarts
 from the beginning on another attempt (three attempts end in `lease_expired`; a worker that
 shut down cleanly gives its attempt back, up to 3 times for each try). Look for
@@ -828,7 +828,7 @@ Nothing it prints is document content.
 | The `cron` service's run failed, or `purge_backstop_deleted` in the web logs | The `cron` service's deployments list and logs; `@message:purge_backstop_deleted OR @message:aggregate_failed` | The worker's backstop keeps purging meanwhile, so documents are still deleted on time; fix the cron anyway. `aggregate_failed` (with `error_type` and `stack`): the purge still ran, so fix the bug; jobs stay unaggregated until then. A job that expires first is aggregated as it is deleted, or, if that fails too (`aggregate_on_delete_failed`), counted in `unaggregated_deleted` |
 | `/healthz/ops` is 503 naming `backup`, or no `backup_ok` line today | The `backup` service's latest deployment log: `backup_failed reason=...` ("Backups and restore") | Read the reason (a full `/backups` volume, a database that cannot be reached, a dump that was cut short or did not restore, a missing table). The previous good dump is kept until it ages out; fix it before then |
 | `/healthz/ops` is 503 naming `cron` | The `cron` service's latest deployment and logs | `ops cron` is failing (`aggregate_failed`, a database error) or the service has stopped; fix it and redeploy the service, or run `readablestem ops cron` once by hand |
-| `/healthz/ops` is 503 naming `queue` | `/admin`: "Oldest waiting document"; `/readyz`'s `worker` word; `job_claimed` lines in the logs | A document that could start has waited over 30 minutes. With `worker: stalled` or `stopped`, see the `/readyz` row above. With `ok` and no `job_claimed` lines, the claim query finds nothing it may take (the owner is off the allowlist, say). With many documents claimed, the queue is only long: more than one worker slot is the fix |
+| `/healthz/ops` is 503 naming `queue` | `/admin`: "Oldest waiting document"; `/readyz`'s `worker` word; `job_claimed` lines in the logs | A document that could start has waited over 30 minutes. With `worker: stalled` or `stopped`, see the `/readyz` row above. With `ok` and no `job_claimed` lines, the claim query finds nothing it may take (the owner is off the allowlist, say). With many documents claimed, the queue is only long. Two convert at once, unless little is left of the day's, the pool's or the person's money or both are over 20 pages (docs/web.md, "Worker"): `beside` in `job_claimed` is how many were converting |
 | `/healthz/ops` is 503 naming `failures` | `/admin`: "Stopped on our side, last hour"; `@message:job_failed` with their `error_code` | More than 3 documents stopped on our side in an hour. Read the codes in the rows of "The conversion child" and above (`conversion_interrupted` many at once: the host is short of memory; `conversion_unavailable`: the image; `store_failed`: the database). Each of those documents offers "Try again" |
 | The GitHub "Uptime" workflow stopped running, or its last run is over 60 days old, or its ops job fails with "no commit for N days" | The Actions tab: a "disabled" banner | GitHub turns off scheduled workflows in a public repository after 60 days with no commit; the ops job fails from day 51 to warn first. Push a commit (any small fix), or press "Enable workflow" once it is off |
 | `unaggregated_deleted` above 0 | The cron history | Some statistics are lost for those jobs; nothing else to do |

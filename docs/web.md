@@ -2,7 +2,7 @@
 
 The hosted beta: an instructor signs in with Google or a university Microsoft account,
 uploads a PDF, watches it convert, reviews the uncertain fixes and downloads one
-accessible HTML file. One FastAPI process serves the pages and runs the background worker
+accessible HTML file. One FastAPI process serves the pages and runs the background workers
 (ADR 0004).
 
 Code: `src/readablestem/web/`. Tests: `tests/test_web_*.py`.
@@ -72,7 +72,7 @@ value and where that value came from. This page does not repeat those values.
 | `DAILY_SPEND_CAP_USD` | Global model spend per UTC day (`spend_days`) |
 | `PER_USER_DAILY_PAGE_QUOTA` | Pages per invited user per UTC day (`quota_days`); open-tier accounts have `OPEN_TIER_DAILY_PAGE_QUOTA` instead |
 | `STORAGE_PER_USER_MB` (300), `STORAGE_OPEN_TIER_MB` (250), `STORAGE_GLOBAL_MAX_MB` (2000) | Stored-bytes caps (`web/storage.py`, docs/operations.md "How much the uploads weigh"): per person by tier, counted with the quota checks in the job's own transaction, and for the database as a whole, 40% of its volume (over it, uploads get a 503 until the purge has caught up) |
-| `MAX_UPLOAD_MB` (50), `MAX_PAGES_PER_JOB` (100), `MAX_CONCURRENT_UPLOADS` (3) | Upload limits (the last: uploads taken in at once per instance, one per user) |
+| `MAX_UPLOAD_MB` (50), `MAX_PAGES_PER_JOB` (100), `MAX_CONCURRENT_UPLOADS` (3) | Upload limits (the last: uploads checked and stored at once per instance, one per user) |
 | `MAX_LARGE_UPLOAD_MB` (100), `MAX_SOURCE_PAGES` (500) | A file over the limits above, up to these, is kept so its pages can be chosen and converted in parts ("Large files in parts"); `MAX_LARGE_UPLOAD_MB` is also the most one upload request may carry, files together (Railway documents no request-size limit). Equal to the limits above, they turn the feature off: such files are refused |
 | `FEATURE_LATEX_SOURCE` | Takes `.tex` files and zips of a LaTeX project ("LaTeX source" below, ADR 0008). Off by default (production's value: the production profile; the start-up sandbox probe passes on Railway with the Landlock backend); needs the image built with `INSTALL_LATEXML` and a PASS from `readablestem ops sandbox-probe` |
 | `MAX_USD_PER_JOB` ($6.00), `MAX_MODEL_CALLS_PER_JOB` (1200) | Per-job budget given to the model client (all attempts together). |
@@ -83,7 +83,7 @@ value and where that value came from. This page does not repeat those values.
 | `FAKE_MODELS` | Dev and test only: every model request is answered by the offline client (placeholder output), so the app runs end to end without an OpenAI key. Refused in production |
 | `MODEL_ANSWERS_FILE`, `MODEL_ANSWERS_OFFLINE`, `MODEL_ANSWERS_LIVE_USD` | Dev and test only: the real client sits behind a JSON-lines file of recorded answers (`eval/answers.py`, the format `eval pipeline --answers` uses). A recorded request is answered from the file at no cost; any other is asked and appended, so a walkthrough or browser test pays for each answer once. With `MODEL_ANSWERS_OFFLINE=true` a missing answer is refused instead of asked, so a replay spends nothing. `MODEL_ANSWERS_LIVE_USD` is the most one process may pay for answers the file lacks: once that is spent a missing answer is refused in the same way, and replayed answers do not count. A replay also needs no room under `DAILY_SPEND_CAP_USD`: uploads and the worker are not held back by the headroom a live call needs (`web.spend.conversion_headroom_usd`), so a copy of the server with a $0.01 cap still converts. Conversions and review-screen re-reads are both recorded. Ignored with `FAKE_MODELS`; refused in production. Keep the file outside the repository |
 | `RETENTION_HOURS`, `OPT_IN_RETENTION_DAYS` | When a job is deleted: 24 h after the last activity, 7 days if the user keeps it, 30 days from upload if they also let ReadableSTEM look at the results (`web/retention.py`) |
-| `RUN_WORKER`, `WORKER_POLL_S` | Run the worker thread in this process; queue poll interval (an upload or a new part wakes the worker at once, so this is only the wait between looks at an idle queue) |
+| `RUN_WORKER`, `WORKER_POLL_S` | Run the two worker threads in this process; queue poll interval (an upload or a new part wakes them at once, so this is only the wait between looks at an idle queue) |
 | `SOURCE_URL`, `CONTACT_EMAIL` | Footer "Source code" link (the AGPL source offer; the license sentence is on /terms, ADR 0003 addendum); contact on the 403, privacy and terms pages |
 
 ## Routes
@@ -511,10 +511,15 @@ the first sign-in makes an account and how to delete it (`ops/launch.py`).
    next midnight UTC, the time `quota.next_day_start` resets at; the rate limiter's are its own wait; the fixed pauses (storage
    full, busy) are named constants. Refusals that give no time carry a plain `Retry-After` only.
 1b. stored bytes (`web/storage.py`): while the database holds `STORAGE_GLOBAL_MAX_MB` (`storage.database_bytes`) a plain 503 page ("Uploads are paused while storage catches up", `Retry-After` an hour) is answered before the body is read; and per file, in the job's transaction with the person's row locked, an upload that would take the person over `STORAGE_PER_USER_MB` (`STORAGE_OPEN_TIER_MB` for open-tier accounts) is refused with 413 and says how much they store and to delete documents (`storage_user`); a body whose Content-Length is already more than they may still store (less 64 KB for the form's fields) is refused the same way before any of it is read (`routes.jobs._storage_refusal`, which cannot name the file); a large file kept for its pages and the parts cut from it are held to the same cap, and the parts page keeps the file when a part is refused;
-2. uploads in progress: at most `MAX_CONCURRENT_UPLOADS` (3) per instance and one per
-   user (`uploads.UploadGate`). Each upload costs about three times its size in memory
-   while it is read, copied and probed, so this keeps uploads to at most about 900 MB (three
-   of the largest allowed, 100 MB each; near 100 MB for ordinary files) however many
+2. uploads in progress: one per user, and the bytes they declare (the largest body for one that
+   declares none) at most three of the largest together, 300 MB, counted until each is answered
+   (`uploads.UploadGate`). So people on slow lines keep nobody out until that is used up. When it is,
+   bodies that would take more than 5 minutes at their pace so far (Railway ends them then) are ended if
+   that makes the room (`stalled`, 400), and the next uploads wait up to 6 s for it, the smallest first. A body that brings
+   nothing for 30 s is ended in any case, so a person whose line was lost can try again. A whole body then waits up
+   to 60 s for one of `MAX_CONCURRENT_UPLOADS` (3) places to be checked and stored in. An upload costs
+   its size while it arrives and about three times that while it is stored, so uploads keep to at most
+   about 900 MB (near 100 MB for ordinary files) however many
    requests arrive at once (docs/deploy-railway.md, "Memory, CPU and request size"). A place that
    is free may be lent to a file of an upload in progress (`UploadGate.lend`), but one
    place stays free: at most one file in the process is checked before its turn, so the next person's
@@ -1037,8 +1042,8 @@ PDF checks apply; its own (`source/intake.py`, `web/archive_intake.py`):
   read yet.
 - **One at a time.** A source conversion takes a machine-wide lock (`sandbox.exclusive`, an `flock`)
   before LaTeXML starts and others wait for it, so the sandbox's limits (4 tasks, 512 MB of address
-  space each) bound the whole server and not each conversion; the worker already runs one job at a
-  time, and the lock also covers a job whose abandoned conversion is still ending.
+  space each) bound the whole server and not each conversion. The queue already converts such a
+  document alone; the lock also covers one whose abandoned conversion is still ending.
 - **What the limits stop** (measured 2026-11-25 on the 73 public arXiv sources of the census,
   LaTeXML 0.8.8, pandoc 3.7; nothing was changed for it). The "time limit" group is the memory
   cap, not the clock: of the 12 sources that stop there, 11 end in Perl's own "Out of memory"
@@ -1946,10 +1951,12 @@ conservative. A model call now costs one more INSERT to hold and a SELECT and a 
 
 ## Worker (`web/worker.py`)
 
-A thread started and stopped with the app's lifespan when `RUN_WORKER=true` (the default).
-Several workers on one database are safe: a job is claimed by one conditional UPDATE (`WHERE status = 'queued'`,
-after `SELECT ... FOR UPDATE SKIP LOCKED` on Postgres), so a job goes to one of them, and a job
-whose worker died is requeued when its lease runs out, whichever worker notices first.
+Two threads (`Workers`, `fair_queue.CONVERSIONS_AT_ONCE`) started and stopped with the app's lifespan
+when `RUN_WORKER=true` (the default), each converting one job at a time: a conversion mostly waits for
+the model. Several workers on one database are safe: claims are made one at a time, a job is claimed by
+one conditional UPDATE (`WHERE status = 'queued'`, after `SELECT ... FOR UPDATE SKIP LOCKED` on
+Postgres), so a job goes to one of them, and a job whose worker died is requeued when its lease runs
+out, whichever worker notices first.
 
 - **Claiming.** Fewest attempts first, so a retried job goes behind fresh ones; within
   that, people take turns (`web/fair_queue.py`): the owner whose latest job started
@@ -1960,8 +1967,26 @@ whose worker died is requeued when its lease runs out, whichever worker notices 
   `views.queue_ahead`) replays the same claims, also skipping the jobs of people no
   longer allowed. Postgres: `SELECT ... FOR UPDATE SKIP LOCKED` then an UPDATE in the same
   transaction. SQLite: a conditional UPDATE (`WHERE status = 'queued'`) whose rowcount
-  says who won. Jobs of people no longer on the allowlist are not claimed; removing
+  says who won. A claim waits for any other claim to end (an advisory lock on Postgres, the write
+  lock on SQLite), so what it read of the running jobs and today's money still holds when it takes
+  one, and it asks for no second connection meanwhile. Jobs of people no longer on the allowlist are not claimed; removing
   someone also fails their queued and running jobs with `access_removed`.
+- **Beside a running job.** A queued job starts beside a running one under three conditions
+  (`fair_queue.beside`, `spend.DbSpendGuard.short_of`); with nothing running the rule above is the whole
+  rule. *Length:* at most one long document (over 20 pages) at a time, so the other place is there for
+  short ones; a short one may pass a second long one, which is first in line when the first ends.
+  *Not a LaTeX file* (nor a Word file read from the file itself): one converts alone, and no job passes
+  it. The limit on its sandbox's tasks counts the service's threads (docs/security.md), so a second
+  document starting beside it stalled LaTeXML until its time limit.
+  *Money:* under each limit the two share (the day; the pool, for two new accounts; the
+  person's share, for two documents of one new account), what both may still need must be free: for
+  each its pages at twice the planning price and one call's reservation, and once the reservations of
+  the calls the other may have in flight, never more than their own caps. Nothing is reserved by
+  that: the caps bind each call as before. A job that does not fit stays queued and its need stays set aside, so a job
+  behind it starts only if there is money for it too. So when little is left of a day documents go one
+  at a time, and two documents of one new account ($1 a day) nearly always do. The job page works out
+  no money: when a document that could start beside the running one still waits after 6 s
+  (`fair_queue.HELD_BACK_AFTER`), the places and the waits it gives are those of one at a time.
 - **Idle polls.** Every `WORKER_POLL_S` (2 s) the loop does one read: is a job queued
   (the claimable kind) or has a running job's lease run out (`Worker.pending`). With
   neither it goes back to sleep, with no write, no spend snapshot and no claim attempt
@@ -2182,8 +2207,8 @@ first answer lets the waiting documents start. `/healthz/ops` answers 503 meanwh
 **A short overload costs seconds, not pages.** A 5xx, an overload or a connection that could not
 be made, refused or not there after 10 s (`models.base.SendReply.failing`, `CONNECT_LIMIT_S`), pauses every request of the process, as a 429 does, and
 is sent again after 1, 2, 4, 8, 15 and 30 seconds (`next_send`). The requests in flight share that
-minute, so a service that stays down is given up once, not once for each page. Nothing is billed
-for those sends.
+minute, so a service that stays down is given up once, not once for each page. A 429 is waited out
+the same way, unless the account has no credit. Nothing is billed for those sends.
 
 **The conversion runs in a child process.** MuPDF reads the untrusted PDF on every page (layout
 analysis, page types, the table detector, the text pass, tagged structure, source facts, every
@@ -2409,6 +2434,7 @@ under the field and the typed text kept. None of it is logged.
 | `web/queue.py` | the decisions, numbered, in order |
 | `web/compare.py`, `web/speech_diff.py` | what differs in an equation, crop geometry, where two readings differ |
 | `web/page_images.py`, `web/pdf_probe.py` | rendering in a child process |
+| `web/ahead.py` | the next question's pictures, drawn while this one is read |
 | `web/drafts.py` | the last draft of each document, kept in memory for its next request |
 | `web/routes/review.py`, `web/review.py` | the decision POST, Undo, the list view; the rules (order, eligibility, validation, table edits, the review version) |
 | `web/edit_check.py` | an edit checked like a proposal |
@@ -2675,6 +2701,18 @@ check, and drops a job's when it is deleted (`forget_job`). Nothing is stored on
 (`private, no-store`), and a job past its retention time, deleted, or someone else's answers 404. A failed render answers 503 (logged as
 `page_image_failed` with a code, no content). `app.js` asks once more after 1.5 s and then says the
 picture could not be shown; the decision still works.
+
+*The next question's pictures* (`web/ahead.py`) are drawn while the person looks at this one. Once a
+review screen is sent, one thread draws the pictures of the question an answer or "Skip" leads to
+(`split.next_pictures`) into the same memory cache, one at a time, with the picture routes' own check that
+the document is this person's to review. A drawing takes no slot. It starts only while no request draws or
+waits to, and then runs to its end (20 s at most, as any drawing) beside the requests that come meanwhile,
+so three children can run at once. Only the last screen of each person counts, and a drawing starts within
+30 s of it or not at all. While more than three people have opened a review screen in the last 30 s
+(`ahead.MOST_PEOPLE`), nothing is drawn ahead. A picture asked for while it is being drawn waits for that
+drawing, 3 s at most, and is then drawn by its own request. Where the guess is wrong (an answer that takes
+the item out of the questions goes to the next note on the page) or nothing was drawn ahead, the picture is
+drawn when it is asked for.
 
 **Page sizes.** The marks need each page's size in points, stored with the result
 (`DocumentResult.page_sizes`). A result stored without them gets them from the PDF once (`sizes` in

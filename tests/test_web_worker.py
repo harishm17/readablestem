@@ -152,6 +152,7 @@ def test_concurrent_claims_on_sqlite_are_exclusive(env):
         while (claim := worker.claim()) is not None:
             with lock:
                 claimed.append(claim.job_id)
+            env.finish(claim.job_id)
 
     threads = [threading.Thread(target=run) for _ in range(4)]
     for t in threads:

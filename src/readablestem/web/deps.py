@@ -47,7 +47,7 @@ from readablestem.web.quota import retry_after, spent_today
 from readablestem.web.sandbox_status import SandboxStatus
 from readablestem.web.spend import DbSpendGuard
 from readablestem.web.uploads import UploadGate
-from readablestem.web.worker import ClientFactory, Converter, Worker
+from readablestem.web.worker import ClientFactory, Converter, Workers
 
 CSRF_FIELD = "csrf_token"
 SESSION_USER = "uid"
@@ -74,7 +74,7 @@ class AppContext:
     client_factory: ClientFactory
     guard: DbSpendGuard
     oauth: Any | None = None  # Authlib registry when Google or Microsoft sign-in is set up
-    worker: Worker | None = None
+    worker: Workers | None = None
     # Below this much headroom under the daily cap, new uploads are turned away and the
     # worker claims nothing: not even the largest single model call would fit
     # (`spend.largest_reservation_usd`).
@@ -88,7 +88,7 @@ class AppContext:
 
     def provider_health(self) -> ProviderHealth:
         """The model provider as the worker's recent requests saw it (this process's own
-        memory: the worker is a thread here)."""
+        memory: the workers are threads here)."""
         return HEALTH
 
     def record_provider_call(self, call: ModelCall) -> None:
@@ -116,7 +116,7 @@ class AppContext:
         )
 
     def wake_worker(self) -> None:
-        """A job was queued: the worker looks for it now, not at its next poll."""
+        """A job was queued: the workers look for it now, not at their next poll."""
         if self.worker is not None:
             self.worker.wake()
 

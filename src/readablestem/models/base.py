@@ -125,10 +125,10 @@ class RateGate:
     once. One gate per provider (`rate_gate`) because a limit belongs to an API key.
     Sleeps in slices of at most `MAX_WAIT_S` so a cancelled job is not held for long.
 
-    An overloaded or failing service (`failed`: a 5xx, or a connection that was never made)
-    pauses everybody the same way. The gate also keeps when it stopped answering, so the
-    requests in flight share one wait of `OUTAGE_WAIT_S` (`may_wait_out`) and a job does not
-    spend its time on one such wait for each page.
+    An overloaded or failing service (a 5xx, or a connection that was never made) pauses
+    everybody the same way. The gate also keeps since when nothing was answered (`failed`), by an
+    outage or a refusal for the rate, so the requests in flight share one wait of `OUTAGE_WAIT_S`
+    (`may_wait_out`) and a job does not spend its time on one such wait for each page.
     """
 
     MAX_WAIT_S = 60.0
@@ -147,11 +147,13 @@ class RateGate:
         self._lock = threading.Lock()
 
     def failed(self) -> None:
-        """The service itself could not take a request. A run of these begins with the first one
-        after an answer, or after `OUTAGE_WAIT_S` with none."""
+        """The service failed, or refused a request for the rate. A run of these begins with the
+        first one after an answer, or after `OUTAGE_WAIT_S` with none (a pause does not count: a
+        server that asks for 60 s and refuses again has not begun anew)."""
         with self._lock:
             now = self._clock()
-            if self._failing_since is None or now - self._failed_at > OUTAGE_WAIT_S:
+            quiet_since = max(self._failed_at, self._until)
+            if self._failing_since is None or now - quiet_since > OUTAGE_WAIT_S:
                 self._failing_since = now
             self._failed_at = now
 
@@ -269,20 +271,27 @@ def next_send(
     gate: RateGate, reply: SendReply, *, sends: int, delay_s: float, max_retries: int
 ) -> float | None:
     """The seconds to wait before a request that failed is sent again, or None when it is not.
-    A failing service (`SendReply.failing`) is waited out, up to `OUTAGE_WAIT_S`; any other
-    passing failure is sent again at most `max_retries` times. A refusal for the rate and a
-    failing service pause every other request of the process too."""
-    if reply.failing:
+    A failing service (`SendReply.failing`) and a refusal for the rate are waited out while the
+    last answer to any request is less than `OUTAGE_WAIT_S` back, and this one has waited less
+    than that itself. They pause every other request of the process too: the rate is the key's, so
+    a document must not lose its pages for what another one sends.
+    Any other passing failure, and an account with no credit, is sent again at most `max_retries`
+    times."""
+    refused = reply.status == 429
+    waits = (reply.failing or refused) and not reply.account_refused
+    if waits:
         gate.failed()
     elif reply.outcome not in ("api_error", "timeout"):
         gate.answered()
     if not reply.retryable or not max_retries:
         return None
-    if reply.failing and sends <= len(OUTAGE_DELAYS_S) and gate.may_wait_out():
+    waited = sum(max(delay_s, step) for step in OUTAGE_DELAYS_S[: sends - 1])  # by this request
+    more = sends <= len(OUTAGE_DELAYS_S) and waited < OUTAGE_WAIT_S
+    if waits and more and gate.may_wait_out():
         delay_s = max(delay_s, OUTAGE_DELAYS_S[sends - 1])
     elif sends > max_retries:
         return None
-    if reply.failing or reply.status == 429:
+    if reply.failing or refused:
         gate.pause(delay_s)
     return max(delay_s, gate.remaining())
 

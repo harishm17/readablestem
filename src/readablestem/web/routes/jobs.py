@@ -268,6 +268,8 @@ def upload_error_message(
     message = {
         "missing_file": f"Choose {accepted.what} to upload.",
         "bad_form": "The upload did not arrive complete. Please try again.",
+        "stalled": "The file stopped arriving, or came too slowly while others were waiting, so "
+        "the upload was ended. Nothing was uploaded. Check your connection and choose it again.",
         "empty": f"{name} is empty. Choose a file that has content.",
         "not_pdf": not_accepted,
         "too_large": f"{name} is larger than {s.upload_limit_mb} MB, the most one file can be. "
@@ -1087,7 +1089,9 @@ async def create_job(request: Request, user: UserDep) -> Response:
             STORAGE_FULL_MESSAGE.format(hours=ctx.settings.retention_hours, wait=wait.words),
             headers={"Retry-After": wait.header},
         )
-    if (refused := ctx.uploads.enter(user.id)) is not None:
+    declared = request.headers.get("content-length", "")
+    size = int(declared) if declared.isdecimal() else None
+    if (refused := await ctx.uploads.admit(user.id, size)) is not None:
         log_event(logger, "upload_rejected", code=f"upload_{refused}")
         raise upload_busy(refused)
     try:
@@ -1241,6 +1245,7 @@ async def _take_upload(request: Request, ctx: AppContext, user: CurrentUser) -> 
             max_bytes=s.upload_limit_bytes,
             max_total_bytes=s.upload_limit_bytes,
             max_files=access.files_per_upload(user.access_tier),
+            body=ctx.uploads.bodies[user.id],
         )
     except UploadRejected as exc:
         return await run_in_threadpool(_upload_error_page, request, user, exc.code, exc.status_code)
@@ -1291,6 +1296,9 @@ async def _take_upload(request: Request, ctx: AppContext, user: CurrentUser) -> 
     # only for a file whose probe finds such pages.
     image_pages = s.image_pages_for(form.fields.get("image_pages") == "on")
     main_file = (form.fields.get("main_file") or "").strip()[:200] or None
+    if not await ctx.uploads.place(user.id):
+        log_event(logger, "upload_rejected", code="upload_busy")
+        raise upload_busy("busy")
     placed = await run_in_threadpool(
         _place_files,
         ctx,

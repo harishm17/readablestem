@@ -135,8 +135,9 @@ HELD_BYTES = protocol.MAX_FRAME_BYTES
 # What the parent takes of one result in all: the crops it keeps until the job is stored, and
 # whatever is held beside them. Making the finished page of 100 photographed pages (383 MB of
 # crops) took 2.2 GB in this process and its child, and each MB of crops adds 4.4 MB. So this much
-# takes 2.3 GB, which fits in production's 8 GB beside the other uses of this process (0.9 GB) and
-# upload checks at their worst (4.7 GB): docs/deploy-railway.md, "Memory, CPU and request size".
+# takes 2.3 GB, and 3.6 GB with a short photographed document finishing beside it, which fits in
+# production's 8 GB with the other uses of this process (0.9 GB): docs/deploy-railway.md,
+# "Memory, CPU and request size".
 MAX_KEPT_BYTES = 400 * 1024 * 1024
 # The most the JSON of one message may be, where the page in it only names its pictures. Hostile
 # JSON takes about 27 times its size once read (nothing but brackets, measured), so this much
