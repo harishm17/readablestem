@@ -427,6 +427,7 @@ class Panel:
 
     mode: str  # "decision", "item" (an optional item or accepted item) or "done"
     title: str
+    question: str = ""  # what the person is asked, in the card's heading after `title`
     subtitle: str = ""
     status: str = ""  # in words; the pill's colour only repeats it
     status_class: str = ""
@@ -959,9 +960,11 @@ class SplitBuilder:
             if element and element.display == "inline"
             else "on its own line",
         }.get(fix.kind, "")
-        panel.subtitle = ", ".join(
-            p for p in (item.label, f"page {page}" if page else "", where) if p
-        )
+        panel.question = _question(item)
+        # The question names an equation, a figure or a table; a line of text it does not.
+        label = "" if _first_lower(item.label) in panel.question else item.label
+        place = ", ".join(p for p in (label, f"page {page}" if page else "", where) if p)
+        panel.subtitle = place[:1].upper() + place[1:]
         panel.confidence = item.confidence_label
         panel.checks = item.checks
         panel.reason_code = fix.reason
@@ -1162,6 +1165,7 @@ class SplitBuilder:
             panel.redo_keep = kept < len(decision.fixes)
             panel.redo_bold = bold < len(decision.fixes)
         panel.group = group
+        panel.question = f"Is “{group.text}” a heading?"
         lead = decision.lead
         page = self.page_of(lead)
         panel.subtitle = f"Repeated heading, {times_phrase(len(decision.fixes))}"
@@ -1191,6 +1195,7 @@ class SplitBuilder:
         same = same_group_view(self.result, decision.key, self.items, self.elements, why)
         panel.same = same
         panel.why = why
+        panel.question = "Do these places match the PDF?"
         panel.subtitle = f"{same.kind}, page {same.page}"
         panel.show_on_page = self.url(
             item=decision.key, page=same.page, anchor=f"box-{lead.element_id}"
@@ -1203,7 +1208,7 @@ class SplitBuilder:
             self.item(fix)
         group = page_group_view(self.result, list(decision.fixes), self.items)
         panel.pages = group
-        panel.subtitle = group.title
+        panel.question = group.title
         lead = decision.lead
         page = self.page_of(lead)
         panel.show_on_page = (
@@ -1694,6 +1699,24 @@ def _next_document(
     with session_scope(ctx.factory) as session:
         listing = documents.documents(session, user.id, now=utcnow(), budget_closed=closed)
         return listing.next_to_review(besides=job_id)
+
+
+def _question(item: ReviewItem) -> str:
+    """What the card asks, by the kind of item and whether anything is proposed for it."""
+    name = _first_lower(item.label)
+    if item.kind == "equation":
+        return f"How is {name} written?" if item.no_proposal else f"Does {name} match the PDF?"
+    if item.kind == "figure":
+        if item.omitted_writing:
+            return "What does this writing say?"
+        shown = item.alt or item.decorative
+        return f"Does this describe {name}?" if shown else f"What does {name} show?"
+    if item.kind == "table":
+        headers = item.table is not None and item.table.needs_headers
+        return f"Where are the headers of {name}?" if headers else f"Does {name} match the PDF?"
+    if item.kind == "heading":
+        return "Is this line a heading?"
+    return "Is this what the page says?"
 
 
 def headline(open_count: int, total: int) -> str:

@@ -23,9 +23,9 @@
   {% else %}
 
   <section class="tool-section" id="page-tools-edit" aria-labelledby="edit-title" tabindex="-1">
-    <h3 id="edit-title" class="part-label">Change the words, make a line a heading, set a paragraph apart, or leave it out</h3>
+    <h3 id="edit-title" class="part-label">Text on this page</h3>
     {% if tools.lines %}
-    <p class="hint" id="edit-hint">Choose a paragraph, a list item or a heading on this page. The tool's own mistakes are changed here; an equation, a figure or a table is changed in its own decision.</p>
+    <p class="hint" id="edit-hint">Choose a line to change its words, make it a heading, set it apart or leave it out. Equations, figures and tables are changed in their own decision.</p>
     <ul class="text-lines" aria-describedby="edit-hint">
       {% for line in tools.lines %}
       {% if line.left_out %}
@@ -104,7 +104,7 @@
         {{ tool_fields() }}<input type="hidden" name="action" value="leave_out">
         <div class="{{ field_classes(ed.errors.get("leave_out")) }}">
           <p id="leave-out-label-{{ eid }}"><strong>Leave this {{ ed.label|lower }} out of the student file</strong></p>
-          <p class="hint" id="leave-out-hint-{{ eid }}">For text that is on the page but is not content for the student, such as a running head, a stamp or a printer's mark. The student file says that text was left out. It stays listed on this page with “Put it back”, and the record of changes keeps its words.</p>
+          <p class="hint" id="leave-out-hint-{{ eid }}">For text that is not content, such as a running head or a stamp. The student file says that text was left out, and you can put it back.</p>
           {{ field_error("leave-out-error-" ~ eid, ed.errors.get("leave_out")) }}
           <button type="submit" class="button-secondary" data-role="leave-out" aria-describedby="leave-out-hint-{{ eid }}">Leave it out<span class="visually-hidden">: {{ ed.label|lower }}</span></button>
         </div>
@@ -131,9 +131,10 @@
     {% endif %}
   </section>
 
+  {% set add = tools.add %}
   <section class="tool-section" id="page-tools-add" aria-labelledby="add-title" tabindex="-1">
-    <h3 id="add-title" class="part-label">Add something the tool missed</h3>
-    {% set add = tools.add %}
+    <details{% if add.confirming or add.errors or add.values %} open{% endif %}>
+    <summary><h3 id="add-title" class="part-label">Add something the tool missed</h3></summary>
     {% if add.confirming %}
     <figure class="region-preview">
       {{ region_image(add.preview_url, "The part of page " ~ tools.number ~ " you chose, cut out.", add.preview_size, "the part of page " ~ tools.number ~ " you chose") }}
@@ -163,7 +164,7 @@
     {% else %}
     <form method="get" action="/jobs/{{ job.id }}/review" class="decide-form add-region-form">
       <input type="hidden" name="page" value="{{ tools.number }}"><input type="hidden" name="tools" value="1">
-      <p class="hint" id="add-hint">For a picture the tool did not find (it needs alt text), or an equation it missed (the tool reads it, and you look at the answer). Describe where it is on the page; you see it cut out before anything is added.</p>
+      <p class="hint" id="add-hint">Say where it is on the page. You see it cut out before anything is added.</p>
       <fieldset class="table-fieldset" aria-describedby="add-hint">
         <legend>What is it?</legend>
         <div class="checkbox-field"><input type="radio" id="add-picture" name="add" value="picture"{% if add.kind != "equation" %} checked{% endif %}><label for="add-picture">A picture or diagram</label></div>
@@ -171,7 +172,7 @@
       </fieldset>
       <fieldset class="{{ field_classes(add.errors.get("region"), "region-fields", "table-fieldset") }}"{{ field_aria("region-error-" ~ tools.number, add.errors.get("region"), "region-hint", invalid=false) }}>
         <legend>Where is it on page {{ tools.number }}?</legend>
-        <p class="hint" id="region-hint">Each edge as a number from 0 to 100: how far across the page for the left and right edges (0 is the left side of the page), and how far down for the top and bottom edges (0 is the top).</p>
+        <p class="hint" id="region-hint">Each edge is a number from 0 to 100: left and right count across the page from its left side, top and bottom count down from its top.</p>
         {{ field_error("region-error-" ~ tools.number, add.errors.get("region")) }}
         <div class="region-grid">
           <div class="field"><label for="region-{{ tools.number }}">Left edge</label><input type="number" id="region-{{ tools.number }}" name="left" min="0" max="100" step="any" inputmode="decimal" value="{{ add.values.get('left', '') }}" data-edit-field{{ field_aria("region-error-" ~ tools.number, add.errors.get("region")) }}></div>
@@ -183,7 +184,7 @@
       {% if add.lines %}
       <fieldset class="table-fieldset region-lines" aria-describedby="lines-hint-{{ tools.number }}">
         <legend>Or choose it by the lines around it</legend>
-        <p class="hint" id="lines-hint-{{ tools.number }}">It is the part of the page between the two lines, across the width of the text. If you choose lines here, they are used and the four edges above are not. Every line of the page is listed, numbered from the top: in a list, type a line's number to go to it.</p>
+        <p class="hint" id="lines-hint-{{ tools.number }}">The part between the two lines, across the width of the text. Lines chosen here are used instead of the edges above. In a list, type a line's number to go to it.</p>
         <div class="region-grid">
           <div class="field"><label for="after-{{ tools.number }}">Starts after line</label>
             <select id="after-{{ tools.number }}" name="after">
@@ -206,12 +207,13 @@
       </div>
     </form>
     {% endif %}
+    </details>
   </section>
 
   <section class="tool-section" id="page-tools-omit" aria-labelledby="omit-title" tabindex="-1">
     <h3 id="omit-title" class="part-label">Leave this page out</h3>
     {% if tools.blank %}<p>This page looks blank.</p>{% endif %}
-    <p class="hint" id="omit-hint">For a blank page or a cover. The page is left out of the student file and of this review, and the file says that it is not there. You can put it back.</p>
+    <p class="hint" id="omit-hint">For a blank page or a cover. The student file says that the page is not there. You can put it back.</p>
     {% if tools.only_page %}
     <p>This is the only page left in the file, so it stays.</p>
     {% else %}
