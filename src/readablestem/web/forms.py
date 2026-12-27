@@ -448,7 +448,7 @@ def submit_once(key: str, *, from_form: bool = True) -> Callable[[Handler], Hand
 
         # FastAPI reads the parameters from here; the handler's module resolves the
         # annotations (they are strings there), not this one.
-        endpoint.__signature__ = inspect.signature(handler, eval_str=True)  # ty: ignore[unresolved-attribute]
+        endpoint.__signature__ = inspect.signature(handler, eval_str=True)  # ty: ignore[missing-attribute]
         return endpoint
 
     return decorate
