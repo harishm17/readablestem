@@ -164,6 +164,7 @@ TRY_AGAIN = "You can use “Try again”: what was already converted is kept."
 STEP_WORDS = {
     "layout": "reading the layout of your PDF",
     "pages": "reading the pages",
+    "join": "putting the pages together",
     "equations": "reading the equations",
     "figures": "describing the figures",
     "tables": "looking at the tables",

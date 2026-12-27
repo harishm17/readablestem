@@ -98,6 +98,7 @@ STAGE_ORDER = (
 STAGE_SENTENCES = {
     "layout": "Reading the layout of your PDF.",
     "pages": "Reading the pages.",
+    "join": "Putting the pages together.",
     "equations": "Reading the equations and checking each against your PDF's text.",
     "figures": "Describing the figures.",
     "tables": "Looking at the tables.",
@@ -106,6 +107,8 @@ STAGE_SENTENCES = {
     "checks": "Running the structure checks on the HTML file.",
     "finish": "Making the final version of the HTML file.",
 }
+# The stages that count what the layout found.
+_FOUND_STAGES = ("equations", "figures", "tables")
 FOUND_KINDS = (
     ("equation", "equation", "equations"),
     ("figure", "figure", "figures"),
@@ -148,7 +151,10 @@ def _finished(event: dict[str, Any]) -> bool:
 
 def current_stage(progress: dict[str, Any] | None) -> str | None:
     """The step the conversion is on: the first started stage that is not finished (the
-    equations and figures run side by side), else the last one started."""
+    equations and figures run side by side), else the last one started. Two steps send no event
+    of their own when they start, and take up to a minute in a long document: "join", from the
+    last page read to the layout's last event (which says what was found), and the start of
+    "assemble", once all that was found is done."""
     events = _events(progress)
     started = [s for s in STAGE_ORDER if s in events]
     if not started:
@@ -157,11 +163,13 @@ def current_stage(progress: dict[str, Any] | None) -> str | None:
     for stage in started:
         if stage in ("assemble", "checks"):
             continue
-        if stage == "layout" and "pages" in events and not _count(events[stage], "total"):
-            continue  # a scan has no table search to count: its pages are the work
+        if stage == "layout" and "pages" in events:
+            continue  # the pages are read after it: they are the work
         if not _finished(events[stage]) and stage != last:
             return stage
-    return last
+    if not _finished(events[last]) or last not in ("layout", "pages", *_FOUND_STAGES):
+        return last
+    return "join" if last == "pages" and not _finished(events.get("layout", {})) else "assemble"
 
 
 def stage_sentence(progress: dict[str, Any] | None) -> str:
@@ -177,13 +185,14 @@ def stage_lines(progress: dict[str, Any] | None) -> list[StageLine]:
     layout = events.get("layout")
     if layout is not None:
         pages = _count(layout, "total")
-        if pages and not _finished(layout):  # the table search's pages, while it runs
+        read_over = _finished(layout) or "pages" in events
+        if pages and not read_over:  # the table search's pages, while it runs
             done = _count(layout, "done")
             read = f"Reading the layout: {done} of {plural(pages, 'page')}"
             lines.append(StageLine(read, "now", done, pages))
         else:
             read = "Reading the layout" + (f": {plural(pages, 'page')}" if pages else "")
-            lines.append(StageLine(read, "done" if _finished(layout) else "now"))
+            lines.append(StageLine(read, "done" if read_over else "now"))
         counts = layout.get("counts") if isinstance(layout.get("counts"), dict) else {}
         found = [
             plural(n, one, many)
@@ -201,6 +210,8 @@ def stage_lines(progress: dict[str, Any] | None) -> list[StageLine]:
         else:
             read = f"Reading the pages: {done} of {plural(total, 'page')}"
             lines.append(StageLine(read, "now", done, total))
+    if now == "join":
+        lines.append(StageLine("Putting the pages together", "now"))
     for stage, verb in (
         ("equations", "read and checked against your PDF's text"),
         ("figures", "described"),
@@ -221,7 +232,7 @@ def stage_lines(progress: dict[str, Any] | None) -> list[StageLine]:
         if total:
             counted = f"{text}: {done} of {plural(total, 'page')}"
             lines.append(StageLine(counted, "now" if stage == now else "done", done, total))
-        elif stage in events:
+        elif stage in events or stage == now:
             lines.append(StageLine(text, "now" if stage == now else "done"))
     return lines
 

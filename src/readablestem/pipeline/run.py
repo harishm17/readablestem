@@ -1812,6 +1812,7 @@ def _image_pages_pass(
     total = len(pages) + len(by_reader)
     reader_outcomes: dict[int, page_reader_pass.ReaderOutcome] = {}
     if by_reader:
+        _send(stage_progress, "pages", 0, total)  # (the first page can take most of a minute)
         reader_outcomes = page_reader_pass.read_pages(
             recording,
             settings,
