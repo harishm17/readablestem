@@ -8,6 +8,9 @@
   holds for a Word or PowerPoint file that takes too long to turn into a PDF.
 - Opening a document's page or its record takes about a quarter of the work it did, and the next question in
   review comes up faster. While a large document is being made, other pages no longer wait seconds for it.
+- My documents and the page chooser stay quick while a large file waits for its pages to be chosen: the file
+  is read from the database only to show the chooser and to cut out parts. With a 96 MB file waiting, My
+  documents takes 15 ms of server time, not 570.
 
 ## Pipeline 0.5.42, render 19 (2026-12-27): the whole site redrawn and reworded, and review asks only what matters
 
