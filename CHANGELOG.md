@@ -8,6 +8,7 @@
   holds for a Word or PowerPoint file that takes too long to turn into a PDF.
 - Opening a document's page or its record takes about a quarter of the work it did, and the next question in
   review comes up faster. While a large document is being made, other pages no longer wait seconds for it.
+- Checking a Word file at upload takes a fifth of the time, and each PDF starts its check sooner.
 - My documents and the page chooser stay quick while a large file waits for its pages to be chosen: the file
   is read from the database only to show the chooser and to cut out parts. With a 96 MB file waiting, My
   documents takes 15 ms of server time, not 570.

@@ -553,9 +553,9 @@ def _with_code_style(styles: bytes) -> bytes:
 
 def _coloured(root: ET.Element) -> int:
     """How many passages are printed in a colour of their own: the words of runs next to each
-    other that share a colour a reader would tell from body text (`text_pass.is_run_colour`),
+    other that share a colour a reader would tell from body text (`contrast.is_run_colour`),
     left out where the run is a link (a link has its own colour)."""
-    from readablestem.pipeline.text_pass import is_run_colour
+    from readablestem.pipeline.contrast import is_run_colour
 
     passages = 0
 
