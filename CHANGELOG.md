@@ -47,6 +47,9 @@
   after ten minutes, figures after fifteen, page pictures after an hour.
 - A deleted account's address leaves the web process's memory with it. The database library kept some
   addresses, course names and sign-in ids until a restart, with the statements it had prepared.
+- Two documents convert at once, at most one of them over 20 pages, so a short file no longer waits for a
+  long one, and a model service that asks for a slower pace is waited out for about a minute. No spending
+  limit changed: the second starts only when the money both may need is free.
 
 ## Pipeline 0.5.42, render 19 (2026-12-27): the whole site redrawn and reworded, and review asks only what matters
 

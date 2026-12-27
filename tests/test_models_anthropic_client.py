@@ -295,6 +295,10 @@ def test_rate_limit_is_retried_after_the_wait_the_server_asked_for(no_backoff):
     assert parsed is not None and call.outcome == "ok"
     assert no_backoff == [3.0]
     assert len(wire.requests) == 2
+    # The limit is the key's, so another document may be using it: waited out like an outage.
+    refused = [httpx2.Response(429, json=error_body("rate_limit_error")) for _ in range(5)]
+    _, call = run(Wire(*refused, message_body()), settings=make_settings(model_max_retries=2))
+    assert call.outcome == "ok" and sum(no_backoff) < 90
 
 
 def test_a_failing_service_is_waited_out_by_every_request_and_costs_nothing(no_backoff):

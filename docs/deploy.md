@@ -212,10 +212,11 @@ model phase 32.0 s and 17.3 s. Three things keep 8 safe:
   that many reservations. A one-page job on Claude ($1.00 cap, $0.14 a call) runs seven;
   one with long descriptions runs four. The caps themselves are unchanged. The convert
   command does the same for `--max-usd`.
-- *Rate limits.* A 429 is retried after the provider's `retry-after` (as before, at most
-  `MODEL_MAX_RETRIES` times), and now also pauses every other request of the process for
-  that long (`models.base.RateGate`, one per provider), so seven steps do not each send into
-  the same limit and spend a retry. Raise your Anthropic tier, or set `MODEL_CONCURRENCY`
+- *Rate limits.* A 429 is sent again after the provider's `retry-after`, for about a minute in
+  all (`models.base.OUTAGE_WAIT_S`), like a request to a failing service: two documents share
+  the key's limit, so neither may lose its pages to it after `MODEL_MAX_RETRIES` tries. It also
+  pauses every other request of the process for that long (`models.base.RateGate`, one per
+  provider), so the steps do not each send into the same limit. Raise your Anthropic tier, or set `MODEL_CONCURRENCY`
   lower, if the logs show `model_call_retry` with status 429 often.
 - *CPU and memory.* The steps only wait on the network; layout, cropping and assembly are
   on one thread, so eight in flight add no CPU use to speak of.
@@ -270,20 +271,21 @@ What follows from it:
 
 - **CPU**: about 20 CPU-seconds for a 30-page document. With a real model
   the conversion waits on the API about half the time (CPU 43% busy), so **1 vCPU** is
-  right: a second would help only a second concurrent job, which one instance never runs.
+  enough for one; the second document converting beside it can use a second.
 - **Memory**: one such conversion peaks near 0.5 GB including the web app. What a 100-page
   document needs, and what to allow: deploy-railway.md, "Memory, CPU and request size".
 - **Speed**: 1.4-1.7 s a page on Claude, so a 30-page document is done in about a minute.
   Pages stay responsive meanwhile: a job page answered in 10 ms (median) and 155 ms (worst)
   while a 30-page conversion ran on the single CPU.
 - **Database connections**: each instance pools up to 10 (5 plus 5 overflow).
-- **Worker**: one job at a time per instance; the model steps inside it run 8 at once
+- **Worker**: two jobs at a time per instance (`web.fair_queue.CONVERSIONS_AT_ONCE`), at most one
+  of them over 20 pages (docs/web.md, "Worker"); the model steps inside each run 8 at once
   (`MODEL_CONCURRENCY`, "Concurrency" above; fewer when the job's caps could not hold that many
   reservations; the CPU is not the limit).
   `WORKER_POLL_S=2`. The job time limit is 180 s plus 30 s a page, and 230 s more with the second look on (18 minutes for 30
   pages: 20x the measurement); it was 300 s plus 90 s a page. A job claimed again after a
   crash counts an attempt; three attempts end in `lease_expired`. On SIGTERM the worker
-  stops claiming at once and ends the running job's lease and gives its attempt back, so the
+  stops claiming at once and ends each running job's lease and gives its attempt back, so the
   next worker picks it up without waiting two minutes, and deploys do not use up the job's attempts. A job given back reads "Restarting" while it waits, and is
   given back at most 3 times for each try (`jobs.given_back`): after that a stop counts as a lost
   attempt, so a job that gets every worker stopped still ends in `lease_expired`.

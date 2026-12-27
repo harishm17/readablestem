@@ -15,7 +15,7 @@ from datetime import timedelta
 from pathlib import Path
 
 import pytest
-from sqlalchemy import create_engine, func, select, text
+from sqlalchemy import create_engine, func, select, text, update
 from sqlalchemy.engine import make_url
 
 from fixtures.web.support import (
@@ -187,6 +187,9 @@ def test_two_workers_claim_every_job_exactly_once(factory, tmp_path):
         while (claim := worker.claim()) is not None:
             with lock:
                 claimed.append(claim.job_id)
+            with db.session_scope(factory) as session:
+                done = update(db.Job).where(db.Job.id == claim.job_id)
+                session.execute(done.values(status=db.JobStatus.DONE))
 
     run_threads(2, drain)
     assert sorted(claimed) == sorted(ids)

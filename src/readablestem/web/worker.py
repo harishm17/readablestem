@@ -1,11 +1,18 @@
 """Background worker: claims queued jobs from the database and converts them.
 
-One worker thread runs inside the web process (one replica in production), but the
-queue is safe with several workers or instances:
+Two worker threads (`Workers`: `fair_queue.CONVERSIONS_AT_ONCE`) run inside the web process (one
+replica in production), each converting one job at a time, but the queue is safe with several
+workers or instances:
 
-- Claiming is atomic. Postgres: `SELECT ... FOR UPDATE SKIP LOCKED` (two workers never
-  wait on, or take, the same row). SQLite: a conditional UPDATE (`... WHERE status =
-  'queued'`) whose rowcount says who won. Fresh jobs go before retried ones (fewest
+- Claiming is atomic, one claim at a time (`_one_claim_at_a_time`: an advisory lock on Postgres,
+  the write lock on SQLite), so what a claim read of the running jobs and of today's money is
+  still true when it takes one. A row somebody else has locked is skipped (Postgres), and the
+  conditional UPDATE (`... WHERE status = 'queued'`) says who won.
+- While another job is running, one starts beside it only if the money both may still need is
+  free under every limit they share, and only one of them is long; a LaTeX source converts alone
+  (`fair_queue.beside`, `DbSpendGuard.short_of`): neither is cut short by what the other
+  spends or holds.
+- Fresh jobs go before retried ones (fewest
   attempts first); within that people take turns (the owner served least recently first,
   then oldest: `web.fair_queue`), so one person's ten documents never keep another
   person's one waiting behind all of them. A PDF that keeps killing the process cannot jump
@@ -38,7 +45,7 @@ queue is safe with several workers or instances:
 - Every job has a time limit (`job_time_limit_s`). Past it the worker stops extending
   the lease, cancels the conversion (which kills the child within a fraction of a second),
   fails the job with "timeout" and moves on to the next job, so one hung document cannot
-  hold the only worker thread for ever. A converter that runs in this process (tests, a
+  hold a worker thread for ever. A converter that runs in this process (tests, a
   fake) cannot be killed from Python: one stuck inside native code (MuPDF) is abandoned. It
   can no longer spend or store anything, but it keeps its thread until the process
   restarts.
@@ -96,7 +103,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any, Protocol
 
-from sqlalchemy import case, delete, select, update
+from sqlalchemy import Row, case, delete, func, select, update
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -142,13 +149,13 @@ from readablestem.web.db import (
     upload_of,
     utcnow,
 )
-from readablestem.web.fair_queue import claim_order_by
+from readablestem.web.fair_queue import CONVERSIONS_AT_ONCE, beside, claim_order_by, from_source
 from readablestem.web.isolated_convert import ConversionFailed, convert_isolated, self_check
 from readablestem.web.logsafe import log_event, log_exception
 from readablestem.web.pdf_probe import IMAGE_PAGE_REFUSALS
 from readablestem.web.provider_health import HEALTH
 from readablestem.web.quota import give_back_pages
-from readablestem.web.spend import DbSpendGuard, conversion_headroom_usd
+from readablestem.web.spend import DbSpendGuard, Need, conversion_headroom_usd
 from readablestem.web.states import CANCELED
 from readablestem.web.step_cache import DbStepCache
 from readablestem.web.step_cache import forget as forget_steps
@@ -172,11 +179,11 @@ DEFAULT_LEASE_S = 120.0
 # here. Measured on 1 vCPU (docs/deploy.md, "Sizing"): 30 dense pages on Claude took 42-51 s
 # (1.4-1.7 s a page; 3.6 s a page median and 5.7 at most on OpenAI), so 30 pages get 18
 # minutes, 20 times the measurement and 6 times the slowest page rate seen. It was 300 s
-# plus 90 s a page (50 minutes for 30 pages), which would hold the only worker that long.
+# plus 90 s a page (50 minutes for 30 pages), which would hold a worker that long.
 JOB_BASE_S = 180.0
 JOB_PER_PAGE_S = 30.0
-# After a timeout, how long to wait for the cancelled conversion to wind down before the
-# next job starts (PyMuPDF is not thread-safe, so two conversions should not overlap).
+# After a timeout, how long to wait for the cancelled conversion to wind down before this
+# worker's next job starts.
 TIMEOUT_GRACE_S = 30.0
 # One retry of the result write after a transient database error (connection lost,
 # database locked) before the job is failed with "store_failed".
@@ -190,6 +197,23 @@ PURGE_EVERY_S = 3600.0
 # How often the watchdog (`Worker._watch`) looks at when the loop last showed life.
 WATCH_S = 30.0
 DISCARDED = "discarded"
+# Postgres's name for the lock one claim holds (`Worker._one_claim_at_a_time`): any number no
+# other advisory lock of this database has. There is no other.
+CLAIM_LOCK = 0x5253
+# What a claim reads of a job (`Worker._beside`, `Worker._need`).
+_CLAIM_COLUMNS: tuple[Any, ...] = (
+    Job.id,
+    Job.user_id,
+    Job.status,
+    Job.page_count,
+    Job.image_pages,
+    Job.attempts,
+    Job.cost_usd,
+    Job.held_usd,
+    Job.cap_base_usd,
+    User.access_tier,
+    from_source(),
+)
 _CODE = re.compile(r"^[a-z][a-z0-9_]{0,47}$")
 # Float sums of many small costs drift by ~1e-16; this keeps an exact fit under a cap.
 _EPSILON = 1e-9
@@ -520,8 +544,9 @@ class Worker:
         self._thread: threading.Thread | None = None
         self._current: _Attempt | None = None
         self._paused = ""  # why no document is claimed just now
-        self._next_ask = 0.0  # when a service that is down may be asked again (`provider_closed`)
-        # `purge=False`: another slot of the `worker` command runs the retention backstop.
+        # `purge=False`: another worker of this process runs the retention backstop and the
+        # start-up checks (`start`).
+        self._first = purge
         self._next_purge = time.monotonic() + PURGE_FIRST_S if purge else float("inf")
         # When the loop (or a running conversion's heartbeat) last showed life; /readyz.
         self._seen_at = time.monotonic()
@@ -600,51 +625,124 @@ class Worker:
 
     def claim(self, now: datetime | None = None) -> Claim | None:
         """Take the next queued job (`fair_queue`: fewest attempts, then the person served
-        least recently, then oldest), or None.
+        least recently, then oldest), or None. While another job is running, the next that may
+        start beside it (`_beside`).
 
         Only jobs whose owner is still on the allowlist are taken."""
         began = time.monotonic()
         now = now or self.clock()
-        claimed = {
-            "status": JobStatus.RUNNING,
-            "started_at": now,
-            "lease_until": self._lease_until(now),
-            "attempts": Job.attempts + 1,
-            "error_code": None,
-            "error_detail": None,
-        }
         owners = [User.is_allowed.is_(True)]
         if self.open_pool_closed():  # open-tier jobs wait for the next day; others go on
             owners.append(User.access_tier != access.OPEN)
         elif callable(can_start := getattr(self.guard, "person_can_start", None)):
             owners.append(can_start(self.headroom_usd))  # so do those of one who used their share
-        oldest = (
-            select(Job.id)
+        with session_scope(self.factory) as session:
+            running = self._one_claim_at_a_time(session, now)
+            chosen = (
+                select(Job.id)
+                .join(User, User.id == Job.user_id)
+                .where(Job.status == JobStatus.QUEUED, *owners)
+                .order_by(*claim_order_by(Job))
+                .limit(1)
+                .with_for_update(skip_locked=True, of=Job)
+            )
+            if running:
+                if (may_start := self._beside(session, running)) is None:
+                    return None
+                chosen = chosen.where(Job.id == may_start)
+            job_id = session.scalar(chosen)
+            if job_id is None:
+                return None
+            won = rowcount(
+                session.execute(
+                    update(Job)
+                    .where(Job.id == job_id, Job.status == JobStatus.QUEUED)
+                    .values(
+                        status=JobStatus.RUNNING,
+                        started_at=now,
+                        lease_until=self._lease_until(now),
+                        attempts=Job.attempts + 1,
+                        error_code=None,
+                        error_detail=None,
+                    )
+                    .execution_options(synchronize_session=False)
+                )
+            )
+            if won != 1:
+                return None
+            attempt = session.scalar(select(Job.attempts).where(Job.id == job_id))
+        log_event(logger, "job_claimed", job_id=job_id, attempt=attempt, beside=len(running))
+        return Claim(job_id=job_id, attempt=int(attempt or 1), began=began)
+
+    def _one_claim_at_a_time(self, session: Session, now: datetime) -> Sequence[Row[Any]]:
+        """Wait for any other claim on this database to end, until this transaction does, then
+        the jobs that are running (their lease has not run out)."""
+        running = select(*_CLAIM_COLUMNS).join(User, User.id == Job.user_id)
+        running = running.where(Job.status == JobStatus.RUNNING, Job.lease_until >= now)
+        if session.get_bind().dialect.name == "postgresql":
+            session.execute(select(func.pg_advisory_xact_lock(CLAIM_LOCK)))
+        else:  # SQLite: a read that asks for the lock takes the write lock (`db.make_engine`)
+            running = running.with_for_update()
+        return session.execute(running).all()
+
+    def _beside(self, session: Session, running: Sequence[Row[Any]]) -> str | None:
+        """The queued job that may start while `running` are converting (`fair_queue.beside`),
+        or None. Reads everything in the claim's own `session`."""
+        guard = self.guard
+        owners = [User.is_allowed.is_(True)]
+        books = None
+        if isinstance(guard, DbSpendGuard):
+            books = guard.snapshot(session)
+            # A pool that is spent is closed until tomorrow. One that is only held has room again
+            # when the calls settle: its next document keeps its place.
+            pool = books.open_cap_usd
+            if pool is not None and books.open_spent_usd + self.headroom_usd >= pool:
+                owners.append(User.access_tier != access.OPEN)
+            else:
+                owners.append(guard.person_can_start(self.headroom_usd))
+
+        def short_of(job: Row[Any], others: list[Row[Any]]) -> str | None:
+            if books is None or not isinstance(guard, DbSpendGuard):  # tests, CLI
+                return None
+            needs = [self._need(other) for other in others]
+            # The other's calls in flight (one is in its need already) and a re-read's.
+            burst_usd = self.settings.model_concurrency * self._largest_usd
+            return guard.short_of(session, books, self._need(job), needs, burst_usd)
+
+        queued: Sequence[Row[Any]] = session.execute(
+            select(*_CLAIM_COLUMNS)
             .join(User, User.id == Job.user_id)
             .where(Job.status == JobStatus.QUEUED, *owners)
             .order_by(*claim_order_by(Job))
-            .limit(1)
-        )
-        for _ in range(5):  # SQLite: lose a race, try the next job
-            with session_scope(self.factory) as session:
-                postgres = session.get_bind().dialect.name == "postgresql"
-                stmt = oldest.with_for_update(skip_locked=True, of=Job) if postgres else oldest
-                job_id = session.scalar(stmt)
-                if job_id is None:
-                    return None
-                won = rowcount(
-                    session.execute(
-                        update(Job)
-                        .where(Job.id == job_id, Job.status == JobStatus.QUEUED)
-                        .values(**claimed)
-                        .execution_options(synchronize_session=False)
-                    )
-                )
-                if won == 1:
-                    attempt = session.scalar(select(Job.attempts).where(Job.id == job_id))
-                    log_event(logger, "job_claimed", job_id=job_id, attempt=attempt)
-                    return Claim(job_id=job_id, attempt=int(attempt or 1), began=began)
-        return None
+        ).all()
+        job = beside(running, queued, short_of)
+        return None if job is None else job.id
+
+    def _need(self, job: Row[Any]) -> Need:
+        """What `job` may still take of today's money (`DbSpendGuard.short_of`)."""
+        pages = job.page_count or self.settings.max_pages_per_job
+        image_pages = self.settings.image_pages_for(bool(job.image_pages))
+        most = job_caps(self.settings, pages, bool(job.image_pages))[0]
+        pool = access.spend_pool(job.access_tier)
+        share = getattr(self.guard, "open_user_cap_usd", None)
+        if pool == access.POOL_OPEN and share is not None:
+            most = min(most, share)
+        running = job.status == JobStatus.RUNNING
+        held = float(job.held_usd or 0.0) if running else 0.0
+        spent = float(job.cost_usd or 0.0) - float(job.cap_base_usd or 0.0) - held
+        most = max(0.0, most - spent)
+        aside = limits.set_aside_usd(self.settings, pages, image_pages=image_pages)
+        # An earlier attempt's spend is no part of what this one's pages cost: a step it had not
+        # finished is asked again. One that has spent more than it was thought to need may go
+        # on to its cap.
+        if running and job.attempts == 1:
+            aside = aside - spent if spent < aside else most
+        return Need(job.user_id, pool, most, aside + self._largest_usd, held)
+
+    def _converting(self) -> bool:
+        with session_scope(self.factory) as session:
+            running = select(Job.id).where(Job.status == JobStatus.RUNNING).limit(1)
+            return session.scalar(running) is not None
 
     def budget_closed(self) -> bool:
         """True while not even one model call fits under today's cap."""
@@ -658,8 +756,7 @@ class Worker:
         (`web.provider_health`). Asks it once in `ASK_EVERY_S` whether it is back."""
         if not HEALTH.is_down():
             return False
-        if time.monotonic() >= self._next_ask:
-            self._next_ask = time.monotonic() + provider_health.ASK_EVERY_S
+        if HEALTH.may_ask():
             try:
                 provider_health.ask(self.client_factory, self.settings, self.guard)
             except BudgetExceeded:
@@ -1718,6 +1815,8 @@ class Worker:
         if not queued:  # an idle poll is this one read: no write, no snapshot, no claim
             return None
         reason = "model_service" if down else "daily_budget" if self.budget_closed() else ""
+        if reason == "daily_budget" and self._converting():
+            return None  # what the other document holds comes back: today's budget is not spent
         if reason != self._paused:
             self._paused = reason
             if reason:
@@ -1779,6 +1878,8 @@ class Worker:
         log_event(logger, "worker_started")
         if self.settings.env == "prod":
             threading.Thread(target=self._watch, name="readablestem-watchdog", daemon=True).start()
+        if not self._first:
+            return
         # Holds left by a process that died (a restart, a crash) are given back now, not at
         # midnight. Those of a job still marked running are released when its lease runs out,
         # by attempt (`release_holds(attempts=...)`), so a hold that has no attempt (made by a
@@ -1889,3 +1990,47 @@ class Worker:
         if self._thread is not None:
             self._thread.join(timeout=timeout)
         log_event(logger, "worker_stopped")
+
+
+class Workers:
+    """The workers of one process: `CONVERSIONS_AT_ONCE` of them, started, woken and stopped
+    together, asked after as one (`web.health`)."""
+
+    def __init__(self, make: Callable[[bool], Worker]) -> None:
+        """`make(first)`: a worker; the first one also does what a process needs once."""
+        self._all = [make(number == 0) for number in range(CONVERSIONS_AT_ONCE)]
+
+    def start(self) -> None:
+        for worker in self._all:
+            worker.start()
+
+    def wake(self) -> None:
+        for worker in self._all:
+            worker.wake()
+
+    @property
+    def alive(self) -> bool:
+        return all(worker.alive for worker in self._all)
+
+    @property
+    def draining(self) -> bool:
+        return any(worker.draining for worker in self._all)
+
+    def seconds_since_seen(self) -> float:
+        """The one that has been quiet longest."""
+        return max(worker.seconds_since_seen() for worker in self._all)
+
+    def begin_shutdown(self) -> None:
+        for worker in self._all:
+            worker.begin_shutdown()
+
+    def stop(self, timeout: float) -> None:
+        """Stop them side by side: `timeout` is for all of them."""
+        threads = [
+            threading.Thread(target=worker.stop, args=(timeout,), daemon=True)
+            for worker in self._all
+        ]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()

@@ -439,7 +439,8 @@ What the two layers cover:
   ones this container's `/proc` does not show; reading `/proc` undercounted on Railway and made
   every fork fail, see docs/deploy-railway.md) plus 2 (what LaTeXML needs: one task, the program,
   measured on every fixture: peak 2 with the supervisor) plus 2 of slack, because the web app's
-  own threads come and go meanwhile and the limit counts them. One conversion at a time (the
+  own threads come and go meanwhile and the limit counts them. (Twelve threads more, once LaTeXML
+  runs, and it can start nothing: so no other document converts beside it, docs/web.md, "Worker".) One LaTeX conversion at a time (the
   `flock`); the caller kills the whole group at the wall-clock limit, the output budget or the
   entry cap.
 - **The program's own task count is bounded by the supervisor, not by the limit.** `RLIMIT_NPROC`

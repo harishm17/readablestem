@@ -17,7 +17,7 @@ from datetime import date, datetime
 from typing import Any
 
 from pydantic import ValidationError
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session
 
 from readablestem.core import triage
@@ -558,40 +558,52 @@ def _first_open_by_kind(result: DocumentResult) -> dict[str, str]:
 
 
 def queue_ahead(session: Session, job: Job) -> int:
-    """Queued jobs the worker will claim before this one."""
-    return len(_jobs_ahead(session, job))
+    """Queued jobs that start before this one."""
+    return len(_starts(session, job)) - 1
 
 
-def _jobs_ahead(session: Session, job: Job) -> list[fair_queue.Queued]:
-    """The queued jobs the worker claims before this one: the same order as `Worker.claim`
-    (`fair_queue`: fewest attempts, people taking turns, then oldest), replayed claim by
-    claim, and like it only jobs whose owner is still allowed."""
+def _starts(session: Session, job: Job) -> list[tuple[fair_queue.Queued, int]]:
+    """The queued jobs that start before this one, then itself, each with the time until it is
+    done, in pages (`fair_queue.replay`, beside what is converting now): the same order as
+    `Worker.claim` (fewest attempts, people taking turns, then oldest, a short one passing a long
+    one that cannot start yet), and like it only jobs whose owner is still allowed."""
     rows = session.execute(
-        select(Job.id, Job.user_id, Job.attempts, Job.created_at, Job.page_count)
+        select(
+            Job.id,
+            Job.user_id,
+            Job.attempts,
+            Job.created_at,
+            Job.page_count,
+            Job.pages_done,
+            Job.status,
+            fair_queue.from_source(),
+        )
         .join(User, User.id == Job.user_id)
-        .where(Job.status == JobStatus.QUEUED, User.is_allowed.is_(True))
+        .where(
+            or_(
+                Job.status == JobStatus.RUNNING,
+                and_(Job.status == JobStatus.QUEUED, User.is_allowed.is_(True)),
+                Job.id == job.id,  # (its owner is no longer allowed: still where it would be)
+            )
+        )
     ).all()
-    queued = {
-        row.id: fair_queue.Queued(
+    queued, converting = {}, []
+    for row in rows:
+        item = fair_queue.Queued(
             row.id,
             row.user_id,
             int(row.attempts or 0),
             as_utc(row.created_at) or utcnow(),
             int(row.page_count or 0),
+            bool(row.from_source),
         )
-        for row in rows
-    }
-    if job.id not in queued:  # the owner is no longer allowed: still say where it would be
-        queued[job.id] = fair_queue.Queued(
-            job.id,
-            job.user_id,
-            int(job.attempts or 0),
-            as_utc(job.created_at) or utcnow(),
-            int(job.page_count or 0),
-        )
+        if row.status == JobStatus.RUNNING and row.id != job.id:
+            converting.append((item, max(0, item.page_count - int(row.pages_done or 0))))
+        else:
+            queued[item.id] = item
     served = fair_queue.last_started(session, {q.user_id for q in queued.values()})
-    ordered = fair_queue.queue_order(list(queued.values()), served)
-    return ordered[: [q.id for q in ordered].index(job.id)]
+    starts = fair_queue.replay(converting, fair_queue.queue_order(list(queued.values()), served))
+    return starts[: [q.id for q, _ in starts].index(job.id) + 1]
 
 
 # Estimates of the wait use the last few finished jobs (seconds per page, start to end);
@@ -625,15 +637,9 @@ def seconds_per_page(session: Session) -> float:
 
 def queue_wait(session: Session, job: Job) -> tuple[int, float]:
     """(jobs ahead that are this user's, estimated seconds until this one is done) for a
-    queued job: the pages ahead (in `Worker.claim` order, like `queue_ahead`), what is
-    left of the jobs converting now, and its own pages, at the recent pace."""
-    ahead = [(q.user_id, q.page_count) for q in _jobs_ahead(session, job)]
-    running = session.execute(
-        select(Job.page_count, Job.pages_done).where(Job.status == JobStatus.RUNNING)
-    ).all()
-    pages = sum(count or 0 for _, count in ahead) + (job.page_count or 0)
-    pages += sum(max(0, (count or 0) - (done or 0)) for count, done in running)
-    yours = sum(1 for user_id, _ in ahead if user_id == job.user_id)
+    queued job: the pages until then (`_starts`), at the recent pace."""
+    *ahead, (_, pages) = _starts(session, job)
+    yours = sum(1 for q, _ in ahead if q.user_id == job.user_id)
     return yours, pages * seconds_per_page(session)
 
 

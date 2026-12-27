@@ -266,20 +266,23 @@ def next_send(
     gate: RateGate, reply: SendReply, *, sends: int, delay_s: float, max_retries: int
 ) -> float | None:
     """The seconds to wait before a request that failed is sent again, or None when it is not.
-    A failing service (`SendReply.failing`) is waited out, up to `OUTAGE_WAIT_S`; any other
-    passing failure is sent again at most `max_retries` times. A refusal for the rate and a
-    failing service pause every other request of the process too."""
+    A failing service (`SendReply.failing`) and a refusal for the rate are waited out, up to
+    `OUTAGE_WAIT_S`, and pause every other request of the process too: the rate is the key's, so
+    a document must not lose its pages for what another one sends. Any other passing failure is
+    sent again at most `max_retries` times."""
     if reply.failing:
         gate.failed()
     elif reply.outcome not in ("api_error", "timeout"):
         gate.answered()
     if not reply.retryable or not max_retries:
         return None
-    if reply.failing and sends <= len(OUTAGE_DELAYS_S) and gate.may_wait_out():
+    refused = reply.status == 429  # the service is up: no run of failures (`gate.failed`)
+    waits = refused or (reply.failing and gate.may_wait_out())
+    if waits and sends <= len(OUTAGE_DELAYS_S):
         delay_s = max(delay_s, OUTAGE_DELAYS_S[sends - 1])
     elif sends > max_retries:
         return None
-    if reply.failing or reply.status == 429:
+    if reply.failing or refused:
         gate.pause(delay_s)
     return max(delay_s, gate.remaining())
 
