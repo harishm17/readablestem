@@ -132,6 +132,11 @@
 </div>
 {% elif p.suggestion or item.offers_accept %}
 {% set keep = p.suggestion.keep if p.suggestion else "Keep it as it is" %}
+{% if p.instead %}
+{% call form("review.decide", "/jobs/" ~ job.id ~ "/review/" ~ eid, {"id": "instead-" ~ eid}) %}
+  {{ hidden_fields() }}<input type="hidden" name="action" value="edit"><input type="hidden" name="origin" value="second_reader_choice">
+{% endcall %}
+{% endif %}
 <div class="decision-bar" role="group" aria-label="Your answer for {{ name }}" data-decide-form="decide-{{ eid }}" data-yields>
   {{ error_line(item, "actions") }}
   <div class="decide-row" id="actions-{{ eid }}" tabindex="-1">
@@ -139,8 +144,9 @@
     <button type="submit" form="suggest-{{ eid }}" class="button" data-role="suggest">{{ p.suggestion.label }}<span class="visually-hidden"> in {{ name }}</span></button>
     {% endif %}
     {% if item.offers_accept %}
-    <button type="submit" form="decide-{{ eid }}" name="action" value="accept" class="{{ 'button-secondary' if (anyway or p.suggestion) else 'button' }}" data-role="accept"{% if anyway %} data-tone="caution" aria-describedby="accept-note-{{ eid }}"{% endif %}>{{ keep if anyway else item.accept_label }}<span class="visually-hidden"> ({{ name }})</span></button>
+    <button type="submit" form="decide-{{ eid }}" name="action" value="accept" class="{{ 'button-secondary' if (anyway or p.suggestion or p.instead) else 'button' }}" data-role="accept"{% if anyway %} data-tone="caution" aria-describedby="accept-note-{{ eid }}"{% endif %}>{{ keep if anyway else item.accept_label }}<span class="visually-hidden"> ({{ name }})</span></button>
     {% endif %}
+    {% for chip in p.instead %}<button type="submit" form="instead-{{ eid }}" name="latex" value="{{ chip.latex }}" class="button-secondary" data-role="chip">Use “{{ chip.name }}”<span class="visually-hidden"> in {{ name }}</span></button>{% endfor %}
     {{ bar_link("latex-" ~ eid, "Edit the LaTeX", name) }}
   </div>
   {% if item.offers_accept and anyway %}<p class="hint decide-note" id="accept-note-{{ eid }}">{{ keep }}: students get the different meaning.</p>{% endif %}
@@ -425,6 +431,12 @@
     {% if item.offers_accept %}
     <button type="submit" form="decide-{{ eid }}" name="action" value="accept" class="{{ 'button-secondary' if several or write else 'button' }}" data-role="accept"{% if item.accept_note and not several %} aria-describedby="accept-note-{{ eid }}"{% endif %}>{{ "Keep it together" if several else item.accept_label }}<span class="visually-hidden"> ({{ name }})</span></button>
     {% endif %}
+    {% if p.leave_out %}
+    {% call form("review.edit_element", "/jobs/" ~ job.id ~ "/edit/" ~ eid, {"class": "inline-form"}) %}
+      <input type="hidden" name="version" value="{{ result_version }}"><input type="hidden" name="action" value="leave_out">{% if item.pending %}<input type="hidden" name="after" value="review">{% endif %}
+      <button type="submit" class="button-secondary" data-role="leave-out">Leave it out<span class="visually-hidden"> ({{ name }})</span></button>
+    {% endcall %}
+    {% endif %}
     {% if p.change_href and not write %}<a class="button-secondary" href="{{ p.change_href }}" data-role="change-words">Change the words<span class="visually-hidden"> of {{ name }}</span></a>{% endif %}
   </div>
   {% if item.offers_accept and item.accept_note and not several %}<p class="hint decide-note" id="accept-note-{{ eid }}">{{ item.accept_note }}</p>{% endif %}
@@ -658,6 +670,16 @@
 
 {# A notice about text (T3-7): which link or line, the words around it, and the way to
    change them. Document content, shown to the owner only. #}
+{% macro about_page() %}
+{% if page.reader_notes %}
+<section class="chips reader-notes about-page" aria-labelledby="about-page-title">
+  <h3 id="about-page-title" class="part-label">Notes on page {{ page.number }}</h3>
+  <p class="hint">Students do not see them. Add what they say to the page if students need it.</p>
+  <ul class="reader-notes-page">{% for note in page.reader_notes %}<li>{{ note }}</li>{% endfor %}</ul>
+</section>
+{% endif %}
+{% endmacro %}
+
 {% macro notice_body(p) %}
 {% set n = p.notice %}
 <p class="notice-names-line">{{ n.lead }}{% if n.names %}:{% for name in n.names %} “{{ name }}”{% if not loop.last %},{% endif %}{% endfor %}.{% else %} is on page {{ n.page }}.{% endif %}</p>
@@ -778,6 +800,7 @@
       <li><a class="act" href="/jobs/{{ job.id }}/view#pagebreak-{{ page.marker }}">{{ icon("open") }}Open the whole student page here</a></li>
     </ul>
     {% endif %}
+    {{ about_page() }}
     {% include "_page_tools.html" %}
     {# On to the next page; at the last one, "I have read all N pages". On the others the button
        would read as an answer about the one page beside it. #}
@@ -786,7 +809,8 @@
     {% else %}
     {% if panel.why %}<p class="why">{{ panel.why }}</p>{% endif %}
     {% if job.exam_mode %}<p class="hint">{{ exam_words.on }}</p>{% endif %}
-    {% if panel.mode == "item" and panel.status_class == "pill-optional" %}<p class="hint">Optional: it is already on the student page.</p>{% endif %}
+    {% if panel.also_shown %}<p class="hint">{{ panel.also_shown }}</p>{% endif %}
+    {% if panel.mode == "item" and panel.status_class == "pill-optional" %}<p class="hint">Optional: it is already on the student page, and you can skip it.</p>{% endif %}
     {% if panel.notice %}{{ notice_body(panel) }}
     {% elif panel.same %}{{ same_places(panel.same, own_place, hidden_fields()) }}
     {% elif panel.group %}{{ group_body(panel) }}
@@ -797,6 +821,7 @@
     {% elif panel.item.kind in ("paragraph", "list_item") %}{{ text_body(panel) }}
     {% else %}{{ heading_body(panel) }}{% endif %}
 
+    {{ about_page() }}
     {% if panel.item or panel.same or panel.group or panel.pages %}
     {# Details, the report link and what is behind them: one disclosure, so the decision itself
        has fewer competing controls. #}
@@ -926,36 +951,34 @@
       {% if not page.placed %}<p class="page-note">No marks on this page. Every item is in <a href="{{ list_url }}">the list view</a>.</p>{% endif %}
     </div>
   </section>
-  {# The page's notes are outside the sticky pane, in the flow beside or under it, so the
-     pane holds only the page and its tabs and never runs past the window (2.4.11). #}
-  {% if page.reader_notes or page.slips or page.layers %}
+  {# The small notes on a page are outside the sticky pane, in the flow beside or under it, so the
+     pane holds only the page and its tabs and never runs past the window (2.4.11). What was
+     noted about the page as a whole stands on the card (`about_page`), except at the end. #}
+  {% if page.slips or page.layers or (panel.mode == "done" and page.reader_notes) %}
   <div class="page-notes-area">
-    {# What the reader said about this page that the student's page does not carry: its notes
-       for the reviewer, and its slip notes on every block (a block with no panel too). #}
-    {% if page.reader_notes or page.slips %}
-    <section class="chips reader-notes page-reader-notes" aria-labelledby="page-reader-notes-title">
-      <h3 id="page-reader-notes-title" class="part-label">Notes for page {{ page.number }}</h3>
-      <p class="hint">Written while reading this page. Students do not see them: add what they say to the page if students need it.</p>
-      {% if page.reader_notes %}
-      <p class="part-label">About the page</p>
-      <ul class="reader-notes-page">{% for note in page.reader_notes %}<li>{{ note }}</li>{% endfor %}</ul>
-      {% endif %}
+    {% if panel.mode == "done" %}{{ about_page() }}{% endif %}
+    {% if page.slips or page.layers %}
+    <details class="optional-box">
+      <summary>Smaller notes on page {{ page.number }}</summary>
+      <p class="hint">Students do not see these notes.</p>
       {% if page.slips %}
-      <p class="part-label">Possible slips by the writer, kept as written</p>
-      <ul class="reader-notes-blocks">{% for s in page.slips %}
-        <li>{% if s.href %}<a href="{{ s.href }}">{{ s.label }}</a>{% else %}{{ s.label }}{% endif %}{% if s.preview %}, “{{ s.preview }}”{% endif %}: {{ s.text }}</li>{% endfor %}
-      </ul>
+      <section class="page-reader-notes" aria-labelledby="page-reader-notes-title">
+        <h3 id="page-reader-notes-title" class="part-label">Possible slips by the writer, kept as written</h3>
+        <ul class="reader-notes-blocks">{% for s in page.slips %}
+          <li>{% if s.href %}<a href="{{ s.href }}">{{ s.label }}</a>{% else %}{{ s.label }}{% endif %}{% if s.preview %}, “{{ s.preview }}”{% endif %}: {{ s.text }}</li>{% endfor %}
+        </ul>
+      </section>
       {% endif %}
-    </section>
-    {% endif %}
-    {% if page.layers %}
-    <section class="chips reader-notes page-layer-notes" aria-labelledby="page-layer-notes-title">
-      <h3 id="page-layer-notes-title" class="part-label">Checked against the page's own text, page {{ page.number }}</h3>
-      <p class="hint">Differences between the PDF's own text and the reading of this page. Students do not see these notes. A restored word is already on the student page.</p>
-      <ul class="reader-notes-blocks">{% for s in page.layers %}
-        <li>{% if s.href %}<a href="{{ s.href }}">{{ s.label }}</a>{% else %}{{ s.label }}{% endif %}{% if s.preview %}, “{{ s.preview }}”{% endif %}: {{ s.text }}</li>{% endfor %}
-      </ul>
-    </section>
+      {% if page.layers %}
+      <section class="page-layer-notes" aria-labelledby="page-layer-notes-title">
+        <h3 id="page-layer-notes-title" class="part-label">Differences from the PDF's own text</h3>
+        <p class="hint">A restored word is already on the student page.</p>
+        <ul class="reader-notes-blocks">{% for s in page.layers %}
+          <li>{% if s.href %}<a href="{{ s.href }}">{{ s.label }}</a>{% else %}{{ s.label }}{% endif %}{% if s.preview %}, “{{ s.preview }}”{% endif %}: {{ s.text }}</li>{% endfor %}
+        </ul>
+      </section>
+      {% endif %}
+    </details>
     {% endif %}
   </div>
   {% endif %}

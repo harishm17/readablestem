@@ -322,7 +322,7 @@ def limit_memory(max_bytes: int = MEMORY_LIMIT_BYTES) -> None:
 # pixmap is 17 MB, well inside `MEMORY_LIMIT_BYTES` next to a large PDF.
 RENDER_MAX_SIDE_PX = 2400
 RENDER_MAX_ZOOM = 12.0  # 864 dpi: only reached for a small region (an inline equation)
-MARK_COLOR = (0.643, 0.086, 0.102)  # the app's --danger, #a4161a: 7.0:1 against white
+MARK_COLOR = (0.102, 0.310, 0.627)  # the app's --pmark-current, #1a4fa0, as on the page
 MARK_WIDTH_PX = 2.5  # outline width in the rendered image, whatever the zoom
 MARK_GAP_PT = 0.8  # space between a glyph and its outline
 MARK_SLACK_PT = 2.0  # glyphs this far outside the marked region still count (scripts)

@@ -325,6 +325,7 @@ def edit_element(
     level: Annotated[str, Form()] = "",
     role: Annotated[str, Form()] = "",
     lines: Annotated[str, Form()] = "",
+    after: Annotated[str, Form()] = "",
     version: Annotated[str, Form()] = "",
 ) -> Response:
     """Change what the tool did not propose: the words of a paragraph, list item or heading
@@ -332,7 +333,8 @@ def edit_element(
     a sidebar or a quotation, or neither (`action=role`, with `role` `aside`, `quote` or empty),
     or leave a paragraph or list item out of the student file (`action=leave_out`) and put it
     back (`action=put_back`), or split a paragraph or list item into several at the line breaks
-    of `lines` (`action=split`)."""
+    of `lines` (`action=split`). `after` "review": the button is on a decision's card, so the
+    review goes on with the next decision, not with the page's tools."""
     if not ELEMENT_ID.match(element_id) or action not in {
         "text",
         "heading",
@@ -379,6 +381,8 @@ def edit_element(
         return _invalid_screen(request, job_id, user, page, element_id, exc, change=element_id)
     log_event(logger, f"edit_{action}", job_id=job_id)
     flash(request, change.message, element_id=element_id, edit=True, kind="success")
+    if after == "review":
+        return RedirectResponse(f"/jobs/{owned_id}/review#decision-title", status_code=303)
     return back_to_page(owned_id, page)
 
 

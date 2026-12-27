@@ -253,8 +253,8 @@ CHECK_MESSAGES: dict[tuple[str, str], str] = {
         "Part of this was hard to read. The other readings are listed below."
     ),
     ("page_reader.lines", "text.lines_added"): (
-        "These lines were added from the PDF's own text. If students do not need them, choose "
-        "“Change the words”, then “Leave it out”."
+        "This text is in the PDF but was missing from the converted page, so it was added. Leave "
+        "it out if it is only a page number or a footer."
     ),
     ("page_reader.doubt", "doubt_noted"): (
         "A small detail here was hard to read. It is listed below."
@@ -272,7 +272,8 @@ CHECK_MESSAGES: dict[tuple[str, str], str] = {
     ),
     ("page_reader.not_enough", "description_not_enough"): (
         "Words may not be enough for what students do with this figure. Add what is missing, "
-        "such as a web address or the values."
+        "such as a web address or the values, or give students another version, such as a tactile "
+        "graphic."
     ),
     ("image_page.case_check", "case_mismatch"): (
         "A letter here is taller or shorter than the capital or small letter it was read as. "
@@ -379,7 +380,8 @@ CHECK_MESSAGES: dict[tuple[str, str], str] = {
     (
         "table.headers",
         "header_irregular",
-    ): "The header rows or columns are irregular. Screen readers still name each value.",
+    ): "The headers are laid out in an unusual way. Check that each value belongs to the header "
+    "above it or beside it.",
     ("table.headers", "no_headers"): "No cell is marked as a header, so screen readers cannot "
     "say what each value means: mark the header row or column.",
     ("table.headers", "none_printed"): (

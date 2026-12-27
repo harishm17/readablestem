@@ -49,6 +49,7 @@ class Chip:
     phrase: str  # what the choice means: "capital X"
     latex: str  # the whole equation with this choice in place (posted as an edit)
     speech: str  # that equation read aloud, roughly ("" when it could not be made)
+    name: str  # the symbol alone, as the card's question names it: "capital X", "x sub i"
 
 
 @dataclass(frozen=True)
@@ -56,6 +57,7 @@ class ChipGroup:
     symbol: str  # the proposal's LaTeX for this symbol
     which: str  # "the 2nd " when the symbol stands more than once, else ""
     said: str  # ... and how it is spoken
+    name: str  # ... and named beside the choices ("small x" or "capital X")
     chips: list[Chip]
     mathml: Markup | None = None  # ... and drawn (None: the LaTeX is shown)
 
@@ -95,6 +97,12 @@ def phrase(symbol: SymbolAlternative, option: str) -> str:
     return said
 
 
+def _name(symbol: SymbolAlternative, option: str) -> str:
+    """`option` as the card's question names it: `phrase`, but a raised or lowered part is
+    said ("x sub i"), not described."""
+    return _say(option) or option if symbol.kind == "script" else phrase(symbol, option)
+
+
 def _drawn(latex: str) -> Markup | None:
     from readablestem.pipeline import equation_step
 
@@ -123,11 +131,13 @@ def _group(reading: ReadingAlternatives, index: int) -> ChipGroup:
     chips = []
     for number, option in enumerate(symbol.options):
         whole = reading.apply(index, number)
-        chips.append(Chip(phrase(symbol, option), whole, _say(whole, "block")))
+        said = _say(whole, "block")
+        chips.append(Chip(phrase(symbol, option), whole, said, _name(symbol, option)))
     return ChipGroup(
         symbol.symbol,
         _which(reading, symbol),
         _say(symbol.symbol) or symbol.symbol,
+        _name(symbol, symbol.symbol),
         chips,
         _drawn(symbol.symbol),
     )
@@ -247,15 +257,14 @@ def _whole_word(texts: list[str], reading: str, alt: str) -> tuple[str, str]:
     return before + reading + after, before + alt + after
 
 
-def doubt_notes(
+def doubts_of(
     element: Element | None, fix: Fix | None = None, chips: Chips | None = None
-) -> list[str]:
-    """What the reader was unsure of in a block, one line each, for the review card: the
-    reading it wrote, and the other reading (or "unclear" when it gave none), a formula's as it
-    is read aloud, and letters with the word they stand in (`fix` has a table's words). Not a
-    doubt whose other reading is one of the card's choices (`chips`). The
-    student's page shows none of it (it is the reviewer's to look at, beside the block's
-    picture)."""
+) -> list[tuple[str, str]]:
+    """What the reader was unsure of in a block, for the review card: the reading it wrote and
+    the other one ("" when it gave none), a formula's as it is read aloud, and letters with the
+    word they stand in (`fix` has a table's words). Not a doubt whose other reading is one of
+    the card's choices (`chips`). The student's page shows none of it (it is the reviewer's to
+    look at, beside the block's picture)."""
     if element is None:
         return []
     symbols = element.kind is Kind.EQUATION
@@ -263,7 +272,7 @@ def doubt_notes(
     texts = [element.text or ""]
     if fix is not None and fix.table is not None:
         texts += [c.text for c in fix.table.grid.cells]
-    notes = []
+    found = []
     for doubt in element.doubts:
         if doubt.alt and any(
             doubt.reading in s.symbol and any(doubt.alt in o for o in s.options) for s in choices
@@ -274,8 +283,40 @@ def doubt_notes(
             reading, alt = _say(reading) or reading, _say(alt) or alt if alt else ""
         else:
             reading, alt = _whole_word(texts, reading, alt)
-        notes.append(f"“{reading}” may be “{alt}”" if alt else f"“{reading}” is hard to read")
-    return list(dict.fromkeys(notes))
+        found.append((reading, alt))
+    return list(dict.fromkeys(found))
+
+
+def doubt_notes(doubts: list[tuple[str, str]]) -> list[str]:
+    """`doubts_of`, one line each."""
+    return [f"“{a}” may be “{b}”" if b else f"“{a}” is hard to read" for a, b in doubts]
+
+
+ASKED_CHARS = 40  # a longer reading is not put into the question
+
+
+def one_doubt(chips: Chips | None, doubts: list[tuple[str, str]]) -> tuple[str, str] | None:
+    """(the question, the words of the button that keeps the reading) for an item with exactly
+    one doubt, so that the card asks about that and not about the whole item; None with none or
+    several, or with one too long for a heading."""
+    groups = chips.groups if chips else []
+    if len(groups) + len(doubts) != 1:
+        return None
+    which = ""
+    if groups:
+        read, others, which = groups[0].name, [c.name for c in groups[0].chips], groups[0].which
+    else:
+        read, others = doubts[0][0], [doubts[0][1]] if doubts[0][1] else []
+    if not read or any(len(words) > ASKED_CHARS for words in (read, *others)):
+        return None
+    either = " or ".join(f"“{o}”" for o in others)
+    if which:
+        question = f"Is {which}“{read}” right, or is it {either}?"
+    elif others:
+        question = f"Does the PDF have “{read}” or {either} here?"
+    else:
+        question = f"Is “{read}” what the PDF says?"
+    return question, f"Keep “{read}”"
 
 
 def slip_notes(element: Element | None, fix: Fix | None) -> list[str]:

@@ -201,7 +201,8 @@ def test_the_reader_notes_of_a_page_are_shown_for_every_block_with_or_without_a_
         job.result_json = data
     html = screen(split, "?page=1&accepted=1")
     card = section(html, 'id="page-reader-notes-title"', "</section>")
-    assert "could not read the last line &lt;b&gt;x&lt;/b&gt;" in card
+    about = section(html, 'id="about-page-title"', "</section>")
+    assert "could not read the last line &lt;b&gt;x&lt;/b&gt;" in about
     assert "heading slip" in card and "paragraph slip" in card and "a look" not in card
     links = re.findall(r'<a href="[^"]*item=p1-e0[^"]*"', card)
     assert links and "p1-e4" not in card  # a link to the heading's panel, none for the paragraph

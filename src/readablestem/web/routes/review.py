@@ -238,7 +238,7 @@ TEXT_AS_PDF = "Looks right: students get the text as the PDF has it."
 KEEP_AS_HEADING = "Keep as heading"
 KEEP_MARKED = "Keep it marked [illegible]"  # accepting words nobody has read yet
 NOTE_CHECKED = "Checked: students get it as it is."
-NOTE_CHECK_NOTE = "Looks right records that you checked it: students get it as it is."
+NOTE_CHECK_NOTE = "This records that you checked it. Students get it as it is."
 ANYWAY_DONE = "Your edit was saved as you wrote it, although it differs from the PDF."
 
 
@@ -864,10 +864,8 @@ PAGE_GROUP_NOT_READ = {
     "explain": PICTURE_ONLY,
 }
 READ_AGAIN_HINT = (
-    "Reading it again may work: only the pages that could not be read are sent, and no pages "
-    "are counted against the day's.",
-    "Reading them again may work: only the pages that could not be read are sent, and no "
-    "pages are counted against the day's.",
+    "Reading it again may work. It does not count toward your pages for today.",
+    "Reading them again may work. It does not count toward your pages for today.",
 )
 # A decided page (or piece of handwriting) kept as a picture, in the list of decisions.
 KEPT_IMAGE_STATE = (

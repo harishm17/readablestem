@@ -50,6 +50,7 @@ from pydantic import TypeAdapter
 from sqlalchemy import select
 
 from readablestem.core import triage, uid
+from readablestem.core.triage import asks_check
 from readablestem.core.types import (
     INLINE_MARKER_RE,
     DocumentResult,
@@ -120,11 +121,14 @@ from readablestem.web.page_edits import (
     friendly_text,
 )
 from readablestem.web.reading_chips import (
+    Chip,
     Chips,
     OtherReading,
     chips_for,
     doubt_notes,
+    doubts_of,
     layer_notes,
+    one_doubt,
     other_reading_for,
     slip_notes,
 )
@@ -467,6 +471,13 @@ class Panel:
     layers: list[str] = field(default_factory=list)
     # What it was unsure of in the block, with the other reading (`web.reading_chips.doubt_notes`).
     doubts: list[str] = field(default_factory=list)
+    # A line put back from the PDF's own text can go again with one click (the page tools'
+    # "Leave it out"): a page number or a slide's footer is often such a line.
+    leave_out: bool = False
+    # An item asked about for one doubt (`SplitBuilder._ask_the_doubt`): the other readings, each a
+    # button beside the one that keeps what the student page has.
+    instead: list[Chip] = field(default_factory=list)
+    also_shown: str = ""  # the picture holds other items too (`SplitBuilder.also_shown`)
     region_url: str | None = None  # the item with the page around it
     region_alt: str = ""
     region_size: tuple[int, int] | None = None  # its size in pixels (width, height), about
@@ -988,7 +999,18 @@ class SplitBuilder:
         panel.reason_code = fix.reason
         panel.slips = slip_notes(element, fix)
         panel.layers = layer_notes(element)
-        panel.doubts = doubt_notes(element, fix, chips_for(element, fix))
+        doubts = doubts_of(element, fix, chips_for(element, fix))
+        panel.doubts = doubt_notes(doubts)
+        panel.leave_out = bool(
+            element is not None
+            and item.offers_accept
+            and {c.code for c in fix.failed_checks} & PUT_BACK_CODES
+            and not page_edits.left_out_blocked(self.result, element)
+        )
+        if panel.leave_out:
+            item.accept_label = KEEP_IT
+            if {c.code for c in fix.failed_checks} == {LINES_ADDED_CODE}:
+                panel.question = "Do students need this text?"
         if page:
             panel.show_on_page = self.url(
                 item=fix.element_id, page=page, anchor=f"box-{fix.element_id}"
@@ -1022,12 +1044,17 @@ class SplitBuilder:
                 round((clip[2] - clip[0]) * COMPARE_PX_PER_PT, 1),
                 round((clip[3] - clip[1]) * COMPARE_PX_PER_PT, 1),
             )
+            panel.also_shown = self.also_shown(element)
             panel.region_url = f"/jobs/{self.job_id}/regions/{fix.element_id}.png"
             panel.region_size = self.region_size(element, fix.kind)
             outlined = ", the symbol to look at outlined" if compare.pdf_marks else ""
             panel.region_alt = f"{item.label} in the PDF, with the words around it{outlined}."
         elif fix.kind is Kind.FIGURE and element is not None:
             panel.evidence = self.evidence(fix, element, item, panel)
+            panel.also_shown = self.also_shown(element)
+            if item.not_enough and item.offers_accept:
+                panel.question = "Are the words enough for what students do with this figure?"
+                item.accept_label = "Yes, the words are enough"
             if item.omitted_writing:
                 # writing the reading left out: shown with the lines round it, to copy
                 panel.region_url = f"/jobs/{self.job_id}/regions/{fix.element_id}.png"
@@ -1065,6 +1092,7 @@ class SplitBuilder:
                         panel.question = f"Should each answer be a {own} of its own?"
         elif fix.kind is Kind.TABLE:
             if element is not None:
+                panel.also_shown = self.also_shown(element)
                 panel.region_url = f"/jobs/{self.job_id}/regions/{fix.element_id}.png"
                 panel.region_size = self.region_size(element, fix.kind)
                 panel.region_alt = f"{item.label} in the PDF, outlined, with the lines around it."
@@ -1078,8 +1106,61 @@ class SplitBuilder:
                 panel.why = PROPOSED_TABLE
             elif (fix.reason and not rebuilt) or not (fix.reason or listed):
                 panel.why = _why(fix, None, self.scans_offered, self._not_read(element))
+        if fix.kind is not Kind.TABLE:
+            panel.why = _why(fix, panel.compare, self.scans_offered, self._not_read(element))
+        self._ask_the_doubt(panel, fix, doubts)
+
+    def _ask_the_doubt(self, panel: Panel, fix: Fix, doubts: list[tuple[str, str]]) -> None:
+        """An item asked about for one doubt alone: the card's question names the two readings
+        and its main button keeps the one on the student page (`reading_chips.one_doubt`)."""
+        item = panel.item
+        asking = [c for c in fix.failed_checks if asks_check(fix.kind, c)] or fix.failed_checks
+        if (
+            item is None
+            or not item.offers_accept
+            or item.edited
+            or not asking
+            or not {c.code for c in asking} <= DOUBT_CODES
+            or panel.other
+            or panel.suggestion
+            or panel.changes_meaning
+            or item.findings
+        ):
             return
-        panel.why = _why(fix, panel.compare, self.scans_offered, self._not_read(element))
+        asked = one_doubt(panel.chips, doubts)
+        if asked is None:
+            return
+        panel.question, item.accept_label = asked
+        panel.doubts = []
+        if panel.chips is not None:
+            panel.instead = panel.chips.groups[0].chips
+            panel.chips = None
+        # Said by the question; what else is noted on the item stays.
+        said = {explain_check(c, fix=fix).text for c in asking}
+        noted = [c.text for c in panel.checks if c.text not in said]
+        panel.why = noted[0] if noted and item.table is None else None
+        if item.table is not None:
+            item.table.findings = [f for f in item.table.findings if f.text not in said]
+
+    def also_shown(self, element: Element) -> str:
+        """A line for a card whose picture holds other items of the page too (their middle is
+        inside this one's box), so that nobody takes them for words the student page lost."""
+        equation = element.kind is Kind.EQUATION
+        x0, y0, x1, y1 = element.bbox if equation else region_clip(element, element.kind, None)
+        others = [
+            other
+            for other in self.result.elements
+            if other.page == element.page
+            and other.id != element.id
+            and x0 < (other.bbox[0] + other.bbox[2]) / 2 < x1
+            and y0 < (other.bbox[1] + other.bbox[3]) / 2 < y1
+        ]
+        if not others:
+            return ""
+        name = self.labels.get(others[0].id) if others[0].kind not in TEXT_FIX_KINDS else None
+        if len(others) == 1 and name:
+            return f"The picture also shows {name[:1].lower() + name[1:]}, a separate item."
+        return "The picture also shows other items of this page. They are not part of this one."
 
     # ------------------------------------------------------------------ evidence in words
 
@@ -1738,6 +1819,14 @@ def _next_document(
     with session_scope(ctx.factory) as session:
         listing = documents.documents(session, user.id, now=utcnow(), budget_closed=closed)
         return listing.next_to_review(besides=job_id)
+
+
+# The checks an item has when the only thing to settle in it is a doubt of the reader.
+DOUBT_CODES = frozenset({"reader_doubt", "doubt_noted"})
+# ... and when it is a line put back from the PDF's own text.
+LINES_ADDED_CODE = "text.lines_added"
+PUT_BACK_CODES = frozenset({LINES_ADDED_CODE, "text.lines_missing"})
+KEEP_IT = "Keep it"
 
 
 # A table the tool did not rebuild, with rows and columns to offer from the PDF itself.
