@@ -1061,7 +1061,9 @@ def structure_checks(grid: TableGrid, *, page_read: bool = False) -> list[Check]
     problems = set(grid_problems(grid))
     grid_code = "grid_invalid" if problems & STRUCTURE_PROBLEMS else None
     has_header = any(c.header and not c.is_empty for c in grid.cells)
-    if problems & WRONG_HEADERS:
+    # (a row or a column of names alone, as in a blank form, has no value to name)
+    wrong = WRONG_HEADERS - ({"headers_cover_table"} if 1 in (grid.rows, grid.cols) else set())
+    if problems & wrong:
         header_code = "header_problem"
     elif problems - STRUCTURE_PROBLEMS:
         header_code = "header_irregular"

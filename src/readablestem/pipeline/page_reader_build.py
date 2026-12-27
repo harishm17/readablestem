@@ -755,7 +755,7 @@ class _Walker:
         # could be placed: `ask_for_lost_writing` decides once the whole page is built.
         self.writing: list[tuple[Fix, BBox, bool]] = []
         # Pictures whose description stands for writing in them that could not be read: every
-        # one but a picture of text or of a table, whose words are its content.
+        # one but a picture of text or of a table, whose words are its content (`figure`).
         self.pictures: list[tuple[str, BBox]] = []
         # Captions that stood outside their table or figure, by the `id` of the one they belong
         # to, each with whether it stood before it (`_attach_captions`).
@@ -2456,8 +2456,9 @@ class _Walker:
             "" if figure.decorative else alt, decorative=figure.decorative, caption=caption
         )
         tier, required = image_page._tier_checks(Kind.FIGURE, "high", illegible)
-        # (what a picture of writing says is its text)
-        if usable and role not in figure_step.WRITING_ROLES:
+        # (what a picture of writing says is its text, unless a close-up read it once more: what
+        # the first look could not read in it is then read, or marked in the new text)
+        if usable and (role not in figure_step.WRITING_ROLES or first is not None):
             self.pictures.append((element_id, box))
         if look is not None:
             self.counts[f"figure_close_up_{look.outcome}"] += 1

@@ -562,8 +562,8 @@ All codes are content-free (`Check.name`, `Check.code`); each has a sentence in
 | Check | Code | What it means | Tier |
 |---|---|---|---|
 | `table.grid` | `grid_invalid` | cells overlap or reach outside the table (`grid_problems`) | required |
-| `table.headers` | `header_problem` | a column header among the values, or headers covering the table: a value would be read out under a name that is not its own | required |
-| `table.headers` | `header_irregular` | a data cell among the headers, or a header that goes on beside the values: every value keeps its own names | optional |
+| `table.headers` | `header_problem` | a column header among the values, or headers covering a table of several rows and columns: a value would be read out under a name that is not its own | required |
+| `table.headers` | `header_irregular` | a data cell among the headers, a header that goes on beside the values, or a row of headers alone (a blank form): every value keeps its own names | optional |
 | `table.headers` | `no_headers` | a data table with no header cell at all | required |
 | `table.headers` | `none_printed` | the same for a table read from the picture of its page: the page prints none | note |
 | `table.grid_agreement` | `grid_size_differs`, `spans_differ` | words that share a row, a column or a merged cell in the PDF's grid do not in the model's (only with a local grid that holds words). A row or column with nothing written in it, or a merge of empty cells, that only one of the two grids has is no difference (`table_step._facing`) | required |

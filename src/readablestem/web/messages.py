@@ -250,7 +250,7 @@ CHECK_MESSAGES: dict[tuple[str, str], str] = {
         "keep it as a picture."
     ),
     ("page_reader.doubt", "reader_doubt"): (
-        "Some of the words were hard to read. They are listed below."
+        "Part of this was hard to read. The other readings are listed below."
     ),
     ("page_reader.lines", "text.lines_added"): (
         "These lines were added from the PDF's own text. If students do not need them, leave them "
