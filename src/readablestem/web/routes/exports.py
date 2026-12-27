@@ -33,13 +33,12 @@ from readablestem.web.deps import PageError, UserDep, get_ctx
 from readablestem.web.logsafe import log_event
 from readablestem.web.routes.jobs import (
     content_disposition,
-    current_file,
+    current_page,
     download_filename,
     export_failed_words,
     head_reply,
     job_access,
     role_of,
-    served_html,
 )
 from readablestem.web.security import VIEW_CSP
 from readablestem.web.seo import is_head
@@ -80,9 +79,7 @@ def _source(
             state = allow(job, role_of(session, job, user))
             title = documents.document_title(job).text
             return "", title, _base(job, title), state, 0
-        job, state, html = current_file(
-            ctx, session, job_id, user, allow, lambda job, st: served_html(ctx, session, job, st)
-        )
+        job, state, html = current_page(ctx, session, job_id, user, allow, lambda _job, html: html)
         title = documents.document_title(job).text
         if job.user_id == user.id:  # only the owner's use keeps a document longer (G1)
             retention.restart_clock(job, ctx.settings)  # a download is activity (T1-8)

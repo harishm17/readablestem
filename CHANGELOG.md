@@ -33,6 +33,8 @@
 - Checking a document whose decisions are still open is quicker: its draft is made once for each change, not
   again for each page turned or each download. The draft leaves the web process's memory five minutes
   after it was last asked for.
+- After an answer in review, the draft comes back sooner: the student file, which nobody can get while
+  questions are open, is no longer made before it.
 - My documents no longer slows down with documents that have converted only in part: a list of 20 with 5 of
   them takes 25 ms of server time, not 500.
 - “Listen as a student” loads each picture when it is chosen, not all of them with the page. On the demo the

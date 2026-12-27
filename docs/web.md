@@ -2960,7 +2960,13 @@ status, the attempt, `result_version` and `output_version` unchanged); otherwise
 again from the newer row. The third and last try holds the row's lock, so it always ends with
 the current file, and a slow render makes a review click wait only then. A zip asks for each
 document in the same way, and leaves out one that stopped being ready while the others were
-made. A run of clicks therefore costs one render, not one each, and the figure images in it are kept
+made. While decisions are open nobody can get the student file, so a request for the draft
+(`routes.jobs.current_page`: view, preview, every download of a draft) does not make it: the draft is
+made from the stored result alone, and the student file waits for the next request that needs it or its
+checks (the job page, the record, Listen). It is still made first when the draft cannot be made (the
+file is then served, marked), when an older renderer made it, and when making it changes what a picture is
+taken for (`review.settle_pictures`), which is stored with it. A run of clicks therefore costs one render,
+not one each, and the figure images in it are kept
 per crop (`pipeline.figure_images`, 15 minutes, 64 MB). After a restart, a pause or somebody else's
 deletion (which empties that memory) the images are read back from the stored file itself, which holds
 every one of them: `jobs.pictures` keeps, for each image, the SHA-256 of its crop and of its bytes in the

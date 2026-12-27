@@ -137,9 +137,10 @@ def test_a_draft_is_made_once_for_each_version_and_goes_with_its_document(site, 
     titled = site.browser.get(f"{job}/view").text
     assert "<title>Named later</title>" in titled
     review(site, decisions(site)[0], action="reject")
+    del made[:]
     decided = site.browser.get(f"{job}/view").text
     assert decided != titled
-    assert made.count(assemble.CHECKER) == 3
+    assert made == [assemble.CHECKER]  # not the student file too, which nobody can get yet
     assert kept.size()[0] == 1
     kept.drop_job(site.job_id)
     assert site.browser.get(f"{job}/view").text == decided
@@ -163,6 +164,40 @@ def test_a_draft_is_kept_while_it_is_looked_at_and_not_for_long_after(site, monk
         return len(made)
 
     assert [asked_after(share) for share in (0, 0.9, 0.9, 1.0)] == [1, 1, 1, 2]
+
+
+def test_a_draft_that_needs_the_student_file_has_it_made_first(site, monkeypatch):
+    """Making the page can change what a picture is taken for, which is stored with the file; and
+    a draft that cannot be made is the student file of this version, marked."""
+    from readablestem.core.types import Kind, Status
+
+    result = DocumentResult.model_validate(site.job(site.job_id).result_json)
+    drawn = next(f for f in result.fixes if f.kind is Kind.FIGURE and f.figure)
+    assert drawn.figure is not None
+    drawn.status, drawn.reviewed, drawn.checks = Status.ACCEPTED, False, []
+    drawn.figure = drawn.figure.model_copy(
+        update={"decorative": True, "decoration": None, "alt": ""}
+    )
+    store(site, result.model_dump(mode="json", exclude={"html"}))
+    assert site.browser.get(f"/jobs/{site.job_id}/view").status_code == 200
+    stored = site.job(site.job_id)
+    assert stored.html_stale is False
+    settled = DocumentResult.model_validate(stored.result_json).fix_for(drawn.element_id)
+    assert settled is not None and settled.figure is not None and not settled.figure.decorative
+
+    real = assemble.render_html
+
+    def render_html(**kwargs):
+        if kwargs.get("audience") == assemble.CHECKER:
+            raise ValueError
+        return real(**kwargs)
+
+    monkeypatch.setattr(assemble, "render_html", render_html)
+    review(site, decisions(site)[0], action="reject")
+    page = site.browser.get(f"/jobs/{site.job_id}/view").text
+    stored = site.job(site.job_id)
+    assert stored.html_stale is False
+    assert page == assemble.mark_draft(stored.html or "", stored.open_decisions or 0)
 
 
 def test_a_page_made_by_an_older_renderer_is_made_again_once(site):

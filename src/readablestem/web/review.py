@@ -2183,6 +2183,21 @@ def undo_last(
 # --------------------------------------------------------------------------- output
 
 
+def settle_pictures(result: DocumentResult, crops: dict[str, bytes]) -> bool:
+    """Empty alt text only for decoration with evidence (WS6.4), also for a result stored
+    before the rule: a figure its page writes as "Figure not described" waits for its
+    decision. A person's decision is never changed; a settled result is left as it is (False)."""
+    from readablestem.pipeline import assemble, decoration
+
+    first: dict[str, Fix] = {}
+    for fix in result.fixes:
+        first.setdefault(fix.element_id, fix)
+    if not decoration.settle(result.elements, first, crops, kept=assemble.KEPT_IMAGE_WORDS):
+        return False
+    _recount(result)
+    return True
+
+
 def rerender_html(
     result: DocumentResult,
     crops: dict[str, bytes],
@@ -2206,20 +2221,13 @@ def rerender_html(
     reviewed ... on ..."); None writes no date, because a day nobody recorded is not one
     to claim (decisions carried from an earlier conversion have none).
     """
-    from readablestem.pipeline import assemble, checked, decoration, html_checks
+    from readablestem.pipeline import assemble, checked, html_checks
     from readablestem.pipeline.speech import refresh_readings
 
     # A reading made by older speech rules is made again from its MathML, so the file says
     # what the review screen and Listen say (`speech.reading_for`).
     refresh_readings(result)
-    # Empty alt text only for decoration with evidence (WS6.4), also for a result stored
-    # before the rule: a figure its page writes as "Figure not described" waits for its
-    # decision. A person's decision is never changed; a settled result is left as it is.
-    first: dict[str, Fix] = {}
-    for fix in result.fixes:
-        first.setdefault(fix.element_id, fix)
-    if decoration.settle(result.elements, first, crops, kept=assemble.KEPT_IMAGE_WORDS):
-        _recount(result)
+    settle_pictures(result, crops)
     # The instructor's choices are passed only when there are any, so a file made without
     # them is made exactly as before.
     chosen: dict[str, Any] = {}
