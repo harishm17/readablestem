@@ -22,12 +22,10 @@
   files in half. The bytes to store leave that process before it opens a page.
 - Uploading a revised version compares its left-out pages and hand-added pictures in one process for each
   file: 22 of them in 2 seconds, not 11.
-- The PDFs of one upload are checked up to three at once while nobody else uploads, each in its own process.
-  Ten course files take about half the time again. While another person's upload waits, a check begun before
-  its file's turn gives up its place after 10 seconds and is run again later, so files that hang keep that
-  person waiting for about 10 seconds, not 30.
-- A server that cannot start another thread no longer leaves the process of an upload's check, or of the
-  search for a page's tables, running.
+- The PDFs of one upload are checked two at once while nobody else uploads, each in its own process.
+  Ten course files take about half the time again. One place stays free, so the next person's upload does not
+  wait for them.
+- A server that cannot start another thread no longer leaves the process of an upload's check running.
 - My documents and the page chooser stay quick while a large file waits for its pages to be chosen: the file
   is read from the database only to show the chooser and to cut out parts. With a 96 MB file waiting, My
   documents takes 15 ms of server time, not 570.

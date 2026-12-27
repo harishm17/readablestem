@@ -516,10 +516,11 @@ the first sign-in makes an account and how to delete it (`ops/launch.py`).
    while it is read, copied and probed, so this keeps uploads to at most about 900 MB (three
    of the largest allowed, 100 MB each; near 100 MB for ordinary files) however many
    requests arrive at once (docs/deploy-railway.md, "Memory, CPU and request size"). A place that
-   is free may be lent to a file of an upload in progress (`UploadGate.lend`, at most two in all);
-   a loan never turns an upload away, but no more than three files are checked at once in the
-   process, so an upload that comes meanwhile may wait for a check, about 10 s at most:
-   one that runs ahead of its file's turn is then stopped for it (`GIVE_WAY_S`). Over the limit: a 503
+   is free may be lent to a file of an upload in progress (`UploadGate.lend`), but one
+   place stays free: at most one file in the process is checked before its turn, so the next person's
+   upload does not wait for it. A loan never turns an upload away, but no more than three files are
+   checked at once, so a third person's upload that comes meanwhile may wait for one check to end. Over the
+   limit: a 503
    (busy) or 429 (your own upload is still in progress) page with `Retry-After`, before
    the body is read;
 3. size: a declared `Content-Length` over the limit is refused before reading, and the
@@ -1123,14 +1124,11 @@ soon as they are chosen. Each file becomes **a job of its own**, with the course
 the form (`routes.jobs._place_files`, `intake.store_job`), and each is held to every control an upload has:
 
 - the probe, in a child process with its own 30 s (all the probes of one request share 120 s, so ten files
-  that hang can't hold the person's upload slot for five minutes). When all the files are PDFs, up to three
-  are checked at once (`uploads.ChecksAhead`), each in its own process: the next files take the places of
-  `MAX_CONCURRENT_UPLOADS` that no upload uses, and are placed in order whichever check ends first. A check
-  ahead has the same 30 s. Once it has had 10 s, one is stopped for each other person's upload that waits for
-  a place, and is run again when its file's turn comes, the others beside it as before; from its file's turn
-  on a check is not stopped for anyone. A check that was too slow beside others, or that the kernel ended for
-  want of memory, is run again alone, and the rest go one after another. The time these repeats cost (for a
-  check that gave way: if its file is good), and a wait for a place, is added to the 120 s;
+  that hang can't hold the person's upload slot for five minutes). When all the files are PDFs, two
+  are checked at once while nobody else uploads (`uploads.ChecksAhead`), each in its own process: the next file
+  takes a place of `MAX_CONCURRENT_UPLOADS` that no upload uses, and one place stays free for the next person.
+  The files are placed in order whichever check ends first. A check that was too slow beside others, or that the kernel ended for want of memory, is run again alone, and the
+  rest go one after another; the time that cost, and a wait for a place, is added to the 120 s;
 - the daily pages (`quota_days`, one conditional UPDATE in the job's own transaction), the documents waiting
   or converting (the same 30 or 10) and 40 kept (`intake`), checked for each file: one that does not fit is
   refused and the others still go in;

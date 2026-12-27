@@ -1186,8 +1186,7 @@ def _storage_placed(
 
 # How long the probes of one upload may take in all: each file has its own 30 s, but ten
 # files that hang must not hold the person's upload slot for five minutes. The time of a check that
-# was run again (`ChecksAhead.lost_s`: about 30 s, once an upload, and a good file's that gave way
-# to another person's upload) comes on top.
+# was run again (`ChecksAhead.lost_s`, about 30 s, once an upload) comes on top.
 INSPECT_BUDGET_S = 120.0
 # Word and PowerPoint files of one upload are made into PDFs one after another, each in the
 # time `OFFICE_TIMEOUT_S` allows; together they get this long, so ten slow files cannot hold
@@ -1326,7 +1325,7 @@ def _place_files(
 
     # With the offer on, the probe counts the scanned and handwritten pages
     # (`page_type.ImagePageCount`): they are read when asked, and said when not.
-    def check(data: bytes, timeout_s: float, give_way: Callable[[], bool]) -> Checked:
+    def check(data: bytes, timeout_s: float) -> Checked:
         return inspect_upload(
             data,
             max_pages=s.source_page_limit,
@@ -1334,7 +1333,6 @@ def _place_files(
             allow_image_pages=bool(s.feature_image_pages and image_pages),
             count_image_pages=s.feature_image_pages,
             max_bytes=s.upload_limit_bytes,
-            give_way=give_way,
         )
 
     # A Word, PowerPoint or LaTeX file has steps with their own clocks before (or instead of)
@@ -1738,7 +1736,7 @@ def _hold_only_images(
     if remaining < 1.0:
         return None
 
-    def accepting(data: bytes, timeout_s: float, give_way: Callable[[], bool]) -> Checked:
+    def accepting(data: bytes, timeout_s: float) -> Checked:
         return inspect_upload(
             data,
             max_pages=s.source_page_limit,
@@ -1746,7 +1744,6 @@ def _hold_only_images(
             allow_image_pages=True,
             count_image_pages=True,
             max_bytes=s.upload_limit_bytes,
-            give_way=give_way,
         )
 
     try:

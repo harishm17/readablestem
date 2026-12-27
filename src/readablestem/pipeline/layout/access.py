@@ -867,12 +867,12 @@ def _hunt_pages(
         env=child_env(),  # no keys or secrets for the process that reads the PDF
     )
     feeder = threading.Thread(target=_feed, args=(child.stdin, pdf_bytes), daemon=True)
+    feeder.start()
     written, end, watched = b"", "", False
     stop = time.monotonic() + at_most_s
     page_stop = math.inf  # set once the child is open, again at each page it writes
     assert child.stdout is not None  # (a pipe, asked for above)
     try:
-        feeder.start()
         with selectors.DefaultSelector() as watch:
             watch.register(child.stdout, selectors.EVENT_READ)
             while True:
@@ -895,8 +895,7 @@ def _hunt_pages(
             child.kill()
         returncode = child.wait()
         child.stdout.close()
-        if feeder.ident is not None:  # else no thread could start
-            feeder.join()
+        feeder.join()
     fault = not end and returncode in _HUNT_FAULTS
     end = end or f"exit {returncode}"
     done = written.split()
