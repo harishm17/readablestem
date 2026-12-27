@@ -80,7 +80,8 @@ BODY_WHOLE_S = 300.0
 PACE_KNOWN_S = 5.0  # how long a body arrives before its pace is judged
 ROOM_WAIT_S = 6.0  # what an upload waits for the room of such a body: longer than that
 # A whole body waits this long for a place to be checked in. With the time of the checks
-# (`routes.jobs.INSPECT_BUDGET_S`) it stays under the 5 idle minutes after which Railway hangs up.
+# (`routes.jobs.INSPECT_BUDGET_S`) it stays under the 5 idle minutes after which Railway hangs up,
+# except for Word and PowerPoint files that take all of their own time (`OFFICE_BUDGET_S`) too.
 PLACE_WAIT_S = 60.0
 # Status code per rejection code.
 REJECTION_STATUS = {

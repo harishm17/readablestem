@@ -239,6 +239,9 @@ def test_uploads_in_progress_are_bounded_in_total_and_per_user(web, monkeypatch)
     for other in others:  # three small files on their way leave room for a fourth person's
         assert gate.enter(other, 1000) is None
     assert upload(web.browser, make_pdf(1)).status_code == 303
+    assert all(gate.take_place(other) for other in others)  # ... but not to be checked with them
+    monkeypatch.setattr("readablestem.web.uploads.PLACE_WAIT_S", 0.1)
+    assert upload(web.browser, make_pdf(1)).status_code == 503
     for other in others:
         gate.leave(other)
     for other in others:
