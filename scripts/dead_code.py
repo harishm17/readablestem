@@ -113,20 +113,23 @@ def _unused(folders: list[str]) -> list:
 def unused() -> list[str]:
     """One line per unused name: `path:line: kind 'name'`, with " (only tests call it)" for a
     name that src/ and scripts/ do not call but a test does."""
+    in_text = _words_in_text_files()
+    found = [
+        item
+        for item in _unused(["src", "scripts"])
+        if item.typ in KINDS
+        and PACKAGE in Path(item.filename).parents
+        and not (item.name in CALLED_BY_A_BASE or item.name in KEPT or item.name in in_text)
+    ]
+    if not found:
+        return []  # reading the tests takes most of the time, and only labels what was found
     # Names a test calls: unused with tests counted as callers too means nobody calls them.
     nobody = {(item.filename, item.first_lineno) for item in _unused(["src", "scripts", "tests"])}
-    in_text = _words_in_text_files()
     lines = []
-    for item in _unused(["src", "scripts"]):
-        path = Path(item.filename)
-        if item.typ not in KINDS or PACKAGE not in path.parents:
-            continue
-        if item.name in CALLED_BY_A_BASE or item.name in KEPT or item.name in in_text:
-            continue
+    for item in found:
         note = "" if (item.filename, item.first_lineno) in nobody else " (only tests call it)"
-        lines.append(
-            f"{path.relative_to(REPO)}:{item.first_lineno}: {item.typ} '{item.name}'{note}"
-        )
+        path = Path(item.filename).relative_to(REPO)
+        lines.append(f"{path}:{item.first_lineno}: {item.typ} '{item.name}'{note}")
     return sorted(lines)
 
 
