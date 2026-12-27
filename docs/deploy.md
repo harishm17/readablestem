@@ -479,4 +479,8 @@ it has no words for the notice `lines_missing` and the reasons `reader_service_f
 paragraph. The migration (`jobs.opened_at`) only adds a column
 and can stay; `alembic downgrade c6f1b3d8e047` drops it.
 
+From 0.5.42, roll back to 0.5.41 only before the first person records that they read a converted
+version against the original: 0.5.41 refuses to load a result with that day in it
+(`read_through_on`), so after that, fix forward. There is no migration.
+
 If data has to come back, restore a backup: operations.md, "Restoring for real".

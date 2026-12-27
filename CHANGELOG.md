@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## Pipeline 0.5.42, render 19 (2026-12-27): the whole site redrawn, one question at a time in review
 
 - Every page is redrawn to one design: one type scale, one accent color, few boxes, the same words for
   the same thing everywhere, in light and dark. `DESIGN.md` describes it.
@@ -31,6 +31,8 @@
 - A message about how long a document is kept says so in days or hours from now, not as a time in UTC.
   A time estimate that has run out is no longer shown.
 - The keyboard shortcuts of the review screen are not shown on a device with only a touch screen.
+- The second look at each finished page is on in the production profile. Replays of the recorded answers
+  run without it.
 
 ## Pipeline 0.5.41, render 18 (2026-12-26): no page or line is lost without saying so, and outages wait
 

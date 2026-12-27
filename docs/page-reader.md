@@ -258,7 +258,9 @@ the student's page too, and is said to be approximate. The marks it makes where 
 
 ## The second look
 
-`FEATURE_SECOND_LOOK=true` (default off; it matters only with the reader on). Once a document is
+`FEATURE_SECOND_LOOK=true` (on in production since 2026-12-27; off by default in the code and in
+every replay of the recorded answers, which hold none for it; it matters only with the reader on).
+Once a document is
 built, each page read from its picture is compared with that picture once more
 (`pipeline/second_look.py`). The model gets the same 200 dpi picture and the finished page in two
 numbered lists that `pipeline/page_listing.py` writes from the file itself: `text`, what a sighted
