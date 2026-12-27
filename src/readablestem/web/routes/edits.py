@@ -49,11 +49,11 @@ from readablestem.web.review import (
     ReviewInvalid,
     ReviewStale,
     apply_review,
-    bump_result_version,
     cell_region,
     field_id,
     is_stale,
     review_anchor,
+    store_change,
 )
 from readablestem.web.review import accept_clean_tables as accept_clean_tables_rule
 from readablestem.web.routes.jobs import (
@@ -73,7 +73,6 @@ from readablestem.web.routes.review import (
     written_with,
 )
 from readablestem.web.shares import REVIEW
-from readablestem.web.worker import db_safe
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -132,9 +131,7 @@ def write_structure(
                 )
             )
         output.output_changed(job, output.PAGE_EDIT)  # the file is made again when asked for
-        # Text the reviewer typed: NUL (which Postgres refuses in JSON) is taken out.
-        job.result_json = db_safe(result.model_dump(mode="json", exclude={"html"}))
-        written = bump_result_version(job)
+        written = store_change(request, job, result, [change])
         restart_owner_clock(job, user, ctx.settings, request)
         outcomes.record_write(
             session,
@@ -191,7 +188,7 @@ def _page_action(
     view: str = "",
     flt: str = "",
 ) -> Response:
-    """`after` "review": the form is on a decision's card (the pages kept as images), so
+    """`after` "review": the form is on a decision's card (the pages kept as pictures), so
     the reviewer goes on to the next decision, in the view the form was on, instead of to
     the page tools."""
     from readablestem.web.routes.review import LIST_VIEW, keep_filter, list_url
@@ -328,6 +325,7 @@ def edit_element(
     level: Annotated[str, Form()] = "",
     role: Annotated[str, Form()] = "",
     lines: Annotated[str, Form()] = "",
+    after: Annotated[str, Form()] = "",
     version: Annotated[str, Form()] = "",
 ) -> Response:
     """Change what the tool did not propose: the words of a paragraph, list item or heading
@@ -335,7 +333,8 @@ def edit_element(
     a sidebar or a quotation, or neither (`action=role`, with `role` `aside`, `quote` or empty),
     or leave a paragraph or list item out of the student file (`action=leave_out`) and put it
     back (`action=put_back`), or split a paragraph or list item into several at the line breaks
-    of `lines` (`action=split`)."""
+    of `lines` (`action=split`). `after` "review": the button is on a decision's card, so the
+    review goes on with the next decision, not with the page's tools."""
     if not ELEMENT_ID.match(element_id) or action not in {
         "text",
         "heading",
@@ -382,6 +381,8 @@ def edit_element(
         return _invalid_screen(request, job_id, user, page, element_id, exc, change=element_id)
     log_event(logger, f"edit_{action}", job_id=job_id)
     flash(request, change.message, element_id=element_id, edit=True, kind="success")
+    if after == "review":
+        return RedirectResponse(f"/jobs/{owned_id}/review#decision-title", status_code=303)
     return back_to_page(owned_id, page)
 
 
@@ -800,8 +801,7 @@ def write_review(
             exc.job_id = job.id
             raise
         output.output_changed(job, output.DECISION)  # the file is made again when asked for
-        job.result_json = db_safe(result.model_dump(mode="json", exclude={"html"}))
-        written = bump_result_version(job)
+        written = store_change(request, job, result, changes)
         restart_owner_clock(job, user, ctx.settings, request)
         outcomes.record_write(
             session,
@@ -980,14 +980,14 @@ def read_cell(
     log_event(
         logger, "review", job_id=job_id, element_id=element_id, action="edit", change="read_cell"
     )
-    message = "The tool read this cell. " + done_message(change, element)
+    message = "The cell was read.  " + done_message(change, element)
     flash(request, message, element_id=element_id, kind="success")
     from readablestem.web.routes.split import review_url
 
     return RedirectResponse(review_url(owned_id, item=element_id), status_code=303)
 
 
-NOT_READ = "The tool could not read this cell as math. Type the LaTeX yourself."
+NOT_READ = "This cell could not be read as math. Type the LaTeX yourself."
 
 
 def _marked_model_read(change: ReviewChange) -> ReviewChange:

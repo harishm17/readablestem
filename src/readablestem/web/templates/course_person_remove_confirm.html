@@ -6,7 +6,7 @@
 {% block body_class %}page-confirm{% endblock %}
 {% block content %}
 <h1>Remove {{ email }} from “{{ name }}”?</h1>
-<p>{{ email }} can now open every document in this course ({{ role|lower }}). After you remove them they cannot, from their next request. A document you shared with them by itself stays open to them. Nothing is sent to them.</p>
+<p>{{ email }} can now open every document in this course ({{ role|lower }}). They will lose access immediately and are not notified. Documents you shared with them individually stay open to them.</p>
 <div class="confirm-actions">
   {% call form("people.remove", "/courses/" ~ course_id ~ "/people/" ~ grant_id ~ "/remove", {"class": "inline-form"}) %}
     <input type="hidden" name="confirm" value="yes">

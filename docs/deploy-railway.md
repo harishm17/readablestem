@@ -224,22 +224,16 @@ until the sentences below are changed or made conditional; the code does not do 
 except the one in `privacy.html`, which already follows the switch (`course_grants_on`).
 
 1. **These sentences are false or incomplete once it is on** (`src/readablestem/web/templates/`):
-   - `security.html:122-125`: "A document belongs to the person who uploaded it ... The owner can
-     share a document with named people": a course can be shared too, and the people reach
-     documents added later.
-   - `offices.html:80-82`: "A document can be shared with named colleagues, who must sign in with
-     the exact email address entered": same.
-   - `account.html:24` ("People you share a document with see this beside your address") and
-     `account.html:51` ("A read started by someone a document is shared with counts here"): both
-     should also name a course's people.
-   - `help_review.html:262`: "A person you shared the document with to view only is never given
-     the draft": true for a course grant too; add "or a course".
+   - `security.html`, "Who can open a document": "Only the person who uploaded it, and the people they
+     name": a course can be shared too, and the people reach documents added later.
+   - `account.html` ("People you share a document with see it beside your address" and "Includes reads
+     by people you share with"): both should also name a course's people.
    - `privacy.html`: the access sentence is already conditional on `course_grants_on`.
-   - Unchanged and still true: `_retention_table.html:9` and `privacy.html:58`, `67-68` (a document
+   - Unchanged and still true: `_retention_table.html` and `privacy.html` (a document
      is deleted on its schedule whoever can open it).
 2. **Tell the owners what a grant is.** A grant covers documents added later; taking a document out
    of the course ends it; nothing is emailed; the grantee must sign in with Google or
-   Microsoft with that exact address. The People section says this; the help pages do not yet.
+   Microsoft with that exact address. The course page says this; the help pages do not yet.
 3. **Know what it does not do.** No teams, departments or offices, no hand-over of a course, no
    usage totals. A grant is a person's address, not a role in an organization. The grantee's reads
    count against the owner's allowance.

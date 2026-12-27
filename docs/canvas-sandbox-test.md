@@ -30,9 +30,9 @@ test exists. About 45 minutes the first time.
 - A screen reader if you have one (NVDA with Firefox or Chrome on Windows; VoiceOver with
   Safari on a Mac). If not, skip the screen reader lines and mark them "not tested".
 
-On the job page, download both: **For Canvas (zip with images)** with your course number
-(the number after `/courses/` in the course's address), and **Download as a Common Cartridge
-(.imscc)**. Open the zip's `README.txt` once; its steps are the ones in part A.
+On the job page, open the fold with the other file types and download both: the **Canvas (zip)** with
+your course number (under “Add a page to paste”; the number after `/courses/` in the course's address),
+and the **Common Cartridge (.imscc)**. Open the zip's `README.txt` once; its steps are the ones in part A.
 
 ## A. The zip: a Canvas Page and a linked file
 
@@ -115,6 +115,7 @@ These rows decide what changes in the repository:
 | B3: it arrived as a file only | Say so on the help page; the instructor links it from a module. Consider adding Canvas's own page resource type to the cartridge |
 | B2: the import reports an issue about the manifest | Send the issue text; `export_cartridge.manifest_xml` is the place to change |
 
-Then change the "not yet tried in a live course" sentences in `help_posting.html`, `_job_ready.html`
-and `landing.html` (site copy: Harish's wording) and the sentence "Not tested against a live Canvas"
+Then change the "not yet tried in a live course" sentences in `_job_formats.html` and `offices.html`,
+the comment at the top of `help_posting.html`, the note in the zip's `README.txt`
+(`pipeline/export_canvas.py`) and the sentence "Not tested against a live Canvas"
 in `docs/output.md`.

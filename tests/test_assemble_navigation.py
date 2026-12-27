@@ -4,6 +4,7 @@ links (pipeline/navigation.py, docs/output.md "Navigation")."""
 from __future__ import annotations
 
 import re
+from datetime import date
 
 import pytest
 
@@ -100,9 +101,7 @@ def test_the_skip_link_comes_first_and_jumps_to_the_notice_or_the_h1_which_takes
     assert re.findall(r"tabindex=\"[^\"]*\"", html) == ['tabindex="-1"'] * 2
     # with no notice (a person reviewed the page and nothing is a picture) the target is the
     # h1, and a heading that is the title is the target under its own id
-    reviewed = three_headings()
-    reviewed[0][1].reviewed = True
-    titled = render(reviewed)
+    titled = render(three_headings(), read_on=date(2026, 12, 1))
     assert "checked-notice" not in titled.split("<body>", 1)[1]
     assert 'href="#p1-e0">Skip' in titled
     assert '<h1 id="p1-e0" tabindex="-1">Motion</h1>' in titled

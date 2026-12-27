@@ -1,8 +1,9 @@
 """Files for search engines and AI crawlers (robots.txt, sitemap.xml, llms.txt, the
-favicon), and where the addresses of the old showcase lead."""
+favicon), where to report a vulnerability, and where the addresses of the old showcase lead."""
 
 from __future__ import annotations
 
+import datetime
 import json
 
 from fastapi import APIRouter, Request
@@ -18,6 +19,9 @@ router = APIRouter()
 CRAWL_MAX_AGE = 3600
 CRAWL_CACHE = f"public, max-age={CRAWL_MAX_AGE}"
 
+# RFC 9116 asks for a date after which the file is not to be trusted, less than a year ahead.
+SECURITY_TXT_LIFE = datetime.timedelta(days=180)
+
 
 def _site(request: Request) -> str:
     return get_ctx(request).settings.base_url.rstrip("/")
@@ -26,6 +30,22 @@ def _site(request: Request) -> str:
 @router.get("/robots.txt")
 def robots(request: Request) -> Response:
     return PlainTextResponse(seo.robots_txt(_site(request)), headers={"Cache-Control": CRAWL_CACHE})
+
+
+@router.get("/.well-known/security.txt")
+def security_txt(request: Request) -> Response:
+    settings = get_ctx(request).settings
+    expires = datetime.datetime.now(datetime.UTC) + SECURITY_TXT_LIFE
+    lines = [f"Contact: {settings.source_url}/security/advisories/new"]
+    if settings.contact_email:
+        lines.append(f"Contact: mailto:{settings.contact_email}")
+    lines += [
+        f"Expires: {expires:%Y-%m-%dT00:00:00Z}",
+        "Preferred-Languages: en",
+        f"Canonical: {_site(request)}/.well-known/security.txt",
+        f"Policy: {settings.source_url}/blob/main/SECURITY.md",
+    ]
+    return PlainTextResponse("\n".join(lines) + "\n", headers={"Cache-Control": CRAWL_CACHE})
 
 
 @router.get("/sitemap.xml")
@@ -101,7 +121,7 @@ OLD_SHOWCASE = {
     "examples/physics-2-3/converted.html": "/demo",
     "examples/physics-2-3/listen.html": "/demo/listen",
     "method": "/limits#accuracy",
-    "stemcheck": "/limits#stemcheck",
+    "stemcheck": "/limits",
 }
 
 

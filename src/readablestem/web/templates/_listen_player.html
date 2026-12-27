@@ -19,15 +19,15 @@
   {% set n = start + loop.index0 %}
   <li class="listen-item" id="item-{{ n }}" data-listen-item data-listen-id="{{ item.ref }}"{% if n == lesson_at %} data-listen-lesson{% endif %} data-kinds="{{ item.kinds|join(' ') }}"{% if item.say != item.text %} data-say="{{ item.say }}"{% endif %}{% if item.lang and not item.lang.lower().startswith('en') %} lang="{{ item.lang }}"{% endif %}>
     <span class="listen-role">{{ item.role }}</span>{% if item.text %}<span class="visually-hidden">: </span> <span class="listen-text">{{ item.text }}</span>{% endif %}
-    {% if student %} <a class="listen-place" href="{{ student }}{% if item.anchor %}#{{ item.anchor|urlencode }}{% endif %}">Student page<span class="visually-hidden">: {{ item.role }}</span></a>{% endif %}
+    {% if student %} <a class="listen-place" href="{{ student }}{% if item.anchor %}#{{ item.anchor|urlencode }}{% endif %}">Show<span class="visually-hidden"> on the student page: {{ item.role }}</span></a>{% endif %}
     {% if item.thing %}<template data-listen-thing>{{ item.thing|safe }}</template>{% endif %}
   </li>
   {% endfor %}
 </ol>
 {% endmacro %}
 <div data-listen-player data-listen-doc="{{ listen_doc|default('') }}" data-listen-version="{{ listen_version|default('') }}">
-  <h2 id="player-heading">Play it</h2>
-  <p class="hint" id="player-hint">Optional: a screen reader can read the transcript instead.</p>
+  <h2 id="player-heading" class="visually-hidden">Player</h2>
+  <p class="visually-hidden" id="player-hint">Optional: a screen reader can read the transcript instead.</p>
   <noscript><p>Playing needs JavaScript. The transcript still reads.</p></noscript>
   <p data-listen-unsupported hidden>This browser cannot speak text. <a href="#transcript-heading">Read the transcript</a> instead.</p>
   {# The transport stays in view while the transcript scrolls (listen.css, sticky): a direct

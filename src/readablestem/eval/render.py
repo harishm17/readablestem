@@ -21,6 +21,7 @@ test) works without the `browser` dependency group.
 from __future__ import annotations
 
 import base64
+import datetime as dt
 import hashlib
 import html
 import json
@@ -42,6 +43,7 @@ import defusedxml.ElementTree as SafeET
 
 from readablestem.core.mathchars import styled_char
 from readablestem.gold.openstax import USER_AGENT
+from readablestem.pipeline.checked_words import long_date
 
 MATHML_NS = "http://www.w3.org/1998/Math/MathML"
 OPENSTAX_ORIGIN = "https://openstax.org/"
@@ -1046,11 +1048,10 @@ def demo_note_html(
         "padding:0.75em 1em;margin:0 0 1.5em;background:#fff;color:#000;"
         'overflow-wrap:anywhere;">\n'
         + fake
-        + "<p><strong>Precomputed demo.</strong> ReadableSTEM's output for a PDF print "
+        + "<p><strong>Demo.</strong> ReadableSTEM's output for a PDF print "
         f"of “{esc(page.page_title)}” from <cite>{esc(page.book_title)}</cite> by "
-        f"{esc(authors)} (OpenStax, {esc(page.license_short)}), converted on {esc(date)}. What "
-        "follows are the tool's proposals; the ones marked for review have not been checked "
-        "by a person.</p>\n"
+        f"{esc(authors)} (OpenStax, {esc(page.license_short)}), converted on "
+        f"{long_date(dt.date.fromisoformat(date))}.</p>\n"
         f'<p><a href="/">Back to ReadableSTEM</a>.{source}</p>\n'
         "<details>\n<summary>Source, license and notes</summary>\n"
         f'<p>Read <a href="{esc(page.page_url, quote=True)}">the original page on '

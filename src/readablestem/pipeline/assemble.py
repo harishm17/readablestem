@@ -147,7 +147,9 @@ AUTHORED_CLASS = table_html.AUTHORED_CLASS
 # 17: a figure's estimated values (its data table, its facts) are written, said to be approximate.
 # 18: a note on a box stands in a paragraph of its own; a compound unit carries its units intent; a
 # wide figure keeps its size in a narrow window; no space between a formula and the comma after it.
-RENDER_VERSION = 18
+# 19: what a person checked is said without "4 of 11", with the day they read it against the
+# original; a picture they described is no longer listed as unreadable.
+RENDER_VERSION = 19
 RENDER_META = "readablestem-render"
 _RENDER_LINE = re.compile(
     r'<meta name="' + re.escape(RENDER_META) + r'" content="(\d{1,9})">', re.ASCII
@@ -2350,7 +2352,7 @@ def _checked_notice(
     if summary.left_out or summary.left_out_blocks:
         links.append(f'<li><a href="#{LEFT_OUT_ID}">{words.left_out_link(summary)}</a></li>')
     why = ""
-    if summary.pictures:  # the explanation each not-converted box used to repeat (F-114)
+    if summary.undescribed:  # the explanation each not-converted box used to repeat (F-114)
         said = NOT_CONVERTED_WHY if summary.origin == "pdf" else NOT_CONVERTED_WHY_WRITTEN
         why = f"<p>{_escape(say(said, audience))}</p>\n"
     return (
@@ -2643,6 +2645,7 @@ def render_html(
     title_set: bool = False,
     contact: str | None = None,
     omitted_pages: list[int] | None = None,
+    read_on: date | None = None,
     left_out_blocks: list[int] | None = None,
     page_labels: Mapping[int, str] | None = None,
     pdf_pages: Mapping[int, int] | None = None,
@@ -2684,6 +2687,7 @@ def render_html(
     exactly one `<h1>` and its
     `<title>` is the H1's text (`title_plan`, SW6c). `contact`: the instructor's contact
     line for the note at the end of `<main>` (T1-17).
+    `read_on`: the day a person said they read this version against the original.
     `omitted_pages`: 0-based pages the instructor left out (T3-16); the elements are not
     here, and the student note says so. `left_out_blocks`: the 0-based page of each paragraph
     or list item the instructor left out; they are not here either, and the note counts them.
@@ -2757,6 +2761,7 @@ def render_html(
         origin=origin,
         unread=unread,
         cut_off_pages=cut_off_pages or (),
+        read_on=read_on,
     )
     about = _about_section(
         summary,
@@ -2793,6 +2798,8 @@ def render_html(
     # parts are pictures or nobody reviewed the page, when there is one, else the title. A
     # link that jumped past that notice would hide it from the readers it is written for.
     skip_target = NOTICE_ID if top else (renderer.h1_id or navigation.MAIN_ID)
+    if any("<menclose" in part for part in body):
+        renderer.add_style("enclosed", student_sheet.ENCLOSED)
     # Feature CSS (tables, ...) only in documents that use it, in a fixed order.
     style = student_sheet.screen(renderer.styles)
     page = "\n".join(

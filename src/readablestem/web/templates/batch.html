@@ -13,6 +13,14 @@
   <p id="batch-summary" class="batch-summary">{{ summary }}</p>
   {% if unfinished %}{% include "_poll_failed.html" %}{% endif %}
 </div>
+{% if refused %}
+<section aria-labelledby="refused-heading">
+  <h2 id="refused-heading">Not uploaded</h2>
+  <ul>
+    {% for item in refused %}<li>{{ item.message }}</li>{% endfor %}
+  </ul>
+</section>
+{% endif %}
 {% include "_batch_rows.html" %}
 {% if choose %}
 <section aria-labelledby="choose-heading">
@@ -29,14 +37,5 @@
   </ul>
 </section>
 {% endif %}
-{% if refused %}
-<section aria-labelledby="refused-heading">
-  <h2 id="refused-heading">Not uploaded</h2>
-  <p>No pages were used.</p>
-  <ul>
-    {% for item in refused %}<li>{{ item.message }}</li>{% endfor %}
-  </ul>
-</section>
-{% endif %}
-<p><a class="button" href="/app">Go to My documents</a></p>
+<p><a href="/app">Go to My documents</a></p>
 {% endblock %}

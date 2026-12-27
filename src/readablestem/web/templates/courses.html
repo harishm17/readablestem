@@ -1,31 +1,18 @@
 {% extends "base.html" %}
 {% from "components/forms.html" import form with context %}
 {% from "components/fields.html" import field %}
-{# Courses (routes/courses.py). The list comes first
-   (documents and symbols per course, and the next step for each); adding a course is below it,
-   or first when there are none. #}
+{# Courses (routes/courses.py). The list comes first (documents and symbols per course); adding
+   a course is below it, or alone when there are none. #}
 {% set field_errors = field_errors|default({}) %}
 {% block title %}{% if errors|default([]) %}Error: {% endif %}Your courses{% endblock %}
-{% macro add_form() %}
-  {% if courses|length >= max_courses %}
-  <p>You have {{ max_courses }} courses, the most allowed. Delete one to add another.</p>
-  {% else %}
-  {% call form("course.create", "/courses", {"novalidate": true}) %}
-    {% call(aria) field("name", "Course name", error=field_errors.get("name"), hint="For example “Physics 1”.") %}
-      <input type="text" id="name" name="name" maxlength="200" autocomplete="off" value="{{ values.get('name', '') }}"{{ aria }}>
-    {% endcall %}
-    <button type="submit" class="button">Add course</button>
-  {% endcall %}
-  {% endif %}
-{% endmacro %}
 {% block content %}
 <h1>Your courses</h1>
 {% include "_error_summary.html" %}
-<p class="lede">A course keeps your notation, such as “bold d is a vector”, so letters are read your way. {{ notation_words.course }}</p>
+<p class="lede">A course remembers your notation, such as “bold d is a vector”, and uses it to read every document you add.</p>
 
 {% if courses %}
 <section aria-labelledby="list-heading">
-  <h2 id="list-heading">Courses</h2>
+  <h2 id="list-heading" class="visually-hidden">Courses</h2>
   <div class="table-scroll" role="group" aria-label="Your courses" tabindex="0">
   <table class="course-table">
     <caption class="visually-hidden">Your courses</caption>
@@ -45,17 +32,23 @@
   </table>
   </div>
 </section>
-
-<section aria-labelledby="add-heading">
-  <h2 id="add-heading">Add a course</h2>
-  {{ add_form() }}
-</section>
-{% else %}
-<section aria-labelledby="add-heading">
-  <h2 id="add-heading">Add your first course</h2>
-  <p>You have no courses yet. Its page offers common symbols to start from.</p>
-  {{ add_form() }}
-</section>
 {% endif %}
-<p><a href="/app">Back to my documents</a></p>
+
+<div class="rows">
+<section aria-labelledby="add-heading">
+  <h2 id="add-heading">{{ "Add a course" if courses else "Add your first course" }}</h2>
+  <div>
+  {% if courses|length >= max_courses %}
+  <p>You have {{ max_courses }} courses, the most allowed. Delete one to add another.</p>
+  {% else %}
+  {% call form("course.create", "/courses", {"novalidate": true}) %}
+    {% call(aria) field("name", "Course name", error=field_errors.get("name"), hint="For example “Physics 1”.") %}
+      <input type="text" id="name" name="name" maxlength="200" autocomplete="off" value="{{ values.get('name', '') }}"{{ aria }}>
+    {% endcall %}
+    <button type="submit" class="{{ 'button-secondary' if courses else 'button' }}">Add course</button>
+  {% endcall %}
+  {% endif %}
+  </div>
+</section>
+</div>
 {% endblock %}
