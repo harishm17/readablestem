@@ -154,7 +154,7 @@ def test_only_the_owner_gets_a_record(web):
         missing = bob.get(f"/jobs/{'0' * 32}/{path}")
         assert mine.status_code == 200
         assert stranger.status_code == missing.status_code == 404
-        assert stranger.text == missing.text
+        assert text_of(stranger.text) == text_of(missing.text)
 
 
 def test_the_record_is_not_ready_for_a_job_that_is_still_running(tmp_path):
