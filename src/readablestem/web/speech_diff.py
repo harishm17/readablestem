@@ -176,17 +176,19 @@ def _segments(pieces: list[tuple[str, bool]], marked: set[int]) -> list[Segment]
 
 
 _FUNCTION_RUN = re.compile(r"[A-Za-z]{2,}")
+_DECIMALS = re.compile(r"(?<=\d)\.(?=\d)")  # the point in "6.4", which is said "6.4"
+_FULL_STOP = re.compile(r"(?<=[^\s.])\.(?=\s|$)")  # the end of a sentence, which is not said
 
 
 def text_layer_mathml(text: str) -> str | None:
     """The text layer as flat MathML, one token per symbol, for `pipeline.speech`:
-    letters (math alphanumerics too, which carry their style) as <mi>, digits as <mn>,
-    everything else as <mo>. A run of Latin letters that is a function name ("sin")
-    stays one token, so it reads as the proposal's does. None when there is nothing to
-    read, or too much."""
+    letters (math alphanumerics too, which carry their style) as <mi>, a number with its
+    decimals as <mn>, everything else as <mo>, without the full stop a sentence ends in.
+    A run of Latin letters that is a function name ("sin") stays one token, so it reads as the
+    proposal's does. None when there is nothing to read, or too much."""
     from readablestem.pipeline.speech import FUNCTIONS, LIMIT_OPERATORS
 
-    text = " ".join(text.split())
+    text = _FULL_STOP.sub("", " ".join(text.split()))
     if not text or len(text) > MAX_TEXT_LAYER:
         return None
     root = ET.Element("math", {"xmlns": "http://www.w3.org/1998/Math/MathML"})
@@ -205,7 +207,9 @@ def text_layer_mathml(text: str) -> str | None:
         folded = unicodedata.normalize("NFKC", ch)
         if folded.isdigit():
             j = i + 1
-            while j < len(text) and unicodedata.normalize("NFKC", text[j]).isdigit():
+            while j < len(text) and (
+                unicodedata.normalize("NFKC", text[j]).isdigit() or _DECIMALS.match(text, j)
+            ):
                 j += 1
             ET.SubElement(row, "mn").text = text[i:j]
             i = j

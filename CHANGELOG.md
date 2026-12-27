@@ -72,6 +72,9 @@
   release still work.
 - The second look at each finished page is on in the production profile. Replays of the recorded answers
   run without it.
+- Where the PDF's own text is read aloud beside the converted page, a decimal is said as one number
+  ("6.4", not "6 period 4") and the full stop of a sentence is not said, as screen readers do. A
+  decimal is no longer marked as a difference between the two readings.
 
 ## Pipeline 0.5.41, render 18 (2026-12-26): no page or line is lost without saying so, and outages wait
 
