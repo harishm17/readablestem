@@ -9,6 +9,7 @@ import pytest
 
 from readablestem.core import sandbox
 from readablestem.core.childenv import child_env
+from readablestem.web import uploads
 from readablestem.web.isolated_convert import child_environment
 
 REACH = """
@@ -52,3 +53,5 @@ def test_a_child_that_never_stops_writing_is_ended_before_it_fills_this_process(
     command = [sys.executable, "-I", "-S", "-c", flood]
     with pytest.raises(sandbox.TooMuchOutput):
         sandbox.run_confined(command, child_env(), b"", 60, max_output=4 << 20)
+    with pytest.raises(uploads.UploadRejected, match="office_failed"):
+        uploads._office_child(command, b"", 60, max_output=4 << 20)

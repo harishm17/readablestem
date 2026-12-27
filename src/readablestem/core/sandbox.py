@@ -56,6 +56,9 @@ WAITING_POLL_SECONDS = 0.5
 # The most a child of `run_confined` may write, for a caller that names no limit of its own: more
 # than the largest honest answer, the part somebody chose of a 100 MB PDF.
 MAX_CONFINED_OUTPUT = 256 * 1024 * 1024
+# The same for an answer that is read as JSON, which takes up to 50 times its size once read when
+# it is hostile. The longest honest one is the text of a page or the sizes of a long file's pages.
+MAX_JSON_OUTPUT = 4 * 1024 * 1024
 # Processes (threads count) the program and what it starts may add to what this user already has,
 # and open files. RLIMIT_NPROC counts every task of the user, the web app's threads included, so
 # the limit is "now plus this much", worked out when the sandbox starts (`_nproc_limit`).
@@ -722,7 +725,7 @@ def confined(
 
 
 class TooMuchOutput(OSError):
-    """A child of `run_confined` wrote more than its caller takes."""
+    """A child wrote more than its caller takes (`exchange`)."""
 
 
 def run_confined(
@@ -742,7 +745,6 @@ def run_confined(
     `TooMuchOutput`, an `OSError`, for a child that writes more than `max_output`: it may be one
     a file has taken over, and what it writes is held here. `waiting` is called every
     `WAITING_POLL_SECONDS` while it runs; what it raises ends the child and is raised here."""
-    ends = time.monotonic() + timeout_s
     with (
         confined(command, env, read=read) as (argv, environment),
         subprocess.Popen(
@@ -753,26 +755,45 @@ def run_confined(
             env=environment,
         ) as proc,
     ):
-
-        def look() -> None:
-            if time.monotonic() >= ends:
-                raise subprocess.TimeoutExpired(argv, timeout_s)
-            if waiting is not None:
-                waiting()
-
         try:
-            threading.Thread(target=_feed, args=(proc.stdin, data), daemon=True).start()
-            proc.stdin = None  # the thread's, which closes it
-            out = _output(proc, max_output, look)
-            while proc.poll() is None:  # it closed its stdout before it ended
-                with contextlib.suppress(subprocess.TimeoutExpired):
-                    proc.wait(WAITING_POLL_SECONDS)
-                    break
-                look()
+            out = exchange(proc, data, timeout_s, max_output=max_output, waiting=waiting)
         except BaseException:
             stop(proc)
             raise
         return subprocess.CompletedProcess(argv, proc.returncode, out)
+
+
+def exchange(
+    proc: subprocess.Popen[bytes],
+    data: bytes | Callable[[IO[bytes]], None],
+    timeout_s: float,
+    *,
+    max_output: int,
+    waiting: Callable[[], None] | None = None,
+) -> bytes:
+    """Give a child that has just been started `data`, and take what it writes until it has
+    ended: `run_confined`'s limits, for a caller that starts the child itself. Whatever this
+    raises, the caller ends the child (`stop`)."""
+    ends = time.monotonic() + timeout_s
+
+    def look() -> None:
+        if time.monotonic() >= ends:
+            raise subprocess.TimeoutExpired(proc.args, timeout_s)
+        if waiting is not None:
+            waiting()
+
+    try:
+        threading.Thread(target=_feed, args=(proc.stdin, data), daemon=True).start()
+    except RuntimeError as exc:  # no thread to be had: the machine is full, as for a process
+        raise OSError(str(exc)) from None
+    proc.stdin = None  # the thread's, which closes it
+    out = _output(proc, max_output, look)
+    while proc.poll() is None:  # it closed its stdout before it ended
+        with contextlib.suppress(subprocess.TimeoutExpired):
+            proc.wait(WAITING_POLL_SECONDS)
+            break
+        look()
+    return out
 
 
 def _output(proc: subprocess.Popen[bytes], most: int, look: Callable[[], None]) -> bytes:

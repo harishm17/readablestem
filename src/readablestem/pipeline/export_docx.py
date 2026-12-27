@@ -180,7 +180,7 @@ def _run_pandoc(html: str, lang: str, pandoc: str, pictures: dict[str, bytes]) -
         work.chmod(0o700)
         for name, raw in pictures.items():
             (work / name).write_bytes(raw)
-        out = work / "out.docx"
+        out, said = work / "out.docx", work / "said.txt"
         command = [
             pandoc,
             "+RTS",
@@ -199,21 +199,22 @@ def _run_pandoc(html: str, lang: str, pandoc: str, pictures: dict[str, bytes]) -
         ]
         env = child_env() | {"HOME": str(work), "TMPDIR": str(work)}
         try:
-            process = subprocess.Popen(
-                command,
-                env=env,
-                cwd=work,
-                stdin=subprocess.PIPE,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.PIPE,
-                start_new_session=True,
-                preexec_fn=_limits,
-            )
+            with said.open("wb") as stderr:
+                process = subprocess.Popen(
+                    command,
+                    env=env,
+                    cwd=work,
+                    stdin=subprocess.PIPE,
+                    stdout=subprocess.DEVNULL,
+                    stderr=stderr,  # a file, so that `_limits` bounds it too
+                    start_new_session=True,
+                    preexec_fn=_limits,
+                )
         except OSError:
             raise DocxExportError("unavailable") from None
         try:
             try:
-                _, said = process.communicate(html.encode("utf-8"), timeout=TIMEOUT_S)
+                process.communicate(html.encode("utf-8"), timeout=TIMEOUT_S)
             except subprocess.TimeoutExpired:
                 raise DocxExportError("timeout") from None
         finally:
@@ -223,7 +224,7 @@ def _run_pandoc(html: str, lang: str, pandoc: str, pictures: dict[str, bytes]) -
                 process.wait(timeout=5)
         if process.returncode != 0 or not out.is_file():
             raise DocxExportError("failed")
-        return out.read_bytes(), said.decode("utf-8", "replace")
+        return out.read_bytes(), said.read_text("utf-8", "replace")
     except OSError:
         raise DocxExportError("failed") from None
     finally:
