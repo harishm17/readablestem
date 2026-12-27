@@ -6,6 +6,8 @@
   refused as unreadable.
 - A file whose check takes too long is told so, with what to do, and is no longer called damaged. The same
   holds for a Word or PowerPoint file that takes too long to turn into a PDF.
+- Opening a document's page or its record takes about a quarter of the work it did, and the next question in
+  review comes up faster. While a large document is being made, other pages no longer wait seconds for it.
 
 ## Pipeline 0.5.42, render 19 (2026-12-27): the whole site redrawn and reworded, and review asks only what matters
 
