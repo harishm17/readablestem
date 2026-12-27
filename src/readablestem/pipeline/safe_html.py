@@ -132,21 +132,9 @@ def _attributes(node: XmlElement) -> str:
     return "".join(kept)
 
 
-def sanitize_mathml(
-    mathml: str,
-    *,
-    display: Display,
-    element_id: str | None = None,
-) -> str | None:
-    """Re-serialise MathML from an allowlisted tree, or None if it cannot be shown.
-
-    The input comes from a converter fed by model output, or from a reviewer's edit, so
-    it is untrusted. It is parsed with defusedxml (no DTDs, entities or external
-    references), and only allowlisted presentation elements and attributes are written
-    back, with all text escaped. Unknown attributes are dropped; an unknown element
-    rejects the whole equation (the caller then shows the original image). `display`
-    is forced to where the equation is placed; `element_id` becomes the root id.
-    """
+def _rebuilt(mathml: str) -> tuple[XmlElement, str] | None:
+    """The allowlisted tree of untrusted MathML and what is written inside its root, or None if
+    it cannot be shown: all that decides whether the page takes it."""
     try:
         root = SafeET.fromstring(mathml, forbid_dtd=True)
     except (ParseError, DefusedXmlException, ValueError):
@@ -162,6 +150,34 @@ def sanitize_mathml(
         return None
     if not writer.has_text:  # nothing a screen reader could speak
         return None
+    return root, inner
+
+
+def accepts_mathml(mathml: str) -> bool:
+    """Does `sanitize_mathml` write this MathML? The same rules, without the reading it adds to
+    what it writes, for callers that only count."""
+    return _rebuilt(mathml) is not None
+
+
+def sanitize_mathml(
+    mathml: str,
+    *,
+    display: Display,
+    element_id: str | None = None,
+) -> str | None:
+    """Re-serialise MathML from an allowlisted tree, or None if it cannot be shown.
+
+    The input comes from a converter fed by model output, or from a reviewer's edit, so
+    it is untrusted. It is parsed with defusedxml (no DTDs, entities or external
+    references), and only allowlisted presentation elements and attributes are written
+    back, with all text escaped. Unknown attributes are dropped; an unknown element
+    rejects the whole equation (the caller then shows the original image). `display`
+    is forced to where the equation is placed; `element_id` becomes the root id.
+    """
+    rebuilt = _rebuilt(mathml)
+    if rebuilt is None:
+        return None
+    root, inner = rebuilt
     hints = spoken_hints(root)  # what Listen reads as a unit, MathCAT is told is one
     if hints:
         writer = _MathWriter(hints=hints)
