@@ -24,8 +24,8 @@ Uploads are untrusted bytes from the internet, so:
   at once; see
   docs/deploy-railway.md, "Request size", for the memory to allow. Over the limit the user
   gets a short "try again in a moment" page before any of the body is read. The next PDFs of an
-  upload are checked in the places no upload uses (`ChecksAhead`): at most two in all, each with
-  a child and its moved bytes (at most 100 MB) more.
+  upload are checked in the places no upload uses (`ChecksAhead`), at most two in all. No more
+  than `MAX_CONCURRENT_UPLOADS` files are checked at once, theirs included (`UploadGate.checking`).
 
 Every rejection is an `UploadRejected` with a category `code`, safe to log.
 """
@@ -43,7 +43,7 @@ import sys
 import threading
 import time
 import unicodedata
-from collections.abc import AsyncGenerator, Callable, Iterable
+from collections.abc import AsyncGenerator, Callable, Generator, Iterable
 from concurrent.futures import Future, ThreadPoolExecutor, wait
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
@@ -115,6 +115,11 @@ class UploadRejected(Exception):
     @property
     def status_code(self) -> int:
         return REJECTION_STATUS.get(self.code, 400)
+
+
+class CheckKilled(UploadRejected):
+    """The check's child was ended by a SIGKILL this process did not send: the kernel, for want of
+    memory. It says as much of what else ran as of the file."""
 
 
 @dataclass
@@ -192,13 +197,26 @@ class UploadGate:
     A place no upload uses may be lent to a file that is checked before its turn
     (`ChecksAhead`): `lend()` says whether one was free, `give_back()` returns it. Lending never
     keeps an upload out, and nothing is lent while uploads and loans fill the places: at most
-    `limit - 1` files are checked ahead in the whole process, next to one a file for each upload.
+    `limit - 1` files are checked ahead in the whole process.
+
+    A check runs inside `checking()`: at most `limit` children at once, as many as with no file
+    ahead, so the memory hostile files can fill is the same. An upload that comes while files are
+    checked ahead may wait for one of them to end; nothing more is lent then.
     """
 
     limit: int
     _users: set[str] = field(default_factory=set)
     _lent: int = 0
     _lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
+    _checks: threading.Semaphore = field(init=False, repr=False)
+
+    def __post_init__(self) -> None:
+        self._checks = threading.BoundedSemaphore(self.limit)
+
+    @contextlib.contextmanager
+    def checking(self) -> Generator[None]:
+        with self._checks:
+            yield
 
     def enter(self, user_id: str) -> str | None:
         with self._lock:
@@ -417,7 +435,8 @@ class ChecksAhead:
         self._waiting = dict.fromkeys(files)  # in order; a file sent twice is checked once
         self._ahead: dict[bytes, Future[Checked]] = {}
         self._pool = ThreadPoolExecutor(gate.limit, thread_name_prefix="check-ahead")
-        self.lost_s = 0.0  # spent on a check that was run again: not the files' own time
+        # Spent on a check that was run again, or on waiting for a place: not the files' own time.
+        self.lost_s = 0.0
 
     def __enter__(self) -> ChecksAhead:
         return self
@@ -433,9 +452,10 @@ class ChecksAhead:
     ) -> Checked:
         """`check(data, timeout_s)`, begun before if there was a place (`check`: another one than
         the upload's, for a file that is checked a second time). Files checked side by side
-        slow each other where the processors are few, so a "too_slow" among them is not believed:
-        the file is checked again with nothing beside it, and the rest one after another."""
-        started = time.monotonic()
+        slow each other where the processors are few, and share the memory, so a "too_slow" or a
+        `CheckKilled` among them is not believed: the file is checked again with nothing of this
+        upload beside it, and the rest one after another."""
+        started, lost_s = time.monotonic(), self.lost_s
         check = check or self._check
         self._waiting.pop(data, None)
         begun = self._ahead.pop(data, None)
@@ -444,16 +464,39 @@ class ChecksAhead:
         while self._waiting and self._gate.lend():
             following = next(iter(self._waiting))
             del self._waiting[following]
-            self._ahead[following] = self._pool.submit(self._check, following, timeout_s)
+            try:
+                ahead = self._pool.submit(self._run, self._check, following, timeout_s)
+            except RuntimeError:  # no thread can start: one file after another, as without places
+                self._gate.give_back()
+                self._waiting.clear()
+                break
+            self._ahead[following] = ahead
+        beside = begun is not None or not all(ahead.done() for ahead in self._ahead.values())
         try:
-            return check(data, timeout_s) if begun is None else begun.result()
+            return self._run(check, data, timeout_s, own=True) if begun is None else begun.result()
         except UploadRejected as exc:
-            if exc.code != "too_slow" or (begun is None and not self._ahead):
+            if not beside or not (exc.code == "too_slow" or isinstance(exc, CheckKilled)):
                 raise
         self._waiting.clear()
         wait(self._ahead.values())
-        self.lost_s += time.monotonic() - started
-        return check(data, timeout_s)
+        self.lost_s = lost_s + time.monotonic() - started
+        return self._run(check, data, timeout_s, own=True)
+
+    def _run(
+        self,
+        check: Callable[[bytes, float], Checked],
+        data: bytes,
+        timeout_s: float,
+        *,
+        own: bool = False,
+    ) -> Checked:
+        """`check` once there is a place for its child. `own`: the file whose turn it is, so the
+        wait is the upload's."""
+        asked = time.monotonic()
+        with self._gate.checking():
+            if own:
+                self.lost_s += time.monotonic() - asked
+            return check(data, timeout_s)
 
 
 def _run_child(args: list[str], data: bytes, timeout_s: float) -> bytes:
@@ -553,6 +596,8 @@ def _take_checked(
         feeder.join()
     if fired.is_set():
         raise UploadRejected("too_slow")
+    if status == -signal.SIGKILL:
+        raise CheckKilled("too_large")
     if status != 0:  # a child that died has not said it all, whatever it said
         raise UploadRejected("too_large" if _out_of_memory(status) else "unreadable")
     if len(moved) != size:

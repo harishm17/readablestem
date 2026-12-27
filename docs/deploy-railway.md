@@ -436,13 +436,16 @@ with Word files; PowerPoint is not measured). An upload is held once while it is
 the database driver when it is stored, so one of 100 MB adds about 300 MB, and
 `MAX_CONCURRENT_UPLOADS=3` of them 900 MB. The probe that checks an upload before layout has its own
 address-space cap of 768 MB, and 8 times the file more until it loads a page. It uses less (50 to
-220 MB measured for ordinary files, the most for one of 95 MB, and 483 MB for the heaviest altered test file). At most five run at once: one for each upload, and two for
-files checked before their turn, whose checked bytes (at most 100 MB each) also wait in the web process. If
-hostile files filled every cap, that is 6.2 GB of address space where three uploads of 100 MB alone are 4.7.
+220 MB measured for ordinary files, the most for one of 95 MB, and 483 MB for the heaviest altered test file). At most three run at once in the
+process (`MAX_CONCURRENT_UPLOADS`), files checked before their turn included; the checked bytes of those
+(at most 100 MB each) wait in the web process. If hostile files filled every cap, that is 4.7 GB of address space.
 
 `.railway/railway.ts` sets no memory limit for `web` (nor CPU). Leave it unset: Railway bills memory by
-use, not by what is allowed. If you set one (Settings > Resource limits, **confirm**), make it **4 GB**,
-so that a dense 100-page document and the web process fit.
+use, not by what is allowed. The service then has the plan's 8 GB (`railway metrics --memory`, 2026-12-27;
+the most used in the week before was 0.64 GB), which holds that worst case, a dense 100-page conversion (2 GB)
+and a web process of 1.2 GB together. If you set a limit (Settings > Resource limits, **confirm**), **4 GB** is
+the least: a dense 100-page document and the web process fit, but not hostile uploads that fill every cap beside
+them (the kernel then ends the process it picks, first of all the conversion).
 
 **CPU.** One vCPU is enough (deploy.md: about 20 CPU-seconds for a 30-page document, about 25 for 100 pages and 35 for 100 pages with 51 MB of pictures, measured 2026-11-03 on one CPU with fake models: 31 s and 44 s of wall time). Replicas: 1.
 

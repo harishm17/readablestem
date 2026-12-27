@@ -518,7 +518,8 @@ the first sign-in makes an account and how to delete it (`ops/launch.py`).
    of the largest allowed, 100 MB each; near 100 MB for ordinary files) however many
    requests arrive at once (docs/deploy-railway.md, "Memory, CPU and request size"). A place that
    is free may be lent to a file of an upload in progress (`UploadGate.lend`, at most two in all);
-   a loan never turns an upload away. Over the limit: a 503
+   a loan never turns an upload away, but no more than three files are checked at once in the
+   process, so an upload that comes meanwhile may wait for one check to end. Over the limit: a 503
    (busy) or 429 (your own upload is still in progress) page with `Retry-After`, before
    the body is read;
 3. size: a declared `Content-Length` over the limit is refused before reading, and the
@@ -1136,8 +1137,9 @@ becomes **a job of its own**, with the course, exam and keeping choices of the f
   the files are PDFs, up to three are checked at once (`uploads.ChecksAhead`), each still in its
   own process: the next files take the places of `MAX_CONCURRENT_UPLOADS` that no upload uses, so
   with three uploads in progress each checks one file at a time. The files are placed in order
-  whichever check ends first. A check that was too slow beside others is run again alone, the rest
-  go one after another, and the time that cost (about 30 s, once an upload) is added to the 120 s;
+  whichever check ends first. A check that was too slow beside others, or that the kernel ended for
+  want of memory, is run again alone, the rest go one after another, and the time that cost (about
+  30 s, once an upload) is added to the 120 s, as is a wait for a place;
 - the daily pages (`quota_days`, one conditional UPDATE in the job's own transaction), the
   documents waiting or converting (the same 30 or 10) and 40 kept (`intake`), checked per file: a file that
   does not fit is refused and the others still go in;
