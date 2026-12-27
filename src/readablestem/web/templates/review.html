@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_icon.html" import icon %}
 {% from "components/forms.html" import form with context %}
 {% block title %}{% if errors %}Error: {% endif %}All items as a list: {{ job.filename }}{% endblock %}
 {% from "_table_card.html" import table_list_proposal, table_list_actions, accept_clean with context %}
@@ -17,16 +18,11 @@
 {% endmacro %}
 
 {% macro counted(n, one, many) %}{{ n }} {{ one if n == 1 else many }}{% endmacro %}
-{# The optional notes as the job page counts them (`triage.review_load`), then the notices. #}
-{% macro notes_checked_line() -%}
-{%- set n = notes_load.notes -%}
-{%- if n %}{{ notes_load.checked_notes }} of {{ counted(n, "note", "notes") }} checked{% endif -%}
-{%- if n and note_rows %}, {% endif -%}
-{%- if note_rows %}{{ counted(note_rows|length, "notice", "notices") }}{% endif -%}
-{%- if not n and not note_rows %}none{% endif -%}
-{%- endmacro %}
+{# The same count as the review screen's "Optional items": the items with a note, and the notes
+   on links, text and figures. #}
+{% set optional_count = optional|length + note_rows|length %}
 
-{% from "_review_shared.html" import error_line, second_look, speech_lines, latex_field, alt_fields, figure_choices, figure_fallback, keep_original, own_choices, own_notes, same_places with context %}
+{% from "_review_shared.html" import error_line, second_look, said_line, pdf_said_line, latex_field, alt_fields, equation_ways, other_ways, way, figure_choices, figure_fallback, same_places with context %}
 {% from "components/fields.html" import field, field_classes, field_error, field_aria %}
 {% from "_review_shared.html" import hidden_fields as shared_hidden with context %}
 {# Every decision form: the CSRF token, the view to come back to (and the list's filter), and
@@ -41,7 +37,7 @@
 {{ g.done|length }} accepted or decided
 {%- endmacro %}
 
-{# The parts of one fix: what was proposed, why it is here, and the decision form.
+{# The parts of one fix: what the student page has, why it is here, and the decision form.
    `item.label` ("Equation 3") is its number within its kind in reading order, so it
    stays the same while the list reorders. #}
 {% macro card_body(item) %}
@@ -61,10 +57,10 @@
 <div class="explained"><p>{{ item.source_note }}</p></div>
 {% endif %}
 {{ second_look(item) }}
-{# A table's findings are with its proposal (each names the part of the table it is about). #}
+{# A table's findings are under the table (each names the part of the table it is about). #}
 {% if item.checks and not (item.table and item.table.findings) %}
 <div class="explained">
-  <p><strong>{% if item.optional %}{{ strings.OPTIONAL_ITEM }} (nothing to do unless you disagree):{% else %}What the checks found:{% endif %}</strong></p>
+  <p><strong>{% if item.optional %}{{ strings.OPTIONAL_ITEM }}:{% else %}What the checks found:{% endif %}</strong></p>
   <ul class="check-list">
     {% for check in item.checks %}
     <li><strong>{{ check.severity }}:</strong> {{ check.text }}</li>
@@ -79,50 +75,48 @@
     {% if item.omitted_writing %}
     {{ region_image("/jobs/" ~ job.id ~ "/regions/" ~ eid ~ ".png", item.label ~ " in the PDF, outlined, with the lines around it.", none, name) }}
     {% elif item.crop_url %}
-    {{ crop_image(item, "The original " ~ name ~ " from page " ~ item.page ~ " of the " ~ (source|default("PDF")) ~ ", as an image.") }}
+    {{ crop_image(item, "The original " ~ name ~ " from page " ~ item.page ~ " of the " ~ (source|default("PDF")) ~ ", as a picture.") }}
     {% else %}
-    <p>No image of the original is available.</p>
+    <p>There is no picture of the original.</p>
     {% endif %}
-    <figcaption>{{ source|default("PDF") }}</figcaption>
+    <figcaption>Your {{ source|default("PDF") }}</figcaption>
   </figure>
   {% endif %}
 
   <div class="proposal">
     {% if item.kind == "equation" %}
-    <p class="part-label">Proposed equation</p>
+    <p class="part-label">Student page</p>
     {% if item.mathml %}
     {# A long equation scrolls sideways inside this box; tabindex lets keyboard users
        scroll it too (axe scrollable-region-focusable). Without JavaScript the page cannot
        tell which boxes scroll, so every preview is a tab stop with its own name. #}
-    <div class="mathml-preview" tabindex="0" role="group" aria-label="Proposed {{ name }}">{{ item.mathml }}</div>
+    <div class="mathml-preview" tabindex="0" role="group" aria-label="{{ item.label }} on the student page">{{ item.mathml }}</div>
     {% else %}
-    <p>No proposal: type the LaTeX below, or keep the image.</p>
+    <p>A picture for now. It could not be read: type the LaTeX below, or keep the picture.</p>
     {% endif %}
     {# How it is read aloud, and what a screen reader gets from the PDF itself: its text layer
        (owner only). The same lines as on the review screen. #}
-    {{ speech_lines(item) }}
+    {{ said_line(item) }}
+    {{ pdf_said_line(item) }}
     {% elif item.kind == "figure" %}
-    <p class="part-label">Proposed alt text</p>
+    <p class="part-label">Alt text on the student page</p>
     {% if item.decorative %}
-    <p>Marked as decorative (no alt text).</p>
+    <p>Marked as decoration: screen readers skip it.</p>
     {% elif item.alt %}
     <p class="alt-proposal">{{ item.alt }}</p>
     {{ hear_button(item) }}
     {% else %}
-    <p>No proposal yet: this figure needs a description.</p>
+    <p>None yet: this figure needs a description.</p>
     {% endif %}
     {% if item.caption %}<p><strong>Caption in the {{ source|default("PDF") }}:</strong> {{ item.caption }}</p>{% endif %}
     {# Long descriptions on: what students will also get. #}
-    {% if item.not_enough %}
-    <p class="part-label">The tool says a description cannot be enough</p>
-    <p class="needs-proposal">{{ item.needs or "It did not say what the student must do with it." }}</p>
-    {% endif %}
+    {% if item.not_enough and item.needs %}<p class="needs-proposal"><strong>What students do with it:</strong> {{ item.needs }}</p>{% endif %}
     {% if item.description_html %}
     <p class="part-label">Longer description{% if item.facts %} and facts{% endif %}</p>
     <div class="long-proposal">{{ item.description_html }}</div>
     {% endif %}
     {% if item.data_table %}
-    <p class="part-label">Data table, as students will get it</p>
+    <p class="part-label">Data table</p>
     {{ item.data_table }}
     {% endif %}
     {% if item.data_table or item.long_description or item.facts %}<p class="hint"><a href="/jobs/{{ job.id }}/review?item={{ eid }}">Change the {% if item.data_table %}data table or {% endif %}longer description on the review screen</a>.</p>{% endif %}
@@ -130,11 +124,10 @@
     <p class="part-label">Heading text</p>
     <p class="heading-proposal">{{ item.heading_text or "(no text)" }}</p>
     {{ hear_button(item) }}
-    {% if item.heading_level %}<p>Proposed level: {{ item.heading_level }}</p>{% endif %}
+    {% if item.heading_level and not item.heading_shown %}<p>Level {{ item.heading_level }}</p>{% endif %}
     {% if item.heading_shown %}
     {# The outline repair (web.review.heading_places) writes another level: say which. #}
-    <p><strong>{% if item.heading_in_document %}In the document: level {{ item.heading_shown }}.{% else %}If accepted, it would be level {{ item.heading_shown }}.{% endif %}</strong>
-      Level {{ item.heading_level }} would skip a level after the heading before it, which the document never does.</p>
+    <p>Level {{ item.heading_shown }}: level {{ item.heading_level }} would skip a level after the heading before it.</p>
     {% endif %}
     {% elif item.kind == "table" %}
     {{ table_list_proposal(item) }}
@@ -169,23 +162,24 @@
   {% endif %}
   {% if item.kind == "figure" %}
   {{ figure_choices(item) }}
-  {{ figure_fallback(item) }}
+  {% call other_ways(open=item.errors.get("acknowledge")) %}{{ figure_fallback(item) }}{% endcall %}
   {% else %}
   {{ error_line(item, "actions") }}
   <div class="button-row" id="actions-{{ eid }}" tabindex="-1">
-    {% if item.kind not in ("paragraph", "list_item") %}<button type="submit" name="action" value="edit" class="button">Save edit<span class="visually-hidden"> to {{ name }}</span></button>{% endif %}
-    {% if item.override %}<button type="submit" name="action" value="edit_anyway" class="button-secondary" aria-describedby="latex-error-{{ eid }}">Use my edit anyway<span class="visually-hidden"> for {{ name }}</span></button>{% endif %}
     {% if item.offers_accept %}
-    <button type="submit" name="action" value="accept" class="button-secondary">{{ item.accept_label }}<span class="visually-hidden"> {{ name }}</span></button>
+    <button type="submit" name="action" value="accept" class="button"{% if item.kind not in ("paragraph", "list_item") %} data-when="same"{% endif %}{% if item.accept_note %} aria-describedby="accept-note-{{ eid }}"{% endif %}>{{ item.accept_label }}<span class="visually-hidden"> ({{ name }})</span></button>
     {% endif %}
-    {% if item.kind == "equation" %}{{ own_choices(item) }}{% endif %}
-    {% if item.kind != "equation" and item.can_reject %}<button type="submit" name="action" value="reject" class="button-secondary" aria-describedby="reject-note-{{ eid }}">{{ item.reject.button }}<span class="visually-hidden"> ({{ name }})</span></button>{% endif %}
+    {% if item.kind not in ("paragraph", "list_item") %}<button type="submit" name="action" value="edit" class="{{ 'button-secondary' if item.offers_accept else 'button' }}" data-role="save"{% if item.offers_accept %} data-when="edited"{% endif %}>{{ item.save_label }}<span class="visually-hidden"> ({{ name }})</span></button>{% endif %}
+    {% if item.override %}<button type="submit" name="action" value="edit_anyway" class="button-secondary" aria-describedby="latex-error-{{ eid }}">Use my edit anyway<span class="visually-hidden"> for {{ name }}</span></button>{% endif %}
+    {% if item.kind == "heading" and item.can_reject %}<button type="submit" name="action" value="reject" class="button-secondary" aria-describedby="reject-note-{{ eid }}">{{ item.reject.button }}<span class="visually-hidden"> ({{ name }})</span></button>{% endif %}
   </div>
+  {% if item.offers_accept and item.accept_note %}<p class="hint decide-note" id="accept-note-{{ eid }}">{{ item.accept_note }}</p>{% endif %}
   {% if item.kind == "equation" %}
-  {{ own_notes(item) }}
-  {{ keep_original(item, "If it cannot be converted") }}
+  {{ equation_ways(item, "list") }}
+  {% elif item.kind == "heading" and item.can_reject %}
+  <p class="hint decide-note" id="reject-note-{{ eid }}">{{ item.reject.button }}: {{ item.reject.consequence|first|lower }}{{ item.reject.consequence[1:] }}</p>
   {% elif item.can_reject %}
-  <p class="hint decide-note" id="reject-note-{{ eid }}">{{ item.reject.button }}: {{ item.reject.consequence }}</p>
+  {% call other_ways() %}{{ way(item.reject.button, "reject", item.reject.consequence, "reject-note-" ~ eid, "reject", none, name) }}{% endcall %}
   {% endif %}
   {% endif %}
 {% endcall %}
@@ -195,7 +189,7 @@
 {% endif %}
 {% endmacro %}
 
-{# A page (or handwriting) kept as an image: what it is now, and no figure form. Its one
+{# A page (or handwriting) kept as a picture: what it is now, and no figure form. Its one
    decision, keep it, is made on its page group's card; there is no handwriting or scan
    conversion, so no alt text and no "decorative". #}
 {% macro kept_image_body(item) %}
@@ -206,11 +200,11 @@
 <div class="fix-body">
   <figure class="crop">
     {% if item.crop_url %}
-    {{ crop_image(item, item.label ~ " of the PDF, as an image.") }}
+    {{ crop_image(item, item.label ~ " of the PDF, as a picture.") }}
     {% else %}
-    <p>No image of the original is available.</p>
+    <p>There is no picture of the original.</p>
     {% endif %}
-    <figcaption>Original in the PDF</figcaption>
+    <figcaption>Your PDF</figcaption>
   </figure>
   <div class="proposal">
     {% set err = item.errors.get("actions") %}
@@ -230,7 +224,7 @@
     {% for item in card.members %}
     <li id="item-{{ item.element_id }}" class="review-item" tabindex="-1">
       {% for notice in item.notices %}{{ saved_notice(notice) }}{% endfor %}
-      <article id="fix-{{ item.element_id }}" class="fix-card status-card-{{ item.status }}" aria-labelledby="fix-title-{{ item.element_id }}">
+      <article id="fix-{{ item.element_id }}" class="fix-card" aria-labelledby="fix-title-{{ item.element_id }}">
         <h5 id="fix-title-{{ item.element_id }}">{{ item.label }}{% if item.page %} <span class="meta">on page {{ item.page }}</span>{% endif %}</h5>
         {{ card_body(item) }}
       </article>
@@ -245,7 +239,7 @@
 {% macro same_group_card(sg) %}
 <li id="{{ sg.anchor }}" class="review-item" tabindex="-1">
   {% for n in sg.notices %}{{ notice_box(n.kind, body=n.message, role="status") }}{% endfor %}
-  <article class="fix-card heading-group status-card-needs_review" aria-labelledby="{{ sg.anchor }}-title">
+  <article class="fix-card heading-group" aria-labelledby="{{ sg.anchor }}-title">
     <h4 id="{{ sg.anchor }}-title">{{ sg.kind|capitalize }} <span class="meta">on page {{ sg.page }}</span></h4>
     {% if sg.why %}<p class="why">{{ sg.why }}</p>{% endif %}
     {{ same_places(sg, own_place, hidden_fields(), page=true) }}
@@ -261,11 +255,11 @@
 {% set n = hg.waiting %}
 <li id="{{ hg.anchor }}" class="review-item" tabindex="-1">
   {% for n in hg.notices %}{{ notice_box(n.kind, body=n.message, role="status") }}{% endfor %}
-  <article class="fix-card heading-group status-card-needs_review" aria-labelledby="{{ hg.anchor }}-title">
+  <article class="fix-card heading-group" aria-labelledby="{{ hg.anchor }}-title">
     <h4 id="{{ hg.anchor }}-title">Repeated heading: “{{ hg.text }}” <span class="meta">{{ counted(n, "heading", "headings") }}, {{ hg.pages_text }}</span></h4>
     <p class="group-question">“{{ hg.text }}” appears {{ hg.times }} {{ hg.style }}{% if n != hg.size %} ({{ n }} still waiting){% endif %}.
       Keep {{ "it" if n == 1 else "them" }} as {{ "a heading" if n == 1 else "headings" }}{% if hg.level %} at level {{ hg.level }}{% endif %}, or make {{ "it" if n == 1 else "them" }} bold text?</p>
-    {% if hg.fact %}<p class="group-fact" id="group-fact-{{ key }}"><strong>Suggested: {{ "make them bold text" if hg.suggest == "bold" else "keep them as headings" }}.</strong> {{ hg.fact }}</p>{% endif %}
+    {% if hg.fact %}<p class="group-fact" id="group-fact-{{ key }}"><strong>{{ "Bold text fits better." if hg.suggest == "bold" else "Headings fit better." }}</strong> {{ hg.fact }}</p>{% endif %}
     {% if hg.crops %}
     <ul class="group-crops" aria-label="Some of the copies in the PDF">
       {% for c in hg.crops %}
@@ -280,7 +274,7 @@
     {% macro keep_all(main) %}
       {% call form("review.decide", "/jobs/" ~ job.id ~ "/review/" ~ key, {"class": "inline-form"}) %}
         {{ hidden_fields() }}
-        <button type="submit" name="action" value="accept" class="{{ 'button' if main else 'button-secondary' }}">Apply to all {{ hg.keep }}<span class="visually-hidden"> {{ "heading" if hg.keep == 1 else "headings" }} “{{ hg.text }}”{% if hg.level %} at level {{ hg.level }}{% endif %}</span></button>
+        <button type="submit" name="action" value="accept" class="{{ 'button' if main else 'button-secondary' }}">Keep {{ "it as a heading" if hg.keep == 1 else ("all " ~ hg.keep ~ " as headings" if hg.keep == n else hg.keep ~ " of " ~ n ~ " as headings") }}<span class="visually-hidden"> (“{{ hg.text }}”{% if hg.level %}, level {{ hg.level }}{% endif %})</span></button>
       {% endcall %}
     {% endmacro %}
     {% macro bold_all(main) %}
@@ -298,7 +292,7 @@
       {{ bold_all(false) }}
       {% endif %}
     </div>
-    {% if hg.keep < n %}<p class="hint">Apply to all leaves out {{ counted(n - hg.keep, "heading", "headings") }} the document would show at another level: choose a level below, or decide {{ "it" if n - hg.keep == 1 else "them" }} one by one.</p>{% endif %}
+    {% if hg.keep < n %}<p class="hint">{{ counted(n - hg.keep, "heading", "headings") }} would show at another level: choose a level below, or decide {{ "it" if n - hg.keep == 1 else "them" }} one by one.</p>{% endif %}
     {% call form("review.decide", "/jobs/" ~ job.id ~ "/review/" ~ key, {"class": "review-form"}) %}
       {{ hidden_fields() }}
       <input type="hidden" name="action" value="edit">
@@ -319,40 +313,47 @@
 </li>
 {% endmacro %}
 
-{# Pages (or handwriting) kept as images for one reason: one decision for all of them
+{# Pages (or handwriting) kept as pictures for one reason: one decision for all of them
    (routes/review.py `page_group_view`). Nothing on them was converted; the hidden text
    is shown as a count only. #}
 {% macro page_group_card(pg) %}
 {% set key = pg.key %}
 <li id="{{ pg.anchor }}" class="review-item" tabindex="-1">
   {% for n in pg.notices %}{{ notice_box(n.kind, body=n.message, role="status") }}{% endfor %}
-  <article class="fix-card heading-group status-card-failed" aria-labelledby="{{ pg.anchor }}-title">
+  <article class="fix-card heading-group" aria-labelledby="{{ pg.anchor }}-title">
     <h4 id="{{ pg.anchor }}-title">{{ pg.title }}</h4>
     <p class="group-question">{{ pg.lead }}</p>
     <p>{{ pg.explain }}</p>
     {% if pg.reading %}<p>{{ pg.reading }}</p>{% endif %}
     {{ field_error("group-error-" ~ key, pg.error) }}
     {% if pg.waiting %}
-    {% call form("review.decide", "/jobs/" ~ job.id ~ "/review/" ~ key, {"class": "inline-form"}) %}
-      {{ hidden_fields() }}
-      <div class="button-row" id="group-actions-{{ key }}" tabindex="-1">
+    <div class="ways-open" id="group-actions-{{ key }}" tabindex="-1">
+    <div class="way">
+      {% call form("review.decide", "/jobs/" ~ job.id ~ "/review/" ~ key, {"class": "inline-form"}) %}
+        {{ hidden_fields() }}
         <button type="submit" name="action" value="reject" class="button" aria-describedby="hint-{{ key }}">{{ pg.button }}</button>
-      </div>
-    {% endcall %}
-    {% else %}<p class="group-state">{{ pg.state }}</p>{% endif %}
-    <p class="hint" id="hint-{{ key }}">{{ pg.hint }}</p>
+      {% endcall %}
+      <p class="hint" id="hint-{{ key }}">{{ pg.hint }}</p>
+    </div>
     {% if pg.read_again and job.is_owner and job.tries_left %}
-    {% call form("job.retry", "/jobs/" ~ job.id ~ "/retry", {"class": "inline-form"}) %}
-      <button type="submit" class="button-secondary" aria-describedby="hint-{{ key }}">{{ pg.read_again }}</button>
-    {% endcall %}
+    <div class="way">
+      {% call form("job.retry", "/jobs/" ~ job.id ~ "/retry", {"class": "inline-form"}) %}
+        <button type="submit" class="button-secondary" aria-describedby="hint-{{ key }}">{{ pg.read_again }}</button>
+      {% endcall %}
+    </div>
     {# Never asked: the job page's own step, where the pages are decided too. #}
-    {% elif pg.readable and pg.waiting and job.read_pages %}
-    {% call form("job.retry", job.read_pages.href, {"class": "inline-form"}) %}
-      <p id="read-{{ key }}">{{ job.read_pages.explain }}</p>
-      <button type="submit" class="button-secondary" aria-describedby="read-{{ key }}">{{ job.read_pages.label }}</button>
-    {% endcall %}
+    {% elif pg.readable and job.read_pages %}
+    <div class="way">
+      {% call form("job.retry", job.read_pages.href, {"class": "inline-form"}) %}
+        <button type="submit" class="button-secondary" aria-describedby="read-{{ key }}">{{ job.read_pages.label }}</button>
+      {% endcall %}
+      <p class="hint" id="read-{{ key }}">{{ job.read_pages.explain }}</p>
+    </div>
     {% endif %}
     {{ leave_out_forms(pg, "list") }}
+    </div>
+    {% else %}<p class="group-state">{{ pg.state }}</p>
+    <p class="hint">{{ pg.hint }}</p>{% endif %}
     {% for member in pg.describe %}{{ describe_box(member, "list") }}{% endfor %}
     {% if pg.hidden %}
     <details class="done-group">
@@ -371,8 +372,8 @@
 <li id="item-{{ item.element_id }}" class="review-item" tabindex="-1">
   <details class="done-item"{% if item.open %} open{% endif %}>
     {# The summary names the item (its words, or the equation itself), not only its number. #}
-    <summary id="fix-title-{{ item.element_id }}">{{ item.label }}{% if item.mathml %} <span class="item-math">{{ item.mathml }}</span>{% elif item.preview %} “{{ item.preview }}”{% endif %}{% if item.page and not item.kept_image %}, page {{ item.page }}{% endif %}: {% if with_notes %}{{ item.notes }}{% else %}{{ item.status_label }}{% endif %}</summary>
-    <article id="fix-{{ item.element_id }}" class="fix-card status-card-{{ item.status }}" aria-labelledby="fix-title-{{ item.element_id }}">
+    <summary id="fix-title-{{ item.element_id }}">{{ item.label }}{% if item.mathml %} <span class="item-math">{{ item.mathml }}</span>{% elif item.preview %} “{{ item.preview }}”{% endif %}{% if item.page and not item.kept_image %}, page {{ item.page }}{% endif %}{% if with_notes %} <span class="item-note">{{ item.notes }}</span>{% else %}: {{ item.status_label }}{% endif %}</summary>
+    <article id="fix-{{ item.element_id }}" class="fix-card" aria-labelledby="fix-title-{{ item.element_id }}">
       {{ card_body(item) }}
     </article>
   </details>
@@ -386,9 +387,9 @@
 <nav class="list-pager" aria-label="Parts of the list{% if end %}, end{% endif %}">
   {% if end %}<p id="list-part-end">{{ parts.status }}</p>
   {% else %}<p id="list-part" class="list-part" tabindex="-1">{{ parts.status }}</p>
-  {% if parts.next %}<p><a href="{{ parts.next }}" rel="next">Skip to the next part of the list</a></p>{% endif %}{% endif %}
+  {% endif %}
   <p class="list-links">{% if parts.previous %}<a href="{{ parts.previous }}" rel="prev">Previous part<span class="visually-hidden"> of the list</span></a>
-    {% endif %}{% if parts.next %}<a href="{{ parts.next }}"{% if end %} rel="next"{% endif %}>Next part<span class="visually-hidden"> of the list</span></a>{% endif %}</p>
+    {% endif %}{% if parts.next %}<a href="{{ parts.next }}" rel="next">Next part<span class="visually-hidden"> of the list</span></a>{% endif %}</p>
 </nav>
 {% endif %}
 {% endmacro %}
@@ -405,7 +406,7 @@
           <li><a href="{{ parts.link('group-' ~ g.slug) }}">{{ g.title }}</a>: {{ group_counts(g) }}</li>
           {% endfor %}
         </ul>{% endif %}</li>
-      <li><a href="{{ parts.link('optional-checks') }}">{{ strings.OPTIONAL_ITEMS }}</a>: {{ notes_checked_line() }}</li>
+      <li><a href="{{ parts.link('optional-checks') }}">{{ strings.OPTIONAL_ITEMS }}</a>: {{ optional_count }}</li>
       <li><a href="{{ parts.link('decided') }}">Your decisions</a>: {{ mine|length }}</li>
       <li><a href="{{ parts.link('accepted') }}">Accepted automatically</a>: {{ auto|length }}</li>
       {% if has_pages %}<li><a href="{{ parts.link('page-changes') }}">Page changes</a></li>{% endif %}
@@ -455,9 +456,8 @@
 {% endmacro %}
 
 {% block content %}
-<h1>All items as a list</h1>
-<p class="lede">{{ job.filename }}{% if page_count %} · {{ counted(page_count, "page", "pages") }}{% endif %}</p>
-<p class="hint"><a href="/help/review">How reviewing works</a></p>
+<p class="back-link"><a class="act" href="/jobs/{{ job.id }}">{{ icon("back") }}<span class="visually-hidden">Back to </span>{{ job.title }}</a></p>
+<h1>Review as a list</h1>
 {% include "_error_summary.html" %}
 {% include "_stale_notice.html" %}
 
@@ -470,15 +470,13 @@
   {% endcall %}
   {% endif %}
   <p>{% if remaining %}<strong>{{ remaining }} {{ "decision" if remaining == 1 else "decisions" }} left:</strong>
-    {{ remaining_by_kind|join(", ") }}.{% else %}Nothing left to decide.{% endif %}{% if optional %}
-    {{ counted(optional|length, "optional item", "optional items") }} below.{% endif %}</p>
+    {{ remaining_by_kind|join(", ") }}.{% else %}Nothing left to decide.{% endif %}{% if optional_count %}
+    {{ counted(optional_count, "optional item", "optional items") }} below.{% endif %}</p>
   {% if stopping_line %}<p class="stopping-line">{{ stopping_line }}</p>{% endif %}
-  <p class="list-links">{% if has_pages %}<a href="/jobs/{{ job.id }}/review">Review screen</a>
-    {% endif %}    {% if symbols_offer %}<a href="/jobs/{{ job.id }}/symbols?view=list">Symbols</a>
-    {% endif %}
-    <a href="/jobs/{{ job.id }}">Results</a>
-    <a href="/jobs/{{ job.id }}/view">Accessible HTML</a>
-    <a href="/jobs/{{ job.id }}/listen">{{ "Listen as a student" if job.is_owner else "Listen to it" }}</a></p>
+  <p class="list-links">{% if has_pages %}<a href="/jobs/{{ job.id }}/review">One decision at a time</a>
+    {% endif %}{% if symbols_offer %}<a href="/jobs/{{ job.id }}/symbols?view=list">Symbols</a>
+    {% endif %}<a href="/jobs/{{ job.id }}/view">Open the student page</a>
+    <a href="/help/review">How reviewing works</a></p>
 </div>
 {{ pager() }}
 
@@ -525,8 +523,8 @@
       <li id="item-{{ item.element_id }}" class="review-item" tabindex="-1">
         {% for notice in item.notices %}{{ saved_notice(notice) }}{% endfor %}
         {% if compact %}<details class="compact-item"{% if loop.first or item.open or item.changed %} open{% endif %}>
-          <summary>{{ item.label }}{% if item.page %}, page {{ item.page }}{% endif %}<span class="compact-status status-badge fix-{{ item.status }}">{{ item.status_label }}</span></summary>{% endif %}
-        <article id="fix-{{ item.element_id }}" class="fix-card status-card-{{ item.status }}" aria-labelledby="fix-title-{{ item.element_id }}">
+          <summary>{{ item.label }}{% if item.page %}, page {{ item.page }}{% endif %}{% if item.status != "needs_review" %}<span class="compact-status status-badge fix-{{ item.status }}">{{ item.status_label }}</span>{% endif %}</summary>{% endif %}
+        <article id="fix-{{ item.element_id }}" class="fix-card" aria-labelledby="fix-title-{{ item.element_id }}">
           <h4 id="fix-title-{{ item.element_id }}"{% if compact %} class="visually-hidden"{% endif %}>{{ item.label }}{% if item.page %} <span class="meta">on page {{ item.page }}</span>{% endif %}</h4>
           {{ card_body(item) }}
         </article>
@@ -545,12 +543,12 @@
 
 {% if parts.shows("optional-checks", "optional", "notes") %}
 <section id="optional-checks" class="review-section" aria-labelledby="optional-checks-title" tabindex="-1">
-  <h2 id="optional-checks-title">{{ strings.OPTIONAL_ITEMS }}: {{ notes_checked_line() }}</h2>
+  <h2 id="optional-checks-title">{{ strings.OPTIONAL_ITEMS }} ({{ optional_count }})</h2>
   {% if optional %}
-  <p>Accepted automatically with a small note; you can still change any.</p>
+  <p>Already on the student page. Look at these if you have time.</p>
   {% if optional_shown %}
   <details class="done-group"{% if optional_open %} open{% endif %}>
-    <summary>Show {% if optional_shown|length != optional|length %}{{ optional_shown|length }} of the {% else %}the {% endif %}{{ counted(optional|length, "optional item", "optional items") }}</summary>
+    <summary>{% if optional_shown|length != optional|length %}{{ optional_shown|length }} of the {% endif %}{{ counted(optional|length, "item", "items") }} with a note</summary>
     <ol class="fix-list done-list">
       {% for item in optional_shown %}{{ folded_item(item, true) }}{% endfor %}
     </ol>
@@ -604,7 +602,7 @@
 </section>
 {% endif %}
 
-{# T3-5, T3-16: what the tool did not propose. The tools sit beside the page, on the review
+{# T3-5, T3-16: what the tool did not ask about. The tools sit beside the page, on the review
    screen; one link to each page's. #}
 {% if has_pages and parts.shows("page-changes", "pages") %}
 <section id="page-changes" class="review-section" aria-labelledby="page-changes-title" tabindex="-1">

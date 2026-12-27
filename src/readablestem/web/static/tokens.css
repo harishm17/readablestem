@@ -61,17 +61,17 @@
   --font-math: "Latin Modern Math", "STIX Two Math", "Cambria Math", math;
 
   /* Type scale. step--1 is the floor. */
-  --step--1: 0.875rem;
-  --step-0: 1rem;
+  --step--1: 0.9375rem;
+  --step-0: 1.0625rem;
   --step-1: 1.125rem;
-  --step-2: 1.375rem;
-  --step-3: 1.75rem;
-  --step-4: clamp(2rem, 1.6rem + 1.6vw, 2.75rem);
-  --step-5: clamp(2.25rem, 1.7rem + 2.4vw, 3.5rem);
+  --step-2: 1.4375rem;
+  --step-3: clamp(1.625rem, 1.45rem + 0.8vw, 2rem);
+  --step-4: clamp(2.125rem, 1.7rem + 1.8vw, 3rem);
+  --step-5: clamp(2.625rem, 1.5rem + 4.2vw, 4.5rem);
   --lh-body: 1.6;
   --lh-ui: 1.4;
   --lh-head: 1.2;
-  --lh-display: 1.1;
+  --lh-display: 1.05;
 
   /* Spacing, a 4px grid. */
   --space-1: 0.25rem;
@@ -84,8 +84,8 @@
   --space-8: 4rem;
   --space-9: 6rem;
 
-  /* Radius: 4 on controls, tags and code; 8 on framed containers; 0 on full-width bands. No pills. */
-  --radius-control: 4px;
+  /* Radius: 5 on controls, tags and code; 8 on framed containers; 0 on full-width bands. No pills. */
+  --radius-control: 5px;
   --radius-frame: 8px;
 
   /* Targets: every small control is at least 24 by 24 CSS px (WCAG 2.5.8); with a coarse
@@ -117,17 +117,17 @@
 
   /* Color, light. */
   --bg: #ffffff;
-  --surface: #f5f6f8;
-  --surface-2: #eef1f5;
-  --ink: #16181d;
-  --ink-muted: #474c55;
-  --border-control: #767b85;
-  --border-subtle: #d5d9e0;
-  --accent: #1c46ad;
-  --accent-hover: #16388a;
-  --accent-tint: #e8eefb;
+  --surface: #f5f7f7;
+  --surface-2: #ebefee;
+  --ink: #192525;
+  --ink-muted: #444f4e;
+  --border-control: #687e7b;
+  --border-subtle: #ced6d4;
+  --accent: #104e49;
+  --accent-hover: #073733;
+  --accent-tint: #e6f0ee;
   --on-accent: #ffffff;
-  --visited: #5b2b8c;
+  --visited: #553168;
   --focus-outline: #0b3d91;
   --focus-halo: #ffd33d;
 
@@ -146,17 +146,17 @@
   --mark-optional: #3f4c66;
   --mark-current: var(--accent);
   --on-mark: #ffffff;
-  --desk: #eef1f5;
+  --desk: #ebefee;
 
   /* Documents drawn as pictures stay white "paper" in dark mode. */
   --paper: #ffffff;
-  --paper-ink: #16181d;
-  --paper-ink-muted: #474c55;
-  --paper-surface: #f5f6f8;
-  --paper-border-control: #767b85;
-  --paper-border-subtle: #d5d9e0;
-  --paper-accent: #1c46ad;
-  --paper-accent-hover: #16388a;
+  --paper-ink: #192525;
+  --paper-ink-muted: #444f4e;
+  --paper-surface: #f5f7f7;
+  --paper-border-control: #687e7b;
+  --paper-border-subtle: #ced6d4;
+  --paper-accent: #104e49;
+  --paper-accent-hover: #073733;
   --paper-focus-outline: #0b3d91;
   --paper-focus-halo: #ffd33d;
   --paper-err: #9b1c1c;
@@ -169,20 +169,20 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #0f1115;
-    --surface: #171a20;
-    --surface-2: #1e222a;
-    --ink: #e9ebef;
-    --ink-muted: #b4bac4;
-    --border-control: #7d8491;
-    --border-subtle: #343944;
-    --accent: #8ab4ff;
-    --accent-hover: #a8c4ff;
-    --accent-tint: #1a2540;
-    --on-accent: #0f1115;
+    --bg: #131717;
+    --surface: #1a2020;
+    --surface-2: #232a29;
+    --ink: #f0f3f1;
+    --ink-muted: #c1cbca;
+    --border-control: #84968f;
+    --border-subtle: #3a4745;
+    --accent: #a0dfd1;
+    --accent-hover: #ccfff3;
+    --accent-tint: #1b302d;
+    --on-accent: #131717;
     --visited: #c9a7f0;
     --focus-outline: #ffd33d;
-    --focus-halo: #0f1115;
+    --focus-halo: #131717;
 
     --ok: #7fd69b;
     --ok-tint: #12261a;
@@ -193,8 +193,8 @@
     --err-strong: #ffb8b2;
 
     --mark-optional: #aab6cc;
-    --on-mark: #0f1115;
-    --desk: #1e222a;
+    --on-mark: #131717;
+    --desk: #232a29;
     --tint-required: #2a2010;
   }
 }

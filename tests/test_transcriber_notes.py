@@ -73,13 +73,15 @@ def test_a_note_on_a_box_stands_apart_and_says_no_more_than_the_page():
         "<page_html><ul><li>First goal</li>"
         + tn("An empty line for the date.")
         + "<li>Second goal</li></ul>"
-        + tn("The next part, Teacher Support, is set apart in a box.")
+        + tn("A box encloses the next part, from Teacher Support through “Name the stage.”")
         + "<h2>Teacher Support</h2><p>Ask the class.</p>"
         + "<ol><li>True</li><li>False</li></ol>"
         + tn("The question below and its two options are in a separate box.")
         + "<p>Name the stage.</p>"
         + tn("The next part, Sample Proof, is in a box.")
         + "<h2>Worked by hand</h2><p>Add both sides.</p>"
+        + tn("The next part, Warning, is in a box.")
+        + "<p>Read every warning before the lab.</p>"
         + tn("An empty box for the answer.")
         + "</page_html>"
     )
@@ -90,9 +92,10 @@ def test_a_note_on_a_box_stands_apart_and_says_no_more_than_the_page():
     html = render_html(title="T", lang="en", elements=built.elements, fixes=[], crops={})
     said = [i.say for i in listen.build_transcript(html)]
     assert "List, 2 items" in " ".join(said)  # a note between two items does not end their list
-    assert not any("Teacher Support, is" in s for s in said)  # its own heading says it
+    assert any("through “Name the stage.”" in s for s in said)  # nothing else says where it ends
     assert "Transcriber's note: The next part is in a box. end note" in said
-    # (a name that is not in the heading is said nowhere else)
+    # (a name the page does not print as one is said nowhere else)
     assert "Transcriber's note: The next part, Sample Proof, is in a box. end note" in said
+    assert "Transcriber's note: The next part, Warning, is in a box. end note" in said
     assert "Transcriber's note: An empty box for the answer. end note" in said  # says more
     assert any(s.endswith("False") for s in said) and "Name the stage." in said

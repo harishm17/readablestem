@@ -54,7 +54,7 @@ from readablestem.web.review import (
     ReviewInvalid,
     _recount,
     field_id,
-    item_numbers,
+    item_labels,
 )
 
 PAGE_OMITTED = "page_omitted"
@@ -415,7 +415,7 @@ def restore_page(result: DocumentResult, page: int) -> StructureChange:
 
 MAX_TEXT_CHARS = 6000
 TEXT_KINDS = (Kind.PARAGRAPH, Kind.LIST_ITEM, Kind.HEADING)
-_TOKEN = re.compile(r"\[equation (\d+)\]")
+_TOKEN = re.compile(r"\[(?:unnumbered )?equation [^\[\]]{1,60}\]")
 NOTHING_CHANGED = "Nothing changed: this is the text it already has."
 MARK_LEFT_OUT = "Keep the mark {token} in the text, or remove the equation as well."
 MARK_REPEATED = (
@@ -433,17 +433,17 @@ def equation_tokens(
     result: DocumentResult, element: Element
 ) -> tuple[dict[str, str], dict[str, str]]:
     """The inline equations of an element's text, named as the review names them: marker
-    id -> "[equation 3]" and back. A reviewer types the name; the marker (which no one
-    could type) is put back when the text is saved."""
+    id -> "[equation 2.4]" or "[unnumbered equation 3]" and back. A reviewer types the name; the
+    marker (which no one could type) is put back when the text is saved."""
     to_token: dict[str, str] = {}
     from_token: dict[str, str] = {}
-    numbers: dict[str, int] | None = None  # the whole document's numbering: only when needed
+    labels: dict[str, str] | None = None  # the whole document's names: only when needed
     for match in INLINE_MARKER_RE.finditer(element.text or ""):
         marker_id = match.group(1)
-        if numbers is None:
-            numbers = item_numbers(result)
-        number = numbers.get(marker_id)
-        token = f"[equation {number}]" if number else f"[equation {marker_id}]"
+        if labels is None:
+            labels = item_labels(result)
+        label = labels.get(marker_id) or f"Equation {marker_id}"
+        token = f"[{label[0].lower()}{label[1:]}]"
         to_token[marker_id] = token
         from_token[token] = marker_id
     return to_token, from_token
@@ -512,7 +512,7 @@ def edit_text(result: DocumentResult, element_id: str, typed: str) -> StructureC
     stored = _TOKEN.sub(lambda m: _marker_for(m, from_token), text)
     left = Counter(m.group(1) for m in INLINE_MARKER_RE.finditer(stored))
     if set(left) - set(from_token.values()):
-        message = "The marks ⟦ ⟧ are the tool's own, for equations. Leave them out of the text."
+        message = "The marks ⟦ ⟧ stand for equations. Leave them out of the text."
         raise ReviewInvalid([FieldError(fid, message)], values)
     for marker_id in from_token.values():
         if left.get(marker_id, 0) != 1:
@@ -1230,7 +1230,7 @@ def add_equation(
         action="add_equation",
         before={STRUCTURE_KEY: before},
         after={STRUCTURE_KEY: capture(result, elements=[element_id], fixes=[element_id])},
-        message="The equation was added. Look at what the tool read from it.",
+        message="The equation was added. Compare it with your PDF.",
         crops={element_id: png},
         shows=element_id,
     )
@@ -1244,17 +1244,16 @@ NOT_AN_EQUATION_NO_TEXT = (
 )
 NOT_AN_EQUATION_IN_TABLE = (
     "This equation is a cell of a table. Change the cell in the table, or keep the table "
-    "as an image."
+    "as a picture."
 )
 NOT_AN_EQUATION_WHERE = "The text this belongs to is not there any more."
 
 
-READ_AGAIN = "The tool read it again. Look at what it read."
+READ_AGAIN = "The equation was read again. Compare it with your PDF."
 # The same picture, the same question: the record answered and the model was not asked.
 READ_BEFORE = (
-    "The tool has already read this picture a second time, and this is the reading it gave. "
-    "It was not asked again and nothing was counted. If the reading is wrong, edit the LaTeX "
-    "or keep the equation as an image."
+    "This picture has already been read twice, with this result. If it is wrong, edit the LaTeX or "
+    "keep the equation as a picture."
 )
 
 

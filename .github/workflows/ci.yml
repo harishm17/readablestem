@@ -20,21 +20,48 @@ concurrency:
 # Actions are pinned to full commit SHAs (tag in the comment). Tags and SHAs checked with
 # `gh api repos/<owner>/<repo>/git/ref/tags/<tag>` on 2026-10-07 (artifact actions on
 # 2026-11-03). setup-uv publishes no floating major tag (no `v10`), so it must be pinned to
-# an exact release. Dependabot (.github/dependabot.yml) proposes updates weekly.
+# an exact release. Dependabot (.github/dependabot.yml) proposes updates monthly.
 
 jobs:
+  # A merge whose exact tree the pull request's own run has passed is not tested again: on a push
+  # to main, `skip` is "true" only when scripts/tested_on_pr.sh can show that, and then only the
+  # 3.14 leg of `static` runs, which no pull request has. On every other event the steps do not
+  # run, `skip` is empty and everything runs. The API reads are of public data, which needs no
+  # permission beyond `contents: read`; were one refused, main would run in full.
+  tested:
+    name: tested on the pull request?
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      skip: ${{ steps.decide.outputs.skip }}
+    steps:
+      # A failed checkout must mean a full run, not a failed one: the script is then missing and `skip` stays empty.
+      - if: github.event_name == 'push'
+        continue-on-error: true
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - if: github.event_name == 'push'
+        name: Did the merged pull request pass on this tree?
+        id: decide
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BEFORE: ${{ github.event.before }}
+        run: scripts/tested_on_pr.sh | tee -a "$GITHUB_OUTPUT"
+
   # What runs where (docs/development.md, "CI"). Production runs Python 3.12 (Dockerfile), so
   # the suite runs on 3.12 only; 3.14 gets ruff, ty, a compile of every file and an import of
   # every module in `static`, which is where a newer interpreter's refusals show. A pull request
-  # runs the 3.12 leg only; the 3.14 leg runs on main, weekly and by hand.
+  # runs the 3.12 leg only; the 3.14 leg runs on main (always, see `tested`), weekly and by hand.
   static:
     name: ruff + ty (Python ${{ matrix.python-version }})
+    needs: tested
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        python-version: ${{ fromJSON(github.event_name == 'pull_request' && '["3.12"]' || '["3.12", "3.14"]') }}
+        python-version: ${{ fromJSON(github.event_name == 'pull_request' && '["3.12"]' || needs.tested.outputs.skip == 'true' && '["3.14"]' || '["3.12", "3.14"]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -73,15 +100,17 @@ jobs:
           PY
 
   pytest:
-    name: pytest (shard ${{ matrix.shard }}/3)
+    name: pytest (shard ${{ matrix.shard }}/6)
+    needs: tested
+    if: needs.tested.outputs.skip != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4, 5, 6]
     env:
-      SHARD: ${{ matrix.shard }}/3
+      SHARD: ${{ matrix.shard }}/6
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -124,8 +153,8 @@ jobs:
   # durations file. Standard library only: no install.
   shard-coverage:
     name: every test ran in exactly one shard
-    needs: [pytest, browser]
-    if: ${{ !cancelled() && needs.pytest.result == 'success' && needs.browser.result == 'success' }}
+    needs: [pytest, browser, workflows]
+    if: ${{ !cancelled() && needs.pytest.result == 'success' && needs.browser.result == 'success' && needs.workflows.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -139,29 +168,43 @@ jobs:
       - name: Offline suite
         run: |
           mkdir rpytest && cp reports/*/shard-pytest-*.json rpytest/
-          python3 scripts/check_shards.py rpytest 3 --routes
+          python3 scripts/check_shards.py rpytest 6 --routes
       - name: Browser tests
         run: |
           mkdir rbrowser && cp reports/*/shard-browser-*.json rbrowser/
-          python3 scripts/check_shards.py rbrowser 2
+          python3 scripts/check_shards.py rbrowser 4
+      - name: Workflow suite
+        run: |
+          mkdir rworkflow && cp reports/*/shard-workflow-*.json rworkflow/
+          python3 scripts/check_shards.py rworkflow 2
 
   # The workflow suite (tests/workflows, `-m workflow`): the corpus's files uploaded to the
   # real app and converted from the recorded model answers, at no cost. Nothing here can
-  # reach a model: the answers client is offline, and no key is set.
+  # reach a model: the answers client is offline, and no key is set. The hostile-input files
+  # include LaTeX sources, so these shards install LaTeXML and bubblewrap too, and a missing
+  # sandbox fails them.
   #
-  # LaTeX source (docs/security.md, "Running uploaded TeX") runs here too, since this job
-  # installs LaTeXML and bubblewrap anyway: the escape suite runs hostile TeX through the real
-  # LaTeXML in the real bubblewrap sandbox, which the sharded jobs skip (this runner needs user
-  # namespaces switched on for bubblewrap). Here a missing sandbox fails.
+  # Two shards (`--shard`, as the offline suite). `--dist loadgroup` keeps each file's tests
+  # on one worker, as `--dist loadfile` did, so a file converts its document once; the
+  # hostile-input file groups its tests by case instead (`xdist_group`, tests/_sharding.py),
+  # so its cases spread over the workers and the shards.
   #
   # Answers recorded from CC BY-NC-SA files (MIT OpenCourseWare) are kept out of the
   # repository with the files themselves, so the tests that convert those files are
   # skipped here and run where the second answers file is (docs/eval.md, "Recording and
   # replay"). `-rs` prints each skip with its reason.
   workflows:
-    name: workflow suite (replay of the recorded answers) and LaTeX source
+    name: workflow suite (replay of the recorded answers, shard ${{ matrix.shard }}/2)
+    needs: tested
+    if: needs.tested.outputs.skip != 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    env:
+      SHARD: ${{ matrix.shard }}/2
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -205,8 +248,52 @@ jobs:
             echo "fetch attempt $attempt left files missing; retrying"; sleep $((attempt * 90))
           done
           exit 1
-      # The source tests and the hostile-input workflow run LaTeX sources in the real sandbox:
-      # with READABLESTEM_REQUIRE_SANDBOX_TESTS a missing LaTeXML or bubblewrap fails them.
+      # The hostile-input workflow runs LaTeX sources in the real sandbox: with
+      # READABLESTEM_REQUIRE_SANDBOX_TESTS a missing LaTeXML or bubblewrap fails it.
+      - name: Install LaTeXML and bubblewrap, allow user namespaces
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends latexml bubblewrap
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+          latexml --VERSION | head -n 1
+      - name: Pytest (workflow-marked tests only)
+        # Exit code 5 (no tests collected) fails the job.
+        env:
+          READABLESTEM_REQUIRE_SANDBOX_TESTS: "1"
+        run: |
+          mkdir -p shard-reports
+          uv run pytest -m workflow -n logical --dist loadgroup --durations=15 -rs \
+            --shard "$SHARD" --shard-report "shard-reports/shard-workflow-${SHARD%/*}.json"
+      - name: Keep the shard report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: shard-report-workflow-${{ matrix.shard }}
+          path: shard-reports/
+          if-no-files-found: ignore
+          retention-days: 3
+
+  # LaTeX source (docs/security.md, "Running uploaded TeX"): the escape suite runs hostile TeX
+  # through the real LaTeXML in the real bubblewrap sandbox, which the sharded jobs skip (this
+  # runner needs user namespaces switched on for bubblewrap). Here a missing sandbox fails.
+  # Its own job, beside the workflow shards: neither waits for the other.
+  source:
+    name: LaTeX source in the real sandbox
+    needs: tested
+    if: needs.tested.outputs.skip != 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.12"
+          enable-cache: true
+      - name: Install (locked)
+        run: uv sync --locked
+      # With READABLESTEM_REQUIRE_SANDBOX_TESTS a missing LaTeXML or bubblewrap fails the tests.
       - name: Install LaTeXML and bubblewrap, allow user namespaces
         run: |
           sudo apt-get update
@@ -224,29 +311,32 @@ jobs:
           tests/test_source_intake.py tests/test_source_reader.py tests/test_source_convert.py
           tests/test_source_escapes.py tests/test_source_child.py
           tests/test_web_source.py
-      - name: Pytest (workflow-marked tests only)
-        # Exit code 5 (no tests collected) fails the job.
-        env:
-          READABLESTEM_REQUIRE_SANDBOX_TESTS: "1"
-        run: uv run pytest -m workflow -n logical --dist loadfile --durations=15 -rs
 
-  # One name for branch protection to require instead of each job above: it fails when any
-  # job that ran failed or was cancelled, and passes when the rest were skipped by design.
+  # One name for branch protection to require instead of each job above: every job must have
+  # passed. A skipped job counts as passed only when `tested` said the tree was already tested.
   ci-passed:
     name: CI passed
-    needs: [static, pytest, shard-coverage, postgres, browser, dependency-audit, docker, eval-gate, secret-scan, workflows]
+    needs: [tested, static, pytest, shard-coverage, postgres, browser, dependency-audit, docker, eval-gate, secret-scan, workflows, source]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     env:
       RESULTS: ${{ join(needs.*.result, ' ') }}
+      SKIP: ${{ needs.tested.outputs.skip }}
     steps:
       - run: |
-          echo "job results: $RESULTS"
-          case " $RESULTS " in *" failure "*|*" cancelled "*) exit 1;; esac
+          echo "job results: $RESULTS (already tested: ${SKIP:-no})"
+          for result in $RESULTS; do
+            case "$result $SKIP" in
+              "success "*|"skipped true") ;;
+              *) exit 1 ;;
+            esac
+          done
 
   postgres:
     name: pytest -m postgres (Postgres 18)
+    needs: tested
+    if: needs.tested.outputs.skip != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     services:
@@ -299,15 +389,17 @@ jobs:
         run: uv run pytest -m postgres
 
   browser:
-    name: pytest -m browser (Playwright Chromium, shard ${{ matrix.shard }}/2)
+    name: pytest -m browser (Playwright Chromium, shard ${{ matrix.shard }}/4)
+    needs: tested
+    if: needs.tested.outputs.skip != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2]
+        shard: [1, 2, 3, 4]
     env:
-      SHARD: ${{ matrix.shard }}/2
+      SHARD: ${{ matrix.shard }}/4
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -342,7 +434,7 @@ jobs:
       # pandoc for the Word button: the version production runs, as in the pytest job.
       - name: Install pandoc (the Word button)
         uses: ./.github/actions/pandoc
-      # Two shards (`--shard`, by recorded duration), each with -n 3 on the 4-core runner:
+      # Four shards (`--shard`, by recorded duration), each with -n 3 on the 4-core runner:
       # each worker runs its own Chromium, and `--dist loadfile` keeps a file's tests on one
       # worker so its module-scoped server and browser start once. Every server binds its
       # own free port and keeps its data in tmp_path_factory, so workers share nothing but
@@ -364,6 +456,8 @@ jobs:
 
   dependency-audit:
     name: pip-audit (locked dependencies)
+    needs: tested
+    if: needs.tested.outputs.skip != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -394,6 +488,8 @@ jobs:
 
   docker:
     name: docker build (no push)
+    needs: tested
+    if: needs.tested.outputs.skip != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -423,13 +519,24 @@ jobs:
   # fails unless the record is re-made in the same PR (`eval burden --out`, on a machine that
   # has the kept-out answers). The files whose answers are kept out of the repository are not
   # replayed here, and are compared where they are.
+  #
+  # Two shards: each replays half of the corpus's files (scripts/eval_gate_shard.py deals every
+  # file of the manifest to exactly one, by its pages in the record). `--same` compares only the
+  # uploads a run measured, so the two together hold the whole record's bar.
   eval-gate:
-    name: eval gate (replay of the committed record)
+    name: eval gate (replay of the committed record, shard ${{ matrix.shard }}/2)
+    needs: tested
+    if: needs.tested.outputs.skip != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     env:
       EVENT: ${{ github.event_name }}
       BASE_SHA: ${{ github.event.pull_request.base.sha }}
+      SHARD: ${{ matrix.shard }}/2
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -442,7 +549,7 @@ jobs:
         run: uv sync --locked
       # A pull request replays only when it changes what the replay reads: the package
       # (the web app aside), the corpus's recorded answers, the record or the lockfile.
-      # main and a manual run always replay.
+      # main (unless `tested` says it was), the weekly run and a manual run always replay.
       - name: Does this change touch what the replay reads?
         id: replay
         run: |
@@ -455,7 +562,7 @@ jobs:
             # A diff that cannot be made replays.
             if names="$(git diff --name-only "$BASE_SHA" HEAD)"; then
               changed="$(grep -E -v '^src/readablestem/web/' <<<"$names" || true)"
-              if ! grep -E -q '^(src/readablestem/|tests/workflows/corpus/|data/eval/burden-corpus\.json|pyproject\.toml|uv\.lock|\.github/workflows/ci\.yml)' <<<"$changed"; then
+              if ! grep -E -q '^(src/readablestem/|tests/workflows/corpus/|data/eval/burden-corpus\.json|pyproject\.toml|uv\.lock|\.github/workflows/ci\.yml|scripts/eval_gate_shard\.py)' <<<"$changed"; then
                 run=false
               fi
             fi
@@ -487,10 +594,16 @@ jobs:
         run: uv run python -m readablestem.eval.corpus check --fetch
       - if: steps.replay.outputs.run == 'true'
         name: Fail if a page of the corpus says or asks something else than the committed record
-        run: uv run readablestem eval burden --against data/eval/burden-corpus.json --same
+        run: |
+          set -euo pipefail
+          files="$(uv run python scripts/eval_gate_shard.py "$SHARD")"
+          mapfile -t only <<<"$files"
+          uv run readablestem eval burden --against data/eval/burden-corpus.json --same "${only[@]}"
 
   secret-scan:
     name: gitleaks
+    needs: tested
+    if: needs.tested.outputs.skip != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     # Runs the gitleaks CLI directly over the full history. gitleaks-action failed on the

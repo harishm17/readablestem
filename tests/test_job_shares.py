@@ -73,6 +73,7 @@ NEEDS: dict[tuple[str, str], str] = {
     # The site's document has decisions open, so it is a draft: a person who can only view is
     # never given one, nor shown or read it (`web.output`); a ready document's need only "view".
     ("GET", "/jobs/{job_id}/view"): "review",
+    ("GET", "/jobs/{job_id}/preview"): "review",
     ("GET", "/jobs/{job_id}/listen"): "review",
     ("GET", "/jobs/{job_id}/report"): "review",
     ("POST", "/jobs/{job_id}/report"): "review",
@@ -97,6 +98,7 @@ NEEDS: dict[tuple[str, str], str] = {
     ("POST", "/jobs/{job_id}/cut-off"): "owner",
     ("POST", "/jobs/{job_id}/title"): "owner",
     ("POST", "/jobs/{job_id}/contact"): "owner",
+    ("POST", "/jobs/{job_id}/read-through"): "review",
     ("POST", "/jobs/{job_id}/keep"): "owner",
     ("GET", "/jobs/{job_id}/share"): "owner",
     ("POST", "/jobs/{job_id}/share"): "owner",

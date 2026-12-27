@@ -235,7 +235,7 @@ def test_undo_puts_the_last_decision_back(ux):
     notice = section(page, '<div class="decision-notice"', "</div>")
     assert f'action="/jobs/{ux.job_id}/undo"' in notice
     assert 'name="version" value="1"' in notice
-    assert '>Undo<span class="visually-hidden"> this decision</span>' in notice
+    assert 'data-role="undo"' in notice
     response = undo(ux, "1")
     assert response.status_code == 303
     assert response.headers["location"] == f"/jobs/{ux.job_id}/review?item=p1-e2"

@@ -80,6 +80,6 @@ These are design statements that the tests exercise; they are not guarantees.
 
 ## Dependencies
 
-Dependabot proposes updates weekly for Python packages, GitHub Actions and the base image.
+Dependabot proposes updates monthly for Python packages, GitHub Actions and the base image.
 PyMuPDF is pinned to an exact version on purpose (`docs/decisions/0003-pdf-library-agpl.md`).
 A vulnerability in PyMuPDF itself is best reported to its maintainers (Artifex) as well.

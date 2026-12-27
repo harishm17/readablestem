@@ -859,7 +859,7 @@ MODEL_CONCURRENCY=4 uv run readablestem demo build --page 2-3-position-vs-time-g
 ```
 
 It prints the page to PDF, converts it, and writes `index.html` (the converted page with a
-short note saying it is a precomputed demo of an OpenStax CC BY page, with attribution
+short note saying it is a demo of an OpenStax CC BY page, with attribution
 and a link to the original), `report.json` (the `DocumentResult` without the HTML) and
 `source.pdf` (the exact input) to `src/readablestem/web/demo/`. Pages outside the
 gold set are looked up live and pass the same license gate as `gold fetch`. What follows a new
@@ -1981,6 +1981,10 @@ hand:
 uv run readablestem eval burden --out data/eval/burden-corpus.json
 uv run readablestem eval burden --against data/eval/burden-corpus.json --same   # what CI runs
 ```
+
+CI runs the second command in two shards, each with `--only` for half of the files
+(`scripts/eval_gate_shard.py`). `--same` compares only the uploads a run measured, so the two
+shards together hold the whole record's bar.
 
 A pull request that changes the pipeline fails the second command when its change moves any
 upload's decisions or any page's words, and passes when the record was re-made in the same pull request. The

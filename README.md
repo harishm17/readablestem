@@ -26,7 +26,7 @@ screen is for.
 **Status.** Beta, built and maintained by Harish Manoharan. Anyone with a Google account can sign
 in at https://readablestem.com (the beta runs `SIGNUP_MODE=open`; the code's default is
 `allowlist`, invitation only), with daily limits for new accounts.
-The pipeline is version 0.5.41 (`PIPELINE_VERSION`). Questions go to hello@readablestem.com.
+The pipeline is version 0.5.42 (`PIPELINE_VERSION`). Questions go to hello@readablestem.com.
 
 ## What it does
 
@@ -45,7 +45,7 @@ The pipeline is version 0.5.41 (`PIPELINE_VERSION`). Questions go to hello@reada
 - **Scans and handwriting** are converted only on request (an upload option): a model reads each
   page's picture, a person should compare each such page with the original, and the original
   page stays in the file. Handwriting is often misread: an earlier version got 57% of the equations exactly
-  right on 24 test pages. Without the request those pages are kept as images and flagged.
+  right on 24 test pages. Without the request those pages are kept as pictures and marked.
 - **LaTeX source.** A `.tex` file or a zip of a LaTeX project is read through LaTeXML in a
   sandbox (on at readablestem.com since 2026-11-04; the PDF stays the main path).
 - **Downloads and sharing.** One self-contained HTML file, the same document as Word (.docx)
@@ -192,7 +192,7 @@ That holds what was measured in place; it does not measure accuracy again.
 
 ## Limits
 
-The live limits are on the site's [Known limits](https://readablestem.com/limits) page. The main
+The live limits are on the site's [Accuracy and limits](https://readablestem.com/limits) page. The main
 ones:
 
 - **A model is in the loop.** Pictures cut from a document and the text around them, and, with

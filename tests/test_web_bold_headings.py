@@ -62,8 +62,8 @@ def test_a_heading_group_made_bold_leaves_the_job_ready_when_the_rest_is_decided
 
     page = ux.browser.get(f"/jobs/{ux.job_id}").text
     text = text_of(page)
-    assert "<title>Ready to post: Vectors" in page
+    assert "needs you" not in text and "Review 1 decision" not in text
     assert 'id="ready"' in page
     assert "shown as an image" not in text
     assert "shown as images" not in text
-    assert "3 headings" not in text.split("Ready to post", 1)[1].split("Results", 1)[0]
+    assert "3 headings" not in text

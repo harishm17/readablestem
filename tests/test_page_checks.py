@@ -152,38 +152,85 @@ def test_a_wrong_digit_sign_or_unit_in_a_sentence_is_noted_and_not_changed(
     assert note.kind == "layer" and all(w in note.text for w in {*printed.split(), *read.split()})
 
 
+ALPHA = "a + b"  # as the PDF stores it: set in a symbol font, it is printed as Greek
 HAN = "\u690d\u7269\u9700\u8981\u6c34\u548c\u9633\u5149"  # (plants need water and sunlight)
 
 
 @pytest.mark.parametrize(
-    ("line", "answer", "report", "asked"),
+    ("line", "answer", "report", "review", "drawn"),
     [
-        (WATER, "", {}, True),
-        (HAN, "", {}, True),  # no spaces between its words
+        (WATER, "", {}, "optional", None),
+        # words in a row that are not all the page shows: a power, the bar of a root
+        (WATER, "", {}, "required", "raised"),
+        (WATER, "", {}, "required", -9.5),
+        (WATER, "", {}, "optional", 2),  # underlined
+        (WATER, "", {}, "optional", "heading"),  # the line right above it is
+        (f"{WATER} {ALPHA}", "", {}, "required", None),  # maths
+        (HAN, "", {}, "optional", None),  # no spaces between its words
         # the reader's word that it left the line out is no excuse, but for a line that repeats
-        (WATER, "", {"what": "a paragraph", "where": "L2", "why": "not needed"}, True),
-        (WATER, "", {"what": "running head", "where": "L2", "why": "running head"}, True),
+        (WATER, "", {"what": "a paragraph", "where": "L2", "why": "not needed"}, "optional", None),
+        (
+            WATER,
+            "",
+            {"what": "running head", "where": "L2", "why": "running head"},
+            "optional",
+            None,
+        ),
         # the same words in another order, a formula's names, a figure's description, and a line
         # the PDF stores as other letters than it prints
-        (WATER, f"<p>{' '.join(reversed(WATER.split()))}</p>", {}, False),
-        ("cosh log max lim sup", r"<p>\\(\\cosh \\log \\max\\)</p>", {}, False),
+        (WATER, f"<p>{' '.join(reversed(WATER.split()))}</p>", {}, None, None),
+        ("cosh log max lim sup", r"<p>\\(\\cosh \\log \\max\\)</p>", {}, None, None),
         (
             WATER,
             f'<figure data-role="photo"><p class="summary">A sign: {WATER}</p></figure>',
             {},
-            False,
+            None,
+            None,
         ),
-        ("Skdvh fdqqrw vwduw", "<p>Plants cannot grow well</p>", {}, False),
+        ("Skdvh fdqqrw vwduw", "<p>Plants cannot grow well</p>", {}, None, None),
     ],
-    ids=["line", "han", "left-out", "mid-page-head", "order", "names", "figure", "garbled"],
+    ids=[
+        "line",
+        "raised",
+        "bar",
+        "underlined",
+        "under-a-heading",
+        "maths",
+        "han",
+        "left-out",
+        "mid-page-head",
+        "order",
+        "names",
+        "figure",
+        "garbled",
+    ],
 )
-def test_a_line_the_reading_lacks_is_put_back_in_place_with_one_required_decision(
-    line: str, answer: str, report: dict[str, str], asked: bool
+def test_a_line_the_reading_lacks_is_put_back_in_place_and_asked_about_when_it_has_maths(
+    line: str,
+    answer: str,
+    report: dict[str, str],
+    review: str | None,
+    drawn: str | float | None,
 ) -> None:
+    """`drawn` at the end of the line: a figure at full size raised above it, or a thin line at
+    that distance under the letters' feet. "heading": the line before it is right above it and
+    underlined."""
     doc = pymupdf.open()
     page = doc.new_page()
-    page.insert_text((72, 200), FEED, fontsize=11)
-    page.insert_text((72, 300), line, fontsize=11, fontname="china-s" if line == HAN else "helv")
+    above = 300 - 13.2 if drawn == "heading" else 200
+    page.insert_text((72, above), FEED, fontsize=11)
+    words = line.removesuffix(ALPHA)
+    page.insert_text((72, 300), words, fontsize=11, fontname="china-s" if line == HAN else "helv")
+    after = 72 + pymupdf.get_text_length(words, fontsize=11)
+    if words != line:
+        page.insert_text((after, 300), ALPHA, fontsize=11, fontname="symb")
+    if drawn == "raised":
+        page.insert_text((after, 295), "2", fontsize=11)
+        line += "2"
+    elif drawn == "heading":
+        page.draw_line((72, above + 1.5), (200, above + 1.5), width=0.5)
+    elif drawn is not None:
+        page.draw_line((after - 40, 300 + drawn), (after, 300 + drawn), width=0.5)
     page.insert_text((72, 400), "The last sentence of this page is here.", fontsize=11)
     left_out = json.dumps({"left_out": [report]} if report else {})
     built = _built(
@@ -195,12 +242,12 @@ def test_a_line_the_reading_lacks_is_put_back_in_place_with_one_required_decisio
         built.elements[at] = built.elements[at].model_copy(update={"source_hint": cited})
     before = [e.text for e in built.elements]
     counts = check_pages(doc.tobytes(), {0: built}, [], {})[0]
-    if not asked:
+    if review is None:
         assert [e.text for e in built.elements] == before and not counts["layer_lost"]
         return
     assert [e.text for e in built.elements] == [before[0], line, *before[1:]]
     fix = built.fixes[built.elements[1].id]
-    assert (fix.review, fix.reason) == ("required", "text.lines_missing")
+    assert (fix.review, fix.pending) == (review, review == "required")
 
 
 @pytest.mark.parametrize(("read", "noted"), [("3.1", 0), ("3.7", 1)])

@@ -564,8 +564,7 @@ LETTER_STYLES = frozenset({"double-struck", "script", "fraktur"})
 
 StyleVerdict = Literal["match", "meaning", "cosmetic"]
 # A style difference on a letter the course's notation memory has settled (what the instructor
-# stated: "bold d is a vector"). Unlike a plain `style_mismatch` (a heuristic about a font, a
-# note) it is held against something the file's owner said, so it asks.
+# stated: "bold d is a vector"). A note, as a plain `style_mismatch` is: the symbol is the same.
 COURSE_NOTATION_CODE = "course_notation_mismatch"
 STYLE_CHECK = "equation.text_layer_style"
 
@@ -776,9 +775,8 @@ def text_layer_style_check(
     """The check `equation.text_layer_style` of a reading, the one place its code is chosen (the
     step and a reviewer's typed edit, `web.edit_check`, both call it). None when the text layer
     says nothing about style. Passed on a match. A cosmetic difference is `style_cosmetic` and a
-    meaning-level one `style_mismatch`, both notes (`core.triage.REASONS`: a heuristic about a
-    font); a meaning-level difference on a letter the course's notation memory has settled is
-    `COURSE_NOTATION_CODE`, which asks.
+    meaning-level one `style_mismatch`, or `COURSE_NOTATION_CODE` on a letter the course's notation
+    memory has settled: all notes (`core.triage.REASONS`).
 
     `regular_letters`: letters the layout knows to be plain. `course_bold`: letters the course
     notation writes bold (`notation_memory.course_bold_letters`). When the text layer shows no
@@ -1241,7 +1239,7 @@ def layer_checks(
         meaning = meaning or style.code in (COURSE_NOTATION_CODE, "style_mismatch")
     # Letter styles the text of the layer cannot show (italic against upright, bold against
     # bold italic): from the glyphs' fonts. Only when the symbols agree and the text-based
-    # style check has not asked already.
+    # style check has not said so already.
     if differ is False and (
         style is None or style.code not in (COURSE_NOTATION_CODE, "style_mismatch")
     ):
@@ -1395,22 +1393,36 @@ def _owes_main_reading(
 
 
 def _page_stream(element: Element) -> list[str] | None:
-    """The symbol stream of the page pass's reading of this span; None without one (the
-    flag is off, layout found the span alone, or the LaTeX does not convert)."""
+    """The symbol stream of the page pass's reading of this span, without its printed number;
+    None without one (the flag is off, layout found the span alone, or the LaTeX does not
+    convert)."""
     if element.page_status != "span" or not element.page_latex:
         return None
-    return math_canonical.latex_stream(element.page_latex)
+    return _without_number(
+        element.page_latex, element.equation_label
+    ) or math_canonical.latex_stream(element.page_latex)
 
 
-def _agrees(candidate: _Candidate, page: list[str] | None) -> bool | None:
-    """Does the candidate's reading say what the page pass's does? None when either side
-    has no reading to compare."""
+def _without_number(latex: str | None, label: str | None) -> list[str] | None:
+    """The stream of a reading that has the equation's own printed number in its formula, without
+    the number (the other reading may have it beside the formula). None when it has none."""
+    if not latex or not label:
+        return None
+    kept = glyph_reconcile.without_own_label(latex, label)
+    return math_canonical.latex_stream(kept) if kept is not None else None
+
+
+def _agrees(candidate: _Candidate, page: list[str] | None, label: str | None = None) -> bool | None:
+    """Does the candidate's reading say what the page pass's does, but for the equation's printed
+    number (`label`)? None when either side has no reading to compare."""
     if page is None or not candidate.usable or candidate.mathml is None:
         return None
     if candidate.output is None or not candidate.output.is_equation:
         return None
-    stream = math_canonical.mathml_stream(candidate.mathml)
-    return None if stream is None else stream == page
+    stream = _without_number(candidate.latex, label) or math_canonical.mathml_stream(
+        candidate.mathml
+    )
+    return stream == page if stream is not None else None
 
 
 def _lift(candidate: _Candidate) -> None:
@@ -1427,13 +1439,13 @@ def _lift(candidate: _Candidate) -> None:
 
 
 def _compare_readings(
-    candidate: _Candidate, page: list[str], *, both_shown: bool = False
+    candidate: _Candidate, page: list[str], *, label: str | None, both_shown: bool = False
 ) -> bool | None:
     """Record how the reading stands against the page pass's, and flag it when the two do not
     meet (module constants). Agreement raises the confidence (`_lift`). `both_shown`: the page
-    reading is offered beside it (a "Read again" of a reader's display), so the flag is
+    reading is offered beside it (a reader's display that was read again), so the flag is
     `READER_CROP_CODE`. Returns whether the two agree (None: nothing to compare)."""
-    agrees = _agrees(candidate, page)
+    agrees = _agrees(candidate, page, label)
     if agrees is None:
         return None
     if agrees:
@@ -1481,7 +1493,7 @@ def _serve_reader_reading(
         or crop.mathml is None
     ):
         return None
-    agrees = _agrees(crop, page)
+    agrees = _agrees(crop, page, element.equation_label)
     if agrees is None:  # (no symbol stream to compare: the crop's path says nothing either)
         return None
     from readablestem.pipeline.image_page import CONFIDENCE_VALUE
@@ -1754,7 +1766,7 @@ def transcribe(
     candidate = first = attempt(settings.model_for("equation"))
     calls = list(candidate.calls)
     page = _page_stream(element)  # the page pass's reading of this span, when it has one
-    first_agrees = _agrees(first, page)
+    first_agrees = _agrees(first, page, element.equation_label)
     if first_agrees:
         _lift(first)
     if (
@@ -1805,7 +1817,9 @@ def transcribe(
         candidate, other = served
     elif page is not None:
         rereading = IMAGE_PAGE_READER_REREAD_REASON in element.reasons
-        agrees = _compare_readings(candidate, page, both_shown=rereading)
+        agrees = _compare_readings(
+            candidate, page, label=element.equation_label, both_shown=rereading
+        )
         if rereading and agrees is False and element.page_latex:
             other = (element.page_latex, "page_reader")  # (the reader's reading, still offered)
     if layout.REASON_HALF_FRACTION in element.reasons:

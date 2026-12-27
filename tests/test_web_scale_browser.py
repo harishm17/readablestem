@@ -105,17 +105,15 @@ def test_accept_all_equations_from_the_keyboard_then_undo(site, browser, job):
     # The tools (sections, filter, accepting many at once) are one folded disclosure.
     tab_to(page, page.locator("details.list-tools > summary"))
     page.keyboard.press("Enter")
-    link = page.get_by_role("link", name=re.compile("Accept equations that passed every check"))
+    link = page.get_by_role("link", name=re.compile("Accept many equations"))
     assert "(2)" in link.inner_text()
     tab_to(page, link.first)
     page.keyboard.press("Enter")
     page.wait_for_url(re.compile(r"/accept/equations"))
     expect = sync_api.expect
-    expect(page.get_by_role("heading", level=1)).to_have_text(
-        "Accept equations that passed every check"
-    )
+    expect(page.get_by_role("heading", level=1)).to_have_text("Accept many equations")
     assert page.locator(".bulk-preview > li").count() == 2
-    accept = page.get_by_role("button", name="Accept the ticked equations").first  # one at each end
+    accept = page.get_by_role("button", name="Accept the selected equations").first
     presses = tab_to(page, accept)
     assert presses <= 20
     page.keyboard.press("Enter")
