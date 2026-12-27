@@ -202,6 +202,9 @@
   {# Same font size (marks.css, compare.compare_geometry); the letter shapes can differ
      a little because the student page's side is drawn in a TeX maths font (Latin Modern Math). #}
   <div class="pair-head"><p class="cmp-label">Your PDF</p>{{ enlarge(p.region_url, item.label|lower) }}</div>
+  {# On a phone the two stay large enough to tell one letter from another and scroll sideways
+     together (marks.css gives the least width); app.js shows the line under them. #}
+  <div class="crop-box"><div class="crop-scroll" role="group" aria-label="{{ item.label }} in the PDF and on the student page" tabindex="0">
   <div class="cmp-frame" id="cmp-{{ eid }}">
     <img class="cmp-image" src="{{ p.region_url }}" alt="{{ p.region_alt }}" width="{{ p.compare_size[0]|round|int }}" height="{{ p.compare_size[1]|round|int }}">
     {% if item.mathml %}
@@ -211,6 +214,7 @@
     {% endif %}
     {% if p.other %}{{ said_line(item, p.spoken) }}{{ version_b(p) }}{% endif %}
   </div>
+  </div><p class="crop-more" hidden>Wider than the screen: scroll sideways to see all of it.</p></div>
   {% elif item.mathml %}
   <p class="cmp-label">{{ student_page }}</p>
   <div class="cmp-row" tabindex="0" role="group" aria-label="{{ item.label }} on the student page"><div class="cmp-math cmp-math-plain">{{ item.mathml }}</div></div>

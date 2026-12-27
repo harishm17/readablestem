@@ -2339,6 +2339,8 @@ class PageMarks:
                 f"#cmp-{element.id}{{max-width:{geometry.max_width_px}px}}"
                 f"#cmp-{element.id} .cmp-math{{font-size:{geometry.font_cqw}cqw;"
                 f"margin-left:{geometry.left_cqw}cqw}}"
+                f"@media (max-width:40rem){{#cmp-{element.id}"
+                f"{{min-width:{geometry.min_width_px}px}}}}"
             )
         return "\n".join(rules) + "\n"
 

@@ -438,7 +438,7 @@ progress { width: 16rem; height: 1.1rem; accent-color: var(--accent); }
 .crop-scroll { overflow-x: auto; max-width: 100%; }
 .crop-scroll:focus-visible { outline-offset: 0; }
 .crop-scroll .crop-image { display: block; box-sizing: content-box; max-width: none; max-height: none; flex: none; border: 1px solid var(--border-subtle); background: var(--paper); }
-.crop-more { margin: var(--space-1) 0 0; color: var(--ink-muted); font-size: var(--step--1); }
+.crop-more { position: relative; z-index: var(--z-raised); margin: var(--space-1) 0 0; color: var(--ink-muted); font-size: var(--step--1); }
 /* The picture a decision card is about, drawn larger (`crop_image(..., zoom=true)`): centred in a
    box at least 8rem tall. Auto margins, not centring, so one wider than the box still scrolls
    from its left edge. */
@@ -645,6 +645,8 @@ mtable[data-aligned-rows="false"] mtd[columnalign="left"] { padding-left: 0.4em;
 .pair-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); }
 .pair-head .cmp-label, .pair-head .enlarge-link { margin: 0; white-space: nowrap; }
 .cmp-frame { container-type: inline-size; width: 100%; }
+/* The words between the pictures stay in view when a wide pair is scrolled sideways. */
+@media (max-width: 40rem) { .cmp-frame > p { position: sticky; left: 0; max-width: calc(100vw - 2.5rem); } }
 .cmp-label { margin: var(--space-3) 0 var(--space-1); font-size: var(--step-0); font-weight: 700; color: var(--ink); }
 .cmp-image:not(.table-crop) { width: 100%; }
 .cmp-image { display: block; height: auto; background: var(--paper); border: 1px solid var(--border-subtle); border-radius: var(--radius-control); }

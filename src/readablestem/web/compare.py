@@ -62,6 +62,7 @@ DEFAULT_FONT_PT = 10.0
 # Shown at most this many CSS px per point (a 10 pt equation at 35 px), and rendered at
 # twice that for sharp text on a 2x screen.
 COMPARE_PX_PER_PT = 3.5
+COMPARE_MIN_PX_PER_PT = 1.6  # 10 pt type at 16 px: below this "x" and "r" look alike
 
 
 # More letters than this missing, and twice as many as the student page has: other text.
@@ -725,6 +726,7 @@ class CompareGeometry:
     its font size and its left edge, so both rows are drawn at the same scale."""
 
     max_width_px: float  # the crop's natural display width
+    min_width_px: float  # its least width on a phone, where it scrolls sideways instead
     font_cqw: float
     left_cqw: float
     zoom: float  # pixels per point to render the crop at
@@ -735,6 +737,7 @@ def compare_geometry(element: Element, clip: BBox, *, max_side_px: int) -> Compa
     width = max(clip[2] - clip[0], 1.0)
     return CompareGeometry(
         max_width_px=round(width * COMPARE_PX_PER_PT, 1),
+        min_width_px=round(width * COMPARE_MIN_PX_PER_PT, 1),
         font_cqw=round(100 * font / width, 3),
         left_cqw=round(100 * max(element.bbox[0] - clip[0], 0.0) / width, 3),
         zoom=min(2 * COMPARE_PX_PER_PT, (max_side_px - 1) / width),

@@ -39,6 +39,8 @@
 - In a large window the answer stays at the foot while the picture and the text are scrolled; on a phone
   or a small laptop it follows what is judged, so it covers nothing. The A key moves to the main answer
   and Enter chooses it, so no key decides by itself.
+- On a phone a long equation keeps its letters large enough to tell apart, and its picture and the student
+  version scroll sideways together.
 - An equation carries the number printed in the PDF ("Equation 2.4"), and one without a number says so.
 - A figure's draft description comes straight after its picture, before the alt text. The review list is
   plain rows with one item open at a time.
