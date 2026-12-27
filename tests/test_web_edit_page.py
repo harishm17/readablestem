@@ -255,8 +255,9 @@ def test_a_paragraph_left_out_is_listed_to_put_back_named_in_the_record_and_not_
     assert "Discuss vectors and scalars" in (with_file(edits).html or "")
     assert not stored(edits).left_out_blocks
     assert edit_post(edits, PLAIN, action="put_back").status_code == 422  # not left out now
-    # Left out again, then undone.
-    edit_post(edits, PLAIN, action="leave_out")
+    # Left out again, from a decision's card this time (on to the next decision), then undone.
+    left = edit_post(edits, PLAIN, action="leave_out", after="review")
+    assert left.headers["location"] == f"/jobs/{edits.job_id}/review#decision-title"
     path = f"/jobs/{edits.job_id}/review"
     done = edits.browser.post(
         f"/jobs/{edits.job_id}/undo",

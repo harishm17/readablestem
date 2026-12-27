@@ -18,9 +18,9 @@
   ]
  },
  "pipeline_version": "0.5.42",
- "commit": "e83183f549f7e5493019db63d184b41146df7914",
+ "commit": "575312e1b215b7f2be8fd1c8b787965559a323c3",
  "provenance": {
-  "commit": "e83183f549f7e5493019db63d184b41146df7914",
+  "commit": "575312e1b215b7f2be8fd1c8b787965559a323c3",
   "clean": true,
   "pipeline_version": "0.5.42",
   "render_version": 19,
@@ -72,19 +72,19 @@
    "failed": []
   },
   "pages": 114,
-  "decisions": 4,
-  "per_page": 0.0351,
+  "decisions": 3,
+  "per_page": 0.0263,
   "document": {
    "p50": 0.0,
    "p95": 0.0,
-   "mean": 0.0851,
-   "max": 4.0
+   "mean": 0.0638,
+   "max": 3.0
   },
   "page": {
    "p50": 0,
    "p95": 0,
-   "mean": 0.0351,
-   "max": 4,
+   "mean": 0.0263,
+   "max": 3,
    "none": 0.9912
   },
   "kinds": {
@@ -103,13 +103,13 @@
    "figure": {
     "pages": 22,
     "documents": 10,
-    "decisions": 4,
-    "per_page": 0.1818,
+    "decisions": 3,
+    "per_page": 0.1364,
     "page": {
      "p50": 0,
      "p95": 0,
-     "mean": 0.1818,
-     "max": 4
+     "mean": 0.1364,
+     "max": 3
     }
    },
    "slide": {
@@ -150,7 +150,7 @@
    }
   },
   "items": {
-   "figure": 4
+   "figure": 3
   },
   "reasons": {
    "description_not_enough": {
@@ -158,8 +158,8 @@
     "per_100_pages": 2.63
    },
    "reader_doubt": {
-    "decisions": 2,
-    "per_100_pages": 1.75
+    "decisions": 1,
+    "per_100_pages": 0.88
    }
   },
   "not_compared": {
@@ -171,13 +171,9 @@
    {
     "upload": "r19_poster_codesign",
     "pages": 1,
-    "decisions": 4,
-    "per_page": 4.0,
+    "decisions": 3,
+    "per_page": 3.0,
     "asked": [
-     [
-      "p1-e11",
-      2
-     ],
      [
       "p1-e12",
       2
@@ -192,6 +188,7 @@
      ]
     ],
     "optional": [
+     "p1-e11",
      "p1-e18",
      "p1-e20",
      "p1-e22",
@@ -205,8 +202,6 @@
     "per_page": 0.0,
     "asked": [],
     "optional": [
-     "p2-e1",
-     "p2-e2",
      "p2-e3"
     ]
    },
@@ -217,8 +212,6 @@
     "per_page": 0.0,
     "asked": [],
     "optional": [
-     "p2-e1",
-     "p2-e2",
      "p2-e3"
     ]
    },
@@ -253,11 +246,7 @@
     "per_page": 0.0,
     "asked": [],
     "optional": [
-     "p2-e1",
-     "p2-e2",
-     "p2-e3",
-     "p2-e4",
-     "p2-e5"
+     "p2-e3"
     ]
    },
    {
@@ -267,11 +256,7 @@
     "per_page": 0.0,
     "asked": [],
     "optional": [
-     "p2-e1",
-     "p2-e2",
-     "p2-e3",
-     "p2-e4",
-     "p2-e5"
+     "p2-e3"
     ]
    },
    {
@@ -391,17 +376,10 @@
     "per_page": 0.0,
     "asked": [],
     "optional": [
-     "p1-e1",
-     "p1-e10",
      "p1-e11",
-     "p1-e12",
-     "p1-e2",
      "p1-e3",
-     "p1-e4",
      "p1-e5",
-     "p1-e6",
      "p1-e7",
-     "p1-e8",
      "p1-e9"
     ]
    },
@@ -415,19 +393,9 @@
      "p10-e13",
      "p8-e19",
      "p8-e5",
-     "p9-e1",
      "p9-e12",
-     "p9-e13",
-     "p9-e15",
-     "p9-e16",
-     "p9-e17",
-     "p9-e2",
-     "p9-e3",
      "p9-e4",
-     "p9-e5",
-     "p9-e6",
-     "p9-e8",
-     "p9-e9"
+     "p9-e8"
     ]
    },
    {
@@ -444,29 +412,9 @@
      "p2-e3",
      "p2-e37",
      "p2-e5",
-     "p6-e1",
-     "p6-e10",
-     "p6-e13",
      "p6-e16",
-     "p6-e17",
-     "p6-e18",
-     "p6-e2",
-     "p6-e22",
-     "p6-e24",
-     "p6-e3",
-     "p6-e5",
-     "p6-e8",
      "p8-e1",
-     "p8-e11",
-     "p8-e14",
-     "p8-e15",
-     "p8-e19",
-     "p8-e3",
-     "p8-e4",
-     "p8-e5",
-     "p8-e7",
-     "p8-e8",
-     "p8-e9"
+     "p8-e4"
     ]
    },
    {
@@ -476,22 +424,6 @@
     "per_page": 0.0,
     "asked": [],
     "optional": [
-     "p1-e1",
-     "p1-e16",
-     "p1-e17",
-     "p1-e18",
-     "p1-e19",
-     "p1-e2",
-     "p1-e20",
-     "p1-e21",
-     "p1-e22",
-     "p1-e23",
-     "p1-e24",
-     "p1-e3",
-     "p1-e4",
-     "p1-e5",
-     "p1-e6",
-     "p1-e7",
      "p3-e7"
     ]
    },
@@ -5343,9 +5275,9 @@
     },
     {
      "page": "Page 5",
-     "sha256": "a611057f3e35801ae4b29d8b7b45567d29b00bd2b72978101e470fdad51f131e",
+     "sha256": "0d4f46ac6a7eef28ef0dc0b28e71ea2f009109b84dbe2e9350deb38f264c0979",
      "count": 8,
-     "words": 90
+     "words": 91
     },
     {
      "page": "Page 6",
@@ -5397,9 +5329,9 @@
     },
     {
      "page": "Page 14",
-     "sha256": "85df23fd7e640e4b3d9f0c392bb64210ac084944207eddcb1ec2f7cd24175853",
+     "sha256": "bdd3c62e7b339719fd830f1a4050207183de9e3ecc81e55ed8006646b658a0a4",
      "count": 16,
-     "words": 168
+     "words": 169
     },
     {
      "page": "Page 15",
@@ -5481,9 +5413,9 @@
     },
     {
      "page": "Page 28",
-     "sha256": "914532bacb663ac440d6e74a31dd54049bb4645a52424bdca0b321bc157a31f9",
+     "sha256": "d777d6ebd0e4e7d021de315762af3d10082bbadcae3198d199e63c34253a3553",
      "count": 11,
-     "words": 103
+     "words": 104
     },
     {
      "page": "Page 29",

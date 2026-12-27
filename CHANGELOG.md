@@ -13,7 +13,11 @@
   back from the PDF are notes to look at.
 - A page read from its picture says so once, not on every line of it, and a note that holds for several
   figures of a page is one line naming them.
-- The picture beside a question about words shows the lines around them.
+- A question about one symbol or word names it ("Does the PDF have “c” or “0” here?") and has a button
+  for each reading. A line added from the PDF can be left out in one step. Every card says why it is
+  shown, and an optional one says it can be skipped.
+- The picture beside a question about words shows the lines around them, and a line says when it shows
+  other items too.
 - A formula in a sentence is marked where the page prints it, not on its whole paragraph, so the marks
   no longer cover the text, and the picture beside the question shows the formula with a few words
   around it. A table's card lists what was hard to read in it, each as a whole word.
