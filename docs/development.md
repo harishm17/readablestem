@@ -100,7 +100,7 @@ proof.yml`) checks out the tag's own code and lockfile, so a branch cannot chang
 it runs weekly and by hand. CodeQL (`codeql.yml`) scans on `main` and
 weekly. The slow-machine replay of the whole corpus (`tests/test_determinism.py`, about 17
 minutes) is a `slow` test, run by hand before a release. The EPUB validators (`epub.yml`)
-run on changes to the export. No workflow calls a paid model: the live measurements of
+run on a pull request that changes the export, and by hand. No workflow calls a paid model: the live measurements of
 `docs/eval.md` are run by hand.
 
 **Shards.** `pytest --shard 2/3` runs the second of three shards (`tests/_sharding.py`,
@@ -140,7 +140,7 @@ state.
 Playwright's Chromium (`~/.cache/ms-playwright`) and axe-core are cached with `actions/cache`.
 
 **Cancelling.** A newer push to a pull request cancels that pull request's earlier runs of
-`ci.yml`, `codeql.yml` and `proof.yml` (and `eval-guard.yml`). Runs on `main` and manual
+`ci.yml`, `epub.yml` and `eval-guard.yml`. Runs on `main` and manual
 runs are never cancelled.
 
 ## Speech oracles (optional)

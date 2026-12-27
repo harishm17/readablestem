@@ -20,7 +20,7 @@ concurrency:
 # Actions are pinned to full commit SHAs (tag in the comment). Tags and SHAs checked with
 # `gh api repos/<owner>/<repo>/git/ref/tags/<tag>` on 2026-10-07 (artifact actions on
 # 2026-11-03). setup-uv publishes no floating major tag (no `v10`), so it must be pinned to
-# an exact release. Dependabot (.github/dependabot.yml) proposes updates weekly.
+# an exact release. Dependabot (.github/dependabot.yml) proposes updates monthly.
 
 jobs:
   # What runs where (docs/development.md, "CI"). Production runs Python 3.12 (Dockerfile), so
