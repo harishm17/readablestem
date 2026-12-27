@@ -74,7 +74,7 @@
 - Other pages stay quick while many large documents are opened: a request holds no database connection while
   it draws one. Two long documents and four short ones are drawn at once, so a short one does not wait behind
   long ones. With twenty of up to 100 pages opened together, the slowest check that the site is up took
-  1 second, not 14, and the drafts themselves came sooner.
+  under 2 seconds, not 13, and the drafts themselves came sooner.
 - Somebody whose access is removed while a document is being drawn for them no longer gets it. A document
   deleted meanwhile answers “not found”, not an error; “Download all” goes on without it, and a joined file
   says that its parts changed.
