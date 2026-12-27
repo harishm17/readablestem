@@ -14,6 +14,8 @@ are shown. After the demo is converted again a page may no longer be in it: it i
 - **Pictures** are drawn once for the process and kept (`_draw`). Only the pictures the page
   itself shows have an address, so a visitor cannot make the server draw anything else, or
   the same thing twice.
+- **The first visitors after a start** wait while the page's parts and its pictures are made,
+  once for all of them (`web.once`).
 """
 
 from __future__ import annotations
@@ -23,8 +25,6 @@ import json
 import re
 import threading
 from dataclasses import dataclass
-from functools import cache
-from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request
@@ -37,6 +37,7 @@ from readablestem.web import heading_groups, listen, page_images, script_table
 from readablestem.web.compare import region_pixels
 from readablestem.web.deps import render
 from readablestem.web.mathml import try_sanitize_mathml
+from readablestem.web.once import made_once
 from readablestem.web.page_cut import blocks
 from readablestem.web.review import group_fixes, item_labels
 from readablestem.web.routes.pages import hero, public_page
@@ -100,13 +101,10 @@ class Comparison:
     pdf: bytes
 
 
-@cache
-def comparison(
-    folder: Path = DEMO_DIR,
-    pages: tuple[int, ...] = PAGES,
-) -> Comparison | None:
-    """What the page shows of a stored demo; None when its files are not in this build."""
-    files = [folder / name for name in ("report.json", "index.html", "source.pdf")]
+@made_once
+def comparison() -> Comparison | None:
+    """What the page shows of the stored demo; None when its files are not in this build."""
+    files = [DEMO_DIR / name for name in ("report.json", "index.html", "source.pdf")]
     if not all(file.is_file() for file in files):
         return None
     raw = [file.read_bytes() for file in files]
@@ -116,7 +114,7 @@ def comparison(
     version = hashlib.sha256(b"".join(raw)).hexdigest()[:12]
     builder = _Builder(result, version)
     converted = converted_pages(document)
-    shown = [n for n in pages if n in converted and n - 1 in result.page_sizes]
+    shown = [n for n in PAGES if n in converted and n - 1 in result.page_sizes]
     return Comparison(
         pages=builder.pages(shown, converted),
         rows=builder.rows(),
@@ -346,19 +344,24 @@ def document_css(document: str) -> str:
 
 # --------------------------------------------------------------------------- the pictures
 
-_LOCK = threading.Lock()
 _DRAWN: dict[str, bytes] = {}
+# One for each picture, so that whoever waits, waits for the picture they asked for.
+_LOCKS: dict[str, threading.Lock] = {}
+_ONE_AT_A_TIME = threading.Lock()
 
 
 def _draw(shown: Comparison, name: str) -> bytes:
-    """The picture, drawn by the first request for it and kept for the process. One at a
-    time: requests that arrive together wait for the one that draws."""
+    """The picture, drawn by the first request for it and kept for the process. A finished one
+    is handed out at once. The others are drawn one at a time, and requests for the same one
+    wait for the one that draws it."""
     key = f"{shown.version}/{name}"
-    with _LOCK:
+    if (png := _DRAWN.get(key)) is not None:
+        return png
+    with _LOCKS.setdefault(key, threading.Lock()):
         if key not in _DRAWN:
             page, element_id = shown.pictures[name]
             fix = shown.result.fix_for(element_id) if element_id else None
-            with page_images.render_slot("demo-compare"):
+            with _ONE_AT_A_TIME, page_images.render_slot("demo-compare"):
                 if fix is None:
                     _DRAWN[key] = page_images.render_page(shown.pdf, page)
                 else:

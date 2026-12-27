@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import re
+import threading
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
@@ -54,3 +56,27 @@ def test_a_picture_is_drawn_once_and_only_when_the_page_shows_it(env, monkeypatc
         for other in ("page-1000", "p1-e0", "page-4%2F..", "report"):
             assert client.get(f"/demo/compare/pictures/{other}.png").status_code == 404
     assert len(drawn) == len(urls)
+
+
+def test_a_finished_picture_does_not_wait_for_one_being_drawn(env, monkeypatch):
+    drawing, go_on = threading.Event(), threading.Event()
+
+    def child(args, pdf, timeout_s):
+        if args[1] == "7":  # page 8
+            drawing.set()
+            go_on.wait(30)
+        return page_images.PNG_MAGIC + b"picture"
+
+    monkeypatch.setattr(page_images, "_child", child)
+    monkeypatch.setattr(demo_compare, "_DRAWN", {})
+    with env.running() as client, ThreadPoolExecutor(2) as visitors:
+        first, slow = (f"/demo/compare/pictures/page-{n}.png" for n in (3, 8))
+        assert client.get(first).status_code == 200
+        waiting = visitors.submit(client.get, slow)
+        try:
+            assert drawing.wait(10)
+            assert visitors.submit(client.get, first).result(timeout=10).status_code == 200
+            assert not waiting.done()
+        finally:
+            go_on.set()
+        assert waiting.result(timeout=10).status_code == 200

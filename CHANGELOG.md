@@ -78,6 +78,8 @@
 - Somebody whose access is removed while a document is being drawn for them no longer gets it. A document
   deleted meanwhile answers “not found”, not an error; “Download all” goes on without it, and a joined file
   says that its parts changed.
+- Several people opening the demo right after a release wait less, and no longer hold up other pages. Its
+  pages are made once for all of them, not once for each, and a finished picture no longer waits for another.
 
 ## Pipeline 0.5.42, render 19 (2026-12-27): the whole site redrawn and reworded, and review asks only what matters
 
