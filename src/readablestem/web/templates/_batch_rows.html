@@ -64,7 +64,7 @@
     <p id="batch-download-note">Offered when every document has finished converting.</p>
     {% elif ready %}
     <p><a class="button" id="batch-download" href="/app/batch/{{ result_id }}/download">Download {{ ready }} {{ "document" if ready == 1 else "documents" }} (zip)</a></p>
-    {% if held_back %}<p id="batch-download-note">{{ held_back }} left out: decisions still to make.</p>{% endif %}
+    {% if held_back %}<p id="batch-download-note">{{ held_back }} left out: questions still to answer.</p>{% endif %}
     {% else %}
     <p id="batch-download-note">No document here is ready to download yet{% if held_back %}: {{ held_back }} still {{ "needs" if held_back == 1 else "need" }} review{% endif %}.</p>
     {% endif %}

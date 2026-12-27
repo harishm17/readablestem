@@ -214,29 +214,14 @@ def stage_lines(progress: dict[str, Any] | None) -> list[StageLine]:
     return lines
 
 
-def wait_words(seconds: float | None) -> str | None:
-    """ "less than a minute", "about 1 minute", "about 12 minutes"; None when unknown."""
-    if seconds is None or seconds < 0:
-        return None
-    minutes = round(seconds / 60)
-    if minutes < 1:
-        return "less than a minute"
-    return f"about {plural(minutes, 'minute')}"
-
-
-def queue_sentence(ahead: int, yours: int, seconds: float | None) -> str:
-    """The waiting status (MF17): place, an estimate that says what it is made from, and
-    that leaving is fine."""
+def queue_sentence(ahead: int, yours: int) -> str:
+    """The waiting status (MF17): the place in line. No time is promised."""
     if ahead == 0:
-        place = "Your document is next in line"
-    else:
-        place = f"{plural(ahead, 'document')} ahead of yours"
-        if yours:
-            place += f" ({yours} {'is' if yours == 1 else 'are'} yours)"
-    wait = wait_words(seconds)
-    # An estimate from the pace of recent conversions, not a promise: it says so.
-    estimate = f", {wait} to go (an estimate)" if wait else ""
-    return f"{place}{estimate}. You can leave this page; it keeps its place."
+        return "Your document is next in line."
+    place = f"{plural(ahead, 'document')} ahead of yours"
+    if yours:
+        place += f" ({yours} {'is' if yours == 1 else 'are'} yours)"
+    return f"{place}."
 
 
 # --------------------------------------------------------------------------- how long
@@ -313,14 +298,14 @@ def open_decisions_line(count: int, audience: str = "owner") -> str:
     """The sentence about the decisions still open, for who is reading (`views.audience_of`).
     The owner has them to make before sharing; a reviewer may make them; a reader cannot, and
     is told only that the owner is still checking."""
-    many = plural(count, "decision")
+    many = plural(count, "question")
     if audience == "reader":
         return OWNER_STILL_CHECKING
     if audience == "reviewer":
-        return f"{many} {'is' if count == 1 else 'are'} still open. You can review them."
+        return f"{many} {'is' if count == 1 else 'are'} still open. You can answer them."
     # "Before you give it to students", not "before you share it": sharing with a colleague
     # to work on it together is fine at any time, and is a different act (`share.html`).
-    return f"{many} {'needs' if count == 1 else 'need'} you before you give it to students."
+    return f"{many} {'needs' if count == 1 else 'need'} an answer before you give it to students."
 
 
 # --------------------------------------------------------------------------- before/after

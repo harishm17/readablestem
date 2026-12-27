@@ -17,7 +17,7 @@
   {% if job.finished and job.status == "done" and job.summary and job.page and job.audience != "reader" and not job.is_sample %}
     {% if state.key == "needs_decisions" and job.can_review %}
       {% set n = job.summary.counts.decisions %}
-      {% set next_step = ("/jobs/" ~ job.id ~ "/review" ~ ("?item=" ~ job.page.first_open if job.page.first_open else ""), "Review " ~ n ~ (" decision" if n == 1 else " decisions")) %}
+      {% set next_step = ("/jobs/" ~ job.id ~ "/review" ~ ("?item=" ~ job.page.first_open if job.page.first_open else ""), "Answer " ~ n ~ (" question" if n == 1 else " questions")) %}
     {% elif state.download_in_status %}
       {% set next_step = ("/jobs/" ~ job.id ~ "/download", "Download the HTML file") %}
     {% endif %}
@@ -26,8 +26,11 @@
   {% endif %}
   {# Beside the download, the look the checks cannot replace: the student page against the PDF. #}
   {% set compare = next_step and state.download_in_status and job.finished and job.can_review and job.page and job.page.has_pages and not job.is_sample %}
-  <p class="status-line">{{ status_badge(state.badge, state.label) }}
-    <span class="status-text">{{ state.message }}{% if compare and not job.page.finish.read_on %} Compare it with the PDF before {{ "you post it" if job.is_owner else "it is posted" }}. Automatic checks can miss errors.{% elif state.key == "not_checked" %} Read it through before students get it.{% endif %}</span></p>
+  {# The label heads the page of a finished document. While it converts, the running step is said
+     here for a screen reader, once a step; the list under it shows the same step to the eye. #}
+  {% set level = "h2" if job.finished else "p" %}
+  <{{ level }} class="status-line">{{ status_badge(state.badge, "Ready to compare" if compare and state.key in ("ready", "ready_remains", "not_checked") else "Waiting to start" if state.key == "waiting" else state.label) }}</{{ level }}>
+  <p class="status-text{% if state.key == "converting" and job.stage_lines %} visually-hidden{% endif %}">{{ state.message }}{% if compare and not job.page.finish.read_on %} Compare it with the PDF before {{ "you post it" if job.is_owner else "it is posted" }}. Automatic checks can miss errors.{% elif state.key == "not_checked" %} Read it through before students get it.{% endif %}</p>
   {% if next_step %}<p class="status-next"><a class="button" id="next-step" href="{{ next_step[0] }}">{% if next_step[1].startswith("Download") %}{{ icon("download") }}{% endif %}<span>{{ next_step[1] }}</span></a>{% if compare %} <a class="button-secondary" id="fix-a-page" href="/jobs/{{ job.id }}/review?mode=page&amp;page=1">Compare with the PDF</a>{% endif %}</p>{% endif %}
   {# A stopped source: every file or command that stopped it, from LaTeX's own report
      (web/views.py, `source_stop_names`). Names from the source, escaped. #}

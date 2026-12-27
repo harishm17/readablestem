@@ -9,12 +9,12 @@
 {% block content %}
 <p class="crumb"><a href="/jobs/{{ job.id }}">Back to the document</a></p>
 <h1>Download a draft of {{ job.filename }}?</h1>
-<p>{{ decisions }} {{ "decision is" if decisions == 1 else "decisions are" }} still open.
+<p>{{ decisions }} {{ "question is" if decisions == 1 else "questions are" }} still open.
   {{ draft }}</p>
 <p>The file's name ends in “-draft”, and its first line says:</p>
 <p class="draft-mark" role="note">{{ banner }}</p>
 <ul class="actions">
-  <li><a class="button" href="{{ review_url }}">Review {{ decisions }} {{ "decision" if decisions == 1 else "decisions" }} first</a></li>
+  <li><a class="button" href="{{ review_url }}">Answer {{ decisions }} {{ "question" if decisions == 1 else "questions" }} first</a></li>
   <li>
     <form method="post" action="/jobs/{{ job.id }}/draft" class="inline-form">
       <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">

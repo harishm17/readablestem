@@ -286,7 +286,7 @@ def test_the_whole_review_can_be_done_without_javascript(site, browser, job):
     context, page = open_page(browser, site, viewport=PHONE, javascript=False)
     url = f"{site.base}/jobs/{job}/review"
     page.goto(f"{site.base}/jobs/{job}")
-    page.get_by_role("link", name=re.compile(r"^Review \d+ decisions?$")).click()
+    page.get_by_role("link", name=re.compile(r"^Answer \d+ questions?$")).click()
     assert page.locator("#decision-title").inner_text().startswith("Should the ω be bold here?")
     # Decision 1: the omega must be bold; the suggested fix is one button.
     page.get_by_role("button", name="Use bold ω in equation 1").click()
@@ -307,7 +307,7 @@ def test_the_whole_review_can_be_done_without_javascript(site, browser, job):
     assert page.locator(".page-scroll .box-required").count() == 0
     review_page = page.url
     page.goto(f"{site.base}/jobs/{job}")
-    assert page.locator("#job-status .status-badge").inner_text() == "Converted"
+    assert page.locator("#job-status .status-badge").inner_text() == "Ready to compare"
     page.goto(review_page)
     # The optional checks still open without scripts.
     page.get_by_role("link", name=re.compile("^Optional items")).click()

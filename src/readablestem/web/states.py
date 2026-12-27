@@ -563,7 +563,7 @@ def _retry_step(job: Facts, left: int) -> Step:
         f"Try again ({left} left)",
         f"/jobs/{job.id}/retry",
         form=True,
-        explain="This does not count toward your daily pages. What was already converted is kept.",
+        explain="This does not count toward your daily pages.",
     )
 
 

@@ -2233,15 +2233,13 @@ step, not for each element, so a screen reader hears each step once.
 - The steps (`_job_progress.html`, `#job-progress`) are polled apart from the status, outside the live
   region. Each count moves on its own events: the layout's pages (`layout.analyze(on_page=...)`), the
   pages read from their pictures (`image_page.run(on_page=...)`), then equations, figures and tables.
-- The estimate is the pages ahead in the worker's claim order, what is left of the jobs converting
-  and the job's own pages, at the pace of the last 20 finished jobs (`views.seconds_per_page`), and
-  is called an estimate. There is no percentage and no finish time.
+- A waiting document says its place in line (`job_page.queue_sentence`). There is no percentage, no
+  estimate and no finish time.
 - How long it has been stands outside the live region (`_wait_note.html`, `JobView.waiting_since`; a
   waiting job that was tried again says nothing, since its upload is not when it began). Past ten
   minutes or twice its own estimate, whichever is more (`job_page.slow_after`), a note in its own
   polite region says it is slow and that nothing is lost.
-- `#last-checked` says when the page last asked. It is outside the live region because a 204 changes
-  nothing on purpose. When a poll fails, `_poll_failed.html` says so.
+- When a poll fails, `_poll_failed.html` says so. A poll that changes nothing (204) is silent.
 - Without JavaScript the page links to itself, and `?auto=1` reloads it every 15 s, only when chosen.
 - `#notify-box` offers a browser notification. Nothing is asked until its button is pressed, and it is
   sent only when the page is not in front.

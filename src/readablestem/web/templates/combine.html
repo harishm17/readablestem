@@ -15,7 +15,7 @@
   <li class="parts-row">
     <span class="parts-name">Pages {{ row.label }}:
       {% if row.ready %}ready to combine{% elif row.state %}{{ row.state.label|lower }}{% else %}not available{% endif %}
-      {%- if row.open %} ({{ row.open }} {{ "decision" if row.open == 1 else "decisions" }} to make){% endif %}</span>
+      {%- if row.open %} ({{ row.open }} {{ "question" if row.open == 1 else "questions" }} to answer){% endif %}</span>
     {% if row.review_href %}<a href="{{ row.review_href }}">Review<span class="visually-hidden"> the {{ row.open }} {{ "decision" if row.open == 1 else "decisions" }} in pages {{ row.label }}</span></a>{% endif %}
     <a href="/jobs/{{ row.id }}">Open<span class="visually-hidden"> pages {{ row.label }}</span></a>
   </li>
