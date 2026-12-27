@@ -75,6 +75,7 @@ STEP_JOBS = 50
 def admin_context(request: Request) -> dict[str, Any]:
     ctx = get_ctx(request)
     since = utc_today() - timedelta(days=AGGREGATE_DAYS)
+    snapshot = ctx.guard.snapshot()  # over its own connection, so before this one is taken
     with session_scope(ctx.factory) as session:
         today = utc_today()
         listed = list(
@@ -147,7 +148,6 @@ def admin_context(request: Request) -> dict[str, Any]:
         }
         # The queue in the words of every other page (F-213): how many jobs are in each
         # state of the table (`web.states`), in the table's order.
-        snapshot = ctx.guard.snapshot()
         closed = (
             snapshot.remaining_usd is not None and snapshot.remaining_usd <= ctx.min_headroom_usd
         )

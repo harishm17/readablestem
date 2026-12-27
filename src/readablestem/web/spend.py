@@ -57,7 +57,6 @@ from __future__ import annotations
 import threading
 import uuid
 from collections.abc import Callable, Mapping, Sequence
-from contextlib import nullcontext
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from typing import Any
@@ -70,7 +69,15 @@ from readablestem.config import Settings
 from readablestem.core.budget import BudgetExceeded, Reservation, SpendGuard
 from readablestem.web.access import OPEN, POOL_OPEN
 from readablestem.web.database import insert_ignore, rowcount, utc_today
-from readablestem.web.db import QuotaDay, SpendDay, SpendHold, User, session_scope, utcnow
+from readablestem.web.db import (
+    QuotaDay,
+    SpendDay,
+    SpendHold,
+    User,
+    read_scope,
+    session_scope,
+    utcnow,
+)
 
 # Float sums of many small costs drift by ~1e-16; this keeps an exact fit under the cap.
 _EPSILON = 1e-9
@@ -326,13 +333,14 @@ class DbSpendGuard:
         used_up = self._share_used(self.open_user_cap_usd - headroom_usd)
         return or_(User.access_tier != OPEN, ~used_up.where(QuotaDay.user_id == User.id).exists())
 
-    def used_share(self, user_id: str, headroom_usd: float) -> bool:
+    def used_share(self, user_id: str, headroom_usd: float, held: Session | None = None) -> bool:
         """Has the new account `user_id` spent so much today that less than `headroom_usd` of its
-        share is left? What its calls hold does not count: most of a hold comes back."""
+        share is left? What its calls hold does not count: most of a hold comes back. `held`: as
+        `snapshot` takes it."""
         if self.open_user_cap_usd is None:
             return False
         used_up = self._share_used(self.open_user_cap_usd - headroom_usd)
-        with session_scope(self.factory) as session:
+        with read_scope(self.factory, held) as session:
             return session.scalar(used_up.where(QuotaDay.user_id == user_id)) is not None
 
     def _share_used(self, spent_usd: float) -> Select[str]:
@@ -518,12 +526,12 @@ class DbSpendGuard:
                 return "person"
         return None
 
-    def snapshot(self, session: Session | None = None) -> SpendSnapshot:
-        """Today's books, read in `session` when the caller has one open: a second connection
-        asked for while a claim holds its lock is how a pool runs dry."""
+    def snapshot(self, held: Session | None = None) -> SpendSnapshot:
+        """Today's money. `held`: the session the caller has open, if it has one (`db.read_scope`).
+        Only reads take one: a reservation and its settlement commit on their own."""
         day = self._today()
-        with nullcontext(session) if session is not None else session_scope(self.factory) as db:
-            row = db.execute(
+        with read_scope(self.factory, held) as session:
+            row = session.execute(
                 select(
                     SpendDay.spent_usd,
                     SpendDay.held_usd,
@@ -531,7 +539,7 @@ class DbSpendGuard:
                     SpendDay.open_held_usd,
                 ).where(SpendDay.day == day)
             ).first()
-        spent, held, open_spent, open_held = (
+        spent, on_hold, open_spent, open_held = (
             (float(row[0]), float(row[1]), float(row[2]), float(row[3]))
             if row
             else (0.0, 0.0, 0.0, 0.0)
@@ -539,7 +547,7 @@ class DbSpendGuard:
         return SpendSnapshot(
             day=day,
             spent_usd=spent,
-            held_usd=held,
+            held_usd=on_hold,
             cap_usd=self.cap_usd,
             open_spent_usd=open_spent,
             open_held_usd=open_held,

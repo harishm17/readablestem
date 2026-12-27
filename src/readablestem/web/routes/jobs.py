@@ -618,7 +618,7 @@ def _remade(ctx: AppContext, session: Session, job: Job) -> bool:
     try:
         result = DocumentResult.model_validate(job.result_json or {})
         with (
-            notation.in_force(ctx.factory, ctx.settings, job.id),
+            notation.in_force(ctx.factory, ctx.settings, job.id, session),
             figure_images.recorded() as pictures,
             drafts.cleaned_equations(job.id),
         ):
@@ -768,7 +768,7 @@ def served_html(ctx: AppContext, session: Session, job: Job, state: output.Expor
                 )
             return output.marked(html, state)
 
-        with notation.in_force(ctx.factory, ctx.settings, job.id) as options:
+        with notation.in_force(ctx.factory, ctx.settings, job.id, session) as options:
             made_from = (
                 *_moves(job),
                 assemble.RENDER_VERSION,
@@ -2021,7 +2021,7 @@ def load_job_status(request: Request, job_id: str, user: CurrentUser) -> JobView
     def viewed(job: Job, _state: output.ExportState) -> JobView:
         # Today's budget matters to a waiting job and to the parts listed beside one.
         waits = job.status == JobStatus.QUEUED or bool(job.part_group)
-        closed = waits and conversions_closed(ctx, user) is not None
+        closed = waits and conversions_closed(ctx, user, session) is not None
         return job_view(
             session,
             job,
