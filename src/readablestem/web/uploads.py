@@ -76,6 +76,7 @@ REJECTION_STATUS = {
     "encrypted": 422,
     "unreadable": 422,
     "damaged": 422,
+    "too_slow": 422,  # a child was stopped at its time limit: nothing is known of the file
     "no_pages": 422,
     "too_many_pages": 422,
     "page_too_large": 422,
@@ -93,6 +94,7 @@ REJECTION_STATUS = {
     "office_old_or_locked": 422,
     "office_unsafe": 422,
     "office_failed": 422,
+    "office_slow": 422,  # ... and so for a Word or PowerPoint file
     "office_busy": 503,
     "office_budget": 422,  # several Word files in one upload used up the time for them
 }
@@ -307,7 +309,7 @@ def inspect_pdf_isolated(
     allow_image_pages: bool = False,
 ) -> int:
     """The page count, or UploadRejected, from `web.pdf_probe.inspect` in a child process; a crash
-    or hang is "unreadable".
+    is "unreadable", a check stopped at `timeout_s` "too_slow".
 
     Cheap checks (empty, magic bytes) run here first so obvious junk never starts a child.
     Costs about 0.1 s per upload. Call it from a worker thread, not the event loop.
@@ -375,9 +377,9 @@ def inspect_upload(
 
 
 def _run_child(args: list[str], data: bytes, timeout_s: float, *, moved: bool = False) -> bytes:
-    """The stdout of a `pdf_probe` child that reads `data`; `UploadRejected("unreadable")` where
-    it does not finish in time or cannot start, `"too_large"` where it ran out of memory without
-    an answer (`_out_of_memory`). The child is told the bytes are moved where
+    """The stdout of a `pdf_probe` child that reads `data`; `UploadRejected("too_slow")` where it
+    does not finish in time (a long file can be a good one), `"unreadable"` where it cannot start,
+    `"too_large"` where it ran out of memory without an answer (`_out_of_memory`). The child is told the bytes are moved where
     `moved` or `data` is `structure_move.Moved`: the server vouches for them."""
     command = [sys.executable, "-m", "readablestem.web.pdf_probe", *args]
     try:
@@ -385,7 +387,9 @@ def _run_child(args: list[str], data: bytes, timeout_s: float, *, moved: bool = 
         # messages (stderr) are discarded, never logged.
         env = child_env(moved=moved or isinstance(data, structure_move.Moved))
         completed = sandbox.run_confined(command, env, data, timeout_s)
-    except (subprocess.TimeoutExpired, OSError):
+    except subprocess.TimeoutExpired:
+        raise UploadRejected("too_slow") from None
+    except OSError:
         raise UploadRejected("unreadable") from None
     if _out_of_memory(completed.returncode):
         raise UploadRejected("too_large")
@@ -402,7 +406,8 @@ def _run_move_child(
     over `max_bytes` (and a line for its answer): `UploadRejected("too_large")`. The bytes are
     read as they come, so nothing over the cap is held here. A child that does not end with exit
     code 0 (it died part-way through its output) gives `UploadRejected("unreadable")`, never
-    its bytes; one that ran out of memory without an answer (`_out_of_memory`), "too_large"."""
+    its bytes; one that ran out of memory without an answer (`_out_of_memory`), "too_large"; one
+    stopped at `timeout_s`, "too_slow"."""
     with sandbox.confined(
         [sys.executable, "-m", "readablestem.web.pdf_probe", *args], child_env()
     ) as (argv, env):
@@ -454,10 +459,10 @@ def _read_moved(
         stop.cancel()
         sandbox.stop(child)  # one that is done is not touched; one still running is stopped
         feeder.join()
-    if fired.is_set() or status != 0:  # a child that died has not said it all, whatever it said
-        raise UploadRejected(
-            "too_large" if not fired.is_set() and _out_of_memory(status) else "unreadable"
-        )
+    if fired.is_set():
+        raise UploadRejected("too_slow")
+    if status != 0:  # a child that died has not said it all, whatever it said
+        raise UploadRejected("too_large" if _out_of_memory(status) else "unreadable")
     return line, bytes(body)
 
 
@@ -561,8 +566,8 @@ def extract_part_isolated(
 ) -> bytes:
     """A new PDF of just the 0-based `pages` of `data` (in that order), cut out in a child
     process like the probe, with the pictures sharper than `pdf_probe.SHRINK_ABOVE_DPI`
-    saved at `SHRINK_TO_DPI` when `shrink`. Raises `ExtractFailed`. Call it from a worker
-    thread, not the event loop."""
+    saved at `SHRINK_TO_DPI` when `shrink`. Raises `ExtractFailed`, or `UploadRejected("too_slow")`
+    where it took over `timeout_s`. Call it from a worker thread, not the event loop."""
     spec = ",".join(str(p) for p in pages)
     command = [
         sys.executable,
@@ -575,7 +580,9 @@ def extract_part_isolated(
     try:
         env = child_env(moved=isinstance(data, structure_move.Moved))
         completed = sandbox.run_confined(command, env, data, timeout_s)
-    except (subprocess.TimeoutExpired, OSError):
+    except subprocess.TimeoutExpired:
+        raise UploadRejected("too_slow") from None
+    except OSError:
         raise ExtractFailed from None
     if completed.returncode != 0 or not looks_like_pdf(completed.stdout):
         raise ExtractFailed
@@ -705,7 +712,8 @@ def _office_child(
     (`sandbox.confined`: LibreOffice writes only its private folder; with `soffice`, the program
     it runs, its install is executable and it makes its pipe in `_OFFICE_PIPE_DIR`, removed
     here), in a process group of its own that is ended with it (`sandbox.stop`);
-    `UploadRejected("office_failed")` where it cannot start or does not end in `timeout_s`."""
+    `UploadRejected("office_failed")` where it cannot start, `"office_slow"` where it does not end
+    in `timeout_s`."""
     libreoffice = soffice is not None
     sockets = (_OFFICE_PIPE_DIR,) if libreoffice else ()
     programs = (office_convert.install_folder(soffice),) if soffice is not None else ()
@@ -724,7 +732,9 @@ def _office_child(
             raise UploadRejected("office_failed") from None
         try:
             out, _ = child.communicate(data, timeout=timeout_s)
-        except (subprocess.TimeoutExpired, OSError):
+        except subprocess.TimeoutExpired:
+            raise UploadRejected("office_slow") from None
+        except OSError:
             raise UploadRejected("office_failed") from None
         finally:
             sandbox.stop(child, group=True)  # LibreOffice starts helpers

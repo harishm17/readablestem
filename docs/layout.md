@@ -2974,8 +2974,14 @@ it holds the document until a person has looked) when that page has 400 or more 
 its reason (required: its decision is the image's fix).
 
 **At upload** (`page_type.probe_pages`, in the probe child): the text of every page
-is read first and the check stops at the first typed page, so only a PDF with none pays
-for the drawings and the ink analysis. Every page certainly handwritten or scanned, or
+is read first and the check stops at the first typed page (with `count` it reads them all), so
+only a PDF with none pays for the drawings and the ink analysis. A page that is surely typed is
+told from its spans and the boxes of what it paints (`page_type.surely_convertible`); any other
+is read glyph by glyph, as every page was. The first look decides nothing the glyphs would not:
+it counts as visible only text that must be, takes everything else for hidden, and says yes only
+where at least 40 visible characters outnumber the rest and pictures cover less than half the
+page. A dense typed file of 500 pages (77 MB) takes about 12 s of CPU to check; glyph by glyph it
+took over the 30 s an upload has. Every page certainly handwritten or scanned, or
 blank, refuses it before any quota is spent: `handwritten` (hidden recognition layer),
 `handwritten_no_text`, `scanned_ocr` (hidden OCR layer) or `scanned`. A handwritten page
 is certain whatever its typed title; a scan needs no visible text or a hidden layer

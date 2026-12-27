@@ -531,7 +531,8 @@ the first sign-in makes an account and how to delete it (`ops/launch.py`).
 5b. the PDF: magic bytes (`%PDF-` in the first 1024 bytes, else 415), then opened in a
    child process (`python -m readablestem.web.pdf_probe`) with a 30 s timeout. A crash or
    hang in MuPDF *while opening the file and counting pages* kills the child, not the
-   server. Password-protected, unreadable or empty files and more than
+   server. A file whose check, or whose cutting into parts, is stopped at its time limit is
+   `too_slow`, never `unreadable`: nothing is known to be wrong with it. Password-protected, unreadable or empty files and more than
    `MAX_PAGES_PER_JOB` pages are refused (422); a file that only opens after MuPDF
    repairs it and then has no pages (a download that did not finish) is `damaged`, not
    "no pages"; and so are refused, before any quota is spent:
