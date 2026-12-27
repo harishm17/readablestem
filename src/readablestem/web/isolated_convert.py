@@ -136,6 +136,10 @@ HELD_BYTES = protocol.MAX_FRAME_BYTES
 # takes 2.3 GB, which fits in production's 8 GB beside the other uses of this process (0.9 GB) and
 # upload checks at their worst (4.7 GB): docs/deploy-railway.md, "Memory, CPU and request size".
 MAX_KEPT_BYTES = 400 * 1024 * 1024
+# The most the JSON of one message may be, where the page in it only names its pictures. Hostile
+# JSON takes about 27 times its size once read (nothing but brackets, measured), so this much
+# takes 1.7 GB, less than the largest honest result does (above).
+MAX_JSON_BYTES = 64 * 1024 * 1024
 # The modules whose pydantic models are what a step asks a model for.
 _SCHEMA_MODULES = frozenset(
     f"readablestem.pipeline.{name}"
@@ -436,6 +440,7 @@ class _Conversion:
         # process's memory.
         self.frames: queue.Queue[Any] = queue.Queue()
         self.held = 0
+        self.asking = 0  # the images of model requests not answered yet, held beside those
         self.crops: dict[str, bytes] = {}  # the result's pictures so far, kept to the end
         self.kept = 0  # the bytes of the frames they came in
         self.held_changed = threading.Condition()
@@ -526,8 +531,11 @@ class _Conversion:
     def _read(self) -> None:
         sock = self.sock
         assert sock is not None
+        most = MAX_JSON_BYTES if self.pictures_by_name else None
         try:
-            while (parts := protocol.read_frame(sock, admit=self._admit)) is not None:
+            while (
+                parts := protocol.read_frame(sock, head_limit=most, admit=self._admit)
+            ) is not None:
                 self.frames.put((parts, protocol.held_size([len(p) for p in parts])))
         except ValueError:  # over a limit (`_admit`'s too), or not a frame
             self.refused = True
@@ -546,7 +554,11 @@ class _Conversion:
         run is over. A frame is always admitted when nothing else is held, unless it would take
         what is held and kept past `MAX_KEPT_BYTES`: ValueError, before any of it is read."""
         with self.held_changed:
-            while self.held and self.held + size > HELD_BYTES and not self.closed.is_set():
+            while (
+                (held := self.held + self.asking)
+                and held + size > HELD_BYTES
+                and not self.closed.is_set()
+            ):
                 self.held_changed.wait(0.5)
             if self.closed.is_set():
                 return False
@@ -737,7 +749,7 @@ class _Conversion:
         if op == "model":
             if not isinstance(header["id"], int):
                 raise _Protocol("id")
-            return lambda: self._spawn(self._model, header, blobs)
+            return lambda: self._spawn(header, blobs)
         if op == "progress":
             done, total, ident = header["done"], header["total"], header["id"]
             ok = all(isinstance(n, int) and not isinstance(n, bool) for n in (done, total, ident))
@@ -800,18 +812,27 @@ class _Conversion:
     def _fail(failure: Exception) -> None:
         raise failure
 
-    def _spawn(self, target: Callable[..., None], *args: Any) -> None:
+    def _spawn(self, header: dict[str, Any], images: list[bytes]) -> None:
+        """Ask the model on a thread of its own. Until it has answered, no more is read of the
+        child than fits beside the images (`_admit`): many requests can be open, each as large as
+        a frame."""
         with self.flight_lock:
             if self.in_flight >= self.max_in_flight:
                 raise _Protocol("flood")
             self.in_flight += 1
+        size = sum(map(len, images))
+        with self.held_changed:
+            self.asking += size
 
         def run() -> None:
             try:
-                target(*args)
+                self._model(header, images)
             finally:
                 with self.flight_lock:
                     self.in_flight -= 1
+                with self.held_changed:
+                    self.asking -= size
+                    self.held_changed.notify_all()
 
         threading.Thread(target=run, name="conversion-request", daemon=True).start()
 
