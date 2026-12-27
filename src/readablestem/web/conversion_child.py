@@ -32,6 +32,7 @@ id; not answered), and the last frame: "done" (the result as JSON, once every cr
 from __future__ import annotations
 
 import contextlib
+import gc
 import json
 import os
 import pickle
@@ -490,6 +491,10 @@ def _prepare(init: dict[str, Any]):
     """Everything a conversion needs before it reads the PDF: the settings, the pipeline's
     imports, the thread cap. Returns `convert_pdf` and the settings. A failure here is the
     child's own (a missing library, an unreadable model file), reported as "startup"."""
+    # As in the web process (`web.app`): at the stock threshold the collector keeps passing over
+    # the text of the pages, 5% of a conversion. The freeze below takes what the imports made, which
+    # lives as long as the process, out of its passes.
+    gc.set_threshold(20_000, 20, 50)
     settings = _settings_from(init["settings"])
     # Modules that read `get_settings()` (the assembler) get the parent's settings, not a
     # fresh read of this process's stripped environment. Set before any pipeline import.
@@ -503,6 +508,7 @@ def _prepare(init: dict[str, Any]):
     # The ONNX runtime sizes its thread pools from this: not from the host's core count.
     host_allowance = tables.cpu_allowance
     tables.cpu_allowance = lambda: min(host_allowance(), MAX_THREADS)  # ty: ignore[invalid-assignment]
+    gc.freeze()
     return convert_pdf, settings
 
 
