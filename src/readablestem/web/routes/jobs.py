@@ -75,7 +75,7 @@ from readablestem.web import outcome as outcome_words
 from readablestem.web import retry as retry_rules
 from readablestem.web import storage as stored_bytes
 from readablestem.web.database import as_utc, rowcount, utc_today
-from readablestem.web.dates import format_when, time_tag
+from readablestem.web.dates import time_tag
 from readablestem.web.db import (
     SOURCE_MEDIA_PREFIX,
     Blob,
@@ -116,6 +116,7 @@ from readablestem.web.intake import (  # noqa: F401  (re-exported: the caps are 
     store_job,
 )
 from readablestem.web.logsafe import log_event, log_exception
+from readablestem.web.page_cut import one_page
 from readablestem.web.pdf_probe import IMAGE_PAGE_REFUSALS, MAX_PAGE_SIDE_PT
 from readablestem.web.pending import MAX_PENDING_PER_USER
 from readablestem.web.quota import (
@@ -2187,6 +2188,7 @@ def set_language(
         from readablestem.web.review import bump_result_version, rerender_job_html
 
         output.output_changed(job, output.LANGUAGE)  # counted first: the file says its version
+        result.read_through_on = None  # `store_change`'s rule, before the file is made
         job.html = rerender_job_html(
             job,
             result,
@@ -2910,10 +2912,14 @@ def view(request: Request, job_id: str, user: UserDep) -> Response:
 
 
 @router.get("/jobs/{job_id}/preview")
-def preview(request: Request, job_id: str, user: UserDep) -> Response:
+def preview(
+    request: Request, job_id: str, user: UserDep, page: Annotated[int | None, Query(ge=1)] = None
+) -> Response:
     """The student page as the job page shows it beside the next step: the same HTML as `view`, in
     a frame of ours. Drawn by the page, not opened by a person, so it is not "looked at"
-    (`Job.seen`), not counted as a view and restarts nothing."""
+    (`Job.seen`), not counted as a view and restarts nothing. `page`: only what stands on that page
+    of the PDF, for the review screen's comparison, so that the frame holds nothing else to tab
+    through or listen to."""
     ctx = get_ctx(request)
     with session_scope(ctx.factory) as session:
         html = current_file(
@@ -2924,6 +2930,8 @@ def preview(request: Request, job_id: str, user: UserDep) -> Response:
             output.shown,
             lambda job, state: served_html(ctx, session, job, state),
         ).taken
+    if page is not None:
+        html = one_page(html, page)
     return Response(html, media_type="text/html; charset=utf-8", headers=PREVIEW_HEADERS)
 
 
@@ -3012,11 +3020,11 @@ def _delete_now(request: Request, job_id: str, user: CurrentUser) -> Response:
 
     with session_scope(get_ctx(request).factory) as session:
         job = job_access(session, job_id, user, OWNER)
-        # The line says which document went (at the end of a term an office deletes tens of
-        # them) by what My documents shows beside it, its upload time and pages: a notice lives
-        # in the session cookie, which carries no content (`deps.flash`), so not its name.
+        # The page before named the document. A notice lives in the session cookie, which carries
+        # no content (`deps.flash`), so the line says only how long it was; and no upload time,
+        # which could only be in UTC here and read as another document's.
         pages = f" ({documents.plural(job.page_count, 'page', 'pages')})" if job.page_count else ""
-        named = f"The document uploaded {format_when(job.created_at)}{pages}"
+        named = f"The document{pages}"
         # The one supported deletion path: counts the job's categories before deleting.
         delete_jobs(session, [job.id])
         events.forget_upload(session, job_id)  # the file's fingerprint goes with it

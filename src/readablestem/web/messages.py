@@ -832,8 +832,7 @@ NOTICE_MESSAGES: dict[str, str] = {
         "Compare it with your PDF."
     ),
     "second_look_missing": (
-        "This page was not compared with your PDF a second time, as the other pages were. "
-        "Compare it yourself."
+        "This page was not compared with your PDF a second time. Compare it yourself."
     ),
     "page_omitted": "You left this page out of the student file and of the review, and the "
     "file says that it is not there.",

@@ -98,6 +98,7 @@ NEVER_CHECKED = (
 # The student statement: the same sentences close the page ("About this version") and,
 # when the page is unreviewed or a part is a picture or left out, open it.
 NOT_REVIEWED = "This version has not been reviewed by a person."
+REST_NOT_REVIEWED = "The rest has not been reviewed by a person."
 MATHS_ALL = "Its equations are written so that screen readers can read them aloud."
 NOTICE_TITLE = "Before you read"
 NOTICE_ABOUT_LINK = "About this version"
@@ -131,8 +132,9 @@ def _kept_differing(k: int) -> str:
 def review_sentence(s: CheckedSummary) -> str:
     """Not reviewed by a person; or that the instructor read the version against the
     original, how many items they reviewed, each with its day, and how many they kept although
-    they differ. Only what a person did is counted: an optional note nobody opened is the
-    instructor's to look at, not a doubt a student can act on."""
+    they differ; and, when they answered some items and neither read the version nor answered
+    every decision, that nobody reviewed the rest. Only what a person did is counted: an optional
+    note nobody opened is the instructor's to look at, not a doubt a student can act on."""
     if not s.reviewed:
         return NOT_REVIEWED
     said = []
@@ -144,6 +146,8 @@ def review_sentence(s: CheckedSummary) -> str:
         when = "" if s.reviewed_on in (None, s.read_on) else f" on {long_date(s.reviewed_on)}"
         said.append(f"reviewed {plural(n, 'item')} the tool pointed out{when}")
     text = f"Your instructor {' and '.join(said)}."
+    if not s.gone_through:
+        text += f" {REST_NOT_REVIEWED}"
     if k := s.accepted_failing:
         text += f" {plural(k, 'item')} {_kept_differing(k)}."
     return text

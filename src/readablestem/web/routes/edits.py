@@ -49,11 +49,11 @@ from readablestem.web.review import (
     ReviewInvalid,
     ReviewStale,
     apply_review,
-    bump_result_version,
     cell_region,
     field_id,
     is_stale,
     review_anchor,
+    store_change,
 )
 from readablestem.web.review import accept_clean_tables as accept_clean_tables_rule
 from readablestem.web.routes.jobs import (
@@ -73,7 +73,6 @@ from readablestem.web.routes.review import (
     written_with,
 )
 from readablestem.web.shares import REVIEW
-from readablestem.web.worker import db_safe
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -132,9 +131,7 @@ def write_structure(
                 )
             )
         output.output_changed(job, output.PAGE_EDIT)  # the file is made again when asked for
-        # Text the reviewer typed: NUL (which Postgres refuses in JSON) is taken out.
-        job.result_json = db_safe(result.model_dump(mode="json", exclude={"html"}))
-        written = bump_result_version(job)
+        written = store_change(job, result)
         restart_owner_clock(job, user, ctx.settings, request)
         outcomes.record_write(
             session,
@@ -800,8 +797,7 @@ def write_review(
             exc.job_id = job.id
             raise
         output.output_changed(job, output.DECISION)  # the file is made again when asked for
-        job.result_json = db_safe(result.model_dump(mode="json", exclude={"html"}))
-        written = bump_result_version(job)
+        written = store_change(job, result)
         restart_owner_clock(job, user, ctx.settings, request)
         outcomes.record_write(
             session,

@@ -22,9 +22,8 @@ import hashlib
 import json
 import re
 import threading
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from functools import cache
-from html.parser import HTMLParser
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, Request
@@ -37,6 +36,7 @@ from readablestem.web import heading_groups, listen, page_images
 from readablestem.web.compare import region_pixels
 from readablestem.web.deps import render
 from readablestem.web.mathml import try_sanitize_mathml
+from readablestem.web.page_cut import blocks
 from readablestem.web.review import group_fixes, item_labels
 from readablestem.web.routes.pages import public_page
 from readablestem.web.routes.review import LOOKS_RIGHT, pages_phrase, reject_words, why_asked
@@ -264,99 +264,36 @@ class _Builder:
 
 # --------------------------------------------------------------------------- the converted page
 
-VOID = frozenset({"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "wbr"})
-# The document's own furniture between its pages: contents list, first notice, last section.
-FURNITURE = frozenset({"pagebreak", "toc", "checked-notice", "about"})
-PAGE_BREAK = re.compile(r"pagebreak-(\d+)")
+HEADING = re.compile(r"<(/?)h([1-6])(?=[\s>])")
 
 
-@dataclass
-class _Page:
-    parts: list[str] = field(default_factory=list)
-    levels: list[int] = field(default_factory=list)  # the levels of its headings, in order
-
-
-class _Pages(HTMLParser):
-    """The children of `<main>`, as written, under the page break they follow. A heading's
-    tags are left as `{hN}` marks for `_lower_headings`."""
-
-    def __init__(self) -> None:
-        super().__init__(convert_charrefs=False)
-        self.pages: dict[int, _Page] = {}
-        self._page: _Page | None = None
-        self._depth = -1  # inside <main>: how many elements are open
-        self._skip = False  # inside a piece of furniture
-
-    def _write(self, text: str) -> None:
-        if self._depth >= 0 and self._page is not None and not self._skip:
-            self._page.parts.append(text)
-
-    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
-        if tag == "main":
-            self._depth = 0
-            return
-        if self._depth < 0:
-            return
-        values = dict(attrs)
-        if self._depth == 0:
-            self._skip = bool(FURNITURE & set((values.get("class") or "").split()))
-        if found := PAGE_BREAK.fullmatch(values.get("id") or ""):
-            self._page = self.pages.setdefault(int(found[1]), _Page())
-        text = (self.get_starttag_text() or "").replace("{", "&#123;")
-        if re.fullmatch("h[1-6]", tag):
-            if self._page is not None and not self._skip:
-                self._page.levels.append(int(tag[1]))
-            text = f'{{{tag}}} data-level="{tag[1]}"{text[3:]}'
-        self._write(text)
-        if tag not in VOID:
-            self._depth += 1
-
-    def handle_startendtag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
-        self._write(self.get_starttag_text() or "")
-
-    def handle_endtag(self, tag: str) -> None:
-        if self._depth < 0 or tag in VOID:
-            return
-        if self._depth == 0:  # </main>
-            self._depth = -1
-            return
-        self._write(f"{{/{tag}}}" if re.fullmatch("h[1-6]", tag) else f"</{tag}>")
-        self._depth -= 1
-
-    def handle_data(self, data: str) -> None:
-        # A brace of the document's text can never be read as a heading mark.
-        self._write(data.replace("{", "&#123;"))
-
-    def handle_entityref(self, name: str) -> None:
-        self._write(f"&{name};")
-
-    def handle_charref(self, name: str) -> None:
-        self._write(f"&#{name};")
-
-
-def _lower_headings(page: _Page) -> str:
+def _lower_headings(html: str) -> str:
     """The page's HTML with its headings from `HEADING_BASE` down, none more than one level
     below the one before. `data-level` keeps the level of the document (`document_css`)."""
-    low = min(page.levels, default=1)
-    levels, previous = [], HEADING_BASE - 1
-    for level in page.levels:
+    levels = [int(level) for closes, level in HEADING.findall(html) if not closes]
+    low, previous = min(levels, default=1), HEADING_BASE - 1
+    lowered = []
+    for level in levels:
         previous = min(HEADING_BASE + level - low, previous + 1, 6)
-        levels.append(previous)
-    starts, ends = iter(levels), iter(levels)  # a heading holds no heading: same order
+        lowered.append(previous)
+    starts, ends = iter(lowered), iter(lowered)  # a heading holds no heading: same order
 
     def tag(mark: re.Match[str]) -> str:
-        return f"</h{next(ends)}>" if mark[1] else f"<h{next(starts)}"
+        if mark[1]:
+            return f"</h{next(ends)}"
+        return f'<h{next(starts)} data-level="{mark[2]}"'
 
-    return re.sub(r"\{(/?)h[1-6]\}", tag, "".join(page.parts))
+    return HEADING.sub(tag, html)
 
 
 def converted_pages(document: str) -> dict[int, str]:
     """What each page of the PDF became, by page number: the HTML of a converted document
     between its page breaks. A paragraph or list that runs on is with the page it starts on."""
-    parser = _Pages()
-    parser.feed(document)
-    parser.close()
-    return {number: _lower_headings(page) for number, page in parser.pages.items()}
+    pages: dict[int, list[str]] = {}
+    for block in blocks(document):
+        if block.last and not block.is_furniture and not block.is_break:
+            pages.setdefault(block.first or block.last, []).append(block.html)
+    return {number: _lower_headings("\n".join(parts)) for number, parts in pages.items()}
 
 
 def _links_to_demo(pages: dict[int, str]) -> dict[int, str]:

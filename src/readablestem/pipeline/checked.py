@@ -169,6 +169,15 @@ class CheckedSummary:
         return self.load.decided > 0 or self.read_on is not None
 
     @property
+    def gone_through(self) -> bool:
+        """A person read the version against the original, or answered every decision the tool
+        asked for. An optional note somebody answered is neither: the rest was looked at by
+        nobody, as far as anyone has said."""
+        return self.read_on is not None or (
+            self.load.required_decisions > 0 and not self.open_required and self.reviewed
+        )
+
+    @property
     def flagged(self) -> int:
         return self.load.flagged
 
@@ -241,10 +250,10 @@ class CheckedSummary:
 
     @property
     def needs_notice(self) -> bool:
-        """The student page opens with the statement: nobody reviewed it, or a part is a
+        """The student page opens with the statement: nobody went through it, or a part is a
         picture, left out or not read."""
         return (
-            not self.reviewed
+            not self.gone_through
             or bool(self.pictures)
             or bool(self.left_out)
             or bool(self.left_out_blocks)

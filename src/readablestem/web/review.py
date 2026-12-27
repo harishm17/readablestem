@@ -96,6 +96,7 @@ from readablestem.pipeline.notices import TEXT_DECISION_KINDS, TEXT_NOTICE_OF
 from readablestem.pipeline.page_type import KEPT_IMAGE_REASONS, KEPT_PAGE_REASONS
 from readablestem.pipeline.speech import SPEECH_VERSION
 from readablestem.web import reading_chips
+from readablestem.web.db import db_safe
 from readablestem.web.messages import explain_check
 
 if TYPE_CHECKING:
@@ -204,6 +205,16 @@ def bump_result_version(job: Job) -> int:
     writes never share a number; the forms of the page drawn after it carry it."""
     job.result_version = (job.result_version or 0) + 1
     return job.result_version
+
+
+def store_change(job: Job, result: DocumentResult) -> int:
+    """Store the result a review write or a page edit has changed, and count the write (its
+    number is returned). Every such write goes through here, because a change to what students
+    get takes back "I have read it against the PDF": nobody has read this version. The caller
+    has marked the file out of date (`output.output_changed`)."""
+    result.read_through_on = None
+    job.result_json = db_safe(result.model_dump(mode="json", exclude={"html"}))
+    return bump_result_version(job)
 
 
 def is_stale(current: int | None, sent: str) -> bool:
@@ -2053,6 +2064,11 @@ def accept_clean_tables(result: DocumentResult) -> list[ReviewChange]:
 # --------------------------------------------------------------------------- undo
 
 UNDO_ACTION = "undo"  # ReviewEdit.action of an undo (a write of its own)
+# "I have read it against the PDF", said and taken back (`routes.job_settings`): writes about the
+# whole document, recorded under `WHOLE_DOCUMENT`. They decide no item.
+READ_ACTION, NOT_READ_ACTION = "read_through", "not_read_through"
+READ_ACTIONS = frozenset({READ_ACTION, NOT_READ_ACTION})
+WHOLE_DOCUMENT = "document"
 
 
 def restorable(before: object) -> bool:

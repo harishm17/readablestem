@@ -315,7 +315,9 @@ FAILURES: dict[str, Failure] = {
         "Today's conversion budget ran out while this document was being converted.",
         hint="After 00:00 UTC, use “Try again”: what was already converted is kept.",
     ),
-    "encrypted": Failure("file", "The PDF is password-protected."),
+    "encrypted": Failure(
+        "file", "The PDF is password-protected. Save a copy without the password and upload that."
+    ),
     "unreadable": Failure("file", "The PDF could not be read."),
     "no_pages": Failure("file", "The PDF has no pages."),
     "too_many_pages": Failure("file", "The PDF has too many pages."),
@@ -519,7 +521,7 @@ WAITING_BUDGET = (
 
 # A finished document nobody has opened (`states`, "not_checked").
 NOT_OPENED = (
-    "Nobody has looked at the converted file yet, so read it through before it goes to students."
+    "Nobody has opened the converted file yet. Compare it with the original before students get it."
 )
 
 # The same while the model service is down (`web.provider_health`): the worker claims nothing.

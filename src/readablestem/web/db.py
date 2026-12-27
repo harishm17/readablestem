@@ -21,6 +21,7 @@ from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from datetime import UTC, date, datetime
 from enum import StrEnum
+from typing import Any
 
 from sqlalchemy import (
     JSON,
@@ -440,6 +441,21 @@ class JobNotFinished(Base):
     reason: Mapped[str] = mapped_column(String(16))  # a `core.types.NotFinishedReason`
     done: Mapped[int] = mapped_column(Integer)
     total: Mapped[int] = mapped_column(Integer)  # `NotFinished.of`
+
+
+def db_safe(value: Any) -> Any:
+    """`value` with NUL characters removed from every string (keys included).
+
+    Text extracted from a PDF can contain U+0000, which Postgres refuses in text and
+    JSON columns. Left in, the result could never be stored.
+    """
+    if isinstance(value, str):
+        return value.replace("\x00", "") if "\x00" in value else value
+    if isinstance(value, dict):
+        return {db_safe(k): db_safe(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [db_safe(v) for v in value]
+    return value
 
 
 class ReviewEdit(Base):

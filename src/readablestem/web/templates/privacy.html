@@ -7,7 +7,8 @@
 <h1>Privacy</h1>
 <p class="lede">Your PDF is deleted {{ retention_hours }} hours after you last worked on it, unless you choose
   to keep it longer. {{ recipients|selectattr("gets_documents")|map(attribute="name")|join(" and ") }} reads
-  pictures of its pages to convert them. We do not train models on it, sell it or share it with anyone else.</p>
+  pictures of its pages to convert them. We do not train models on it or sell it, and it goes to
+  nobody but <a href="#who-else-sees">the services listed below</a> and the people you share it with.</p>
 
 {% from "_contents.html" import contents %}
 {{ contents([

@@ -34,6 +34,7 @@ result read (`states.load`).
 from __future__ import annotations
 
 import hashlib
+from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -79,6 +80,7 @@ class DocumentRow:
     # it counts as (one per 3,000 characters or picture, `source.intake`), not a printed count.
     estimated: bool = False
     begun: bool = False  # a model has read some of it, in this run or an earlier one
+    twin: bool = False  # another row of the list has the same `control_name`
 
     @property
     def page_words(self) -> str:
@@ -106,7 +108,8 @@ class DocumentRow:
     def control_name(self) -> str:
         """The name a screen reader hears on the row's links and buttons ("Delete Kinematics,
         file notes.pdf"): the document's title and, when it says something else, the file's
-        name, so two rows are never the same words (F-096)."""
+        name (F-096). A file uploaded twice has two such rows (`twin`), told apart by their
+        upload times."""
         return f"{self.name}, file {self.file_note}" if self.file_note else self.name
 
     @property
@@ -170,6 +173,11 @@ class Group:
 class DocumentList:
     groups: list[Group]
     version: str
+
+    def __post_init__(self) -> None:
+        names = Counter(row.control_name for row in self.rows)
+        for row in self.rows:
+            row.twin = names[row.control_name] > 1
 
     @property
     def rows(self) -> list[DocumentRow]:

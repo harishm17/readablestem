@@ -133,6 +133,7 @@ from readablestem.web.db import (
     JobStatus,
     ReviewEdit,
     User,
+    db_safe,
     session_scope,
     upload_of,
     utcnow,
@@ -352,21 +353,6 @@ def job_caps(settings: Settings, page_count: int, image_pages: bool = False) -> 
         usd,
         min(settings.max_model_calls_per_job, pages * settings.max_model_calls_per_page),
     )
-
-
-def db_safe(value: Any) -> Any:
-    """`value` with NUL characters removed from every string (keys included).
-
-    Text extracted from a PDF can contain U+0000, which Postgres refuses in text and
-    JSON columns. Left in, the result could never be stored.
-    """
-    if isinstance(value, str):
-        return value.replace("\x00", "") if "\x00" in value else value
-    if isinstance(value, dict):
-        return {db_safe(k): db_safe(v) for k, v in value.items()}
-    if isinstance(value, list):
-        return [db_safe(v) for v in value]
-    return value
 
 
 def _accepts(function: Callable[..., Any], name: str) -> bool:

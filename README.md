@@ -192,7 +192,7 @@ That holds what was measured in place; it does not measure accuracy again.
 
 ## Limits
 
-The live limits are on the site's [Known limits](https://readablestem.com/limits) page. The main
+The live limits are on the site's [Accuracy and limits](https://readablestem.com/limits) page. The main
 ones:
 
 - **A model is in the loop.** Pictures cut from a document and the text around them, and, with

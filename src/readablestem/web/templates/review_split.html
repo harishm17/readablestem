@@ -343,14 +343,14 @@
   {% endif %}
   {% if item.caption %}<figcaption><span class="cap-label">Caption in the PDF:</span> {{ item.caption }}</figcaption>{% endif %}
 </figure>
-{# What the reader says the student must do with the figure. #}
-{% if item.needs %}<p class="figure-needs"><strong>What students do with it:</strong> {{ item.needs }}</p>{% endif %}
 {% set draft = item.description_html and not item.offers_accept and not item.by_you %}
 {% set edits_long = item.long_description is not none or item.facts is not none %}
 {% set long_err = item.errors.get("longdesc") or item.errors.get("facts") %}
 {% call form("review.decide", "/jobs/" ~ job.id ~ "/review/" ~ eid, {"id": "decide-" ~ eid, "class": "decide-form" ~ (" is-edited" if item.edited else "")}) %}
   {{ hidden_fields() }}
   {{ alt_fields(item) }}
+  {# What the reader says the student must do with the figure: what the words are held against. #}
+  {% if item.needs %}<p class="figure-needs"><strong>What students do with it:</strong> {{ item.needs }}</p>{% endif %}
   {{ hear_button(item) }}
   {{ slips_card(p) }}
   {# The longer description and the facts as students get them (lists as lists, maths as maths),
@@ -397,7 +397,7 @@
   {{ figure_choices(item, "decide-" ~ eid) }}
   {% if item.offers_accept %}
   {% set covers = (["the longer description"] if item.description_html else []) + (["the data table"] if item.data_table else []) %}
-  <p class="hint decide-note" data-when="same">{% if covers %}This answers for the alt text{{ ", " ~ covers[0] if covers|length > 1 else "" }} and {{ covers[-1] }}. {% endif %}If something is wrong, change it above.</p>
+  <p class="hint decide-note" data-when="same">{% if covers %}Also answers for {{ covers|join(" and ") }}.{% else %}If something is wrong, change it above.{% endif %}</p>
   {% endif %}
 </div>
 {% call other_ways(open=item.errors.get("acknowledge")) %}{{ figure_fallback(item, "decide-" ~ eid) }}{% endcall %}
@@ -776,7 +776,7 @@
       <a class="act" href="/jobs/{{ job.id }}/view">{{ icon("open") }}Open the student page</a>
       <a class="act" href="/jobs/{{ job.id }}/listen">{{ icon("listen") }}Listen to it</a></p>
     <p>Read it through once before you post it: the checks look at its structure, not at whether each item says what you meant.{% if not from_source %} <a href="/jobs/{{ job.id }}/review?mode=page&amp;page=1">Compare it with the PDF, page by page</a>{% endif %}</p>
-    {{ read_through(job.id, read_on, source_name, "review") }}
+    {{ read_through(job.id, read_on, source_name, "review", result_version, 0 if from_source else page.count) }}
     {% else %}
     <p><a class="act" href="/jobs/{{ job.id }}">{{ icon("back") }}Back to the document</a></p>
     {% endif %}
@@ -786,14 +786,20 @@
     {% endif %}
     {% elif panel.mode == "page" %}
     {# One page beside its picture, as students get it, then the page's tools (WS19.6). The frame
-       needs the two columns; narrower, the link opens the student page at that place. #}
+       holds this page only (web/page_cut.py), so Tab and a screen reader are soon out of it. #}
     {% if not page.omitted %}
     <p class="hint">Compare it with the PDF page. If something is wrong, open “Change page {{ page.number }}”.</p>
-    <iframe class="student-frame" src="/jobs/{{ job.id }}/preview?v={{ result_version }}#pagebreak-{{ page.number }}" title="Student page, at page {{ page.number }}" loading="lazy" sandbox></iframe>
-    <p><a class="act" href="/jobs/{{ job.id }}/view#pagebreak-{{ page.number }}">{{ icon("open") }}Open the student page at page {{ page.number }}</a></p>
+    <iframe class="student-frame" src="/jobs/{{ job.id }}/preview?page={{ page.number }}&amp;v={{ result_version }}" title="Page {{ page.number }} as students get it" loading="lazy" sandbox></iframe>
+    <ul class="actions">
+      <li class="to-page"><a class="act" href="#page-view">See the PDF page</a></li>
+      <li><a class="act" href="/jobs/{{ job.id }}/view#pagebreak-{{ page.number }}">{{ icon("open") }}Open the whole student page here</a></li>
+    </ul>
     {% endif %}
     {% include "_page_tools.html" %}
-    {% if not open_count %}{{ read_through(job.id, read_on, source_name, "review") }}{% endif %}
+    {# On to the next page; at the last one, "I have read all N pages". On the others the button
+       would read as an answer about the one page beside it. #}
+    {% if page.next_href %}<p><a class="button-secondary" href="{{ page.next_href }}">Next page: {{ page.number + 1 }} of {{ page.count }}</a></p>
+    {% elif not open_count %}{{ read_through(job.id, read_on, source_name, "review", result_version, page.count) }}{% endif %}
     {% else %}
     {% if panel.why %}<p class="why">{{ panel.why }}</p>{% endif %}
     {% if job.exam_mode %}<p class="hint">{{ exam_words.on }}</p>{% endif %}
@@ -830,6 +836,7 @@
       {% elif panel.same %}{{ report_link(job.id, panel.same.key, panel.same.kind) }}
       {% elif panel.group %}{{ report_link(job.id, panel.group.key, "repeated heading “" ~ panel.group.text ~ "”") }}
       {% elif panel.pages %}{{ report_link(job.id, panel.pages.key, panel.pages.title) }}{% endif %}
+      {% if job.is_owner and not job.is_sample %}<p>Not sure, or can’t see the PDF? <a href="/jobs/{{ job.id }}/share">Share the document with a colleague</a>, who can answer it with you.</p>{% endif %}
     </details>
     {% endif %}
 

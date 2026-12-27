@@ -2698,17 +2698,18 @@ card and no shortcuts.
   that it answers for the alt text, the longer description and the data table.
 
 **Comparing whole pages** (`mode=page`, "Compare it with the PDF, page by page" on the job page).
-Beside the picture of the PDF page stands the student page itself at that place: a frame of
-`GET /jobs/{id}/preview#pagebreak-N`, from 64rem of width; narrower, a link opens the student page
-there. The frame has the `sandbox` attribute as well as the policy its answer carries: without it the
-browser scrolls our page to the frame when the frame goes to its anchor. "Change page N" is folded
-under it.
+Beside the picture of the PDF page (above it on a narrow screen) stands that page as students get it: a
+frame of `GET /jobs/{id}/preview?page=N`, which is the student page cut at its page breaks
+(`web/page_cut.py`), so Tab and a screen reader meet nothing but that page in it. "Change page N" is
+folded under it.
 
-**"I have read it against the PDF"** (`_read_through.html`, `POST /jobs/{id}/read-through`). Offered
-on the job page, on the review screen's last panel and beside the compared pages, once no decision
-is open; refused while one is. The day is stored in the result (`read_through_on`), the student file
-is made again, and its statement names it ("Your instructor read this version against the PDF on
-..."). It can be taken back. It is the person's own statement: the tool doesn't check it, and the
+**"I have read all 6 pages against the PDF"** (`_read_through.html`, `POST /jobs/{id}/read-through`).
+Offered on the job page, on the review screen's last panel and beside the last of the compared pages,
+once no decision is open; refused while one is, and from a page drawn before the document changed. The
+person's own date is stored in the result (`read_through_on`), the student file is made again, and its
+statement names it ("Your instructor read this version against the PDF on ..."). It is a review write
+(`ReviewEdit`, in the review record), and any later change to the document withdraws it
+(`review.store_change`); it can also be taken back. It is the person's own statement: the tool doesn't check it, and the
 sentence never says that anything was "checked".
 
 **Known limits.** The student page at `GET /jobs/{id}/view` (`routes.jobs.student_page`) is the bare

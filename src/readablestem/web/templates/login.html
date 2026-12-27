@@ -18,7 +18,7 @@
   <p class="signin-consent">{% if sign_in_words %}<strong>New here? Signing in makes your account.</strong> {% endif %}By signing in
     you accept the <a href="/terms">terms</a> and the <a href="/privacy">privacy notice</a>. You can delete
     your account at any time.</p>
-  <p class="hint">Free during the beta. A new account can convert {% include "_new_account_pages.html" %}.
+  <p class="hint">Free during the beta. A new account can convert {% with no_money = true %}{% include "_new_account_pages.html" %}{% endwith %}.
     <a href="/limits">All limits</a></p>
   {% else %}
   <p class="signin-consent">The beta is open to a small group of instructors.{% if contact_email %} Not invited yet?

@@ -115,6 +115,15 @@
   }
 
   localise();
+  // The person's own date, for a statement that names a day ("I have read all 6 pages against
+  // the PDF"): set as the form is sent, so a page left open overnight sends the right one.
+  document.addEventListener("submit", function (event) {
+    var field = event.target.querySelector && event.target.querySelector("[data-today]");
+    if (!field) return;
+    var now = new Date();
+    var two = function (n) { return (n < 10 ? "0" : "") + n; };
+    field.value = now.getFullYear() + "-" + two(now.getMonth() + 1) + "-" + two(now.getDate());
+  }, true);
   // Whatever htmx swaps in (the documents list refreshes every 5 seconds) is rewritten the
   // moment it is inserted, before the browser paints it, so a refreshed list never shows
   // UTC where the first render showed the reader's time zone. Only the inserted nodes are
@@ -254,8 +263,27 @@
     input.setAttribute("aria-describedby", (describedBy + " pdf-check-error").trim());
   }
 
+  // The server's refusal of the last try is about the file that was chosen then.
+  function forgetRefusal() {
+    var refused = document.getElementById("pdf-refused");
+    if (!refused) return;
+    refused.remove();
+    serverError = false;
+    describedBy = describedBy.replace("pdf-error", "").trim();
+  }
+
+  // What will be sent, beside the button.
+  function chosen(files) {
+    if (!files.length) return "";
+    if (files.length > 3) return files.length + " files chosen";
+    return Array.prototype.map.call(files, function (file) { return file.name; }).join(", ");
+  }
+
   input.addEventListener("change", function () {
-    show(problems(input.files));
+    var message = problems(input.files);
+    if (input.files.length) forgetRefusal();
+    show(message);
+    status.textContent = message ? "" : chosen(input.files);
   });
 
   form.addEventListener("submit", function (event) {
@@ -278,7 +306,7 @@
 
   // Back to this page from the next one (the browser's page cache): ready again.
   window.addEventListener("pageshow", function () {
-    status.textContent = "";
+    status.textContent = problems(input.files) ? "" : chosen(input.files);
   });
 })();
 

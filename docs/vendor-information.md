@@ -56,9 +56,9 @@ decided and when, what was not converted, and what was not checked.
   hard pages (95% interval 3% to 24%). An earlier version got about 2 in 3 equations exactly right on
   nine real papers made into scans, and 0.57 on 24 held-out pages of handwriting.
   Otherwise such pages stay pictures marked "Not converted".
-- **Other limits** are on the Known limits page.
+- **Other limits** are on the Accuracy and limits page.
 - **Files:** PDF, and a LaTeX file or project zip. Word and PowerPoint need LibreOffice on the
-  server; readablestem.com has none. Limits: see Known limits.
+  server; readablestem.com has none. Limits: see Accuracy and limits.
 - **Checks look at structure, not meaning:** language, title, headings, lists, tables, links
   and image alt attributes. Nobody has tested the output by listening with NVDA, JAWS or
   VoiceOver, and it has not been tried in a live course site.
@@ -73,4 +73,4 @@ decided and when, what was not converted, and what was not checked.
 ## Where to read more
 
 `docs/security.md`, `docs/web.md`, `docs/output.md`, `docs/eval.md` and the site's Privacy,
-Terms and Known limits pages.
+Terms and Accuracy and limits pages.

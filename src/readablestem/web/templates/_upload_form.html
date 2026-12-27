@@ -63,8 +63,10 @@
       <p class="hint" id="pdf-hint">{{ acc.what[0]|upper }}{{ acc.what[1:] }}, up to {{ max_upload_mb if revising else upload_limit_mb }} MB.{% if not revising %} {{ max_files }} files at a time.{% endif %}
         Leave out student records and graded work.</p>
       {% if pdf_error %}
+      <div id="pdf-refused">
       {{ field_error("pdf-error", pdf_error) }}
       {% if pdf_error.help %}<p class="hint"><a href="{{ pdf_error.help }}">What this message means</a></p>{% endif %}
+      </div>
       {% endif %}
       {# app.js checks the size and type as soon as a file is chosen and puts what is
          wrong here, before anything is sent (UX review MF21). #}

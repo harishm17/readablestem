@@ -16,6 +16,7 @@ never logged (only that the title or the contact line was set).
 from __future__ import annotations
 
 import logging
+from datetime import date
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Form, Request
@@ -26,7 +27,7 @@ from readablestem.core.types import DocumentResult
 from readablestem.pipeline import checked
 from readablestem.web import job_page as page_rules
 from readablestem.web import output, retention, titles
-from readablestem.web.db import Job, session_scope, utcnow
+from readablestem.web.db import Job, ReviewEdit, session_scope, utcnow
 from readablestem.web.deps import (
     CurrentUser,
     PageError,
@@ -39,7 +40,16 @@ from readablestem.web.deps import (
 )
 from readablestem.web.forms import submit_once
 from readablestem.web.logsafe import log_event
-from readablestem.web.review import rerender_job_html
+from readablestem.web.review import (
+    NOT_READ_ACTION,
+    READ_ACTION,
+    WHOLE_DOCUMENT,
+    WRITE_KEY,
+    ReviewStale,
+    bump_result_version,
+    rerender_job_html,
+)
+from readablestem.web.routes.edits import STALE_FLASH
 from readablestem.web.routes.jobs import (
     AUTO_RELOAD_S,
     MAX_LIVE_JOBS_PER_USER,
@@ -50,8 +60,10 @@ from readablestem.web.routes.jobs import (
     live_job_count,
     load_job_status,
     require_done,
+    restart_owner_clock,
     status_context,
 )
+from readablestem.web.routes.review import refuse_stale
 from readablestem.web.shares import OWNER, REVIEW
 from readablestem.web.views import last_decision
 
@@ -172,6 +184,17 @@ def set_contact(
 # --------------------------------------------------------------------------- read through
 
 
+def _their_day(sent: str) -> date:
+    """The date where the person is, as their page sent it, when it can be: within a day of the
+    UTC one, which is used otherwise (no JavaScript)."""
+    today = utcnow().date()
+    try:
+        day = date.fromisoformat(sent.strip())
+    except ValueError:
+        return today
+    return day if abs((day - today).days) <= 1 else today
+
+
 @router.post("/jobs/{job_id}/read-through", dependencies=[Depends(require_csrf)])
 @submit_once("job.read_through")
 def set_read_through(
@@ -180,26 +203,46 @@ def set_read_through(
     user: UserDep,
     read: Annotated[str, Form()] = "",
     view: Annotated[str, Form()] = "",
+    version: Annotated[str, Form()] = "",
+    day: Annotated[str, Form()] = "",
 ) -> Response:
     """The form that says "I have read it against the PDF" (`read` = "yes"), or takes it back: the
     student page opens with "This version has not been reviewed by a person" until somebody decides
     something or says this, and a document with no decision to make has only this. For whoever
-    may review it, once no decision is open. `view` "review": back to the review screen."""
+    may review it, once no decision is open. A review write like any other: refused from a page
+    drawn before the document changed (`version`), recorded with who said it, and any later
+    change to the document takes it back (`review.store_change`). `day` is the person's own
+    date, set by the page. `view` "review": back to the review screen."""
     ctx = get_ctx(request)
     done = read == "yes"
     with session_scope(ctx.factory) as session:
         job = job_access(session, job_id, user, REVIEW, lock=True)
         back = f"/jobs/{job.id}/review" if view == "review" else f"/jobs/{job.id}"
         require_done(job)
+        try:
+            refuse_stale(session, job, version)
+        except ReviewStale:
+            flash(request, STALE_FLASH, undo=False, kind="warning")
+            return RedirectResponse(back, status_code=303)
         result = DocumentResult.model_validate(job.result_json or {})
         if done and checked.open_required(result.fixes):
             flash(request, "Finish the open decisions first.", undo=False)
             return RedirectResponse(back, status_code=303)
         if done == (result.read_through_on is not None):
             return RedirectResponse(back, status_code=303)
-        result.read_through_on = utcnow().date() if done else None
+        result.read_through_on = _their_day(day) if done else None
         _remake_html(session, job, output.READ_THROUGH, result)
-        say_new_time(request, retention.restart_clock_and_say(job, ctx.settings))
+        session.add(
+            ReviewEdit(
+                job_id=job.id,
+                user_id=user.id,
+                element_id=WHOLE_DOCUMENT,
+                action=READ_ACTION if done else NOT_READ_ACTION,
+                before={},
+                after={WRITE_KEY: bump_result_version(job)},
+            )
+        )
+        restart_owner_clock(job, user, ctx.settings, request)
     log_event(logger, "read_through_set", job_id=job_id, read=done)
     said = (
         "Saved. The student page now says that you read it."

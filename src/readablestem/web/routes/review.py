@@ -126,6 +126,7 @@ from readablestem.web.review import (
     NOT_CONVERTED,
     NOT_EQUATION,
     NOTHING_TO_COMPARE,
+    READ_ACTIONS,
     REREAD,
     SAVE_CHANGES,
     SAVE_ONLY,
@@ -145,7 +146,6 @@ from readablestem.web.review import (
     apply_group,
     apply_review,
     apply_to_waiting,
-    bump_result_version,
     can_accept,
     can_describe,
     clean_tables,
@@ -172,6 +172,7 @@ from readablestem.web.review import (
     reject_keeps,
     restorable,
     review_anchor,
+    store_change,
     typed_list,
     undo_last,
 )
@@ -2271,6 +2272,7 @@ ITEM_ACTIONS = frozenset(
         "set_role",
         "leave_out_block",
         "restore_block",
+        *READ_ACTIONS,  # about the whole file, and changes no item
     }
 )
 
@@ -2456,8 +2458,7 @@ def review_action(
                 keep_open=keep_open,
             )
             output.output_changed(job, output.DECISION)  # the file is made again when asked for
-            job.result_json = result.model_dump(mode="json", exclude={"html"})
-            written = bump_result_version(job)
+            written = store_change(job, result)
             restart_owner_clock(job, user, get_ctx(request).settings, request)
             _decision_events(request, session, user, job, result, "single", change_made.every)
             session.add_all(_review_edit(job.id, user, c, written) for c in change_made.every)
@@ -2591,8 +2592,7 @@ def _group_action(
             outcome = apply_group(result, group_key, action, {"level": level}, every=every)
             if outcome.changes:  # nothing left to decide: no write, no re-render
                 output.output_changed(job, output.DECISION)  # the file is made again when asked for
-                job.result_json = result.model_dump(mode="json", exclude={"html"})
-                written = bump_result_version(job)
+                written = store_change(job, result)
                 restart_owner_clock(job, user, get_ctx(request).settings, request)
                 _decision_events(request, session, user, job, result, "group", outcome.changes)
                 session.add_all(_review_edit(job.id, user, c, written) for c in outcome.changes)
@@ -2670,8 +2670,7 @@ def _one_answer_action(
             outcome = apply_to_waiting(result, group_key)
             if outcome.changes:  # nothing left to decide: no write, no re-render
                 output.output_changed(job, output.DECISION)  # the file is made again when asked for
-                job.result_json = result.model_dump(mode="json", exclude={"html"})
-                written = bump_result_version(job)
+                written = store_change(job, result)
                 restart_owner_clock(job, user, get_ctx(request).settings, request)
                 _decision_events(request, session, user, job, result, "group", outcome.changes)
                 session.add_all(_review_edit(job.id, user, c, written) for c in outcome.changes)
@@ -2907,8 +2906,7 @@ def undo(
                 if isinstance(change, StructureChange) and change.removed:
                     drop_crops(session, job.id, change.removed)
             output.output_changed(job, output.DECISION)  # the file is made again when asked for
-            job.result_json = result.model_dump(mode="json", exclude={"html"})
-            written = bump_result_version(job)
+            written = store_change(job, result)
             restart_owner_clock(job, user, get_ctx(request).settings, request)
             # What the undone write recorded, taken back (`web.outcomes`).
             outcomes.record_undo(

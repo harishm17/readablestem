@@ -225,9 +225,10 @@ def test_the_contact_line_goes_in_the_student_footer(titled):
     assert 'href="mailto:prof.lee@example.edu?subject=' in downloaded
 
 
-def test_a_person_can_say_they_read_it_and_take_that_back(titled):
+def test_a_person_can_say_they_read_it_until_something_changes(titled):
     """Once no decision is open: the student page then names it, with the day, and no longer
-    says that nobody reviewed it."""
+    says that nobody reviewed it. Taken back by the person, or by any later change to what
+    they read; never said from a page drawn before one."""
     said, unsaid = "Your instructor read this version against the PDF on", "not been reviewed by"
     change(titled, "/read-through", read="yes")
     assert said not in titled.job(titled.job_id).html, "a decision is still open"
@@ -236,5 +237,26 @@ def test_a_person_can_say_they_read_it_and_take_that_back(titled):
     html = titled.job(titled.job_id).html
     assert said in html and unsaid not in html
     assert "Read against the PDF on" in page_text(own_page(titled))
+    assert (
+        "read the whole version against" in titled.browser.get(f"/jobs/{titled.job_id}/record").text
+    )
     change(titled, "/read-through", read="no")
     assert unsaid in titled.job(titled.job_id).html
+    before = titled.job(titled.job_id).result_version
+    change(titled, "/read-through", read="yes")
+    change(titled, "/language", lang="fr")
+    assert said not in titled.job(titled.job_id).html
+    change(titled, "/read-through", read="yes", version=str(before))
+    assert said not in titled.job(titled.job_id).html
+
+
+def test_the_preview_of_one_page_holds_only_that_page(titled):
+    """The review screen's comparison: nothing of the other pages to tab through or hear."""
+    change(titled, "/title", title="Vectors")  # the file made for real, not the stand-in
+    whole = titled.job(titled.job_id).html
+    pages = {n: set(re.findall(rf'id="(p{n}-e\d+)"', whole)) for n in (1, 2)}
+    assert pages[1] and pages[2]
+    for number, other in ((1, 2), (2, 1)):
+        shown = titled.browser.get(f"/jobs/{titled.job_id}/preview?page={number}").text
+        assert pages[number] <= set(re.findall(r'id="([^"]+)"', shown))
+        assert not re.search(rf'id="p{other}-e', shown) and "skip-link readable" not in shown

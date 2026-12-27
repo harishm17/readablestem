@@ -643,9 +643,16 @@ def queue_wait(session: Session, job: Job) -> tuple[int, float]:
 
 
 def last_decision(session: Session, job: Job) -> date | None:
-    """The day (UTC) of the job's most recent review decision, if any."""
+    """The day (UTC) of the job's most recent review decision, if any. Saying that the file
+    was read decides nothing (it has its own day, `read_through_on`)."""
+    from readablestem.web.review import READ_ACTIONS
+
     when = as_utc(
-        session.scalar(select(func.max(ReviewEdit.created_at)).where(ReviewEdit.job_id == job.id))
+        session.scalar(
+            select(func.max(ReviewEdit.created_at)).where(
+                ReviewEdit.job_id == job.id, ReviewEdit.action.not_in(READ_ACTIONS)
+            )
+        )
     )
     return when.date() if when is not None else None
 

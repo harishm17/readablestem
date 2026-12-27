@@ -58,8 +58,11 @@ from readablestem.web.review import (
     GROUP_KINDS,
     INVENTORY_KEY,
     MODEL_READ_KEY,
+    NOT_READ_ACTION,
+    READ_ACTION,
     STRUCTURE_KEY,
     UNDO_ACTION,
+    WHOLE_DOCUMENT,
     WITNESS_KEY,
     WRITE_KEY,
     is_kept_image,
@@ -100,6 +103,8 @@ ACTION_WORDS = {
     "not_equation": "Gave the equation back to the text",
     "carried": "Carried over from the earlier version of the document",
     "relabel": "Changed a symbol in several equations at once",
+    READ_ACTION: "Said that they read the whole version against the original",
+    NOT_READ_ACTION: "Took back that they had read it",
     UNDO_ACTION: "Undid the decision before",
 }
 # A decision with a mark in its `after` (web.review.BULK_KEY, MODEL_READ_KEY) says more.
@@ -506,6 +511,8 @@ def _item_ref(result: DocumentResult, review_url: str | None) -> Callable[[str, 
 
     def ref(text: str, element_id: str) -> ItemRef:
         base = review_url or ""
+        if element_id == WHOLE_DOCUMENT:
+            return ItemRef(text)
         if (number := _page_number(element_id)) is not None:
             return ItemRef(text, f"{base}?page={number}&tools=1" if base else "")
         if element_id in decided:
@@ -686,6 +693,8 @@ def build(
         kind = fix.kind.value if fix is not None else (element.kind.value if element else "")
         page_edit = _page_number(edit.element_id)
         words = KIND_LABELS.get(Kind(kind), kind.replace("_", " ").title()) if kind else "Item"
+        if edit.element_id == WHOLE_DOCUMENT:
+            words = "The whole document"
         item = labels.get(edit.element_id) or (f"Page {page_edit}" if page_edit else words)
         before = (edit.before or {}).get("status", "") or STRUCTURE_TOOL_HAD.get(edit.action, "")
         decisions.append(

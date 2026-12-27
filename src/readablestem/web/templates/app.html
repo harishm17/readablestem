@@ -11,8 +11,25 @@
 {% set upload_first = starting or errors|default([])|length > 0 or revises|default(none) %}
 {% block title %}{% if errors|default([]) %}Error: {% endif %}{{ documents.page_title if not starting else "My documents" if sent else "Convert a document" }}{% endblock %}
 {% block content %}
+{% macro waiting() %}
+{% if pending|default([]) %}
+{# Files kept while their pages, or what happens to their scanned pages, are chosen (web/pending.py):
+   first, because nothing happens to them until somebody chooses. #}
+<section aria-labelledby="pending-heading" id="pending">
+  <h2 id="pending-heading">Files waiting for you</h2>
+  <p>Nothing is converted or counted until you choose.</p>
+  <ul>
+    {% for item in pending %}
+    <li>{% if item.scans %}<a href="/uploads/{{ item.id }}">Choose what happens to the scanned pages of {{ item.filename }}</a>{% else %}<a href="/uploads/{{ item.id }}">Choose the pages of {{ item.filename }}</a>, too large for one conversion{% endif %}:
+      {{ item.pages }} pages, {{ item.size_text }}. Deletes {{ item.retain_until|utc_short }}.</li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+{% endmacro %}
 {% if starting %}
 {% include "_error_summary.html" %}
+{{ waiting() }}
 {% if sent %}
 <h1>My documents</h1>
 {% include "_shared_with_you.html" %}{# first: it may be all this person came for #}
@@ -42,6 +59,7 @@
   {% if not upload_first %}<a class="button-secondary" id="upload-another" href="#upload-heading">{{ icon("upload") }}Upload files</a>{% endif %}
 </div>
 {% include "_error_summary.html" %}
+{{ waiting() }}
 {% if upload_first %}{% include "_upload_form.html" %}{% endif %}
 <section aria-labelledby="jobs-heading">
   <h2 id="jobs-heading"{% if not upload_first %} class="visually-hidden"{% endif %}>Your documents</h2>
@@ -76,20 +94,6 @@
 {% endif %}
 
 {% if not starting %}{% include "_shared_with_you.html" %}{% endif %}
-
-{% if pending|default([]) %}
-{# Files kept while their pages, or what happens to their scanned pages, are chosen (web/pending.py). #}
-<section aria-labelledby="pending-heading" id="pending">
-  <h2 id="pending-heading">Files waiting for you</h2>
-  <p>Nothing is converted or counted until you choose.</p>
-  <ul>
-    {% for item in pending %}
-    <li>{% if item.scans %}<a href="/uploads/{{ item.id }}">Choose what happens to the scanned pages of {{ item.filename }}</a>{% else %}<a href="/uploads/{{ item.id }}">Choose the pages of {{ item.filename }}</a>, too large for one conversion{% endif %}:
-      {{ item.pages }} pages, {{ item.size_text }}. Deletes {{ item.retain_until|utc_short }}.</li>
-    {% endfor %}
-  </ul>
-</section>
-{% endif %}
 
 {% if not upload_first %}{% include "_upload_form.html" %}{% endif %}
 {% endblock %}

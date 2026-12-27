@@ -12,6 +12,9 @@
 {% if page_title|default("") %}<title>{{ page_title }} | ReadableSTEM</title>
 {% endif %}
 {% set list_url = list_url|default("/app/documents") %}
+{# What a screen reader hears after "Delete" and the other row controls. Two rows with one name
+   (a file uploaded again) are told apart by when they were uploaded. #}
+{% macro row_name(row) %}<span class="visually-hidden"> {{ row.control_name }}{% if row.twin %}, uploaded {{ row.created_at|utc_short }}{% endif %}</span>{% endmacro %}
 <div id="documents" class="documents"{% if documents.unfinished %} hx-get="{{ list_url }}{{ "&" if "?" in list_url else "?" }}v={{ documents.version }}" hx-trigger="{{ poll_trigger }}" hx-swap="outerHTML"{% endif %}>
   {% set next = documents.review_next %}
   <div class="list-head">
@@ -44,12 +47,12 @@
           {% set step = row.action %}
           {% if step and step.form %}
           {% call form("job.retry", step.href, {"class": "inline-form"}) %}
-            <button type="submit" id="act-{{ row.id }}" class="button-secondary button-small">{{ step.label }}<span class="visually-hidden"> {{ row.control_name }}</span></button>
+            <button type="submit" id="act-{{ row.id }}" class="button-secondary button-small">{{ step.label }}{{ row_name(row) }}</button>
           {% endcall %}
           {% elif step %}
-          <a id="act-{{ row.id }}" class="act" href="{{ step.href }}">{{ step.label }}<span class="visually-hidden"> {{ row.control_name }}</span>{{ icon("download" if step.kind == "download" else "arrow") }}</a>
+          <a id="act-{{ row.id }}" class="act" href="{{ step.href }}">{{ step.label }}{{ row_name(row) }}{{ icon("download" if step.kind == "download" else "arrow") }}</a>
           {% endif %}
-          <a id="del-{{ row.id }}" class="row-delete" href="/jobs/{{ row.id }}/delete?from=app">Delete<span class="visually-hidden"> {{ row.control_name }}</span></a>
+          <a id="del-{{ row.id }}" class="row-delete" href="/jobs/{{ row.id }}/delete?from=app">Delete{{ row_name(row) }}</a>
           </div>
         </td>
       </tr>
