@@ -20,7 +20,6 @@ from __future__ import annotations
 
 import json
 import logging
-from contextlib import nullcontext
 from dataclasses import dataclass, field
 
 from fastapi import APIRouter, Request
@@ -29,7 +28,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import load_only
 
 from readablestem.pipeline import export_docx, export_epub
-from readablestem.web import bundle, documents, events, notation, output, retention
+from readablestem.web import bundle, documents, drawing, events, notation, output
 from readablestem.web.dates import machine_date
 from readablestem.web.db import Job, JobStatus, User, session_scope, utcnow
 from readablestem.web.deps import JOB_ID, PageError, UserDep, enforce, get_ctx
@@ -41,6 +40,7 @@ from readablestem.web.routes.jobs import (
     current_file,
     download_filename,
     head_reply,
+    restart_clocks,
     slug,
 )
 from readablestem.web.routes.record import record_of
@@ -157,7 +157,7 @@ def _ready_files(
             else:
                 try:
                     content = exports.stored_file(
-                        lambda: nullcontext(session),
+                        lambda: drawing.lent(session),
                         job.id,
                         job.result_version or 0,
                         file_type,
@@ -181,8 +181,11 @@ def _ready_files(
                 ready.records[name] = record
             taken.append(job)
         # Once the zip is known to be made: a refusal above ("busy") restarts nothing.
-        for job in taken:
-            retention.restart_clock(job, ctx.settings)
+        # One deleted while the others were made is not in the zip.
+        there = {job.id for job in restart_clocks(session, taken, ctx.settings)}
+        both = [(i, j) for i, j in zip(ready.items, ready.taken, strict=True) if j in there]
+        ready.items, ready.taken = [i for i, _ in both], [j for _, j in both]
+        ready.records = {i[1]: ready.records[i[1]] for i, _ in both if i[1] in ready.records}
     return ready
 
 

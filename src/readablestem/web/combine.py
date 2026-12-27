@@ -39,7 +39,7 @@ from readablestem.pipeline import (
     language,
     output_chars,
 )
-from readablestem.web import export_store, ranges
+from readablestem.web import drawing, export_store, ranges
 from readablestem.web.db import Job, JobStatus, stored_crops, utcnow
 
 # A part's file name is "<name> (pages 31-59).pdf" (`web.routes.parts.part_filename`).
@@ -164,6 +164,7 @@ def combined_html(session: Session, kept: list[KeptPart]) -> tuple[str, str]:
             first.setdefault(fix.element_id, fix)
         decoration.settle(result.elements, first, crops, kept=assemble.KEPT_IMAGE_WORDS)
         parts.append(combine.Part(result, crops, item.pages))
+    drawing.give_back(session)
     title = title_of(kept[0].job)
     contact = next((k.job.contact_line for k in kept if k.job.contact_line), None)
     return combine.combine(parts, title=title, contact=contact), title
@@ -197,7 +198,8 @@ def combined_file(
     options = "|".join([*parts, contact or ""])
 
     def build() -> bytes:
-        html, _ = combined_html(session, kept)
+        with drawing.turn(session):
+            html, _ = combined_html(session, kept)
         return html.encode("utf-8") if file_type == "html" else make(html, title)
 
     return export_store.get_or_build(

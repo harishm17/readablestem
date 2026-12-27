@@ -67,7 +67,7 @@ from __future__ import annotations
 import logging
 import re
 from collections import Counter
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date
 from typing import TYPE_CHECKING, Any
@@ -2266,6 +2266,7 @@ def rerender_job_html(
     *,
     checked_on: date | None = None,
     audience: str = "student",
+    page: Callable[[], str | None] | None = None,
 ) -> str:
     """`rerender_html` with the job's own choices for the student file: the title the
     instructor set and the contact line (T1-7, T1-17), and the job's
@@ -2273,12 +2274,13 @@ def rerender_job_html(
     document it is, whoever asks for it and whenever.
 
     The pictures that did not change since the stored file was made are taken from that file
-    (`figure_images.take_back`), not encoded again, unless another renderer made it."""
+    (`figure_images.take_back`), not encoded again, unless another renderer made it. `page`
+    reads that file, for a caller with something to do after the read (`routes.jobs._drawn`)."""
     from readablestem.pipeline import assemble, figure_images
     from readablestem.web import output
 
     if job.html_version == assemble.RENDER_VERSION and job.pictures:
-        figure_images.take_back(job.pictures, lambda: job.html, crops.values())
+        figure_images.take_back(job.pictures, page or (lambda: job.html), crops.values())
     return rerender_html(
         result,
         crops,
