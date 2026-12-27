@@ -717,8 +717,10 @@ class _Pictures:
     held: list[str] = field(default_factory=list)
 
     def hold(self, img: str) -> str:
-        """`img`, an `<img>` whose first attribute is its data URL, with a mark for the data."""
-        start = img.index(";base64,") + len(";base64,")
+        """`img`, an `<img>` whose first attribute is its data URL, with a mark for what follows
+        the URL's comma: the data, or nothing in a page that names its pictures
+        (`figure_images.by_name`)."""
+        start = img.index(",") + 1
         end = img.index('"', start)
         self.held.append(img[start:end])
         return f"{img[:start]}{self.word}-{len(self.held) - 1}.{img[end:]}"
