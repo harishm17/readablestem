@@ -1730,7 +1730,9 @@ def _question(item: ReviewItem) -> str:
     """What the card asks, by the kind of item and whether anything is proposed for it."""
     name = _first_lower(item.label)
     if item.kind == "equation":
-        return f"How is {name} written?" if item.no_proposal else f"Does {name} match the PDF?"
+        if item.no_proposal:
+            return f"What should students get for {name}?"
+        return f"Does {name} match the PDF?"
     if item.kind == "figure":
         if item.omitted_writing:
             return "What does this writing say?"

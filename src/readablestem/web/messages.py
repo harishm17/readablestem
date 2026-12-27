@@ -594,7 +594,7 @@ REASON_MESSAGES: dict[str, str] = {
     # converted and has no proposal of ours (`source.ltx_reader.equation_fix`): the same words
     # are true of both, so they name neither the model nor the image.
     "invalid_latex": "What was read for this equation failed a check, so it is not used. Type "
-    "the LaTeX, or keep the original.",
+    "the LaTeX, or keep the picture.",
     "invalid_alt": "The alt text written for this figure failed a check, so it is not used. Write "
     f"the alt text, or choose “{strings.KEEP_WITHOUT_DESCRIPTION}”.",
     # f"model_{outcome}" for every models.base Outcome: no usable answer from any attempt

@@ -748,7 +748,7 @@ p.draft-failed { border-color: var(--warn); background: var(--warn-tint); }
   .region-box .region-image[width] { max-width: 150%; }
 }
 /* A picture that did not load (app.js): its description at the width of the card. */
-img.image-failed { width: 100%; height: auto; padding: var(--space-2); }
+img.image-failed { width: 100%; min-width: 16rem; height: auto; padding: var(--space-2); }
 .figure-view { margin: var(--space-2) 0 var(--space-3); }
 .figure-view img { display: block; max-width: 100%; max-height: 22rem; height: auto; border: 1px solid var(--border-subtle); background: var(--paper); }
 .figure-view figcaption { margin-top: var(--space-1); color: var(--ink-muted); }
@@ -788,7 +788,7 @@ img.image-failed { width: 100%; height: auto; padding: var(--space-2); }
 .edit-box .inline-controls .button { min-height: 2.75rem; min-width: 7rem; }
 .cancel-edit { display: inline-flex; align-items: center; min-height: 2.75rem; }
 /* "Other choices": each a button with what it does beside it. */
-.way { display: grid; grid-template-columns: minmax(9rem, 13rem) minmax(0, 1fr); align-items: center; gap: var(--space-1) var(--space-4); padding: var(--space-2) 0; }
+.way { display: grid; grid-template-columns: minmax(9rem, 18rem) minmax(0, 1fr); align-items: center; gap: var(--space-1) var(--space-4); padding: var(--space-2) 0; }
 .way form { display: contents; }
 .way > button, .way form > button { grid-column: 1; width: 100%; min-height: 2.75rem; white-space: normal; }
 .way > .hint, .way form > .hint { grid-column: 2; margin: 0; }
@@ -934,7 +934,7 @@ fieldset.fallback > legend { font-weight: 700; padding: 0; margin: 0 0 var(--spa
 .page-frame { position: relative; margin: 0 auto; min-width: 36rem; background: var(--paper); box-shadow: 0 1px 4px rgb(0 0 0 / 0.25); forced-color-adjust: none; }
 .page-image { display: block; width: 100%; height: auto; }
 @media (forced-colors: active) { .page-frame { border: 1px solid CanvasText; } }
-.page-note { margin: var(--space-2) 0 0; font-size: var(--step-0); }
+.page-note { margin: var(--space-2) 0; font-size: var(--step-0); }
 .page-failed:not([hidden]) { display: block; }
 /* Fit the page to the screen: no sideways scrolling of the page image. */
 .page-scroll.fit-width .page-frame { min-width: 0; }

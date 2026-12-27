@@ -142,7 +142,7 @@
 {% set eid = item.element_id %}
 {% set name = item.label|lower %}
 {% if item.can_read_again or item.can_not_equation or item.can_reject or (form_id and item.can_describe) %}
-{% call other_ways(open=item.no_proposal or item.errors.get("description") or item.values.get("description")) %}
+{% call other_ways(open=item.errors.get("description") or item.values.get("description"), bare=item.no_proposal) %}
 {% if item.can_read_again %}
 <div class="way">
   {{ submit_button(strings.READ_AGAIN, "reading", "action", "reread", "button-secondary", {"form": form_id or none, "data-role": "reread", "data-tone": "quiet", "aria-describedby": "reread-note-" ~ eid}) }}

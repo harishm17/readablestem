@@ -298,6 +298,9 @@
 </details>
 {% endif %}
 {{ slips_card(p) }}
+{# Nothing was read: there is no answer to agree with, so the choices stand in one list, the
+   ones that need no LaTeX first. #}
+{% if item.no_proposal %}{{ in_words(p) }}{{ equation_ways(item, "split", "decide-" ~ eid) }}{% endif %}
 {% call form("review.decide", "/jobs/" ~ job.id ~ "/review/" ~ eid, {"id": "decide-" ~ eid, "class": "decide-form" ~ (" is-edited" if item.edited else "")}) %}
   {{ hidden_fields() }}
   {# Closed by default: open only when typing is the way forward (an error, no reading, a
@@ -317,9 +320,9 @@
     </div>
   </details>
 {% endcall %}
-{{ in_words(p) }}
+{% if not item.no_proposal %}{{ in_words(p) }}{% endif %}
 {{ equation_bar(p, item, anyway) }}
-{{ equation_ways(item, "split", "decide-" ~ eid) }}
+{% if not item.no_proposal %}{{ equation_ways(item, "split", "decide-" ~ eid) }}{% endif %}
 {% endmacro %}
 
 {% macro figure_body(p) %}
@@ -906,7 +909,8 @@
     {% if page.omitted %}<p class="page-note page-left-out" id="page-left-out">This page is left out of the student file and of the review. <a href="#page-tools-summary">Put it back</a></p>{% endif %}
     <p class="hint page-scroll-hint">Scroll the page sideways.
       <button type="button" class="button-secondary button-small" data-fit-width hidden aria-pressed="false">Fit to width</button></p>
-    <div class="page-scroll" role="region" tabindex="0" aria-label="Page {{ page.number }} image{% if page.boxes %} with {{ page.boxes|length }} {{ 'mark' if page.boxes|length == 1 else 'marks' }}{% endif %}">
+    <div class="page-scroll" role="region" tabindex="0" aria-label="Picture of page {{ page.number }}{% if page.boxes %} with {{ page.boxes|length }} {{ 'mark' if page.boxes|length == 1 else 'marks' }}{% endif %}">
+      <p class="page-note page-failed" hidden>The picture of this page did not load. Reload to try again. Every item is in <a href="{{ list_url }}">the list view</a>.</p>
       <div class="page-frame">
         <img class="page-image" src="{{ page.image_url }}" alt="Page {{ page.number }} of the PDF." width="{{ (page.width or 612)|round|int }}" height="{{ (page.height or 792)|round|int }}">
         {% for b in page.boxes %}
@@ -916,7 +920,6 @@
         {% endfor %}
       </div>
       {% if not page.placed %}<p class="page-note">No marks on this page. Every item is in <a href="{{ list_url }}">the list view</a>.</p>{% endif %}
-      <p class="page-note page-failed" hidden>The page image did not load. Every item is in <a href="{{ list_url }}">the list view</a>.</p>
     </div>
   </section>
   {# The page's notes are outside the sticky pane, in the flow beside or under it, so the

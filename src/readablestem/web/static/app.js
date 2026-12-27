@@ -723,7 +723,7 @@ document.addEventListener("htmx:beforeRequest", function (event) {
 
   function watchImages() {
     var note = document.querySelector(".page-failed");
-    document.querySelectorAll(".page-image, .region-image, .cmp-image").forEach(function (image) {
+    document.querySelectorAll(".page-image, .region-image, .cmp-image, .crop-image").forEach(function (image) {
       var isPage = image.classList.contains("page-image");
       retryOnce(image, function () {
         if (isPage && note) note.hidden = false;
