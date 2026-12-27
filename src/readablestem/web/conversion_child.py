@@ -24,9 +24,9 @@ Child to parent `op`s: "model" (a `VisionRequest`'s fields; the images are the b
 "observe" (a finished model call; not answered), "reported" (a pair of kind and code the closed
 list of reasons does not make a decision of, with the element's id: the child has no log, so the
 parent logs it under the job; not answered), "tags" (what reading the file's tags left unsaid,
-sent as soon as it is known; not answered), and the last frame: "done" (the result as
-JSON, the crops as blobs) or "error" (a category, never an exception message: MuPDF's
-messages quote the PDF).
+sent as soon as it is known; not answered), "crops" (some of the result's pictures, by element
+id; not answered), and the last frame: "done" (the result as JSON, once every crop was sent) or
+"error" (a category, never an exception message: MuPDF's messages quote the PDF).
 """
 
 from __future__ import annotations
@@ -35,6 +35,7 @@ import contextlib
 import json
 import os
 import pickle
+import select
 import signal
 import socket
 import struct
@@ -50,13 +51,17 @@ if TYPE_CHECKING:
     from readablestem.core.types import Element, Fix, Kind, ModelCall, ProgressEvent, TagFacts
     from readablestem.models.base import VisionRequest
 
-# The largest frame the parent reads from the child: a result with its crops is tens of
-# megabytes (the parent holds at most this much of the child's output at once). The child
-# reads the parent's frames, which are trusted and carry one PDF (at most
-# `MAX_LARGE_UPLOAD_MB`): a looser cap.
+# The largest frame the parent reads from the child, and the most of its output that waits to be
+# handled (`isolated_convert.HELD_BYTES`). A result's crops can be more: they go in frames of
+# about `CROPS_FRAME_BYTES`, so the copy made while one is read is small, and what the parent keeps
+# of them has a limit of its own (`isolated_convert.MAX_KEPT_BYTES`). The child reads the parent's
+# frames, which are trusted and carry one PDF (at most `MAX_LARGE_UPLOAD_MB`): a looser cap.
 MAX_FRAME_BYTES = 128 * 1024 * 1024
+CROPS_FRAME_BYTES = 8 * 1024 * 1024
 MAX_PARENT_FRAME_BYTES = 512 * 1024 * 1024
 MAX_PARTS = 100_000
+# What a part takes in memory beside its bytes, about: a frame of empty parts is not free.
+PART_BYTES = 100
 _COUNT = struct.Struct(">I")
 _LENGTH = struct.Struct(">Q")
 
@@ -78,11 +83,39 @@ MAX_THREADS = 4
 # --------------------------------------------------------------------------- frames
 
 
-def write_frame(sock: socket.socket, parts: Sequence[bytes]) -> None:
+def write_frame(
+    sock: socket.socket, parts: Sequence[bytes], *, give_up: Callable[[], bool] | None = None
+) -> None:
+    """Send one frame. `give_up` is asked now and then while the other end does not read: once it
+    says yes, TimeoutError. Part of the frame may have gone, so the stream is of no use then."""
     head = _COUNT.pack(len(parts)) + b"".join(_LENGTH.pack(len(p)) for p in parts)
-    sock.sendall(head)
-    for part in parts:
-        sock.sendall(part)
+    for data in (head, *parts):
+        if give_up is None:
+            sock.sendall(data)
+        else:
+            _send_unless(sock, data, give_up)
+
+
+def _send_unless(sock: socket.socket, data: bytes, give_up: Callable[[], bool]) -> None:
+    # (not `settimeout`: it would hold for the thread that reads this socket too)
+    room = select.poll()
+    try:
+        room.register(sock, select.POLLOUT)
+    except ValueError:  # what a closed socket is to `register`; to `send` it is an OSError
+        raise OSError("closed") from None
+    left = memoryview(data)
+    while left:
+        try:
+            left = left[sock.send(left, socket.MSG_DONTWAIT) :]
+        except BlockingIOError:
+            if give_up():
+                raise TimeoutError("the other end does not read") from None
+            room.poll(200)  # ms
+
+
+def held_size(sizes: Sequence[int]) -> int:
+    """What a frame with parts of these sizes takes of the reader's memory."""
+    return sum(sizes) + PART_BYTES * (len(sizes) + 2)  # (2: the frame itself)
 
 
 def _read_exact(sock: socket.socket, size: int) -> bytearray | None:
@@ -107,7 +140,7 @@ def read_frame(
 ) -> list[bytearray] | None:
     """The parts of the next frame; None at the end of the stream (a frame cut short is
     the end too). Raises ValueError for a frame larger than `limit` or with too many parts.
-    `admit(total_size)` is called once the sizes are known, before any part is allocated: it
+    `admit(held_size)` is called once the sizes are known, before any part is allocated: it
     may wait (to bound what is held) and returns False to stop reading (the stream ends)."""
     raw = _read_exact(sock, _COUNT.size)
     if raw is None:
@@ -121,7 +154,7 @@ def read_frame(
     sizes = [_LENGTH.unpack_from(raw, i * _LENGTH.size)[0] for i in range(count)]
     if sum(sizes) > (MAX_FRAME_BYTES if limit is None else limit):
         raise ValueError("frame too large")
-    if admit is not None and not admit(sum(sizes)):
+    if admit is not None and not admit(held_size(sizes)):
         return None
     parts = []
     for size in sizes:
@@ -493,16 +526,30 @@ def _main(args: list[str]) -> int:
             "op": "done",
             "result": output.result.model_dump(mode="json"),
             "facts": output.facts.model_dump(mode="json") if output.facts else None,
-            "crop_ids": list(output.crops),
+            "crops": len(output.crops),
         }
-        blobs = list(output.crops.values())
+        _send_crops(link, output.crops)
     except BaseException as exc:
-        header, blobs = {"op": "error", **_classify(exc)}, []
+        header = {"op": "error", **_classify(exc)}
     try:
-        link.send(header, blobs)
+        link.send(header)
     except OSError:
         return EXIT_PARENT_GONE
     return 0
+
+
+def _send_crops(link: Link, crops: dict[str, bytes]) -> None:
+    """The result's pictures, in frames of about `CROPS_FRAME_BYTES`."""
+    ids: list[str] = []
+    size = 0
+    for element_id, png in crops.items():
+        ids.append(element_id)
+        size += len(png)
+        if size >= CROPS_FRAME_BYTES:
+            link.send({"op": "crops", "ids": ids}, [crops[i] for i in ids])
+            ids, size = [], 0
+    if ids:
+        link.send({"op": "crops", "ids": ids}, [crops[i] for i in ids])
 
 
 def _convert(link: Link, init: dict[str, Any], faults: _Faults, convert_pdf, settings):

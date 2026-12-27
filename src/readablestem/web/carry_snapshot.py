@@ -46,6 +46,7 @@ from readablestem.web.db import (
     JobStatus,
     ReviewEdit,
     session_scope,
+    stored_crops,
     upload_of,
     utcnow,
 )
@@ -112,12 +113,9 @@ def read(session: Session, source: Job, *, own: bool) -> Earlier | None:
     except ValueError:
         return None
     crops: dict[str, carry.Crop] = {}
-    for element_id, png in session.execute(
-        select(Blob.element_id, Blob.content).where(Blob.job_id == source.id, Blob.kind == "crop")
-    ):
-        if element_id:
-            hand_made = carry_edits.ADDED_ID.fullmatch(element_id)
-            crops[element_id] = bytes(png) if hand_made else carry.crop_digest(png)
+    for element_id, png in stored_crops(session, source.id):
+        hand_made = carry_edits.ADDED_ID.fullmatch(element_id)
+        crops[element_id] = bytes(png) if hand_made else carry.crop_digest(png)
     rows = session.scalars(
         select(ReviewEdit)
         .where(
