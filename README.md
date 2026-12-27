@@ -13,11 +13,11 @@ It assists; it does not certify. Nothing here establishes conformance with WCAG,
 other standard, and the output still needs a person to look at it, which is what the review
 screen is for.
 
-[![An equation in a PDF, and the same equation as MathML on the web page it became](src/readablestem/web/static/social-card.png)](https://readablestem.com/demo)
+[![An equation in a PDF, and the same equation as MathML on the web page it became](src/readablestem/web/static/social-card.png)](https://readablestem.com/demo/compare)
 
 | | |
 |---|---|
-| Try it | [readablestem.com](https://readablestem.com), a free beta; the [demo](https://readablestem.com/demo) needs no sign-in |
+| Try it | [readablestem.com](https://readablestem.com), a free beta; the [demo](https://readablestem.com/demo/compare) needs no sign-in |
 | See a converted page | [`src/readablestem/web/demo/index.html`](src/readablestem/web/demo/index.html), with the PDF it came from beside it |
 | Results | [In brief](#results) below; every result in [docs/results.md](docs/results.md) |
 | Run it | [Quick start](#quick-start) |
