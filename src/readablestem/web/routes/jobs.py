@@ -20,7 +20,7 @@ import re
 import threading
 import time
 import unicodedata
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Generator, Iterator, Mapping
 from dataclasses import asdict, dataclass, replace
 from datetime import date, datetime
 from functools import partial
@@ -33,6 +33,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import RedirectResponse, Response
 from pydantic import ValidationError
 from sqlalchemy import func, select, update
+from sqlalchemy.exc import TimeoutError as SATimeoutError
 from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import set_committed_value
 
@@ -606,19 +607,34 @@ def _unchanged(session: Session, job: Job) -> bool:
     return now is not None and tuple(now) == _moves(job)
 
 
-# How many documents are drawn at once. Drawing is work of the one interpreter, so more at once
-# end no sooner: they only take memory, and turns from every small request beside them.
-MAX_DRAWN_AT_ONCE = 2
-_drawing = threading.BoundedSemaphore(MAX_DRAWN_AT_ONCE)
+# How many whole documents requests draw at once. The drawings share one interpreter, so more
+# at once end no sooner: they take memory, and time from every small request beside them.
+DRAWN_AT_ONCE = 2
+TURN_WAIT_S = 30.0  # what the pool waits for a connection, too (`db.make_engine`)
+_turns = threading.BoundedSemaphore(DRAWN_AT_ONCE)
 
-# `session.info` key: the session holds its document's row until the request ends.
-_HOLDS_ROW = "holds_the_row"
+# `session.info` key: the session keeps its document's row to the end of the request.
+_KEEPS_ROW = "keeps_the_row"
+
+
+class NoTurn(SATimeoutError):
+    """Too many documents are being drawn. Answered as when no connection comes free."""
+
+
+@contextlib.contextmanager
+def _turn() -> Generator[None]:
+    if not _turns.acquire(timeout=TURN_WAIT_S):
+        raise NoTurn
+    try:
+        yield
+    finally:
+        _turns.release()
 
 
 def _give_back(session: Session) -> None:
-    """Give the session's database connection back to the pool; its next statement takes one
-    again. The objects stay as they were read. A session that holds its row keeps both."""
-    if not session.info.get(_HOLDS_ROW):
+    """Give the session's connection back to the pool. What was read stays as it is, and the
+    next statement takes a connection again. A session that keeps its row keeps both."""
+    if not session.info.get(_KEEPS_ROW):
         session.commit()
 
 
@@ -627,21 +643,23 @@ def _drawn(
 ) -> tuple[str, DocumentResult]:
     """`job`'s page made from its stored result, and that result as the render left it.
 
-    The one place a request draws a whole document, which takes seconds. No connection is held
-    for it: ten requests that did would hold all there are (`db.make_engine`), and every other
-    page would wait for a drawing to end. So whoever waits for a turn holds none, what the page is
-    made from is read when the turn comes, and the connection is given back before the drawing.
-    The row can change or go meanwhile: `current_file` and the store in `_remade` ask again."""
+    The one place where a request for a file draws the document, which takes seconds for a long
+    one. No connection is held for it: ten such requests would hold all there are, and every
+    other page would wait for a drawing to end. So the wait for a turn holds none, what the page
+    is made from is read when the turn comes, and the connection goes back before the drawing.
+
+    The row may change or go meanwhile, as it always could: nothing here stores anything, and
+    the callers ask for the row again before they store or serve (`_remade`, `current_file`)."""
     from readablestem.web.review import rerender_job_html
 
     def stored_page() -> str | None:
-        html = job.html  # read only when a picture is missing in memory
+        html = job.html  # asked for in the drawing, only when a picture is not in memory
         _give_back(session)
         return html
 
-    held = session.info.get(_HOLDS_ROW)  # others wait for its row: no turn is waited for
     _give_back(session)
-    with contextlib.nullcontext() if held else _drawing:
+    # Whoever keeps the row draws at once: others wait for it.
+    with contextlib.nullcontext() if session.info.get(_KEEPS_ROW) else _turn():
         crops, stored, _ = _crops(session, job.id), job.result_json or {}, job.pictures
         _give_back(session)
         result = DocumentResult.model_validate(stored)
@@ -667,6 +685,8 @@ def _remade(ctx: AppContext, session: Session, job: Job) -> bool:
             figure_images.recorded() as pictures,
         ):
             html, result = _drawn(session, job, last_decision(session, job))
+    except SATimeoutError:
+        raise  # the server is busy, and says so: nothing is wrong with this page
     except Exception as exc:
         if job.html is None or not job.file_current:
             raise  # a review write changed the result: no stored page says what it says
@@ -741,12 +761,13 @@ def current_file[T](
     file or for the checks of it. The student note's date is the day of the last decision, not
     of the render.
 
-    A render holds no lock on the row (a dense 100-page document takes seconds, a scanned one
-    twenty, and every write to the job and every other render of it would wait that long, each
-    holding a pooled connection). A write that comes meanwhile wins: the job is read, asked for
-    and made again, and the last of `RENDER_TRIES` holds the row, so it always ends with the
-    document as it is. No file of an earlier version is ever served. The session's work so
-    far is committed after a render, so call this before any write of the route's own.
+    A render holds no lock on the row and no connection (`_drawn`): a dense 100-page document
+    takes seconds, a scanned one twenty, and every write to the job would wait that long, and
+    every other page of the site once there are ten such renders. A write that comes meanwhile
+    wins: the job is read, asked for and made again, and the last of `RENDER_TRIES` holds the
+    row, so it always ends with the document as it is. No file of an earlier version is ever
+    served. The session's work so far is committed before a render and after it, so call this
+    before any write of the route's own.
 
     A page made by an older renderer is out of date too (`assemble.RENDER_VERSION`, written
     in the page's head): it is made again once from the stored result, so a fix to the
@@ -760,7 +781,7 @@ def current_file[T](
 
     for tries_left in range(RENDER_TRIES, 0, -1):
         last = tries_left == 1
-        session.info[_HOLDS_ROW] = last
+        session.info[_KEEPS_ROW] = last
         job = job_access(session, job_id, user, VIEW, lock=last, again=True)
         state = allowed(job)
         if job.status == JobStatus.DONE and _out_of_date(job):
@@ -809,8 +830,12 @@ def served_html(ctx: AppContext, session: Session, job: Job, state: output.Expor
                 checked_on,
                 None if options is None else options.model_dump_json(),
             )
-            _give_back(session)  # somebody else may be drawing it: the wait holds none either
+            if session.info.get(_KEEPS_ROW):  # nor does it wait for who may need a connection
+                return make()
+            _give_back(session)  # another request may be drawing it: the wait for that holds none
             return drafts.page_of(job.id, made_from, make)
+    except SATimeoutError:
+        raise
     except Exception as exc:
         log_exception(logger, "draft_page_not_remade", exc, job_id=job.id)
     return output.marked(job.html or "", state)

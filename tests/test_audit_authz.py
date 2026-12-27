@@ -17,6 +17,7 @@ from sqlalchemy import event, func, select
 from fixtures.web.support import ADMIN, ALICE, BOB, WebEnv, csrf_from, job_id_from, login, upload
 from fixtures.web.support import make_pdf as pdf
 from readablestem import web as web_package
+from readablestem.web import review as review_rules
 from readablestem.web.db import (
     Course,
     CourseNotation,
@@ -407,14 +408,26 @@ def test_an_admin_is_not_an_owner(site):
         assert "SECRET" not in response.text, (method, template)
 
 
-def test_no_request_needs_a_second_database_connection(site):
+def test_no_request_needs_a_second_database_connection_or_draws_with_one(site, monkeypatch):
     """The pool holds ten: ten requests that each hold one and ask for another wait for each other
     until it gives up (30 s), and every other page waits behind them. So every route, asked by the
     person it is for, works with one connection. Not a pool of one: some routes answer a failed
-    read with less instead of an error, so the answer would not show it."""
+    read with less instead of an error, so the answer would not show it.
+
+    Nor does one that only reads keep its connection while it draws the document, seconds for a
+    long one: ten of those would stop every other page too. A write that draws keeps its row."""
     pool = site.ctx.factory.kw["bind"].pool
     asking: list[object] = [""]
     needed_two = set()
+    drew = {True: set(), False: set()}  # with a connection, and with none
+    render = review_rules.rerender_job_html
+
+    def rendered(*args, **kwargs):
+        html = render(*args, **kwargs)
+        drew[pool.checkedout() > 0].add(asking[-1])
+        return html
+
+    monkeypatch.setattr(review_rules, "rerender_job_html", rendered)
 
     @event.listens_for(pool, "checkout")
     def _taken(*_: object) -> None:
@@ -440,6 +453,8 @@ def test_no_request_needs_a_second_database_connection(site):
         asking.append(route)
         send(client, route[0], fill(site, route[1]), tokens[client])
     assert not needed_two
+    assert ("GET", "/jobs/{job_id}/view") in drew[False]
+    assert not drew[True].intersection(reads)
 
 
 # --------------------------------------------------------------------------- partial audiences
