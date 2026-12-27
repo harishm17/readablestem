@@ -2392,6 +2392,7 @@ under the field and the typed text kept. None of it is logged.
 | `web/queue.py` | the decisions, numbered, in order |
 | `web/compare.py`, `web/speech_diff.py` | what differs in an equation, crop geometry, where two readings differ |
 | `web/page_images.py`, `web/pdf_probe.py` | rendering in a child process |
+| `web/ahead.py` | the next question's pictures, drawn while this one is read |
 | `web/drafts.py` | the last draft of each document, kept in memory for its next request |
 | `web/routes/review.py`, `web/review.py` | the decision POST, Undo, the list view; the rules (order, eligibility, validation, table edits, the review version) |
 | `web/edit_check.py` | an edit checked like a proposal |
@@ -2658,6 +2659,15 @@ check, and drops a job's when it is deleted (`forget_job`). Nothing is stored on
 (`private, no-store`), and a job past its retention time, deleted, or someone else's answers 404. A failed render answers 503 (logged as
 `page_image_failed` with a code, no content). `app.js` asks once more after 1.5 s and then says the
 picture could not be shown; the decision still works.
+
+*The next question's pictures* (`web/ahead.py`) are drawn while the person looks at this one. Once a
+review screen is sent, one thread draws the pictures of the question an answer or "Skip" leads to
+(`split.next_pictures`), with the picture routes' own access check, into the same memory cache, one at a
+time. It holds no slot. A drawing starts only when no request draws or waits to, and is given up within half
+a second of requests having both children running, so for that moment three run.
+A picture asked for while it is being drawn waits for that drawing. Only the last screen of each person
+counts, for 30 s. Where the guess is wrong (an answer that takes the item out of the questions goes to the
+next note on the page) or nothing could be drawn ahead, the picture is drawn when it is asked for.
 
 **Page sizes.** The marks need each page's size in points, stored with the result
 (`DocumentResult.page_sizes`). A result stored without them gets them from the PDF once (`sizes` in
