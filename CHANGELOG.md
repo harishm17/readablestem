@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- A long typed PDF is checked about three times faster at upload, so a dense 500-page file is no longer
+  refused as unreadable.
+- A file whose check takes too long is told so, with what to do, and is no longer called damaged. The same
+  holds for a Word or PowerPoint file that takes too long to turn into a PDF.
+
 ## Pipeline 0.5.42, render 19 (2026-12-27): the whole site redrawn and reworded, and review asks only what matters
 
 - Every page is redrawn to one design: one type scale, one accent color, few boxes, the same words for
