@@ -68,7 +68,7 @@ from readablestem.pipeline.checked_words import (
 from readablestem.pipeline.source_facts import flattened_parts
 from readablestem.pipeline.speech import GREEK, SYMBOLS, refresh_readings
 from readablestem.web import notice_places, outcome
-from readablestem.web.messages import HANDLED_MESSAGES, explain_notice
+from readablestem.web.messages import HANDLED_MESSAGES, NOTICE_MANY, explain_notice
 from readablestem.web.outcome import unread_phrase
 
 # --------------------------------------------------------------------------- words
@@ -281,7 +281,7 @@ class Breakdown:
     decisions: int = 0  # ... as decisions
     accepted: int = 0  # accepted for you (the pipeline's own acceptance)
     notes: int = 0  # ... of them with a note nobody has acted on
-    decided: int = 0  # accepted, changed or kept as an image by the instructor
+    decided: int = 0  # accepted, changed or kept as a picture by the instructor
     decided_units: int = 0  # ... as decisions
 
 
@@ -319,7 +319,7 @@ def open_decisions_line(count: int, audience: str = "owner") -> str:
     if audience == "reviewer":
         return f"{many} {'is' if count == 1 else 'are'} still open. You can review them."
     # "Before you give it to students", not "before you share it": sharing with a colleague
-    # to work on it together is fine at any time, and is a different act (`_job_sharing.html`).
+    # to work on it together is fine at any time, and is a different act (`share.html`).
     return f"{many} {'needs' if count == 1 else 'need'} you before you give it to students."
 
 
@@ -622,7 +622,7 @@ def _table_row(facts: SourceFacts, result: DocumentResult) -> Row | None:
     if as_text:  # the model judged them not tables of data: their text, in reading order
         html += f"; {as_text} written as text, not a table"
     if images:
-        html += f"; {images} {'is' if images == 1 else 'are'} shown as an image"
+        html += f"; {images} {'is' if images == 1 else 'are'} shown as a picture"
     waiting = sum(1 for f in tables if f.pending)
     if waiting:  # as for figures: a proposal still waiting is not settled yet
         html += f"; {waiting} {'waits' if waiting == 1 else 'wait'} for your decision"
@@ -693,8 +693,8 @@ def before_after(
                 f"No: {plural(facts.bold_maths_letters, 'bold letter')} in the math "
                 f"{'is' if facts.bold_maths_letters == 1 else 'are'} stored as plain "
                 "letters, so a vector reads like any other letter.",
-                f"{yes}: bold letters are written as bold math. A letter the tool read "
-                "differently from your PDF is one of your decisions.",
+                f"{yes}: bold letters are written as bold math. A letter whose style differs "
+                "from your PDF has a note in the review.",
             )
         )
     rows += [
@@ -723,7 +723,7 @@ class NoticeLine:
     element_id: str | None
     decision: Literal["open", "made"] | None  # the fix that is its decision, if any
     label: str = ""  # that decision's item ("Table 2"), so two "Decide it" links differ
-    # A page kept as an image whose decision is its group's, listed with its first page:
+    # A page kept as a picture whose decision is its group's, listed with its first page:
     # that page's name ("page 2"), and no "Decide it" of its own.
     with_label: str = ""
     # T3-7: the link, figure or table it is about (document content, for the owner's page
@@ -742,8 +742,8 @@ class NoticeLine:
     notes: tuple[tuple[int, str], ...] = ()
 
 
-# Notices whose element's fix is the decision they describe (a table kept as an image, a
-# page or a region of handwriting kept as an image). Any other notice on an element with
+# Notices whose element's fix is the decision they describe (a table kept as a picture, a
+# page or a region of handwriting kept as a picture). Any other notice on an element with
 # a decision (a figure telling things apart by colour alone) is about something else: it
 # gets no "Decide it".
 DECISION_NOTICES = (
@@ -767,7 +767,7 @@ class NoticeLists:
     not_handled: list[NoticeLine] = field(default_factory=list)
     worth_checking: list[NoticeLine] = field(default_factory=list)
     handled: list[HandledLine] = field(default_factory=list)
-    # how the file was made, for the section "How this file was read"
+    # how the file was made, listed in the fold `#results` (`_job_body.html`)
     made: list[str] = field(default_factory=list)
 
     @property
@@ -849,8 +849,8 @@ def notice_lists(result: DocumentResult) -> NoticeLists:
             what = unread_phrase(report.unread_words, report.unread_pictures)
             one = report.unread_words + report.unread_pictures == 1
             text = (
-                f"This tool could not read {what} of the {source_noun(result.origin)}, so "
-                f"{'it is' if one else 'they are'} not in the file."
+                f"{what[0].upper()}{what[1:]} of the {source_noun(result.origin)} could not be "
+                f"read, so {'it is' if one else 'they are'} not in the converted file."
             )
             first = (report.unread_start,) if report.unread_start else ()
             line = replace(line, text=text, count=1, names=first, lead="The first words not read")
@@ -877,8 +877,10 @@ def notice_lists(result: DocumentResult) -> NoticeLists:
 def _one_line_per_repeat(lines: list[NoticeLine]) -> list[NoticeLine]:
     """A notice that says the same thing on several pages is one line, where the first of
     them was, naming the pages ("Pages 6, 7, 8 and 9: ..."), each a link to it on its page,
-    with the times added up (ux-visual-design #18). A line about a decision or a named link,
-    figure or paragraph keeps its own line: what it names differs from page to page."""
+    with the times added up (ux-visual-design #18). Said of several links or figures of one
+    page, it is one line naming them all. A line about a decision or a paragraph keeps its own
+    line: what it names differs from page to page."""
+    lines = _one_line_per_page(lines)
     groups: dict[tuple[str, str], list[NoticeLine]] = {}
     for line in lines:
         if line.page and not (line.decision or line.with_label or line.names or line.snippet):
@@ -891,6 +893,40 @@ def _one_line_per_repeat(lines: list[NoticeLine]) -> list[NoticeLine]:
         elif line is same[0]:
             pages = tuple((s.page, s.place) for s in same)
             out.append(replace(line, where="Pages", pages=pages, count=sum(s.count for s in same)))
+    return out
+
+
+def _one_line_per_page(lines: list[NoticeLine]) -> list[NoticeLine]:
+    """The same notice about several links or figures of one page, as one line with their names."""
+
+    def key(line: NoticeLine) -> tuple[str, str, int, str] | None:
+        alone = line.decision or line.with_label or line.snippet or line.notes
+        return (
+            None
+            if alone or not (line.page and line.names)
+            else (line.code, line.text, line.page, line.lead)
+        )
+
+    groups: dict[tuple[str, str, int, str] | None, list[NoticeLine]] = {}
+    for line in lines:
+        groups.setdefault(key(line), []).append(line)
+    out: list[NoticeLine] = []
+    for line in lines:
+        same = groups[key(line)] if key(line) is not None else [line]
+        if len(same) == 1:
+            out.append(line)
+        elif line is same[0]:
+            names = tuple(dict.fromkeys(name for s in same for name in s.names))
+            out.append(
+                replace(
+                    line,
+                    text=NOTICE_MANY.get(line.code, line.text),
+                    names=names,
+                    lead=line.lead if line.lead.endswith("s") else f"{line.lead}s",
+                    place=f"page={line.page}#page-view",
+                    count=1 if len(names) == len(same) else sum(s.count for s in same),
+                )
+            )
     return out
 
 
@@ -921,7 +957,7 @@ def _unknown_commands(result: DocumentResult) -> tuple[str, ...]:
 def _one_line_per_kept_page(
     lines: list[NoticeLine], fixes: dict[str, Fix], labels: dict[str, str]
 ) -> list[NoticeLine]:
-    """A page kept as an image says it once: its hidden text that was not used joins its
+    """A page kept as a picture says it once: its hidden text that was not used joins its
     line, and the pages kept for one reason have one "Decide it", on the first of them
     (the others say they are decided with it)."""
     kept_codes = notice_rules.KEPT_IMAGE_CODES
@@ -1025,8 +1061,13 @@ class Finish:
         return self.summary.unopened
 
     @property
-    def notes_line(self) -> str:
-        return checked_words.notes_line(self.summary)
+    def read_on(self) -> str:
+        """The day a person said they read it against the original ("" when nobody did)."""
+        return checked_words.long_date(self.summary.read_on) if self.summary.read_on else ""
+
+    @property
+    def source_name(self) -> str:
+        return checked_words.source_noun(self.summary.origin)
 
 
 def draft_sentence(fixes: list[Fix], origin: str = "pdf") -> str:
@@ -1039,10 +1080,10 @@ def draft_sentence(fixes: list[Fix], origin: str = "pdf") -> str:
     sentences = []
     if proposals:
         kinds = kinds_phrase(dict(Counter(f.kind.value for f in proposals)))
-        sentences.append(f"For {kinds}, students will get the tool's suggestion as it is.")
+        sentences.append(f"For {kinds}, students will get the converted version as it is.")
     if images:
         kinds = kinds_phrase(dict(Counter(word_kind(f) for f in images)))
-        verb, shown = ("is", "an image") if len(images) == 1 else ("are", "images")
+        verb, shown = ("is", "a picture") if len(images) == 1 else ("are", "pictures")
         sentences.append(f"{kinds[0].upper()}{kinds[1:]} {verb} {shown} marked “Not converted”.")
     if written:
         kinds = kinds_phrase(dict(Counter(word_kind(f) for f in written)))
@@ -1106,7 +1147,7 @@ TITLE_SOURCE_WORDS = {
 
 
 def found_sentence(result: DocumentResult) -> str:
-    """ "Found 3 equations and 2 figures on 4 pages." Pages kept as images are not
+    """ "Found 3 equations and 2 figures on 4 pages." Pages kept as pictures are not
     "found": the outcome says which they are."""
     kinds = Counter(
         word_kind(f) for f in _first_fixes(result).values() if word_kind(f) == f.kind.value

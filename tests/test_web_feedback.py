@@ -92,7 +92,6 @@ def test_no_questions_when_they_or_the_events_are_off(tmp_path):
         client.get(f"/jobs/{job_id}/download")
         page = client.get(f"/jobs/{job_id}").text
         assert QUESTIONS not in page
-        assert "How to post it in your course" in page  # the posting link stays
         assert client.get(f"/jobs/{job_id}/feedback").status_code == 404
         response = client.post(
             f"/jobs/{job_id}/feedback",

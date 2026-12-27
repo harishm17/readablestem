@@ -112,7 +112,7 @@ def pick(env, latex: str, origin: str = WITNESS_ORIGIN):
 
 
 def other(body: str) -> str:
-    return section(body, '<section class="chips other-reading"', "</section>")
+    return section(body, "Version B: the other reading", "</section>")
 
 
 # --------------------------------------------------------------------------- choosing
@@ -129,7 +129,7 @@ def test_choosing_the_other_reading_is_an_ordinary_audited_undoable_edit(other_r
     assert edit.action == "edit" and edit.after.get(WITNESS_KEY) is True
     assert CHOICE_KEY not in edit.after
     assert record.WITNESS_WORDS == "Edited: chose the other reading of this equation"
-    assert "other-reading" not in card(other_reading_env)  # hidden once decided
+    assert "Version B" not in card(other_reading_env)  # hidden once decided
     page = screen(other_reading_env, f"?item={ID}")
     version = re.search(r'name="version" value="(\d+)"', page).group(1)  # type: ignore[union-attr]
     undone = other_reading_env.browser.post(
@@ -146,7 +146,7 @@ def test_choosing_the_other_reading_is_an_ordinary_audited_undoable_edit(other_r
     back = stored(other_reading_env).fix_for(ID)
     assert back is not None and back.status is Status.NEEDS_REVIEW
     assert back.equation.latex == PROPOSAL  # type: ignore[union-attr]
-    assert "other-reading" in card(other_reading_env)  # open again, with its other reading
+    assert "Version B" in card(other_reading_env)  # open again, with its other reading
 
 
 def test_a_choice_the_pdfs_text_contradicts_is_refused_like_a_typed_edit_with_the_same_way_on(
@@ -200,7 +200,7 @@ def test_a_scans_display_is_the_readers_and_the_crops_reading_is_the_other_one_t
         card_html = section(
             screen(env, f"?item={fix.element_id}"), 'id="decision"', 'class="optional-area"'
         )
-        assert "Use the other reading" in other(card_html)
+        assert "Use version B" in other(card_html)
         assert "a + b = d" in other(card_html)  # (the crop's reading; the proposal is the reader's)
         version = re.search(r'name="version" value="(\d+)"', screen(env)).group(1)  # type: ignore[union-attr]
         taken = env.browser.post(

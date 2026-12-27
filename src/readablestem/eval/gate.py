@@ -330,6 +330,7 @@ GUARDED_CONSTANTS: dict[str, tuple[str, ...]] = {
         "IMAGE_MAX_EDGE_PX",
         "IMAGE_TOKEN_CAP",
         "MAX_OUTPUT_TOKENS",
+        "LEVEL",
     ),
     "readablestem.pipeline.page_reader_figures": (
         "DPI",
@@ -341,6 +342,7 @@ GUARDED_CONSTANTS: dict[str, tuple[str, ...]] = {
     "readablestem.pipeline.page_reader_build": (
         "MAX_SOURCE_HINT",
         "HELD_WRITING_MIN_WORDS",
+        "LINE_WORDS",
         "MAX_LEVEL",
         "HEAD_BAND",
     ),
@@ -352,6 +354,8 @@ GUARDED_CONSTANTS: dict[str, tuple[str, ...]] = {
         "MAX_TOKENS",
         "LOST_WORDS",
         "ORDINARY_LETTERS",
+        "SAME_SPOT",
+        "BELOW_LETTERS",
         "PAGE_NUMBER_BAND",
     ),
     "readablestem.models.base": ("UNTRUSTED_NOTICE",),

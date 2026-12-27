@@ -357,9 +357,7 @@ def without_covered(blocks: list[dict[str, Any]], sheet: pymupdf.Page) -> list[d
     for block in blocks:
         for line in block.get("lines", ()):
             for span in line["spans"]:
-                span["chars"] = [
-                    c for c in span["chars"] if page_type.origin_key(c["origin"]) not in covered
-                ]
+                span["chars"] = [c for c in span["chars"] if not page_type.is_covered(c, covered)]
                 span["text"] = "".join(c["c"] for c in span["chars"])
             line["spans"] = [span for span in line["spans"] if span["chars"]]
     return blocks

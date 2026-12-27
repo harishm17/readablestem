@@ -759,8 +759,11 @@ def test_a_tree_that_lists_one_element_again_and_again_is_read_in_bounded_time(m
     assert structure_move.move(packed) == moved  # the same file gives the same bytes
     # ... because the file's /ID is made from the bytes the move began with, not new at each write
     ident = hashlib.sha256(packed).hexdigest()[:32].upper()
-    value = pymupdf.open(stream=moved).xref_get_key(-1, "ID")[1]
-    assert re.findall(r"<([0-9A-F]+)>", value)[1:] == [ident]
+    # (compared as MuPDF writes it: it gives random bytes as text, not hex, when that is shorter)
+    written = pymupdf.open(stream=moved)
+    value = written.xref_get_key(-1, "ID")[1]
+    written.xref_set_key(-1, "ID", f"[<{ident}>]")
+    assert value.endswith(written.xref_get_key(-1, "ID")[1][1:])
     with cpu_limit(20):  # 3.2 s under the slot; an entry read per form is hours
         found = tagged.read(moved, [0])
         stated.tags(runnable_page(moved))

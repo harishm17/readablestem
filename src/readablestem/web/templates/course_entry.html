@@ -5,9 +5,9 @@
 {% set field_errors = field_errors|default({}) %}
 {% block title %}{% if errors|default([]) %}Error: {% endif %}Edit {{ entry.words }}: {{ course.name }}{% endblock %}
 {% block content %}
+<p class="crumb"><a href="/courses/{{ course.id }}">Back to {{ course.name }}</a></p>
 <h1>Edit {{ entry.words }}</h1>
 {% include "_error_summary.html" %}
-<p>In <a href="/courses/{{ course.id }}">{{ course.name }}</a>.</p>
 {% call form("course.save_entry", "/courses/" ~ course.id ~ "/entries/" ~ entry.id, {"novalidate": true}) %}
   {% call(aria) field("symbol", "Symbol", error=field_errors.get("symbol"), hint="In words, in LaTeX or as the character: " ~ examples ~ ".") %}
     <input type="text" id="symbol" name="symbol" maxlength="64" autocomplete="off" spellcheck="false" value="{{ values.get('symbol', '') }}"{{ aria }}>
@@ -17,7 +17,7 @@
       {% for value, label in meanings.items() %}<option value="{{ value }}"{% if values.get("meaning") == value %} selected{% endif %}>{{ label }}</option>{% endfor %}
     </select>
   {% endcall %}
-  {% call(aria) field("note", "Note (optional)", error=field_errors.get("note"), hint="For you, such as “displacement”. Up to 200 characters.") %}
+  {% call(aria) field("note", "Note (optional)", error=field_errors.get("note"), hint="Only for you, such as “displacement”.") %}
     <input type="text" id="note" name="note" maxlength="200" autocomplete="off" value="{{ values.get('note', '') }}"{{ aria }}>
   {% endcall %}
   <ul class="actions">

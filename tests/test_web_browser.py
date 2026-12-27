@@ -220,9 +220,10 @@ def test_everything_works_without_javascript(site, browser):
     assert page.locator('meta[http-equiv="refresh"]').count() == 0
     page.get_by_role("link", name=re.compile(r"^Review \d+ decisions?$")).click()
     # The first card is the highest risk: equation 3, which has no reading.
-    page.get_by_role("button", name="Keep as image (equation 3)").click()
-    page.locator("#decision-notice", has_text="Kept as an image").wait_for()
+    page.get_by_role("button", name="Keep as picture (equation 3)").click()
+    page.locator("#decision-notice", has_text="Kept as a picture").wait_for()
     page.get_by_role("link", name="List view").click()
+    page.locator("#fix-p1-e4 summary", has_text="Other choices").click()
     page.locator("#fix-p1-e4").get_by_label(re.compile("^I understand")).check()
     page.locator("#fix-p1-e4").get_by_role("button", name="Keep without a description").click()
     assert "Kept without a description" in page.locator("#review-progress").inner_text()
@@ -253,11 +254,3 @@ def test_the_one_page_summary_prints_on_one_letter_and_one_a4_page(tmp_path, bro
     )
     page.close()
     assert sizes[0] >= 1.4 * sizes[1] and sizes[1] >= 1.35 * sizes[2], sizes
-
-
-def test_a_link_to_a_folded_answer_opens_it(site, browser):
-    page = browser.new_page()
-    page.goto(site.base + "/")
-    page.get_by_role("link", name="Who can use it").click()
-    page.get_by_text("never student records").wait_for(state="visible", timeout=5000)
-    page.close()

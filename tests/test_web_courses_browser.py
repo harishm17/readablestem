@@ -148,7 +148,7 @@ def test_the_people_section_passes_axe_empty_filled_and_with_an_error(site, brow
     page.get_by_label("Their email address").fill("colleague@example.edu")
     page.locator("#people-role-review").check()
     page.get_by_role("button", name="Give access").click()
-    page.get_by_text("People with access").wait_for()
+    page.get_by_role("button", name="Remove colleague@example.edu").wait_for()
     scan("filled")
     page.get_by_role("button", name="Remove colleague@example.edu").click()
     page.get_by_role("heading", level=1).wait_for()
