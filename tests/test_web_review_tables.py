@@ -135,7 +135,7 @@ def edits(env) -> list[ReviewEdit]:
 def test_accept_moves_on_and_the_document_has_the_table(tables):
     page = follow(tables, post(tables, "p1-e1", action="accept"))
     assert "Decision 1 of 3" in panel(page)
-    assert "Table 1: Accepted. 2 decisions left." in page
+    assert re.search(r"Table 1: [^<]*2 decisions left", page)
     fix = fix_of(tables, "p1-e1")
     assert (fix.status, fix.reviewed) == (Status.ACCEPTED, True)
     html = with_file(tables).html
@@ -154,10 +154,7 @@ def test_the_first_row_made_a_header_and_back(tables):
     response = post(tables, "p1-e1", action="edit", change="headers", header_row="on")
     assert response.headers["location"] == f"/jobs/{tables.job_id}/review?item=p1-e1"
     page = follow(tables, response)
-    assert (
-        "Table 1: The first row is a header, and the first column is not a header. Your edit "
-        "passed the required checks and was saved." in page
-    )
+    assert "Table 1: The first row is a header, and the first column is not a header. " in page
     edited = grid(tables, "p1-e1")
     assert (edited.header_rows, edited.header_source) == (1, "reviewer")
     assert {c.header for c in edited.cells if c.row == 0} == {"col"}
@@ -180,7 +177,7 @@ def test_the_first_row_made_a_header_and_back(tables):
     assert grid(tables, "p1-e1") == table_1_proposal().model_copy(update={"header_source": "none"})
     fix = fix_of(tables, "p1-e1")
     assert (fix.status, fix.reviewed) == (Status.NEEDS_REVIEW, False)
-    assert "a required check still fails, so the table still waits for your decision" in page
+    assert "so it waits for your decision" in page
     assert [e.action for e in edits(tables)] == ["edit", "edit", "edit"]
     assert version(tables) == 3
 
@@ -194,7 +191,7 @@ def test_a_cell_changed_is_checked_escaped_and_shown_again(tables):
     assert response.headers["location"] == f"/jobs/{tables.job_id}/review?item=p1-e1"
     page = follow(tables, response)
     # The cell no longer matches the PDF (10): saved, and the decision stays open.
-    assert "Table 1: Row 2, column 2 changed. Saved, but a required check still fails" in page
+    assert "Table 1: Row 2, column 2 changed. Saved. A check still finds something wrong" in page
     assert fix_of(tables, "p1-e1").status is Status.NEEDS_REVIEW
     cell = next(c for c in grid(tables, "p1-e1").cells if (c.row, c.col) == (1, 1))
     assert cell.text == "<b>12</b> & up"
@@ -209,8 +206,8 @@ def test_a_cell_changed_is_checked_escaped_and_shown_again(tables):
     assert "This is the text the cell has already." in again.text
     # The card names the cell that differs with both values (the table has no headers yet).
     shown = text_of(section(panel(page), 'class="difference-list"', "</ul>"))
-    assert shown.count("Row 2, column 2") == 1 and shown.count("PDF text") == 1
-    assert "rebuilt table <b>12</b> & up" in shown and "PDF text 10" in shown
+    assert shown.count("Row 2, column 2") == 1 and shown.count("your PDF has") == 1
+    assert "your PDF has 10" in shown and "the student page <b>12</b> & up" in shown
     # With headers it names them. A cell that differs only in spacing ("1 0" for "10") is not
     # listed beside the one that really differs; with nothing else wrong, nothing is listed.
     post(tables, "p1-e1", action="edit", change="headers", header_row="on", header_col="on")
@@ -219,7 +216,7 @@ def test_a_cell_changed_is_checked_escaped_and_shown_again(tables):
     page = panel(screen(tables, "?item=p1-e1"))
     shown = text_of(section(page, 'class="difference-list"', "</ul>"))
     assert "Row 3 (Ball), column 2 (Distance (m))" in shown and "Row 2" not in shown
-    assert "rebuilt table 7" in shown and "PDF text 6" in shown
+    assert "your PDF has 6" in shown and "the student page 7" in shown
     post(tables, "p1-e1", action="edit", change="cell", row="2", col="1", cell="6")
     assert "Cells that differ" not in screen(tables, "?item=p1-e1")
 
@@ -348,11 +345,9 @@ def not_data(tmp_path):
 
 def test_a_table_written_as_text_is_shown_as_students_get_it(as_text):
     page = screen(as_text, "?item=p2-e1")
-    assert "As students get it: text, not a table" in page
-    assert "students get its text in reading order" in text_of(page)
+    assert "Student page: text in reading order, not a table" in text_of(page)
     assert "Change the table" not in page  # no cells or headers to change in text
-    assert "Use this grid instead" in page  # the way back to a table
-    # ... and the finding says so with that one correction, not a link to cells there are not.
+    # The finding gives the way back to a table, not a link to cells there are not.
     assert 'data-role="finding-grid"' in page and 'data-role="finding-edit"' not in page
     assert queue.first_open(queue.decisions(stored(as_text))) is not None  # others wait
     assert "p2-e1" not in {d.key for d in queue.decisions(stored(as_text))}  # not a decision

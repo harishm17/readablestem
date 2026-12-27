@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 
 from readablestem.core.types import DocumentResult
 from readablestem.pipeline import checked
-from readablestem.web import documents, events, outcome, output, record, shares, states
+from readablestem.web import documents, events, output, record, shares, states
 from readablestem.web.database import as_utc
 from readablestem.web.db import Job, ReviewEdit, session_scope, utcnow
 from readablestem.web.deps import AppContext, CurrentUser, UserDep, get_ctx, render
@@ -34,12 +34,10 @@ router = APIRouter()
 
 
 class Recorded(NamedTuple):
-    """A job's record, the base of its file name, and what converting the document has cost in
-    all: the owner's only (WS10.9), None for anyone it is shared with."""
+    """A job's record and the base of its file name."""
 
     made: record.Record
     name: str
-    cost: float | None
 
     def csv(self) -> bytes:
         """The record as the bytes of its CSV file."""
@@ -120,19 +118,17 @@ def record_of(ctx: AppContext, session: Session, job: Job, user: CurrentUser) ->
         ),
         summary=summary,
         state=state,
-        scan_cost=outcome.image_pages_cost_offered(ctx.settings),
+        scans_offered=ctx.settings.feature_image_pages,
     )
     name = download_filename(job.filename, title, job.id).removesuffix(".html")
-    cost = job.settled_usd if is_owner else None
-    return Recorded(made, f"review-record-{name}", cost)
+    return Recorded(made, f"review-record-{name}")
 
 
 @router.get("/jobs/{job_id}/record")
 def record_page(request: Request, job_id: str, user: UserDep) -> Response:
-    made, _, cost = _record(request, job_id, user)
+    made, _ = _record(request, job_id, user)
     context = {
         "record": made,
-        "cost_usd": cost,
         "job_id": job_id,
         "statement": record.STATEMENT,
         "keep_note": record.KEEP_NOTE,

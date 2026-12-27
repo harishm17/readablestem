@@ -31,6 +31,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Literal
 
+from readablestem.core import triage
 from readablestem.core.types import Check, Element, EquationFix, Fix, Kind
 from readablestem.pipeline.speech import SPEECH_VERSION
 from readablestem.pipeline.validate import tex_white_space
@@ -38,24 +39,6 @@ from readablestem.web.messages import explain_check
 
 logger = logging.getLogger(__name__)
 
-# Failed checks that are about the meaning: the edit is not used without the reviewer's
-# explicit "Use my edit anyway". This is the reviewer's own typing held against the PDF, so it
-# keeps the letter-style codes that a proposal no longer asks about (`core.triage.REASONS` lists
-# those as notes, 2026-12-05): a person who types a plain omega over a bold one is told so.
-MEANING_CODES = frozenset(
-    {
-        "symbol_mismatch",
-        "text_layer_mismatch",
-        "style_mismatch",
-        "course_notation_mismatch",
-        "glyph_style_mismatch",
-        "sign_mismatch",
-        "number_mismatch",
-        "case_mismatch",
-        "species_mismatch",
-        "accent_mismatch",
-    }
-)
 # What the compare sentences (`web.compare`) are about, for each meaning-level code.
 _SAID_FOR = {
     "style_mismatch": ("style",),
@@ -153,7 +136,7 @@ def check_equation_edit(element: Element | None, fix: Fix, typed: str) -> EditCh
     said = compare_equation(element, edited, other="your edit").said
     for check in out.failed:
         code = check.code or ""
-        if code in MEANING_CODES:
+        if code in triage.MEANING_CODES:
             found = [s for about in _SAID_FOR[code] for s in said.get(about, [])]
             out.meaning.extend(
                 s for s in found or [explain_check(check).text] if s not in out.meaning
@@ -192,7 +175,7 @@ def check_cell_edit(layer: str | None, typed: str, *, current: str | None = None
         return out
     for check in out.failed:
         said = explain_check(check).text
-        if (check.code or "") in MEANING_CODES:
+        if (check.code or "") in triage.MEANING_CODES:
             if said not in out.meaning:
                 out.meaning.append(said)
         elif check.severity != "error" and said not in out.notes:
@@ -314,7 +297,7 @@ def _speech(mathml: str, readings: dict[str, str] | None = None) -> tuple[str, C
 
 def latex_problems(latex: str, failed: list[Check]) -> list[str]:
     """One sentence per failed error-level check, naming the problem where the LaTeX
-    shows it ("It has one more { than }.", "\\foo is not a command this tool supports.").
+    shows it ("It has one more { than }.", "\\foo is not a command ReadableSTEM can use.").
     No check codes: those are for bug reports, not for the person typing."""
     out: list[str] = []
     for check in failed:
@@ -327,7 +310,7 @@ def latex_problems(latex: str, failed: list[Check]) -> list[str]:
             sentence = _fence_problem(latex) or explain_check(check).text
         elif code == "unsupported_ce":
             sentence = (
-                "The chemistry in \\ce{...} is outside what this tool can read: write the "
+                "The chemistry in \\ce{...} is not supported here: write the "
                 "formula with ordinary LaTeX, or look for a typo."
             )
         elif code == "unknown_command":
@@ -398,8 +381,8 @@ def _unknown_commands(latex: str) -> str | None:
     if not found:
         return None
     many = len(set(found)) > 1
-    verb = "are not commands" if many else "is not a command"
-    return f"{_names(found)} {verb} this tool supports: look for a typo, or write it another way."
+    verb = "are not supported commands" if many else "is not a supported command"
+    return f"{_names(found)} {verb}: look for a typo, or write it another way."
 
 
 def _forbidden_commands(latex: str) -> str | None:

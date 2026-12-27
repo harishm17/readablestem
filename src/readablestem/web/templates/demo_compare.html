@@ -1,7 +1,7 @@
 {% extends "base.html" %}
-{% from "components/notices.html" import notice_box %}
 {% block body_class %}mode-read{% endblock %}
-{% block title %}The demo beside its PDF{% endblock %}
+{% block main_class %}wrap wide{% endblock %}
+{% block title %}Demo: a PDF beside what students get{% endblock %}
 {% block description %}Pages of a physics textbook PDF beside the web page they became, what a person would check in them, and how the equations are read aloud.{% endblock %}
 {% block head %}
   <link rel="stylesheet" href="/demo/compare/document.css?v={{ shown.version }}">
@@ -13,15 +13,15 @@
 <img src="{{ p.url }}" width="{{ p.width }}" height="{{ p.height }}"{% if lazy %} loading="lazy"{% endif %} alt="{{ alt }}">
 {%- endmacro %}
 {% block content %}
-<p class="crumb"><a href="/demo">Back to the demo</a></p>
-<h1>The demo beside its PDF</h1>
-<p class="lede">These are pages of <a href="{{ shown.credit.page_url }}">{{ shown.credit.page_title }}</a>,
-  a section of the OpenStax textbook <cite>{{ shown.credit.book_title }}</cite>, next to the web page
-  ReadableSTEM made from them. You can also <a href="/demo">read the whole converted page</a> or
-  <a href="/demo/listen">listen to it</a>.</p>
-{% call notice_box("info") %}<p><strong>Not live.</strong> This is a stored conversion from {{ shown.credit.date }}.
-  {% if shown.pages|selectattr("questions")|list %}The questions show what the tool would ask a person.
-  Nobody has answered them, and there is nothing to press here.{% else %}Nobody has corrected it.{% endif %}</p>{% endcall %}
+<h1>A PDF beside what students get</h1>
+<p class="lede">Pages of <a href="{{ shown.credit.page_url }}">{{ shown.credit.page_title }}</a>, from the OpenStax
+  textbook <cite>{{ shown.credit.book_title }}</cite>.</p>
+<p class="hint">Converted on {{ shown.credit.date|day }}. {% if shown.pages|selectattr("questions")|list %}Shown as converted, with its review questions still open.{% else %}Shown as converted, without corrections.{% endif %}</p>
+<ul class="actions">
+  <li><a href="/demo">Read the whole converted page</a></li>
+  <li><a href="#read-aloud">Hear the equations</a></li>
+  <li><a href="/demo/listen">Listen to it</a></li>
+</ul>
 
 {% for page in shown.pages %}
 <section class="compare-page" aria-labelledby="page-{{ page.number }}">
@@ -29,34 +29,35 @@
 <div class="panes">
   <div class="pane">
     <h3 class="card-title">The PDF</h3>
+    <a class="to-page" href="#students-{{ page.number }}">Skip to what students get</a>
     <a class="compare-sheet" href="/demo/source.pdf#page={{ page.number }}">{{ picture(page.picture, "Page " ~ page.number ~ " of the PDF. Opens the PDF.", lazy=not loop.first) }}</a>
   </div>
   <div class="pane">
-    <h3 class="card-title">What it became</h3>
+    <h3 class="card-title" id="students-{{ page.number }}">What students get</h3>
     <div class="compare-doc converted">{{ page.html }}</div>
   </div>
 </div>
 
-<h3>What a person is asked about page {{ page.number }}</h3>
+{% if page.questions %}<h3>Review questions for page {{ page.number }}</h3>{% endif %}
 {% for q in page.questions %}
 <div class="compare-question">
   <h4>{{ q.title }}</h4>
   <p class="hint">{{ q.where }}</p>
   {% if q.picture %}<p class="compare-crop">{{ picture(q.picture, "This part of the PDF page, with what is around it.") }}</p>{% endif %}
   <dl class="compare-facts">
-    {% if q.mathml or q.proposal %}<dt>What the tool proposes</dt>
+    {% if q.mathml or q.proposal %}<dt>Suggested answer</dt>
     <dd>{% if q.mathml %}{{ q.mathml }} {% endif %}{{ q.proposal }}</dd>{% endif %}
     {% if q.why %}<dt>Why it asks</dt>
     <dd>{{ q.why }}</dd>{% endif %}
-    <dt>What a person can answer</dt>
+    <dt>Possible answers</dt>
     <dd><ul>{% for answer, means in q.answers %}<li><strong>{{ answer }}.</strong> {{ means }}</li>{% endfor %}</ul></dd>
   </dl>
 </div>
 {% else %}
-<p>Nothing on this page needs a decision before the document can be used.</p>
+<p>Nothing on this page needed a decision.{% if page.notes %} Optional items:{% endif %}</p>
 {% endfor %}
 {% if page.notes %}
-<p>Worth a look, but not required:</p>
+{% if page.questions %}<p>Optional items:</p>{% endif %}
 <ul>
   {% for label, why in page.notes %}<li><strong>{{ label }}.</strong> {{ why }}</li>
   {% endfor %}
@@ -67,8 +68,8 @@
 
 {% if shown.readings %}
 <h2 id="read-aloud">How equations are read aloud</h2>
-<p>The PDF has no tags, so a screen reader gets only its text, in the order it was drawn. The web page
-  has the same equation as MathML, which says what is over, under and beside what.</p>
+<p>From the PDF, a screen reader gets only the letters, in the order they were drawn. The web page
+  also says what is over, under and beside what.</p>
 {% for r in shown.readings %}
 <section class="compare-reading" aria-labelledby="equation-{{ r.element_id }}">
   <h3 id="equation-{{ r.element_id }}">Equation on page {{ r.page }}{% if shown.readings|selectattr("page", "equalto", r.page)|list|length > 1 %} ({{ loop.index }}){% endif %}</h3>
@@ -76,22 +77,21 @@
     <div class="diff-row">
       <h4 class="card-title">In the PDF</h4>
       <div class="sheet compare-eq">{{ picture(r.picture, "The equation as printed in the PDF.") }}</div>
-      <p class="diff-says"><span class="diff-says-label">Read from the PDF&rsquo;s own text</span> <span class="diff-says-text">{{ r.from_pdf }}</span></p>
+      <p class="diff-says"><span class="diff-says-label">Read aloud from the PDF</span> <span class="diff-says-text">{{ r.from_pdf }}</span></p>
       <p class="hear"><button type="button" class="button-secondary button-small" data-hear hidden data-hear-idle="Play" data-hear-a="{{ r.from_pdf }}"><span data-hear-label>Play</span><span class="visually-hidden"> the PDF reading, page {{ r.page }}</span></button><span class="hear-note" data-hear-note role="status"></span></p>
     </div>
     <div class="diff-row">
       <h4 class="card-title">On the web page</h4>
       <div class="sheet compare-eq" tabindex="0" role="group" aria-label="The equation on the web page">{{ r.mathml }}</div>
-      <p class="diff-says"><span class="diff-says-label">Read from the web page</span> <span class="diff-says-text">{{ r.from_page }}</span></p>
+      <p class="diff-says"><span class="diff-says-label">Read aloud from the web page</span> <span class="diff-says-text">{{ r.from_page }}</span></p>
       <p class="hear"><button type="button" class="button-secondary button-small" data-hear hidden data-hear-idle="Play" data-hear-a="{{ r.from_page }}"><span data-hear-label>Play</span><span class="visually-hidden"> the web page reading, page {{ r.page }}</span></button><span class="hear-note" data-hear-note role="status"></span></p>
     </div>
   </div>
 </section>
 {% endfor %}
-<p class="diff-source">Both readings are made by this tool&rsquo;s own speech rules. They are not recordings of
-  NVDA, JAWS or VoiceOver, which each speak differently. The pages and equations here were chosen
-  to show different things. They do not show how often the tool is right:
-  <a href="/limits#accuracy">Known limits</a> has the measured results.</p>
+<p class="diff-source">Both readings use ReadableSTEM&rsquo;s own speech rules. NVDA, JAWS and VoiceOver each speak
+  differently. These pages and equations were chosen as examples; test results are on
+  <a href="/limits#accuracy">Accuracy and limits</a>.</p>
 {% endif %}
 
 <h2 id="credit">Source and license</h2>

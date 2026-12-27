@@ -1,10 +1,13 @@
 {# Audiences: owner, reviewer, reader #}
-{# The heading of the job page: the document's title and its file name (not for a reader: the
-   name of the owner's file is theirs). The title changes when the job finishes (the file name
-   until then), so the finished answer sends this out of band. #}
+{# The heading of the job page: the document's title, then one muted line: its file name (not for
+   a reader: the name of the owner's file is theirs), its pages and, for the owner, when it is
+   deleted. The title changes when the job finishes (the file name until then), so the finished
+   answer sends this out of band. #}
 <div id="job-heading"{% if oob|default(false) %} hx-swap-oob="true"{% endif %}>
   <h1>{{ job.title }}</h1>
-  {# One muted line: the file, then the version and its date. #}
-  {% set file_shown = job.title != job.filename and job.audience != "reader" %}
-  {% if file_shown or job.version_line %}<p class="doc-file">{% if file_shown %}<span class="visually-hidden">File: </span>{{ job.filename }}{% endif %}{% if file_shown and job.version_line %}<span aria-hidden="true"> · </span><span class="visually-hidden">, </span>{% endif %}{% if job.version_line %}<span id="job-version">{{ job.version_line }}</span>{% endif %}</p>{% endif %}
+  <ul class="meta-line">
+    {% if job.title != job.filename and job.audience != "reader" %}<li class="doc-file"><span class="visually-hidden">File: </span>{{ job.filename }}</li>{% endif %}
+    {% if job.page_count %}<li>{{ job.page_count }} {{ "page" if job.page_count == 1 else "pages" }}</li>{% endif %}
+    {% if job.is_owner and not job.is_sample and job.retain_until %}<li>Deletes {{ job.retain_until|utc_short }}{% if keep_until|default(none) %} <a href="#settings-heading">Keep longer</a>{% endif %}</li>{% endif %}
+  </ul>
 </div>

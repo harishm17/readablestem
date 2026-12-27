@@ -1,0 +1,48 @@
+{#- Who can open a document (share.html) or a course's documents (_course_people.html): the choice
+    of what a person may do, and the list of people with its two actions. Import with context:
+    the forms write the page's CSRF token. No script is needed. -#}
+{% from "components/forms.html" import form with context %}
+{% from "components/fields.html" import field_classes, field_error, field_aria %}
+
+{# `id` is the fieldset's id and the start of each radio's; `roles`: (value, name, what it allows). #}
+{% macro role_choice(id, roles, chosen, error=none) %}
+<fieldset class="{{ field_classes(error) }}" id="{{ id }}"{{ field_aria(id ~ "-error", error, invalid=false) }}>
+  <legend>What they can do</legend>
+  {{ field_error(id ~ "-error", error) }}
+  <div class="role-list">
+  {% for value, label, help in roles %}
+  <label class="role-row" for="{{ id }}-{{ value }}">
+    <input type="radio" id="{{ id }}-{{ value }}" name="role" value="{{ value }}"
+           aria-labelledby="{{ id }}-{{ value }}-name" aria-describedby="{{ id }}-{{ value }}-help"{% if chosen == value %} checked{% endif %}>
+    <span class="role-text">
+      <span class="role-name" id="{{ id }}-{{ value }}-name">{{ label }}</span>
+      <span class="role-help" id="{{ id }}-{{ value }}-help">{{ help }}</span>
+    </span>
+  </label>
+  {% endfor %}
+  </div>
+</fieldset>
+{% endmacro %}
+
+{# One row a person: the address, what they can do, and the two actions beside it. `add` and
+   `remove`: (form key, address); `remove`'s address is up to the person's id. `after`: what
+   follows the id. #}
+{% macro people_list(rows, role_words, add, remove, after) %}
+<ul class="share-list">
+  {% for row in rows %}
+  <li>
+    <p class="share-person"><strong>{{ row.email }}</strong> <span class="meta">Can {{ role_words[row.role]|lower }}</span></p>
+    <div class="share-actions">
+    {% call form(add[0], add[1], {"class": "inline-form"}) %}
+      <input type="hidden" name="email" value="{{ row.email }}">
+      <input type="hidden" name="role" value="{{ 'review' if row.role == 'view' else 'view' }}">
+      <button type="submit" class="link-button">{{ "Let them review" if row.role == "view" else "Change to view only" }}<span class="visually-hidden">: {{ row.email }}</span></button>
+    {% endcall %}
+    {% call form(remove[0], remove[1] ~ row.id ~ after, {"class": "inline-form"}) %}
+      <button type="submit" data-busy-label="Opening…" class="link-button danger-link">Remove<span class="visually-hidden"> {{ row.email }}</span></button>
+    {% endcall %}
+    </div>
+  </li>
+  {% endfor %}
+</ul>
+{% endmacro %}

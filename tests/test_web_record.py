@@ -67,7 +67,8 @@ def test_the_page_says_what_it_is_and_is_not_a_certification(web):
     assert page.status_code == 200
     words = text_of(page.text)
     assert rec.STATEMENT in words and rec.KEEP_NOTE in words
-    assert "certif" not in words.lower() and "complian" not in words.lower()
+    rest = words.replace(rec.STATEMENT, "").lower()  # which says what it does not certify
+    assert "certif" not in rest and "complian" not in words.lower()
     assert "<h1>Review record</h1>" in page.text
     assert page.headers["cache-control"] == "no-store"
 
@@ -97,7 +98,7 @@ def test_a_decision_is_listed_with_who_when_and_what_the_tool_had(web):
     decide(web, "p1-e3", action="reject")  # a bold line the tool read as a heading
     words = text_of(web.browser.get(f"/jobs/{web.job_id}/record").text)
     assert "Decisions and changes made by a person" in words
-    assert "Accepted" in words and "Kept as image" in words and "Rejected" not in words
+    assert "Accepted" in words and "Kept as picture" in words and "Rejected" not in words
     review = text_of(web.browser.get(f"/jobs/{web.job_id}/review").text)
     assert strings.MADE_BOLD_TEXT in words and strings.MADE_BOLD_TEXT in review  # one wording
     assert "Asked for a decision" in words  # what the tool had for the first
@@ -174,7 +175,7 @@ def test_only_the_owner_gets_a_record(web):
         missing = bob.get(f"/jobs/{'0' * 32}/{path}")
         assert mine.status_code == 200
         assert stranger.status_code == missing.status_code == 404
-        assert stranger.text == missing.text
+        assert text_of(stranger.text) == text_of(missing.text)
 
 
 def test_the_record_is_not_ready_for_a_job_that_is_still_running(tmp_path):

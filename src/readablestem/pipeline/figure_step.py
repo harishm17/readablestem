@@ -76,7 +76,7 @@ from readablestem.models.pricing import RESERVATION_OUTPUT_TOKENS, output_token_
 from readablestem.models.prompts import Prompt, load_prompt
 from readablestem.pipeline import cell_intake, figure_details, table_step
 from readablestem.pipeline import options as run_options
-from readablestem.pipeline.validate import check_alt, clean_alt, has_errors
+from readablestem.pipeline.validate import check_alt, clean_alt, has_errors, without_picture_lead
 
 PROMPT_NAME = "figure"
 # "<name>-<sha8 of the prompt text>": changes whenever the prompt file changes.
@@ -297,7 +297,7 @@ def _evaluate(output: FigureOutput | None, calls: list[ModelCall], element: Elem
             code="decorative_conflict" if conflict else None,
         )
         return _Candidate(output, calls, "", [*check_alt("", decorative=True), consistency])
-    alt = clean_alt(output.alt)  # stored as validated: no bidi controls or invisible marks
+    alt = without_picture_lead(clean_alt(output.alt))  # stored as validated: no bidi controls
     checks = check_alt(alt, decorative=False, caption=element.caption)
     if not isinstance(output, FigureTextOutput):
         return _Candidate(output, calls, alt, checks)
@@ -563,7 +563,11 @@ def picture_grid(table: FigureTableOutput) -> TableGrid | None:
     if grid is None:
         return None
     failed = {check.code for check in table_step.structure_checks(grid) if not check.passed}
-    return None if failed & {"grid_invalid", "header_problem", "no_headers"} else grid
+    return (
+        None
+        if failed & {"grid_invalid", "header_problem", "header_irregular", "no_headers"}
+        else grid
+    )
 
 
 def _rows_as_text(table: FigureTableOutput, *, raw: bool = False) -> str:

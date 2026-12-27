@@ -6,7 +6,7 @@
 {% block body_class %}page-confirm{% endblock %}
 {% block content %}
 <h1>Remove {{ email }} from “{{ doc_title }}”?</h1>
-<p>{{ email }} can now open this document ({{ role|lower }}). After you remove them they cannot, from their next request. Nothing is sent to them. To give them access again you share the document with them again.</p>
+<p>{{ email }} can now open this document ({{ role|lower }}). They will lose access immediately and are not notified. You can share the document with them again later.</p>
 <div class="confirm-actions">
   {% call form("share.revoke", "/jobs/" ~ job_id ~ "/share/" ~ share_id ~ "/revoke", {"class": "inline-form"}) %}
     <input type="hidden" name="confirm" value="yes">

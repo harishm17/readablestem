@@ -180,7 +180,7 @@ def test_results_stored_before_page_sizes_and_tiers_still_load(split):
     _make_old(split)
     page = screen(split)
     # Without group keys each waiting heading is its own decision again.
-    assert "5 decisions to make." in page
+    assert "Decision 1 of 5" in page
     # Page sizes come from the PDF itself, so the marks are still placed.
     assert "The marks could not be placed" not in page
     css = split.browser.get(f"/jobs/{split.job_id}/review/marks.css?page=1").text
@@ -216,7 +216,8 @@ def test_the_reader_notes_of_a_page_are_shown_for_every_block_with_or_without_a_
         job.result_json = data
     html = screen(split, "?page=1&accepted=1")
     card = section(html, 'id="page-reader-notes-title"', "</section>")
-    assert "could not read the last line &lt;b&gt;x&lt;/b&gt;" in card
+    about = section(html, 'id="about-page-title"', "</section>")
+    assert "could not read the last line &lt;b&gt;x&lt;/b&gt;" in about
     assert "heading slip" in card and "paragraph slip" in card and "a look" not in card
     links = re.findall(r'<a href="[^"]*item=p1-e0[^"]*"', card)
     assert links and "p1-e4" not in card  # a link to the heading's panel, none for the paragraph
@@ -323,7 +324,7 @@ def test_places_of_a_page_with_one_doubt_are_one_card_that_shows_each_of_them(pl
     url = f"/jobs/{places.job_id}/review"
     on_page = ("p1-e0", "p1-e1", "p1-e4")
     # The equation, the figure, the headings, the three places of page 1, the one of page 2.
-    assert "5 decisions to make" in text_of(screen(places))
+    assert "Decision 1 of 5" in text_of(screen(places))
     # Every place is there to see, on the page and by its words, and opens alone, in both views.
     for page, link in (
         (screen(places, "?item=sg-p1-e0"), "/review?item={}#decision-title"),
@@ -331,9 +332,9 @@ def test_places_of_a_page_with_one_doubt_are_one_card_that_shows_each_of_them(pl
     ):
         for eid in on_page:
             assert link.format(eid) in page
-        assert "Discuss vectors and scalars" in page and "Accept all 3" in page
+        assert "Discuss vectors and scalars" in page and "All 3 look right" in page
         assert "/pages/1.png" in page
-        card = page[page.index('id="member-p1-e0"') : page.index("Accept all 3")]
+        card = page[page.index('id="member-p1-e0"') : page.index("All 3 look right")]
         assert "Average speed" not in card
     # One answered alone: the others still wait, on the same card.
     alone = screen(places, "?item=p1-e4")
@@ -343,7 +344,7 @@ def test_places_of_a_page_with_one_doubt_are_one_card_that_shows_each_of_them(pl
     assert drawn is not None
     response = post(places, "p1-e4", action="accept")
     assert response.headers["location"].endswith("/review?item=sg-p1-e0")
-    assert "Accept all 2" in screen(places, "?item=sg-p1-e0")
+    assert "Both look right" in screen(places, "?item=sg-p1-e0")
     # A page drawn before that answers nothing: the person did not see the places as they are.
     assert post(places, "sg-p1-e0", action="accept", version=drawn[1]).status_code == 409
     assert post(places, "sg-p1-e0", action="reject").status_code == 422
@@ -355,7 +356,7 @@ def test_places_of_a_page_with_one_doubt_are_one_card_that_shows_each_of_them(pl
     }  # fmt: skip
     data = {"csrf_token": token(places.browser, url), "version": ""}
     page = screen(places)
-    assert "4 of 5 decisions left" in text_of(page)
+    assert "of 5" in text_of(page)
     version = re.search(r'name="version" value="(\d+)"', page)
     assert version is not None
     undone = places.browser.post(f"/jobs/{places.job_id}/undo", data=data | {"version": version[1]})

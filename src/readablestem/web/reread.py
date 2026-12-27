@@ -82,27 +82,25 @@ _EPSILON = 1e-9
 # What the reviewer is told when a cap, or the model, did not allow a read. Plain words,
 # no codes; the way on is always "type it yourself".
 REFUSALS = {
-    "daily": "The service has used up today's allowance for reading with the model, so this "
-    "could not be read now. Try again tomorrow, or type it yourself.",
-    "job_usd": "This document has used its allowance for reading with the model, so this "
-    "could not be read. Type it yourself.",
-    "job_calls": "This document has used its allowance for reading with the model, so this "
-    "could not be read. Type it yourself.",
+    "daily": "The service has reached its daily limit, so this could not be read. Try again "
+    "tomorrow, or type it yourself.",
+    "job_usd": "This document has reached its limit for repeat readings. Type it yourself.",
+    "job_calls": "This document has reached its limit for repeat readings. Type it yourself.",
     "cancelled": "This document was deleted or changed hands, so nothing was read.",
 }
 OPEN_POOL_REFUSAL = (
-    "Reading with the model is paused for new accounts for today, so this could not be read "
-    "now. Try again tomorrow, or type it yourself."
+    "New accounts have reached today's limit, so this could not be read. Try again tomorrow, or "
+    "type it yourself."
 )
 OWN_SHARE_REFUSAL = (
-    "You have used today's budget for a new account, so this could not be read now. Try again "
+    "You have reached today's limit for a new account, so this could not be read. Try again "
     "tomorrow, or type it yourself."
 )
 OWN_SHARE_HELD = (
-    "Your other documents are being read just now, so this could not be read yet. Try again in a "
+    "Your other documents are being converted, so this could not be read yet. Try again in a "
     "minute, or type it yourself."
 )
-FAILED = "The tool could not read it just now. Try again in a minute, or type it yourself."
+FAILED = "This could not be read. Try again in a minute, or type it yourself."
 BUSY = "You already have something being read. Wait for it to finish, then try again."
 
 
@@ -221,10 +219,7 @@ class ReadBudget(JobBudget):
 
 # Said beside a button that starts a read, to a person the document was shared with: the owner's
 # allowance is the one used, whoever asks. No name: the review page does not show the owner's.
-SHARED_NOTE = (
-    "This uses the document owner's allowance for reading with the model, not yours. "
-    "Asking again for the same picture uses none."
-)
+SHARED_NOTE = "This counts toward the document owner's daily limit, not yours."
 
 
 def reread_allowance_message(allowance: int) -> str:
@@ -234,9 +229,7 @@ def reread_allowance_message(allowance: int) -> str:
     used_up = allowance_phrase(allowance, allowance, "read", retry_after().words)
     return (
         f"{strings.MODEL_READS_TODAY}: {used_up} "
-        "That is the most a new account can start. A read counts when it starts and is given "
-        "back when nothing was read. So this could not be read. Type it yourself, or try "
-        "again then."
+        "This could not be read. Type it yourself, or try again then."
     )
 
 

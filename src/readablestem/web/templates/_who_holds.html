@@ -1,0 +1,27 @@
+{# Who holds what, and for how long, in short: from the settings (`recipients`, the retention
+   times). The offices page, the security page and the two downloadable summaries include it, so
+   they cannot name different companies or times. Every kind of material that is sent is listed
+   on the privacy notice, one item each. #}
+{% from "_recipients.html" import retention_short, training %}
+<h3>ReadableSTEM, hosted by Railway in the United States</h3>
+<dl class="limits-list">
+  <div><dt>Documents, results and review decisions</dt><dd>Deleted <strong>{{ retention_hours }}
+    hours</strong> after the instructor last worked on them, or after <strong>{{ week_days }} days</strong> if the
+    instructor chooses to keep them. Documents shared to improve ReadableSTEM are kept
+    <strong>{{ opt_in_days }} days</strong>. “Delete this document” removes them at once.</dd></div>
+  <div><dt>Account</dt><dd>Email address, name, sign-in id and course notation, until the instructor deletes
+    them.</dd></div>
+  <div><dt>Operational data</dt><dd>Timings, page counts and error categories, with no document content and no file
+    names.</dd></div>
+  <div><dt>Backups</dt><dd>Deleted documents normally leave the backups within about a week.</dd></div>
+</dl>
+{% for r in recipients if r.gets_documents %}
+<h3>{{ r.name }}{% if r.name == "Anthropic" %} (Claude){% endif %}, which reads the pages</h3>
+<dl class="limits-list">
+  <div><dt>Receives</dt><dd>{% if whole_pages_sent %}Pictures of the pages with their text{% else %}Pictures of the equations, figures and tables with nearby text{% endif %},
+    and the notation of the course. It does not receive the file name or the instructor's name or email address.
+    <a href="{{ site_url|default("") }}/privacy#who-else-sees">Full list</a></dd></div>
+  <div><dt>Retention</dt><dd>{{ retention_short(r.name) }}</dd></div>
+  <div><dt>Training</dt><dd>{{ training(r.name) }} ReadableSTEM does not train models on uploads.</dd></div>
+</dl>
+{% endfor %}

@@ -141,7 +141,7 @@ that ran into its output limit, does not parse or builds nothing) is asked for o
 here: the client has made its own tries. A page still without an answer is served as its picture,
 with the text lines the PDF stores for it folded under it, whatever kind of page it is; layout's
 build of it is not served. It has one required decision, one per reason for the whole document, and
-"Convert the missing parts" is offered. The reason is one of three codes, also on the job page, in
+"Convert the missing items" is offered. The reason is one of three codes, also on the job page, in
 the Record and in the student file:
 
 | Code | Cause |
@@ -178,18 +178,31 @@ the student's page too, and is said to be approximate. The marks it makes where 
 
 ## What the reviewer sees
 
-- **Decisions.** Each block that the reader marked unsure asks (`reader_doubt`); so does a
-  figure whose description is not enough, a table or equation the existing steps ask about, and
-  a display number that disagrees with the page's label. Each is an ordinary card with the
-  reading and, where the reader gave one, the other reading.
+- **Decisions.** A block that the reader marked unsure asks (`reader_doubt`) when the other
+  reading would change what a student is told (`reading_alternatives.matters`): another word,
+  number or symbol, a script letter for a plain one, a decimal point for a comma. A mark that ends
+  or parts a sentence, the shape of a dash or a quote, and a bold, italic or upright letter are
+  optional notes (`doubt_noted`). So is a doubt about something the student does not depend on
+  (`ReaderDoubt.aside`): a label inside a picture whose description stands
+  (`unread_in_picture`), or a display's printed number that disagrees with the page's label. A
+  figure's caption, and the words of a picture of text or of a table, are read as the page's text
+  is and ask as it does, unless the close-up call read the same words and was sure of them. What
+  the first look could not read in such a picture asks unless the close-up has a line more
+  (`LINE_WORDS`) or marks what cannot be read. Asked too: a figure whose description is not
+  enough, and a table or equation the existing steps ask about. Each is an ordinary card with the reading and, where the
+  reader gave one, the other reading.
 - **Two readings of a display on a page with no text layer.** The reader's reading of a display
   equation is the one served; the equation step still reads the crop, and the crop's reading is
   the second reading. When the two agree the equation carries a passed note; when they differ it
   is a required decision that shows both (`reader_crop_mismatch`; `page_reading_mismatch` is the
-  case with one reading shown), and one action picks the crop's. "Read again" makes the new crop
+  case with one reading shown), and one action picks the crop's. "Ask the model to read it again" makes the new crop
   reading the proposal and offers the reader's as the other one. On a typed page the
   reader's reading is served with no crop call. (Before wave 17's S5 the crop's reading was the
   one served on pages with no text layer; "What was measured" says why that changed.)
+- **A formula in a sentence has its own place.** The reader gives a place for a block, not for a
+  formula in it. On a page with a text layer the block's words are matched to the printed lines, and
+  the formula's box is what stands between the words on either side (`printed_places`). Where they
+  can't be matched (handwriting, a scan) it keeps the block's box.
 - **Doubt marks are reviewer-only.** The reader's doubts (what it was unsure of and the other
   way it may read) go on the reviewer's cards and never on the student's page: they were
   needed about a third of the time and cover few of the real trouble spots (see below).
@@ -221,10 +234,17 @@ the student's page too, and is said to be approximate. The marks it makes where 
   align are not compared (`layer_skipped_<reason>`); a page with 5% or more undecoded characters is
   compared on the words that do decode, and does not count as held against its layer
   (`layer_unclean`). Four things can follow:
-  - **Lost lines are put back, with one required decision for the page** (`layer_lost`, reason
-    `text.lines_missing`, notice `lines_missing`). A line is lost when the page lacks, in any
+  - **Lost lines are put back** (`layer_lost`). The words of a sentence are the file's own, so each
+    has an optional note (`text.lines_added`). Where the words in a row may not be what the page
+    shows, there is one required decision for the page (reason `text.lines_missing`, notice
+    `lines_missing`): a line with maths, with letters or digits at two heights that the layer does
+    not mark (a power or a fraction at full size), with a bar drawn over or through its words or
+    between two lines, or on the same spot as another line (one of the two is covered). No single
+    word is put back into such a line either. Until 0.5.42 every one asked: on 795 real pages it put back 12
+    paragraphs, and none was a loss of the document's content. A line is lost when the page lacks, in any
     order, `LOST_WORDS` (3) ordinary words of it, and no element that cites it has as many words
-    of its own (a PDF can store other letters than it prints). An ordinary word has four or more
+    of its own (a PDF can store other letters than it prints) that no line it cites explains. The
+    letters of a picture font (Wingdings and its like) are no letters. An ordinary word has four or more
     letters and no digit, in any alphabet; in a script with no spaces each letter counts as part
     of one. Accents, ligatures, words split or joined, and the names the LaTeX writes as commands
     make no difference. One ordinary word is enough for a line that no element cites, most of whose
@@ -258,7 +278,9 @@ the student's page too, and is said to be approximate. The marks it makes where 
 
 ## The second look
 
-`FEATURE_SECOND_LOOK=true` (default off; it matters only with the reader on). Once a document is
+`FEATURE_SECOND_LOOK=true` (on in production since 2026-12-27; off by default in the code and in
+every replay of the recorded answers, which hold none for it; it matters only with the reader on).
+Once a document is
 built, each page read from its picture is compared with that picture once more
 (`pipeline/second_look.py`). The model gets the same 200 dpi picture and the finished page in two
 numbered lists that `pipeline/page_listing.py` writes from the file itself: `text`, what a sighted

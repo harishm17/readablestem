@@ -425,7 +425,56 @@ def _mark_equations(root: _Node, token: str) -> tuple[list[str], set[int]]:
         span = _Node("span", attrs, [node])
         _replace(node, [span])
         node.parent = span
+        _mark_strikes(node, token)
     return ids, unsaid
+
+
+# A struck-out term, as Word's bordered box says it: no edge drawn, a line across (in the order
+# its schema wants them).
+_NO_EDGES = ("hideTop", "hideBot", "hideLeft", "hideRight")
+_STRIKES = {
+    "horizontalstrike": "strikeH",
+    "updiagonalstrike": "strikeBLTR",
+    "downdiagonalstrike": "strikeTLBR",
+}
+
+
+def _mark_strikes(math: _Node, token: str) -> None:
+    """pandoc carries a box around a term but drops the line through one (`\\cancel`): the term is
+    given to it as a box that starts with a mark, and `_strike` makes the mark a line."""
+    for node in [n for n in math.walk() if n.tag == "menclose"]:
+        notation = node.attrs.get("notation", "").split()
+        lines = "".join(str(i) for i, name in enumerate(_STRIKES) if name in notation)
+        if not lines:
+            continue
+        edges = "b" if "box" in notation else "n"
+        mark = _Node("mtext", {}, [f"{token}{edges}{lines}"])
+        row = _Node("mrow", {}, [mark, *node.children])
+        for child in row.children:
+            if isinstance(child, _Node):
+                child.parent = row
+        row.parent = node
+        node.children = [row]
+        node.attrs["notation"] = "box"
+
+
+def _strike(root: ET.Element, token: str) -> None:
+    """The boxes `_mark_strikes` marked, as Word's struck-out terms."""
+    for box in root.iter(f"{{{M}}}borderBox"):
+        term = box.find(f"{{{M}}}e")
+        first = term.find(f"{{{M}}}r") if term is not None else None
+        said = "".join(first.itertext()).strip() if first is not None else ""
+        if term is None or first is None or not said.startswith(token):
+            continue
+        edges, lines = said[len(token)], said[len(token) + 1 :]
+        term.remove(first)
+        for old in box.findall(f"{{{M}}}borderBoxPr"):
+            box.remove(old)
+        properties = ET.Element(f"{{{M}}}borderBoxPr")
+        drawn = [name for i, name in enumerate(_STRIKES.values()) if str(i) in lines]
+        for name in [*(_NO_EDGES if edges == "n" else ()), *drawn]:
+            ET.SubElement(properties, f"{{{M}}}{name}").set(f"{{{M}}}val", "1")
+        box.insert(0, properties)
 
 
 def _failed(said: str, token: str) -> set[int]:
@@ -646,11 +695,11 @@ def _mark_decorative(doc_pr: ET.Element) -> None:
 
 
 def _fix_document(
-    xml: bytes, title: str, bookmarks: set[str]
+    xml: bytes, title: str, bookmarks: set[str], token: str
 ) -> tuple[bytes, tuple[int, int, int, int, int]]:
-    """Alt text on the picture itself, header rows, the duplicate title paragraph, links with
-    no target. Returns the new part and the counts (equations, pictures with alt text, tables,
-    header rows, links turned into words)."""
+    """Alt text on the picture itself, header rows, the duplicate title paragraph, struck-out
+    terms, links with no target. Returns the new part and the counts (equations, pictures with
+    alt text, tables, header rows, links turned into words)."""
     root = SafeET.fromstring(xml)
     pictures = 0
     for inline in root.iter(f"{{{WP}}}inline"):
@@ -684,6 +733,7 @@ def _fix_document(
     body = root.find(f"{{{W}}}body")
     if body is not None:
         _drop_title_paragraph(body, title)
+    _strike(root, token)
     equations = sum(1 for _ in root.iter(f"{{{M}}}oMath"))
     unlinked = _unlink(root, bookmarks)
     out = ET.tostring(root, encoding="UTF-8", xml_declaration=True)
@@ -724,17 +774,19 @@ def _drop_title_paragraph(body: ET.Element, title: str) -> None:
         body.remove(paragraphs[0])
 
 
-def _fix_notes(xml: bytes, bookmarks: set[str]) -> tuple[bytes, int, int]:
-    """The footnotes part: links with no target, and the equations in it (counted with the
-    body's). Returns the new part, those equations and the links turned into words."""
+def _fix_notes(xml: bytes, bookmarks: set[str], token: str) -> tuple[bytes, int, int]:
+    """The footnotes part: links with no target, struck-out terms, and the equations in it
+    (counted with the body's). Returns the new part, those equations and the
+    links turned into words."""
     root = SafeET.fromstring(xml)
     unlinked = _unlink(root, bookmarks)
+    _strike(root, token)
     equations = sum(1 for _ in root.iter(f"{{{M}}}oMath"))
     return ET.tostring(root, encoding="UTF-8", xml_declaration=True), equations, unlinked
 
 
 def _rebuild(
-    data: bytes, title: str, printed_prefix: str
+    data: bytes, title: str, token: str, printed_prefix: str
 ) -> tuple[bytes, tuple[int, int, int, int, int]]:
     try:
         source = zipfile.ZipFile(io.BytesIO(data))
@@ -756,9 +808,9 @@ def _rebuild(
             for info in source.infolist():
                 content = parts.get(info.filename) or source.read(info.filename)
                 if info.filename == "word/document.xml":
-                    content, counts = _fix_document(content, title, bookmarks)
+                    content, counts = _fix_document(content, title, bookmarks, token)
                 elif info.filename == "word/footnotes.xml":
-                    content, *in_notes = _fix_notes(content, bookmarks)
+                    content, *in_notes = _fix_notes(content, bookmarks, token)
                 elif info.filename == "word/numbering.xml" and printed:
                     content = _unnumber(content, printed)
                 target.writestr(info, content)
@@ -812,7 +864,8 @@ def export_docx(html: str, *, title: str | None = None) -> DocxExport:
         f"<body>{''.join(_write(c) for c in body.children)}</body></html>"
     )
     data, said = _run_pandoc(document, lang, program, pictures)
-    data, (equations, pictures, tables, headers, unlinked) = _rebuild(data, title, printed_prefix)
+    data, counts = _rebuild(data, title, token, printed_prefix)
+    equations, pictures, tables, headers, unlinked = counts
     not_word = sorted(_failed(said, token) & set(range(n_math)))
     if equations + len(not_word) != n_math or unsaid & set(not_word):
         raise DocxExportError("equations")

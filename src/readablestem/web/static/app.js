@@ -62,7 +62,7 @@
 
   var LANG = document.documentElement.lang || "en";
   var WEEK_MS = 7 * 24 * 3600 * 1000;
-  var stamp, relative;
+  var stamp, brief, relative;
   try {
     stamp = new Intl.DateTimeFormat(LANG, {
       weekday: "short",
@@ -70,7 +70,13 @@
       day: "numeric",
       hour: "numeric",
       minute: "2-digit",
-      timeZoneName: "short",
+    });
+    // data-form="short": a table column, where the weekday and "in 3 hours" would repeat.
+    brief = new Intl.DateTimeFormat(LANG, {
+      month: "short",
+      day: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
     });
     relative = new Intl.RelativeTimeFormat(LANG, { numeric: "auto" });
   } catch (e) {
@@ -91,10 +97,14 @@
   function rewrite(el) {
     var when = new Date(el.getAttribute("datetime"));
     if (isNaN(when.getTime())) return;
+    el.setAttribute("data-local", "");
+    if (el.getAttribute("data-form") === "short") {
+      el.textContent = brief.format(when);
+      return;
+    }
     var ms = when.getTime() - Date.now();
     var away = Math.abs(ms) < WEEK_MS ? distance(ms) : "";
     el.textContent = stamp.format(when) + (away ? " (" + away + ")" : "");
-    el.setAttribute("data-local", "");
   }
 
   // The times inside `root` (the whole page by default), and `root` itself if it is one.
@@ -105,6 +115,15 @@
   }
 
   localise();
+  // The person's own date, for a statement that names a day ("I have read all 6 pages against
+  // the PDF"): set as the form is sent, so a page left open overnight sends the right one.
+  document.addEventListener("submit", function (event) {
+    var field = event.target.querySelector && event.target.querySelector("[data-today]");
+    if (!field) return;
+    var now = new Date();
+    var two = function (n) { return (n < 10 ? "0" : "") + n; };
+    field.value = now.getFullYear() + "-" + two(now.getMonth() + 1) + "-" + two(now.getDate());
+  }, true);
   // Whatever htmx swaps in (the documents list refreshes every 5 seconds) is rewritten the
   // moment it is inserted, before the browser paints it, so a refreshed list never shows
   // UTC where the first render showed the reader's time zone. Only the inserted nodes are
@@ -244,8 +263,27 @@
     input.setAttribute("aria-describedby", (describedBy + " pdf-check-error").trim());
   }
 
+  // The server's refusal of the last try is about the file that was chosen then.
+  function forgetRefusal() {
+    var refused = document.getElementById("pdf-refused");
+    if (!refused) return;
+    refused.remove();
+    serverError = false;
+    describedBy = describedBy.replace("pdf-error", "").trim();
+  }
+
+  // What will be sent, beside the button.
+  function chosen(files) {
+    if (!files.length) return "";
+    if (files.length > 3) return files.length + " files chosen";
+    return Array.prototype.map.call(files, function (file) { return file.name; }).join(", ");
+  }
+
   input.addEventListener("change", function () {
-    show(problems(input.files));
+    var message = problems(input.files);
+    if (input.files.length) forgetRefusal();
+    show(message);
+    status.textContent = message ? "" : chosen(input.files);
   });
 
   form.addEventListener("submit", function (event) {
@@ -268,7 +306,7 @@
 
   // Back to this page from the next one (the browser's page cache): ready again.
   window.addEventListener("pageshow", function () {
-    status.textContent = "";
+    status.textContent = problems(input.files) ? "" : chosen(input.files);
   });
 })();
 
@@ -445,17 +483,16 @@
       return group.getAttribute("data-text-" + key) || "";
     }
     var parts = [];
-    var course = group.querySelector("select#course");
-    if (course && course.selectedIndex >= 0) {
-      parts.push(course.value ? course.options[course.selectedIndex].text : "No course");
-    }
+    group.querySelectorAll("select[data-none]").forEach(function (box) {
+      parts.push(box.value ? box.options[box.selectedIndex].text : box.getAttribute("data-none"));
+    });
     group.querySelectorAll("input[type='checkbox'][data-on]").forEach(function (box) {
       parts.push(box.getAttribute(box.checked ? "data-on" : "data-off"));
     });
     return parts.join(" · ");
   }
 
-  document.querySelectorAll("details.option-group[data-summary]").forEach(function (group) {
+  document.querySelectorAll("details[data-summary]").forEach(function (group) {
     var state = group.querySelector("[data-group-state]");
     if (!state) return;
     function update() {
@@ -626,9 +663,9 @@ document.addEventListener("htmx:beforeRequest", function (event) {
  *   side by side, the page pane is sized to the space under the header, see sizePane);
  * - asks once more for an image that could not be made (a render refused for a moment),
  *   then says so when the page image still cannot be loaded;
- * - makes "Save edit" the main button once a field of the decision is changed, so an
- *   edit is less likely to be dropped by pressing Accept out of habit (the server
- *   refuses Accept with a changed field in any case);
+ * - shows "Save changes" in place of "Looks right" once a field of the decision is changed,
+ *   so an edit is less likely to be dropped out of habit (the server refuses to accept with
+ *   a changed field in any case);
  * - offers keyboard shortcuts (N, P, A, E). They are on until the reviewer turns them off
  *   (WCAG 2.1.4: single-key shortcuts must be possible to turn off; speech input can type
  *   letters by accident; the choice is remembered), and never act while focus is in a field.
@@ -644,6 +681,7 @@ document.addEventListener("htmx:beforeRequest", function (event) {
   // edge) of length `size` sits a third of the way in, or as far in as it fits.
   function offset(start, size, visible) {
     if (start >= 0 && start + size <= visible) return 0;
+    // Larger than the space for it (a whole page kept as a picture): from its beginning.
     return start - Math.max(0, Math.min(visible / 3, visible - size));
   }
 
@@ -697,7 +735,7 @@ document.addEventListener("htmx:beforeRequest", function (event) {
     var tried = false;
     function failed() {
       if (tried) {
-        if (gaveUp) gaveUp();
+        gaveUp();
         return;
       }
       tried = true;
@@ -711,40 +749,123 @@ document.addEventListener("htmx:beforeRequest", function (event) {
     if (image.complete && image.naturalWidth === 0 && image.getAttribute("src")) failed();
   }
 
+  // A picture of one item that did not load: said above it, with the way to the page's picture.
+  function pictureFailed(image) {
+    image.classList.add("image-failed");
+    var pair = image.closest(".pair, .figure-view");
+    var says = document.createElement("p");
+    var link = document.createElement("a");
+    link.href = "#page-view";
+    link.textContent = "Compare with the whole page";
+    says.className = "hint";
+    if (document.getElementById("page-view")) says.append("This picture did not load. ", link, " or reload to try again.");
+    else says.append("This picture did not load. Reload the page to try again.");
+    var enlarge = pair && pair.querySelector(".enlarge-link");
+    if (enlarge) enlarge.remove();
+    ((pair && pair.querySelector(".pair-head")) || image.closest(".crop-box") || image).after(says);
+  }
+
   function watchImages() {
     var note = document.querySelector(".page-failed");
-    document.querySelectorAll(".page-image, .region-image, .cmp-image").forEach(function (image) {
+    document.querySelectorAll(".page-image, .region-image, .cmp-image, .crop-image").forEach(function (image) {
       var isPage = image.classList.contains("page-image");
-      retryOnce(image, isPage && note ? function () { note.hidden = false; } : null);
+      retryOnce(image, function () {
+        if (isPage && note) note.hidden = false;
+        else pictureFailed(image);
+      });
     });
   }
 
+  // Whether a field still has what the server drew in it.
+  function changed(field) {
+    if (field.type === "checkbox") return field.checked !== field.defaultChecked;
+    if (field.tagName === "SELECT") {
+      var set = Array.prototype.filter.call(field.options, function (o) { return o.defaultSelected; })[0] || field.options[0];
+      return !!set && field.value !== set.value;
+    }
+    return field.value !== field.defaultValue;
+  }
+
+  // The bar with the answer follows the form it answers for (`data-decide-form` names it):
+  // "Looks right" while nothing is changed, "Save changes" once something is, and back again
+  // when the change is taken back. A form the server drew with a refused edit stays edited.
   function watchEdits() {
-    document.querySelectorAll(".decide-form").forEach(function (form) {
-      // The choices that sit above the form (`data-decide-form` names it) follow it.
+    document.querySelectorAll(".decide-form, .review-form").forEach(function (form) {
+      // The bar outside the form, or the form itself when its buttons are in it (the list view).
       var bars = form.id ? document.querySelectorAll('[data-decide-form="' + form.id + '"]') : [];
-      // A card with no proposal: Save edit waits for something typed (data-needs-edit).
+      if (form.classList.contains("review-form")) bars = [form];
+      var drawnEdited = form.classList.contains("is-edited");
+      bars.forEach(function (bar) { bar.classList.add("follows"); });
+      form.classList.toggle("has-bar", bars.length > 0);
+      // A card with nothing read: its save button waits for something typed (data-needs-edit).
       var needs = form.querySelectorAll("[data-needs-edit]");
-      needs.forEach(function (button) { button.disabled = true; });
-      function typed() {
-        return Array.prototype.some.call(
-          form.querySelectorAll("textarea[data-edit-field]"),
-          function (field) { return field.value.trim() !== ""; }
-        );
+      function follow() {
+        var fields = Array.prototype.slice.call(form.querySelectorAll("[data-edit-field]"));
+        var typed = fields.some(function (field) { return field.tagName === "TEXTAREA" && field.value.trim() !== ""; });
+        var edited = drawnEdited || fields.some(changed);
+        needs.forEach(function (button) { button.disabled = !typed; });
+        form.classList.toggle("is-edited", edited);
+        bars.forEach(function (bar) { bar.classList.toggle("is-edited", edited); });
       }
-      function edited() {
-        needs.forEach(function (button) { button.disabled = !typed(); });
-        form.classList.add("is-edited");
-        bars.forEach(function (bar) { bar.classList.add("is-edited"); });
-      }
-      form.addEventListener("input", function (event) {
-        if (event.target.closest("[data-edit-field]")) edited();
-      });
-      form.addEventListener("change", function (event) {
-        if (event.target.closest("[data-edit-field]")) edited();
+      form.addEventListener("input", follow);
+      form.addEventListener("change", follow);
+      follow();
+      // A bar that gives way to its form's fold while that is open (it has its own save button).
+      var fold = form.querySelector(".edit-box");
+      bars.forEach(function (bar) {
+        if (!fold || !bar.hasAttribute("data-yields")) return;
+        var yields = function () { bar.classList.toggle("is-open", fold.open); };
+        fold.addEventListener("toggle", yields);
+        yields();
       });
     });
+    // The folds the bar opens itself: drawn only while open.
+    document.querySelectorAll("a[data-opens-fold]").forEach(function (link) {
+      var fold = foldOf(link.getAttribute("href"));
+      if (!fold) return;
+      fold.classList.add("from-bar");
+      // Its own button goes while it is open: it would say again what is already done.
+      var follow = function () { link.hidden = fold.open; };
+      fold.addEventListener("toggle", follow);
+      follow();
+    });
   }
+
+  // The fold a link's address points to or into.
+  function foldOf(hash) {
+    var target = hash && hash.length > 1 ? document.getElementById(hash.slice(1)) : null;
+    return target ? target.closest("details") : null;
+  }
+
+  // A link into a closed fold opens every fold around its target (not every browser does).
+  function openAround() {
+    for (var fold = foldOf(window.location.hash); fold; fold = fold.parentElement.closest("details")) {
+      if (fold.open) continue;
+      fold.open = true;
+      document.getElementById(window.location.hash.slice(1)).scrollIntoView();
+    }
+  }
+  window.addEventListener("hashchange", openAround);
+  openAround();
+
+  // Opens it and puts the cursor in its field (the one named, or its first).
+  function openFold(hash) {
+    var fold = foldOf(hash);
+    if (!fold) return false;
+    fold.open = true;
+    var target = document.getElementById(hash.slice(1));
+    var field = target === fold ? fold.querySelector("[data-edit-field], [data-edit-start]") : target;
+    if (field) field.focus();
+    return true;
+  }
+
+  document.addEventListener("click", function (event) {
+    if (event.defaultPrevented || event.button !== 0) return;
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    var link = event.target instanceof Element
+      ? event.target.closest('a[data-opens-fold], a[href^="#table-correct-"]') : null;
+    if (link && openFold(link.getAttribute("href"))) event.preventDefault();
+  });
 
   function typing(target) {
     if (!(target instanceof Element)) return false;
@@ -792,42 +913,48 @@ document.addEventListener("htmx:beforeRequest", function (event) {
   }
 
   // The list of keys names only what this card can do: a key the card cannot act on is
-  // left out (a table kept as an image has no Accept; the last decision has no next). The
+  // left out (a table kept as an image has no one answer; the last decision has no next). The
   // keys still answer in the status line if pressed. Read from the card itself, so a new
   // kind of card needs no second list.
   function listKeysTheCardCanUse(box) {
     var panel = document.getElementById("decision");
     if (!panel) return;
-    var accept = panel.getAttribute("data-card") === "page" ? null : panel.querySelector('[data-role="accept"]');
     var can = {
       n: !!panel.querySelector('.decision-nav a[rel="next"]'),
       p: !!panel.querySelector('.decision-nav a[rel="prev"]'),
-      a: !!accept && !accept.disabled,
+      a: !!mainAnswer(panel),
       e: !!panel.querySelector("[data-edit-field], [data-edit-start]"),
     };
     Object.keys(can).forEach(function (key) {
       var row = box.querySelector('[data-key="' + key + '"]');
       if (row) row.hidden = !can[key];
     });
-    // A on a button that goes against a check or a suggestion only moves focus to it.
-    var word = box.querySelector('[data-key="a"] dd');
-    if (word && accept && accept.hasAttribute("data-anyway")) {
-      word.textContent = "go to the accept button (it needs a press)";
-    }
+  }
+
+  // The answer the card puts first: the filled button in view, or the first one there is.
+  function mainAnswer(panel) {
+    var shown = Array.prototype.filter.call(
+      panel.querySelectorAll('.decision-bar button, .decision-bar a.button, .ways-open button, [data-role="save"]'),
+      function (button) { return !button.disabled && button.getClientRects().length > 0; }
+    );
+    return shown.filter(function (button) { return button.classList.contains("button"); })[0] || shown[0] || null;
   }
 
   function shortcuts() {
     var box = document.getElementById("shortcuts");
     var toggle = document.getElementById("shortcuts-on");
     if (!box || !toggle) return;
-    box.hidden = false;
-    // On unless this reviewer turned them off: nothing stored is on.
-    var on = true;
+    // On unless this reviewer turned them off: nothing stored is on. A device with only a
+    // touch screen has no keys to press: neither the keys nor their list, unless turned on.
+    var stored = null;
     try {
-      on = window.localStorage.getItem(STORE) !== "off";
+      stored = window.localStorage.getItem(STORE);
     } catch (e) {
-      on = true;
+      stored = null;
     }
+    if (stored !== "on" && window.matchMedia("(any-hover: none) and (any-pointer: coarse)").matches) return;
+    var on = stored !== "off";
+    box.hidden = false;
     toggle.checked = on;
     listKeysTheCardCanUse(box);
     // The list is closed until the reviewer opens it, and stays as they left it.
@@ -877,48 +1004,53 @@ document.addEventListener("htmx:beforeRequest", function (event) {
         }
         link.click();
       } else if (key === "a") {
-        if (panel.getAttribute("data-card") === "page") {
-          say("A does nothing here: this choice keeps or replaces a whole page, so it needs Tab and a press.");
+        // Focus only: one key never decides anything, on any card.
+        var answer = mainAnswer(panel);
+        if (!answer) {
+          say("There is no answer to choose here.");
           return;
         }
-        var accept = panel.querySelector('[data-role="accept"]');
-        if (!accept || accept.disabled) {
-          say("There is nothing to accept here.");
-        } else if (accept.hasAttribute("data-anyway")) {
-          // Accepting goes against a check, or against what the page suggests for a group of
-          // headings: never by a single key. Focus goes to the button.
-          accept.focus();
-          say(
-            (accept.getAttribute("data-anyway") === "advice"
-              ? "A does not press this one, because the page suggests the other choice."
-              : "A does not accept this one, because accepting goes against a check.") +
-              " Focus is on the button: press it if you mean it."
-          );
-        } else {
-          accept.click();
-        }
+        answer.focus();
+        say("Focus is on “" + answer.firstChild.textContent.trim() + "”. Press Enter to choose it.");
       } else {
-        var edit = panel.querySelector(".edit-box");
         // The first field, or where editing starts without being an edit itself (a
         // table's cell list: data-edit-start, which keeps no draft).
         var field = panel.querySelector("[data-edit-field], [data-edit-start]");
         if (!field) {
-          say("There is nothing to edit here.");
+          say("There is nothing to change here.");
           return;
         }
-        if (edit) edit.open = true;
+        for (var fold = field.closest("details"); fold && panel.contains(fold); fold = fold.parentElement.closest("details")) {
+          fold.open = true;
+        }
         field.focus();
       }
     });
   }
 
-  if (!document.querySelector(".split")) return;
+  // On a phone the page starts with the site's and the review's own links: after a decision the
+  // next one is brought to the top of the window, its notice first.
+  function landOnDecision() {
+    var area = document.getElementById("decision");
+    var heading = document.getElementById("decision-title");
+    if (!area || !heading || !heading.hasAttribute("autofocus") || window.location.hash) return;
+    if (!window.matchMedia("(max-width: 40rem)").matches) return;
+    area.scrollIntoView({ block: "start", behavior: "instant" });
+  }
+
+  if (!document.querySelector(".split")) {
+    if (document.querySelector(".review-form")) watchEdits();
+    watchImages();
+    return;
+  }
+  landOnDecision();
   sizePane();
   bringMarkIntoView();
   focusHeadingAfterKey();
   watchImages();
   watchEdits();
   shortcuts();
+  if (window.location.hash.indexOf("#table-correct-") === 0) openFold(window.location.hash);
 })();
 
 /* Drafts of a decision's fields (UX review MF19), on the review screen and the list view.
@@ -935,7 +1067,8 @@ document.addEventListener("htmx:beforeRequest", function (event) {
  *
  * sessionStorage belongs to this browser tab: it is never sent to the server and is gone
  * when the tab is closed. A draft is also forgotten when the decision is saved (the
- * notice after it names the item: data-saved), when the page is drawn with that text
+ * notice after it names the item: data-saved; the last one saved is put aside until the next,
+ * for Undo: data-undone), when the page is drawn with that text
  * anyway, and when Sign out is chosen in this tab. Without JavaScript nothing is kept
  * (the browser's Back button usually still has the text).
  *
@@ -963,13 +1096,36 @@ document.addEventListener("htmx:beforeRequest", function (event) {
     return PREFIX + form.getAttribute("action") + (own ? "#" + own : "");
   }
 
-  // Every draft kept for one action (all of its forms).
-  function forget(action) {
-    var base = PREFIX + action;
+  // Every draft kept for one action (all of its forms). `saved`: what was typed for the write
+  // just made is put aside until the next one, so that Undo can bring it back.
+  var LAST = PREFIX + "last:";
+  function each(base, act) {
     for (var i = store.length - 1; i >= 0; i--) {
       var name = store.key(i);
-      if (name === base || (name && name.indexOf(base + "#") === 0)) store.removeItem(name);
+      if (name === base || (name && name.indexOf(base + "#") === 0)) act(name);
     }
+  }
+  function forget(action, saved) {
+    each(PREFIX + action, function (name) {
+      try {
+        if (saved) store.setItem(LAST + name.slice(PREFIX.length), store.getItem(name));
+      } catch (e) { /* storage is full: it is only forgotten */ }
+      store.removeItem(name);
+    });
+  }
+  function dropLast() {
+    for (var i = store.length - 1; i >= 0; i--) {
+      var name = store.key(i);
+      if (name && name.indexOf(LAST) === 0) store.removeItem(name);
+    }
+  }
+  function bringBack(action) {
+    each(LAST + action, function (name) {
+      try {
+        store.setItem(PREFIX + name.slice(LAST.length), store.getItem(name));
+      } catch (e) { /* storage is full: it is not brought back */ }
+      store.removeItem(name);
+    });
   }
 
   function kept(action) {
@@ -1086,28 +1242,23 @@ document.addEventListener("htmx:beforeRequest", function (event) {
       store.removeItem(key(form));
       return;
     }
-    form.classList.add("is-edited");
-    if (form.id) {
-      document.querySelectorAll('[data-decide-form="' + form.id + '"]').forEach(function (bar) {
-        bar.classList.add("is-edited");
-      });
-    }
-    for (var open = form.closest("details"); open; open = open.parentElement.closest("details")) {
+    for (var open = restored[0].closest("details"); open; open = open.parentElement.closest("details")) {
       open.open = true;
     }
-    var inner = restored[0].closest("details");
-    if (inner) inner.open = true;
     restored.forEach(function (field) {
       note(field);
-      // As if typed: the live check (htmx) and "Save edit" as the main button follow.
+      // As if typed: the live check (htmx) and the bar follow.
       field.dispatchEvent(new Event(field.tagName === "TEXTAREA" ? "input" : "change", { bubbles: true }));
     });
   }
 
   function start() {
+    var undone = document.querySelector("[data-undone]");
+    if (undone) bringBack(undone.getAttribute("data-undone"));
     var saved = document.querySelector("[data-saved]");
     if (saved) {
-      forget(saved.getAttribute("data-saved"));
+      dropLast();
+      forget(saved.getAttribute("data-saved"), true);
       // Other forms the same save settled (the page tools' text and region forms).
       (saved.getAttribute("data-saved-also") || "").split(" ").forEach(function (action) {
         if (action) forget(action);
@@ -1117,6 +1268,24 @@ document.addEventListener("htmx:beforeRequest", function (event) {
     document.querySelectorAll("form [data-edit-field]").forEach(function (field) {
       var form = field.form;
       if (form && form.getAttribute("action") && forms.indexOf(form) < 0) forms.push(form);
+    });
+    // "Cancel" beside a save button: back to the card as it was, the draft forgotten.
+    document.addEventListener("click", function (event) {
+      var link = event.target instanceof Element ? event.target.closest("[data-forget-draft]") : null;
+      var form = link && link.closest("form");
+      if (!form) return;
+      store.removeItem(key(form));
+      if (link.origin + link.pathname + link.search !== window.location.origin + window.location.pathname + window.location.search) return;
+      // The same address with a fragment would not load the page again.
+      event.preventDefault();
+      form.reset();
+      form.querySelectorAll("details[open]").forEach(function (fold) { fold.open = false; });
+      var around = form.closest("details");
+      if (around) around.open = false;
+      var first = fieldsOf(form)[0];
+      if (first) first.dispatchEvent(new Event("input", { bubbles: true }));
+      var heading = document.getElementById("decision-title");
+      if (heading) heading.focus();
     });
     forms.forEach(function (form) {
       restore(form);
@@ -1286,19 +1455,18 @@ document.addEventListener("htmx:beforeRequest", function (event) {
 /* ==== ux2-lane-b: the review screens ======================================================
  * Everything here is an addition to markup that works without it.
  *
- * - Symbols (review_inventory.html): "Change all" waits until a replacement is chosen and a place
- *   is ticked, and a status line under it says, in words, how many places will change and to
+ * - Symbols (review_inventory.html): the button waits until a replacement is chosen and a place
+ *   is checked, and a status line under it says, in words, how many places will change and to
  *   what. The line is a live region, so a screen reader hears the count change as places are
- *   ticked or unticked; before a replacement is chosen, a visually hidden status says the
- *   ticked count when it changes. Without this file the button is always there and the server
+ *   checked or unchecked; before a replacement is chosen, a visually hidden status says the
+ *   count when it changes. Without this file the button is always there and the server
  *   says what is missing.
  * - "Keep without a description" (figure card): its button waits for the box that says what
  *   it means for students. (The server refuses it without the box in any case.)
- * - "Enlarge the PDF image": the picture in a dialog, for one tap on a phone. Without this file
+ * - "Enlarge": the picture in a dialog, for one tap on a phone. Without this file
  *   the link opens the picture itself.
- * - A phone's Decision / Page bar (review_split.html): goes to either, and remembers where you
- *   were in each, so going back lands on the same place. "Fit the page to the screen width"
- *   takes away the sideways scrolling of the page image (the choice is kept for the tab).
+ * - "Fit the page to the screen width" (review_split.html, `data-fit-width`) takes away the
+ *   sideways scrolling of the page's picture (the choice is kept for the tab).
  */
 (function () {
   "use strict";
@@ -1312,7 +1480,7 @@ document.addEventListener("htmx:beforeRequest", function (event) {
     var summary = form.querySelector(".symbol-places > summary");
     var changeable = Number(form.getAttribute("data-changeable")) || 0;
     var said = "";
-    // The count in the "Places (n of m checked)" summary changes silently; this hidden status
+    // The count in the "Choose which places (n of m selected)" summary changes silently; this hidden status
     // says it, politely, when it changes. With a replacement chosen the status line under it
     // already says the count, so this one stays quiet then.
     var counter = form.querySelector("[data-symbol-count]");
@@ -1330,25 +1498,20 @@ document.addEventListener("htmx:beforeRequest", function (event) {
       var n = ticked();
       var chosen = select.value !== "";
       var target = chosen ? select.options[select.selectedIndex].text : "";
-      if (summary) summary.textContent = "Places (" + n + " of " + changeable + " checked)";
+      if (summary) summary.textContent = "Choose which places (" + n + " of " + changeable + " selected)";
       if (counter && n !== counted) {
         // The first call (counted is -1) only sets the count: nothing is announced on load.
         var changed = counted !== -1;
         counted = n;
         counter.textContent = changed && !chosen
-          ? n + " of " + changeable + (changeable === 1 ? " place" : " places") + " checked."
+          ? n + " of " + changeable + (changeable === 1 ? " place" : " places") + " selected."
           : "";
       }
       var ready = chosen && n > 0;
-      if (ready) button.removeAttribute("aria-disabled");
-      else button.setAttribute("aria-disabled", "true");
-      if (!chosen) {
-        say("Choose a symbol first.");
-      } else if (n === 0) {
-        say("No place is checked. Check at least one.");
-      } else {
-        say(n + " of " + total + " places change to " + target + ".");
-      }
+      button.setAttribute("data-ready", ready ? "yes" : "no");
+      if (!chosen) say("");
+      else if (n === 0) say("Select at least one place.");
+      else say(n + " of " + total + (total === 1 ? " place changes to " : " places change to ") + target + ".");
     }
 
     select.addEventListener("change", update);
@@ -1356,9 +1519,9 @@ document.addEventListener("htmx:beforeRequest", function (event) {
       if (event.target && event.target.name === "include") update();
     });
     button.addEventListener("click", function (event) {
-      if (button.getAttribute("aria-disabled") !== "true") return;
+      if (button.getAttribute("data-ready") === "yes") return;
       event.preventDefault();
-      if (select.value === "") select.focus();
+      if (select.value === "") { say("Choose a symbol first."); select.focus(); }
       else { var first = form.querySelector('input[name="include"]'); if (first) first.focus(); }
     });
     update();
@@ -1380,17 +1543,6 @@ document.addEventListener("htmx:beforeRequest", function (event) {
     sync();
   });
 
-  // A table finding's "Change the table" opens the folded place where it is changed.
-  function openCorrection(hash) {
-    var target = hash && hash.indexOf("#table-correct-") === 0 ? document.getElementById(hash.slice(1)) : null;
-    if (target && target.tagName === "DETAILS") target.open = true;
-  }
-  document.addEventListener("click", function (event) {
-    var link = event.target instanceof Element ? event.target.closest('a[href^="#table-correct-"]') : null;
-    if (link) openCorrection(link.getAttribute("href"));
-  });
-  openCorrection(window.location.hash);
-
   // The picture of the PDF, larger, in a dialog (Escape or Close puts you back where you were).
   var dialog = null;
   var opener = null;
@@ -1398,20 +1550,25 @@ document.addEventListener("htmx:beforeRequest", function (event) {
     if (dialog) return dialog;
     dialog = document.createElement("dialog");
     dialog.className = "enlarge-dialog";
-    dialog.setAttribute("aria-label", "The PDF image, larger");
+    dialog.setAttribute("aria-label", "The picture from your PDF, larger");
     var body = document.createElement("div");
     body.className = "enlarge-body";
     body.tabIndex = 0; // it scrolls, so the keyboard can scroll it
     body.setAttribute("role", "group");
-    body.setAttribute("aria-label", "The PDF image, larger: scroll to see all of it");
+    body.setAttribute("aria-label", "The picture from your PDF, larger: scroll to see all of it");
     var image = document.createElement("img");
     image.className = "enlarge-image";
     body.appendChild(image);
+    var more = document.createElement("p");
+    more.className = "hint";
+    more.textContent = "Scroll the picture sideways to see the rest of it.";
+    image.addEventListener("load", function () { more.hidden = body.scrollWidth <= body.clientWidth + 1; });
     var close = document.createElement("button");
     close.type = "button";
     close.className = "button";
     close.textContent = "Close";
     close.addEventListener("click", function () { dialog.close(); });
+    dialog.appendChild(more);
     dialog.appendChild(body);
     dialog.appendChild(close);
     dialog.addEventListener("click", function (event) { if (event.target === dialog) dialog.close(); });
@@ -1427,19 +1584,15 @@ document.addEventListener("htmx:beforeRequest", function (event) {
     if (!link || typeof HTMLDialogElement === "undefined") return;
     event.preventDefault();
     var box = enlargeDialog();
-    var original = link.parentElement ? link.parentElement.querySelector("img") : null;
+    // The picture under the link's line, or beside it.
+    var near = link.closest(".pair-head") || link;
+    var original = near.parentElement ? near.parentElement.querySelector("img") : null;
     var image = box.querySelector("img");
     image.src = link.href;
     image.alt = original ? original.alt : "";
     opener = link;
     box.showModal();
   });
-
-  var split = document.querySelector(".split");
-  var toggle = document.querySelector(".view-toggle");
-  var decision = document.getElementById("decision");
-  var pageView = document.getElementById("page-view");
-  if (!split || !toggle || !decision || !pageView || !window.matchMedia) return;
 
   var KEEP = "readablestem.fit-width";
   var fitButton = document.querySelector("[data-fit-width]");
@@ -1450,7 +1603,6 @@ document.addEventListener("htmx:beforeRequest", function (event) {
     try { fitOn = window.sessionStorage.getItem(KEEP) === "on"; } catch (e) { fitOn = false; }
     var applyFit = function () {
       region.classList.toggle("fit-width", fitOn);
-      fitButton.setAttribute("aria-pressed", fitOn ? "true" : "false");
       fitButton.textContent = fitOn ? "Show the page at full size" : "Fit the page to the screen width";
     };
     fitButton.addEventListener("click", function () {
@@ -1461,74 +1613,8 @@ document.addEventListener("htmx:beforeRequest", function (event) {
     applyFit();
   }
 
-  var narrow = window.matchMedia("(max-width: 63.99rem)");
-  var where = {};
-  var links = {
-    decision: toggle.querySelector('[data-view="decision"]'),
-    page: toggle.querySelector('[data-view="page"]'),
-  };
-
-  function active() {
-    var top = pageView.getBoundingClientRect().top;
-    return top < window.innerHeight * 0.5 ? "page" : "decision";
-  }
-
-  function mark() {
-    var now = active();
-    Object.keys(links).forEach(function (view) {
-      if (!links[view]) return;
-      if (view === now) links[view].setAttribute("aria-current", "true");
-      else links[view].removeAttribute("aria-current");
-    });
-  }
-
-  var queued = false;
-  window.addEventListener("scroll", function () {
-    if (queued) return;
-    queued = true;
-    window.requestAnimationFrame(function () { queued = false; mark(); });
-  }, { passive: true });
-  window.addEventListener("resize", mark);
-
-  toggle.addEventListener("click", function (event) {
-    var link = event.target instanceof Element ? event.target.closest("a[data-view]") : null;
-    if (!link || !narrow.matches) return;
-    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-    var view = link.getAttribute("data-view");
-    var from = active();
-    if (view === from) { event.preventDefault(); return; }
-    event.preventDefault();
-    where[from] = window.scrollY;
-    var target = view === "page" ? pageView : decision;
-    var heading = view === "page" ? pageView : document.getElementById("decision-title");
-    var top = where[view] !== undefined
-      ? where[view]
-      : target.getBoundingClientRect().top + window.scrollY - 8;
-    window.scrollTo(0, Math.max(top, 0));
-    if (heading) heading.focus({ preventScroll: true });
-    mark();
-  });
-  mark();
 })();
 /* ==== end ux2-lane-b ======================================================================== */
-
-/* The review's decision bar sticks to the bottom of a wide, tall window (app.css). Its height
- * depends on the item (one or two rows of choices, up to three notes), so the room a focused
- * control needs to stay above it is measured, not guessed: app.css reads --decision-bar-height
- * as the page's scroll padding. Without this file the padding is a fixed two rows. */
-(function () {
-  "use strict";
-  var bar = document.querySelector(".decision-area .decision-bar");
-  if (!bar) return;
-  function measure() {
-    var sticky = window.getComputedStyle(bar).position === "sticky";
-    var height = sticky ? Math.ceil(bar.getBoundingClientRect().height) : 0;
-    document.documentElement.style.setProperty("--decision-bar-height", height + "px");
-  }
-  if (window.ResizeObserver) new window.ResizeObserver(measure).observe(bar);
-  window.addEventListener("resize", measure);
-  measure();
-})();
 
 /* Pictures of the PDF (templates/_crop.html) are shown at their own size, so one can be wider
  * than its column: it scrolls inside its box. The box is a tab stop only while there is
