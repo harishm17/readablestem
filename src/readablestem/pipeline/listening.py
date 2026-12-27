@@ -401,7 +401,7 @@ class _Transcript:
         builder: _Builder,
         speeches: Mapping[str, str] | None,
         max_rows: int,
-        picture_url: Callable[[str], str] | None = None,
+        picture_url: Callable[[str, str], str] | None = None,
         draw_math: Callable[[str], str] | None = None,
     ):
         self.ids = builder.ids
@@ -921,10 +921,11 @@ class _Transcript:
         stands in (the innermost with an id, which its crop is stored under); with none, the panel
         says where the picture is. `loading="lazy"`: a narrow window does not draw the panel, and
         then the picture is not fetched."""
-        if not node.get("src").startswith("data:image/"):
+        kind = re.match(r"data:(image/[\w.+-]+)", node.get("src"))
+        if kind is None:
             return ""
         owner = next((at for at in reversed(self._path) if at in self.ids), "")
-        src = self.picture_url(owner) if owner and self.picture_url else ""
+        src = self.picture_url(owner, kind[1]) if owner and self.picture_url else ""
         if not src:
             return f"<p>{THING_ON_STUDENT_PAGE}</p>"
         alt = escape(node.get("alt"), quote=True)
@@ -1204,7 +1205,7 @@ def build_transcript(
     speeches: Mapping[str, str] | None = None,
     *,
     max_rows: int = MAX_TABLE_ROWS,
-    picture_url: Callable[[str], str] | None = None,
+    picture_url: Callable[[str, str], str] | None = None,
     draw_math: Callable[[str], str] | None = None,
 ) -> list[Item]:
     """The listening transcript of a converted document's HTML, in reading order.
@@ -1213,9 +1214,9 @@ def build_transcript(
     screen shows as "Read aloud roughly as"), so the transcript says what the review screen
     says; an equation without one is read from its MathML.
 
-    `picture_url`: element id -> the address its picture can be loaded from, or "" for none;
-    the side panel loads a picture from there, and none is copied into the page. `draw_math`: an
-    equation's MathML -> the MathML that panel may draw."""
+    `picture_url`: element id and the media type of its picture in `html` -> the address that
+    picture can be loaded from, or "" for none; the side panel loads it from there, and none is
+    copied into the page. `draw_math`: an equation's MathML -> the MathML that panel may draw."""
     builder = parse(html)
     transcript = _Transcript(builder, speeches, max_rows, picture_url, draw_math)
     root = _document(builder)

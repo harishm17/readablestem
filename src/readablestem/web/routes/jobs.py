@@ -2924,8 +2924,9 @@ def after_download_state(
 
 @router.get("/jobs/{job_id}/crops/{element_id}.png")
 def crop(request: Request, job_id: str, element_id: str, user: UserDep, size: str = "") -> Response:
-    """The original image of one element, or with `size=student` the smaller picture made from
-    it as for the student file (Listen draws that one beside the transcript)."""
+    """The original image of one element, or the smaller picture the student file has of it
+    (Listen draws that one beside the transcript): `size=photo` when it is a JPEG there, else
+    `size=student`. Any other `size` is the original."""
     if not ELEMENT_ID.match(element_id):
         raise PageError(404, *NOT_FOUND)
     with session_scope(get_ctx(request).factory) as session:
@@ -2943,8 +2944,8 @@ def crop(request: Request, job_id: str, element_id: str, user: UserDep, size: st
     if png is None:
         raise PageError(404, *NOT_FOUND)
     mime = "image/png"
-    if size == "student":
-        mime, png = student_image(png, None)
+    if size in ("student", "photo"):
+        mime, png = student_image(png, "photo" if size == "photo" else None)
     return Response(png, media_type=mime)
 
 

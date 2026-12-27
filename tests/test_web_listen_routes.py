@@ -3,6 +3,7 @@ says, that LaTeX never reaches it, and that it is not in the file students downl
 
 from __future__ import annotations
 
+import base64
 import json
 import re
 from html import unescape
@@ -19,11 +20,16 @@ from fixtures.web.support import (
     make_pdf,
     upload,
 )
+from readablestem.pipeline.figure_images import img_html
 from readablestem.web import listen
 from readablestem.web.db import Job, session_scope
+from test_assemble_figures import png
 from test_job_shares import _settled, give
 
 CAROL = "carol@example.org"
+
+# A wide chart, which the student page has scaled down, and a scanned page: a photo, a JPEG there.
+CROPS = {"p1-e4": png(2000, 20), "p1-e5": png(60, 60, noise=True)}
 
 HTML = as_current(
     '<!doctype html><html lang="en"><head><title>Kinematics notes</title></head><body><main>'
@@ -31,22 +37,25 @@ HTML = as_current(
     '<math id="p1-e2"><mi>v</mi><mo>=</mo><mi>d</mi><mo>/</mo><mi>t</mi></math>.</p>'
     '<div class="equation" id="p1-e3"><math display="block"><mi>x</mi>'
     "<mo>+</mo><mn>1</mn></math></div>"
-    '<figure id="p1-e4"><img src="data:image/png;base64,AA" alt="A rising line."></figure>'
+    f'<figure id="p1-e4">{img_html(CROPS["p1-e4"], "A rising line.", "", "chart")}</figure>'
     '<div class="image-page-note" role="note" id="p1-e5"><details><summary>Show the page</summary>'
-    '<img src="data:image/png;base64,AA" alt="The original page."></details></div>'
+    f"{img_html(CROPS['p1-e5'], 'The original page.', '', 'photo')}</details></div>"
     "</main></body></html>"
 )
 
 
-def pictures(client, body: str) -> list[str]:
-    """The addresses of the pictures a Listen page names. It carries none of them (they would
-    hold Play back), and each one loads for the person who has the page."""
-    assert "data:image" not in body
-    found = [unescape(src) for src in re.findall(r'<img src="([^"]*)"', body)]
-    for src in found:
-        answer = client.get(src)
-        assert answer.status_code == 200 and answer.headers["content-type"].startswith("image/")
-    return found
+def pictures(client, listen_page: str, student_page: str) -> int:
+    """How many pictures a Listen page names. It carries none of them (they would hold Play
+    back), and each loads for the person who has the page, as the student page has it: not the
+    full-size crop it was made from."""
+    assert "data:image" not in listen_page
+    named = [unescape(src) for src in re.findall(r'<img src="([^"]*)"', listen_page)]
+    loaded = [client.get(src) for src in named]
+    assert [(200, r.headers["content-type"], r.content) for r in loaded] == [
+        (200, mime, base64.b64decode(data))
+        for mime, data in re.findall(r'<img src="data:([^;]+);base64,([^"]*)"', student_page)
+    ]
+    return len(named)
 
 
 @pytest.fixture
@@ -61,6 +70,7 @@ def site(tmp_path):
         login(stranger, BOB)
         env.owner, env.viewer, env.stranger = owner, viewer, stranger
         env.job_id = job_id_from(upload(owner, make_pdf(1)))
+        env.converter.output.crops.update(CROPS)
         _settled(env)  # nothing left to decide: a reader is never read a draft
         assert env.run_worker() == env.job_id
         with session_scope(env.ctx.factory) as session:
@@ -116,7 +126,8 @@ def test_a_person_it_was_shared_with_can_open_it_and_a_stranger_gets_the_404(sit
     path = f"/jobs/{site.job_id}/listen"
     page = site.viewer.get(path)
     assert page.status_code == 200
-    assert len(pictures(site.viewer, page.text)) == 2  # the figure's and the scanned page's
+    student = site.viewer.get(f"/jobs/{site.job_id}/view").text
+    assert pictures(site.viewer, page.text, student) == 2
     stranger = site.stranger.get(path)
     missing = site.stranger.get(f"/jobs/{'0' * 32}/listen")
     assert stranger.status_code == missing.status_code == 404
@@ -131,6 +142,6 @@ def test_the_demo_is_public(site):
         assert "Equation 2.4: cap delta bold d over cap delta t" in response.text
         assert "\\frac" not in response.text
         assert 'content="noindex"' in response.text
-        assert pictures(anonymous, response.text)
+        assert pictures(anonymous, response.text, anonymous.get("/demo").text) == 7
         assert anonymous.get("/demo/pictures/p1-e0").status_code == 404
         assert anonymous.post("/demo/listen").status_code in {403, 405}

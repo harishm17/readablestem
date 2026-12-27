@@ -165,7 +165,7 @@ the owner shared the document with by email has it if their right is that one or
 | POST `/jobs/{id}/share/{share_id}/revoke` | owner | Without `confirm=yes` the answer is the question "Remove <address> from <title>?" (`share_remove_confirm.html`; no address is in a URL, and nothing is written); with it, remove the person's access, effective on their next request. A second click on a person already gone gets the same notice as the first. CSRF-checked, one-submit form `share.revoke` |
 | GET `/jobs/{id}/view` | view | The HTML inline, sandboxed (see below) |
 | GET `/jobs/{id}/listen` | view | "Listen as a student": the transcript of what a screen reader roughly says for the converted file, with an optional player ("Listen as a student", below); 409 until the job is done; no POST |
-| GET `/jobs/{id}/crops/{element_id}.png` | view | Original image of one equation, figure or table; with `?size=student`, the smaller picture made from it as for the student file (`pipeline/figure_images.py`), which Listen shows |
+| GET `/jobs/{id}/crops/{element_id}.png` | view | Original image of one equation, figure or table; with `?size=student`, or `?size=photo` for a picture that is a JPEG in the student file, the same smaller picture the student file has (`pipeline/figure_images.py`), which Listen shows; any other `size` gives the original |
 | GET `/jobs/{id}/review?item=&page=&accepted=1&cell=&note=&tools=1&change=` | review | Review screen: one decision at a time beside its page (below); `cell` (`r1c2`) opens that cell's form on a table; `note` (`link_text_unclear:p3-e4`) opens the panel of a notice about text (T3-7); `tools=1` opens the page tools and `change=<element>` the text open in them (T3-5, T3-16); `mode=page` (with `page=`) is "Fix something on a page" (WS19.6): the page's tools are the first panel under the heading "Page N", no decision is shown above them, and the optional items of that page follow; `add`, `left`, `top`, `right`, `bottom` describe a region to add |
 | GET `/jobs/{id}/review/list?kind=&page=&part=&at=` | review | "All items as a list": every fix, grouped by kind, 25 cards a view; `kind` (`equations`, `figures`, ...) and `page` (1-based) narrow "Needs your decision" ("Review at scale" below); `part` (1-based) picks the view and `at` (an item, heading group or section id) picks the view that holds it |
 | GET `/jobs/{id}/accept/{equations\|figures}?view=` | owner | The list of what "Accept equations that passed every check" or "Accept figures with generated alt text" would accept, its count, one page of it (`?page=`, 20 items) and the form that does it; with nothing to accept it says why and names the next step (the first of that kind still waiting, else the next decision) (404 for another kind) |
@@ -2066,9 +2066,10 @@ shared with; a stranger gets the same 404 as for a made-up id) and `GET /demo/li
   draws the selected item itself: the equation as MathML (`Item.thing`, from the same parsed
   MathML the reading is made from), a table's first 40 rows, or a picture. No picture is copied
   into the page, which would hold Play back until all of them had arrived: the panel loads each
-  one when its item is chosen, from `/jobs/{id}/crops/{element id}.png?size=student` (view
-  access, as for the page) or, for the demo, from `/demo/pictures/{element id}`. Where there is
-  no such address it says "This picture is on the student page." It is filled by `listen.js` from the `<template data-listen-thing>` in the
+  one when its item is chosen, from `/jobs/{id}/crops/{element id}.png` with the `size` that
+  gives the student page's own picture (view access, as for the page) or, for the demo, from
+  `/demo/pictures/{element id}`. Where there is no such address it says "This picture is on the
+  student page." It is filled by `listen.js` from the `<template data-listen-thing>` in the
   item's row when the place changes, and it is `aria-hidden`, never takes focus and is not a
   live region, so a screen reader hears the item once, from the transcript. A narrow window has
   no second column, by decision (WS23.4): below 64rem the item would have to go above or under

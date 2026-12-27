@@ -55,10 +55,14 @@ def listen_page(request: Request, job_id: str, user: UserDep) -> Response:
     def speeches() -> dict[str, str]:
         return listen.stored_speeches(DocumentResult.model_validate(result_json or {}))
 
-    def crop_url(element_id: str) -> str:  # its crop, in the student page's smaller form
+    def crop_url(element_id: str, mime: str) -> str:
+        """Its crop, made again into the very picture the student page has: a JPEG there is what
+        `student_image` makes of the crop as a photo, whatever the figure's type, and a PNG there
+        is what it makes of it with no type."""
         if not ELEMENT_ID.match(element_id):
             return ""
-        return f"/jobs/{job_id}/crops/{element_id}.png?size=student"
+        size = "photo" if mime == "image/jpeg" else "student"
+        return f"/jobs/{job_id}/crops/{element_id}.png?size={size}"
 
     items = listen.transcript_for(job_id, version, html, speeches, crop_url)
     return render(
@@ -92,7 +96,7 @@ def _demo_items() -> list[listen.Item]:
     report = json.loads((DEMO_DIR / "report.json").read_text(encoding="utf-8"))
     result = DocumentResult.model_validate(report["result"])
 
-    def picture_url(element_id: str) -> str:
+    def picture_url(element_id: str, _mime: str) -> str:
         return f"/demo/pictures/{element_id}" if element_id in _demo_pictures() else ""
 
     return listen.build_transcript(html, listen.stored_speeches(result), picture_url=picture_url)
