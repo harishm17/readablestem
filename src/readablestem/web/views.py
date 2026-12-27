@@ -419,7 +419,7 @@ class JobView:
 
     @property
     def retry(self) -> states.Step | None:
-        """The "Try again" or "Convert the missing parts" form the state offers, if any."""
+        """The "Try again" or "Convert the missing items" form the state offers, if any."""
         return self.state.retry if self.state is not None else None
 
     @property

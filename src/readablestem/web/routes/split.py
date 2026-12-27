@@ -857,7 +857,7 @@ class SplitBuilder:
 
     def ready(self) -> ReadyView:
         """The finish line once no decision is open, in the job's state (`web.states`), as
-        the job page says it: "Ready to post", or "Partly converted" with what was not."""
+        the job page says it: "Converted", or "Partly converted" with what was not."""
         from readablestem.pipeline import checked, checked_words
         from readablestem.web import states
 
@@ -874,7 +874,7 @@ class SplitBuilder:
             for f in unit
         ]
         look = not summary.reviewed and bool(triage.review_load(self.result.fixes).notes)
-        # "Ready to post" says it all; the others say what remains.
+        # "Converted" says it all; the others say what remains.
         return ReadyView(
             sentence="" if state.key == "ready" else state.message,
             students=checked_words.review_sentence(summary),

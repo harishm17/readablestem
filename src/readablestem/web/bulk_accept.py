@@ -4,10 +4,10 @@ A document with 300 pages asks for about 540 single decisions (`docs/web.md`, "R
 scale"). Two groups of them are waiting only because the model was not sure enough to
 accept them itself, while every automatic check passed:
 
-- *equations* whose proposal failed no check and had no reason to be set aside ("Accept all
-  remaining equations whose checks passed");
+- *equations* whose proposal failed no check and had no reason to be set aside ("Accept many
+  equations");
 - *figures* that have generated alt text (not marked decorative, not empty) and failed no
-  check ("Accept all figures that have generated alt text").
+  check.
 
 Only an undecided fix (`needs_review`) in exactly those states is touched. Each one goes
 through the ordinary Accept (`web.review.apply_review`), so each is recorded as a

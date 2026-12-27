@@ -153,7 +153,7 @@ MAX_RETRIES_PER_JOB = 3
 
 # Stopped by something that is not about the file, and worth trying again.
 RETRYABLE_FAILURES = frozenset(c for c, f in words.FAILURES.items() if f.kind == "service")
-# Finished jobs that "Convert the missing parts" can complete: stopped early by the day's
+# Finished jobs that "Convert the missing items" can complete: stopped early by the day's
 # budget (and, read from the result, converted while the model provider was down).
 RETRYABLE_STOPS = frozenset({"budget_daily"})
 LIMIT_STOPS = frozenset({"budget_job_usd", "budget_job_calls"})
@@ -259,7 +259,7 @@ class State:
 
     @property
     def retry(self) -> Step | None:
-        """The "Try again" or "Convert the missing parts" form, if this state offers one."""
+        """The "Try again" or "Convert the missing items" form, if this state offers one."""
         steps = [*self.steps, *(g.action for g in self.gaps if g.action is not None)]
         return next((s for s in steps if s.kind in ("retry", "missing")), None)
 
@@ -354,11 +354,11 @@ class Context:
 class Counts:
     """The open required decisions of a finished job (a group of repeated headings counted
     once), and what the statement of what was converted, checked and reviewed
-    (`pipeline.checked.CheckedSummary`) says of it: `whole`, whether it is ready to post, and
-    `remains`, what stands between it and that. `open` is the summary's own count when there
-    is one; the documents list passes the stored `jobs.open_decisions` alone for a job with
-    decisions open, made by the same function (`core.triage.review_load`). `whole` None: not
-    known to be whole (no summary)."""
+    (`pipeline.checked.CheckedSummary`) says of it: `whole`, whether nothing is left
+    to say of it (the state `ready`), and `remains`, what stands between it and
+    that. `open` is the summary's own count when there is one; the documents list passes
+    the stored `jobs.open_decisions` alone for a job with decisions open, made by the same
+    function (`core.triage.review_load`). `whole` None: not known to be whole (no summary)."""
 
     open: int = 0
     whole: bool | None = None

@@ -635,9 +635,9 @@ document.addEventListener("htmx:beforeRequest", function (event) {
  *   side by side, the page pane is sized to the space under the header, see sizePane);
  * - asks once more for an image that could not be made (a render refused for a moment),
  *   then says so when the page image still cannot be loaded;
- * - makes "Save edit" the main button once a field of the decision is changed, so an
- *   edit is less likely to be dropped by pressing Accept out of habit (the server
- *   refuses Accept with a changed field in any case);
+ * - shows "Save changes" in place of "Looks right" once a field of the decision is changed,
+ *   so an edit is less likely to be dropped out of habit (the server refuses to accept with
+ *   a changed field in any case);
  * - offers keyboard shortcuts (N, P, A, E). They are on until the reviewer turns them off
  *   (WCAG 2.1.4: single-key shortcuts must be possible to turn off; speech input can type
  *   letters by accident; the choice is remembered), and never act while focus is in a field.
@@ -1421,19 +1421,18 @@ document.addEventListener("htmx:beforeRequest", function (event) {
 /* ==== ux2-lane-b: the review screens ======================================================
  * Everything here is an addition to markup that works without it.
  *
- * - Symbols (review_inventory.html): "Change all" waits until a replacement is chosen and a place
- *   is ticked, and a status line under it says, in words, how many places will change and to
+ * - Symbols (review_inventory.html): the button waits until a replacement is chosen and a place
+ *   is checked, and a status line under it says, in words, how many places will change and to
  *   what. The line is a live region, so a screen reader hears the count change as places are
- *   ticked or unticked; before a replacement is chosen, a visually hidden status says the
- *   ticked count when it changes. Without this file the button is always there and the server
+ *   checked or unchecked; before a replacement is chosen, a visually hidden status says the
+ *   count when it changes. Without this file the button is always there and the server
  *   says what is missing.
  * - "Keep without a description" (figure card): its button waits for the box that says what
  *   it means for students. (The server refuses it without the box in any case.)
  * - "Enlarge": the picture in a dialog, for one tap on a phone. Without this file
  *   the link opens the picture itself.
- * - A phone's Decision / Page bar (review_split.html): goes to either, and remembers where you
- *   were in each, so going back lands on the same place. "Fit the page to the screen width"
- *   takes away the sideways scrolling of the page image (the choice is kept for the tab).
+ * - "Fit the page to the screen width" (review_split.html, `data-fit-width`) takes away the
+ *   sideways scrolling of the page's picture (the choice is kept for the tab).
  */
 (function () {
   "use strict";

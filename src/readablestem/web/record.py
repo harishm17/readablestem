@@ -528,7 +528,7 @@ def _page_number(element_id: str) -> int | None:
 
 def not_checked_list(result: DocumentResult, summary: CheckedSummary) -> list[str]:
     """What was not checked: the fixed facts plus the parts a person did not look at (the
-    summary's open decisions, pictures, notes never opened and "Accept anyway")."""
+    summary's open decisions, pictures, notes never opened and items kept although they differ)."""
     out = [*ALWAYS_NOT_CHECKED, source_not_checked(result.origin)]
     by_tool = Counter(
         f.kind for f in result.fixes if f.status is Status.ACCEPTED and not f.decided_by_reviewer

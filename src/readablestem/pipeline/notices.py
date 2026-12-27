@@ -184,7 +184,7 @@ DERIVED_CODES = frozenset(
 # "Handled in this file", never listed as left out (F-043): the
 # table's rows of section "handled".
 # The language is a check on the document (SW20a): the owner confirms or changes it before the
-# file is "Ready to post", and the answer (`text_pass.set_document_language`) takes these off.
+# file is plainly "Converted", and the answer (`text_pass.set_document_language`) takes these off.
 LANGUAGE_CODES = frozenset({"lang_assumed", "lang_mixed"})
 
 # A PDF repaired when it was opened (`source_facts.repair_notices`). `file_cut_off`: its last

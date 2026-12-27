@@ -299,7 +299,7 @@ CHECKS_SCOPE = "They check structure, not whether the content is right."
 
 
 def not_converted_sentence(s: CheckedSummary) -> str:
-    """What stands between the file and "Ready to post" among its parts, said as each is
+    """What stands between the file and a plain "Converted" among its parts, said as each is
     shown: "2 equations are shown as pictures, which screen readers cannot read." for a picture
     ("1 table is shown as a picture with your description." once a person described it);
     "2 equations are shown as LaTeX text, not written so that screen readers can read them
@@ -365,7 +365,7 @@ def checks_failed_sentence(s: CheckedSummary) -> str:
 
 
 def remains(s: CheckedSummary) -> str:
-    """What stands between a finished job with no open decision and "Ready to post" ("" when
+    """What stands between a finished job with no open decision and a plain "Converted" ("" when
     nothing does)."""
     parts = [
         not_converted_sentence(s),

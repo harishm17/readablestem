@@ -137,9 +137,9 @@ def chips_for(element: Element | None, fix: Fix) -> Chips | None:
 @dataclass(frozen=True)
 class OtherReading:
     """The reading the proposal was not chosen over, for the card: its LaTeX (posted as an
-    edit by "Use the other reading"), the rendered formula, how it is said, where it came from
+    edit by "Use version B"), the rendered formula, how it is said, where it came from
     ("crop": the reading of the picture of the formula; "page_reader": the page reader's
-    reading, after "Read again"), why the item is
+    reading, after the reviewer had it read again), why the item is
     asked, and the symbols in which it differs as chips (None when it differs in too much for
     single symbols, or in one symbol only: then the button for the whole reading is the same
     choice)."""

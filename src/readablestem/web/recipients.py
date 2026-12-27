@@ -13,7 +13,7 @@ loops over this list and names every entry. Provider-specific retention wording 
 What each recipient receives is the second list, `sent_material(settings)`: one row per kind
 of material (`MATERIALS`), tied to the settings that send it, with what is kept from the
 answer and the day the row was first stated in public. The privacy page, the vendor line
-(`vendor_sentence`), the offices page, its summary and drawing and the account deletion notes
+(`vendor_sentence`), the offices page, its summary and the account deletion notes
 are written from it, and a production start is refused while a row that is on is not stated
 on the rendered page or has no date, or before the day its `starts` names
 (`ops.launch.sent_material_problems`); until then the privacy page lists it as coming
@@ -86,7 +86,7 @@ class Material:
     `switches` are the `Settings` fields that turn it on (any one of them is enough); empty
     means it is always sent. `what` is the sentence every long list prints (the privacy page,
     the offices page and its summary); `stored` says what is kept from the answer; `short`
-    is its name in the one-line notes (the account deletion notes, the drawing), None when the
+    is its name in the one-line notes (the account deletion notes), None when the
     cut-outs' name already covers it; `label` names it in the privacy page's dated list.
     `vendor` holds its words in the one-line vendor sentence
     (`vendor_sentence`), each as (slot, words): "pages" and "parts" name what the pictures are
@@ -388,7 +388,7 @@ def notation_words(settings: Settings) -> dict[str, str]:
     `MAX_CONTEXT_ENTRIES` of them with each equation, and not the notes
     (`pipeline.notation_memory.notation_context`); who else sees the list is the course's
     name and the symbols that concern an equation, shown to a person who reviews a shared
-    document (`web.notation.card_notation`, the job page's line)."""
+    document (`web.notation.card_notation`)."""
     from readablestem.pipeline.notation_memory import MAX_CONTEXT_ENTRIES
 
     vendor = model_vendor(settings)

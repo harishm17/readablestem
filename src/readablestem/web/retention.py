@@ -39,8 +39,8 @@ from readablestem.web.db import Job, utcnow
 
 Mode = Literal["day", "week", "dev"]
 WEEK_DAYS = 7
-# Under this long left, the job page says when it is deleted right under the status box; with
-# more, the line sits in "Settings and sharing" (ux-visual-design #3).
+# Under this long left, the job page says when it is deleted at the top; with more, the line
+# sits in the fold `#settings` (ux-visual-design #3).
 SOON = timedelta(hours=6)
 # The documents list marks a document as ending soon when this little of its time is left
 # (a quarter of the shortest window, `retention_hours` by default).

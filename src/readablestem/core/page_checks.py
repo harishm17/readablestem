@@ -13,7 +13,7 @@ The tier is the notice's `review`, in the vocabulary of `core.triage`:
 - "optional": a check, listed under "Worth a look";
 - "none": information with no decision (what was left out or kept, counted).
 
-`holds` marks a line that keeps a finished document from "Ready to post" until a person has
+`holds` marks a line that keeps a finished document from plain "Converted" until a person has
 looked, and names what to look at: `web.states` lists the names of every line that holds. It is
 for a line no decision stands behind. One whose fix is the decision (a table kept as an image, a
 formula LaTeX could not read) is counted by the summary already.
@@ -25,7 +25,7 @@ the tool found was converted" is never the record's only word on it.
 
 `section` says where the line is listed when that does not follow from the tier: "handled"
 for what was found and converted (a footnote kept where it falls: information, never listed
-as left out), "made" for how the file was made ("How this file was read"). None: a line that
+as left out), "made" for how the file was made. None: a line that
 holds is "Not handled in this file" whatever its tier, "optional" is "Worth a look", the others
 "Not handled in this file" (`pipeline.notices.section`).
 
