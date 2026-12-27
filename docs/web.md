@@ -3418,10 +3418,13 @@ test fails when a table with a user id is added without it.
   money, is done with no session open. `tests/test_audit_authz.py` walks the routes for it.
 - A request that draws a document holds no connection while it draws (`web/drawing.py`): a
   100-page document takes seconds, and ten such requests would stop every other page. It waits for
-  a turn, reads what the page is made from, gives the connection back and draws. Two documents are
-  drawn at once in the web process; a request that finds no turn in 60 seconds gets the same page
-  as one that finds no connection. Only a request that locked its document's row keeps the
-  connection: a new title, contact or language, and the third try of `current_file`.
+  a turn, reads what the page is made from, gives the connection back and draws. In the web process
+  two long documents and four short ones are drawn at once; short is up to 20 pages with up to 4 MB
+  of stored pictures, about half a second, so nobody waits for it behind somebody else's large ones.
+  One request waits 60 seconds in all, also for another request that draws the same draft; then it
+  gets the same page as one that finds no connection. After the drawing the document, the right to
+  it and its state are asked for again (`current_file`). Only a request that locked its document's
+  row keeps the connection: a new title, contact or language, and the third try of `current_file`.
 - SQLite has no row locks. A read that asks for one (`with_for_update`) begins its
   transaction with `BEGIN IMMEDIATE`, which takes the database's write lock, so two writers
   that read a row before changing it run one after the other, as on Postgres; two review

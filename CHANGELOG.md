@@ -72,8 +72,12 @@
   drafts at once made every page wait half a minute and refused some; a request now uses one database
   connection, not two.
 - Other pages stay quick while many large documents are opened: a request holds no database connection while
-  it draws one, and two are drawn at once. With twenty of up to 100 pages opened together, the slowest check
-  that the site is up took 1 second, not 14, and the drafts themselves came sooner.
+  it draws one. Two long documents and four short ones are drawn at once, so a short one does not wait behind
+  long ones. With twenty of up to 100 pages opened together, the slowest check that the site is up took
+  1 second, not 14, and the drafts themselves came sooner.
+- Somebody whose access is removed while a document is being drawn for them no longer gets it. A document
+  deleted meanwhile answers “not found”, not an error; “Download all” goes on without it, and a joined file
+  says that its parts changed.
 
 ## Pipeline 0.5.42, render 19 (2026-12-27): the whole site redrawn and reworded, and review asks only what matters
 
