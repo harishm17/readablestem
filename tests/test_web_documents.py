@@ -23,6 +23,7 @@ from fixtures.web.support import (
 from readablestem.core import structure_move
 from readablestem.core.content_budget import PAGE_CONTENT_BUDGET_BYTES
 from readablestem.core.types import Status
+from readablestem.pipeline import checked
 from readablestem.web import states
 from readablestem.web.db import Job, JobStatus, session_scope
 from readablestem.web.pdf_probe import ProbeRejected, inspect
@@ -178,6 +179,24 @@ def test_the_privacy_notice_mentions_usage_events(web):
 
 
 # --------------------------------------------------------------------------- list facts
+
+
+def test_a_partly_converted_document_is_listed_without_counting_it_again(web, monkeypatch):
+    """One page kept as a picture gives a document an outcome code. Its result is read for the
+    note about that page, but every view of the list used to count every equation again."""
+    job_id = finish(web, filename="part.pdf", decided=True)
+    with session_scope(web.ctx.factory) as session:
+        job = session.get(Job, job_id)
+        assert job is not None
+        job.result_json = {**(job.result_json or {}), "image_only_pages": [0]}
+        job.error_code = "pages_not_converted"
+
+    def counted_again(*_args, **_kwargs):
+        raise AssertionError("the list counted a stored result again")
+
+    monkeypatch.setattr(checked, "of_result", counted_again)
+    listed = text(web.browser.get("/app").text)
+    assert states.TABLE["partly_converted"].label in listed
 
 
 def test_a_stopped_document_is_listed_with_what_needs_you_and_offers_try_again(web):
