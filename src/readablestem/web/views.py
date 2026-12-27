@@ -695,6 +695,9 @@ def job_view(
     if with_page and job.status == JobStatus.QUEUED:
         since = as_utc(job.queued_at) or as_utc(job.created_at)
         slow_s = job_page.slow_after(wait_s)
+        # An estimate that has run out is no estimate: only the place in line is said.
+        if wait_s is not None and since is not None and (utcnow() - since).total_seconds() > wait_s:
+            wait_s = None
     elif with_page and job.status == JobStatus.RUNNING:
         since = as_utc(job.started_at) or as_utc(job.created_at)
         pace = seconds_per_page(session)

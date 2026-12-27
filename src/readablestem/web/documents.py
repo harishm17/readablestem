@@ -204,7 +204,8 @@ class DocumentList:
                 f"{plural(len(decide), 'document', 'documents')} {verb} review "
                 f"({plural(total, 'decision', 'decisions')})"
             )
-        tones = [row.state.tone for row in self.rows if row.state is not None]
+        states_now = [row.state for row in self.rows if row.state is not None]
+        tones = [state.tone for state in states_now if state.key != states.CANCELED]
         for tone, words in (
             (states.FAILED, "stopped"),
             (states.WORKING, "converting"),
@@ -212,6 +213,8 @@ class DocumentList:
         ):
             if tones.count(tone):
                 parts.append(f"{tones.count(tone)} {words}")
+        if canceled := len(states_now) - len(tones):
+            parts.append(f"{canceled} canceled")
         ready = self.group(states.READY).rows
         if ready:
             parts.append(f"{len(ready)} ready to download")

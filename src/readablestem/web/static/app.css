@@ -1062,15 +1062,15 @@ a.finding-action { display: inline-flex; align-items: center; min-height: 2.25re
 .doc-name { font-weight: 700; font-size: var(--step-1); line-height: 1.35; overflow-wrap: anywhere; }
 .doc-file { display: block; color: var(--ink-muted); font-weight: 400; margin: var(--space-1) 0 0; overflow-wrap: anywhere; }
 .doc-table td time { white-space: nowrap; }
-.row-actions { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-5); margin: -0.6rem 0; }
-.row-actions .act { white-space: nowrap; }
-.row-delete, .row-delete:visited { display: inline-flex; align-items: center; min-height: 2.75rem; color: var(--ink-muted); }
+.row-actions { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-4); margin: -0.6rem 0; }
+.row-actions .act, .row-actions .button-small { white-space: nowrap; }
+.row-delete, .row-delete:visited { display: inline-flex; align-items: center; min-height: 2.75rem; margin-left: auto; color: var(--ink-muted); }
 .row-delete:hover { color: var(--err); }
 @media (min-width: 60.01rem) {
   .doc-table { table-layout: fixed; }
-  .doc-table th:nth-child(2) { width: 25%; }
+  .doc-table th:nth-child(2) { width: 24%; }
   .doc-table th:nth-child(3) { width: 14.5%; }
-  .doc-table th:nth-child(4) { width: 18.5%; }
+  .doc-table th:nth-child(4) { width: 21.5%; }
 }
 @media (forced-colors: active) {
   .doc-table thead th { border-color: CanvasText; }
