@@ -1982,6 +1982,10 @@ uv run readablestem eval burden --out data/eval/burden-corpus.json
 uv run readablestem eval burden --against data/eval/burden-corpus.json --same   # what CI runs
 ```
 
+CI runs the second command in two shards, each with `--only` for half of the files
+(`scripts/eval_gate_shard.py`). `--same` compares only the uploads a run measured, so the two
+shards together hold the whole record's bar.
+
 A pull request that changes the pipeline fails the second command when its change moves any
 upload's decisions or any page's words, and passes when the record was re-made in the same pull request. The
 eval guard (`eval-guard.yml`) asks for the re-made record when a change touches a rule that

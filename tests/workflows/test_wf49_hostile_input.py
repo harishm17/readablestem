@@ -230,13 +230,21 @@ def run(site: harness.ReplaySite) -> Callable[[Case, str], Run]:
     return one
 
 
+def group(case: Case) -> pytest.MarkDecorator:
+    """What runs on one worker, one after another (`--dist loadgroup`, and one CI shard,
+    tests/_sharding.py): every test of a case, since `run` keeps each case's run for the file;
+    and every source case together, since two LaTeX or Word runs at once on a 4-core runner
+    slow each other past the time a case states."""
+    return pytest.mark.xdist_group(f"wf49::{'sources' if case.source else case.file}")
+
+
 def each(cases: list[Case]) -> list:
     return [
         pytest.param(
             case,
             backend,
             id=f"{case.file}-{backend}" if backend else case.file,
-            marks=[pytest.mark.slow] if case.slow else [],
+            marks=[group(case), *([pytest.mark.slow] if case.slow else [])],
         )
         for case in cases
         for backend in (BACKENDS if case.source else ("",))
