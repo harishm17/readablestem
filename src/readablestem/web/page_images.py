@@ -32,12 +32,14 @@ The functions here are the seam the web tests replace with fakes.
 
 from __future__ import annotations
 
+import contextlib
 import json
+import re
 import subprocess
 import sys
 import threading
 from collections import OrderedDict
-from collections.abc import Callable, Generator, Iterable
+from collections.abc import Callable, Generator, Iterable, Iterator, Sequence
 from contextlib import AbstractContextManager, contextmanager
 
 from readablestem.core import sandbox, structure_move
@@ -260,6 +262,91 @@ def render_region(
     if cache_as is not None:
         CACHE.put(*cache_as, what, png)
     return png
+
+
+def region_looks(
+    pdf: bytes, regions: Sequence[tuple[int, BBox | None]], *, zoom: float, max_side: int
+) -> Iterator[str | None]:
+    """For each region (a 0-based page, and a box on it or None for all of it) the SHA-256 of
+    what `render_region` draws, or None where that raises RenderFailed. One child draws them
+    all, so a region costs its drawing and not a process; each comes as soon as it is drawn.
+
+    A region has what it has in `render_region`: `RENDER_TIMEOUT_S`, and a new child under the
+    memory cap where the one that drew others before it died on it. One that takes too long, or
+    that a new child dies on, is None, and the regions after it go to another child."""
+    left = list(regions)
+    while left:
+        drawn = 0
+        for look in _looks(pdf, left, zoom, max_side):
+            drawn += 1
+            yield look
+        if not drawn:  # the first region of a new child, and it died on it
+            yield None
+        left = left[drawn or 1 :]
+
+
+_DIGEST = re.compile(rb"[0-9a-f]{64}\n")
+_LINE = 100  # a digest and its newline, with room
+
+
+def _looks(
+    pdf: bytes, regions: list[tuple[int, BBox | None]], zoom: float, max_side: int
+) -> Iterator[str | None]:
+    """What one child says of `regions`, in order, until it dies; None and no more for a region
+    that took over `RENDER_TIMEOUT_S`."""
+    asked = [str(page) if box is None else f"{page}:{_numbers(box)}" for page, box in regions]
+    command = [sys.executable, "-m", "readablestem.web.pdf_probe", "looks"]
+    with sandbox.confined(
+        [*command, f"{zoom:.4f}", str(max_side), *asked],
+        child_env(moved=isinstance(pdf, structure_move.Moved)),
+    ) as (argv, env):
+        try:
+            child = subprocess.Popen(
+                argv,
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,  # MuPDF's own messages can quote the PDF
+                env=env,
+            )
+        except OSError:
+            return
+        assert child.stdin is not None and child.stdout is not None
+        stdin, stdout = child.stdin, child.stdout
+        fired = threading.Event()
+
+        def expire() -> None:
+            fired.set()
+            sandbox.stop(child)
+
+        def in_time(read: Callable[[], bytes]) -> bytes:
+            stop = threading.Timer(RENDER_TIMEOUT_S, expire)
+            stop.start()
+            try:
+                return read()
+            finally:
+                stop.cancel()
+
+        def following() -> bytes:
+            return stdout.readline(_LINE)
+
+        def first() -> bytes:
+            with contextlib.suppress(OSError):  # the child ended before it read it all
+                stdin.write(pdf)
+            with contextlib.suppress(OSError):
+                stdin.close()
+            return following()
+
+        try:
+            for number in range(len(regions)):
+                line = in_time(following if number else first)
+                if fired.is_set():
+                    yield None
+                    return
+                if not line.endswith(b"\n"):
+                    return
+                yield line.decode().strip() if _DIGEST.fullmatch(line) else None
+        finally:
+            sandbox.stop(child)  # one that is done is not touched
 
 
 def render_page(
