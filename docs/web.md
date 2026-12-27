@@ -1348,7 +1348,9 @@ current output, not the output of the day it was recorded.
 
 One function, `states.state_of(facts)`, says what state a job is in from its stored facts: its status, error code,
 tries, attempts, lease, sample flag and open decisions, and for a finished job with an outcome code its stored
-result. `states.load` does the same for a list from the jobs' columns alone. Every surface prints what it returns,
+result. `states.load` does the same for a list from the jobs' columns alone; it reads a stored result only for the
+notes to word, never to count its decisions or equations again. A result a later version made is first checked to
+be readable. Every surface prints what it returns,
 and none keeps its own words: the job page and its polled fragment (`data-title` and `data-summary`, for the tab
 title and the browser notice), My documents, the batch page, the parts of a file, the review's done panel, the
 record, the retry route's offer and the admin queue. `components/status.html` draws the icon and the word.
