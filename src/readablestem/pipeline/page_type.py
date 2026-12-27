@@ -66,10 +66,11 @@ from typing import TYPE_CHECKING, Any
 import pymupdf
 
 from readablestem.core.images import within_budget
-from readablestem.core.types import PageType
 from readablestem.pipeline import contrast, glyph_boxes
 
-if TYPE_CHECKING:  # ink_strokes imports this module; the helpers are imported where used
+if TYPE_CHECKING:  # ink_strokes imports this module; the helpers are imported where used. The
+    # record's module makes every model of the result: an upload's child has no use for them
+    from readablestem.core.types import PageType
     from readablestem.pipeline import ink_strokes
 
 # Stored with every page's classification: raise it when a page can be classified differently.
@@ -588,6 +589,8 @@ class PageTypeResult:
 
     def to_record(self, page: int) -> PageType:
         """The content-free record stored on the result (`core.types.PageType`)."""
+        from readablestem.core.types import PageType
+
         return PageType(
             page=page,
             kind=self.kind,
@@ -2349,6 +2352,11 @@ def _visible_chars(page: PageTypeResult | PageType) -> int:
     return page.text.visible_chars if isinstance(page, PageTypeResult) else page.visible_chars
 
 
+def _untrusted_chars(page: PageTypeResult | PageType) -> int:
+    record = page.text if isinstance(page, PageTypeResult) else page
+    return record.invisible_chars + record.covered_chars
+
+
 def without_picture(result: PageTypeResult) -> PageTypeResult:
     """`result` decided again with the picture over the page not counted as content (a
     background layout recognised: `decide` `picture_counts`)."""
@@ -2418,7 +2426,7 @@ def stroke_regions(strokes: Sequence[BBox]) -> list[BBox]:
 # ---------------------------------------------------------------------------- the upload
 
 
-def _certain(page: PageType) -> str | None:
+def _certain(page: PageTypeResult | PageType) -> str | None:
     """`kept_reason` for a page that is certainly handwritten or a scan. A handwritten page
     is, whatever its typed title: a few machine-drawn curves under a title are not called
     handwriting in the first place (`decide`). A scan needs no visible text or a hidden
@@ -2428,12 +2436,14 @@ def _certain(page: PageType) -> str | None:
     reason = kept_reason(page)
     if reason == HANDWRITTEN_PAGE:
         return reason
-    if reason == SCANNED_PAGE and (page.visible_chars == 0 or page.untrusted_chars >= HIDDEN_FEW):
+    if reason == SCANNED_PAGE and (
+        _visible_chars(page) == 0 or _untrusted_chars(page) >= HIDDEN_FEW
+    ):
         return reason
     return None
 
 
-def refusal_code(pages: Sequence[PageType]) -> str | None:
+def refusal_code(pages: Sequence[PageTypeResult | PageType]) -> str | None:
     """Why a whole document cannot be converted, or None if some page can (the upload
     probe, and the worker for a document the probe did not see whole).
 
@@ -2451,7 +2461,7 @@ def refusal_code(pages: Sequence[PageType]) -> str | None:
     if not certain:
         return "no_content"
     hand = sum(reason == HANDWRITTEN_PAGE for _, reason in certain)
-    hidden = any(p.untrusted_chars >= HIDDEN_FEW for p, _ in certain)
+    hidden = any(_untrusted_chars(p) >= HIDDEN_FEW for p, _ in certain)
     if hand * 2 >= len(certain):
         return "handwritten" if hidden else "handwritten_no_text"
     return "scanned_ocr" if hidden else "scanned"
@@ -2572,7 +2582,7 @@ def probe_pages(doc: pymupdf.Document, *, count: bool = False) -> tuple[str | No
     made); with it every page is read, and the refusal and the count come from one analysis of
     the same pages (`count_image_pages`, `ImagePageCount.unanalysed` for a page whose ink was
     not analysed)."""
-    candidates: list[tuple[int, pymupdf.Page, TextStats, float]] = []
+    candidates: list[tuple[pymupdf.Page, TextStats, float]] = []
     typed = False
     for number in range(doc.page_count):
         page = doc[number]
@@ -2583,7 +2593,7 @@ def probe_pages(doc: pymupdf.Document, *, count: bool = False) -> tuple[str | No
             stats = text_stats(page, raw, images, None)
             convertible = clearly_convertible(stats, coverage)
             if not convertible:
-                candidates.append((number, page, stats, coverage))
+                candidates.append((page, stats, coverage))
         if convertible:
             typed = True
             if not count:
@@ -2592,11 +2602,11 @@ def probe_pages(doc: pymupdf.Document, *, count: bool = False) -> tuple[str | No
         return None, ImagePageCount()
     budget = InkBudget(PROBE_GUARD_S, per_page=False, items=PROBE_MAX_ITEMS)
     hint = producer_hint(doc)
-    records = [
-        decide(stats, _probe_ink(page, budget), coverage, hint).to_record(number)
-        for number, page, stats, coverage in candidates
+    found = [
+        decide(stats, _probe_ink(page, budget), coverage, hint)
+        for page, stats, coverage in candidates
     ]
-    return (None if typed else refusal_code(records)), count_image_pages(records)
+    return (None if typed else refusal_code(found)), count_image_pages(found)
 
 
 @dataclass(frozen=True)
@@ -2633,9 +2643,10 @@ class ImagePageCount:
         return pages > 0 and self.found * 2 > pages
 
 
-def count_image_pages(pages: Iterable[PageType]) -> ImagePageCount:
-    """The count by kind of the pages the image page pass reads (`image_kind`) among page
-    records: the one place a count is made, for the upload probe and for a stored result. A
+def count_image_pages(pages: Iterable[PageTypeResult | PageType]) -> ImagePageCount:
+    """The count by kind of the pages the image page pass reads (`image_kind`) among classifier
+    results or page records: the one place a count is made, for the upload probe and for a stored
+    result. A
     page the pass does not read whose ink was not analysed is counted apart: it may be
     handwriting."""
     kinds: Counter[str] = Counter()

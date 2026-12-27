@@ -370,7 +370,7 @@ class ProxyStepCache:
 def _harden(memory_bytes: int, cpu_seconds: int) -> None:
     """Cap address space and CPU time, no core file (it would hold the PDF), and die with
     the parent (Linux). Each step is best effort where the platform lacks it."""
-    from readablestem.web.pdf_probe import limit_memory
+    from readablestem.core.childenv import limit_memory
 
     limit_memory(memory_bytes)
     try:
