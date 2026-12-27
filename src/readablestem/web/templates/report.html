@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_back_link.html" import back_link %}
 {% from "components/forms.html" import form with context %}
 {% from "components/fields.html" import field %}
 {# The problem-report form (routes/reports.py, web/reports.py). What it says before the send
@@ -6,7 +7,7 @@
    `ops/retention.py` deletes. #}
 {% block title %}{% if errors %}Error: {% endif %}Tell us about a problem{% endblock %}
 {% block content %}
-<p class="crumb"><a href="{{ back }}">Back without sending</a></p>
+{{ back_link(back, "Back without sending") }}
 <h1>Tell us about a problem</h1>
 {% include "_error_summary.html" %}
 <p class="lede">About <strong>{{ doc_title }}</strong>{% if where.item_ref %}, one item on the review screen{% elif where.code %}, which stopped converting{% endif %}.</p>

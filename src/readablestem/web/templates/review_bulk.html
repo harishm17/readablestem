@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_back_link.html" import back_link %}
 {% from "components/forms.html" import form with context %}
 {# Accept many at once (routes/bulk.py, web/bulk_accept.py): what would be accepted, listed,
    and the form that does it. Without JavaScript it is the same two steps. #}
@@ -7,21 +8,21 @@
 {% from "_hear.html" import hear_button %}
 {% from "_crop.html" import crop_image %}
 {% block content %}
-<p class="crumb"><a href="{{ back_href }}">Back to the review</a></p>
+{{ back_link(back_href, "Back to the review") }}
 <h1>{{ spec.title }}</h1>
 <p class="lede">{{ job.filename }}</p>
 {% if not count %}
 {# Nothing to accept at once: say why, and what is worth doing next. #}
-<p>{{ spec.nothing }}{% if kind_waiting %} {{ kind_waiting }} {{ spec.one if kind_waiting == 1 else spec.many }} still {{ "needs" if kind_waiting == 1 else "need" }} a decision of {{ "its" if kind_waiting == 1 else "their" }} own.{% elif open_total %} {{ open_total }} other {{ "decision waits" if open_total == 1 else "decisions wait" }}.{% endif %}</p>
+<p>{{ spec.nothing }}{% if kind_waiting %} {{ kind_waiting }} {{ spec.one if kind_waiting == 1 else spec.many }} still {{ "needs" if kind_waiting == 1 else "need" }} an answer of {{ "its" if kind_waiting == 1 else "their" }} own.{% elif open_total %} {{ open_total }} other {{ "question waits" if open_total == 1 else "questions wait" }}.{% endif %}</p>
 {% if kind_waiting %}
 <p><a class="button" href="{{ kind_href }}">Review the first {{ spec.one }}</a></p>
 {% elif open_total %}
-<p><a class="button" href="{{ back_href }}">Go to the next decision</a></p>
+<p><a class="button" href="{{ back_href }}">Go to the next question</a></p>
 {% else %}
 <p><a class="button" href="/jobs/{{ job.id }}">Back to the document</a></p>
 {% endif %}
 {% else %}
-<p class="bulk-intro" id="bulk-summary">{{ spec.passed }} Compare each with your PDF and clear the box on any you want to decide on its own.{% if pages > 1 %} The button accepts the ones selected on this page of the list only.{% endif %}</p>
+<p class="bulk-intro" id="bulk-summary">{{ spec.passed }} Compare each with your PDF and clear the box on any you want to answer on its own.{% if pages > 1 %} The button accepts the ones selected on this page of the list only.{% endif %}</p>
 
 {% macro confirm_buttons() %}
 <div class="button-row bulk-buttons">
@@ -38,7 +39,7 @@
     <div class="bulk-pick">
       <input type="checkbox" form="bulk-form" name="ids" value="{{ item.element_id }}" id="pick-{{ item.element_id }}"{% if item.element_id not in left_out %} checked{% endif %}>
       <label for="pick-{{ item.element_id }}"><strong>{{ item.label }}</strong>{% if item.page %}, page {{ item.page }}{% endif %}</label>
-      <a href="/jobs/{{ job.id }}/review?item={{ item.element_id }}">Decide on its own<span class="visually-hidden">: {{ item.label|lower }}</span></a>
+      <a href="/jobs/{{ job.id }}/review?item={{ item.element_id }}">Answer on its own<span class="visually-hidden">: {{ item.label|lower }}</span></a>
     </div>
     <div class="fix-body">
     <div class="bulk-side">

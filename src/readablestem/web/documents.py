@@ -1,19 +1,21 @@
 """My documents as a to-do list (UX review BW5, F-414): what needs the person first, then
-what is still working, then what is ready, each document under its own title. A row's words,
-badge and next step are its state (`web.states`), and the group is the state's tone:
+what is still working, then what is ready, then what they canceled, each document under its
+own title. A row's words, badge and next step are its state (`web.states`), and the group is
+the state's tone:
 
 - `needs`: finished with decisions still open, oldest first (it is a queue of work, and
-  the oldest is deleted first), then every stopped document, newest first, each with its
-  reason in its label and its next step ("Try again" as a form). "Review next" opens the
-  first one's review screen, which starts at its first open decision.
+  the oldest is deleted first), then the files that wait for a choice of pages
+  (`DocumentList.pending`, `web.pending`), then every stopped document, newest first, each
+  with its reason in its label and its next step ("Try again" as a form).
 - `working`: waiting, converting or restarting, newest first.
 - `ready`: finished with no decision open, newest first. A result that is only partly
   converted (a budget stop, scanned pages) says so in its label.
+- `canceled`: stopped by the person, newest first.
 
 A document is led by its title (`document_title`, the one title every file and page of it
 carries: the one the person chose, the PDF's title, its first heading, else the file name) with
-the pages of a part, and the file name the person uploaded sits under it when it says something
-else (SW14, F-368): the batch table leads the same way. Titles and file names are
+the pages of a part, and the file name the person uploaded sits under it when it says more
+than the title does (SW14, F-368): the batch table leads the same way. Titles and file names are
 document-derived: shown to their owner only, never logged.
 
 A job with decisions open needs no stored result: the title and how many decisions are open
@@ -70,6 +72,9 @@ class DocumentRow:
     open_decisions: int = 0
     # "Deleted in under 5 hours" for a document in its last hours (`retention.LAST_HOURS`).
     ending: str = ""
+    kept_longer: bool = False  # past the usual time, so the row gives its date
+    # In its last hours, with "Keep for 7 days" on its page (`_job_retention.html`).
+    can_keep: bool = False
     # The job's state (`web.states`): its label, badge, group and next step.
     state: states.State | None = None
     # One part of a larger file converted in parts (T3-3): the pages it holds, "31-59".
@@ -97,10 +102,13 @@ class DocumentRow:
     def file_note(self) -> str:
         """The file the person uploaded, shown under the title when it says something else:
         two files of a course can share a title, and the file name is what the person
-        recognises. One line only when the title is the file name as written; a title made from
-        its words ("a" for a.pdf) still shows the file, which says what kind it is. The
-        recorded sample has no file of theirs."""
+        recognises. Nothing when the title is the file name's own words ("lecture 4" for
+        lecture_4.pdf); a name that is not a PDF's is always shown, since it says what kind
+        of file it was. The recorded sample has no file of theirs."""
+        stem, _, kind = self.filename.rpartition(".")
         if self.is_sample or self.title == self.filename:
+            return ""
+        if kind.casefold() == "pdf" and _letters(self.title) == _letters(stem):
             return ""
         return self.filename
 
@@ -114,17 +122,14 @@ class DocumentRow:
 
     @property
     def label(self) -> str:
-        """The state's label, with what it is waiting for or how far it has got: "Needs review:
-        3 decisions", "Converting: 4 of 10 pages done"."""
+        """The state's label, or how far a conversion has got: "Reading the pages: 4 of 10"."""
         assert self.state is not None
         label = self.state.label
-        if self.state.key == "converting":
-            counted = "counted " if self.estimated else ""
-            of = f"{self.pages} {counted}{'page' if self.pages == 1 else 'pages'}"
-            return f"{label}: {self.pages_done} of {of} done"
-        if self.decide and self.open_decisions:
-            return f"{label}: {plural(self.open_decisions, 'decision', 'decisions')}"
-        return label
+        if self.state.key != "converting" or not self.pages_done:
+            return label
+        if self.pages_done < self.pages:
+            return f"Reading the pages: {self.pages_done} of {self.pages}"
+        return "Pages read, checking the result"
 
     @property
     def badge(self) -> str:
@@ -147,8 +152,31 @@ class DocumentRow:
 
     @property
     def decide(self) -> bool:
-        """Finished, and the next step is its decisions: a row "Review next" can open."""
+        """Finished, and the next step is its questions."""
         return self.action is not None and self.action.kind == "review"
+
+    @property
+    def dated(self) -> bool:
+        """The row says itself when the document is deleted; for the others the list does."""
+        return bool(self.ending) or self.kept_longer
+
+    @property
+    def compare(self) -> str:
+        """Where a finished document is compared with its PDF, page by page ("" for any
+        other, for the sample, for a source file, which has no PDF, and for a result this
+        version cannot open for review)."""
+        if self.group != states.READY or self.is_sample or self.state is None:
+            return ""
+        if self.estimated:
+            return ""
+        if self.state.key == "newer_version":
+            return ""
+        return f"/jobs/{self.id}/review?mode=page&page=1"
+
+
+def _letters(text: str) -> str:
+    """A title or file name without its punctuation, spacing and case, to compare two."""
+    return "".join(ch for ch in text.casefold() if ch.isalnum())
 
 
 def ready_newest_first(rows: Sequence[DocumentRow]) -> list[DocumentRow]:
@@ -173,6 +201,9 @@ class Group:
 class DocumentList:
     groups: list[Group]
     version: str
+    # Files whose pages, or what happens to their scanned pages, are still to be chosen
+    # (`web.pending`), as the list shows them. My documents only, not a course's list.
+    pending: list[dict[str, Any]] = field(default_factory=list)
 
     def __post_init__(self) -> None:
         names = Counter(row.control_name for row in self.rows)
@@ -187,46 +218,18 @@ class DocumentList:
         return next(g for g in self.groups if g.key == key)
 
     @property
+    def undated(self) -> bool:
+        """Some row does not say when its document is deleted: the list says it for them."""
+        return any(not row.dated for row in self.rows)
+
+    @property
     def unfinished(self) -> int:
         return sum(row.status in {JobStatus.QUEUED, JobStatus.RUNNING} for row in self.rows)
 
-    @property
-    def review_next(self) -> DocumentRow | None:
-        return self.next_to_review()
-
     def next_to_review(self, besides: str = "") -> DocumentRow | None:
-        """The first document with decisions waiting ("Review next"), other than `besides`."""
+        """The first document with questions waiting, other than `besides`."""
         rows = self.group(states.NEEDS).rows
         return next((row for row in rows if row.decide and row.id != besides), None)
-
-    @property
-    def summary(self) -> str:
-        """The groups in their order: '2 documents need review (5 decisions) · 1 stopped ·
-        1 converting · 1 ready to download'."""
-        decide = [row for row in self.group(states.NEEDS).rows if row.decide]
-        parts = []
-        if decide:
-            total = sum(row.open_decisions for row in decide)
-            verb = "needs" if len(decide) == 1 else "need"
-            parts.append(
-                f"{plural(len(decide), 'document', 'documents')} {verb} review "
-                f"({plural(total, 'decision', 'decisions')})"
-            )
-        states_now = [row.state for row in self.rows if row.state is not None]
-        tones = [state.tone for state in states_now if state.key != states.CANCELED]
-        for tone, words in (
-            (states.FAILED, "stopped"),
-            (states.WORKING, "converting"),
-            (states.WAITING, "waiting"),
-        ):
-            if tones.count(tone):
-                parts.append(f"{tones.count(tone)} {words}")
-        if canceled := len(states_now) - len(tones):
-            parts.append(f"{canceled} canceled")
-        ready = self.group(states.READY).rows
-        if ready:
-            parts.append(f"{len(ready)} ready to download")
-        return " · ".join(parts)
 
     @property
     def page_title(self) -> str:
@@ -383,6 +386,7 @@ def documents(
             Job.exam_mode,
             Job.opened_at,
             Job.model_calls,
+            Job.retention_mode,
         )
         .where(*_live(user_id, now, course_id, job_ids))
         .order_by(Job.created_at.desc(), Job.id)
@@ -404,6 +408,9 @@ def documents(
     by_key = {g.key: g for g in groups}
     for job in jobs:
         title, open_count, own = stored.get(job.id, (None, 0, None))
+        state = found.get(job.id)
+        ending = retention.last_hours_note(job.retain_until, now)
+        keeps = bool(ending) and state is not None and state.keeps and not job.is_sample
         row = DocumentRow(
             id=job.id,
             title=display_title(title, job.filename, own),
@@ -413,14 +420,17 @@ def documents(
             status=str(job.status),
             created_at=as_utc(job.created_at),
             retain_until=as_utc(job.retain_until),
-            ending=retention.last_hours_note(job.retain_until, now),
+            ending=ending,
+            can_keep=keeps
+            and retention.keep_offer(job.retention_mode, job.retain_until, now) is not None,
+            kept_longer=job.retention_mode != "day",
             open_decisions=open_count,
             part_label=job.part_label or "",
             is_sample=bool(job.is_sample),
             exam_mode=bool(job.exam_mode),
             estimated=job.id in estimated,
             begun=bool(job.model_calls),
-            state=found.get(job.id),
+            state=state,
         )
         by_key[row.group].rows.append(row)
     # Decisions oldest first, then the stopped documents newest first (module docstring).

@@ -95,7 +95,7 @@ def test_group_decisions_work_without_javascript(site, browser, job):
     assert "Kept 3 headings as they are." in page.locator("#review-progress").inner_text()
     assert page.locator(f"#group-card-{GROUP}").count() == 0
     heading = page.locator("#needs-decision-title").inner_text()
-    assert heading == "Needs your decision (1)"
+    assert heading == "Needs your answer (1)"
     # The optional checks are folded, and open without JavaScript.
     optional = page.locator("#optional-checks details").first
     assert optional.get_attribute("open") is None

@@ -1,5 +1,6 @@
 {# Audiences: owner, reviewer #}
 {% from "components/forms.html" import form with context %}
+{% from "_icon.html" import icon %}
 {# "I have read all 6 pages against the PDF" (routes/job_settings.py `set_read_through`), offered
    once no decision is open: the only thing a person can put on record about a document with
    nothing to decide. `day`: when it was said, "" while nobody has; `view`: the screen to come
@@ -18,4 +19,20 @@
   <p class="hint" id="read-through-note">Students see the date you read it, until the document changes.</p>
   {% endif %}
 {% endcall %}
+{% endmacro %}
+
+{# Comparing with the PDF and downloading, side by side: comparing is the filled button until the
+   document is marked as read against its PDF (`day`), then the download is. #}
+{% macro compare_download(job_id, day) %}
+{% set compare = "/jobs/" ~ job_id ~ "/review?mode=page&page=1" %}
+{% set download = "/jobs/" ~ job_id ~ "/download" %}
+<p class="next-steps">
+  {% if day %}
+  <a class="button" id="next-step" href="{{ download }}">{{ icon("download") }}<span>Download the HTML file</span></a>
+  <a class="button-secondary" href="{{ compare }}">Compare with the PDF</a>
+  {% else %}
+  <a class="button" id="next-step" href="{{ compare }}">Compare with the PDF</a>
+  <a class="button-secondary" href="{{ download }}">{{ icon("download") }}<span>Download the HTML file</span></a>
+  {% endif %}
+</p>
 {% endmacro %}

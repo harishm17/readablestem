@@ -325,6 +325,7 @@ RENDER_MAX_SIDE_PX = 2400
 RENDER_MAX_ZOOM = 12.0  # 864 dpi: only reached for a small region (an inline equation)
 MARK_COLOR = (0.102, 0.310, 0.627)  # the app's --pmark-current, #1a4fa0, as on the page
 MARK_WIDTH_PX = 2.5  # outline width in the rendered image, whatever the zoom
+GLYPH_MARK_WIDTH_PX = 4.0  # the same for one glyph: its picture is shown at half its size
 MARK_GAP_PT = 0.8  # space between a glyph and its outline
 MARK_SLACK_PT = 2.0  # glyphs this far outside the marked region still count (scripts)
 RENDER_FAILED = 2  # exit status when nothing was rendered
@@ -566,7 +567,7 @@ def render(
         scale = min(zoom, RENDER_MAX_ZOOM, (side - 1) / max(area.width, area.height))
         if mark is not None and chars:
             wanted = {_fold(c) for c in chars}
-            _outline_glyphs(current, pymupdf.Rect(mark), wanted, MARK_WIDTH_PX / scale)
+            _outline_glyphs(current, pymupdf.Rect(mark), wanted, GLYPH_MARK_WIDTH_PX / scale)
         if box is not None:
             gap = 2 * MARK_GAP_PT
             x0, y0, x1, y1 = box

@@ -466,28 +466,28 @@
   });
 })();
 
-/* Upload form option groups (_upload_form.html). Each group is a <details> whose summary
- * line says what is set ("No course · Scanned pages kept as pictures"). The server writes
- * that line for the first view; this rewrites it as the boxes inside change, so a closed
- * group never states a choice that is no longer the one made. Without this file the line
- * stays as the page was sent, and the form still submits what is ticked.
+/* The upload form's options (_upload_form.html): a <details> whose summary line says what is
+ * set ("No course · Scanned pages kept as pictures"). The server writes that line for the
+ * first view; this rewrites it as the boxes inside change, so the closed fold never states a
+ * choice that is no longer the one made. Without this file the line stays as the page was
+ * sent, and the form still submits what is ticked.
  */
 (function () {
   "use strict";
 
   function describe(group) {
-    if (group.getAttribute("data-summary") === "retention") {
-      var share = group.querySelector("#share");
-      var keep = group.querySelector("#keep");
-      var key = share && share.checked ? "share" : keep && keep.checked ? "keep" : "default";
-      return group.getAttribute("data-text-" + key) || "";
-    }
     var parts = [];
     group.querySelectorAll("select[data-none]").forEach(function (box) {
       parts.push(box.value ? box.options[box.selectedIndex].text : box.getAttribute("data-none"));
     });
     group.querySelectorAll("input[type='checkbox'][data-on]").forEach(function (box) {
       parts.push(box.getAttribute(box.checked ? "data-on" : "data-off"));
+    });
+    group.querySelectorAll("[data-text-default]").forEach(function (box) {
+      var share = box.querySelector("#share");
+      var keep = box.querySelector("#keep");
+      var key = share && share.checked ? "share" : keep && keep.checked ? "keep" : "default";
+      parts.push(box.getAttribute("data-text-" + key));
     });
     return parts.join(" · ");
   }
@@ -497,7 +497,7 @@
     if (!state) return;
     function update() {
       var text = describe(group);
-      if (text && state.textContent.trim() !== text) state.textContent = text;
+      if (text && state.textContent.replace(/\s+/g, " ").trim() !== text) state.textContent = text;
     }
     group.addEventListener("change", update);
     window.addEventListener("pageshow", update); // the browser may restore ticked boxes
@@ -602,38 +602,6 @@ document.addEventListener("htmx:beforeRequest", function (event) {
   });
 })();
 
-/* "Last checked" (job.html, web/poll.py). A page that polls says when it last asked, whether
- * or not the answer changed anything (a 204 changes nothing, on purpose: a screen reader is not
- * interrupted). The line sits outside the live region, so it is never read out. It goes when the
- * job has finished: the page is the finished one then.
- */
-(function () {
-  "use strict";
-
-  var line = document.getElementById("last-checked");
-  if (!line) return;
-  var time = line.querySelector("[data-last-checked]");
-
-  function stamp() {
-    if (document.querySelector("#job-status[data-finished]")) {
-      line.hidden = true;
-      return;
-    }
-    time.textContent = new Date().toLocaleTimeString([], { timeStyle: "medium" });
-    line.hidden = false;
-  }
-
-  stamp();
-  document.addEventListener("htmx:afterRequest", function (event) {
-    var elt = event.detail && event.detail.elt;
-    var trigger = elt && elt.getAttribute ? elt.getAttribute("hx-trigger") : "";
-    if (trigger && trigger.indexOf("every") === 0 && event.detail.successful) stamp();
-  });
-  document.addEventListener("htmx:afterSettle", function () {
-    if (document.querySelector("#job-status[data-finished]")) line.hidden = true;
-  });
-})();
-
 /* After a download (_after_download.html, web/feedback.py): the two optional questions
  * are in the page but hidden until the download link is used. Without JavaScript they
  * show on the next visit, and a link leads to them.
@@ -656,7 +624,8 @@ document.addEventListener("htmx:beforeRequest", function (event) {
   });
 })();
 
-/* Review screen (review_split.html). Everything there works without this; it only:
+/* Review screen (review_split.html), and the switch for its keys on the list view (review.html).
+ * Everything there works without this; it only:
  *
  * - scrolls the page image, inside its own region, so the selected item's mark is in the
  *   part of the region that is inside the window (the window itself is never moved on load:
@@ -667,15 +636,15 @@ document.addEventListener("htmx:beforeRequest", function (event) {
  *   so an edit is less likely to be dropped out of habit (the server refuses to accept with
  *   a changed field in any case);
  * - offers keyboard shortcuts (N, P, A, E). They are on until the reviewer turns them off
- *   (WCAG 2.1.4: single-key shortcuts must be possible to turn off; speech input can type
- *   letters by accident; the choice is remembered), and never act while focus is in a field.
+ *   in the list view, where every question's last line leads (WCAG 2.1.4: single-key shortcuts
+ *   must be possible to turn off; speech input can type letters by accident; the choice is
+ *   remembered), and never act while focus is in a field.
  *   A key with nothing to act on says so in the status line (#decision-notice).
  */
 (function () {
   "use strict";
 
   var STORE = "readablestem.review-shortcuts";
-  var OPEN = "readablestem.review-shortcuts-open";
 
   // How far to scroll along one axis so a mark at `start` (from the region's visible
   // edge) of length `size` sits a third of the way in, or as far in as it fits.
@@ -760,8 +729,10 @@ document.addEventListener("htmx:beforeRequest", function (event) {
     says.className = "hint";
     if (document.getElementById("page-view")) says.append("This picture did not load. ", link, " or reload to try again.");
     else says.append("This picture did not load. Reload the page to try again.");
-    var enlarge = pair && pair.querySelector(".enlarge-link");
-    if (enlarge) enlarge.remove();
+    // "Enlarge" goes with the picture it would show, wherever it stands.
+    document.querySelectorAll("a[data-enlarge]").forEach(function (link) {
+      if (link.getAttribute("href") === image.getAttribute("src")) link.remove();
+    });
     ((pair && pair.querySelector(".pair-head")) || image.closest(".crop-box") || image).after(says);
   }
 
@@ -854,7 +825,7 @@ document.addEventListener("htmx:beforeRequest", function (event) {
     if (!fold) return false;
     fold.open = true;
     var target = document.getElementById(hash.slice(1));
-    var field = target === fold ? fold.querySelector("[data-edit-field], [data-edit-start]") : target;
+    var field = target === fold ? fold.querySelector("[data-edit-field], [data-edit-start], button") : target;
     if (field) field.focus();
     return true;
   }
@@ -912,74 +883,79 @@ document.addEventListener("htmx:beforeRequest", function (event) {
     if (asked && heading) heading.focus();
   }
 
-  // The list of keys names only what this card can do: a key the card cannot act on is
-  // left out (a table kept as an image has no one answer; the last decision has no next). The
-  // keys still answer in the status line if pressed. Read from the card itself, so a new
-  // kind of card needs no second list.
-  function listKeysTheCardCanUse(box) {
-    var panel = document.getElementById("decision");
-    if (!panel) return;
-    var can = {
-      n: !!panel.querySelector('.decision-nav a[rel="next"]'),
-      p: !!panel.querySelector('.decision-nav a[rel="prev"]'),
-      a: !!mainAnswer(panel),
-      e: !!panel.querySelector("[data-edit-field], [data-edit-start]"),
-    };
-    Object.keys(can).forEach(function (key) {
-      var row = box.querySelector('[data-key="' + key + '"]');
-      if (row) row.hidden = !can[key];
-    });
-  }
-
   // The answer the card puts first: the filled button in view, or the first one there is.
   function mainAnswer(panel) {
     var shown = Array.prototype.filter.call(
-      panel.querySelectorAll('.decision-bar button, .decision-bar a.button, .ways-open button, [data-role="save"]'),
+      panel.querySelectorAll('.answers button[type="submit"], .answers a.button, .ways-open button, [data-role="save"]'),
       function (button) { return !button.disabled && button.getClientRects().length > 0; }
     );
     return shown.filter(function (button) { return button.classList.contains("button"); })[0] || shown[0] || null;
   }
 
-  function shortcuts() {
+  // The question before or after this one: in the numbered steps, or in the question's last line.
+  function neighbour(rel) {
+    return document.querySelector('.steps a[rel="' + rel + '"], #decision .rest a[rel="' + rel + '"]');
+  }
+
+  // The choice, "on" or "off". Where the browser keeps nothing for the site it stays in the tab's
+  // own name, which lasts from page to page until the tab is closed.
+  function choice() {
+    if (window.name.indexOf(STORE + "=") === 0) return window.name.slice(STORE.length + 1);
+    try {
+      return window.localStorage.getItem(STORE);
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function choose(value) {
+    var kept = true;
+    try {
+      window.localStorage.setItem(STORE, value);
+    } catch (e) {
+      kept = false;
+    }
+    if (!kept) window.name = STORE + "=" + value;
+    else if (window.name.indexOf(STORE + "=") === 0) window.name = "";
+  }
+
+  // On unless this reviewer turned them off: nothing stored is on. A device with only a touch
+  // screen has no keys to press: they are off there unless turned on.
+  function keysAreOn() {
+    var chosen = choice();
+    return chosen === "on" || (chosen !== "off" && !touchOnly());
+  }
+
+  function touchOnly() {
+    return window.matchMedia("(any-hover: none) and (any-pointer: coarse)").matches;
+  }
+
+  // The way from a question to the switch: there wherever the keys act or were turned off.
+  function shortcutsLink() {
+    document.querySelectorAll("[data-shortcuts-link]").forEach(function (link) {
+      link.hidden = touchOnly() && !keysAreOn();
+    });
+  }
+
+  // The switch, with the list of keys, in the list view.
+  function shortcutsSwitch() {
     var box = document.getElementById("shortcuts");
     var toggle = document.getElementById("shortcuts-on");
     if (!box || !toggle) return;
-    // On unless this reviewer turned them off: nothing stored is on. A device with only a
-    // touch screen has no keys to press: neither the keys nor their list, unless turned on.
-    var stored = null;
-    try {
-      stored = window.localStorage.getItem(STORE);
-    } catch (e) {
-      stored = null;
-    }
-    if (stored !== "on" && window.matchMedia("(any-hover: none) and (any-pointer: coarse)").matches) return;
-    var on = stored !== "off";
     box.hidden = false;
-    toggle.checked = on;
-    listKeysTheCardCanUse(box);
-    // The list is closed until the reviewer opens it, and stays as they left it.
-    try {
-      box.open = window.localStorage.getItem(OPEN) === "open";
-    } catch (e) {
-      /* closed */
+    toggle.checked = keysAreOn();
+    toggle.addEventListener("change", function () { choose(toggle.checked ? "on" : "off"); });
+    // It was hidden when the browser looked for the address's target.
+    if (window.location.hash === "#shortcuts") {
+      box.open = true;
+      box.scrollIntoView();
+      box.querySelector("summary").focus();
     }
-    box.addEventListener("toggle", function () {
-      try {
-        window.localStorage.setItem(OPEN, box.open ? "open" : "closed");
-      } catch (e) {
-        /* private mode: it is remembered for this page only */
-      }
-    });
-    toggle.addEventListener("change", function () {
-      on = toggle.checked;
-      try {
-        window.localStorage.setItem(STORE, on ? "on" : "off");
-      } catch (e) {
-        /* private mode: the choice lasts for this page only */
-      }
-    });
+  }
+
+  function shortcuts() {
     document.addEventListener("keydown", function (event) {
-      if (!on || event.defaultPrevented || event.repeat) return;
+      if (event.defaultPrevented || event.repeat || !keysAreOn()) return;
       // A key that is part of an input method's composition, or a chord, is not a shortcut.
       if (event.isComposing || event.keyCode === 229) return;
       if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
@@ -992,9 +968,9 @@ document.addEventListener("htmx:beforeRequest", function (event) {
       if (!panel) return;
       event.preventDefault();
       if (key === "n" || key === "p") {
-        var link = panel.querySelector('.decision-nav a[rel="' + (key === "n" ? "next" : "prev") + '"]');
+        var link = neighbour(key === "n" ? "next" : "prev");
         if (!link) {
-          say(key === "n" ? "There is no next decision." : "There is no previous decision.");
+          say(key === "n" ? "There is no next question." : "There is no previous question.");
           return;
         }
         try {
@@ -1041,6 +1017,7 @@ document.addEventListener("htmx:beforeRequest", function (event) {
   if (!document.querySelector(".split")) {
     if (document.querySelector(".review-form")) watchEdits();
     watchImages();
+    shortcutsSwitch();
     return;
   }
   landOnDecision();
@@ -1050,6 +1027,7 @@ document.addEventListener("htmx:beforeRequest", function (event) {
   watchImages();
   watchEdits();
   shortcuts();
+  shortcutsLink();
   if (window.location.hash.indexOf("#table-correct-") === 0) openFold(window.location.hash);
 })();
 
@@ -1584,7 +1562,7 @@ document.addEventListener("htmx:beforeRequest", function (event) {
     if (!link || typeof HTMLDialogElement === "undefined") return;
     event.preventDefault();
     var box = enlargeDialog();
-    // The picture under the link's line, or beside it.
+    // The picture under the link's line, or the one beside it.
     var near = link.closest(".pair-head") || link;
     var original = near.parentElement ? near.parentElement.querySelector("img") : null;
     var image = box.querySelector("img");
@@ -1598,17 +1576,34 @@ document.addEventListener("htmx:beforeRequest", function (event) {
   var fitButton = document.querySelector("[data-fit-width]");
   var region = document.querySelector(".page-scroll");
   if (fitButton && region) {
-    fitButton.hidden = false;
-    var fitOn = false;
-    try { fitOn = window.sessionStorage.getItem(KEEP) === "on"; } catch (e) { fitOn = false; }
-    var applyFit = function () {
+    var line = fitButton.closest("[data-page-wide]");
+    var says = line.querySelector(".hint");
+    // The whole width of the page first; "Zoom in" gives it its legible size.
+    var fitOn = true;
+    try { fitOn = window.sessionStorage.getItem(KEEP) !== "off"; } catch (e) { fitOn = true; }
+    // The line is there only where the page at its legible size is wider than its frame.
+    var follow = function () {
+      region.classList.remove("fit-width");
+      var wide = region.scrollWidth > region.clientWidth + 1;
       region.classList.toggle("fit-width", fitOn);
-      fitButton.textContent = fitOn ? "Show the page at full size" : "Fit the page to the screen width";
+      line.hidden = !wide;
+      says.hidden = fitOn;
     };
+    var applyFit = function () {
+      fitButton.textContent = fitOn ? "Zoom in" : "Fit";
+      follow();
+    };
+    window.addEventListener("resize", follow);
     fitButton.addEventListener("click", function () {
       fitOn = !fitOn;
       try { window.sessionStorage.setItem(KEEP, fitOn ? "on" : "off"); } catch (e) { /* kept for this page only */ }
       applyFit();
+      var at = region.querySelector(".box.is-current");
+      if (!fitOn && at) {
+        // Zoomed in on the item at hand, not on the page's corner.
+        region.scrollLeft = at.offsetLeft - (region.clientWidth - at.offsetWidth) / 2;
+        region.scrollTop = at.offsetTop - (region.clientHeight - at.offsetHeight) / 2;
+      }
     });
     applyFit();
   }

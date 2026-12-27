@@ -129,7 +129,7 @@ two downloads include it, so they can't name different data, companies or times.
 
 | Method and path | Who | What |
 |---|---|---|
-| GET `/login` | anyone | Sign-in page, with the consent when sign-up is open. Sign-in pages use the short footer (`footer_mode = "minimal"`) |
+| GET `/login` | anyone | Sign-in page, with the consent when sign-up is open. |
 | POST `/login`, `/login/microsoft` | anyone | Redirect to Google or Microsoft (CSRF-checked form); 503 when Microsoft sign-in is not set up |
 | GET `/auth/callback` | Google | Finishes sign-in; with open sign-up a new verified address gets an account (303 to `/app`); 403 page if not allowlisted (allowlist mode), blocked (open mode) or email not verified; 503 when the day's new accounts are used up; 429 when one address has made too many accounts |
 | GET `/auth/microsoft/callback` | Microsoft | The same for an allowed tenant's address; 403 page if the organization is not set up for the beta or the person is not allowlisted or is blocked, 400 for any token that fails a check. With `admin_consent` (an IT admin back from the approval link, deploy.md, "Microsoft sign-in app"): a notice on `/login`, nothing else |
@@ -768,13 +768,12 @@ was not converted as an exam, and whose title or file name holds one of the word
 stored nowhere; it blocks nothing and changes no count, and no prompt reads it. The student's
 page and files never say it.
 
-**The form's shape** (`_upload_form.html`): the file field with its facts and the exam box, then three
-folds, then who receives the file (`_vendor_line.html`) and the button. Two folds say their current setting
-in their summary (`data-group-state`), written by the template and rewritten by `static/app.js` as the
-choices change: `#group-convert` (the course, the language, and scanned and handwritten pages when
-offered) and `#group-keep` (how long to keep it). `#pdf-more` has the file types and daily limits, and
-"Main file of a LaTeX zip" when LaTeX source is on. A fold opens by itself when it holds an error, a
-course, the scan box or a keeping choice that is not the default. The language is "Detect it" unless
+**The form's shape** (`_upload_form.html`): the file field with its facts, the exam box, who receives the
+file (`_vendor_line.html`), one fold and the button. The fold, `#upload-options`, says the current choices
+in its summary (`#options-state`), written by the template and rewritten by `static/app.js` as they change.
+It holds the course, the language, and scanned and handwritten pages when offered; how long to keep the
+file (`#keep-choices`); the file types and daily limits; and "Main file of a LaTeX zip" when LaTeX source
+is on. It opens by itself when it holds an error or a choice that is not the default. The language is "Detect it" unless
 chosen (`Job.language`, `PendingUpload.language`, handed to the converter as `ConversionOptions.language`,
 which is not part of a step's key). While uploads are closed for the day (the spend cap, the open pool, the
 account's own share or its pages) a notice with the time they open stands in place of the form. When an
@@ -1391,7 +1390,7 @@ record, the retry route's offer and the admin queue. `components/status.html` dr
 | `partly_converted` | Partly converted | finished, none open, a gap note | ready | the same, or download |
 | `ready` | Converted | finished, none open, no gap note, and the summary says all was converted (below) | ready | download |
 | `not_checked` | Converted | what would be `ready` or `ready_remains`, but nobody who can review it has opened the review, the student page or the listening page since it was converted (`jobs.opened_at`): the message asks them to look | ready | download |
-| `ready_remains` | Converted, with notes | finished, none open, no gap note, but something is a picture, a page is left out or a structure check failed: the message says which | ready | download |
+| `ready_remains` | Converted, with notes to read | finished, none open, no gap note, but something is a picture, a page is left out or a structure check failed: the message says which | ready | download |
 | `newer_version` | Converted by a newer version | finished, but its stored result holds a value this version does not know (the tool was rolled back; `Facts.readable`): the page and the file open, the review and the settings answer 409 (`app._on_unreadable`) | ready | download |
 | `look_first` | Converted: {things} to look at | finished, none open, no gap note, but lines hold it until a person has looked (`holds` in `core.page_checks`): the message lists every one, then what remains | ready | the empty pages or the language when that is one of them, then download |
 | `sample` | Sample | the recorded sample | its state's | open |
@@ -1437,22 +1436,24 @@ holds what was converted by kind (equations count only when the page's sanitizer
 
 ## My documents (`web/documents.py`)
 
-`/app` is one table (`_documents.html`) in the order the work comes: documents with decisions open,
-oldest first (it is a queue, and the oldest is deleted first); stopped ones, newest first; what is
-waiting or converting; then what is ready, newest first. The order is the state's group ("Job states"
-above). A summary line counts them, and `#review-next` opens the first review. A row has:
+`/app` starts with the upload form as one row, then the documents (`_documents.html`): one table for each
+group with rows in it, in the order the work comes. `#group-needs` has documents with questions open, oldest
+first (it is a queue, and the oldest is deleted first), then stopped ones, newest first, and large files whose
+pages are not chosen yet (`pending-{id}`); `#group-working` is waiting or converting; `#group-ready` is
+finished, newest first; `#group-canceled` is canceled or deleted. Each heading has its count. The order is
+the state's group ("Job states" above). A row has:
 
 - the document's title with the pages of a part, and under it the uploaded file's name when that says
   something else (`DocumentRow.file_note`);
-- its state in words (`components/status.html`), and when it is deleted, with a note in the last hours;
-- one next step (`act-{id}`: review, download, try again, or open for a converted document nobody has
-  looked at) and Delete (`del-{id}`), which asks on its own page.
+- its state in words (`components/status.html`), and its deletion time when it is kept longer than usual or
+  has only hours left. One sentence above the tables says when the others are deleted, whenever there
+  is one (`DocumentList.undated`); the upload form's own line speaks only of the next upload;
+- one next step (`act-{id}`: answer the questions, download, try again, or open for a converted document
+  nobody has looked at), "Compare" (`cmp-{id}`) for a finished one that was a PDF, and Delete
+  (`del-{id}`), which asks on its own page.
 
-The list comes before the upload form, except after a refused upload, for a revised version
-(`revises`) and for someone with no documents. Documents others shared are in `_shared_with_you.html`,
-and large files not yet split are listed as waiting for a choice (`#pending`). The form
-(`_upload_form.html`) keeps its options in folds, each of which says its current setting in its
-summary (`data-group-state`).
+Someone with no documents sees the form as the page. Documents others shared are in
+`_shared_with_you.html`.
 
 Only the title and the fixes are read from each stored result, through JSON paths, and only for
 finished jobs. While a document is waiting or converting, htmx polls `/app/documents` every 3 s, and
@@ -1820,7 +1821,8 @@ transcript** and an optional player (`_listen_player.html`).
 - **Before the lesson.** The page title, language, skip link and an unnamed landmark that opens the
   content are marked `Item.before` by `listen._before_the_lesson`, from the items' kinds and never
   from their words. They are folded, and Play starts at the first item after them
-  (`data-listen-lesson`), else at the first heading.
+  (`data-listen-lesson`), else at the first heading. The demo starts at its
+  title: what its file says about the demo itself comes last (`routes.listen._demo_items`).
 - **Kept for each result version** in memory (`listen.CACHE`, at most 16 MB and for ten minutes; the key
   also holds a digest of the HTML), and dropped when the document is deleted. Nothing is stored in the
   database, logged, or put in an exported file.
@@ -1854,7 +1856,7 @@ transcript** and an optional player (`_listen_player.html`).
   for the visit. No other button answers it. The sentences are in `WORDS` at the top of
   `static/listen.js`.
 - **Where it is offered.** The job page, beside the student page; the review's done panel; the demo;
-  `/help/posting#listen`. `_hear.html` puts a "Hear this" button beside an equation (the proposal's
+  `/help/posting#listen`. `_hear.html` puts a "Play" button (the review screen) or "Hear this" (the list view, accept many) beside an equation (the proposal's
   reading, then how the PDF's text reads, `speech_diff.read_text_layer`; only the proposal when
   `listen.text_layer_unknown`), a figure's description or a heading (`listen.hear_for`), in both review
   views and on accept many. It shares the script and keeps no place.
@@ -2048,7 +2050,9 @@ whose worker died is requeued when its lease runs out, whichever worker notices 
 
 - **Live progress.** The converter's `ProgressEvent`s (`convert_pdf(stage_progress=)`:
   "layout", "pages" (a scan's pages read from their pictures), then "equations",
-  "figures", "tables" with done and total, then "assemble", "compare" (the second look, with done and total) and "checks"; content-free) are
+  "figures", "tables" with done and total, then "assemble", "compare" (the second look, with done and total) and "checks"; content-free;
+  `job_page.current_stage` names the two stretches without an event of their own, "Putting the pages together" after the last page
+  and "Building the HTML file" after the last item, so that a step is always in progress) are
   kept per stage and written to `jobs.progress_json` as
   `{"stages": {stage: event}}`: a stage seen for the first time or just finished at
   once, other updates at most every 2 s (`worker.PROGRESS_WRITE_S`), and only while
@@ -2268,8 +2272,9 @@ the status, and `_job_waiting.html` or `_job_body.html` the rest; the look is in
 `tests/test_job_notices.py`, `tests/test_job_progress.py`.
 
 **The state is said once**, in `#job-status-region`, a polite live region: the label, one line, and
-the one main action (`#next-step`: the review while decisions are open, the download when
-`State.download_in_status`; "Job states" above). Nothing else on the page says the state again.
+the one main action (`#next-step`: the review while decisions are open; when
+`State.download_in_status`, comparing with the PDF until the document is marked as read against it, then the
+download, with the other beside it; "Job states" above). Nothing else on the page says the state again.
 `/jobs/{id}/status` is polled every 3 s while the job waits or converts and answers 204 when nothing
 changed. The answer that says it finished (`data-finished`) also sends the heading and `#job-body`
 out of band, and focus moves to the region only when it was in what went. The box changes for each
@@ -2281,15 +2286,13 @@ step, not for each element, so a screen reader hears each step once.
   region. Each count moves on its own events: the layout's pages (`layout.analyze(on_page=...)`), the
   pages read from their pictures (`image_page.run(on_page=...)`), then equations, figures and tables. The last
   one, `finish`, is the worker's own: the finished file, made once the reading is done.
-- The estimate is the pages ahead in the worker's claim order, what is left of the jobs converting
-  and the job's own pages, at the pace of the last 20 finished jobs (`views.seconds_per_page`), and
-  is called an estimate. There is no percentage and no finish time.
+- A waiting document says its place in line (`job_page.queue_sentence`). There is no percentage, no
+  estimate and no finish time.
 - How long it has been stands outside the live region (`_wait_note.html`, `JobView.waiting_since`; a
   waiting job that was tried again says nothing, since its upload is not when it began). Past ten
   minutes or twice its own estimate, whichever is more (`job_page.slow_after`), a note in its own
   polite region says it is slow and that nothing is lost.
-- `#last-checked` says when the page last asked. It is outside the live region because a 204 changes
-  nothing on purpose. When a poll fails, `_poll_failed.html` says so.
+- When a poll fails, `_poll_failed.html` says so. A poll that changes nothing (204) is silent.
 - Without JavaScript the page links to itself, and `?auto=1` reloads it every 15 s, only when chosen.
 - `#notify-box` offers a browser notification. Nothing is asked until its button is pressed, and it is
   sent only when the page is not in front.
@@ -2408,20 +2411,25 @@ they are on. The look is in DESIGN.md.
 
 ### The review screen (`/jobs/{id}/review`)
 
-**Order of the page.** In the document the decision comes first (`#decision`), then the optional
-items, "Your decisions", the page tools and the shortcuts (`.optional-area`), then the page
-(`#page-view`) and the notes about it (`.page-notes-area`, outside the sticky pane so it can't
-push the picture out of the window). On a wide screen the grid puts the page at the left.
-Stacked, links lead from the decision to its place on the page and back. Up to 12 decisions
+**Order of the page.** In the document the decision comes first (`#decision`): the question, its
+evidence, the answers and two lines of links. Then comes the page of the PDF (`#page-view`). On a wide
+screen the grid puts the page beside the decision. Stacked, links lead from the decision to its place
+on the page and back. The optional items, the answers given, the page changes and the keyboard shortcuts are in
+the list view, one link away. The notes on a page are on the page's own view (`mode=page`): the page
+reader's before the page's tools (`#about-page-title`), the small ones after the page
+(`.page-notes-area`, outside the sticky pane so it can't push the picture out of the window). A
+question whose page has any links to them ("Notes on page 4"). Up to 12 decisions
 (`MAX_STEPS`) are shown as numbered steps, more as a progress bar, and a single one as neither.
 A heading group, a page group and a same-place group each count as one decision, here and in
 every other count.
 
 **One question for each decision.** `#decision-title` is the question. The evidence follows it,
-then the answers in a `.decision-bar`, in the flow of the page: the main answer as the filled
-button, the others in a fold (`other_ways` in `_review_shared.html`; not folded when they are all
-there is). Each answer says what students get. "More about this item" (`#more-about`) holds the
-confidence, every failed check with its code, and the report link. By kind:
+then the answers as rows (`.answers`), in the flow of the page, and the rest in a fold (`other_ways` in
+`_review_shared.html`; not folded when they are all there is). Each answer says what students get. An
+answer has the filled button only when the PDF's own text gives it (one letter's style,
+`compare.suggest_fix`); where the tool's own output is all there is to judge, the answers have equal
+weight. The confidence, every failed check with its code, and the report link are on the item's card in
+the list view. By kind:
 
 - *Equation.* The crop from the PDF and the proposal at the same scale. The crop is a little wider
   than the equation (`compare.context_clip`), so a letter's weight can be judged against the body
@@ -2435,9 +2443,9 @@ confidence, every failed check with its code, and the report link. By kind:
   there) is never called a difference: the screen asks the reviewer to look at the picture.
   "Compare in words" gives both readings aloud, with the words that differ in `<mark>`; only
   symbols are compared, not the words that carry structure, which a flat text layer can't have.
-  When the proposal changes the meaning, the main answer is the repair (`compare.suggest_fix`,
+  When the proposal changes the meaning, the first answer is the repair (`compare.suggest_fix`,
   offered only when it passes the checks and leaves no meaning-level difference), and accepting is
-  the second one, marked `data-anyway`.
+  the second one.
 - *Symbols the tool was unsure of* (`Element.alternatives`, `web/reading_chips.py`): one button for
   each other reading of a symbol, at most three symbols of three options (`MAX_DOUBTS_PER_READING`,
   `MAX_OPTIONS_PER_DOUBT`), each with how the whole
@@ -2460,7 +2468,7 @@ confidence, every failed check with its code, and the report link. By kind:
   list view) keeps both; marking a figure decorative drops both.
 - *Heading group.* One card for every place the same heading stands, with the first in its band of
   the page (`compare.band_clip`, snapped to whole lines by `pdf_probe.snap_band`). What the page
-  itself suggests is the main answer (`hg.suggest`). The level choice opens by itself when the
+  itself suggests comes first (`hg.suggest`). The level choice opens by itself when the
   proposed level would skip one. Deciding them one by one sends `stay=<group key>`, so the reviewer
   returns to the group while any of it waits. Once decided, `scope=all` changes every heading of
   the group again and leaves alone the ones already that way.
@@ -2527,10 +2535,9 @@ write made, so a write made since refuses it, and an undo is never offered for a
 stored before snapshots held the checks can't be undone, and Undo isn't offered for them. With
 JavaScript the words that had been typed come back as well ("Drafts" below).
 
-**Your decisions** (folded) lists what the reviewer decided, apart from the optional items. Each
-line says what the item is (a heading's words, the start of a description, the equation itself),
-not only its number. The list view separates the reviewer's decisions from what was accepted
-automatically the same way.
+**Your answers**, in the list view, lists what the reviewer decided, apart from the optional items and
+from what was accepted automatically. Each line says what the item is (a heading's words, the start of
+a description, the equation itself), not only its number.
 
 **Edits are checked like proposals** (`web/edit_check.py`): the same cleaning, LaTeX validators,
 conversion, MathML checks, spoken version and cross-checks against the PDF's own text
@@ -2612,8 +2619,8 @@ fix on the page is a link on the picture, in one of these states:
 | An optional item, or a notice about text | dashed frame; its "Note" label on hover, focus or selection |
 | Accepted or decided | dotted frame, only with accepted items shown |
 
-The legend names only the kinds on the page. There is no second list of marks: in the sticky pane
-it took the room of the picture and ran over the footer (WCAG 2.4.11).
+There is no legend and no second list of marks: each mark's name says its kind and state, and in the
+sticky pane a list took the room of the picture and ran over the footer (WCAG 2.4.11).
 
 A mark is two boxes (`web.marks`): an invisible link, at least 24 CSS px each way at the smallest
 size the page is drawn (`.page-frame` is at least 36rem wide and scrolls in its own region) and 44
@@ -2705,7 +2712,7 @@ stays on the table, with one way on to the next decision when it is settled. The
 After an edit the fix's checks are the ones the review ran (`web.review.table_checks`), so a finding
 stays until it is put right; a failed one is a warning on the change, never a refusal. The `review`
 event gets `change=...` and nothing of the table. The list view's card shows the crop, the proposal
-and the main answers, and sends header and cell changes to the review screen.
+and the answers, and sends header and cell changes to the review screen.
 
 **Rough edges.** *Accept all clean tables* (`POST /jobs/{id}/tables/accept-clean`): with two or more
 tables that wait although nothing was found wrong with them (`web.review.is_clean_table`), one
@@ -2718,17 +2725,20 @@ read goes through the cell's checks as if typed. Items read from a picture of a 
 (`IMAGE_PAGE_REASON`) are never part of a many-item accept, whatever their checks say (ADR 0007,
 point 12).
 
-**Keyboard and focus.** "Skip to the decision" leads to `#decision-title`. The shortcuts N (next), P
+**Keyboard and focus.** "Skip to the question" leads to `#decision-title`. The shortcuts N (next), P
 (previous), A (accept) and E (edit) act on the one card this screen shows; the list view has no such
 card and no shortcuts.
 
 - They are on until turned off (`#shortcuts-on`; `readablestem.review-shortcuts` in `localStorage`;
-  WCAG 2.1.4). On a touch-only device (`(any-hover: none) and (any-pointer: coarse)`) neither the
-  keys nor their list are there unless the choice was stored as "on".
+  WCAG 2.1.4). The switch and the list of keys are at the end of the list view (`#shortcuts`), and
+  "Keyboard shortcuts" in a question's last line opens them. Where the browser keeps nothing for the
+  site the choice stays in the tab's `window.name`, so it holds until the tab is closed. On a touch-only
+  device (`(any-hover: none) and (any-pointer: coarse)`) the keys are off and the link is not there
+  unless the choice was stored as "on".
 - A key does nothing with a modifier held, while an input method is composing, behind an open
   dialog, or in a field. A key with nothing to act on says so in `#decision-notice`.
-- A never answers. It moves focus to the main answer (`mainAnswer`: the first filled button of the
-  bar, the open choices or the open fold) and says which one it is; Enter chooses it. So a slip of
+- A never answers. It moves focus to the main answer (`mainAnswer`: the filled button, else
+  the first answer) and says which one it is; Enter chooses it. So a slip of
   the hand decides nothing, whatever the card is.
 - After N or P focus goes to the new question (`readablestem.focus-decision` in `sessionStorage`).
 
@@ -2743,15 +2753,14 @@ card and no shortcuts.
 - *The page region* is scrolled so the selected mark is in its visible part. The window is not
   moved to do it: side by side the pane is as high as the space under the header (`--page-top`,
   measured once, so after scrolling it is about a header's height shorter than it could be).
-- *Enlarge* opens a crop in a dialog (without script, the picture itself), and *Fit the page to the screen width* is
-  kept for the tab. A crop box is a tab stop only while its picture is wider than the box.
+- *Enlarge* opens a crop in a dialog (without script, the picture itself), and *Fit* or *Zoom in* for the page is
+  kept for the tab. A crop box is a tab stop only while its picture is wider than the box. A picture that
+  did not load says so and loses its Enlarge.
 
-- *The answer bar stays in reach.* `.decision-bar` is sticky at the foot of a window at least 64rem
-  wide and 50rem high; in a smaller one it stands after the evidence, where it covers nothing.
-  `scroll-padding-bottom` keeps what takes focus clear of it. For a figure the bar says
-  that it answers for the alt text, the longer description and the data table.
+- *Nothing floats over a form.* The answers stand after the evidence in the flow, so they cover no
+  label, field or focus ring.
 
-**Comparing whole pages** (`mode=page`, "Compare it with the PDF, page by page" on the job page).
+**Comparing whole pages** (`mode=page`, "Compare with the PDF" on the job page).
 Beside the picture of the PDF page (above it on a narrow screen) stands that page as students get it: a
 frame of `GET /jobs/{id}/preview?page=N`, which is the student page cut at its page breaks
 (`web/page_cut.py`), so Tab and a screen reader meet nothing but that page in it. "Change page N" is
@@ -3106,21 +3115,22 @@ names its own headings' ids there, so an id and its entry change together.
 
 **The stored demo** is three committed files in `web/demo/`: `report.json` (the result),
 `index.html` (the page) and `source.pdf`. `/demo`, `/demo/listen`, `/demo/compare`, the sample
-document and the landing page's "Hear the difference" all come from them. No page asks a model.
+document and the landing page's table of what a screen reader says all come from them. No page asks a model.
 
 `/demo/compare` shows the parts named at the top of `routes/demo_compare.py`: `PAGES` (pages of the
-PDF) and `EQUATIONS` (element ids). The page's text says nothing about the document that is not
+PDF). "What a screen reader says" takes every numbered equation and every figure of the result, and the
+landing page's heading, so nothing is chosen for it. The page's text says nothing about the document that is not
 read from the result. Its pictures are drawn by the first request for each and kept in memory; only the
 pictures the page shows have an address. The converted side is the demo's own HTML under the demo's own
-stylesheet, held to its box. An id the result no longer has is left out of the page, and
-`tests/test_demo_compare.py` fails.
+stylesheet, held to its box. A page the result no longer has makes
+`tests/test_demo_compare.py` fail.
 
 After converting the demo again (`readablestem demo build`, [eval.md](eval.md) "Public demo"):
 
-1. Run `tests/test_demo_compare.py`. If it fails, choose new `PAGES` and `EQUATIONS`. Look at the page
+1. Run `tests/test_demo_compare.py`. If it fails, choose new `PAGES`. Look at the page
    either way: the choice is editorial.
-2. Run `scripts/hero_assets.py` and `scripts/hero_screenshot.py`, and commit what they write. Both name
-   the equation they use.
+2. Run `scripts/hero_assets.py --font` and commit what it writes. It names the pieces it uses by their
+   ids.
 3. Commit, then run `scripts/page_dates.py` and commit `page_dates.json`.
 
 **Search engines and AI crawlers.** `PUBLIC_PAGES` in `web/seo.py` is the one list of public pages:
@@ -3140,11 +3150,10 @@ account's day, from the money it may spend, `deps.open_allowance`), `_handwritin
 landing page and the offices summary type part of the December results themselves, and all three take
 their numbers from [eval-whole-pages.md](eval-whole-pages.md): change them together.
 
-**Pictures of the product.** `web/static/hero/product.png` is `/demo` in Chromium
-(`scripts/hero_screenshot.py`): take it again when the demo or the student page looks different
-([deploy-railway.md](deploy-railway.md), "Ship a new version"). "Hear the difference" is built by
-`scripts/hero_assets.py` from `web/demo/`: a crop of one equation, its text layer, MathML, readings
-and a font subset, written to `web/static/hero/` and `vendor/fonts/`. The icons and the social card
+**The landing page's evidence.** The table "what a screen reader says" and the example question are
+built by `scripts/hero_assets.py` from `web/demo/`: crops of the PDF page, what its text layer says,
+the stored MathML and readings, and a font subset, written to `web/static/hero/` and `vendor/fonts/`.
+Run it again when the demo is converted again. The icons and the social card
 are drawn from `web/static/icon.svg` by `scripts/brand_icons.py`, offline; run it after a change to
 the mark, the accent or the card's words.
 

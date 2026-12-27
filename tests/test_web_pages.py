@@ -126,13 +126,13 @@ def test_every_page_has_the_shared_accessible_layout(pages):
         # The help pages are in every footer except the sign-in pages' one-task footer.
         if name not in SIGN_IN_PAGES:
             assert 'href="/help"' in html, name
-        # The licence sentence is on the Terms page; every footer has a plain link to it.
+        # The licence sentence and the source code are on the Terms page; every footer links there.
         assert "offered under AGPL-3.0 terms" not in html or name == "/terms", name
         assert 'href="/terms#open-source"' in html, name
-        # The short footers (signed-in pages, sign-in) keep the trust links and "Open source";
-        # the source-code and accessibility-office links are in the full footer and the header.
+        if name == "/terms":
+            assert 'href="https://github.com/harishm17/readablestem"' in html, name
+        # The short footers (signed-in pages, sign-in) keep the trust links and "Open source".
         if "site-footer-compact" not in html:
-            assert 'href="https://github.com/harishm17/readablestem">Source code</a>' in html, name
             assert 'href="/for-accessibility-offices">For accessibility offices</a>' in html, name
 
 

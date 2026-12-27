@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_back_link.html" import back_link %}
 {# `audience` (web.views.audience_of): the owner is testing what a student hears; anyone the
    document was shared with is just listening to it. The demo has none: it is the owner's view. #}
 {% set for_owner = audience|default("owner") == "owner" %}
@@ -13,10 +14,10 @@
 {# GET /jobs/{id}/listen (access: view) and GET /demo/listen (public). The transcript is
    built from the same HTML the student gets (web/listen.py); the player is optional. #}
 <div id="listen-page">
-<p class="crumb"><a href="{{ back_url }}">{{ back_label }}</a></p>
-<h1>{% if for_owner %}Listen as a student{% else %}Listen to this document{% endif %}</h1>
-<p class="listen-doc"><strong>{{ title }}</strong></p>
-<p class="listen-honest"><strong>Roughly what a screen reader says.</strong> Each one speaks differently{% if for_owner %}: test with yours{% endif %}.{% if student_url %} <a href="{{ student_url }}">Open the student page</a>{% endif %}</p>
+{{ back_link(back_url, back_label) }}
+<h1>{{ title }}</h1>
+<p class="listen-honest"><strong>{% if for_owner %}Listen as a student{% else %}Listen to this document{% endif %}.</strong>
+  Roughly what a screen reader says. Each one speaks differently{% if for_owner %}: test with yours{% endif %}.{% if student_url %} <a href="{{ student_url }}">Open the student page</a>{% endif %}</p>
 {% include "_listen_player.html" %}
 </div>
 {% endblock %}

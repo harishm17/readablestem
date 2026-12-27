@@ -264,7 +264,7 @@ def test_the_page_for_choosing_pages_passes_axe_in_each_state(site, browser, axe
     shoot(page, "choose-pages-error", viewport)
     # My documents lists the file waiting, with a link to choose its pages.
     page.goto(f"{site.base}/app")
-    expect(page.get_by_role("link", name="Choose the pages of chapter2.pdf")).to_be_visible()
+    expect(page.get_by_role("link", name="Choose pages of chapter2.pdf")).to_be_visible()
     clean(page, axe_source, "my documents with a large file waiting")
     shoot(page, "app-pending", viewport)
     page.goto(f"{site.base}/uploads/{upload_id}")

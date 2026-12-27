@@ -99,7 +99,7 @@ def test_a_decision_is_listed_with_who_when_and_what_the_tool_had(web):
     words = text_of(web.browser.get(f"/jobs/{web.job_id}/record").text)
     assert "Decisions and changes made by a person" in words
     assert "Accepted" in words and "Kept as picture" in words and "Rejected" not in words
-    review = text_of(web.browser.get(f"/jobs/{web.job_id}/review").text)
+    review = text_of(web.browser.get(f"/jobs/{web.job_id}/review/list").text)
     assert strings.MADE_BOLD_TEXT in words and strings.MADE_BOLD_TEXT in review  # one wording
     assert "Asked for a decision" in words  # what the tool had for the first
     assert ALICE in words  # by whom

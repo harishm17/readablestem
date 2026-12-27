@@ -72,7 +72,7 @@ class Chips:
         return sum(len(g.chips) for g in self.groups)
 
 
-def _say(latex: str, display: str = "inline") -> str:
+def say(latex: str, display: str = "inline") -> str:
     """How `latex` is read aloud (the product's own speech), or "" when it does not convert."""
     from readablestem.pipeline import equation_step
 
@@ -84,7 +84,7 @@ def _say(latex: str, display: str = "inline") -> str:
 
 def phrase(symbol: SymbolAlternative, option: str) -> str:
     """What choosing `option` for `symbol` means, in words."""
-    said = _say(option) or option
+    said = say(option) or option
     greek = option.startswith("\\") and option[1:].isalpha()
     if symbol.kind == "case":
         return in_full_words(said) if said.startswith(f"{CAP} ") else f"small {said}"
@@ -101,7 +101,7 @@ def phrase(symbol: SymbolAlternative, option: str) -> str:
 def _name(symbol: SymbolAlternative, option: str) -> str:
     """`option` as the card's question names it: `phrase`, but a raised or lowered part is
     said ("x sub i"), not described."""
-    return _say(option) or option if symbol.kind == "script" else phrase(symbol, option)
+    return say(option) or option if symbol.kind == "script" else phrase(symbol, option)
 
 
 def _drawn(latex: str) -> Markup | None:
@@ -132,12 +132,12 @@ def _group(reading: ReadingAlternatives, index: int) -> ChipGroup:
     chips = []
     for number, option in enumerate(symbol.options):
         whole = reading.apply(index, number)
-        said = _say(whole, "block")
+        said = say(whole, "block")
         chips.append(Chip(phrase(symbol, option), whole, said, _name(symbol, option)))
     return ChipGroup(
         symbol.symbol,
         _which(reading, symbol),
-        _say(symbol.symbol) or symbol.symbol,
+        say(symbol.symbol) or symbol.symbol,
         _name(symbol, symbol.symbol),
         chips,
         _drawn(symbol.symbol),
@@ -332,7 +332,7 @@ def doubts_of(
         # said in words.
         if (symbols and not doubt.aside) or "\\" in reading + alt:
             stands = any(reading in t for t in texts)
-            reading, alt = _say(reading) or reading, _say(alt) or alt if alt else ""
+            reading, alt = say(reading) or reading, say(alt) or alt if alt else ""
         else:
             reading, alt = _whole_word(texts, reading, alt)
             stands = _stands(reading, texts)

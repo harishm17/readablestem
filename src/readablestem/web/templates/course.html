@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_back_link.html" import back_link %}
 {% from "components/forms.html" import form with context %}
 {% from "components/fields.html" import field %}
 {# One course (routes/courses.py), each part a row of its own: its notation (the symbols, the
@@ -7,7 +8,7 @@
 {% set field_errors = field_errors|default({}) %}
 {% block title %}{% if errors|default([]) %}Error: {% endif %}{{ course.name }}{% endblock %}
 {% block content %}
-<p class="crumb"><a href="/courses">All your courses</a></p>
+{{ back_link("/courses", "All your courses") }}
 <h1>{{ course.name }}</h1>
 {% include "_error_summary.html" %}
 

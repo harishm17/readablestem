@@ -153,7 +153,7 @@ def test_a_change_edits_every_waiting_equation_and_accepts_none(symbols):
     assert accepted is not None and accepted.status is Status.ACCEPTED
     notice = text_of(section(response.text, 'class="decision-notice symbols-notice"', "</form>"))
     assert (
-        "Changed small x to capital X in 2 equations. Each is still waiting for your decision. "
+        "Changed small x to capital X in 2 equations. Each is still waiting for your answer. "
         "Undo takes all of it back." in notice
     )
 
@@ -190,7 +190,7 @@ def test_one_undo_takes_the_whole_batch_back_and_the_screen_says_so(symbols):
     assert posted.status_code == 303
     assert posted.headers["location"] == f"/jobs/{symbols.job_id}/symbols?view=split"
     undo = followed(symbols, posted)
-    assert "Undone. They are waiting for your decision again." in text_of(undo.text)
+    assert "Undone. They are waiting for your answer again." in text_of(undo.text)
     assert 'data-role="undo"' not in undo.text  # no Undo under an Undo
     assert latex_of(symbols, "p1-e2") == "x + X = p"
     assert latex_of(symbols, "p1-e5") == "x + x = \\rho v"

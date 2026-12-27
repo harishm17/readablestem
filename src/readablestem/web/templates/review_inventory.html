@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_back_link.html" import back_link %}
 {% from "components/forms.html" import form with context %}
 {% from "components/notices.html" import notice_box %}
 {# The Symbols screen (routes/inventory.py, web/inventory.py): every letter and symbol read in
@@ -8,7 +9,7 @@
    unticked, so the keyboard reaches them all. #}
 {% block title %}{% if errors %}Error: {% endif %}Symbols in the handwritten equations: {{ job.filename }}{% endblock %}
 {% block content %}
-<p class="crumb"><a href="{{ back_href }}">Back to the review</a></p>
+{{ back_link(back_href, "Back to the review") }}
 <h1>Symbols in the handwritten equations</h1>
 <p class="lede">{{ job.filename }}</p>
 {% include "_error_summary.html" %}
@@ -38,7 +39,7 @@
       {% if p.changeable and can_change %}
       <label class="place-keep"><input type="checkbox" name="include" value="{{ p.value }}" checked> Change<span class="visually-hidden">: {{ p.label }}{% if p.which %}, {{ p.which }}{% endif %}</span></label>
       {% elif not p.changeable %}
-      <p class="hint">Decided: stays.</p>
+      <p class="hint">Answered: stays.</p>
       {% endif %}
     </div>
   </li>
@@ -57,7 +58,7 @@
 {% if not inv.families %}
 <p class="symbols-intro">This document has no converted handwritten equations. When it does, you can correct a misread letter here, everywhere at once.</p>
 {% else %}
-<p class="symbols-intro">Correct a misread letter here, everywhere at once. The equations you change still wait for your decision.</p>
+<p class="symbols-intro">Correct a misread letter here, everywhere at once. The equations you change still wait for your answer.</p>
 
 {% for family in inv.families %}
 <section class="symbol-family" aria-labelledby="family-{{ loop.index }}">

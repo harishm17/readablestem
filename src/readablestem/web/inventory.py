@@ -527,7 +527,7 @@ def relabel(
             "Nothing was changed: no equation with this symbol passed its checks with the new "
             "symbol, and each is left as it was."
             if left
-            else "Nothing to change: no place is checked, or every one is already decided."
+            else "Nothing to change: no place is checked, or every one is already answered."
         )
         raise ReviewInvalid([FieldError(f"to-{row.element_id}", message)])
     for change in changes:
@@ -549,4 +549,4 @@ def done_message(done: Relettering) -> str:
             f" {k} {'equation was' if k == 1 else 'equations were'} left as before: the "
             "change did not pass the checks there."
         )
-    return message + " Each is still waiting for your decision. Undo takes all of it back."
+    return message + " Each is still waiting for your answer. Undo takes all of it back."

@@ -307,9 +307,9 @@ def upload_error_message(
         "encrypted": f"{name} is password-protected. Save a copy without a password (for "
         "example with Print to PDF) and upload that.",
         "unreadable": f"{name} could not be opened. It may be damaged. {FRESH_COPY}",
-        "too_slow": f"{name} was not converted: checking it took too long. This does not mean "
-        "it is damaged: it may be very long or detailed, or the site may be busy. Upload it "
-        "again on its own, or split it into smaller files and upload each one.",
+        "too_slow": f"{name} was not converted: checking it took too long. It may be "
+        "very long or detailed, or the site may be busy. Upload it again on its own, or split it "
+        "into smaller files.",
         "damaged": f"{name} looks damaged or incomplete: it may not have finished "
         f"downloading. {FRESH_COPY}",
         "no_pages": f"{name} has no pages. Check that you chose the right file.",
@@ -785,6 +785,24 @@ def served_html(ctx: AppContext, session: Session, job: Job, state: output.Expor
 # --------------------------------------------------------------------------- /app
 
 
+def _pending_rows(
+    ctx: AppContext, session: Session, user: CurrentUser, now: datetime
+) -> list[dict[str, Any]]:
+    """Files waiting for a choice: of their pages (too large, T3-3), or about their scanned
+    pages (WS7.8, and a file of only such pages, `_hold_only_images`)."""
+    return [
+        {
+            "id": row.id,
+            "filename": row.filename,
+            "pages": row.pages,
+            "size_text": pending.size_text(row.size_bytes),
+            "retain_until": as_utc(row.retain_until),
+            "scans": pending.waits_for_scans(ctx.settings, row.pages, row.scans_json),
+        }
+        for row in pending.live(session, user.id, now)
+    ]
+
+
 def app_context(ctx: AppContext, user: CurrentUser) -> dict[str, Any]:
     closed = conversions_closed(ctx, user)
     spend_closed = closed is not None
@@ -823,19 +841,7 @@ def app_context(ctx: AppContext, user: CurrentUser) -> dict[str, Any]:
             if row["course"]:
                 shared_courses.setdefault((row["course"], row["owner"]), []).append(row)
         shared = [row for row in shared if not row["course"]]
-        # Files waiting for a choice: of their pages (too large, T3-3), or about their scanned
-        # pages (WS7.8, and a file of only such pages, `_hold_only_images`).
-        waiting = [
-            {
-                "id": row.id,
-                "filename": row.filename,
-                "pages": row.pages,
-                "size_text": pending.size_text(row.size_bytes),
-                "retain_until": as_utc(row.retain_until),
-                "scans": pending.waits_for_scans(ctx.settings, row.pages, row.scans_json),
-            }
-            for row in pending.live(session, user.id, now)
-        ]
+        listing.pending = _pending_rows(ctx, session, user, now)
     kinds = office_convert.input_kinds(ctx.settings)
     return {
         "documents": listing,
@@ -857,7 +863,6 @@ def app_context(ctx: AppContext, user: CurrentUser) -> dict[str, Any]:
         # Daily limits and today's budget start again then (shown in local time by app.js).
         "next_reset": next_day_start(now),
         "courses": courses,
-        "pending": waiting,
         "sample_available": sample.available(),
         "sample_job": sample_job,
         "own_documents": any(not row.is_sample for row in listing.rows),
@@ -956,6 +961,8 @@ def app_documents(request: Request, user: UserDep, v: str = "", course: str = ""
         listing = documents.documents(
             session, user.id, now=now, budget_closed=spend_closed, course_id=course_id
         )
+        if not course_id:  # these belong to no course yet
+            listing.pending = _pending_rows(ctx, session, user, now)
     context: dict[str, Any] = {
         "documents": listing,
         "list_url": f"/app/documents?course={course_id}" if course_id else "/app/documents",

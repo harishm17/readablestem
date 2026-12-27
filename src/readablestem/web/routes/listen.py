@@ -15,6 +15,7 @@ from __future__ import annotations
 import base64
 import json
 import re
+from dataclasses import replace
 from functools import cache
 
 from fastapi import APIRouter, HTTPException, Request
@@ -91,7 +92,8 @@ def _demo_pictures() -> dict[str, tuple[str, bytes]]:
 
 @cache
 def _demo_items() -> list[listen.Item]:
-    """The demo's transcript, from the stored demo file and the readings in its report."""
+    """The demo's transcript, from the stored demo file and the readings in its report. Play
+    starts at the document's title, and what the file says about the demo comes last."""
     html = DEMO_PAGE.read_text(encoding="utf-8")
     report = json.loads((DEMO_DIR / "report.json").read_text(encoding="utf-8"))
     result = DocumentResult.model_validate(report["result"])
@@ -99,7 +101,11 @@ def _demo_items() -> list[listen.Item]:
     def picture_url(element_id: str, _mime: str) -> str:
         return f"/demo/pictures/{element_id}" if element_id in _demo_pictures() else ""
 
-    return listen.build_transcript(html, listen.stored_speeches(result), picture_url=picture_url)
+    items = listen.build_transcript(html, listen.stored_speeches(result), picture_url=picture_url)
+    about = [item for item in items if item.ref.startswith("aside1")]
+    lesson = [item for item in items if not item.ref.startswith("aside1")]
+    title = next((i for i, item in enumerate(lesson) if item.kind == "heading"), 0)
+    return [replace(item, before=True) for item in lesson[:title]] + lesson[title:] + about
 
 
 @router.get("/demo/pictures/{element_id}")
@@ -121,7 +127,7 @@ def demo_listen(request: Request) -> Response:
         "listen.html",
         {
             "items": _demo_items(),
-            "title": "OpenStax Physics 2.3, Position vs. Time Graphs (the demo)",
+            "title": "2.3 Position vs. Time Graphs",
             "back_url": "/demo/compare",
             "back_label": "Back to the demo",
             "student_url": "",

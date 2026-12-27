@@ -44,7 +44,7 @@ from readablestem.web.outcome import FAILURES
 
 FIX_STATUS_LABELS = {
     Status.ACCEPTED: "Accepted automatically",
-    Status.NEEDS_REVIEW: "Needs your decision",
+    Status.NEEDS_REVIEW: "Needs your answer",
     Status.ABSTAINED: "Not converted (hard to read)",
     Status.FAILED: "Not converted (error)",
     Status.EDITED: "Edited by you",
@@ -282,8 +282,6 @@ class JobView:
     # `jobs.result_version` as loaded with the result: review forms send it back, so a
     # form made before another tab changed the review is refused (web.review).
     result_version: int = 0
-    # While queued: the estimated wait.
-    wait_s: float | None = None
     # While waiting or converting: since when (the upload for a waiting job that was never
     # tried again, the start of the attempt for a running one), and after how many seconds
     # that counts as longer than usual (`job_page.slow_after`). The page counts the elapsed
@@ -699,9 +697,6 @@ def job_view(
     if with_page and job.status == JobStatus.QUEUED:
         since = as_utc(job.queued_at) or as_utc(job.created_at)
         slow_s = job_page.slow_after(wait_s)
-        # An estimate that has run out is no estimate: only the place in line is said.
-        if wait_s is not None and since is not None and (utcnow() - since).total_seconds() > wait_s:
-            wait_s = None
     elif with_page and job.status == JobStatus.RUNNING:
         since = as_utc(job.started_at) or as_utc(job.created_at)
         pace = seconds_per_page(session)
@@ -742,7 +737,6 @@ def job_view(
         retries=job.retries or 0,
         summary=summary,
         result_version=job.result_version or 0,
-        wait_s=wait_s,
         waiting_since=since,
         slow_after_s=slow_s,
         progress=job.progress_json if job.status == JobStatus.RUNNING else None,
@@ -772,9 +766,7 @@ def job_view(
         # Counts are read only for a finished job: a stopped or waiting job may still hold an
         # earlier result, and its decisions are not open while it is not finished (F-314).
         counts = states.counts_of(summary.checked if summary and done else None)
-        line = (
-            job_page.queue_sentence(ahead, yours, wait_s) if job.status == JobStatus.QUEUED else ""
-        )
+        line = job_page.queue_sentence(ahead, yours) if job.status == JobStatus.QUEUED else ""
         base = context or states.Context()
         view.state = states.state_of(
             replace(states.Facts.of(job), readable=readable),
@@ -946,7 +938,7 @@ def _still_needed(rows: list[CombineRow]) -> str:
     if missing:
         needs.append(f"convert the missing items of {plural(missing, 'part')}")
     if decisions:
-        needs.append(f"make the decisions in {plural(decisions, 'part')}")
+        needs.append(f"answer the questions in {plural(decisions, 'part')}")
     if working:
         needs.append(f"wait for {plural(working, 'part')} still converting")
     if stopped:

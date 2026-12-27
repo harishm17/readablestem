@@ -34,7 +34,7 @@ SUMMARY_CSS = Path(__file__).resolve().parent / "static" / "offices-summary.css"
 PILOT_STEPS = (
     "Pick one course and one document, with no student records in it.",
     "Read the privacy notice with your privacy or legal contact.",
-    "The instructor uploads the PDF and works through every decision on the review screen.",
+    "The instructor uploads the PDF and works through every question on the review screen.",
     "Check the file with your own screen readers.",
     "Check it with the checker and review your office normally uses. No result is claimed.",
     "Post it in the course and open it as a student would.",

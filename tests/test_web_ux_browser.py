@@ -158,14 +158,14 @@ def test_pages_without_javascript_have_no_serious_axe_violations(
 def test_times_show_in_the_readers_time_zone_and_say_utc_without_javascript(
     site, browser, documents
 ):
+    path = "/jobs/{ready}"
     context, page = open_page(
-        browser, site, documents, "/app", timezone_id="America/Chicago", locale="en-US"
+        browser, site, documents, path, timezone_id="America/Chicago", locale="en-US"
     )
-    deleted = page.locator(f"#doc-{documents['decide']}").locator("xpath=ancestor::tr")
-    shown = deleted.locator("td[data-label='Deletes'] time").inner_text()
+    shown = page.locator("time.local-time").first.inner_text()
     context.close()
 
-    context, page = open_page(browser, site, documents, "/app", java_script_enabled=False)
+    context, page = open_page(browser, site, documents, path, java_script_enabled=False)
     plain = page.locator("time.local-time").first.inner_text()
     context.close()
     assert plain.endswith("UTC") and "UTC" not in shown and shown not in plain, (shown, plain)
@@ -252,7 +252,7 @@ def test_the_list_refreshes_in_place_and_keeps_focus(site, browser):
     delete.focus()
     assert site.run_worker() == job_id
     page.wait_for_function("() => document.title === 'My documents | ReadableSTEM'", timeout=15000)
-    assert "(3 decisions)" in page.locator("#documents").inner_text()
+    assert "Answer 3 questions" in page.locator("#documents").inner_text()
     assert page.evaluate("document.activeElement.id") == f"del-{job_id}"
     assert page.locator("#documents[hx-get]").count() == 0  # nothing left to wait for
     context.close()
