@@ -834,14 +834,16 @@ Nothing it prints is document content.
 
 ## CI and dependency updates
 
-`ci.yml` runs on every push to `main` and every pull request:
+`ci.yml` runs on every push to `main` and every pull request. On `main` it skips what the merged
+pull request already passed on the same tree ([development.md](development.md), "CI"):
 
 | Job | What it checks |
 |---|---|
+| `tested` | On a push to `main`, whether the merged pull request's run passed on exactly this tree. If so, only `static` on 3.14 runs; if it cannot tell, everything runs |
 | `static` (3.12, 3.14) | `ruff check`, `ruff format --check`, `ty check src`, `scripts/dead_code.py` (no function, class, method or property of the package without a caller in `src` or `scripts`; tests do not count), a compile of every Python file and an import of every module |
 | `pytest` (shards) | `pytest -n logical --shard i/3` on Python 3.12, the version production runs (offline, parallel; Postgres tests use the embedded server). Python 3.14 gets the `static` checks only. Rules and sharding: [development.md](development.md), "CI" |
 | `shard-coverage` | Every collected test ran in exactly one shard, and every route of the app gave some test its own answer (not only a refusal) |
-| `ci-passed` | Fails if any other job failed or was cancelled; the one check to require in branch protection |
+| `ci-passed` | Fails if any other job failed, was cancelled, or was skipped without `tested` saying so; the one check to require in branch protection |
 | `postgres` | `alembic upgrade head` and `alembic check` (models match migrations), then `pytest -m postgres`, against a Postgres 18 service container (the major the backup image uses). Zero collected tests fails the job |
 | `browser` | `pytest -m browser -n 3 --dist loadfile --shard i/2` (two jobs) with Playwright Chromium (axe-core checks); the browsers and axe-core are cached; zero collected tests fails the job |
 | `dependency-audit` | `pip-audit` over the exported lock (all groups and extras); any known vulnerability fails the job. An unfixable one needs a commented ignore entry in the workflow |

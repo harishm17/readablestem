@@ -107,9 +107,13 @@ WORKDIR /app
 # Owned by root and read-only to the app user: the process cannot rewrite its own code.
 COPY --from=build /app /app
 
+# MALLOC_ARENA_MAX: glibc otherwise adds memory arenas (up to eight a core) as threads allocate at
+# the same time, and the web process keeps them (docs/deploy-railway.md, "Memory, CPU and request
+# size"). Child processes that read a document set the same value for themselves (core/childenv.py).
 ENV PATH="/app/.venv/bin:${PATH}" \
     PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
+    MALLOC_ARENA_MAX=2 \
     PORT=8080 \
     TABLE_MODEL_DIR=/app/models
 
