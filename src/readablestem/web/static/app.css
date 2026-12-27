@@ -441,13 +441,13 @@ progress { width: 16rem; height: 1.1rem; accent-color: var(--accent); }
 .crop-box { position: relative; max-width: 100%; }
 .crop-scroll { overflow-x: auto; max-width: 100%; }
 .crop-scroll:focus-visible { outline-offset: 0; }
-.crop-scroll .crop-image { display: block; max-width: none; max-height: none; flex: none; border: 1px solid var(--border-subtle); background: var(--paper); }
+.crop-scroll .crop-image { display: block; box-sizing: content-box; max-width: none; max-height: none; flex: none; border: 1px solid var(--border-subtle); background: var(--paper); }
 .crop-more { margin: var(--space-1) 0 0; color: var(--ink-muted); font-size: var(--step--1); }
 /* The picture a decision card is about, drawn larger (`crop_image(..., zoom=true)`): centred in a
    box at least 8rem tall. Auto margins, not centring, so one wider than the box still scrolls
    from its left edge. */
 .crop-zoom .crop-scroll { display: flex; min-height: 8rem; }
-.crop-zoom .crop-scroll .crop-image { margin: auto; max-width: 100%; max-height: clamp(12rem, 29vh, 28rem); width: auto; height: auto; object-fit: contain; }
+.crop-zoom .crop-scroll .crop-image { box-sizing: border-box; margin: auto; max-width: 100%; max-height: clamp(12rem, 29vh, 28rem); width: auto; height: auto; object-fit: contain; }
 .crop-box[data-more]::after {
   content: ""; position: absolute; top: 0; right: 0; width: 1.5rem; height: 100%; pointer-events: none;
   background: linear-gradient(to right, transparent, var(--border-control)); opacity: 0.45;
@@ -801,7 +801,7 @@ img.image-failed { width: 100%; height: auto; padding: var(--space-2); }
 /* With JavaScript the bar follows its form (app.js marks it `follows`): "Looks right" while the
    item is as the student page has it, "Save changes" once a field is changed; and it gives way
    to a fold that has its own save button. The fold the bar opens has no summary of its own. */
-.follows:not(.is-edited) [data-when="edited"], .follows.is-edited [data-when="same"] { display: none; }
+.follows:not(.is-edited) [data-when="edited"], .follows.is-edited [data-when="same"], .table-headers.has-bar [data-role="save"] { display: none; }
 .is-edited [data-role="save"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .decision-bar[data-yields].is-open { display: none; }
 .edit-box.from-bar:not([open]) { display: none; }

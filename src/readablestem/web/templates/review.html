@@ -82,7 +82,7 @@
     {% elif item.crop_url %}
     {{ crop_image(item, "The original " ~ name ~ " from page " ~ item.page ~ " of the " ~ (source|default("PDF")) ~ ", as a picture.") }}
     {% else %}
-    <p>No image of the original is available.</p>
+    <p>There is no picture of the original.</p>
     {% endif %}
     <figcaption>Your {{ source|default("PDF") }}</figcaption>
   </figure>
@@ -207,7 +207,7 @@
     {% if item.crop_url %}
     {{ crop_image(item, item.label ~ " of the PDF, as a picture.") }}
     {% else %}
-    <p>No image of the original is available.</p>
+    <p>There is no picture of the original.</p>
     {% endif %}
     <figcaption>Your PDF</figcaption>
   </figure>

@@ -290,15 +290,15 @@ def test_the_whole_review_is_decided_and_undone_by_keyboard_with_focus_on_the_ne
         assert state["tag"] == "h2" and state["id"] == "decision-title", state
         assert text in state["text"], state
 
-    tab_to(page, "Accept anyway equation 1")
+    tab_to(page, "^Keep it as it is")
     activate(page)
-    lands_on_heading("Decision 2 of 3: Figure 1")
-    tab_to(page, "Accept figure 1")
+    lands_on_heading("Decision 2 of 3: Does this describe figure 1?")
+    tab_to(page, "^Looks right")
     activate(page)
     lands_on_heading("Decision 3 of 3")
     tab_to(page, "^Make bold text")
     activate(page)
-    lands_on_heading("Ready to post")
+    lands_on_heading("All decisions made")
     # Undo is a button in the notice; focus goes back to the decision it reopened.
     tab_to(page, "^Undo")
     activate(page)
@@ -313,19 +313,12 @@ def test_an_edit_is_typed_saved_and_a_refused_one_is_explained_by_keyboard(site,
     setup_sign_in(page, site.base, ALICE)
     page.goto(f"{site.base}/jobs/{fresh}/review")
     start_of_page(page)
-    tab_to(page, "Edit the LaTeX")  # a disclosure: Enter toggles it, and so does Space
-    opened = "document.activeElement.parentElement.open"
-    was = page.evaluate(opened)
+    tab_to(page, "Edit the LaTeX")  # opens the field and puts the cursor in it
     page.keyboard.press("Enter")
-    assert page.evaluate(opened) is not was
-    page.keyboard.press("Space")
-    assert page.evaluate(opened) is was
-    if not was:
-        page.keyboard.press("Enter")
-    tab_to(page, "LaTeX for equation 1")
+    assert page.evaluate("document.activeElement.id") == "latex-p1-e2"
     page.keyboard.press("Control+A")
     page.keyboard.type(r"\notacommand{x}")
-    tab_to(page, "Save edit to equation 1")
+    tab_to(page, "^Save changes")
     activate(page)
     state = wait_focus(page)  # a refused edit: the problem list takes focus
     assert state["text"].startswith("There is a problem"), state

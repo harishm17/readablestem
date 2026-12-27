@@ -198,7 +198,7 @@ def test_every_state_reflows_at_320_css_px(site, browser, jobs, state, path):
     assert width[0] <= width[1], f"{state} {path}: {width[0]} px wide in a {width[1]} px view"
 
 
-@pytest.mark.parametrize("on", ["Skip to main content", "Refresh the status"])
+@pytest.mark.parametrize("on", ["Skip to main content", "Cancel"])
 def test_a_job_that_finishes_while_its_page_is_open_becomes_the_finished_page(
     site, browser, axe_source, on
 ):
@@ -209,17 +209,19 @@ def test_a_job_that_finishes_while_its_page_is_open_becomes_the_finished_page(
     set_progress(site, job_id, equations=(1, 21))
     context, page = open_page(browser, site)
     page.goto(f"{site.base}/jobs/{job_id}")
-    assert page.get_by_role("link", name="Refresh the status").count() == 1
-    page.get_by_role("link", name=on).focus()
+    page.get_by_role("button" if on == "Cancel" else "link", name=on).focus()
     kept = on == "Skip to main content"  # outside what is swapped
     focused = "document.activeElement." + ("outerHTML" if kept else "id")
     expected = page.evaluate(focused) if kept else "job-status-region"
     navigations: list[str] = []
-    page.on("framenavigated", lambda frame: navigations.append(frame.url))
+    page.on(
+        "framenavigated",  # the page itself, not the small student page in its frame
+        lambda frame: navigations.append(frame.url) if frame == page.main_frame else None,
+    )
     site.converter.output = card_output()
     finish(site, job_id)
     page.get_by_role("link", name="Review 3 decisions").wait_for(timeout=15000)
-    assert page.get_by_role("link", name="Refresh the status").count() == 0
+    assert page.get_by_role("button", name="Cancel").count() == 0
     assert page.locator("h1").inner_text() == "SECRET-HEADING Kinematics"
     assert page.evaluate(focused) == expected
     assert navigations == []
@@ -245,19 +247,27 @@ def test_the_word_and_epub_buttons_download_in_one_click(site, browser, jobs):
     page = context.new_page()
     sign_in(page, site.base, ALICE)
     page.goto(f"{site.base}/jobs/{jobs['ready']}")
-    ready = page.locator("#ready")
-    assert ready.get_by_role("heading", name="Where will you post it?").is_visible()
-    expected = [("Download as EPUB", ".epub")]
+    ready = page.locator("#job-body")
+    ready.locator("summary", has_text="Other formats").click()
+    expected = [("EPUB", ".epub")]
     if export_docx.available():
-        expected.insert(0, ("Download as Word (.docx)", ".docx"))
+        expected.insert(0, ("Word (.docx)", ".docx"))
     else:
-        assert ready.get_by_role("link", name="Download as Word (.docx)").count() == 0
+        assert ready.get_by_role("link", name="Word (.docx)").count() == 0
     for name, ending in expected:
         link = ready.get_by_role("link", name=name)
         assert link.get_attribute("href") == f"/jobs/{jobs['ready']}/download{ending}"
         with page.expect_download() as download:
             link.click()
         assert download.value.suggested_filename.endswith(f"-{jobs['ready'][:6]}{ending}")
+    context.close()
+
+
+def test_a_link_into_a_closed_section_opens_it(site, browser, jobs):
+    context, page = open_page(browser, site)
+    page.goto(f"{site.base}/jobs/{jobs['ready']}")
+    page.get_by_role("link", name="Confirm the language").click()
+    expect(page.get_by_role("heading", name="Language", exact=True)).to_be_in_viewport()
     context.close()
 
 
@@ -274,10 +284,11 @@ def test_the_job_page_passes_axe_also_with_the_language_control_open(
     page.goto(f"{site.base}/jobs/{jobs['decisions']}")
     clean(page, axe_source, "job page")
     shoot(page, "job-page", viewport)
+    page.locator("summary", has_text="Title, language and contact line").click()
     page.locator("details.inline-details > summary").click()
     expect(page.get_by_label("Language of this document")).to_be_visible()
     clean(page, axe_source, "job page, language open")
-    page.locator("#checks-ran summary").click()
+    page.locator("summary", has_text="What was converted and checked").click()
     expect(page.get_by_text("Did not run on this file:")).to_be_visible()
     clean(page, axe_source, "job page, checks disclosure open")
     shoot(page, "job-page-open", viewport)

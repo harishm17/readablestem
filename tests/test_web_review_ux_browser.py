@@ -85,7 +85,7 @@ def walk(browser, site, job: str, page, check) -> None:
     field.fill(r"{\omega}")
     page.locator("#live-check-p1-e2 .live-results").wait_for()
     check(page, "checked while typing")
-    page.get_by_role("button", name="Save edit to equation 1").click()
+    page.get_by_role("button", name="Save changes (equation 1)").click()
     page.locator(".error-summary").wait_for()
     check(page, "use my edit anyway offered")
     page.get_by_role("button", name="Use my edit anyway for equation 1").click()
@@ -98,14 +98,14 @@ def walk(browser, site, job: str, page, check) -> None:
     # otherwise (the same decision again would be "Already saved", SW43).
     other = page.context.new_page()
     other.goto(f"{url}?item=p1-e6")
-    page.get_by_role("button", name="Accept figure 1").click()
+    page.get_by_role("button", name="Looks right (figure 1)").click()
     page.wait_for_url(f"{url}?item={GROUP}")
     other.get_by_label("Alt text for figure 1").fill("A car drives along a road from a house.")
-    other.get_by_role("button", name="Save and accept (figure 1)").click()
+    other.get_by_role("button", name="Save changes (figure 1)").click()
     other.locator(".stale-notice").wait_for()
     check(other, "stale write refused")
     other.close()
-    page.get_by_role("button", name="Undo this decision").click()
+    page.get_by_role("button", name="Undo the decision just saved").click()
     page.wait_for_url(f"{url}?item=p1-e6")
     check(page, "undone")
     page.goto(f"{url}/list")
@@ -113,7 +113,7 @@ def walk(browser, site, job: str, page, check) -> None:
     page.goto(f"{url}?item=p1-e6")
     page.get_by_label("Alt text for figure 1").fill(ALT)
     sign_out_elsewhere(browser, site)
-    page.get_by_role("button", name="Save and accept (figure 1)").click()
+    page.get_by_role("button", name="Save changes (figure 1)").click()
     page.get_by_role("heading", name="Please sign in again").wait_for()
     check(page, "session ended")
     page.get_by_role("link", name="Development sign-in").click()
@@ -190,13 +190,13 @@ def test_the_keyboard_reaches_the_decision_and_follows_it(site, browser, job):
     page.keyboard.press("Enter")
     page.wait_for_url(f"{url}?item=p1-e6")
     _wait_focus(page, "decision-title")
-    assert "Equation 1: Your edit passed the required checks" in (
+    assert "Equation 1: Saved. Students get this version." in (
         page.locator("#decision-notice").inner_text()
     )
     assert page.title().startswith("Decision 2 of 3: Review")
     # Undo is just before the heading: one Shift+Tab.
     page.keyboard.press("Shift+Tab")
-    assert focused(page) == "Undo this decision"
+    assert focused(page).startswith("Undo")
     page.keyboard.press("Enter")
     page.wait_for_url(f"{url}?item=p1-e2")
     _wait_focus(page, "decision-title")
@@ -246,7 +246,7 @@ def test_stale_undo_and_anyway_work_without_javascript(site, browser, job):
     other.goto(url)
     # Out of date: the other tab decides first.
     other.get_by_role("button", name="Use bold ω in equation 1").click()
-    page.get_by_role("button", name="Accept anyway equation 1").click()
+    page.get_by_role("button", name="Keep it as it is (equation 1)").click()
     notice = page.locator(".stale-notice")
     assert "Your choice was not saved" in notice.inner_text()
     assert "Equation 1 is now: edited by you." in notice.inner_text()
@@ -257,14 +257,14 @@ def test_stale_undo_and_anyway_work_without_javascript(site, browser, job):
     # Wait for the Undo's form post to land before closing the tab: closing it mid-request
     # (JavaScript off, so the click is a real navigation) can hang the close.
     with other.expect_navigation():
-        other.get_by_role("button", name="Undo this decision").click()
+        other.get_by_role("button", name="Undo the decision just saved").click()
     other.close()
     page.goto(url)
     page.locator("details.edit-box:has(#latex-p1-e2)").evaluate(
         "d => { d.open = true; }"
     )  # closed by default
     page.get_by_label("LaTeX for equation 1").fill(r"{\omega}")
-    page.get_by_role("button", name="Save edit to equation 1").click()
+    page.get_by_role("button", name="Save changes (equation 1)").click()
     page.get_by_role("button", name="Use my edit anyway for equation 1").click()
     page.wait_for_url(f"{url}?item=p1-e6")
     assert "although it differs from the PDF" in page.locator("#decision-notice").inner_text()
@@ -279,7 +279,7 @@ def test_typed_text_survives_the_session_ending(site, browser, job):
     page.goto(url)
     page.get_by_label("Alt text for figure 1").fill(ALT)
     sign_out_elsewhere(browser, site)
-    page.get_by_role("button", name="Save and accept (figure 1)").click()
+    page.get_by_role("button", name="Save changes (figure 1)").click()
     page.get_by_role("heading", name="Please sign in again").wait_for()
     hint = page.get_by_text("What you typed is kept in this browser tab")
     expect(hint).to_be_visible()
@@ -293,7 +293,7 @@ def test_typed_text_survives_the_session_ending(site, browser, job):
     assert note.inner_text() == "What you typed before is back here. It is not saved yet."
     assert note.get_attribute("id") in (field.get_attribute("aria-describedby") or "")
     # Saved: the draft is forgotten.
-    page.get_by_role("button", name="Save and accept (figure 1)").click()
+    page.get_by_role("button", name="Save changes (figure 1)").click()
     page.wait_for_url(re.compile(rf"item={GROUP}"))
     page.goto(url)
     assert page.locator(".kept-draft").count() == 0

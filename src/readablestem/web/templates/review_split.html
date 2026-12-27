@@ -116,7 +116,7 @@
    JavaScript in a dialog (app.js), without it as the image itself. On a phone this is the
    one-tap enlargement of the source. #}
 {% macro enlarge(url, what) %}
-<a class="enlarge-link" href="{{ url }}" data-enlarge target="_blank" rel="noopener">Enlarge<span class="visually-hidden"> the PDF image of {{ what }}</span></a>
+<a class="enlarge-link" href="{{ url }}" data-enlarge target="_blank" rel="noopener">Enlarge<span class="visually-hidden"> {{ what }} from your PDF</span></a>
 {% endmacro %}
 
 {# One table of the differences between the PDF's text and the student page. #}
@@ -334,7 +334,7 @@
   <div class="pair-head"><p class="cmp-label">Your PDF</p>{{ enlarge(item.crop_url, item.label|lower) }}</div>
   {{ crop_image(item, item.label ~ " as it is in the PDF.", zoom=true) }}
   {% else %}
-  <p>No image of the original is available.</p>
+  <p>There is no picture of the original.</p>
   {% endif %}
   {% if item.caption %}<figcaption><span class="cap-label">Caption in the PDF:</span> {{ item.caption }}</figcaption>{% endif %}
 </figure>
@@ -737,7 +737,6 @@
         <button type="submit" class="link-button" data-role="undo">Undo<span class="visually-hidden"> {{ "the change" if undo_of_edit else "the decision" }} just saved</span></button>
       {% endcall %}
       {% endif %}
-      {% if panel.continue_href %}<a class="act" href="{{ panel.continue_href }}">{{ panel.continue_label }}</a>{% endif %}
     </div>
     {% else %}
     {# The same status line when nothing was saved: a key that has nothing to act on says so here (app.js). #}

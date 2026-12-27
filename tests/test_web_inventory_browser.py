@@ -66,10 +66,10 @@ def test_the_screen_passes_axe(site, browser, job, axe_source):
     assert not violations, describe(violations)
 
 
-def tab_to(page, matches: str, limit: int = 80) -> None:
+def tab_to(page, matches: str, limit: int = 80, key: str = "Tab") -> None:
     """Press Tab until the focused element matches the selector."""
     for _ in range(limit):
-        page.keyboard.press("Tab")
+        page.keyboard.press(key)
         if page.evaluate("(sel) => !!document.activeElement?.matches(sel)", matches):
             return
     pytest.fail(f"Tab never reached {matches}")
@@ -92,7 +92,7 @@ def test_a_symbol_is_changed_from_the_keyboard_alone_and_undone(site, browser, j
     assert page.evaluate("document.activeElement.checked") is True
     page.keyboard.press("Space")
     assert page.evaluate("document.activeElement.checked") is False
-    tab_to(page, "button[data-role=relabel]")
+    tab_to(page, "button[data-role=relabel]", key="Shift+Tab")
     page.keyboard.press("Enter")
     page.wait_for_url("**/symbols?view=split")
     notice = page.locator(".symbols-notice [role=status]")

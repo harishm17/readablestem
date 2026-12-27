@@ -61,7 +61,7 @@ def figure_states(page, url: str, check) -> None:
     check("figure card")
     # A formula that does not convert is refused (a short description is the reviewer's call).
     page.get_by_label("Longer description for figure 1").fill(r"<b>The rate is \(\frac{1}\).</b>")
-    page.get_by_role("button", name="Save and accept (figure 1)").click()
+    page.get_by_role("button", name="Save changes (figure 1)").click()
     page.locator(".error-summary").wait_for()
     check("refused description")
 
@@ -88,7 +88,7 @@ def test_remove_the_data_table_without_javascript(site, browser, job):
     url = f"{site.base}/jobs/{job}/review"
     page.goto(f"{url}?item=p1-e6")
     page.get_by_label("Remove the data table (keep the descriptions)").check()
-    page.get_by_role("button", name="Save and accept (figure 1)").click()
+    page.get_by_role("button", name="Save changes (figure 1)").click()
     page.wait_for_url(f"{url}?item=hg-p1-e3")
     context.close()
     result = site.job(job).result_json

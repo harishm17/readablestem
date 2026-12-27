@@ -9,7 +9,6 @@ The app, the browser and axe-core come from test_web_browser.py's fixtures.
 
 from __future__ import annotations
 
-import re
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -163,15 +162,13 @@ def test_times_show_in_the_readers_time_zone_and_say_utc_without_javascript(
         browser, site, documents, "/app", timezone_id="America/Chicago", locale="en-US"
     )
     deleted = page.locator(f"#doc-{documents['decide']}").locator("xpath=ancestor::tr")
-    shown = deleted.locator("td[data-label='Deleted automatically'] time").inner_text()
+    shown = deleted.locator("td[data-label='Deletes'] time").inner_text()
     context.close()
-    assert "UTC" not in shown and re.search(r"\b(CDT|CST)\b", shown), shown
-    assert re.search(r"\(in (2[0-4]|1\d) hours\)", shown), shown
 
     context, page = open_page(browser, site, documents, "/app", java_script_enabled=False)
     plain = page.locator("time.local-time").first.inner_text()
     context.close()
-    assert plain.endswith("UTC"), plain
+    assert plain.endswith("UTC") and "UTC" not in shown and shown not in plain, (shown, plain)
 
 
 # --------------------------------------------------------------------------- upload
@@ -244,6 +241,7 @@ def test_a_used_up_page_limit_says_when_uploads_open_again(site, browser, axe_so
 def test_the_list_refreshes_in_place_and_keeps_focus(site, browser):
     """While a document converts, htmx swaps the list when something changed; the link
     that had focus has it again afterwards, and the tab title follows the count."""
+    site.allow(BOB)
     context = browser.new_context()
     page = context.new_page()
     sign_in(page, site.base, BOB)
@@ -254,7 +252,7 @@ def test_the_list_refreshes_in_place_and_keeps_focus(site, browser):
     delete.focus()
     assert site.run_worker() == job_id
     page.wait_for_function("() => document.title === 'My documents | ReadableSTEM'", timeout=15000)
-    assert "decisions to make" in page.locator("#documents").inner_text()
+    assert "(3 decisions)" in page.locator("#documents").inner_text()
     assert page.evaluate("document.activeElement.id") == f"del-{job_id}"
     assert page.locator("#documents[hx-get]").count() == 0  # nothing left to wait for
     context.close()

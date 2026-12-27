@@ -752,6 +752,7 @@ document.addEventListener("htmx:beforeRequest", function (event) {
       if (form.classList.contains("review-form")) bars = [form];
       var drawnEdited = form.classList.contains("is-edited");
       bars.forEach(function (bar) { bar.classList.add("follows"); });
+      form.classList.toggle("has-bar", bars.length > 0);
       // A card with nothing read: its save button waits for something typed (data-needs-edit).
       var needs = form.querySelectorAll("[data-needs-edit]");
       function follow() {
@@ -791,6 +792,17 @@ document.addEventListener("htmx:beforeRequest", function (event) {
     var target = hash && hash.length > 1 ? document.getElementById(hash.slice(1)) : null;
     return target ? target.closest("details") : null;
   }
+
+  // A link into a closed fold opens every fold around its target (not every browser does).
+  function openAround() {
+    for (var fold = foldOf(window.location.hash); fold; fold = fold.parentElement.closest("details")) {
+      if (fold.open) continue;
+      fold.open = true;
+      document.getElementById(window.location.hash.slice(1)).scrollIntoView();
+    }
+  }
+  window.addEventListener("hashchange", openAround);
+  openAround();
 
   // Opens it and puts the cursor in its field (the one named, or its first).
   function openFold(hash) {
@@ -1417,7 +1429,7 @@ document.addEventListener("htmx:beforeRequest", function (event) {
  *   says what is missing.
  * - "Keep without a description" (figure card): its button waits for the box that says what
  *   it means for students. (The server refuses it without the box in any case.)
- * - "Enlarge the PDF image": the picture in a dialog, for one tap on a phone. Without this file
+ * - "Enlarge": the picture in a dialog, for one tap on a phone. Without this file
  *   the link opens the picture itself.
  * - A phone's Decision / Page bar (review_split.html): goes to either, and remembers where you
  *   were in each, so going back lands on the same place. "Fit the page to the screen width"
@@ -1505,12 +1517,12 @@ document.addEventListener("htmx:beforeRequest", function (event) {
     if (dialog) return dialog;
     dialog = document.createElement("dialog");
     dialog.className = "enlarge-dialog";
-    dialog.setAttribute("aria-label", "The PDF image, larger");
+    dialog.setAttribute("aria-label", "The picture from your PDF, larger");
     var body = document.createElement("div");
     body.className = "enlarge-body";
     body.tabIndex = 0; // it scrolls, so the keyboard can scroll it
     body.setAttribute("role", "group");
-    body.setAttribute("aria-label", "The PDF image, larger: scroll to see all of it");
+    body.setAttribute("aria-label", "The picture from your PDF, larger: scroll to see all of it");
     var image = document.createElement("img");
     image.className = "enlarge-image";
     body.appendChild(image);

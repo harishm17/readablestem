@@ -245,8 +245,8 @@
 {% set eid = item.element_id %}
 {% set name = item.label|lower %}
 <div class="pair table-pair" role="group" aria-label="Your PDF and the student page">
-  <div class="pair-head"><p class="cmp-label">Your PDF</p>{% if p.region_url %}<a class="enlarge-link" href="{{ p.region_url }}" data-enlarge target="_blank" rel="noopener">Enlarge<span class="visually-hidden"> the PDF image of {{ name }}</span></a>{% endif %}</div>
-  {% if p.region_url %}<img class="cmp-image table-crop" src="{{ p.region_url }}"{% if p.region_size %} width="{{ p.region_size[0] }}" height="{{ p.region_size[1] }}"{% endif %} alt="{{ p.region_alt }}">{% else %}<p class="cmp-none">No image of the original is available.</p>{% endif %}
+  <div class="pair-head"><p class="cmp-label">Your PDF</p>{% if p.region_url %}<a class="enlarge-link" href="{{ p.region_url }}" data-enlarge target="_blank" rel="noopener">Enlarge<span class="visually-hidden"> {{ name }} from your PDF</span></a>{% endif %}</div>
+  {% if p.region_url %}<img class="cmp-image table-crop" src="{{ p.region_url }}"{% if p.region_size %} width="{{ p.region_size[0] }}" height="{{ p.region_size[1] }}"{% endif %} alt="{{ p.region_alt }}">{% else %}<p class="cmp-none">There is no picture of the original.</p>{% endif %}
   {% if t.proposal %}
   <p class="cmp-label">{% if not t.in_document %}As a table (the student page has the picture for now){% elif not t.is_data %}Student page: text in reading order, not a table{% else %}Student page{% endif %}</p>
   {{ table_box(t.proposal, item.label ~ " on the student page") }}

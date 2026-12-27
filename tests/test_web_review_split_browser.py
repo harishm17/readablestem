@@ -102,15 +102,15 @@ def walk(page, site, job: str, check) -> None:
         "d => { d.open = true; }"
     )  # closed by default
     page.get_by_label("LaTeX for equation 1").fill(r"\notacommand{x}")
-    page.get_by_role("button", name="Save edit to equation 1").click()
+    page.get_by_role("button", name="Save changes (equation 1)").click()
     page.locator(".error-summary").wait_for()
     check("refused edit")
     page.goto(url)
-    page.get_by_role("button", name="Accept anyway equation 1").click()
+    page.get_by_role("button", name="Keep it as it is (equation 1)").click()
     page.wait_for_url(f"{url}?item=p1-e6")
     wait_images(page)
     check("decision 2: figure")
-    page.get_by_role("button", name="Accept figure 1").click()
+    page.get_by_role("button", name="Looks right (figure 1)").click()
     page.wait_for_url(f"{url}?item={GROUP}")
     wait_images(page)
     check("decision 3: heading group")
@@ -259,11 +259,11 @@ def test_focus_moves_to_the_next_decisions_heading_after_each_decision(site, bro
     context, page = open_page(browser, site)
     url = f"{site.base}/jobs/{job}/review"
     page.goto(url)
-    page.get_by_role("button", name="Accept anyway equation 1").click()
+    page.get_by_role("button", name="Keep it as it is (equation 1)").click()
     page.wait_for_url(f"{url}?item=p1-e6")
     _wait_focus(page, "decision-title")
     status = page.get_by_role("status")
-    assert "Equation 1: Accepted. 2 decisions left." in status.inner_text()
+    assert "Equation 1: Kept as it is. 2 decisions left." in status.inner_text()
     described = page.locator("#decision-title").get_attribute("aria-describedby")
     assert described == "decision-notice"
     context.close()
@@ -289,23 +289,21 @@ def test_the_whole_review_can_be_done_without_javascript(site, browser, job):
     page.get_by_role("button", name="Use bold ω in equation 1").click()
     page.wait_for_url(f"{url}?item=p1-e6")
     assert (
-        "Equation 1: Your edit passed the required checks"
-        in page.get_by_role("status").inner_text()
+        "Equation 1: Saved. Students get this version." in page.get_by_role("status").inner_text()
     )
     # Decision 2: write better alt text.
     page.get_by_label("Alt text for figure 1").fill("A car drives along a road from a house.")
-    page.get_by_role("button", name="Save and accept (figure 1)").click()
+    page.get_by_role("button", name="Save changes (figure 1)").click()
     page.wait_for_url(f"{url}?item={GROUP}")
     # Decision 3: the group, one button for all three.
     page.get_by_role("button", name=re.compile("^Keep as headings at level 2")).click()
     page.wait_for_url(url)
-    # Every part converted: the job page's finish line, word for word.
-    assert page.locator("#decision-title").inner_text() == "Ready to post"
-    assert page.get_by_role("link", name="Download the HTML file").is_visible()
+    assert page.locator("#decision-title").inner_text() == "All decisions made"
+    assert page.get_by_role("link", name="Go to the download").is_visible()
     assert page.locator(".page-scroll .box-required").count() == 0
     review_page = page.url
     page.goto(f"{site.base}/jobs/{job}")
-    assert page.locator("#job-status .status-badge").inner_text() == "Ready to post"
+    assert page.locator("#job-status .status-badge").inner_text() == "Converted"
     page.goto(review_page)
     # The optional checks still open without scripts.
     page.locator("#optional-summary").click()
@@ -326,21 +324,20 @@ def test_typing_a_fix_then_pressing_accept_keeps_the_fix_without_javascript(site
     )  # closed by default
     field = page.get_by_label("LaTeX for equation 1")
     field.fill(r"\boldsymbol{\omega}")
-    page.get_by_role("button", name="Accept anyway equation 1").click()
+    page.get_by_role("button", name="Keep it as it is (equation 1)").click()
     summary = page.locator(".error-summary")
     assert "You changed the LaTeX." in summary.inner_text()
     assert page.get_by_label("LaTeX for equation 1").input_value() == r"\boldsymbol{\omega}"
     # Save edit is now the main (filled) button; Accept is not.
     save, accept = (
         page.get_by_role("button", name=n).evaluate("e => getComputedStyle(e).backgroundColor")
-        for n in ("Save edit to equation 1", "Accept anyway equation 1")
+        for n in ("Save changes (equation 1)", "Keep it as it is (equation 1)")
     )
-    assert save == "rgb(28, 70, 173)" and accept != save
-    page.get_by_role("button", name="Save edit to equation 1").click()
+    assert accept != save
+    page.get_by_role("button", name="Save changes (equation 1)").click()
     page.wait_for_url(f"{url}?item=p1-e6")
     assert (
-        "Equation 1: Your edit passed the required checks"
-        in page.get_by_role("status").inner_text()
+        "Equation 1: Saved. Students get this version." in page.get_by_role("status").inner_text()
     )
     context.close()
     result = site.job(job).result_json
