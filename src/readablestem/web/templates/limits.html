@@ -1,200 +1,85 @@
 {% extends "base.html" %}
 {% block body_class %}mode-read{% endblock %}
-{% block title %}Known limits{% endblock %}
-{% block description %}Where ReadableSTEM falls short today, the limits on uploads, and every measured result with its sample size.{% endblock %}
+{% block title %}Accuracy and limits{% endblock %}
+{% block description %}How accurate ReadableSTEM is, with the size of every test, what to check in the result, and the limits on uploads.{% endblock %}
 {% block content %}
-<h1>Known limits</h1>
-{# The facts that hold whatever content features are on (UX review MF8), plus the limits
-   in docs/output.md "Engineering limits" and docs/steps.md "Known limits". Keep the two in
-   step when a limit changes. The flags come from routes/pages.py `_features`, the same
-   ones the landing page lists features from. #}
-<p class="lede">Where the beta falls short today, the limits on what you can upload, and how
-  accurate it is, with the size of each test.</p>
-<p class="hint">On this page: <a href="#use">what you can upload</a>,
-  <a href="#handles">what it handles, with limits</a>,
-  <a href="#not-yet">what it does not do</a>, <a href="#review-time">how much review it needs</a>
-  and <a href="#accuracy">how accurate it is</a>.</p>
-
-<h2 id="use">What you can upload</h2>
-{# The limits that decide whether a file can be converted come first; how well it converts
-   (what it handles, what it does not do, the measured results) follows. The numbers are the
-   settings' (routes/pages.py `limits`, web/deps.py). #}
-<p>The limits on what you can upload and how much. How well a file converts is further down.</p>
-{% include "_upload_limits.html" %}
-
-<h2 id="handles">What it handles, with limits</h2>
-<details open>
-<summary>Each thing it handles, with its limit</summary>
-<ul>
-  <li><strong>Equations.</strong> Each equation's proposal is compared with the PDF's own text
-    (letters, digits, signs and letter styles), and a difference becomes a decision for you.
-    A mistake that agrees with the PDF's text, or a PDF with no usable text layer, can still
-    get through. Math inside a table cell or a figure is often missed.</li>
-  <li><strong>Chemistry</strong> formulas and reactions are found and read out as formulas, but it is
-    the weakest area: in tests on textbook sections, 0.33 of the equations were right
-    as chemistry in the newest (3 sections, November 2026) and 0.56 in an earlier one (5 sections). Check
-    every one.</li>
-  <li><strong>Slides.</strong> A Beamer deck is read frame by frame: overlay steps that only add
-    to a frame are merged, and each frame title becomes a heading. Lists in themes that draw
-    their bullets as pictures (Warsaw, Madrid) come out as one paragraph, and a sidebar theme's
-    outline is read as a column of text. A deck exported from PowerPoint is read page by page,
-    with every step kept.</li>
-  <li><strong>Tables.</strong>
-    A table the tool cannot read as a table of data stays a picture of the
-    original, marked “Not converted”, and you are asked about it. A table without ruled lines
-    can be missed and shown as plain text, sometimes as an equation.</li>
-  <li><strong>Figures.</strong> Alt text is short and says what the figure shows.
-    A chart or a diagram can also get a longer description, and a chart a table of its
-    values; their quality has not yet been measured on a held-out set, so read them. For an
-    exam or quiz, check the exam box so descriptions leave out the answers.</li>
-  {% if image_pages_on %}
-  <li><strong>Handwritten notes and scanned pages are converted only when you ask.</strong>
-    Check “Convert scanned or handwritten pages” when you upload. Each such page is then read
-    from its picture, which is slower (about 20 to 30 seconds a page) and uses more of the
-    server's budget than a typed page. Nothing in the PDF can confirm what was read, and the tool
-    asks you only about the parts it is unsure of, so <strong>compare each such page with the
-    original</strong> before you post the file; the original page stays in the file, behind “Show
-    the original page”, and the page says it was read from a picture, so small errors are
-    possible. {{ image_pages_cost }} An earlier
-    version (October 2026), on 24 pages of real handwriting that were not used to build the feature,
-    got 57% of the equations exactly right, and on nine real papers made into scans about 2 in 3.
-    In December 2026, on 40 hard pages (scanned, photographed or handwritten), a serious error was
-    confirmed on 4 (95% interval 3% to 24%). A page whose only text is a watermark, a stamp or a
-    page number over a picture or handwriting counts as scanned or handwritten too. Without the
-    check, a PDF made only of scans or handwriting is refused before it counts against your
-    daily pages, and in a PDF with typed pages each scanned or handwritten page is kept as an
-    image, marked “Not converted”, and you are asked about it. Handwriting on a typed page
-    {% if pages_read %}is converted when the tool reads that page from its picture, and is
-    kept as a picture otherwise{% else %}is kept as a picture either way{% endif %}.</li>
-  {% else %}
-  <li><strong>Handwritten notes and scanned pages are not converted.</strong> A PDF made
-    only of them is refused before it counts against your daily pages. In a PDF with typed
-    pages, each one is kept as a picture, marked “Not converted”, and you are asked about
-    it. A page whose only text is a watermark, a stamp or a page number over a picture or
-    handwriting counts as scanned or handwritten too. Handwriting on a typed page
-    {% if pages_read %}is converted when the tool reads that page from its picture, and is
-    kept as a picture otherwise{% else %}is kept as a picture too{% endif %}.</li>
-  {% endif %}
-  <li><strong>Two-column pages</strong> convert less well than single-column notes: look at the
-    reading order.</li>
-  <li><strong>Links.</strong> A link over a picture or a drawing, or in a figure's caption, is
-    not kept. Link text is kept as printed, even when it says nothing on its own (“click
-    here”): only you can reword it.</li>
-  <li><strong>Struck, highlighted and blank marks.</strong> Words struck through or highlighted
-    in a paragraph or list are kept as marks, and a blank to fill in is said as a blank. A strike
-    through something in a table or an equation is not kept: the page names it in a note, and
-    the words read as ordinary text. A blank to fill in inside an equation is not marked as
-    a blank: check how the equation reads.</li>
-  <li><strong>Color.</strong> Colored text is not kept: the file uses its own
-    colors. Color inside figures stays in the picture.</li>
-  <li><strong>Language.</strong> You can choose the language when you upload; otherwise it is worked out
-    from the text, which needs about 100 letters of prose. When the text is too short to say, the
-    language the PDF states is used, and failing that English is assumed. An assumed or mixed
-    language has to be confirmed on the document page before the file counts as ready to post. A
-    passage in another language is marked only when it is a whole paragraph or list item.</li>
-  <li><strong>Comments and attached files.</strong> A comment someone added to the PDF (a sticky
-    note, or a note on a highlight) is included as a paragraph that starts “Note on the page:”.
-    Some comments are written for the instructor and not for students, so look at them before you
-    post the file. Files attached inside the PDF are not converted: the document page names them.</li>
-</ul>
-</details>
-
-<h2 id="not-yet">What it does not do</h2>
-<details open>
-<summary>What it does not do</summary>
-<ul>
-  <li><strong>Hidden text is never used.</strong> Text that a tablet or a text recognition
-    (OCR) program guessed and hid in the PDF, and text that cannot be seen when the page is
-    shown or printed, is left out. Running OCR does not help: OCR text is often wrong,
-    most of all in math. Some hidden text is not detected: white text on a white page,
-    text under a drawn shape that only partly covers it, very small text, and OCR text
-    that is visible on the page.</li>
-  <li><strong>Math in headings</strong> stays as plain characters in the
-    text, not as MathML equations: look at how it reads.</li>
-  <li><strong>The checks look at structure, not meaning.</strong> Every file is checked for
-    structure (language, title, headings, lists, image text alternatives). The full axe-core
-    accessibility test runs on our own test documents, not on yours, and nothing here
-    replaces testing with a screen reader.</li>
-  <li><strong>No certification.</strong> The tool assists you. It does not say that a document
-    meets WCAG, the ADA, Section 508 or any other standard or law.</li>
-</ul>
-</details>
-
-<h2 id="review-time">How much review it needs</h2>
-<ul>
-  <li><strong>Review time.</strong> In the December 2026 tests below, typed course pages needed few
-    decisions: 48 on 420 pages, about one in nine pages. Hard pages (scanned, photographed or handwritten)
-    needed 69 on 40, about 1.7 a page. Few questions also means few warnings: on typed pages the tool
-    had asked about only 2 of 23 serious errors, so read the result beside the original as well.
-    Once your document is converted, its page tells you the exact count. Where the checks
-    found nothing wrong, you can accept all the equations, or all the figures with alt text, in
-    one step after seeing the list.</li>
-  <li id="stemcheck"><strong>A second look.</strong>
-    <a href="https://github.com/harishm17/stemcheck">stemcheck</a> is a separate open-source tool by the
-    same author. It compares an HTML version of a STEM PDF, from this tool, a chatbot or another
-    converter, with the PDF's own text, and lists where the two differ. It uses no model. It does
-    not check accessibility, and a page with no text layer cannot be compared.</li>
-</ul>
+{# The facts that hold whatever content features are on, plus the limits in docs/output.md
+   "Engineering limits" and docs/steps.md "Known limits". Keep them in step when a limit
+   changes. The flags come from routes/pages.py `_features`, the same ones the landing page
+   lists features from. Each fact is said once, here; other pages link to it. #}
+<h1>Accuracy and limits</h1>
+<p class="lede">Most pages come out right. Some do not, and the tool does not always notice. Read the
+  result beside your PDF before you post it.</p>
+{% from "_contents.html" import contents %}
+{{ contents([
+  ("accuracy", "How accurate it is"),
+  ("handles", "What to check in the result"),
+  ("not-yet", "What it does not do"),
+  ("review-time", "How much review it needs"),
+  ("use", "What you can upload"),
+  ("earlier", "Earlier tests")
+]) }}
 
 <h2 id="accuracy">How accurate it is</h2>
 {% include "_whole_pages.html" %}
-<details>
-<summary>Earlier results, kept as history (older versions of the tool)</summary>
-<p>These tests measured parts of a page, most of them equations, on versions that read a page in another
-  way than today's does. Others can check them; the December pages cannot be published.</p>
+
+<h2 id="handles">What to check in the result</h2>
+<dl class="limits-list">
+  <div><dt>Equations</dt><dd>Each one is compared with the PDF's own text, and a difference becomes a question for
+    you. A mistake that agrees with that text gets through. Math inside a table cell or a figure is often
+    missed.</dd></div>
+  <div><dt>Chemistry</dt><dd>The weakest area. In the newest test (3 textbook sections, November 2026), 0.33 of
+    the equations were right as chemistry. Check every one.</dd></div>
+  <div><dt>Tables</dt><dd>A table the tool cannot read stays a picture, marked “Not converted”, and you are asked
+    about it. A table without ruled lines can come out as plain text.</dd></div>
+  <div><dt>Figures</dt><dd>Charts and diagrams can also get a longer description or a table of values. How good
+    those are has not been measured, so read them. For an exam, check the exam box so descriptions leave out
+    the answers.</dd></div>
+  {% if image_pages_on %}
+  <div><dt>Scans and handwriting</dt><dd>Converted only when you check “Convert scanned or handwritten pages”.
+    Nothing in the PDF can confirm what was read, so compare each such page with the original.
+    {% include "_handwriting_accuracy.html" %} {{ image_pages_cost }} Without the check, these pages stay as
+    pictures, marked “Not converted”, and a PDF made only of them is refused.</dd></div>
+  {% else %}
+  <div><dt>Scans and handwriting</dt><dd>Not converted. Each such page stays a picture, marked “Not converted”, and
+    a PDF made only of them is refused.</dd></div>
+  {% endif %}
+  <div><dt>Two columns</dt><dd>These pages convert less well than one column. Check the reading order.</dd></div>
+  <div><dt>Slides</dt><dd>In Beamer decks, lists with drawn bullets (Warsaw, Madrid) come out as one paragraph. Steps of
+    one frame are merged. A PowerPoint deck keeps every step.</dd></div>
+  <div><dt>Links and marks</dt><dd>Links over pictures or in captions are lost. So are text colors, and strikes inside
+    tables and equations. A blank to fill in inside an equation is not marked as a blank.</dd></div>
+  <div><dt>Language</dt><dd>Worked out from the text unless you choose it. If the tool is not sure, it asks you. A
+    passage in another language is marked only when it is a whole paragraph or list item.</dd></div>
+  <div><dt>Comments</dt><dd>A sticky note in the PDF becomes a paragraph that starts “Note on the page:”. Remove the
+    ones meant only for you. Files attached to the PDF are not converted.</dd></div>
+</dl>
+
+<h2 id="not-yet">What it does not do</h2>
 <ul>
-  <li><strong>Equations alone, the newest registered test</strong> (26 documents the tool had not seen: 12
-    arXiv papers, 6 OpenStax sections and 8 course documents made with LaTeX; 131 pages, 1,715 equations;
-    version 0.5.9, November 4, 2026; <a href="{{ source_url }}/blob/main/docs/eval-equation-fresh5.md">the
-    full report</a>). Scored by whether a screen reader reads each one the same as the original: 0.840
-    for ReadableSTEM against 0.836 for a chatbot on Claude Opus. The registered wording is
-    <strong>no difference this set can detect</strong> (difference +0.004, 97.5% interval &minus;0.023 to
-    +0.036; the set could show about 3 points). Exactly right, symbol for symbol: 0.793 against 0.770. By
-    kind: arXiv papers 0.848, course documents 0.896, OpenStax sections 0.704. Chemistry, 3 more OpenStax
-    sections with 123 equations: 0.33 right against a goal of 0.80, so it was not met. How many wrong equations
-    passed without a decision is being scored again, so no figure is given.</li>
-  <li><strong>The first registered test</strong> (15 sections of five OpenStax textbooks, 242
-    pages, 2,738 equations, version 0.4.0, October 2026; <a href="{{ source_url }}/blob/main/PROOF.md">full
-    results</a>). Equations: it found 89% of them, and about half came out exactly right end to
-    end (0.50). Given each equation on its own, about two in
-    three were right (0.68). Headings: F1 0.96, with every matched heading at the right level.
-    (F1 is a score out of 1 that counts both headings missed and headings invented.) Figure
-    descriptions: 97% passed a model judge, a second model asked whether each description is
-    right (not yet checked by people). Decisions it asked for: about 1.8 per page; it
-    asked about only a third of the equations that were wrong.</li>
-  <li><strong>Research papers typeset with LaTeX, held out</strong> (15 arXiv papers, 71
-    pages, 1,826 equations, registered before the run): 0.58 of equations exactly right end to
-    end. The registered comparison with the chatbots found no difference this set can detect. It asked for about 5.6 decisions a page.
-    <a href="{{ source_url }}/blob/main/docs/results.md#earlier-held-out-and-development-results">How it was measured</a>.</li>
-  <li><strong>The same 15 textbook sections, measured again</strong> (2026-10-21, version 0.5.0
-    and later): 0.596 of equations exactly right end to end, against 0.504 in the registered
-    run. This is <strong>not a blind result</strong>: those sections had
-    been examined since the registered run, so the numbers are optimistic.
-    <a href="{{ source_url }}/blob/main/docs/results.md#re-measurement-on-the-same-sections-2026-10-21-not-a-blind-result">How
-    it was measured</a>.</li>
-  <li><strong>Development set, not held out</strong> (25 arXiv papers, 114 pages, 2,350
-    equations, 2026-11-03): 0.735 exactly right end
-    to end. These papers were used to build and tune the tool, so expect less on your
-    documents. <a href="{{ source_url }}/blob/main/docs/results.md#earlier-held-out-and-development-results">The
-    development report</a>.</li>
-  <li><strong>Chemistry, held out</strong> (5 OpenStax chemistry sections, 377 equations): 0.56
-    right as chemistry, and 0.14 exactly right on the strict score.
-    <a href="{{ source_url }}/blob/main/docs/results.md#earlier-held-out-and-development-results">The chemistry
-    report</a>.</li>
-  <li><strong>Handwriting, held out</strong> (24 pages, 205 expressions): 0.57 exactly right end
-    to end. Every wrong equation had a decision then, because the tool asked about most of them (5.7
-    decisions a page). That rule was withdrawn in December 2026.
-    <a href="{{ source_url }}/blob/main/docs/eval-handwriting.md">The handwriting
-    report</a>.</li>
+  <li><strong>It does not certify.</strong> It does not say that a document meets WCAG, the ADA, Section 508
+    or any other standard or law.</li>
+  <li><strong>Its checks look at structure, not meaning.</strong> They cover the language, title, headings, lists
+    and alt text of every file. They do not replace testing with a screen reader.</li>
+  <li><strong>It does not use hidden text.</strong> Text a scanner or tablet guessed and hid in the PDF is left
+    out, because it is often wrong. Some hidden text can still get through, such as white text on a white page.</li>
+  <li><strong>It does not convert math in headings.</strong> It stays as plain characters.</li>
 </ul>
-<p>How a registered test is made: the documents are chosen and written down before any system runs on
-  them. The answer key is what the author or publisher wrote, not our own reading: the LaTeX source
-  of a paper, and the MathML, headings and figure descriptions OpenStax publishes with its web
-  pages. We print each OpenStax section to a PDF ourselves, so it is not the publisher's PDF.
-  <a href="{{ source_url }}/blob/main/docs/proof.md">The first registered test</a> can be replayed from
-  its recording, without paying a model.</p>
-<p>Real course PDFs, especially ones typeset with LaTeX or exported from Word, may do
-  worse. <a href="{{ source_url }}/blob/main/docs/eval.md">The evaluation report</a> says how
-  this was measured and what the numbers do not show.</p>
-</details>
+
+<h2 id="review-time">How much review it needs</h2>
+<p>In the December 2026 tests, typed pages had 48 questions on 420 pages, about one in nine pages. Scanned,
+  photographed and handwritten pages had 69 on 40, about 1.7 a page. Few questions also means few warnings, so read
+  the rest too.</p>
+<p id="stemcheck">For a second check, <a href="https://github.com/harishm17/stemcheck">stemcheck</a> compares any
+  HTML version with the PDF's own text and lists where they differ. It is free, uses no model, and comes from the same
+  author.</p>
+
+<h2 id="use">What you can upload</h2>
+{# The numbers are the settings' (routes/pages.py `limits`, web/deps.py). #}
+{% include "_upload_limits.html" %}
+
+<h2 id="earlier">Earlier tests</h2>
+<p>Older versions were tested on equations, headings, figure descriptions and handwriting, one part at a
+  time. <a href="{{ source_url }}/blob/main/docs/results.md">All earlier results</a> are public, with their reports, and
+  the <a href="{{ source_url }}/blob/main/PROOF.md">first registered test</a> can be run again from its recording.</p>
 {% endblock %}
