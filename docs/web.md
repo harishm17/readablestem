@@ -104,6 +104,7 @@ the owner shared the document with by email has it if their right is that one or
 | GET `/style` | dev/test only | The tokens and components on one page for the screenshot and axe checks; 404 in production (`web/dev_only.py`) |
 | GET `/demo` | anyone | `web/demo/index.html` if present (served with the sandbox CSP, an `ETag` and `Cache-Control: public, max-age=3600`, and a 304 for a matching `If-None-Match`: "Security headers"), else a "being prepared" page |
 | GET `/demo/listen` | anyone | "Listen as a student" for the stored demo: the transcript of what a screen reader roughly says, with the player ("Listen as a student", below); `noindex`, read-only |
+| GET `/demo/pictures/{element_id}` | anyone | One picture of the stored demo file, for `/demo/listen`; any other name is a 404. `Cache-Control: public, max-age=3600`, as `/demo` |
 | GET `/demo/compare`, `/demo/compare/document.css`, `/demo/compare/pictures/{name}.png` | anyone | A few pages of the stored demo beside their PDF, the questions a person would be asked (not live), and equations read aloud from both (`routes/demo_compare.py`; "The demo and the public pages") |
 | GET `/showcase`, `/showcase/{rel}` | anyone | 301 to where that page of the old static site went (`OLD_SHOWCASE` in `routes/discovery.py`); any other address there goes to `/demo/compare` |
 | GET `/guides` | anyone | The list of the guides below it, each with an audience line, its summary and date (`seo.GUIDES`); in the sitemap, `llms.txt` and the footer. The comparison guide ("Choosing a tool for STEM course files") opens with a short decision list by file and need, then the table; its Inputs cell and the landing, limits, ADA, offices and privacy pages name LaTeX source only when `latex_source` is on |
@@ -164,7 +165,7 @@ the owner shared the document with by email has it if their right is that one or
 | POST `/jobs/{id}/share/{share_id}/revoke` | owner | Without `confirm=yes` the answer is the question "Remove <address> from <title>?" (`share_remove_confirm.html`; no address is in a URL, and nothing is written); with it, remove the person's access, effective on their next request. A second click on a person already gone gets the same notice as the first. CSRF-checked, one-submit form `share.revoke` |
 | GET `/jobs/{id}/view` | view | The HTML inline, sandboxed (see below) |
 | GET `/jobs/{id}/listen` | view | "Listen as a student": the transcript of what a screen reader roughly says for the converted file, with an optional player ("Listen as a student", below); 409 until the job is done; no POST |
-| GET `/jobs/{id}/crops/{element_id}.png` | view | Original image of one equation, figure or table |
+| GET `/jobs/{id}/crops/{element_id}.png` | view | Original image of one equation, figure or table; with `?size=student`, the smaller picture made from it as for the student file (`pipeline/figure_images.py`), which Listen shows |
 | GET `/jobs/{id}/review?item=&page=&accepted=1&cell=&note=&tools=1&change=` | review | Review screen: one decision at a time beside its page (below); `cell` (`r1c2`) opens that cell's form on a table; `note` (`link_text_unclear:p3-e4`) opens the panel of a notice about text (T3-7); `tools=1` opens the page tools and `change=<element>` the text open in them (T3-5, T3-16); `mode=page` (with `page=`) is "Fix something on a page" (WS19.6): the page's tools are the first panel under the heading "Page N", no decision is shown above them, and the optional items of that page follow; `add`, `left`, `top`, `right`, `bottom` describe a region to add |
 | GET `/jobs/{id}/review/list?kind=&page=&part=&at=` | review | "All items as a list": every fix, grouped by kind, 25 cards a view; `kind` (`equations`, `figures`, ...) and `page` (1-based) narrow "Needs your decision" ("Review at scale" below); `part` (1-based) picks the view and `at` (an item, heading group or section id) picks the view that holds it |
 | GET `/jobs/{id}/accept/{equations\|figures}?view=` | owner | The list of what "Accept equations that passed every check" or "Accept figures with generated alt text" would accept, its count, one page of it (`?page=`, 20 items) and the form that does it; with nothing to accept it says why and names the next step (the first of that kind still waiting, else the next decision) (404 for another kind) |
@@ -2063,12 +2064,11 @@ shared with; a stranger gets the same 404 as for a made-up id) and `GET /demo/li
   **Layout (F-465).** The transcript has the reading width (`--prose-max`) with the role as a
   small line above the text. In a window 64rem or wider a second column (`.listen-thing`)
   draws the selected item itself: the equation as MathML (`Item.thing`, from the same parsed
-  MathML the reading is made from), a table's first 40 rows, or a picture. A picture whose data
-  is under 150,000 characters is copied into the row; a larger one is not (a page would carry
-  its images twice): the panel loads it from `/jobs/{id}/crops/{figure id}.png`, the crop the
-  student page's figure was cut from, which the same people may load (view access, as for the
-  page), and where there is no such address (the demo) it says "This picture is on the student
-  page." It is filled by `listen.js` from the `<template data-listen-thing>` in the
+  MathML the reading is made from), a table's first 40 rows, or a picture. No picture is copied
+  into the page, which would hold Play back until all of them had arrived: the panel loads each
+  one when its item is chosen, from `/jobs/{id}/crops/{element id}.png?size=student` (view
+  access, as for the page) or, for the demo, from `/demo/pictures/{element id}`. Where there is
+  no such address it says "This picture is on the student page." It is filled by `listen.js` from the `<template data-listen-thing>` in the
   item's row when the place changes, and it is `aria-hidden`, never takes focus and is not a
   live region, so a screen reader hears the item once, from the transcript. A narrow window has
   no second column, by decision (WS23.4): below 64rem the item would have to go above or under
@@ -4192,7 +4192,8 @@ Cache-Control: no-store            (everything except /static/; page images:
                                    (/static/: public, max-age=31536000, immutable for
                                     hashed names and vendor/ files, public, max-age=3600
                                     with an ETag otherwise; /demo: public,
-                                    max-age=3600 with an ETag and 304s; the pictures
+                                    max-age=3600 with an ETag and 304s;
+                                    /demo/pictures/: public, max-age=3600; the pictures
                                     and stylesheet of /demo/compare: public,
                                     max-age=86400, at addresses that change with the
                                     demo's files)

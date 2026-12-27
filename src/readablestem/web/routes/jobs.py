@@ -46,6 +46,7 @@ from readablestem.pipeline import (
     text_pass,
 )
 from readablestem.pipeline import language as languages
+from readablestem.pipeline.figure_images import student_image
 from readablestem.source import envelope as source_envelope
 from readablestem.source import intake as source_intake
 from readablestem.source import latexml
@@ -2922,7 +2923,9 @@ def after_download_state(
 
 
 @router.get("/jobs/{job_id}/crops/{element_id}.png")
-def crop(request: Request, job_id: str, element_id: str, user: UserDep) -> Response:
+def crop(request: Request, job_id: str, element_id: str, user: UserDep, size: str = "") -> Response:
+    """The original image of one element, or with `size=student` the smaller picture made from
+    it as for the student file (Listen draws that one beside the transcript)."""
     if not ELEMENT_ID.match(element_id):
         raise PageError(404, *NOT_FOUND)
     with session_scope(get_ctx(request).factory) as session:
@@ -2939,7 +2942,10 @@ def crop(request: Request, job_id: str, element_id: str, user: UserDep) -> Respo
         )
     if png is None:
         raise PageError(404, *NOT_FOUND)
-    return Response(png, media_type="image/png")
+    mime = "image/png"
+    if size == "student":
+        mime, png = student_image(png, None)
+    return Response(png, media_type=mime)
 
 
 def _confirm_delete_page(

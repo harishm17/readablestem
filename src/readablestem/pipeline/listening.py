@@ -901,7 +901,7 @@ class _Transcript:
 
     # ---------------------------------------------------------------- pictures
 
-    def picture(self, node: Node, role: str = LISTEN_LABELS["image"], owner: str = "") -> None:
+    def picture(self, node: Node, role: str = LISTEN_LABELS["image"]) -> None:
         alt = spoken_words(node.get("alt"))
         if self._flagged:
             return self.add(
@@ -912,8 +912,23 @@ class _Transcript:
             return  # decorative: a screen reader skips it
         self.add(
             role, alt or NO_DESCRIPTION, "figure", say=f"{role}: {alt or NO_DESCRIPTION}",
-            thing=_thing_picture(node, owner, self.picture_url),
+            thing=self.thing_picture(node),
         )  # fmt: skip
+
+    def thing_picture(self, node: Node) -> str:
+        """The picture as an <img> with an address, never a copy: the page would carry every
+        picture of the document before Play works. The address is that of the element the picture
+        stands in (the innermost with an id, which its crop is stored under); with none, the panel
+        says where the picture is. `loading="lazy"`: a narrow window does not draw the panel, and
+        then the picture is not fetched."""
+        if not node.get("src").startswith("data:image/"):
+            return ""
+        owner = next((at for at in reversed(self._path) if at in self.ids), "")
+        src = self.picture_url(owner) if owner and self.picture_url else ""
+        if not src:
+            return f"<p>{THING_ON_STUDENT_PAGE}</p>"
+        alt = escape(node.get("alt"), quote=True)
+        return f'<img src="{escape(src, quote=True)}" alt="{alt}" loading="lazy">'
 
     def figure(self, node: Node, depth: int) -> None:
         for child in node.children:
@@ -922,7 +937,7 @@ class _Transcript:
             if child.tag == "figcaption":
                 self.paragraph(self.inline(child), "caption", LISTEN_LABELS["caption"])
             elif child.tag == "img":
-                self.picture(child, _FIGURE, node.get("id"))
+                self.picture(child, _FIGURE)
             elif not self._hidden(child):
                 self.block(child, depth + 1)
 
@@ -1028,35 +1043,13 @@ class _Transcript:
 # ----------------------------------------------------------------- the thing itself (F-465)
 
 MAX_THING_ROWS = 40  # table rows shown beside the transcript; the student page has them all
-MAX_THING_IMAGE = 150_000  # characters of a picture's data: URI kept; a bigger one is not copied
-# What the panel says of a picture too large to copy that has no address to load it from.
+# What the panel says of a picture that has no address to load it from.
 THING_ON_STUDENT_PAGE = "This picture is on the student page."
 _THING_TAGS = frozenset(
     {"em", "strong", "i", "b", "sub", "sup", "code", "br", "span", "caption", "thead", "tbody",
      "tfoot", "tr", "th", "td", "table", "p"}
 )  # fmt: skip
 _THING_ATTRS = frozenset({"scope", "colspan", "rowspan"})
-
-
-def _thing_picture(
-    node: Node, owner: str = "", picture_url: Callable[[str], str] | None = None
-) -> str:
-    """The picture as an <img>. A small one is copied (it is carried twice in the page). A large
-    one is not: when `picture_url` gives an address for the figure it belongs to (`owner`, the
-    element its crop is stored under), the panel loads it from there; otherwise the panel says
-    the picture is on the student page. A loaded one is `loading="lazy"`: a narrow window does
-    not draw the panel, and then the picture is not fetched either."""
-    src = node.get("src")
-    if not src.startswith("data:image/"):
-        return ""
-    lazy = ""
-    if len(src) > MAX_THING_IMAGE:
-        src = picture_url(owner) if owner and picture_url else ""
-        if not src:
-            return f"<p>{THING_ON_STUDENT_PAGE}</p>"
-        lazy = ' loading="lazy"'
-    alt = escape(node.get("alt"), quote=True)
-    return f'<img src="{escape(src, quote=True)}" alt="{alt}"{lazy}>'
 
 
 def _thing_html(node: Node | str, budget: list[int], drawn: Callable[[Node], str]) -> str:
@@ -1220,8 +1213,8 @@ def build_transcript(
     screen shows as "Read aloud roughly as"), so the transcript says what the review screen
     says; an equation without one is read from its MathML.
 
-    `picture_url`: figure element id -> the address its picture can be loaded from, or "" for
-    none; the side panel uses it for a picture too large to copy into the page. `draw_math`: an
+    `picture_url`: element id -> the address its picture can be loaded from, or "" for none;
+    the side panel loads a picture from there, and none is copied into the page. `draw_math`: an
     equation's MathML -> the MathML that panel may draw."""
     builder = parse(html)
     transcript = _Transcript(builder, speeches, max_rows, picture_url, draw_math)

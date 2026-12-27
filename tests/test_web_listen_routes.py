@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import re
+from html import unescape
 
 import pytest
 
@@ -29,8 +30,23 @@ HTML = as_current(
     "<h1>Kinematics</h1><p>The speed is "
     '<math id="p1-e2"><mi>v</mi><mo>=</mo><mi>d</mi><mo>/</mo><mi>t</mi></math>.</p>'
     '<div class="equation" id="p1-e3"><math display="block"><mi>x</mi>'
-    "<mo>+</mo><mn>1</mn></math></div></main></body></html>"
+    "<mo>+</mo><mn>1</mn></math></div>"
+    '<figure id="p1-e4"><img src="data:image/png;base64,AA" alt="A rising line."></figure>'
+    '<div class="image-page-note" role="note" id="p1-e5"><details><summary>Show the page</summary>'
+    '<img src="data:image/png;base64,AA" alt="The original page."></details></div>'
+    "</main></body></html>"
 )
+
+
+def pictures(client, body: str) -> list[str]:
+    """The addresses of the pictures a Listen page names. It carries none of them (they would
+    hold Play back), and each one loads for the person who has the page."""
+    assert "data:image" not in body
+    found = [unescape(src) for src in re.findall(r'<img src="([^"]*)"', body)]
+    for src in found:
+        answer = client.get(src)
+        assert answer.status_code == 200 and answer.headers["content-type"].startswith("image/")
+    return found
 
 
 @pytest.fixture
@@ -98,7 +114,9 @@ def test_the_owner_hears_the_converted_page(site):
 
 def test_a_person_it_was_shared_with_can_open_it_and_a_stranger_gets_the_404(site):
     path = f"/jobs/{site.job_id}/listen"
-    assert site.viewer.get(path).status_code == 200
+    page = site.viewer.get(path)
+    assert page.status_code == 200
+    assert len(pictures(site.viewer, page.text)) == 2  # the figure's and the scanned page's
     stranger = site.stranger.get(path)
     missing = site.stranger.get(f"/jobs/{'0' * 32}/listen")
     assert stranger.status_code == missing.status_code == 404
@@ -113,4 +131,6 @@ def test_the_demo_is_public(site):
         assert "Equation 2.4: cap delta bold d over cap delta t" in response.text
         assert "\\frac" not in response.text
         assert 'content="noindex"' in response.text
+        assert pictures(anonymous, response.text)
+        assert anonymous.get("/demo/pictures/p1-e0").status_code == 404
         assert anonymous.post("/demo/listen").status_code in {403, 405}
