@@ -87,12 +87,12 @@ def read_text(page: pymupdf.Page, option: str = "text", **kwargs: Any) -> Any:
         return pymupdf.Page.get_text(page, option, **kwargs)
     if textpage is None:
         textpage = page.get_textpage(clip=kwargs.get("clip"), flags=flags)
-    with _pictures_aside(textpage):
+    with _pictures_aside(textpage, page.parent):
         return pymupdf.Page.get_text(page, option, **{**kwargs, "textpage": textpage})
 
 
 @contextmanager
-def _pictures_aside(textpage: pymupdf.TextPage) -> Generator[None]:
+def _pictures_aside(textpage: pymupdf.TextPage, document: pymupdf.Document) -> Generator[None]:
     """The boxes of the text page's picture blocks, moved off the page during the block: PyMuPDF
     leaves a picture that is not on the page out of its dictionaries, before it encodes it. They
     are put back, since the layout add-on goes on reading its text page."""
@@ -108,7 +108,7 @@ def _pictures_aside(textpage: pymupdf.TextPage) -> Generator[None]:
                 images.append(mupdf.FzStextBlock(at.block).i_image())
         at = mupdf.ll_fz_stext_page_block_iterator_next_dfs(at)
     if images:
-        _note_left_out(images)
+        _note_left_out(images, document)
     try:
         for box, _ in boxes:
             box.x0, box.y0, box.x1, box.y1 = x, y, x + 1, y + 1
@@ -118,11 +118,12 @@ def _pictures_aside(textpage: pymupdf.TextPage) -> Generator[None]:
             box.x0, box.y0, box.x1, box.y1 = place
 
 
-# The pictures `read_text` left out since the last drawing, by address, the latest read last.
-_LEFT_OUT: OrderedDict[int, Any] = OrderedDict()
+# The pictures `read_text` left out since the last drawing, by address, the latest read last: each
+# with the number of its document.
+_LEFT_OUT: OrderedDict[int, tuple[Any, int]] = OrderedDict()
 
 
-def _note_left_out(images: Iterable[Any]) -> None:
+def _note_left_out(images: Iterable[Any], document: pymupdf.Document) -> None:
     """Keep hold of the pictures PyMuPDF would have decoded to encode them, and of the masks: a
     read that carries them leaves them whole in MuPDF's store, for `draw`. The store drops the
     oldest over its size, and so does this."""
@@ -130,11 +131,11 @@ def _note_left_out(images: Iterable[Any]) -> None:
         for part in (image if _encoded(image) else None, image.mask()):
             if part is not None and part.m_internal:
                 key = part.m_internal_value()
-                _LEFT_OUT[key] = part
+                _LEFT_OUT[key] = part, document._graft_id
                 _LEFT_OUT.move_to_end(key)
-    size = sum(map(_decoded_size, _LEFT_OUT.values()))
+    size = sum(_decoded_size(part) for part, _ in _LEFT_OUT.values())
     while size > pymupdf.mupdf.FZ_STORE_DEFAULT and len(_LEFT_OUT) > 1:
-        size -= _decoded_size(_LEFT_OUT.popitem(last=False)[1])
+        size -= _decoded_size(_LEFT_OUT.popitem(last=False)[1][0])
 
 
 def _decoded_size(image: Any) -> int:
@@ -147,11 +148,19 @@ def draw(page: pymupdf.Page, **kwargs: Any) -> pymupdf.Pixmap:
     then draws a part of the page from the whole picture. Without that it decodes only the part it
     draws, and sets it down up to half a pixel off."""
     mupdf = pymupdf.mupdf
-    for image in _LEFT_OUT.values():
+    for image, _ in _LEFT_OUT.values():
         with suppress(RuntimeError, mupdf.FzErrorBase):  # a broken picture has no pixels
             mupdf.fz_get_unscaled_pixmap_from_image(image)
     _LEFT_OUT.clear()
-    return page.get_pixmap(**kwargs)
+    return pymupdf.Page.get_pixmap(page, **kwargs)
+
+
+def close(document: pymupdf.Document) -> None:
+    """Close the document, and let go of its pictures the reads left out. Those of another open
+    document stay: its next drawing needs them."""
+    for key in [k for k, (_, number) in _LEFT_OUT.items() if number == document._graft_id]:
+        del _LEFT_OUT[key]
+    document.close()
 
 
 def empty_store() -> None:
@@ -176,10 +185,11 @@ def text_without_pictures(page: pymupdf.Page) -> Generator[None]:
     """For PyMuPDF's own code that reads `page` (`find_tables` and the layout add-on read it up to
     six times): during the block its `page.get_text` is `read_text`."""
     page.get_text = partial(read_text, page)
+    page.get_pixmap = partial(draw, page)
     try:
         yield
     finally:
-        del page.get_text
+        del page.get_text, page.get_pixmap
 
 
 @dataclass(frozen=True)

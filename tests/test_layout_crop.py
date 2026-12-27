@@ -293,6 +293,7 @@ def test_a_crop_is_the_same_whether_or_not_the_text_read_packs_the_pictures():
     """MuPDF draws a part of a picture from the whole one when a read has left it decoded, and else
     from that part alone, a little beside it."""
     pixmap = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 900, 900), False)
+    pixmap.clear_with(255)
     for n in range(0, 900, 7):
         pixmap.set_rect(pymupdf.IRect(n, 0, n + 3, 900), (20, 90, 160))
     with pymupdf.open() as doc:

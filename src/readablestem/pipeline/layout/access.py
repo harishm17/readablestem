@@ -504,7 +504,7 @@ class _DocumentCache:
             entry = _Cached(pdf_bytes, _open(pdf_bytes), now)
             self.entries[key] = entry
             while len(self.entries) > DOCUMENT_CACHE_SIZE:
-                self.entries.popitem(last=False)[1].doc.close()
+                glyph_boxes.close(self.entries.popitem(last=False)[1].doc)
         entry.used = now
         self.entries.move_to_end(key)
         self.schedule()
@@ -527,11 +527,11 @@ class _DocumentCache:
             keys = [k for k, e in self.entries.items() if e.data is pdf_bytes]
             keys = keys or [k for k in [_digest(pdf_bytes)] if k in self.entries]
         for key in keys:
-            self.entries.pop(key).doc.close()
+            glyph_boxes.close(self.entries.pop(key).doc)
 
     def expire(self, now: float) -> None:
         for key in [k for k, e in self.entries.items() if now - e.used >= DOCUMENT_CACHE_TTL_S]:
-            self.entries.pop(key).doc.close()
+            glyph_boxes.close(self.entries.pop(key).doc)
 
     def schedule(self) -> None:
         """Make sure a timer fires when the least recently used entry expires."""
