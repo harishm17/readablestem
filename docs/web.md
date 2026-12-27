@@ -1400,9 +1400,9 @@ nothing first. `tests/test_web_batch.py` walks every key and checks each surface
 
 Every sentence about what was converted, checked or reviewed is made from one model,
 `pipeline.checked.CheckedSummary`, by one module, `pipeline/checked_words.py`; no template writes such a sentence.
-The summary is computed from the stored result (`checked.of_result`) and is never stored. It holds what was
-converted by kind (equations count only when the page's sanitizer accepts the MathML), what was not converted with
-its kind and page (each shown as a picture or, for an equation of a Word or LaTeX file, as its LaTeX text,
+The summary is computed from the stored result (`checked.of_result`), once for a page, and is never stored. It
+holds what was converted by kind (equations count only when the page's sanitizer accepts the MathML:
+`safe_html.accepts_mathml`, which reads nothing aloud), what was not converted with its kind and page (each shown as a picture or, for an equation of a Word or LaTeX file, as its LaTeX text,
 `Picture.as_text`), the pages left out, the structure checks, what people did for each decision
 (`core.triage.review_load`), what is never checked, the day of the last decision and the version.
 

@@ -411,9 +411,11 @@ def capital_run_words(kids: list[ET.Element], i: int) -> tuple[list[str], int] |
     are said as the letters of one word, with no "cap", so it reads as `\\mathrm{AB}` does and
     `AB = BC` reads alike on both sides; a procedure's name is said as a word (`UNION(x, y)`: each
     of its letters is an element too). None when kids[i] does not start such a run."""
+    if i and _symbol(kids[i]) and _symbol(kids[i - 1]) and not kids[i - 1].get(SPACED):
+        return None  # inside a run, whose first symbol has answered for all of it
     start, end = run_bounds(kids, i)
     in_one = kids[i].tag == "mtext" and capital_symbols(_text(kids[i]))
-    if start != i or (end - start < 2 and not in_one):
+    if end - start < 2 and not in_one:
         return None
     if not in_one and not all(
         _upright_letter(k) and _text(k).isascii() and _text(k).isupper() for k in kids[start:end]
@@ -645,26 +647,26 @@ def _bond(kids: list[ET.Element], i: int) -> str | None:
     return bond if carbon and not sums else None
 
 
-def lone_bond(kids: list[ET.Element], i: int) -> tuple[list[str], int] | None:
+def lone_bonds(kids: list[ET.Element]) -> list[str] | None:
     r"""`\text{C}-\text{C}`, `\mathrm{Co-Cl}`: nothing in the formula but upright symbols and the
     lines between them, one of them carbon or of two letters (`\mathrm{B}-\mathrm{V}` can be a
-    difference), is a bond; its symbols are said as in any formula."""
+    difference), is a bond; its symbols are said as in any formula. What each of `kids` is said
+    as, or None for any other row: asked once for a row, never for each of its children."""
     symbols, lines = kids[::2], kids[1::2]
-    if len(kids) == 3 and _text(kids[1]) == "≡" and all(map(_is_species_token, symbols)):
-        return ([_letters(_text(kids[i]))] if i != 1 else ["triple bond"]), 1  # (N≡N)
-    named = any(_text(kid) == "C" or len(_text(kid)) == 2 for kid in symbols)
-    if (
-        len(kids) < 3
-        or len(symbols) == len(lines)
-        or not named
-        or not all(map(is_element, symbols))
-    ):
+    if len(kids) < 3 or len(symbols) == len(lines):
         return None
-    bonds = [_BONDS.get(_text(kid), "") for kid in lines]
-    carbon = any(_text(kid) == "C" for kid in symbols)
-    if "" in bonds or (set(bonds) != {"single bond"} and not carbon):
-        return None  # two or three lines are a bond beside carbon; `\text{B} = \text{V}` is not
-    return ([_letters(_text(kids[i]))] if i % 2 == 0 else [bonds[i // 2]]), 1
+    if len(kids) == 3 and _text(kids[1]) == "≡" and all(map(_is_species_token, symbols)):
+        bonds = ["triple bond"]  # (N≡N)
+    else:
+        if not all(map(is_element, symbols)):
+            return None
+        carbon = any(_text(kid) == "C" for kid in symbols)
+        if not carbon and not any(len(_text(kid)) == 2 for kid in symbols):
+            return None
+        bonds = [_BONDS.get(_text(kid), "") for kid in lines]
+        if "" in bonds or (set(bonds) != {"single bond"} and not carbon):
+            return None  # two or three lines are a bond beside carbon; `\text{B} = \text{V}` is not
+    return [bonds[i // 2] if i % 2 else _letters(_text(kid)) for i, kid in enumerate(kids)]
 
 
 def _joins(kids: list[ET.Element], i: int) -> bool:
