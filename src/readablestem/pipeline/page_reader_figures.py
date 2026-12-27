@@ -26,7 +26,6 @@ Nothing here holds or logs the text of a page: outcomes are codes, sizes are num
 
 from __future__ import annotations
 
-import io
 import logging
 import math
 import re
@@ -129,9 +128,7 @@ def close_up(
     drawn = access.render_box_at(pdf_bytes, page, whole, box, pad=PAD, margin_px=MARGIN_PX, dpi=DPI)
     if drawn is None:
         return None
-    data, width_pt = drawn
-    with Image.open(io.BytesIO(data)) as opened:
-        image = opened.convert("RGB")
+    image, width_pt = drawn
     size = page_reader.fit_picture(*image.size)
     if size != image.size:
         image = image.resize(size, Image.Resampling.LANCZOS)

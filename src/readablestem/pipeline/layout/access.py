@@ -23,6 +23,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 import pymupdf
+from PIL import Image
 
 from readablestem.core import content_budget, structure_move
 from readablestem.core.childenv import child_env
@@ -275,8 +276,8 @@ def render_page(pdf_bytes: bytes, page: int, *, dpi: int = 150, max_side_px: int
 MAX_RENDER_PIXELS = 100_000_000
 
 
-def render_page_at(pdf_bytes: bytes, page: int, *, dpi: int) -> bytes:
-    """PNG of the whole page on white at `dpi`, lowered only when the page would be more than
+def render_page_at(pdf_bytes: bytes, page: int, *, dpi: int) -> Image.Image:
+    """The whole page on white at `dpi`, in RGB, lowered only when the page would be more than
     `MAX_RENDER_PIXELS` pixels at it (the caller sizes the picture it sends:
     `page_reader.fit_picture`). Same document cache, turn and lock as `render_page`."""
     if dpi <= 0:
@@ -288,8 +289,13 @@ def render_page_at(pdf_bytes: bytes, page: int, *, dpi: int) -> bytes:
         area = sheet.rect.width * sheet.rect.height * zoom * zoom
         if area > MAX_RENDER_PIXELS:
             zoom *= (MAX_RENDER_PIXELS / area) ** 0.5
-        pixmap = _draw_fresh(sheet, pymupdf.Matrix(zoom, zoom))
-        return pixmap.tobytes("png")
+        return _image(_draw_fresh(sheet, pymupdf.Matrix(zoom, zoom)))
+
+
+def _image(pixmap: pymupdf.Pixmap) -> Image.Image:
+    """The picture `_draw_fresh` drew, for a caller that shrinks it: as a PNG it would be encoded
+    here only to be decoded there."""
+    return Image.frombytes("RGB", (pixmap.width, pixmap.height), pixmap.samples_mv)
 
 
 def _draw_fresh(
@@ -322,8 +328,8 @@ def render_box_at(
     pad: float,
     margin_px: float,
     dpi: int,
-) -> tuple[bytes, float] | None:
-    """PNG of the part of the page a box names, on white at `dpi`, and the part's width in
+) -> tuple[Image.Image, float] | None:
+    """The part of the page a box names, on white at `dpi`, in RGB, and the part's width in
     points. `box` is in the pixels of a picture of the whole page `whole` pixels across and
     down (the reader's `box:` coordinates); the part is the box widened on each side by `pad`
     of its own size plus `margin_px` picture pixels, cut to the page. Lowered only when the part
@@ -347,7 +353,7 @@ def render_box_at(
         if pixels > MAX_RENDER_PIXELS:
             zoom *= (MAX_RENDER_PIXELS / pixels) ** 0.5
         pixmap = _draw_fresh(sheet, pymupdf.Matrix(zoom, zoom), area)
-        return pixmap.tobytes("png"), float(area.width)
+        return _image(pixmap), float(area.width)
 
 
 def without_covered(blocks: list[dict[str, Any]], sheet: pymupdf.Page) -> list[dict[str, Any]]:
