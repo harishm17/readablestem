@@ -11,6 +11,10 @@ CI also runs 3.14). The browser tests and the eval renderer print pages with the
 on Debian or Ubuntu, as CI does. Without them Chromium falls back to other fonts and some
 printed pages read differently.
 
+The SQLite that Python was built with has to be 3.43 or newer (uv's own Pythons, Ubuntu 24.04 and
+the Docker image are): with an older one an upload to a local SQLite database fails with "no such
+function: octet_length" (`web/storage.py`). Postgres is not affected.
+
 | Command | What it does |
 |---|---|
 | `uv sync` | Create `.venv` and install locked dependencies |

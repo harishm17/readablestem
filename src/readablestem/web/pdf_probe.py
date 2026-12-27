@@ -5,8 +5,8 @@ JSON line: {"ok": true, "pages": N} or {"ok": false, "code": CATEGORY}. It runs 
 may run (`core.structure_move`): the upload's first child, `move`, makes them.
 
 Why a separate process: MuPDF is C code parsing bytes from the internet. If a malformed
-file crashes or hangs it, only this child dies (the caller kills it after a timeout and
-treats the file as unreadable). It also keeps PyMuPDF, which is not thread-safe, off the
+file crashes or hangs it, only this child dies (the caller kills it after a timeout,
+and refuses the file as "too_slow"). It also keeps PyMuPDF, which is not thread-safe, off the
 web server's request threads. Kept free of web-framework imports so it starts fast. The
 child caps its own address space (`MEMORY_LIMIT_BYTES`), so a file that makes MuPDF
 allocate without bound fails here as "too_large" instead of exhausting the instance.
