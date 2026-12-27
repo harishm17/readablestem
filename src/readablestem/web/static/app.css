@@ -459,6 +459,23 @@ progress { width: 16rem; height: 1.1rem; accent-color: var(--accent); }
    intent on <math>; Speech Rule Engine would read an explicit style aloud). Draw them upright
    wherever MathML is shown: the proposal, the comparison rows, the item lines and tables. */
 math[intent] mi { text-transform: none; }
+/* A crossed-out unit or a boxed answer: Chrome and Edge do not draw `menclose`. The same rules as
+   the student page's (`ENCLOSED` in pipeline/student_sheet.py, which says why). */
+@supports not ((-moz-appearance: none) or (-webkit-hyphens: none)) {
+  menclose { --line: max(1px, 0.06em); --to: calc(50% - var(--line) / 2);
+    --from: calc(50% + var(--line) / 2); --no: linear-gradient(transparent, transparent);
+    padding: 0 0.1em; print-color-adjust: exact;
+    background-image: var(--up, var(--no)), var(--down, var(--no)), var(--across, var(--no)); }
+  menclose[notation~="updiagonalstrike"] { --up: linear-gradient(to bottom right,
+    transparent var(--to), currentColor var(--to), currentColor var(--from),
+    transparent var(--from)); }
+  menclose[notation~="downdiagonalstrike"] { --down: linear-gradient(to bottom left,
+    transparent var(--to), currentColor var(--to), currentColor var(--from),
+    transparent var(--from)); }
+  menclose[notation~="horizontalstrike"] { --across: linear-gradient(transparent var(--to),
+    currentColor var(--to), currentColor var(--from), transparent var(--from)); }
+  menclose[notation~="box"] { padding: 0.25em 0.3em; border: max(1px, 0.06em) solid; }
+}
 /* Chrome ignores `columnalign`; the student file has the same rules (student_sheet.EQUATION). */
 mtd[columnalign="left"] { text-align: left; }
 mtd[columnalign="right"] { text-align: right; }

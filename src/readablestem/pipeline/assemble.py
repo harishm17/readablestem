@@ -2798,6 +2798,8 @@ def render_html(
     # parts are pictures or nobody reviewed the page, when there is one, else the title. A
     # link that jumped past that notice would hide it from the readers it is written for.
     skip_target = NOTICE_ID if top else (renderer.h1_id or navigation.MAIN_ID)
+    if any("<menclose" in part for part in body):
+        renderer.add_style("enclosed", student_sheet.ENCLOSED)
     # Feature CSS (tables, ...) only in documents that use it, in a fixed order.
     style = student_sheet.screen(renderer.styles)
     page = "\n".join(

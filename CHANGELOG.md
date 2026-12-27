@@ -23,6 +23,8 @@
   so at the top of the screen.
 - Accepting many, Symbols, Listen, the review record, courses, sharing, the account and choosing the
   pages of a long file are redrawn the same way.
+- Crossed-out units and boxed answers are drawn in Chrome and Edge, which had left the lines out, and in
+  the Word file.
 - The statuses are plain: "Converted" where it said "Ready to post", "Needs review" where it said
   "Needs your decisions".
 - Accuracy and limits are one table on /limits, and each fact stands there once.
