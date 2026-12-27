@@ -34,6 +34,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.exc import TimeoutError as SATimeoutError
 from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import set_committed_value
+from sqlalchemy.orm.exc import ObjectDeletedError
 
 from readablestem.config import Settings
 from readablestem.core import sandbox, uid
@@ -645,8 +646,8 @@ def _remade(ctx: AppContext, session: Session, job: Job) -> bool:
             figure_images.recorded() as pictures,
         ):
             html, result = _drawn(session, job, last_decision(session, job))
-    except SATimeoutError:
-        raise  # the server is busy, and says so: nothing is wrong with this page
+    except (SATimeoutError, ObjectDeletedError):
+        raise  # the server is busy, or the document is gone: nothing is wrong with this page
     except Exception as exc:
         if job.html is None or not job.file_current:
             raise  # a review write changed the result: no stored page says what it says
@@ -744,14 +745,17 @@ def current_file[T](
         session.info[drawing.KEEPS_ROW] = last
         job = job_access(session, job_id, user, VIEW, lock=last, again=True)
         state = allowed(job)
-        if job.status == JobStatus.DONE and _out_of_date(job):
-            remade = _remade(ctx, session, job)
-            if not last:  # the last try keeps the row until the request ends
-                session.commit()
-            if not remade:
-                continue
-            state = allowed(job)
-        taken = read(job, state)
+        try:
+            if job.status == JobStatus.DONE and _out_of_date(job):
+                remade = _remade(ctx, session, job)
+                if not last:  # the last try keeps the row until the request ends
+                    session.commit()
+                if not remade:
+                    continue
+                state = allowed(job)
+            taken = read(job, state)
+        except ObjectDeletedError:  # deleted while it waited to be drawn: `job_access` says so
+            continue
         if last or _unchanged(session, job):
             return CurrentFile(job, state, taken)
     raise RuntimeError("the job's row changed under a lock")
@@ -796,7 +800,7 @@ def served_html(ctx: AppContext, session: Session, job: Job, state: output.Expor
                 return make()
             drawing.give_back(session)
             return drafts.page_of(job.id, made_from, make)
-    except SATimeoutError:
+    except (SATimeoutError, ObjectDeletedError):
         raise
     except Exception as exc:
         log_exception(logger, "draft_page_not_remade", exc, job_id=job.id)

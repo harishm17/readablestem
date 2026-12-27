@@ -24,7 +24,7 @@ from sqlalchemy.orm import Session
 # The drawings share one interpreter, so more of them at once end no sooner: they take memory, and
 # time from every small request beside them.
 AT_ONCE = 2
-WAIT_S = 30.0  # as long as the pool waits for a connection
+WAIT_S = 60.0  # fifty large documents opened at the same moment all get their turn
 _turns = threading.BoundedSemaphore(AT_ONCE)
 
 # `session.info` key: the session locked its document's row and keeps it to the end.
