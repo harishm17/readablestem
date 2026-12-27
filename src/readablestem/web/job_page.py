@@ -319,7 +319,7 @@ def open_decisions_line(count: int, audience: str = "owner") -> str:
     if audience == "reviewer":
         return f"{many} {'is' if count == 1 else 'are'} still open. You can review them."
     # "Before you give it to students", not "before you share it": sharing with a colleague
-    # to work on it together is fine at any time, and is a different act (`_job_sharing.html`).
+    # to work on it together is fine at any time, and is a different act (`share.html`).
     return f"{many} {'needs' if count == 1 else 'need'} you before you give it to students."
 
 
@@ -767,7 +767,7 @@ class NoticeLists:
     not_handled: list[NoticeLine] = field(default_factory=list)
     worth_checking: list[NoticeLine] = field(default_factory=list)
     handled: list[HandledLine] = field(default_factory=list)
-    # how the file was made, for the section "How this file was read"
+    # how the file was made, listed in the fold `#results` (`_job_body.html`)
     made: list[str] = field(default_factory=list)
 
     @property

@@ -141,7 +141,7 @@ that ran into its output limit, does not parse or builds nothing) is asked for o
 here: the client has made its own tries. A page still without an answer is served as its picture,
 with the text lines the PDF stores for it folded under it, whatever kind of page it is; layout's
 build of it is not served. It has one required decision, one per reason for the whole document, and
-"Convert the missing parts" is offered. The reason is one of three codes, also on the job page, in
+"Convert the missing items" is offered. The reason is one of three codes, also on the job page, in
 the Record and in the student file:
 
 | Code | Cause |
@@ -186,7 +186,7 @@ the student's page too, and is said to be approximate. The marks it makes where 
   equation is the one served; the equation step still reads the crop, and the crop's reading is
   the second reading. When the two agree the equation carries a passed note; when they differ it
   is a required decision that shows both (`reader_crop_mismatch`; `page_reading_mismatch` is the
-  case with one reading shown), and one action picks the crop's. "Read again" makes the new crop
+  case with one reading shown), and one action picks the crop's. "Ask the model to read it again" makes the new crop
   reading the proposal and offers the reader's as the other one. On a typed page the
   reader's reading is served with no crop call. (Before wave 17's S5 the crop's reading was the
   one served on pages with no text layer; "What was measured" says why that changed.)

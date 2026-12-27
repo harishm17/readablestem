@@ -1072,7 +1072,7 @@ class _Run:
 
     def crop_asked_words(self, elements: Iterable[Element]) -> None:
         """Crop the words that need a decision and have no picture yet: what the person checks
-        them against, and what "Keep as image" keeps. Called again after every step that raises
+        them against, and what "Keep as picture" keeps. Called again after every step that raises
         decisions on a finished page (`triage.has_picture` counts on it)."""
         for element in elements:
             if (

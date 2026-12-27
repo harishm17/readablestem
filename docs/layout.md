@@ -1530,7 +1530,7 @@ order change what is read more than options run together do); the other flag kee
 required notice. The notice (`option_labels`, `rtl_text`, listed under "Not handled in this
 file") is derived from the pending decision (`notices.from_fixes`) and goes when it is made.
 A result stored before this has only the reason; `notices.from_reasons` still lists the
-notice, and `web.states` still holds that job at "Ready". The reviewer's tool
+notice, and `web.states` still holds that job (`look_first`). The reviewer's tool
 for a block that is still whole is "Split it" in the page tools (docs/web.md, "The page
 tools"); the notice's words say so.
 
@@ -3327,7 +3327,7 @@ The document's language (`DocumentResult.lang`, `lang_source`):
 4. else "en": source "default" and the notice `lang_assumed`.
 
 No language holding 60 % of the letters adds `lang_mixed`. `lang_assumed` and
-`lang_mixed` are required checks (`web.states`): the job is not "Ready to post" until the
+`lang_mixed` are required checks (`web.states`): the job says it is a thing to look at until the
 owner confirms or changes the language on the job page
 (`text_pass.set_document_language`, source "user"). `lang_detected` stays optional.
 
@@ -3497,7 +3497,7 @@ adds nothing and no new kind of run exists. The paragraph is made by the text pa
 passage languages, so no model request changes (the context texts were cut before). Ids are one past the
 highest on the page and only `order` is renumbered. Layout keeps no `notes` field, so a
 note is a paragraph whose words an edit can change like any other. The notice `annotations_read`
-(required, the whole document, a count) says how many were read, and holds the job at "Ready".
+(required, the whole document, a count) says how many were read, and holds the job (`look_first`).
 
 An attached file (an annotation on a page or an entry of the file's embedded files) is not
 converted. The optional notice `attachments_not_converted` carries the count and, in

@@ -811,7 +811,7 @@ img.image-failed { width: 100%; min-width: 16rem; height: auto; padding: var(--s
 .edit-box.from-bar > summary::-webkit-details-marker { display: none; }
 /* Review choices: the primary action is filled; "Keep it as it is" (the student page changes the
    meaning) is cautioned in the warning colors, and the option that keeps the original
-   ("Keep as image", "Make bold text") is quiet, so none of them looks like the main one.
+   ("Keep as picture", "Make bold text") is quiet, so none of them looks like the main one.
    In forced colors the caution has a dashed border, so it differs without color. */
 button[data-tone="caution"] { background: var(--warn-tint); color: var(--warn); border-color: var(--warn); }
 button[data-tone="caution"]:hover { background: var(--warn-tint); color: var(--warn); border-color: var(--warn); text-decoration: underline; }

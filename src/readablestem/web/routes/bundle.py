@@ -1,6 +1,6 @@
-"""Download all: one zip of the documents that are ready to post (T3-4, `web.bundle`).
+"""Download all: one zip of the finished documents with no decision open (T3-4, `web.bundle`).
 
-`GET /app/download` is every ready document of the person, `GET /courses/{id}/download` the
+`GET /app/download` is every such document of the person, `GET /courses/{id}/download` the
 ones converted for one course. Both are plain GETs for the owner, like a single download: no
 script is needed, nothing is changed except that downloading restarts the deletion clock of
 the documents it took (`retention.restart_clock`, as a single download does), and each

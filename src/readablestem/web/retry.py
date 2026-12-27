@@ -19,7 +19,7 @@ decisions they made, or pay for the pages a second time.
   per-address rate limits on the route.
 
 A finished document that is converted again (a re-run, "Convert the remaining pages",
-"Convert the missing parts") keeps its file until the new run stores one. A run that ends
+"Convert the missing items") keeps its file until the new run stores one. A run that ends
 without a result (`stop`: a failure, a cancel, lost leases, access removed) puts the job back to
 finished with that file, its decisions and the same offer, and a notice that the new run did not
 finish. Every such end goes through `stop`.

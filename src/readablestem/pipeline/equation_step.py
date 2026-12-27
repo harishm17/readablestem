@@ -1431,7 +1431,7 @@ def _compare_readings(
 ) -> bool | None:
     """Record how the reading stands against the page pass's, and flag it when the two do not
     meet (module constants). Agreement raises the confidence (`_lift`). `both_shown`: the page
-    reading is offered beside it (a "Read again" of a reader's display), so the flag is
+    reading is offered beside it (a reader's display that was read again), so the flag is
     `READER_CROP_CODE`. Returns whether the two agree (None: nothing to compare)."""
     agrees = _agrees(candidate, page)
     if agrees is None:

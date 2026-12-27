@@ -1,9 +1,9 @@
 {# How long a document is kept: the default and each way to change it, one row each. Used by
-   the privacy notice and the offices page; the times are the settings' (`retention_hours`,
+   the privacy notice and the retention summary; the times are the settings' (`retention_hours`,
    `opt_in_days`) and the companies' are those in `recipients` (web/recipients.py). Keep it
-   in step with the list under "What is stored, and for how long" on /privacy. #}
+   in step with the list under "Everything that is stored, and the exact times" on /privacy. #}
 {% from "_recipients.html" import retention_short %}
-{# `retention_voice`: "you" (the privacy notice) or "instructor" (the offices page). #}
+{# `retention_voice`: "you" (the privacy notice) or "instructor" (the retention summary). #}
 {% set you = retention_voice|default("you") == "you" %}
 {% set last = "you last worked on it" if you else "the instructor last worked on it" %}
 {% set viewers = "Only you, and the people you name" if you else "Only the instructor, and the people the instructor names" %}

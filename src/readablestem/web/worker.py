@@ -1390,7 +1390,7 @@ class Worker:
         """The result whose decisions this one inherits, with its crops, or None.
 
         A job being tried again inherits from its own earlier result (T3-1: the decisions
-        made on a partly converted document survive "Convert the missing parts"). Else the
+        made on a partly converted document survive "Convert the missing items"). Else the
         earlier version the upload said it revises (T3-2, `web.carry`), if it is still the
         owner's, finished and not past its deletion time. When it is not (deleted, or past
         its time, while this one waited or converted) the snapshot taken at the upload is

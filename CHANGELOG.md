@@ -1,5 +1,33 @@
 # Changelog
 
+## Unreleased
+
+- Every page is redrawn to one design: one type scale, one accent color, few boxes, the same words for
+  the same thing everywhere, in light and dark. `DESIGN.md` describes it.
+- The home page shows a whole page of a PDF and what the tool made of it, then what to do with it.
+- My documents is one table: each document with its status in plain words, one next step and Delete.
+  The upload form is short, and the choices most people leave alone are folded.
+- A document's page says its state and the one next step beside a small view of the student page. What
+  was found, other file types, storage, sharing and new versions are folded below it.
+- A document about to be deleted says so at the top of its page, with the way to keep it.
+- While a document converts, its page shows the steps with their counts.
+- The review screen asks one question per decision, with the picture from the PDF whole and before the
+  answers. Two readings of an equation stand side by side, and words to judge come first.
+- After an answer the screen says what the answer did. Undo gives back the words that were typed, and
+  only real differences between the PDF and the student page are counted.
+- An equation the tool could not read offers its choices in one list. A picture that fails to load says
+  so at the top of the screen.
+- Accepting many, Symbols, Listen, the review record, courses, sharing, the account and choosing the
+  pages of a long file are redrawn the same way.
+- The statuses are plain: "Converted" where it said "Ready to post", "Needs review" where it said
+  "Needs your decisions".
+- Accuracy and limits are one table on /limits, and each fact stands there once.
+- Who holds what, and for how long, is one list, the same on the security page, the page for
+  accessibility offices and the files to download from them.
+- A message about how long a document is kept says so in days or hours from now, not as a time in UTC.
+  A time estimate that has run out is no longer shown.
+- The keyboard shortcuts of the review screen are not shown on a device with only a touch screen.
+
 ## Pipeline 0.5.41, render 18 (2026-12-26): no page or line is lost without saying so, and outages wait
 
 - The public pages lead with the December tests of finished pages, in words: a serious error on 23 of 840

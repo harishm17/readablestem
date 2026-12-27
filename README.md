@@ -45,7 +45,7 @@ The pipeline is version 0.5.41 (`PIPELINE_VERSION`). Questions go to hello@reada
 - **Scans and handwriting** are converted only on request (an upload option): a model reads each
   page's picture, a person should compare each such page with the original, and the original
   page stays in the file. Handwriting is often misread: an earlier version got 57% of the equations exactly
-  right on 24 test pages. Without the request those pages are kept as images and flagged.
+  right on 24 test pages. Without the request those pages are kept as pictures and marked.
 - **LaTeX source.** A `.tex` file or a zip of a LaTeX project is read through LaTeXML in a
   sandbox (on at readablestem.com since 2026-11-04; the PDF stays the main path).
 - **Downloads and sharing.** One self-contained HTML file, the same document as Word (.docx)

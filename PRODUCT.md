@@ -19,7 +19,8 @@ The converted output and the review step are shown, not claimed: the site shows 
 
 ## Operating Context
 - Live at readablestem.com as a free beta (Python, FastAPI, server-rendered Jinja templates, plain CSS (tokens, app, controls), htmx; deployed on Railway). Sign-in with Google (or Microsoft for set-up universities).
-- Public pages: landing, /demo (a stored conversion of OpenStax Physics 2.3), /demo/compare (pages of it beside the PDF), /limits, /help/posting, guides (ADA Title II, comparison with Mathpix and LaTeXML), /for-accessibility-offices, privacy, terms, status. App pages: upload, documents, job page, review (split and list), Symbols, account.
+- Public pages: landing, /demo (a stored conversion of OpenStax Physics 2.3), /demo/listen, /demo/compare (pages of it beside the PDF), /limits (accuracy and limits), /pricing, /help (reviewing, posting, LaTeX source), /guides (ADA Title II, choosing a tool), /for-accessibility-offices, /security, privacy, terms, status, sign-in. App pages: My documents with the upload form, choosing the pages of a large file, the batch page, the job page, review (one decision at a time, and the list), accepting many, Symbols, Listen, the review record, sharing, courses, account, admin.
+- The look, the words for things and the page patterns are in `DESIGN.md`; how each screen works is in `docs/web.md`.
 - Strict Content-Security-Policy: no inline scripts, no outside requests, fonts and scripts self-hosted. Converted student documents are separate files and are sandboxed.
 
 ## Capabilities and Constraints
@@ -27,7 +28,7 @@ The converted output and the review step are shown, not claimed: the site shows 
 - Scanned and handwritten pages are read by a model only when the instructor checks "Convert scanned or handwritten pages"; every block it writes is a review item.
 - Not a compliance checker, not a general OCR engine, not a general PDF-to-Markdown converter. A LaTeX file or a zip of a LaTeX project is also taken on the hosted service since 2026-11-04, but the PDF is the main path; Beamer source is not taken (upload the PDF), nor is a zip of several documents (upload the files together).
 - Wording rules (CONTRIBUTING.md): the tool assists; no claim of conformance, guaranteed accessibility or checked results; numbers carry their sample size and say what they do not show; no document content in logs.
-- Copy is the owner's. New labels are placeholders until reviewed.
+- The owner has handed over the copy: whoever changes a page writes its words, in plain language, by the wording rules above and the vocabulary in `DESIGN.md`.
 
 ## Brand Commitments
 - Name: ReadableSTEM (formerly a11y-stem). Built and maintained by Harish Manoharan; MIT code; OpenStax material CC BY 4.0.

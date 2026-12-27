@@ -164,7 +164,7 @@ hold $1.88.
 
 The last two rows are nearly the same with the setting off, because most of their pages hold math and
 are the reader's already. A job that stops keeps every page: the ones the reader did not get to are
-their pictures with the PDF's own text lines, and "Convert the missing parts" reads them later. Time is not the limit: at eight at once and about 26 seconds a page
+their pictures with the PDF's own text lines, and "Convert the missing items" reads them later. Time is not the limit: at eight at once and about 26 seconds a page
 (7 answers that kept their time) 100 pages take about 6 minutes, 10 with close-ups, against a job
 limit of about an hour. One such document also uses most of the open tier's $4 a day.
 
@@ -452,7 +452,7 @@ has been converted. 0.5.17 to 0.5.28 add optional fields only, which the release
 (0.5.16 drops the links of a caption when it writes a result again). From 0.5.29, roll back to
 0.5.28 only before the first page the page reader reads: its results hold two inline run kinds
 ("unsure", "handwritten") that 0.5.28 refuses. From 0.5.30, roll back to 0.5.29 only before the
-first "Read again" on a scanned page's display and the first page the page reader reads: either
+first "Ask the model to read it again" on a scanned page's display and the first page the page reader reads: either
 can store an other reading by "page_reader", which 0.5.29 refuses. From 0.5.31, roll back to 0.5.30 only before the
 first reader page with a layer note (the text-layer check's note, a new note kind that 0.5.30
 refuses; it is made when the check puts words back on a page the page reader built); after that,
