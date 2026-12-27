@@ -18,13 +18,13 @@
 
 {# "This grid is not a table" (T3-11): its words are written one after another. `main`: the
    card's one filled button (the tool judged it not a table of data). #}
-{% macro not_a_table(item, view, main=False, note=True) %}
+{% macro not_a_table(item, view, note=True) %}
 {% set t = item.table %}
 {% if t and t.can_text %}
 {% set eid = item.element_id %}
 {% call form("review.decide", "/jobs/" ~ job.id ~ "/review/" ~ eid, {"class": "inline-form not-a-table" ~ (" way" if note else "")}) %}
   {{ table_fields(view) }}<input type="hidden" name="action" value="edit"><input type="hidden" name="change" value="not_a_table">
-  <button type="submit" class="{{ 'button' if main else 'button-secondary' }}"{% if note and not main %} data-tone="quiet"{% endif %} data-role="not-a-table"{% if note %} aria-describedby="not-a-table-note-{{ eid }}"{% endif %}>It is not a table<span class="visually-hidden"> ({{ item.label|lower }})</span></button>
+  <button type="submit" class="button-secondary"{% if note %} data-tone="quiet"{% endif %} data-role="not-a-table"{% if note %} aria-describedby="not-a-table-note-{{ eid }}"{% endif %}>It is not a table<span class="visually-hidden"> ({{ item.label|lower }})</span></button>
   {% if note %}<p class="hint" id="not-a-table-note-{{ eid }}">Its words are written in reading order, without rows and columns.</p>{% endif %}
 {% endcall %}
 {% endif %}
@@ -34,17 +34,17 @@
    the first row, the first column, or both, as the same `headers` edit "Change the table" makes
    (the reviewer's choice is stored as the headers' source), and "not a table" beside them.
    When the tool judged it not a table of data (`judged_not_data`, a matching exercise set out
-   in two columns), "not a table" comes first and is the filled button; else the first row. #}
+   in two columns), "not a table" comes first. #}
 {% macro header_choice(item, view) %}
 {% set t = item.table %}
-{% if t.judged_not_data %}{{ not_a_table(item, view, main=True, note=False) }}{% endif %}
+{% if t.judged_not_data %}{{ not_a_table(item, view, note=False) }}{% endif %}
 {% set eid = item.element_id %}
 {% set name = item.label|lower %}
 {% for role, row, col, label in [("headers", true, false, "The first row"), ("headers-col", false, true, "The first column"), ("headers-both", true, true, "Both")] %}
 {% if row or t.can_header_col %}
 {% call form("review.decide", "/jobs/" ~ job.id ~ "/review/" ~ eid, {"class": "inline-form"}) %}
   {{ table_fields(view) }}<input type="hidden" name="action" value="edit"><input type="hidden" name="change" value="headers">{% if row %}<input type="hidden" name="header_row" value="on">{% endif %}{% if col %}<input type="hidden" name="header_col" value="on">{% endif %}
-  <button type="submit" class="{{ 'button' if loop.first and not t.judged_not_data else 'button-secondary' }}" data-role="{{ role }}"{% if loop.first and view == "split" %} aria-describedby="headers-note-{{ eid }}"{% endif %}>{{ label }}<span class="visually-hidden"> {{ "is" if not loop.last else "the first row and the first column are" }} headers in {{ name }}</span></button>
+  <button type="submit" class="button-secondary" data-role="{{ role }}"{% if loop.first and view == "split" %} aria-describedby="headers-note-{{ eid }}"{% endif %}>{{ label }}<span class="visually-hidden"> {{ "is" if not loop.last else "the first row and the first column are" }} headers in {{ name }}</span></button>
 {% endcall %}
 {% endif %}
 {% endfor %}
@@ -295,7 +295,7 @@
   <div class="answer-do">
     {% call form("review.decide", "/jobs/" ~ job.id ~ "/review/" ~ eid, {"class": "inline-form"}) %}
       {{ table_fields("split") }}
-      <button type="submit" name="action" value="accept" class="button" data-role="accept"{% if follows %} data-when="same"{% endif %}>{{ item.accept_label }}<span class="visually-hidden"> ({{ name }})</span></button>
+      <button type="submit" name="action" value="accept" class="button-secondary" data-role="accept"{% if follows %} data-when="same"{% endif %}>{{ item.accept_label }}<span class="visually-hidden"> ({{ name }})</span></button>
     {% endcall %}
     {% if follows %}<button type="submit" form="headers-{{ eid }}" class="button" data-role="save" data-when="edited">Save headers<span class="visually-hidden"> of {{ name }}</span></button>{% endif %}
     {% if t.is_data and not t.editing %}
@@ -309,7 +309,7 @@
   <div class="answer-do">
     {% call form("review.decide", "/jobs/" ~ job.id ~ "/review/" ~ eid, {"class": "inline-form"}) %}
       {{ table_fields("split") }}<input type="hidden" name="action" value="edit"><input type="hidden" name="change" value="use_local">
-      <button type="submit" class="{{ 'button-secondary' if t.local_flat else 'button' }}" data-role="use-local" aria-describedby="local-note-{{ eid }}">Use this table<span class="visually-hidden"> for {{ name }}</span></button>
+      <button type="submit" class="button-secondary" data-role="use-local" aria-describedby="local-note-{{ eid }}">Use this table<span class="visually-hidden"> for {{ name }}</span></button>
     {% endcall %}
   </div>
   {% endcall %}
@@ -374,7 +374,7 @@
     {% elif t.proposal and item.offers_accept %}
     {% call form("review.decide", "/jobs/" ~ job.id ~ "/review/" ~ eid, {"class": "inline-form"}) %}
       {{ table_fields("list") }}
-      <button type="submit" name="action" value="accept" class="button">{{ item.accept_label }}<span class="visually-hidden"> {{ name }}</span></button>
+      <button type="submit" name="action" value="accept" class="button-secondary">{{ item.accept_label }}<span class="visually-hidden"> {{ name }}</span></button>
     {% endcall %}
     {% endif %}
     {# Also for a grid written as text (the model said it is not a data table): the
@@ -382,7 +382,7 @@
     {% if t.local and (not t.proposal or not t.is_data) %}
     {% call form("review.decide", "/jobs/" ~ job.id ~ "/review/" ~ eid, {"class": "inline-form"}) %}
       {{ table_fields("list") }}<input type="hidden" name="action" value="edit"><input type="hidden" name="change" value="use_local">
-      <button type="submit" class="{{ 'button-secondary' if t.local_flat or t.proposal else 'button' }}"{% if t.proposal %} aria-describedby="local-note-{{ eid }}"{% endif %}>Use the PDF's own rows and columns<span class="visually-hidden"> for {{ name }}</span></button>
+      <button type="submit" class="button-secondary"{% if t.proposal %} aria-describedby="local-note-{{ eid }}"{% endif %}>Use the PDF's own rows and columns<span class="visually-hidden"> for {{ name }}</span></button>
     {% endcall %}
     {% endif %}
   </div>

@@ -17,7 +17,7 @@
 {% from "_report_item.html" import report_link with context %}
 {% from "_leave_out.html" import leave_out_forms with context %}
 {% from "_hear.html" import play_button %}
-{% from "_read_through.html" import read_through with context %}
+{% from "_read_through.html" import compare_download, read_through with context %}
 {% from "_icon.html" import icon %}
 {% from "_crop.html" import crop_image, region_image %}
 {# The second Tab stop: straight to the question, past the site menu and the steps; the Tab after
@@ -98,7 +98,8 @@
 {% endmacro %}
 
 {# One answer to a question about an equation (web/answers.py): what choosing it would sound like
-   to a student, in the sentence it stands in, then the button that chooses it. Each button belongs
+   to a student, in the sentence it stands in, then the button that chooses it. Only an answer the
+   PDF's own text gives (one letter's style, `suggest`) has the filled button. Each button belongs
    to a form of its own, outside the list (`form=`). While the LaTeX is being changed the buttons
    give way to the fold's own "Save changes" (app.js, `data-yields`). #}
 {% macro answer_row(p, a, n) %}
@@ -115,7 +116,7 @@
     {% if a.kind == "suggest" %}
     <button type="submit" form="suggest-{{ eid }}" class="button" data-role="suggest">{{ a.button }}<span class="visually-hidden"> in {{ name }}</span></button>
     {% elif a.kind == "accept" %}
-    <button type="submit" form="decide-{{ eid }}" name="action" value="accept" class="{{ 'button' if a.main else 'button-secondary' }}" data-role="accept"{% if a.note %} aria-describedby="accept-note-{{ eid }}"{% endif %}>{{ a.button }}<span class="visually-hidden"> ({{ name }})</span></button>
+    <button type="submit" form="decide-{{ eid }}" name="action" value="accept" class="button-secondary" data-role="accept"{% if a.note %} aria-describedby="accept-note-{{ eid }}"{% endif %}>{{ a.button }}<span class="visually-hidden"> ({{ name }})</span></button>
     {% elif a.kind == "other" %}
     <button type="submit" form="other-{{ eid }}" class="button-secondary" data-role="other">{{ a.button }}<span class="visually-hidden"> for {{ name }}</span></button>
     {% elif a.kind == "chip" %}
@@ -339,7 +340,7 @@
   {% elif edits_long and not item.decorative %}<p class="hint">It has no longer description.</p>{% endif %}
   {{ item.data_table or "" }}
   <div class="answer-do">
-    {% if item.offers_accept %}<button type="submit" form="decide-{{ eid }}" name="action" value="accept" class="button" data-role="accept">{{ item.accept_label }}<span class="visually-hidden"> ({{ name }})</span></button>{% endif %}
+    {% if item.offers_accept %}<button type="submit" form="decide-{{ eid }}" name="action" value="accept" class="button-secondary" data-role="accept">{{ item.accept_label }}<span class="visually-hidden"> ({{ name }})</span></button>{% endif %}
     {{ play_button(item, "the description") }}
   </div>
   {% endcall %}
@@ -412,7 +413,7 @@
   <ul class="split-parts" id="split-note-{{ eid }}">{% for line in parts %}<li>{{ line }}</li>{% endfor %}</ul>
   {% call form("review.edit_element", "/jobs/" ~ job.id ~ "/edit/" ~ eid, {"id": "split-" ~ eid, "class": "answer-do"}) %}
     <input type="hidden" name="version" value="{{ result_version }}"><input type="hidden" name="action" value="split"><input type="hidden" name="lines" value="{{ p.split_lines }}">
-    <button type="submit" class="button" data-role="split-options" aria-describedby="split-note-{{ eid }}">Split the options<span class="visually-hidden"> ({{ name }})</span></button>
+    <button type="submit" class="button-secondary" data-role="split-options" aria-describedby="split-note-{{ eid }}">Split the options<span class="visually-hidden"> ({{ name }})</span></button>
   {% endcall %}
   {% endcall %}
   {% endif %}
@@ -425,7 +426,7 @@
     {% endif %}
     {% if write %}<a class="button" href="{{ p.change_href }}" data-role="change-words">Write what it says<span class="visually-hidden"> ({{ name }})</span></a>{% endif %}
     {% if item.offers_accept %}
-    <button type="submit" form="decide-{{ eid }}" name="action" value="accept" class="{{ 'button-secondary' if several or write else 'button' }}" data-role="accept"{% if item.accept_note and not several %} aria-describedby="accept-note-{{ eid }}"{% endif %}>{{ "Keep it together" if several else item.accept_label }}<span class="visually-hidden"> ({{ name }})</span></button>
+    <button type="submit" form="decide-{{ eid }}" name="action" value="accept" class="button-secondary" data-role="accept"{% if item.accept_note and not several %} aria-describedby="accept-note-{{ eid }}"{% endif %}>{{ "Keep it together" if several else item.accept_label }}<span class="visually-hidden"> ({{ name }})</span></button>
     {% endif %}
     {% if p.change_href and not write %}<a class="button-secondary" href="{{ p.change_href }}" data-role="change-words">Change the words<span class="visually-hidden"> of {{ name }}</span></a>{% endif %}
   </div>
@@ -460,7 +461,7 @@
   {% if item.heading_shown %}<p class="hint">Level {{ item.heading_level }} would skip a level after the heading before it, so {{ "it is" if item.heading_in_document else "it would be" }} level {{ item.heading_shown }}.</p>{% endif %}
   {% if item.offers_accept and item.accept_note %}<p class="hint" id="accept-note-{{ eid }}">{{ item.accept_note }}</p>{% endif %}
   <div class="answer-do">
-    {% if item.offers_accept %}<button type="submit" form="decide-{{ eid }}" name="action" value="accept" class="button" data-role="accept"{% if item.accept_note %} aria-describedby="accept-note-{{ eid }}"{% endif %}>{{ item.accept_label }}<span class="visually-hidden"> ({{ name }})</span></button>{% endif %}
+    {% if item.offers_accept %}<button type="submit" form="decide-{{ eid }}" name="action" value="accept" class="button-secondary" data-role="accept"{% if item.accept_note %} aria-describedby="accept-note-{{ eid }}"{% endif %}>{{ item.accept_label }}<span class="visually-hidden"> ({{ name }})</span></button>{% endif %}
     {{ play_button(item, "the heading") }}
   </div>
   {% endcall %}
@@ -493,22 +494,22 @@
 {% macro own_place(place) %}/jobs/{{ job.id }}/review?item={{ place.element_id }}#decision-title{% endmacro %}
 
 {# The two direct answers for a group still waiting. The advice (web/heading_groups.py)
-   decides which is the main button and goes first; the other stays one click away. #}
-{% macro group_keep(hg, main) %}
+   decides which goes first; the buttons have equal weight. #}
+{% macro group_keep(hg) %}
 {% call answer("As headings" ~ (", level " ~ hg.level if hg.level else ""), hg.text, strong=true) %}
 <p class="hint">Screen readers list headings, so students can jump to them.</p>
 {% call form("review.decide", "/jobs/" ~ job.id ~ "/review/" ~ hg.key, {"class": "answer-do"}) %}
   {{ hidden_fields() }}
-  <button type="submit" name="action" value="accept" class="{{ 'button' if main else 'button-secondary' }}" data-role="accept">Keep as headings{% if hg.level %} at level {{ hg.level }}{% endif %}<span class="visually-hidden"> (all {{ hg.keep }} “{{ hg.text }}”)</span></button>
+  <button type="submit" name="action" value="accept" class="button-secondary" data-role="accept">Keep as headings{% if hg.level %} at level {{ hg.level }}{% endif %}<span class="visually-hidden"> (all {{ hg.keep }} “{{ hg.text }}”)</span></button>
 {% endcall %}
 {% endcall %}
 {% endmacro %}
-{% macro group_bold(hg, main) %}
+{% macro group_bold(hg) %}
 {% call answer("As bold text", hg.text, strong=true) %}
 <p class="hint">Bold text is not listed.</p>
 {% call form("review.decide", "/jobs/" ~ job.id ~ "/review/" ~ hg.key, {"class": "answer-do"}) %}
   {{ hidden_fields() }}
-  <button type="submit" name="action" value="reject" class="{{ 'button' if main else 'button-secondary' }}">Make bold text<span class="visually-hidden"> (all {{ hg.waiting }} “{{ hg.text }}”)</span></button>
+  <button type="submit" name="action" value="reject" class="button-secondary">Make bold text<span class="visually-hidden"> (all {{ hg.waiting }} “{{ hg.text }}”)</span></button>
 {% endcall %}
 {% endcall %}
 {% endmacro %}
@@ -543,11 +544,11 @@
 {{ field_error("group-error-" ~ key, hg.error) }}
 <ol class="answers" id="group-actions-{{ key }}" tabindex="-1" aria-label="What students would get, one answer for all {{ n }}">
   {% if hg.bold_first %}
-  {{ group_bold(hg, true) }}
-  {% if hg.keep %}{{ group_keep(hg, false) }}{% endif %}
+  {{ group_bold(hg) }}
+  {% if hg.keep %}{{ group_keep(hg) }}{% endif %}
   {% else %}
-  {{ group_keep(hg, true) }}
-  {{ group_bold(hg, false) }}
+  {{ group_keep(hg) }}
+  {{ group_bold(hg) }}
   {% endif %}
 </ol>
 <details class="edit-box"{% if hg.error or not hg.keep %} open{% endif %}>
@@ -774,8 +775,7 @@
     <p class="part-label">You kept {{ "this item" if ready.differs|length == 1 else "these items" }} although {{ "it differs" if ready.differs|length == 1 else "they differ" }} from the original</p>
     <ul class="optional-list">{% for line in ready.differs %}{{ item_line(line) }}{% endfor %}</ul>
     {% endif %}
-    <p class="done-actions"><a class="button" href="/jobs/{{ job.id }}/review?mode=page&amp;page=1">Compare the pages</a>
-      <a class="button-secondary" href="/jobs/{{ job.id }}/download">Download the HTML file</a></p>
+    {{ compare_download(job.id, read_on) }}
     <ul class="rest">
       <li><a href="/jobs/{{ job.id }}/view">Open the student page</a></li>
       <li><a href="/jobs/{{ job.id }}/listen">Listen to it</a></li>

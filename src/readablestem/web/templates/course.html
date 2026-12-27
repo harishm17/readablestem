@@ -90,6 +90,7 @@
   <h2 id="course-documents-heading">Documents</h2>
   <div>
   {% if documents.rows %}
+  <p class="hint list-note">Files are deleted {{ retention_hours }} hours after you last work on them, unless the row gives a date.</p>
   {% include "_documents.html" %}
   {% if documents.unfinished %}<div role="status">{% include "_poll_failed.html" %}</div>{% endif %}{# the list is not a live region: a failed poll is said here #}
   {% if ready_documents >= 2 %}{# one ready document is downloaded from its own page #}

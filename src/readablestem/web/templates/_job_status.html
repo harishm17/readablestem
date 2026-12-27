@@ -2,6 +2,7 @@
 {% from "components/forms.html" import form with context %}
 {% from "components/status.html" import status_badge %}
 {% from "_icon.html" import icon %}
+{% from "_read_through.html" import compare_download with context %}
 {# The status box, inside the page's polite live region (job.html): the job's state
    (web/states.py), said once. Its label, message and gap notes change per step, not per
    element, so a screen reader hears each step once. Polled by htmx (204 while unchanged). #}
@@ -24,14 +25,14 @@
   {% elif state.key == "newer_version" and state.steps %}{# its result cannot be read, its file can #}
     {% set next_step = (state.steps[0].href, "Download the HTML file") %}
   {% endif %}
-  {# Beside the download, the look the checks cannot replace: the student page against the PDF. #}
+  {# With the download, the look the checks cannot replace: the student page against the PDF. #}
   {% set compare = next_step and state.download_in_status and job.finished and job.can_review and job.page and job.page.has_pages and not job.is_sample %}
   {# The label heads the page of a finished document. While it converts, the running step is said
      here for a screen reader, once a step; the list under it shows the same step to the eye. #}
   {% set level = "h2" if job.finished else "p" %}
-  <{{ level }} class="status-line">{{ status_badge(state.badge, "Ready to compare" if compare and state.key in ("ready", "ready_remains", "not_checked") else "Waiting to start" if state.key == "waiting" else state.label) }}</{{ level }}>
-  <p class="status-text{% if state.key == "converting" and job.stage_lines %} visually-hidden{% endif %}">{{ state.message }}{% if compare and not job.page.finish.read_on %} Compare it with the PDF before {{ "you post it" if job.is_owner else "it is posted" }}. Automatic checks can miss errors.{% elif state.key == "not_checked" %} Read it through before students get it.{% endif %}</p>
-  {% if next_step %}<p class="status-next"><a class="button" id="next-step" href="{{ next_step[0] }}">{% if next_step[1].startswith("Download") %}{{ icon("download") }}{% endif %}<span>{{ next_step[1] }}</span></a>{% if compare %} <a class="button-secondary" id="fix-a-page" href="/jobs/{{ job.id }}/review?mode=page&amp;page=1">Compare with the PDF</a>{% endif %}</p>{% endif %}
+  <{{ level }} class="status-line">{{ status_badge(state.badge, "Ready to compare" if compare and not job.page.finish.read_on and state.key in ("ready", "ready_remains", "not_checked") else "Waiting to start" if state.key == "waiting" else state.label) }}</{{ level }}>
+  <p class="status-text{% if state.key == "converting" and job.stage_lines %} visually-hidden{% endif %}">{{ state.message }}{% if compare and not job.page.finish.read_on %} Compare it with the PDF before {{ "you post it" if job.is_owner else "it is posted" }}. Automatic checks can miss errors.{% elif state.key == "not_checked" and not compare %} Read it through before students get it.{% endif %}</p>
+  {% if compare %}{{ compare_download(job.id, job.page.finish.read_on) }}{% elif next_step %}<p class="next-steps"><a class="button" id="next-step" href="{{ next_step[0] }}">{% if next_step[1].startswith("Download") %}{{ icon("download") }}{% endif %}<span>{{ next_step[1] }}</span></a></p>{% endif %}
   {# A stopped source: every file or command that stopped it, from LaTeX's own report
      (web/views.py, `source_stop_names`). Names from the source, escaped. #}
   {% if job.stop_names %}

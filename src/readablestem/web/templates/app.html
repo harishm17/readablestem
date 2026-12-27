@@ -38,6 +38,8 @@
 {% include "_error_summary.html" %}
 {% include "_upload_form.html" %}
 <section aria-label="Your documents">
+  {# The upload form's options say it; without the form it is said here. #}
+  {% if spend_closed or pages_left == 0 %}<p class="hint list-note">Files are deleted {{ retention_hours }} hours after you last work on them, unless the row gives a date.</p>{% endif %}
   {% include "_documents.html" %}
   {% if documents.unfinished %}<div role="status">{% include "_poll_failed.html" %}</div>{# the list is not a live region: a failed poll is said here #}
   <p class="hint">This list updates by itself. <a href="/app">Refresh the list</a></p>

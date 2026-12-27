@@ -22,7 +22,6 @@ class Answer:
     kind: str  # "suggest", "accept", "other" or "chip": the form its button posts; "": no button
     said: list[Segment] = field(default_factory=list)  # empty: it has no reading in words
     button: str = ""
-    main: bool = False  # the one filled button of the question
     latex: str = ""  # "chip": the equation it posts
     mathml: Markup | None = None  # one of two readings: drawn in its own row
     note: str = ""  # what choosing it means for students, when that needs saying
@@ -79,9 +78,7 @@ def equation_answers(
     if suggestion is not None:
         style = f"{suggestion.style} {suggestion.letter}"
         reading = speakable(say(suggestion.latex, display))
-        fixed = Answer(
-            f"With a {style}", "suggest", _against(reading, now), suggestion.label, main=True
-        )
+        fixed = Answer(f"With a {style}", "suggest", _against(reading, now), suggestion.label)
         if not accept:
             return [fixed]
         stays = Answer(
@@ -102,7 +99,6 @@ def equation_answers(
             "accept",
             _against(now, speakable(instead[0].speech)) if instead else kept,
             keep if changes_meaning else accept,
-            main=not (changes_meaning or instead),
             note=f"{keep}: students get the different meaning." if changes_meaning else "",
         )
     ]

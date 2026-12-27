@@ -26,6 +26,7 @@
         </th>
         <td role="cell">{{ status_badge(row.badge, row.label) }}
           {%- if row.ending %}<strong class="doc-until">{{ row.ending }}</strong>
+          {%- if row.can_keep %} <a id="keep-{{ row.id }}" href="/jobs/{{ row.id }}#retention-line">Keep longer{{ row_name(row) }}</a>{% endif %}
           {%- elif row.kept_longer %}<span class="doc-until">Deletes {{ row.retain_until|utc_short }}</span>{% endif %}</td>
         <td role="cell">
           <div class="row-actions">
@@ -62,7 +63,6 @@
 {% endmacro %}
 
 <div id="documents" class="documents"{% if documents.unfinished %} hx-get="{{ list_url }}{{ "&" if "?" in list_url else "?" }}v={{ documents.version }}" hx-trigger="{{ poll_trigger }}" hx-swap="outerHTML"{% endif %}>
-  <p class="hint list-note">Files are deleted {{ retention_hours }} hours after you last work on them, unless the row gives a date.</p>
   {% for key, title in (("needs", "Needs you"), ("working", "Converting"), ("ready", "Ready"), ("canceled", "Canceled")) %}
   {% set rows = documents.group(key).rows %}
   {% set held = documents.pending if key == "needs" else [] %}

@@ -187,7 +187,7 @@
   {{ error_line(item, "actions") }}
   <div class="button-row" id="actions-{{ eid }}" tabindex="-1">
     {% if item.offers_accept %}
-    <button type="submit" name="action" value="accept" class="button"{% if item.kind not in ("paragraph", "list_item") %} data-when="same"{% endif %}{% if item.accept_note %} aria-describedby="accept-note-{{ eid }}"{% endif %}>{{ item.accept_label }}<span class="visually-hidden"> ({{ name }})</span></button>
+    <button type="submit" name="action" value="accept" class="button-secondary"{% if item.kind not in ("paragraph", "list_item") %} data-when="same"{% endif %}{% if item.accept_note %} aria-describedby="accept-note-{{ eid }}"{% endif %}>{{ item.accept_label }}<span class="visually-hidden"> ({{ name }})</span></button>
     {% endif %}
     {% if item.kind not in ("paragraph", "list_item") %}<button type="submit" name="action" value="edit" class="{{ 'button-secondary' if item.offers_accept else 'button' }}" data-role="save"{% if item.offers_accept %} data-when="edited"{% endif %}>{{ item.save_label }}<span class="visually-hidden"> ({{ name }})</span></button>{% endif %}
     {% if item.override %}<button type="submit" name="action" value="edit_anyway" class="button-secondary" aria-describedby="latex-error-{{ eid }}">Use my edit anyway<span class="visually-hidden"> for {{ name }}</span></button>{% endif %}
@@ -291,25 +291,25 @@
     </ul>
     {% endif %}
     {{ field_error("group-error-" ~ key, hg.error) }}
-    {% macro keep_all(main) %}
+    {% macro keep_all() %}
       {% call form("review.decide", "/jobs/" ~ job.id ~ "/review/" ~ key, {"class": "inline-form"}) %}
         {{ hidden_fields() }}
-        <button type="submit" name="action" value="accept" class="{{ 'button' if main else 'button-secondary' }}">Keep {{ "it as a heading" if hg.keep == 1 else ("all " ~ hg.keep ~ " as headings" if hg.keep == n else hg.keep ~ " of " ~ n ~ " as headings") }}<span class="visually-hidden"> (“{{ hg.text }}”{% if hg.level %}, level {{ hg.level }}{% endif %})</span></button>
+        <button type="submit" name="action" value="accept" class="button-secondary">Keep {{ "it as a heading" if hg.keep == 1 else ("all " ~ hg.keep ~ " as headings" if hg.keep == n else hg.keep ~ " of " ~ n ~ " as headings") }}<span class="visually-hidden"> (“{{ hg.text }}”{% if hg.level %}, level {{ hg.level }}{% endif %})</span></button>
       {% endcall %}
     {% endmacro %}
-    {% macro bold_all(main) %}
+    {% macro bold_all() %}
       {% call form("review.decide", "/jobs/" ~ job.id ~ "/review/" ~ key, {"class": "inline-form"}) %}
         {{ hidden_fields() }}
-        <button type="submit" name="action" value="reject" class="{{ 'button' if main else 'button-secondary' }}">Make all {{ n }} bold text<span class="visually-hidden"> instead of {{ "a heading" if n == 1 else "headings" }} “{{ hg.text }}”</span></button>
+        <button type="submit" name="action" value="reject" class="button-secondary">Make all {{ n }} bold text<span class="visually-hidden"> instead of {{ "a heading" if n == 1 else "headings" }} “{{ hg.text }}”</span></button>
       {% endcall %}
     {% endmacro %}
     <div class="button-row" id="group-actions-{{ key }}" tabindex="-1">
       {% if hg.bold_first %}
-      {{ bold_all(true) }}
-      {% if hg.keep %}{{ keep_all(false) }}{% endif %}
+      {{ bold_all() }}
+      {% if hg.keep %}{{ keep_all() }}{% endif %}
       {% else %}
-      {{ keep_all(true) }}
-      {{ bold_all(false) }}
+      {{ keep_all() }}
+      {{ bold_all() }}
       {% endif %}
     </div>
     {% if hg.keep < n %}<p class="hint">{{ counted(n - hg.keep, "heading", "headings") }} would show at another level: choose a level below, or answer {{ "it" if n - hg.keep == 1 else "them" }} one by one.</p>{% endif %}

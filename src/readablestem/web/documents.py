@@ -73,6 +73,8 @@ class DocumentRow:
     # "Deleted in under 5 hours" for a document in its last hours (`retention.LAST_HOURS`).
     ending: str = ""
     kept_longer: bool = False  # past the usual time, so the row gives its date
+    # In its last hours, with "Keep for 7 days" on its page (`_job_retention.html`).
+    can_keep: bool = False
     # The job's state (`web.states`): its label, badge, group and next step.
     state: states.State | None = None
     # One part of a larger file converted in parts (T3-3): the pages it holds, "31-59".
@@ -393,6 +395,9 @@ def documents(
     by_key = {g.key: g for g in groups}
     for job in jobs:
         title, open_count, own = stored.get(job.id, (None, 0, None))
+        state = found.get(job.id)
+        ending = retention.last_hours_note(job.retain_until, now)
+        keeps = bool(ending) and state is not None and state.keeps and not job.is_sample
         row = DocumentRow(
             id=job.id,
             title=display_title(title, job.filename, own),
@@ -402,7 +407,9 @@ def documents(
             status=str(job.status),
             created_at=as_utc(job.created_at),
             retain_until=as_utc(job.retain_until),
-            ending=retention.last_hours_note(job.retain_until, now),
+            ending=ending,
+            can_keep=keeps
+            and retention.keep_offer(job.retention_mode, job.retain_until, now) is not None,
             kept_longer=job.retention_mode != "day",
             open_decisions=open_count,
             part_label=job.part_label or "",
@@ -410,7 +417,7 @@ def documents(
             exam_mode=bool(job.exam_mode),
             estimated=job.id in estimated,
             begun=bool(job.model_calls),
-            state=found.get(job.id),
+            state=state,
         )
         by_key[row.group].rows.append(row)
     # Decisions oldest first, then the stopped documents newest first (module docstring).

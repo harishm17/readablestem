@@ -144,6 +144,8 @@ Buttons are at least 44px high, every other target at least 24px, and 44px for a
   card nearly everywhere. A frame (1px, 8px radius) is only for a picture of a page or the file field.
 - **Buttons** (`controls.css`, the only file that colors one). One filled button on a screen, for what most people
   come to do. The others are outlined. Bold underlined links with an arrow are for going on to another page.
+  On a question an answer is filled only where the PDF's own text settles it ("Should the d be bold here?"). Where
+  the tool's own output is all there is to judge, the answers have equal weight.
   A button says what happens and to what; a spoken suffix names the item ("Looks right (equation 1)").
 - **Status.** An icon and a word in ink. Only "needs you" and errors have a color.
 - **Folds.** `details` with a triangle, one rule above. Nothing a person must know is inside a closed fold, and a
@@ -153,7 +155,8 @@ Buttons are at least 44px high, every other target at least 24px, and 44px for a
   takes the focus when the page loads.
 - **The way back** (`_back_link.html`): one arrow and link above the title, the same on every page that has one.
 - **What a screen reader says** (`_script_table.html`): one row an item, with its picture, what is read from the PDF
-  and what is read from the web page. The landing and the demo share it.
+  and what is read from the web page. The words marked are a fraction's line and a heading's level: what the PDF's
+  text does not have. The landing and the demo share it.
 - **People** (`components/people.html`): one row a person, with what they may do and the buttons that change it.
 - **Focus ring:** a 3px dark outline with a 5px yellow halo; in dark mode a yellow outline; the system color in forced
   colors. Do not change it.

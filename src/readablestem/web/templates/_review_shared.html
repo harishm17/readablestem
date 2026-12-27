@@ -164,7 +164,7 @@
   {{ hidden }}
   <ol class="answers" id="group-actions-{{ sg.key }}" tabindex="-1" aria-label="One answer for all of them">
     {% call answer("As they are now" if n > 1 else "As it is now") %}
-    <div class="answer-do"><button type="submit" name="action" value="accept" class="button" data-role="accept">{% if sg.accepts == n %}{{ "It looks right" if n == 1 else ("Both look right" if n == 2 else "All " ~ n ~ " look right") }}{% else %}{{ sg.accepts }} of the {{ n }} {{ "looks" if sg.accepts == 1 else "look" }} right{% endif %}</button></div>
+    <div class="answer-do"><button type="submit" name="action" value="accept" class="button-secondary" data-role="accept">{% if sg.accepts == n %}{{ "It looks right" if n == 1 else ("Both look right" if n == 2 else "All " ~ n ~ " look right") }}{% else %}{{ sg.accepts }} of the {{ n }} {{ "looks" if sg.accepts == 1 else "look" }} right{% endif %}</button></div>
     {% endcall %}
   </ol>
 {% endcall %}
@@ -253,7 +253,7 @@
 {% if item.status == "edited" %}<p class="saved-state" id="saved-{{ eid }}">Your changes are on the student page.</p>{% endif %}
 <div class="decide-row" id="actions-{{ eid }}" tabindex="-1">
   {% if same %}
-  <button type="submit" name="action" value="accept" class="button" data-role="accept" data-when="same">{{ item.accept_label }}<span class="visually-hidden"> ({{ name }})</span></button>
+  <button type="submit" name="action" value="accept" class="button-secondary" data-role="accept" data-when="same">{{ item.accept_label }}<span class="visually-hidden"> ({{ name }})</span></button>
   {% endif %}
   <button type="submit" name="action" value="edit" class="{{ 'button-secondary' if same else 'button' }}" data-role="save"{% if same %} data-when="edited"{% endif %}>{{ item.save_label }}<span class="visually-hidden"> ({{ name }})</span></button>
   {% if item.pending %}

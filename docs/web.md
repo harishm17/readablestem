@@ -1390,7 +1390,7 @@ record, the retry route's offer and the admin queue. `components/status.html` dr
 | `partly_converted` | Partly converted | finished, none open, a gap note | ready | the same, or download |
 | `ready` | Converted | finished, none open, no gap note, and the summary says all was converted (below) | ready | download |
 | `not_checked` | Converted | what would be `ready` or `ready_remains`, but nobody who can review it has opened the review, the student page or the listening page since it was converted (`jobs.opened_at`): the message asks them to look | ready | download |
-| `ready_remains` | Converted, with notes | finished, none open, no gap note, but something is a picture, a page is left out or a structure check failed: the message says which | ready | download |
+| `ready_remains` | Converted, with notes to read | finished, none open, no gap note, but something is a picture, a page is left out or a structure check failed: the message says which | ready | download |
 | `newer_version` | Converted by a newer version | finished, but its stored result holds a value this version does not know (the tool was rolled back; `Facts.readable`): the page and the file open, the review and the settings answer 409 (`app._on_unreadable`) | ready | download |
 | `look_first` | Converted: {things} to look at | finished, none open, no gap note, but lines hold it until a person has looked (`holds` in `core.page_checks`): the message lists every one, then what remains | ready | the empty pages or the language when that is one of them, then download |
 | `sample` | Sample | the recorded sample | its state's | open |
@@ -2047,7 +2047,9 @@ whose worker died is requeued when its lease runs out, whichever worker notices 
 
 - **Live progress.** The converter's `ProgressEvent`s (`convert_pdf(stage_progress=)`:
   "layout", "pages" (a scan's pages read from their pictures), then "equations",
-  "figures", "tables" with done and total, then "assemble", "compare" (the second look, with done and total) and "checks"; content-free) are
+  "figures", "tables" with done and total, then "assemble", "compare" (the second look, with done and total) and "checks"; content-free;
+  `job_page.current_stage` names the two stretches without an event of their own, "Putting the pages together" after the last page
+  and "Building the HTML file" after the last item, so that a step is always in progress) are
   kept per stage and written to `jobs.progress_json` as
   `{"stages": {stage: event}}`: a stage seen for the first time or just finished at
   once, other updates at most every 2 s (`worker.PROGRESS_WRITE_S`), and only while
@@ -2266,8 +2268,9 @@ the status, and `_job_waiting.html` or `_job_body.html` the rest; the look is in
 `tests/test_job_notices.py`, `tests/test_job_progress.py`.
 
 **The state is said once**, in `#job-status-region`, a polite live region: the label, one line, and
-the one main action (`#next-step`: the review while decisions are open, the download when
-`State.download_in_status`; "Job states" above). Nothing else on the page says the state again.
+the one main action (`#next-step`: the review while decisions are open; when
+`State.download_in_status`, comparing with the PDF until the document is marked as read against it, then the
+download, with the other beside it; "Job states" above). Nothing else on the page says the state again.
 `/jobs/{id}/status` is polled every 3 s while the job waits or converts and answers 204 when nothing
 changed. The answer that says it finished (`data-finished`) also sends the heading and `#job-body`
 out of band, and focus moves to the region only when it was in what went. The box changes for each
@@ -2414,9 +2417,11 @@ A heading group, a page group and a same-place group each count as one decision,
 every other count.
 
 **One question for each decision.** `#decision-title` is the question. The evidence follows it,
-then the answers in a `.decision-bar`, in the flow of the page: the main answer as the filled
-button, the others in a fold (`other_ways` in `_review_shared.html`; not folded when they are all
-there is). Each answer says what students get. "More about this item" (`#more-about`) holds the
+then the answers as rows (`.answers`), in the flow of the page, and the rest in a fold (`other_ways` in
+`_review_shared.html`; not folded when they are all there is). Each answer says what students get. An
+answer has the filled button only when the PDF's own text gives it (one letter's style,
+`compare.suggest_fix`); where the tool's own output is all there is to judge, the answers have equal
+weight. "More about this item" (`#more-about`) holds the
 confidence, every failed check with its code, and the report link. By kind:
 
 - *Equation.* The crop from the PDF and the proposal at the same scale. The crop is a little wider
@@ -2431,9 +2436,9 @@ confidence, every failed check with its code, and the report link. By kind:
   there) is never called a difference: the screen asks the reviewer to look at the picture.
   "Compare in words" gives both readings aloud, with the words that differ in `<mark>`; only
   symbols are compared, not the words that carry structure, which a flat text layer can't have.
-  When the proposal changes the meaning, the main answer is the repair (`compare.suggest_fix`,
+  When the proposal changes the meaning, the first answer is the repair (`compare.suggest_fix`,
   offered only when it passes the checks and leaves no meaning-level difference), and accepting is
-  the second one, marked `data-anyway`.
+  the second one.
 - *Symbols the tool was unsure of* (`Element.alternatives`, `web/reading_chips.py`): one button for
   each other reading of a symbol, at most three symbols of three options (`MAX_DOUBTS_PER_READING`,
   `MAX_OPTIONS_PER_DOUBT`), each with how the whole
@@ -2456,7 +2461,7 @@ confidence, every failed check with its code, and the report link. By kind:
   list view) keeps both; marking a figure decorative drops both.
 - *Heading group.* One card for every place the same heading stands, with the first in its band of
   the page (`compare.band_clip`, snapped to whole lines by `pdf_probe.snap_band`). What the page
-  itself suggests is the main answer (`hg.suggest`). The level choice opens by itself when the
+  itself suggests comes first (`hg.suggest`). The level choice opens by itself when the
   proposed level would skip one. Deciding them one by one sends `stay=<group key>`, so the reviewer
   returns to the group while any of it waits. Once decided, `scope=all` changes every heading of
   the group again and leaves alone the ones already that way.
@@ -2701,7 +2706,7 @@ stays on the table, with one way on to the next decision when it is settled. The
 After an edit the fix's checks are the ones the review ran (`web.review.table_checks`), so a finding
 stays until it is put right; a failed one is a warning on the change, never a refusal. The `review`
 event gets `change=...` and nothing of the table. The list view's card shows the crop, the proposal
-and the main answers, and sends header and cell changes to the review screen.
+and the answers, and sends header and cell changes to the review screen.
 
 **Rough edges.** *Accept all clean tables* (`POST /jobs/{id}/tables/accept-clean`): with two or more
 tables that wait although nothing was found wrong with them (`web.review.is_clean_table`), one
@@ -2723,8 +2728,8 @@ card and no shortcuts.
   keys nor their list are there unless the choice was stored as "on".
 - A key does nothing with a modifier held, while an input method is composing, behind an open
   dialog, or in a field. A key with nothing to act on says so in `#decision-notice`.
-- A never answers. It moves focus to the main answer (`mainAnswer`: the first filled button of the
-  bar, the open choices or the open fold) and says which one it is; Enter chooses it. So a slip of
+- A never answers. It moves focus to the main answer (`mainAnswer`: the filled button, else
+  the first answer) and says which one it is; Enter chooses it. So a slip of
   the hand decides nothing, whatever the card is.
 - After N or P focus goes to the new question (`readablestem.focus-decision` in `sessionStorage`).
 

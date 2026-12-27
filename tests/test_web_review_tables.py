@@ -364,12 +364,10 @@ def test_a_table_written_as_text_is_shown_as_students_get_it(as_text):
 
 
 def test_a_grid_judged_not_data_offers_not_a_table_first(not_data):
-    """When the check says the grid is not a table of data, "not a table" is the card's one
-    filled choice and the header choices are secondary; choosing it writes the words."""
+    """When the check says the grid is not a table of data, "not a table" comes before the
+    header choices; choosing it writes the words."""
     page = panel(screen(not_data, "?item=p2-e1"))
-    filled = re.findall(r'<button type="submit" class="button" data-role="([^"]+)"', page)
-    assert filled == ["not-a-table"]
-    assert re.search(r'class="button-secondary" data-role="headers"', page)
+    assert page.index('data-role="not-a-table"') < page.index('data-role="headers"')
     response = post(not_data, "p2-e1", action="edit", change="not_a_table")
     assert response.status_code == 303
     html = fetch(not_data.browser, f"/jobs/{not_data.job_id}/download").text

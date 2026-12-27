@@ -394,7 +394,8 @@ tbody th { font-weight: 700; }
 .job-status .status-line { margin: 0; line-height: 1.25; }
 .status-line .status-badge { display: flex; font-size: var(--step-2); font-weight: 700; line-height: 1.25; color: var(--ink); }
 .job-status .status-text { margin-top: var(--space-2); max-width: var(--prose-max); }
-.job-status .status-next { display: flex; flex-wrap: wrap; gap: var(--space-3); margin-top: var(--space-5); }
+.next-steps { display: flex; flex-wrap: wrap; gap: var(--space-3); }
+.job-status .next-steps { margin-top: var(--space-5); }
 .job-status > :is(p, form, ul):not(.status-line, .status-text, .visually-hidden) { margin-top: var(--space-4); }
 .gap-note { border-left: 3px solid var(--accent); padding-left: var(--space-4); }
 input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); }
@@ -869,7 +870,6 @@ button[data-tone="quiet"]:hover { background: var(--surface); color: var(--ink);
 @media (min-width: 62rem) { .student-frame { height: clamp(20rem, 62vh, 48rem); } .to-page:not(.to-page-away) { display: none; } }
 .read-through { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); margin: var(--space-4) 0; }
 .read-through .hint { margin: 0; }
-.done-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3) var(--space-5); }
 .keys { display: grid; grid-template-columns: auto 1fr; gap: var(--space-1) var(--space-3); margin: var(--space-2) 0; }
 .keys div { display: contents; }
 .keys div[hidden] { display: none; }
@@ -1054,9 +1054,8 @@ fieldset.fallback > legend { font-weight: 700; padding: 0; margin: 0 0 var(--spa
 /* My documents: one ruled table for each group, under its heading. A row is a document, how it
    stands, and the one next step; Delete is there and quiet. The column headings are for a
    screen reader: the group's heading and the row say it to the eye. */
-.list-note { margin-bottom: var(--space-5); }
 .group-title { margin: var(--space-6) 0 var(--space-3); }
-.list-note + .group-title { margin-top: 0; }
+.list-note { margin: var(--space-5) 0 0; }
 .doc-table { width: 100%; }
 .documents .doc-table { border-top: 2px solid var(--accent); }
 .doc-table thead th { background: none; border: 0; border-bottom: 2px solid var(--accent); padding: 0 var(--space-4) var(--space-2) 0; font-weight: 400; font-size: var(--step-0); color: var(--ink-muted); }
