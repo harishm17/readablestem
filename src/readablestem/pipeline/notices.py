@@ -111,7 +111,8 @@ RTL_TEXT = "rtl_text"
 # the page the student is given and that the page does not mark.
 TEXT_NOT_ON_PAGE = "text_not_on_page"
 # Raised by the check of a page's reading against its own text layer
-# (`page_reader_layer_check`): a paragraph of the words the reading had left out.
+# (`page_reader_layer_check`): a paragraph of the words the reading had left out, with maths in
+# it. (One with none is an optional note.)
 LINES_MISSING = "lines_missing"
 TEXT_CODES = (OPTION_LABELS, RTL_TEXT, TEXT_NOT_ON_PAGE, LINES_MISSING)
 # The reason of the decision each of those raises (`Fix.reason`), in the order one is chosen
@@ -184,7 +185,7 @@ DERIVED_CODES = frozenset(
 # "Handled in this file", never listed as left out (F-043): the
 # table's rows of section "handled".
 # The language is a check on the document (SW20a): the owner confirms or changes it before the
-# file is "Ready to post", and the answer (`text_pass.set_document_language`) takes these off.
+# file is plainly "Converted", and the answer (`text_pass.set_document_language`) takes these off.
 LANGUAGE_CODES = frozenset({"lang_assumed", "lang_mixed"})
 
 # A PDF repaired when it was opened (`source_facts.repair_notices`). `file_cut_off`: its last

@@ -361,20 +361,25 @@ def test_a_file_that_lacks_an_equation_is_refused(tmp_path, monkeypatch):
 def test_kept_line_ends_and_an_algorithm_with_maths_are_written_as_lines():
     """A poem's `<br>` is a line break; an algorithm (a code block with a formula in a step)
     is lines of a paragraph with its line numbers and indentation, and its formula an
-    Office equation."""
+    Office equation. A unit crossed out in an equation is crossed out in Word."""
     html = (
         '<html lang="en"><head><title>T</title></head><body><main><h1>T</h1>'
         "<p>Whose woods these are<br>His house is in the village</p>"
         "<pre><code>1: for each word do\n2:   if x then\n"
         "3:     <math><mi>c</mi><mo>=</mo><mn>0</mn></math>"
         "\n4:   end if\n5: end for</code></pre>"
+        '<p>Left: <math><mn>4</mn><menclose notation="updiagonalstrike"><mi>g</mi></menclose>'
+        '<mo>=</mo><menclose notation="box"><mn>2</mn></menclose></math></p>'
         '<aside aria-label="Sidebar"><p>Set apart.</p></aside>'
         "<blockquote><p>Quoted.</p></blockquote></main></body></html>"
     )
     export = ed.export_docx(html)
-    assert export.equations == 1
+    assert export.equations == 2
     with zipfile.ZipFile(io.BytesIO(export.data)) as archive:
         xml = archive.read("word/document.xml").decode()
+    struck, boxed = re.findall(r"<m:borderBox>.*?</m:borderBox>", xml, re.S)
+    assert "strikeBLTR" in struck and "hideTop" in struck
+    assert re.findall(r"<m:t[^>]*>([^<]*)", struck) == ["g"] and "strike" not in boxed
     assert len(re.findall(r"<w:br ?/>", xml)) == 5  # one in the poem, four between the steps
     # A sidebar and a quotation keep a style of their own in Word, so neither reads as body text.
     assert re.search(r'w:val="Sidebar".*?Set apart', xml, re.S)

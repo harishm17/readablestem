@@ -24,7 +24,8 @@ from builders import load
 
 pytestmark = pytest.mark.workflow
 
-READY = "Ready to post"
+READY = "Converted"
+WITH_NOTES = "Converted, with notes"
 
 
 @pytest.fixture(scope="module")
@@ -107,12 +108,12 @@ def test_wf19_a_file_cut_off_is_not_ready_until_the_owner_answers_and_the_studen
     site: harness.ReplaySite, made: Callable[[str, bytes], str]
 ) -> None:
     """F-505. A six-page PDF cut in the middle opens only after repair, with pages 4 to 6 empty:
-    the page asks before it says "Ready to post", and the student file says the pages are not
+    the page asks before it says "Converted", and the student file says the pages are not
     there before and after the owner continues. A file with a damaged cross-reference table
     that repairs with content on every page asks nothing."""
     files = load()
     cut = made("truncated.pdf", files["truncated.pdf"].make())
-    assert state(site, cut) not in {READY, "Ready"}
+    assert state(site, cut) not in {READY, WITH_NOTES}
     page = harness.words(site.page(f"/jobs/{cut}").xpath("//main")[0])
     assert "looks cut off" in page and "Continue with pages 1 to 3" in page
     assert "Every part the tool found was converted" not in page
@@ -124,7 +125,7 @@ def test_wf19_a_file_cut_off_is_not_ready_until_the_owner_answers_and_the_studen
     )
     assert sent.status_code == 303
     site.page(f"/jobs/{cut}/review")
-    assert state(site, cut) == "Ready"  # may be shared, but never "Ready to post"
+    assert state(site, cut) == WITH_NOTES  # may be shared, but never plain "Converted"
     page = harness.words(site.page(f"/jobs/{cut}").xpath("//main")[0])
     assert "Pages 4 to 6 of the PDF are empty" in page and "Every part the tool found" not in page
     assert told in student_text(site, cut).lower()

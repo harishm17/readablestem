@@ -78,7 +78,7 @@ def _word(n: int, one: str, many: str) -> str:
 
 
 def summary(rows: list[dict[str, Any]], kept: int, refused: int) -> str:
-    """The batch in one sentence: "5 documents: 2 ready to download, 1 needs your decisions, 1
+    """The batch in one sentence: "5 documents: 2 ready to download, 1 needs review, 1
     converting, 1 waiting." Counts only, no names."""
     states = [r["state"] for r in rows]
     parts = []
@@ -87,7 +87,7 @@ def summary(rows: list[dict[str, Any]], kept: int, refused: int) -> str:
     if ready:
         parts.append(f"{ready} ready to download")
     if decide:
-        parts.append(f"{decide} {'needs' if decide == 1 else 'need'} your decisions")
+        parts.append(f"{decide} {'needs' if decide == 1 else 'need'} review")
     for key, label in (
         ("converting", "converting"),
         ("waiting", "waiting"),
@@ -143,23 +143,23 @@ def _next_step(rows: list[dict[str, Any]]) -> dict[str, str]:
     need decisions (the first one), look at the stopped ones, or download. `href` and `label`
     are set when there is a link."""
     states = [r["state"] for r in rows]
-    if any(s in {"waiting", "converting"} for s in states):
-        return {"text": "Nothing to do yet: you can leave, and documents keep converting."}
+    going = any(s in {"waiting", "converting"} for s in states)
     decide = [r for r in rows if r["state"] == "decide"]
+    if going and not decide:
+        return {"text": "Nothing to do yet: you can leave, and documents keep converting."}
     if decide:
         many = len(decide) > 1
+        rest = " The others keep converting." if going else ""
         return {
-            "text": f"{_word(len(decide), 'document needs', 'documents need')} your decisions "
-            "before posting.",
+            "text": f"{_word(len(decide), 'document needs', 'documents need')} review "
+            f"before posting.{rest}",
             "href": f"/jobs/{decide[0]['id']}/review",
             "label": "Review the first one" if many else "Review it",
         }
     stopped = states.count("stopped")
     if stopped:
         return {"text": f"{_word(stopped, 'document', 'documents')} stopped. Open it to see why."}
-    if states.count("ready"):
-        return {"text": "Every document is converted."}
-    return {}
+    return {}  # all converted: the summary above has said so
 
 
 def _context(request: Request, result_id: str, user) -> dict[str, Any] | None:
@@ -271,8 +271,8 @@ def batch_page(request: Request, result_id: str, user: UserDep) -> Response:
 
 @router.get("/app/batch/{result_id}/download")
 def batch_download(request: Request, result_id: str, user: UserDep) -> Response:
-    """One zip of this batch's documents that are ready to post (`routes.bundle`): finished,
-    no decision open. The same rules as "Download all", for this batch's documents only."""
+    """One zip of this batch's finished documents with no decision open (`routes.bundle`).
+    The same rules as "Download all", for this batch's documents only."""
     _, ids = _batch(request, result_id, user)
     if not ids:
         raise PageError(404, *UPLOAD_RESULT_GONE)

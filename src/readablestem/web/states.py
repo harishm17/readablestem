@@ -22,7 +22,8 @@ Rules the function owns, so no template decides them:
   the offer come from the same call, which knows the tries left.
 - Gap notes ride on a finished job (part of it was not converted) and never hide open
   decisions. A gap with nothing in it (0 of N not converted) is not a gap.
-- The word "Converted" is not a state, and "Stopped" is never said of a finished job.
+- "Converted" says what the tool did, never that a person or a check found the document right;
+  "Stopped" is never said of a finished job.
 
 Messages say what happened and what to do, and never quote the document.
 """
@@ -79,9 +80,8 @@ BADGES = {
 
 # The groups of the documents list, from the tone, in the order the list and its summary
 # line give them: what a person has to act on first.
-NEEDS, WORK, READY = "needs", "working", "ready"
+NEEDS, WORK, READY = GROUP_ORDER = ("needs", "working", "ready")
 GROUPS = {WAITING: WORK, WORKING: WORK, FAILED: NEEDS, NEEDS_YOU: NEEDS, GAPS: READY, DONE: READY}
-GROUP_HEADINGS = {NEEDS: "Needs you", WORK: "Working", READY: "Ready"}
 
 
 @dataclass(frozen=True)
@@ -108,24 +108,24 @@ TABLE: dict[str, Row] = {
     "stopped_no_tries": Row("Stopped", FAILED, True),
     "stopped_limit": Row("Stopped: too large for one conversion", FAILED, True),
     "stopped_unknown": Row("Stopped", FAILED, True),
-    "needs_decisions": Row("Needs your decisions", NEEDS_YOU, True),
+    "needs_decisions": Row("Needs review", NEEDS_YOU, True),
     # Finished, but the model service or the day's budget stopped before parts of it were read:
     # the owner can have them converted, which comes before any decision about them.
     "not_finished": Row("Not finished", NEEDS_YOU, True),
     # What a reader sees of "needs_decisions": the decisions are the owner's (`views.audience_of`).
     "being_checked": Row("Being checked", NEEDS_YOU, True),
     "partly_converted": Row("Partly converted", GAPS, True),
-    "ready": Row("Ready to post", DONE, True),
+    "ready": Row("Converted", DONE, True),
     # Would be "ready" or "ready_remains", but nobody who can review it has opened its pages or
-    # its preview (`jobs.opened_at`): the tool finished, which is not a check.
-    "not_checked": Row("Converted, not checked yet", GAPS, True),
+    # its preview (`jobs.opened_at`): the label is the same, the message asks them to look.
+    "not_checked": Row("Converted", DONE, True),
     # Finished with no decision open, but some lines hold it until a person has looked
     # (`core.page_checks`, `holds`): the message lists every one. A document already shared
     # stays shared.
     "look_first": Row("Converted: {things} to look at", GAPS, True),
     # Finished with no decision open, but a part is a picture, a page is left out or a
-    # structure check failed (or none is stored): "Ready" and what remains (SW7).
-    "ready_remains": Row("Ready", GAPS, True),
+    # structure check failed (or none is stored): what remains is in the message (SW7).
+    "ready_remains": Row("Converted, with notes", GAPS, True),
     # Its stored result holds something this version does not know (the tool was rolled back):
     # the file is served as it was stored, and the review waits for the newer version.
     "newer_version": Row("Converted by a newer version", GAPS, True),
@@ -153,7 +153,7 @@ MAX_RETRIES_PER_JOB = 3
 
 # Stopped by something that is not about the file, and worth trying again.
 RETRYABLE_FAILURES = frozenset(c for c, f in words.FAILURES.items() if f.kind == "service")
-# Finished jobs that "Convert the missing parts" can complete: stopped early by the day's
+# Finished jobs that "Convert the missing items" can complete: stopped early by the day's
 # budget (and, read from the result, converted while the model provider was down).
 RETRYABLE_STOPS = frozenset({"budget_daily"})
 LIMIT_STOPS = frozenset({"budget_job_usd", "budget_job_calls"})
@@ -171,7 +171,7 @@ STEP_WORDS = {
     "compare": "comparing the finished pages with the original",
     "checks": "running the structure checks on the HTML file",
 }
-UNKNOWN_CAUSE = "The tool cannot tell whether your file or the service caused it."
+UNKNOWN_CAUSE = "It is not known whether your file or the service caused it."
 
 # --------------------------------------------------------------------------- the answer
 
@@ -259,7 +259,7 @@ class State:
 
     @property
     def retry(self) -> Step | None:
-        """The "Try again" or "Convert the missing parts" form, if this state offers one."""
+        """The "Try again" or "Convert the missing items" form, if this state offers one."""
         steps = [*self.steps, *(g.action for g in self.gaps if g.action is not None)]
         return next((s for s in steps if s.kind in ("retry", "missing")), None)
 
@@ -354,11 +354,11 @@ class Context:
 class Counts:
     """The open required decisions of a finished job (a group of repeated headings counted
     once), and what the statement of what was converted, checked and reviewed
-    (`pipeline.checked.CheckedSummary`) says of it: `whole`, whether it is ready to post, and
-    `remains`, what stands between it and that. `open` is the summary's own count when there
-    is one; the documents list passes the stored `jobs.open_decisions` alone for a job with
-    decisions open, made by the same function (`core.triage.review_load`). `whole` None: not
-    known to be whole (no summary)."""
+    (`pipeline.checked.CheckedSummary`) says of it: `whole`, whether nothing is left
+    to say of it (the state `ready`), and `remains`, what stands between it and
+    that. `open` is the summary's own count when there is one; the documents list passes
+    the stored `jobs.open_decisions` alone for a job with decisions open, made by the same
+    function (`core.triage.review_load`). `whole` None: not known to be whole (no summary)."""
 
     open: int = 0
     whole: bool | None = None
@@ -489,10 +489,8 @@ def rerun_step(job: Facts) -> Step | None:
         f"/jobs/{job.id}/retry",
         form=True,
         explain=(
-            "This document was converted before the converter's latest changes. Converting it "
-            "again keeps the decisions you made, uses none of your daily pages and has a "
-            "spending limit of its own. It can open new decisions. It is offered once for each "
-            "version."
+            "ReadableSTEM has been updated since this document was converted. Your decisions carry "
+            "over and the pages do not count again. You may be asked new questions."
         ),
     )
 
@@ -555,8 +553,7 @@ def _retry_step(job: Facts, left: int) -> Step:
         f"Try again ({left} left)",
         f"/jobs/{job.id}/retry",
         form=True,
-        explain="Try again puts your document back in the queue. Nothing is counted against "
-        "your daily pages, and anything that was already converted is kept.",
+        explain="This does not count toward your daily pages. What was already converted is kept.",
     )
 
 
@@ -590,8 +587,7 @@ def _stopped(job: Facts, left: int, viewer: str, ctx: Context) -> State:
         read = read_pages_step(job, ctx.settings) if owner else None
         message = None
         if ctx.image_pages_offered:
-            cost = words.image_pages_cost(ctx.settings) if ctx.settings else ""
-            message = words.scans_message(code, cost=cost, read_pages=read is not None)
+            message = words.scans_message(code, read_pages=read is not None)
         message = message or source_stop_message(code, job.error_detail)
         steps = (read, _upload()) if read else (_upload(),) if owner else ()
         return _make("stopped_file", message, steps)
@@ -644,8 +640,8 @@ def gaps_of(job: Facts, left: int, viewer: str = "owner", ctx: Context | None = 
             strings.CONVERT_MISSING_ITEMS,
             f"/jobs/{job.id}/retry",
             form=True,
-            explain="Only the items that were not converted are sent again. Nothing is counted "
-            "against your daily pages, and your decisions are kept.",
+            explain="Only the missing items are converted. They do not count toward your daily "
+            "pages, and your decisions are kept.",
         )
         if left and owner
         else None
@@ -666,9 +662,9 @@ def gaps_of(job: Facts, left: int, viewer: str = "owner", ctx: Context | None = 
             # row 6): a try asks again for those pages only (`outcome.READ_AGAIN_OUTCOMES`).
             action = replace(
                 missing,
-                label=READ_AGAIN,
-                explain="Only the pages that could not be read are sent again. Nothing is "
-                "counted against your daily pages, and your decisions are kept.",
+                label=READ_AGAIN[len(words.read_again_pages(data)) > 1],
+                explain="Only the missing pages are converted. They do not count toward your "
+                "daily pages, and your decisions are kept.",
             )
         out.append(Gap("pages_as_pictures", "Pages kept as pictures", text, action))
     if text := words.unread_message(data):
@@ -688,13 +684,13 @@ def _keeps_pictures(job: Facts) -> bool:
 
 # The try that reads again the pages a job asked to be read and could not (`gaps_of`); the
 # review card of such pages offers the same form.
-READ_AGAIN = "Read the pages again"
+READ_AGAIN = ("Read the page again", "Read the pages again")  # one page, several
 
 
 def _offer(
     job: Facts, data: dict[str, Any] | None, text: str, owner: bool, ctx: Context | None
 ) -> tuple[str, Step | None]:
-    """The pages note, with the cost of reading them and the way to ask when the deployment
+    """The pages note, with the limit on reading them and the way to ask when the deployment
     offers it, the box was not checked and the viewer owns it: the button that reads them
     (`read_pages_step`). The count is `outcome.image_pages_in`."""
     step = read_pages_step(job, ctx.settings if ctx else None) if owner else None
@@ -702,7 +698,7 @@ def _offer(
         return text, None
     assert ctx is not None and ctx.settings is not None
     offer = words.image_pages_offer(words.image_pages_in(data), ctx.settings, listed=True)
-    return f"{text} {offer}", step
+    return f"{text} {offer}".rstrip(), step
 
 
 def read_pages_step(job: Facts, settings: Settings | None) -> Step | None:
@@ -736,11 +732,11 @@ def read_pages_step(job: Facts, settings: Settings | None) -> Step | None:
         return None
     return Step(
         "read_pages",
-        "Read the pages kept as pictures",
+        "Convert the remaining pages",
         f"/jobs/{job.id}/read-pages",
         form=True,
-        explain="Converts this document again with these pages read. It uses none of your "
-        "daily pages, keeps the decisions you made and has a spending limit of its own.",
+        explain="Reads the whole document again, with these pages. Your decisions stay, and "
+        "it uses none of your daily pages.",
     )
 
 
@@ -821,7 +817,7 @@ def finished_facts(result: object) -> dict[str, Any] | None:
     word to add (`gaps_of`, `_held`). A plain result is read by
     `load` from these alone; any other has its result read. `by` names the code that made
     them (`_facts_stamp`): facts made by other code are made again on first sight, so a list
-    never shows a sentence or a "Ready to post" that this code would not say. None for a
+    never shows a sentence or a label that this code would not say. None for a
     result this version cannot read."""
     if not isinstance(result, dict):
         return None
@@ -885,7 +881,7 @@ def _done(job: Facts, counts: Counts, left: int, viewer: str, ctx: Context | Non
     if counts.whole:
         return _make("ready", checked_words.READY_ALL, steps)
     # Not known to be whole (no summary), or a part is a picture, a page is left out or a
-    # structure check failed: "Ready", and what remains, never "Ready to post".
+    # structure check failed: "Converted, with notes", and what remains.
     return _make("ready_remains", counts.remains, steps)
 
 

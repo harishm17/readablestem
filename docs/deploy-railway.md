@@ -224,22 +224,16 @@ until the sentences below are changed or made conditional; the code does not do 
 except the one in `privacy.html`, which already follows the switch (`course_grants_on`).
 
 1. **These sentences are false or incomplete once it is on** (`src/readablestem/web/templates/`):
-   - `security.html:122-125`: "A document belongs to the person who uploaded it ... The owner can
-     share a document with named people": a course can be shared too, and the people reach
-     documents added later.
-   - `offices.html:80-82`: "A document can be shared with named colleagues, who must sign in with
-     the exact email address entered": same.
-   - `account.html:24` ("People you share a document with see this beside your address") and
-     `account.html:51` ("A read started by someone a document is shared with counts here"): both
-     should also name a course's people.
-   - `help_review.html:262`: "A person you shared the document with to view only is never given
-     the draft": true for a course grant too; add "or a course".
+   - `security.html`, "Who can open a document": "Only the person who uploaded it, and the people they
+     name": a course can be shared too, and the people reach documents added later.
+   - `account.html` ("People you share a document with see it beside your address" and "Includes reads
+     by people you share with"): both should also name a course's people.
    - `privacy.html`: the access sentence is already conditional on `course_grants_on`.
-   - Unchanged and still true: `_retention_table.html:9` and `privacy.html:58`, `67-68` (a document
+   - Unchanged and still true: `_retention_table.html` and `privacy.html` (a document
      is deleted on its schedule whoever can open it).
 2. **Tell the owners what a grant is.** A grant covers documents added later; taking a document out
    of the course ends it; nothing is emailed; the grantee must sign in with Google or
-   Microsoft with that exact address. The People section says this; the help pages do not yet.
+   Microsoft with that exact address. The course page says this; the help pages do not yet.
 3. **Know what it does not do.** No teams, departments or offices, no hand-over of a course, no
    usage totals. A grant is a person's address, not a role in an organization. The grantee's reads
    count against the owner's allowance.
@@ -425,8 +419,13 @@ then remove the proxy.
 **Memory.** Each conversion runs in a child process of the web service (docs/web.md, "The conversion
 runs in a child process"), and what the document holds sets the child's peak, not its page count: about
 0.5 GB for 6 to 30 pages, about 2 GB for a dense 100-page document (hundreds of equations, dozens of
-figures and tables). The web process holds about 0.2 GB beside it and does not grow with the documents it
-has converted. LibreOffice adds nothing to the peak: it has ended before the child reaches it (measured
+figures and tables). The web process starts near 0.2 GB beside it and grows with what people open: about
+0.5 GB after five people review a 100-page document with a thousand open decisions, and about 1.2 GB after
+pages of 7 and 29 MB are opened. The image sets `MALLOC_ARENA_MAX=2`: glibc otherwise adds a memory arena
+for nearly every new thread, and the process keeps them. After 5,200 small requests with two bursts it held
+about 215 MiB with the setting and 295 MiB without (2026-12-26, a 16-core machine, five runs each); for
+large documents the saving is small beside what the pages themselves take. LibreOffice adds nothing to the
+peak: it has ended before the child reaches it (measured
 with Word files; PowerPoint is not measured). An upload is held once while it is read and twice more by
 the database driver when it is stored, so one of 100 MB adds about 300 MB, and
 `MAX_CONCURRENT_UPLOADS=3` of them 900 MB. The probe that checks an upload before layout has its own

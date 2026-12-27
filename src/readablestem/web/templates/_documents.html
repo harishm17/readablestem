@@ -1,60 +1,63 @@
 {% from "components/forms.html" import form with context %}
-{# My documents as a to-do list (web/documents.py, UX review BW5). While a document is
-   waiting or converting, htmx polls GET /app/documents and swaps the whole list when
-   something changed (204 otherwise); every link keeps its id, so htmx puts focus back
-   on the same link after a swap. The list is not a live region: a document finishing
-   changes the tab title ("My documents (4 of 6 finished)"), not what is being read.
-   ux2-lane-a: a row leads with the file name (`DocumentRow.name`), because generated titles
-   repeat; its title sits under it when different. One next step and Delete per row: a revised
-   version is offered on the document's own page. A row's label, badge and next step are its
-   state (web/states.py); a stopped row offers "Try again" as a form when a try is left. #}
+{% from "components/status.html" import status_badge %}
+{% from "_icon.html" import icon %}
+{# My documents, one ruled table in the order the documents need the person: decisions first,
+   then what stopped, what is converting, and what is done (web/documents.py). While a
+   document is waiting or converting, htmx polls GET /app/documents and swaps the whole list
+   when something changed (204 otherwise); every link keeps its id, so htmx puts focus back
+   on the same link after a swap. The list is not a live region: a document finishing changes
+   the tab title ("My documents (4 of 6 finished)"), not what is being read.
+   A row has one next step and Delete; its label, icon and next step are its state
+   (web/states.py). A stopped row offers "Try again" as a form when a try is left. #}
 {% if page_title|default("") %}<title>{{ page_title }} | ReadableSTEM</title>
 {% endif %}
 {% set list_url = list_url|default("/app/documents") %}
+{# What a screen reader hears after "Delete" and the other row controls. Two rows with one name
+   (a file uploaded again) are told apart by when they were uploaded. #}
+{% macro row_name(row) %}<span class="visually-hidden"> {{ row.control_name }}{% if row.twin %}, uploaded {{ row.created_at|utc_short }}{% endif %}</span>{% endmacro %}
 <div id="documents" class="documents"{% if documents.unfinished %} hx-get="{{ list_url }}{{ "&" if "?" in list_url else "?" }}v={{ documents.version }}" hx-trigger="{{ poll_trigger }}" hx-swap="outerHTML"{% endif %}>
-  <p class="documents-summary">{{ documents.summary }}.</p>
   {% set next = documents.review_next %}
-  {% if next %}
-  <p><a class="button" id="review-next" href="/jobs/{{ next.id }}/review">Review next<span class="visually-hidden">: {{ next.name }}</span></a></p>
-  {% endif %}
-  {% for group in documents.groups if group.rows %}
-  <h3 id="docs-{{ group.key }}">{{ group.heading }} ({{ group.rows|length }})</h3>
+  <div class="list-head">
+    <p class="documents-summary">{{ documents.summary }}.</p>
+    {% if next %}<a class="button" id="review-next" href="/jobs/{{ next.id }}/review">Review next<span class="visually-hidden">: {{ next.name }}</span>{{ icon("arrow") }}</a>{% endif %}
+  </div>
   <div class="table-scroll">
-  {# Explicit roles: below 600 px the rows are shown as stacked blocks (app.css), and
-     some browsers drop a table's semantics when its display changes. #}
-  <table class="doc-table" role="table" aria-labelledby="docs-{{ group.key }}">
+  {# Explicit roles: on a phone the rows are shown as stacked blocks (app.css), and some
+     browsers drop a table's semantics when its display changes. #}
+  <table class="doc-table" role="table" aria-label="Documents">
     <thead role="rowgroup">
       <tr role="row">
         <th scope="col" role="columnheader">Document</th>
         <th scope="col" role="columnheader">Status</th>
-        <th scope="col" role="columnheader">Deleted automatically</th>
-        <th scope="col" role="columnheader">Actions</th>
+        <th scope="col" role="columnheader">Deletes</th>
+        <th scope="col" role="columnheader">Next step</th>
       </tr>
     </thead>
     <tbody role="rowgroup">
-      {% for row in group.rows %}
+      {% for row in documents.rows %}
       <tr role="row">
         <th scope="row" role="rowheader">
-          <a id="doc-{{ row.id }}" href="/jobs/{{ row.id }}">{{ row.name }}</a>
-          <span class="doc-file">{% if row.file_note %}File: {{ row.file_note }}<br>{% endif %}{{ row.page_words }}{% if row.part_label %}, part of a larger file{% endif %} · uploaded {{ row.created_at|utc }}{% if row.exam_mode %} · {{ exam_words.short }}{% endif %}</span>
+          <a class="doc-name" id="doc-{{ row.id }}" href="/jobs/{{ row.id }}">{{ row.name }}</a>
+          <span class="doc-file">{% if row.file_note %}{{ row.file_note }} · {% endif %}{{ row.page_words }}{% if row.part_label %}, part of a larger file{% endif %}{% if row.exam_mode %} · {{ exam_words.short }}{% endif %}</span>
         </th>
-        <td role="cell" data-label="Status"><span class="status-badge status-{{ row.badge }}">{{ row.label }}</span></td>
-        <td role="cell" data-label="Deleted automatically">{{ row.retain_until|utc }}{% if row.ending %}<br><strong>{{ row.ending }}</strong>{% endif %}</td>
-        <td role="cell" class="row-actions">
+        <td role="cell">{{ status_badge(row.badge, row.label) }}</td>
+        <td role="cell" data-label="Deletes">{{ row.retain_until|utc_short }}{% if row.ending %}<br><strong>{{ row.ending }}</strong>{% endif %}</td>
+        <td role="cell">
+          <div class="row-actions">
           {% set step = row.action %}
           {% if step and step.form %}
           {% call form("job.retry", step.href, {"class": "inline-form"}) %}
-            <button type="submit" id="act-{{ row.id }}" class="button-secondary button-small">{{ step.label }}<span class="visually-hidden"> {{ row.control_name }}</span></button>
+            <button type="submit" id="act-{{ row.id }}" class="button-secondary button-small">{{ step.label }}{{ row_name(row) }}</button>
           {% endcall %}
           {% elif step %}
-          <a id="act-{{ row.id }}" class="row-primary" href="{{ step.href }}">{{ step.label }}<span class="visually-hidden"> {{ row.control_name }}</span></a>
+          <a id="act-{{ row.id }}" class="act" href="{{ step.href }}">{{ step.label }}{{ row_name(row) }}{{ icon("download" if step.kind == "download" else "arrow") }}</a>
           {% endif %}
-          <a id="del-{{ row.id }}" class="danger-link" href="/jobs/{{ row.id }}/delete?from=app">Delete<span class="visually-hidden"> {{ row.control_name }}</span></a>
+          <a id="del-{{ row.id }}" class="row-delete" href="/jobs/{{ row.id }}/delete?from=app">Delete{{ row_name(row) }}</a>
+          </div>
         </td>
       </tr>
       {% endfor %}
     </tbody>
   </table>
   </div>
-  {% endfor %}
 </div>

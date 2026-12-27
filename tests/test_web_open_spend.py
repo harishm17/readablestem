@@ -240,7 +240,7 @@ def test_a_new_account_is_told_what_its_money_covers_and_an_invited_one_is_not(t
     spent, and a document it does not cover says so while it waits."""
 
     def covered(client, path: str) -> int:
-        found = re.search(r"About (\d+) more pages? can be read today", client.get(path).text)
+        found = re.search(r"about (\d+) more pages? today", client.get(path).text)
         assert found, path
         return int(found[1])
 

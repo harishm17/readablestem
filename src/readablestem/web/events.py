@@ -121,9 +121,10 @@ NAMES = (
 OUTCOME_KINDS = ("heading", "paragraph", "equation", "figure", "list_item", "table", "page")
 # kept: the proposal stood as the tool had it (a flag that was false). edited, replaced (the
 # other reading was taken: a typed choice for a doubtful symbol),
-# replaced_crop and replaced_reader (the crop's reading, or the page reader's after "Read again",
-# was taken, `REPLACED_BY_SOURCE`), rejected (the original stays), removed: a flag that was true,
-# or, with the reason "none", a correction nobody was asked for. added: content put in by hand.
+# replaced_crop and replaced_reader (the crop's reading, or the page reader's after it was read
+# again, was taken, `REPLACED_BY_SOURCE`), rejected (the original stays), removed: a flag that was
+# true, or, with the reason "none", a correction nobody was asked for. added: content put in by
+# hand.
 OUTCOMES = (
     "kept",
     "edited",

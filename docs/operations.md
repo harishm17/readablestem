@@ -15,7 +15,7 @@ variables: [deploy-railway.md](deploy-railway.md).
 | Deploy health check of `/healthz` | On every deploy, Railway | A new deployment takes traffic only once `/healthz` answers (timeout 300 s) |
 | Outside-in check of `/readyz` | About 4 times a day, GitHub Actions `uptime.yml` (asked for every 5 minutes; "Health, readiness and shutdown") | Skips unless the repo variable `LIVE_URL` is set; a failed run is emailed by GitHub. This is the only check of `/readyz` |
 | Outside-in check of `/healthz/ops` and `/demo` | A few times a day, GitHub Actions `uptime.yml` (asked for every 3 hours) | Same variable and the same email. GitHub turns scheduled workflows off after 60 days with no commit to a public repository ("Health, readiness and shutdown") |
-| Dependency updates | Weekly, Dependabot | One grouped PR per ecosystem (uv, actions, Docker) |
+| Dependency updates | Monthly, Dependabot | One grouped PR per ecosystem (uv, actions, Docker) |
 
 The same tasks run by hand:
 
@@ -46,7 +46,7 @@ the crops, the result JSON, the HTML, the filename, the review edits and the ste
 the database cascade alone.
 
 Every sentence about retention is written in `web/retention.py` from the settings: the job page's
-"Kept until ..." line (under the status box, with "Keep for 7 days" beside it), the notice that
+line that says when the document is deleted (`#retention-line`, with "Keep for 7 days" beside it), the notice that
 names the new time after an action that moved it by an hour or more, the expired-document page and
 the list's mark on a document with `LAST_HOURS` (6) or less left. A download restarts the clock
 silently: it has no notice to put the time in.
@@ -535,7 +535,7 @@ it is fixed. Two limits to know:
 - GitHub **disables scheduled workflows in a public repository after 60 days with no commit** (it
   mails a notice when it does). With no commits there are no checks and no alerts. After a long
   quiet spell open the Actions tab, choose "Uptime", and press "Enable workflow", or push any
-  commit. Dependabot's weekly PRs normally keep it alive, but only once merged.
+  commit. Dependabot's monthly PRs keep it alive only once merged.
 
 When the 503 names `cron`: look at the `cron` service's deployments (`ops cron` failing, or the
 service stopped). When it names `backup`: look at its latest deployment for `backup_failed
@@ -834,23 +834,25 @@ Nothing it prints is document content.
 
 ## CI and dependency updates
 
-`ci.yml` runs on every push to `main` and every pull request:
+`ci.yml` runs on every push to `main` and every pull request. On `main` it skips what the merged
+pull request already passed on the same tree ([development.md](development.md), "CI"):
 
 | Job | What it checks |
 |---|---|
+| `tested` | On a push to `main`, whether the merged pull request's run passed on exactly this tree. If so, only `static` on 3.14 runs; if it cannot tell, everything runs |
 | `static` (3.12, 3.14) | `ruff check`, `ruff format --check`, `ty check src`, `scripts/dead_code.py` (no function, class, method or property of the package without a caller in `src` or `scripts`; tests do not count), a compile of every Python file and an import of every module |
-| `pytest` (shards) | `pytest -n logical --shard i/3` on Python 3.12, the version production runs (offline, parallel; Postgres tests use the embedded server). Python 3.14 gets the `static` checks only. Rules and sharding: [development.md](development.md), "CI" |
+| `pytest` (shards) | `pytest -n logical --shard i/6` on Python 3.12, the version production runs (offline, parallel; Postgres tests use the embedded server). Python 3.14 gets the `static` checks only. Rules and sharding: [development.md](development.md), "CI" |
 | `shard-coverage` | Every collected test ran in exactly one shard, and every route of the app gave some test its own answer (not only a refusal) |
-| `ci-passed` | Fails if any other job failed or was cancelled; the one check to require in branch protection |
+| `ci-passed` | Fails if any other job failed, was cancelled, or was skipped without `tested` saying so; the one check to require in branch protection |
 | `postgres` | `alembic upgrade head` and `alembic check` (models match migrations), then `pytest -m postgres`, against a Postgres 18 service container (the major the backup image uses). Zero collected tests fails the job |
-| `browser` | `pytest -m browser -n 3 --dist loadfile --shard i/2` (two jobs) with Playwright Chromium (axe-core checks); the browsers and axe-core are cached; zero collected tests fails the job |
+| `browser` | `pytest -m browser -n 3 --dist loadfile --shard i/4` (four jobs) with Playwright Chromium (axe-core checks); the browsers and axe-core are cached; zero collected tests fails the job |
 | `dependency-audit` | `pip-audit` over the exported lock (all groups and extras); any known vulnerability fails the job. An unfixable one needs a commented ignore entry in the workflow |
 | `CodeQL` (own workflow) | CodeQL for Python and GitHub Actions on push to main and weekly |
 | `docker` | Builds the image production deploys (no push; `INSTALL_LATEXML=true`, as on Railway) and checks the entry point, the non-root user, LaTeXML and ImageMagick's locked-down policy |
-| `eval-gate` | When a change touches the package: `readablestem eval burden --against data/eval/burden-corpus.json --same`, a replay of the corpus from its recorded answers. Fails when a page says something else, or an upload asks for other decisions, than the committed record has (docs/eval.md, "The replay record, and CI"). The tasks that call a model are measured by hand |
+| `eval-gate` | When a change touches the package: `readablestem eval burden --against data/eval/burden-corpus.json --same`, a replay of the corpus from its recorded answers, in two shards that each replay half of the files (`scripts/eval_gate_shard.py`). Fails when a page says something else, or an upload asks for other decisions, than the committed record has (docs/eval.md, "The replay record, and CI"). The tasks that call a model are measured by hand |
 | `secret-scan` | gitleaks over the full history |
 
 Every action is pinned to a commit SHA with its tag in a comment; Dependabot proposes
-updates weekly. `eval-guard.yml` fails a pull request that changes a model constant or a
+updates monthly. `eval-guard.yml` fails a pull request that changes a model constant or a
 prompt without the matching `data/eval/latest-*.json` (label `eval-unchanged` or trailer
 `Eval-Unchanged: <reason>` to opt out). See `docs/eval.md`, "Eval guard".
