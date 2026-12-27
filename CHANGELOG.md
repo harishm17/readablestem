@@ -21,6 +21,9 @@
 - My documents and the page chooser stay quick while a large file waits for its pages to be chosen: the file
   is read from the database only to show the chooser and to cut out parts. With a 96 MB file waiting, My
   documents takes 15 ms of server time, not 570.
+- A long document of photographed pages converts. Its pictures come back in several messages, up to 400 MB
+  in all; before, more than 128 MB (about 33 pages) ended the job as if the file had crashed the converter.
+  A document over the new limit is told so, and to split it into smaller parts.
 
 ## Pipeline 0.5.42, render 19 (2026-12-27): the whole site redrawn and reworded, and review asks only what matters
 

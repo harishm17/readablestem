@@ -85,6 +85,7 @@ from readablestem.web.db import (
     JobStatus,
     User,
     session_scope,
+    stored_crops,
     utcnow,
 )
 from readablestem.web.deps import (
@@ -2551,8 +2552,7 @@ def cancel_job(request: Request, job_id: str, user: UserDep) -> Response:
 
 
 def _crops(session: Session, job_id: str) -> dict[str, bytes]:
-    blobs = session.scalars(select(Blob).where(Blob.job_id == job_id, Blob.kind == "crop"))
-    return {b.element_id: b.content for b in blobs if b.element_id}
+    return dict(stored_crops(session, job_id))
 
 
 # --------------------------------------------------------------------------- results

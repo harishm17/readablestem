@@ -10,6 +10,7 @@ import base64
 import functools
 import json
 import os
+import random
 import re
 import socket
 import subprocess
@@ -18,6 +19,7 @@ import time
 from datetime import timedelta
 from pathlib import Path
 
+import pymupdf
 import pytest
 from sqlalchemy import select
 
@@ -330,6 +332,55 @@ def worker_with(env, **kwargs) -> Worker:
     )
 
 
+def pages_with_photographs(path: Path, pages: int) -> Path:
+    """A sentence and a photograph a page, each picture's crop about 6 MB."""
+    side = 1400
+    noise = random.Random(1)
+    with pymupdf.open() as doc:
+        for number in range(pages):
+            page = doc.new_page(width=612, height=792)
+            page.insert_text((54, 72), f"Specimen {number} was photographed under a microscope.")
+            picture = pymupdf.Pixmap(pymupdf.csRGB, side, side, noise.randbytes(side**2 * 3), 0)
+            page.insert_image((54, 120, 558, 624), stream=picture.tobytes("jpeg"))
+        doc.save(path)
+    return path
+
+
+def test_a_result_larger_than_one_frame_is_stored_whole_up_to_the_limit_for_one_result(
+    env, monkeypatch, tmp_path
+):
+    """A long document of photographs came back in one frame, over what a frame may be, and the job
+    said the file crashed the converter."""
+    file = pages_with_photographs(tmp_path / "photographs.pdf", 3)
+    monkeypatch.setattr(protocol, "MAX_FRAME_BYTES", 14 * 2**20)
+    monkeypatch.setattr(isolated_convert, "HELD_BYTES", 14 * 2**20)
+    # (the made-up answers of the page reader hold no figure)
+    env.settings = env.settings.model_copy(update={"feature_page_reader": False})
+    job_id = queue_job(env, file=file)
+    assert worker_with(env).run_once() == job_id
+    assert env.job(job_id).status == "done"
+    with session_scope(env.ctx.factory) as session:
+        crops = session.scalars(
+            select(Blob.content).where(Blob.job_id == job_id, Blob.kind == "crop")
+        ).all()
+    assert len(crops) == 3 and sum(map(len, crops)) > 14 * 2**20
+
+    monkeypatch.setattr(isolated_convert, "MAX_KEPT_BYTES", 14 * 2**20)
+    job_id = queue_job(env, file=file)
+    assert worker_with(env).run_once() == job_id
+    job = env.job(job_id)
+    assert job.status == "failed" and job.error_code == "result_too_large"
+    assert "Split it into smaller parts" in job_error_message(job.error_code)
+
+
+def test_a_child_that_repeats_a_picture_is_refused():
+    c = conversion()
+    frame = [b'{"op": "crops", "ids": ["a"]}', b"png"]
+    c._handle(frame)
+    with pytest.raises(_Protocol):
+        c._handle(frame)
+
+
 def test_a_poison_pdf_fails_its_job_at_once_and_the_next_job_converts(env):
     fault, code = ("abort", "conversion_crashed")
     poisoned = queue_job(env, age_s=10)
@@ -493,8 +544,9 @@ def test_a_frame_cut_short_is_the_end_and_an_oversized_one_is_refused():
         b'{"op": "format_disk"}',
         b'{"op": "progress", "id": 1, "done": "1", "total": 2}',
         b'{"op": "stage", "id": 1, "event": {"stage": "nonsense"}}',
-        b'{"op": "done", "result": {}, "crop_ids": []}',
-        b'{"op": "done", "result": {}, "crop_ids": ["a"]}',
+        b'{"op": "done", "result": {}, "crops": 0}',
+        b'{"op": "done", "result": {}, "crops": 1}',
+        b'{"op": "crops", "ids": ["a"]}',
         b'{"op": "reported", "kind": "nonsense", "code": "c", "element": null}',
         b'{"op": "reported", "kind": "equation", "code": 5, "element": null}',
     ],

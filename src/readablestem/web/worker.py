@@ -73,8 +73,7 @@ queue is safe with several workers or instances:
 
 Failures become `Job.error_code` categories: `LayoutError.code`, "budget_<scope>",
 "timeout", "conversion_crashed", "conversion_oom", "conversion_interrupted", "store_failed",
-"model_not_configured" or
-"internal_error". A finished job
+"result_too_large", "model_not_configured" or "internal_error". A finished job
 can carry a code too (`result_outcome`): "budget_<scope>" when a spend cap stopped model
 work part way (the result is partial), "model_unanswered" when the model service failed for
 part of it, "pages_not_converted" when pages (or handwriting on typed pages) were kept as
@@ -182,6 +181,9 @@ TIMEOUT_GRACE_S = 30.0
 # One retry of the result write after a transient database error (connection lost,
 # database locked) before the job is failed with "store_failed".
 STORE_RETRY_DELAY_S = 1.0
+# Crops are written to the database this much at a time: given all at once, the driver holds a
+# copy of every one until the last is sent.
+CROPS_WRITE_BYTES = 16 * 1024 * 1024
 # The retention backstop: first run this long after the loop starts, then this often.
 PURGE_FIRST_S = 600.0
 PURGE_EVERY_S = 3600.0
@@ -1386,6 +1388,7 @@ class Worker:
         earlier = self._earlier_version(session, job, keep_snapshot=ahead)
         if not ahead:
             session.execute(delete(Blob).where(Blob.job_id == job.id, Blob.kind == "crop"))
+            unsent = 0
             for element_id, png in crops.items():
                 session.add(
                     Blob(
@@ -1396,6 +1399,10 @@ class Worker:
                         content=png,
                     )
                 )
+                unsent += len(png)
+                if unsent >= CROPS_WRITE_BYTES:  # the driver copies all it is given at once
+                    session.flush()
+                    unsent = 0
         if earlier is not None:
             self._carry_decisions(session, job, result, crops, earlier, attempt, ahead=ahead)
         # A part of a longer file: its pages are numbered as in that file.

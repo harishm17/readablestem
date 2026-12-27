@@ -134,7 +134,7 @@ def make_isolated(
             str(int(LIMIT_S)),
         ],
         child_environment(),
-        # Written as it is made: the crops can be 128 MB, and this process holds them already.
+        # Written as it is made: the crops can be 400 MB, and this process holds them already.
         lambda stdin: pickle.dump((inputs, options), stdin, protocol=pickle.HIGHEST_PROTOCOL),
         LIMIT_S,
         waiting=waiting,

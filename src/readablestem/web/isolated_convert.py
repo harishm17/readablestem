@@ -38,6 +38,8 @@ Outcomes, mapped to `Job.error_code` by `web.worker.error_code_for`:
   or the CPU limit: `ConversionTimeout`, "timeout";
 - it cannot start, or cannot read a message this process sent it (it says which, by the
   exception's type): `ConversionUnavailable`, "conversion_unavailable", the service's fault;
+- its answer is more than this process takes (`MAX_KEPT_BYTES`: a hundred photographed pages can
+  be): `ConversionTooLarge`, "result_too_large";
 - the worker cancels the attempt (deleted, taken over, shutting down): the child is killed
   within `POLL_S` and `BudgetExceeded("cancelled")` is raised.
 
@@ -123,6 +125,12 @@ MAX_REPORTED_CHARS = 120
 MIN_IN_FLIGHT = 4
 # What the parent holds of the child's output at once (queued, being read, being handled).
 HELD_BYTES = protocol.MAX_FRAME_BYTES
+# What the parent takes of one result in all: the crops it keeps until the job is stored, and
+# whatever is held beside them. Making the finished page of 100 photographed pages (383 MB of
+# crops) took 2.2 GB in this process and its child, and each MB of crops adds 4.4 MB. So this much
+# takes 2.3 GB, which fits in production's 8 GB beside the other uses of this process (0.9 GB) and
+# upload checks at their worst (4.7 GB): docs/deploy-railway.md, "Memory, CPU and request size".
+MAX_KEPT_BYTES = 400 * 1024 * 1024
 # The modules whose pydantic models are what a step asks a model for.
 _SCHEMA_MODULES = frozenset(
     f"readablestem.pipeline.{name}"
@@ -222,6 +230,14 @@ class ConversionTimeout(ConversionFailed):
     """The child ran past its time (wall clock or CPU)."""
 
     code = "timeout"
+
+
+class ConversionTooLarge(ConversionFailed):
+    """The child's answer is more than this process takes (`MAX_KEPT_BYTES`, a frame over
+    `MAX_FRAME_BYTES`, more parts than `MAX_PARTS`): the document has too many large pictures,
+    and in smaller parts each has a limit of its own."""
+
+    code = "result_too_large"
 
 
 class _Protocol(Exception):
@@ -415,6 +431,8 @@ class _Conversion:
         # process's memory.
         self.frames: queue.Queue[Any] = queue.Queue()
         self.held = 0
+        self.crops: dict[str, bytes] = {}  # the result's pictures so far, kept to the end
+        self.kept = 0  # the bytes of the frames they came in
         self.held_changed = threading.Condition()
         self.refused = False
         self.closed = threading.Event()
@@ -505,7 +523,7 @@ class _Conversion:
         try:
             while (parts := protocol.read_frame(sock, admit=self._admit)) is not None:
                 self.frames.put((parts, sum(len(p) for p in parts)))
-        except ValueError:  # a frame over the limit, or one that is not a frame
+        except ValueError:  # over a limit (`_admit`'s too), or not a frame
             self.refused = True
         except OSError as exc:  # the socket failed under the reader: the end, and why
             log_event(
@@ -519,18 +537,23 @@ class _Conversion:
 
     def _admit(self, size: int) -> bool:
         """Wait until `size` more bytes of the child's output may be held; False once the
-        run is over. A frame is always admitted when nothing else is held."""
+        run is over. A frame is always admitted when nothing else is held, unless it would take
+        what is held and kept past `MAX_KEPT_BYTES`: ValueError, before any of it is read."""
         with self.held_changed:
             while self.held and self.held + size > HELD_BYTES and not self.closed.is_set():
                 self.held_changed.wait(0.5)
             if self.closed.is_set():
                 return False
+            if self.kept + self.held + size > MAX_KEPT_BYTES:
+                raise ValueError("answer too large")
             self.held += size
         return True
 
-    def _release(self, size: int) -> None:
+    def _release(self, size: int, *, kept: bool = False) -> None:
         with self.held_changed:
             self.held -= size
+            if kept:
+                self.kept += size
             self.held_changed.notify_all()
 
     def _send(self, parts: list[bytes]) -> None:
@@ -602,16 +625,19 @@ class _Conversion:
                 if item is _EOF:
                     raise self._ended()
                 parts, size = item
+                crops = len(self.crops)
                 try:
                     output = self._handle(parts)
                 except _Protocol as exc:
                     log_event(logger, "conversion_child_protocol", logging.ERROR, what=str(exc))
                     raise ConversionCrashed("the child broke the protocol") from None
                 finally:
-                    self._release(size)
+                    del item, parts  # (the next wait would hold the frame beside its crops)
+                    self._release(size, kept=len(self.crops) > crops)
                 if output is not None:
                     return output
         finally:
+            self.crops = {}  # the output has its own; a failure's traceback holds this object
             self.reap()
 
     def _ended(self) -> ConversionFailed:
@@ -627,7 +653,7 @@ class _Conversion:
         self.reap()
         if self.refused:
             log_event(logger, "conversion_child_frame_refused", logging.ERROR)
-            return ConversionCrashed("the child sent more than a result may be")
+            return ConversionTooLarge("the child sent more than a result may be")
         if code is not None and code < 0:
             number = -code
             kills = cgroup_oom_kills()
@@ -725,8 +751,11 @@ class _Conversion:
         if op == "tags":
             unsaid = _valid(TagFacts, header["facts"])
             return lambda: self._tagged(unsaid)
+        if op == "crops":
+            crops = self._new_crops(header["ids"], blobs)
+            return lambda: self.crops.update(crops)
         if op == "done":
-            output = self._done(header, blobs)
+            output = self._done(header)
             return lambda: output
         if op == "error":
             failure = self._error(header)
@@ -883,18 +912,29 @@ class _Conversion:
             return
         self._reply(ident, value=value)
 
-    def _done(self, header: dict[str, Any], crops: list[bytes]) -> ConversionOutput:
-        ids = header["crop_ids"]
+    def _new_crops(self, ids: Any, blobs: list[bytes]) -> dict[str, bytes]:
+        """The pictures of one "crops" frame, by element id: at least one, none sent before, so
+        a child cannot send such frames for ever."""
         if not (
             isinstance(ids, list)
-            and len(ids) == len(crops)
+            and len(ids) == len(blobs) > 0
             and all(isinstance(i, str) for i in ids)
         ):
+            raise _Protocol("crops")
+        crops = dict(zip(ids, blobs, strict=True))
+        if len(crops) != len(ids) or not self.crops.keys().isdisjoint(crops):
+            raise _Protocol("crops")
+        if len(self.crops) + len(crops) > protocol.MAX_PARTS:
+            raise ConversionTooLarge("the child sent more than a result may be")
+        return crops
+
+    def _done(self, header: dict[str, Any]) -> ConversionOutput:
+        if header["crops"] != len(self.crops):  # it says how many it sent
             raise _Protocol("crops")
         try:
             return ConversionOutput(
                 result=DocumentResult.model_validate(header["result"]),
-                crops=dict(zip(ids, crops, strict=True)),
+                crops=self.crops,
                 facts=StepFacts.model_validate(facts) if (facts := header.get("facts")) else None,
             )
         except ValueError:  # pydantic's ValidationError

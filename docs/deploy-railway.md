@@ -434,10 +434,17 @@ address-space cap of 768 MB, and 8 times the file more until it loads a page. It
 process (`MAX_CONCURRENT_UPLOADS`), files checked before their turn included; the checked bytes of those
 (at most 100 MB each) wait in the web process. If hostile files filled every cap, that is 4.7 GB of address space.
 
+A document of photographed pages is the other large case,
+because each page is kept as a picture of 4 to 8 MB: for 100 pages with 383 MB of pictures the web process
+and its child together peaked at 2.2 GB, while the finished page was made (2026-12-27, every page kept as a picture), and
+each further MB of pictures adds 4.4 MB. So the web process takes at most 400 MB of one conversion's answer
+(`isolated_convert.MAX_KEPT_BYTES`), which is 2.3 GB at the peak.
+
 `.railway/railway.ts` sets no memory limit for `web` (nor CPU). Leave it unset: Railway bills memory by
 use, not by what is allowed. The service then has the plan's 8 GB (`railway metrics --memory`, 2026-12-27;
-the most used in the week before was 0.64 GB), which holds that worst case, a dense 100-page conversion (2 GB)
-and a web process of 1.2 GB together. If you set a limit (Settings > Resource limits, **confirm**), **4 GB** is
+the most used in the week before was 0.64 GB), which holds that worst case, a conversion (2 GB for a
+dense 100-page document) and a web process of 1.2 GB together; or that worst case, 2.3 GB for the largest
+answer (the web process's first 0.3 GB is in it) and 0.9 GB for what else the web process does. If you set a limit (Settings > Resource limits, **confirm**), **4 GB** is
 the least: a dense 100-page document and the web process fit, but not hostile uploads that fill every cap beside
 them (the kernel then ends the process it picks, first of all the conversion).
 
