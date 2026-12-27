@@ -40,7 +40,7 @@ from readablestem.pipeline import (
     output_chars,
 )
 from readablestem.web import export_store, ranges
-from readablestem.web.db import Blob, Job, JobStatus, utcnow
+from readablestem.web.db import Job, JobStatus, stored_crops, utcnow
 
 # A part's file name is "<name> (pages 31-59).pdf" (`web.routes.parts.part_filename`).
 _PART_SUFFIX = re.compile(r"\s*\(pages [^)]*\)\s*$")
@@ -156,10 +156,7 @@ def combined_html(session: Session, kept: list[KeptPart]) -> tuple[str, str]:
             result = DocumentResult.model_validate(item.job.result_json or {})
         except ValidationError:
             raise combine.CombineError("unreadable_part") from None
-        blobs = session.scalars(
-            select(Blob).where(Blob.job_id == item.job.id, Blob.kind == "crop")
-        ).all()
-        crops = {b.element_id: b.content for b in blobs if b.element_id}
+        crops = dict(stored_crops(session, item.job.id))
         # A part stored before decorations were settled is settled as its own page is when it
         # is made again (`review.rerender_html`), so a decoration reads the same in both.
         first: dict[str, Fix] = {}

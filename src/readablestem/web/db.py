@@ -17,7 +17,7 @@ a time), content-free by construction: no column can hold text from a document.
 from __future__ import annotations
 
 import uuid
-from collections.abc import Callable, Generator
+from collections.abc import Callable, Generator, Iterator
 from contextlib import contextmanager
 from datetime import UTC, date, datetime
 from enum import StrEnum
@@ -355,6 +355,24 @@ class Blob(Base):
     job: Mapped[Job] = relationship(back_populates="blobs")
 
     __table_args__ = (UniqueConstraint("job_id", "kind", "element_id", name="uq_blob_slot"),)
+
+
+# Crops read back from the database at once. The driver holds what it fetches and the row made of
+# it, and a photographed page's crop is 4 to 8 MB.
+CROPS_READ_AT_ONCE = 4
+
+
+def stored_crops(session: Session, job_id: str) -> Iterator[tuple[str, bytes]]:
+    """Each stored picture of a job, `(element id, PNG)`, a few read at a time: all of them can
+    be `isolated_convert.MAX_KEPT_BYTES`, and one query for all held them two times more."""
+    rows = session.execute(
+        select(Blob.element_id, Blob.content)
+        .where(Blob.job_id == job_id, Blob.kind == "crop")
+        .execution_options(yield_per=CROPS_READ_AT_ONCE)
+    )
+    for element_id, png in rows:
+        if element_id:
+            yield element_id, png
 
 
 def upload_of(session: Session, job_id: str) -> bytes | None:

@@ -2037,6 +2037,7 @@ whose worker died is requeued when its lease runs out, whichever worker notices 
   | `access_removed` | The owner was removed from the allowlist |
   | `timeout` | The conversion ran past its time limit (or, in its child, its CPU limit) |
   | `conversion_crashed` | The conversion's child process died of a signal or exited without an answer (MuPDF aborting, a segfault). Failed at once, not retried; not offered "Try again" |
+  | `result_too_large` | The conversion's answer was more than the web process takes: 400 MB in all, nearly all of it crops, which is about 100 photographed pages of 4 MB or 50 of 8 MB. Known only at the end, because a page's crop is cut after the page is read. The person is told to split the document; not offered "Try again" |
   | `conversion_unavailable` | The conversion's child could not start (an import failed, a library or the table model file is missing; exit status 1 or 72, or a "startup" error from it), or could not read a message the worker sent it (a "link" error, logged as `conversion_child_link_failed`). The service's fault, not the PDF's: logged at ERROR (`conversion_child_unavailable`, type only); offered "Try again"; a self-check at worker start (`conversion_child_check_ok` or `_failed`) says so early |
   | `conversion_interrupted` | The conversion's child was killed from outside twice (SIGKILL that this process did not send, SIGTERM, SIGHUP or SIGINT: the kernel's OOM killer with other work on the host using the memory, an operator, the host): the first kill is run once more (`conversion_child_retry`), so a job is not blamed on its PDF for another request's memory. The service's side, not the PDF's: offered "Try again" (bounded by `MAX_RETRIES_PER_JOB`), and the finished steps are kept for it |
   | `conversion_oom` | The conversion's child ran out of memory (`MemoryError` under its address-space cap), or the kernel's OOM killer took it on both runs (the cgroup's `oom_kill` counter in `memory.events` rose each time). Failed at once; not offered "Try again" |
@@ -2117,7 +2118,7 @@ a dead end:
 
 | The document | The button | Why |
 |---|---|---|
-| Failed with `timeout`, `lease_expired`, `conversion_unavailable`, `conversion_interrupted`, `store_failed`, `internal_error`, `budget_daily` or `model_not_configured` ("Stopped: not caused by your file"), or with a code this version does not know ("Stopped", which names the step it stopped in) | "Try again (N left)" | Stopped by something that is not about the file, or not known to be. The file's own stops (a handwritten or scanned file, `no_content`), the limits (`budget_job_*`, `conversion_oom`) and a removed account are not offered a retry: it would stop the same way. With no tries left the state is "Stopped", says how many times it was tried, and offers only "Upload it again as a new document" |
+| Failed with `timeout`, `lease_expired`, `conversion_unavailable`, `conversion_interrupted`, `store_failed`, `internal_error`, `budget_daily` or `model_not_configured` ("Stopped: not caused by your file"), or with a code this version does not know ("Stopped", which names the step it stopped in) | "Try again (N left)" | Stopped by something that is not about the file, or not known to be. The file's own stops (a handwritten or scanned file, `no_content`), the limits (`budget_job_*`, `conversion_oom`, `result_too_large`) and a removed account are not offered a retry: it would stop the same way. With no tries left the state is "Stopped", says how many times it was tried, and offers only "Upload it again as a new document" |
 | Finished with `budget_daily`, or converted while the model was not answering | "Convert the missing items" | Only the items that were not converted are sent again |
 
 `POST /jobs/{id}/retry` (owner only, CSRF, rate limits `retry` per address and `retry_user`
@@ -2191,7 +2192,7 @@ is `convert_isolated`, which has `convert_pdf`'s signature.
   in the parent, against the job caps and the daily cap, and every database write is the
   parent's. Child to parent messages are JSON plus raw bytes, validated (a model request
   is bounded in images, tokens and size; its schema must be a pydantic model of this package);
-  the parent never unpickles what the child sends. A model request is sent only for a model the deployment is configured with (every `*_model` setting and the fallbacks) and a schema one of the steps defines; progress must satisfy 0 <= done <= total <= `MAX_PAGES_PER_JOB`; at most `max(4, 2 x concurrency)` requests are open at once. The parent holds at most 128 MB of the child's output at once (a frame over that is refused and the job fails `conversion_crashed`, `conversion_child_frame_refused`; later frames wait on the socket), read in place without a second copy. The result comes back as JSON
+  the parent never unpickles what the child sends. A model request is sent only for a model the deployment is configured with (every `*_model` setting and the fallbacks) and a schema one of the steps defines; progress must satisfy 0 <= done <= total <= `MAX_PAGES_PER_JOB`; at most `max(4, 2 x concurrency)` requests are open at once. At most 128 MB of the child's output waits to be handled at once (later frames wait on the socket), read in place without a second copy. The result's crops come first, in frames of about 8 MB, and the parent keeps them to the end: with what waits, at most 400 MB (`MAX_KEPT_BYTES`; the reason is in docs/deploy-railway.md, "Memory, CPU and request size"). An answer over that, or one frame over 128 MB, is refused before it is read, and the job fails `result_too_large` (`conversion_child_frame_refused`). A crop sent twice or with a name over 64 characters, or a last frame that counts other crops than came, is not the protocol: `conversion_crashed`. So is a child that does not read an answer for 60 s (`REPLY_LIMIT_S`): the loop that ends a child also answers it, and must not wait for ever. The result comes back as JSON
   (`DocumentResult`) and PNG crops, and is the same as an in-process run's apart from the
   timings (`tests/test_web_isolated_convert.py`). A model call still running when the child is
   killed finishes and settles in the parent; its spend counts, as an abandoned thread's did.
@@ -2212,11 +2213,12 @@ is `convert_isolated`, which has `convert_pdf`'s signature.
   `timeout`: no thread is left behind, so `conversion_abandoned` no longer happens for a hung
   MuPDF. Deleting the job, losing the lease and shutdown cancel the same way.
 - *Outcomes.* A crash, signal or exit without an answer fails the job at once as
-  `conversion_crashed`, running out of memory as `conversion_oom`, CPU or wall clock as
+  `conversion_crashed`, running out of memory as `conversion_oom`, an answer over its limit as
+  `result_too_large`, CPU or wall clock as
   `timeout` (a kill from outside is run once more, then `conversion_interrupted`, offered "Try
-  again"). None of the three is retried: the same PDF would do the same again, so one poison file costs
+  again"). None of the four is retried: the same PDF would do the same again, so one poison file costs
   one conversion attempt and not three lease expiries (and not three crashes of the whole
-  site). "Try again" is not offered for the first two; `MAX_RETRIES_PER_JOB` still bounds any
+  site). "Try again" is not offered for the first three; `MAX_RETRIES_PER_JOB` still bounds any
   manual try. Errors the pipeline raises (`LayoutError`, budget, configuration) come out as the
   same errors and the same codes as before.
 - *Shutdown.* SIGTERM stops the worker: the attempt is cancelled, the converter kills the child
