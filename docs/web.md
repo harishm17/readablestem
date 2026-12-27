@@ -1578,7 +1578,8 @@ result is stored the same way in `jobs.state_facts` (`states.finished_facts`: wh
 says, the converter version, and whether it has a gap note or a notice to word), so the list,
 the batch page, the course page and the admin queue count name that state with `states.state_of`
 and load no result; a document whose facts say it has something to word, or that has an outcome
-code, has its result read as before. `list_version` (from the jobs' own columns) answers 204 when
+code, has its result read for those words, and its summary still comes from the stored facts.
+`list_version` (from the jobs' own columns) answers 204 when
 nothing changed, otherwise the whole list is swapped. Every link in it has a stable id,
 so htmx puts focus back on the same link after a swap; the list is not a live region,
 but the tab title follows it ("My documents (4 of 6 finished)"). Without JavaScript a

@@ -916,8 +916,10 @@ def load(
     the stored count. One with no decision open and no outcome code reads the facts stored
     with its result (`finished_facts`), and has its result read only when they say it has a
     gap note or a notice to word; one with an outcome code has its result read, since only
-    such a job carries a budget or pages note. A finished job from before `jobs.open_decisions`
-    or `jobs.state_facts` existed has them filled once (the set event, `documents.list_facts`)."""
+    such a job carries a budget or pages note. A result is read for those words alone: what its
+    summary says comes from the stored facts, never from counting every equation again. A
+    finished job from before `jobs.open_decisions` or `jobs.state_facts` existed has them filled
+    once (the set event, `documents.list_facts`)."""
     ids = list(dict.fromkeys(job_ids))
     if not ids:
         return {}
@@ -929,7 +931,7 @@ def load(
         and (r.error_code or not r.open_decisions)
         and not _stored_plain(r)
     ]
-    results: dict[str, tuple[Any, int | None, bool]] = {}
+    results: dict[str, tuple[Any, int | None, bool, Any]] = {}
     if with_result:
         for job in session.scalars(select(Job).where(Job.id.in_(with_result))):
             # The set event stores the list's facts: for a row from before a column, and for
@@ -939,19 +941,20 @@ def load(
                 not job.open_decisions and not _facts_current(job.state_facts)
             ):
                 job.result_json = job.result_json
-            results[job.id] = (job.result_json, job.open_decisions, job.file_current)
+            read = (job.result_json, job.open_decisions, job.file_current, job.state_facts)
+            results[job.id] = read
     out: dict[str, State] = {}
     for r in rows:
-        result, opened, current = results.get(r.id, (None, r.open_decisions, True))
+        unread = (None, r.open_decisions, True, r.state_facts)
+        result, opened, current, stored = results.get(r.id, unread)
         counts = Counts(open=int(opened or 0))
         readable = True
-        if result:
-            try:
-                counts = counts_of(checked.of_result(DocumentResult.model_validate(result)))
-            except ValidationError:
-                readable = False
+        if result and not opened:
+            # Made above when they were missing: only an unreadable result has none.
+            readable = _facts_current(stored)
+            if readable:
+                counts = Counts(0, stored.get("whole"), stored.get("remains") or "")
         elif _stored_plain(r):
-            stored = r.state_facts
             counts = Counts(0, stored.get("whole"), stored.get("remains") or "")
             version = stored.get("version")
             result = {"pipeline_version": version} if version else None
