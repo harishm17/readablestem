@@ -29,7 +29,7 @@ from readablestem.web.page_images import RenderCache
 # 100 pages, about 30 MB for a scanned one.
 CACHE_BYTES = 64 * 1024 * 1024
 LARGEST = CACHE_BYTES // 2
-KEEP_S = 5 * 60  # longer than most people look at one page before they turn to the next
+KEEP_S = 5 * 60  # each page turned asks for the draft again, so this is time without a turn
 CACHE = RenderCache(CACHE_BYTES, largest=LARGEST, keep_s=KEEP_S, from_use=True)
 
 # One lock for each document being asked for; it goes when the last request lets go of it.

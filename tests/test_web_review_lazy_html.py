@@ -152,7 +152,7 @@ def test_a_draft_is_made_once_for_each_version_and_goes_with_its_document(site, 
 
 
 def test_a_draft_is_kept_while_it_is_looked_at_and_not_for_long_after(site, monkeypatch):
-    """A process that did not delete the document itself has to let go of the text by the clock."""
+    """Turning pages keeps it; five minutes without a turn and it is made again."""
     made, real, now = [], assemble.render_html, [1000.0]
     monkeypatch.setattr(page_images, "time", SimpleNamespace(monotonic=lambda: now[0]))
     monkeypatch.setattr(assemble, "render_html", lambda **kw: made.append(1) or real(**kw))

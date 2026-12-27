@@ -159,6 +159,7 @@ class RenderCache:
                 return None
             if self._from_use:
                 self._items[key] = made, time.monotonic() + self._keep_s
+                self._wake()  # should no thread have started when the timer was last set
             self._items.move_to_end(key)
             return made
 
@@ -188,7 +189,7 @@ class RenderCache:
             first = min(until for _, until in self._items.values())
             timer = threading.Timer(max(0.0, first - time.monotonic()), self._expire)
             timer.daemon = True
-            with contextlib.suppress(RuntimeError):  # no thread can start: the next `put` tries
+            with contextlib.suppress(RuntimeError):  # no thread can start: the next use tries
                 timer.start()
                 self._timer = timer
 
