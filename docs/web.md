@@ -1281,9 +1281,11 @@ who should read it or review it with them. Students get the file from the course
   it at every page turned. The access check is asked first, on every request. The page is kept by all it is made
   from: the row's status, attempt, `result_version` and `output_version`, `RENDER_VERSION`, the count of open
   decisions, the day of the last one and the run options with the course's notation; so a write needs to tell
-  nobody, and two web processes are each right on their own. It leaves the memory with the document
-  (`ops.retention.delete_jobs`); a deletion made by another process, as the hourly purge is, leaves it there until
-  its 5 minutes are over, and nobody can ask for it. See docs/output.md "Audiences of notices".
+  nobody, and two web processes are each right on their own. Beside it are the document's equations as its last
+  page was made with them (`drafts.cleaned_equations`, 16 MB in all, 8 MB for one document): the next page, draft
+  or student file, cleans only the new ones, and one that left the document leaves with that page. Both leave the
+  memory with the document (`ops.retention.delete_jobs`); a deletion made by another process, as the hourly purge
+  is, leaves them there until their 5 minutes are over, and nobody can ask for them. See docs/output.md "Audiences of notices".
 - **One check.** Every route loads its job with `job_access(session, job_id, user, need)`, with `need` `"view"`,
   `"review"` or `"owner"`. A stranger or someone whose share was removed gets the same 404 as for an id that does
   not exist; a shared person asking for more than their right gets a 403 page. A document past its retention time
@@ -1998,7 +2000,9 @@ out, whichever worker notices first.
   `web/worker.py`, not settings yet), plus the longest one call may take for each step that is on
   whose calls may take minutes: the page reader (297 s), its close-ups (230 s) and the second look
   (230 s). They follow one another, so no single call can outlast its job: one page has about 12
-  minutes, 100 pages have 62. A 100-page
+  minutes, 100 pages have 62. A call's limit holds for its whole answer, also when the provider only
+  keeps the connection alive (`models.anthropic_client._AnswerLimit`): its page takes the way of any
+  timed-out call, and a call left over from a deleted job ends by then too. A 100-page
   document of the repository's own fixtures converted in 31 s (fake models, one CPU) and in
   193 s with a simulated 2 s of model latency a call (8 at once), so the limit is 16 times
   the slower figure (2026-11-03). Past it the
@@ -2193,7 +2197,7 @@ first answer lets the waiting documents start. `/healthz/ops` answers 503 meanwh
 (`model_service` on the admin page). It is this server's own memory, forgotten on restart.
 
 **A short overload costs seconds, not pages.** A 5xx, an overload or a connection that could not
-be made (`models.base.SendReply.failing`) pauses every request of the process, as a 429 does, and
+be made, refused or not there after 10 s (`models.base.SendReply.failing`, `CONNECT_LIMIT_S`), pauses every request of the process, as a 429 does, and
 is sent again after 1, 2, 4, 8, 15 and 30 seconds (`next_send`). The requests in flight share that
 minute, so a service that stays down is given up once, not once for each page. Nothing is billed
 for those sends.
