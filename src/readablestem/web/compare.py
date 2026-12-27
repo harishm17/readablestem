@@ -110,6 +110,16 @@ class EquationCompare:
         """A difference that changes what a student reads."""
         return any(row.meaning for row in self.rows)
 
+    @property
+    def weight_only(self) -> bool:
+        """All that differs is how a letter is set (bold or plain, upright or italic), which is
+        a note and never the question (core.triage); a script letter is another symbol."""
+        return bool(self.rows) and all(
+            row.what == "Style"
+            and not any(s in row.pdf + row.proposal for s in ("double-struck", "script", "fraktur"))
+            for row in self.rows
+        )
+
 
 def _pdf_style(styles: _LetterStyles) -> str:
     parts = []

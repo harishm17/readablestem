@@ -159,3 +159,24 @@ def test_the_mark_is_only_for_a_reading_the_card_offered():
     # without the form's say-so a matching edit is an ordinary one
     result = handwritten_output().result
     assert CHOICE_KEY not in apply_review(result, ID, "edit", {"latex": "x + y = 2"}).after
+
+
+def test_a_doubt_is_asked_about_even_when_a_letter_is_also_bold_in_the_pdf(tmp_path):
+    """The card's one-click repair for a bold letter would answer the item and close the doubt
+    unseen: the choices are the two readings of the doubt, and bold is only listed."""
+    output = handwritten_output()
+    element = next(e for e in output.result.elements if e.id == ID)
+    fix = next(f for f in output.result.fixes if f.element_id == ID)
+    element.text = "X + \U0001d432 = 2"  # the y is bold in the PDF
+    fix.checks = [Check(name="page_reader", passed=False, severity="warning", code="reader_doubt")]
+    env = WebEnv(tmp_path)
+    env.converter.output = output
+    with env.running() as client:
+        env.allow(ALICE)
+        login(client, ALICE)
+        env.browser = client
+        env.job_id = job_id_from(upload(client, review_pdf()))
+        env.run_worker()
+        shown = card(env)
+    bar = section(shown, 'class="decision-bar"', "</div>")
+    assert 'name="latex" value="x + y = 2"' in bar and "mathbf" not in bar

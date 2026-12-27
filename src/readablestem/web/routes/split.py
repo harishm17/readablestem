@@ -1016,6 +1016,7 @@ class SplitBuilder:
                 item=fix.element_id, page=page, anchor=f"box-{fix.element_id}"
             )
         size = self.sizes.get(element.page) if element else None
+        aside = False
         if fix.kind is Kind.EQUATION and element is not None:
             compare = compare_equation(element, fix)
             panel.compare = compare
@@ -1023,7 +1024,10 @@ class SplitBuilder:
             panel.other = other_reading_for(fix)
             if panel.other is not None:
                 panel.question = "Which version matches your PDF?"
-            if fix.pending and compare.meaning:
+            # Bold or not is never the question of an item asked about for something else: the
+            # table of differences still lists it.
+            aside = compare.weight_only and any(asks_check(fix.kind, c) for c in fix.failed_checks)
+            if fix.pending and compare.meaning and not aside:
                 panel.changes_meaning = True
                 panel.suggestion = suggest_fix(element, fix, compare)
             item.mathml = try_sanitize_mathml(
@@ -1107,7 +1111,9 @@ class SplitBuilder:
             elif (fix.reason and not rebuilt) or not (fix.reason or listed):
                 panel.why = _why(fix, None, self.scans_offered, self._not_read(element))
         if fix.kind is not Kind.TABLE:
-            panel.why = _why(fix, panel.compare, self.scans_offered, self._not_read(element))
+            panel.why = _why(
+                fix, None if aside else panel.compare, self.scans_offered, self._not_read(element)
+            )
         self._ask_the_doubt(panel, fix, doubts)
 
     def _ask_the_doubt(self, panel: Panel, fix: Fix, doubts: list[tuple[str, str]]) -> None:
