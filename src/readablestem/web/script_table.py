@@ -8,7 +8,7 @@ written by scripts/hero_assets.py) and the demo can build its rows from the stor
   looks like;
 - `pdf`: the reading in parts; a gap is drawn between two parts, where the page has a line
   that its text does not mention;
-- `web`: the reading as (words, is it said only because the web page has the structure);
+- `web`: the reading as (words, is it marked: a fraction's line, a heading's level);
 - `note`: one more sentence about the web page's side, or "".
 """
 
@@ -18,12 +18,13 @@ import re
 
 from readablestem.core.types import DocumentResult, HeadingFix, TableGrid
 
-# What `pipeline/speech.py` says for structure, not for a symbol that is printed.
-_STRUCTURE = re.compile(r"\b(row \d+:|the fraction|over|end fraction|end sub|sub)(?=[ ,;]|$)")
+# What `pipeline/speech.py` says for a fraction's line, which the PDF's text does not have. Rows
+# and subscripts are not marked: with them, most of a long equation would be.
+_STRUCTURE = re.compile(r"\b(the fraction|over|end fraction)(?=[ ,;]|$)")
 
 
 def said_parts(speech: str) -> list[tuple[str, bool]]:
-    """An equation's reading, split so that the words for its structure can be marked."""
+    """An equation's reading, split so that the words for its fractions can be marked."""
     parts = [(words.strip(), i % 2 == 1) for i, words in enumerate(_STRUCTURE.split(speech))]
     return [part for part in parts if part[0]]
 
