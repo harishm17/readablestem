@@ -105,6 +105,7 @@ settings and from one text for each fact ("The demo and the public pages").
 | GET `/` | The landing page |
 | GET `/demo`, `/demo/source.pdf` | The stored demo (`web/demo/index.html`) under the sandbox CSP, with an `ETag` and `Cache-Control: public, max-age=3600` ("Security headers"), or a page saying it is being prepared; the page of the PDF it was made from |
 | GET `/demo/listen` | "Listen as a student" for the demo; `noindex`, read-only |
+| GET `/demo/pictures/{element_id}` | One picture of the demo, for `/demo/listen`; any other name is a 404. `Cache-Control: public, max-age=3600`, as `/demo` |
 | GET `/demo/compare`, `/demo/compare/document.css`, `/demo/compare/pictures/{name}.png` | A few pages of the demo beside their PDF (`routes/demo_compare.py`) |
 | GET `/showcase`, `/showcase/{rel}` | 301 to where that page of the old static site went (`OLD_SHOWCASE` in `routes/discovery.py`), else to `/demo/compare` |
 | GET `/guides` and the guides | The list is `seo.GUIDES`, also in the sitemap, `llms.txt` and the footer. Pages name LaTeX source as an input only when `latex_source` is on |
@@ -160,7 +161,7 @@ two downloads include it, so they can't name different data, companies or times.
 | GET `/jobs/{id}/view` | view | The student page inline, sandboxed. A draft carries its banner, and a person who can only view gets no draft |
 | GET `/jobs/{id}/preview` | view | The same HTML for the frame on the job page (`security.PREVIEW_HEADERS`: ours alone may frame it, sandboxed). Drawn by a page and not opened by a person, so it doesn't mark the document as looked at (`Job.seen`), isn't counted as a view and restarts no clock |
 | GET `/jobs/{id}/listen` | view | "Listen as a student" below; 409 until the job is done |
-| GET `/jobs/{id}/crops/{element_id}.png` | view | The stored picture of one equation, figure or table |
+| GET `/jobs/{id}/crops/{element_id}.png` | view | The stored picture of one equation, figure or table; with `?size=student`, or `?size=photo` for a picture that is a JPEG in the student file, the student file's own smaller picture (`pipeline/figure_images.py`), which Listen shows; any other `size` gives the original |
 | POST `/jobs/{id}/cancel` | owner | A queued job stops at once (`canceled`) and its pages come back when they were counted today; a running one ends at the worker's next reservation or beat, with nothing given back. The upload is kept, and the retry route starts it again without using a try. A finished document that was being converted again is finished again, with the file it had |
 | POST `/jobs/{id}/retry` | owner | The same job goes back in the queue ("Trying a document again"); 409 when it is not stopped or has had its 3 tries, 429 with too many documents waiting or converting |
 | POST `/jobs/{id}/read-pages` | owner | Converts it again with its scanned and handwritten pages read (`states.read_pages_step`) |
@@ -1805,9 +1806,10 @@ transcript** and an optional player (`_listen_player.html`).
 - **The item beside the transcript.** In a window 64rem or wider a second column
   (`data-listen-thing-panel`) draws the selected equation, a table's first 40 rows, or a picture, from
   the item's `<template data-listen-thing>`. It is `aria-hidden`, never takes focus and is not a live
-  region, so a screen reader hears the item once. A picture whose data is under 150,000 characters is
-  copied into the page; a larger one is loaded from `/jobs/{id}/crops/{figure id}.png`, which the same
-  people may open. A narrower window has no such column, because the item would become a second scroll
+  region, so a screen reader hears the item once. No picture is copied into the page, which would hold
+  Play back until all of them had arrived: each is loaded when its item is chosen, from
+  `/jobs/{id}/crops/{element id}.png` with the `size` that gives the student page's own picture, which
+  the same people may open, or for the demo from `/demo/pictures/{element id}`. A narrower window has no such column, because the item would become a second scroll
   area in a short window. Each item links to its place on the student page (`Item.anchor`); the demo
   has none.
 - **The player** uses the browser's Web Speech API and is hidden until the script finds it. Play,
@@ -3115,7 +3117,8 @@ Cache-Control: no-store            (everything except /static/; page images:
                                    (/static/: public, max-age=31536000, immutable for
                                     hashed names and vendor/ files, public, max-age=3600
                                     with an ETag otherwise; /demo: public,
-                                    max-age=3600 with an ETag and 304s; the pictures
+                                    max-age=3600 with an ETag and 304s;
+                                    /demo/pictures/: public, max-age=3600; the pictures
                                     and stylesheet of /demo/compare: public,
                                     max-age=86400, at addresses that change with the
                                     demo's files)
