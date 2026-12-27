@@ -552,7 +552,9 @@ the first sign-in makes an account and how to delete it (`ops/launch.py`).
    page is blank (`no_content`). A page the probe cannot be sure of (a full-page picture
    with a short title and no hidden layer, which may be a slide; ink beyond the
    probe's allowance of path items) never refuses the upload: the conversion keeps it as an image with
-   a decision (docs/layout.md "Hidden text and page types"). The child caps its own address space at 768 MB. The conversion
+   a decision (docs/layout.md "Hidden text and page types"). The child caps its own address space at 768 MB.
+   One child does all of it for a file: it gives back the bytes to store first and loads
+   the pages after (docs/security.md, `structure_move`). The conversion
    runs in a child process of its own too; see "Limits of the worker" below;
 6. the page quota: one conditional `UPDATE quota_days SET pages = pages + n WHERE ... AND
    pages + n <= quota`, in the same transaction as the job insert (if over: 429 and the

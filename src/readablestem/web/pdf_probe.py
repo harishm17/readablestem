@@ -2,7 +2,8 @@
 
 `python -m readablestem.web.pdf_probe MAX_PAGES` reads the PDF from stdin and prints one
 JSON line: {"ok": true, "pages": N} or {"ok": false, "code": CATEGORY}. It runs on bytes MuPDF
-may run (`core.structure_move`): the upload's first child, `move`, makes them.
+may run (`core.structure_move`), which it makes first where the parent does not vouch for them.
+An upload is checked in the mode `check` (below), which also gives those bytes back to be stored.
 
 Why a separate process: MuPDF is C code parsing bytes from the internet. If a malformed
 file crashes or hangs it, only this child dies (the caller kills it after a timeout,
@@ -62,12 +63,18 @@ The review screen uses the same child, with the same memory cap, for two more th
   right has none and does not say it is tagged. The bookmarks and named destinations that
   land on the part's pages are kept, and the links to pages it does not hold are removed. On
   any failure it writes nothing and exits with status 2.
-- `python -m readablestem.web.pdf_probe move MAX_PAGES` reads an upload from stdin and prints
-  one JSON line, then, where it is {"ok": true, "pages": N}, a newline and the bytes MuPDF may
-  run (`structure_move.move`: the catalog's structure tree moved to a private key). It does the
-  checks that load no page first (the file opens, no password, `content_budget.check_objects`,
-  the page count and limit, the annotations per page), since moving writes every object. Its
-  address-space cap grows with the file (`move_limit`). The probe above then runs on its output.
+- `python -m readablestem.web.pdf_probe check MAX_PAGES SIZE LIMIT [count|image_pages]` is one
+  upload, start to end (`web.uploads.inspect_upload`), in two steps:
+  1. It reads the SIZE bytes of the upload from stdin, does the checks that load no page (the
+     file opens, no password, `content_budget.check_objects`, the page count and limit, the
+     annotations per page) and moves the file (`structure_move.move`: the catalog's structure
+     tree moved to a private key; LIMIT is the most bytes a stored file may be, `-` for none).
+     The checks come first, since moving writes every object. It prints {"ok": true, "pages": N,
+     "bytes": M}, a newline and the M moved bytes, or the refusal and nothing more. Its
+     address-space cap grows with the file here (`move_limit`).
+  2. It waits until the parent, which now holds the M bytes, ends stdin. Only then does it load
+     a page, under the probe's own cap: the probe above on the moved bytes, and its line. So
+     code running through a page cannot reach the bytes that are stored, only the last line.
 - `python -m readablestem.web.pdf_probe outline` prints {"ok": true, "starts": [P, ...]}: the
   0-based pages where the PDF's top-level bookmarks point (chapter starts), for suggesting
   where to cut a large file in parts.
@@ -297,7 +304,7 @@ MOVE_MEMORY_PER_BYTE = 8  # moving writes the file three times and holds it as o
 
 
 def move_limit(size: int) -> int:
-    """The address-space cap of the `move` child for an upload of `size` bytes: the probe's, and
+    """The address-space cap of a child while it moves a file of `size` bytes: the probe's, and
     what holding the file as objects and as the written copies takes (the moved bytes are at
     most `structure_move.moved_cap` of the upload)."""
     return MEMORY_LIMIT_BYTES + MOVE_MEMORY_PER_BYTE * size
@@ -831,32 +838,77 @@ def _rect(value: str) -> tuple[float, float, float, float]:
     return x0, y0, x1, y1
 
 
-def _move_main(args: list[str]) -> int:
-    """The `move` mode: the checks that load no page, then the moved bytes (module text). The
-    arguments are the page limit and, after it, the most bytes a stored file may be (the
-    upload limit): moved bytes over `structure_move.moved_cap` are "too_large"."""
-    data = sys.stdin.buffer.read()
+def _page_answer(data: bytes, words: list[str], *, max_pages: int) -> dict[str, object]:
+    """What `inspect` says of `data`, as the answer the parent reads. `words`: `image_pages`
+    (scanned and handwritten pages are accepted, and counted) or `count` (counted only)."""
+    images = "image_pages" in words
+    counted = images or "count" in words
+    try:
+        pages, image_pages = inspect(
+            data, max_pages=max_pages, allow_image_pages=images, count=counted
+        )
+    except ProbeRejected as exc:
+        return _refused(exc)
+    except Exception as exc:
+        return _refused(_unreadable(exc))
+    answer: dict[str, object] = {"ok": True, "pages": pages}
+    if counted:
+        answer["image_pages"] = {
+            "scanned": image_pages.scanned,
+            "handwritten": image_pages.handwritten,
+            "unread": image_pages.unread,
+            "unanalysed": image_pages.unanalysed,
+        }
+    return answer
+
+
+def _refused(exc: ProbeRejected) -> dict[str, object]:
+    answer: dict[str, object] = {"ok": False, "code": exc.code}
+    if exc.pages is not None:
+        answer["pages"] = exc.pages
+    return answer
+
+
+def _check_main(args: list[str]) -> int:
+    """The `check` mode (module text): the checks that load no page, the moved bytes, and, once
+    the parent has them all, the page checks. The arguments are the page limit, the upload's
+    size, the most bytes a stored file may be ("-": no limit; moved bytes over
+    `structure_move.moved_cap` are "too_large") and the words of `_page_answer`."""
+    import pymupdf
+
+    pymupdf.set_messages(stream=sys.stderr)  # stdout holds the answers and the bytes, no more
+    out = sys.stdout.buffer
+    max_pages, size, limit = int(args[0]), int(args[1]), args[2]
+    data = sys.stdin.buffer.read(size)
     limit_memory(move_limit(len(data)))
+    moved = b""
     try:
         if not data:
             raise ProbeRejected("empty")
         if not looks_like_pdf(data):
             raise ProbeRejected("not_pdf")
-        pages = check_file(data, max_pages=int(args[0]))
-        moved = structure_move.move(data, limit=int(args[1]) if len(args) > 1 else None)
-        answer: dict[str, object] = {"ok": True, "pages": pages}
-    except (ProbeRejected, structure_move.NotMoved) as exc:
-        refused = exc if isinstance(exc, ProbeRejected) else _refusal(exc)
-        answer = {"ok": False, "code": refused.code}
-        moved = b""
-        if refused.pages is not None:
-            answer["pages"] = refused.pages
+        pages = check_file(data, max_pages=max_pages)
+        moved = structure_move.move(data, limit=None if limit == "-" else int(limit))
+        answer: dict[str, object] = {"ok": True, "pages": pages, "bytes": len(moved)}
+    except ProbeRejected as exc:
+        answer = _refused(exc)
+    except structure_move.NotMoved as exc:
+        answer = _refused(_refusal(exc))
     except Exception as exc:  # anything MuPDF raises; one that ran out of memory: too much
-        answer = {"ok": False, "code": _unreadable(exc).code}
-        moved = b""
+        answer = _refused(_unreadable(exc))
     # the answer line and the bytes are written one after the other: no copy of the whole output
-    sys.stdout.buffer.write(json.dumps(answer).encode() + b"\n")
-    sys.stdout.buffer.write(moved)
+    out.write(json.dumps(answer).encode() + b"\n")
+    out.write(moved)
+    out.flush()
+    if not moved:
+        return 0
+    del data
+    # The parent ends stdin when it holds every byte. Until then no page is loaded: what a page
+    # could make this process do to its own output would reach bytes still in the pipe.
+    sys.stdin.buffer.read(1)
+    limit_memory(MEMORY_LIMIT_BYTES)  # the page checks' own cap, whatever the file's size
+    answer = _page_answer(moved, args[3:], max_pages=max_pages)
+    out.write(json.dumps(answer).encode() + b"\n")
     return 0
 
 
@@ -883,7 +935,7 @@ def _render_main(args: list[str], data: bytes) -> int:
 def _read_pdf(cap: bool) -> bytes:
     """The PDF on stdin. Where the parent says the server vouches it is moved, `for_pages` takes
     it as it is; every other bytes are moved by this child, so with `cap` (this process is the
-    child) it has the move child's address space (`move_limit`), the probe's where it does not
+    child) it has the address space of a move (`move_limit`), the probe's where it does not
     move."""
     data = sys.stdin.buffer.read()
     told = structure_move.told_moved()
@@ -904,8 +956,8 @@ def main(argv: list[str] | None = None, *, cap: bool = False) -> int:
             return RENDER_FAILED
         sys.stdout.buffer.write(part)
         return 0
-    if args and args[0] == "move":
-        return _move_main(args[1:])
+    if args and args[0] == "check":
+        return _check_main(args[1:])
     if args and args[0] in {"render", "sizes", "text", "outline"}:
         data = _read_pdf(cap)
         try:
@@ -923,34 +975,14 @@ def main(argv: list[str] | None = None, *, cap: bool = False) -> int:
             return RENDER_FAILED
         sys.stdout.write(json.dumps({"ok": True, "sizes": sizes}) + "\n")
         return 0
-    max_pages = int(args[0]) if args else 1
-    images = "image_pages" in args[1:]  # accept them; and count them
-    counted = images or "count" in args[1:]  # count them only
     data = _read_pdf(cap)
-    try:
-        pages, image_pages = inspect(
-            data, max_pages=max_pages, allow_image_pages=images, count=counted
-        )
-        answer: dict[str, object] = {"ok": True, "pages": pages}
-        if counted:
-            answer["image_pages"] = {
-                "scanned": image_pages.scanned,
-                "handwritten": image_pages.handwritten,
-                "unread": image_pages.unread,
-                "unanalysed": image_pages.unanalysed,
-            }
-    except ProbeRejected as exc:
-        answer = {"ok": False, "code": exc.code}
-        if exc.pages is not None:
-            answer["pages"] = exc.pages
-    except Exception as exc:
-        answer = {"ok": False, "code": _unreadable(exc).code}
+    answer = _page_answer(data, args[1:], max_pages=int(args[0]) if args else 1)
     sys.stdout.write(json.dumps(answer) + "\n")
     return 0
 
 
 if __name__ == "__main__":
-    # here, not in main(): never cap a process that imports this module. The `move` child caps
+    # here, not in main(): never cap a process that imports this module. The `check` child caps
     # itself once it knows how large the file is (`move_limit`), and so does every child that has
     # to move what it is given (`_read_pdf`)
     try:

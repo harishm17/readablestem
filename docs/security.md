@@ -272,7 +272,7 @@ script injected into an app page is refused by the policy.
 | Answers to an upload of several files | one row per upload, names and numbers only, kept 1 hour, deleted with the person; readable by its owner only (404 for anyone else) | `web/upload_result.py`, `ops.retention.purge_upload_results` |
 | Word and PowerPoint files of one upload | their conversions share 180 s (`OFFICE_BUDGET_S`); the rest are refused with a reason | `routes/jobs.py` (`_place_files`) |
 | Sample document | one per person, outside the quota, the spend and the caps; `sample` rate rule 10 per 10 minutes per address | `web/sample.py` |
-| Probe children | 30 s together (two thirds to the `move` child, which writes the PDF with its structure tree moved off the catalog, the rest to the page checks), 768 MiB address space (the move child: the file plus 8 times its size), minimal environment | `inspect_upload` (an upload), `inspect_pdf_isolated` (a cut part), `pdf_probe` |
+| Probe children | One child a file, 30 s for all it does (it writes the PDF with its structure tree moved off the catalog, then checks the pages), 768 MiB address space (plus 8 times the file while it is moved, before a page is loaded), minimal environment | `inspect_upload` (an upload), `inspect_pdf_isolated` (a cut part), `pdf_probe` |
 | Conversion child | The whole conversion, in its own process and process group: `CONVERSION_MEMORY_MB` (3072) plus twice the PDF of address space, CPU time 4 times the job's time limit, no core file, killed at the job's time limit, on cancel or shutdown, dies with the web process; minimal environment (no keys, no database URL), model requests and every database write made by the parent; a crash fails that job at once (`conversion_crashed`, `conversion_oom`) | `convert_isolated`, `conversion_child` |
 | Word and PowerPoint (T3-30) | File checks in a child with a minimal environment and a 768 MiB cap (a ZIP of more than 3000 entries, 500 MB unpacked or an entry over 250 MB is refused unopened: with the 100 MB upload limit that is the same room for compression as the 200 MB and 30 MB were; the sizes are read from the ZIP's directory, nothing is unpacked to check); LibreOffice in its own session and process group with 2 GiB address space, CPU, output-size and open-file limits and `OFFICE_TIMEOUT_S` (90 s) then killed; one conversion at a time per instance; the PDF it makes is probed like any upload | `convert_office_isolated`, `office_convert` |
 | Daily pages per person | `PER_USER_DAILY_PAGE_QUOTA` (invited), `OPEN_TIER_DAILY_PAGE_QUOTA` (open tier); not given back when a job fails, except a file the conversion finds is only scans or handwriting (the upload refuses it uncounted when its probe can tell), and a document canceled before it began | `web/quota.py`, `web/access.py`, `web/worker.py` |
@@ -578,7 +578,9 @@ that comes out is probed like any upload, and only it is stored.
 
 The PDF is opened first in a child process (`python -m readablestem.web.pdf_probe`) that has no
 secrets in its environment, caps its own memory and is killed at its timeout; MuPDF is C code
-reading bytes from the internet and is never run in the web process on first contact. The
+reading bytes from the internet and is never run in the web process on first contact. Each file
+has a process of its own, the files of one upload too, so code running through one file can change
+nothing that is said or stored of another. The
 conversion that follows is run the same way (`web/isolated_convert.py`, `web/conversion_child.py`): a
 file that passes the probe and still crashes, exhausts memory or hangs MuPDF in a later step
 fails that one job and nothing else, where it used to take the whole web process (every session,
@@ -706,7 +708,7 @@ happens: **MuPDF never runs a page of a file whose catalog has a `/StructTreeRoo
   it is refused as too large and is not tried again without object streams (which holds the
   same objects); the child writes its answer line and the moved bytes one after the other, with
   no copy of the whole output, and the parent takes the bytes only from a child that ended with
-  exit code 0. The pages are decided on the file as MuPDF has it once its object streams are
+  exit code 0 (below). The pages are decided on the file as MuPDF has it once its object streams are
   loaded (the object check) and the pages counted, which is where a lost page tree is repaired;
   a file whose pages appear only when it is written is refused as having none, the safe
   direction. It never gives back the bytes it was given: a file with a password or with no page
@@ -715,17 +717,32 @@ happens: **MuPDF never runs a page of a file whose catalog has a `/StructTreeRoo
   server vouches for them, and moves every other bytes, so a file that says it was moved, or that
   MuPDF repairs lazily and so reads its tree back from a later copy of the catalog, is moved like
   any other. Moving bytes moved before keeps the tree under the private key.
-- The upload runs it in a child (`pdf_probe move`, with the checks that load no page) and stores the
+- The upload runs it in a child (`pdf_probe check`, after the checks that load no page) and stores the
   moved bytes, so the stored file, a part cut from it (`tagged_cut`, `pdf_probe.extract`, which
   carry the private key across `Document.select`), a review image, a conversion child and an
-  evaluation all run moved bytes. The page checks of the upload's probe run on the move child's
-  bytes (the file is moved once). The server keeps the digest of the stored moved bytes with the
+  evaluation all run moved bytes. The same child then runs the page checks on them (the file is
+  moved once, and MuPDF is started once). **The bytes are handed over before a page is loaded**: the
+  child says how many there are and writes them, and waits; the parent reads exactly that many
+  (none when it is told more than the cap) and only then ends the child's stdin, which is what the
+  child waits for. So code running through a page (a font, a picture, a content stream) cannot
+  reach what is stored: the pipe is empty, and the copy in the child is not read again. What it can
+  change is the answer to the page checks of its own file, as it could in a process of its own.
+  The bytes are dropped, and the upload refused, where the child dies after it wrote them, gives
+  fewer or more than it said, or does not end with exit code 0
+  (`uploads._take_checked`, `test_audit_uploads.py`). Code running through the file's *objects*
+  (the open, the checks before the pages, the write) can choose the bytes and, since it is one
+  process, the answer to the page checks too: a file of theirs could then be stored that those
+  checks would have refused. A second process for the page checks stopped that only for a bug in
+  the write itself: it opened the bytes the first had chosen, with the same MuPDF. It gains them
+  nothing but their own job: the conversion counts the content of the pages again before it reads
+  them ("Content budget"), and every child that opens a stored file has its own memory cap and
+  time limit. The server keeps the digest of the stored moved bytes with the
   job (`blobs.moved_sha256`); where it opens them for a child (`db.upload_of`) and they still
   have it, the child is told (an environment variable the parent sets, never anything in the
   bytes) and reads them as they are. A child given any other bytes (a file stored before the
   record existed, a part, the CLI, a PDF figure of a LaTeX project, or stored bytes whose digest is
   not the record's) moves them itself, at the start of its work (`access.runnable`,
-  `for_pages`), with the address space the upload's move child has (the probe's 768 MiB and 8
+  `for_pages`), with the address space the upload's child has for it (the probe's 768 MiB and 8
   times the file), and a child given vouched bytes has the probe's.
 - The reader of the structure tree is ours (`pipeline/layout/stated.py`): it reads the tree from
   the private key with object reads only, and every loop over what the file controls (an element's
