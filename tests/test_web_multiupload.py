@@ -124,8 +124,8 @@ def no_check_thread(thread, _start=threading.Thread.start):
 
 
 def test_the_files_are_checked_side_by_side_only_in_the_free_places_for_uploads(web, monkeypatch):
-    """Two files are checked beside the one whose turn it is while nobody else uploads, and none
-    while others fill the places; an upload that comes meanwhile does not make it four at once. A
+    """One file is checked beside the one whose turn it is while nobody else uploads, and none
+    while others do; with an upload that comes meanwhile it is three at once. A
     file that was too slow beside others, or whose check the kernel killed for want of memory, is
     checked again alone: it says no more of a file than it did when they were checked one after
     another. Without a thread for the others the files are checked one after another."""
@@ -180,6 +180,34 @@ def test_the_files_are_checked_side_by_side_only_in_the_free_places_for_uploads(
     for other in others:
         web.ctx.uploads.leave(other)
     assert most == 1 and len(jobs_of(web)) == 14
+
+
+def test_one_place_stays_free_for_the_next_person(web, monkeypatch):
+    """One person's files that hang are checked two at once, not three: another person's upload is
+    done while they still hang."""
+    ended, hanging = threading.Event(), [(f"{n}.pdf", make_pdf(n)) for n in (1, 2, 3)]
+    begun = threading.Semaphore(0)
+
+    def check(data, *, timeout_s, **_kwargs):
+        if data in dict(hanging).values():
+            begun.release()
+            ended.wait(timeout_s)
+            raise UploadRejected("too_slow")
+        return 1, ImagePageCount(0, 0), data
+
+    monkeypatch.setattr("readablestem.web.routes.jobs.inspect_upload", check)
+    alice = threading.Thread(target=lambda: send(web.alice, hanging))
+    alice.start()
+    try:
+        assert begun.acquire(timeout=10) and begun.acquire(timeout=10)
+        time.sleep(0.5)  # a third would have begun by now
+        asked = time.monotonic()
+        send(web.bob, [("bob.pdf", make_pdf(9))])
+        waited = time.monotonic() - asked
+    finally:
+        ended.set()
+        alice.join()
+    assert waited < 5 and [job.filename for job in jobs_of(web)] == ["bob.pdf"]
 
 
 def test_more_files_than_allowed_is_refused_whole(web, monkeypatch):
