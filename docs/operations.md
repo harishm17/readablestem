@@ -15,7 +15,7 @@ variables: [deploy-railway.md](deploy-railway.md).
 | Deploy health check of `/healthz` | On every deploy, Railway | A new deployment takes traffic only once `/healthz` answers (timeout 300 s) |
 | Outside-in check of `/readyz` | About 4 times a day, GitHub Actions `uptime.yml` (asked for every 5 minutes; "Health, readiness and shutdown") | Skips unless the repo variable `LIVE_URL` is set; a failed run is emailed by GitHub. This is the only check of `/readyz` |
 | Outside-in check of `/healthz/ops` and `/demo` | A few times a day, GitHub Actions `uptime.yml` (asked for every 3 hours) | Same variable and the same email. GitHub turns scheduled workflows off after 60 days with no commit to a public repository ("Health, readiness and shutdown") |
-| Dependency updates | Weekly, Dependabot | One grouped PR per ecosystem (uv, actions, Docker) |
+| Dependency updates | Monthly, Dependabot | One grouped PR per ecosystem (uv, actions, Docker) |
 
 The same tasks run by hand:
 
@@ -535,7 +535,7 @@ it is fixed. Two limits to know:
 - GitHub **disables scheduled workflows in a public repository after 60 days with no commit** (it
   mails a notice when it does). With no commits there are no checks and no alerts. After a long
   quiet spell open the Actions tab, choose "Uptime", and press "Enable workflow", or push any
-  commit. Dependabot's weekly PRs normally keep it alive, but only once merged.
+  commit. Dependabot's monthly PRs keep it alive only once merged.
 
 When the 503 names `cron`: look at the `cron` service's deployments (`ops cron` failing, or the
 service stopped). When it names `backup`: look at its latest deployment for `backup_failed
@@ -851,6 +851,6 @@ Nothing it prints is document content.
 | `secret-scan` | gitleaks over the full history |
 
 Every action is pinned to a commit SHA with its tag in a comment; Dependabot proposes
-updates weekly. `eval-guard.yml` fails a pull request that changes a model constant or a
+updates monthly. `eval-guard.yml` fails a pull request that changes a model constant or a
 prompt without the matching `data/eval/latest-*.json` (label `eval-unchanged` or trailer
 `Eval-Unchanged: <reason>` to opt out). See `docs/eval.md`, "Eval guard".

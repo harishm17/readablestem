@@ -6,16 +6,7 @@ name: EPUB validators
 # turns a skip into a failure here. A pass is not a claim of conformance.
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - "src/readablestem/pipeline/export_epub.py"
-      - "src/readablestem/cli/export.py"
-      - ".github/ace/**"
-      - "src/readablestem/pipeline/export_canvas.py"
-      - "src/readablestem/pipeline/assemble.py"
-      - "tests/test_export_epub*.py"
-      - ".github/workflows/epub.yml"
+  # Not on a push to main: the pull request ran it on the same files.
   pull_request:
     paths:
       - "src/readablestem/pipeline/export_epub.py"
