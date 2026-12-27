@@ -44,6 +44,8 @@
 - A deleted document leaves more of the web process's memory: also its “Listen as a student” transcript,
   a finished page of it and its pictures. What another process deletes leaves it on a timer: transcripts
   after ten minutes, figures after fifteen, page pictures after an hour.
+- A deleted account's address leaves the web process's memory with it. The database library kept some
+  addresses, course names and sign-in ids until a restart, with the statements it had prepared.
 
 ## Pipeline 0.5.42, render 19 (2026-12-27): the whole site redrawn and reworded, and review asks only what matters
 

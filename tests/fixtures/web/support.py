@@ -399,6 +399,15 @@ def upload(
     return client.post("/jobs", data=fields, files={"pdf": (filename, data, "application/pdf")})
 
 
+def statement_values(ctx: Any) -> str:
+    """Every value the compiled statements in the database engine's cache hold."""
+    engine: Engine = ctx.factory.kw["bind"]
+    cache = engine.get_execution_options().get("compiled_cache", engine._compiled_cache)
+    kept = list(cache.values())
+    assert kept  # it is the cache in use
+    return str([bind.value for statement in kept for bind in statement.binds.values()])
+
+
 def fetch(client: TestClient, path: str):
     """GET a download as a person does: a draft is sent to its draft page first, and
     "Download the draft anyway" (a POST with the CSRF token) leads on to the file."""
