@@ -161,7 +161,7 @@ def _decided_pages(data: Mapping[str, Any]) -> set[int]:
     }
 
 
-KEPT = "The HTML keeps the original pictures of them, marked “Not converted”."
+KEPT = "The HTML keeps a picture of each, marked “Not converted”."
 
 # Why an equation, figure or table failed when the model service is the cause: it returned errors or
 # did not answer in time.
