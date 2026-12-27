@@ -2434,6 +2434,7 @@ under the field and the typed text kept. None of it is logged.
 | `web/queue.py` | the decisions, numbered, in order |
 | `web/compare.py`, `web/speech_diff.py` | what differs in an equation, crop geometry, where two readings differ |
 | `web/page_images.py`, `web/pdf_probe.py` | rendering in a child process |
+| `web/ahead.py` | the next question's pictures, drawn while this one is read |
 | `web/drafts.py` | the last draft of each document, kept in memory for its next request |
 | `web/routes/review.py`, `web/review.py` | the decision POST, Undo, the list view; the rules (order, eligibility, validation, table edits, the review version) |
 | `web/edit_check.py` | an edit checked like a proposal |
@@ -2700,6 +2701,18 @@ check, and drops a job's when it is deleted (`forget_job`). Nothing is stored on
 (`private, no-store`), and a job past its retention time, deleted, or someone else's answers 404. A failed render answers 503 (logged as
 `page_image_failed` with a code, no content). `app.js` asks once more after 1.5 s and then says the
 picture could not be shown; the decision still works.
+
+*The next question's pictures* (`web/ahead.py`) are drawn while the person looks at this one. Once a
+review screen is sent, one thread draws the pictures of the question an answer or "Skip" leads to
+(`split.next_pictures`) into the same memory cache, one at a time, with the picture routes' own check that
+the document is this person's to review. A drawing takes no slot. It starts only while no request draws or
+waits to, and then runs to its end (20 s at most, as any drawing) beside the requests that come meanwhile,
+so three children can run at once. Only the last screen of each person counts, and a drawing starts within
+30 s of it or not at all. While more than three people have opened a review screen in the last 30 s
+(`ahead.MOST_PEOPLE`), nothing is drawn ahead. A picture asked for while it is being drawn waits for that
+drawing, 3 s at most, and is then drawn by its own request. Where the guess is wrong (an answer that takes
+the item out of the questions goes to the next note on the page) or nothing was drawn ahead, the picture is
+drawn when it is asked for.
 
 **Page sizes.** The marks need each page's size in points, stored with the result
 (`DocumentResult.page_sizes`). A result stored without them gets them from the PDF once (`sizes` in

@@ -25,7 +25,12 @@ burst of image requests cannot park threads each holding a copy of a large PDF:
   hundred requests does;
 - at most `MAX_CONCURRENT_RENDERS` children run at once per instance; a request waits
   at most `SLOT_WAIT_S` for one (`RenderBusy`, 503). With the per-user cap, one user can
-  keep at most four threads waiting.
+  keep at most four threads waiting;
+- the next question's pictures (`web.ahead`) take no slot: one is drawn at a time, started only
+  while no request draws or waits to (`RenderGate.idle`).
+
+A picture asked for while it is being drawn is not drawn twice: the second one waits for the first,
+`SLOT_WAIT_S` at most.
 
 The functions here are the seam the web tests replace with fakes.
 """
@@ -43,6 +48,7 @@ import time
 from collections import OrderedDict
 from collections.abc import Callable, Generator, Hashable, Iterable, Iterator, Sequence
 from contextlib import AbstractContextManager, contextmanager
+from weakref import WeakValueDictionary
 
 from readablestem.core import sandbox, structure_move
 from readablestem.core.childenv import child_env
@@ -93,6 +99,11 @@ class RenderGate:
         self._slots = threading.BoundedSemaphore(total)
         self._users: dict[str, int] = {}
         self._lock = threading.Lock()
+
+    def idle(self) -> bool:
+        """No request is rendering, or waiting to."""
+        with self._lock:
+            return not self._users
 
     @contextmanager
     def slot(self, user_id: str) -> Generator[None]:
@@ -266,6 +277,11 @@ def _child(
     return completed.stdout
 
 
+# One lock for each picture being drawn; it goes when the last request lets go of it.
+_LOCKS: WeakValueDictionary[_Key, threading.Lock] = WeakValueDictionary()
+_LOCKS_GUARD = threading.Lock()
+
+
 def _numbers(box: BBox) -> str:
     return ",".join(f"{v:.2f}" for v in box)
 
@@ -294,7 +310,9 @@ def render_region(
     in, and kept in, `CACHE` under the exact arguments of the render. `upload_id` names the
     upload row, which is never rewritten (a different upload is a different row), so a hit
     is always the picture of this upload. `pdf` may then be a function that loads the PDF,
-    called only on a miss: a repeat loads nothing."""
+    called only on a miss: a repeat loads nothing. Of several asking for one picture at once,
+    one draws it and the others wait for it, `SLOT_WAIT_S` at most: then they draw it too, so a
+    page that hangs costs each of them little more than its own time limit."""
     args = ["render", str(page), f"{zoom:.4f}", str(max_side)]
     if clip is not None:
         args += ["--clip", _numbers(clip)]
@@ -307,14 +325,27 @@ def render_region(
         args += ["--snap", "1"]
     if trim:
         args += ["--trim", "1"]
+    if cache_as is None:
+        return _drawn(args, pdf)
     what = tuple(args)
-    if cache_as is not None and (hit := CACHE.get(*cache_as, what)) is not None:
-        return hit
+    with _LOCKS_GUARD:
+        lock = _LOCKS.setdefault((*cache_as, what), threading.Lock())
+    alone = lock.acquire(timeout=SLOT_WAIT_S)
+    try:
+        png = CACHE.get(*cache_as, what)
+        if png is None:
+            png = _drawn(args, pdf)
+            CACHE.put(*cache_as, what, png)
+    finally:
+        if alone:
+            lock.release()
+    return png
+
+
+def _drawn(args: list[str], pdf: bytes | Callable[[], bytes]) -> bytes:
     png = _child(args, pdf if isinstance(pdf, bytes) else pdf(), RENDER_TIMEOUT_S)
     if not png.startswith(PNG_MAGIC):
         raise RenderFailed()
-    if cache_as is not None:
-        CACHE.put(*cache_as, what, png)
     return png
 
 

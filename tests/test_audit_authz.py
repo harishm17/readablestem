@@ -17,6 +17,7 @@ from sqlalchemy import event, func, select
 from fixtures.web.support import ADMIN, ALICE, BOB, WebEnv, csrf_from, job_id_from, login, upload
 from fixtures.web.support import make_pdf as pdf
 from readablestem import web as web_package
+from readablestem.web import ahead
 from readablestem.web.db import (
     Course,
     CourseNotation,
@@ -407,11 +408,13 @@ def test_an_admin_is_not_an_owner(site):
         assert "SECRET" not in response.text, (method, template)
 
 
-def test_no_request_needs_a_second_database_connection(site):
+def test_no_request_needs_a_second_database_connection(site, monkeypatch):
     """The pool holds ten: ten requests that each hold one and ask for another wait for each other
     until it gives up (30 s), and every other page waits behind them. So every route, asked by the
     person it is for, works with one connection. Not a pool of one: some routes answer a failed
     read with less instead of an error, so the answer would not show it."""
+    # The next pictures are drawn on a thread of their own, with its own connection.
+    monkeypatch.setattr(ahead, "want", lambda *_: None)
     pool = site.ctx.factory.kw["bind"].pool
     asking: list[object] = [""]
     needed_two = set()
