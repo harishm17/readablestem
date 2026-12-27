@@ -53,7 +53,7 @@ def test_a_converted_document_is_stored_as_its_first_view_would_make_it(site):
     """Nobody waits for it: the conversion ends with the file a view would make, and with what
     is stored beside it."""
     stored = site.job(site.job_id)
-    assert stored.html_stale is False
+    assert stored.status == "done" and stored.html_stale is False
     with session_scope(site.ctx.factory) as session:
         job = session.get(Job, site.job_id)
         assert job is not None
