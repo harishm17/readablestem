@@ -63,7 +63,7 @@
   <div class="{{ frame_wrap }}">
     <nav aria-label="Footer">
       <ul class="footer-compact-links">
-        {% for key in ("posting", "guides", "offices", "limits", "privacy", "terms", "status", "open-source") %}
+        {% for key in ("guides", "offices", "limits", "privacy", "terms", "status") %}
         <li>{{ link(key) }}</li>
         {% endfor %}
         {% if feedback_href is defined %}

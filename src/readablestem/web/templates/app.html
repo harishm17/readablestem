@@ -1,45 +1,71 @@
 {% extends "base.html" %}
 {% from "components/forms.html" import form with context %}
+{% from "_icon.html" import icon %}
 {% set field_errors = field_errors|default({}) %}
-{% block title %}{% if errors|default([]) %}Error: {% endif %}{{ documents.page_title }}{% endblock %}
+{# With documents, the list comes first and the upload form after it ("Upload files" jumps to
+   it). After a refusal, or for a revised version, the form comes first, so the error and the
+   file field are together. Someone with no documents gets a page that is the form, with the
+   sample beside it. #}
+{% set starting = not documents.rows %}
+{% set upload_first = starting or errors|default([])|length > 0 or revises|default(none) %}
+{% block title %}{% if errors|default([]) %}Error: {% endif %}{{ "Convert a document" if starting else documents.page_title }}{% endblock %}
 {% block content %}
-{# ux2-lane-a: the upload form is `_upload_form.html`. With documents it follows the list, and
-   "Upload another file" beside the heading jumps to it. After a refusal it comes first, so the
-   error and the file field are together; a first-time visitor gets the form first and the
-   sample after it. #}
-{% set upload_first = errors|default([])|length > 0 or not documents.rows %}
-<div class="heading-row page-heading">
+{% if starting %}
+{% include "_error_summary.html" %}
+<div class="start">
+  {% include "_upload_form.html" %}
+  {% if sample_available|default(false) %}
+  {# A recorded sample to practise on before a real file is risked (web/sample.py). #}
+  <section class="start-sample folio" aria-labelledby="sample-heading" id="sample">
+    <h2 id="sample-heading">Try a sample first</h2>
+    <p>Three pages of <em>OpenStax Physics</em>, already converted. See the student page, check an
+      equation and download it. It uses none of your pages.</p>
+    {% if sample_job %}
+    <p><a class="act" href="/jobs/{{ sample_job }}">Open the sample {{ icon("arrow") }}</a></p>
+    {% else %}
+    {% call form("upload.sample", "/sample", {"class": "inline-form"}) %}
+      <button type="submit" class="button-secondary">Open the sample</button>
+    {% endcall %}
+    {% endif %}
+    <p class="hint">Physics 2.3, CC BY 4.0.</p>
+  </section>
+  {% endif %}
+</div>
+{% else %}
+<div class="page-head">
   <h1>My documents</h1>
-  {% if documents.rows and not upload_first %}<a class="button-secondary" id="upload-another" href="#upload-heading">Upload another file</a>{% endif %}
+  {% if not upload_first %}<a class="button-secondary" id="upload-another" href="#upload-heading">{{ icon("upload") }}Upload files</a>{% endif %}
 </div>
 {% include "_error_summary.html" %}
 {% if upload_first %}{% include "_upload_form.html" %}{% endif %}
-
-{# My documents as a to-do list (web/documents.py): when there are documents, the list
-   comes first and the upload form after it (UX review BW5). #}
-{% if documents.rows %}
 <section aria-labelledby="jobs-heading">
-  <h2 id="jobs-heading">Your documents</h2>
+  <h2 id="jobs-heading"{% if not upload_first %} class="visually-hidden"{% endif %}>Your documents</h2>
   {% include "_documents.html" %}
-  {% if documents.unfinished %}<div role="status">{% include "_poll_failed.html" %}</div>{% endif %}{# the list is not a live region: a failed poll is said here #}
-  {% if documents.unfinished %}
+  {% if documents.unfinished %}<div role="status">{% include "_poll_failed.html" %}</div>{# the list is not a live region: a failed poll is said here #}
   <p class="hint">This list updates by itself. <a href="/app">Refresh the list</a></p>
   {% endif %}
   {% if ready_documents >= 2 %}{# one ready document is downloaded from its own page #}
-  <p><a id="download-all" href="/app/download">Download {% if zip_rest %}{{ zip_limit("html") }} of {{ ready_documents }}{% else %}all {{ ready_documents }}{% endif %} ready documents (zip)</a></p>
-  {% if zip_rest or zip_held_back %}
-  <p class="hint">One zip holds at most {{ zip_limit("html") }} documents{% if zip_rest %}: the newest first{% endif %}.
-    {% if zip_held_back %}{{ zip_held_back }} {{ "document with decisions" if zip_held_back == 1 else "documents with decisions" }} still to make {{ "is" if zip_held_back == 1 else "are" }} not in it (listed under Needs you above).{% endif %}</p>
-  {% endif %}
-  {% if zip_rest %}
-  <details id="zip-rest">
-    <summary>The other {{ zip_rest|length }} ready {{ "document" if zip_rest|length == 1 else "documents" }}, not in the zip</summary>
-    <ul>
-      {% for row in zip_rest %}<li><a href="/jobs/{{ row.id }}">{{ row.name }}</a>: download it from its page</li>{% endfor %}
-    </ul>
-  </details>
-  {% endif %}
-  {% set download_all_url = "/app/download" %}{% include "_download_all_formats.html" %}
+  {% set download_all_url = "/app/download" %}
+  <div class="folds">
+    <details id="download-several">
+      <summary>Download several at once</summary>
+      <div>
+        <p>One zip holds the student pages of {% if zip_rest %}your newest {{ zip_limit("html") }}{% else %}all {{ ready_documents }}{% endif %} converted documents.
+          {% if zip_held_back %}{{ zip_held_back }} that {{ "needs" if zip_held_back == 1 else "need" }} review {{ "is" if zip_held_back == 1 else "are" }} left out.{% endif %}</p>
+        <ul class="actions">
+          <li><a class="button-secondary" id="download-all" href="{{ download_all_url }}">HTML files (.zip)</a></li>
+          {% if word_export|default(false) %}<li><a class="button-secondary" href="{{ download_all_url }}?format=docx">Word files (.zip){% if ready_documents > zip_limit("docx") %}, newest {{ zip_limit("docx") }}{% endif %}</a></li>{% endif %}
+          <li><a class="button-secondary" href="{{ download_all_url }}?format=epub">EPUB files (.zip)</a></li>
+        </ul>
+        {% if zip_rest %}
+        <div id="zip-rest">
+          <p>Not in the zip; download {{ "it from its" if zip_rest|length == 1 else "each from its" }} own page:</p>
+          <ul>{% for row in zip_rest %}<li><a href="/jobs/{{ row.id }}">{{ row.name }}</a></li>{% endfor %}</ul>
+        </div>
+        {% endif %}
+      </div>
+    </details>
+  </div>
   {% endif %}
 </section>
 {% endif %}
@@ -68,36 +94,17 @@
 {% endif %}
 
 {% if pending|default([]) %}
-{# T3-3: files kept while their pages, or what happens to their scanned pages, are chosen
-   (web/pending.py). #}
+{# Files kept while their pages, or what happens to their scanned pages, are chosen (web/pending.py). #}
 <section aria-labelledby="pending-heading" id="pending">
   <h2 id="pending-heading">Files waiting for you</h2>
   <p>Nothing is converted or counted until you choose.</p>
   <ul>
     {% for item in pending %}
-    <li>{% if item.scans %}<a href="/uploads/{{ item.id }}">Choose what happens to the scanned pages of {{ item.filename }}</a>{% else %}<a href="/uploads/{{ item.id }}">Choose the pages of {{ item.filename }}</a>, too large for one conversion{% endif %},
-      {{ item.pages }} pages, {{ item.size_text }}. Kept until {{ item.retain_until|utc }}.</li>
+    <li>{% if item.scans %}<a href="/uploads/{{ item.id }}">Choose what happens to the scanned pages of {{ item.filename }}</a>{% else %}<a href="/uploads/{{ item.id }}">Choose the pages of {{ item.filename }}</a>, too large for one conversion{% endif %}:
+      {{ item.pages }} pages, {{ item.size_text }}. Deletes {{ item.retain_until|utc_short }}.</li>
     {% endfor %}
   </ul>
 </section>
-{% endif %}
-
-{% if not own_documents|default(false) %}
-{% if sample_available|default(false) %}
-{# T3-9: a recorded sample to practise on before a real file is risked (web/sample.py). For
-   someone with documents it is the compact link beside "Convert a document". #}
-<section aria-labelledby="sample-heading" id="sample">
-  <h2 id="sample-heading">Try a sample first</h2>
-  <p>A real conversion to review (OpenStax <em>Physics</em> 2.3, CC BY 4.0). Uses none of your pages.</p>
-  {% if sample_job %}
-  <p><a class="button-secondary" href="/jobs/{{ sample_job }}">{{ strings.OPEN_SAMPLE }}</a></p>
-  {% else %}
-  {% call form("upload.sample", "/sample", {"class": "inline-form"}) %}
-    <button type="submit" class="button">{{ strings.OPEN_SAMPLE }}</button>
-  {% endcall %}
-  {% endif %}
-</section>
-{% endif %}
 {% endif %}
 
 {% if not upload_first %}{% include "_upload_form.html" %}{% endif %}

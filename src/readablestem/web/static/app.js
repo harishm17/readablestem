@@ -62,7 +62,7 @@
 
   var LANG = document.documentElement.lang || "en";
   var WEEK_MS = 7 * 24 * 3600 * 1000;
-  var stamp, relative;
+  var stamp, brief, relative;
   try {
     stamp = new Intl.DateTimeFormat(LANG, {
       weekday: "short",
@@ -70,7 +70,13 @@
       day: "numeric",
       hour: "numeric",
       minute: "2-digit",
-      timeZoneName: "short",
+    });
+    // data-form="short": a table column, where the weekday and "in 3 hours" would repeat.
+    brief = new Intl.DateTimeFormat(LANG, {
+      month: "short",
+      day: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
     });
     relative = new Intl.RelativeTimeFormat(LANG, { numeric: "auto" });
   } catch (e) {
@@ -91,10 +97,14 @@
   function rewrite(el) {
     var when = new Date(el.getAttribute("datetime"));
     if (isNaN(when.getTime())) return;
+    el.setAttribute("data-local", "");
+    if (el.getAttribute("data-form") === "short") {
+      el.textContent = brief.format(when);
+      return;
+    }
     var ms = when.getTime() - Date.now();
     var away = Math.abs(ms) < WEEK_MS ? distance(ms) : "";
     el.textContent = stamp.format(when) + (away ? " (" + away + ")" : "");
-    el.setAttribute("data-local", "");
   }
 
   // The times inside `root` (the whole page by default), and `root` itself if it is one.
@@ -445,17 +455,16 @@
       return group.getAttribute("data-text-" + key) || "";
     }
     var parts = [];
-    var course = group.querySelector("select#course");
-    if (course && course.selectedIndex >= 0) {
-      parts.push(course.value ? course.options[course.selectedIndex].text : "No course");
-    }
+    group.querySelectorAll("select[data-none]").forEach(function (box) {
+      parts.push(box.value ? box.options[box.selectedIndex].text : box.getAttribute("data-none"));
+    });
     group.querySelectorAll("input[type='checkbox'][data-on]").forEach(function (box) {
       parts.push(box.getAttribute(box.checked ? "data-on" : "data-off"));
     });
     return parts.join(" · ");
   }
 
-  document.querySelectorAll("details.option-group[data-summary]").forEach(function (group) {
+  document.querySelectorAll("details[data-summary]").forEach(function (group) {
     var state = group.querySelector("[data-group-state]");
     if (!state) return;
     function update() {

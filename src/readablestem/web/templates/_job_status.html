@@ -1,5 +1,6 @@
 {# Audiences: owner, reviewer, reader #}
 {% from "components/forms.html" import form with context %}
+{% from "components/status.html" import status_badge %}
 {# The status box, inside the page's polite live region (job.html): the job's state
    (web/states.py), said once. Its label, message and gap notes change per step, not per
    element, so a screen reader hears each step once. Polled by htmx (204 while unchanged). #}
@@ -24,7 +25,7 @@
     {% set next_step = (state.steps[0].href, "Download the HTML file") %}
   {% endif %}
   <div class="status-head">
-    <p class="status-line"><span class="status-badge status-{{ state.badge }}">{{ state.label }}</span>
+    <p class="status-line">{{ status_badge(state.badge, state.label) }}
       <span class="status-text">{{ state.message }}</span></p>
     {% if next_step %}<a class="button status-next" id="next-step" href="{{ next_step[0] }}">{{ next_step[1] }}</a>{% endif %}
   </div>

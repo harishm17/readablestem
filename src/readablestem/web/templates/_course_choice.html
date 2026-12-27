@@ -4,7 +4,7 @@
 {% if courses or course_error %}
 {% set course_hint %}Read with the course’s notation. {{ notation_words.upload }} <a href="/courses">Your courses</a>{% endset %}
 {% call(aria) field("course", "Course (optional)", error=course_error, hint=course_hint) %}
-  <select id="course" name="course"{{ aria }}>
+  <select id="course" name="course" data-none="No course"{{ aria }}>
     <option value="">No course</option>
     {% for course in courses %}<option value="{{ course.id }}"{% if chosen_course is defined and chosen_course == course.id %} selected{% endif %}>{{ course.name }}</option>{% endfor %}
   </select>

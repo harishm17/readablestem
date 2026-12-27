@@ -27,7 +27,7 @@ from readablestem.web.recipients import MATERIALS, html_text, vendor_sentence
 
 ONLY_CUTOUTS = (
     "Pictures of the equations and figures in your file, with a little nearby text, go to "
-    "Anthropic's Claude models to propose readings. They are not used to train models."
+    "Anthropic's Claude models to read them. They are not used to train models."
 )
 # Each test turns on the sending it is about: the page reader is on unless it is turned off.
 NO_READER = {

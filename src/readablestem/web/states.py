@@ -22,7 +22,8 @@ Rules the function owns, so no template decides them:
   the offer come from the same call, which knows the tries left.
 - Gap notes ride on a finished job (part of it was not converted) and never hide open
   decisions. A gap with nothing in it (0 of N not converted) is not a gap.
-- The word "Converted" is not a state, and "Stopped" is never said of a finished job.
+- "Converted" says what the tool did, never that a person or a check found the document right;
+  "Stopped" is never said of a finished job.
 
 Messages say what happened and what to do, and never quote the document.
 """
@@ -79,9 +80,8 @@ BADGES = {
 
 # The groups of the documents list, from the tone, in the order the list and its summary
 # line give them: what a person has to act on first.
-NEEDS, WORK, READY = "needs", "working", "ready"
+NEEDS, WORK, READY = GROUP_ORDER = ("needs", "working", "ready")
 GROUPS = {WAITING: WORK, WORKING: WORK, FAILED: NEEDS, NEEDS_YOU: NEEDS, GAPS: READY, DONE: READY}
-GROUP_HEADINGS = {NEEDS: "Needs you", WORK: "Working", READY: "Ready"}
 
 
 @dataclass(frozen=True)
@@ -108,24 +108,24 @@ TABLE: dict[str, Row] = {
     "stopped_no_tries": Row("Stopped", FAILED, True),
     "stopped_limit": Row("Stopped: too large for one conversion", FAILED, True),
     "stopped_unknown": Row("Stopped", FAILED, True),
-    "needs_decisions": Row("Needs your decisions", NEEDS_YOU, True),
+    "needs_decisions": Row("Needs review", NEEDS_YOU, True),
     # Finished, but the model service or the day's budget stopped before parts of it were read:
     # the owner can have them converted, which comes before any decision about them.
     "not_finished": Row("Not finished", NEEDS_YOU, True),
     # What a reader sees of "needs_decisions": the decisions are the owner's (`views.audience_of`).
     "being_checked": Row("Being checked", NEEDS_YOU, True),
     "partly_converted": Row("Partly converted", GAPS, True),
-    "ready": Row("Ready to post", DONE, True),
+    "ready": Row("Converted", DONE, True),
     # Would be "ready" or "ready_remains", but nobody who can review it has opened its pages or
-    # its preview (`jobs.opened_at`): the tool finished, which is not a check.
-    "not_checked": Row("Converted, not checked yet", GAPS, True),
+    # its preview (`jobs.opened_at`): the label is the same, the message asks them to look.
+    "not_checked": Row("Converted", DONE, True),
     # Finished with no decision open, but some lines hold it until a person has looked
     # (`core.page_checks`, `holds`): the message lists every one. A document already shared
     # stays shared.
     "look_first": Row("Converted: {things} to look at", GAPS, True),
     # Finished with no decision open, but a part is a picture, a page is left out or a
-    # structure check failed (or none is stored): "Ready" and what remains (SW7).
-    "ready_remains": Row("Ready", GAPS, True),
+    # structure check failed (or none is stored): what remains is in the message (SW7).
+    "ready_remains": Row("Converted, with notes", GAPS, True),
     # Its stored result holds something this version does not know (the tool was rolled back):
     # the file is served as it was stored, and the review waits for the newer version.
     "newer_version": Row("Converted by a newer version", GAPS, True),
@@ -803,7 +803,7 @@ def finished_facts(result: object) -> dict[str, Any] | None:
     word to add (`gaps_of`, `_held`). A plain result is read by
     `load` from these alone; any other has its result read. `by` names the code that made
     them (`_facts_stamp`): facts made by other code are made again on first sight, so a list
-    never shows a sentence or a "Ready to post" that this code would not say. None for a
+    never shows a sentence or a label that this code would not say. None for a
     result this version cannot read."""
     if not isinstance(result, dict):
         return None
@@ -867,7 +867,7 @@ def _done(job: Facts, counts: Counts, left: int, viewer: str, ctx: Context | Non
     if counts.whole:
         return _make("ready", checked_words.READY_ALL, steps)
     # Not known to be whole (no summary), or a part is a picture, a page is left out or a
-    # structure check failed: "Ready", and what remains, never "Ready to post".
+    # structure check failed: "Converted, with notes", and what remains.
     return _make("ready_remains", counts.remains, steps)
 
 

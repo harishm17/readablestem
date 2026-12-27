@@ -89,8 +89,8 @@ class Material:
     is its name in the one-line notes (the account deletion notes, the drawing), None when the
     cut-outs' name already covers it; `label` names it in the privacy page's dated list.
     `vendor` holds its words in the one-line vendor sentence
-    (`vendor_sentence`), each as (slot, words): "parts" names what the pictures are of,
-    "with" goes after "a little nearby text", "also" is a whole-page clause after "and so do".
+    (`vendor_sentence`), each as (slot, words): "pages" and "parts" name what the pictures are
+    of, "why" what else they are read for, and "with" and "asked" are sentences of their own.
     `stated` is the
     day the row was first stated in public (its sentence on the privacy page): a production
     start is refused while a row that is on has no date or a date still to come
@@ -165,7 +165,7 @@ MATERIALS: tuple[Material, ...] = (
         stored="Nothing more is kept from the answer than the equations' readings.",
         short="course notation",
         label="A course's notation",
-        vendor=(("with", "and, for a document in one of your courses, the course's notation"),),
+        vendor=(("with", "The notation of a course you choose goes with them."),),
         stated=date(2026, 10, 9),
     ),
     Material(
@@ -177,7 +177,7 @@ MATERIALS: tuple[Material, ...] = (
         "document stays the text of your file, and what is kept is counts.",
         short="page pictures",
         label="Pictures of whole pages, with their lines of text, to group and order the text",
-        vendor=(("also", "whole pages, to say in what order to read them"),),
+        vendor=(("pages", "each page"),),
         # Stated in public as a coming change on 2026-11-27, a day before the switch goes on in
         # production (privacy.html, "Changes to this notice": before it takes effect).
         # `stated` is the day (UTC) the page saying so went live in production (main
@@ -198,7 +198,7 @@ MATERIALS: tuple[Material, ...] = (
         "to decide.",
         short="page pictures",
         label="Pictures of whole pages the tool takes, with their text, and of figures",
-        vendor=(("also", "pictures of whole pages, and of figures on them, that the tool reads"),),
+        vendor=(("pages", "each page that holds math, with its text"),),
         # Stated in public as a coming change on 2026-12-11, a day before the switch goes on in
         # production (privacy.html, "Changes to this notice": before it takes effect).
         stated=date(2026, 12, 11),
@@ -218,7 +218,7 @@ MATERIALS: tuple[Material, ...] = (
         "to decide.",
         short="page pictures",
         label="Pictures of every page of a PDF, with their text, and of figures",
-        vendor=(("also", "pictures of every page of a PDF, with its text, that the tool reads"),),
+        vendor=(("pages", "every page of a PDF, with its text"),),
         # To be stated in public as a coming change before the switch goes on in production
         # (privacy.html, "Changes to this notice": before it takes effect).
         stated=date(2026, 12, 24),
@@ -263,7 +263,7 @@ MATERIALS: tuple[Material, ...] = (
         short="page pictures",
         label="Pictures of scanned, handwritten and other pages the tool takes when you "
         "ask for scans",
-        vendor=(("also", "pictures of the pages the tool takes when you ask for scans"),),
+        vendor=(("asked", "Scanned or handwritten pages go only if you ask."),),
         # Stated in public as a coming change on 2026-12-12, a day before the switch goes on in
         # production (privacy.html, "Changes to this notice": before it takes effect).
         stated=date(2026, 12, 12),
@@ -279,7 +279,7 @@ MATERIALS: tuple[Material, ...] = (
         "Students do not see it.",
         short="page pictures",
         label="Pictures of the pages the tool read, once more, with the finished page, to check it",
-        vendor=(("also", "those pages once more, with the finished page, to check it"),),
+        vendor=(("why", "to check the finished page"),),
         # Stated in public as a coming change before the switch goes on in production
         # (privacy.html, "Changes to this notice": before it takes effect).
         stated=date(2026, 12, 26),
@@ -295,7 +295,7 @@ MATERIALS: tuple[Material, ...] = (
         "your decision is shown to you to decide.",
         short="page pictures",
         label="Pictures of scanned or handwritten pages you ask to have converted",
-        vendor=(("also", "whole pages you ask to have read as scans"),),
+        vendor=(("asked", "Scanned or handwritten pages go only if you ask."),),
         stated=date(2026, 10, 21),
         whole_pages=True,
     ),
@@ -361,21 +361,23 @@ def coming_material(settings: Settings) -> list[Material]:
 
 
 def vendor_sentence(settings: Settings) -> str:
-    """The one line beside the upload button and on the landing page, built from
-    `sent_material`. With the cut-outs, the tables and the scanned pages on it is the
-    sentence the page has said since D-008."""
+    """Who gets what, in two or three short sentences, beside the upload button and on the
+    landing page: built from `sent_material`, so nothing is sent that it does not name."""
     vendor = model_vendor(settings)
     models = "Anthropic's Claude models" if vendor == "Anthropic" else f"{vendor}'s models"
-    slots: dict[str, list[str]] = {"parts": [], "with": [], "also": []}
+    slots: dict[str, list[str]] = {"pages": [], "parts": [], "why": [], "with": [], "asked": []}
     for m in sent_material(settings):
         for slot, words in m.vendor:
-            slots[slot].append(words)
-    nearby = " ".join(["a little nearby text", *slots["with"]])
-    line = f"Pictures of the {_join(slots['parts'])} in your file, with {nearby}, go to {models}"
-    line += " to propose readings"
-    if slots["also"]:
-        line += ", and so do " + " and ".join(slots["also"])
-    return line + ". They are not used to train models."
+            if words not in slots[slot]:
+                slots[slot].append(words)
+    parts = _join(slots["parts"])
+    if slots["pages"]:
+        what = f"{' and '.join(slots['pages'])}, and of the {parts} in it"
+    else:
+        what = f"the {parts} in your file, with a little nearby text,"
+    why = " and ".join(["to read them", *slots["why"]])
+    first = f"Pictures of {what} go to {models} {why}."
+    return " ".join([first, *slots["with"], *slots["asked"], "They are not used to train models."])
 
 
 def notation_words(settings: Settings) -> dict[str, str]:

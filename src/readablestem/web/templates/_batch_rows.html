@@ -1,4 +1,5 @@
 {% from "components/forms.html" import form with context %}
+{% from "components/status.html" import status_badge %}
 {# The documents of one upload with their status now, what to do next, and "Download all"
    (routes/batch.py). While a document is waiting or converting, htmx polls this address and
    swaps this block (204 while nothing changed; the version includes the minute, so the elapsed
@@ -34,7 +35,7 @@
             {% if row.note %}<span class="doc-file batch-scans">{{ row.note }}</span>{% endif %}
           </th>
           <td role="cell" data-label="Status">
-            <span class="status-badge status-{{ row.badge }}">{{ row.label }}</span>
+            {{ status_badge(row.badge, row.label) }}
             {# The state's next step (web/states.py): a link, or "Try again" as a form. #}
             {% set step = row.action %}
             {% if step and step.form %}

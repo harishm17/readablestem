@@ -2,12 +2,12 @@
 what is still working, then what is ready, each document under its own title. A row's words,
 badge and next step are its state (`web.states`), and the group is the state's tone:
 
-- "Needs you": finished with decisions still open, oldest first (it is a queue of work, and
+- `needs`: finished with decisions still open, oldest first (it is a queue of work, and
   the oldest is deleted first), then every stopped document, newest first, each with its
   reason in its label and its next step ("Try again" as a form). "Review next" opens the
   first one's review screen, which starts at its first open decision.
-- "Working": waiting, converting or restarting, newest first.
-- "Ready": finished with no decision open, newest first. A result that is only partly
+- `working`: waiting, converting or restarting, newest first.
+- `ready`: finished with no decision open, newest first. A result that is only partly
   converted (a budget stop, scanned pages) says so in its label.
 
 A document is led by its title (`document_title`, the one title every file and page of it
@@ -25,8 +25,8 @@ load and validate the fixes of every finished document each time. `list_version`
 whether anything changed from the jobs' own columns alone, so an unchanged list costs one
 small query and a 204. A finished job from before the columns existed (both NULL) is read
 once from its result and the two facts are stored. A finished job with no decision open reads
-what its label needs of the result from `jobs.state_facts` (`states.finished_facts`): "Ready
-to share" or "Ready" is the summary's (`pipeline.checked`), stored as what it says (SW7). Only
+what its label needs of the result from `jobs.state_facts` (`states.finished_facts`): whether
+notes remain is the summary's (`pipeline.checked`), stored as what it says (SW7). Only
 one with an outcome code, or whose facts say it has a gap note or a notice to word, has its
 result read (`states.load`).
 """
@@ -111,8 +111,8 @@ class DocumentRow:
 
     @property
     def label(self) -> str:
-        """The state's label, with what it is waiting for or how far it has got: "Needs your
-        decisions: 3 decisions to make", "Converting: 4 of 10 pages done"."""
+        """The state's label, with what it is waiting for or how far it has got: "Needs review:
+        3 decisions", "Converting: 4 of 10 pages done"."""
         assert self.state is not None
         label = self.state.label
         if self.state.key == "converting":
@@ -120,7 +120,7 @@ class DocumentRow:
             of = f"{self.pages} {counted}{'page' if self.pages == 1 else 'pages'}"
             return f"{label}: {self.pages_done} of {of} done"
         if self.decide and self.open_decisions:
-            return f"{label}: {plural(self.open_decisions, 'decision', 'decisions')} to make"
+            return f"{label}: {plural(self.open_decisions, 'decision', 'decisions')}"
         return label
 
     @property
@@ -134,8 +134,13 @@ class DocumentRow:
 
     @property
     def action(self) -> states.Step | None:
-        """The one next step offered in the row (the state's first)."""
-        return self.state.primary if self.state is not None else None
+        """The one next step offered in the row: the state's first, except that a converted
+        document nobody has opened is opened before it is downloaded."""
+        if self.state is None:
+            return None
+        if self.state.key == "not_checked":
+            return states.Step("open", "Open", f"/jobs/{self.id}")
+        return self.state.primary
 
     @property
     def decide(self) -> bool:
@@ -158,7 +163,6 @@ def ready_newest_first(rows: Sequence[DocumentRow]) -> list[DocumentRow]:
 @dataclass
 class Group:
     key: str
-    heading: str
     rows: list[DocumentRow] = field(default_factory=list)
 
 
@@ -189,7 +193,7 @@ class DocumentList:
 
     @property
     def summary(self) -> str:
-        """The groups in their order: '2 need your decisions (5 in all) · 1 stopped ·
+        """The groups in their order: '2 documents need review (5 decisions) · 1 stopped ·
         1 converting · 1 ready to download'."""
         decide = [row for row in self.group(states.NEEDS).rows if row.decide]
         parts = []
@@ -197,8 +201,8 @@ class DocumentList:
             total = sum(row.open_decisions for row in decide)
             verb = "needs" if len(decide) == 1 else "need"
             parts.append(
-                f"{plural(len(decide), 'document', 'documents')} {verb} your decisions "
-                f"({plural(total, 'decision', 'decisions')} in all)"
+                f"{plural(len(decide), 'document', 'documents')} {verb} review "
+                f"({plural(total, 'decision', 'decisions')})"
             )
         tones = [row.state.tone for row in self.rows if row.state is not None]
         for tone, words in (
@@ -385,7 +389,7 @@ def documents(
     found = states.load(
         session, [job.id for job in jobs], context=states.Context(budget_closed=budget_closed)
     )
-    groups = [Group(key, heading) for key, heading in states.GROUP_HEADINGS.items()]
+    groups = [Group(key) for key in states.GROUP_ORDER]
     by_key = {g.key: g for g in groups}
     for job in jobs:
         title, open_count, own = stored.get(job.id, (None, 0, None))

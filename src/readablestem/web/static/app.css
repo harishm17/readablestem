@@ -383,24 +383,18 @@ tbody th { font-weight: 700; }
 .table-scroll:focus-visible { outline-offset: 0; }
 .num { text-align: right; }
 
-/* Status badges: the text says the status; the color only repeats it. A small radius,
-   not a pill: a long status wraps on a phone, and a pill's curve cut through the words. */
-.status-badge {
-  display: inline-block;
-  padding: var(--space-1) var(--space-2);
-  border: 2px solid var(--border-control);
-  border-radius: var(--radius-control);
-  font-weight: 700;
-  font-size: var(--step-0);
-  background: var(--bg);
-}
-.status-done, .fix-accepted, .fix-edited { border-color: var(--ok); color: var(--ok); }
-.status-failed, .fix-failed { border-color: var(--err); color: var(--err); }
-/* Converting, Waiting, Stopping and Canceled are drawn in ink, like any plain word: the warning
-   color means only "needs you" (decisions, a part left, a fix to review). */
-.fix-needs_review { border-color: var(--warn); color: var(--warn); }
-.status-decisions, .status-partial { border-color: var(--warn); color: var(--warn); }
-.status-sample { border-color: var(--ink-muted); color: var(--ink-muted); }
+/* A status: an icon and the word (components/status.html). Ordinary states are plain ink; the
+   color is kept for the ones that ask for something, and only repeats the words. */
+.status-badge { display: inline-flex; align-items: baseline; gap: var(--space-2); font-weight: 400; }
+.status-badge .icon { flex: none; width: 1.15em; height: 1.15em; transform: translateY(0.18em); color: var(--ink-muted); }
+.status-done .icon { color: var(--ok); }
+.status-decisions, .status-decisions .icon { color: var(--warn); }
+.status-failed, .status-failed .icon { color: var(--err); }
+.status-decisions, .status-failed { font-weight: 700; }
+.fix-accepted, .fix-edited, .fix-failed, .fix-needs_review { font-weight: 700; }
+.fix-accepted, .fix-edited { color: var(--ok); }
+.fix-failed { color: var(--err); }
+.fix-needs_review { color: var(--warn); }
 
 .job-status { padding: var(--space-3) var(--space-4); background: var(--surface); border: 1px solid var(--border-subtle); border-radius: var(--radius-frame); }
 .job-status p { margin: var(--space-1) 0; }
@@ -1076,33 +1070,53 @@ a.finding-action { display: inline-flex; align-items: center; min-height: 2.25re
 .table-source-grid { margin-top: var(--space-4); padding-top: var(--space-3); border-top: 1px solid var(--border-subtle); }
 .table-source-grid .part-label { margin-top: 0; }
 
-/* My documents as a to-do list. Statuses reuse the badge styles above, in words first. */
-.documents-summary { margin: var(--space-2) 0 var(--space-3); }
-.documents h3 { margin: var(--space-5) 0 var(--space-1); }
-.doc-file { display: block; font-weight: 400; color: var(--ink-muted); font-size: var(--step-0); margin: -0.5rem 0 var(--space-4); overflow-wrap: anywhere; }
-/* The same column widths in every group's table, so the groups line up. */
-.doc-table { table-layout: fixed; }
-.doc-table th:nth-child(1) { width: 40%; }
-.doc-table th:nth-child(2) { width: 22%; }
-.doc-table th:nth-child(4) { width: 9.5rem; }
-.doc-table .status-badge { margin: 0 var(--space-2) var(--space-1) 0; }
-.doc-table td a, .doc-table th a { display: inline-flex; align-items: center; min-height: 1.5rem; }
-.doc-table .doc-file { margin: var(--space-1) 0 0; }
-.doc-table td.row-actions > a { margin: 0 var(--space-4) 0 0; }
-.row-primary { font-weight: 700; }
+/* A page's title with its one action beside it, and a list's summary line with its own. */
+.page-head, .list-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3) var(--space-5); }
+.page-head { margin: var(--space-7) 0 var(--space-4); }
+.page-head h1, .list-head p { margin: 0; }
+.list-head { margin-bottom: var(--space-4); min-height: 2.75rem; }
+.documents-summary { color: var(--ink-muted); }
+
+/* My documents: one ruled table. A row is a document, how it stands, when it is deleted, and
+   the one next step; Delete is there and quiet. */
+.doc-table { width: 100%; }
+.doc-table thead th { background: none; border: 0; border-bottom: 2px solid var(--ink); padding: 0 var(--space-4) var(--space-2) 0; font-weight: 400; font-size: var(--step-0); color: var(--ink-muted); }
+.doc-table tbody :is(th, td) { border: 0; border-bottom: 1px solid var(--border-subtle); padding: var(--space-4) var(--space-4) var(--space-4) 0; vertical-align: top; font-weight: 400; }
+.doc-table tbody td { padding-top: calc(var(--space-4) + 0.1rem); }
+.doc-table :is(th, td):last-child { padding-right: 0; }
+.doc-name { font-weight: 700; font-size: var(--step-1); line-height: 1.35; overflow-wrap: anywhere; }
+.doc-file { display: block; color: var(--ink-muted); font-weight: 400; margin: var(--space-1) 0 0; overflow-wrap: anywhere; }
+.doc-table td time { white-space: nowrap; }
+.row-actions { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-5); margin: -0.6rem 0; }
+.row-actions .act { white-space: nowrap; }
+.row-delete, .row-delete:visited { display: inline-flex; align-items: center; min-height: 2.75rem; color: var(--ink-muted); }
+.row-delete:hover { color: var(--err); }
+@media (min-width: 60.01rem) {
+  .doc-table { table-layout: fixed; }
+  .doc-table th:nth-child(2) { width: 25%; }
+  .doc-table th:nth-child(3) { width: 14.5%; }
+  .doc-table th:nth-child(4) { width: 18.5%; }
+}
+@media (forced-colors: active) {
+  .doc-table thead th { border-color: CanvasText; }
+  .row-delete, .row-delete:visited { color: LinkText; }
+}
 /* Phones: each document is a block of lines instead of a table row wider than the
    screen (UX review MF22). The table keeps its roles in the markup, so a screen reader
    still hears it as a table; the labels below are for the eye, with empty alternative
    text where the browser supports it so they are not read twice. */
-@media (max-width: 37.5rem) {
+@media (max-width: 60rem) {
   .doc-table thead {
     position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden;
     clip: rect(0 0 0 0); white-space: nowrap;
   }
   .doc-table, .doc-table tbody, .doc-table tr, .doc-table th, .doc-table td { display: block; }
-  .doc-table tr { padding: var(--space-2) 0; border-bottom: 1px solid var(--border-subtle); }
-  .doc-table th, .doc-table td { border: 0; padding: var(--space-1) 0; }
-  .doc-table th:nth-child(n) { width: auto; }
+  .doc-table tbody { border-top: 2px solid var(--ink); }
+  .doc-table tbody tr { padding: var(--space-4) 0; border-bottom: 1px solid var(--border-subtle); }
+  .doc-table tbody :is(th, td) { border: 0; padding: 0 0 var(--space-2); }
+  .doc-table tbody td:last-child { padding: 0; }
+  .doc-table tbody td:not(:last-child) { display: inline-block; margin-right: var(--space-5); }
+  .row-actions { margin: 0; }
   .doc-table td[data-label]::before {
     content: attr(data-label) ": ";
     content: attr(data-label) ": " / "";
@@ -1307,43 +1321,37 @@ main.job-page #job-body > section:has(.table-scroll) { max-width: none; }
   .place-crop { forced-color-adjust: none; }
 }
 
-/* The upload form is three groups in the order they are decided (the file, how it is
-   converted, how long it is kept). Each option has one line of consequence beside it and the
-   long text sits in a `.more-detail` disclosure; the two option groups between the file and its
-   button are one line each until opened. A group's summary is its name, "Change", and what is
-   set now. Flat: 1px rules and the existing tints. */
-.heading-row { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-1) var(--space-4); }
-.heading-row h2 { margin-right: auto; }
-.sample-link { display: inline-flex; align-items: center; min-height: 1.5rem; margin: 0; }
-.sample-link.inline-form { display: inline-flex; }
-fieldset.option-group { margin: var(--space-5) 0 0; padding: var(--space-3) 0 0; border-top: 1px solid var(--border-subtle); }
-fieldset.option-group > legend { font-weight: 700; padding: 0 var(--space-2) 0 0; }
-fieldset.option-group > .hint { margin-top: var(--space-1); }
+/* The upload form: the file and the button are the form; what most people never change is in
+   three folds that each say their current setting. */
 .more-detail { margin: 0 0 var(--space-3); max-width: var(--prose-max); }
 .checkbox-field .more-detail { grid-column: 2; margin: 0; }
 .more-detail ul { margin: var(--space-2) 0 0; padding-left: var(--space-5); }
 
-/* The page heading with an action beside it ("Upload another file"). */
-.page-heading h1 { margin-right: auto; }
-.page-heading { align-items: center; }
-
-/* Upload: the file and its button are the form; the two option groups between them are one
-   line each until opened. A group's summary is its name, "Change", and what is set now. */
-.upload-form .file-field { margin-bottom: var(--space-3); }
-.main-file-detail { margin: 0 0 var(--space-3); }
-.option-groups { border-top: 1px solid var(--border-subtle); margin: var(--space-4) 0 0; }
-details.option-group { border-bottom: 1px solid var(--border-subtle); }
-.group-name { font-weight: 700; margin-right: var(--space-3); }
-.group-change { color: var(--accent); text-decoration: underline; text-underline-offset: 0.18em; }
-details.option-group[open] .group-change { display: none; }
-.group-body { padding: 0 0 var(--space-3) var(--space-5); }
-.group-body .field:last-child { margin-bottom: var(--space-2); }
+/* The file field is a box a file can be dropped on: the browser's own file input, made large. */
+#upload { max-width: var(--column-max); }
+section + #upload { margin-top: var(--space-8); padding-top: var(--space-2); border-top: 2px solid var(--accent); }
+section + #upload > h2 { font-size: var(--step-3); }
+.upload-form .file-field { margin-bottom: var(--space-5); }
+.upload-form .file-field > label { font-size: var(--step-1); }
+.upload-form input[type="file"] { display: block; width: 100%; padding: var(--space-5) var(--space-4); border: 1px dashed var(--border-control); background: var(--surface); }
+.upload-form input[type="file"]:hover { border-color: var(--accent); }
+.upload-form .field-error input[type="file"] { border: 2px solid var(--err); }
+.upload-form input[type="file"]::file-selector-button { min-height: 2.75rem; }
+.upload-form .exam-choice { margin-bottom: var(--space-5); }
+.folds > details > summary > span { padding: var(--space-1) 0; }
+.folds summary .fold-now { display: block; }
+.folds .field:last-child { margin-bottom: 0; }
+/* The first visit: the form, and the recorded sample beside it. */
+.start { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-7); }
+.start h1 { margin-bottom: var(--space-2); }
+.start .lede { margin-bottom: var(--space-5); }
+.start-sample h2 { margin-top: var(--space-2); }
+@media (min-width: 58rem) { .start { grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: clamp(3rem, 6vw, 5.5rem); align-items: start; } .start-sample { margin-top: var(--space-6); } }
 .submit-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); margin-top: var(--space-5); }
 .submit-row .upload-status { margin: 0; }
 .vendor-line { margin-top: var(--space-3); max-width: 40rem; }
 .upload-status { font-weight: 700; }
 .upload-status:empty { display: none; }
-@media (forced-colors: active) { .option-groups, details.option-group { border-color: CanvasText; } }
 
 /* Sharing (templates/share.html). Role rows: the whole row is the label of a native radio (at least
    44px high), with the right's name and what it allows inside it. The copy row holds the address
