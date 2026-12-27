@@ -49,10 +49,12 @@ def convert_again(site: Site) -> str:
     return job_id
 
 
-def test_a_converted_document_is_stored_as_its_first_view_would_make_it(site, monkeypatch):
+@pytest.mark.parametrize("where", ["in a child", "small, so in the worker"])
+def test_a_converted_document_is_stored_as_its_first_view_would_make_it(site, monkeypatch, where):
     """Nobody waits for it: the conversion ends with the file a view would make, and with what
     is stored beside it."""
-    monkeypatch.setattr(finished_page, "QUICK_ELEMENTS", -1)
+    name, value = ("QUICK_ELEMENTS", -1) if where == "in a child" else ("make_isolated", None)
+    monkeypatch.setattr(finished_page, name, value)
     job_id = convert_again(site)
     stored = site.job(job_id)
     assert stored.status == "done" and stored.html_stale is False
@@ -87,7 +89,6 @@ def test_a_title_set_after_the_page_was_made_is_not_lost(site, monkeypatch):
 
 def test_a_file_made_again_encodes_only_the_pictures_that_changed(site, monkeypatch):
     """Also in a process that never saw them: after a restart, or another document's deletion."""
-    assert site.browser.get(f"/jobs/{site.job_id}").status_code == 200  # makes it the first time
     encoded, real = [], figure_images._student_image
     monkeypatch.setattr(
         figure_images, "_student_image", lambda *args: encoded.append(1) or real(*args)

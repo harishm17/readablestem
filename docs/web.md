@@ -2250,9 +2250,9 @@ is `convert_isolated`, which has `convert_pdf`'s signature.
   row holds in the transaction that stores it. A title set in between means it is stored
   marked out of date, and the first view makes the file again with the pictures it holds. A child
   that failed, wrote too much, or took over `finished_page.LIMIT_S` (240 s), means the conversion's own file is
-  stored, marked out of date. So it is, with no child started, for a document of at most 100 elements and
-  4 million pixels of pictures (`finished_page.quick`): its first view makes the page in under about 0.8 s,
-  and the child would keep the person waiting longer than that. The cost is one more start of Python (about 1 s) and the render,
+  stored, marked out of date. For a document of at most 100 elements and 4 million pixels of pictures
+  (`finished_page.quick`) the worker makes the page itself, in under about 0.8 s, as a first view would:
+  starting the child takes longer than that. The cost is one more start of Python (about 1 s) and the render,
   nearly all of it encoding the pictures (100 pages with 85 kept as pictures: about 25 s on a quiet
   machine, 40 s on a busy one). The conversion does not encode them as well: the worker asks it for
   a page that only names each picture by the SHA-256 of its crop (`pictures_by_name`,

@@ -15,8 +15,7 @@
 - A finished document opens at once the first time. Its page is made before the document is called done,
   which comes a few seconds later than before. A long document of scans then opens in under a second, not
   half a minute, and is ready to read sooner overall. The job page names that step.
-- A short document is ready a second or two sooner: its page is made when it is first opened, in well
-  under a second, and not before the document is called done.
+- A short document is ready a second or two sooner: no second process is started to make its page.
 - What a confined process sends back is bounded in every case. One that a hostile file had taken over could
   write until the web process ran out of memory.
 - After an edit, pictures that did not change are no longer encoded again, also after a restart.

@@ -34,8 +34,8 @@ queue is safe with several workers or instances:
   stay in this process.
 - The finished file is made before the job is done (`_page_ahead`, `web.finished_page`), in
   another child, and stored as current if nothing it says changed meanwhile, so the first
-  person to open the document does not wait for it. A small document is made on its first view
-  instead, which is quicker than starting the child (`finished_page.quick`).
+  person to open the document does not wait for it. A small document's is made in this process,
+  which takes less time than starting the child (`finished_page.quick`).
 - Every job has a time limit (`job_time_limit_s`). Past it the worker stops extending
   the lease, cancels the conversion (which kills the child within a fraction of a second),
   fails the job with "timeout" and moves on to the next job, so one hung document cannot
@@ -1428,11 +1428,8 @@ class Worker:
         store's transaction and before the document is called done, so nobody waits for it on the
         first view. The lease is beaten as it goes, often enough that a deleted or canceled job
         ends it within seconds. Never fails the conversion: without a page the first view makes
-        it, as it does for a small document (`finished_page.quick`)."""
+        it."""
         from readablestem.web import notation
-
-        if finished_page.quick(output.result, output.crops):
-            return None
 
         job_id = attempt.claim.job_id
         beaten = time.monotonic()
@@ -1457,7 +1454,8 @@ class Worker:
                 result, crops = output.result.model_copy(deep=True), dict(output.crops)
                 self._settle(session, job, attempt, result, crops, ahead=True)
                 inputs = self._page_inputs(session, job, crops, ahead=True)
-            return self._make_page(
+            quick = finished_page.quick(result, crops)
+            return (finished_page.make if quick else self._make_page)(
                 inputs,
                 notation.conversion_options(self.factory, self.settings, job_id),
                 memory_mb=self.settings.conversion_memory_mb,

@@ -51,9 +51,9 @@ MAX_TEXT_BYTES = 64 * 1024 * 1024
 # The most of that which may be JSON. 100 dense pages are about 5 MB; hostile JSON takes up to 50
 # times its size once read (measured).
 MAX_HEAD_BYTES = 16 * 1024 * 1024
-# A document with at most this many elements and pixels of pictures is not made ahead: the first
-# view makes it in under about 0.8 s (0.12 s a million pixels, 3 ms an element, measured), and
-# starting the child alone takes over a second, which the person would wait for "done" instead.
+# The page of a document with at most this many elements and pixels of pictures is made in the web
+# process, as a first view makes it: in under about 0.8 s (0.12 s a million pixels, 3 ms an
+# element, measured), where starting the child alone takes over a second.
 QUICK_ELEMENTS = 100
 QUICK_PIXELS = 4_000_000
 EXIT_FAILED = 1
@@ -91,7 +91,7 @@ class PageFailed(Exception):
 
 
 def quick(result: DocumentResult, crops: dict[str, bytes]) -> bool:
-    """Is the page made faster on the first view than a child is started to make it ahead?"""
+    """Is the page made here sooner than a child is started to make it?"""
     sizes = [png_size(png) for png in crops.values()]
     return (
         len(result.elements) <= QUICK_ELEMENTS
@@ -107,8 +107,8 @@ def make(
     memory_mb: int = 0,
     waiting: Callable[[], None] | None = None,
 ) -> FinishedPage:
-    """The page, made in this process (the child, and a worker whose conversions run in its own
-    process: `memory_mb` and `waiting` are `make_isolated`'s)."""
+    """The page, made in this process (the child, a worker whose conversions run in its own
+    process, and for a `quick` document: `memory_mb` and `waiting` are `make_isolated`'s)."""
     from readablestem.pipeline import figure_images
     from readablestem.pipeline import options as run_options
     from readablestem.web.review import rerender_html

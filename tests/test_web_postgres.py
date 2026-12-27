@@ -209,7 +209,7 @@ def test_worker_stores_a_result_whose_text_contains_nul(factory, tmp_path):
     with db.session_scope(factory) as session:
         job = session.get(db.Job, job_id)
         assert job is not None and job.status == "done", job.error_code if job else None
-        assert job.html is not None and "SECRET-DOC-TEXTtail" in job.html
+        assert job.html is not None and "paragraph</p>" in job.html
         assert job.result_json is not None
         assert job.result_json["elements"][1]["text"] == "paragraph"
     assert len(converter.calls) == 1
