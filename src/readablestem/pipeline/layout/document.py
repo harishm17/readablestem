@@ -20,6 +20,7 @@ import pymupdf
 from readablestem.core import content_budget
 from readablestem.core.types import BBox, Element, Kind, PageRoute
 from readablestem.pipeline import (
+    glyph_boxes,
     glyph_strokes,
     hyphens,
     named_links,
@@ -296,7 +297,7 @@ def _routes_of(
 def _has_typed_text(page: pymupdf.Page) -> bool:
     """At least about a line of visible typed text (`page_type.TEXT_MIN`), on a page nothing else
     is known of."""
-    blocks = page.get_text("dict")["blocks"]
+    blocks = glyph_boxes.read_text(page, "dict")["blocks"]
     spans = [s for b in blocks for line in b.get("lines", ()) for s in line["spans"]]
     shown = "".join(s["text"] for s in spans if not page_type.span_hidden(s))
     return len("".join(shown.split())) >= page_type.TEXT_MIN

@@ -364,7 +364,7 @@ def without_covered(blocks: list[dict[str, Any]], sheet: pymupdf.Page) -> list[d
 
 
 def page_blocks(pdf_bytes: bytes, page: int) -> list[dict[str, Any]]:
-    """The blocks of the page's own text layer as PyMuPDF's "dict" extraction gives them
+    """The text blocks of the page's own text layer as PyMuPDF's "dict" extraction gives them
     (lines, spans, fonts, sizes, origins), default flags, without the characters nobody sees
     although their span looks visible: under a picture or a fill painted later, or in the
     colour of what is behind them (`page_type.covered_origins`, what layout leaves out too).
@@ -377,12 +377,12 @@ def page_blocks(pdf_bytes: bytes, page: int) -> list[dict[str, Any]]:
         if sheet is None:
             return []
         covered = page_type.covered_origins(sheet)
-        plain = sheet.get_text("dict")["blocks"]
+        plain = glyph_boxes.read_text(sheet, "dict")["blocks"]
         lines = (line for block in plain for line in block.get("lines", ()))
         small = any(span["size"] < page_type.TINY_PT for line in lines for span in line["spans"])
         if not covered and not small:
             return list(plain)
-        raw = sheet.get_text("rawdict")["blocks"]
+        raw = glyph_boxes.read_text(sheet, "rawdict")["blocks"]
         if small:
             glyph_boxes.fit(raw)
         return without_covered(raw, sheet)

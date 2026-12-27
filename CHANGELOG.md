@@ -47,6 +47,8 @@
   after ten minutes, figures after fifteen, page pictures after an hour.
 - A deleted account's address leaves the web process's memory with it. The database library kept some
   addresses, course names and sign-in ids until a restart, with the statements it had prepared.
+- A document with screenshots or other lossless pictures converts with much less work: a page's pictures are no
+  longer decoded and packed again each time its text is read. Slides and notes with screenshots gain most.
 
 ## Pipeline 0.5.42, render 19 (2026-12-27): the whole site redrawn and reworded, and review asks only what matters
 
