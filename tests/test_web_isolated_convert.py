@@ -6,9 +6,11 @@ conversion gives what `convert_pdf` gives, and spends what it spends.
 
 from __future__ import annotations
 
+import base64
 import functools
 import json
 import os
+import re
 import socket
 import subprocess
 import threading
@@ -26,7 +28,7 @@ from readablestem.core.types import TagFacts
 from readablestem.models import make_vision_client
 from readablestem.pipeline.run import convert_pdf
 from readablestem.web import conversion_child as protocol
-from readablestem.web import isolated_convert
+from readablestem.web import finished_page, isolated_convert
 from readablestem.web.db import Blob, Job, User, session_scope, utcnow
 from readablestem.web.isolated_convert import (
     ConversionCrashed,
@@ -289,7 +291,7 @@ def env(tmp_path):
         yield env
 
 
-def queue_job(env, *, age_s: float = 0.0) -> str:
+def queue_job(env, *, age_s: float = 0.0, file: Path = LECTURE_NOTES) -> str:
     with session_scope(env.ctx.factory) as session:
         user = session.scalar(select(User).where(User.email == ALICE))
         assert user is not None
@@ -308,7 +310,7 @@ def queue_job(env, *, age_s: float = 0.0) -> str:
                 job_id=job.id,
                 kind="upload",
                 media_type="application/pdf",
-                content=LECTURE_NOTES.read_bytes(),
+                content=file.read_bytes(),
             )
         )
         return job.id
@@ -344,6 +346,23 @@ def test_a_poison_pdf_fails_its_job_at_once_and_the_next_job_converts(env):
     assert env.job(good).status == "done"
     assert not env.job(good).html_stale  # its page was made in a child too
     assert env.worker().requeue_expired() == (0, 0)
+
+
+def test_a_page_not_made_in_time_leaves_the_conversions_own_complete_and_out_of_date(
+    env, monkeypatch
+):
+    """The conversion's own page only names its pictures; as the stand-in it holds every one,
+    as cut, until the first view makes the page."""
+    monkeypatch.setattr(finished_page, "LIMIT_S", 0.0)
+    job_id = queue_job(env, file=MIXED_COURSE)
+    assert worker_with(env).run_once() == job_id
+    job = env.job(job_id)
+    assert job.status == "done" and job.html_stale
+    held = re.findall(r'<img src="data:image/png;base64,([^"]+)"', job.html)
+    with session_scope(env.ctx.factory) as session:
+        crops = set(session.scalars(select(Blob.content).where(Blob.job_id == job_id)))
+    assert len(held) == job.html.count("<img ") > 0
+    assert {base64.b64decode(picture) for picture in held} <= crops
 
 
 def test_shutdown_kills_the_child_and_leaves_the_job_for_the_next_worker(env, spawned):

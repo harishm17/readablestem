@@ -549,17 +549,20 @@ def _convert(link: Link, init: dict[str, Any], faults: _Faults, convert_pdf, set
 
     if init.get("moved"):  # the parent vouches for the bytes: `for_pages` takes them as they are
         structure_move.trust(init["pdf"])
-    return convert_pdf(
-        init["pdf"],
-        settings=settings,
-        client=ProxyClient(link, faults),
-        pages=init["pages"],
-        concurrency=init["concurrency"],
-        notice=init["notice"],
-        source_note=init["source_note"],
-        options=init["options"],
-        **kwargs,
-    )
+    from readablestem.pipeline import figure_images
+
+    with figure_images.by_name() if init["pictures_by_name"] else contextlib.nullcontext():
+        return convert_pdf(
+            init["pdf"],
+            settings=settings,
+            client=ProxyClient(link, faults),
+            pages=init["pages"],
+            concurrency=init["concurrency"],
+            notice=init["notice"],
+            source_note=init["source_note"],
+            options=init["options"],
+            **kwargs,
+        )
 
 
 if __name__ == "__main__":

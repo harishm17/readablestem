@@ -40,6 +40,12 @@ stored beside the file (`Job.pictures`, about 150 bytes an image, no document te
 `take_back` puts the images of a stored file back in the cache before the next render. It
 takes only an image whose own hash is the recorded one, and a crop that was replaced has
 another key, so what it cannot vouch for is encoded again.
+
+The page the web's conversion child makes is only read by the pipeline's own checks of its words;
+the worker makes the page people get from the checked result (`web.finished_page`). So that
+page only names its pictures (`by_name`): encoding them took up to a seventh of a scanned
+document's conversion, and the crops they are made from travel beside it anyway. When it has to
+stand in for the page after all, `filled` puts the crops in as they are.
 """
 
 from __future__ import annotations
@@ -79,6 +85,9 @@ _cache_bytes = 0
 _cache_lock = threading.Lock()
 # The images of the render in progress, by key (`recorded`); None outside one.
 _record: ContextVar[dict[str, str] | None] = ContextVar("figure_images_record", default=None)
+# Is the page in progress to name its pictures only (`by_name`)?
+_by_name: ContextVar[bool] = ContextVar("figure_images_by_name", default=False)
+_NAMED = re.compile(r'src="data:image/png;crop=([0-9a-f]{64}),"')
 _DATA_URI = re.compile(r'src="data:(image/(?:png|jpeg));base64,([A-Za-z0-9+/=]+)"')
 
 
@@ -181,6 +190,29 @@ def take_back(
             return
 
 
+@contextlib.contextmanager
+def by_name() -> Generator[None]:
+    """A page rendered inside holds each picture as the SHA-256 of its crop, for `filled`."""
+    token = _by_name.set(True)
+    try:
+        yield
+    finally:
+        _by_name.reset(token)
+
+
+def filled(html: str, crops: Iterable[bytes]) -> str:
+    """A page made under `by_name`, complete: its pictures are the crops themselves, as cut."""
+    if _NAMED.search(html) is None:
+        return html
+    named = {hashlib.sha256(png).hexdigest(): png for png in crops}
+
+    def picture(found: re.Match[str]) -> str:
+        png = named.get(found.group(1), b"")
+        return f'src="data:image/png;base64,{base64.b64encode(png).decode("ascii")}"'
+
+    return _NAMED.sub(picture, html)
+
+
 def _digest(mime: str, encoded: str) -> str:
     return hashlib.sha256(f"{mime},{encoded}".encode("ascii")).hexdigest()
 
@@ -240,9 +272,12 @@ def img_html(png: bytes | None, alt: str, attrs: str, figure_type: str | None) -
     `attrs` (width and height) appended; None when there is no PNG crop."""
     if png is None or not png.startswith(_PNG_SIGNATURE):
         return None
-    mime, data = student_image(png, figure_type)
-    encoded = base64.b64encode(data).decode("ascii")
-    if (record := _record.get()) is not None:
-        record[_name(_key(png, figure_type))] = _digest(mime, encoded)
-    src = f"data:{mime};base64,{encoded}"
+    if _by_name.get():
+        src = f"data:image/png;crop={hashlib.sha256(png).hexdigest()},"
+    else:
+        mime, data = student_image(png, figure_type)
+        encoded = base64.b64encode(data).decode("ascii")
+        if (record := _record.get()) is not None:
+            record[_name(_key(png, figure_type))] = _digest(mime, encoded)
+        src = f"data:{mime};base64,{encoded}"
     return f'<img src="{src}" alt="{escape_text(alt)}"{attrs}>'

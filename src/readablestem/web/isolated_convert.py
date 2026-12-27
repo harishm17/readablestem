@@ -387,6 +387,7 @@ class _Conversion:
         tag_observer: Callable[[TagFacts], None] | None,
         cancelled: Callable[[], bool] | None,
         limit_s: float | None,
+        pictures_by_name: bool = False,
         fault: str | None,
         fault_at: str,
     ) -> None:
@@ -408,6 +409,7 @@ class _Conversion:
         self.limit_s = limit_s
         self.fault = fault
         self.fault_at = fault_at
+        self.pictures_by_name = pictures_by_name
         # What is held of the child's output is bounded in bytes (`_admit`): a child that
         # sends faster than the parent handles waits on its socket instead of filling this
         # process's memory.
@@ -484,6 +486,7 @@ class _Conversion:
             "fault": self.fault,
             "fault_at": self.fault_at,
             "moved": self.moved,
+            "pictures_by_name": self.pictures_by_name,
         }
         threading.Thread(
             target=self._send_init, args=(init,), name="conversion-init", daemon=True
@@ -947,6 +950,7 @@ def convert_isolated(
     tag_observer: Callable[[TagFacts], None] | None = None,
     cancelled: Callable[[], bool] | None = None,
     limit_s: float | None = None,
+    pictures_by_name: bool = False,
     fault: str | None = None,
     fault_at: str = "start",
 ) -> ConversionOutput:
@@ -954,7 +958,9 @@ def convert_isolated(
 
     `cancelled` is polled every `POLL_S`: once true the child is killed and
     `BudgetExceeded("cancelled")` is raised. `limit_s` is the job's time limit: the child's
-    CPU limit and a wall-clock backstop are derived from it. `fault` ("abort", "segv", "hang",
+    CPU limit and a wall-clock backstop are derived from it. `pictures_by_name`: the caller makes
+    the page people get itself, so this one names its pictures instead of holding them
+    (`figure_images.by_name`). `fault` ("abort", "segv", "hang",
     "oom", "exit", "kill9") makes the child do that to itself at `fault_at` ("start",
     "progress", "model"): a test hook, never set by the worker.
     """
@@ -978,6 +984,7 @@ def convert_isolated(
             tag_observer=tag_observer,
             cancelled=cancelled,
             limit_s=limit_s,
+            pictures_by_name=pictures_by_name,
             fault=fault,
             fault_at=fault_at,
         ).run()

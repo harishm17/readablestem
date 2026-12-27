@@ -10,10 +10,12 @@ from exactly what is stored (`PageInputs`, compared as a whole). Otherwise the f
 date as before, and `routes.jobs.current_file` makes it on the first view.
 
 Why not the conversion child's own file: that process has read the hostile PDF, and what it sends
-is checked as data. Its HTML never was: the page a person opens has always been made from the
-checked result. So `make_isolated` starts another confined child, which gets the checked result
-and the crops and never the PDF. It runs `make`, the render the web process runs
-(`review.rerender_html`), so the file is byte for byte the one the first view would have made.
+is checked as data. Its HTML is not: it is read by the pipeline's checks, only names its pictures
+(`figure_images.by_name`), and is stored, marked out of date, when no page could be made. The page
+a person opens is made from the checked result. So `make_isolated` starts another confined child,
+which gets the checked result and the crops and never the PDF. It runs `make`, the render the web
+process runs (`review.rerender_html`), so the file is byte for byte the one the first view would
+have made.
 
 `python -m readablestem.web.finished_page MEMORY_BYTES CPU_SECONDS` is that child: a pickle from
 the parent on stdin (the parent is trusted), and on stdout one line of JSON, then the HTML. The

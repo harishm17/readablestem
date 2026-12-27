@@ -2522,11 +2522,16 @@ is `convert_isolated`, which has `convert_pdf`'s signature.
   JSON and the page, which the parent does not unpickle. `Worker._write_result` stores that page as
   current only if everything it was made from (`finished_page.PageInputs`: the result, the crops,
   the title, the contact line, the file name, the version, the day of the last decision) is what the
-  row holds in the transaction that stores it. A title set in between, a child that failed or one
-  that took over `finished_page.LIMIT_S` (240 s) means the conversion's own file is stored marked out
-  of date, and the first view makes it. The cost is one more start of Python (about 2 s) and the
-  render (100 pages with 85 kept as pictures: about 40 s, nearly all of it encoding them). The
-  document is called done that much later, and the web process answers everybody else meanwhile.
+  row holds in the transaction that stores it. A title set in between means it is stored
+  marked out of date, and the first view makes the file again with the pictures it holds. A child
+  that failed, or took over `finished_page.LIMIT_S` (240 s), means the conversion's own file is
+  stored, marked out of date. The cost is one more start of Python (about 1 s) and the render,
+  nearly all of it encoding the pictures (100 pages with 85 kept as pictures: about 25 s on a quiet
+  machine, 40 s on a busy one). The conversion does not encode them as well: the worker asks it for
+  a page that only names each picture by the SHA-256 of its crop (`pictures_by_name`,
+  `figure_images.by_name`), as only the checks of its words read that page. Stored in place of
+  the finished file, it has the crops themselves put in (`figure_images.filled`): complete, larger
+  where a crop is a photograph, and shown only if the first view cannot make the page either.
 - *Still in the web process.* Not conversions: the sample document's crops (`web/sample.py`,
   once per process, from a file shipped in the repository) and what the review screen cuts
   through `web/page_images.py`, which already uses the probe's child.

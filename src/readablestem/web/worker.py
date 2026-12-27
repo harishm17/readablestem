@@ -114,7 +114,7 @@ from readablestem.core.types import (
 from readablestem.models.base import send_timeout_s
 from readablestem.observability.logging import job_log_context
 from readablestem.ops import limits
-from readablestem.pipeline import page_reader, page_reader_figures, second_look
+from readablestem.pipeline import figure_images, page_reader, page_reader_figures, second_look
 from readablestem.pipeline import step_facts as pipeline_step_facts
 from readablestem.web import (
     access,
@@ -958,6 +958,11 @@ class Worker:
         if limit_s is not None and _accepts(self.converter, "limit_s"):
             kwargs["limit_s"] = limit_s
 
+        # pictures_by_name: the page people get is made here (`_page_ahead`), so the converter's
+        # own need not hold its pictures.
+        if _accepts(self.converter, "pictures_by_name"):
+            kwargs["pictures_by_name"] = True
+
         return kwargs
 
     def _concurrency(self, attempt: _Attempt) -> int:
@@ -1243,6 +1248,8 @@ class Worker:
         job_id = attempt.claim.job_id
         attempt.compared = self._compare_ahead(attempt)
         attempt.page = self._page_ahead(attempt, output)
+        if attempt.page is None:  # the conversion's own page stands in for it, complete
+            output.result.html = figure_images.filled(output.result.html, output.crops.values())
         try:
             stored = self._write_result_retrying(attempt, output)
         except Exception as exc:
@@ -1324,16 +1331,13 @@ class Worker:
             page = attempt.page
             if page is not None and page.inputs == self._page_inputs(session, job, output.crops):
                 # Made from exactly this: stored as `current_file` would store it.
-                job.html = db_safe(page.html)
                 job.result_json = db_safe(page.result)
-                job.pictures = page.pictures
                 job.html_stale = False
-            else:
-                # No page, or something it says changed while it was made (a title, the day):
-                # the conversion's own file, marked out of date by `_settle`, is made again from
-                # the stored result on first use.
-                job.html = db_safe(result.html)
-                job.pictures = None
+            # Else something it says changed while it was made (a title, the day), or there is no
+            # page: what is stored stays marked out of date by `_settle`, and is made again from
+            # the stored result on first use, with the pictures the page holds.
+            job.html = db_safe(result.html if page is None else page.html)
+            job.pictures = None if page is None else page.pictures
             # The row already counts every reservation (`_hold_on_job`). A converter that
             # reports more than went through the budget (a test fake) is counted as well.
             # The steps given back by the cache cost this much when they were first run: it
