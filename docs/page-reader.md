@@ -280,13 +280,13 @@ the student's page too, and is said to be approximate. The marks it makes where 
 
 `FEATURE_SECOND_LOOK=true` (on in production since 2026-12-27; off by default in the code and in
 every replay of the recorded answers, which hold none for it; it matters only with the reader on).
-Once a document is
-built, each page read from its picture is compared with that picture once more
-(`pipeline/second_look.py`). The model gets the same 200 dpi picture and the finished page in two
-numbered lists that `pipeline/page_listing.py` writes from the file itself: `text`, what a sighted
-reader of the file sees, and `listen`, what Listen says. It is asked only for errors that would
-mislead a student. So it also sees what this program did after the reading (a heading's level, a
-lost block, how a formula is spoken), which no check of the reading alone can.
+Once a document is built, each page read from its picture is compared with that picture once more
+(`pipeline/second_look.py`). The model gets the same 200 dpi picture (the one the reader sent, kept
+in memory until then, up to 32 MB a document; the last page, and any past that, is drawn again) and
+the finished page in two numbered lists that `pipeline/page_listing.py` writes from the file itself:
+`text`, what a sighted reader of the file sees, and `listen`, what Listen says. It is asked only for
+errors that would mislead a student. So it also sees what this program did after the reading (a
+heading's level, a lost block, how a formula is spoken), which no check of the reading alone can.
 
 - **What a finding does.** It changes nothing on the page. The block it is about becomes a required
   decision (`second_look`) whose card shows what the file says, what the page shows and why it

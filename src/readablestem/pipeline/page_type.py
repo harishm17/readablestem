@@ -59,7 +59,7 @@ import statistics
 import time
 import unicodedata
 from collections import Counter
-from collections.abc import Collection, Iterable, Mapping, Sequence
+from collections.abc import Collection, Generator, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
@@ -862,45 +862,34 @@ def text_stats(
     return stats
 
 
-def covered_origins(page: pymupdf.Page) -> set[tuple]:
-    """`TextStats.covered` of a page read outside layout: the origins (`origin_key`) of the
-    characters whose span looks visible and that nobody sees, for `is_covered`. The boxes are
-    the fitted ones (`glyph_boxes`): a large integral hangs below the box its font states."""
-    return _covered_glyphs(page)[0]
+@dataclass(frozen=True)
+class Unseen:
+    """What nobody sees on a page although its span looks visible. Nothing in it can be changed:
+    it is kept with the open document (`layout.access`)."""
+
+    covered: frozenset[tuple]  # `TextStats.covered`, for `is_covered`
+    faint: tuple[BBox, ...]  # the boxes of those characters, in unrotated page space
+    tiny: tuple[BBox, ...]  # ... and of the spans printed under TINY_PT
 
 
-def unseen_boxes(page: pymupdf.Page) -> tuple[list[pymupdf.Rect], list[pymupdf.Rect]]:
-    """The boxes (unrotated page space) of the characters of `covered_origins`, and those of the
-    spans printed under TINY_PT."""
-    tiny = [
-        pymupdf.Rect(span["bbox"])
-        for block in glyph_boxes.raw_blocks(page)
-        for line in block.get("lines", ())
-        for span in line["spans"]
-        if span_hidden(span) and not _unpainted(span)
-    ]
-    return [pymupdf.Rect(box) for box in _covered_glyphs(page)[1]], tiny
-
-
-def _covered_glyphs(page: pymupdf.Page) -> tuple[set[tuple], list[BBox]]:
+def unseen(page: pymupdf.Page) -> Unseen:
+    """`Unseen` of a page read outside layout. The boxes are the fitted ones (`glyph_boxes`): a
+    large integral hangs below the box its font states."""
     raw = glyph_boxes.raw_blocks(page)
-    covered = text_stats(page, raw, image_boxes(page)[0], page_drawings(page)).covered
-    if not covered:
-        return set(), []
-    chars = (
-        ch
-        for block in raw
-        for line in block.get("lines", ())
-        for span in line["spans"]
-        for ch in span["chars"]
+    stats = text_stats(page, raw, image_boxes(page)[0], page_drawings(page))
+    spans = [s for block in raw for line in block.get("lines", ()) for s in line["spans"]]
+    chars = (ch for span in spans for ch in span["chars"]) if stats.covered else ()
+    return Unseen(
+        frozenset(stats.covered),
+        tuple(tuple(ch["bbox"]) for ch in chars if is_covered(ch, stats.covered)),
+        tuple(tuple(s["bbox"]) for s in spans if span_hidden(s) and not _unpainted(s)),
     )
-    return covered, [ch["bbox"] for ch in chars if is_covered(ch, covered)]
 
 
 def wash_out(
     pixmap: pymupdf.Pixmap, faint: Sequence[pymupdf.Rect], tiny: Sequence[pymupdf.Rect]
 ) -> None:
-    """Paint out the characters nobody sees (`unseen_boxes`, in the picture's own space): what no
+    """Paint out the characters nobody sees (`Unseen`, in the picture's own space): what no
     person reads there, a model does. A `faint` one is painted in its box's middle colour where
     the picture is flat in it (FLAT_CONTRAST), a `tiny` one in the colour round it where that is
     flat. A box with a picture or other ink there is left as it is."""
@@ -1355,6 +1344,12 @@ ANNOTATION_ART = ICON_ANNOTS | {
     pymupdf.mupdf.PDF_ANNOT_FREE_TEXT,
 }
 _ART_SLACK = 1.0  # pt: an appearance is inside its annotation's box, bar rounding
+_NOT_LISTED = (
+    pymupdf.mupdf.PDF_ANNOT_LINK,
+    pymupdf.mupdf.PDF_ANNOT_POPUP,
+    pymupdf.mupdf.PDF_ANNOT_WIDGET,
+    pymupdf.mupdf.PDF_ANNOT_UNKNOWN,
+)
 _NOT_SHOWN = pymupdf.mupdf.PDF_ANNOT_IS_HIDDEN | pymupdf.mupdf.PDF_ANNOT_IS_NO_VIEW
 
 
@@ -1403,6 +1398,19 @@ def page_drawings(page: pymupdf.Page) -> list[dict[str, Any]]:
     return drawn
 
 
+def annotations(page: pymupdf.Page, *kinds: int) -> Generator[pymupdf.Annot]:
+    """`page.annots(types=kinds)` (of every kind with none given), from one walk over the page's
+    list. PyMuPDF starts that list again for each annotation, so 4,000 on a page took a minute. None
+    may be deleted during the walk."""
+    annot = page.first_annot
+    while annot is not None:
+        kind = annot.type[0]
+        # As PyMuPDF has it: not one of an unknown kind, nor one written in the list itself.
+        if kind not in _NOT_LISTED and (not kinds or kind in kinds) and annot.xref:
+            yield annot
+        annot = annot.next
+
+
 def without_annotation_art(
     page: pymupdf.Page, drawings: list[dict[str, Any]]
 ) -> list[dict[str, Any]]:
@@ -1419,7 +1427,7 @@ def without_annotation_art(
     turned = page.rotation  # the drawings are in unrotated space, a sticky note's box is not
     page.set_rotation(0)
     try:
-        shown = [a for a in page.annots() or () if not a.flags & _NOT_SHOWN]
+        shown = [a for a in annotations(page) if not a.flags & _NOT_SHOWN]
         boxes = [tuple(a.rect) for a in shown]
         art = [tuple(a.rect) for a in shown if a.type[0] in ANNOTATION_ART]
     finally:
@@ -1446,7 +1454,7 @@ def without_annotation_art(
 def _drop_icons(page: pymupdf.Page) -> None:
     """Delete the page's icon annotations (`ICON_ANNOTS`): a comment's icon over a word
     does not make the word covered."""
-    icons = [a.xref for a in page.annots() or [] if a.type[0] in ICON_ANNOTS]
+    icons = [a.xref for a in annotations(page, *ICON_ANNOTS)]
     for xref in icons:
         annot = page.load_annot(xref)
         if annot is not None:
@@ -1865,7 +1873,7 @@ def ink_stats(
         stats.items += len(d.get("items") or ())
         if not paper_rules(d, frame.width, frame.height):
             stats.marks += 1
-    for annot in page.annots(types=[pymupdf.mupdf.PDF_ANNOT_INK]) or []:
+    for annot in annotations(page, pymupdf.mupdf.PDF_ANNOT_INK):
         stats.annot_strokes += len(annot.vertices or [])
     if stats.items > INK_MAX_ITEMS:
         stats.analysed, stats.cause = False, INK_WORK

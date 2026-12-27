@@ -45,6 +45,7 @@ from readablestem.pipeline import (
 from readablestem.pipeline.export_docx import export_docx
 from readablestem.pipeline.export_epub import export_epub
 from readablestem.pipeline.image_page import Built
+from readablestem.pipeline.layout import access
 from readablestem.pipeline.page_reader import LayerLine, ReaderPage
 from readablestem.pipeline.page_reader_answer import AnswerRefused, parse_answer
 from readablestem.web import listen, page_edits, review
@@ -1667,6 +1668,39 @@ def test_an_error_the_second_look_names_asks_for_a_decision_and_leaves_the_page_
     assert unread.result.html == out.result.html and "chapter" not in out.result.html
     assert not any(e.findings for e in unread.result.elements)
     assert "second_look_missing" in [n.code for n in unread.result.notices]
+
+
+def test_the_second_look_gets_the_very_picture_the_page_was_read_from(monkeypatch):
+    """Each page is compared with its own picture, the one the reader was sent, and no page but
+    the last is drawn again for it."""
+    names = ["Alpha", "Bravo", "Carol"]
+    doc = pymupdf.open()
+    for name in names:
+        doc.new_page().insert_text((72, 100), f"{name} is the subject of this page.", fontsize=14)
+    drawn: list[int] = []
+    draw = access.render_page_at
+    monkeypatch.setattr(
+        access, "render_page_at", lambda pdf, page, **k: drawn.append(page) or draw(pdf, page, **k)
+    )
+
+    def name_in(request: VisionRequest) -> str:
+        return next(name for name in names if name in (request.context_text or ""))
+
+    fake = FakeVisionClient(
+        budget=JobBudget(guard=InMemorySpendGuard(cap_usd=5.0), max_usd=5.0, max_calls=100),
+        text_responders={
+            "page_reader": lambda r: f"<page_html><p>{name_in(r)} is the subject.</p></page_html>",
+            "second_look": lambda r: '<answer>{"errors": []}</answer>',
+        },
+    )
+    on = settings(feature_page_reader=True, page_reader_typed_pages=True, feature_second_look=True)
+    run.convert_pdf(doc.tobytes(), settings=on, client=fake)
+    sent = {
+        step: {name_in(r): r.images for r in fake.requests if r.step == step}
+        for step in ("page_reader", "second_look")
+    }
+    assert sorted(sent["second_look"]) == names and sent["second_look"] == sent["page_reader"]
+    assert sorted(drawn) == [0, 1, 2, 2]
 
 
 def test_a_scanned_page_is_routed_to_the_reader_and_a_typed_page_beside_it_is_not():

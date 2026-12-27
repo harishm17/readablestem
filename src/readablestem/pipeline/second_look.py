@@ -15,6 +15,7 @@ and a spend cap leave the page as it was, and the page's notice says that nobody
 
 from __future__ import annotations
 
+import contextlib
 import io
 import json
 import logging
@@ -169,15 +170,24 @@ def parse_answer(text: str) -> list[_Said] | None:
     return None if errors and not said else said[:MAX_FINDINGS]
 
 
-def _look(client: TextClient, model: str, pdf_bytes: bytes, page: int, lines: PageLines) -> Look:
-    look = Look(page)
+def _look(
+    client: TextClient,
+    model: str,
+    pdf_bytes: bytes,
+    page: int,
+    lines: PageLines,
+    png: bytes | None,
+) -> Look:
+    look, kept = Look(page), png is not None
     try:
-        picture, png = page_reader.encode_picture(page_reader.picture_of(pdf_bytes, page))
+        if png is None:
+            _, png = page_reader.encode_picture(page_reader.picture_of(pdf_bytes, page))
         text = ask_text(client, build_request(png, lines, model=model), look.calls)
         if look.calls[-1].outcome == "oversized_image":  # (refused unread: nothing was billed)
-            smaller = picture.resize(
-                (picture.width * 9 // 10, picture.height * 9 // 10), Image.Resampling.LANCZOS
-            )
+            with Image.open(io.BytesIO(png)) as picture:
+                smaller = picture.resize(
+                    (picture.width * 9 // 10, picture.height * 9 // 10), Image.Resampling.LANCZOS
+                )
             out = io.BytesIO()
             smaller.save(out, "PNG")
             text = ask_text(client, build_request(out.getvalue(), lines, model=model), look.calls)
@@ -186,6 +196,9 @@ def _look(client: TextClient, model: str, pdf_bytes: bytes, page: int, lines: Pa
     except BudgetExceeded as exc:
         look.calls += calls_made(exc)
         look.stopped = exc
+        if kept:  # no page after it is drawn, so this one is what a crop starts from (`look_at`)
+            with contextlib.suppress(Exception):
+                page_reader.picture_of(pdf_bytes, page)
     except (ConfigError, UnknownModelError):
         raise
     except Exception as exc:  # the check never sinks a job: the page stands as it was built
@@ -198,20 +211,26 @@ def look_at(
     settings: Settings,
     pdf_bytes: bytes,
     pages: Mapping[int, PageLines],
+    pictures: dict[int, bytes],
     *,
     concurrency: int = 4,
     on_page: Callable[[int, int], None] | None = None,
 ) -> list[Look]:
     """Every page of `pages` (0-based -> its lines) checked, in page order. Once a spend
-    reservation is refused, no further page is asked about."""
+    reservation is refused, no further page is asked about.
+
+    `pictures`: the pictures the page reader sent (`page_reader_pass.pictures_sent`), each taken
+    out as its page is asked about; a page without one is drawn. So is the last page, and the one
+    a reservation is refused for: a crop cut after this can depend on what MuPDF drew before it."""
     model = settings.model_for(STEP)
+    pictures.pop(max(pages, default=0), None)
     stopped = threading.Event()
     refusal: list[BudgetExceeded] = []
 
     def one(number: int) -> Look:
         if stopped.is_set():
             return Look(number, stopped=refusal[0])
-        look = _look(client, model, pdf_bytes, number, pages[number])
+        look = _look(client, model, pdf_bytes, number, pages[number], pictures.pop(number, None))
         if look.stopped is not None:
             refusal.append(look.stopped)
             stopped.set()

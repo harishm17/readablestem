@@ -297,7 +297,7 @@ def page_marks(doc: pymupdf.Document, page: pymupdf.Page) -> tuple[list[PdfMark]
     turned = page.rotation  # an annotation's box is read in unrotated space
     page.set_rotation(0)
     try:
-        annots = [a for a in page.annots() or () if not a.flags & _NOT_SHOWN]
+        annots = [a for a in page_type.annotations(page) if not a.flags & _NOT_SHOWN]
         kinds = {a.xref: a.type[1] for a in annots}
         for annot in annots:
             if annot.type[0] == pymupdf.mupdf.PDF_ANNOT_FILE_ATTACHMENT:
