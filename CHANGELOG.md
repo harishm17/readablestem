@@ -6,6 +6,11 @@
   refused as unreadable.
 - A file whose check takes too long is told so, with what to do, and is no longer called damaged. The same
   holds for a Word or PowerPoint file that takes too long to turn into a PDF.
+- A finished document opens at once the first time. Its page is made before the document is called done,
+  which comes a few seconds later than before. A long document of scans then opens in under a second, not
+  half a minute, and is ready to read sooner overall. The job page names that step.
+- After an edit, pictures that did not change are no longer encoded again, also after a restart.
+- A question about a decorative picture no longer appears and then goes away by itself.
 
 ## Pipeline 0.5.42, render 19 (2026-12-27): the whole site redrawn and reworded, and review asks only what matters
 
