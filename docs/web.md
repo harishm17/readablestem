@@ -1979,7 +1979,9 @@ out, whichever worker notices first.
   the calls the other may have in flight, never more than their own caps. Nothing is reserved by
   that: the caps bind each call as before. A job that does not fit stays queued and its need stays set aside, so a job
   behind it starts only if there is money for it too. So when little is left of a day documents go one
-  at a time, and two documents of one new account ($1 a day) nearly always do.
+  at a time, and two documents of one new account ($1 a day) nearly always do. The job page works out
+  no money: when a document that could start beside the running one still waits after 6 s
+  (`fair_queue.HELD_BACK_AFTER`), the places and the waits it gives are those of one at a time.
 - **Idle polls.** Every `WORKER_POLL_S` (2 s) the loop does one read: is a job queued
   (the claimable kind) or has a running job's lease run out (`Worker.pending`). With
   neither it goes back to sleep, with no write, no spend snapshot and no claim attempt
@@ -2200,8 +2202,8 @@ first answer lets the waiting documents start. `/healthz/ops` answers 503 meanwh
 **A short overload costs seconds, not pages.** A 5xx, an overload or a connection that could not
 be made, refused or not there after 10 s (`models.base.SendReply.failing`, `CONNECT_LIMIT_S`), pauses every request of the process, as a 429 does, and
 is sent again after 1, 2, 4, 8, 15 and 30 seconds (`next_send`). The requests in flight share that
-minute, so a service that stays down is given up once, not once for each page. Nothing is billed
-for those sends.
+minute, so a service that stays down is given up once, not once for each page. A 429 is waited out
+the same way, unless the account has no credit. Nothing is billed for those sends.
 
 **The conversion runs in a child process.** MuPDF reads the untrusted PDF on every page (layout
 analysis, page types, the table detector, the text pass, tagged structure, source facts, every

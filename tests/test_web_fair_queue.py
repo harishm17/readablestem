@@ -17,7 +17,7 @@ from sqlalchemy import select
 
 from fixtures.web.support import ALICE, BOB, FakeConverter, WebEnv, make_pdf
 from readablestem.web.db import Blob, Job, User, session_scope, utcnow
-from readablestem.web.views import queue_ahead
+from readablestem.web.views import DEFAULT_SECONDS_PER_PAGE, queue_ahead, queue_wait
 from readablestem.web.worker import Workers
 
 CAROL = "carol@example.org"
@@ -128,6 +128,27 @@ def test_a_short_document_starts_while_a_long_one_converts(tmp_path):
             workers.stop(5)
         assert [env.job(job).status for job in (first, second, short)] == ["done"] * 3
         assert order == [1, 30, 25]
+
+
+def test_the_job_page_counts_one_at_a_time_while_the_money_holds_a_document_back(tmp_path):
+    env = WebEnv(tmp_path, max_pages_per_job=30, daily_spend_cap_usd=5.0)
+    with env.running():
+        for email in (ALICE, BOB, CAROL):
+            env.allow(email)
+        first, second, short = (
+            queue(env, email, first_age_s=age, pages=pages)[0]
+            for email, age, pages in ((ALICE, 90, 30), (BOB, 60, 25), (CAROL, 30, 1))
+        )
+        worker = env.worker()
+        claim = worker.claim()
+        assert claim is not None and claim.job_id == first
+        assert env.worker().claim() is None  # the day's $5 cannot hold what both may need
+        with session_scope(env.ctx.factory) as session:
+            waiting = session.get(Job, short)
+            assert waiting is not None and queue_ahead(session, waiting) == 1
+            assert queue_wait(session, waiting)[1] == (30 + 25 + 1) * DEFAULT_SECONDS_PER_PAGE
+        env.finish(first)
+        assert claims(env, 1, drained=False) == [second]
 
 
 def test_a_latex_file_converts_alone_and_nobody_passes_it(env):

@@ -212,9 +212,11 @@ model phase 32.0 s and 17.3 s. Three things keep 8 safe:
   that many reservations. A one-page job on Claude ($1.00 cap, $0.14 a call) runs seven;
   one with long descriptions runs four. The caps themselves are unchanged. The convert
   command does the same for `--max-usd`.
-- *Rate limits.* A 429 is sent again after the provider's `retry-after`, for about a minute in
-  all (`models.base.OUTAGE_WAIT_S`), like a request to a failing service: two documents share
-  the key's limit, so neither may lose its pages to it after `MODEL_MAX_RETRIES` tries. It also
+- *Rate limits.* A 429 is sent again after the provider's `retry-after`, like a request to a
+  failing service: two documents share the key's limit, so neither may lose its pages to it after
+  `MODEL_MAX_RETRIES` tries. This goes on for about a minute after the last answer to any request
+  (`models.base.OUTAGE_WAIT_S`); after that, and for an account with no credit, only
+  `MODEL_MAX_RETRIES` tries are made. A 429 also
   pauses every other request of the process for that long (`models.base.RateGate`, one per
   provider), so the steps do not each send into the same limit. Raise your Anthropic tier, or set `MODEL_CONCURRENCY`
   lower, if the logs show `model_call_retry` with status 429 often.

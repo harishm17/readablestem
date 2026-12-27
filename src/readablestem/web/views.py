@@ -566,13 +566,15 @@ def _starts(session: Session, job: Job) -> list[tuple[fair_queue.Queued, int]]:
     """The queued jobs that start before this one, then itself, each with the time until it is
     done, in pages (`fair_queue.replay`, beside what is converting now): the same order as
     `Worker.claim` (fewest attempts, people taking turns, then oldest, a short one passing a long
-    one that cannot start yet), and like it only jobs whose owner is still allowed."""
+    one that cannot start yet, one at a time while the money holds the next back), and like it only
+    jobs whose owner is still allowed."""
     rows = session.execute(
         select(
             Job.id,
             Job.user_id,
             Job.attempts,
             Job.created_at,
+            Job.queued_at,
             Job.page_count,
             Job.pages_done,
             Job.status,
@@ -596,13 +598,15 @@ def _starts(session: Session, job: Job) -> list[tuple[fair_queue.Queued, int]]:
             as_utc(row.created_at) or utcnow(),
             int(row.page_count or 0),
             bool(row.from_source),
+            as_utc(row.queued_at),
         )
         if row.status == JobStatus.RUNNING and row.id != job.id:
             converting.append((item, max(0, item.page_count - int(row.pages_done or 0))))
         else:
             queued[item.id] = item
     served = fair_queue.last_started(session, {q.user_id for q in queued.values()})
-    starts = fair_queue.replay(converting, fair_queue.queue_order(list(queued.values()), served))
+    order = fair_queue.queue_order(list(queued.values()), served)
+    starts = fair_queue.replay(converting, order, utcnow())
     return starts[: [q.id for q, _ in starts].index(job.id) + 1]
 
 

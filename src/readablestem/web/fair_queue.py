@@ -23,15 +23,15 @@ in use), and what it will need stays set aside; it is first in line when the oth
 it does not starve. A LaTeX file, or a Word file read from the file itself, converts alone, and
 nobody passes it: its sandbox counts this service's threads against a limit worked out when it
 starts (docs/security.md, "Limits"), and the threads of a second document leave LaTeXML none to
-start its own programs with. `replay` plays the same rule forward for the wait the job page
-works with.
+start its own programs with. `replay` plays the same rule forward for the place and the wait
+the job page gives.
 """
 
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any, Protocol
 
 from sqlalchemy import ColumnElement, func, select
@@ -47,6 +47,9 @@ CONVERSIONS_AT_ONCE = 2
 # A document of more pages is long. One long document at a time: the other place stays free for
 # short ones, and a long photographed document needs 2 GB when it finishes.
 LONG_PAGES = 20
+# A document that may start does so at once, or at the next poll (`worker_poll_s`, 2 s). One still
+# waiting beside a free place after this is held back by the money.
+HELD_BACK_AFTER = timedelta(seconds=6)
 
 
 class _Sized(Protocol):
@@ -97,6 +100,7 @@ class Queued:
     created_at: datetime
     page_count: int = 0
     from_source: bool = False
+    queued_at: datetime | None = None
 
 
 def from_source() -> ColumnElement[bool]:
@@ -163,23 +167,35 @@ def queue_order(queued: Sequence[Queued], served: dict[str, datetime]) -> list[Q
     return ordered
 
 
+def _no_limit(_job: Queued, _others: list[Queued]) -> str | None:
+    return None
+
+
 def replay(
-    converting: Iterable[tuple[Queued, int]], queued: Sequence[Queued]
+    converting: Sequence[tuple[Queued, int]], queued: Sequence[Queued], now: datetime
 ) -> list[tuple[Queued, int]]:
     """The queued jobs (in `queue_order`) as they will start, each with the time until it is
-    done, counted in pages of one document. `converting`: each job with its pages left. The money
-    is left out: near a daily limit documents go one at a time and take longer."""
+    done, counted in pages of one document. `converting`: each job with its pages left.
+
+    The money is not worked out here, it is seen: a document that could be converting beside
+    the other one and still waits (`HELD_BACK_AFTER`) is held back by it. They then go one at a
+    time, in order, and nobody passes."""
+    at_once = CONVERSIONS_AT_ONCE
+    if 0 < len(converting) < at_once:
+        may_start = beside([job for job, _ in converting], queued, _no_limit)
+        if may_start and now - (may_start.queued_at or may_start.created_at) > HELD_BACK_AFTER:
+            at_once = 1
     busy = [(left, job) for job, left in converting]
-    waiting, started, now = list(queued), [], 0
+    waiting, started, pages = list(queued), [], 0
     while waiting:
         job = None
-        if len(busy) < CONVERSIONS_AT_ONCE:
-            job = beside([other for _, other in busy], waiting, lambda _job, _others: None)
+        if len(busy) < at_once:
+            job = beside([other for _, other in busy], waiting, _no_limit)
         if job is None:
-            now = min(end for end, _ in busy)
-            busy = [(end, other) for end, other in busy if end > now]
+            pages = min(end for end, _ in busy)
+            busy = [(end, other) for end, other in busy if end > pages]
             continue
         waiting.remove(job)
-        busy.append((now + job.page_count, job))
-        started.append((job, now + job.page_count))
+        busy.append((pages + job.page_count, job))
+        started.append((job, pages + job.page_count))
     return started
