@@ -30,6 +30,23 @@ its SHA-256 and the cache holds no document text, only these images). An image i
 `CACHE_TTL_S` after it was last used, and all of them by `clear_cache`, which deleting a
 job calls (`ops.retention.delete_jobs`): a deleted document's figures do not stay in a
 long-lived worker's memory.
+
+A memory cache is empty after a restart, after somebody else's deletion and for a file
+another process made (`web.finished_page`), but the finished images are not gone: the
+document's stored file holds every one of them, as `data:` addresses. What cannot be read off
+that file is which crop each was made from. `recorded` keeps that for a render: per image,
+its key (the crop's SHA-256 and the figure type) and the SHA-256 of its `data:` address,
+stored beside the file (`Job.pictures`, about 150 bytes an image, no document text).
+`take_back` puts the images of a stored file back in the cache before the next render. It
+takes only an image whose own hash is the recorded one, and a crop that was replaced has
+another key, so what it cannot vouch for is encoded again.
+
+The page the web's conversion child makes is only read by the pipeline's own checks of its words;
+the worker makes the page people get from the checked result (`web.finished_page`). So that
+page only names its pictures (`by_name`): encoding them took 15 to 18 percent of a scanned
+document's conversion, and the crops they are made from travel and are stored beside it anyway
+(a photographed page's crop is some 7 MB, its encoded picture 0.2). If that page is ever shown,
+because no other could be made, `filled` puts the crops in as they are.
 """
 
 from __future__ import annotations
@@ -38,9 +55,12 @@ import base64
 import contextlib
 import hashlib
 import logging
+import re
 import threading
 import time
 from collections import OrderedDict
+from collections.abc import Callable, Generator, Iterable, Mapping
+from contextvars import ContextVar
 
 from readablestem.core.images import within_budget
 from readablestem.models.pricing import png_size as png_header_size
@@ -60,9 +80,16 @@ _PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 CACHE_BYTES = 64 * 1024 * 1024
 CACHE_TTL_S = 15 * 60  # a review session's clicks come close together
 
-_cache: OrderedDict[tuple[str, str | None], tuple[float, tuple[str, bytes]]] = OrderedDict()
+Key = tuple[str, str | None]  # a crop's SHA-256 and the figure type
+_cache: OrderedDict[Key, tuple[float, tuple[str, bytes]]] = OrderedDict()
 _cache_bytes = 0
 _cache_lock = threading.Lock()
+# The images of the render in progress, by key (`recorded`); None outside one.
+_record: ContextVar[dict[str, str] | None] = ContextVar("figure_images_record", default=None)
+# Is the page in progress to name its pictures only (`by_name`)?
+_by_name: ContextVar[bool] = ContextVar("figure_images_by_name", default=False)
+_NAMED = re.compile(r'src="data:image/png;crop=([0-9a-f]{64}),"')
+_DATA_URI = re.compile(r'src="data:(image/(?:png|jpeg));base64,([A-Za-z0-9+/=]+)"')
 
 
 def _lock() -> contextlib.AbstractContextManager[object]:
@@ -81,11 +108,14 @@ def clear_cache() -> None:
         _cache_bytes = 0
 
 
+def _key(png: bytes, figure_type: str | None) -> Key:
+    return hashlib.sha256(png).hexdigest(), figure_type
+
+
 def student_image(png: bytes, figure_type: str | None) -> tuple[str, bytes]:
     """(MIME type, bytes) of the image to embed for a figure crop (see the module
     docstring), from the cache when this crop was seen before with this figure type."""
-    global _cache_bytes
-    key = (hashlib.sha256(png).hexdigest(), figure_type)
+    key = _key(png, figure_type)
     now = time.monotonic()
     with _cache_lock:
         _expire(now)
@@ -95,6 +125,13 @@ def student_image(png: bytes, figure_type: str | None) -> tuple[str, bytes]:
             _cache.move_to_end(key)
             return found[1]
     made = _student_image(png, figure_type)
+    _keep(key, made)
+    return made
+
+
+def _keep(key: Key, made: tuple[str, bytes]) -> None:
+    global _cache_bytes
+    now = time.monotonic()
     with _cache_lock:
         if key not in _cache and len(made[1]) <= CACHE_BYTES:
             _cache[key] = (now, made)
@@ -102,7 +139,84 @@ def student_image(png: bytes, figure_type: str | None) -> tuple[str, bytes]:
             while _cache_bytes > CACHE_BYTES:
                 _, (_, (_, dropped)) = _cache.popitem(last=False)
                 _cache_bytes -= len(dropped)
-    return made
+
+
+def _name(key: Key) -> str:
+    return f"{key[0]}:{key[1] or ''}"
+
+
+def _encoder() -> str:
+    """What makes the images: another MuPDF may write other bytes for the same crop, and a file
+    must not depend on which of its images were there before."""
+    import pymupdf
+
+    return f"{pymupdf.VersionBind}/{MAX_SIDE_PX}/{JPEG_QUALITY}/{JPEG_SHARE_FOR_LINE_ART}"
+
+
+@contextlib.contextmanager
+def recorded() -> Generator[dict[str, str]]:
+    """The images of the file rendered inside, for `take_back` (`Job.pictures`)."""
+    record = {"encoder": _encoder()}
+    token = _record.set(record)
+    try:
+        yield record
+    finally:
+        _record.reset(token)
+
+
+def take_back(
+    record: Mapping[str, str], html: Callable[[], str | None], crops: Iterable[bytes]
+) -> None:
+    """Put the images of `crops` that a stored file still holds back in the cache. `record` is
+    what `recorded` gave when the file was made; `html` reads the file, asked only when an
+    image is missing. An image the record does not name, or whose bytes are not the recorded
+    ones, is left out: the render encodes it again."""
+    if record.get("encoder") != _encoder():
+        return
+    shas = {hashlib.sha256(png).hexdigest() for png in crops}
+    wanted: dict[str, list[Key]] = {}
+    with _cache_lock:
+        for name, digest in record.items():
+            sha, _, figure_type = name.partition(":")
+            key = (sha, figure_type or None)
+            if sha in shas and key not in _cache:
+                wanted.setdefault(digest, []).append(key)
+    if not wanted:
+        return
+    for found in _DATA_URI.finditer(html() or ""):
+        mime, encoded = found.groups()
+        for key in wanted.pop(_digest(mime, encoded), ()):
+            _keep(key, (mime, base64.b64decode(encoded)))
+        if not wanted:
+            return
+
+
+@contextlib.contextmanager
+def by_name() -> Generator[None]:
+    """A page rendered inside holds each picture as the SHA-256 of its crop, for `filled`."""
+    token = _by_name.set(True)
+    try:
+        yield
+    finally:
+        _by_name.reset(token)
+
+
+def filled(html: str, crops: Callable[[], Iterable[bytes]]) -> str:
+    """A page made under `by_name`, complete: its pictures are the crops themselves, as cut.
+    Any other page is given back as it is, and its `crops` are not asked for."""
+    if _NAMED.search(html) is None:
+        return html
+    named = {hashlib.sha256(png).hexdigest(): png for png in crops()}
+
+    def picture(found: re.Match[str]) -> str:
+        png = named.get(found.group(1), b"")
+        return f'src="data:image/png;base64,{base64.b64encode(png).decode("ascii")}"'
+
+    return _NAMED.sub(picture, html)
+
+
+def _digest(mime: str, encoded: str) -> str:
+    return hashlib.sha256(f"{mime},{encoded}".encode("ascii")).hexdigest()
 
 
 def _expire(now: float) -> None:
@@ -160,6 +274,12 @@ def img_html(png: bytes | None, alt: str, attrs: str, figure_type: str | None) -
     `attrs` (width and height) appended; None when there is no PNG crop."""
     if png is None or not png.startswith(_PNG_SIGNATURE):
         return None
-    mime, data = student_image(png, figure_type)
-    src = f"data:{mime};base64," + base64.b64encode(data).decode("ascii")
+    if _by_name.get():
+        src = f"data:image/png;crop={hashlib.sha256(png).hexdigest()},"
+    else:
+        mime, data = student_image(png, figure_type)
+        encoded = base64.b64encode(data).decode("ascii")
+        if (record := _record.get()) is not None:
+            record[_name(_key(png, figure_type))] = _digest(mime, encoded)
+        src = f"data:{mime};base64,{encoded}"
     return f'<img src="{src}" alt="{escape_text(alt)}"{attrs}>'

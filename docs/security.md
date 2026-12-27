@@ -276,6 +276,7 @@ script injected into an app page is refused by the policy.
 | Sample document | one per person, outside the quota, the spend and the caps; `sample` rate rule 10 per 10 minutes per address | `web/sample.py` |
 | Probe children | One child a file, 30 s for all it does (it writes the PDF with its structure tree moved off the catalog, then checks the pages), 768 MiB address space (plus 8 times the file while it is moved, before a page is loaded; what that freed is given back before the pages, and address space it took over the 768 MiB stays but cannot grow), minimal environment; at most `MAX_CONCURRENT_UPLOADS` (3) at once, files checked before their turn included (`UploadGate.checking`) | `inspect_upload` (an upload), `inspect_pdf_isolated` (a cut part), `pdf_probe` |
 | Conversion child | The whole conversion, in its own process and process group: `CONVERSION_MEMORY_MB` (3072) plus twice the PDF of address space, CPU time 4 times the job's time limit, no core file, killed at the job's time limit, on cancel or shutdown, dies with the web process; minimal environment (no keys, no database URL), model requests and every database write made by the parent; a crash fails that job at once (`conversion_crashed`, `conversion_oom`) | `convert_isolated`, `conversion_child` |
+| Finished-page child | The student file of a conversion, made from the checked result and the crops in a process of its own that never sees the PDF: `CONVERSION_MEMORY_MB` plus twice the size of the crops of address space, 240 s of CPU and of wall clock, no core file, ended on cancel or shutdown; minimal environment; a failure is logged (`page_ahead_failed`, the type only) and leaves the page to the first view | `web/finished_page.py` |
 | Word and PowerPoint (T3-30) | File checks in a child with a minimal environment and a 768 MiB cap (a ZIP of more than 3000 entries, 500 MB unpacked or an entry over 250 MB is refused unopened: with the 100 MB upload limit that is the same room for compression as the 200 MB and 30 MB were; the sizes are read from the ZIP's directory, nothing is unpacked to check); LibreOffice in its own session and process group with 2 GiB address space, CPU, output-size and open-file limits and `OFFICE_TIMEOUT_S` (90 s) then killed; one conversion at a time per instance; the PDF it makes is probed like any upload | `convert_office_isolated`, `office_convert` |
 | Daily pages per person | `PER_USER_DAILY_PAGE_QUOTA` (invited), `OPEN_TIER_DAILY_PAGE_QUOTA` (open tier); not given back when a job fails, except a file the conversion finds is only scans or handwriting (the upload refuses it uncounted when its probe can tell), and a document canceled before it began | `web/quota.py`, `web/access.py`, `web/worker.py` |
 | Model reads from review per person per day (open tier) | `OPEN_TIER_DAILY_REREADS`, counted before the read and given back when it reads nothing | `web/quota.py` (`try_consume_reread`, `give_back_reread`), `web/reread.py` |
@@ -591,13 +592,16 @@ fails that one job and nothing else, where it used to take the whole web process
 the worker, and again on each retry) down. The child has no API key, no database URL and no
 token; it asks the parent for model requests and progress over a socket, and what it sends is
 JSON and bytes that the parent validates and never unpickles. The parent kills it at the job's
-time limit, when the job is deleted or taken over, and at shutdown.
+time limit, when the job is deleted or taken over, and at shutdown. The student file it writes is
+not the one people open: that is made from the validated result by another child, which never reads
+the PDF (`web/finished_page.py`), or in the web process.
 
 An empty environment is not enough on its own: the child runs as the same user as the web
 process, and `/proc/1/environ` (tini, the image's pid 1, is not made undumpable) and the web
 process's own environ hold the keys. So every child that parses uploaded bytes (the PDF probe,
 the check, outline and part children in `web/uploads.py`, the page images, the conversion
-child, the Word check and LibreOffice's child) is started through `sandbox.confined`: the
+child, the child that writes the finished page, the Word check and LibreOffice's child) is
+started through `sandbox.confined`: the
 Landlock launcher of the LaTeX sandbox (`core/landlock_exec.py`) with the parser seccomp filter
 (`core/seccomp.py`, `program(parser=True)`). Under it the child reads and runs only the system
 trees, the interpreter's folders, its own program and LibreOffice's install folder (wherever

@@ -170,6 +170,7 @@ STEP_WORDS = {
     "assemble": "building the HTML file",
     "compare": "comparing the finished pages with the original",
     "checks": "running the structure checks on the HTML file",
+    "finish": "making the final version of the HTML file",
 }
 UNKNOWN_CAUSE = "It is not known whether your file or the service caused it."
 

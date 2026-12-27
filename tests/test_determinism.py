@@ -67,6 +67,7 @@ CLOCKS = {
     ("pipeline/layout/access.py", "hunt_failures"): SAYS_SO,
     ("pipeline/layout/access.py", "_hunt_pages"): SAYS_SO,  # a page over HUNT_PAGE_S
     ("pipeline/figure_images.py", "student_image"): CACHE,
+    ("pipeline/figure_images.py", "_keep"): CACHE,
     ("pipeline/layout/figures.py", "_image_infos"): ENDS_JOB,
     ("pipeline/layout/figures.py", "_image_xrefs"): ENDS_JOB,
     ("pipeline/layout/figures.py", "_plain_image"): ENDS_JOB,

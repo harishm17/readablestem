@@ -24,7 +24,7 @@ from fastapi.responses import RedirectResponse, Response
 from sqlalchemy.orm import Session
 
 from readablestem.core.types import DocumentResult
-from readablestem.pipeline import checked
+from readablestem.pipeline import checked, figure_images
 from readablestem.web import job_page as page_rules
 from readablestem.web import output, retention, titles
 from readablestem.web.db import Job, ReviewEdit, session_scope, utcnow
@@ -94,12 +94,14 @@ def _remake_html(
     `output.CAUSES`: the change is counted first, so the file is made with its new version id."""
     result = result or DocumentResult.model_validate(job.result_json or {})
     output.output_changed(job, cause)
-    job.html = rerender_job_html(
-        job,
-        result,
-        _crops(session, job.id),
-        checked_on=last_decision(session, job),
-    )
+    with figure_images.recorded() as pictures:
+        job.html = rerender_job_html(
+            job,
+            result,
+            _crops(session, job.id),
+            checked_on=last_decision(session, job),
+        )
+    job.pictures = pictures
     # The static checks of the new file replace the stored ones (they ran in the render).
     job.result_json = result.model_dump(mode="json", exclude={"html"})
     job.html_stale = False  # made from the stored result, review writes included
