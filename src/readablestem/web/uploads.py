@@ -379,8 +379,9 @@ def inspect_upload(
 def _run_child(args: list[str], data: bytes, timeout_s: float, *, moved: bool = False) -> bytes:
     """The stdout of a `pdf_probe` child that reads `data`; `UploadRejected("too_slow")` where it
     does not finish in time (a long file can be a good one), `"unreadable"` where it cannot start,
-    `"too_large"` where it ran out of memory without an answer (`_out_of_memory`). The child is told the bytes are moved where
-    `moved` or `data` is `structure_move.Moved`: the server vouches for them."""
+    `"too_large"` where it ran out of memory without an answer (`_out_of_memory`). The child is
+    told the bytes are moved where `moved` or `data` is `structure_move.Moved`: the server
+    vouches for them."""
     command = [sys.executable, "-m", "readablestem.web.pdf_probe", *args]
     try:
         # no secrets, and confined: no other process's environment, no network. MuPDF's own
