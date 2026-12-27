@@ -7,7 +7,7 @@ It answers with the status word alone; which check failed, the numbers, the stor
 sandbox probe and the production profile's hash are the admin's
 (`ops_report`, `/admin/health`, `/admin`).
 `/healthz` says the process answers and the database does. `/readyz` says the service can
-do its job: the database answers and takes a write within a second, the worker thread is
+do its job: the database answers and takes a write within a second, the worker threads are
 alive and not stuck, and the model provider is set up. Each check is one word; nothing in the
 answer comes from a setting's value, so a key or a connection string can never end up in it.
 

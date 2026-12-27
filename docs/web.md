@@ -2,7 +2,7 @@
 
 The hosted beta: an instructor signs in with Google or a university Microsoft account,
 uploads a PDF, watches it convert, reviews the uncertain fixes and downloads one
-accessible HTML file. One FastAPI process serves the pages and runs the background worker
+accessible HTML file. One FastAPI process serves the pages and runs the background workers
 (ADR 0004).
 
 Code: `src/readablestem/web/`. Tests: `tests/test_web_*.py`.
@@ -83,7 +83,7 @@ value and where that value came from. This page does not repeat those values.
 | `FAKE_MODELS` | Dev and test only: every model request is answered by the offline client (placeholder output), so the app runs end to end without an OpenAI key. Refused in production |
 | `MODEL_ANSWERS_FILE`, `MODEL_ANSWERS_OFFLINE`, `MODEL_ANSWERS_LIVE_USD` | Dev and test only: the real client sits behind a JSON-lines file of recorded answers (`eval/answers.py`, the format `eval pipeline --answers` uses). A recorded request is answered from the file at no cost; any other is asked and appended, so a walkthrough or browser test pays for each answer once. With `MODEL_ANSWERS_OFFLINE=true` a missing answer is refused instead of asked, so a replay spends nothing. `MODEL_ANSWERS_LIVE_USD` is the most one process may pay for answers the file lacks: once that is spent a missing answer is refused in the same way, and replayed answers do not count. A replay also needs no room under `DAILY_SPEND_CAP_USD`: uploads and the worker are not held back by the headroom a live call needs (`web.spend.conversion_headroom_usd`), so a copy of the server with a $0.01 cap still converts. Conversions and review-screen re-reads are both recorded. Ignored with `FAKE_MODELS`; refused in production. Keep the file outside the repository |
 | `RETENTION_HOURS`, `OPT_IN_RETENTION_DAYS` | When a job is deleted: 24 h after the last activity, 7 days if the user keeps it, 30 days from upload if they also let ReadableSTEM look at the results (`web/retention.py`) |
-| `RUN_WORKER`, `WORKER_POLL_S` | Run the worker thread in this process; queue poll interval (an upload or a new part wakes the worker at once, so this is only the wait between looks at an idle queue) |
+| `RUN_WORKER`, `WORKER_POLL_S` | Run the two worker threads in this process; queue poll interval (an upload or a new part wakes them at once, so this is only the wait between looks at an idle queue) |
 | `SOURCE_URL`, `CONTACT_EMAIL` | Footer "Source code" link (the AGPL source offer; the license sentence is on /terms, ADR 0003 addendum); contact on the 403, privacy and terms pages |
 
 ## Routes
@@ -1037,8 +1037,8 @@ PDF checks apply; its own (`source/intake.py`, `web/archive_intake.py`):
   read yet.
 - **One at a time.** A source conversion takes a machine-wide lock (`sandbox.exclusive`, an `flock`)
   before LaTeXML starts and others wait for it, so the sandbox's limits (4 tasks, 512 MB of address
-  space each) bound the whole server and not each conversion; the worker already runs one job at a
-  time, and the lock also covers a job whose abandoned conversion is still ending.
+  space each) bound the whole server and not each conversion. The queue already converts such a
+  document alone; the lock also covers one whose abandoned conversion is still ending.
 - **What the limits stop** (measured 2026-11-25 on the 73 public arXiv sources of the census,
   LaTeXML 0.8.8, pandoc 3.7; nothing was changed for it). The "time limit" group is the memory
   cap, not the clock: of the 12 sources that stop there, 11 end in Perl's own "Out of memory"
@@ -1946,10 +1946,12 @@ conservative. A model call now costs one more INSERT to hold and a SELECT and a 
 
 ## Worker (`web/worker.py`)
 
-A thread started and stopped with the app's lifespan when `RUN_WORKER=true` (the default).
-Several workers on one database are safe: a job is claimed by one conditional UPDATE (`WHERE status = 'queued'`,
-after `SELECT ... FOR UPDATE SKIP LOCKED` on Postgres), so a job goes to one of them, and a job
-whose worker died is requeued when its lease runs out, whichever worker notices first.
+Two threads (`Workers`, `fair_queue.CONVERSIONS_AT_ONCE`) started and stopped with the app's lifespan
+when `RUN_WORKER=true` (the default), each converting one job at a time: a conversion mostly waits for
+the model. Several workers on one database are safe: claims are made one at a time, a job is claimed by
+one conditional UPDATE (`WHERE status = 'queued'`, after `SELECT ... FOR UPDATE SKIP LOCKED` on
+Postgres), so a job goes to one of them, and a job whose worker died is requeued when its lease runs
+out, whichever worker notices first.
 
 - **Claiming.** Fewest attempts first, so a retried job goes behind fresh ones; within
   that, people take turns (`web/fair_queue.py`): the owner whose latest job started
@@ -1960,8 +1962,26 @@ whose worker died is requeued when its lease runs out, whichever worker notices 
   `views.queue_ahead`) replays the same claims, also skipping the jobs of people no
   longer allowed. Postgres: `SELECT ... FOR UPDATE SKIP LOCKED` then an UPDATE in the same
   transaction. SQLite: a conditional UPDATE (`WHERE status = 'queued'`) whose rowcount
-  says who won. Jobs of people no longer on the allowlist are not claimed; removing
+  says who won. A claim waits for any other claim to end (an advisory lock on Postgres, the write
+  lock on SQLite), so what it read of the running jobs and today's money still holds when it takes
+  one, and it asks for no second connection meanwhile. Jobs of people no longer on the allowlist are not claimed; removing
   someone also fails their queued and running jobs with `access_removed`.
+- **Beside a running job.** A queued job starts beside a running one under three conditions
+  (`fair_queue.beside`, `spend.DbSpendGuard.short_of`); with nothing running the rule above is the whole
+  rule. *Length:* at most one long document (over 20 pages) at a time, so the other place is there for
+  short ones; a short one may pass a second long one, which is first in line when the first ends.
+  *Not a LaTeX file* (nor a Word file read from the file itself): one converts alone, and no job passes
+  it. The limit on its sandbox's tasks counts the service's threads (docs/security.md), so a second
+  document starting beside it stalled LaTeXML until its time limit.
+  *Money:* under each limit the two share (the day; the pool, for two new accounts; the
+  person's share, for two documents of one new account), what both may still need must be free: for
+  each its pages at twice the planning price and one call's reservation, and once the reservations of
+  the calls the other may have in flight, never more than their own caps. Nothing is reserved by
+  that: the caps bind each call as before. A job that does not fit stays queued and its need stays set aside, so a job
+  behind it starts only if there is money for it too. So when little is left of a day documents go one
+  at a time, and two documents of one new account ($1 a day) nearly always do. The job page works out
+  no money: when a document that could start beside the running one still waits after 6 s
+  (`fair_queue.HELD_BACK_AFTER`), the places and the waits it gives are those of one at a time.
 - **Idle polls.** Every `WORKER_POLL_S` (2 s) the loop does one read: is a job queued
   (the claimable kind) or has a running job's lease run out (`Worker.pending`). With
   neither it goes back to sleep, with no write, no spend snapshot and no claim attempt
@@ -2182,8 +2202,8 @@ first answer lets the waiting documents start. `/healthz/ops` answers 503 meanwh
 **A short overload costs seconds, not pages.** A 5xx, an overload or a connection that could not
 be made, refused or not there after 10 s (`models.base.SendReply.failing`, `CONNECT_LIMIT_S`), pauses every request of the process, as a 429 does, and
 is sent again after 1, 2, 4, 8, 15 and 30 seconds (`next_send`). The requests in flight share that
-minute, so a service that stays down is given up once, not once for each page. Nothing is billed
-for those sends.
+minute, so a service that stays down is given up once, not once for each page. A 429 is waited out
+the same way, unless the account has no credit. Nothing is billed for those sends.
 
 **The conversion runs in a child process.** MuPDF reads the untrusted PDF on every page (layout
 analysis, page types, the table detector, the text pass, tagged structure, source facts, every
