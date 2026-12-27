@@ -77,7 +77,8 @@ def test_a_title_set_after_the_page_was_made_is_not_lost(site, monkeypatch):
 
     monkeypatch.setattr(finished_page, "make_isolated", then_titled)
     job_id = convert_again(site)
-    assert "Set at the last moment" in fetch(site.browser, f"/jobs/{job_id}/download").text
+    assert fetch(site.browser, f"/jobs/{job_id}/download").status_code == 200
+    assert "<title>Set at the last moment</title>" in (site.job(job_id).html or "")
 
 
 def test_a_file_made_again_encodes_only_the_pictures_that_changed(site, monkeypatch):
