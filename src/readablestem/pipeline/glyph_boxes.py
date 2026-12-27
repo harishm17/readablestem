@@ -92,7 +92,7 @@ def read_text(page: pymupdf.Page, option: str = "text", **kwargs: Any) -> Any:
 
 
 @contextmanager
-def _pictures_aside(textpage: pymupdf.TextPage, document: pymupdf.Document) -> Generator[None]:
+def _pictures_aside(textpage: pymupdf.TextPage, document: Any) -> Generator[None]:
     """The boxes of the text page's picture blocks, moved off the page during the block: PyMuPDF
     leaves a picture that is not on the page out of its dictionaries, before it encodes it. They
     are put back, since the layout add-on goes on reading its text page."""
@@ -123,7 +123,7 @@ def _pictures_aside(textpage: pymupdf.TextPage, document: pymupdf.Document) -> G
 _LEFT_OUT: OrderedDict[int, tuple[Any, int]] = OrderedDict()
 
 
-def _note_left_out(images: Iterable[Any], document: pymupdf.Document) -> None:
+def _note_left_out(images: Iterable[Any], document: Any) -> None:
     """Keep hold of the pictures PyMuPDF would have decoded to encode them, and of the masks: a
     read that carries them leaves them whole in MuPDF's store, for `draw`. The store drops the
     oldest over its size, and so does this."""
