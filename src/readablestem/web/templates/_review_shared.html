@@ -67,6 +67,21 @@
 {% endif %}
 {% endmacro %}
 
+{# The preview of the PDF's own picture of an item, with a link that shows it larger: with
+   JavaScript in a dialog (app.js), without it as the image itself. On a phone this is the
+   one-tap enlargement of the source. #}
+{% macro enlarge(url, what) %}
+<a class="enlarge-link" href="{{ url }}" data-enlarge target="_blank" rel="noopener">Enlarge<span class="visually-hidden"> {{ what }} from your PDF</span></a>
+{% endmacro %}
+
+{# The name over the PDF's side, with the two ways to see more of it: larger, and in its place on
+   the page (where the page is not beside the question). #}
+{% macro source_head(p, url, what) %}
+<div class="pair-head"><p class="cmp-label">Your PDF</p>
+  <p class="pair-links">{% if url %}{{ enlarge(url, what) }}{% endif %}{% if p.show_on_page %}
+    <a class="enlarge-link to-page{% if p.home_page and p.home_page != page.number %} to-page-away{% endif %}" href="{{ p.show_on_page }}">Show it on the page</a>{% endif %}</p></div>
+{% endmacro %}
+
 {# A decision form's error line: `prefix` is the field's name in `item.errors`. #}
 {% macro error_line(item, prefix) %}{{ field_error(prefix ~ "-error-" ~ item.element_id, item.errors.get(prefix)) }}{% endmacro %}
 
@@ -206,15 +221,18 @@
    (routes/review.py ALT_GUIDANCE); the length follows it. Writing the reading left out
    (`item.omitted_writing`) is not a picture to describe: its field is what the writing says,
    which students hear in its place. #}
-{% macro alt_fields(item) %}
+{% macro alt_fields(item, after=none) %}
 {% set eid = item.element_id %}
+{# Only while a draft waits, and the field holds what is on the student page. #}
+{% set now = item.draft and item.alt and item.values.get("alt") == item.alt %}
 {% set err = item.errors.get("alt") %}
 <div class="{{ field_classes(err) }}">
-  <label for="alt-{{ eid }}">{% if item.omitted_writing %}What the writing says<span class="visually-hidden"> ({{ item.label|lower }})</span>{% else %}Short description (alt text)<span class="visually-hidden"> for {{ item.label|lower }}</span>{% endif %}</label>
+  <label for="alt-{{ eid }}">{% if item.omitted_writing %}What the writing says<span class="visually-hidden"> ({{ item.label|lower }})</span>{% else %}{{ "Alt text students get now" if now else "Alt text" }}<span class="visually-hidden"> for {{ item.label|lower }}</span>{% endif %}</label>
   <p class="hint" id="alt-hint-{{ eid }}">{{ item.alt_guidance }} {{ alt_guideline }} characters at most.</p>
   {{ error_line(item, "alt") }}
   <textarea id="alt-{{ eid }}" name="alt" rows="3" maxlength="1000" class="prose-input" data-edit-field
             {{ field_aria("alt-error-" ~ eid, err, "alt-hint-" ~ eid) }}>{{ item.values.get("alt", "") }}</textarea>
+  {% if now and after %}<div class="field-do">{{ after }}</div>{% endif %}
 </div>
 {% set err = item.errors.get("decorative") %}
 <div class="{{ field_classes(err, "checkbox-field") }}">

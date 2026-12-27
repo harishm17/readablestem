@@ -923,16 +923,25 @@
       if (cell) cell.setAttribute("data-saying", "");
     }
 
+    function wordsOf(el) {
+      // An element's words as they are said: a "[pause]" drawn for the eye is a pause.
+      var copy = el.cloneNode(true);
+      Array.prototype.forEach.call(copy.querySelectorAll("[aria-hidden]"), function (gap) {
+        gap.replaceWith(", ");
+      });
+      return copy.textContent.replace(/\s+/g, " ").replace(/ ,/g, ",").trim();
+    }
+
     function parts(button) {
       // What the button says, in order: the text it names, a column of its table, cell by cell,
       // or its own words.
       var reads = document.getElementById(button.getAttribute("data-hear-reads") || "");
-      if (reads) return [{ cell: reads, text: reads.textContent.replace(/\s+/g, " ").trim() }];
+      if (reads) return [{ cell: reads, text: wordsOf(reads) }];
       var column = button.getAttribute("data-hear-column");
       if (column) {
         var cells = button.closest("table").querySelectorAll('[data-say="' + column + '"]');
         return Array.prototype.map.call(cells, function (cell) {
-          return { cell: cell, text: cell.textContent.replace(/\s+/g, " ").trim() };
+          return { cell: cell, text: wordsOf(cell) };
         });
       }
       var out = [];

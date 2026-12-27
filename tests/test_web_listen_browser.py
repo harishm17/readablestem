@@ -211,7 +211,8 @@ def test_play_on_the_landing_page_reads_its_column_and_marks_the_cell_it_reads(s
     play.click()
     cells = page.locator('[data-say="pdf"]')
     for i in range(cells.count()):
-        assert spoken(page)[-1] == " ".join(cells.nth(i).inner_text().split())
+        shown = " ".join(cells.nth(i).inner_text().split())
+        assert spoken(page)[-1] == shown.replace(" [pause]", ",")
         assert page.locator("[data-saying]").count() == 1
         assert cells.nth(i).get_attribute("data-saying") is not None
         page.evaluate("window.__end()")

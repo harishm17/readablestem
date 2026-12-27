@@ -513,48 +513,51 @@ mtable[data-aligned-rows="false"] mtd[columnalign="left"] { padding-left: 0.4em;
    Marks on the page image: the position of each comes from /jobs/{id}/review/marks.css?page=N
    (the CSP allows no inline styles). Every mark is a link of at least 24 x 24 CSS px
    (WCAG 2.5.8), and what it is is in its shape and its name, never its color alone: the item at
-   hand has a thick solid frame, another open question a thin one, an optional item a dashed
-   frame, an accepted item a dotted one (both shown on request). The marks keep their own colors
+   hand has a solid outline, another open question a thin dashed frame, an optional or accepted
+   item (both shown on request) a dotted one. The marks keep their own colors
    in forced-colors mode: they sit on the page image, which stays white whatever the theme, and
    system colors could make them white on white. */
 .wrap-review { max-width: var(--review-max); }
-.review-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-5); padding: var(--space-3) 0; border-bottom: 1px solid var(--border-subtle); }
-.review-head > p { display: flex; margin: 0; }
-.review-head .act { font-weight: 400; }
-.review-head a { display: inline-flex; align-items: center; min-height: var(--target-min); }
+.review-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-5); padding: var(--space-1) 0; border-bottom: 1px solid var(--border-subtle); }
+.review-head > p { margin: 0; }
+/* The two links on one baseline: the arrow is set in the line, not centered against it. */
+.review-head a { display: inline-block; min-height: 0; padding-block: 0.6rem; font-weight: 400; }
+.review-head .icon { margin-inline-end: var(--space-2); }
 .review-name { flex: 1 1 14rem; min-width: 0; overflow-wrap: anywhere; }
-.review-name a { color: var(--ink); font-weight: 700; text-decoration-color: var(--border-control); }
-.review-head > .steps { margin-inline-start: auto; }
+.review-head .review-name a { color: var(--ink); font-weight: 700; text-decoration-color: var(--border-control); }
 .review-head .stopping-line { flex: 1 0 100%; color: var(--ink-muted); }
 @media (max-width: 40rem) {
-  .review-head { gap: var(--space-1) var(--space-4); }
+  .review-head { gap: 0 var(--space-4); }
   .review-name { flex-basis: 8rem; }
-  .review-head > .steps { flex: 1 0 100%; margin-inline-start: 0; }
-  .review-head a { min-height: var(--target-touch); }
 }
 
 /* Focus lands on the question after every decision, so that it is read out; it is not a control,
    and a ring around it each time says nothing. The next Tab shows one. */
 #decision-title:focus-visible { outline: none; box-shadow: none; }
-/* The questions as numbered steps: answered (a tick), current (filled), waiting (outlined). */
+/* The questions as numbered steps: answered (a tick), current (filled), waiting (outlined). Each
+   is a target of 44px with a smaller box drawn in it. */
+.question-line { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-3); margin-block: -0.5rem var(--space-2); min-height: 2.75rem; }
 .steps { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-4); }
-.steps ol { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--space-1); }
-.step {
-  display: inline-flex; align-items: center; justify-content: center;
-  min-width: 2.25rem; min-height: 2.25rem; padding: 0 var(--space-2); border-radius: var(--radius-control);
-  border: 1px solid var(--border-control); color: var(--ink); background: var(--bg);
-  font-weight: 700; font-size: var(--step-0); text-decoration: none;
+.steps ol { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; }
+.step { display: inline-flex; align-items: center; justify-content: center; min-width: var(--target-touch); min-height: var(--target-touch); color: var(--ink); text-decoration: none; }
+.step-number {
+  display: inline-flex; align-items: center; justify-content: center; position: relative;
+  min-width: 2rem; min-height: 2rem; padding: 0 var(--space-2); border-radius: var(--radius-control);
+  border: 1px solid var(--border-control); background: var(--bg); font-weight: 700; font-size: var(--step--1);
 }
 .step:visited { color: var(--ink); }
-.step:hover { border-color: var(--accent); color: var(--accent); }
-.step-done, .step-done:visited { border-color: var(--border-subtle); color: var(--ok); font-weight: 400; }
-.step-done::after { content: "\2713"; content: "\2713" / ""; font-size: var(--step--1); font-weight: 700; margin-left: var(--space-1); }
-.step-current, .step-current:is(:visited, :hover) { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 700; }
+.step:hover { color: var(--accent); }
+.step:hover .step-number { border-color: var(--accent); }
+.step-done, .step-done:visited { color: var(--ok); }
+.step-done .step-number { border-color: var(--border-subtle); font-weight: 400; }
+.step-done .step-number::after { content: "\2713"; content: "\2713" / ""; font-weight: 700; margin-left: var(--space-1); }
+.step-current, .step-current:is(:visited, :hover) { color: var(--on-accent); }
+.step-current .step-number, .step-current:hover .step-number { background: var(--accent); border-color: var(--accent); font-weight: 700; }
 .steps-count { margin: 0; color: var(--ink-muted); font-size: var(--step-0); }
 .steps-bar { width: 12rem; height: 0.6rem; accent-color: var(--accent); }
 @media (forced-colors: active) {
-  .step { border: 1px solid CanvasText; }
-  .step-current { outline: 3px solid Highlight; outline-offset: 2px; }
+  .step-number { border: 1px solid CanvasText; }
+  .step-current .step-number { outline: 3px solid Highlight; outline-offset: 1px; }
 }
 
 /* The question first in the page and on the left; the page of the PDF beside it on a wide screen,
@@ -588,7 +591,7 @@ mtable[data-aligned-rows="false"] mtd[columnalign="left"] { padding-left: 0.4em;
 .undo-form .link-button { min-height: 44px; min-width: 44px; padding: 0; text-align: left; font-weight: 700; }
 .panel-head h1 { margin: 0; max-width: none; font-size: clamp(1.9rem, 1.4rem + 1.6vw, 2.75rem); line-height: 1.08; text-wrap: pretty; }
 #decision-title { scroll-margin-top: var(--space-4); }
-.question-step { margin: 0 0 var(--space-1); color: var(--ink-muted); }
+.question-step { margin: 0; color: var(--ink-muted); }
 .question-status { font-weight: 700; color: var(--ok); }
 .why { margin: var(--space-3) 0; max-width: 46rem; text-wrap: pretty; }
 
@@ -606,13 +609,26 @@ mtable[data-aligned-rows="false"] mtd[columnalign="left"] { padding-left: 0.4em;
 /* The student page's side stands on the page itself, like the student page. */
 .pair-side .cmp-frame { padding: var(--space-1) 0; }
 @media (min-width: 30rem) {
-  .pair-beside { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-5); align-items: start; }
+  .pair-beside { display: grid; grid-template: auto auto / repeat(2, minmax(0, 1fr)); gap: 0 var(--space-5); }
+  .pair-beside .pair-side { display: grid; grid-template-rows: subgrid; grid-row: span 2; align-items: center; }
   .pair-beside .pair-side + .pair-side { margin-top: 0; }
 }
-.pair-beside .cmp-math { white-space: normal; }
+/* A few words of a line, from the PDF and from the student page: two strips of one height, with
+   the item in the middle of each, so the two stand one over (or beside) the other. marks.css says
+   where the item is in the picture (`--at`) and how wide the picture is (`--w`). */
+.pair-beside .crop-scroll { display: flex; align-items: center; min-height: 3rem; border: 1px solid var(--border-subtle); border-radius: var(--radius-control); }
+.pair-beside .crop-box .crop-scroll { background: var(--paper); }
+.pair-beside .cmp-image { flex: none; margin-top: -0.5rem; /* its line sits low in it */ border: 0; border-radius: 0; width: min(100%, var(--w, 100%)); margin-inline-start: calc(50% - var(--at, 0.5) * min(100%, var(--w, 100%))); }
+.pair-beside .cmp-image.image-failed { margin: 0; width: 100%; }
+.pair-beside .cmp-frame { margin-inline: auto; padding: 0.1875rem 0 0; }
+.pair-beside .cmp-math { display: grid; grid-template-columns: minmax(max-content, 1fr) auto minmax(max-content, 1fr); align-items: baseline; }
+.near:first-child { text-align: end; }
 /* The item among its words. Forced colors keep the outline. */
-.here { display: inline-block; margin: 0 0.22em; padding: 0 0.08em; outline: 2.5px solid var(--here); outline-offset: 2px; border-radius: 2px; }
-.pair-head { margin-top: var(--space-5); display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); }
+.here { grid-column: 2; display: inline-block; margin: 0 calc(0.22em + 3px); line-height: 0; outline: 2px solid var(--here); outline-offset: 3px; }
+.pair-head { margin-top: var(--space-5); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 var(--space-4); }
+.pair-side > .pair-head { margin-top: 0; }
+.pair-beside .cmp-label { margin: 0; line-height: 1.5rem; }
+.pair-links { display: flex; flex-wrap: wrap; gap: 0 var(--space-4); margin: 0; }
 .pair-head .cmp-label, .pair-head .enlarge-link { margin: 0; white-space: nowrap; }
 .cmp-frame { container-type: inline-size; width: 100%; }
 .cmp-label { margin: var(--space-3) 0 var(--space-1); font-size: var(--step-0); font-weight: 700; color: var(--ink); }
@@ -656,10 +672,13 @@ mtable[data-aligned-rows="false"] mtd[columnalign="left"] { padding-left: 0.4em;
 .answer .cmp-math math { display: inline; display: inline math; }
 .says { margin: var(--space-1) 0 0; max-width: 46rem; font-size: var(--step-say); line-height: var(--lh-say); color: var(--ink-muted); overflow-wrap: anywhere; }
 .says b, .says-alone { color: var(--ink); }
+.says b { font-weight: 400; }
 .says[data-saying] { color: var(--ink); }
 .answer .hint { margin: var(--space-2) 0 0; }
-.answer-do { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); margin-top: var(--space-4); }
-.answer-do > :is(button, a), .answer-do > .inline-form > button { min-height: var(--target-touch); min-width: 7rem; font-weight: 700; }
+.answer-do { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); margin-top: var(--space-3); }
+/* The buttons that choose are one width, so the Play buttons stand in a column. */
+.answer-do > :is(button, a), .answer-do > .inline-form > button { min-height: var(--target-touch); min-width: 9.25rem; font-weight: 700; }
+.answer-do > .play { min-width: 7rem; }
 .answers.is-open .answer-do { display: none; }
 @media (max-width: 40rem) {
   .answer-do > :is(button, a, .inline-form) { flex: 1 1 auto; }
@@ -668,7 +687,9 @@ mtable[data-aligned-rows="false"] mtd[columnalign="left"] { padding-left: 0.4em;
 }
 @media (forced-colors: active) { .answers { border-top-color: CanvasText; } }
 
-/* The last line of a question: quiet links. */
+/* The last two lines of a question: quiet links. */
+.rest + .rest-more { margin-top: 0; }
+.rest:empty { display: none; }
 .rest { list-style: none; margin: var(--space-4) 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0 1.75rem; }
 .rest a { display: inline-flex; align-items: center; min-height: var(--target-touch); }
 .rest li:has(> a[hidden]) { display: none; }
@@ -695,11 +716,12 @@ mtable[data-aligned-rows="false"] mtd[columnalign="left"] { padding-left: 0.4em;
 .diff-what { color: var(--ink-muted); font-weight: 400; font-size: var(--step--1); }
 .diff-meaning td:last-child strong { color: var(--err); }
 .same-line { color: var(--ok); margin: 0 0 var(--space-3); font-size: var(--step-0); }
-/* The words of a reading that differ from the other one. */
-mark.said-diff {
-  background: none; color: inherit; font-weight: 700;
-  text-decoration: underline 2px; text-underline-offset: 0.18em;
-}
+/* The words of a reading that differ from the other one, or that only the web page has: a tint and
+   weight, never a line under them, which would look like a link. The reading without the style
+   ("omega" beside "bold omega") keeps the plain weight: its row's name says which one it is. */
+:is(mark.said-diff, .says strong) { padding: 0 0.18em; margin-inline: -0.06em; border-radius: 3px; background: var(--said-tint); color: var(--ink); font-weight: 700; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.said-plain mark.said-diff { font-weight: 400; }
+@media (forced-colors: active) { :is(mark.said-diff, .says strong) { forced-color-adjust: none; background: Mark; color: MarkText; } }
 .text-layer { font-family: "Latin Modern Math", "STIX Two Math", "Cambria Math", serif; color: var(--ink); }
 .item-math {
   display: inline-block; max-width: 100%; overflow: hidden; vertical-align: middle; white-space: nowrap;
@@ -765,6 +787,13 @@ img.image-failed { width: 100%; min-width: 16rem; height: auto; padding: var(--s
 .figure-view img { display: block; max-width: 100%; max-height: 22rem; height: auto; border: 1px solid var(--border-subtle); background: var(--paper); }
 .figure-view figcaption { margin-top: var(--space-1); color: var(--ink-muted); }
 .cap-label { font-weight: 700; }
+.figure-view .crop-zoom .crop-scroll { min-height: 0; }
+.figure-view .crop-zoom .crop-scroll .crop-image { margin: 0; }
+.draft-fields > .hint { margin: var(--space-2) 0 0; }
+.draft-fields { margin-top: var(--space-4); }
+.field-do { margin-top: var(--space-3); }
+.draft-fields .inline-controls { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); margin-top: 1.25rem; }
+.draft-fields .inline-controls button { min-height: 2.75rem; min-width: 7rem; }
 .facts { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-6); margin: 0 0 var(--space-3); }
 .facts dt { color: var(--ink-muted); font-size: var(--step--1); }
 .facts dd { margin: 0; font-weight: 700; }
@@ -913,11 +942,11 @@ fieldset.fallback > legend { font-weight: 700; padding: 0; margin: 0 0 var(--spa
   position: absolute; display: block; border-radius: 3px; pointer-events: none;
   left: var(--fl, 0%); top: var(--ft, 0%); width: var(--fw, 100%); height: var(--fh, 100%);
 }
-.box-required .box-frame { border: 1.5px solid var(--pmark-required); box-shadow: 0 0 0 1px #fff; }
-.box-optional .box-frame { border: 1.5px dashed var(--pmark-optional); box-shadow: 0 0 0 1px #fff; }
-.box-accepted .box-frame { border: 1.5px dotted var(--pmark-accepted); box-shadow: 0 0 0 1px #fff; }
+.box-required .box-frame { border: 1px dashed var(--pmark-required); }
+.box-optional .box-frame { border: 1px dotted var(--pmark-optional); }
+.box-accepted .box-frame { border: 1px dotted var(--pmark-accepted); }
 .box.is-current { z-index: var(--z-raised); }
-.box.is-current .box-frame { border: 2.5px solid var(--pmark-current); box-shadow: 0 0 0 1px #fff; }
+.box.is-current .box-frame { border: 0; outline: 2px solid var(--pmark-current); outline-offset: -1px; } /* the frame itself stands 3px or so off the item */
 /* Another mark's frame is on much the same spot (web.marks.same_spot): one frame there, and
    this one's while it is pointed at or focused. Its number shows as ever. */
 .box.is-shared:not(:hover, :focus-visible) .box-frame { visibility: hidden; }
@@ -933,7 +962,7 @@ fieldset.fallback > legend { font-weight: 700; padding: 0; margin: 0 0 var(--spa
   font: 700 14px/1 var(--font-sans); white-space: nowrap;
   box-shadow: 0 0 0 1.5px #fff;
 }
-/* Optional items and accepted items stay quiet: the frame's shape (dashed, dotted)
+/* Optional items and accepted items stay quiet: a dotted frame,
    with its label ("Note", a tick) only while it is pointed
    at, focused or selected, so it never covers the words around it at rest. Its link
    name always says what it is. */
@@ -942,14 +971,14 @@ fieldset.fallback > legend { font-weight: 700; padding: 0; margin: 0 0 var(--spa
   left: var(--tag-left, calc(var(--fl, 0%) - 4px)); top: var(--label-top, calc(var(--ft, 0%) - 25px));
   min-width: 0; height: 22px; padding: 0 5px; border-radius: var(--radius-control); background: #fff; font-size: 14px;
 }
-.box-optional .box-tag { color: var(--pmark-optional); border: 1px dashed var(--pmark-optional); }
+.box-optional .box-tag { color: var(--pmark-optional); border: 1px dotted var(--pmark-optional); }
 .box-accepted .box-tag { color: var(--pmark-accepted); border: 1px dotted var(--pmark-accepted); font-size: 14px; }
 .box-optional:hover .box-tag, .box-optional:focus-visible .box-tag, .box-optional.is-current .box-tag,
 .box-accepted:hover .box-tag, .box-accepted:focus-visible .box-tag, .box-accepted.is-current .box-tag { display: inline-flex; }
 .box.is-current .box-tag { background: var(--pmark-current); color: #fff; border: 0; }
 /* Focus: after the status rules, so a focused mark always shows the focus ring. */
 .page-frame .box:focus-visible { outline: 3px solid var(--focus-outline); outline-offset: 2px; box-shadow: 0 0 0 5px var(--focus-halo); z-index: var(--z-raised-top); }
-.page-frame .box:target { outline: 3px solid var(--focus-outline); outline-offset: 2px; z-index: var(--z-raised-top); }
+.page-frame .box:target:not(.is-current) { outline: 3px solid var(--focus-outline); outline-offset: 2px; z-index: var(--z-raised-top); }
 
 /* ===================================================================== tables (review)
    The table card (templates/_table_card.html): the image of the table, then the table as
@@ -960,6 +989,21 @@ fieldset.fallback > legend { font-weight: 700; padding: 0; margin: 0 0 var(--spa
 .table-crop { max-width: 100%; } /* its own size, from the width and height on the tag */
 /* On a phone the picture of the table from the PDF takes the whole width (T1-19). */
 @media (max-width: 40rem) { .table-pair .table-crop { width: 100%; max-width: none; } }
+.table-side { min-width: 0; }
+.table-side + .table-side { margin-top: var(--space-4); }
+.table-side > .pair-head { margin-top: 0; }
+/* The proposal at the width of its picture, without a frame of its own, which the picture does not
+   have. A small table stands beside its picture, so that a row is read across. */
+.table-pair .table-view { border: 0; padding: 0; }
+.table-pair .table-view table { min-width: 100%; }
+.table-beside .table-crop { width: 100%; max-width: none; }
+@media (min-width: 48rem) {
+  .table-beside { display: grid; grid-template: auto 1fr / repeat(2, minmax(0, 1fr)); gap: 0 var(--space-5); }
+  .table-beside .table-side { display: grid; grid-template-rows: subgrid; grid-row: span 2; align-content: start; }
+  .table-beside .table-side + .table-side { margin-top: 0; }
+  .table-beside .table-side > :first-child { align-self: center; }
+  .table-beside .table-side > * { min-width: 0; }
+}
 .table-view { background: var(--paper); border: 1px solid var(--border-subtle); border-radius: 4px; overflow-wrap: normal; margin: 0 0 var(--space-2); padding: var(--space-3); }
 /* A table shown as paper keeps the light surface for its header cells in dark mode too. */
 .table-view { --surface: var(--paper-surface); }
@@ -1472,9 +1516,8 @@ section + #upload > h2 { font-size: var(--step-3); }
 .hero-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3) var(--space-5); margin: var(--space-5) 0 0; }
 
 /* What a screen reader says, in the page's words: the words that are only there because the web
-   page has the structure are marked by weight and a line as well as by color. */
+   page has the structure are marked by weight as well as by a tint (see `mark.said-diff`). */
 .says { margin: 0; font-size: var(--step-say); line-height: var(--lh-say); text-wrap: pretty; }
-.says strong { color: var(--accent); text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 0.22em; }
 
 /* The table "what a screen reader says" (templates/_script_table.html). */
 .script { width: 100%; border-collapse: collapse; border-top: 2px solid var(--accent); table-layout: fixed; }
@@ -1490,7 +1533,7 @@ section + #upload > h2 { font-size: var(--step-3); }
 .script-label { display: block; margin-top: var(--space-3); font-size: var(--step--1); line-height: var(--lh-ui); color: var(--ink-muted); }
 .script-pdf .says { color: var(--ink-muted); }
 .script td .hint { margin: var(--space-3) 0 0; font-size: var(--step--1); line-height: 1.5; }
-.script-gap { display: inline-block; width: 2.4em; height: 0.75em; border-bottom: 2px dashed var(--border-control); }
+.script-gap { font-size: 1rem; color: var(--ink-muted); }
 .script td:has([data-saying]) { box-shadow: inset 0 -2px 0 var(--accent); }
 .script-pdf .says[data-saying] { color: var(--ink); }
 .script-status { min-height: 1.6em; margin: 0 0 var(--space-2); max-width: none; font-size: var(--step--1); }
@@ -1527,6 +1570,16 @@ section + #upload > h2 { font-size: var(--step-3); }
   .script-web::before { content: "From the web page"; content: "From the web page" / ""; }
   .script td:has([data-saying]) { box-shadow: -0.75rem 0 0 var(--bg), -0.875rem 0 0 var(--accent); }
   .script-math math { font-size: 2rem; }
+  /* The first screen of a phone: the headline breaks after "your", and the example starts on it. */
+  .hero { padding-block: var(--space-6) 0; }
+  .mode-landing .hero h1 { font-size: 2.25rem; line-height: 2.4375rem; letter-spacing: -0.025em; }
+  .hero-line { display: inline-block; }
+  .hero .lede { margin-top: var(--space-4); font-size: var(--step-1); line-height: 1.625rem; }
+  .hero-actions { margin-top: 1.25rem; }
+  .hero + section .script-status:empty { display: none; }
+  .hero + section { margin-top: 1.75rem; }
+  .script thead tr { padding-block: 0.625rem; }
+  .script tbody tr:first-child { padding-top: var(--space-4); }
 }
 
 .landing-section { margin-top: var(--space-section); }

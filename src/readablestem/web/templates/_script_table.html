@@ -3,8 +3,8 @@
    Play buttons are hidden until static/listen.js finds speech; each reads its own column (the
    parts marked `data-say`) from top to bottom. Their status line is above the table, where it is
    in view when a voice needs a second press.
-   The dashed gap is where the page has a line that the PDF's text does not mention: it is for the
-   eye only. On a phone the rows become blocks, so the table's roles are written out. #}
+   "[pause]" is where the page has a line that the PDF's text does not mention: it is for the eye,
+   and Play pauses there. On a phone the rows become blocks, so the table's roles are written out. #}
 {% from "_icon.html" import icon %}
 {% macro play_button(words, column, filled=false) -%}
 <button type="button" class="{{ 'button' if filled else 'button-secondary' }} button-small play" data-hear hidden data-hear-idle="Play" data-hear-column="{{ column }}" data-hear-status="script-status">{{ icon("play") }}{{ icon("stop") }}<span><span data-hear-label>Play</span><span class="play-what"> {{ words }}</span></span></button>
@@ -28,7 +28,7 @@
         {% else %}<img src="{{ row.picture.src }}" width="{{ row.picture.width }}" height="{{ row.picture.height }}" alt="{{ row.picture.alt }}">{% endif %}
         <span class="script-label">{{ row.label }}</span>
       </th>
-      <td role="cell" class="script-pdf"><p class="says" data-say="pdf">{% for part in row.pdf %}{{ part }}{% if not loop.last %} <span class="script-gap" aria-hidden="true"></span> {% endif %}{% endfor %}</p></td>
+      <td role="cell" class="script-pdf"><p class="says" data-say="pdf">{% for part in row.pdf %}{{ part }}{% if not loop.last %} <span class="script-gap" aria-hidden="true">[pause]</span> {% endif %}{% endfor %}</p></td>
       <td role="cell" class="script-web"><p class="says" data-say="web">{% for words, added in row.web %}{% if added %}<strong>{{ words }}</strong>{% else %}{{ words }}{% endif %}{% if not loop.last and not row.web[loop.index][0].startswith(",") %} {% endif %}{% endfor %}</p>
         {% if row.note %}<p class="hint">{{ row.note }}</p>{% endif %}</td>
     </tr>

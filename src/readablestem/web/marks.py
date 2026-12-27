@@ -58,7 +58,7 @@ TRIES_PER_MARK = 150  # pairs tried for each mark before laying out gives up (`_
 # Bump when `place` or the rules made from its marks (`routes.split._box_rules`) change what
 # they write for the same boxes: the stylesheet's `ETag` carries it, so a browser holding
 # the old stylesheet asks again.
-PLACEMENT_VERSION = 4
+PLACEMENT_VERSION = 5
 NEAR_PT = 1e-6  # two boxes this close count as touching (rounding never hides a neighbour)
 MARGIN_TAG_PT = 28.0  # room a number needs in the page margin
 TAG_WIDTH_PX = 26  # a two-digit number (app.css `.box-tag`: 14 px digits, 5 px padding)

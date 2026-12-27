@@ -749,6 +749,7 @@ class CompareGeometry:
     min_width_px: float  # its least width on a phone, where it scrolls sideways instead
     font_cqw: float
     left_cqw: float
+    middle: float  # where its middle is, as a share of the crop's width
     zoom: float  # pixels per point to render the crop at
 
 
@@ -760,5 +761,6 @@ def compare_geometry(element: Element, clip: BBox, *, max_side_px: int) -> Compa
         min_width_px=round(width * COMPARE_MIN_PX_PER_PT, 1),
         font_cqw=round(100 * font / width, 3),
         left_cqw=round(100 * max(element.bbox[0] - clip[0], 0.0) / width, 3),
+        middle=round(((element.bbox[0] + element.bbox[2]) / 2 - clip[0]) / width, 4),
         zoom=min(2 * COMPARE_PX_PER_PT, (max_side_px - 1) / width),
     )

@@ -110,6 +110,7 @@ def walk(page, site, job: str, check) -> None:
     page.wait_for_url(f"{url}?item=p1-e6")
     wait_images(page)
     check("decision 2: figure")
+    page.reload()  # the description's fold closed again: the answers give way to it
     page.get_by_role("button", name="Looks right (figure 1)").click()
     page.wait_for_url(f"{url}?item={GROUP}")
     wait_images(page)
@@ -240,6 +241,8 @@ def test_every_mark_is_a_link_of_at_least_24_css_px(site, browser, job):
     for number in (1, 2):
         page.goto(f"{site.base}/jobs/{job}/review?accepted=1&page={number}")
         wait_images(page)
+        if number == 1:  # a phone starts with the whole page in view; the choice is kept
+            page.get_by_role("button", name="Zoom in").click()
         found[number] = page.eval_on_selector_all(
             ".box",
             "els => els.map(e => { const r = e.getBoundingClientRect();"
@@ -263,9 +266,9 @@ def test_focus_moves_to_the_next_decisions_heading_after_each_decision(site, bro
     page.wait_for_url(f"{url}?item=p1-e6")
     _wait_focus(page, "decision-title")
     status = page.get_by_role("status")
-    assert "Equation 1: Kept as it is." in status.inner_text()
+    assert "Saved: plain ω." in status.inner_text()
     described = page.locator("#decision-title").get_attribute("aria-describedby")
-    assert described == "decision-notice"
+    assert described == "decision-notice question-step"
     context.close()
 
 
@@ -288,12 +291,10 @@ def test_the_whole_review_can_be_done_without_javascript(site, browser, job):
     # Decision 1: the omega must be bold; the suggested fix is one button.
     page.get_by_role("button", name="Use bold ω in equation 1").click()
     page.wait_for_url(f"{url}?item=p1-e6")
-    assert (
-        "Saved: bold ω." in page.get_by_role("status").inner_text()
-    )
+    assert "Saved: bold ω." in page.get_by_role("status").inner_text()
     # Decision 2: write better alt text.
     page.get_by_text("Change the description").first.click()
-    page.get_by_label("Short description (alt text) for figure 1").fill(
+    page.get_by_label("Alt text for figure 1").fill(
         "A car drives along a road from a house."
     )
     page.get_by_role("button", name="Save changes (figure 1)").click()
@@ -309,7 +310,7 @@ def test_the_whole_review_can_be_done_without_javascript(site, browser, job):
     assert page.locator("#job-status .status-badge").inner_text() == "Converted"
     page.goto(review_page)
     # The optional checks still open without scripts.
-    page.get_by_role("link", name="List view").click()
+    page.get_by_role("link", name=re.compile("^Optional items")).click()
     assert page.locator("#optional-checks, #item-p1-e5").first.is_visible()
     context.close()
 
@@ -338,9 +339,7 @@ def test_typing_a_fix_then_pressing_accept_keeps_the_fix_without_javascript(site
     assert accept != save
     page.get_by_role("button", name="Save changes (equation 1)").click()
     page.wait_for_url(f"{url}?item=p1-e6")
-    assert (
-        "Equation 1: Saved. Students get this version." in page.get_by_role("status").inner_text()
-    )
+    assert "Saved: bold ω." in page.get_by_role("status").inner_text()
     context.close()
     result = site.job(job).result_json
     fix = next(f for f in result["fixes"] if f["element_id"] == "p1-e2")
@@ -404,6 +403,7 @@ def test_keyboard_shortcuts_are_on_by_default_listed_in_view_and_never_fire_whil
     assert page.evaluate("document.activeElement.id") == "latex-p1-e2"
     # The same switch turns them off, and a reload keeps it off.
     page.goto(f"{url}/list")
+    page.get_by_text("Keyboard shortcuts", exact=True).click()
     page.get_by_label("Use keyboard shortcuts").uncheck()
     page.reload()
     assert not page.get_by_label("Use keyboard shortcuts").is_checked()
@@ -415,6 +415,7 @@ def test_keyboard_shortcuts_are_on_by_default_listed_in_view_and_never_fire_whil
     # A decides nothing: focus goes to the main answer, here the one the page advises, and the
     # status line says how to choose it.
     page.goto(f"{url}/list")
+    page.get_by_text("Keyboard shortcuts", exact=True).click()
     page.get_by_label("Use keyboard shortcuts").check()
     group_url = f"{site.base}/jobs/{advised_bold_job}/review?item={GROUP}"
     page.goto(group_url)

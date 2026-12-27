@@ -178,6 +178,7 @@ from readablestem.web.routes.review import (
 )
 from readablestem.web.shares import REVIEW
 from readablestem.web.speech_diff import SpokenDiff, spoken_diff
+from readablestem.web.table_card import fits_beside
 from readablestem.web.views import last_decision
 
 logger = logging.getLogger(__name__)
@@ -1079,6 +1080,7 @@ class SplitBuilder:
                 panel.region_url = f"/jobs/{self.job_id}/regions/{fix.element_id}.png"
                 panel.region_size = self.region_size(element, fix.kind)
                 panel.region_alt = f"{item.label} in the PDF, outlined, with the lines around it."
+                panel.beside = fits_beside(fix, element)
             # The card lists every finding itself; the line above it says only why there
             # is no rebuilt table (not once the reviewer gave it one: the grid read from
             # the PDF), or that the model was not sure enough.
@@ -2189,6 +2191,7 @@ class PageMarks:
             # starts where the picture's does.
             left = "" if element.display == "inline" else f";margin-left:{geometry.left_cqw}cqw"
             rules.append(
+                f"#src-{element.id}{{--at:{geometry.middle};--w:{geometry.max_width_px}px}}"
                 f"#cmp-{element.id}{{max-width:{geometry.max_width_px}px}}"
                 f"#cmp-{element.id} .cmp-math{{font-size:{geometry.font_cqw}cqw{left}}}"
                 f"@media (max-width:40rem){{#cmp-{element.id}"

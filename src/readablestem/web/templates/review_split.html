@@ -23,7 +23,7 @@
    it is the first answer (UX review BW11). #}
 {% block skip_links %}<a class="skip-link" href="#decision-title">Skip to the {{ "page" if panel.mode == "page" else "question" }}</a>{% endblock %}
 
-{% from "_review_shared.html" import slips_card, answer, error_line, said, latex_field, alt_fields, equation_ways, other_ways, way, figure_fallback, same_places with context %}
+{% from "_review_shared.html" import enlarge, source_head, slips_card, answer, error_line, said, latex_field, alt_fields, equation_ways, other_ways, way, figure_fallback, same_places with context %}
 {% from "_review_shared.html" import hidden_fields as shared_hidden with context %}
 {% from "components/fields.html" import field, field_classes, field_error, field_aria %}
 {% macro hidden_fields() %}{{ shared_hidden("split") }}{% endmacro %}
@@ -78,13 +78,6 @@
 {% if p.region_url %}{{ region_image(p.region_url, p.region_alt, p.region_size, p.item.label|lower if p.item else "the PDF") }}{{ enlarge(p.region_url, p.item.label|lower if p.item else "the PDF") }}{% endif %}
 {% endmacro %}
 
-{# The preview of the PDF's own picture of an item, with a link that shows it larger: with
-   JavaScript in a dialog (app.js), without it as the image itself. On a phone this is the
-   one-tap enlargement of the source. #}
-{% macro enlarge(url, what) %}
-<a class="enlarge-link" href="{{ url }}" data-enlarge target="_blank" rel="noopener">Enlarge<span class="visually-hidden"> {{ what }} from your PDF</span></a>
-{% endmacro %}
-
 {# One table of the differences between the PDF's text and the student page. #}
 {% macro diff_table(rows, caption) %}
 <table class="diff-table">
@@ -115,7 +108,7 @@
 <li class="answer">
   <h2 class="answer-name">{% if a.made %}{{ icon("check") }}{% endif %}{{ a.heading }}</h2>
   {% if a.mathml %}<div class="cmp-row"><div class="cmp-math cmp-math-plain">{{ a.mathml }}</div></div>{% endif %}
-  {% if a.said %}<p class="says" id="{{ says }}">{{ p.around[0] }}<b>{{ said(a.said) }}</b>{{ p.around[1] }}</p>{% endif %}
+  {% if a.said %}<p class="says" id="{{ says }}">{{ p.around[0] }}<b{% if a.plain %} class="said-plain"{% endif %}>{{ said(a.said) }}</b>{{ p.around[1] }}</p>{% endif %}
   {% if a.note %}<p class="hint" id="accept-note-{{ eid }}">{{ a.note }}</p>{% endif %}
   <div class="answer-do">
     {% if a.kind == "suggest" %}
@@ -144,9 +137,9 @@
 <div class="pair{% if p.beside and not p.other %} pair-beside{% endif %}" role="group" aria-label="Your PDF{% if not p.other %} and the student page{% if drawn %}, at the same size{% endif %}{% endif %}">
   {% if drawn %}
   <div class="pair-side">
-    <p class="cmp-label">Your PDF</p>
+    {{ source_head(p, p.region_url, name) }}
     <div class="crop-box"><div class="crop-scroll" role="group" aria-label="{{ item.label }} in the PDF" tabindex="0">
-      <img class="cmp-image" src="{{ p.region_url }}" alt="{{ p.region_alt }}" width="{{ p.compare_size[0]|round|int }}" height="{{ p.compare_size[1]|round|int }}">
+      <img id="src-{{ eid }}" class="cmp-image" src="{{ p.region_url }}" alt="{{ p.region_alt }}" width="{{ p.compare_size[0]|round|int }}" height="{{ p.compare_size[1]|round|int }}">
     </div><p class="crop-more" hidden>Wider than the screen: scroll sideways to see all of it.</p></div>
   </div>
   {% endif %}
@@ -155,7 +148,7 @@
     <p class="cmp-label">Student page</p>
     {% if item.mathml %}
     <div class="crop-scroll" role="group" aria-label="{{ item.label }} on the student page" tabindex="0">
-      <div{% if drawn %} id="cmp-{{ eid }}"{% endif %} class="cmp-frame"><div class="cmp-math{% if not drawn %} cmp-math-plain{% endif %}">{{ p.near[0] }}{% if p.near[0] or p.near[1] %}<span class="here">{{ item.mathml }}</span>{% else %}{{ item.mathml }}{% endif %}{{ p.near[1] }}</div></div>
+      <div{% if drawn %} id="cmp-{{ eid }}"{% endif %} class="cmp-frame"><div class="cmp-math{% if not drawn %} cmp-math-plain{% endif %}">{% if p.near[0] %}<span class="near">{{ p.near[0] }}</span>{% endif %}{% if p.near[0] or p.near[1] %}<span class="here">{{ item.mathml }}</span>{% else %}{{ item.mathml }}{% endif %}{% if p.near[1] %}<span class="near">{{ p.near[1] }}</span>{% endif %}</div></div>
     </div>
     {% elif item.values.get("description") %}
     <p class="cmp-none">A picture. Screen readers read your description: “{{ item.values.get("description") }}”</p>
@@ -257,8 +250,8 @@
 {% if not item.no_proposal %}{{ equation_ways(item, "split", "decide-" ~ eid, bare=p.broken) }}{% endif %}
 {% endmacro %}
 
-{# The last line of every question, quiet links: the ways to change the item (their folds are just
-   above it), the next question, and the two pages with the rest. #}
+{# The end of every question, quiet links in two lines: the ways to change the item (their folds are
+   just above) and the next question, then the two pages with the rest. #}
 {% macro last_line(p) %}
 {% set item = p.item %}
 {% set eid = item.element_id if item else "" %}
@@ -270,6 +263,8 @@
   or item.kind == "figure"
   or (item.kind in ("paragraph", "list_item") and item.can_reject)
   or (t and (t.proposal or t.local or not item.pending) and (not item.pending or item.can_describe or (t.can_text and not (t.proposal and t.needs_headers))))) %}
+{# "Show it on the page" stands over the PDF's picture where there is one (`source_head`). #}
+{% set to_page = p.show_on_page and not (item and (p.region_url or (item.kind == "figure" and item.crop_url))) %}
 <ul class="rest">
   {% if equation and p.answers %}
   <li><a href="#latex-{{ eid }}" data-role="edit" data-opens-fold>Edit the LaTeX<span class="visually-hidden"> ({{ item.label|lower }})</span></a></li>
@@ -282,8 +277,9 @@
   {% if p.back_href %}<li><a href="{{ p.back_href }}">{{ p.back_label }}</a></li>{% endif %}
   {% if p.prev_href and steps|length > max_steps %}<li><a href="{{ p.prev_href }}" rel="prev">Previous question</a></li>{% endif %}
   {% if p.next_href %}<li><a href="{{ p.next_href }}" rel="next">{{ "Skip for now" if p.status_class == "pill-required" else "Next question" }}</a></li>{% endif %}
-  {% if equation and p.region_url %}<li><a href="{{ p.region_url }}" data-enlarge="cmp-image" target="_blank" rel="noopener">Enlarge<span class="visually-hidden"> {{ item.label|lower }} from your PDF</span></a></li>{% endif %}
-  {% if p.show_on_page %}<li class="to-page{% if p.home_page and p.home_page != page.number %} to-page-away{% endif %}"><a href="{{ p.show_on_page }}">Show it on the page</a></li>{% endif %}
+  {% if to_page %}<li class="to-page{% if p.home_page and p.home_page != page.number %} to-page-away{% endif %}"><a href="{{ p.show_on_page }}">Show it on the page</a></li>{% endif %}
+</ul>
+<ul class="rest rest-more">
   <li><a href="{{ p.list_href }}">List view</a></li>
   <li><a href="/help/review">How reviewing works</a></li>
 </ul>
@@ -314,9 +310,10 @@
 <figure class="figure-view">
   {% if item.omitted_writing and p.region_url %}
   {# writing the reading left out: the page's width round it, the part to copy outlined #}
-  {{ region(p) }}
+  {{ source_head(p, p.region_url, name) }}
+  {{ region_image(p.region_url, p.region_alt, p.region_size, name) }}
   {% elif item.crop_url %}
-  <div class="pair-head"><p class="cmp-label">Your PDF</p>{{ enlarge(item.crop_url, name) }}</div>
+  {{ source_head(p, item.crop_url, name) }}
   {{ crop_image(item, item.label ~ " as it is in the PDF.", zoom=true) }}
   {% else %}
   <p>There is no picture of the original.</p>
@@ -358,13 +355,13 @@
 {% set refused = item.errors.get("alt") or item.errors.get("decorative") or item.errors.get("longdesc") or item.errors.get("facts") or item.errors.get("datatable") %}
 {% call form("review.decide", "/jobs/" ~ job.id ~ "/review/" ~ eid, {"id": "decide-" ~ eid, "class": "decide-form" ~ (" is-edited" if item.edited else "")}) %}
   {{ hidden_fields() }}
-  {# Open when words are what is asked for: none yet, a draft to check, or an edit that was refused. #}
-  <details class="edit-box"{% if refused or item.edited or item.draft or not (item.alt or item.decorative) %} open{% endif %}>
-    <summary>{% if item.omitted_writing %}Write what it says{% elif item.alt %}Change the description{% else %}Write a description{% endif %}</summary>
-    {# A draft is what the question is about: straight after the picture. #}
-    {% if item.draft %}{{ long_fields(item) }}{% endif %}
-    {{ alt_fields(item) }}
-    {% if not item.draft %}{{ long_fields(item) }}{% endif %}
+  {# Open when words are what is asked for: none yet, or an edit that was refused. A draft is what
+     the question is about, so its words are no fold: straight after the picture. #}
+  {% if item.draft %}<div class="draft-fields">{% else %}
+  <details class="edit-box"{% if refused or item.edited or not (item.alt or item.decorative) %} open{% endif %}>
+    <summary>{% if item.omitted_writing %}Write what it says{% elif item.alt %}Change the description{% else %}Write a description{% endif %}</summary>{% endif %}
+    {{ alt_fields(item, play_button(item, "the alt text")) }}
+    {{ long_fields(item) }}
     {% if item.data_table %}
     {% if item.draft %}{{ item.data_table }}{% endif %}
     {% set err = item.errors.get("datatable") %}
@@ -379,11 +376,10 @@
       {% if item.pending %}
       <button type="submit" name="action" value="save" class="button-secondary" data-tone="quiet" data-role="save-later" aria-describedby="later-note-{{ eid }}">Save for later<span class="visually-hidden"> ({{ name }})</span></button>
       {% endif %}
-      {% if item.alt or item.decorative %}{{ cancel_link(item) }}{% endif %}
+      {% if (item.alt or item.decorative) and not item.draft %}{{ cancel_link(item) }}{% endif %}
     </div>
-    {% if item.draft %}<p class="hint">Students get the longer description and the alt text once you save.</p>{% endif %}
     {% if item.pending %}<p class="hint" id="later-note-{{ eid }}">Save for later keeps your words and leaves the question open.</p>{% endif %}
-  </details>
+  {{ "</div>"|safe if item.draft else "</details>"|safe }}
 {% endcall %}
 {% call other_ways(open=item.errors.get("acknowledge"), id="ways-" ~ eid) %}{{ figure_fallback(item, "decide-" ~ eid) }}{% endcall %}
 {% endmacro %}
@@ -400,7 +396,7 @@
 {% set parts = p.split_shown if p.split_lines else [] %}
 {% set several = parts|length > 1 %}
 {% if p.region_url %}
-<div class="pair-head"><p class="cmp-label">Your PDF</p>{{ enlarge(p.region_url, name) }}</div>
+{{ source_head(p, p.region_url, name) }}
 {{ region_image(p.region_url, p.region_alt, p.region_size, name) }}
 {% endif %}
 {{ slips_card(p) }}
@@ -453,7 +449,7 @@
 {% set name = item.label|lower %}
 {% set level = item.heading_shown or item.heading_level %}
 {% if p.region_url %}
-<div class="pair-head"><p class="cmp-label">Your PDF</p>{{ enlarge(p.region_url, name) }}</div>
+{{ source_head(p, p.region_url, name) }}
 {{ region_image(p.region_url, p.region_alt, p.region_size, name) }}
 {% endif %}
 {{ slips_card(p) }}
@@ -702,27 +698,31 @@
 {% if n.others %}<p class="hint">{{ n.others }} more {{ "note" if n.others == 1 else "notes" }} on this paragraph, in the list view.</p>{% endif %}
 {% endmacro %}
 
-{# One line above the question: the way back, the document, and which question of how many. #}
+{# Every question by its number, beside "Question 1 of 3". #}
+{% macro question_steps() %}
+{% if steps|length > 1 and steps|length <= max_steps %}
+<nav class="steps" aria-label="Questions">
+  <ol>
+    {% for s in steps %}
+    <li><a href="{{ s.href }}" class="step{% if s.done %} step-done{% endif %}{% if s.current %} step-current{% endif %}"{% if s.current %} aria-current="step"{% elif s.href == panel.prev_href %} rel="prev"{% elif s.href == panel.next_href %} rel="next"{% endif %}><span class="step-number"><span class="visually-hidden">Question </span>{{ s.number }}{% if s.done %}<span class="visually-hidden">, answered</span>{% endif %}</span></a></li>
+    {% endfor %}
+  </ol>
+</nav>
+{% elif steps|length > max_steps %}
+{# Many questions: a bar instead of a row of numbers (previous and next are in the last lines, and
+   every one is in the list view). #}
+<div class="steps">
+  <p class="steps-count" id="steps-count">{{ decided }} of {{ total }} answered</p>
+  <progress class="steps-bar" max="{{ total }}" value="{{ decided }}" aria-labelledby="steps-count"></progress>
+</div>
+{% endif %}
+{% endmacro %}
+
+{# One line above the question: the way back and the document. #}
 {% block content %}
 <div class="review-head">
   <p class="back-link"><a class="act" href="/app">{{ icon("back") }}My documents</a></p>
   <p class="review-name"><a href="/jobs/{{ job.id }}">{{ job.title }}</a></p>
-  {% if steps|length > 1 and steps|length <= max_steps %}
-  <nav class="steps" aria-label="Questions">
-    <ol>
-      {% for s in steps %}
-      <li><a href="{{ s.href }}" class="step{% if s.done %} step-done{% endif %}{% if s.current %} step-current{% endif %}"{% if s.current %} aria-current="step"{% elif s.href == panel.prev_href %} rel="prev"{% elif s.href == panel.next_href %} rel="next"{% endif %}><span class="visually-hidden">Question </span>{{ s.number }}{% if s.done %}<span class="visually-hidden">, answered</span>{% endif %}</a></li>
-      {% endfor %}
-    </ol>
-  </nav>
-  {% elif steps|length > max_steps %}
-  {# Many questions: a bar instead of a row of numbers (previous and next are in the last line, and
-     every one is in the list view). #}
-  <div class="steps">
-    <p class="steps-count" id="steps-count">{{ decided }} of {{ total }} answered</p>
-    <progress class="steps-bar" max="{{ total }}" value="{{ decided }}" aria-labelledby="steps-count"></progress>
-  </div>
-  {% endif %}
   {% if stopping_line %}<p class="stopping-line">{{ stopping_line }}</p>{% endif %}
 </div>
 {% include "_error_summary.html" %}
@@ -730,6 +730,14 @@
 
 <div class="split">
   <section class="decision-area panel-{{ panel.mode }}" id="decision" aria-labelledby="decision-title">
+    {# Which question, and every other one by its number; then what the last answer did, so its
+       Undo is the stop just before the heading. #}
+    {% if panel.question or steps|length > 1 %}
+    <div class="question-line">
+    {% if panel.question %}<p class="question-step" id="question-step">{{ panel.title }}{% if panel.status and panel.status_class == "pill-done" and panel.status != panel.title %}. <span class="question-status">{{ panel.status }}</span>{% endif %}</p>{% endif %}
+    {{ question_steps() }}
+    </div>
+    {% endif %}
     {% if notice %}
     {# What the last answer did, with Undo for it (only from the page that answer
        made: the form carries its version). `data-saved` names the item it saved, so
@@ -751,7 +759,6 @@
        the answer that settled the letter. #}
     {% include "_remember_notation.html" %}
     <div class="panel-head">
-      {% if panel.question %}<p class="question-step" id="question-step">{{ panel.title }}{% if panel.status and panel.status_class == "pill-done" and panel.status != panel.title %}. <span class="question-status">{{ panel.status }}</span>{% endif %}</p>{% endif %}
       <h1 id="decision-title" tabindex="-1"{% if focus_decision %} autofocus{% endif %}{% if notice or panel.question %} aria-describedby="{% if notice %}decision-notice{% endif %}{% if panel.question %} question-step{% endif %}"{% endif %}>{{ panel.question or panel.title }}</h1>
     </div>
 
@@ -834,8 +841,8 @@
     <div class="sheet-head">
       <h2 id="page-title">Your PDF, page {{ page.number }} <span class="page-of">of {{ page.count }}</span></h2>
       <p class="page-step">
-        {% if page.prev_href %}<a href="{{ page.prev_href }}">Previous<span class="visually-hidden"> page</span></a>{% endif %}
-        {% if page.next_href %}<a href="{{ page.next_href }}">Next<span class="visually-hidden"> page</span></a>{% endif %}
+        {% if page.prev_href %}<a href="{{ page.prev_href }}">Previous PDF page</a>{% endif %}
+        {% if page.next_href %}<a href="{{ page.next_href }}">Next PDF page</a>{% endif %}
       </p>
     </div>
     {% if page.omitted %}<p class="page-note page-left-out" id="page-left-out">This page is left out of the student file and of the review. <a href="#page-tools-summary">Put it back</a></p>{% endif %}

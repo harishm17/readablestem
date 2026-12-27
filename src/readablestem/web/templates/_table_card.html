@@ -1,7 +1,7 @@
 {# Audiences: owner, reviewer #}
 {% from "components/forms.html" import form with context %}
 {% from "components/fields.html" import field_classes, field_aria %}
-{% from "_review_shared.html" import error_line, slips_card, answer, other_ways, way with context %}
+{% from "_review_shared.html" import error_line, source_head, slips_card, answer, other_ways, way with context %}
 {# The table card (web/table_card.py), on the review screen (routes/split.py) and in the
    list view (routes/review.py). Import it with context: it uses `job`, `csrf_field` and
    `csrf_token`. The table is shown as the student would get it (the output's own
@@ -248,9 +248,12 @@
 {% set t = item.table %}
 {% set eid = item.element_id %}
 {% set name = item.label|lower %}
-<div class="pair table-pair" role="group" aria-label="Your PDF and the student page">
-  <div class="pair-head"><p class="cmp-label">Your PDF</p>{% if p.region_url %}<a class="enlarge-link" href="{{ p.region_url }}" data-enlarge target="_blank" rel="noopener">Enlarge<span class="visually-hidden"> {{ name }} from your PDF</span></a>{% endif %}</div>
+<div class="pair table-pair{% if p.beside and (t.proposal or t.local) %} table-beside{% endif %}" role="group" aria-label="Your PDF and the student page">
+  <div class="table-side">
+  {{ source_head(p, p.region_url, name) }}
   {% if p.region_url %}<img class="cmp-image table-crop" src="{{ p.region_url }}"{% if p.region_size %} width="{{ p.region_size[0] }}" height="{{ p.region_size[1] }}"{% endif %} alt="{{ p.region_alt }}">{% else %}<p class="cmp-none">There is no picture of the original.</p>{% endif %}
+  </div>
+  <div class="table-side">
   {% if t.proposal %}
   <p class="cmp-label">{% if not t.in_document %}As a table (the student page has the picture for now){% elif not t.is_data %}Student page: text in reading order, not a table{% else %}Student page{% endif %}</p>
   {{ table_box(t.proposal, item.label ~ " on the student page") }}
@@ -266,6 +269,7 @@
   <p class="cmp-none">A picture marked “Not converted”. This table could not be read.</p>
   {% endif %}
   {% endif %}
+  </div>
 </div>
 {{ table_findings(item) }}
 {{ slips_card(p) }}

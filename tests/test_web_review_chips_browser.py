@@ -49,7 +49,7 @@ def job(site, browser) -> str:
 def open_card(page, site, job: str) -> None:
     page.goto(f"{site.base}/jobs/{job}/review?item={ID}")
     wait_images(page)
-    page.locator(".chips").wait_for()
+    page.locator(".answers").wait_for()
 
 
 def test_the_card_with_choices_passes_axe(site, browser, job, axe_source):
@@ -64,7 +64,7 @@ def test_the_card_with_choices_passes_axe(site, browser, job, axe_source):
 def test_the_choices_are_operated_from_the_keyboard_and_nothing_is_preselected(site, browser, job):
     context, page = open_page(browser, site, viewport=DESKTOP)
     open_card(page, site, job)
-    chip = page.get_by_role("button", name="Use small x in equation 3")
+    chip = page.get_by_role("button", name="Use “small x” in equation 3")
     assert chip.count() == 1
     assert chip.get_attribute("aria-pressed") is None
     # Tab order: the choice comes before the edit box and the decision buttons.
@@ -74,12 +74,9 @@ def test_the_choices_are_operated_from_the_keyboard_and_nothing_is_preselected(s
             .map(e => e.dataset.role || e.tagName.toLowerCase())"""
     )
     assert order.index("chip") < order.index("save") < order.index("reject")
-    # It is the group's only control, named by what it means, and described by how it would
-    # be read aloud.
-    described = chip.get_attribute("aria-describedby")
-    assert "read aloud" in page.locator(f"#{described}").inner_text().lower()
-    group = page.get_by_role("group", name="Where the student page has")
-    assert group.count() == 1
+    # Its row says how it would be read aloud.
+    row = page.locator(".answers > li").filter(has=chip)
+    assert "x plus y equals 2" in row.inner_text()
     # Keyboard only: focus it by Tab from the heading, press Enter.
     page.locator("#decision-title").focus()
     for _ in range(40):
@@ -88,7 +85,7 @@ def test_the_choices_are_operated_from_the_keyboard_and_nothing_is_preselected(s
             break
     else:
         pytest.fail("the choice was never reached with Tab")
-    assert page.evaluate("document.activeElement.textContent").strip().startswith("Use small x")
+    assert page.evaluate("document.activeElement.textContent").strip().startswith("Use “small x”")
     page.keyboard.press("Enter")
     page.wait_for_load_state("load")
     # The notice after a decision is a status region (announced), and the choice was saved.

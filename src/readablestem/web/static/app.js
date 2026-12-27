@@ -1584,17 +1584,19 @@ document.addEventListener("htmx:beforeRequest", function (event) {
   if (fitButton && region) {
     var line = fitButton.closest("[data-page-wide]");
     var says = line.querySelector(".hint");
-    var fitOn = false;
-    try { fitOn = window.sessionStorage.getItem(KEEP) === "on"; } catch (e) { fitOn = false; }
-    // Shown only while the page is wider than its frame, or was made to fit it.
+    // The whole width of the page first; "Zoom in" gives it its legible size.
+    var fitOn = true;
+    try { fitOn = window.sessionStorage.getItem(KEEP) !== "off"; } catch (e) { fitOn = true; }
+    // The line is there only where the page at its legible size is wider than its frame.
     var follow = function () {
+      region.classList.remove("fit-width");
       var wide = region.scrollWidth > region.clientWidth + 1;
-      line.hidden = !wide && !fitOn;
-      says.hidden = !wide;
+      region.classList.toggle("fit-width", fitOn);
+      line.hidden = !wide;
+      says.hidden = fitOn;
     };
     var applyFit = function () {
-      region.classList.toggle("fit-width", fitOn);
-      fitButton.textContent = fitOn ? "Full size" : "Fit";
+      fitButton.textContent = fitOn ? "Zoom in" : "Fit";
       follow();
     };
     window.addEventListener("resize", follow);
@@ -1602,6 +1604,12 @@ document.addEventListener("htmx:beforeRequest", function (event) {
       fitOn = !fitOn;
       try { window.sessionStorage.setItem(KEEP, fitOn ? "on" : "off"); } catch (e) { /* kept for this page only */ }
       applyFit();
+      var at = region.querySelector(".box.is-current");
+      if (!fitOn && at) {
+        // Zoomed in on the item at hand, not on the page's corner.
+        region.scrollLeft = at.offsetLeft - (region.clientWidth - at.offsetWidth) / 2;
+        region.scrollTop = at.offsetTop - (region.clientHeight - at.offsetHeight) / 2;
+      }
     });
     applyFit();
   }

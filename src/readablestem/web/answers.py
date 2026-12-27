@@ -27,6 +27,7 @@ class Answer:
     mathml: Markup | None = None  # one of two readings: drawn in its own row
     note: str = ""  # what choosing it means for students, when that needs saying
     made: bool = False  # the answer a decided equation has
+    plain: bool = False  # the letter without its style: its words are marked, but not set bold
 
     @property
     def what(self) -> str:
@@ -84,11 +85,11 @@ def equation_answers(
         if not accept:
             return [fixed]
         stays = Answer(
-            f"As it is now, {suggestion.now}",
+            f"With a {suggestion.now} {suggestion.letter}",
             "accept",
             _against(now, reading),
             suggestion.keep,
-            note=f"{suggestion.keep}: students get the different meaning.",
+            plain=True,
         )
         return [fixed, stays]
     if decided or not accept:

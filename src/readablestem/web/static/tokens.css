@@ -129,6 +129,7 @@
   --accent: #104e49;
   --accent-hover: #073733;
   --accent-tint: #e6f0ee;
+  --said-tint: #e3f2ef; /* behind the spoken words that differ */
   --on-accent: #ffffff;
   --visited: #553168;
   --focus-outline: #0b3d91;
@@ -180,6 +181,7 @@
     --accent: #a0dfd1;
     --accent-hover: #ccfff3;
     --accent-tint: #1b302d;
+    --said-tint: #1d3f3a;
     --on-accent: #131717;
     --visited: #c9a7f0;
     --focus-outline: #ffd33d;

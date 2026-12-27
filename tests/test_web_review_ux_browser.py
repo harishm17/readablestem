@@ -92,28 +92,27 @@ def walk(browser, site, job: str, page, check) -> None:
     page.wait_for_url(f"{url}?item=p1-e6")
     wait_images(page)
     check(page, "notice with undo")
-    page.locator("#decided-summary").click()
-    check(page, "your decisions")
     # A second tab drawn now; the first one decides; the second one, out of date, decides
     # otherwise (the same decision again would be "Already saved", SW43).
     other = page.context.new_page()
     other.goto(f"{url}?item=p1-e6")
+    page.reload()  # the description's fold closed again: the answers give way to it
     page.get_by_role("button", name="Looks right (figure 1)").click()
     page.wait_for_url(f"{url}?item={GROUP}")
-    other.get_by_label("Short description (alt text) for figure 1").fill(
+    alt_field(other).fill(
         "A car drives along a road from a house."
     )
     other.get_by_role("button", name="Save changes (figure 1)").click()
     other.locator(".stale-notice").wait_for()
     check(other, "stale write refused")
     other.close()
-    page.get_by_role("button", name="Undo the decision just saved").click()
+    page.get_by_role("button", name="Undo the answer just saved").click()
     page.wait_for_url(f"{url}?item=p1-e6")
     check(page, "undone")
     page.goto(f"{url}/list")
     check(page, "list view")
     page.goto(f"{url}?item=p1-e6")
-    page.get_by_label("Short description (alt text) for figure 1").fill(ALT)
+    alt_field(page).fill(ALT)
     sign_out_elsewhere(browser, site)
     page.get_by_role("button", name="Save changes (figure 1)").click()
     page.get_by_role("heading", name="Please sign in again").wait_for()
@@ -124,6 +123,12 @@ def walk(browser, site, job: str, page, check) -> None:
     page.wait_for_url(f"{url}?item=p1-e6")
     page.locator(".kept-draft").wait_for()
     check(page, "draft put back")
+
+
+def alt_field(page):
+    """The figure's alt text field, its fold opened."""
+    page.locator("details.edit-box:has(#alt-p1-e6)").evaluate("d => { d.open = true; }")
+    return page.get_by_label("Alt text for figure 1")
 
 
 def test_every_new_state_passes_wcag22_aa_and_best_practice(site, browser, job, axe_source):
@@ -138,7 +143,7 @@ def test_every_new_state_passes_wcag22_aa_and_best_practice(site, browser, job, 
 
     walk(browser, site, job, page, check)
     context.close()
-    assert len(found) == 20
+    assert len(found) == 18
     failures = {state: describe(v) for state, v in found.items() if v}
     assert not failures, "\n".join(f"[{s}]\n{d}" for s, d in failures.items())
 
@@ -186,15 +191,12 @@ def test_the_keyboard_reaches_the_decision_and_follows_it(site, browser, job):
     while not focused(page).startswith("Use bold ω"):
         page.keyboard.press("Tab")
         tabs += 1
-        # "Show on the page", "Enlarge", the compare's focusable math box, the equation's
-        # "Hear this" and "Edit the LaTeX" come first: the choices follow what they decide.
+        # "Enlarge" comes first, over the picture: the answers follow what they decide.
         assert tabs <= 8, f"more than 8 Tab stops to the decision (at {focused(page)!r})"
     page.keyboard.press("Enter")
     page.wait_for_url(f"{url}?item=p1-e6")
     _wait_focus(page, "decision-title")
-    assert "Equation 1: Saved. Students get this version." in (
-        page.locator("#decision-notice").inner_text()
-    )
+    assert "Saved: bold ω." in page.locator("#decision-notice").inner_text()
     assert page.title().startswith("Question 2 of 3: Review")
     # Undo is just before the heading: one Shift+Tab.
     page.keyboard.press("Shift+Tab")
@@ -254,12 +256,12 @@ def test_stale_undo_and_anyway_work_without_javascript(site, browser, job):
     assert "Equation 1 is now: edited by you." in notice.inner_text()
     _wait_active(page, "stale-notice")  # it takes focus, like the error summary
     page.get_by_role("link", name="Reload this page").click()
-    assert page.locator("#decision-title").inner_text().startswith("Should the ω be bold here?")
+    assert page.locator("#decision-title").inner_text() == "Does this equation match the PDF?"
     # Undo the other tab's decision from that tab, then use a plain omega anyway here.
     # Wait for the Undo's form post to land before closing the tab: closing it mid-request
     # (JavaScript off, so the click is a real navigation) can hang the close.
     with other.expect_navigation():
-        other.get_by_role("button", name="Undo the decision just saved").click()
+        other.get_by_role("button", name="Undo the answer just saved").click()
     other.close()
     page.goto(url)
     page.locator("details.edit-box:has(#latex-p1-e2)").evaluate(
@@ -279,7 +281,7 @@ def test_typed_text_survives_the_session_ending(site, browser, job):
     context, page = open_page(browser, site)
     url = f"{site.base}/jobs/{job}/review?item=p1-e6"
     page.goto(url)
-    page.get_by_label("Short description (alt text) for figure 1").fill(ALT)
+    alt_field(page).fill(ALT)
     sign_out_elsewhere(browser, site)
     page.get_by_role("button", name="Save changes (figure 1)").click()
     page.get_by_role("heading", name="Please sign in again").wait_for()
@@ -289,7 +291,7 @@ def test_typed_text_survives_the_session_ending(site, browser, job):
     page.get_by_label("Email address").fill(ALICE)
     page.get_by_role("button", name="Sign in").click()
     page.wait_for_url(url)  # back on the same decision
-    field = page.get_by_label("Short description (alt text) for figure 1")
+    field = alt_field(page)
     assert field.input_value() == ALT
     note = page.locator(".kept-draft")
     assert note.inner_text() == "What you typed before is back here. It is not saved yet."
@@ -299,7 +301,7 @@ def test_typed_text_survives_the_session_ending(site, browser, job):
     page.wait_for_url(re.compile(rf"item={GROUP}"))
     page.goto(url)
     assert page.locator(".kept-draft").count() == 0
-    assert page.get_by_label("Short description (alt text) for figure 1").input_value() == ALT
+    assert alt_field(page).input_value() == ALT
     context.close()
 
 
@@ -307,7 +309,7 @@ def test_signing_out_in_the_tab_forgets_its_drafts(site, browser, job):
     context, page = open_page(browser, site)
     url = f"{site.base}/jobs/{job}/review?item=p1-e6"
     page.goto(url)
-    page.get_by_label("Short description (alt text) for figure 1").fill(ALT)
+    alt_field(page).fill(ALT)
     stored = page.evaluate("Object.keys(sessionStorage).filter(k => k.includes('draft'))")
     assert stored == [f"readablestem.draft:/jobs/{job}/review/p1-e6"]
     page.get_by_role("button", name="Sign out").click()
@@ -316,5 +318,5 @@ def test_signing_out_in_the_tab_forgets_its_drafts(site, browser, job):
     sign_in(page, site.base, ALICE)
     page.goto(url)
     assert page.locator(".kept-draft").count() == 0
-    assert page.get_by_label("Short description (alt text) for figure 1").input_value() != ALT
+    assert alt_field(page).input_value() != ALT
     context.close()
