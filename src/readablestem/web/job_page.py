@@ -193,18 +193,6 @@ def stage_lines(progress: dict[str, Any] | None) -> list[StageLine]:
         else:
             read = "Reading the layout" + (f": {plural(pages, 'page')}" if pages else "")
             lines.append(StageLine(read, "done" if read_over else "now"))
-        stored = layout.get("counts")
-        counts = dict(stored) if isinstance(stored, dict) else {}
-        # A step that has started counted the same items: its total, so that the two lines agree.
-        for kind, stage in (("equation", "equations"), ("figure", "figures"), ("table", "tables")):
-            if total := _count(events.get(stage, {}), "total"):
-                counts[kind] = total
-        found = [
-            plural(n, one, many) for key, one, many in FOUND_KINDS if (n := _count(counts, key))
-        ]
-        if _finished(layout):
-            text = f"Found {join_words(found)}" if found else "Found no equations or figures"
-            lines.append(StageLine(text, "done"))
     pages = events.get("pages")
     if pages is not None and _count(pages, "total"):
         done, total = _count(pages, "done"), _count(pages, "total")
@@ -215,6 +203,19 @@ def stage_lines(progress: dict[str, Any] | None) -> list[StageLine]:
             lines.append(StageLine(read, "now", done, total))
     if now == "join":
         lines.append(StageLine("Putting the pages together", "now"))
+    # The layout's last event has the counts, and it comes after the pages are put together.
+    if layout is not None and _finished(layout):
+        stored = layout.get("counts")
+        counts = dict(stored) if isinstance(stored, dict) else {}
+        # A step that has started counted the same items: its total, so that the two lines agree.
+        for kind, stage in (("equation", "equations"), ("figure", "figures"), ("table", "tables")):
+            if total := _count(events.get(stage, {}), "total"):
+                counts[kind] = total
+        found = [
+            plural(n, one, many) for key, one, many in FOUND_KINDS if (n := _count(counts, key))
+        ]
+        text = f"Found {join_words(found)}" if found else "Found no equations or figures"
+        lines.append(StageLine(text, "done"))
     for stage, verb in (
         ("equations", "read and checked against your PDF's text"),
         ("figures", "described"),

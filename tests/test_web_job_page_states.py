@@ -258,6 +258,30 @@ def test_the_step_that_reads_whole_pages_does_not_call_typed_pages_scans(web):
     assert "1 of 2 pages" in said and "scanned" not in said
 
 
+def test_the_steps_say_what_goes_on_between_the_last_page_and_the_html_file(web):
+    """In a long document each of these took up to a minute, and the page said the layout was
+    still being read, or had a tick at every step."""
+    job_id = convert(web)
+    layout, read = {"done": 1, "total": 2}, {"done": 2, "total": 2}
+
+    def steps(**stages) -> str:
+        with session_scope(web.ctx.factory) as session:
+            job = session.get(Job, job_id)
+            assert job is not None
+            job.status, job.progress_json = JobStatus.RUNNING, {"stages": stages}
+        polled = web.browser.get(f"/jobs/{job_id}/progress", headers={"HX-Request": "true"})
+        return page_text(polled.text)
+
+    now = "(in progress)"
+    assert f"Reading the layout: 1 of 2 pages {now}" in steps(layout=layout)
+    joining = steps(layout=layout, pages=read)
+    assert f"Putting the pages together {now}" in joining and joining.count(now) == 1
+    asking = steps(layout=read, pages=read, tables={"done": 0, "total": 2})
+    assert "Tables: 0 of 2" in asking and "Building the HTML file" not in asking
+    building = steps(layout=read, pages=read, tables=read)
+    assert f"Building the HTML file {now}" in building and building.count(now) == 1
+
+
 # --------------------------------------------------------------------------- what was checked
 
 # A page stored before the statement existed: no render meta, so the app makes it again from
