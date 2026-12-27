@@ -362,9 +362,9 @@ def _start_parts(
             from readablestem.web.routes.jobs import upload_error_message
 
             out.error = (
-                f"{named} was not converted: checking it took too long. This does not mean the "
-                "file is damaged: these pages may be very detailed, or the site may be busy. "
-                "Choose fewer pages at a time, or try again later: this file is kept."
+                f"{named} was not converted: checking it took too long. These pages may be "
+                "very detailed, or the site may be busy. Choose fewer pages at a time, or try "
+                "again later: this file is kept."
                 if exc.code == "too_slow"
                 else upload_error_message(exc.code, ctx, named, exc.pages, tier=user.access_tier)
             )

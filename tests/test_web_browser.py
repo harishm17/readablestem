@@ -197,7 +197,7 @@ def test_status_updates_live_with_htmx_then_shows_results(site, browser):
     # (one poll contract, web/poll.py): the results and the link to the review, with no reload.
     page.wait_for_selector("#results-heading", timeout=15000)
     assert page.evaluate("window.samePage") is True  # swapped in, not reloaded
-    assert page.get_by_role("link", name=re.compile(r"^Review 3 decisions$")).is_visible()
+    assert page.get_by_role("link", name=re.compile(r"^Answer 3 questions$")).is_visible()
     # The tab title follows the finished state (the state table's label), then the document.
     title = page.title()
     assert title.endswith(": SECRET-HEADING Kinematics | ReadableSTEM")
@@ -218,7 +218,7 @@ def test_everything_works_without_javascript(site, browser):
     page.reload()
     assert page.locator("#results-heading").is_visible()
     assert page.locator('meta[http-equiv="refresh"]').count() == 0
-    page.get_by_role("link", name=re.compile(r"^Review \d+ decisions?$")).click()
+    page.get_by_role("link", name=re.compile(r"^Answer \d+ questions?$")).click()
     # The first card is the highest risk: equation 3, which has no reading.
     page.get_by_role("button", name="Keep as picture (equation 3)").click()
     page.locator("#decision-notice", has_text="Kept as a picture").wait_for()

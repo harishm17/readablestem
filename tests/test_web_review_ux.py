@@ -59,7 +59,7 @@ def section(html: str, start: str, end: str) -> str:
 
 
 def panel(html: str) -> str:
-    return section(html, 'id="decision"', 'class="optional-area"')
+    return section(html, 'id="decision"', 'id="page-view"')
 
 
 def stored(env) -> DocumentResult:
@@ -102,7 +102,7 @@ def test_a_write_from_an_out_of_date_tab_is_refused_and_says_so(ux):
     assert "Equation 1 is now: accepted by you." in text_of(box)
     assert f'<a href="/jobs/{ux.job_id}/review?item=p1-e2">Reload this page</a>' in box
     # The page shows the decision as it is now, with forms that carry the new version.
-    assert "Decided: Accepted by you" in panel(page)
+    assert "Answered: Accepted by you" in panel(page)
     assert 'name="version" value="1"' in page
 
 
@@ -246,10 +246,8 @@ def test_undo_puts_the_last_decision_back(ux):
     assert version_of(ux) == 2
     assert [e.action for e in edits(ux)] == ["edit", "undo"]
     back = ux.browser.get(response.headers["location"]).text
-    assert "Equation 1: Undone. It is waiting for your decision again. 3 decisions left." in (
-        text_of(back)
-    )
-    heading = re.search(r'<h2 id="decision-title"[^>]*>', back).group(0)
+    assert "Equation 1: Undone. It is waiting for your answer again." in text_of(back)
+    heading = re.search(r'<h1 id="decision-title"[^>]*>', back).group(0)
     assert "autofocus" in heading  # focus is back on the decision
     assert "/undo" not in section(back, '<div class="decision-notice"', "</div>")  # no undo of undo
     # The output is the one from before the decision, re-rendered.
@@ -296,7 +294,7 @@ def test_a_decision_after_the_session_ended_comes_back_after_sign_in(ux):
     page = response.text
     assert "<h1>Please sign in again</h1>" in page
     assert "Your session ended, so this was not saved." in page
-    assert "Sign in again to come back to the same decision." in page
+    assert "Sign in again to come back to the same question." in page
     assert 'href="/dev-login"' in page  # the sign-in choices are on the page itself
     # app.js shows this line when this tab kept a draft of that form.
     assert f'<p class="hint" data-draft-for="/jobs/{ux.job_id}/review/p1-e2" hidden>' in page
@@ -304,4 +302,4 @@ def test_a_decision_after_the_session_ended_comes_back_after_sign_in(ux):
     assert stored(ux).fix_for("p1-e2").status.value == "needs_review"
     response = login(ux.browser, ALICE)
     assert response.headers["location"] == f"/jobs/{ux.job_id}/review?item=p1-e2"
-    assert "Decision 1 of 3" in screen(ux, "?item=p1-e2")
+    assert "Question 1 of 3" in screen(ux, "?item=p1-e2")

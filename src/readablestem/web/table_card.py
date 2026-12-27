@@ -304,6 +304,24 @@ def _same_table(one: TableGrid, other: TableGrid) -> bool:
     return plain(one) == plain(other)
 
 
+BESIDE_CHARS = 34  # the widest table that stands beside its picture: its columns' longest cells
+BESIDE_SOURCE_PT = 250.0  # ... and the widest picture still legible at half the panel's width
+
+
+def fits_beside(fix: Fix, element: Element | None) -> bool:
+    """A table small enough to be compared with its picture row by row, side by side. A wider
+    one stands under its picture, each at the width of the panel."""
+    proposal = fix.table.grid if fix.table is not None else None
+    grid = proposal or usable_local_grid(element)
+    if grid is None or element is None or element.bbox[2] - element.bbox[0] > BESIDE_SOURCE_PT:
+        return False
+    widest = [0] * grid.cols
+    for cell in grid.cells:
+        if cell.col_span == 1 and cell.col < grid.cols:
+            widest[cell.col] = max(widest[cell.col], len(cell.text or cell.latex or ""))
+    return sum(widest) <= BESIDE_CHARS
+
+
 def table_card(fix: Fix, element: Element | None) -> TableCard:
     eid = id_prefix(fix.element_id)
     local = usable_local_grid(element)

@@ -59,7 +59,7 @@ if TYPE_CHECKING:
 
 # Tones, and the badge class (app.css `status-*`) each one is drawn with. The label always
 # says the state in words: the color only repeats it.
-WAITING, WORKING, FAILED, NEEDS_YOU, GAPS, DONE, SAMPLE = (
+WAITING, WORKING, FAILED, NEEDS_YOU, GAPS, DONE, SAMPLE, OFF = (
     "waiting",
     "working",
     "failed",
@@ -67,6 +67,7 @@ WAITING, WORKING, FAILED, NEEDS_YOU, GAPS, DONE, SAMPLE = (
     "done with gaps",
     "done",
     "sample",
+    "off",
 )
 BADGES = {
     WAITING: "queued",
@@ -76,12 +77,21 @@ BADGES = {
     GAPS: "partial",
     DONE: "done",
     SAMPLE: "sample",
+    OFF: "canceled",
 }
 
-# The groups of the documents list, from the tone, in the order the list and its summary
-# line give them: what a person has to act on first.
-NEEDS, WORK, READY = GROUP_ORDER = ("needs", "working", "ready")
-GROUPS = {WAITING: WORK, WORKING: WORK, FAILED: NEEDS, NEEDS_YOU: NEEDS, GAPS: READY, DONE: READY}
+# The groups of the documents list, from the tone, in the order the list gives them: what a
+# person has to act on first, and what they stopped themselves last.
+NEEDS, WORK, READY, SET_ASIDE = GROUP_ORDER = ("needs", "working", "ready", "canceled")
+GROUPS = {
+    WAITING: WORK,
+    WORKING: WORK,
+    FAILED: NEEDS,
+    NEEDS_YOU: NEEDS,
+    GAPS: READY,
+    DONE: READY,
+    OFF: SET_ASIDE,
+}
 
 
 @dataclass(frozen=True)
@@ -102,7 +112,7 @@ TABLE: dict[str, Row] = {
     # The owner pressed "Cancel" on a conversion a worker has begun; it stops at its next step.
     "stopping": Row("Stopping", WORKING, False),
     # Stopped on request (`cancel_job`): the upload is kept, so it can be converted later.
-    "canceled": Row("Canceled", WAITING, True),
+    "canceled": Row("Canceled", OFF, True),
     "stopped_file": Row("Stopped: this file cannot be converted as it is", FAILED, True),
     "stopped_service": Row("Stopped: not caused by your file", FAILED, True),
     "stopped_no_tries": Row("Stopped", FAILED, True),
@@ -125,12 +135,12 @@ TABLE: dict[str, Row] = {
     "look_first": Row("Converted: {things} to look at", GAPS, True),
     # Finished with no decision open, but a part is a picture, a page is left out or a
     # structure check failed (or none is stored): what remains is in the message (SW7).
-    "ready_remains": Row("Converted, with notes", GAPS, True),
+    "ready_remains": Row("Converted, with notes to read", GAPS, True),
     # Its stored result holds something this version does not know (the tool was rolled back):
     # the file is served as it was stored, and the review waits for the newer version.
     "newer_version": Row("Converted by a newer version", GAPS, True),
     "sample": Row("Sample", SAMPLE, True),
-    "deleted": Row("Deleted on {date}", WAITING, True),
+    "deleted": Row("Deleted on {date}", OFF, True),
 }
 # The finished states with no decision open and no gap note: their message is the
 # summary's (`pipeline.checked`) and the notices', never a template's.
@@ -164,6 +174,7 @@ TRY_AGAIN = "You can use “Try again”: what was already converted is kept."
 STEP_WORDS = {
     "layout": "reading the layout of your PDF",
     "pages": "reading the pages",
+    "join": "putting the pages together",
     "equations": "reading the equations",
     "figures": "describing the figures",
     "tables": "looking at the tables",
@@ -554,7 +565,7 @@ def _retry_step(job: Facts, left: int) -> Step:
         f"Try again ({left} left)",
         f"/jobs/{job.id}/retry",
         form=True,
-        explain="This does not count toward your daily pages. What was already converted is kept.",
+        explain="This does not count toward your daily pages.",
     )
 
 
@@ -617,7 +628,7 @@ def _canceled(job: Facts, owner: bool) -> State:
         "tries for a document that stopped on its own.",
     )
     message = "You canceled this conversion. Your file is kept, so you can convert it later."
-    return _make("canceled", message, (convert, _upload()) if owner else (), group=NEEDS)
+    return _make("canceled", message, (convert, _upload()) if owner else ())
 
 
 def _no_tries(cause: str, retries: int) -> str:
@@ -840,7 +851,8 @@ def finished_facts(result: object) -> dict[str, Any] | None:
 
 def _done(job: Facts, counts: Counts, left: int, viewer: str, ctx: Context | None = None) -> State:
     gaps = gaps_of(job, left, viewer, ctx)
-    review = Step("review", "Review", f"/jobs/{job.id}/review")
+    ask = f"Answer {checked_words.plural(counts.open, 'question')}"
+    review = Step("review", ask, f"/jobs/{job.id}/review")
     download = Step("download", "Download", f"/jobs/{job.id}/download")
     missing = [g for g in gaps if g.code in STOPPED_GAPS and g.action is not None]
     if missing:
@@ -882,7 +894,7 @@ def _done(job: Facts, counts: Counts, left: int, viewer: str, ctx: Context | Non
     if counts.whole:
         return _make("ready", checked_words.READY_ALL, steps)
     # Not known to be whole (no summary), or a part is a picture, a page is left out or a
-    # structure check failed: "Converted, with notes", and what remains.
+    # structure check failed: "Converted, with notes to read", and what remains.
     return _make("ready_remains", counts.remains, steps)
 
 

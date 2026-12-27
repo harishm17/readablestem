@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_back_link.html" import back_link %}
 {# The page of a document shared with you to read (a View right: `views.audience_of` says
    `reader`). One column: who shared it, what you can do, when it goes, and Open, Listen and the
    files once the owner has finished checking. Nothing of the owner's work is on it: no posting,
@@ -6,16 +7,13 @@
    on the owner's page. #}
 {% block title %}{{ state.label }}: {{ job.title }}{% endblock %}
 {% block content %}
-<p class="crumb"><a href="/app">My documents</a></p>
+{{ back_link("/app", "My documents") }}
 {% include "_job_heading.html" %}
 {% include "_job_shared.html" %}
 <div id="job-status-region" role="status">
   {% include "_job_status.html" %}
   {% if not job.finished %}{% include "_poll_failed.html" %}{% endif %}
 </div>
-{% if not job.finished %}
-<p class="hint" id="last-checked" hidden>Last checked <span data-last-checked></span></p>
-{% endif %}
 <div id="job-body">
 {% include "_job_reader_body.html" %}
 </div>

@@ -262,7 +262,7 @@ def test_one_function_decides_the_tier_and_the_review_walks_the_risk_bands():
         if fix.element_id in {"p3-e0", "p2-e0"}:
             fix.status, fix.reviewed, fix.checks = Status.EDITED, True, []
     assert [d.key for d in queue.decisions(result)] == walk
-    assert "2 lower-risk decisions are left" in queue.stopping_words(result.fixes)
+    assert "2 lower-risk questions are left" in queue.stopping_words(result.fixes)
     # With no decision above the line there is no line to reach: nothing was made yet.
     below = [f for f in result.fixes if f.element_id not in {"p3-e0", "p2-e0"}]
     assert queue.stopping_words(below) == ""
@@ -288,7 +288,7 @@ def test_apply_to_all_keeps_every_heading_of_the_group(tri):
     assert [e.before["status"] for e in edits(tri)] == ["needs_review"] * 3
     page = page_of(tri)
     assert "Kept 3 headings as they are." in page
-    assert '<h2 id="needs-decision-title">Needs your decision (1)</h2>' in page
+    assert '<h2 id="needs-decision-title">Needs your answer (1)</h2>' in page
     assert f"group-card-{GROUP}" not in page
     assert with_file(tri).html.count(":accepted") >= 5  # re-rendered once
 

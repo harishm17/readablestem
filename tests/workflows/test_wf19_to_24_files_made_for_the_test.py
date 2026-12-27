@@ -25,7 +25,7 @@ from builders import load
 pytestmark = pytest.mark.workflow
 
 READY = "Converted"
-WITH_NOTES = "Converted, with notes"
+WITH_NOTES = "Converted, with notes to read"
 
 
 @pytest.fixture(scope="module")

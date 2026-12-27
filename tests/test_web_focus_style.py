@@ -47,11 +47,11 @@ def test_the_focus_ring_is_thick_and_has_a_halo():
 
 def test_the_focus_colour_has_three_to_one_against_every_background_it_sits_on():
     ring = COLOURS["--focus-outline"]
-    for background in ("--bg", "--surface", "--desk"):
+    for background in ("--bg", "--surface"):
         assert contrast(ring, COLOURS[background]) >= 3, background
     assert contrast(ring, COLOURS["--focus-halo"]) >= 3  # ring against its own halo
     # dark theme: a yellow ring with a dark gap
     dark_ring = DARK["--focus-outline"]
-    for background in ("--bg", "--surface", "--desk"):
+    for background in ("--bg", "--surface"):
         assert contrast(dark_ring, DARK[background]) >= 3, background
     assert contrast(dark_ring, DARK["--focus-halo"]) >= 3

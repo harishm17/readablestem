@@ -96,13 +96,12 @@ def test_the_owner_hears_the_converted_page(site):
     response = site.owner.get(f"/jobs/{site.job_id}/listen")
     assert response.status_code == 200
     body = response.text
-    assert "<h1>Listen as a student</h1>" in body
+    assert "Listen as a student" in body
     # F-371: the tab says which document it is (the name every page uses), then "Listen".
-    name = re.search(r'<p class="listen-doc"><strong>(.+?)</strong>', body).group(1)
+    name = re.search(r"<h1>(.+?)</h1>", body).group(1)
     assert f"<title>{name}: Listen | ReadableSTEM</title>" in body
     assert (
-        "Roughly what a screen reader says.</strong> Each one speaks differently: test with yours."
-        in body
+        "Roughly what a screen reader says. Each one speaks differently: test with yours." in body
     )
     assert "Heading level 1" in body and "Kinematics" in body
     # The stored reading of p1-e2 ("d over t") is from older speech rules, so it is made again

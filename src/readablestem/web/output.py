@@ -76,8 +76,8 @@ NOT_FINISHED = (
 )
 DRAFT_NOT_FOR_VIEWERS = (
     "The owner is still reviewing this document",
-    "Nothing of it is shown or offered to download until the owner has made the decisions "
-    "still open in it. Come back later.",
+    "Nothing of it is shown or offered to download until the owner has answered the "
+    "questions still open in it. Come back later.",
 )
 
 

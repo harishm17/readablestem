@@ -306,7 +306,7 @@ FAILURES: dict[str, Failure] = {
     MODEL_UNANSWERED: Failure(
         "service",
         "Part of this document could not be converted because of a temporary service problem.",
-        hint="Use “Try again” in a few minutes.",
+        hint="Use “Try again” in a few minutes. What was already converted is kept.",
     ),
     "budget_daily": Failure(
         "service",

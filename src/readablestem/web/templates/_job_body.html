@@ -46,11 +46,11 @@
   <ul class="actions" id="next-actions">
     {# The review button is the status box's next step; a sample has its own box, and a document
        with parts not read has another next step there. #}
-    {% if job.can_review and (job.is_sample or state.key == "not_finished") %}<li><a class="{{ 'button' if job.is_sample else 'button-secondary' }}" href="{{ review_url }}">Review {{ c.decisions }} {{ "decision" if c.decisions == 1 else "decisions" }}</a></li>{% endif %}
+    {% if job.can_review and (job.is_sample or state.key == "not_finished") %}<li><a class="{{ 'button' if job.is_sample else 'button-secondary' }}" href="{{ review_url }}">Answer {{ c.decisions }} {{ "question" if c.decisions == 1 else "questions" }}</a></li>{% endif %}
     {# A person who can only view is never offered a draft (SW21); the route refuses it too. #}
     {% if job.can_review %}<li><a class="act" href="/jobs/{{ job.id }}/draft">Download a draft</a></li>{% endif %}
   </ul>
-  {% if job.can_review %}<p class="hint">A draft marks what is still undecided.</p>{% endif %}
+  {% if job.can_review %}<p class="hint">A draft marks what is still open.</p>{% endif %}
   {% if job.is_owner %}{% include "_after_download.html" %}{% endif %}
 </section>
 {% else %}
@@ -135,8 +135,8 @@
     {% if s.by_kind.get("page") %}<div><dt>Pages kept as pictures</dt><dd>{{ s.by_kind["page"] }}</dd></div>{% endif %}
     {% if s.by_kind.get("handwriting") %}<div><dt>Handwriting kept as pictures</dt><dd>{{ s.by_kind["handwriting"] }}</dd></div>{% endif %}
     <div><dt>List items</dt><dd>{{ s.list_items }}</dd></div>
-    <div><dt>{{ "Decisions to make" if job.can_review else "Decisions still open" }}</dt><dd>{{ c.decisions }}</dd></div>
-    <div><dt>Decisions made</dt><dd>{{ c.decided_units }}</dd></div>
+    <div><dt>{{ "Questions to answer" if job.can_review else "Questions still open" }}</dt><dd>{{ c.decisions }}</dd></div>
+    <div><dt>Answered</dt><dd>{{ c.decided_units }}</dd></div>
   </dl>
   {% if job.can_review %}<p><a class="act" href="/jobs/{{ job.id }}/review/list">See every item as a list</a></p>{% endif %}
   {% if job.audience != "reader" %}{% include "_job_course.html" %}{% endif %}
@@ -208,7 +208,7 @@
   <h2 id="failed-heading">What you can do</h2>
   {% if job.is_owner %}{% include "_job_retry.html" %}{% endif %}
   <ul class="actions" id="stopped-actions">
-    {% for step in state.steps if not step.form %}<li><a class="{{ 'button-secondary' if job.retry else 'button' }}" href="{{ step.href }}">{{ step.label }}</a></li>{% endfor %}
+    {% for step in state.steps if not step.form %}<li><a{% if not job.retry %} class="button"{% endif %} href="{{ step.href }}">{{ step.label }}</a></li>{% endfor %}
     {% if job.can_review %}<li><a href="{{ report_job_url(job.id) }}" data-role="report-stopped">Report a problem</a></li>{% endif %}
     <li><a href="/status">Service status</a></li>
   </ul>

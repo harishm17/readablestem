@@ -1,11 +1,12 @@
-"""The review screen: the page with the fixes marked on it, and one decision at a time.
+"""The review screen: one question at a time, beside the page of the PDF it is on.
 
 `GET /jobs/{id}/review` shows, side by side on a wide screen (stacked on a phone, the
-decision first):
+question first):
 
-- the decision at hand ("Decision 1 of 3"), with what to look at: for an equation the
-  PDF and the proposal at the same scale, the differing symbol outlined in both and the
-  difference as a short table (`web.compare`); for a figure its image and the alt text
+- the question at hand ("Question 1 of 3"), always in one order: the question, why it is asked,
+  the PDF and the student page, the answers. For an equation the two are at the same scale, the
+  differing symbol outlined in both (`web.compare`), and each answer says what students would
+  hear if it is chosen (`web.answers`); for a figure its image and the alt text
   field; for a table its image and the table as the student would get it, with what can
   be changed (`web.table_card`, `templates/_table_card.html`; after a change to a table
   the reviewer stays on it); for repeated headings, and for places of the page with the
@@ -13,11 +14,13 @@ decision first):
   Save changes and Reject post to the same route as the list view (`routes/review.py`),
   which redirects to the next decision still open (`?item=<key>`), where the decision's
   heading takes focus and says what just changed;
-- the optional items (accepted automatically with a note), folded;
-- the page the decision is on, as a picture rendered on demand from the upload
-  (`web.page_images`), with every fix on it marked: a numbered box per decision still
-  open, a quieter "Note" box per optional item, and the accepted ones only on request
-  ("Show accepted"). Each mark is a link to its item.
+- the page the question is on, as a picture rendered on demand from the upload
+  (`web.page_images`), with the item at hand outlined and the other open questions
+  in a thin frame; the optional and accepted items on request (`accepted=1`, and `mode=page`
+  for the optional ones). Each mark is a link to its item.
+
+What a question rarely needs is in the list view, one link away: the evidence in words, the
+optional items, past decisions, the page changes, the notes on a page, the keyboard switch.
 
 Everything is a link or a form, so it works without JavaScript (`static/app.js` only
 adds keyboard shortcuts, scrolls the page picture to the item, makes "Save changes" the main
@@ -52,7 +55,6 @@ from sqlalchemy import select
 from readablestem.core import triage, uid
 from readablestem.core.triage import asks_check, tier_reasons, unchecked_under_line
 from readablestem.core.types import (
-    INLINE_MARKER_RE,
     DocumentResult,
     Element,
     Fix,
@@ -63,10 +65,8 @@ from readablestem.pipeline import checked_words, table_math
 from readablestem.pipeline.notices import OPTION_LABELS_REASON
 from readablestem.pipeline.validate import ALT_MAX_CHARS
 from readablestem.web import (
-    bulk_accept,
     documents,
     events,
-    inventory,
     marks,
     notation,
     notice_places,
@@ -76,6 +76,7 @@ from readablestem.web import (
     queue,
     strings,
 )
+from readablestem.web.answers import Answer, equation_answers
 from readablestem.web.assets import asked_for
 from readablestem.web.compare import (
     COMPARE_PX_PER_PT,
@@ -109,7 +110,7 @@ from readablestem.web.deps import (
     render,
 )
 from readablestem.web.edit_check import EditCheck, check_equation_edit
-from readablestem.web.listen import speakable
+from readablestem.web.evidence import EvidenceFinder
 from readablestem.web.logsafe import log_event
 from readablestem.web.mathml import try_sanitize_mathml
 from readablestem.web.messages import KIND_LABELS, explain_check, explain_notice
@@ -153,6 +154,7 @@ from readablestem.web.routes.jobs import NOT_FOUND, element_ref, job_access, req
 from readablestem.web.routes.review import (
     GROUP_FLASH,
     HEADING_GROUP_FLASH,
+    STYLE_SAVED,
     CheckView,
     HeadingGroupView,
     Loaded,
@@ -164,18 +166,20 @@ from readablestem.web.routes.review import (
     _load_result,
     _load_versioned,
     _preview,
+    _stale_anchor,
     by_decider,
     decider_names,
+    list_url,
     page_group_view,
     same_group_view,
     stale_notice,
     status_words,
-    times_phrase,
     undo_offer,
     why_asked,
 )
 from readablestem.web.shares import REVIEW
 from readablestem.web.speech_diff import SpokenDiff, spoken_diff
+from readablestem.web.table_card import fits_beside
 from readablestem.web.views import last_decision
 
 logger = logging.getLogger(__name__)
@@ -187,16 +191,13 @@ NOTE_KEY = re.compile(r"^[a-z_]{1,40}:[A-Za-z0-9_-]{1,64}$")
 EXCERPT_CHARS = 400  # of a paragraph a notice is about, shown in its panel
 # Elements with words of their own that the page tools can change (T3-5).
 TEXT_KINDS = frozenset({Kind.PARAGRAPH, Kind.LIST_ITEM, Kind.HEADING})
-IMAGE_ONLY = "This can only be compared with the page picture."
-NO_TEXT_ROUTES = frozenset({"vision_page", "nothing"})  # where a page's content comes from
-MAX_EVIDENCE_CHARS = 300  # of a sentence shown as evidence
-SENTENCE_END = re.compile(r"(?<=[.!?])\s+")
-FIGURE_NUMBER = re.compile(r"\s*(?:figure|fig\.?)\s*(\d+(?:\.\d+)?)", re.IGNORECASE)
-SAID_HERE = "\ue000"  # stands for the equation in hand while a paragraph is cut into sentences
 LINES_BOTH = "Choose both lines, or leave both empty and give the four edges."
 LINE_CHARS = 80  # of a line, in that list
 MARK_WORDS_CHARS = 60  # of a block's first words, in the page's notes
-MAX_STEPS = 12  # decisions shown as numbered steps; more become a progress bar
+# An inline equation's picture up to this wide (points) stands beside the student page's side at a
+# size that can be read; a wider one goes above it.
+BESIDE_PT = 210.0
+MAX_STEPS = 12  # questions shown as numbered steps; more become a progress bar
 # The kinds the review screen shows (marks, optional items, items): its groups.
 REVIEW_KINDS = frozenset(GROUP_KINDS)
 
@@ -224,11 +225,9 @@ class Box:
 
     element_id: str
     href: str
-    tag: str  # what the mark shows: the decision number, "Note" or "✓"
-    name: str  # the rest of the link's accessible name (after the tag)
-    # "required", "repeat" (a group's heading on another page than the one its decision
-    # counts on), "optional" or "accepted"
-    tier: str
+    tag: str  # what the mark shows: "Note", "✓", or nothing on a question
+    name: str  # the link's accessible name
+    tier: str  # "required", "optional" or "accepted"
     current: bool = False
     shared: bool = False  # another mark's frame is on the same spot (`marks.same_spot`)
 
@@ -237,9 +236,6 @@ class Box:
 class PageLink:
     number: int  # 1-based
     href: str
-    to_decide: int
-    current: bool
-    omitted: bool = False
 
 
 @dataclass
@@ -276,11 +272,6 @@ class PageView:
     @property
     def placed(self) -> bool:
         return self.width is not None and self.height is not None
-
-    @property
-    def tiers(self) -> set[str]:
-        """The kinds of mark on the page (the legend lists only these)."""
-        return {b.tier for b in self.boxes}
 
 
 @dataclass
@@ -410,26 +401,6 @@ class NoticeCard:
 
 
 @dataclass
-class Reading:
-    """One reading of an equation, as speech and as LaTeX."""
-
-    who: str  # "The student page", "The other reading"
-    speech: str
-    latex: str
-
-
-@dataclass
-class Evidence:
-    """What a card rests on, in words, for a reviewer who cannot see the page picture (WS19.7).
-    Document content, shown where the card's own text layer is."""
-
-    sentence: str = ""  # an equation: the sentence around it, the proposal read aloud in its place
-    readings: list[Reading] = field(default_factory=list)  # two readings that disagree
-    reference: str = ""  # a figure: the sentence that refers to it
-    image_only: bool = False  # the only evidence is the picture of the page
-
-
-@dataclass
 class Panel:
     """The decision (or item) shown on the right."""
 
@@ -439,7 +410,6 @@ class Panel:
     # An equation whose reading cannot stand and has no repair to offer: the LaTeX is open and the
     # other choices are in view, as there is no answer to agree with.
     broken: bool = False
-    subtitle: str = ""
     status: str = ""  # in words; the pill's colour only repeats it
     status_class: str = ""
     item: ReviewItem | None = None
@@ -448,13 +418,17 @@ class Panel:
     pages: PageGroupView | None = None  # pages (or handwriting) kept as pictures
     why: str | None = None
     checks: list[CheckView] = field(default_factory=list)
-    reason_code: str | None = None
     compare: EquationCompare | None = None
     compare_size: tuple[float, float] | None = None  # crop size in CSS px (aspect ratio)
-    evidence: Evidence | None = None  # an equation or a figure, in words
     # The proposal's reading and the PDF text's, the symbols that differ marked; only
     # when the checks found a difference (`web.speech_diff`).
     spoken: SpokenDiff | None = None
+    # An equation: the answers, each with what students would hear (`web.answers`), the words
+    # that reading stands between, and the words printed beside the equation in its picture.
+    answers: list[Answer] = field(default_factory=list)
+    around: tuple[str, str] = ("", "")
+    near: tuple[str, str] = ("", "")
+    beside: bool = False  # narrow enough for the PDF and the student page to stand side by side
     # A decision whose proposal changes the meaning: the fix comes first (the suggested
     # one-click fix, else the edit box, open), and Accept is the secondary "Keep it as it is".
     changes_meaning: bool = False
@@ -491,12 +465,10 @@ class Panel:
     split_lines: str = ""
     split_shown: list[str] = field(default_factory=list)  # the parts, as students get them
     show_on_page: str | None = None
+    home_page: int = 0  # the page it is on (1-based), when that may not be the page shown
     prev_href: str | None = None
-    prev_label: str = ""
     next_href: str | None = None
-    next_label: str = ""
     decision_key: str | None = None
-    confidence: str = ""
     ready: ReadyView | None = None  # mode "done": the finish line
     group_pages: list[PageLink] = field(default_factory=list)
     # A decided heading group: what was decided, and which of the two choices would
@@ -511,6 +483,7 @@ class Panel:
     continue_href: str | None = None
     continue_label: str = ""
     notice: NoticeCard | None = None  # mode "notice": a notice about text
+    list_href: str = ""  # the list view, at this item
     # Tables that wait with nothing wrong found in them, when there are several (T3-11):
     # "Accept all N clean tables".
     clean_tables: int = 0
@@ -721,9 +694,8 @@ class SplitBuilder:
         self.tied = (
             table_math.tied_ids(self.result.elements) if self.result.origin == "pdf" else None
         )
-        self.first_fix: dict[str, Fix] = {}
-        for fix in self.result.fixes:
-            self.first_fix.setdefault(fix.element_id, fix)
+        self.words = EvidenceFinder(self.result)
+        self.first_fix = self.words.first_fix
         # Who decided what, read once and only when a reviewer decided something.
         self._deciders: dict[str, str] | None = None
         # Notices with their names and places (T3-7), those the optional items list.
@@ -862,7 +834,6 @@ class SplitBuilder:
         panel = Panel(
             mode="notice",
             title="A note about this page",
-            subtitle=f"Page {page}",
             status=strings.OPTIONAL_ITEM,
             status_class="pill-optional",
             notice=card,
@@ -871,7 +842,7 @@ class SplitBuilder:
         current = queue.first_open(self.queue)
         if current is not None:
             panel.back_href = self.decision_url(current)
-            panel.back_label = f"Back to decision {current.number}"
+            panel.back_label = f"Back to question {current.number}"
         panel.show_on_page = self.url(page=page, anchor=f"box-{card.element_id}")
         return panel
 
@@ -918,36 +889,30 @@ class SplitBuilder:
         total = len(self.queue)
         if decision is None and fix is None:
             ready = self.ready()
-            title = "All decisions made" if total else "Nothing needs your decision"
+            title = "Every question is answered." if total else "Nothing needs an answer."
             return Panel(mode="done", title=title, ready=ready)
         if decision is not None:
             lead = decision.lead
             panel = Panel(
                 mode="decision",
-                title=f"Decision {decision.number} of {total}",
+                title=f"Question {decision.number} of {total}",
                 decision_key=decision.key,
             )
             if decision.open:
-                panel.status, panel.status_class = "Needs your decision", "pill-required"
+                panel.status, panel.status_class = "Needs your answer", "pill-required"
             else:
                 states = {self.state_words(f) for f in decision.fixes}
                 said = ", ".join(_first_lower(s) for s in sorted(states))
-                panel.status = f"Decided: {said[:1].upper()}{said[1:]}"
+                panel.status = f"Answered: {said[:1].upper()}{said[1:]}"
                 if any(f.element_id in self.view.carried_ids for f in decision.fixes):
                     panel.status += ", carried over from the earlier version"
                 panel.status_class = "pill-done"
             before = queue.previous(self.queue, decision)
             after = queue.following(self.queue, decision)
             if before is not None:
-                panel.prev_href, panel.prev_label = (
-                    self.decision_url(before),
-                    f"Decision {before.number}",
-                )
+                panel.prev_href = self.decision_url(before)
             if after is not None:
-                panel.next_href, panel.next_label = (
-                    self.decision_url(after),
-                    f"Decision {after.number}",
-                )
+                panel.next_href = self.decision_url(after)
             if decision.is_group:
                 self._group_panel(panel, decision)
                 return panel
@@ -973,7 +938,7 @@ class SplitBuilder:
             current = queue.first_open(self.queue)
             if current is not None:
                 panel.back_href = self.decision_url(current)
-                panel.back_label = f"Back to decision {current.number}"
+                panel.back_label = f"Back to question {current.number}"
         self._fix_panel(panel, fix)
         if fix.kind is Kind.TABLE and decision is not None and decision.open:
             clean = len(clean_tables(self.result))
@@ -982,7 +947,7 @@ class SplitBuilder:
             onward = queue.next_open(self.queue, decision)
             panel.continue_href = self.decision_url(onward) if onward is not None else self.url()
             panel.continue_label = (
-                f"Go on to decision {onward.number}" if onward is not None else "Finish the review"
+                f"Go on to question {onward.number}" if onward is not None else "Finish the review"
             )
             panel.question = "Your answer is saved. Is anything still wrong in this table?"
         return panel
@@ -992,20 +957,8 @@ class SplitBuilder:
         element = self.elements.get(fix.element_id)
         page = self.page_of(fix)
         panel.item = item
-        where = {
-            Kind.EQUATION: "in a sentence"
-            if element and element.display == "inline"
-            else "on its own line",
-        }.get(fix.kind, "")
         panel.question = _question(item)
-        # The question names an equation, a figure or a table; a line of text it does not.
-        named = fix.kind in (Kind.EQUATION, Kind.FIGURE, Kind.TABLE)
-        label = "" if named else item.label
-        place = ", ".join(p for p in (label, f"page {page}" if page else "", where) if p)
-        panel.subtitle = place[:1].upper() + place[1:]
-        panel.confidence = item.confidence_label
         panel.checks = item.checks
-        panel.reason_code = fix.reason
         panel.slips = slip_notes(element, fix)
         panel.layers = layer_notes(element)
         doubts = doubts_of(element, fix, chips_for(element, fix))
@@ -1050,19 +1003,20 @@ class SplitBuilder:
                 panel.question = _question(item, broken=True)
             if compare.rows:
                 panel.spoken = spoken_diff(item.speech, item.text_layer)
-            panel.evidence = self.evidence(fix, element, item, panel)
             clip = context_clip(element, size)
             panel.compare_size = (
                 round((clip[2] - clip[0]) * COMPARE_PX_PER_PT, 1),
                 round((clip[3] - clip[1]) * COMPARE_PX_PER_PT, 1),
             )
+            panel.beside = element.display == "inline" and clip[2] - clip[0] <= BESIDE_PT
+            panel.around = self.words.around(element)
+            panel.near = self.words.near(element)
             panel.also_shown = self.also_shown(element)
             panel.region_url = f"/jobs/{self.job_id}/regions/{fix.element_id}.png"
             panel.region_size = self.region_size(element, fix.kind)
             outlined = ", the symbol to look at outlined" if compare.pdf_marks else ""
             panel.region_alt = f"{item.label} in the PDF, with the words around it{outlined}."
         elif fix.kind is Kind.FIGURE and element is not None:
-            panel.evidence = self.evidence(fix, element, item, panel)
             panel.also_shown = self.also_shown(element)
             if item.not_enough and item.offers_accept:
                 panel.question = "Are the words enough for what students do with this figure?"
@@ -1108,6 +1062,7 @@ class SplitBuilder:
                 panel.region_url = f"/jobs/{self.job_id}/regions/{fix.element_id}.png"
                 panel.region_size = self.region_size(element, fix.kind)
                 panel.region_alt = f"{item.label} in the PDF, outlined, with the lines around it."
+                panel.beside = fits_beside(fix, element)
             # The card lists every finding itself; the line above it says only why there
             # is no rebuilt table (not once the reviewer gave it one: the grid read from
             # the PDF), or that the model was not sure enough.
@@ -1123,6 +1078,41 @@ class SplitBuilder:
                 fix, None if aside else panel.compare, self.scans_offered, self._not_read(element)
             )
         self._ask_the_doubt(panel, fix, doubts)
+        if fix.kind is Kind.EQUATION and element is not None:
+            self._answers(panel, fix, element)
+
+    def _answers(self, panel: Panel, fix: Fix, element: Element) -> None:
+        """An equation's answers, once what is asked about it is settled; and, for one letter
+        whose style differs, the question and the reason named by that letter."""
+        item = panel.item
+        if item is None or item.no_proposal or panel.broken:
+            return
+        found = panel.suggestion
+        if found is not None:
+            panel.question = f"Should the {found.letter} be {found.style} here?"
+            vector = ", which usually means a vector" if found.style == "bold" else ""
+            panel.why = (
+                f"It is {found.style} in your PDF{vector}. On the student page it is {found.now}."
+            )
+        decided = ""
+        if not fix.pending and fix.decided_by_reviewer:
+            decided = "Your answer" if " by you" in item.status_label else "The answer given"
+        # One doubtful symbol and no other repair: its other readings are answers too.
+        chips = panel.chips
+        if chips is not None and len(chips.groups) == 1 and not (found or panel.other):
+            panel.instead, panel.chips = chips.groups[0].chips, None
+        panel.answers = equation_answers(
+            speech=item.speech or "",
+            display=element.display or "inline",
+            mathml=item.mathml,
+            accept=item.accept_label if item.offers_accept else "",
+            decided=decided,
+            changes_meaning=panel.changes_meaning,
+            suggestion=found,
+            other=panel.other,
+            instead=panel.instead,
+            spoken=panel.spoken,
+        )
 
     def _ask_the_doubt(self, panel: Panel, fix: Fix, doubts: list[DoubtNote]) -> None:
         """An item asked about for one doubt alone: the card's question names the two readings
@@ -1181,108 +1171,6 @@ class SplitBuilder:
             return f"The picture also shows {name[:1].lower() + name[1:]}, a separate item."
         return "The picture also shows other items of this page. They are not part of this one."
 
-    # ------------------------------------------------------------------ evidence in words
-
-    def _no_text_layer(self, index: int) -> bool:
-        """The page's content did not come from a text layer (a scan, handwriting, a page
-        kept as a picture): what the page says is only in its picture."""
-        return any(t.page == index and t.route in NO_TEXT_ROUTES for t in self.result.page_types)
-
-    def _said(self, element_id: str) -> str:
-        """An equation as it is read aloud, for the words around it ("[equation]" when the
-        proposal has no reading that is words)."""
-        fix = self.first_fix.get(element_id)
-        said = speakable(fix.equation.speech if fix is not None and fix.equation else "")
-        return said or "[equation]"
-
-    def _plain(self, text: str) -> list[str]:
-        """The sentences of a paragraph's text, each inline equation read aloud."""
-        spoken = INLINE_MARKER_RE.sub(lambda m: self._said(m.group(1)), text)
-        return [x for x in SENTENCE_END.split(" ".join(spoken.split())) if x]
-
-    def evidence(
-        self, fix: Fix, element: Element, item: ReviewItem, panel: Panel
-    ) -> Evidence | None:
-        """What an equation or a figure card rests on, as text: the sentence around an
-        equation with its proposal read aloud in place, both readings where two disagree, the
-        sentence that refers to a figure; and, where an equation's only evidence is the
-        picture of the page, one line that says so (`IMAGE_ONLY`). None when there is no
-        reading: a figure card without one shows no "In words" part at all (its picture is
-        right there), and the card says the rest already (a figure's caption has its own line,
-        an equation's text from the PDF its own)."""
-        no_text = self._no_text_layer(element.page)
-        ev = Evidence()
-        if fix.kind is Kind.EQUATION:
-            said = speakable(item.speech)
-            if not no_text:
-                ev.sentence = self._sentence_around(element, said or "[equation]")
-            if fix.equation is not None and panel.other is not None:
-                ev.readings = [
-                    Reading("The student page", said, fix.equation.latex),
-                    Reading("The other reading", speakable(panel.other.speech), panel.other.latex),
-                ]
-            ev.image_only = no_text or not (ev.sentence or item.text_layer)
-        else:
-            if not no_text:
-                ev.reference = self._reference_to(element)
-        return ev if (ev.sentence or ev.readings or ev.reference or ev.image_only) else None
-
-    def _sentence_around(self, element: Element, said: str) -> str:
-        """The sentence an inline equation is in, or for one on its own line the sentence
-        before it and the one after, with `said` where the equation is."""
-        parent = self.elements.get(element.parent_id or "")
-        if element.display == "inline" and parent is not None and parent.text:
-            text = INLINE_MARKER_RE.sub(
-                lambda m: SAID_HERE if m.group(1) == element.id else m.group(0), parent.text
-            )
-            for sentence in self._plain(text):
-                if SAID_HERE in sentence:
-                    return sentence.replace(SAID_HERE, said)[:MAX_EVIDENCE_CHARS]
-            return ""
-        texts = sorted(
-            (
-                e
-                for e in self.result.elements
-                if e.page == element.page and e.kind in (Kind.PARAGRAPH, Kind.LIST_ITEM) and e.text
-            ),
-            key=lambda e: e.order,
-        )
-        before = [e for e in texts if e.order < element.order]
-        after = [e for e in texts if e.order > element.order]
-        parts = [
-            self._plain(before[-1].text or "")[-1:] if before else [],
-            [said],
-            self._plain(after[0].text or "")[:1] if after else [],
-        ]
-        found = " ".join(x for part in parts for x in part)
-        return found[:MAX_EVIDENCE_CHARS] if len(parts[0]) + len(parts[2]) else ""
-
-    def _reference_to(self, figure: Element) -> str:
-        """The sentence of the text that refers to the figure by its number ("Figure 2"),
-        the nearest to it, not the caption's own line. "" when it has no number or no one
-        refers to it."""
-        numbered = FIGURE_NUMBER.match(figure.caption or "")
-        if numbered is None:
-            return ""
-        number = re.escape(numbered.group(1))
-        mention = re.compile(rf"\b(?:figure|fig\.?)\s*{number}(?!\d|\.\d)", re.IGNORECASE)
-        near = sorted(
-            (
-                e
-                for e in self.result.elements
-                if e.kind in (Kind.PARAGRAPH, Kind.LIST_ITEM)
-                and e.text
-                and mention.search(e.text)
-                and not mention.match(e.text.lstrip())
-            ),
-            key=lambda e: (e.page != figure.page, abs(e.order - figure.order)),
-        )
-        for e in near[:1]:
-            for sentence in self._plain(e.text or ""):
-                if mention.search(sentence):
-                    return sentence[:MAX_EVIDENCE_CHARS]
-        return ""
-
     def _group_panel(self, panel: Panel, decision: queue.Decision) -> None:
         # The card asks about the headings still waiting; once none is, it only says so
         # (the group's label and style come from all of them).
@@ -1301,7 +1189,6 @@ class SplitBuilder:
         panel.question = f"Is “{group.text}” a heading?"
         lead = decision.lead
         page = self.page_of(lead)
-        panel.subtitle = f"Repeated heading, {times_phrase(len(decision.fixes))}"
         panel.show_on_page = (
             self.url(item=decision.key, page=page, anchor=f"box-{lead.element_id}")
             if page
@@ -1314,8 +1201,7 @@ class SplitBuilder:
             panel.region_alt = f"The first one{where}, with the lines around it."
         pages = sorted({p for f in decision.fixes if (p := self.page_of(f))})
         panel.group_pages = [
-            PageLink(p, self.url(item=decision.key, page=p, anchor="page-view"), 0, False)
-            for p in pages
+            PageLink(p, self.url(item=decision.key, page=p, anchor="page-view")) for p in pages
         ]
 
     def _same_group_panel(self, panel: Panel, decision: queue.Decision) -> None:
@@ -1329,7 +1215,6 @@ class SplitBuilder:
         panel.same = same
         panel.why = why
         panel.question = "Do these places match the PDF?"
-        panel.subtitle = f"{same.kind}, page {same.page}"
         panel.show_on_page = self.url(
             item=decision.key, page=same.page, anchor=f"box-{lead.element_id}"
         )
@@ -1356,7 +1241,7 @@ class SplitBuilder:
             name = self.labels.get(lead.element_id, "The first one")
             panel.region_alt = f"{name} as it is in the PDF."
         panel.group_pages = [
-            PageLink(p, self.url(item=decision.key, page=p, anchor="page-view"), 0, False)
+            PageLink(p, self.url(item=decision.key, page=p, anchor="page-view"))
             for p in group.pages
         ]
 
@@ -1418,7 +1303,8 @@ class SplitBuilder:
                 continue
             tier = _tier(fix)
             is_current = fix.element_id in selected
-            if tier == "accepted" and not (self.show_accepted or is_current):
+            asked_for = self.show_accepted or (self.page_mode and tier == "optional")
+            if tier != "required" and not (asked_for or is_current):
                 continue
             label = _label(fix, self.labels)
             decision = decision_of.get(fix.element_id)
@@ -1436,14 +1322,10 @@ class SplitBuilder:
                 home = queue.page_of(decision.lead, self.elements)
                 grouped = decision.is_group or decision.is_page_group
                 if grouped and home is not None and home != index:
-                    # A group's heading on another page than the one the decision counts
-                    # on (`queue.open_by_page`): a lighter mark, so a page without "N to
-                    # decide" never shows a solid decision mark.
-                    name = f"{what}, part of decision {of} (first on page {home + 1})"
-                    tier = "repeat"
+                    name = f"{what}, part of question {of} (first on page {home + 1})"
                 else:
-                    name = f"{what}, needs your decision ({of})"
-                tag = str(decision.number)
+                    name = f"{what}, question {of}"
+                tag = ""
             elif tier == "optional":
                 tag, name = "Note", f"{label}, optional item"
             else:
@@ -1468,18 +1350,20 @@ class SplitBuilder:
             notice = place.notice
             if not place.key or notice.page != index or notice.element_id in placed:
                 continue  # only a notice about text, once for its paragraph
+            is_current = place.key == current_note
+            if not (is_current or self.show_accepted or self.page_mode):
+                continue
             placed.add(notice.element_id or "")
             name = f"Page {number}, optional item: " + explain_notice(notice).text
             if place.names:
                 name += " " + ", ".join(f"“{n}”" for n in place.names)
-            is_current = place.key == current_note
             href = self.place_href(place)
             notes.append(Box(notice.element_id or "", href, "Note", name, "optional", is_current))
         boxes = notes + boxes  # under the fixes' marks, so a paragraph takes no click from them
         if size is None:
             boxes = []
         # The selected item's frame is the one drawn, then what needs a decision.
-        rank = {"required": 1, "repeat": 2, "optional": 3, "accepted": 4}
+        rank = {"required": 1, "optional": 2, "accepted": 3}
         order = sorted(boxes, key=lambda b: 0 if b.current else rank[b.tier])
         shared = marks.same_spot(
             [(b.element_id, e.bbox) for b in order if (e := self.elements.get(b.element_id))]
@@ -1705,19 +1589,6 @@ class SplitBuilder:
             return None
         return self.url(item=current_key, page=number, anchor=self.page_anchor)
 
-    def page_links(self, shown: int, current_key: str | None) -> list[PageLink]:
-        counts = queue.open_by_page(self.queue, self.elements)
-        return [
-            PageLink(
-                n,
-                self.url(item=current_key, page=n, anchor=self.page_anchor),
-                counts.get(n - 1, 0),
-                n == shown,
-                n - 1 in self.omitted,
-            )
-            for n in range(1, self.page_count + 1)
-        ]
-
     def steps(self, current: queue.Decision | None) -> list[StepLink]:
         return [
             StepLink(
@@ -1766,55 +1637,6 @@ class SplitBuilder:
             mathml=try_sanitize_mathml(fix.equation.mathml if fix.equation else None),
         )
 
-    def decided_lines(self) -> list[OptionalLine]:
-        """What the reviewer decided, apart from what was accepted for them (UX review
-        MF14): each decision of the queue the reviewer made, then any other item they
-        changed (an optional item edited, say), in page and reading order."""
-        out: list[OptionalLine] = []
-        seen: set[str] = set()
-        for decision in self.queue:
-            mine = [f for f in decision.fixes if f.decided_by_reviewer]
-            if decision.open or not mine:
-                continue
-            seen.update(f.element_id for f in decision.fixes)
-            href = self.decision_url(decision)
-            if decision.is_group:
-                lead = decision.fixes[0]
-                text = lead.heading.text if lead.heading else ""
-                kept = sum(f.status in KEPT for f in decision.fixes)
-                bold = sum(f.status is Status.REJECTED for f in decision.fixes)
-                out.append(
-                    OptionalLine(
-                        label=f"Repeated heading, {times_phrase(len(decision.fixes))}",
-                        note=_group_state(kept, bold, len(decision.fixes)),
-                        href=href,
-                        what=text,
-                    )
-                )
-                continue
-            if decision.is_page_group:
-                group = page_group_view(self.result, list(decision.fixes), self.items)
-                label = f"{group.title}, {len(decision.fixes)}"
-                out.append(OptionalLine(label=label, note=group.state, href=href))
-                continue
-            for fix in mine:  # each place of a decision that lists several
-                here = href if len(decision.fixes) == 1 else self.url(item=fix.element_id)
-                out.append(self._line(fix, self.state_words(fix) + ".", here))
-        far = (1 << 30, 1 << 30)
-        rank = {e.id: (e.page, e.order) for e in self.result.elements}
-        others = sorted(
-            (
-                f
-                for f in self.result.fixes
-                if f.decided_by_reviewer and f.element_id not in seen and f.kind in REVIEW_KINDS
-            ),
-            key=lambda f: rank.get(f.element_id, far),
-        )
-        for fix in others:
-            href = self.url(item=fix.element_id, anchor="decision-title")
-            out.append(self._line(fix, self.state_words(fix) + ".", href))
-        return out
-
 
 KEPT = frozenset({Status.ACCEPTED, Status.EDITED})  # a heading written as a heading
 
@@ -1831,7 +1653,7 @@ def _group_state(kept: int, bold: int, size: int) -> str:
 def _next_document(
     request: Request, user: CurrentUser, job_id: str
 ) -> documents.DocumentRow | None:
-    """What "Review next" on My documents opens (`DocumentList.review_next`), this one aside."""
+    """The first document with questions waiting on My documents, this one aside."""
     ctx = get_ctx(request)
     closed = conversions_closed(ctx, user) is not None
     with session_scope(ctx.factory) as session:
@@ -1896,20 +1718,20 @@ def _page_question(group: PageGroupView) -> str:
 
 
 def headline(open_count: int, total: int) -> str:
-    """The one short line at the top. Counts decisions, never fixes."""
+    """The one short line at the top. Counts questions, never fixes."""
     if total == 0:
-        return "Nothing needs your decision."
+        return "Nothing needs an answer."
     if open_count == 0:
-        return "All decisions made."
+        return "Every question is answered."
     if open_count == total:
-        return f"{total} {'decision' if total == 1 else 'decisions'} to make."
-    return f"{open_count} of {total} {'decision' if total == 1 else 'decisions'} left."
+        return f"{total} {'question' if total == 1 else 'questions'} to answer."
+    return f"{open_count} of {total} {'question' if total == 1 else 'questions'} left."
 
 
 def _notice(
-    flashes: list[dict[str, Any]], result: DocumentResult, labels: dict[str, str], open_count: int
+    flashes: list[dict[str, Any]], result: DocumentResult, labels: dict[str, str]
 ) -> str | None:
-    """What the last decision did, for the status line above the next one."""
+    """What the last answer did, for the status line above the next question."""
     if not flashes:
         return None
     entry = flashes[-1]
@@ -1931,14 +1753,9 @@ def _notice(
         fix = result.fix_for(target)
         if fix is not None:
             label = _label(fix, labels)
-    left = (
-        "All decisions made."
-        if open_count == 0
-        else f"{open_count} {'decision' if open_count == 1 else 'decisions'} left."
-    )
-    if entry.get("edit") and open_count == 0:
-        left = ""  # a change to a page closed no decision
-    return f"{label + ': ' if label else ''}{message} {left}".strip()
+    if message.startswith(STYLE_SAVED):
+        label = ""  # "Saved: bold d." names what it is about itself
+    return f"{label + ': ' if label else ''}{message}"
 
 
 def split_page(
@@ -1995,11 +1812,17 @@ def split_page(
         selected = {fix.element_id}
     else:
         selected = {f.element_id for f in decision.fixes} if decision is not None else set()
+    if shown_fix is not None:
+        panel.home_page = builder.page_of(shown_fix) or number
     if place is not None and place.notice.element_id:
         selected = {place.notice.element_id}
     current_key = decision.key if decision is not None else (fix.element_id if fix else None)
     if page_mode:
         panel.title = f"Page {number}"
+    at = decision.key if decision is not None and fix is None else fix.element_id if fix else ""
+    panel.list_href = list_url(
+        builder.job_id, _stale_anchor(builder.result, at) if at else "optional-checks"
+    )
     page_view = builder.page_view(number, selected, current_key, place.key if place else None)
     # Stylesheets of mark positions: the page shown, and the page of the decision's equation
     # (its proposal is sized under its crop by a rule in that page's stylesheet).
@@ -2016,18 +1839,15 @@ def split_page(
     # Done here: the next document of this person's with decisions waiting ("Review next").
     next_document = _next_document(request, user, builder.job_id) if panel.mode == "done" else None
     optional = builder.optional_lines(number if page_mode else None) + notices
-    # "N of M notes checked": the count the job page's "notes not opened" comes from.
-    load = triage.review_load(builder.result.fixes)
     read_on = builder.result.read_through_on
     flashes = pop_flash(request)
-    notice = _notice(flashes, builder.result, builder.labels, open_count)
+    notice = _notice(flashes, builder.result, builder.labels)
     target = _flash_target(flashes)
     context: dict[str, Any] = {
         "job": builder.view,
         "panel": panel,
         "page": page_view,
         "mark_pages": mark_pages,
-        "pages": builder.page_links(number, current_key),
         "steps": [] if page_mode else builder.steps(decision),
         "total": len(builder.queue),
         "open_count": open_count,
@@ -2035,20 +1855,14 @@ def split_page(
         "headline": headline(open_count, len(builder.queue)),
         "stopping_line": queue.stopping_words(builder.result.fixes),
         "optional": optional,
-        "notes_total": load.notes,
         "next_document": next_document,
-        "optional_open": panel.mode == "item" and panel.status_class == "pill-optional",
         "notice": notice,
         "focus_decision": bool(flashes) and not errors,
         "errors": [{"field_id": e.field_id, "message": e.message} for e in errors],
         "flash": [],  # shown as the decision's status line instead
         "alt_guideline": ALT_MAX_CHARS,
-        "evidence_image_only": IMAGE_ONLY,
         "show_accepted": show_accepted,
         "list_url": f"/jobs/{builder.job_id}/review/list",
-        # Accept many at once (web.bulk_accept): links to the page that lists them.
-        "bulk_offers": bulk_accept.offers(builder.result),
-        "symbols_offer": inventory.handwritten_count(builder.result),
         "max_steps": MAX_STEPS,
         "result_version": builder.version,
         "stale": stale_notice(
@@ -2061,7 +1875,6 @@ def split_page(
         )
         if stale
         else None,
-        "decided_lines": [] if page_mode else builder.decided_lines(),
         # "I have read it against the PDF" (`job_settings.set_read_through`), and its day.
         "read_on": checked_words.long_date(read_on) if read_on else "",
         "source_name": checked_words.source_noun(builder.result.origin),
@@ -2353,10 +2166,13 @@ class PageMarks:
         for element in self.equations:
             clip = context_clip(element, self.size)
             geometry = compare_geometry(element, clip, max_side_px=page_images.REGION_MAX_SIDE_PX)
+            # In a line of text the words beside it place the equation; on a line of its own it
+            # starts where the picture's does.
+            left = "" if element.display == "inline" else f";margin-left:{geometry.left_cqw}cqw"
             rules.append(
+                f"#src-{element.id}{{--at:{geometry.middle};--w:{geometry.max_width_px}px}}"
                 f"#cmp-{element.id}{{max-width:{geometry.max_width_px}px}}"
-                f"#cmp-{element.id} .cmp-math{{font-size:{geometry.font_cqw}cqw;"
-                f"margin-left:{geometry.left_cqw}cqw}}"
+                f"#cmp-{element.id} .cmp-math{{font-size:{geometry.font_cqw}cqw{left}}}"
                 f"@media (max-width:40rem){{#cmp-{element.id}"
                 f"{{min-width:{geometry.min_width_px}px}}}}"
             )

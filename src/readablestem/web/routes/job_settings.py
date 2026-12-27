@@ -228,7 +228,7 @@ def set_read_through(
             return RedirectResponse(back, status_code=303)
         result = DocumentResult.model_validate(job.result_json or {})
         if done and checked.open_required(result.fixes):
-            flash(request, "Finish the open decisions first.", undo=False)
+            flash(request, "Answer the open questions first.", undo=False)
             return RedirectResponse(back, status_code=303)
         if done == (result.read_through_on is not None):
             return RedirectResponse(back, status_code=303)

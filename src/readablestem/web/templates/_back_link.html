@@ -1,0 +1,7 @@
+{# Audiences: owner, reviewer, reader #}
+{# The way back, above the title of a page that belongs to another one. Every page draws it with this.
+   Use: {% from "_back_link.html" import back_link %}{{ back_link("/courses", "All your courses") }} #}
+{% from "_icon.html" import icon %}
+{% macro back_link(href, label, hidden="", class="") -%}
+<p class="back-link{{ " " ~ class if class }}"><a class="act" href="{{ href }}">{{ icon("back") }}<span>{% if hidden %}<span class="visually-hidden">{{ hidden }} </span>{% endif %}{{ label }}</span></a></p>
+{%- endmacro %}

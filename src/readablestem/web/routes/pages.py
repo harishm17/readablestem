@@ -6,9 +6,9 @@ from __future__ import annotations
 import html
 import json
 import re
-import struct
 from functools import cache
 from pathlib import Path
+from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse, Response
@@ -26,7 +26,6 @@ from readablestem.web.quota import next_day_start
 from readablestem.web.recipients import privacy_context
 from readablestem.web.sample import DEMO_DIR
 from readablestem.web.security import VIEW_CSP
-from readablestem.web.speech_diff import read_text_layer
 
 router = APIRouter()
 
@@ -38,24 +37,13 @@ DEMO_PDF = DEMO_DIR / "source.pdf"
 
 
 @cache
-def _hero() -> dict[str, object]:
-    """The landing page's "Hear the difference" block (scripts/hero_assets.py): the committed
-    crop's size on the page, the PDF's text layer, the page's MathML and the reading, all built
-    from the stored demo."""
+def hero() -> dict[str, Any]:
+    """The landing page's evidence, built from the stored demo by scripts/hero_assets.py: the rows
+    of "what a screen reader says" and the equation of the example question."""
     data = json.loads((STATIC_DIR / "hero" / "hero.json").read_text(encoding="utf-8"))
-    png = (STATIC_DIR / "hero" / "before.png").read_bytes()
-    width, height = struct.unpack(">II", png[16:24])
-    # The crop is drawn at 4 pixels to the PDF point and shown at 2.4 times the PDF's size, so
-    # its equation is about as large as the page's MathML beside it.
-    data["crop_display_width"], data["crop_display_height"] = width * 3 // 5, height * 3 // 5
-    # How the speech rules read that text layer, for the hero's Play control (the same
-    # reading the review screen shows beside an equation).
-    data["text_layer_speech"] = read_text_layer(str(data["text_layer"]))
-    # The whole-product picture (scripts/hero_screenshot.py), shown whole. It is drawn at two
-    # pixels to the CSS pixel.
-    shot = (STATIC_DIR / "hero" / "product.png").read_bytes()
-    width, height = struct.unpack(">II", shot[16:24])
-    data["product_width"], data["product_height"] = width // 2, height // 2
+    for piece in [*data["rows"], data["example"]]:
+        if "picture" in piece:
+            piece["picture"]["src"] = static_url(piece["picture"]["src"])
     return data
 
 
@@ -96,13 +84,13 @@ def landing(request: Request) -> Response:
     return public_page(
         request,
         "landing.html",
-        {"hero": _hero()} | _features(request),
+        {"hero": hero()} | _features(request),
     )
 
 
 @router.get("/demo/source.pdf")
 def demo_source(request: Request) -> Response:
-    """Page 3 of the demo's source PDF, which the landing page links (OpenStax, CC BY 4.0)."""
+    """The demo's source PDF, which /demo/compare links (OpenStax, CC BY 4.0)."""
     if not DEMO_PDF.is_file():
         raise HTTPException(status_code=404)
     return fixed_file(

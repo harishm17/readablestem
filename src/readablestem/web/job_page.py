@@ -13,7 +13,7 @@ wording is tested in one place. Design notes:
   (`web.states`), one table for every surface; this module gives it the sentence about
   open decisions (`open_decisions_line`) and the progress words.
 - **Counts** (`breakdown`, MF6): one breakdown everywhere. Every item is in exactly one
-  of "waiting for your decision", "accepted for you" and "decided by you", so the three
+  of "waiting for your answer", "accepted for you" and "decided by you", so the three
   add up to the items; decisions are counted as on the review screen (a group of
   repeated headings is one).
 - **Before/after card** (`before_after`): 5-7 rows "Can a screen-reader user ... | In
@@ -98,6 +98,7 @@ STAGE_ORDER = (
 STAGE_SENTENCES = {
     "layout": "Reading the layout of your PDF.",
     "pages": "Reading the pages.",
+    "join": "Putting the pages together.",
     "equations": "Reading the equations and checking each against your PDF's text.",
     "figures": "Describing the figures.",
     "tables": "Looking at the tables.",
@@ -106,6 +107,8 @@ STAGE_SENTENCES = {
     "checks": "Running the structure checks on the HTML file.",
     "finish": "Making the final version of the HTML file.",
 }
+# The stages that count what the layout found.
+_FOUND_STAGES = ("equations", "figures", "tables")
 FOUND_KINDS = (
     ("equation", "equation", "equations"),
     ("figure", "figure", "figures"),
@@ -148,7 +151,10 @@ def _finished(event: dict[str, Any]) -> bool:
 
 def current_stage(progress: dict[str, Any] | None) -> str | None:
     """The step the conversion is on: the first started stage that is not finished (the
-    equations and figures run side by side), else the last one started."""
+    equations and figures run side by side), else the last one started. Two steps send no event
+    of their own when they start, and take up to a minute in a long document: "join", from the
+    last page read to the layout's last event (which says what was found), and the start of
+    "assemble", once all that was found is done."""
     events = _events(progress)
     started = [s for s in STAGE_ORDER if s in events]
     if not started:
@@ -157,11 +163,13 @@ def current_stage(progress: dict[str, Any] | None) -> str | None:
     for stage in started:
         if stage in ("assemble", "checks"):
             continue
-        if stage == "layout" and "pages" in events and not _count(events[stage], "total"):
-            continue  # a scan has no table search to count: its pages are the work
+        if stage == "layout" and "pages" in events:
+            continue  # the pages are read after it: they are the work
         if not _finished(events[stage]) and stage != last:
             return stage
-    return last
+    if not _finished(events[last]) or last not in ("layout", "pages", *_FOUND_STAGES):
+        return last
+    return "join" if last == "pages" and not _finished(events.get("layout", {})) else "assemble"
 
 
 def stage_sentence(progress: dict[str, Any] | None) -> str:
@@ -177,22 +185,14 @@ def stage_lines(progress: dict[str, Any] | None) -> list[StageLine]:
     layout = events.get("layout")
     if layout is not None:
         pages = _count(layout, "total")
-        if pages and not _finished(layout):  # the table search's pages, while it runs
+        read_over = _finished(layout) or "pages" in events
+        if pages and not read_over:  # the table search's pages, while it runs
             done = _count(layout, "done")
             read = f"Reading the layout: {done} of {plural(pages, 'page')}"
             lines.append(StageLine(read, "now", done, pages))
         else:
             read = "Reading the layout" + (f": {plural(pages, 'page')}" if pages else "")
-            lines.append(StageLine(read, "done" if _finished(layout) else "now"))
-        counts = layout.get("counts") if isinstance(layout.get("counts"), dict) else {}
-        found = [
-            plural(n, one, many)
-            for key, one, many in FOUND_KINDS
-            if (n := _count(counts or {}, key))
-        ]
-        if _finished(layout):
-            text = f"Found {join_words(found)}" if found else "Found no equations or figures"
-            lines.append(StageLine(text, "done"))
+            lines.append(StageLine(read, "done" if read_over else "now"))
     pages = events.get("pages")
     if pages is not None and _count(pages, "total"):
         done, total = _count(pages, "done"), _count(pages, "total")
@@ -201,6 +201,21 @@ def stage_lines(progress: dict[str, Any] | None) -> list[StageLine]:
         else:
             read = f"Reading the pages: {done} of {plural(total, 'page')}"
             lines.append(StageLine(read, "now", done, total))
+    if now == "join":
+        lines.append(StageLine("Putting the pages together", "now"))
+    # The layout's last event has the counts, and it comes after the pages are put together.
+    if layout is not None and _finished(layout):
+        stored = layout.get("counts")
+        counts = dict(stored) if isinstance(stored, dict) else {}
+        # A step that has started counted the same items: its total, so that the two lines agree.
+        for kind, stage in (("equation", "equations"), ("figure", "figures"), ("table", "tables")):
+            if total := _count(events.get(stage, {}), "total"):
+                counts[kind] = total
+        found = [
+            plural(n, one, many) for key, one, many in FOUND_KINDS if (n := _count(counts, key))
+        ]
+        text = f"Found {join_words(found)}" if found else "Found no equations or figures"
+        lines.append(StageLine(text, "done"))
     for stage, verb in (
         ("equations", "read and checked against your PDF's text"),
         ("figures", "described"),
@@ -221,34 +236,19 @@ def stage_lines(progress: dict[str, Any] | None) -> list[StageLine]:
         if total:
             counted = f"{text}: {done} of {plural(total, 'page')}"
             lines.append(StageLine(counted, "now" if stage == now else "done", done, total))
-        elif stage in events:
+        elif stage in events or stage == now:
             lines.append(StageLine(text, "now" if stage == now else "done"))
     return lines
 
 
-def wait_words(seconds: float | None) -> str | None:
-    """ "less than a minute", "about 1 minute", "about 12 minutes"; None when unknown."""
-    if seconds is None or seconds < 0:
-        return None
-    minutes = round(seconds / 60)
-    if minutes < 1:
-        return "less than a minute"
-    return f"about {plural(minutes, 'minute')}"
-
-
-def queue_sentence(ahead: int, yours: int, seconds: float | None) -> str:
-    """The waiting status (MF17): place, an estimate that says what it is made from, and
-    that leaving is fine."""
+def queue_sentence(ahead: int, yours: int) -> str:
+    """The waiting status (MF17): the place in line. No time is promised."""
     if ahead == 0:
-        place = "Your document is next in line"
-    else:
-        place = f"{plural(ahead, 'document')} ahead of yours"
-        if yours:
-            place += f" ({yours} {'is' if yours == 1 else 'are'} yours)"
-    wait = wait_words(seconds)
-    # An estimate from the pace of recent conversions, not a promise: it says so.
-    estimate = f", {wait} to go (an estimate)" if wait else ""
-    return f"{place}{estimate}. You can leave this page; it keeps its place."
+        return "Your document is next in line."
+    place = f"{plural(ahead, 'document')} ahead of yours"
+    if yours:
+        place += f" ({yours} {'is' if yours == 1 else 'are'} yours)"
+    return f"{place}."
 
 
 # --------------------------------------------------------------------------- how long
@@ -325,14 +325,14 @@ def open_decisions_line(count: int, audience: str = "owner") -> str:
     """The sentence about the decisions still open, for who is reading (`views.audience_of`).
     The owner has them to make before sharing; a reviewer may make them; a reader cannot, and
     is told only that the owner is still checking."""
-    many = plural(count, "decision")
+    many = plural(count, "question")
     if audience == "reader":
         return OWNER_STILL_CHECKING
     if audience == "reviewer":
-        return f"{many} {'is' if count == 1 else 'are'} still open. You can review them."
+        return f"{many} {'is' if count == 1 else 'are'} still open. You can answer them."
     # "Before you give it to students", not "before you share it": sharing with a colleague
     # to work on it together is fine at any time, and is a different act (`share.html`).
-    return f"{many} {'needs' if count == 1 else 'need'} you before you give it to students."
+    return f"{many} {'needs' if count == 1 else 'need'} an answer before you give it to students."
 
 
 # --------------------------------------------------------------------------- before/after
@@ -582,7 +582,7 @@ def _figure_row(facts: SourceFacts, result: DocumentResult) -> Row | None:
         html += f"; {decorative} {'is' if decorative == 1 else 'are'} marked as decoration"
     waiting = sum(1 for f in figures if f.pending)
     if waiting:
-        html += f"; {waiting} {'waits' if waiting == 1 else 'wait'} for your decision"
+        html += f"; {waiting} {'waits' if waiting == 1 else 'wait'} for your answer"
     return Row("hear what a figure shows", pdf, html + ".")
 
 
@@ -637,7 +637,7 @@ def _table_row(facts: SourceFacts, result: DocumentResult) -> Row | None:
         html += f"; {images} {'is' if images == 1 else 'are'} shown as a picture"
     waiting = sum(1 for f in tables if f.pending)
     if waiting:  # as for figures: a proposal still waiting is not settled yet
-        html += f"; {waiting} {'waits' if waiting == 1 else 'wait'} for your decision"
+        html += f"; {waiting} {'waits' if waiting == 1 else 'wait'} for your answer"
     return Row("read a table cell by cell", pdf, html + ".")
 
 

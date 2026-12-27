@@ -1,20 +1,19 @@
-"""Build the landing page's "Hear the difference" block from the stored demo (no model, no network).
+"""Build the landing page's evidence from the stored demo (no model, no network).
 
-Run: uv run python scripts/hero_assets.py            (crop, text layer, MathML, reading)
+Run: uv run python scripts/hero_assets.py            (pictures and readings)
      uv run --with fonttools --with brotli python scripts/hero_assets.py --font
                                                        (also the maths-font subset)
 
-The hero shows one real equation of the demo, OpenStax Physics 2.3 (CC BY 4.0), page 3 of
-`web/demo/source.pdf`: equation 2.4 as the PDF has it, beside the converted page's live
-MathML, with the readings of both:
+The page shows three pieces of the demo, OpenStax Physics 2.3 (CC BY 4.0), with what a screen
+reader says for each from the PDF and from the web page (`web/script_table.py`), and one equation
+as the review screen would ask about it. It writes:
 
-- `hero/before.png`: the equation and its number cut from the PDF page at 4x (PyMuPDF; the box is
-  found from the words on the page, so no coordinates are written here; the page shows it at
-  2.4 times the PDF's size);
-- `hero/hero.json`: the PDF's text layer for the equation (what a screen reader gets from the
-  untagged PDF), the stored MathML, its number and the reading `pipeline/speech.py` gives it;
-- `vendor/fonts/lm-math-hero-1.959.woff2` (with `--font`): Latin Modern Math cut down to the
-  glyphs of that MathML and renamed, as the GUST Font License asks for a derived font.
+- `hero/hero.json`: the rows, the example question's equation, and the font's SHA-256;
+- `hero/figure.png`, `hero/heading.png`, `hero/equation.png`: cut from the PDF at two pixels to
+  the CSS pixel they are shown at. The boxes are those of the stored result, so no coordinates
+  are written here;
+- `vendor/fonts/<FONT_NAME>` (with `--font`): Latin Modern Math cut down to the glyphs of the two
+  equations and renamed, as the GUST Font License asks for a derived font.
 
 Run it again after a change to the demo, and commit the files it writes. The committed files are
 what the site serves; the app never runs this.
@@ -28,9 +27,11 @@ import html
 import json
 import re
 import sys
+from io import BytesIO
 from pathlib import Path
 
 import pymupdf
+from PIL import Image
 
 ROOT = Path(__file__).resolve().parent.parent
 WEB = ROOT / "src" / "readablestem" / "web"
@@ -38,87 +39,110 @@ DEMO = WEB / "demo"
 OUT = WEB / "static" / "hero"
 FONT_DIR = WEB / "static" / "vendor" / "fonts"
 FONT_SOURCE = ROOT / "scripts" / "assets" / "latinmodern-math.otf"
-FONT_NAME = "lm-math-hero-1.959.woff2"
-PAGE_INDEX = 2  # page 3 of source.pdf
-SCALE = 4.0  # pixels per PDF point; the page shows the crop at 0.6 of this
-PAD = 6.0  # points of paper around the equation's own ink
+FONT_NAME = "lm-math-hero-2-1.959.woff2"  # the files are immutable: a new glyph set, a new name
+
+# The pieces, by their id in the stored result.
+EQUATION, EQUATION_PART = "p8-e16", "2000"  # the fraction of equation 2.8 with this number in it
+FIGURE, HEADING = "p3-e1", "p3-e13"
+EXAMPLE = "p3-e9"  # equation 2.4
 
 sys.path.insert(0, str(ROOT / "src"))
 
 
-def passage(pdf: Path) -> tuple[pymupdf.Page, pymupdf.Rect, pymupdf.Rect]:
-    """The page, the box of the equation and its number alone (found from the words, with a
-    little paper round them), and the wider band the text layer is read from."""
-    page = pymupdf.open(pdf)[PAGE_INDEX]
-    line = page.search_for("position, (i.e., displacement)")[0]
-    label = page.search_for("2.4")[0]
-    start = page.search_for("the change in time.")[0]
-    end = page.search_for("This relationship can also be written")[0]
-    # The line under the lead-in sentence: the equation and its label.
-    band = pymupdf.Rect(start.x0 - 1, line.y1 + 2, end.x1 + 12, label.y1 + 2)
-    words = page.get_text("words", clip=band)
-    ink = pymupdf.Rect(
-        min(w[0] for w in words),
-        min(w[1] for w in words),
-        max(w[2] for w in words),
-        max(w[3] for w in words),
-    )
-    box = pymupdf.Rect(ink.x0 - PAD, ink.y0 - 1, ink.x1 + PAD, ink.y1 + 3)
-    return page, box, band
-
-
-def build_crop(pdf: Path) -> bytes:
-    page, box, _ = passage(pdf)
-    pixmap = page.get_pixmap(matrix=pymupdf.Matrix(SCALE, SCALE), clip=box, alpha=False)
-    return pixmap.tobytes("png")
-
-
-def text_layer(pdf: Path) -> str:
-    """The equation's text as the PDF stores it, lines joined by a space, as a reader
-    that has only the text layer would get it."""
-    page, _, equation = passage(pdf)
-    lines = [ln.strip() for ln in page.get_text("text", clip=equation).splitlines()]
-    return " ".join(ln for ln in lines if ln)
-
-
-def demo_fragments(demo_html: str) -> dict[str, str]:
-    """Equation 2.4's MathML and its number, from the stored demo."""
-    label = "2.4"
-    for equation in re.findall(
-        r'<div class="equation equation-labelled"[^>]*>(.*?)</div>', demo_html, re.S
-    ):
-        printed = re.search(
-            r"<span class=\"equation-label\">.*?</span>\s*([0-9.]+)</span>", equation, re.S
-        )
-        mathml = re.search(r"<math.*?</math>", equation, re.S)
-        if printed and mathml and printed.group(1) == label:
-            return {"mathml": mathml.group(0), "label": label}
-    raise SystemExit(f"the demo has no equation {label}")
-
-
-def codepoints(*texts: str) -> list[int]:
-    return sorted({ord(c) for text in texts for c in text if not c.isspace()})
-
-
-def build_json(pdf: Path, demo_html: str, crop: bytes) -> dict:
-    from readablestem.pipeline.speech import mathml_to_speech
-
-    parts = demo_fragments(demo_html)
-    math_text = html.unescape(re.sub(r"<[^>]+>", "", parts["mathml"]))
-    font_path = FONT_DIR / FONT_NAME
+def picture(page: pymupdf.Page, box: pymupdf.Rect, name: str, width: int, alt: str) -> dict:
+    """Write the box of the page as `hero/<name>`, to be shown `width` CSS pixels wide."""
+    scale = 2 * width / box.width
+    pixmap = page.get_pixmap(matrix=pymupdf.Matrix(scale, scale), clip=box, alpha=False)
+    # 128 colors are enough for print and one graph, at half the bytes.
+    image = Image.open(BytesIO(pixmap.tobytes("png"))).convert("RGB").quantize(128)
+    image.save(OUT / name, optimize=True)
     return {
-        "source": "OpenStax Physics 2.3 Position vs. Time Graphs, page 3 of 13, CC BY 4.0",
-        "pdf_tagged": "no",
-        "crop_sha256": hashlib.sha256(crop).hexdigest(),
-        "text_layer": text_layer(pdf),
-        "mathml": parts["mathml"],
-        "label": parts["label"],
-        "speech": mathml_to_speech(parts["mathml"]),
-        "glyphs": codepoints(math_text, "0123456789.,()=+-"),
+        "src": f"hero/{name}",
+        "width": round(pixmap.width / 2),
+        "height": round(pixmap.height / 2),
+        "alt": alt,
+    }
+
+
+def fraction_lines(page: pymupdf.Page, box: pymupdf.Rect) -> list[str]:
+    """The text the PDF stores for the fraction, its two lines apart."""
+    lines = [" ".join(ln.split()) for ln in page.get_text("text", clip=box).splitlines()]
+    start = next(i for i, ln in enumerate(lines) if ln.startswith(EQUATION_PART))
+    return lines[start : start + 2]
+
+
+def build() -> dict:
+    from readablestem.core.types import DocumentResult
+    from readablestem.pipeline.speech import mathml_to_speech
+    from readablestem.web.script_table import heading_parts, headings_note, points_note, said_parts
+    from readablestem.web.speech_diff import read_text_layer
+
+    stored = json.loads((DEMO / "report.json").read_text(encoding="utf-8"))["result"]
+    result = DocumentResult.model_validate({**stored, "html": ""})
+    pdf = pymupdf.open(DEMO / "source.pdf")
+
+    def item(element_id: str):
+        element = next(e for e in result.elements if e.id == element_id)
+        return element, result.fix_for(element_id), pdf[element.page], pymupdf.Rect(element.bbox)
+
+    element, fix, page, box = item(EQUATION)
+    part = next(
+        found
+        for found in re.findall(r"<mfrac>.*?</mfrac>", fix.equation.mathml)
+        if EQUATION_PART in found
+    )
+    fraction = f'<math display="block">{part}</math>'
+    equation = {
+        "label": f"Part of equation {element.equation_label}, page {element.page + 1}",
+        "mathml": fraction,
+        "pdf": [read_text_layer(line) for line in fraction_lines(page, box)],
+        "web": said_parts(mathml_to_speech(fraction)),
+        "note": "",
+    }
+
+    element, fix, page, box = item(FIGURE)
+    number = re.match(r"Figure [\d.]+", element.caption or "")
+    assert number, "the figure has a printed number"
+    # The picture itself, without the paper round it.
+    drawn = next(pymupdf.Rect(i["bbox"]) for i in page.get_image_info() if box.contains(i["bbox"]))
+    figure = {
+        "label": f"{number[0]}, page {element.page + 1}",
+        "picture": picture(page, drawn, "figure.png", 288, f"{number[0]} as printed: a graph."),
+        "pdf": ["Nothing. The picture has no description."],
+        "web": [(fix.figure.alt, False)],
+        "note": points_note(fix.figure.data_table),
+    }
+
+    element, fix, page, box = item(HEADING)
+    heading = {
+        "label": f"A heading, page {element.page + 1}",
+        "picture": picture(page, box, "heading.png", 220, "The heading as printed."),
+        "pdf": [element.text],
+        "web": heading_parts(fix.heading),
+        "note": headings_note(result),
+    }
+
+    element, fix, page, box = item(EXAMPLE)
+    # The fraction alone: without its number and the lines of text above and below it.
+    ink = pymupdf.Rect()
+    for word in page.get_text("words", clip=box):
+        if word[4].startswith("Δ"):
+            ink |= pymupdf.Rect(word[:4])
+    ink += (-2, 1, 3, -1)
+    example = {
+        "mathml": fix.equation.mathml,
+        "speech": fix.equation.speech,
+        "picture": picture(page, ink, "equation.png", 76, "The equation as printed."),
+    }
+    printed = html.unescape(re.sub(r"<[^>]+>", "", fraction + example["mathml"]))
+    font = FONT_DIR / FONT_NAME
+    return {
+        "source": f"{result.title}, OpenStax Physics, CC BY 4.0",
+        "rows": [equation, figure, heading],
+        "example": example,
+        "glyphs": sorted({ord(c) for c in printed}),
         "font": FONT_NAME,
-        "font_sha256": hashlib.sha256(font_path.read_bytes()).hexdigest()
-        if font_path.exists()
-        else "",
+        "font_sha256": hashlib.sha256(font.read_bytes()).hexdigest() if font.exists() else "",
     }
 
 
@@ -143,8 +167,6 @@ def build_font(glyphs: list[int]) -> bytes:
         elif record.nameID == 6:
             record.string = "LMMathHero"
     font.flavor = "woff2"
-    from io import BytesIO
-
     buffer = BytesIO()
     font.save(buffer)
     return buffer.getvalue()
@@ -156,12 +178,8 @@ def main() -> None:
     )
     parser.add_argument("--font", action="store_true", help="also write the maths-font subset")
     args = parser.parse_args()
-    pdf = DEMO / "source.pdf"
-    demo_html = (DEMO / "index.html").read_text(encoding="utf-8")
     OUT.mkdir(exist_ok=True)
-    crop = build_crop(pdf)
-    (OUT / "before.png").write_bytes(crop)
-    data = build_json(pdf, demo_html, crop)
+    data = build()
     if args.font:
         packed = build_font(data["glyphs"])
         (FONT_DIR / FONT_NAME).write_bytes(packed)
@@ -169,8 +187,8 @@ def main() -> None:
     (OUT / "hero.json").write_text(
         json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
     )
-    print(f"wrote {OUT / 'before.png'} and {OUT / 'hero.json'}")
-    print("speech:", data["speech"])
+    for row in data["rows"]:
+        print(row["label"], "|", " ... ".join(row["pdf"]), "|", " ".join(w for w, _ in row["web"]))
 
 
 if __name__ == "__main__":

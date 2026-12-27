@@ -17,16 +17,17 @@ def env(tmp_path):
 
 
 def test_the_page_shows_every_part_chosen_from_the_stored_demo(env):
-    """Fails when the demo was converted again and a page or an equation of the committed
-    choice (`PAGES`, `EQUATIONS`) is no longer in it: choose others."""
+    """Fails when the demo was converted again and a page of the committed choice (`PAGES`)
+    is no longer in it (choose another), or a numbered equation has no reading in the table."""
     with env.running() as client:
         page = client.get("/demo/compare").text
         demo = client.get("/demo").text
         style = client.get(re.search(r'href="(/demo/compare/document\.css[^"]*)"', page)[1])
     for number in demo_compare.PAGES:
         assert f'id="page-{number}"' in page, f"page {number} is not in the demo"
-    for element_id in demo_compare.EQUATIONS:
-        assert f'id="equation-{element_id}"' in page, f"{element_id} is not in the demo"
+    report = (demo_compare.DEMO_DIR / "report.json").read_text(encoding="utf-8")
+    labels = re.findall(r'"equation_label": "([^"]+)"', report)
+    assert labels and all(f"Equation {label}, page" in page for label in labels)
     # what a page became is what the demo has: the same elements, and no link left hanging
     shown = "".join(re.findall(r'<div class="compare-doc converted">(.*?)</section>', page, re.S))
     ids = re.findall(r'\bid="(p\d+-e\d+)"', shown)

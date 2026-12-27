@@ -89,11 +89,11 @@ def test_open_decisions_are_the_headline_and_the_review_is_one_click_away(web):
     assert title(html) == f"{label}: SECRET-HEADING Kinematics | ReadableSTEM"
     status = page_text(section_of_status(html))
     assert label in status and "Converted" not in status
-    assert "3 decisions need you before you give it to students." in status
+    assert "3 questions need an answer before you give it to students." in status
     # The review is the status box's next step, one click from the top of the page.
     status_box = html[html.index('id="job-status"') : html.index('id="student-page-heading"')]
     assert re.search(
-        rf'<a [^>]*href="/jobs/{job_id}/review\?item=p1-e5"><span>Review 3 decisions', status_box
+        rf'<a [^>]*href="/jobs/{job_id}/review\?item=p1-e5"><span>Answer 3 questions', status_box
     )
     assert f'href="/jobs/{job_id}/draft"' in html
     assert f'href="/jobs/{job_id}/download"' not in html  # downloading asks first
@@ -157,7 +157,7 @@ def test_an_ai_outage_is_not_shown_as_finished(web):
     text = page_text(html)
     assert "4 of 4 equations and figures were not converted" in text
     assert "Nothing is wrong with your PDF" in text
-    assert "4 decisions need you before you give it to students." in text
+    assert "4 questions need an answer before you give it to students." in text
     assert 'id="partial-note"' in html
     assert "All 0 checks" not in text
     # The waiting page gets the same note when its poll finds the job finished.
@@ -183,7 +183,7 @@ def test_a_stopped_job_offers_no_decisions_and_nothing_to_keep(web):
     html = web.browser.get(f"/jobs/{job_id}").text
     status = page_text(section_of_status(html))
     assert states.TABLE["stopped_service"].label in status
-    assert "decisions need you" not in page_text(html)
+    assert "questions need an answer" not in page_text(html)
     assert f'action="/jobs/{job_id}/keep"' not in html
     assert f'action="/jobs/{job_id}/retry"' in html
 
@@ -258,6 +258,30 @@ def test_the_step_that_reads_whole_pages_does_not_call_typed_pages_scans(web):
     assert "1 of 2 pages" in said and "scanned" not in said
 
 
+def test_the_steps_say_what_goes_on_between_the_last_page_and_the_html_file(web):
+    """In a long document each of these took up to a minute, and the page said the layout was
+    still being read, or had a tick at every step."""
+    job_id = convert(web)
+    layout, read = {"done": 1, "total": 2}, {"done": 2, "total": 2}
+
+    def steps(**stages) -> str:
+        with session_scope(web.ctx.factory) as session:
+            job = session.get(Job, job_id)
+            assert job is not None
+            job.status, job.progress_json = JobStatus.RUNNING, {"stages": stages}
+        polled = web.browser.get(f"/jobs/{job_id}/progress", headers={"HX-Request": "true"})
+        return page_text(polled.text)
+
+    now = "(in progress)"
+    assert f"Reading the layout: 1 of 2 pages {now}" in steps(layout=layout)
+    joining = steps(layout=layout, pages=read)
+    assert f"Putting the pages together {now}" in joining and joining.count(now) == 1
+    asking = steps(layout=read, pages=read, tables={"done": 0, "total": 2})
+    assert "Tables: 0 of 2" in asking and "Building the HTML file" not in asking
+    building = steps(layout=read, pages=read, tables=read)
+    assert f"Building the HTML file {now}" in building and building.count(now) == 1
+
+
 # --------------------------------------------------------------------------- what was checked
 
 # A page stored before the statement existed: no render meta, so the app makes it again from
@@ -306,7 +330,7 @@ def test_a_draft_download_asks_first_and_says_what_students_get(web):
     assert "For 1 equation and 1 figure, students will get the converted version" in text
     assert "1 equation is a picture marked “Not converted”." in text
     assert (
-        f'<a class="button" href="/jobs/{job_id}/review?item=p1-e5">Review 3 decisions first'
+        f'<a class="button" href="/jobs/{job_id}/review?item=p1-e5">Answer 3 questions first'
         in (page.text)
     )
 

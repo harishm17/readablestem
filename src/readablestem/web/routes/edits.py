@@ -612,7 +612,7 @@ def _read_new_equation(
 EMPTY_READ = "The read returned nothing."
 GIVEN_BACK = " It did not count against today's reads."
 NO_CROP = "There is no picture of this equation to read again."
-NOT_WAITING = "This equation is not waiting for a decision."
+NOT_WAITING = "This equation is not waiting for an answer."
 
 
 def _item_refusal(

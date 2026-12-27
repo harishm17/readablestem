@@ -1,136 +1,96 @@
 {% extends "base.html" %}
 {% block body_class %}mode-read mode-landing{% endblock %}
-{% block font_preload %}<link rel="preload" href="/static/vendor/fonts/source-serif-4-5.3.1-latin-600.woff2" as="font" type="font/woff2" crossorigin>{% endblock %}
+{% block font_preload %}<link rel="preload" href="/static/vendor/fonts/source-serif-4-5.3.1-latin-600.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/static/vendor/fonts/{{ hero.font }}" as="font" type="font/woff2" crossorigin>{% endblock %}
 {% block title %}Accessible web pages from STEM course PDFs{% endblock %}
 {% block description %}Turn STEM notes, slides and problem sets into accessible web pages: equations a screen reader can speak, real headings, tables and described figures.{% endblock %}
 {% block head %}<script src="{{ static_url('listen.js') }}" defer></script>{% endblock %}
-{% from "_icon.html" import icon %}
+{% from "_script_table.html" import script_table %}
 {% block content %}
-{# Layout (DESIGN.md): the headline beside one real equation and its two readings; the converted
-   page and the three steps; what is converted; the accuracy result beside the questions. The
-   lines read the same flags as /limits (routes/pages.py `_features`), so a server never lists a
-   feature it has off. The accuracy numbers are docs/eval-whole-pages.md's, as in
-   `_whole_pages.html`. No deadline date is stated here: the rule is 28 CFR part 35, subpart H. #}
-<section class="hero beside" aria-labelledby="hero-title">
+{# Layout (DESIGN.md): the headline and its two actions; three pieces of one real page with what a
+   screen reader says for each (the rows are the stored demo's, scripts/hero_assets.py); one question
+   from the review screen; the accuracy result; the facts. The lines read the same flags as
+   /limits (routes/pages.py `_features`), so a server never lists a feature it has off. The
+   accuracy numbers are docs/eval-whole-pages.md's, as in `_whole_pages.html`. No deadline date
+   is stated here: the rule is 28 CFR part 35, subpart H. #}
+<section class="hero" aria-labelledby="hero-title">
+  <h1 id="hero-title">Math your <span class="hero-line">students can hear.</span></h1>
+  <p class="lede">Turn a course PDF into a web page that a screen reader can read, equations included.</p>
+  <p class="hero-actions">
+    {% if user %}
+    <a class="button" href="/app">Go to my documents</a>
+    {% else %}
+    <a class="button" href="/login">Convert a PDF</a>
+    {% endif %}
+    <a class="act" href="/demo/compare">Open the demo</a>
+  </p>
+</section>
+
+<section aria-labelledby="hear-title">
+  <h2 id="hear-title" class="visually-hidden">Hear the difference</h2>
+  {{ script_table(hero.rows, "What a screen reader says for three pieces of the same document") }}
+  <div class="script-after">
+    <p class="hint">Roughly what a screen reader says. Each one differs a little.</p>
+    <p><a class="act" href="/demo/compare">See these pages beside the PDF</a></p>
+  </div>
+</section>
+
+<section class="landing-section decide" aria-labelledby="decide-title">
   <div>
-    <h1 id="hero-title">Math your students can <em>hear.</em></h1>
-    <p class="lede">Turn a course PDF into a web page with spoken equations, real headings and
-      described figures.</p>
-    <p class="hero-actions">
-      {% if user %}
-      <a class="button" href="/app">Go to my documents {{ icon("arrow") }}</a>
-      {% else %}
-      <a class="button" href="/login">Convert a PDF {{ icon("arrow") }}</a>
-      {% endif %}
-      <a class="act" href="/demo/compare">Open the demo</a>
-    </p>
-    {% if not user %}
-    <p class="hint hero-hint">Free and <a href="{{ source_url }}">open source</a>. The demo needs no sign-in.</p>
-    {% endif %}
+    <h2 id="decide-title">You decide what students get</h2>
+    <p>The tool asks you about anything its checks doubt. You answer, edit the text, or leave it
+      out.</p>
+    <p>Compare every page with your PDF before you post it. The questions do not catch every error.</p>
+    <p><a class="act" href="/help/review">How reviewing works</a></p>
   </div>
-  {# The real equation 2.4 of the demo (OpenStax Physics 2.3, page 3), built by
-     scripts/hero_assets.py. It is live MathML, so a screen reader can explore it here. The Play
-     buttons are hidden until listen.js finds speech. #}
-  <section class="folio" aria-labelledby="hear-title">
-    <h2 id="hear-title" class="visually-hidden">Hear the difference</h2>
-    <p class="folio-head"><strong>OpenStax Physics 2.3</strong> <a href="/demo/source.pdf">Page 3 of the PDF</a></p>
-    <div class="eq">{{ hero.mathml|safe }}<span class="eq-label"><span class="visually-hidden">Equation </span>{{ hero.label }}</span></div>
-    <div class="reading">
-      <h3>From the PDF</h3>
-      <p class="reading-says">{{ hero.text_layer }}</p>
-      <div class="hear"><button type="button" class="button-secondary button-small" data-hear hidden data-hear-idle="Play" data-hear-a="{{ hero.text_layer_speech }}" data-hear-a-lead="From the PDF"><span data-hear-label>Play</span><span class="visually-hidden"> the PDF reading</span></button><span class="hear-note hint" data-hear-note role="status"></span></div>
+  <figure class="example">
+    <figcaption class="visually-hidden">An example question from the review screen, with two answers:
+      Looks right, or Edit the LaTeX.</figcaption>
+    <p class="example-question">Does this equation match the PDF?</p>
+    <div class="example-pair">
+      <div><p class="example-name">Your PDF</p>
+        <p class="example-shown example-paper"><img src="{{ hero.example.picture.src }}" width="{{ hero.example.picture.width }}" height="{{ hero.example.picture.height }}" alt="{{ hero.example.picture.alt }}"></p></div>
+      <div><p class="example-name">Student page</p>
+        <div class="example-shown">{{ hero.example.mathml|safe }}</div></div>
     </div>
-    <div class="reading">
-      <h3>Converted</h3>
-      <p class="reading-says">{{ hero.speech|replace(" over ", " <mark>over</mark> "|safe) }}</p>
-      <div class="hear"><button type="button" class="button-secondary button-small" data-hear hidden data-hear-idle="Play" data-hear-a="{{ hero.speech }}" data-hear-a-lead="From the converted page"><span data-hear-label>Play</span><span class="visually-hidden"> the converted reading</span></button><span class="hear-note hint" data-hear-note role="status"></span></div>
-    </div>
-    <p class="hint">The PDF&rsquo;s text loses the fraction. The web page keeps it. The exact words depend
-      on the screen reader.</p>
-  </section>
+    <p class="example-name">Students hear</p>
+    <p class="says">{{ hero.example.speech }}</p>
+    <p class="example-answers" aria-hidden="true"><span class="button-secondary">Looks right</span><span class="button-secondary">Edit the LaTeX</span></p>
+  </figure>
 </section>
 
-<section class="band" aria-labelledby="steps-title">
-  <div class="beside showcase">
-    <figure class="shot">
-      <a href="/demo"><img src="{{ static_url('hero/product.png') }}" width="{{ hero.product_width }}" height="{{ hero.product_height }}" loading="lazy"
-        alt="The converted page: a position versus time graph with its caption and a description to open, a paragraph about its slope, and equation 2.4 as a fraction. Opens the whole page."></a>
-      <figcaption>Converted from <a href="https://openstax.org/books/physics/pages/2-3-position-vs-time-graphs">OpenStax Physics 2.3</a>, CC BY 4.0.</figcaption>
-    </figure>
-    <div>
-      <h2 id="steps-title">From PDF to course page</h2>
-      <ol class="numbered">
-        <li><strong>Upload your material.</strong> Lecture notes, slides or a problem set, up to
-          {{ max_pages }} pages at a time.</li>
-        <li><strong>Check the result.</strong> Compare it with your PDF, answer the questions and
-          correct any mistakes.</li>
-        <li><strong>Post one file.</strong> Put it in your course and link it where the PDF was.</li>
-      </ol>
-      <p><a class="act" href="/demo">Read the whole converted page {{ icon("arrow") }}</a></p>
-    </div>
-  </div>
+<section class="landing-section" aria-labelledby="accuracy-title">
+  <h2 id="accuracy-title" class="visually-hidden">Accuracy</h2>
+  <p class="big-line">In our latest test, 169 of 170 typed pages had no error that would mislead a
+    student.</p>
+  <p class="lede">Across all six tests in December 2026 it was 817 of 840, graded by AI models.</p>
+  <p><a class="act" href="/limits#accuracy">See every result and what to check</a></p>
 </section>
 
-<section class="band" aria-labelledby="handles">
-  <h2 id="handles">What your students get</h2>
-  <dl class="gets">
-    <div><dt>Equations</dt><dd>MathML a screen reader can speak and step through, part by part.</dd></div>
-    <div><dt>Figures</dt><dd>A short description, and a longer one for charts and diagrams.</dd></div>
-    <div><dt>Tables</dt><dd>Real tables, with their header cells marked.</dd></div>
-    <div><dt>Structure</dt><dd>Headings, lists and links to move through the page by.</dd></div>
-    {% if image_pages_on %}
-    <div><dt>Scans</dt><dd>Scanned and handwritten pages when you ask. Handwriting is often misread, so check
-      it closely.</dd></div>
-    {% endif %}
-    <div><dt>Formats</dt><dd>One HTML file{% if word_export %}, or Word, EPUB and Canvas{% else %}, or EPUB and Canvas{% endif %}.</dd></div>
+<section class="landing-section" aria-labelledby="facts-title">
+  <h2 id="facts-title" class="visually-hidden">What to know before you start</h2>
+  <dl class="know">
+    <div><dt>You upload</dt><dd>Lecture notes, slides or a problem set, as a PDF{% if office_on %} or a {{ office_files }} file{% endif %},
+      up to {{ max_pages }} pages at a time.{% if image_pages_on %} Scanned and handwritten pages when you ask. Handwriting
+      is often misread, so check it closely.{% endif %}</dd></div>
+    <div><dt>You get</dt><dd>One HTML file to post where the PDF was. {% if word_export %}Word, EPUB and Canvas files too.{% else %}EPUB and Canvas files too.{% endif %}
+      <a href="/limits">What it cannot do yet</a></dd></div>
+    {# Links from elsewhere point at these two ids. #}
+    <div id="documents"><dt>Your files</dt><dd>Private to you and deleted {{ retention_hours }} hours after you last work on them, or
+      whenever you choose. {% include "_vendor_line.html" %}</dd></div>
+    <div id="who"><dt>Cost</dt><dd>
+      {%- if signup_open %}Free during the beta, with a {{ sign_in_words or "Google" }} account{% if microsoft_login %}
+      (a Microsoft account must be from a university that is set up for it){% endif %}. A new account can convert
+      {% include "_new_account_pages.html" %}. Upload only materials you wrote or may adapt, and no student records.
+      <a href="/pricing">Daily limits</a>
+      {%- else %}Free. The beta is open to a small group of instructors, by invitation. Upload only materials you wrote or
+      have the right to adapt, never student records.{% endif %}</dd></div>
+    <div><dt>Accessibility offices</dt><dd>One course and one document are enough for a pilot. ReadableSTEM supports your
+      review and does not certify that a document meets WCAG, the ADA or Section 508.
+      <a href="/for-accessibility-offices">What to check first</a></dd></div>
+    <div><dt>The ADA rule</dt><dd>The Department of Justice&rsquo;s Title II web rule asks public universities to make online
+      course materials accessible. <a href="/guides/ada-title-ii-stem-course-materials">What it means for STEM
+      courses</a></dd></div>
   </dl>
-  <p><a class="act" href="/limits">What it cannot do yet {{ icon("arrow") }}</a></p>
-</section>
-
-<section class="band" aria-labelledby="compare">
-  <div class="beside">
-    <div>
-      <h2 id="compare">How accurate it is</h2>
-      <p class="figure-line">In our latest test, 169 of 170 typed pages had no error that would mislead a
-        student.</p>
-      <p>Across all six tests in December 2026 it was 817 of 840, graded by AI models. You compare the
-        result with your PDF before you post it.</p>
-      <p><a class="act" href="/limits#accuracy">See every result {{ icon("arrow") }}</a></p>
-    </div>
-    <div class="faq">
-      <details>
-        <summary>Who can use it?</summary>
-        {# The id is on the answer, not on the summary, so that a link to it opens the section. #}
-        <div id="who">
-        {% if signup_open %}
-        <p>Anyone with a {{ sign_in_words or "Google" }} account{% if microsoft_login %}
-          (a Microsoft account must be from a university that is set up for it){% endif %}. It is
-          free during the beta, and a new account can convert {% include "_new_account_pages.html" %}. Upload
-          only materials you wrote or may adapt, and no student records.</p>
-        {% else %}
-        <p>The beta is open to a small group of instructors, by invitation. Upload only materials
-          you wrote or have the right to adapt, never student records.</p>
-        {% endif %}
-        </div>
-      </details>
-      <details>
-        <summary>What happens to my files?</summary>
-        <p id="documents">They are private to you and deleted {{ retention_hours }} hours after you last work on
-          them, or whenever you choose. {% include "_vendor_line.html" %}</p>
-      </details>
-      <details>
-        <summary>What does the ADA rule ask?</summary>
-        <p>The Department of Justice&rsquo;s Title II web rule asks public universities to make online course
-          materials accessible. <a href="/guides/ada-title-ii-stem-course-materials">What it means for STEM
-          courses</a>.</p>
-      </details>
-      <details>
-        <summary>Can our accessibility office try it?</summary>
-        <p>Yes. One course and one document are enough for a pilot. ReadableSTEM supports your review and does
-          not certify that a document meets WCAG, the ADA or Section 508.
-          <a href="/for-accessibility-offices">For accessibility offices</a>.</p>
-      </details>
-    </div>
-  </div>
 </section>
 {% endblock %}

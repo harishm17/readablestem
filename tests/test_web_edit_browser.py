@@ -179,7 +179,7 @@ def test_the_tools_of_page_2_are_two_clicks_from_the_job_page_of_a_document_with
     context, page = open_page(browser, doc_site)
     page.goto(f"{doc_site.base}/jobs/{doc_job}")
     page.get_by_role("link", name="Compare with the PDF").click()
-    page.get_by_role("link", name=re.compile("^Page 2")).first.click()
+    page.get_by_role("link", name="Next PDF page").click()
     page.wait_for_load_state("networkidle")
     assert page.inner_text("#decision-title").strip() == "Page 2"
     assert page.locator("#decision #page-tools").count() == 1

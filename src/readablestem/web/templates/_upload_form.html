@@ -1,12 +1,13 @@
 {% from "components/forms.html" import form with context %}
 {% from "components/notices.html" import notice_box %}
 {% from "components/fields.html" import field_classes, field_error, field_aria %}
-{# The upload section of My documents (app.html): the file, the exam choice, three folds that
-   each say their current setting, who receives the file, and the button. `form_values`: what the
-   person had set when a refusal sent the form back, so nothing but the file has to be chosen
-   again (routes/jobs.py `_upload_error_page`). The error summary takes focus and links to the
-   file chooser (or the scan box). The settings are written here for the first view and rewritten
-   by static/app.js as boxes change. #}
+{# The upload section of My documents (app.html): the file, the exam choice, who receives the
+   file, one fold with everything most people never change (its line says the current settings),
+   and the button. With documents on the page it is one row (`upload-row`): the button stands
+   beside the file field. `form_values`: what the person had set when a refusal sent the form
+   back, so nothing but the file has to be chosen again (routes/jobs.py `_upload_error_page`).
+   The error summary takes focus and links to the file chooser (or the scan box). The settings
+   are written here for the first view and rewritten by static/app.js as boxes change. #}
 {% set fv = form_values|default(none) %}
 {% set revising = revises|default(none) %}
 {% set exam_on = fv.exam if fv else exam_default|default(false) %}
@@ -18,10 +19,10 @@
 {% set course_name = (courses|selectattr("id", "equalto", picked)|map(attribute="name")|first|default("")) if courses else "" %}
 {% set acc = accepted_revision if revising else accepted %}
 {% set course_error = field_errors.get("course") %}
-{# A group opens by itself when it holds a choice that is not its default, or an error. #}
-{% set open_convert = pages_on or picked or course_error or open_convert|default(false) %}
-{% set open_keep = share_on or (fv and keep_on) %}
-<section aria-labelledby="upload-heading" id="upload">
+{# The fold opens by itself when it holds a choice that is not its default, or an error. #}
+{% set open_options = pages_on or picked or course_error or open_convert|default(false) or share_on or (fv and (keep_on or fv.main_file)) %}
+{% set sub = "h2" if starting|default(false) else "h3" %}
+<section aria-labelledby="upload-heading" id="upload"{% if not starting|default(false) %} class="upload-row"{% endif %}>
   {% if revising %}
   {# A new version of a document already converted. Its decisions carry over to the items that
      have not changed (web/carry.py). #}
@@ -90,18 +91,25 @@
        an exam and the box is not ticked. It never ticks the box and never moves focus. #}
     <div id="exam-hint" aria-live="polite"></div>
 
-    {# What most people never change, each under one line that says its current setting. #}
+    <p class="hint vendor-line" id="vendor-line">{% include "_vendor_line.html" %}</p>
+
+    {# What most people never change, under one line that says the current settings. #}
     <div class="folds">
-      <details class="conversion-options" id="group-convert" data-summary="join"{% if open_convert %} open{% endif %}>
+      <details class="conversion-options" id="upload-options" data-summary{% if open_options %} open{% endif %}>
         <summary>
-          <span>Language and scans
-          <span class="fold-now" id="convert-state" data-group-state>
+          <span>Options and limits
+          <span class="fold-now" id="options-state" data-group-state>
             {%- if courses %}{{ course_name or "No course" }} · {% endif -%}
             {{ (language_options|selectattr(0, "equalto", chosen_language)|map(attribute=1)|first) if chosen_language else "Language detected" }}
-            {%- if image_pages_offered|default(false) %} · {{ "Scanned pages converted" if pages_on else "Scanned pages kept as pictures" }}{% endif %}
+            {%- if image_pages_offered|default(false) %} · {{ "Scanned pages converted" if pages_on else "Scanned pages kept as pictures" }}{% endif %} ·
+            {% if share_on %}Kept {{ opt_in_days }} days, and used to improve ReadableSTEM
+            {%- elif keep_on %}Deleted {{ week_days }} days after you last work on it
+            {%- else %}Deleted {{ retention_hours }} hours after you last work on it{% endif -%}
           </span></span>
         </summary>
-        <div>
+        <div class="options-grid">
+          <div>
+          <{{ sub }}>Language and scans</{{ sub }}>
           {% include "_course_choice.html" %}
           {# "Detect it" leaves the language to the converter, which asks when it is not sure. #}
           <div class="field">
@@ -126,24 +134,14 @@
               is <a href="/limits#handles">often misread</a>: compare each page with the original.</p>
           </div>
           {% endif %}
-        </div>
-      </details>
-
-      {# Two separate choices. Neither ticked: deleted `retention_hours` after the last activity.
-         The privacy page (privacy.html) says the same. #}
-      <details class="retention-choices" id="group-keep" data-summary="retention"
+          </div>
+          {# Two separate choices. Neither ticked: deleted `retention_hours` after the last
+             activity. The privacy page (privacy.html) says the same. #}
+          <div id="keep-choices"
                data-text-default="Deleted {{ retention_hours }} hours after you last work on it"
                data-text-keep="Deleted {{ week_days }} days after you last work on it"
-               data-text-share="Kept {{ opt_in_days }} days, and used to improve ReadableSTEM"{% if open_keep %} open{% endif %}>
-        <summary>
-          <span>Storage
-          <span class="fold-now" id="keep-state" data-group-state>
-            {%- if share_on %}Kept {{ opt_in_days }} days, and used to improve ReadableSTEM
-            {%- elif keep_on %}Deleted {{ week_days }} days after you last work on it
-            {%- else %}Deleted {{ retention_hours }} hours after you last work on it{% endif -%}
-          </span></span>
-        </summary>
-        <div>
+               data-text-share="Kept {{ opt_in_days }} days, and used to improve ReadableSTEM">
+          <{{ sub }}>Storage</{{ sub }}>
           <div class="field checkbox-field">
             <input type="checkbox" id="keep" name="keep" value="on" aria-describedby="keep-who"{% if keep_on %} checked{% endif %}>
             <label for="keep">Keep for {{ week_days }} days</label>
@@ -154,12 +152,9 @@
             <label for="share">{{ strings.OPT_IN_LABEL }} ({{ opt_in_days }} days)</label>
             <p class="hint" id="share-hint">The document is used only to find and fix conversion errors.</p>
           </div>
-        </div>
-      </details>
-
-      <details id="pdf-more"{% if fv and fv.main_file %} open{% endif %}>
-        <summary>File types and daily limits</summary>
-        <div>
+          </div>
+          <div class="options-limits">
+          <{{ sub }}>File types and daily limits</{{ sub }}>
           <ul>
             <li>{% with accepted_types = acc %}{% include "_accepted_types.html" %}{% endwith %}</li>
             {% if not revising %}
@@ -190,10 +185,10 @@
                    value="{{ fv.main_file if fv else '' }}">
           </div>
           {% endif %}
+          </div>
         </div>
       </details>
     </div>
-    <p class="hint vendor-line" id="vendor-line">{% include "_vendor_line.html" %}</p>
     <div class="submit-row">
       <button type="submit" class="button">Upload and convert</button>
       <p id="upload-status" class="upload-status" role="status"></p>

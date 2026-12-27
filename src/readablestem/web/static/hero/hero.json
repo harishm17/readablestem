@@ -1,33 +1,105 @@
 {
-  "source": "OpenStax Physics 2.3 Position vs. Time Graphs, page 3 of 13, CC BY 4.0",
-  "pdf_tagged": "no",
-  "crop_sha256": "0528f54b7aeb3515ee8d34f9727de668ee114fad04db5cf165f4a6b435e132b7",
-  "text_layer": "Δ𝐝 Δ𝑡. 2.4",
-  "mathml": "<math display=\"block\"><mrow><mfrac><mrow><mi>Δ</mi><mi>𝐝</mi></mrow><mrow><mi>Δ</mi><mi>t</mi></mrow></mfrac><mo>.</mo></mrow></math>",
-  "label": "2.4",
-  "speech": "cap delta bold d over cap delta t",
+  "source": "2.3 Position vs. Time Graphs, OpenStax Physics, CC BY 4.0",
+  "rows": [
+    {
+      "label": "Part of equation 2.8, page 8",
+      "mathml": "<math display=\"block\"><mfrac><mrow><mn>2000</mn><mtext> </mtext><mtext>m</mtext><mo>−</mo><mn>525</mn><mtext> </mtext><mtext>m</mtext></mrow><mrow><mn>6.4</mn><mtext> </mtext><mtext>s</mtext><mo>−</mo><mn>0.50</mn><mtext> </mtext><mtext>s</mtext></mrow></mfrac></math>",
+      "pdf": [
+        "2000 m minus 525 m",
+        "6.4 s minus 0.50 s"
+      ],
+      "web": [
+        [
+          "the fraction",
+          true
+        ],
+        [
+          "2000 meters minus 525 meters",
+          false
+        ],
+        [
+          "over",
+          true
+        ],
+        [
+          "6.4 seconds minus 0.50 seconds",
+          false
+        ],
+        [
+          "end fraction",
+          true
+        ]
+      ],
+      "note": ""
+    },
+    {
+      "label": "Figure 2.11, page 3",
+      "picture": {
+        "src": "hero/figure.png",
+        "width": 288,
+        "height": 204,
+        "alt": "Figure 2.11 as printed: a graph."
+      },
+      "pdf": [
+        "Nothing. The picture has no description."
+      ],
+      "web": [
+        [
+          "Line graph titled Position vs. Time: a single straight line rises steadily from the origin, position in kilometres against time in minutes.",
+          false
+        ]
+      ],
+      "note": "Then its points as a table: 0 min, 0 km; 2 min, 1 km; up to 10 min, 5 km."
+    },
+    {
+      "label": "A heading, page 3",
+      "picture": {
+        "src": "hero/heading.png",
+        "width": 220,
+        "height": 32,
+        "alt": "The heading as printed."
+      },
+      "pdf": [
+        "Tips For Success"
+      ],
+      "web": [
+        [
+          "heading level 3",
+          true
+        ],
+        [
+          ", Tips For Success",
+          false
+        ]
+      ],
+      "note": "A student can jump to it from a list of 28 headings."
+    }
+  ],
+  "example": {
+    "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\"><mrow><mfrac><mrow><mi>Δ</mi><mi>𝐝</mi></mrow><mrow><mi>Δ</mi><mi>t</mi></mrow></mfrac><mo>.</mo></mrow></math>",
+    "speech": "cap delta bold d over cap delta t",
+    "picture": {
+      "src": "hero/equation.png",
+      "width": 76,
+      "height": 92,
+      "alt": "The equation as printed."
+    }
+  },
   "glyphs": [
-    40,
-    41,
-    43,
-    44,
-    45,
     46,
     48,
-    49,
     50,
-    51,
     52,
     53,
     54,
-    55,
-    56,
-    57,
-    61,
+    109,
+    115,
     116,
+    160,
     916,
+    8722,
     119837
   ],
-  "font": "lm-math-hero-1.959.woff2",
-  "font_sha256": "cc6ce08b6fd30a520e9329a8dce8c9065464b4c4009ad517261706074cbe369a"
+  "font": "lm-math-hero-2-1.959.woff2",
+  "font_sha256": "c38dda0c61f195e7dcd176c6a1b779ffd8381f3cfb8024508e66cb4b3c54a4e7"
 }

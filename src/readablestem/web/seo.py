@@ -146,7 +146,7 @@ PUBLIC_PAGES = (
     PublicPage(
         "/help/review",
         "Reviewing a document",
-        "what each decision and button on the review screen does, and when a document is ready",
+        "what each question and button on the review screen does, and when a document is ready",
         (_T + "help_review.html", _T + "_help_pages.html"),
     ),
     PublicPage(

@@ -104,7 +104,7 @@ def upload(page, site, *, ask: bool) -> None:
         files=[{"name": "notes.pdf", "mimeType": "application/pdf", "buffer": SCAN}]
     )
     if ask:
-        page.locator("#group-convert > summary").click()  # the groups are one line until opened
+        page.locator("#upload-options > summary").click()  # the options are one line until opened
         page.get_by_label(OFFER).check()
     page.get_by_role("button", name="Upload and convert").click()
 
@@ -126,7 +126,7 @@ def job(site, browser) -> str:
 def test_the_option_is_a_labelled_unchecked_checkbox_with_its_explanation(browser, site):
     context, page = open_page(browser, site)
     page.goto(f"{site.base}/app")
-    page.locator("#group-convert > summary").click()  # the groups are one line until opened
+    page.locator("#upload-options > summary").click()  # the options are one line until opened
     box = page.get_by_label(OFFER)
     assert box.count() == 1 and not box.is_checked()
     label = page.locator("label[for=image_pages]").inner_text()

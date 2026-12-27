@@ -7,6 +7,9 @@
 
 * { box-sizing: border-box; }
 
+/* What is marked `hidden` is not there, whatever display its class sets. */
+[hidden] { display: none !important; }
+
 html { -webkit-text-size-adjust: 100%; }
 
 /* The page is at least as tall as the window and the main column takes the spare room, so the
@@ -63,10 +66,10 @@ h4, h5, h6 { font-size: var(--step-0); margin: var(--space-4) 0 var(--space-2); 
 :is(h1, h2, h3, h4, h5, h6).card-title { font-family: var(--font-sans); font-weight: 700; font-size: var(--step-1); }
 /* A reading column of 68ch (about 65 to 75 characters a line). Tables, figures and the
    comparison keep the page width. */
-.mode-read main > :is(p, ul, ol, dl, h1, h2, h3, h4, details, blockquote, pre, .hint, .crumb, .notice) { max-width: var(--prose-max); }
+.mode-read main > :is(p, ul, ol, dl, h1, h2, h3, h4, details, blockquote, pre, .hint, .back-link, .notice) { max-width: var(--prose-max); }
 /* A read page with a contents list has two columns from 66rem: the text, and the list beside it,
-   which stays in view. A read page without one is a single centered column. */
-.mode-read:not(.mode-landing) main:not(:has(> .toc-rail)):not(.wide) { max-width: 50rem; }
+   which stays in view. A read page without one keeps to the same left edge and the same column. */
+.mode-read:not(.mode-landing) main:not(:has(> .toc-rail)):not(.wide) > * { max-width: 45rem; }
 
 a { color: var(--accent); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.18em; }
 a:visited { color: var(--visited); }
@@ -157,40 +160,33 @@ main:focus { outline: none; }
   .nav-menu .nav-list a { width: 100%; border-bottom: 1px solid var(--border-subtle); }
   .signed-in { display: none; }
 }
+@media (max-width: 22rem) {
+  .brand svg { display: none; }
+  .nav-menu > summary, .account .button-small { padding: 0 var(--space-2); }
+}
 @media (forced-colors: active) {
   .nav-menu > summary { border-color: ButtonText; }
   .brand svg { forced-color-adjust: auto; }
 }
 
-/* Footer: three columns, then who makes it on one line; one column on a phone. */
-.site-footer { margin-top: var(--space-8); padding: var(--space-6) 0; border-top: 1px solid var(--border-subtle); background: var(--surface); }
-.footer-cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-6) var(--space-5); }
-.footer-cols h2 { margin: 0 0 var(--space-3); }
-.footer-cols ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; }
-.footer-cols a { display: inline-flex; align-items: center; min-height: 2.25rem; }
+/* Footer: the links in one row that wraps, then who makes it on one line. */
+.site-footer { margin-top: var(--space-section); padding: var(--space-6) 0; border-top: 1px solid var(--border-subtle); }
+.footer-links { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0 1.75rem; }
+.footer-links a { display: inline-flex; align-items: center; min-height: 2.75rem; }
 .site-footer a, .site-footer a:visited { color: var(--ink); text-decoration-color: var(--border-control); }
 .site-footer a:hover { color: var(--accent-hover); }
-.footer-note { margin: var(--space-5) 0 0; padding-top: var(--space-4); max-width: none; border-top: 1px solid var(--border-subtle); color: var(--ink-muted); }
-/* On a phone each column's links run in a row that wraps, so 44px targets do not make the
-   footer taller than the short pages above it. */
-@media (max-width: 30rem) {
-  .footer-cols { grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
-  .footer-cols ul { display: flex; flex-wrap: wrap; gap: 0 var(--space-4); }
-}
+.footer-note { margin: var(--space-3) 0 0; max-width: none; font-size: var(--step--1); color: var(--ink-muted); }
 
-/* App (signed-in) pages: the trust and help links on one line; public pages keep the full
-   footer. */
-.site-footer-compact { padding: var(--space-3) 0; margin-top: var(--space-7); background: var(--bg); }
-.footer-compact-links { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0 var(--space-5); }
-.footer-compact-links a { display: inline-flex; align-items: center; min-height: 2.75rem; }
+/* App (signed-in) pages and the sign-in pages: the links only. */
+.site-footer-compact { padding: var(--space-3) 0; margin-top: var(--space-7); }
 /* A confirmation page: the compact footer is one tight line of links, so the choice above it is
    not pushed down a phone. */
 .page-confirm .site-footer-compact { margin-top: var(--space-5); padding: var(--space-3) 0; }
-.page-confirm .footer-compact-links { gap: 0 var(--space-4); font-size: var(--step--1); }
+.page-confirm .footer-links { gap: 0 var(--space-4); font-size: var(--step--1); }
 
 .small { color: var(--ink-muted); max-width: 48rem; }
-.hint, .small, .diff-source { font-size: var(--step--1); }
-.mode-read :is(.hint, .small, .diff-source) { font-size: var(--step-0); }
+.hint, .small { font-size: var(--step--1); }
+.mode-read :is(.hint, .small) { font-size: var(--step-0); }
 /* A hint that is only a link ("Refresh the status") is a target of its own: 24px high at 14px text. */
 .hint > a:only-child { display: inline-flex; align-items: center; min-height: 1.5rem; }
 
@@ -242,20 +238,18 @@ summary { display: list-item; cursor: pointer; min-height: 2.75rem; padding: var
 summary::marker { color: var(--accent); }
 
 /* A list of folded sections (questions, settings, detail): ruled rows, the title in the accent, a
-   chevron at the end of the row. The whole line is the target. `.faq` is the read pages' name for
-   it and `.folds` the app's. A `.fold-now` after the title says the current choice. */
-:is(.faq, .folds) > details { border-top: 1px solid var(--border-subtle); }
-:is(.faq, .folds) > details:last-of-type { border-bottom: 1px solid var(--border-subtle); }
-:is(.faq, .folds) > details > summary { display: flex; align-items: center; gap: var(--space-1) var(--space-4); min-height: 3.5rem; padding: var(--space-3) 0; list-style: none; color: var(--accent); line-height: 1.35; }
-:is(.faq, .folds) > details > summary::-webkit-details-marker { display: none; }
-:is(.faq, .folds) > details > summary:hover { color: var(--accent-hover); text-decoration: underline; text-underline-offset: 0.2em; }
-:is(.faq, .folds) > details > summary::after { content: ""; flex: none; width: 0.55rem; height: 0.55rem; margin: 0 var(--space-2) 0.25rem auto; border: solid currentcolor; border-width: 0 2px 2px 0; transform: rotate(45deg); }
-:is(.faq, .folds) > details[open] > summary::after { transform: rotate(225deg); margin-bottom: -0.25rem; }
-:is(.faq, .folds) > details > :not(summary) { margin-top: 0; padding-bottom: var(--space-3); }
+   chevron at the end of the row. The whole line is the target. A
+   `.fold-now` after the title says the current choice. */
+.folds > details { border-top: 1px solid var(--border-subtle); }
+.folds > details:last-of-type { border-bottom: 1px solid var(--border-subtle); }
+.folds > details > summary { display: flex; align-items: center; gap: var(--space-1) var(--space-4); min-height: 3.5rem; padding: var(--space-3) 0; list-style: none; color: var(--accent); line-height: 1.35; }
+.folds > details > summary::-webkit-details-marker { display: none; }
+.folds > details > summary:hover { color: var(--accent-hover); text-decoration: underline; text-underline-offset: 0.2em; }
+.folds > details > summary::after { content: ""; flex: none; width: 0.55rem; height: 0.55rem; margin: 0 var(--space-2) 0.25rem auto; border: solid currentcolor; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.folds > details[open] > summary::after { transform: rotate(225deg); margin-bottom: -0.25rem; }
+.folds > details > :not(summary) { margin-top: 0; padding-bottom: var(--space-3); }
 .fold-now { font-weight: 400; color: var(--ink-muted); }
-/* A link to an answer opens its section; keep the question in view above it. */
-.faq [id] { scroll-margin-top: var(--space-9); }
-@media (forced-colors: active) { :is(.faq, .folds) > details { border-color: CanvasText; } }
+@media (forced-colors: active) { .folds > details { border-color: CanvasText; } }
 
 /* Two panes, equal width: the PDF and the page it became. They stack below 52rem, before
    first, in reading order. */
@@ -341,14 +335,16 @@ input[type="file"]::file-selector-button:hover { background: var(--accent-tint);
   padding: var(--space-3) var(--space-4);
   margin: var(--space-4) 0 var(--space-5);
 }
+h1 + .error-summary { margin-top: var(--space-5); }
 .error-summary h2 { margin-top: var(--space-1); }
 .error-summary a { color: var(--err); font-weight: 700; }
 
-/* The notice (templates/components/notices.html), one block: info (the default), success
+/* The notice (templates/components/notices.html), one block: info (the default, a rule at its side), success
    (the ok tint and a check shape), warning (a thicker warn frame). The error kind is the
    error summary above. A shape, not color alone, marks success; forced colors draw every
    kind with one CanvasText frame and the shape in CanvasText. */
-.notice { border: 1px solid var(--border-subtle); border-radius: var(--radius-frame); background: var(--accent-tint); padding: var(--space-2) var(--space-4); margin: var(--space-4) 0; }
+.notice { border-left: 3px solid var(--accent); padding: 0 0 0 var(--space-4); margin: var(--space-4) 0; }
+.notice-warning, .notice-success { border-radius: var(--radius-frame); padding: var(--space-2) var(--space-4); }
 .notice p { margin: var(--space-1) 0; }
 .notice-warning { background: var(--warn-tint); border: 2px solid var(--warn); }
 .notice-warning h2 { margin-top: var(--space-1); }
@@ -364,7 +360,7 @@ input[type="file"]::file-selector-button:hover { background: var(--accent-tint);
 }
 .notice-success > * { grid-column: 2; }
 @media (forced-colors: active) {
-  .notice { border: 1px solid CanvasText; }
+  .notice { border-color: CanvasText; }
   .notice-success::before { background-color: CanvasText; }
 }
 
@@ -375,7 +371,9 @@ input[type="file"]::file-selector-button:hover { background: var(--accent-tint);
 table { border-collapse: collapse; width: 100%; margin: var(--space-2) 0 var(--space-4); }
 caption { text-align: left; padding-bottom: var(--space-2); color: var(--ink-muted); }
 th, td { text-align: left; padding: var(--space-2) var(--space-2); border-bottom: 1px solid var(--border-subtle); vertical-align: top; }
-thead th { border-bottom: 2px solid var(--border-control); background: var(--surface); }
+thead th { border-bottom: 1px solid var(--border-control); }
+.mode-read main > .table-scroll > table { border-top: 2px solid var(--accent); }
+.mode-read main > .table-scroll > table :is(th, td):first-child { padding-left: 0; }
 tbody th { font-weight: 700; }
 /* A scrolling box that can be reached with the keyboard (templates/_table_scroll.html). */
 .table-scroll:focus-visible { outline-offset: 0; }
@@ -396,10 +394,12 @@ tbody th { font-weight: 700; }
 
 /* The state in words: what it is, large, then what it means, then the one next step. */
 .job-status p { margin: 0; }
-.status-line .status-badge { display: flex; font-family: var(--font-display); font-size: var(--step-2); font-weight: 600; line-height: 1.2; color: var(--ink); }
-.status-text { display: block; margin-top: var(--space-3); max-width: var(--prose-max); }
-.job-status .status-next { display: flex; flex-wrap: wrap; gap: var(--space-3); margin-top: var(--space-5); }
-.job-status > :is(p, form, ul):not(.status-line) { margin-top: var(--space-4); }
+.job-status .status-line { margin: 0; line-height: 1.25; }
+.status-line .status-badge { display: flex; font-size: var(--step-2); font-weight: 700; line-height: 1.25; color: var(--ink); }
+.job-status .status-text { margin-top: var(--space-2); max-width: var(--prose-max); }
+.next-steps { display: flex; flex-wrap: wrap; gap: var(--space-3); }
+.job-status .next-steps { margin-top: var(--space-5); }
+.job-status > :is(p, form, ul):not(.status-line, .status-text, .visually-hidden) { margin-top: var(--space-4); }
 .gap-note { border-left: 3px solid var(--accent); padding-left: var(--space-4); }
 input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); }
 progress { width: 16rem; height: 1.1rem; accent-color: var(--accent); }
@@ -518,138 +518,130 @@ mtable[data-aligned-rows="false"] mtd[columnalign="left"] { padding-left: 0.4em;
 .item-note { display: block; max-width: var(--prose-max); padding-inline-start: 1.15rem; font-weight: 400; color: var(--ink-muted); }
 
 /* ===================================================================== review screen
-   One decision at a time beside the page it is on (templates/review_split.html).
+   One question at a time beside the page it is on (templates/review_split.html).
    Marks on the page image: the position of each comes from /jobs/{id}/review/marks.css?page=N
    (the CSP allows no inline styles). Every mark is a link of at least 24 x 24 CSS px
-   (WCAG 2.5.8), and status is in its number, shape and text, never its color alone:
-   a decision is a numbered disc and a solid frame, an optional item a "Note" label and
-   a dashed frame, an accepted item a tick and a dotted frame (shown on request). The
-   marks keep their own colors in forced-colors mode: they sit on the page image, which
-   stays white whatever the theme, and system colors could make them white on white. */
-
-
+   (WCAG 2.5.8), and what it is is in its shape and its name, never its color alone: the item at
+   hand has a solid outline, another open question a thin dashed frame, an optional or accepted
+   item (both shown on request) a dotted one. The marks keep their own colors
+   in forced-colors mode: they sit on the page image, which stays white whatever the theme, and
+   system colors could make them white on white. */
 .wrap-review { max-width: var(--review-max); }
-.review-head {
-  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 var(--space-6);
-  padding: var(--space-3) 0 var(--space-3); border-bottom: 1px solid var(--border-subtle);
+.review-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-5); padding: var(--space-1) 0; border-bottom: 1px solid var(--border-subtle); }
+.review-head > p { margin: 0; }
+/* The two links on one baseline: the arrow is set in the line, not centered against it. */
+.review-head a { display: inline-block; min-height: 0; padding-block: 0.6rem; font-weight: 400; }
+.review-head .icon { margin-inline-end: var(--space-2); }
+.review-name { flex: 1 1 14rem; min-width: 0; overflow-wrap: anywhere; }
+.review-head .review-name a { color: var(--ink); font-weight: 700; text-decoration-color: var(--border-control); }
+.review-head .stopping-line { flex: 1 0 100%; color: var(--ink-muted); }
+@media (max-width: 40rem) {
+  .review-head { gap: 0 var(--space-4); }
+  .review-name { flex-basis: 8rem; }
 }
-.review-head .back-link { margin: 0; min-width: 0; max-width: none; }
-.review-head .back-link .act { max-width: 100%; }
-.back-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.review-title { min-width: 0; }
-.review-head h1 { margin: 0; font-size: var(--step-2); line-height: var(--lh-head); }
+
 /* Focus lands on the question after every decision, so that it is read out; it is not a control,
    and a ring around it each time says nothing. The next Tab shows one. */
 #decision-title:focus-visible { outline: none; box-shadow: none; }
-.review-lede { margin: var(--space-1) 0 0; max-width: 46rem; color: var(--ink-muted); }
-.review-links, .review-head > .steps { justify-self: end; }
-.review-links { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0 var(--space-5); font-size: var(--step-0); }
-.review-links a { display: inline-flex; align-items: center; min-height: var(--target-min); }
-.review-head .stopping-line { grid-column: 1 / -1; margin: var(--space-2) 0 0; color: var(--ink-muted); }
-@media (max-width: 40rem) {
-  /* The way back and the links share a row, so the question starts higher; the title and the
-     steps have one each. Help is in the menu. */
-  .review-head { display: flex; flex-wrap: wrap; gap: 0 var(--space-4); }
-  .review-head .back-link { flex: 1 1 8rem; }
-  .review-links { gap: 0 var(--space-4); }
-  .review-help { display: none; }
-  .review-title, .review-head > .steps { flex: 1 1 100%; }
-  .review-links a { min-height: 2.75rem; }
-}
-
-/* Decisions as numbered steps: made (a tick), current (filled), waiting (outlined). */
+/* The questions as numbered steps: answered (a tick), current (filled), waiting (outlined). Each
+   is a target of 44px with a smaller box drawn in it. */
+.question-line { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-3); margin-block: -0.5rem var(--space-2); min-height: 2.75rem; }
 .steps { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-4); }
-.steps ol { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--space-1); }
-.step {
-  display: inline-flex; align-items: center; justify-content: center;
-  min-width: 2.25rem; height: 2rem; padding: 0 var(--space-2); border-radius: var(--radius-control);
-  border: 1px solid var(--border-control); color: var(--ink); background: var(--bg);
-  font-weight: 700; font-size: var(--step-0); text-decoration: none;
+.steps ol { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; }
+.step { display: inline-flex; align-items: center; justify-content: center; min-width: var(--target-touch); min-height: var(--target-touch); color: var(--ink); text-decoration: none; }
+.step-number {
+  display: inline-flex; align-items: center; justify-content: center; position: relative;
+  min-width: 2rem; min-height: 2rem; padding: 0 var(--space-2); border-radius: var(--radius-control);
+  border: 1px solid var(--border-control); background: var(--bg); font-weight: 700; font-size: var(--step--1);
 }
 .step:visited { color: var(--ink); }
-.step:hover { border-color: var(--accent); color: var(--accent); }
-.step-done, .step-done:visited { border-color: var(--border-subtle); color: var(--ok); font-weight: 400; }
-.step-done::after { content: "\2713"; font-size: var(--step--1); font-weight: 700; margin-left: var(--space-1); }
-.step-current, .step-current:is(:visited, :hover) { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 700; }
+.step:hover { color: var(--accent); }
+.step:hover .step-number { border-color: var(--accent); }
+.step-done, .step-done:visited { color: var(--ok); }
+.step-done .step-number { border-color: var(--border-subtle); font-weight: 400; }
+.step-done .step-number::after { content: "\2713"; content: "\2713" / ""; font-weight: 700; margin-left: var(--space-1); }
+.step-current, .step-current:is(:visited, :hover) { color: var(--on-accent); }
+.step-current .step-number, .step-current:hover .step-number { background: var(--accent); border-color: var(--accent); font-weight: 700; }
 .steps-count { margin: 0; color: var(--ink-muted); font-size: var(--step-0); }
 .steps-bar { width: 12rem; height: 0.6rem; accent-color: var(--accent); }
 @media (forced-colors: active) {
-  .step { border: 1px solid CanvasText; }
-  .step-current { outline: 3px solid Highlight; outline-offset: 2px; }
+  .step-number { border: 1px solid CanvasText; }
+  .step-current .step-number { outline: 3px solid Highlight; outline-offset: 1px; }
 }
 
-/* Layout: decision first in the DOM; on a wide screen the page sits on the left. */
-.split { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-5); margin-top: var(--space-4); }
-@media (min-width: 64rem) {
-  .split {
-    grid-template-columns: minmax(0, 1.12fr) minmax(24rem, 1fr);
-    grid-template-areas: "page decision" "page optional" "page notes";
-    grid-template-rows: auto auto 1fr;
-    align-items: start; column-gap: var(--space-6);
-  }
-  .decision-area { grid-area: decision; }
-  .optional-area { grid-area: optional; }
-  .page-notes-area { grid-area: notes; }
+/* The question first in the page and on the left; the page of the PDF beside it on a wide screen,
+   after it on a narrow one. */
+.split { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-6); margin-top: var(--space-5); }
+@media (min-width: 62rem) {
+  .split { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); align-items: start; gap: var(--space-6) clamp(2rem, 4vw, 4rem); }
   .page-area {
-    grid-area: page; position: sticky; top: var(--sticky-offset);
+    position: sticky; top: var(--sticky-offset);
     /* The window's height less what is above the pane (the header, with the window at the top:
        app.js measures --page-top) and the offset below it, so its lower edge is in the window
        on load; with no script it is the window less two offsets. */
     max-height: calc(100vh - var(--page-top, var(--sticky-offset)) - var(--sticky-offset)); display: flex; flex-direction: column;
-    /* The pane holds the page, its tabs and the picture only (the page's notes follow it in
-       the flow), so it fits the window; a document with very many page tabs scrolls inside
-       it rather than running over the footer (2.4.11). The picture keeps most of it. */
-    overflow-y: auto;
   }
-  .page-scroll { flex: 1 1 auto; min-height: min(60vh, 32rem); }
+  .page-scroll { flex: 1 1 auto; min-height: min(60vh, 30rem); }
 }
 /* Short windows (400% zoom on a laptop): nothing sticks, so nothing hides content. */
-@media (min-width: 64rem) and (max-height: 32rem) {
+@media (min-width: 62rem) and (max-height: 32rem) {
   .page-area { position: static; max-height: none; }
 }
 
-/* The decision: on the plain page, its question first, beside the page on its own ground. */
 .decision-area { overflow-wrap: anywhere; min-width: 0; }
 /* The notice after a decision: what was done, and Undo. */
-.decision-notice {
-  margin: 0 0 var(--space-4); padding: var(--space-2) var(--space-3); border: 1px solid var(--ok);
-  background: var(--ok-tint); border-radius: var(--radius-control);
-  display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-1) var(--space-4);
-}
-.decision-notice p { margin: 0; }
-/* The status line when nothing was saved: empty until a key had nothing to do. */
-.decision-notice { box-sizing: border-box; min-height: calc(44px + 2 * var(--space-2) + 2px); }
+.decision-notice { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-4); margin: 0 0 var(--space-2); }
+.decision-notice p { display: flex; align-items: center; gap: var(--space-2); margin: 0; font-weight: 700; }
+.decision-notice .icon { color: var(--ok); }
 .decision-status { margin: 0; }
 .decision-status:has([data-key-note]:not(:empty)) { margin: 0 0 var(--space-4); padding: var(--space-2) var(--space-3); border: 1px solid var(--border-control); background: var(--surface); border-radius: var(--radius-control); }
 @media (forced-colors: active) { .decision-status:has([data-key-note]:not(:empty)) { border: 2px solid CanvasText; } }
 .undo-form { margin: 0; }
 .undo-form .link-button { min-height: 44px; min-width: 44px; padding: 0; text-align: left; font-weight: 700; }
-@media (forced-colors: active) { .decision-notice { border: 2px solid CanvasText; } }
-.panel-head h2 { margin: 0; font-family: var(--font-display); font-weight: 600; font-size: var(--step-3); line-height: 1.15; letter-spacing: -0.01em; }
-.panel-head h2:focus { outline: none; }
+.panel-head h1 { margin: 0; max-width: none; font-size: clamp(1.9rem, 1.4rem + 1.6vw, 2.75rem); line-height: 1.08; text-wrap: pretty; }
 #decision-title { scroll-margin-top: var(--space-4); }
-.panel-page .panel-head { margin-bottom: var(--space-3); }
-.panel-head h2:focus-visible { outline: 3px solid var(--focus-outline); outline-offset: 2px; }
-.panel-step { display: block; margin-bottom: var(--space-1); font-family: var(--font-sans); font-size: var(--step-0); font-weight: 700; letter-spacing: 0; color: var(--ink-muted); }
-.panel-where { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-4); margin: var(--space-2) 0 0; color: var(--ink-muted); }
-.panel-status { font-weight: 700; }
-.panel-status.pill-done { color: var(--ok); }
-.why { margin: var(--space-3) 0 var(--space-3); }
+.question-step { margin: 0; color: var(--ink-muted); }
+.question-status { font-weight: 700; color: var(--ok); }
+.why { margin: var(--space-3) 0; max-width: 46rem; text-wrap: pretty; }
 
-/* What the decision is about: the PDF's own picture, then what the student page has, under
-   plain labels. For an equation both share one scale: the frame is a size container, and
-   marks.css gives each equation its natural width and the student page's font size and left
-   edge in cqw (percent of the crop's width). */
-.pair { margin: var(--space-4) 0 var(--space-4); }
+/* What the question is about: the PDF's own picture, then what the student page has, under plain
+   labels, side by side when the item is a few words of a line (`pair-beside`). For an equation
+   both share one scale: the frame is a size container, and marks.css gives each equation its
+   natural width and the student page's font size (and, on a line of its own, its left edge) in
+   cqw (percent of the crop's width). */
+.pair { margin: var(--space-5) 0 var(--space-4); }
 .pair > :last-child { margin-bottom: 0; }
-.pair-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); }
+.pair-side { min-width: 0; }
+.pair-side + .pair-side { margin-top: var(--space-4); }
+.pair .cmp-label { margin-top: 0; }
+.pair .cmp-label:not(:first-child) { margin-top: var(--space-4); }
+/* The student page's side stands on the page itself, like the student page. */
+.pair-side .cmp-frame { padding: var(--space-1) 0; }
+@media (min-width: 30rem) {
+  .pair-beside { display: grid; grid-template: auto auto / repeat(2, minmax(0, 1fr)); gap: 0 var(--space-5); }
+  .pair-beside .pair-side { display: grid; grid-template-rows: subgrid; grid-row: span 2; align-items: center; }
+  .pair-beside .pair-side + .pair-side { margin-top: 0; }
+}
+/* A few words of a line, from the PDF and from the student page: two strips of one height, with
+   the item in the middle of each, so the two stand one over (or beside) the other. marks.css says
+   where the item is in the picture (`--at`) and how wide the picture is (`--w`). */
+.pair-beside .crop-scroll { display: flex; align-items: center; min-height: 3rem; border: 1px solid var(--border-subtle); border-radius: var(--radius-control); }
+.pair-beside .crop-box .crop-scroll { background: var(--paper); }
+.pair-beside .cmp-image { flex: none; margin-top: -0.5rem; /* its line sits low in it */ border: 0; border-radius: 0; width: min(100%, var(--w, 100%)); margin-inline-start: calc(50% - var(--at, 0.5) * min(100%, var(--w, 100%))); }
+.pair-beside .cmp-image.image-failed { margin: 0; width: 100%; }
+.pair-beside .cmp-frame { margin-inline: auto; padding: 0.1875rem 0 0; }
+.pair-beside .cmp-math { display: grid; grid-template-columns: minmax(max-content, 1fr) auto minmax(max-content, 1fr); align-items: baseline; }
+.near:first-child { text-align: end; }
+/* The item among its words. Forced colors keep the outline. */
+.here { grid-column: 2; display: inline-block; margin: 0 calc(0.22em + 3px); line-height: 0; outline: 2px solid var(--here); outline-offset: 3px; }
+.pair-head { margin-top: var(--space-5); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 var(--space-4); }
+.pair-side > .pair-head { margin-top: 0; }
+.pair-beside .cmp-label { margin: 0; line-height: 1.5rem; }
+.pair-links { display: flex; flex-wrap: wrap; gap: 0 var(--space-4); margin: 0; }
 .pair-head .cmp-label, .pair-head .enlarge-link { margin: 0; white-space: nowrap; }
 .cmp-frame { container-type: inline-size; width: 100%; }
-/* The words between the pictures stay in view when a wide pair is scrolled sideways. */
-@media (max-width: 40rem) { .cmp-frame > p { position: sticky; left: 0; max-width: calc(100vw - 2.5rem); } }
 .cmp-label { margin: var(--space-3) 0 var(--space-1); font-size: var(--step-0); font-weight: 700; color: var(--ink); }
-.cmp-image:not(.table-crop) { width: 100%; }
-.cmp-image { display: block; height: auto; background: var(--paper); border: 1px solid var(--border-subtle); border-radius: var(--radius-control); }
+.cmp-image { display: block; max-width: 100%; height: auto; background: var(--paper); border: 1px solid var(--border-subtle); border-radius: var(--radius-control); }
 .cmp-row { background: var(--paper); border: 1px solid var(--border-subtle); border-radius: var(--radius-control); overflow-x: auto; padding: 0.15em 0; }
 /* The student page's side is drawn in the family LaTeX PDFs are set in (Computer Modern; Latin
    Modern Math is its OpenType math font, served from here as a WOFF2: static/vendor/fonts,
@@ -666,27 +658,59 @@ mtable[data-aligned-rows="false"] mtd[columnalign="left"] { padding-left: 0.4em;
 .cmp-math-plain { padding: var(--space-1) var(--space-2); }
 .cmp-math math { font-size: inherit; font-family: "Latin Modern Math", "STIX Two Math", "Cambria Math", math; }
 .cmp-math .flagged { outline: max(2px, 0.07em) solid var(--err); outline-offset: 0.06em; border-radius: 0.08em; }
+.here .flagged { outline: 0; } /* a short item is outlined whole */
 .cmp-none { max-width: none; margin: 0; padding: var(--space-2); background: var(--paper); border: 1px dashed var(--border-control); }
 .speech { margin: var(--space-3) 0 0; color: var(--ink-muted); }
 .speech-label { font-weight: 700; }
 /* Words the student page has, as it has them: text read from a picture, a heading. */
-.on-page-text { max-width: none; margin: 0 0 var(--space-3); padding: var(--space-3) var(--space-4); background: var(--paper); color: var(--paper-ink); border: 1px solid var(--border-subtle); border-radius: var(--radius-control); }
-.on-page-heading { font-size: var(--step-2); font-weight: 700; line-height: var(--lh-head); }
 .split-parts { margin: 0 0 var(--space-3); padding: var(--space-3) var(--space-4) var(--space-3) var(--space-6); background: var(--paper); color: var(--paper-ink); border: 1px solid var(--border-subtle); border-radius: var(--radius-control); }
 @media (forced-colors: active) {
   .cmp-row, .cmp-none { border-color: CanvasText; }
   .cmp-math .flagged { outline-color: Highlight; }
 }
 
+/* The answers: one row each, what students would hear in its sentence, then the button. A 2px
+   teal line above the first (what the question rests on ends there), 1px between rows. */
+.answers { list-style: none; margin: var(--space-5) 0 0; padding: 0; border-top: 2px solid var(--accent); }
+.answers:focus { outline: none; }
+.answer { max-width: none; padding: 1.25rem 0 1.375rem; border-bottom: 1px solid var(--border-subtle); }
+.answer-name { margin: 0; font-family: var(--font-sans); font-size: var(--step-0); font-weight: 700; line-height: var(--lh-ui); }
+.answer-name .icon { margin-inline-end: var(--space-1); color: var(--ok); }
+.answer .cmp-row { margin: var(--space-2) 0; padding: 0; border: 0; background: none; }
+.answer .cmp-math { padding: 0.1em 0; }
+.answer .cmp-math math { display: inline; display: inline math; }
+.says { margin: var(--space-1) 0 0; max-width: 46rem; font-size: var(--step-say); line-height: var(--lh-say); color: var(--ink-muted); overflow-wrap: anywhere; }
+.says b, .says-alone { color: var(--ink); }
+.says b { font-weight: 400; }
+.says[data-saying] { color: var(--ink); }
+.answer .hint { margin: var(--space-2) 0 0; }
+.answer-do { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); margin-top: var(--space-3); }
+/* The buttons that choose are one width, so the Play buttons stand in a column. */
+.answer-do > :is(button, a), .answer-do > .inline-form > button { min-height: var(--target-touch); min-width: 9.25rem; font-weight: 700; }
+.answer-do > .play { min-width: 7rem; }
+.answers.is-open .answer-do { display: none; }
+@media (max-width: 40rem) {
+  .answer-do > :is(button, a, .inline-form) { flex: 1 1 auto; }
+  .answer-do > .inline-form > button { width: 100%; }
+  .answer-do > .play { flex: 0 1 auto; }
+}
+@media (forced-colors: active) { .answers { border-top-color: CanvasText; } }
+
+/* The last two lines of a question: quiet links. */
+.rest + .rest-more { margin-top: 0; }
+.rest:empty { display: none; }
+.rest { list-style: none; margin: var(--space-4) 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0 1.75rem; }
+.rest a { display: inline-flex; align-items: center; min-height: var(--target-touch); }
+.rest li:has(> a[hidden]) { display: none; }
+
 /* "Hear this" next to a decision, and the Play controls on the landing page. */
 .hear { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); margin: var(--space-2) 0; }
-.hear button[hidden] { display: none; }
 .hear-note { color: var(--ink-muted); max-width: var(--prose-max); }
 .hear-note:empty { display: none; }
 
 /* Equation: the PDF's picture can be shown larger. */
 .enlarge-link { display: inline-flex; align-items: center; min-height: 1.5rem; margin: var(--space-1) 0 var(--space-2); font-size: var(--step--1); }
-@media (max-width: 63.99rem) { .enlarge-link { min-height: 2.75rem; } }
+@media (max-width: 61.99rem) { .enlarge-link { min-height: 2.75rem; } }
 .enlarge-dialog { width: min(96vw, 60rem); max-height: 92vh; padding: var(--space-3); border: 2px solid var(--ink); border-radius: var(--radius-frame); background: var(--bg); color: var(--ink); }
 .enlarge-dialog::backdrop { background: rgb(0 0 0 / 0.6); }
 .enlarge-body { overflow: auto; max-height: 72vh; margin-bottom: var(--space-3); background: var(--paper); border: 1px solid var(--border-subtle); }
@@ -700,11 +724,12 @@ mtable[data-aligned-rows="false"] mtd[columnalign="left"] { padding-left: 0.4em;
 .diff-what { color: var(--ink-muted); font-weight: 400; font-size: var(--step--1); }
 .diff-meaning td:last-child strong { color: var(--err); }
 .same-line { color: var(--ok); margin: 0 0 var(--space-3); font-size: var(--step-0); }
-/* The two readings with the symbols that differ marked, and the lines that name their items. */
-mark.said-diff {
-  background: var(--tint-required); color: var(--ink); font-weight: 700; padding: 0 0.1em; border-radius: var(--radius-control);
-  text-decoration: underline 2px var(--mark-required); text-underline-offset: 0.2em;
-}
+/* The words of a reading that differ from the other one, or that only the web page has: a tint and
+   weight, never a line under them, which would look like a link. The reading without the style
+   ("omega" beside "bold omega") keeps the plain weight: its row's name says which one it is. */
+:is(mark.said-diff, .says strong) { padding: 0 0.18em; margin-inline: -0.06em; border-radius: 3px; background: var(--said-tint); color: var(--ink); font-weight: 700; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.said-plain mark.said-diff { font-weight: 400; }
+@media (forced-colors: active) { :is(mark.said-diff, .says strong) { forced-color-adjust: none; background: Mark; color: MarkText; } }
 .text-layer { font-family: "Latin Modern Math", "STIX Two Math", "Cambria Math", serif; color: var(--ink); }
 .item-math {
   display: inline-block; max-width: 100%; overflow: hidden; vertical-align: middle; white-space: nowrap;
@@ -725,10 +750,6 @@ mark.said-diff {
   .diff-table td::before { content: attr(data-label) ": "; color: var(--ink-muted); }
 }
 
-/* The suggested fix for a difference that changes the meaning: one button, first. */
-.suggest { margin: var(--space-4) 0 var(--space-3); }
-.suggest .button { min-width: 7rem; min-height: 2.75rem; font-weight: 700; }
-.suggest .hint { margin: var(--space-1) 0 0; }
 code.latex { overflow-wrap: anywhere; }
 
 /* The live check of an edit, and a draft put back after signing in again (or one that could
@@ -774,6 +795,13 @@ img.image-failed { width: 100%; min-width: 16rem; height: auto; padding: var(--s
 .figure-view img { display: block; max-width: 100%; max-height: 22rem; height: auto; border: 1px solid var(--border-subtle); background: var(--paper); }
 .figure-view figcaption { margin-top: var(--space-1); color: var(--ink-muted); }
 .cap-label { font-weight: 700; }
+.figure-view .crop-zoom .crop-scroll { min-height: 0; }
+.figure-view .crop-zoom .crop-scroll .crop-image { margin: 0; }
+.draft-fields > .hint { margin: var(--space-2) 0 0; }
+.draft-fields { margin-top: var(--space-4); }
+.field-do { margin-top: var(--space-3); }
+.draft-fields .inline-controls { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); margin-top: 1.25rem; }
+.draft-fields .inline-controls button { min-height: 2.75rem; min-width: 7rem; }
 .facts { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-6); margin: 0 0 var(--space-3); }
 .facts dt { color: var(--ink-muted); font-size: var(--step--1); }
 .facts dd { margin: 0; font-weight: 700; }
@@ -795,7 +823,6 @@ img.image-failed { width: 100%; min-width: 16rem; height: auto; padding: var(--s
 .field-inline .inline-controls { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
 .decide-row { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: var(--space-4) 0 var(--space-1); }
 .decide-row:focus { outline: none; }
-.decide-row [hidden] { display: none; }
 @media (max-width: 40rem) { .decide-row .inline-form { display: flex; flex: 1 1 8rem; } }
 .decide-row .button, .decide-row .button-secondary { min-width: 7rem; min-height: 2.75rem; font-weight: 700; }
 @media (max-width: 40rem) { .decide-row .button, .decide-row .button-secondary { flex: 1 1 8rem; } }
@@ -805,6 +832,7 @@ img.image-failed { width: 100%; min-width: 16rem; height: auto; padding: var(--s
 .edit-box > summary { padding: var(--space-2) 0; }
 .edit-box[open] { padding-bottom: var(--space-4); }
 .decide-form > .edit-box { margin-top: var(--space-3); }
+.edit-box.from-bar { border-top: 0; }
 .edit-box .inline-controls { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); }
 .edit-box .inline-controls .button { min-height: 2.75rem; min-width: 7rem; }
 .cancel-edit { display: inline-flex; align-items: center; min-height: 2.75rem; }
@@ -825,66 +853,28 @@ img.image-failed { width: 100%; min-width: 16rem; height: auto; padding: var(--s
    to a fold that has its own save button. The fold the bar opens has no summary of its own. */
 .follows:not(.is-edited) [data-when="edited"], .follows.is-edited [data-when="same"], .table-headers.has-bar [data-role="save"] { display: none; }
 .is-edited [data-role="save"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
-.decision-bar[data-yields].is-open { display: none; }
 .edit-box.from-bar:not([open]) { display: none; }
 .edit-box.from-bar > summary { list-style: none; pointer-events: none; cursor: default; }
 .edit-box.from-bar > summary::-webkit-details-marker { display: none; }
-/* Review choices: the primary action is filled; "Keep it as it is" (the student page changes the
-   meaning) is cautioned in the warning colors, and the option that keeps the original
-   ("Keep as picture", "Make bold text") is quiet, so none of them looks like the main one.
-   In forced colors the caution has a dashed border, so it differs without color. */
-button[data-tone="caution"] { background: var(--warn-tint); color: var(--warn); border-color: var(--warn); }
-button[data-tone="caution"]:hover { background: var(--warn-tint); color: var(--warn); border-color: var(--warn); text-decoration: underline; }
+/* The primary action is filled; the one that keeps the original ("Keep as picture", "Make bold
+   text") is quiet, so it does not look like the main one. */
 button[data-tone="quiet"] { background: var(--bg); color: var(--ink); border-color: var(--border-control); }
 button[data-tone="quiet"]:hover { background: var(--surface); color: var(--ink); border-color: var(--ink); }
-@media (forced-colors: active) { button[data-tone="caution"] { border-style: dashed; } }
 /* The details a person rarely needs: folded under "More about this item". Small controls here
    are at least 24px high. */
-.tech { margin-top: var(--space-4); font-size: var(--step-0); }
 /* "More about this item": the details and the report link, folded. */
-.more-box { border-top: 1px solid var(--border-subtle); }
-.more-box > summary { padding: var(--space-2) 0; }
 /* What stands apart from the answer is quieter than the folds that help with it. */
-:is(.more-box, .optional-box, .other-ways) > summary { font-weight: 400; }
-.more-box .tech { margin-top: 0; }
-.decision-nav { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-5); margin-top: var(--space-4); padding-top: var(--space-3); border-top: 1px solid var(--border-subtle); }
-.decision-nav a[rel="next"] { margin-left: auto; }
-.review-file { margin-left: var(--space-2); font-family: var(--font-sans); font-size: var(--step-0); font-weight: 400; letter-spacing: 0; color: var(--ink-muted); overflow-wrap: anywhere; }
+:is(.optional-box, .other-ways) > summary { font-weight: 400; }
 /* One page as students get it, beside the picture of it; above the picture on a narrow screen,
    where a link goes down to that. */
 .student-frame { display: block; box-sizing: border-box; width: 100%; height: clamp(16rem, 60vh, 32rem); border: 1px solid var(--border-control); background: var(--bg); }
-@media (min-width: 64rem) { .student-frame { height: clamp(20rem, 62vh, 48rem); } .to-page { display: none; } }
+@media (min-width: 62rem) { .student-frame { height: clamp(20rem, 62vh, 48rem); } .to-page:not(.to-page-away) { display: none; } }
 .read-through { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); margin: var(--space-4) 0; }
 .read-through .hint { margin: 0; }
-.done-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3) var(--space-5); }
 .keys { display: grid; grid-template-columns: auto 1fr; gap: var(--space-1) var(--space-3); margin: var(--space-2) 0; }
 .keys div { display: contents; }
-.keys div[hidden] { display: none; }
 .keys dd { margin: 0; }
 kbd { border: 1px solid var(--border-control); border-bottom-width: 2px; border-radius: 4px; padding: 0 var(--space-1); background: var(--bg); }
-
-/* The decision bar: the answer, in one block after what it rests on. In a large window, with the
-   picture beside it, the bar stays at the foot while the rest is longer than the window, and what
-   takes focus is scrolled clear of it. In a small one it would cover what is being judged. */
-@media (min-height: 50rem) and (min-width: 64rem) {
-  .decision-bar { position: sticky; bottom: 0; z-index: 2; }
-  .bar-form { display: contents; }
-  html:has(.decision-bar) { scroll-padding-bottom: 10rem; }
-}
-.decision-bar {
-  margin: var(--space-4) 0 var(--space-3); padding: var(--space-3) 0;
-  background: var(--bg); border-top: 2px solid var(--accent);
-  /* what scrolls under it fades out, so a field is not cut off by the line */
-  box-shadow: 0 -0.75rem 0.75rem -0.25rem var(--bg);
-}
-.decision-bar .decide-row { margin: 0; }
-.decision-bar .decide-note { margin: var(--space-2) 0 0; }
-.decision-bar .error-message { margin-top: 0; }
-@media (forced-colors: active) { .decision-bar { border-top-color: CanvasText; } }
-@media (min-width: 64rem) {
-  .decision-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-5); }
-  .decision-bar .decide-note { flex: 1 1 12rem; margin: 0; }
-}
 
 /* What is kept apart from the choices: leaving the original, or the item out of the conversion. */
 fieldset.fallback { margin: var(--space-2) 0 var(--space-3); padding: 0; border: 0; min-width: 0; }
@@ -894,7 +884,6 @@ fieldset.fallback > legend { font-weight: 700; padding: 0; margin: 0 0 var(--spa
 .saved-state { margin: var(--space-2) 0; font-weight: 700; color: var(--ok); }
 
 /* Optional items */
-.optional-area { overflow-wrap: anywhere; }
 .optional-box { border-top: 1px solid var(--border-subtle); }
 .optional-box:last-child { border-bottom: 1px solid var(--border-subtle); }
 .optional-box > summary { padding: var(--space-3) 0; }
@@ -902,81 +891,42 @@ fieldset.fallback > legend { font-weight: 700; padding: 0; margin: 0 0 var(--spa
 .optional-list { list-style: none; margin: 0; padding: 0; }
 .optional-list li { padding: var(--space-2) 0; border-top: 1px solid var(--border-subtle); }
 .optional-note { display: block; color: var(--ink-muted); font-size: var(--step-0); }
-.optional-none { color: var(--ink-muted); margin: 0; }
 
 /* The page */
-.page-area { background: var(--desk); border-radius: var(--radius-frame); padding: var(--space-3) var(--space-4) var(--space-4); min-width: 0; }
+.page-area { min-width: 0; }
 .page-area:focus { outline: none; }
 /* The page's notes, in the flow after the sticky pane. */
 .page-notes-area { min-width: 0; overflow-wrap: anywhere; }
 .page-notes-area > .reader-notes:first-child { margin-top: 0; }
-@media (max-width: 40rem) { .page-area { padding: var(--space-2); } }
 .sheet-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-1) var(--space-4); }
-.sheet-head h2 { margin: 0; }
+.sheet-head { margin-bottom: var(--space-2); }
+.sheet-head h2 { margin: 0; font-family: var(--font-sans); font-size: var(--step-0); font-weight: 700; }
 .page-of { font-weight: 400; color: var(--ink-muted); }
 .page-step { margin: 0; display: flex; gap: var(--space-4); font-size: var(--step-0); }
 .page-step a { display: inline-flex; align-items: center; min-height: var(--target-min); }
-.page-list ol { list-style: none; margin: var(--space-2) 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--space-1); }
-.page-chip {
-  display: inline-flex; align-items: center; gap: var(--space-1); min-width: 2.25rem; min-height: 2rem;
-  padding: 0 var(--space-2); justify-content: center; border: 1px solid var(--border-control); border-radius: var(--radius-control);
-  background: var(--bg); color: var(--ink); text-decoration: none; font-size: var(--step--1);
-}
-.page-chip:visited { color: var(--ink); }
-.page-chip:hover { border-color: var(--accent); }
-.page-chip[aria-current="page"] { border: 2px solid var(--accent); font-weight: 700; }
-@media (forced-colors: active) {
-  .page-chip { border: 2px solid CanvasText; }
-  .page-chip[aria-current="page"] { outline: 3px solid Highlight; outline-offset: 2px; }
-}
-.chip-count { padding-left: var(--space-2); border-left: 1px solid var(--border-control); color: var(--mark-required); font-weight: 700; white-space: nowrap; }
-.page-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-1) var(--space-4); margin: var(--space-2) 0; font-size: var(--step--1); }
-.toggle-accepted { margin-left: auto; display: inline-flex; align-items: center; min-height: 1.5rem; }
-.legend { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); color: var(--ink); }
-.legend li { display: inline-flex; align-items: center; gap: var(--space-1); }
-.key {
-  display: inline-flex; align-items: center; justify-content: center; min-width: 1.5rem; height: 1.5rem;
-  padding: 0 var(--space-1); font-weight: 700; font-size: var(--step--1); line-height: 1;
-}
-/* The keys explain marks drawn on the white page image, so they are drawn on white with the marks'
-   own (--pmark-*) colors, in the dark theme too. */
-.key-required { background: var(--pmark-required); color: #fff; border-radius: 0.7rem; }
-.key-optional { background: var(--paper); min-width: 1.9rem; border: 1.5px dashed var(--pmark-optional); border-radius: var(--radius-control); }
-.key-repeat { background: var(--paper); color: var(--pmark-required); border: 2px solid var(--pmark-required); border-radius: 0.7rem; }
-.key-accepted { background: var(--paper); min-width: 1.9rem; color: var(--pmark-accepted); border: 1.5px dotted var(--pmark-accepted); border-radius: var(--radius-control); }
-@media (forced-colors: active) {
-  /* The legend keys show what the marks look like, and the marks keep their colors. */
-  .legend .key { forced-color-adjust: none; box-shadow: 0 0 0 1px #fff; }
-}
+.page-wide { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-1) var(--space-3); margin: 0 0 var(--space-2); }
 .page-scroll {
-  position: relative; overflow: auto; border-radius: 4px; background: var(--desk);
-  max-height: 80vh; overscroll-behavior: contain;
+  position: relative; overflow: auto; box-sizing: border-box; max-height: 80vh; overscroll-behavior: contain;
+  border: 1px solid var(--border-control); border-radius: var(--radius-frame); background: var(--paper);
 }
 .page-scroll:focus-visible { outline-offset: -3px; }
-/* Review split: the page is reachable on a phone. Below the two-column layout the page keeps a
-   legible size (about 1 CSS px per point) and scrolls inside its own region; "Show on the page"
-   (and app.js) scroll it to the mark. The page itself never scrolls sideways. */
-.back-to-decision, .page-scroll-hint { display: none; margin: 0; }
-@media (max-width: 63.99rem) {
-  .page-scroll { max-height: 75vh; }
+/* On a narrow screen the page keeps a legible size (about 1 CSS px per point) and scrolls inside
+   its own region; "Show it on the page" (and app.js) scroll it to the mark. The page itself never
+   scrolls sideways. */
+.back-to-decision { display: none; margin: var(--space-2) 0 0; }
+.back-to-decision a { display: inline-flex; align-items: center; min-height: var(--target-touch); }
+@media (max-width: 61.99rem) {
+  .page-scroll { max-height: min(75vh, 34rem); }
   .back-to-decision { display: block; }
-  .page-scroll-hint { display: block; margin: var(--space-2) 0 0; }
-  .page-scroll-hint .button-small { margin-top: var(--space-1); }
-  /* More page to the right: an edge shadow that goes when the page is scrolled to its end. */
-  .page-scroll {
-    background:
-      linear-gradient(to right, var(--desk) 30%, transparent) left center / 2rem 100% no-repeat local,
-      linear-gradient(to left, var(--desk) 30%, transparent) right center / 2rem 100% no-repeat local,
-      radial-gradient(farthest-side at 0 50%, rgb(0 0 0 / 0.35), transparent) left center / 0.75rem 100% no-repeat scroll,
-      radial-gradient(farthest-side at 100% 50%, rgb(0 0 0 / 0.35), transparent) right center / 0.75rem 100% no-repeat scroll,
-      var(--desk);
-  }
 }
 /* At least 36rem wide at every window width (about 1 CSS px per point for a Letter page):
    web.marks sizes the clickable areas for that (MIN_PAGE_PX). Narrower, the page
    scrolls inside its region. */
-.page-frame { position: relative; margin: 0 auto; min-width: 36rem; background: var(--paper); box-shadow: 0 1px 4px rgb(0 0 0 / 0.25); forced-color-adjust: none; }
+.page-frame { position: relative; margin: 0 auto; min-width: 36rem; background: var(--paper); forced-color-adjust: none; }
 .page-image { display: block; width: 100%; height: auto; }
+/* Words on the white frame (a picture that did not load) keep the ink of paper in dark mode. */
+:is(.page-image, .cmp-image, .page-scroll > .page-note) { color: var(--paper-ink); }
+.page-scroll > .page-note { padding: 0 var(--space-3); }
 @media (forced-colors: active) { .page-frame { border: 1px solid CanvasText; } }
 .page-note { margin: var(--space-2) 0; font-size: var(--step-0); }
 .page-failed:not([hidden]) { display: block; }
@@ -996,20 +946,17 @@ fieldset.fallback > legend { font-weight: 700; padding: 0; margin: 0 0 var(--spa
   position: absolute; display: block; border-radius: 3px; pointer-events: none;
   left: var(--fl, 0%); top: var(--ft, 0%); width: var(--fw, 100%); height: var(--fh, 100%);
 }
-.box-required .box-frame { border: 2.5px solid var(--pmark-required); box-shadow: 0 0 0 1px #fff; }
-/* A heading group's heading on a page other than the one its decision counts on: the
-   same number, outlined instead of filled, and a thinner frame. */
-.box-repeat .box-frame { border: 2px solid var(--pmark-required); box-shadow: 0 0 0 1px #fff; }
-.box-optional .box-frame { border: 1.5px dashed var(--pmark-optional); box-shadow: 0 0 0 1px #fff; }
-.box-accepted .box-frame { border: 1.5px dotted var(--pmark-accepted); box-shadow: 0 0 0 1px #fff; }
+.box-required .box-frame { border: 1px dashed var(--pmark-required); }
+.box-optional .box-frame { border: 1px dotted var(--pmark-optional); }
+.box-accepted .box-frame { border: 1px dotted var(--pmark-accepted); }
 .box.is-current { z-index: var(--z-raised); }
-.box.is-current .box-frame { border: 2.5px solid var(--pmark-current); box-shadow: 0 0 0 1px #fff; }
+.box.is-current .box-frame { border: 0; outline: 2px solid var(--pmark-current); outline-offset: -1px; } /* the frame itself stands 3px or so off the item */
 /* Another mark's frame is on much the same spot (web.marks.same_spot): one frame there, and
    this one's while it is pointed at or focused. Its number shows as ever. */
 .box.is-shared:not(:hover, :focus-visible) .box-frame { visibility: hidden; }
 .box:hover .box-frame { border-style: solid; }
-/* The number sits just outside the frame on the left (in the margin, for a heading), or
-   in the page margin on the same line for an equation in a line of text. */
+/* The label of an optional or accepted item sits just outside its frame, or in the page margin
+   on the same line for one in a line of text. */
 .box-tag {
   position: absolute; pointer-events: none;
   right: var(--tag-right, calc(100% - var(--fl, 0%) + 4px)); left: var(--tag-left, auto);
@@ -1019,10 +966,8 @@ fieldset.fallback > legend { font-weight: 700; padding: 0; margin: 0 0 var(--spa
   font: 700 14px/1 var(--font-sans); white-space: nowrap;
   box-shadow: 0 0 0 1.5px #fff;
 }
-.box-required .box-tag { background: var(--pmark-required); color: #fff; }
-.box-repeat .box-tag { background: #fff; color: var(--pmark-required); border: 2px solid var(--pmark-required); }
-/* Optional items and accepted items stay quiet: the frame's shape (dashed, dotted; the
-   legend says which is which) with its label ("Note", a tick) only while it is pointed
+/* Optional items and accepted items stay quiet: a dotted frame,
+   with its label ("Note", a tick) only while it is pointed
    at, focused or selected, so it never covers the words around it at rest. Its link
    name always says what it is. */
 .box-optional .box-tag, .box-accepted .box-tag {
@@ -1030,14 +975,14 @@ fieldset.fallback > legend { font-weight: 700; padding: 0; margin: 0 0 var(--spa
   left: var(--tag-left, calc(var(--fl, 0%) - 4px)); top: var(--label-top, calc(var(--ft, 0%) - 25px));
   min-width: 0; height: 22px; padding: 0 5px; border-radius: var(--radius-control); background: #fff; font-size: 14px;
 }
-.box-optional .box-tag { color: var(--pmark-optional); border: 1px dashed var(--pmark-optional); }
+.box-optional .box-tag { color: var(--pmark-optional); border: 1px dotted var(--pmark-optional); }
 .box-accepted .box-tag { color: var(--pmark-accepted); border: 1px dotted var(--pmark-accepted); font-size: 14px; }
 .box-optional:hover .box-tag, .box-optional:focus-visible .box-tag, .box-optional.is-current .box-tag,
 .box-accepted:hover .box-tag, .box-accepted:focus-visible .box-tag, .box-accepted.is-current .box-tag { display: inline-flex; }
 .box.is-current .box-tag { background: var(--pmark-current); color: #fff; border: 0; }
 /* Focus: after the status rules, so a focused mark always shows the focus ring. */
 .page-frame .box:focus-visible { outline: 3px solid var(--focus-outline); outline-offset: 2px; box-shadow: 0 0 0 5px var(--focus-halo); z-index: var(--z-raised-top); }
-.page-frame .box:target { outline: 3px solid var(--focus-outline); outline-offset: 2px; z-index: var(--z-raised-top); }
+.page-frame .box:target:not(.is-current) { outline: 3px solid var(--focus-outline); outline-offset: 2px; z-index: var(--z-raised-top); }
 
 /* ===================================================================== tables (review)
    The table card (templates/_table_card.html): the image of the table, then the table as
@@ -1048,6 +993,21 @@ fieldset.fallback > legend { font-weight: 700; padding: 0; margin: 0 0 var(--spa
 .table-crop { max-width: 100%; } /* its own size, from the width and height on the tag */
 /* On a phone the picture of the table from the PDF takes the whole width (T1-19). */
 @media (max-width: 40rem) { .table-pair .table-crop { width: 100%; max-width: none; } }
+.table-side { min-width: 0; }
+.table-side + .table-side { margin-top: var(--space-4); }
+.table-side > .pair-head { margin-top: 0; }
+/* The proposal at the width of its picture, without a frame of its own, which the picture does not
+   have. A small table stands beside its picture, so that a row is read across. */
+.table-pair .table-view { border: 0; padding: 0; }
+.table-pair .table-view table { min-width: 100%; }
+.table-beside .table-crop { width: 100%; max-width: none; }
+@media (min-width: 48rem) {
+  .table-beside { display: grid; grid-template: auto 1fr / repeat(2, minmax(0, 1fr)); gap: 0 var(--space-5); }
+  .table-beside .table-side { display: grid; grid-template-rows: subgrid; grid-row: span 2; align-content: start; }
+  .table-beside .table-side + .table-side { margin-top: 0; }
+  .table-beside .table-side > :first-child { align-self: center; }
+  .table-beside .table-side > * { min-width: 0; }
+}
 .table-view { background: var(--paper); border: 1px solid var(--border-subtle); border-radius: 4px; overflow-wrap: normal; margin: 0 0 var(--space-2); padding: var(--space-3); }
 /* A table shown as paper keeps the light surface for its header cells in dark mode too. */
 .table-view { --surface: var(--paper-surface); }
@@ -1086,32 +1046,32 @@ fieldset.fallback > legend { font-weight: 700; padding: 0; margin: 0 0 var(--spa
 .table-source-grid { margin-top: var(--space-4); padding-top: var(--space-3); border-top: 1px solid var(--border-subtle); }
 .table-source-grid .part-label { margin-top: 0; }
 
-/* A page's title with its one action beside it, and a list's summary line with its own. */
-.screen-head, .list-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3) var(--space-5); }
-.screen-head { margin: var(--space-7) 0 var(--space-4); }
-.screen-head h1, .list-head p { margin: 0; }
-.list-head { margin-bottom: var(--space-4); min-height: 2.75rem; }
-.documents-summary { color: var(--ink-muted); }
-
-/* My documents: one ruled table. A row is a document, how it stands, when it is deleted, and
-   the one next step; Delete is there and quiet. */
+/* My documents: one ruled table for each group, under its heading. A row is a document, how it
+   stands, and the one next step; Delete is there and quiet. The column headings are for a
+   screen reader: the group's heading and the row say it to the eye. */
+.group-title { margin: var(--space-6) 0 var(--space-3); }
+.list-note { margin: var(--space-5) 0 0; }
 .doc-table { width: 100%; }
-.doc-table thead th { background: none; border: 0; border-bottom: 2px solid var(--ink); padding: 0 var(--space-4) var(--space-2) 0; font-weight: 400; font-size: var(--step-0); color: var(--ink-muted); }
+.documents .doc-table { border-top: 2px solid var(--accent); }
+.doc-table thead th { background: none; border: 0; border-bottom: 2px solid var(--accent); padding: 0 var(--space-4) var(--space-2) 0; font-weight: 400; font-size: var(--step-0); color: var(--ink-muted); }
+.documents .doc-table thead { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .doc-table tbody :is(th, td) { border: 0; border-bottom: 1px solid var(--border-subtle); padding: var(--space-4) var(--space-4) var(--space-4) 0; vertical-align: top; font-weight: 400; }
-.doc-table tbody td { padding-top: calc(var(--space-4) + 0.1rem); }
 .doc-table :is(th, td):last-child { padding-right: 0; }
 .doc-name { font-weight: 700; font-size: var(--step-1); line-height: 1.35; overflow-wrap: anywhere; }
 .doc-file { display: block; color: var(--ink-muted); font-weight: 400; margin: var(--space-1) 0 0; overflow-wrap: anywhere; }
-.doc-table td time { white-space: nowrap; }
-.row-actions { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-4); margin: -0.6rem 0; }
+.doc-until { display: block; margin-top: var(--space-1); }
+span.doc-until { color: var(--ink-muted); }
+.doc-table td time, .doc-file time { white-space: nowrap; }
+.doc-table tbody td { padding-top: calc(var(--space-4) - 0.1rem); }
+.row-actions { display: flex; align-items: center; gap: var(--space-2) var(--space-5); min-height: 2.75rem; margin: -0.5rem 0; }
 .row-actions .act, .row-actions .button-small { white-space: nowrap; }
+.row-second { display: inline-flex; align-items: center; min-height: 2.75rem; }
 .row-delete, .row-delete:visited { display: inline-flex; align-items: center; min-height: 2.75rem; margin-left: auto; color: var(--ink-muted); }
 .row-delete:hover { color: var(--err); }
 @media (min-width: 60.01rem) {
   .doc-table { table-layout: fixed; }
-  .doc-table th:nth-child(2) { width: 24%; }
-  .doc-table th:nth-child(3) { width: 14.5%; }
-  .doc-table th:nth-child(4) { width: 21.5%; }
+  .doc-table :is(th, td):nth-child(2) { width: 27%; }
+  .doc-table :is(th, td):nth-child(3) { width: 27%; }
 }
 @media (forced-colors: active) {
   .doc-table thead th { border-color: CanvasText; }
@@ -1127,17 +1087,16 @@ fieldset.fallback > legend { font-weight: 700; padding: 0; margin: 0 0 var(--spa
     clip: rect(0 0 0 0); white-space: nowrap;
   }
   .doc-table, .doc-table tbody, .doc-table tr, .doc-table th, .doc-table td { display: block; }
-  .doc-table tbody { border-top: 2px solid var(--ink); }
+  .doc-table:not(.documents *) tbody { border-top: 2px solid var(--accent); }
   .doc-table tbody tr { padding: var(--space-4) 0; border-bottom: 1px solid var(--border-subtle); }
   .doc-table tbody :is(th, td) { border: 0; padding: 0 0 var(--space-2); }
   .doc-table tbody td:last-child { padding: 0; }
-  .doc-table tbody td:not(:last-child) { display: inline-block; margin-right: var(--space-5); }
-  .row-actions { margin: 0; }
-  .doc-table td[data-label]::before {
-    content: attr(data-label) ": ";
-    content: attr(data-label) ": " / "";
-    color: var(--ink-muted);
-  }
+  .doc-table tbody td.no-step { display: none; }
+  .row-actions { margin: 0; flex-wrap: wrap; }
+  /* Never beside the row's main step: on a line of its own, or at the end after "Compare". */
+  .row-actions > .row-delete { margin: 0; }
+  .row-actions > :is(.act, form, .button-small) + .row-delete { margin-right: 100%; }
+  .row-actions > .row-second + .row-delete { margin-left: auto; }
 }
 /* Days and pseudonyms are short codes: never break them to make room. */
 .usage-table tbody th { overflow-wrap: normal; white-space: nowrap; }
@@ -1184,14 +1143,12 @@ input[type="number"].input-short { width: 6rem; }
 @media (min-width: 40rem) { .format-list > li { grid-template-columns: 15rem minmax(0, 1fr); } }
 .canvas-course .canvas-download { margin: var(--space-2) 0 0; }
 
-/* The document page. The top runs across; then the state and what to do on the left, with the
-   student page beside it; then the folds. `#job-body` is swapped whole when a document finishes,
-   so it draws no box of its own and its parts sit in the page's grid. */
-main.job-page { display: grid; grid-template-columns: minmax(0, 1fr); }
+/* The document page: one column, and beside it the student page once there is one (`.doc-side`),
+   then the folds across both. `#job-body` is swapped whole when a document finishes, so it draws
+   no box of its own and its parts sit in the page's grid. */
+main.job-page { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; }
 main.job-page > #job-body { display: contents; }
 main.job-page :is(.doc-main, .doc-side, .doc-wide, .doc-top, #job-status-region) { min-width: 0; }
-.back-link { margin: var(--space-5) 0 0; }
-.back-link .act { margin-left: -0.2rem; }
 .job-page h1 { margin: var(--space-3) 0 var(--space-2); font-size: clamp(1.875rem, 1.4rem + 1.7vw, 2.75rem); line-height: 1.12; max-width: 34ch; text-wrap: balance; overflow-wrap: anywhere; }
 .meta-line { list-style: none; display: flex; flex-wrap: wrap; gap: 0 var(--space-3); margin: 0 0 var(--space-6); padding: 0; color: var(--ink-muted); max-width: none; }
 .meta-line li { margin: 0; overflow-wrap: anywhere; }
@@ -1208,15 +1165,23 @@ main.job-page :is(.doc-main, .doc-side, .doc-wide, .doc-top, #job-status-region)
 .doc-main > section > p { margin: 0 0 var(--space-2); }
 .need-list li { margin: 0; }
 .need-list .act { font-weight: 400; }
+/* What to look at before posting: a ruled row each, its link and one line under it. */
+.need-rows { margin: var(--space-3) 0 var(--space-5); }
+.need-rows li { max-width: none; padding: var(--space-3) 0; border-top: 1px solid var(--border-subtle); }
+.need-rows li:last-child { border-bottom: 1px solid var(--border-subtle); }
+.need-rows .act { min-height: 0; font-weight: 700; }
+.need-rows .hint { display: block; margin: 0; }
+#ready > p:has(> .button) { margin-top: var(--space-4); }
+#leave-note { margin: var(--space-2) 0 0; }
 @media (min-width: 58rem) {
-  main.job-page { grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); column-gap: clamp(3rem, 6vw, 5.5rem); grid-template-rows: auto auto 1fr; align-items: start; }
+  main.job-page:has(> #job-body > .doc-side) { grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); column-gap: clamp(3rem, 6vw, 5.5rem); grid-template-rows: auto auto 1fr; align-items: start; }
   main.job-page > .doc-top { grid-area: 1 / 1 / 2 / -1; }
   main.job-page > #job-status-region { grid-area: 2 / 1; }
   main.job-page .doc-main { grid-area: 3 / 1; }
   main.job-page .doc-side { grid-area: 2 / 2 / 4 / 3; margin-top: 0; }
   main.job-page .doc-wide { grid-column: 1 / -1; }
 }
-@media (max-width: 57.99rem) { .doc-main, .job-status { max-width: var(--column-max); } }
+main.job-page :is(.doc-main, #job-status-region) { max-width: var(--column-max); }
 
 /* The student page in its frame: paper on the desk, fading at the foot, a click opens it. */
 .student-sheet { position: relative; height: clamp(20rem, 58vh, 32rem); overflow: hidden; border: 1px solid var(--border-subtle); background: var(--bg); }
@@ -1233,7 +1198,7 @@ main.job-page :is(.doc-main, .doc-side, .doc-wide, .doc-top, #job-status-region)
 
 /* The steps of a conversion, one ruled row each. */
 .step-list { list-style: none; margin: var(--space-5) 0 var(--space-4); padding: 0; }
-.step-list li { display: flex; gap: var(--space-3); margin: 0; padding: var(--space-3) 0; border-top: 1px solid var(--border-subtle); }
+.step-list li { display: flex; gap: var(--space-3); margin: 0; max-width: none; padding: var(--space-3) 0; border-top: 1px solid var(--border-subtle); }
 .step-list li:last-child { border-bottom: 1px solid var(--border-subtle); }
 .step-list .icon { flex: none; width: 1.25rem; height: 1.25rem; margin-top: 0.15em; color: var(--accent); }
 .step-list li > div { min-width: 0; flex: 1; }
@@ -1256,15 +1221,14 @@ main.job-page :is(.doc-main, .doc-side, .doc-wide, .doc-top, #job-status-region)
 .wait-note { margin: var(--space-2) 0 var(--space-3); }
 .wait-note p { margin: var(--space-1) 0; }
 .wait-elapsed { color: var(--ink-muted); }
-.wait-slow { border: 1px solid var(--border-subtle); border-radius: var(--radius-frame); background: var(--accent-tint); padding: var(--space-2) var(--space-4); max-width: var(--prose-max); }
-.wait-slow[hidden] { display: none; }
+.wait-slow { max-width: var(--prose-max); }
 /* The deletion time and "Keep for 7 days", once, under the actions of the job page. */
 .retention-line { margin: var(--space-5) 0; }
 .retention-line p { margin: 0 0 var(--space-2); }
 .retention-line form { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
 .retention-line .hint { margin: 0; }
 @media (forced-colors: active) {
-  .wait-slow, .student-sheet, .step-list li { border-color: CanvasText; }
+  .student-sheet, .step-list li, .need-rows li { border-color: CanvasText; }
 }
 
 /* Notices about text (T3-7) and the page tools (T3-5, T3-16) */
@@ -1276,8 +1240,10 @@ main.job-page :is(.doc-main, .doc-side, .doc-wide, .doc-top, #job-status-region)
 .tool-section { padding: var(--space-2) 0 var(--space-3); border-top: 1px solid var(--border-subtle); }
 .tool-section:focus { outline: none; }  /* a link or redirect to a tool lands focus on it */
 .tool-section:first-of-type { border-top: 0; }
-.tool-section h3 { margin: 0 0 var(--space-1); }
-.tool-section summary h3 { display: inline; }
+.tool-section :is(h2, h3) { margin: 0 0 var(--space-1); }
+:is(.tool-section, .about-page) h2 { font-size: var(--step-1); }
+.tool-section h3 { font-size: var(--step-0); }
+.tool-section summary h2 { display: inline; }
 .tool-section details[open] > summary { margin-bottom: var(--space-3); }
 .page-left-out { border: 2px dashed var(--mark-optional); border-radius: var(--radius-control); padding: var(--space-2) var(--space-2); }
 .text-lines { position: relative; list-style: none; margin: var(--space-2) 0; padding: 0; max-height: 16rem; overflow-y: auto; }
@@ -1323,7 +1289,7 @@ main.job-page :is(.doc-main, .doc-side, .doc-wide, .doc-top, #job-status-region)
 .decision-filter select, .decision-filter input[type="number"] { min-height: 2.75rem; }
 .filter-result { font-weight: 700; }
 .bulk-intro, .symbols-intro { max-width: var(--prose-max); }
-.bulk-preview { list-style: none; margin: var(--space-4) 0 0; padding: 0; border-top: 2px solid var(--ink); }
+.bulk-preview { list-style: none; margin: var(--space-4) 0 0; padding: 0; border-top: 2px solid var(--accent); }
 .bulk-preview li { margin: 0; padding: var(--space-4) 0 var(--space-5); border-bottom: 1px solid var(--border-subtle); overflow-wrap: anywhere; }
 .bulk-side > .part-label { margin: 0 0 var(--space-2); font-size: var(--step--1); color: var(--ink-muted); }
 .bulk-side > p { margin: 0 0 var(--space-2); }
@@ -1340,13 +1306,14 @@ main.job-page :is(.doc-main, .doc-side, .doc-wide, .doc-top, #job-status-region)
 .notify-box { margin: var(--space-3) 0; }
 .notify-box .hint { margin-top: var(--space-2); }
 .notify-box [aria-disabled="true"] { cursor: default; }
-.guide-list { list-style: none; margin: var(--space-5) 0; padding: 0; border-top: 2px solid var(--ink); }
+.guide-list { list-style: none; margin: var(--space-5) 0; padding: 0; border-top: 2px solid var(--accent); }
 .guide-list li { margin: 0; padding: var(--space-4) 0; border-bottom: 1px solid var(--border-subtle); max-width: none; }
 .guide-list p { margin: 0; }
 .guide-list h2 { margin: 0 0 var(--space-1); }
-.crumb { margin: var(--space-3) 0 0; }
-.crumb + h1 { margin-top: var(--space-4); }
-.crumb a { display: inline-block; min-height: 24px; }
+/* The way back, above the title (templates/_back_link.html). */
+.back-link { margin: var(--space-5) 0 0; }
+.back-link .act { margin-left: -0.2rem; }
+.back-link + h1 { margin-top: var(--space-3); }
 
 @media (forced-colors: active) {
   .bulk-offers, .decision-filter { border: 2px solid CanvasText; }
@@ -1359,7 +1326,7 @@ main.job-page :is(.doc-main, .doc-side, .doc-wide, .doc-top, #job-status-region)
 .symbol-family > h2 { margin: 0 0 var(--space-2); }
 .family-glyphs { font-family: "Latin Modern Math", "STIX Two Math", "Cambria Math", serif; letter-spacing: 0.1em; }
 .symbol-form { padding: var(--space-4) 0; border-top: 1px solid var(--border-subtle); }
-.symbol-family > h2 + .symbol-form { border-top: 2px solid var(--ink); }
+.symbol-family > h2 + .symbol-form { border-top: 2px solid var(--accent); }
 .symbol-form h3 { margin: 0 0 var(--space-1); }
 .symbol-glyph { font-family: "Latin Modern Math", "STIX Two Math", "Cambria Math", serif; font-size: var(--step-2); margin-right: var(--space-1); }
 .symbol-count { margin: 0 0 var(--space-2); }
@@ -1387,21 +1354,37 @@ main.job-page :is(.doc-main, .doc-side, .doc-wide, .doc-top, #job-status-region)
 }
 
 /* The upload form: the file and the button are the form; what most people never change is in
-   three folds that each say their current setting. */
-
-/* The file field is a box a file can be dropped on: the browser's own file input, made large. */
+   one fold that says the current settings. The file field is a box a file can be dropped on:
+   the browser's own file input, made large. */
 #upload { max-width: var(--column-max); }
-section + #upload { margin-top: var(--space-8); padding-top: var(--space-2); border-top: 2px solid var(--accent); }
-section + #upload > h2 { font-size: var(--step-3); }
-.upload-form .file-field { margin-bottom: var(--space-5); }
+.upload-form .file-field { margin-bottom: var(--space-4); }
 .upload-form .file-field > label { font-size: var(--step-1); }
-.upload-form input[type="file"] { display: block; width: 100%; padding: var(--space-5) var(--space-4); border: 1px dashed var(--border-control); background: var(--surface); }
+.upload-form input[type="file"] { display: block; width: 100%; padding: var(--space-5) var(--space-4); border: 1px dashed var(--border-control); background: none; }
 .upload-form input[type="file"]:hover { border-color: var(--accent); }
 .upload-form .field-error input[type="file"] { border: 2px solid var(--err); }
 .upload-form input[type="file"]::file-selector-button { min-height: 2.75rem; }
-.upload-form .exam-choice { margin-bottom: var(--space-5); }
+.upload-form .exam-choice { margin-bottom: var(--space-2); }
 .folds > details > summary > span { padding: var(--space-1) 0; }
 .folds summary .fold-now { display: block; }
+.options-grid h2, .options-grid h3 { margin: var(--space-4) 0 var(--space-3); font-size: var(--step-0); font-family: var(--font-sans); letter-spacing: 0; line-height: 1.35; }
+/* With documents on the page the form is one row above them: the button beside the file field,
+   the choices under both. The button stays last in the markup, after everything it sends. */
+#upload.upload-row { max-width: none; margin-bottom: var(--space-7); }
+.upload-row h2 { margin: var(--space-6) 0 var(--space-4); }
+.upload-row .file-field > label { font-size: var(--step-0); }
+.upload-row input[type="file"] { padding: var(--space-2) var(--space-3); }
+@media (min-width: 48rem) {
+  .upload-row .upload-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--space-4); }
+  .upload-row .upload-form > * { grid-column: 1 / -1; }
+  .upload-row .upload-form > .file-field { grid-area: 1 / 1; }
+  .upload-row .submit-row { display: contents; }
+  .upload-row .submit-row > .button { grid-area: 1 / 2; align-self: end; min-height: 3.875rem; margin-bottom: var(--space-4); }
+  .upload-row .submit-row > .upload-status { grid-area: 2 / 1 / auto / -1; margin-bottom: var(--space-3); }
+}
+@media (min-width: 60.01rem) {
+  .upload-row .options-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--space-7); max-width: none; }
+  .upload-row .options-limits { grid-column: 1 / -1; }
+}
 .folds .field:last-child { margin-bottom: 0; }
 /* The first visit: the form, and the recorded sample beside it. */
 .start { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-7); }
@@ -1411,12 +1394,7 @@ section + #upload > h2 { font-size: var(--step-3); }
 @media (min-width: 58rem) { .start { grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: clamp(3rem, 6vw, 5.5rem); align-items: start; } .start > .start-sample { margin-top: var(--space-7); } }
 .submit-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); margin-top: var(--space-5); }
 .submit-row .upload-status { margin: 0; }
-/* The button stays in reach of a file just chosen, with the file's name beside it. */
-@media (min-height: 40rem) {
-  .upload-form .submit-row { position: sticky; bottom: 0; z-index: 2; padding: var(--space-3) 0; background: var(--bg); }
-  html:has(.upload-form) { scroll-padding-bottom: 6rem; }
-}
-.vendor-line { margin-top: var(--space-3); max-width: 40rem; }
+.upload-form .vendor-line { margin: var(--space-2) 0 var(--space-4); max-width: 40rem; }
 .upload-status { font-weight: 700; }
 .upload-status:empty { display: none; }
 
@@ -1441,7 +1419,6 @@ section + #upload > h2 { font-size: var(--step-3); }
 /* The address a person copies is a read-only box that wraps, so all of it shows (never one line
    cut off). `field-sizing` grows it to the text where the browser can; `rows` is the fallback. */
 .copy-row textarea { flex: 1 1 16rem; width: auto; min-width: 0; field-sizing: content; resize: none; overflow-wrap: anywhere; }
-.copy-row [hidden] { display: none; }
 #share-copy-state:empty { display: none; }
 .share-list { list-style: none; margin: 0; padding: 0; }
 .share-list li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-1) var(--space-5); padding: var(--space-2) 0; border-bottom: 1px solid var(--border-subtle); }
@@ -1455,12 +1432,11 @@ section + #upload > h2 { font-size: var(--step-3); }
 /* The comparison guide (templates/guide_compare.html): a four-column table does not fit a phone,
    so it keeps a readable width and scrolls inside its focusable box. Row headings keep whole
    words (the rule for headings breaks them anywhere). The topic column stays in view while the
-   tools scroll, and the ReadableSTEM column is tinted so the page's subject is easy to find. */
+   tools scroll. */
 .compare-table { min-width: 46rem; }
 .compare-table tbody th { overflow-wrap: normal; width: 8rem; }
 .compare-wide tbody th { position: sticky; left: 0; background: var(--bg); z-index: var(--z-raised); }
-.compare-wide thead th:nth-child(2), .compare-wide tbody td:nth-child(2) { background: var(--surface); }
-.compare-wide thead th:first-child { position: sticky; left: 0; z-index: var(--z-raised-top); }
+.compare-wide thead th:first-child { position: sticky; left: 0; background: var(--bg); z-index: var(--z-raised-top); }
 .compare-table .source-note { display: block; margin-top: var(--space-1); color: var(--ink-muted); font-size: var(--step--1); }
 /* The comparison guide's short decision list, and the guides index's audience line. */
 
@@ -1488,7 +1464,7 @@ section + #upload > h2 { font-size: var(--step-3); }
 @media (forced-colors: active) { .compare-topic { border-color: CanvasText; } }
 
 /* The /style page (templates/style.html). */
-.style-display { font-family: var(--font-display); font-weight: 600; font-size: var(--step-5); line-height: var(--lh-display); margin: 0 0 var(--space-3); }
+.style-display { font-family: var(--font-display); font-weight: 600; font-size: var(--step-6); line-height: 1.02; margin: 0 0 var(--space-3); }
 .style-h1 { font-family: var(--font-display); font-weight: 600; font-size: var(--step-4); line-height: var(--lh-head); margin: 0 0 var(--space-3); }
 .style-h2 { font-family: var(--font-display); font-weight: 600; font-size: var(--step-3); line-height: var(--lh-head); margin: 0 0 var(--space-3); }
 .style-h3 { font-weight: 700; font-size: var(--step-2); line-height: var(--lh-head); margin: 0 0 var(--space-3); }
@@ -1543,97 +1519,140 @@ section + #upload > h2 { font-size: var(--step-3); }
 }
 
 /* ============================================================== Landing (templates/landing.html)
-   Persuade surface. The hero is one real equation of the demo and its two readings
-   (scripts/hero_assets.py); under it the converted page itself and the three steps. Sections are
-   parted by a rule and white space: no cards, no badges. */
+   The headline, three pieces of a real page with what a screen reader says for each, one question
+   from the review screen, the accuracy result, the facts. Sections are parted by white space, and
+   the table and the facts by rules: no cards, no badges. */
 @font-face {
   font-family: "LM Math Hero";
-  src: url("/static/vendor/fonts/lm-math-hero-1.959.woff2") format("woff2");
+  src: url("/static/vendor/fonts/lm-math-hero-2-1.959.woff2") format("woff2");
   font-display: swap;
 }
 .icon { width: 1.25em; height: 1.25em; flex: none; vertical-align: -0.25em; }
-/* Two columns that stack: the text and what stands beside it. */
-.beside { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-7); }
-.beside > * { min-width: 0; }
-@media (min-width: 58rem) { .beside { grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: clamp(3rem, 6vw, 5.5rem); } }
 .act { display: inline-flex; align-items: center; gap: var(--space-2); min-height: 2.75rem; font-weight: 700; }
 
-.hero { align-items: center; padding-block: clamp(2.5rem, 5.5vw, 5rem) clamp(3rem, 6vw, 5.5rem); }
-.mode-landing .hero h1 { font-size: clamp(3rem, 1.6rem + 5vw, 5rem); line-height: 1.02; letter-spacing: -0.035em; margin: 0; max-width: 11ch; }
-.hero h1 em { font-style: normal; color: var(--accent); }
-.hero .lede { margin: var(--space-5) 0 var(--space-6); max-width: 34ch; }
-.hero-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3) var(--space-5); margin: 0; }
-.hero-hint { margin: var(--space-4) 0 0; }
+.hero { padding-block: clamp(2.5rem, 1.5rem + 3vw, 4rem) var(--space-6); }
+.mode-landing .hero h1 { font-size: var(--step-6); line-height: 1.02; letter-spacing: -0.035em; margin: 0; }
+.hero .lede { margin: var(--space-5) 0 0; max-width: none; text-wrap: pretty; }
+.hero-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3) var(--space-5); margin: var(--space-5) 0 0; }
 
-/* A leaf of the source: a rule in the accent, where it comes from, and one equation, large. */
-.folio { border-top: 2px solid var(--accent); padding-top: var(--space-3); margin: 0; }
-.folio-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 var(--space-4); margin: 0; font-size: var(--step-0); color: var(--ink-muted); max-width: none; }
-.folio-head strong { color: var(--accent); }
-.eq { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; min-height: 11.5rem; }
-.eq math { grid-column: 2; font-family: "LM Math Hero", "Latin Modern Math", "STIX Two Math", "Cambria Math", math; font-size: 3.25rem; }
-.eq-label { justify-self: end; font: 600 1.375rem var(--font-display); }
-/* What each version says: the label, the words and a Play button, one ruled row each. */
-.reading { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr) auto; align-items: center; gap: var(--space-1) var(--space-4); min-height: 4.25rem; padding-block: var(--space-2); border-top: 1px solid var(--border-subtle); }
-.reading:last-of-type { border-bottom: 1px solid var(--border-subtle); }
-.reading :is(h3, p) { margin: 0; }
-.mode-read .reading h3 { font-size: var(--step-0); }
-.reading-says { font-size: 1.25rem; line-height: 1.35; }
-.reading-says mark { background: none; color: var(--accent); font-weight: 700; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 0.2em; }
-.reading .hear { display: contents; }
-.reading .hear .button-small { min-width: 5rem; min-height: 2.75rem; }
-.reading .hear-note:not(:empty) { grid-column: 2 / -1; }
-.folio .hint { margin: var(--space-3) 0 0; }
-@media (max-width: 30rem) {
-  .reading { grid-template-columns: minmax(0, 1fr) auto; }
-  .reading h3 { grid-column: 1 / -1; }
-  .reading .hear-note:not(:empty) { grid-column: 1 / -1; }
-  .eq { min-height: 9rem; }
-  .eq math { font-size: 2.75rem; }
+/* What a screen reader says, in the page's words: the words that are only there because the web
+   page has the structure are marked by weight as well as by a tint (see `mark.said-diff`). */
+.says { margin: 0; font-size: var(--step-say); line-height: var(--lh-say); text-wrap: pretty; }
+
+/* The table "what a screen reader says" (templates/_script_table.html). */
+.script { width: 100%; border-collapse: collapse; border-top: 2px solid var(--accent); table-layout: fixed; }
+.script :is(th, td) { text-align: start; vertical-align: top; font-weight: 400; padding: 1.75rem 2.5rem 1.75rem 0; border: 0; background: none; }
+.script :is(th, td):last-child { padding-inline-end: 0; }
+.script tr { border-bottom: 1px solid var(--border-subtle); }
+.script thead th { vertical-align: middle; padding-block: var(--space-3); font-weight: 700; }
+.script thead th:first-child { width: 31%; }
+.script thead th:nth-child(2) { width: 27%; }
+.script-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); }
+.script img { display: block; max-width: 100%; height: auto; background: var(--paper); }
+.script-math math { display: inline-block; font-family: "LM Math Hero", var(--font-math); font-size: clamp(1.625rem, 0.1rem + 3vw, 2.125rem); }
+.script-label { display: block; margin-top: var(--space-3); font-size: var(--step--1); line-height: var(--lh-ui); color: var(--ink-muted); }
+.script-pdf .says { color: var(--ink-muted); }
+.script td .hint { margin: var(--space-3) 0 0; font-size: var(--step--1); line-height: 1.5; }
+.script-gap { font-size: 1rem; color: var(--ink-muted); }
+.script td:has([data-saying]) { box-shadow: inset 0 -2px 0 var(--accent); }
+.script-pdf .says[data-saying] { color: var(--ink); }
+.script-status { min-height: 1.6em; margin: 0 0 var(--space-2); max-width: none; font-size: var(--step--1); }
+.script-status:empty { display: block; }
+.script-after { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0 var(--space-6); margin-top: var(--space-3); }
+.script-after p { margin: 0; }
+.mode-read .script-after .hint { font-size: var(--step--1); }
+@media (max-width: 71.99rem) {
+  .script :is(th, td) { padding-inline-end: var(--space-5); }
+  .script-head { flex-direction: column; align-items: flex-start; }
+}
+/* A piece of the printed page keeps its paper, with a margin of it where the page is dark. */
+@media (prefers-color-scheme: dark) { .script img { padding: var(--space-2) var(--space-3); border-radius: var(--radius-control); } }
+/* Play: one width whatever it says, so nothing moves when it becomes Stop. */
+.play { min-height: 2.75rem; min-width: 6.25rem; }
+.play .icon { width: 1.05em; height: 1.05em; }
+.play:not([data-speaking]) .icon-stop, .play[data-speaking] .icon-play { display: none; }
+.play-what { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* On a phone each row is a block: the piece, then its two readings under their names. The names
+   are for the eye (empty alternative text); a screen reader still has the column headers. */
+@media (max-width: 47.99rem) {
+  .script, .script :is(thead, tbody, tr, th, td) { display: block; width: auto; }
+  .script :is(th, td), .script thead th { padding: 0; }
+  .script thead tr { display: flex; flex-wrap: wrap; gap: var(--space-3); padding-block: var(--space-4); }
+  .script thead th:first-child, .script-name { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .script thead th:not(:first-child) { flex: 1 1 9rem; width: auto; }
+  .script .play { width: 100%; padding-inline: var(--space-2); }
+  .play-what { position: static; width: auto; height: auto; margin: 0; overflow: visible; clip-path: none; }
+  .script tbody tr { padding-block: var(--space-5) 1.75rem; }
+  .script td { margin-top: var(--space-4); }
+  .script td::before { display: block; margin-bottom: var(--space-1); font-weight: 700; font-size: var(--step--1); line-height: var(--lh-ui); }
+  .script-pdf::before { content: "From the PDF"; content: "From the PDF" / ""; }
+  .script-web::before { content: "From the web page"; content: "From the web page" / ""; }
+  .script td:has([data-saying]) { box-shadow: -0.75rem 0 0 var(--bg), -0.875rem 0 0 var(--accent); }
+  .script-math math { font-size: 2rem; }
+  /* The first screen of a phone: the headline breaks after "your", and the example starts on it. */
+  .hero { padding-block: var(--space-6) 0; }
+  .mode-landing .hero h1 { font-size: 2.25rem; line-height: 2.4375rem; letter-spacing: -0.025em; }
+  .hero-line { display: inline-block; }
+  .hero .lede { margin-top: var(--space-4); font-size: var(--step-1); line-height: 1.625rem; }
+  .hero-actions { margin-top: 1.25rem; }
+  :is(.hero + section, .demo-script) .script-status:empty { display: none; }
+  .demo-script > h2 { margin-bottom: var(--space-3); }
+  .hero + section { margin-top: 1.75rem; }
+  .script thead tr { padding-block: 0.625rem; }
+  .script tbody tr:first-child { padding-top: var(--space-4); }
 }
 
-/* The sections under the hero: a rule, then room. */
-.band { border-top: 1px solid var(--border-subtle); padding-block: clamp(2.5rem, 5vw, 4.5rem); }
-.mode-landing .band h2 { margin-top: 0; font-size: clamp(1.75rem, 1.3rem + 1.6vw, 2.5rem); }
-.band > :last-child, .band .beside > * > :last-child { margin-bottom: 0; }
-.showcase { align-items: center; }
-@media (min-width: 58rem) { .showcase { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
-/* The converted page, whole (scripts/hero_screenshot.py); a click opens the live demo. It is a
-   picture of a light page, so it keeps its colors in dark mode and the frame says where it ends. */
-.shot { margin: 0; max-width: 34rem; }
-.shot > a { display: block; line-height: 0; background: var(--paper); border: 1px solid var(--border-control); }
-.shot > a img { display: block; width: 100%; height: auto; }
-.shot figcaption { margin-top: var(--space-2); font-size: var(--step--1); color: var(--ink-muted); }
-.numbered { list-style: none; counter-reset: step; margin: var(--space-5) 0 var(--space-4); padding: 0; }
-.numbered > li { counter-increment: step; position: relative; padding: var(--space-4) 0 var(--space-4) 2.75rem; border-top: 1px solid var(--border-subtle); }
-.numbered > li:last-child { border-bottom: 1px solid var(--border-subtle); }
-.numbered > li::before { content: counter(step) "."; content: counter(step) "." / ""; position: absolute; inset-inline-start: 0; top: 0.8rem; font: 600 1.5rem/1.3 var(--font-display); color: var(--accent); }
-/* A term and what it means, in two ruled columns. */
-.gets { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr)); column-gap: clamp(3rem, 6vw, 5.5rem); margin: var(--space-5) 0; }
-.gets > div { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr); gap: var(--space-1) var(--space-4); padding: var(--space-4) 0; border-top: 1px solid var(--border-subtle); }
-.gets dt { font-weight: 700; }
-.gets dd { margin: 0; }
-@media (max-width: 30rem) { .gets > div { grid-template-columns: minmax(0, 1fr); } }
-.figure-line { font: 600 clamp(1.375rem, 1.1rem + 1vw, 1.75rem)/1.3 var(--font-display); letter-spacing: -0.01em; }
-.sheet { background: var(--paper); color: var(--paper-ink); border: 1px solid var(--border-subtle); border-radius: var(--radius-control); padding: var(--space-3); --ink: var(--paper-ink); --ink-muted: var(--paper-ink-muted); --accent: var(--paper-accent); --focus-outline: var(--paper-focus-outline); --focus-halo: var(--paper-focus-halo); }
+.landing-section { margin-top: var(--space-section); }
+.landing-section > :last-child { margin-bottom: 0; }
+.landing-section p { text-wrap: pretty; }
+.mode-landing .landing-section h2:not(.visually-hidden) { margin: 0 0 var(--space-4); font-size: var(--step-4); line-height: 1.1; letter-spacing: -0.02em; }
+.decide { display: grid; gap: var(--space-6); }
+.decide p { max-width: 50ch; text-wrap: balance; }
+@media (min-width: 58rem) { .decide { grid-template-columns: minmax(0, 1fr) minmax(0, 34rem); gap: clamp(3rem, 7vw, 6rem); align-items: center; } }
+/* One question as the review screen asks it: a picture made of real text, so the answers in it are
+   drawn, not buttons (hidden from a screen reader, which gets the caption). */
+.example { margin: 0; padding: clamp(1.25rem, 2.5vw, 2rem); border: 1px solid var(--border-control); border-radius: var(--radius-frame); }
+.example p { margin: 0; }
+.example-question { font: 600 var(--step-2)/var(--lh-head) var(--font-display); letter-spacing: -0.01em; }
+.example-pair { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-4); margin-block: var(--space-4); }
+.example-name { font-size: var(--step--1); font-weight: 700; }
+.example .example-shown { display: grid; place-items: center; min-height: 8rem; margin-top: var(--space-2); border: 1px solid var(--border-subtle); border-radius: var(--radius-control); }
+.example-paper { background: var(--paper); }
+.example-shown math { font-family: "LM Math Hero", var(--font-math); font-size: 2.125rem; }
+.example-shown img { display: block; }
+.example .example-answers { display: flex; flex-wrap: wrap; gap: var(--space-3); margin-top: var(--space-5); }
+.example-answers > * { cursor: default; pointer-events: none; }
 
-/* "Two ways to hear the same equation" (/demo/compare): two columns from 48rem. */
-.diff-rows { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: var(--space-6) var(--space-7); margin: var(--space-4) 0 0; }
-.diff-row { min-width: 0; }
-.diff-row :is(h3, h4) { margin: 0 0 var(--space-2); }
-.diff-says { margin: var(--space-3) 0 var(--space-1); line-height: var(--lh-ui); overflow-wrap: anywhere; }
-.diff-says-label { display: block; font-size: var(--step--1); color: var(--ink-muted); }
-.diff-source { margin: var(--space-5) 0 0; color: var(--ink-muted); max-width: 75ch; }
+.big-line { margin: 0; max-width: 26ch; font: 600 var(--step-4)/1.15 var(--font-display); letter-spacing: -0.02em; text-wrap: balance; }
+.landing-section .lede { margin: var(--space-4) 0 var(--space-2); max-width: none; text-wrap: balance; }
+/* A term and what it means, one ruled row each. */
+.know { margin: 0; border-top: 2px solid var(--accent); }
+.know > div { display: grid; gap: var(--space-1) var(--space-6); padding: 1.125rem 0; border-bottom: 1px solid var(--border-subtle); }
+.know dt { font-weight: 700; }
+.know dd { margin: 0; max-width: 46rem; text-wrap: pretty; }
+.know dd > a { display: inline-block; }
+@media (min-width: 48rem) { .know > div { grid-template-columns: 14rem minmax(0, 1fr); } }
+
+/* A framed page of the document screen (templates/_job_body.html): a rule in the accent and what it
+   is. */
+.folio { border-top: 2px solid var(--accent); padding-top: var(--space-3); margin: 0; }
+.folio-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 var(--space-4); margin: 0; font-size: var(--step-0); color: var(--ink-muted); max-width: none; }
+.folio .hint { margin: var(--space-3) 0 0; }
+.sheet { background: var(--paper); color: var(--paper-ink); border: 1px solid var(--border-subtle); border-radius: var(--radius-control); padding: var(--space-3); --ink: var(--paper-ink); --ink-muted: var(--paper-ink-muted); --accent: var(--paper-accent); --focus-outline: var(--paper-focus-outline); --focus-halo: var(--paper-focus-halo); }
 
 /* The demo beside its PDF (/demo/compare). The converted side is drawn by the document's own
    stylesheet (/demo/compare/document.css); only the box round it is ours. */
-.compare-page { margin-bottom: var(--space-7); border-top: 2px solid var(--ink); }
+.demo-script { margin-bottom: var(--space-section); }
+.demo-script > h2 { margin-bottom: 0; }
+/* The equations here have up to four lines, one of them wide. */
+.demo-script .script-math math { font-size: clamp(1.25rem, 0.75rem + 0.9vw, 1.5rem); }
+#pages { max-width: var(--prose-max); margin-bottom: var(--space-5); }
+.compare-page { margin-bottom: var(--space-7); border-top: 2px solid var(--accent); }
 .compare-page > h2 { margin-top: var(--space-4); }
 .compare-page .panes { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: var(--space-6); align-items: start; margin-bottom: var(--space-5); }
 .compare-page .pane { padding: 0; border: 0; border-radius: 0; background: none; gap: var(--space-2); }
 /* A page is shorter than what it became: it stays in view beside it where it fits. */
 @media (min-width: 52rem) and (min-height: 54rem) { .compare-page .pane:first-child { position: sticky; top: var(--space-4); } }
-.compare-reading { margin-top: var(--space-5); border-top: 1px solid var(--border-subtle); padding-top: var(--space-4); }
-.compare-reading > h3 { margin-top: 0; }
 .compare-sheet { display: block; line-height: 0; background: var(--paper); border: 1px solid var(--border-control); }
 .compare-sheet img { display: block; width: 100%; height: auto; }
 .compare-doc { padding: var(--space-3) var(--space-5); border: 1px solid var(--border-subtle); min-width: 0; }
@@ -1646,19 +1665,11 @@ section + #upload > h2 { font-size: var(--step-3); }
 }
 .compare-question { margin: var(--space-4) 0 var(--space-5); max-width: var(--prose-max); }
 .compare-question h4 { margin: 0 0 var(--space-1); }
-.compare-crop img, .compare-eq img { display: block; max-width: 100%; height: auto; background: var(--paper); }
-.compare-eq img { margin: 0 auto; }
+.compare-crop img { display: block; max-width: 100%; height: auto; background: var(--paper); }
 .compare-crop img { border: 1px solid var(--border-subtle); }
 .compare-facts dt { font-weight: 700; }
 .compare-facts dd { margin: 0 0 var(--space-3); }
 .compare-facts ul { margin: 0; }
-.compare-eq { overflow-x: auto; }
-.compare-eq math { font-size: 1.25em; }
-
-@media (forced-colors: active) {
-  .sheet { border-color: CanvasText; }
-  .sheet { forced-color-adjust: none; }
-}
 
 /* "On this page" (templates/_contents.html): a short ruled list after the opening paragraph, and
    from 66rem a column of its own beside the text, which stays in view while the page scrolls. */
@@ -1677,23 +1688,21 @@ section + #upload > h2 { font-size: var(--step-3); }
 }
 @media (forced-colors: active) { .toc { border-color: CanvasText; } }
 .retention-table { min-width: 34rem; }
-.cell-list { margin: 0; padding-left: var(--space-4); }
-.cell-list li { margin: 0 0 var(--space-1); }
-.cell-list li:last-child { margin-bottom: 0; }
 /* Where a document goes (templates/offices.html): the people and services in order, side by side
    when they fit, with an arrow on the rule from each to the next. */
 .data-path { list-style: none; margin: var(--space-4) 0 var(--space-6); padding: 0; display: grid; gap: var(--space-5); }
 .mode-read main > .data-path { max-width: 52rem; }
 @media (min-width: 36rem) { .data-path { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (min-width: 72rem) { .data-path { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
-.data-path li { position: relative; margin: 0; padding-top: var(--space-4); border-top: 2px solid var(--ink); }
+.data-path li { position: relative; margin: 0; padding-top: var(--space-4); border-top: 2px solid var(--accent); }
 .data-path strong { display: block; }
-.data-path li:not(:last-child)::after { content: ""; position: absolute; top: -0.36rem; inset-inline-end: 0; width: 0.55rem; height: 0.55rem; border: solid var(--ink); border-width: 2px 2px 0 0; rotate: 45deg; }
+.data-path li:not(:last-child)::after { content: ""; position: absolute; top: -0.36rem; inset-inline-end: 0; width: 0.55rem; height: 0.55rem; border: solid var(--accent); border-width: 2px 2px 0 0; rotate: 45deg; }
 
 /* Limits: a term and what it is, side by side from 40rem. */
-.limits-list { margin: var(--space-3) 0 var(--space-5); }
+.limits-list { margin: var(--space-3) 0 var(--space-5); border-top: 2px solid var(--accent); }
 .limits-list > div { display: grid; grid-template-columns: 11rem minmax(0, 1fr); gap: var(--space-1) var(--space-4); padding: var(--space-3) 0; border-top: 1px solid var(--border-subtle); }
 .limits-list > div:last-child { border-bottom: 1px solid var(--border-subtle); }
+.limits-list > div:first-child { border-top: 0; }
 .limits-list dt { font-weight: 700; }
 .message-list > div { grid-template-columns: 20rem minmax(0, 1fr); }
 .limits-list dd { margin: 0; }
@@ -1731,13 +1740,14 @@ section + #upload > h2 { font-size: var(--step-3); }
    row, its name in the left column and what it holds beside it; one column when narrow. */
 .rows { margin-top: var(--space-6); }
 .rows > section { display: grid; grid-template-columns: 14rem minmax(0, 1fr); gap: var(--space-3) var(--space-7); margin: 0; padding: var(--space-6) 0; border-top: 1px solid var(--border-subtle); }
-.rows > section:first-child { border-top: 2px solid var(--ink); }
+.rows > section:first-child { border-top: 2px solid var(--accent); }
 section + .rows > section:first-child { border-top: 1px solid var(--border-subtle); }
 .rows > section > h2 { margin: 0; font-size: var(--step-1); }
 .rows > section > * { min-width: 0; }
 .rows > section > div > :first-child, .rows .limits-list, .rows > section > form > :first-child { margin-top: 0; }
 .rows > section > :last-child, .rows > section > div > :last-child { margin-bottom: 0; }
-.rows .limits-list > div:first-child { border-top: 0; padding-top: 0; }
+.rows .limits-list { border-top: 0; }
+.rows .limits-list > div:first-child { padding-top: 0; }
 .rows .limits-list > div:last-child { border-bottom: 0; }
 .rows h3 { margin: var(--space-6) 0 var(--space-2); }
 @media (max-width: 57.99rem) { .rows > section { grid-template-columns: minmax(0, 1fr); padding: var(--space-5) 0; } }
@@ -1769,12 +1779,11 @@ section + .rows > section:first-child { border-top: 1px solid var(--border-subtl
 
 /* Choosing pages: two page fields and "Add part" (script), the parts as a list with their
    page counts and one summary line, and the typed form folded under "Type the pages instead". */
-.parts-section { margin: var(--space-5) 0 var(--space-4); border-top: 2px solid var(--ink); }
+.parts-section { margin: var(--space-5) 0 var(--space-4); border-top: 2px solid var(--accent); }
 .parts-section > h2 { margin-top: var(--space-4); }
 .parts-foot { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-1) var(--space-5); max-width: 40rem; margin-top: var(--space-6); border-top: 1px solid var(--border-subtle); padding-top: var(--space-3); }
 .parts-foot p { margin: 0; }
 .parts-builder { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-3); align-items: flex-end; margin: var(--space-3) 0 var(--space-2); }
-.parts-builder[hidden] { display: none; }
 .parts-builder .field { margin: 0; }
 .parts-builder input[type="number"] { width: 8rem; min-height: 2.75rem; }
 .parts-builder-note { flex-basis: 100%; margin: 0; min-height: 1.4em; }
@@ -1787,7 +1796,6 @@ section + .rows > section:first-child { border-top: 1px solid var(--border-subtl
 .parts-name { font-weight: 700; flex: 1 1 5rem; min-width: 0; }
 .parts-problem { color: var(--err); flex: 1 1 8rem; min-width: 0; }
 .parts-row .link-button { margin-left: auto; flex: none; min-height: 2rem; }
-.parts-row .link-button[hidden] { display: none; }
 .parts-advanced { margin: var(--space-3) 0 var(--space-4); max-width: 40rem; }
 @media (forced-colors: active) { .parts-problem { color: CanvasText; } .parts-row { border-color: CanvasText; } }
 
@@ -1816,7 +1824,7 @@ section + .rows > section:first-child { border-top: 1px solid var(--border-subtl
    grow to --target-touch. The page chips, the Previous and Next page links and every
    .link-button (also where a rule above makes one smaller). */
 @media (pointer: coarse) {
-  .page-chip, .link-button, .parts-row .link-button { min-height: var(--target-touch); min-width: var(--target-touch); }
+  .link-button, .parts-row .link-button { min-height: var(--target-touch); min-width: var(--target-touch); }
   .page-step a { min-height: var(--target-touch); }
 }
 
@@ -1833,7 +1841,7 @@ section + .rows > section:first-child { border-top: 1px solid var(--border-subtl
 .sign-off .sign-notes dd { min-height: 5rem; }
 
 /* The measured results: a small ruled table, the count first. */
-.results { max-width: var(--prose-max); font-variant-numeric: tabular-nums; border-top: 2px solid var(--ink); }
+.results { max-width: var(--prose-max); font-variant-numeric: tabular-nums; border-top: 2px solid var(--accent); }
 .results caption { text-align: start; font-weight: 700; padding: 0 0 var(--space-2); }
 .results :is(th, td) { text-align: start; vertical-align: top; padding: var(--space-2) var(--space-4) var(--space-2) 0; border-bottom: 1px solid var(--border-subtle); }
 .results thead th { font-size: var(--step--1); color: var(--ink-muted); font-weight: 600; }

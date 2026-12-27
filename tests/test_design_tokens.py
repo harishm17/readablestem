@@ -41,22 +41,22 @@ def ratio(a: str, b: str) -> float:
 
 
 TEXT_ON = {
-    "--ink": ["--bg", "--surface", "--surface-2", "--accent-tint", "--desk"],
-    "--ink-muted": ["--bg", "--surface", "--surface-2", "--desk"],
+    "--ink": ["--bg", "--surface", "--surface-2", "--accent-tint"],
+    "--ink-muted": ["--bg", "--surface", "--surface-2"],
     "--accent": ["--bg", "--surface", "--surface-2", "--accent-tint"],
     "--accent-hover": ["--bg", "--surface", "--accent-tint"],
     "--visited": ["--bg", "--surface"],
     "--ok": ["--bg", "--ok-tint", "--surface"],
     "--warn": ["--bg", "--warn-tint", "--surface"],
     "--err": ["--bg", "--err-tint", "--surface"],
-    "--mark-optional": ["--bg", "--surface", "--desk"],
+    "--mark-optional": ["--bg", "--surface"],
 }
 
 
 @pytest.mark.parametrize("theme", ["light", "dark"])
 def test_text_colours_are_at_least_7_to_1(theme):
     tokens = LIGHT if theme == "light" else DARK
-    # --mark-optional is a literal in both; --warn and --ok feed --mark-required/accepted.
+    # --mark-optional is a literal in both themes.
     failures = []
     for fg, backgrounds in TEXT_ON.items():
         if fg not in tokens:
