@@ -637,6 +637,11 @@ class ReviewItem:
         return self.can_accept or self.can_check
 
     @property
+    def draft(self) -> bool:
+        """A figure whose longer description waits for a person: students get it once saved."""
+        return bool(self.description_html) and not self.offers_accept and not self.by_you
+
+    @property
     def open(self) -> bool:
         """A folded fix is unfolded when the reviewer just changed it or it has an error
         to correct."""

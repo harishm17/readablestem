@@ -122,9 +122,8 @@
             <input type="checkbox" id="image_pages" name="image_pages" value="on" aria-describedby="image-pages-hint"{% if pages_on %} checked{% endif %}
                    data-on="Scanned pages converted" data-off="Scanned pages kept as pictures">
             <label for="image_pages">Convert scanned or handwritten pages</label>
-            <p class="hint" id="image-pages-hint">Slower, and less accurate than typed pages: compare each
-              one with the original before you post it. {% include "_handwriting_accuracy.html" %}
-              {{ image_pages_cost|default("") }}{% for m in sent_material|default([]) if m.key == "scanned_pages" %} A
+            <p class="hint" id="image-pages-hint">Slower, and less accurate than typed pages. Handwriting
+              is <a href="/limits#handles">often misread</a>: compare each page with the original.{% for m in sent_material|default([]) if m.key == "scanned_pages" %} A
               picture of each such page goes to {{ m.to|join(" and ") }}.{% endfor %}</p>
           </div>
           {% endif %}

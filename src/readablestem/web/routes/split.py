@@ -426,6 +426,9 @@ class Panel:
     mode: str  # "decision", "item" (an optional item or accepted item) or "done"
     title: str
     question: str = ""  # what the person is asked, in the card's heading after `title`
+    # An equation whose reading cannot stand and has no repair to offer: the LaTeX is open and the
+    # other choices are in view, as there is no answer to agree with.
+    broken: bool = False
     subtitle: str = ""
     status: str = ""  # in words; the pill's colour only repeats it
     status_class: str = ""
@@ -1000,6 +1003,13 @@ class SplitBuilder:
             item.mathml = try_sanitize_mathml(
                 fix.equation.mathml if fix.equation else None, flag=compare.proposal_marks
             )
+            panel.broken = bool(
+                fix.pending
+                and item.mathml
+                and not (item.offers_accept or panel.other or panel.suggestion)
+            )
+            if panel.broken:
+                panel.question = _question(item, broken=True)
             if compare.rows:
                 panel.spoken = spoken_diff(item.speech, item.text_layer)
             panel.evidence = self.evidence(fix, element, item, panel)
@@ -1724,11 +1734,14 @@ PROPOSED_TABLE = (
 )
 
 
-def _question(item: ReviewItem) -> str:
-    """What the card asks, by the kind of item and whether anything is proposed for it. It says
+def _question(item: ReviewItem, broken: bool = False) -> str:
+    """What the card asks, by the kind of item and whether anything is proposed for it (`broken`:
+    `Panel.broken`). It says
     "this figure", never "figure 5": that number is the tool's own count, and a document that
     numbers its figures itself, or not at all, would seem to have others to look for."""
     if item.kind == "equation":
+        if broken:
+            return "What should this equation be?"
         if item.no_proposal:
             return "What should students get for this equation?"
         return "Does this equation match the PDF?"
@@ -1736,7 +1749,7 @@ def _question(item: ReviewItem) -> str:
         if item.omitted_writing:
             return "What does this writing say?"
         shown = item.alt or item.decorative
-        if shown and item.pending and not item.offers_accept and item.description_html:
+        if shown and item.pending and item.draft:
             return "Are the words and values in this figure right?"
         return "Does this describe the figure?" if shown else "What does this figure show?"
     if item.kind == "table":

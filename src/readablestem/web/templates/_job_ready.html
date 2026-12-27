@@ -8,20 +8,20 @@
   {% set in_status = state is defined and state.download_in_status and not job.is_sample %}
   {% if not in_status %}<p><a class="button" href="/jobs/{{ job.id }}/download">Download the HTML file</a></p>{% endif %}
   <h2 id="ready-heading">{{ "Before you post it" if job.is_owner else "Before it is posted" }}</h2>
-  <p>Compare the student page with the PDF. The checks look at the structure of the file, not at
-    whether the content is right.</p>
+  {% if not in_status %}<p>Compare the student page with the PDF. The checks look at the structure of the file, not at
+    whether the content is right.</p>{% endif %}
   <ul class="need-list" aria-labelledby="ready-heading">
     {% if pg.notices.not_handled %}
     <li><a class="act" href="#not-handled-heading">{{ pg.notices.not_handled|length }} {{ "thing" if pg.notices.not_handled|length == 1 else "things" }} not handled in this file</a></li>
     {% endif %}
-    {% if job.can_review and pg.has_pages and not job.is_sample %}
+    {% if job.can_review and pg.has_pages and not in_status and not job.is_sample %}
     {# The way to a page's tools from a document with no decision (WS19.6). #}
     <li id="fix-a-page"><a class="act" href="/jobs/{{ job.id }}/review?mode=page&amp;page=1">Compare it with the PDF, page by page</a></li>
     {% endif %}
     {# The language has its own line below. #}
     {% set other_notes = pg.notices.worth_checking|rejectattr("code", "in", ("lang_detected", "lang_assumed", "lang_mixed"))|list|length %}
     {% if other_notes and not job.is_sample %}
-    <li><a class="act" href="#worth-checking-heading">Read the tool’s {{ "note" if other_notes == 1 else other_notes ~ " notes" }} on this file</a></li>
+    <li><a class="act" href="#worth-checking-heading">Read the tool’s {{ "note" if other_notes == 1 else "notes" }} on this file</a></li>
     {% endif %}
     {% if pg.language_check and job.is_owner %}
     <li><a class="act" href="#language-heading">Confirm the language: {{ pg.language.split(" (")[0] }}</a></li>

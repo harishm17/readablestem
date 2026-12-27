@@ -846,7 +846,6 @@ def app_context(ctx: AppContext, user: CurrentUser) -> dict[str, Any]:
         **office_convert.office_context(kinds, ctx.word_source_on),
         # "Convert scanned or handwritten pages" is offered (ADR 0007, FEATURE_IMAGE_PAGES).
         "image_pages_offered": ctx.settings.feature_image_pages,
-        "image_pages_cost": outcome_words.image_pages_cost(ctx.settings),
         # `.tex` files and zips of a LaTeX project are taken (FEATURE_LATEX_SOURCE).
         "latex_source": ctx.latex_source_on,
         "word_source": ctx.word_source_on,

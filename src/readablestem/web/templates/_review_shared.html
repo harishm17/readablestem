@@ -138,11 +138,11 @@
 {# The other choices for an equation: read the picture again, give its glyphs back to the text
    (WS8.5, WS4.5), or keep the original. Each posts the decision form as its own action
    (`form_id`: that form, when they sit outside it). #}
-{% macro equation_ways(item, view, form_id=None) %}
+{% macro equation_ways(item, view, form_id=None, bare=False) %}
 {% set eid = item.element_id %}
 {% set name = item.label|lower %}
 {% if item.can_read_again or item.can_not_equation or item.can_reject or (form_id and item.can_describe) %}
-{% call other_ways(open=item.errors.get("description") or item.values.get("description"), bare=item.no_proposal) %}
+{% call other_ways(open=item.errors.get("description") or item.values.get("description"), bare=bare or item.no_proposal) %}
 {% if item.can_read_again %}
 <div class="way">
   {{ submit_button(strings.READ_AGAIN, "reading", "action", "reread", "button-secondary", {"form": form_id or none, "data-role": "reread", "data-tone": "quiet", "aria-describedby": "reread-note-" ~ eid}) }}

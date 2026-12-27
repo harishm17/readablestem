@@ -951,9 +951,8 @@ class Explained:
 # rows as it gave them), which nobody has corrected. It is in no file a student gets until the
 # reviewer decides with "Save changes".
 PICTURE_TEXT_PROPOSED = (
-    "This picture has writing, a table or values on it, and the tool may have copied them "
-    "wrongly. Correct the longer description below, then save it. Until then students get only "
-    "the alt text."
+    "The tool may have copied the writing or values on this picture wrongly. Correct the longer "
+    "description, then save it. Until then students get only the alt text."
 )
 
 

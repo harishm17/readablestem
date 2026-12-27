@@ -302,13 +302,14 @@
 {{ slips_card(p) }}
 {# Nothing was read: there is no answer to agree with, so the choices stand in one list, the
    ones that need no LaTeX first. #}
-{% if item.no_proposal %}{{ in_words(p) }}{{ equation_ways(item, "split", "decide-" ~ eid) }}{% endif %}
+{% if item.no_proposal or p.broken %}{{ in_words(p) }}{% endif %}
+{% if item.no_proposal %}{{ equation_ways(item, "split", "decide-" ~ eid) }}{% endif %}
 {% call form("review.decide", "/jobs/" ~ job.id ~ "/review/" ~ eid, {"id": "decide-" ~ eid, "class": "decide-form" ~ (" is-edited" if item.edited else "")}) %}
   {{ hidden_fields() }}
   {# Closed by default: open only when typing is the way forward (an error, no reading, a
      kept stale edit, or a meaning change with no one-click fix). With the bar's own link to
      it, the closed fold's summary is not drawn (app.js, `from-bar`). #}
-  <details class="edit-box"{% if item.errors.get("latex") or (anyway and not p.suggestion) or (item.values.get("latex") if item.no_proposal else not item.values.get("latex")) or (stale and stale.kept) %} open{% endif %}>
+  <details class="edit-box"{% if item.errors.get("latex") or p.broken or (anyway and not p.suggestion) or (item.values.get("latex") if item.no_proposal else not item.values.get("latex")) or (stale and stale.kept) %} open{% endif %}>
     <summary>{{ "Type the LaTeX" if item.no_proposal else "Edit the LaTeX" }}</summary>
     {{ latex_field(item, live=True) }}
     <div class="inline-controls">
@@ -318,13 +319,30 @@
          where that changes the meaning (web.edit_check). #}
       <button type="submit" name="action" value="edit_anyway" class="button-secondary" data-role="anyway" aria-describedby="latex-error-{{ eid }}">Use my edit anyway<span class="visually-hidden"> for {{ item.label|lower }}</span></button>
       {% endif %}
-      {% if not item.no_proposal %}{{ cancel_link(item) }}{% endif %}
+      {% if not (item.no_proposal or p.broken) %}{{ cancel_link(item) }}{% endif %}
     </div>
   </details>
 {% endcall %}
-{% if not item.no_proposal %}{{ in_words(p) }}{% endif %}
+{% if not (item.no_proposal or p.broken) %}{{ in_words(p) }}{% endif %}
 {{ equation_bar(p, item, anyway) }}
-{% if not item.no_proposal %}{{ equation_ways(item, "split", "decide-" ~ eid) }}{% endif %}
+{% if not item.no_proposal %}{{ equation_ways(item, "split", "decide-" ~ eid, bare=p.broken) }}{% endif %}
+{% endmacro %}
+
+{# A figure's longer description and its labels and values, to change. #}
+{% macro long_fields(item) %}
+{% set eid = item.element_id %}
+{% if item.long_description is not none %}
+{% set err = item.errors.get("longdesc") %}
+{% call(aria) field("longdesc-" ~ eid, "Longer description for " ~ item.label|lower, error=err, hint="Each line is a paragraph. Start list items with -. Put formulas between \\( and \\).", hint_id="longdesc-hint-" ~ eid, error_id="longdesc-error-" ~ eid) %}
+  <textarea id="longdesc-{{ eid }}" name="long_description" rows="8" class="prose-input" data-edit-field{{ aria }}>{{ item.values.get("long_description", "") }}</textarea>
+{% endcall %}
+{% endif %}
+{% if item.facts is not none %}
+{% set err = item.errors.get("facts") %}
+{% call(aria) field("facts-" ~ eid, "Labels and values in " ~ item.label|lower, error=err, hint="Students get these as a list after the description. One to a line.", hint_id="facts-hint-" ~ eid, error_id="facts-error-" ~ eid) %}
+  <textarea id="facts-{{ eid }}" name="facts" rows="6" class="prose-input" data-edit-field{{ aria }}>{{ item.values.get("facts", "") }}</textarea>
+{% endcall %}
+{% endif %}
 {% endmacro %}
 
 {% macro figure_body(p) %}
@@ -343,11 +361,12 @@
   {% endif %}
   {% if item.caption %}<figcaption><span class="cap-label">Caption in the PDF:</span> {{ item.caption }}</figcaption>{% endif %}
 </figure>
-{% set draft = item.description_html and not item.offers_accept and not item.by_you %}
 {% set edits_long = item.long_description is not none or item.facts is not none %}
 {% set long_err = item.errors.get("longdesc") or item.errors.get("facts") %}
 {% call form("review.decide", "/jobs/" ~ job.id ~ "/review/" ~ eid, {"id": "decide-" ~ eid, "class": "decide-form" ~ (" is-edited" if item.edited else "")}) %}
   {{ hidden_fields() }}
+  {# A draft is what the question is about: open, straight after the picture. #}
+  {% if item.draft and edits_long %}{{ long_fields(item) }}{% endif %}
   {{ alt_fields(item) }}
   {# What the reader says the student must do with the figure: what the words are held against. #}
   {% if item.needs %}<p class="figure-needs"><strong>What students do with it:</strong> {{ item.needs }}</p>{% endif %}
@@ -355,27 +374,16 @@
   {{ slips_card(p) }}
   {# The longer description and the facts as students get them (lists as lists, maths as maths),
      then, folded, the same words to change: shown once, not twice. #}
-  {% if item.description_html and not draft %}
+  {% if item.description_html and not item.draft %}
   <div class="description-view">
     <p class="part-label">Longer description on the student page</p>
     <div class="long-proposal">{{ item.description_html }}</div>
   </div>
   {% endif %}
-  {% if edits_long %}
+  {% if edits_long and not item.draft %}
   <details class="edit-box" id="edit-long-{{ eid }}"{% if long_err or item.edited or not item.description_html or not item.offers_accept %} open{% endif %}>
-    <summary>{% if draft %}Longer description (a draft: students get it once you save){% else %}{{ "Edit" if item.description_html else "Add" }} the longer description{% endif %}</summary>
-    {% if item.long_description is not none %}
-    {% set err = item.errors.get("longdesc") %}
-    {% call(aria) field("longdesc-" ~ eid, "Longer description for " ~ item.label|lower, error=err, hint="One paragraph to a line. Start a line with - for a list item. Put a formula between \\( and \\).", hint_id="longdesc-hint-" ~ eid, error_id="longdesc-error-" ~ eid) %}
-      <textarea id="longdesc-{{ eid }}" name="long_description" rows="8" class="prose-input" data-edit-field{{ aria }}>{{ item.values.get("long_description", "") }}</textarea>
-    {% endcall %}
-    {% endif %}
-    {% if item.facts is not none %}
-    {% set err = item.errors.get("facts") %}
-    {% call(aria) field("facts-" ~ eid, "Labels and values in " ~ item.label|lower, error=err, hint="Students get these as a list after the description. One to a line.", hint_id="facts-hint-" ~ eid, error_id="facts-error-" ~ eid) %}
-      <textarea id="facts-{{ eid }}" name="facts" rows="6" class="prose-input" data-edit-field{{ aria }}>{{ item.values.get("facts", "") }}</textarea>
-    {% endcall %}
-    {% endif %}
+    <summary>{{ "Edit" if item.description_html else "Add" }} the longer description</summary>
+    {{ long_fields(item) }}
   </details>
   {% endif %}
   {# Long descriptions on (figures work): the chart's data table as students will get it.
@@ -398,6 +406,8 @@
   {% if item.offers_accept %}
   {% set covers = (["the longer description"] if item.description_html else []) + (["the data table"] if item.data_table else []) %}
   <p class="hint decide-note" data-when="same">{% if covers %}Also answers for {{ covers|join(" and ") }}.{% else %}If something is wrong, change it above.{% endif %}</p>
+  {% elif item.draft %}
+  <p class="hint decide-note" data-when="same">Students get the longer description and the alt text once you save.</p>
   {% endif %}
 </div>
 {% call other_ways(open=item.errors.get("acknowledge")) %}{{ figure_fallback(item, "decide-" ~ eid) }}{% endcall %}

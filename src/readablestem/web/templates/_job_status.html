@@ -24,9 +24,11 @@
   {% elif state.key == "newer_version" and state.steps %}{# its result cannot be read, its file can #}
     {% set next_step = (state.steps[0].href, "Download the HTML file") %}
   {% endif %}
+  {# Beside the download, the look the checks cannot replace: the student page against the PDF. #}
+  {% set compare = next_step and state.download_in_status and job.finished and job.can_review and job.page and job.page.has_pages and not job.is_sample %}
   <p class="status-line">{{ status_badge(state.badge, state.label) }}
-    <span class="status-text">{{ state.message }}</span></p>
-  {% if next_step %}<p class="status-next"><a class="button" id="next-step" href="{{ next_step[0] }}">{% if next_step[1].startswith("Download") %}{{ icon("download") }}{% endif %}<span>{{ next_step[1] }}</span></a></p>{% endif %}
+    <span class="status-text">{{ state.message }}{% if compare and not job.page.finish.read_on %} Compare it with the PDF before {{ "you post it" if job.is_owner else "it is posted" }}: the checks look at its structure, not at whether the content is right.{% endif %}</span></p>
+  {% if next_step %}<p class="status-next"><a class="button" id="next-step" href="{{ next_step[0] }}">{% if next_step[1].startswith("Download") %}{{ icon("download") }}{% endif %}<span>{{ next_step[1] }}</span></a>{% if compare %} <a class="button-secondary" id="fix-a-page" href="/jobs/{{ job.id }}/review?mode=page&amp;page=1">Compare with the PDF</a>{% endif %}</p>{% endif %}
   {# A stopped source: every file or command that stopped it, from LaTeX's own report
      (web/views.py, `source_stop_names`). Names from the source, escaped. #}
   {% if job.stop_names %}
