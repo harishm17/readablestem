@@ -13,6 +13,10 @@
 - While a document converts, its page shows the steps with their counts.
 - The review screen asks one question per decision, with the picture from the PDF whole and before the
   answers. Two readings of an equation stand side by side, and words to judge come first.
+- The answer stays at the foot of the window while the picture and the text are scrolled. The A key
+  moves to the main answer and Enter chooses it, so no key decides by itself.
+- With no decision left, the review screen shows the student page beside the PDF page, one page at a
+  time. "I have read it against the PDF" records the day, and the student page then says so.
 - After an answer the screen says what the answer did. Undo gives back the words that were typed, and
   only real differences between the PDF and the student page are counted.
 - An equation the tool could not read offers its choices in one list. A picture that fails to load says

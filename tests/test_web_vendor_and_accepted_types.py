@@ -121,7 +121,9 @@ def test_each_refused_file_type_is_told_its_own_next_step(tmp_path):
     assert table is not None and json.loads(html_lib.unescape(table[1])) == accepted.steps
 
 
-OPENAI_LINE = ANTHROPIC_LINE.replace("Anthropic's Claude", "OpenAI's")
+OPENAI_LINE = ANTHROPIC_LINE.replace("Anthropic's Claude", "OpenAI's").replace(
+    "Anthropic says", "OpenAI says"
+)
 
 
 def test_the_vendor_line_follows_the_provider(tmp_path):

@@ -165,6 +165,7 @@ two downloads include it, so they can't name different data, companies or times.
 | POST `/jobs/{id}/read-pages` | owner | Converts it again with its scanned and handwritten pages read (`states.read_pages_step`) |
 | POST `/jobs/{id}/cut-off` | owner | Go on with the pages a cut-off file has ("The job page") |
 | POST `/jobs/{id}/language`, `/title`, `/contact` | owner | Settings of the student page; the HTML is made again |
+| POST `/jobs/{id}/read-through` | review | "I have read it against the PDF" (`read=yes`), or taken back (`read=no`); the HTML is made again |
 | POST `/jobs/{id}/keep` | owner | The deletion time becomes seven days from now; 429 and nothing changed when that would put the person over the 40 kept documents |
 | GET, POST `/jobs/{id}/draft?format=&course=` | review | Asked before a draft leaves (`web/output.py`). The POST makes a confirm token (signed, for this job and its current `output_version`, 10 minutes) and 303s to the download with it. Every single download of a draft without a valid token 303s to the GET, so a typed address can't skip the question. The file's name then ends in `-draft`, its head carries `<meta name="readablestem-state" content="draft">` and its `main` opens with the draft banner, in every file type. 403 for a person who can only view |
 | GET `/jobs/{id}/download`, `/download/canvas`, `/download/cartridge`, `/download.docx`, `/download.epub` | view | The files (docs/output.md). Another person's or an expired job is 404, one that is not done 409. The file is made again first when a review write left it out of date; the owner's download restarts the deletion clock and each is recorded with its file type. The Canvas form is a plain GET (`?course=<digits>` adds `canvas-page.html`; a bad number is 400). Word and EPUB are built once for each version and kept (`web/export_store.py`, a `blobs` row of kind `export`); Word answers 503 without pandoc or while two are being made, 409 when the file can't be made |
@@ -2673,9 +2674,9 @@ card and no shortcuts.
   keys nor their list are there unless the choice was stored as "on".
 - A key does nothing with a modifier held, while an input method is composing, behind an open
   dialog, or in a field. A key with nothing to act on says so in `#decision-notice`.
-- A never presses an answer marked `data-anyway` (accepting a proposal that changes the meaning, or
-  what the page itself advises against for a heading group): it moves focus there and says why. On
-  a page card (`data-card="page"`) and with a changed field it does nothing and says what to do.
+- A never answers. It moves focus to the main answer (`mainAnswer`: the first filled button of the
+  bar, the open choices or the open fold) and says which one it is; Enter chooses it. So a slip of
+  the hand decides nothing, whatever the card is.
 - After N or P focus goes to the new question (`readablestem.focus-decision` in `sessionStorage`).
 
 **What `app.js` adds here.** Everything works without it.
@@ -2689,8 +2690,26 @@ card and no shortcuts.
 - *The page region* is scrolled so the selected mark is in its visible part. The window is not
   moved to do it: side by side the pane is as high as the space under the header (`--page-top`,
   measured once, so after scrolling it is about a header's height shorter than it could be).
-- *Enlarge* opens a crop in a dialog (without script, the picture itself), and *Fit to width* is
+- *Enlarge* opens a crop in a dialog (without script, the picture itself), and *Fit the page to the screen width* is
   kept for the tab. A crop box is a tab stop only while its picture is wider than the box.
+
+- *The answer bar stays in reach.* `.decision-bar` is sticky at the foot of a window at least 40rem
+  high, and `scroll-padding-bottom` keeps what takes focus clear of it. For a figure the bar says
+  that it answers for the alt text, the longer description and the data table.
+
+**Comparing whole pages** (`mode=page`, "Compare it with the PDF, page by page" on the job page).
+Beside the picture of the PDF page stands the student page itself at that place: a frame of
+`GET /jobs/{id}/preview#pagebreak-N`, from 64rem of width; narrower, a link opens the student page
+there. The frame has the `sandbox` attribute as well as the policy its answer carries: without it the
+browser scrolls our page to the frame when the frame goes to its anchor. "Change page N" is folded
+under it.
+
+**"I have read it against the PDF"** (`_read_through.html`, `POST /jobs/{id}/read-through`). Offered
+on the job page, on the review screen's last panel and beside the compared pages, once no decision
+is open; refused while one is. The day is stored in the result (`read_through_on`), the student file
+is made again, and its statement names it ("Your instructor read this version against the PDF on
+..."). It can be taken back. It is the person's own statement: the tool doesn't check it, and the
+sentence never says that anything was "checked".
 
 **Known limits.** The student page at `GET /jobs/{id}/view` (`routes.jobs.student_page`) is the bare
 file with nothing of the app around it: the browser's Back button is the way back. A region's

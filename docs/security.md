@@ -836,7 +836,7 @@ only by comparing the result with the pages. It reaches no other document or acc
   answers 404 immediately, and the hourly purge (cron, with the worker as a backstop) deletes
   the job, its blobs and review edits. `test_web_jobs.py` checks the deadline each choice gives
   and that a document past it is not served, `test_ops_retention.py` what the purge deletes.
-  "Delete now" removes the same rows at once.
+  "Delete this document" removes the same rows at once.
 - The same clock covers what is made from a document: a large file kept while its pages are
   chosen (`pending_uploads`, `RETENTION_HOURS` after it was made), the answer page of a
   multi-file upload (`upload_results`, an hour after it was made) and the sample document. Usage
