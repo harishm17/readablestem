@@ -515,7 +515,10 @@ the first sign-in makes an account and how to delete it (`ops/launch.py`).
    user (`uploads.UploadGate`). Each upload costs about three times its size in memory
    while it is read, copied and probed, so this keeps uploads to at most about 900 MB (three
    of the largest allowed, 100 MB each; near 100 MB for ordinary files) however many
-   requests arrive at once (docs/deploy-railway.md, "Memory, CPU and request size"). Over the limit: a 503
+   requests arrive at once (docs/deploy-railway.md, "Memory, CPU and request size"). A place that
+   is free may be lent to a file of an upload in progress (`UploadGate.lend`, at most two in all);
+   a loan never turns an upload away, but no more than three files are checked at once in the
+   process, so an upload that comes meanwhile may wait for one check to end. Over the limit: a 503
    (busy) or 429 (your own upload is still in progress) page with `Retry-After`, before
    the body is read;
 3. size: a declared `Content-Length` over the limit is refused before reading, and the
@@ -1120,7 +1123,11 @@ soon as they are chosen. Each file becomes **a job of its own**, with the course
 the form (`routes.jobs._place_files`, `intake.store_job`), and each is held to every control an upload has:
 
 - the probe, in a child process with its own 30 s (all the probes of one request share 120 s, so ten files
-  that hang can't hold the person's upload slot for five minutes);
+  that hang can't hold the person's upload slot for five minutes). When all the files are PDFs, up to three
+  are checked at once (`uploads.ChecksAhead`), each in its own process: the next files take the places of
+  `MAX_CONCURRENT_UPLOADS` that no upload uses, and are placed in order whichever check ends first. A check
+  that was too slow beside others, or that the kernel ended for want of memory, is run again alone, and the
+  rest go one after another; the time that cost, and a wait for a place, is added to the 120 s;
 - the daily pages (`quota_days`, one conditional UPDATE in the job's own transaction), the documents waiting
   or converting (the same 30 or 10) and 40 kept (`intake`), checked for each file: one that does not fit is
   refused and the others still go in;

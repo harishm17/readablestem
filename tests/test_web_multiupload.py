@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import io
 import re
+import threading
+import time
 import zipfile
 from html import unescape
 
@@ -26,8 +28,10 @@ from fixtures.web.support import (
     make_pdf,
     token,
 )
+from readablestem.pipeline.page_type import ImagePageCount
 from readablestem.web import access
 from readablestem.web.db import Event, Job, QuotaDay, session_scope
+from readablestem.web.uploads import CheckKilled, UploadRejected
 
 
 def text_of(html: str) -> str:
@@ -111,6 +115,71 @@ def test_a_file_that_cannot_be_used_does_not_stop_the_others(web):
     assert "2 of 3 files uploaded" in page
     assert "notes.docx is not a PDF" in page and "Not uploaded" in page
     assert pages_used(web) == 2  # the refused file used none
+
+
+def no_check_thread(thread, _start=threading.Thread.start):
+    if thread.name.startswith("check-ahead"):
+        raise RuntimeError("can't start new thread")
+    _start(thread)
+
+
+def test_the_files_are_checked_side_by_side_only_in_the_free_places_for_uploads(web, monkeypatch):
+    """Two files are checked beside the one whose turn it is while nobody else uploads, and none
+    while others fill the places; an upload that comes meanwhile does not make it four at once. A
+    file that was too slow beside others, or whose check the kernel killed for want of memory, is
+    checked again alone: it says no more of a file than it did when they were checked one after
+    another. Without a thread for the others the files are checked one after another."""
+    running, most, lock = 0, 0, threading.Condition()
+
+    def check(data, **_kwargs):
+        nonlocal running, most
+        with lock:
+            running += 1
+            most = max(most, running)
+            lock.notify_all()
+            beside = lock.wait_for(lambda: running > 1, timeout=0.5)
+        if beside and data == while_bob_sends:
+            bob.start()
+            time.sleep(0.5)
+        time.sleep(0.05)
+        with lock:
+            running -= 1
+        if beside and data == trouble:
+            raise reason
+        return data.count(b"/Type/Page/"), ImagePageCount(0, 0), data
+
+    monkeypatch.setattr("readablestem.web.routes.jobs.inspect_upload", check)
+    names = [f"{n}.pdf" for n in range(1, 6)]
+    files = [(name, make_pdf(n + 1)) for n, name in enumerate(names)]
+    trouble, reason, while_bob_sends = files[1][1], UploadRejected("too_slow"), files[0][1]
+    bobs = [("bob.pdf", make_pdf(9))]
+    bob = threading.Thread(target=lambda: send(web.bob, bobs))
+
+    page = text_of(answer(web.alice, send(web.alice, files)).text)
+    bob.join()
+    assert most == web.ctx.uploads.limit == 3
+    assert sorted(job.filename for job in jobs_of(web)) == [*names, "bob.pdf"]
+    assert [page.index(name) for name in names] == sorted(page.index(name) for name in names)
+
+    while_bob_sends, reason = b"", CheckKilled("too_large")
+    answer(web.alice, send(web.alice, files[:3]))
+    assert len(jobs_of(web)) == 9
+
+    most = 0
+    with monkeypatch.context() as patch:
+        patch.setattr(threading.Thread, "start", no_check_thread)
+        answer(web.alice, send(web.alice, files[:2]))
+    assert most == 1 and len(jobs_of(web)) == 11 and web.ctx.uploads.lend()
+    web.ctx.uploads.give_back()
+
+    most = 0
+    others = ["someone-1", "someone-2"]
+    for other in others:  # only one place is left, and Bob's upload takes it
+        assert web.ctx.uploads.enter(other) is None
+    answer(web.bob, send(web.bob, files[:3]))
+    for other in others:
+        web.ctx.uploads.leave(other)
+    assert most == 1 and len(jobs_of(web)) == 14
 
 
 def test_more_files_than_allowed_is_refused_whole(web, monkeypatch):

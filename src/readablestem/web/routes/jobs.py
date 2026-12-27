@@ -134,12 +134,15 @@ from readablestem.web.shares import OWNER, VIEW
 from readablestem.web.uploads import (
     FORM_OVERHEAD_BYTES,
     INSPECT_TIMEOUT_S,
+    Checked,
+    ChecksAhead,
     UploadedFile,
     UploadRejected,
     check_word_isolated,
     convert_office_isolated,
     inspect_upload,
     is_office_upload,
+    looks_like_pdf,
     max_upload_bytes,
     one_file,
     read_upload_form,
@@ -1153,7 +1156,8 @@ def _storage_placed(
 
 
 # How long the probes of one upload may take in all: each file has its own 30 s, but ten
-# files that hang must not hold the person's upload slot for five minutes.
+# files that hang must not hold the person's upload slot for five minutes. The time of a check that
+# was run again (`ChecksAhead.lost_s`, about 30 s, once an upload) comes on top.
 INSPECT_BUDGET_S = 120.0
 # Word and PowerPoint files of one upload are made into PDFs one after another, each in the
 # time `OFFICE_TIMEOUT_S` allows; together they get this long, so ten slow files cannot hold
@@ -1286,7 +1290,55 @@ def _place_files(
     language: str | None = None,
 ) -> list[Placed]:
     """Check each file and queue it, or keep it for choosing its pages, or say why not.
-    A refusal of one file does not stop the others: each is its own document."""
+    A refusal of one file does not stop the others: each is its own document. The files are
+    placed in order; the checks of an upload of PDFs alone run a few at once (`ChecksAhead`)."""
+    s = ctx.settings
+
+    # With the offer on, the probe counts the scanned and handwritten pages
+    # (`page_type.ImagePageCount`): they are read when asked, and said when not.
+    def check(data: bytes, timeout_s: float) -> Checked:
+        return inspect_upload(
+            data,
+            max_pages=s.source_page_limit,
+            timeout_s=timeout_s,
+            allow_image_pages=bool(s.feature_image_pages and image_pages),
+            count_image_pages=s.feature_image_pages,
+            max_bytes=s.upload_limit_bytes,
+        )
+
+    # A Word, PowerPoint or LaTeX file has steps with their own clocks before (or instead of)
+    # the check; checks beside those would take their time, so such an upload has none.
+    pdfs = [file.data for file in files if looks_like_pdf(file.data)]
+    with ChecksAhead(ctx.uploads, pdfs if len(pdfs) == len(files) else [], check) as checks:
+        return _place_each(
+            ctx,
+            user,
+            files,
+            mode,
+            course_id,
+            exam,
+            revises,
+            image_pages,
+            main_file,
+            language,
+            checks,
+        )
+
+
+def _place_each(
+    ctx: AppContext,
+    user: CurrentUser,
+    files: list[UploadedFile],
+    mode: str,
+    course_id: str | None,
+    exam: bool,
+    revises: str | None,
+    image_pages: bool,
+    main_file: str | None,
+    language: str | None,
+    checks: ChecksAhead,
+) -> list[Placed]:
+    """`_place_files`, one file after the other, each with its answer from `checks`."""
     s = ctx.settings
     deadline = time.monotonic() + INSPECT_BUDGET_S
     office_left = OFFICE_BUDGET_S
@@ -1327,7 +1379,7 @@ def _place_files(
                     spent = time.monotonic() - started
                     office_left -= spent
                     deadline += spent  # the probes keep their own time
-            remaining = deadline - time.monotonic()
+            remaining = deadline + checks.lost_s - time.monotonic()
             if remaining < 1.0:
                 raise UploadRejected("too_slow")  # the files before it took the upload's time
             limit_s = min(INSPECT_TIMEOUT_S, remaining)
@@ -1338,16 +1390,8 @@ def _place_files(
                 raise UploadRejected("too_large")
             # The PDF is moved first (`core.structure_move`: its structure tree to a private key,
             # so MuPDF never runs a page of it with a tree to walk) and the moved bytes are what
-            # is stored. With the offer on, the probe counts the scanned and handwritten pages
-            # (`page_type.ImagePageCount`): they are read when asked, and said when not.
-            pages, found, data = inspect_upload(
-                data,
-                max_pages=s.source_page_limit,
-                timeout_s=limit_s,
-                allow_image_pages=bool(s.feature_image_pages and image_pages),
-                count_image_pages=s.feature_image_pages,
-                max_bytes=s.upload_limit_bytes,
-            )
+            # is stored.
+            pages, found, data = checks.take(data, limit_s)
             may_have = bool(s.feature_image_pages and image_pages and found.possible)
             convert_images = image_pages and may_have
         except UploadRejected as exc:
@@ -1359,7 +1403,8 @@ def _place_files(
                     file.filename,
                     data,
                     exc.code,
-                    deadline,
+                    deadline + checks.lost_s,
+                    checks,
                     mode,
                     course_id,
                     exam,
@@ -1642,6 +1687,7 @@ def _hold_only_images(
     data: bytes,
     code: str,
     deadline: float,
+    checks: ChecksAhead,
     mode: str,
     course_id: str | None,
     exam: bool,
@@ -1660,15 +1706,19 @@ def _hold_only_images(
     remaining = deadline - time.monotonic()
     if remaining < 1.0:
         return None
-    try:
-        pages, found, moved = inspect_upload(
+
+    def accepting(data: bytes, timeout_s: float) -> Checked:
+        return inspect_upload(
             data,
             max_pages=s.source_page_limit,
-            timeout_s=min(INSPECT_TIMEOUT_S, remaining),
+            timeout_s=timeout_s,
             allow_image_pages=True,
             count_image_pages=True,
             max_bytes=s.upload_limit_bytes,
         )
+
+    try:
+        pages, found, moved = checks.take(data, min(INSPECT_TIMEOUT_S, remaining), accepting)
     except UploadRejected:
         return None
     if pages > s.max_pages_per_job or len(data) > max_upload_bytes(s.max_upload_mb):
