@@ -203,7 +203,7 @@ class Settings(BaseSettings):
     # installed (web/sandbox_status.py); LaTeX source features take effect only after a PASS.
     sandbox_probe_at_startup: bool = True
     sandbox_probe_timeout_s: int = Field(default=240, gt=0)
-    # Uploads taken in at once per instance (one per user); see web/uploads.py.
+    # Uploads checked and stored at once per instance (one per user); see web/uploads.py.
     max_concurrent_uploads: int = Field(default=3, gt=0)
     # Stored bytes (web/storage.py): uploads live in Postgres on a volume of fixed size (5000 MB,
     # .railway/railway.ts), and with 50 and 100 MB uploads one person could fill it. Per person,

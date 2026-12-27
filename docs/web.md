@@ -72,7 +72,7 @@ value and where that value came from. This page does not repeat those values.
 | `DAILY_SPEND_CAP_USD` | Global model spend per UTC day (`spend_days`) |
 | `PER_USER_DAILY_PAGE_QUOTA` | Pages per invited user per UTC day (`quota_days`); open-tier accounts have `OPEN_TIER_DAILY_PAGE_QUOTA` instead |
 | `STORAGE_PER_USER_MB` (300), `STORAGE_OPEN_TIER_MB` (250), `STORAGE_GLOBAL_MAX_MB` (2000) | Stored-bytes caps (`web/storage.py`, docs/operations.md "How much the uploads weigh"): per person by tier, counted with the quota checks in the job's own transaction, and for the database as a whole, 40% of its volume (over it, uploads get a 503 until the purge has caught up) |
-| `MAX_UPLOAD_MB` (50), `MAX_PAGES_PER_JOB` (100), `MAX_CONCURRENT_UPLOADS` (3) | Upload limits (the last: uploads taken in at once per instance, one per user) |
+| `MAX_UPLOAD_MB` (50), `MAX_PAGES_PER_JOB` (100), `MAX_CONCURRENT_UPLOADS` (3) | Upload limits (the last: uploads checked and stored at once per instance, one per user) |
 | `MAX_LARGE_UPLOAD_MB` (100), `MAX_SOURCE_PAGES` (500) | A file over the limits above, up to these, is kept so its pages can be chosen and converted in parts ("Large files in parts"); `MAX_LARGE_UPLOAD_MB` is also the most one upload request may carry, files together (Railway documents no request-size limit). Equal to the limits above, they turn the feature off: such files are refused |
 | `FEATURE_LATEX_SOURCE` | Takes `.tex` files and zips of a LaTeX project ("LaTeX source" below, ADR 0008). Off by default (production's value: the production profile; the start-up sandbox probe passes on Railway with the Landlock backend); needs the image built with `INSTALL_LATEXML` and a PASS from `readablestem ops sandbox-probe` |
 | `MAX_USD_PER_JOB` ($6.00), `MAX_MODEL_CALLS_PER_JOB` (1200) | Per-job budget given to the model client (all attempts together). |
@@ -511,10 +511,15 @@ the first sign-in makes an account and how to delete it (`ops/launch.py`).
    next midnight UTC, the time `quota.next_day_start` resets at; the rate limiter's are its own wait; the fixed pauses (storage
    full, busy) are named constants. Refusals that give no time carry a plain `Retry-After` only.
 1b. stored bytes (`web/storage.py`): while the database holds `STORAGE_GLOBAL_MAX_MB` (`storage.database_bytes`) a plain 503 page ("Uploads are paused while storage catches up", `Retry-After` an hour) is answered before the body is read; and per file, in the job's transaction with the person's row locked, an upload that would take the person over `STORAGE_PER_USER_MB` (`STORAGE_OPEN_TIER_MB` for open-tier accounts) is refused with 413 and says how much they store and to delete documents (`storage_user`); a body whose Content-Length is already more than they may still store (less 64 KB for the form's fields) is refused the same way before any of it is read (`routes.jobs._storage_refusal`, which cannot name the file); a large file kept for its pages and the parts cut from it are held to the same cap, and the parts page keeps the file when a part is refused;
-2. uploads in progress: at most `MAX_CONCURRENT_UPLOADS` (3) per instance and one per
-   user (`uploads.UploadGate`). Each upload costs about three times its size in memory
-   while it is read, copied and probed, so this keeps uploads to at most about 900 MB (three
-   of the largest allowed, 100 MB each; near 100 MB for ordinary files) however many
+2. uploads in progress: one per user, and the bytes they declare (the largest body for one that
+   declares none) at most three of the largest together, 300 MB, counted until each is answered
+   (`uploads.UploadGate`). So people on slow lines keep nobody out until that is used up. When it is,
+   bodies that would take more than 5 minutes at their pace so far (Railway ends them then) are ended if
+   that makes the room (`stalled`, 400), and the next uploads wait up to 6 s for it, the smallest first. A body that brings
+   nothing for 30 s is ended in any case, so a person whose line was lost can try again. A whole body then waits up
+   to 60 s for one of `MAX_CONCURRENT_UPLOADS` (3) places to be checked and stored in. An upload costs
+   its size while it arrives and about three times that while it is stored, so uploads keep to at most
+   about 900 MB (near 100 MB for ordinary files) however many
    requests arrive at once (docs/deploy-railway.md, "Memory, CPU and request size"). A place that
    is free may be lent to a file of an upload in progress (`UploadGate.lend`), but one
    place stays free: at most one file in the process is checked before its turn, so the next person's

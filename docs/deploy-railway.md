@@ -459,7 +459,9 @@ may run up to 15 minutes while data moves (5 minutes idle), headers are limited 
 are 10,000 concurrent connections. So the app's 100 MB cap should be the effective one, but that is an absence of a documented limit and not a
 guarantee: **confirm after the first deploy by uploading a PDF of about 95 MB at the domain**, and if Railway
 refuses it, lower `MAX_LARGE_UPLOAD_MB`. The 5-minute upload window matters for slow
-connections: 100 MB in 5 minutes needs about 2.7 Mbit/s (30 MB needed 0.8). A slower upload fails with the browser's own error, before the app sees the file.
+connections: 100 MB in 5 minutes needs about 2.7 Mbit/s (30 MB needed 0.8). A slower upload fails with the browser's own error. Railway's
+proxy passes a body on as it arrives (2026-12-27: the app answered a request, over HTTP/1.1 and HTTP/2, with 4 kB of its 2 MB sent), so a
+slow upload occupies the app all that time (docs/web.md, "Uploads and limits").
 
 **LibreOffice.** The Dockerfile declares `ARG INSTALL_LIBREOFFICE=false` in its final stage, and
 Railway makes a service's variables available to Dockerfile builds, which a Dockerfile must pick up
