@@ -1982,7 +1982,9 @@ whose worker died is requeued when its lease runs out, whichever worker notices 
   `web/worker.py`, not settings yet), plus the longest one call may take for each step that is on
   whose calls may take minutes: the page reader (297 s), its close-ups (230 s) and the second look
   (230 s). They follow one another, so no single call can outlast its job: one page has about 12
-  minutes, 100 pages have 62. A 100-page
+  minutes, 100 pages have 62. A call's limit holds for its whole answer, also when the provider only
+  keeps the connection alive (`models.anthropic_client._AnswerLimit`): its page takes the way of any
+  timed-out call, and a call left over from a deleted job ends by then too. A 100-page
   document of the repository's own fixtures converted in 31 s (fake models, one CPU) and in
   193 s with a simulated 2 s of model latency a call (8 at once), so the limit is 16 times
   the slower figure (2026-11-03). Past it the
@@ -2177,7 +2179,7 @@ first answer lets the waiting documents start. `/healthz/ops` answers 503 meanwh
 (`model_service` on the admin page). It is this server's own memory, forgotten on restart.
 
 **A short overload costs seconds, not pages.** A 5xx, an overload or a connection that could not
-be made (`models.base.SendReply.failing`) pauses every request of the process, as a 429 does, and
+be made, refused or not there after 10 s (`models.base.SendReply.failing`, `CONNECT_LIMIT_S`), pauses every request of the process, as a 429 does, and
 is sent again after 1, 2, 4, 8, 15 and 30 seconds (`next_send`). The requests in flight share that
 minute, so a service that stays down is given up once, not once for each page. Nothing is billed
 for those sends.

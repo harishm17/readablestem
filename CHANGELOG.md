@@ -52,6 +52,9 @@
 - A deleted document leaves more of the web process's memory: also its “Listen as a student” transcript,
   a finished page of it and its pictures. What another process deletes leaves it on a timer: transcripts
   after ten minutes, figures after fifteen, page pictures after an hour.
+- A model answer that stops while its connection is kept alive ends at the time limit of one call, about
+  5 minutes. Before, it held its document until the document failed, and every document waiting behind it.
+- A connection to the model provider that is not made in 10 seconds is tried again, as a refused one is.
 - A deleted account's address leaves the web process's memory with it. The database library kept some
   addresses, course names and sign-in ids until a restart, with the statements it had prepared.
 
