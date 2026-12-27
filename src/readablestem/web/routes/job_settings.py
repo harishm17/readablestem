@@ -25,8 +25,8 @@ from sqlalchemy.orm import Session
 
 from readablestem.core.types import DocumentResult
 from readablestem.pipeline import checked, figure_images
+from readablestem.web import drafts, output, retention, titles
 from readablestem.web import job_page as page_rules
-from readablestem.web import output, retention, titles
 from readablestem.web.db import Job, ReviewEdit, session_scope, utcnow
 from readablestem.web.deps import (
     CurrentUser,
@@ -94,7 +94,7 @@ def _remake_html(
     `output.CAUSES`: the change is counted first, so the file is made with its new version id."""
     result = result or DocumentResult.model_validate(job.result_json or {})
     output.output_changed(job, cause)
-    with figure_images.recorded() as pictures:
+    with figure_images.recorded() as pictures, drafts.cleaned_equations(job.id):
         job.html = rerender_job_html(
             job,
             result,
