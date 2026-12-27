@@ -96,11 +96,11 @@
 {# The answers besides "it is right" and "change it", folded: each a button with what it does
    beside it (`way`), so no row of buttons has to be decoded first. `bare`: they are all the
    answers there are, so they are the answer itself and not folded. #}
-{% macro other_ways(open=False, bare=False) %}
+{% macro other_ways(open=False, bare=False, id=none) %}
 {% if bare %}
 <div class="ways-open">{{ caller() }}</div>
 {% else %}
-<details class="edit-box other-ways"{% if open %} open{% endif %}>
+<details{% if id %} id="{{ id }}"{% endif %} class="edit-box other-ways"{% if open %} open{% endif %}>
   <summary>Other choices</summary>
   {{ caller() }}
 </details>
@@ -172,7 +172,7 @@
 {% set eid = item.element_id %}
 {% set name = item.label|lower %}
 {% if item.can_read_again or item.can_not_equation or item.can_reject or (form_id and item.can_describe) %}
-{% call other_ways(open=item.errors.get("description") or item.values.get("description"), bare=bare or item.no_proposal) %}
+{% call other_ways(open=item.errors.get("description") or item.values.get("description"), bare=bare or item.no_proposal, id="ways-" ~ eid) %}
 {% if item.can_read_again %}
 <div class="way">
   {{ submit_button(strings.READ_AGAIN, "reading", "action", "reread", "button-secondary", {"form": form_id or none, "data-role": "reread", "data-tone": "quiet", "aria-describedby": "reread-note-" ~ eid}) }}

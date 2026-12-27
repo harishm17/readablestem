@@ -472,6 +472,9 @@ class Suggestion:
     label: str  # the button: "Use bold ω"
     keep: str  # the button beside it, which leaves the student page as it is: "Keep plain ω"
     latex: str  # posted as an edit, so it goes through the same checks as a typed one
+    letter: str  # "ω"
+    style: str  # the PDF's: "bold"
+    now: str  # the student page's: "plain"
 
 
 # A brace group after these is left alone: words (\text{avg}), or letters already given a
@@ -623,7 +626,14 @@ def suggest_fix(element: Element | None, fix: Fix, compare: EquationCompare) -> 
     if checked.mathml is None or checked.meaning or checked.unchanged:
         return None
     row = meaning[0]
-    return Suggestion(f"Use {style} {row.letter}", f"Keep {row.proposal} {row.letter}", latex)
+    return Suggestion(
+        f"Use {style} {row.letter}",
+        f"Keep {row.proposal} {row.letter}",
+        latex,
+        row.letter,
+        style,
+        row.proposal,
+    )
 
 
 # --------------------------------------------------------------------------- regions

@@ -74,6 +74,7 @@ from readablestem.pipeline.validate import ALT_MAX_CHARS
 from readablestem.web import (
     bulk_accept,
     events,
+    evidence,
     heading_groups,
     inventory,
     listen,
@@ -88,7 +89,12 @@ from readablestem.web import (
     shares,
     strings,
 )
-from readablestem.web.compare import is_omitted_writing, region_pixels
+from readablestem.web.compare import (
+    compare_equation,
+    is_omitted_writing,
+    region_pixels,
+    suggest_fix,
+)
 from readablestem.web.db import Blob, Job, ReviewEdit, session_scope
 from readablestem.web.deps import (
     ELEMENT_ID,
@@ -118,6 +124,7 @@ from readablestem.web.messages import (
     source_item_notes,
 )
 from readablestem.web.page_edits import StructureChange
+from readablestem.web.reading_chips import other_reading_for
 from readablestem.web.review import (
     DESCRIBE,
     GROUP_SLUGS,
@@ -206,6 +213,7 @@ DONE_MESSAGES = {
     DESCRIBE: "Your description is now the alt text of the picture: students using a screen "
     "reader hear it.",
 }
+STYLE_SAVED = "Saved: "  # "Saved: bold d.", for the question "Should the d be bold here?"
 DESCRIPTION_REMOVED = "The description was taken away."
 # A figure's text: "Save changes" settles it; "Save for later" keeps it waiting.
 FIGURE_SAVED_ACCEPTED = "Saved. Students get your description."
@@ -2031,6 +2039,15 @@ def _page(
         units = [u for u in parts.shown("decisions", g.slug) if u in g.units]
         if units or (not g.units and parts.number == 1):
             shown_groups.append(replace(g, units=units, of=len(g.units)))
+    words = evidence.EvidenceFinder(result)
+
+    def in_words(item: ReviewItem) -> evidence.Evidence | None:
+        """ "Compare in words" on a card, worked out only for the cards this view draws."""
+        fix = words.first_fix.get(item.element_id)
+        if fix is None:
+            return None
+        return words.find(fix, item.speech or "", other_reading_for(fix))
+
     context: dict[str, Any] = {
         "note_rows": note_rows,
         # Accept many at once (web.bulk_accept), and the filter of the decision list.
@@ -2058,6 +2075,8 @@ def _page(
         # Open for the reader the job page sent here ("Look at the optional items").
         "optional_open": where == "optional-checks"
         or any(item.open for item in parts.shown("optional")),
+        "in_words": in_words,
+        "evidence_image_only": evidence.IMAGE_ONLY,
         "mine": mine,
         "mine_shown": parts.shown("decided"),
         "mine_open": any(item.open for item in parts.shown("decided")),
@@ -2460,6 +2479,7 @@ def review_action(
             result = DocumentResult.model_validate(job.result_json or {})
             element_id = element_ref(result, element_id)
             refuse_stale(session, job, version, written_with(result, element_id))
+            style = _style_chosen(result, element_id, action, form) if view != LIST_VIEW else ""
             change_made = apply_review(
                 result,
                 element_id,
@@ -2505,7 +2525,7 @@ def review_action(
     )
     table = change_made.fix.kind is Kind.TABLE
     element = next((e for e in result.elements if e.id == element_id), None)
-    message = done_message(change_made, element, result.origin)
+    message = style or done_message(change_made, element, result.origin)
     message += _moved_message(change_made.moved, item_numbers(result))
     flash(request, message, element_id=element_id, kind="success")
     if view != LIST_VIEW:
@@ -2530,6 +2550,25 @@ def review_action(
         return _split_redirect(owned_id, result, stay or element_id)
     response = RedirectResponse(_landing(owned_id, result, element_id), status_code=303)
     return keep_filter(response, flt)
+
+
+def _style_chosen(
+    result: DocumentResult, element_id: str, action: str, form: dict[str, str]
+) -> str:
+    """ "Saved: bold d.": what the answer to "Should the d be bold here?" was, read from the
+    equation before it is changed; "" for any other answer."""
+    fix = result.fix_for(element_id)
+    element = next((e for e in result.elements if e.id == element_id), None)
+    if fix is None or fix.kind is not Kind.EQUATION or not fix.pending or element is None:
+        return ""
+    asked = suggest_fix(element, fix, compare_equation(element, fix))
+    if asked is None:
+        return ""
+    if action == "accept":
+        return f"{STYLE_SAVED}{asked.now} {asked.letter}."
+    if action == "edit" and form.get("latex") == asked.latex:
+        return f"{STYLE_SAVED}{asked.style} {asked.letter}."
+    return ""
 
 
 def list_query(raw: str) -> str:

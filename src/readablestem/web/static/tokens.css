@@ -165,7 +165,7 @@
   --paper-focus-outline: #0b3d91;
   --paper-focus-halo: #ffd33d;
   --paper-err: #9b1c1c;
-  --pmark-required: #7a4b00;
+  --pmark-required: #6b7472;
   --pmark-optional: #4b5a75;
   --pmark-accepted: #1d6b35;
   --pmark-current: #1a4fa0;
@@ -207,7 +207,7 @@
 
 /* Anything drawn as a picture of a paper document, or shown on white beside it, keeps the
    light tokens whatever the theme. */
-.paper, .page-frame, .cmp-row, .cmp-none, .table-view {
+.paper, .page-frame, .page-scroll > .page-note, .cmp-row, .cmp-none, .table-view {
   --ink: var(--paper-ink);
   --ink-muted: var(--paper-ink-muted);
   --border-control: var(--paper-border-control);

@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% from "_icon.html" import icon %}
 {% from "components/forms.html" import form with context %}
-{% block title %}{% if errors %}Error: {% endif %}All items as a list: {{ job.filename }}{% endblock %}
+{% block title %}{% if errors %}Error: {% endif %}Review as a list: {{ job.title }}{% endblock %}
 {% from "_table_card.html" import table_list_proposal, table_list_actions, accept_clean with context %}
 {% from "_describe.html" import describe_box with context %}
 {% from "_report_item.html" import report_link with context %}
@@ -37,6 +37,25 @@
 {{ g.done|length }} accepted or decided
 {%- endmacro %}
 
+{# The evidence in words, folded: for a reviewer who cannot see the picture, or wants the
+   sentence (web/evidence.py). #}
+{% macro evidence_in_words(item) %}
+{% set ev = in_words(item) if item.kind in ("equation", "figure") else none %}
+{% if ev %}
+<details class="edit-box">
+  <summary>Compare in words<span class="visually-hidden"> ({{ item.label|lower }})</span></summary>
+  {% if ev.sentence %}<p class="speech"><span class="speech-label">With the words around it:</span> “{{ ev.sentence }}”</p>{% endif %}
+  {% if ev.reference %}<p class="speech"><span class="speech-label">Where the text refers to it:</span> “{{ ev.reference }}”</p>{% endif %}
+  {% if ev.readings %}
+  <ul>
+    {% for r in ev.readings %}<li><span class="speech-label">{{ r.who }}:</span>{% if r.speech %} read aloud “{{ r.speech }}”,{% endif %} LaTeX <code class="text-layer">{{ r.latex }}</code></li>{% endfor %}
+  </ul>
+  {% endif %}
+  {% if ev.image_only %}<p>{{ evidence_image_only }}</p>{% endif %}
+</details>
+{% endif %}
+{% endmacro %}
+
 {# The parts of one fix: what the student page has, why it is here, and the decision form.
    `item.label` ("Equation 3") is its number within its kind in reading order, so it
    stays the same while the list reorders. #}
@@ -47,7 +66,7 @@
 {% for message in item.changed %}
 <p class="changed-note" role="status"><strong>Just changed:</strong> {{ message }}</p>
 {% endfor %}
-<p class="fix-meta"><span class="status-badge fix-{{ item.status }}">{{ item.status_label }}</span></p>
+<p class="fix-meta"><span class="status-badge fix-{{ item.status }}">{{ item.status_label }}</span>{% if item.confidence_label and item.pending %} <span class="hint">Confidence: {{ item.confidence_label }}</span>{% endif %}</p>
 {% if item.reason %}
 <div class="explained">
   <p><strong>{{ item.reason_lead }}:</strong> {{ item.reason.text }}</p>
@@ -139,6 +158,7 @@
   </div>
 </div>
 
+{{ evidence_in_words(item) }}
 {% if item.kind == "table" %}
 {{ table_list_actions(item) }}
 {% else %}
@@ -427,7 +447,7 @@
   {# Narrow the list by kind and by page: a plain GET form, so it works without JavaScript. #}
   {% if remaining > 1 %}
   <form method="get" action="/jobs/{{ job.id }}/review/list#filter-result" class="decision-filter" aria-labelledby="filter-title">
-    <h3 id="filter-title">Show only some decisions</h3>
+    <h3 id="filter-title">Show only some questions</h3>
     <div class="filter-fields">
       <div class="field">
         <label for="filter-kind">Kind</label>
@@ -447,8 +467,8 @@
       {% endif %}
     </div>
     <div class="button-row">
-      <button type="submit" class="button-secondary">Show these decisions</button>
-      {% if decision_filter.active %}<a class="button-secondary" href="/jobs/{{ job.id }}/review/list#needs-decision">Show all decisions</a>{% endif %}
+      <button type="submit" class="button-secondary">Show these questions</button>
+      {% if decision_filter.active %}<a class="button-secondary" href="/jobs/{{ job.id }}/review/list#needs-decision">Show all questions</a>{% endif %}
     </div>
   </form>
   {% endif %}
@@ -466,17 +486,18 @@
   {% if undo %}
   {% call form("review.undo", "/jobs/" ~ job.id ~ "/undo", {"class": "undo-form"}) %}
     {{ hidden_fields() }}
-    <button type="submit" class="link-button" data-role="undo">Undo the last decision</button>
+    <button type="submit" class="link-button" data-role="undo">Undo the last answer</button>
   {% endcall %}
   {% endif %}
-  <p>{% if remaining %}<strong>{{ remaining }} {{ "decision" if remaining == 1 else "decisions" }} left:</strong>
-    {{ remaining_by_kind|join(", ") }}.{% else %}Nothing left to decide.{% endif %}{% if optional_count %}
+  <p>{% if remaining %}<strong>{{ remaining }} {{ "question" if remaining == 1 else "questions" }} left:</strong>
+    {{ remaining_by_kind|join(", ") }}.{% else %}Every question is answered.{% endif %}{% if optional_count %}
     {{ counted(optional_count, "optional item", "optional items") }} below.{% endif %}</p>
   {% if stopping_line %}<p class="stopping-line">{{ stopping_line }}</p>{% endif %}
-  <p class="list-links">{% if has_pages %}<a href="/jobs/{{ job.id }}/review">One decision at a time</a>
+  <p class="list-links">{% if has_pages %}<a href="/jobs/{{ job.id }}/review">One question at a time</a>
     {% endif %}{% if symbols_offer %}<a href="/jobs/{{ job.id }}/symbols?view=list">Symbols</a>
     {% endif %}<a href="/jobs/{{ job.id }}/view">Open the student page</a>
     <a href="/help/review">How reviewing works</a></p>
+  {% if remaining and job.is_owner and not job.is_sample %}<p>Not sure, or can’t see the PDF? <a href="/jobs/{{ job.id }}/share">Share the document with a colleague</a>, who can answer it with you.</p>{% endif %}
 </div>
 {{ pager() }}
 
@@ -494,10 +515,10 @@
   {{ list_tools() }}
   {% if decision_filter.active %}
   <p id="filter-result" class="filter-result" role="status" tabindex="-1">{{ decision_filter.summary }}</p>
-  {% elif not deciding %}<p>Nothing is waiting for a decision.</p>{% endif %}
+  {% elif not deciding %}<p>Every question is answered.</p>{% endif %}
   {% for g in deciding %}
   <section id="group-{{ g.slug }}" class="review-group" aria-labelledby="group-{{ g.slug }}-title" tabindex="-1">
-    <h3 id="group-{{ g.slug }}-title">{{ g.title }} <span class="group-count">({% if g.of and g.of != g.units|length %}{{ g.units|length }} of {{ counted(g.of, "decision", "decisions") }}{% else %}{{ counted(g.units|length, "decision", "decisions") }}{% endif %})</span></h3>
+    <h3 id="group-{{ g.slug }}-title">{{ g.title }} <span class="group-count">({% if g.of and g.of != g.units|length %}{{ g.units|length }} of {{ counted(g.of, "question", "questions") }}{% else %}{{ counted(g.units|length, "question", "questions") }}{% endif %})</span></h3>
     {% for n in g.notices %}
     {{ notice_box(n.kind, body=n.message, role="status") }}
     {% endfor %}
@@ -534,7 +555,7 @@
       {% endfor %}
     </ol>
     {% else %}
-    <p>No {{ g.many }} are waiting for a decision.</p>
+    <p>No {{ g.many }} are waiting for an answer.</p>
     {% endif %}
   </section>
   {% endfor %}
@@ -596,6 +617,7 @@
       {% for item in auto_shown %}{{ folded_item(item, false) }}{% endfor %}
     </ol>
   </details>
+  {% if has_pages %}<p><a href="/jobs/{{ job.id }}/review?accepted=1">Mark them on the pages</a></p>{% endif %}
   {% else %}
   <p>None.</p>
   {% endif %}
@@ -607,14 +629,32 @@
 {% if has_pages and parts.shows("page-changes", "pages") %}
 <section id="page-changes" class="review-section" aria-labelledby="page-changes-title" tabindex="-1">
   <h2 id="page-changes-title">Page changes</h2>
-  <p>Change words, add a missed picture or equation, or leave a page out, on the review screen.{% if tool_pages|length != tool_pages_all %} Pages {{ tool_pages[0][0] }} to {{ tool_pages[-1][0] }} of {{ tool_pages_all }} are listed here.{% endif %}</p>
+  <p>Compare a page with your PDF, read the notes on it, change its words, add a missed picture or equation, or leave it out.{% if tool_pages|length != tool_pages_all %} Pages {{ tool_pages[0][0] }} to {{ tool_pages[-1][0] }} of {{ tool_pages_all }} are listed here.{% endif %}</p>
   <ul class="check-list">
     {% for number, out in tool_pages %}
-    <li><a href="/jobs/{{ job.id }}/review?page={{ number }}&amp;tools=1#page-tools-summary">Page {{ number }}<span class="visually-hidden">: change its text, add something, or leave it out</span></a>{% if out %} (left out of the student file){% endif %}</li>
+    <li><a href="/jobs/{{ job.id }}/review?mode=page&amp;page={{ number }}#decision-title">Page {{ number }}<span class="visually-hidden">: compare it, change its text, add something, or leave it out</span></a>{% if out %} (left out of the student file){% endif %}</li>
     {% endfor %}
   </ul>
 </section>
 {% endif %}
 {{ pager(true) }}
+{% endif %}
+{% if has_pages %}
+{# The keys of the one-question screen, and the switch that turns them off (WCAG 2.1.4). Shown by
+   app.js: without it there are no keys. #}
+<details class="optional-box shortcuts" id="shortcuts" hidden>
+  <summary>Keyboard shortcuts</summary>
+  <div class="field checkbox-field">
+    <input type="checkbox" id="shortcuts-on">
+    <label for="shortcuts-on">Use keyboard shortcuts</label>
+  </div>
+  <dl class="keys">
+    <div><dt><kbd>N</kbd></dt><dd>next question</dd></div>
+    <div><dt><kbd>P</kbd></dt><dd>previous question</dd></div>
+    <div><dt><kbd>A</kbd></dt><dd>go to the main answer; Enter chooses it</dd></div>
+    <div><dt><kbd>E</kbd></dt><dd>change it</dd></div>
+  </dl>
+  <p class="hint">They work on the screen with one question at a time, when you are not typing. None of them decides anything by itself.</p>
+</details>
 {% endif %}
 {% endblock %}

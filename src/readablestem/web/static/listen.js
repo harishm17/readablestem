@@ -924,7 +924,10 @@
     }
 
     function parts(button) {
-      // What the button says, in order: a column of its table, cell by cell, or its own words.
+      // What the button says, in order: the text it names, a column of its table, cell by cell,
+      // or its own words.
+      var reads = document.getElementById(button.getAttribute("data-hear-reads") || "");
+      if (reads) return [{ cell: reads, text: reads.textContent.replace(/\s+/g, " ").trim() }];
       var column = button.getAttribute("data-hear-column");
       if (column) {
         var cells = button.closest("table").querySelectorAll('[data-say="' + column + '"]');
