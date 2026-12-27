@@ -135,7 +135,7 @@ TABLE: dict[str, Row] = {
     "look_first": Row("Converted: {things} to look at", GAPS, True),
     # Finished with no decision open, but a part is a picture, a page is left out or a
     # structure check failed (or none is stored): what remains is in the message (SW7).
-    "ready_remains": Row("Converted, with notes", GAPS, True),
+    "ready_remains": Row("Converted, with notes to read", GAPS, True),
     # Its stored result holds something this version does not know (the tool was rolled back):
     # the file is served as it was stored, and the review waits for the newer version.
     "newer_version": Row("Converted by a newer version", GAPS, True),
@@ -174,6 +174,7 @@ TRY_AGAIN = "You can use “Try again”: what was already converted is kept."
 STEP_WORDS = {
     "layout": "reading the layout of your PDF",
     "pages": "reading the pages",
+    "join": "putting the pages together",
     "equations": "reading the equations",
     "figures": "describing the figures",
     "tables": "looking at the tables",
@@ -893,7 +894,7 @@ def _done(job: Facts, counts: Counts, left: int, viewer: str, ctx: Context | Non
     if counts.whole:
         return _make("ready", checked_words.READY_ALL, steps)
     # Not known to be whole (no summary), or a part is a picture, a page is left out or a
-    # structure check failed: "Converted, with notes", and what remains.
+    # structure check failed: "Converted, with notes to read", and what remains.
     return _make("ready_remains", counts.remains, steps)
 
 
