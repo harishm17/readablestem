@@ -2741,1083 +2741,505 @@ From top to bottom:
 
 ## Review screen
 
-Code: `web/routes/split.py` (the review screen, page images, marks), `web/queue.py` (the
-decisions, numbered, in order), `web/compare.py` (what differs in an equation, crop
-geometry), `web/page_images.py` and `web/pdf_probe.py` (rendering in a child process),
-`web/routes/review.py` (the decision POST, Undo and the list view), `web/review.py` (rules:
-order, eligibility, validation, table edits, the review version), `web/edit_check.py` (an
-edit checked like a proposal), `web/speech_diff.py` (where the readings differ),
-`web/return_to.py` (back to the decision after signing in again), `web/table_card.py`
-and `templates/_table_card.html` (the table card), `web/messages.py` (what each code
-means). Tests: `tests/test_web_review_ux.py` and
-`tests/test_web_review_ux_browser.py` (the fixes from the UX review: below),
-`tests/test_web_review_split.py` (the screen, deciding, older results),
-`tests/test_web_review_tables.py` (the table card in every tier, its decisions and
-edits, the stale-tab guard) and `tests/test_web_review_tables_browser.py` (axe at 1280
-and 320 px in every state of the card, a wide table scrolling in its own box, keyboard
-order, a cell changed from the keyboard, no JavaScript; `browser` marker),
-`tests/test_web_page_images.py` (routes, ownership, retention, headers, a failing child),
-`tests/test_web_compare_queue.py`, `tests/test_web_marks.py` (where the marks go),
-`tests/test_web_review_split_browser.py` (axe at 1440 and 390 px, also on a dense page
-with accepted items shown, 320 px reflow, target sizes, the selected mark inside the page
-region on narrow and short screens, no JavaScript, Accept after typing, focus, shortcuts,
-forced colors, an image retried; `browser` marker), and for the list view `tests/test_web_review.py` (one fix),
-`tests/test_web_review_bulk.py` (order, landing, no unconditional bulk accept),
-`tests/test_web_review_bulk_accept.py` (accept many at once: state filtering, CSRF, ownership,
-stale page, Undo as one step; the decision filter; "Report this item"; "Leave this page out"),
-`tests/test_web_scale_browser.py` (the new controls from the keyboard, axe at 1280 and 320 px,
-forced colors, reduced motion, target sizes, the finish notice; `browser` marker),
-`tests/test_web_review_messages.py` (every code has a sentence),
-`tests/test_web_review_triage.py` (decisions, optional items, heading groups),
-`tests/test_web_review_browser.py` and `tests/test_web_review_triage_browser.py`.
-The review edits (T3-5, T3-7, T3-11, T3-16, below): `tests/test_web_edit_page.py` (the
-words, a heading made, a picture or an equation added, the model's read under its caps),
-`tests/test_web_edit_describe.py` (a description in words, pages left out),
-`tests/test_web_notice_places.py` (notices that name their place),
-`tests/test_web_edit_tables.py` (clean tables, not a table, a math cell read),
-`tests/test_web_edit_postgres.py` (the same writes on Postgres, `postgres` marker) and
-`tests/test_web_edit_browser.py` (axe at 1280 and 375 px in every new state, the keyboard,
-no JavaScript; `browser` marker).
+| Code | What it does |
+|---|---|
+| `web/routes/split.py` | the review screen, page images, marks |
+| `web/queue.py` | the decisions, numbered, in order |
+| `web/compare.py`, `web/speech_diff.py` | what differs in an equation, crop geometry, where two readings differ |
+| `web/page_images.py`, `web/pdf_probe.py` | rendering in a child process |
+| `web/routes/review.py`, `web/review.py` | the decision POST, Undo, the list view; the rules (order, eligibility, validation, table edits, the review version) |
+| `web/edit_check.py` | an edit checked like a proposal |
+| `web/table_card.py`, `templates/_table_card.html` | the table card |
+| `web/page_edits.py`, `web/routes/edits.py`, `templates/_page_tools.html` | the page tools |
+| `web/return_to.py` | back to the decision after signing in again |
+| `web/messages.py`, `web/notice_places.py` | what each code means, and where a notice belongs |
 
-Real documents need only one to three decisions under the review policy
-(OpenStax 2.1 three heading groups, the
-LaTeX handout one equation), so the screen asks them one at a time beside the page they
-are on. It is the Split View design Harish chose on 2026-10-08, with ideas taken from the
-queue and outline prototypes.
+The markup both views share (hidden fields, an equation's readings, a figure's fields, the
+other choices) is in `templates/_review_shared.html`. The tests are `tests/test_web_review*.py`
+and `tests/test_web_edit*.py`, with `test_web_page_images.py`, `test_web_marks.py`,
+`test_web_compare_queue.py` and `test_web_notice_places.py`; the ones ending in `_browser` have
+the `browser` marker and the ones ending in `_postgres` the `postgres` marker.
+
+Most documents need only a few decisions, so the screen asks them one at a time beside the page
+they are on. The look is in DESIGN.md.
 
 ### The review screen (`/jobs/{id}/review`)
 
-**Top.** One short line, counting decisions (a heading group is one): "3 decisions to make."
-("2 of 3 decisions left.", "All decisions made."). No instruction paragraph: the buttons say
-what they do. Beside it, the decisions as numbered steps (made, current, waiting; a bar when
-there are more than 12, nothing when there is one), "List view", "Symbols" and "Accept many
-equations (N)" when they apply, and "Results".
+**Order of the page.** In the document the decision comes first (`#decision`), then the optional
+items, "Your decisions", the page tools and the shortcuts (`.optional-area`), then the page
+(`#page-view`) and the notes about it (`.page-notes-area`, outside the sticky pane so it can't
+push the picture out of the window). On a wide screen the grid puts the page at the left.
+Stacked, links lead from the decision to its place on the page and back. Up to 12 decisions
+(`MAX_STEPS`) are shown as numbered steps, more as a progress bar, and a single one as neither.
+A heading group, a page group and a same-place group each count as one decision, here and in
+every other count.
 
-**The choices come first, with what each does** (`.decision-bar`). For an equation the bar
-follows the comparison and holds the recommended repair (when the checks point to one) and Accept
-(or "Accept anyway" when the proposal changes the meaning), each with one line saying what it does;
-the edit box, the table of differences and "Keep as image" (with what students get) come after it,
-so the repair is in the first screen at laptop height. The bar sticks to the bottom of the window on
-a wide screen while the decision is longer than the window. A figure, a table, text and a heading
-use the same bar; the choices that give the original up ("Keep as image", "Keep without a description")
-are a separate block under it, named for what students get. The markup both views share (hidden
-fields, the equation's speech lines and LaTeX field, the figure's alt fields and choices, the
-keep-the-original block) is in `templates/_review_shared.html`; the two layouts keep their own.
-"More about this item" folds the details, the codes and the report link.
+**One question for each decision.** `#decision-title` is the question. The evidence follows it,
+then the answers in a `.decision-bar`, in the flow of the page: the main answer as the filled
+button, the others in a fold (`other_ways` in `_review_shared.html`; not folded when they are all
+there is). Each answer says what students get. "More about this item" (`#more-about`) holds the
+confidence, every failed check with its code, and the report link. By kind:
 
-**A phone** has a Decision / Page bar, fixed at the bottom of the window when the window is at
-least 32rem tall and a row above the decision in a shorter one (400% zoom on a laptop, a phone on
-its side: F-412) (plain links; with script it
-remembers where you were in each, so going back lands on the same place), "Fit to width" for the page
-image (kept for the tab), and "Enlarge" under each picture of the PDF, which opens it in a dialog (the
-image itself without script).
+- *Equation.* The crop from the PDF and the proposal at the same scale. The crop is a little wider
+  than the equation (`compare.context_clip`), so a letter's weight can be judged against the body
+  text; the render child paints over the words its edges would cut (`--trim`). The proposal's
+  MathML gets its size and left edge in `cqw` from `marks.css`, and is set in Latin Modern Math
+  (`static/vendor/fonts`), because in a browser's default math font a plain omega is as heavy as a
+  bold Computer Modern one. The differing symbol is outlined in both: by the child in the crop
+  (`--mark`), by `class="flagged"` in the MathML. "What differs" says the same in text, from the
+  equation step's own rules (imported, not copied), five rows and the rest folded. Nothing of this
+  is stored. A style the text layer can't carry (a double-struck R from an MSBM font is a plain R
+  there) is never called a difference: the screen asks the reviewer to look at the picture.
+  "Compare in words" gives both readings aloud, with the words that differ in `<mark>`; only
+  symbols are compared, not the words that carry structure, which a flat text layer can't have.
+  When the proposal changes the meaning, the main answer is the repair (`compare.suggest_fix`,
+  offered only when it passes the checks and leaves no meaning-level difference), and accepting is
+  the second one, marked `data-anyway`.
+- *Symbols the tool was unsure of* (`Element.alternatives`, `web/reading_chips.py`): one button for
+  each other reading of a symbol, at most three symbols of three options, each with how the whole
+  equation would then be read aloud. *Two readings* (`EquationFix.other_latex`,
+  `other_reading_for`): the page's reading and the close-up's as two versions to choose from, with
+  the same buttons when they differ in a few symbols only. Each button is a small form that posts
+  an ordinary edit with the whole LaTeX, so it works without JavaScript and goes through the same
+  checks, record and Undo. Nothing is selected beforehand. They show only while the decision is
+  open and only for the LaTeX they were made for. The record says a reading was chosen
+  (`ReviewEdit.after["second_reader_choice"]` or `["page_witness_choice"]`, names kept for stored
+  rows) only when the form says so and the LaTeX is one the card offered (`review.offered_latex`).
+- *Figure.* The crop, its caption, and the description. A figure can be answered as it is, with
+  the reviewer's words, or without a description, which takes the description from students who
+  use a screen reader and so needs a checked box (`data-needs-tick`; the server refuses it without
+  `acknowledge`, `FIGURE_KEEP_ACK`). `action=save` keeps the words and leaves the decision open.
+  The help is for the kind of figure (`routes/review.ALT_GUIDANCE`). A chart's data table can be
+  removed, not edited. The long description is at most `figure_details.LONG_REVIEW_MAX_CHARS`; its
+  field shows when there is one or a table, or when one was asked for and not made
+  (`long_description_missing`, `picture_writing_not_transcribed`). A form without these fields (the
+  list view) keeps both; marking a figure decorative drops both.
+- *Heading group.* One card for every place the same heading stands, with the first in its band of
+  the page (`compare.band_clip`, snapped to whole lines by `pdf_probe.snap_band`). What the page
+  itself suggests is the main answer (`hg.suggest`). The level choice opens by itself when the
+  proposed level would skip one. Deciding them one by one sends `stay=<group key>`, so the reviewer
+  returns to the group while any of it waits. Once decided, `scope=all` changes every heading of
+  the group again and leaves alone the ones already that way.
+- *Table*: "The table card" below.
+- *Places with the same doubt and the same answer* (`core.triage.join_places`, a shared `sg-` group
+  key): one card that shows every place. Accepting it accepts only places the card shows. Each
+  can be opened alone, and the others keep waiting.
+- *Pages kept as pictures* (handwritten, scanned, or nothing readable; docs/layout.md "Hidden text
+  and page types"): one card for every page of one reason (`page_group_view`, a `pg-` key). It says
+  which pages, what students get, and, for a page that was tried, that it could not be read this
+  time and why. That reason comes from the pass's record (`outcome.tried_pages`,
+  `ImagePageRecord.outcome`, a code for each page and never text), because the fix keeps the
+  reason of a page never sent. The owner can have the pages read again where another try may end
+  differently (`outcome.READ_AGAIN_OUTCOMES`) and a try is left: it is the job's own retry,
+  `/jobs/<id>/retry`. A whole page can also be left out of the student page (`_leave_out.html`, the
+  page tools' route with `after=review`), with the decisions that wait on it.
+  "Hidden text in the PDF" gives a count, never the text.
 
-**The decision** (right on a wide screen, first on a phone). "Decision 1 of 3", what it is
-("Equation 5, page 1, in a sentence"), its state in words ("Needs your decision",
-"Decided: Edited by you"), then one sentence that says what to look at, and the item:
+**`reject` is named for what it does** (`reject_words` in `routes/review.py`): for each kind, what
+students get instead. The action posted is still `reject`, so stored results and ops counts don't
+depend on the words.
 
-- *Equation*: the PDF and the proposal at the same scale. The PDF row is a crop a little
-  wider than the equation (`compare.context_clip`: four font sizes of words on each side
-  of an inline one), so the weight of a letter can be judged against the body text (a
-  word the crop's side edges cut is painted over in the child, `--trim`, so only whole
-  words show and the crop keeps its size); the proposal's MathML is drawn under it at
-  the crop's scale (font size and left edge in
-  `cqw` from `marks.css`). The differing symbol is outlined in both: in the crop by the
-  child process (`--mark`: the glyphs of those characters inside the equation's box), in
-  the MathML by a `class="flagged"` the sanitiser adds to the tokens holding it. A short
-  table "What differs" gives the same in text (symbol, in the PDF, proposal, changes the
-  meaning: yes or no), from the equation step's own rules (`equation_step._layer_letters`,
-  `_mathml_letters`, `_letter_verdict`, `_symbol_bag`, imported, not copied): letter
-  styles ("The ω is bold in the PDF (a vector) but plain in the proposal."), symbols
-  ("The PDF has 8 where the proposal has 3.") and signs (minus, plus, plus-minus counted
-  on both sides). Nothing of this is stored: it is worked out again from the element's
-  text layer when the screen is shown. A style the text layer cannot carry is not a
-  difference: a double-struck R from an MSBM font (likewise script and fraktur) is a
-  plain "R" there, so for `\mathbb{R}` the screen says "The proposal has a double-struck
-  ℝ. The PDF's text cannot show that style, so check it in the image." instead of
-  calling the PDF's R plain (unless the R is known to come from a regular text font).
-  "What differs" shows the first five rows and folds the rest under "N more differences"
-  (F-077: a long array listed every number), and the LaTeX box opens tall and grows with
-  its text (`field-sizing: content`, at least 6 lines, at most 60% of the window); the list
-  view's box has the same live check as the split view's. The proposal is drawn in Latin Modern Math (served from `static/vendor/fonts`, see
-  its README), the OpenType math font of the family LaTeX PDFs are set in: in the
-  browser's default math font a plain omega is as heavy as a bold Computer Modern one.
-  Under them, two readings: "Read aloud roughly as: …" (the proposal's speech text) and
-  "From your PDF a screen reader gets: …" (the PDF's own text layer, `Element.text`:
-  what a screen reader reads from the PDF as it is; "nothing here" when the PDF has no
-  text for the equation). Like everything on the review screen, it is shown only to the
-  document's owner. When the checks found a difference, the PDF's text gets a reading of
-  its own, made by the same speech rules, and the words where the two readings differ
-  are marked in both (`web.speech_diff`; UX review BW12): "**omega**" against "**bold
-  omega**", with a line that says what the marks are. Only symbols are compared (letters
-  with their style, numbers, signs and relations), never the words that carry structure
-  ("to the power", "the fraction … over"), which the flat text layer cannot have; a
-  style the text layer cannot carry is never marked, and multiplication and division
-  style are left out as the checks leave them out. The marks are `<mark>` (bold,
-  underlined, the decision tint), so they do not rest on color.
-  Accept and **Keep as image**, with "Edit the LaTeX" folded (open when there is no
-  proposal or an error). When the proposal *changes the meaning* (a "Yes" in the
-  table), the fix comes first: a one-click **Use bold ω** (`compare.suggest_fix`: the proposal's LaTeX with
-  only that letter's style changed, `\boldsymbol` for Greek, `\mathbf` for an upright
-  Latin letter, `\mathbb`/`\mathcal`/`\mathfrak` for a lost letter style, or the bold
-  taken off; posted as an edit, so it goes through the same checks, and offered only
-  when those checks pass and the same comparison then finds no meaning-level
-  difference), the edit box open, and Accept as the secondary **Accept anyway**.
-  **Symbols the tool was unsure of** (a symbol the page reader named as one it was unsure of, with what else it
-  may be; `Element.alternatives`, `web/reading_chips.py`, `pipeline/page_reader_build.py`):
-  under the proposal, "Symbols the tool was unsure of" with one button for each other reading,
-  grouped by the symbol of the page reading it replaces ("Where the proposal above has `X` (said
-  "capital X"), the tool was unsure; it may be:"; "the 2nd `x`" when the symbol stands more than once). A button's words say what the choice means ("Use capital X",
-  "Use Greek rho", "Use the digit 1": from the choice's kind and the way the symbol is spoken) and
-  a hidden "in equation 3" says which item; beside it, how the whole equation would then be read
-  aloud, tied to the button with `aria-describedby`. At most three symbols of three options. Each is
-  a submit button of its own small form (`action=edit`, the whole LaTeX that choice gives), so it
-  works without JavaScript and goes through the checks, the audit record and Undo of any edit; the
-  notice that follows is the usual status region ("Your edit passed the required checks and was
-  saved."). Nothing is selected and nothing is accepted until one is pressed: the card is the
-  decision, and the choices come before the edit box and the buttons in tab order. Targets are
-  44 CSS px, the text wraps, forced-colors keeps a 2 px border, and the page's reduced-motion rule
-  removes transitions. They are shown only while the decision is open and only for the reading
-  they were made for (`ReadingAlternatives.latex` is the fix's current LaTeX; after an edit, or an
-  Undo to another reading, they are not shown), and only when there are alternatives, so nothing
-  changes for a reading with no doubts. The crop beside it is the equation's own, as for any
-  equation: no box for the single symbol is stored, so the symbol is named in words and not
-  outlined on the picture. A chosen reading is recorded as such in the review record
-  (`ReviewEdit.after["second_reader_choice"]`, a name kept for stored rows; "Edited: chose another
-  reading the tool offered for one symbol"), only when the form says it was a choice and the LaTeX is one the card offered.
-  **The other reading** (an equation the page reader and the crop read differently;
-  `EquationFix.other_latex`, `web/reading_chips.py` `other_reading_for`): under the proposal, "The other
-  reading" says why the item is asked (which of the page's reading and the close-up's is the proposal), shows the other reading's formula in the same framed row as the proposal ("Other
-  reading of equation 3", focusable, scrolls sideways), how it is read aloud, and **Use the other reading**. Where
-  it differs from the proposal in a few symbols (`reading_alternatives.from_reading`) the same chips as above
-  follow, "Where the proposal above has `x` (said "x"), the other reading had:", the same
-  `_chips` code, so typed and handwritten cards behave alike (one differing symbol is the whole reading: no
-  chip repeats the button). Same rules as the chips: submit buttons of small forms (`action=edit`, the whole LaTeX
-  the choice gives, form `origin=page_witness_choice`, a name kept for the stored rows), nothing selected, before the edit box in tab order, 44 CSS px
-  targets, forced-colors border, ordinary checks. A choice the PDF's own text contradicts is refused like a typed
-  edit, with the usual "Use my edit anyway". Shown only while the decision is open, only when the other reading
-  converts and differs from the proposal. The reading belongs to the proposal it
-  was made against: an edit replaces the equation (it is gone), an Undo brings both back. Recorded as
-  `ReviewEdit.after["page_witness_choice"]` ("Edited: chose the other reading of this equation") only when
-  the form says so and the LaTeX is one the card offered (`review.offered_latex`). Tests:
-  `tests/test_web_review_other_reading.py`.
-  Items read from an image of a page (`IMAGE_PAGE_REASON`) are never part of a bulk accept
-  ("Accept all equations ...", "Accept all clean tables"): `bulk_accept.is_bulk_candidate` and
-  `review.is_clean_table` leave them out whatever their checks say (ADR 0007, point 12). Tests: `tests/test_web_review_chips.py`,
-  `tests/test_web_review_chips_browser.py` (axe, keyboard, target size, forced-colors).
-- *Figure*: its image (the stored crop), the caption, and the alt text field with
-  **Accept**, **Save and accept** (the reviewer's own text, one step: the figure is decided) and **Save, decide
-  later** (the text is saved and the figure keeps waiting; the notice says "Saved, not accepted yet"), and, apart
-  from them, **Keep without a description**: the one choice that takes the description from students who use
-  a screen reader, so it needs a checkbox ("I understand: screen reader users get no description"; the server
-  refuses it unchecked, `FIGURE_KEEP_ACK`). The alt-text help is for the kind of figure it is
-  (`routes/review.ALT_GUIDANCE`: chart, diagram, photo, illustration, table image, other). A chart's
-  data table comes right under the image (`table_html`, in a box that scrolls sideways
-  and takes focus; its cells never break a number across lines, `table-view`), as students get it: when its
-  values were read from the image the caption is "Data read from Figure 1; the values are
-  approximate". Then the long description in its own field
-  ("Longer description for figure 1"; empty to remove it) and, with a table,
-  a **Remove the data table (keep the descriptions)** box, both saved with Save edit. The long description is cleaned
-  and checked for length (at most `figure_details.LONG_REVIEW_MAX_CHARS`, 20,000 characters),
-  a count of formulas and unconverted maths; the table cannot be edited, only removed. Accept with
-  either changed is refused like a changed alt text ("You changed the longer
-  description. Choose Save edit ..."). The long description field is shown when the
-  figure has a long description or a table, and, empty, for a chart or
-  diagram asked for a long description but left without one (the notice
-  `long_description_missing`), and for a picture of writing without a transcription (the notice
-  `picture_writing_not_transcribed`), so the reviewer can write it (text a reviewer writes or
-  changes for such a figure is recorded as its text, `FigureFix.transcribed`; the details then say
-  "Text of Figure N"); the remove box only with a
-  table. A form without these fields (the list view) keeps both, and
-  marking a figure decorative drops both. The list view shows the longer description
-  and the data table as students get them, with a link to change the rest on the review screen.
-- *Heading group*: one card. "“Teacher Support” appears 11 times as a bold line in the
-  body text size.", the first one in its band of the page (`compare.band_clip`, the
-  heading outlined), the pages it is on, **Keep as headings at level 3** and **Make bold
-  text**, "Choose another level" folded (open when keeping them at the proposed level
-  would skip a level), and "Decide them one by one" folded below: each heading's own picture with
-  **Keep heading** and **Make it bold**, on the review screen (the form sends `stay=<group key>`, so the
-  reviewer comes back to the group while any heading of it waits). The band is
-  snapped to whole lines in the render child (`pdf_probe.snap_band`, from the page's own
-  text): the line across its top comes in whole (a box title right above a heading is
-  the context that matters), a later line across its bottom is left out, the words its
-  right edge would cut are painted over (each line ends on a whole word), and with
-  nothing above the heading it starts just above it. Once decided, the card says what
-  the headings are now ("All 11 were made bold text.") and offers the other choice again
-  for all of them ("Change all 11: Keep as headings at level 3"; `scope=all`, so the
-  group decision acts on every heading of the group, decided or not, and leaves alone
-  the ones already that way).
-- *Single heading*: its band of the page, text and level, a level select, Accept and
-  **Make bold text** (or **Make plain text**, when the line is not bold in the PDF).
-- *Table* (below, "The table card").
-- *Places of a page with the same doubt and the same answer* (three right-to-left paragraphs whose
-  word order may be wrong, nine figures with one description): one card that shows each place, its
-  picture from the PDF (for text, the page itself) and what the output would say. **Accept all 3**
-  accepts the ones still waiting that can be accepted as they are; nothing the card does not show
-  is accepted, and a card drawn before another write is refused like any other. Each place's name
-  opens it alone ("Back to all 3 places"), where it can be edited or kept as an image; the others
-  keep waiting on the card. The pipeline joins them (`core.triage.join_places`, a shared "sg-"
-  group key), so every count of decisions counts the card once.
-- *Pages kept as images* (handwritten, scanned, nothing readable, or handwriting on a
-  typed page; docs/layout.md "Hidden text and page types"): one card for every page of
-  one reason (`routes/review.py page_group_view`; their fixes share a "pg-" group key).
-  It says which pages and what they are ("Pages 2 and 3 are handwritten."), what students
-  get ("They were not read. In the HTML each page is an image marked “Not converted”, so a
-  student using a screen reader hears only that."); while the job page offers "Read the pages
-  kept as pictures" (`states.read_pages_step`), the card offers it to the owner too; when "Convert
-  scanned or handwritten pages" was checked and the page was tried and stayed an image,
-  says instead that it could not be read this time ("Pages 1 and 2 could not be read this
-  time."; `PAGE_GROUP_NOT_READ`, whatever reason the page was kept for: the fix keeps the reason
-  of a page never sent, so the words come from the pass's record, `outcome.tried_pages`,
-  ux-instructor row 6) and why in one more sentence ("The tool tried to read page 3 from an
-  image, but the model's answer could not be used."; `reading_note`, from the page's
-  `ImagePageRecord.outcome`, a code per page, never text), in the list and the one-at-a-time
-  view alike. Where the outcome may change on another try (`outcome.READ_AGAIN_OUTCOMES`: a
-  refusal, an unusable answer, a timeout or a service error, none of which the step cache keeps),
-  the owner's card has "Read the pages again", the job's "Convert the missing parts" try
-  (`/jobs/<id>/retry`), which the job page offers under the same name in its "Pages kept as
-  pictures" note; the job page's note, its "Not handled" lines and each item's reason say the same
-  (`messages.NOT_READ_REASON`, `NOT_READ_NOTICE`). The card shows the
-  first page's image and the pages it is on, and has one button, **Keep as image** (each one's Keep as image,
-  `web.review.apply_to_waiting`),
-  with the hint "To make them accessible, type them up (for example in LaTeX or Word) and
-  upload the typed version." (for pages of drawings or writing nothing could be read
-  from, "describe it in your source file (for example as a figure with a description)").
-  "On pages 2 and 3" links each page number. Each page of a waiting group counts the
-  decision in the page strip. "Hidden text in the PDF" (folded) gives only a count of the
-  hidden characters that were not used, never the text. There is nothing to accept and
-  no promise of a later conversion. The wording is the beta wording.
-  Under the first button, for whole pages kept as images (not handwriting on a typed page,
-  whose typed text was converted), **Leave this page out of the HTML** ("Leave page 3 out of
-  the HTML" for each page when there are several; `templates/_leave_out.html`). It posts to
-  the page tools' omit route (`POST /jobs/{id}/pages/{n}/omit`, T3-16) with `after=review`: the
-  page, its fixes and its notices move into `result.omitted`, the file says the page is not
-  there, and the reviewer goes on to the next decision. The hint says that decisions still waiting on the
-  page go with it, and each button says how many. It is recorded like any structural
-  edit, so the notice after it has Undo, and "Put it back" in the page tools works as before.
-  The last page of a document cannot be left out.
+**After an answer** the form redirects (303) to the next open decision after this one
+(`queue.next_open`, wrapping round), or to the done panel, which says how the document stands
+from the job's own state (`SplitBuilder.ready`, `ReadyView`) and leads to the downloads. A job
+that stopped early shows its outcome instead, with no download. The next question takes focus
+(`autofocus` on a `tabindex="-1"` heading, so it works without JavaScript; there is no URL
+fragment, which would cancel it) and is described by `#decision-notice`, the status line that
+says what the last answer did. A refused edit comes back on the same decision (422) with the error
+summary and the field open.
 
-**"Reject" is named for what it does** (UX review MF14), per kind
-(`routes/review.py reject_words`): "Keep as image" for an equation, "Keep without a
-description" for a figure, "Keep as image" for a table, "Make bold text" or "Make plain text" for a heading, "Keep the
-original" otherwise. A line under the buttons, tied to the button by
-`aria-describedby`, says what that means for students ("Keep as image: Students see a
-picture of the original; screen readers hear the PDF text of the equation, as written in the
-PDF."; "Equation not converted" is what they hear only when the PDF has no text there),
-and the notice after it and the item's state say the same in other words ("Kept as an image by
-you"). The action posted is still `reject`; stored results, ops counts and the output
-are unchanged.
-
-"Details for this item" (folded) keeps the confidence, every failed check with its
-sentence and code. Previous and next decision links close the card. After Accept, Save
-edit or the "Reject" button the form redirects (303) to the next decision still open
-after this one (`queue.next_open`, wrapping round), or to the done state, the finish
-line as the job page says it (`SplitBuilder.ready`, from the job's state and
-the summary): **Ready to post** or **Ready** with what remains ("2 tables are shown as
-images that screen readers cannot read."), after the finish line ("You reviewed 3 of 5
-flagged parts, the last on October 9."), then **Download the
-HTML file**, "Preview the student version", a line on reading it through before sharing
-(and the notes, optional), "How to post it in your course" and "Back to the results". A
-job that stopped early shows its outcome instead, with no download button. There the
-decision's heading takes focus
-(`autofocus` on the `tabindex="-1"` heading, which works without JavaScript; no URL
-fragment, which would cancel autofocus) and is described by a status line above it:
-"Equation 1: Accepted. 2 decisions left." The page title starts with the position
-("Decision 2 of 3: Review …"). A refused edit comes back on the same decision (422) with
-the error summary and the field open.
-
-**Tier, sources and the risk order (`core.triage`).** `tier_for(fix)` is the one place a tier
-is decided (required, optional or none): a fix is required when the pipeline asked for a decision
+**Tier, sources and the risk order (`core.triage`).** `tier_for(fix)` is the one place a tier is
+decided (required, optional or none): a fix is required when the pipeline asked for a decision
 (`Fix.review`, which a review never changes) or is waiting for a person whatever its stored tier
-says, as in a result stored before tiers existed. Every counter and the review queue call it.
-`SOURCES` is the one table of what can raise a required decision: `pipeline` (the conversion's
-own steps and the reading of a scanned page), `text` (layout doubts a paragraph or list item:
-`text.rtl_order`, `text.option_labels`; the text-layer check puts back lines the page reader
-left out: `text.lines_missing`), `source_read` (a LaTeX or Word source: a picture with no
-file, a formula that could not be read) and `decoration` (a figure called decorative that nothing
-proves is). Each row says whether its flags are doubts or rules and, for a row with one, its
-band. A fix keeps the list of sources that raised it (`Fix.sources`, empty meaning `pipeline`,
-so older results are unchanged); a second source that flags a fix already asked for adds its name
-(`add_source`) and makes no second decision; a name outside the table is refused when the fix is
-built. A row is added by the item that brings its source; a source with no row can raise nothing.
+says, as in a result stored before tiers existed. Every counter and the queue call it. `SOURCES`
+is the one table of what can raise a required decision: `pipeline` (the conversion's own steps),
+`text` (layout doubts: `text.rtl_order`, `text.option_labels`, `text.lines_missing`), `source_read`
+(a LaTeX or Word source) and `decoration` (a figure called decorative that nothing proves is). A
+source with no row can raise nothing, and a name outside the table is refused when the fix is
+built. A fix keeps the list of sources that raised it (`Fix.sources`, empty meaning `pipeline`); a
+second source adds its name (`add_source`) and makes no second decision.
 
 `risk_rank(fix)` puts a required decision in one of five bands, fixed when it is asked
-(`Fix.band`, set by `stamp`: a review changes the checks and the status the band is read from,
-and the numbers of the one-at-a-time view must not move). 1: nothing usable was made for content a
-student cannot get another way (a formula, figure or table kept as it was, a page kept as a
-picture). 2: what a student reads is or may be wrong (a failed check, a text doubt, an unproven
-decoration). 3: order or structure of a page (no source raises it yet). 4: confidence under the
-bar with no failed check. 5: repeated headings and other weak structure. The one-at-a-time view
-(`web.queue`) walks the bands in this order and, inside a band, in page and reading order; the
-list view keeps its sections by kind and orders each section the same way. Once every decision of
-bands 1 to 3 is decided (there was at least one) and some of bands 4 and 5 are left, both views
-say how many lower-risk decisions are left and that the document stays a draft until every
-decision is made (`triage.stopping_line`, `queue.stopping_words`; it
-never says the document can be shared, because a band 4 reading can be wrong and a document
-with a decision open is a draft). `review_load` also counts required decisions by
-band, by opening source and by class (`required_by_band`, `required_by_source`,
-`required_by_class`).
+(`Fix.band`, set by `stamp`: a review changes the checks the band is read from, and the numbers of
+the decisions must not move):
 
-**Target sizes.** Undo is 44 CSS px high and wide. The marks on the page image are at least 24
-px (WCAG 2.5.8, overlapping no other mark) and are grown to 44 px wherever the page has room
-around them (`web.marks._grow`): a mark in a quiet part of the page is a 44 px target, one
-between neighbors keeps 24 px with space around it. The drawn frames do not change.
+1. nothing usable was made for content a student can't get another way;
+2. what a student reads is or may be wrong (a failed check, a text doubt, an unproven decoration);
+3. order or structure of a page (no source raises it yet);
+4. confidence under the bar with no failed check;
+5. repeated headings and other weak structure.
 
-**Undo** (MF14). The status line after a decision has an **Undo** button (one Shift+Tab
-from the heading that took focus). It puts back every fix the job's last review write
-changed, from the `before` snapshot its `ReviewEdit` stored (status, proposal, checks and
-`reviewed`; `web.review.undo_last`), re-renders the HTML once and is a write of its own
-(counted, recorded as `undo` ReviewEdits), then lands on the item again ("Undone. It is
-waiting for your decision again."). It undoes only "what I just did": the form carries
-the version that write made, so a decision made since (in another tab) refuses it
-("Nothing was undone: this document changed after this page was opened."), and an undo is
-never offered for an undo. Edits stored before snapshots held the checks cannot be
-undone, so Undo is not offered for them. The list view offers "Undo the last decision" the
-same way.
+The queue walks the bands in this order and, inside a band, in page and reading order; the list
+view keeps its sections by kind and orders each the same way. Once every decision of bands 1 to 3
+is made and some of 4 and 5 are left, both views say how many lower-risk ones are left and that
+the document is a draft until all are made (`triage.stopping_line`, `queue.stopping_words`). They
+never say it can be shared: a band 4 reading can be wrong. `review_load` counts required decisions
+by band, source and class.
 
-**Your decisions apart** (MF14) **and lines that name their item** (MF15). Below the
-optional items, "Your decisions (N)" (folded) lists what the reviewer decided, in the
-queue's order, then any other item they changed: "Equation 1, page 1 *ω* Edited by you.",
-"Repeated heading, 3 times “Teacher Support” All 3 were made bold text." Each line of
-both folded lists says what the item is, not only its number: a heading's words, the
-start of the alt text (60 characters), or the equation itself, small (re-serialised
-MathML). The list view splits "Accepted or decided" the same way into "Your decisions"
-and "Accepted automatically", and its folded summary lines name the item too.
+**Undo.** The notice after an answer has Undo. It puts back every fix the job's last review write
+changed, from the `before` snapshot of its `ReviewEdit` (`web.review.undo_last`), and is a write of
+its own, recorded as `undo`. It undoes only what was just done: the form carries the version that
+write made, so a write made since refuses it, and an undo is never offered for an undo. Edits
+stored before snapshots held the checks can't be undone, and Undo isn't offered for them. With
+JavaScript the words that had been typed come back as well ("Drafts" below).
 
-**Edits are checked like proposals** (MF3; `web/edit_check.py`). Save edit used to run
-only the LaTeX and MathML checks, so "bold ω" typed as words (read "b o l d omega"), or a
-plain ω where the PDF has a bold one, was saved without a word and the warning that asked
-for the decision went away. Now an edit gets what the equation step runs on a proposal:
-the same cleaning, the LaTeX validators, the conversion, the MathML checks, the spoken
-version, and the cross-checks against the PDF's own text (letters, digits and Greek
-letters; letter styles, such as a vector's bold, and the style of each letter against its glyph's font; signs and relations; a reading that goes on past the box is compared with the glyphs it covers, `docs/steps.md`), with the step's
-check names and codes. For a job read for a course, the
-check runs with that course's notation in force (`web.notation.in_force`, the options
-the run had): a letter the course writes bold is evidence for the style check where the
-PDF shows no bold at all, and the spoken version reads it by its meaning ("vector d"),
-as for the proposal. What fails is said in plain words, in three kinds:
+**Your decisions** (folded) lists what the reviewer decided, apart from the optional items. Each
+line says what the item is (a heading's words, the start of a description, the equation itself),
+not only its number. The list view separates the reviewer's decisions from what was accepted
+automatically the same way.
 
-- *cannot be used* (an error-level check: an unknown command, unbalanced braces, LaTeX
-  that does not convert): never saved; the message names the problem without codes
-  ("Your LaTeX was not saved. It has one more { than }: add the missing }.", "\omegaa is
-  not a command this tool supports");
-- *differs from the PDF where that changes the meaning* (the codes that make a proposal a
-  required decision: `symbol_mismatch`, `text_layer_mismatch`, `style_mismatch`, `course_notation_mismatch`, `glyph_style_mismatch` (for a
-  proposal these are notes, except the course's own notation, since 2026-12-05; a typed edit is held to
-  all three: a person is present and has **Use my edit anyway**, and an edit has no second reading to
-  settle it), `sign_mismatch`, `number_mismatch`, `case_mismatch`, `species_mismatch`, `accent_mismatch`):
-  not used. The card says what differs, in the compare table's words
-  ("The ω is bold in the PDF (a vector) but plain in your edit."), and offers **Use my
-  edit anyway** (the PDF's text is sometimes wrong). Choosing it saves the edit with the
-  failed checks kept on the fix, and its `ReviewEdit` records `"anyway": true`;
-- *small notes* (a cosmetic style, no spoken version): saved, and listed.
+**Edits are checked like proposals** (`web/edit_check.py`): the same cleaning, LaTeX validators,
+conversion, MathML checks, spoken version and cross-checks against the PDF's own text
+(docs/steps.md), with the step's check names and codes, and with the course's notation in force
+(`web.notation.in_force`). What fails is one of three kinds:
 
-Saving the LaTeX, alt text or level the item already has is refused too ("Nothing
-changed. Choose Accept to keep it as it is, or change the LaTeX first."), so it is never
-recorded or counted as a correction. (Saving a rejected item's proposal unchanged puts it
-back, as before.)
+- *It can't be used* (LaTeX that does not convert): never saved.
+- *It differs from the PDF where that changes the meaning* (`symbol_mismatch`,
+  `text_layer_mismatch`, `style_mismatch`, `course_notation_mismatch`, `glyph_style_mismatch`,
+  `sign_mismatch`, `number_mismatch`, `case_mismatch`, `species_mismatch`, `accent_mismatch`): not
+  used until the reviewer presses "Use my edit anyway", because the PDF's text is sometimes wrong.
+  That saves the edit with its failed checks, and the `ReviewEdit` records `"anyway": true`. Some
+  of these are only notes on a proposal; a typed edit is held to all of them, because it has no
+  second reading to settle it and a person is there to answer.
+- *Small notes* (a cosmetic style, no spoken version): saved, and listed.
 
-With JavaScript, the LaTeX is checked while it is typed: htmx posts it to
-`/jobs/{id}/review/{element_id}/check` after a 0.6 s pause (`hx-sync` drops a request
-overtaken by the next), and the server answers with a fragment (`_edit_check.html`): the
-edit as it would look, roughly how it is read aloud, and the same three kinds of finding.
-One short sentence goes into the field's polite live region ("Your LaTeX differs from the
-PDF where it changes the meaning. The problem is listed below."), which also describes
-the field, so a screen reader hears the state, not the whole list. The route stores and
-logs nothing but the request line; signed out it answers 204 and leaves the page alone.
-Save edit runs the same function, so the two never disagree.
+Saving what the item already has is refused, so it is never counted as a correction. With
+JavaScript, htmx posts the LaTeX to `/jobs/{id}/review/{element_id}/check` 0.6 s after typing stops
+and shows the same findings from the same function (`_edit_check.html`). One short sentence goes
+into the field's live region, not the whole list. The route stores nothing and, signed out, answers
+204 and leaves the page alone.
 
-**Stale tabs** (MF12). Every review write (a decision, a group decision, Undo)
-counts itself on the job, inside its transaction after the row is locked
-(`web.review.bump_result_version`, `jobs.result_version`), and every review form, in both
-views, carries the number its page was drawn at (`version`). What refuses a form depends on
-what it acts on (`routes.review.refuse_stale`). A write on one item (a decision, an edit, an
-item's words, "Ask the model to read it again"), on a group's members or on the items of a many-item action (accept
-many, accept the clean tables, relettering a symbol) is refused only when a write since the
-page was drawn changed one of those items; the writes since are read from the `ReviewEdit`
-rows, which record the number each write made, so no form field or column is added, and the
-write is applied to the newest stored result under the row lock. Two tabs, or two cards decided
-one after the other from one page, therefore both save. A write that depends on the whole
-document is refused when anything changed: Undo, a page left out or put back, a region added
-and "Not an equation". So is any write since that left no row (the tool's own, a setting
-change). A form that sends no version is never refused. A refused form gets a 409, nothing
-applied: the decision is shown as it is now, with "Your choice was not saved. This item was
-changed in another tab or window after this page was opened. … Equation 1 is now: accepted by
-you." (a group or many-item action names the items that changed) and a **Reload this page** link (by GET; reloading
-the POST would only send it again). What was typed stays in the field. The notice takes
-focus, like the error summary. A form without the field (a page from before this release,
-a script) is not refused: the guard is for tabs, not a lock.
+**Accept never drops an edit.** Accept and save share a form. Accept with a changed field is
+refused on that field, with the change kept. Fields the form did not send are not compared. With
+JavaScript the bar offers only the answer that fits what is in the fields.
 
-**When the session ends** (MF19; `web/return_to.py`). A session ends when the reviewer
-signs out on another device (that ends every session of the account) and after 7 days.
-A decision posted then used to give "This form has expired" or a bare 401, and sign-in
-always went to My documents. Now:
+**Stale tabs.** Every review write counts itself on the job, inside its transaction after the row
+is locked (`web.review.bump_result_version`, `jobs.result_version`), and every review form carries
+the number its page was drawn at (`version`). What refuses a form depends on what it acts on
+(`routes.review.refuse_stale`):
 
-- a page asked for while signed out is remembered, and signing in goes back to it
-  (`auth.finish_login`), so a deep link to a decision survives sign-in. The pages are the GET
-  routes whose function takes the signed-in or the admin user, collected from the routers
-  when the app is made (`return_to.build_pages`), so a new page is covered with no list to
-  update. A request the browser makes for a page's picture, stylesheet or status poll
-  (`Sec-Fetch-Dest` other than `document`) is not remembered, so signing in never lands on
-  a picture;
-- a page that asks for a piece of itself in the background (htmx: the job page's two polls, My
-  documents, a course's documents, a batch, the parts preview) and meets an ended session is
-  sent whole to the sign-in page (401 with `HX-Redirect`). The page the browser is on (htmx's
-  `HX-Current-URL`, path and query only, through the same check) is remembered, and the
-  sign-in page opens with a focused notice: "Your session ended. A session ends when … Sign in
-  again to come back to the same page." (`return_to.signed_out_htmx`). The live check of a
-  typed equation is the exception: signed out, it answers 204 and changes nothing;
-- a decision (or Undo) posted while signed out answers "Please sign in again. Your session
-  ended, so this was not saved. … Sign in again to come back to the same decision.", with
-  the sign-in buttons on the page; signing in lands on that decision. When the cookie
-  itself expired (its CSRF token with it) the page is the same, not "This form has
-  expired". The same holds for any form, not only a decision: posted with nobody signed in
-  it gets the signed-out page. A form whose token is from before the reviewer signed in again
-  (in another tab) says the form has expired and links **Back to the decision**;
-- with JavaScript, what is typed into a decision's fields is kept as a draft in this
-  tab's `sessionStorage`, under the form's address (ids only; plus the form's
-  `data-draft-key` where two forms post to one address, as a table's cell form, keyed by
-  the cell, and its headers form do), and put back when that
-  decision is shown again, with a line under the field ("What you typed before is back
-  here. It is not saved yet.") that the field's description includes. The sign-in page
-  for that form says the text is kept. A draft never leaves the browser and is gone when
-  the tab is closed; it is forgotten when the decision is saved (every form of that
-  address), when the page is drawn with that text anyway, and on Sign out in that tab.
-  When the browser has no room left for a draft (storage full), a status line under the
-  form's first field says "This draft could not be saved on this device." (once; it goes
-  when a draft is stored again) and the older draft under that key is dropped, so a stale
-  one is not put back and nothing claims protection that is not there.
-  Choosing a table cell from the list is navigation, so it keeps no draft.
+- A write on one item, on a group's members or on the items of a many-item action is refused only
+  when a write since then changed one of those items (read from the `ReviewEdit` rows, which record
+  the number each write made). Two tabs, or two cards answered one after the other from one page,
+  both save.
+- A write that depends on the whole document is refused when anything changed: Undo, a page left
+  out or put back, a region added, "Not an equation", a paragraph split.
+- A write since that left no row (the tool's own, a setting) refuses both.
 
-Only pages of this app are remembered (the GET routes that take the signed-in or the admin
-user, with a plain path and a query of ids and numbers), so it is not an open redirect:
-`//elsewhere.example`, `..`, the static files and anything else are neither remembered nor
-followed. It lives in the signed session cookie, which signing in clears.
-The server never sends typed text back on these pages.
+A refused form gets a 409 and nothing is applied: the decision is shown as it is now, the notice
+takes focus, what was typed stays in the field, and the reload link is a GET. A form that sends no
+version is not refused: the guard is for tabs, not a lock.
 
-**Keyboard** (BW11). "Skip to the decision" is the second Tab stop (after "Skip to main
-content"); it moves focus to the decision's heading, and from there the first control of
-the decision is at most three Tab stops on (five from the top of the page). Focus after a
-decision, an error and a refused stale write is described above.
+**When the session ends** (`web/return_to.py`).
 
-**Optional items (M)**, folded, below the decision: each a link ("Equation 2, page 1")
-and a short note ("A letter's style differs slightly; the meaning is the same."; for a
-style the PDF's text cannot show, "The proposal has a double-struck ℝ, a style the PDF's
-text cannot show."). Opening
-one shows it in the decision's place ("Optional item", "Accepted, with a note"), still
-editable, with a link back to the decision at hand.
+- A page asked for while signed out is remembered, and signing in goes back to it
+  (`auth.finish_login`). The pages are the GET routes whose function takes the signed-in or the
+  admin user, collected from the routers when the app is made (`return_to.build_pages`), so a new
+  page needs no list. Only such an address, with a plain path and a query of ids and numbers, is
+  remembered, so it is not an open redirect. A request for a picture, a stylesheet or a poll
+  (`Sec-Fetch-Dest` other than `document`) is not remembered. The address lives in the signed
+  session cookie, which signing in clears.
+- A page that polls and meets an ended session is sent whole to the sign-in page (401 with
+  `HX-Redirect`, `return_to.signed_out_htmx`), and htmx's `HX-Current-URL` is what is remembered.
+- A form posted while signed out answers with the sign-in page, says it was not saved, and signing
+  in lands on that decision, also when the cookie itself expired. A form whose token is from before
+  the reviewer signed in again says it has expired and links back to the decision. The server never
+  sends typed text back on these pages.
 
-**The page** (left on a wide screen, sticky, below on a phone). "Page 1 of 16", the pages
-as numbered links with "N to decide" only where a decision is open (an open decision
-counts on the page of its first heading still waiting, so the pages add up to the total),
-a legend (only the kinds of mark on the page), "Show accepted (N)", and the page image
-in its own named, focusable scroll region ("Page 1 image with 5 marks"). Every fix on
-the page is marked by a link to it:
+**Drafts.** With JavaScript, what is typed into a decision's fields is kept in this tab's
+`sessionStorage` under `readablestem.draft:<form address>` (with `#<data-draft-key>` where two
+forms post to one address) and put back when that decision is shown again, with a line that says
+so. When the answer is saved (`data-saved`, `data-saved-also` on the notice) the drafts of that
+address go, and what was typed for the last save is set aside under
+`readablestem.draft:last:<form address>`; Undo (`data-undone`) brings it back. Cancel
+(`data-forget-draft`) and signing out in that tab forget them, and nothing leaves the browser. When
+storage is full the page says so and drops the older draft, so nothing claims protection that is
+not there.
 
-| Mark | Shape | Text |
-|---|---|---|
-| A decision still open | solid frame, numbered disc beside it (the decision's number) | "1: Equation 5, needs your decision (1 of 3)" |
-| A heading group's heading on another page than the one its decision counts on ("Same decision, other page") | thinner frame, the number in an outlined disc | "1: Heading 24, “Teacher Support”, repeated heading, part of decision 1 of 3 (first on page 1)" |
-| The selected one | thicker blue frame, blue disc, `aria-current` | the same |
-| An optional item | dashed frame; "Note" label on hover, focus or selection | "Note: Equation 2, optional item" |
-| Accepted or decided | dotted frame (a check mark on hover, focus or selection), only with "Show accepted" | "Heading 1, accepted automatically" |
+**The page and its marks.** Page numbers are links, with a count where a decision is open; an open
+group counts on the page of its first item still waiting, so the pages add up to the total. Every
+fix on the page is a link on the picture, in one of these states:
 
-So a page whose chip has no "N to decide" never shows a solid decision mark: a group
-counts on the page of its first heading still waiting, and its headings elsewhere get
-the lighter mark.
+| Mark | Shape |
+|---|---|
+| A decision still open | solid frame and its number |
+| A group's item on another page than the one it counts on | thinner frame, the number outlined |
+| The selected one | thicker frame, `aria-current` |
+| An optional item, or a notice about text | dashed frame; its "Note" label on hover, focus or selection |
+| Accepted or decided | dotted frame, only with accepted items shown |
 
-A mark is two boxes (`web.marks`, positions from `marks.css`; the CSP allows no inline
-styles): an invisible link, the clickable area, at least 24 x 24 CSS px (WCAG 2.5.8) at
-the smallest size the page is drawn (the page frame is at least 36rem wide at every
-window width, about 1 CSS px per point for a Letter page, and scrolls inside its region
-when narrower), and inside it a frame that hugs the item, so frames never cross the
-lines above and below. On a dense page (an inline equation on every line, accepted ones
-shown) links that size would overlap, and a click in the overlap would go to the wrong
-item: overlapping links are pushed apart, each by part of the overlap, never so far that
-a link stops covering the middle of its own item (pairs squeezed along one axis are
-tried along the other). The frames stay put. The layout covers every fix of the page,
-shown or not, so no subset a view shows overlaps. Only links that can ever touch are compared,
-in the order all pairs would have been, and the work is bounded (`marks.TRIES_PER_MARK` pairs
-tried for each mark): 200 marks that can be separated take about 12 ms, and a page whose
-elements overlap each other, which cannot be separated whatever is done, stops at the bound
-with those links still overlapping, as it did before after about 2.7 s of rounds. A mark's number sits left of its
-frame, or for an equation in a line of text in the page margin on the same line (its
-"Note" label and check mark too), so it covers no word. Numbers of neighboring lines are 22 CSS
-px high and the lines 12 pt apart, so numbers that would cover each other move along their line
-to a free place (`marks._space_tags`: in a margin one of the places one number wide that fit in
-it, nearest first; beside a frame further left; where none fits they stay), at the sizes of the
-smallest page, whatever is decided.
-Each mark is a named link on the picture (its number or "Note", kind and state); there is no
-second list of the marks under the image: in the sticky pane it took the room of the picture and
-ran over the footer (2.4.11), and the marks and the page tabs already do its job. The pane holds
-the page's heading, its tabs, the legend and the picture only; the page's notes (the reader's
-notes, slips and the checks against the PDF's text) follow it as `.page-notes-area`, in the
-flow of the right column on a wide screen and under the picture on a narrow one. The marks keep their own colors in forced-colors mode
-(`forced-color-adjust: none` on the page frame): the page image stays white whatever the
-theme, and system colors would make them white on white. The page itself never scrolls
-sideways (320 CSS px included).
+The legend names only the kinds on the page. There is no second list of marks: in the sticky pane
+it took the room of the picture and ran over the footer (WCAG 2.4.11).
 
-**Marks stylesheet.** One per page, `marks.css?page=N`, and the screen links the one of the
-page it shows (and, for an equation's card, that equation's page when it is another, where its
-proposal is sized under its crop). The stylesheet is a pure function of the page's inputs:
-the boxes of the fixes and of the notices that get a mark, which of them are inline, how far
-the page's content reaches, the page's size, the font size and box of each equation on it, and
-`marks.PLACEMENT_VERSION` (bump it when `place` or the rules written from its marks change).
-The `ETag` is a hash of exactly those (`PageMarks.etag` in `routes/split.py`), so it is
-computed without placing a mark, and a decision does not change it: a mark's state (open,
-accepted, current) is a class on its link, not geometry. What can change it is what moves or adds a
-mark: an element's box, a page edit, a notice that appears or goes with a decision on text.
-The screen's link carries that tag (`marks.css?page=N&v=<tag>`). When `v` is the page's current
-tag the answer is `private, max-age=31536000, immutable`: the file for that address never
-changes, so the browser keeps it and a decision on the same page asks for nothing (it was a
-request on the way to the first paint, about 60 ms on a quiet server and more under load). A new
-page, or marks that moved, is a new address. Without `v`, or with one from a screen drawn before
-the marks moved, the answer is `private, no-cache`: the browser asks every time, and gets a 304
-when the tag still holds. The stylesheet blocks the first paint on purpose: it is one small file (about 11 KB
-raw, 2.7 KB sent, for a page of 43 marks) and a mark without its rule would show at the top of
-the page image, and `app.js` reads a mark's place to scroll it into view.
+A mark is two boxes (`web.marks`): an invisible link, at least 24 CSS px each way at the smallest
+size the page is drawn (`.page-frame` is at least 36rem wide and scrolls in its own region) and 44
+px where there is room, and inside it a frame that hugs the item. On a dense page overlapping links
+are pushed apart, each by part of the overlap and never so far that a link stops covering the
+middle of its own item. The layout covers every fix of the page, shown or not, so no subset
+overlaps. The work is bounded (`marks.TRIES_PER_MARK`): elements that overlap each other can't be
+separated and stop at the bound. Numbers stand beside the frame, or in the margin for an equation
+in a line of text, and move along their line where they would cover each other
+(`marks._space_tags`). In forced-colors mode the marks keep their own colors, because the page
+picture stays white whatever the theme.
 
-**Page images.** Rendered when the browser asks, from the job's own upload, in the
-upload probe's child process (`python -m readablestem.web.pdf_probe render ...`, 768 MB
-address space cap, 20 s timeout; `web.page_images`), never in the web process: a page
-that crashes MuPDF kills a child. Whole pages at 144 dpi (long side at most 2000 px),
-regions at most 1600 px, never more than 2400 px whatever is asked. A render needs a
-slot (`page_images.render_slot`), taken *before* the upload is loaded, so no waiting
-request holds a copy of the PDF: two per person (a review page asks for two images at a
-time; one more is refused at once with a 429 and `Retry-After: 2`, so one signed-in
-user's burst cannot tie up the instance), two children at once per instance (a request
-waits at most 3 s for one, then 503). A burst of 150 requests from one user now renders
-two images and refuses the rest at once, and other pages stay fast. Nothing is stored
-and nothing is cached: the responses carry `Cache-Control: private, no-store`
-like the crops, a job past its retention time or deleted answers 404 (`job_access`), and
-someone else's job 404 too. A failed render answers 503 (logged as `page_image_failed`
-with a code, no content); the decision still works, and the screen says the image could
-not be shown (with JavaScript) and points to the list view.
+**Marks stylesheet.** The CSP allows no inline style, so the positions are in
+`marks.css?page=N`. It is a pure function of the boxes on the page, the page's size, the
+equations' font sizes and `marks.PLACEMENT_VERSION` (bump it when `place` or the rules written from
+its marks change). The `ETag` is a hash of those inputs (`PageMarks.etag` in `routes/split.py`), so
+no mark is placed to compute it, and a decision doesn't change it: open, accepted and current are
+classes. The screen links it with that tag as `v`, and then the answer is `private,
+max-age=31536000, immutable`. Without `v`, or with an old one, it is `private, no-cache` and gets a
+304 while the tag holds. It blocks the first paint on purpose: a mark without its rule would show
+at the top of the picture, and `app.js` reads a mark's place to scroll to it.
 
-**Page sizes.** The marks need each page's size in points: `DocumentResult.page_sizes`
-(0-based page -> width, height, as layout measured it) is stored with every result from
-this release on. A result stored before it has none, so the screen asks the PDF once
-(`sizes` in the same child, in a render slot) and stores the answer in the job's
-`result_json` (only that key is added; the result still loads as before), so the next
-view, its `marks.css` and its region images start no child for it; if that fails too,
-the page is shown without marks ("The marks could not be placed on this page") and every
-item is still in the list view.
-Results stored before review tiers load as before (`default_review`), each waiting heading
-then its own decision.
+**Page images.** Rendered when the browser asks, from the job's own upload, in the upload probe's
+child process (`python -m readablestem.web.pdf_probe render ...`, 768 MB address space, 20 s), never
+in the web process: a page that crashes MuPDF kills a child. Whole pages are at 144 dpi (long side
+at most 2000 px), regions at most 1600 px. A render needs a slot (`page_images.render_slot`), taken
+before the upload is loaded, so no waiting request holds a copy of the PDF: two for each person (a
+third is refused at once, 429 with `Retry-After: 2`) and two children for each instance (a request
+waits at most 3 s, then 503). Nothing is stored or cached (`private, no-store`), and a job past its
+retention time, deleted, or someone else's answers 404. A failed render answers 503 (logged as
+`page_image_failed` with a code, no content). `app.js` asks once more after 1.5 s and then says the
+picture could not be shown; the decision still works.
 
-**The table card** (`web/table_card.py`, `templates/_table_card.html`). Tables are a
-review group like the others (equations, figures, tables, headings), so a table kept as
-an image is a decision the screen shows and the job can be done. The card has:
+**Page sizes.** The marks need each page's size in points, stored with the result
+(`DocumentResult.page_sizes`). A result stored without them gets them from the PDF once (`sizes` in
+the same child) and only that key is added to `result_json`. If that fails, the page is shown
+without marks and every item is still in the list view.
 
-- the table in the PDF (`/regions/{id}.png`: the box layout found, outlined, with a
-  little page round it snapped to whole lines like a heading's band, so the caption
-  above it comes in whole) and, under it, the proposal as the student would get it:
-  `pipeline.table_html.render_table`, the output's own serialiser (cell text escaped,
-  math cells as MathML rebuilt from an allowlisted tree), in its own named, focusable
-  box that scrolls sideways when the table is wider than the card. Its cells keep whole
-  words, and every cell has a rule round it, so a cell spanning the wrong rows or
-  columns shows. Its label says whether the document has it now ("Proposal, as students
-  would get it", "Rebuilt, as students get it", "Proposal (the document has the image
-  instead)");
-- **What the checks found** (`table_card.TableCard.findings`): the step's failed checks as sentences from
-  `web/messages.py` (a table check with no sentence of its own is named by the part of the table it is
-  about: "A check on the header cells of this table did not pass ..."), and any structural problem of the
-  proposal's grid (`core.types.grid_problems`, `web.review.GRID_PROBLEM_SENTENCES`) that no check already
-  reported. Each finding has the one correction that answers it: **Use the first row as headers**, **Use
-  the grid read from the PDF**, or **Change the table** (opens the folded place below). The codes stay in
-  "More about this item". A failed check of the words (`table.cell_text`: `text_mismatch`,
-  `cell_mismatch`, `row_mismatch`) or of a math cell (`table.math_symbols`, `table.math_signs`,
-  `table.math_style` when it changes the meaning) also lists **Cells that differ**, in a list under its
-  sentence: each cell by its row and column, with the nearest header in brackets where the table has
-  one ("Row 3 (Ball), column 2 (Distance (m))"), the cell in the rebuilt table and the PDF's text where it
-  stands. The same cells are marked in the table above (`class="cell-differs"`: a dashed frame and a ≠
-  sign, so color carries nothing). The list is worked out when the card is drawn, from the proposal and
-  the grid read from the PDF, by the table step's own comparison (`table_step.text_differences`,
-  `maths_differences`), so a difference in spacing or in a spelling that the check folds is not listed;
-  nothing is stored (a `Check` stays free of cell text). It stops at 8 cells, then says how many more
-  differ. When the two grids cannot be compared cell by cell (another number of rows or columns,
-  merged cells that differ, no PDF text) no list is shown: the check's sentence says why. It is
-  information: it adds no choice, and Accept stores what it stored;
-- **Change the table** (folded; one place for headers, a cell and the grid read from the PDF): "Cell to change", a list of every cell ("Row 4,
-  columns 2 to 3: v = d / t") with **Change this cell**, a GET that comes back with that
-  cell's form open and its field focused (`?item=<id>&cell=r3c1`); and **Headers**, two
-  boxes, "The first row is a header" and "The first column is a header", with **Save
-  headers**;
-- **The grid read from the PDF**, in the same place, with a folded "Compare the grid" and **Use this grid instead**, when layout built one (`Element.table`) that
-  has no structural problem and differs from the proposal: the grid, and **Use this grid
-  instead**;
-- **Accept** and **Keep as image** (Reject, named for what it does: "Students see a
-  picture of the table, marked “not converted”; screen readers get no table to read.").
-  A table kept as an image (`table_not_rebuilt`, no proposal) has **Use the grid read
-  from the PDF**, when there is one (shown in the proposal's place, "Read from the PDF's
-  own text and lines, without a model"), and **Keep as image**, which rejects it: the
-  document keeps the flagged image with its "not converted" note. When that grid holds
-  math its text gives flat (`assemble_tables.flattened_cells`: a vector arrow as a
-  combining mark, a stacked fraction such as "K = ¹2mv²" for K = ½mv²), Keep as image is
-  the main button, the grid's button is secondary, and a line says those cells must be
-  written as LaTeX.
+**The table card** (`web/table_card.py`, `templates/_table_card.html`).
 
-Every change to a table goes through the same route as other decisions (`change` is
-`cell`, `headers` or `use_local`), is stored with a `ReviewEdit` and re-renders the
-HTML. It is `edited` (decided) only when every required-tier check of the table as it
-is now passes (`web.review.table_still_open`: any failed check but the table step's
-notes); otherwise the change is saved and the decision stays open (`needs_review`, "Saved,
-but a required check still fails, so the table still waits for your decision"), so one
-cell put right cannot settle a table whose headers are still wrong, and a cell typed
-unlike the PDF is not taken as settled. The reviewer goes on changing it, or decides
-with Accept (the proposal as it is now) or Keep as image. After one the reviewer stays on the table, which is shown as it is
-now, with "Go on to decision N" when it was the last change; Accept and Keep as image
-move on as for other kinds. The rules (`web.review`, "tables"):
+- *What it shows.* The table in the PDF, then the proposal as students would get it, written by the
+  output's own serializer (`pipeline.table_html.render_table`) in its own named, focusable box
+  that scrolls sideways. Every cell has a rule round it, so a cell spanning the wrong rows shows.
+- *What the checks found* (`TableCard.findings`): the failed checks as sentences, and any structural
+  problem of the grid no check reported (`core.types.grid_problems`,
+  `web.review.GRID_PROBLEM_SENTENCES`), each with the one correction that answers it
+  (`FINDING_FIXES`). A failed check of the words or of a math cell also lists the cells that differ,
+  by row and column, at most `DIFFERENCES_SHOWN` (8), then a count; the same cells are marked in the
+  table (`cell-differs`: a dashed frame and a ≠ sign, so color carries nothing). The list is worked
+  out when the card is drawn, by the table step's own comparison (`table_step.text_differences`,
+  `maths_differences`), so a `Check` holds no cell text. When the two grids can't be compared cell
+  by cell there is no list.
+- *Change the table* (`#table-correct-<id>`, a fold after the findings): one cell (a GET that comes
+  back with that cell's form open, `?item=<id>&cell=r3c1`), the headers, and the grid read from the
+  PDF where layout built a sound one that differs (`Element.table`). The bar after it follows the
+  headers form through `data-decide-form`, so a checked box and the bar never say different things.
 
-- *Headers.* A data table of two or more rows in which no cell is a header is a choice,
-  whatever else the checks found (`review.headers_required`, `TableCard.needs_headers`, WS5.2;
-  the grid read from the PDF after a failed model answer is the common case, and it carries a
-  second finding). Accept is refused for it on the server too. The decision bar has **Use the first row as
-  headers**, **Use the first column as headers** (not for a one-column table), **Use the first row
-  and column as headers** and **This grid is not a table**, in place of Accept and "Accept without
-  headers". The first three send the same `headers` edit as the two boxes below, and any such edit
-  stores `header_source` "reviewer" ("none" again when it leaves no header cell). Checking a box makes the first row's cells column headers (`header_rows`
-  1), or the first column's body cells row headers (`header_cols` 1); unchecking makes
-  them data cells again (a full-width section heading stays one). A model may mark the
-  first column's cells without the count; the box is then checked. The same boxes as
-  before are refused ("The headers are already like that").
-- *A cell.* Its text is cleaned as alt text is (invisible format characters removed,
-  whitespace collapsed), at most 1,000 characters, and escaped when written; a math
-  cell's LaTeX goes through an equation edit's checks (`web.edit_check.check_cell_edit`:
-  `read_latex` (`\ce` written out, then `clean_latex`), the LaTeX and MathML checks, the spoken version, and the cross-checks
-  against the PDF's text in that cell, `table_step.cell_text_layer`: letters, digits and
-  Greek letters, a letter's style, signs). LaTeX that differs from the PDF where that
-  changes the meaning is refused with **Use my edit anyway** on the cell's form, as for
-  an equation (the failed checks stay on the fix and the ReviewEdit records the choice).
-  Its plain text stays as the serialiser's fallback. A cell of the grid read from the PDF
-  whose math its text gives flat is edited as LaTeX too (its hint quotes the flat
-  text). Text typed into an empty cell of the header row or column makes it a header.
-  The same text again is refused.
-- *Structure.* An edit that would give the grid a structural problem it did not have is
-  refused with what it would break ("The headers were not saved. The headers would
-  cover the whole table, leaving no row or column for data."): the first row of a
-  one-row table, a header row whose cell spans into the body. A problem the proposal
-  already had is left for the reviewer to judge and does not block a cell.
-- *The grid read from the PDF* replaces the proposal with a copy of `Element.table`; the
-  fix keeps its reason (`table_not_rebuilt`), so ops still counts why it was asked, but
-  the card and the list no longer show it: the table is converted now. Its words are the
-  PDF's own, so the notice does not say it passed the checks ("Its words are the PDF's
-  own, so the checks could not compare them with anything: check it against the
-  image"). Flattened math in it is the error `table.math` `flattened_maths`: it cannot
-  be accepted as it is, the decision stays open, and the document keeps the image
-  (`data-reason="flattened_maths"`) until those cells are LaTeX.
+Every change is one POST to the decision route (`change` is `cell`, `headers`, `use_local` or
+`not_a_table`), stored with a `ReviewEdit`. It decides the table only when every required check of
+the table as it now is passes (`web.review.table_still_open`); otherwise it is saved and the table
+keeps waiting, so one cell put right can't settle a table whose headers are wrong. The reviewer
+stays on the table, with one way on to the next decision when it is settled. The rules:
 
-After a table edit the fix's checks are the ones the review ran, as after an equation
-edit: a math cell's LaTeX and MathML checks, and the table step's own checks of the
-table as it is now (`web.review.table_checks`, which runs
-`pipeline.table_step.table_checks(grid, element)`: structure and headers, agreement
-with the grid read from the PDF, the cells' words, the math cells). So a finding stays
-on the card until the cell is put right, and a failed one is a warning on the change
-("1 check gives a warning"), never a refusal. Nothing about a table is logged but
-codes: the `review` event gets `change=cell|headers|use_local`.
+- *Headers.* A data table of two or more rows with no header cell is a choice (`headers_required`,
+  `TableCard.needs_headers`): the first row, the first column, both, or not a table. Accept is
+  refused for it on the server too. Checking a box makes the first row's cells column headers
+  (`header_rows` 1) or the first column's body cells row headers (`header_cols` 1) and stores
+  `header_source` "reviewer".
+- *A cell.* Text is cleaned like a description, at most 1,000 characters. A math cell's LaTeX goes
+  through an equation edit's checks (`web.edit_check.check_cell_edit`) against the PDF's text in
+  that cell, with the same "Use my edit anyway". A cell that is also an equation of the document
+  (`TableCell.equation_id`) is one reading: a change to one is made to the other. Text typed into an
+  empty cell of the header row or column makes it a header.
+- *Structure.* An edit that would give the grid a structural problem it did not have is refused with
+  what it would break. A problem the proposal already had doesn't block a cell.
+- *The grid read from the PDF* (`use_local`) replaces the proposal. Its words are the PDF's own, so
+  the notice doesn't claim they passed a check. Math its text gives flat (a stacked fraction, a
+  vector arrow: `assemble_tables.flattened_cells`) is the error `flattened_maths`: the table can't be
+  accepted, and the document keeps the picture, until those cells are LaTeX.
+- *A table the model judged not a table of data* (`written_as_text`) is shown as its text in reading
+  order. A grid of numbers judged so is not written as text, because its values would lose their
+  columns: the grid read from the PDF is proposed instead, as a decision (`numbers_not_a_table`).
 
-A table the model judged not a table of data (`table_step`: `written_as_text`, an
-optional note) is shown as students get it, its text in reading order ("As students get
-it: text, not a table"), with "Use this grid instead" (the grid read from the PDF, a
-table again) and Keep as image; its cells and headers are not changed as text ("use the
-grid read from the PDF first"). The list view offers "Use the grid read from the PDF"
-for it too. A grid of numbers the model called not a table is not written as text: its
-values would lose their columns, so the grid read from the PDF is proposed as a table,
-a decision (`numbers_not_a_table`).
+After an edit the fix's checks are the ones the review ran (`web.review.table_checks`), so a finding
+stays until it is put right; a failed one is a warning on the change, never a refusal. The `review`
+event gets `change=...` and nothing of the table. The list view's card shows the crop, the proposal
+and the main answers, and sends header and cell changes to the review screen.
 
-**Rough edges** (T3-11). *Accept all N clean tables*: with two or more tables that wait although
-nothing was found wrong with them (`web.review.is_clean_table`: a data table with a proposal, no
-failed check of any kind, no structural problem, no math the PDF gives flat), one button on a
-waiting table's card and above the list view's tables (`POST /jobs/{id}/tables/accept-clean`)
-accepts them all in one write, one `ReviewEdit` each, one Undo for all; a table with a finding
-or kept as an image is never in it. *This grid is not a table* (`change=not_a_table`): the
-table is written as text, one cell after another (a description list for a term and its text,
-a list for short terms, else a paragraph a cell), from the grid read from the PDF's own words
-when there is one (`table_step.text_grid`), else the proposal's; refused for a grid with no
-text or flattened math (keep the image); it settles the decision (`edited`), and "Use this
-grid instead" makes it a table again. *Read this cell with the model*: in a math cell's form,
-when the cell has a place on the page (its own box, or the box of the cell of the grid read from
-the PDF in its place), the equation step reads that crop (`POST
-/jobs/{id}/tables/{element}/read-cell`, the controls of "What the model costs here" above) and
-what it read goes through the cell's edit checks as if typed: saved when it passes, else shown
-in the cell's box with what differs from the PDF (and "Use my edit anyway").
+**Rough edges.** *Accept all clean tables* (`POST /jobs/{id}/tables/accept-clean`): with two or more
+tables that wait although nothing was found wrong with them (`web.review.is_clean_table`), one
+button accepts them in one write, one `ReviewEdit` each and one Undo. *Not a table*
+(`change=not_a_table`): the table is written as text from the grid read from the PDF
+(`table_step.text_grid`), else from the proposal's; refused for a grid with no text or with
+flattened math; the grid read from the PDF makes it a table again. *Read this cell with the model*
+(`POST /jobs/{id}/tables/{element}/read-cell`), for a math cell with a place on the page: what is
+read goes through the cell's checks as if typed. Items read from a picture of a page
+(`IMAGE_PAGE_REASON`) are never part of a many-item accept, whatever their checks say (ADR 0007,
+point 12).
 
-With keyboard shortcuts on (they are on by default), A accepts a proposed table (or, when
-only the headers are missing, says there is nothing to accept: the card is a choice of headers, WS5.2) and E
-opens "Change the table" at the cell list. In the list view a table card shows its crop, the proposal (or the grid
-read from the PDF) and Accept, Keep as image, Use the grid read from the PDF;
-headers and cells are changed on the review screen ("open it on the review screen").
+**Keyboard and focus.** "Skip to the decision" leads to `#decision-title`. The shortcuts N (next), P
+(previous), A (accept) and E (edit) act on the one card this screen shows; the list view has no such
+card and no shortcuts.
 
-**Stale tabs.** The table card's forms carry the review version like every other form
-("Stale tabs" above, one guard: `web.review.is_stale` and `bump_result_version`). A
-stale table form gets the same 409 page; a cell being changed opens again with what was
-typed. Without the guard a cell changed by its place in the grid could land on another
-cell once a tab elsewhere had changed the table.
+- They are on until turned off (`#shortcuts-on`; `readablestem.review-shortcuts` in `localStorage`;
+  WCAG 2.1.4). On a touch-only device (`(any-hover: none) and (any-pointer: coarse)`) neither the
+  keys nor their list are there unless the choice was stored as "on".
+- A key does nothing with a modifier held, while an input method is composing, behind an open
+  dialog, or in a field. A key with nothing to act on says so in `#decision-notice`.
+- A never presses an answer marked `data-anyway` (accepting a proposal that changes the meaning, or
+  what the page itself advises against for a heading group): it moves focus there and says why. On
+  a page card (`data-card="page"`) and with a changed field it does nothing and says what to do.
+- After N or P focus goes to the new question (`readablestem.focus-decision` in `sessionStorage`).
 
-**Accept never drops an edit.** Accept and Save edit share a form; Accept keeps the
-proposal and never used the fields, so a correction typed and then accepted out of habit
-was lost without a word. Accept with the LaTeX, the alt text, "Decorative" or the level
-changed from the proposal is refused on that field ("You changed the LaTeX. Choose Save
-edit to use your change, or undo it to accept the proposal."), the change kept in the
-field and Save edit made the main button; nothing is saved. Fields the form did not send
-are not compared (both views).
+**What `app.js` adds here.** Everything works without it.
 
-**JavaScript** (`static/app.js`, and htmx for the live check) only enhances: it scrolls
-the page region so the selected mark is in its visible box, working inside the region
-only (stacked, the region starts below the window, and a window term used to scroll it
-to its end, against the part of the page region that is in the window; the window is never
-moved on load, because side by side the page pane is sized to the space under the header
-(`--page-top`, measured by `app.js`, read by `.page-area` in `app.css`)), asks once more after
-1.5 s for an image that was refused for a moment and only then says the page image could
-not be shown, makes "Save edit" the main button once a field of the decision is changed,
-keeps a draft of what is typed in this tab (above), and offers keyboard shortcuts: N next
-decision, P previous, A accept, E go to the edit field. They are on until turned off (the
-keys are listed beside the switch, "Use keyboard shortcuts"; the choice is stored in
-`localStorage` as "on" or "off", nothing stored means on; WCAG 2.1.4). A key does nothing
-with Ctrl, Alt, Meta or Shift held, while an input method is composing, behind an open
-dialog, or while focus is in a text field, text area, select, or editable region. A key with
-nothing to act on says so in the status line (`#decision-notice`, `role="status"`, the one
-the saved notice uses; it is on the page empty when nothing was saved). A never presses
-"Accept anyway" (marked `data-anyway`): it moves focus to
-that button and says why. On a page card (`data-card="page"`) A does nothing and says the
-choice needs a Tab and a press. After N or P, focus goes to the new decision's heading (a
-flag in `sessionStorage`), as it does after a saved decision. On each card the choices come
-first after the heading (equation, heading, text, figure, table, repeated-heading and page
-cards), so Accept is at most three Tab stops from the heading.
+- *The bar follows its form* (`watchEdits`). A `.decide-form` or `.review-form` belongs to the bar
+  whose `data-decide-form` names it, or holds its own bar. The script marks the bar `follows` and
+  the form `has-bar`, and sets `is-edited` on both while an `[data-edit-field]` differs from what
+  was drawn; buttons with `data-when="same"` or `data-when="edited"` show accordingly. A
+  `data-needs-edit` button waits for text. A bar with `data-yields` stands back while the form's
+  edit box is open. `a[data-opens-fold]` opens the fold it names in the bar's place (`from-bar`).
+- *The page region* is scrolled so the selected mark is in its visible part. The window is not
+  moved to do it: side by side the pane is as high as the space under the header (`--page-top`,
+  measured once, so after scrolling it is about a header's height shorter than it could be).
+- *Enlarge* opens a crop in a dialog (without script, the picture itself), and *Fit to width* is
+  kept for the tab. A crop box is a tab stop only while its picture is wider than the box.
 
-**A group the page advises as bold.** On a repeated-heading card where the page advises bold
-text, "Keep as headings" is the other choice (`data-anyway="advice"`), so A does not press it:
-focus goes to the button and the status line says the page suggests the other choice. The
-keyboard browser test runs this path on a group labeled "Solution".
+**Known limits.** The student page at `GET /jobs/{id}/view` (`routes.jobs.student_page`) is the bare
+file with nothing of the app around it: the browser's Back button is the way back. A region's
+picture carries a width and height worked out before it is cut (`compare.region_pixels`,
+`routes.edits.region_crop_pixels`), but a heading's and a table's edges move to whole lines when it
+is cut, so the page moves by that difference once.
 
-**Known limits of the review screen.**
+**Describe it in words** (`web.review.describe_in_words`, `templates/_describe.html`). An item shown
+as a picture (`web.review.can_describe`) can be given words in both views. They become the picture's
+alt text on the student page. They are checked like a figure's (`validate.check_alt`) and escaped
+where they are written. Describing an item that waits keeps it as a picture, which is the decision;
+an empty box takes the description away; accepting or editing the item drops it. The page is still
+marked "Not converted", because it is a picture, but it is no longer counted among the ones screen
+readers can't read (`pipeline/checked.py`). The words are `Fix.described`, in the snapshot Undo puts
+back.
 
-- The list view has no keyboard shortcuts and its cards are not reordered. The shortcuts
-  act on the one card the review screen shows (`#decision`, its `.decision-nav` links, the key
-  list written from that card). The list view has no such card: every card is on the page at
-  once, the heading group's buttons are not marked `data-role="accept"`, and N and P have
-  nothing to go to. Acting on "the card that holds focus" would need a second handler and a key
-  list that changes with focus, so the list view is worked with Tab and the buttons.
-- Once the window is scrolled, the side-by-side page pane is about a header's height shorter
-  than it could be: its height is measured once under the header (`--page-top`), not followed
-  as the header scrolls away. Accepted, not built.
-- The instructor's preview (`GET /jobs/{id}/view`, `routes.jobs.student_page`) is the bare
-  student file, with nothing of the app around it, and it carries nothing that is not in the
-  file. The way back to the page tools is the browser's Back button and the job page ("Fix
-  something on a page").
-- A picture of an item or of a region cut on request (`/jobs/{id}/regions/{element}.png`,
-  `/jobs/{id}/pages/{n}/region.png`) is not cut on a phone: it is shown whole in the same
-  focusable, named box that scrolls sideways as a crop (`templates/_crop.html`
-  `region_image`), at most one and a half times the column wide, so a heading is in view
-  whole and its words are large enough to read (at the picture's own size, three pixels a
-  point, a heading ran off the screen). Its tag carries a width and height worked out before it is cut
-  (`compare.region_pixels`, `routes.edits.region_crop_pixels`) so the page does not move while
-  it loads. A heading's and a table's edges move to whole lines when the picture is cut, so
-  its height is a little more than the picture's own (a band's picture was 154 px high where
-  188 was given): the page then moves by that difference once.
+**Notices that name their place** (`web/notice_places.py`). A notice is stored as a code, a page and
+an element id. What it is about (the words of an unclear link, a figure's name, a paragraph's first
+words) is worked out from the result when a page is shown, for people with access only. The job page
+links each to its place. On the review screen they are listed with the optional items, and a notice
+about text opens its own panel (`?note=<code>:<element id>`) with the words round it and a form to
+change them. Their marks are laid out under the fixes' marks, so a paragraph never takes a click
+from an equation inside it. A notice that is a decision stays in the queue, and one about the whole
+document stays on the job page.
 
-**Describe it in words** (T3-16; `web.review.describe_in_words`, `templates/_describe.html`).
-An item shown as an image (an equation or table kept as the original, a page or handwriting
-kept as an image; `web.review.can_describe`) has a folded "Describe it in words" box, in both
-views. The text becomes the image's alt text in the student file instead of the PDF's own
-text (marked not checked) or the fixed words ("Equation not converted"). It is cleaned and
-checked exactly like a figure's alt text (invisible format characters out, whitespace
-collapsed, `validate.check_alt`: length, no "image of", no file name, no address or markup, not a
-placeholder) and escaped where it is written; a refusal comes back on the same item with the
-text kept. Describing an item that waits for a decision keeps it as an image (it is the
-decision); an empty box takes the description away; accepting or editing the item converts it
-and drops the description. The page is still marked "Not converted" (it is an image, not
-text), and a described image is no longer counted as one "that screen readers cannot read"
-(`pipeline/checked.py`). The description is `Fix.described`, in the snapshot Undo puts
-back. For a group of kept pages each page has its own box.
+**The page tools** (`web/page_edits.py`, `routes/edits.py`, `templates/_page_tools.html`). "Change
+page N" (`#page-tools`, open after an edit or an error, or with `tools=1`):
 
-**Notices that name their place** (T3-7; `web/notice_places.py`). A notice stays a code, a page
-and an element id; what it is about is worked out again from the result when a page is shown,
-for the owner only: the text of each link in the paragraph that says nothing on its own
-("click here": `text_pass.unclear_link_text`, the rule that made the notice), a figure or table
-by its name in the review ("Figure 1"), a paragraph by its first words. The job page's
-"Not handled" and "Worth a look" lines say it ("The link text: “here”.") and link to **See it
-on the page**. On the review screen the notices are listed with the optional items (after the
-fixes with notes; the count includes them), each line a link to its place: a figure's or
-table's own panel, or the **panel of a notice about text** (`?note=<code>:<element id>`): the
-sentence, the link text, the words around it and **Change the words** (the page tools below).
-The paragraph is marked on the page image like an optional item (a dashed "Note" frame in
-`marks.css`, laid out apart from the fixes' marks and under them, so a paragraph never takes a
-click from an equation inside it). A notice that is a decision of its own (a table or a page kept
-as an image) stays in the queue, not in the optional items, and a whole-document notice (the
-language) stays on the job page. The list view has the same lines under "Notes on links, text
-and figures".
+- *Change the words.* Every paragraph, list item and heading of the page is a link that opens its
+  words. An inline equation reads "[equation 3]", because the tool's own mark for it can't be typed;
+  each must stay exactly once, and ⟦ ⟧ are refused. At most 6,000 characters. A link, a color or a
+  raised run stays on the words that did not change (`pipeline.text_words.remap_spans`); one whose words
+  changed is dropped, and the notice says how many links were.
+- *Make it a heading.* Paragraphs only, one line of at most 300 characters, not program code or a
+  glossary entry. A level that would break the outline is refused (`heading_levels_that_fit`), and
+  later headings are repaired as always. The result has a fix the reviewer made, so it can be made
+  plain text again.
+- *Make it a sidebar or a quotation* (`action=role`, `page_edits.set_role`): sets `Element.role`,
+  offered only where the student page writes a role (`role_blocked`). Neighbors of one role share
+  one wrapper.
+- *Leave it out of the student page* (`action=leave_out`, `leave_out_block`): one paragraph or list
+  item, such as a running head or a scanner's stamp. The element, its fixes and its notices move out
+  of `result.elements` into `DocumentResult.left_out_blocks`; every writer and count reads
+  `elements`, so none needs a filter of its own. Nothing is deleted, and it can be put back. The
+  student page says how many were left out (`checked_words.left_out_sentence`), so the job is not
+  reported as fully converted while any is out (`CheckedSummary.all_found_converted`), and the review
+  record lists the words. Refused, each with a sentence (`left_out_blocked`): a heading, equation,
+  figure or table (each has its own decision), a footnote, a block something links to or an open
+  decision points at, a paragraph that holds an equation (too easy to bury its decision), and the
+  last paragraph of the document.
+- *Split it into parts* (`action=split`, `split_block`), for options that run together in one
+  paragraph. The box holds the words with a break before each label found (`proposed_lines`). Only
+  breaks can change: every word stays, in order, or it is refused. Each line, at most 20, becomes an
+  element of the same kind; the first keeps the id and fix. Refused (`split_blocked`): anything but
+  a paragraph or list item, program code, right-to-left text, a block with an inline equation, a
+  footnote, or a block something else links to or waits on. Options printed in two columns whose
+  lines interleave are cut at the labels with the wrong words, so change the words first.
+- *Add something the tool missed.* Step 1 is a plain GET form: a picture or an equation, and the
+  region either as percentages of the page or between two of its lines
+  (`page_edits.region_between`; the lines win). Step 2 shows the region cut out. A picture becomes a
+  figure in the reading order (`reading_order_slot`) with a fix the reviewer made. An equation is
+  read by the equation step (`reread.read_equation`), and the answer is always a required decision,
+  however confident. Ids are `p3-x1`, at most 30 for a document. An equation inside a line of text
+  can't be added this way: its paragraph would have to be rewritten.
+- *Leave this page out.* The page moves with its elements, fixes and notices into
+  `DocumentResult.omitted`; the student page says so, links to it are taken off, and the job page
+  lists `page_omitted`. The last page can't be left out. A paragraph that runs over the edge of the
+  page is cut there (`core/page_parts.py`), and putting the page back makes it whole again unless a
+  piece was changed meanwhile (`OmittedPage.cut`). A result that doesn't say where the break is
+  keeps the paragraph with the page it starts on.
 
-**The page tools** (T3-5, T3-16; `web/page_edits.py`, `routes/edits.py`,
-`templates/_page_tools.html`). Under the optional items, a folded "Change page N" (open after
-an edit or an error, and when `tools=1`) with, in this order:
+An equation's card also gives the sentence around it with the proposal read aloud in its place, and
+a figure's the sentence that refers to it. Where the page's picture is the only evidence, the card
+says so (`SplitBuilder.evidence`).
 
-- *Change the words, make a line a heading, set a paragraph apart, or leave it out.* Every paragraph, list item and heading of the
-  page by its first words, each a link that opens it. The box holds the words as they read, an
-  inline equation as "[equation 3]" (the review's own number for it): the mark the tool keeps in
-  the stored text cannot be typed, so it is named and put back when the text is saved. Every
-  equation must stay exactly once, and the tool's own marks ⟦ ⟧ are refused (an equation is
-  changed in its own decision). The text is cleaned like alt text (controls, NUL and invisible
-  format characters out, whitespace collapsed; program code keeps its lines and indentation),
-  at most 6,000 characters, and written escaped like all text. A link, a color or a raised or
-  lowered run stays on the words that did not change (`page_edits.remap_spans`, a character
-  diff); one whose words changed is dropped and the notice says how many links were taken off; a
-  glossary term stays a term only while its words are unchanged. A heading's words change in its
-  fix (`HeadingFix.text`) and its element. *Make it a heading, at level N* (paragraphs only, not
-  program code or a glossary entry, one line of at most 300 characters): the levels that keep
-  their place in the outline are named (`heading_levels_that_fit`) and another is refused as for
-  any heading; the element becomes a heading with a fix the reviewer made (`edited`), so
-  "Make plain text" and Undo take it back, and later headings are repaired in the outline as
-  always (the notice says how many moved). *Make it a sidebar* and *Make it a quotation* (the
-  same `edit/{element}` route, `action=role`, `role=aside|quote`; `page_edits.set_role`) set
-  `Element.role` on a plain paragraph; on a paragraph that has a role the buttons read *Not a
-  sidebar* / *Not a quotation* (`role=` empty) and the card says in words which it is. They are
-  offered only where the student page writes a role (`page_edits.role_blocked`): not on a list
-  item, a heading, program code, a glossary entry or a footnote, and the route refuses those with
-  the same words. The change is one `ReviewEdit` (`set_role`, an Undo snapshot of the element,
-  counted among the changes to pages), the page's HTML is made again when asked for, and it then
-  has the paragraph in its `<aside aria-label="Sidebar">` (numbered when the page has several) or `<blockquote>`, neighbors of one
-  role in one wrapper. There is no keyboard shortcut for it: the list of keys on the review
-  screen (N, P, A, E) is for decisions, and "Make it a heading" has none either. A paragraph made
-  a heading loses its role.
-  *Leave it out of the student file* (`action=leave_out`, `page_edits.leave_out_block`; the same
-  route) takes one paragraph or list item of plain words out of the student file: a running head
-  or stamp that got into the body, a printer's mark, a line a scan repeated, text the tool cannot
-  tell from content. It is a page left out at the size of one element
-  (`DocumentResult.left_out_blocks`, `LeftOutBlock`, stored in the result's JSON like
-  `omitted`, so no migration): the element, its fixes and its own notices move out of
-  `result.elements`, which is the one place every writer, count and decision reads, so the page,
-  Word, EPUB, Listen, the LMS packages and the job page's counts follow with no filter of their
-  own. Nothing is deleted. The page's card keeps it in the list of lines as "Paragraph, left out
-  of the student file" with **Put it back** (`action=put_back`, `page_edits.put_back_block`,
-  which returns the element, its fixes and notices; its reading order was kept in `order`).
-  The honesty rule is the left-out page's: the student file's note counts them ("One paragraph
-  or list item on page 3 of the original PDF was left out of this file.", the same sentence and
-  anchor as for pages, `checked_words.left_out_sentence`, also in a combined document), so the
-  job is "Ready", not "Ready to post", while any is out (`CheckedSummary.all_found_converted`,
-  as for a page); the job page lists the notice `block_omitted` (one per page, with the count);
-  the record's row says "Left a paragraph out of the student file" with the words taken out
-  (`record._left_out_words`, up to 400 characters), by whom and when, and its not-checked list
-  says how many were left out. Refused (`page_edits.left_out_blocked`, each with a sentence): a
-  heading (the outline would change: it is made plain text first, in its own decision), an
-  equation, a figure or a table (each has its own decision), a block an open decision points at,
-  a footnote (the mark above it links to it), a block another element links or cross-refers to
-  (it would dangle), a paragraph that holds an inline equation (the equation has its own
-  decision; a left-out page lets its decisions go with it, and for one paragraph that was judged
-  too easy to bury), and the last paragraph of the document. One `ReviewEdit` each
-  (`leave_out_block`, `restore_block`; an Undo snapshot with the element and the lists;
-  counted among the changes to pages; outcome "removed"), stale only when the item itself
-  changed (`ITEM_ACTIONS`). A document converted again carries it over like a role
-  (`carry_edits`, kind `block_left_out`): the paragraph that says the same words is left out
-  again, only where the new file would allow it (an open decision, a link or an equation there
-  refuses it); a paragraph put back is not carried, and one not made again is listed as
-  "paragraph you left out". No keyboard shortcut.
-  *Split it into separate parts* (`action=split`, `page_edits.split_block`; the same route, a
-  labeled box `lines`, button "Split it"; O-030, O-035). For options or list items that run
-  together in one paragraph or list item. The box holds the block's words with a line break
-  before each later label found (`page_edits.proposed_lines`: the next label of the first one's
-  form in order, "(A) ... (B) ...", "a. ... b. ..."), or as one line when none is found; the
-  reviewer moves, adds or takes out breaks. Only breaks can change: every word stays in its
-  order, or the route refuses it and says to use "Save the words" first. Each line becomes an
-  element of the same kind, in order right after the first: the first part keeps the element's
-  id, fix and notices, the others take the next free `p{page}-e{n}` of the page and the same box,
-  size, language and role (the page's marks for them overlap), and a list item's later parts take
-  their leading label as their marker, else the item's own. A link, color or raised run stays on
-  its words; one across a break is dropped and the notice names how many links. Layout's reason
-  `option_labels` is taken off every part, and the text decision it raised on the block, if still
-  open, is the reviewer's own now (status "edited", `reviewed`), since they cut the text where it
-  needed cutting. Refused (`page_edits.split_blocked`, each with a sentence): anything but a
-  paragraph or list item, program code, a glossary entry, right-to-left text, a block that holds an
-  inline equation, a footnote, a block another element links to, and a block a decision of
-  another kind waits on. It moves the reading order of what follows, so it is written like the
-  page operations that do (one `ReviewEdit` `split_block` with an Undo snapshot of the block and
-  the order, counted among the changes to pages; stale after any write since the page was drawn).
-  The record names it by the words the block had. A document converted again carries it over
-  (`carry_edits._carry_split`, kind `block_split`): the block that says what this
-  one said before any edit (`_pair`, the rule for changed words too: two that say the same are told
-  apart by place, when the new file has as many) gets the words changed before the split and is
-  split at the same lines; an undone split is not carried, and one whose parts were changed since,
-  or with no matching block, is listed as "paragraph you split into parts", with the changed words
-  if there were any. No keyboard shortcut. Not built: text decisions on any other kind of text
-  than right-to-left order and options run together (no other kind has a producer, and nothing
-  measured needs one); the reorder of right-to-left text (held, SW54b); and a cut that reorders
-  words. Options set in two columns whose lines interleave ("(a) one two (b) three four five six"
-  with "five six" the end of the first) are cut at the labels, which gives the wrong words, so the
-  reviewer puts the words in order with "Save the words" and then splits.
-- *In words* (WS19.7). An equation's card gives the sentence around it from the PDF's text with
-  the proposal read aloud in its place (the sentence before and after for one on its own line),
-  and both readings, as speech and as LaTeX, where the page reader and the crop read it differently; a
-  figure's card gives the sentence that refers to it by number ("Figure 2"), after the caption it
-  already shows. Where the only evidence is the page's picture (a page whose content did not
-  come from a text layer, a page kept as an image, an equation with no text from the PDF and no
-  sentence, a figure with no caption and no reference) the card says "This can only be checked
-  against the page image." (`SplitBuilder.evidence`).
-- *Add something the tool missed.* Step 1 is a plain GET form: a picture or an equation on its
-  own line, and the region as four numbers from 0 to 100 (left and right across the page, top
-  and bottom down it), or by two lines: "Starts after line" and "Ends before line", two selects
-  filled from the page's paragraphs, list items and headings in reading order, every one of
-  them however dense the page (each option is its number from the top of the page and the
-  line's first words, so typing a line's number in the list goes to it; "the top of the page"
-  and "the bottom of the page" are the ends; no
-  view of the image, no JavaScript). The server writes the box the lines make into the four
-  numbers (`page_edits.region_between`: below the first line, above the second, as wide as the
-  page's text margins, rounded outward), so step 2 and the add route are the same for both; when
-  lines are chosen they win over the four numbers, which the form says. Step 2 shows the region cut out (`pages/{n}/region.png`, the same crop
-  the file will carry, at 200 dpi with 2 pt of page round it) with **Add the picture** (alt text,
-  checked like any alt text before anything is cut) or **Read it as an equation**. A picture is
-  a new figure element in the reading order (placed after the last element above it in its
-  column, `reading_order_slot`) with a fix the reviewer made and its crop stored. An equation is
-  read by the equation step (`reread.read_equation`: the crop, the text the PDF has under it
-  read in the render child, the neighboring text as context, the course notation in force); the
-  answer is **always a required decision**, also when the model was confident, and a read that
-  failed waits too. Added elements have ids `p3-x1`; at most 30 per document. Only equations on
-  their own line can be marked (an equation inside a line of text would need the paragraph
-  rewritten).
-- *Leave this page out.* A blank page or a cover moves, with its elements, fixes and notices,
-  into `DocumentResult.omitted` (`OmittedPage`): nothing downstream sees them (the queue, the
-  counts, the student file), the file says "Page 1 of the original PDF was left out of this
-  file." in its note, links to elements on it are taken off at render, and the job page lists the
-  notice `page_omitted`. A page that was kept whole as an image comes off `image_only_pages` while it is out (a job whose only such pages were left out no longer has the "Pages kept as pictures" note). The last page left cannot be left out. **Put page N back** moves it all
-  home; Undo does the same. A paragraph that runs over an edge of the page is cut there
-  (`core/page_parts.py`): the page's own words and formulas go, the words on the pages beside it
-  stay as paragraphs with a copy of the decision, and putting the page back makes the paragraph
-  whole again unless one of its pieces was changed meanwhile (`OmittedPage.cut`). A result stored
-  before 0.5.38 does not say where the break is: the paragraph then stays with the page it starts
-  on, and the message says so.
+Each of these is a write like a decision: the job row is locked, a `ReviewEdit` stored,
+`jobs.html_stale` set (the HTML is made again when asked for) and the version counted. Its
+`ReviewEdit.before` holds a snapshot of the elements, fixes, order, omitted pages and notices it
+touched (`page_edits.capture`, `restore`), so Undo puts it back exactly; undoing an addition drops
+its crop. A document converted again carries text left out and splits over where the new file has the
+same words and would allow it (`carry_edits`), and lists the rest. The list view links to each
+page's tools.
 
-Every one of these is a write like a decision: the job row is locked, the stored result changed,
-a `ReviewEdit` stored, `jobs.html_stale` set (the HTML is made again when asked for), the review
-version counted, and a form from an out-of-date tab refused. Undo puts a structural edit back
-exactly: its `ReviewEdit.before` holds a snapshot of the elements, fixes, reading order, omitted
-pages and notices it touched (`page_edits.capture`, `restore`), and an undone addition drops its
-crop. The list view has a "Change the text, add what was missed, leave a page out" section with
-one link to each page's tools.
-
-*What the model costs here.* Marking an equation and reading a table cell are the only
-review actions that call a model. Each reserves its worst-case cost first against the day's cap
-and against the job's own caps (the whole job, the conversion's spend included;
-`reread.ReadBudget`, one conditional UPDATE on the job's row), is limited to 20 a person in 10
-minutes (`abuse.RULES["reread"]`) and to one at a time for each person, and is made with no
-transaction open (it takes seconds). A refusal (a cap, the model not answering) is a sentence on
-the same page with the form kept ("type it yourself"), never an error page; the money of a read
-whose write was then refused as stale is spent.
+*What the model costs here.* Marking an equation, reading an equation again and reading a table cell
+are the only review actions that call a model. Each reserves its worst-case cost first, against the
+day's cap and the job's own (`reread.ReadBudget`, one conditional UPDATE on the job's row). They are
+limited to 20 a person in 10 minutes (`abuse.RULES["reread"]`) and one at a time for each person, and
+the call is made with no transaction open. A refusal is a sentence on the same page with the form
+kept, never an error page. The money of a read whose write was then refused as stale is spent.
 
 #### Notes from the text-layer check (`layer` notes)
 
 `pipeline/page_reader_layer_check.py` (docs/page-reader.md, "The text-layer check") compares the
-reader's words with the PDF's own text at $0 and leaves a note of kind `layer` where it put a
-word back, where a number, sign or unit differs, or where a table's numbers are not those of
-the lines it cites. (Whole lines the page lacks are a decision, not a note: `text.lines_missing`.) Those notes are the reviewer's:
-the split view shows them on
-the page's card under "Checked against the page's own text" (`web.reading_chips.layer_notes`,
-`PageView.layers`), and they are never written in the student's file
-(`inline_text.STUDENT_NOTE_KINDS` is the `look` kind only): they are for checking the
-reading against the PDF, not part of the page. The job page says how many pages have one (notice
-`layer_words_noted`, optional, never a decision, derived from the stored result by
-`notices.from_layer_notes`, so a job converted before the notice shows it too). The page
-reader's own notes to the reviewer (`DocumentResult.reader_notes`) are on the job page the same
-way (`notices.from_reader_notes`): one line, `reader_noted`, with the pages and the notes to open,
-and before it one of their own, `reader_noted_exam`, for notes that say a test was not converted
-as one. The note prints
-the words put back with powers and subscripts as plain `x^2` and never as LaTeX.
+reader's words with the PDF's own text and leaves a note of kind `layer` where it put a word back,
+where a number, sign or unit differs, or where a table's numbers are not those of the lines it cites.
+(Whole lines the page lacks are a decision, not a note: `text.lines_missing`.) Those notes are the
+reviewer's: the review screen shows them (`web.reading_chips.layer_notes`, `PageView.layers`), and
+they are never written in the student's file (`inline_text.STUDENT_NOTE_KINDS` is the `look` kind
+only). The job page says how many pages have one (notice `layer_words_noted`, optional, never a
+decision, derived from the stored result by `notices.from_layer_notes`). The page reader's own notes to
+the reviewer (`DocumentResult.reader_notes`) are on the job page the same way
+(`notices.from_reader_notes`: `reader_noted`, and `reader_noted_exam` for notes that say a test was not
+converted as one). A note prints powers and subscripts as plain `x^2`, never as LaTeX.
 
 ### The list view (`/jobs/{id}/review/list`)
 
-Every fix of the document, grouped by kind, as the review screen was before the split
-view. Its forms send `view=list`, so a decision there comes back to the list's next card.
-The first decision comes first: the file name and page count, one line of what is left, then
-"Needs your decision". The sections of the page, the kind and page filter and the accept-many
-links are one folded disclosure at the top of that section ("Sections, filter and accepting many
-at once"; open while a filter is in use; "Review at scale" below). With more than one decision
-in a kind each is a compact row and the first is open.
+Every item of the document with its forms, for a person who prefers one long page to one decision at a
+time. Its forms send `view=list`, so a decision there comes back to the list. The order is
+`#needs-decision` (by kind, `#group-<kind>`; inside a kind the higher risk band first, then page and
+reading order), `#optional-checks` (accepted automatically with a note), `#decided` (what the reviewer
+decided), `#accepted` (accepted for them) and `#page-changes`. With more than one decision waiting each
+is a closed row and the script keeps one editor open at a time. The sections, the bulk offers and the
+filter are in one disclosure (`#list-tools`), open only while a filter is in use.
 
-**Parts.** The list is one sequence (decisions by kind, optional items and their notes, "Your
-decisions", "Accepted automatically", the page links) cut into views of 25 cards
-(`routes/review.py` `PART_CARDS`; a heading group counts as its copies, a note or page link as a
-fifth). A view is about 130 KB and 4,100 DOM nodes on a document of 300 items (it was 1.3 MB and
-40,000 nodes). The links are plain GETs: `?part=N` and "Previous part", "Next part" and "Skip to the
-next part of the list" (the filter is kept), and `?at=<id>` shows the view that holds an item
-(`item-<id>`), a heading group (`group-card-<key>`) or a section (`optional-checks`, `decided`,
-`accepted`, `group-<kind>`): every redirect after a decision, the notices, the job page and the
-review screen link that way, so a link lands on the item. The line "Showing items 26 to 50 of 305.
-Part 2 of 13." says which items the view shows; the counts in the headings and the sections' summary
-lines stay whole-document counts. The order of the items and of the tab stops inside a view does not
-change. Crop pictures carry their width and height (read from the PNG) and `loading="lazy"`, and sit
-in folded rows, so a picture is asked for only when its row is open and on screen. Every bulk action
-works on the whole document, not on the view (below).
+**Parts.** The list is one sequence cut into views of 25 cards (`routes/review.py` `PART_CARDS`; a
+heading group counts as its copies, a note or page link as a fifth), because a long document made a
+page of 40,000 nodes. The links are plain GETs: `?part=N`, and `?at=<id>` shows the view that holds an
+item (`item-<id>`), a heading group (`group-card-<key>`) or a section. Every redirect after a decision,
+the notices, the job page and the review screen link with `at`, so a link lands on the item. Counts in
+the headings are of the whole document, and every bulk action works on the whole document. Pictures sit
+in closed rows with `loading="lazy"`, so one is asked for only when its row is open and on screen.
 
-**Order.** Only meaning-level problems ask for a decision, so the page has three sections:
-
-1. **Needs your decision (N)**: grouped by kind (equations, figures, tables, headings, text),
-   and inside each kind the higher risk band first, then page and reading order (the bands are
-   below). Each holds the fixes still waiting (needs review, failed and not converted alike).
-   N counts decisions: a group (repeated headings, places with one doubt) is one.
-2. **Optional items (M)**: fixes accepted automatically with a note (`Fix.review ==
-   "optional"`: a bold subscript, a double-struck R the PDF cannot show, a heading with
-   weak evidence, a long alt text), folded into a `<details>`. Each item's summary line is
-   its note in plain English (`web/messages.py`); unfolding it shows the full card, which
-   can still be edited or rejected. Nothing here counts toward "done".
-3. **Your decisions** and **Accepted automatically**: everything else, folded, what the
-   reviewer decided apart from what was accepted for them (UX review MF14). Each folded
-   summary line names its item: "Heading 2 “Displacement Problems”, page 1: Accepted
-   automatically", an equation shown small.
-
-A table of contents at the top links to each section and kind group with its counts.
-Every fix is numbered within its kind in reading order ("Equation 3"), so a number stays
+**Numbers.** Every item is numbered within its kind in reading order ("Equation 3"), so a number stays
 the same while the list reorders. Tables carry the number their captions print instead
-("Table 4", `web.review.item_labels`) when every table has a "Table N" caption of its own,
-so a table the detector missed does not make the card titled "Table 3" show the caption
-"Table 4"; otherwise all keep their ordinals, so no two names clash.
+(`web.review.item_labels`) when every table has a "Table N" caption of its own; otherwise all keep
+their ordinals, so no two names clash. A page kept as a picture is named by its page.
 
 **Heading groups.** (Stored results only: since 2026-12-05 the heading step makes no group and no
-required decision, ADR 0012; a stored result keeps its groups and this card.) Repeated headings with weak evidence (the same label and style two or
-more times, `pipeline/heading_step.py`) share a `Fix.group_key` and are one card: "“Teacher
-Support” appears 11 times as a bold line in the body text size. Keep them as headings at
-level 3, or make them bold text?", with **Apply to all 11** (accept each at its proposed
-level), **Make all 11 bold text** (reject each: the output writes `<p><strong>`) and a
-level select with **Set the level for all 11**. The buttons' accessible names include the
-label ("Apply to all 11 headings “Teacher Support” at level 3"). The group's own cards
-are folded inside it ("Decide them one by one"), for the odd one out; once one is decided
-the reviewer lands back on the card, which asks about the rest ("2 still waiting") with
-their cards unfolded (also whenever one of them has an error, so the error summary link
-reaches the field). Apply to all leaves out a heading whose
-level the output would move (it says how many); one level for all is refused as a whole,
-with nothing saved, if the output would move it for any of them. Each changed heading gets
-its own `ReviewEdit`, the HTML is re-rendered once, and the reviewer lands on the next
-decision. A group decision posts to the same route as a single one, with the group key
-(`hg-` + the first member's element id) in place of the element id.
+required decision, ADR 0012.) Repeated headings share a `Fix.group_key` and are one card: accept each at
+its proposed level, make them all bold text (reject: the output writes `<p><strong>`), or set one level
+for all. The members' own cards are folded inside it for the odd one out. Accepting all leaves out a
+heading whose level the output would move and says how many; one level for all is refused as a whole,
+with nothing saved, if the output would move it for any of them. Each changed heading gets its own
+`ReviewEdit` and the HTML is rendered once. A group decision posts to the same route as a single one,
+with the group key (`hg-` and the first member's element id) in place of the element id.
 
-**Pages kept as images.** The pages (or the handwriting on typed pages) kept as images
-for one reason are one card in "Figures", like the review screen's: which pages, what
-students get, **Keep as image** and the hint; once kept,
-"Kept as images, marked “Not converted”." It posts to the same route with its group key
-(`pg-` + the first page image's element id); only "reject" (keep) is accepted. Each page
-is named by its page ("Page 2", "Handwriting on page 3"), not counted among the figures:
-the list has its own section, "Pages kept as images". After the decision each page's
-card under "Your decisions" says what it is now ("Kept as an image, marked “Not
-converted”") and has no form: no alt text and no Decorative, which would take the
-"Not converted" mark, or the page, from students. `web.review.apply_review` refuses
-anything but keep for such a fix (422, "there is nothing else to choose for it"); Undo
-the last decision still works.
+**Pages kept as pictures** for one reason are one card. It posts with its group key (`pg-` and the
+first page's element id), and only "reject" (keep) is accepted: `web.review.apply_review` refuses
+anything else for such an item (422), because alt text or "decorative" would take the "Not converted"
+mark, or the page, from students. Undo still works.
 
-**One fix.** Each card shows:
-
-- the status in words ("Needs your decision", "Not converted (error)"; the colored border
-  only repeats it) and the confidence as a word and a number, "Low (45%)" (High from
-  85%; Medium from 60%). The number is not why a figure is here: a named reason is;
-- why it is here: each failed check and `Fix.reason` as a sentence from
-  `web/messages.py`, its severity in words ("Must be fixed", "Worth a look"), and the
-  raw code as a small secondary line for bug reports;
-- for equations and figures, the original crop; for equations, the proposed MathML
-  (re-serialised from an allowlisted tree by `web/mathml.py`, never pasted as a string)
-  in a box that scrolls sideways when the equation is wide (a named tab stop, so it can
-  be scrolled from the keyboard), the speech text and an editable LaTeX box; for figures,
-  the proposed alt text, the caption, an alt text box with the 300-character limit
-  and the current count written out (no JavaScript), and a "decorative" box; for
-  headings, the text and a level select;
-- "Save edit", "Accept" (only when the proposal passed every error-level check) and
-  the "Reject" button named for what it does, as on the review screen, each with an
-  accessible name that includes the fix ("Keep without a description (figure 2)").
+An item's card has the same parts as on the review screen, from `_review_shared.html`. The proposed
+MathML is re-serialized from an allowlisted tree by `web/mathml.py`, never pasted as a string. Headers,
+cells and data tables are changed on the review screen, where the page is beside them.
 
 ### The output version
 
@@ -3832,196 +3254,123 @@ symbol-list and bulk accepts, an undo), `page_edit` (a page edit), `language`, `
 first file of a job or the sample: sets the time, leaves the count at 1). A write that leaves the
 output alone (keeping the document 7 more days, adding or removing a share, a download) does not
 call it. The lazy render of a stale page (`routes.jobs.current_file`, also the one a new release
-causes) writes the stamp from the job and does not count, so the first view of a job, whose file
-the pipeline wrote with no job to name, moves nothing. The counter is separate from
+causes) writes the stamp from the job and does not count. The counter is separate from
 `result_version`, which stays what the review forms read; the draft confirm reads this one.
 
-A decision is one transaction: lock the job row, refuse a form from an out-of-date page
-(the stale-tab guard above), apply the decision (`web/review.py`), clean and check edits
+**A decision is one transaction**: lock the job row, refuse a form from an out-of-date page
+("Stale tabs"), apply the decision (`web/review.py`), clean and check edits
 the way model output is (LaTeX through `web.edit_check`, the equation step's own checks
 against the PDF included; alt text through `validate.clean_alt`, then `check_alt`), store
 a `ReviewEdit` (its `after` snapshot also records the review version the write made, so
 Undo can find the write's edits), set the fix status (`accepted`, `edited`, `rejected`)
 and `Fix.reviewed` in `result_json`, mark the HTML file out of date (`jobs.html_stale`)
-and count the write (`jobs.result_version`). The file is made again with
-`pipeline.assemble.render_html`, and its static checks re-run (`result_json.html_checks`,
-listed on the job page), when somebody asks for it: download, view, the Canvas version or
-the job page. Every route that hands out a file or a word about it goes through one door,
+and count the write (`jobs.result_version`). A failed check re-shows the page (422) with the
+reviewer's input as typed and an error summary linked to the field; nothing is saved.
+
+**The file is made again when somebody asks for it**: download, view, the job page's preview, the
+Canvas version. Every route that hands out a file or a word about it goes through one door,
 `routes.jobs.current_file`: it asks whether this person may take the file (its state, its open
-decisions, their role), makes the file again if it is out of date, asks again, and reads the
+decisions, their role), makes the file again (`pipeline.assemble.render_html`, and its static checks,
+`result_json.html_checks`) if it is out of date, asks again, and reads the
 bytes, the name, the banner and the draft question from that same row. The render runs with no
 lock held, and the file is stored only if nothing it was made from changed meanwhile (the
 status, the attempt, `result_version` and `output_version` unchanged); otherwise it is made
 again from the newer row. The third and last try holds the row's lock, so it always ends with
 the current file, and a slow render makes a review click wait only then. A zip asks for each
 document in the same way, and leaves out one that stopped being ready while the others were
-made. A run of clicks therefore costs one render, not one each, and the figure images in it are kept per crop (`pipeline.figure_images`, 15 minutes,
-64 MB); measured on a 12-page document with 52 crops, a click went from 210 ms of CPU to
-58 ms. The student note's date is the day of the last
-decision, not of the render. A page made by an older renderer is out of date in the same
+made. A run of clicks therefore costs one render, not one each, and the figure images in it are kept
+per crop (`pipeline.figure_images`, 15 minutes, 64 MB).
+
+A page made by an older renderer is out of date in the same
 way: the page carries the render version in its head (`<meta name="readablestem-render">`,
 `pipeline.assemble.RENDER_VERSION`, raised with any change to the sheet, the markup, the
 student words or the speech rules), and `current_file` makes a stored page with none or an
 older one again from the stored result, once, so a fix reaches documents converted before
 it. The stored elements and decisions are not touched, with one exception: a figure stored
-as decoration without evidence (a result from before WS6.4) becomes the required decision
+as decoration without evidence becomes the required decision
 it would be today (`decoration.settle`, docs/output.md "Decoration"), since its page now
 says "Figure not described". Accepting a decorative figure, or saving one with
 "Decorative" checked, stores the reviewer as its evidence (`FigureFix.decoration` `person`).
-A failed check
-re-shows the page (422) with the reviewer's input as typed and an error summary linked to
-the field; nothing is saved.
 
-- **Accept by a reviewer.** It keeps the status `accepted` (the proposal is used as it
-  is) and sets `Fix.reviewed`, so the job page counts it under "Reviewed by you", not
-  "Accepted automatically", the card says "Accepted by you" and the output's About
-  section says "accepted by a reviewer". `reviewed` defaults to false, so results
-  stored before it existed still load (their edited and rejected fixes still count as
-  reviewed).
+- **Accept by a reviewer** keeps the status `accepted` (the proposal is used as it is) and sets
+  `Fix.reviewed`, so the record and the output's About section can tell a person's yes from an
+  automatic one.
 - **Cleaning.** A reviewer who pastes `$v_f = v_0 + at$` gets `v_f = v_0 + at`, and
   `50% of g` is stored as `50\% of g` (a bare `%` would make the converter drop the rest
   of the line). Alt text loses invisible format characters (bidi controls, zero-width
   spaces), so what is stored is exactly what `check_alt` judged.
-- **Heading levels.** Only `1` to `6` (ASCII digits; `²` used to be a 500). The output
-  never skips a level (`assemble.Outline`, see docs/output.md "Headings"), so a level
-  more than one below the heading before it would be stored as one level and shown as
-  another. It is refused with the level it would be shown at and the levels that fit
-  ("Choose a level from 1 to 3, or change the heading before it first"); the form's
-  hint says the same before saving. The first heading may take any level. Rejecting or
-  changing a heading can move later ones (the children of a rejected heading move up
-  together), so Accept, as well as Save edit, refuses a proposed level the output would
-  move, and the card has no Accept button for it. The card shows the level the document
-  writes ("In the document: level 2."; for a rejected heading, "If accepted, it would be
-  level 2.") and its select offers that level. A decision that moves other headings says
-  which ("Heading 3 is now shown at a different level."). Stored levels are not
-  rewritten: restoring a rejected heading puts its children back where they were.
-  `web.review.heading_places` is the one pass that gives every heading's written level;
-  a test checks it against the assembler's output for every outline of up to four
-  headings.
+- **Heading levels.** Only `1` to `6`. The output never skips a level (`assemble.Outline`,
+  docs/output.md "Headings"), so a level more than one below the heading before it would be stored as
+  one level and shown as another. It is refused with the levels that fit; the first heading may take
+  any. Rejecting or changing a heading can move later ones, so accepting, as well as saving, refuses a
+  proposed level the output would move. A decision that moves other headings says which. Stored levels
+  are not rewritten: restoring a rejected heading puts its children back where they were.
+  `web.review.heading_places` is the one pass that gives every heading's written level; a test checks
+  it against the assembler's output for every outline of up to four headings.
 
 After a decision on the list view the browser is redirected (303) to
-`/jobs/{id}/review/list?at=item-<id>#item-<id>` of the next fix still waiting, after this one in review
-order and wrapping round to the first, or to `#review-progress` when none are left. A one-time notice there links back to the fix
-that changed ("Equation 1 on page 1: Accepted."), which is unfolded so the link works.
-The landing item has `tabindex="-1"`, so the next Tab reaches that link.
+`/jobs/{id}/review/list?at=item-<id>#item-<id>` of the next item still waiting, wrapping round to the
+first, or to `#review-progress` when none are left. The landing item has `tabindex="-1"`, so the next
+Tab reaches the link in the notice.
 
-**No unconditional bulk accept** (removed 2026-10-09). The list view used to offer "Accept
-every equation proposal at or above X%" and "Accept all N remaining headings". Both took
-proposals that need a decision without anyone opening them, and under the review tiers
-("meaning-level only") every decision asked for could change what a student reads. A POST with
-a kind (`equations`, `figures`, `tables`, `headings`) in place of the element id is still a 404
-and changes nothing. Two bulk actions exist, each limited to items no check found fault with
-and each shown before it is done: **Accept all clean tables** (T3-11, `POST
-/jobs/{id}/tables/accept-clean`, "Rough edges" under the table card) and the two below.
+**No unconditional bulk accept** (removed 2026-10-09). Accepting every proposal above a confidence,
+or every remaining heading, took decisions without anyone opening them, and every decision asked for
+could change what a student reads. A POST with a kind (`equations`, `figures`, `tables`, `headings`) in
+place of the element id is a 404. Two bulk actions exist, each limited to items no check found fault
+with and each shown before it is done: the clean tables (`POST /jobs/{id}/tables/accept-clean`, "Rough
+edges" under the table card) and the one below.
 
 #### Review at scale (`web/bulk_accept.py`, `routes/bulk.py`)
 
-The measured load is about 1.8 decisions per page (the 15 held-out sections; `/limits`), so a
-500-page source in five parts would ask for about 900 single decisions, and one
-100-page document for about 180. Two kinds of decision wait only
-because the model was not sure enough to accept them itself:
+Two kinds of decision wait only because the model was not sure enough to accept them itself, while
+every automatic check passed (`bulk_accept.is_bulk_candidate`):
 
-- **Accept equations that passed every check**: equations still undecided
-  (`needs_review`) with a usable proposal, no failed check of any kind, no reason code, and on
-  their own (not in a group);
-- **Accept figures with generated alt text**: figures in the same state with a
-  non-empty alt text that are not marked decorative.
+- *equations* still undecided (`needs_review`) with a usable proposal, no failed check of any kind, no
+  reason code, and not in a group;
+- *figures* in the same state with a non-empty alt text, not marked decorative.
 
-Nothing else is touched: a fix with a failed check (even a warning), a flagged one, an item
-already decided, a repeated-heading group, a page kept as an image, a table or a heading is left
-for the reviewer.
+Anything else is left for the reviewer: a failed check (even a warning), an item already decided, a
+heading group, a page kept as a picture, a table, a heading, and whatever was asked in bands 1 to 3
+(`core.triage.risk_rank`, `review.asked_in_a_high_band`), because a reading made again
+(`page_edits.read_again`) keeps the band of the failure it replaced and can pass every check. A kind is
+offered only when `MIN_OFFERED` (2) items qualify.
 
-*Where.* Links (with the count) at the top of "Needs your decision" in the list view and under
-"All items as a list" on the review screen, only while there is something to accept. A link
-opens `GET /jobs/{id}/accept/{equations|figures}`: the count, a sentence saying what is and is
-not included, the list (each item's label, page, the original crop beside the proposal as the card shows
-it, a checkbox ticked by default, and a link to decide it on its own), the **Accept the ticked equations**
-button and **Cancel**. The form posts the ticked ids (`ids`) and every id listed (`shown`): none ticked
-accepts none, and the items left unticked come back unticked (`?out=`) when the next page of the list
-opens; a form without `shown` (an older page) accepts every id it sends, as before. Nothing is
-written by looking. The button is at the top of the list and at the bottom, so it is on screen when the page
-opens (at 1,280 and at 430 px, measured: 372 and 457 px from the top where it was 7,587 and 11,704 px down
-with 31 equations). The list is paged, `bulk_accept.PAGE_SIZE` (20) items a page, with Previous page and Next
-page links under it (`?page=`); a page of 20 is about 5,600 px tall at 1,280 px and 7,600 at 430. The crops load
-lazily and carry their width and height, so the page does not jump.
+*The page.* `GET /jobs/{id}/accept/{equations|figures}` lists `bulk_accept.PAGE_SIZE` (20) items a
+page (`?page=`), each picture beside the proposal, with a checkbox that starts selected and a link to
+decide it on its own. Looking writes nothing. The form posts the review version, the selected ids
+(`ids`) and every id listed (`shown`), and only those that are still candidates are accepted
+(`accept_all(..., only=ids)`): nothing on another page, since a person who has not seen an item has not
+been asked about it. Items left out come back cleared (`?out=`). A form without `shown` accepts every
+id it sends, and one with no `ids` at all (a script) every candidate.
 
-*What the button accepts.* Exactly the items listed on the page it is on, and the count in the button is the
-number listed: the form carries the review version and the element ids of the page (`ids`), and only those that
-are still candidates are accepted (`accept_all(..., only=ids)`). Nothing on another page is accepted: a person
-who has not seen an item has not been asked about it. After a page the person returns to the list (the first page
-of what is left, with the notice "Accepted 20 equations ... 41 more are listed below. Undo is on the review
-screen."); with nothing left the landing is as before. A form with no `ids` (a script) accepts every candidate,
-as the page did before it was paged; the version check still refuses a document that changed.
+*The decision.* `POST /jobs/{id}/accept/{kind}` goes through `routes/edits.write_review`: lock the job,
+apply an ordinary Accept to each item (`web.review.apply_review`, so every rule of a single accept
+holds), one `ReviewEdit` per item with the kind under `bulk` in its record, one write
+(`result_version` + 1), one re-render, one Undo. A document changed since the list was drawn is refused
+with a 409 and nothing is accepted.
 
-*One scale for the crops (F-067).* Every crop on the review screens (the list card, the split card's figure, the
-kept-image card and this list) goes through one macro (`templates/_crop.html`, `crop_image`) that shows it at the
-size its element has in the page, from `element.bbox` and not from the file: 1.5 CSS px a PDF point
-(`routes/review.CROP_PX_PER_PT`, the box grown by the 2 pt the crop was cut with), with the file's proportions for the
-height, so crops of one page share one scale whatever resolution they were cut at, and none is shrunk to fit or
-stretched (a tall figure was drawn 2.56 times too wide for its height by a `max-height` rule). A crop wider than its
-column scrolls inside its own box (`.crop-scroll`): a named group that takes focus (`tabindex="0"`) only while it
-scrolls (`app.js`), a line under it ("Wider than the screen: scroll sideways to see all of it.") and a shadow on its
-right edge while more is out of view; the page never scrolls sideways. Without `app.js` every box is a tab stop.
+*One scale for the pictures (F-067).* Every crop on the review screens goes through one macro
+(`templates/_crop.html`, `crop_image`), at the size its element has in the page, from `element.bbox`
+and not from the file (`routes/review.CROP_PX_PER_PT`, 1.5 CSS px a PDF point), so crops can be compared
+by size whatever resolution they were cut at. A crop wider than its column scrolls inside its own box
+(`.crop-scroll`), which `app.js` makes a tab stop only while it scrolls; without the script every box
+is one.
 
-*The decision.* `POST /jobs/{id}/accept/{kind}` is CSRF-checked and owner-only like every review
-route, and goes through the same path as a clean-tables accept (`routes/edits.write_review`):
-lock the job, apply an ordinary Accept to each item (`web.review.apply_review`, so every rule of
-a single accept holds), one `ReviewEdit` per item with the kind under `bulk` in its record (the review record says "Accepted, together with the other equations whose checks passed, in one action"), one write
-(`result_version` + 1), one re-render, the usage event `decision_made` with `kind=group`. The
-form must carry the review version the list was drawn at (a blank one is refused like a stale
-one): a document changed since (another tab, an
-Undo) is refused with a 409 and nothing is accepted, so exactly what was listed is what is
-accepted. With nothing left to accept the answer is a notice and no write. The notice names the
-count ("Accepted 12 equations whose checks passed. Undo takes them all back in one step.").
+*Filter.* A plain GET form on the list view: `?kind=figures&page=2` keeps the decisions of that kind on
+that page; a group matches every page it is on. It returns to `#filter-result`, a `role="status"` line
+that takes focus. A decision made in the filtered list comes back to it (hidden `flt` field;
+`routes/review.keep_filter`). An unknown kind or page is ignored. Filtering only hides cards; the bulk
+actions always cover everything that qualifies.
 
-*Undo.* All the fixes are one write, so the notice's Undo ("Undo the last decision" in the list
-view, **Undo** on the review screen) puts every one back to undecided in one step, from the
-`before` snapshots the write stored (`web.review.undo_last`), as it does for a heading group.
-
-*At least two (F-068).* A kind is offered only when `MIN_OFFERED` (2) items qualify; one item
-is decided on its own card, so the page no longer says "Accept many figures (1)".
-
-*Bands.* Nothing asked in band 1 to 3 (`core.triage.risk_rank`) is accepted in bulk, equations, figures and
-"Accept the clean tables" alike (`review.asked_in_a_high_band`, read by `bulk_accept.is_bulk_candidate` and
-`review.is_clean_table`). A reading made again (`page_edits.read_again`) keeps the band of the failure it replaced
-and can pass every check, so the checks alone did not keep it out. Over the 51 corpus documents that replay at
-$0, the rule offered 19 items (12 equations, 7 figures), every one of band 4, none stamped lower, none in a group,
-and no clean table. A page-level card does not exist on this version (WS21.8): the page kept as an image is a
-group and a kept image, which the rule already leaves out.
-
-*Identical items (WS8.1) are not built.* The plan asked for one decision on open equations and
-figures of one document with a byte-equal crop and an equal proposal. The measure came first
-(rule 12): the tracked fixtures hold no such group, the replayed corpus cannot be converted
-from its recording on this tree (the model answers are not in it), and the recorded real-world
-development runs (dev, dev2, fresh, fresh2, fresh3) repeat an equation or figure picture's
-answer key in 513 of about 417,000 answers (0.12%), an upper bound that also counts
-retries and repeats across documents. Near zero, so nothing was built.
-
-*Filter.* A plain GET form ("Show only some decisions", shown when more than one decision is
-waiting): **Kind** (a select of the kinds that still have decisions, with their counts) and
-**Page** (a number from 1 to the page count). `?kind=figures&page=2` keeps the decisions of
-that kind on that page; a repeated-heading group and a group of pages kept as images match
-every page they are on. The form returns to `#filter-result`, a `role="status"` line that takes
-focus ("Showing 4 of 11 decisions: figures on page 2." or "No decision matches: ..."), with a
-"Show all decisions" link. A decision made in the filtered list comes back to the same filtered
-list (hidden `flt` field; `routes/review.keep_filter`). "Accept all N clean tables" is not
-filtered: with a filter on, its note says it covers all N. A kind that is not one of the list's groups and a page outside the
-document are ignored (the list is shown whole). Filtering only hides cards; it decides nothing,
-and the accept-many actions always list everything that qualifies.
-
-*Report this item.* Each card, on both screens, ends with "Report this item"
-(`templates/_report_item.html`, `web/report_item.py`). It is a link to the short in-app form
-`/jobs/{id}/report?item=<id>` (below); only the two ids are in the address. The form is also
-where the stopped job's "Tell us about it" line goes (`templates/_job_body.html`); the mail
-address stays printed beside it as text.
-
-*Problem reports to the operator (SW25).* `web/routes/reports.py`, `web/reports.py`, the
-`reports` table (migration `e4b7a1c9d352`).
+*Problem reports (SW25).* Every card ends with a link to `/jobs/{id}/report?item=<id>`
+(`templates/_report_item.html`, `web/report_item.py`; only the two ids are in the address), and a
+stopped job has one without the item. The routes are `web/routes/reports.py`, the rows `web/reports.py`
+and the table `reports`.
 
 | Route | Who | What it does |
 |---|---|---|
-| GET `/jobs/{id}/report?item=` | owner, or a person shared with at Review | The form: what is stored, who reads it, how long it is kept, a textarea of at most 1,000 characters (optional), "Send report". Works without script; a failed send is 422 with the error summary and focus on it |
-| POST `/jobs/{id}/report` | the same | Stores one row (CSRF, one-submit rule, `report` limit: 5 per 10 minutes per account), then 303 back to the item or the document with a confirmation and a reference number |
+| GET `/jobs/{id}/report?item=` | owner, or a person shared with at Review | The form: what is stored, who reads it, how long it is kept, and a text of at most 1,000 characters (optional) |
+| POST `/jobs/{id}/report` | the same | Stores one row (CSRF, one-submit rule, `report` limit: 5 per 10 minutes per account), then 303 back to the item or the document with a reference number |
 | GET `/admin/reports` | admins | Open reports first, oldest first, then closed; ids, code, version, sender, the text escaped (never a link) |
 | POST `/admin/reports/{id}/close` | admins | Closes a report |
 
@@ -4034,97 +3383,50 @@ the server, never from the form. No picture, no item text, no reply address. Ret
 The privacy page states both numbers from the same constants, and `ops.launch` checks the
 rendered text.
 
-*Accessibility.* Every control is a native link, button, select or number field with a visible
-label; the preview list is an ordered list whose equations scroll in a focusable named group; the
-filter result and the notice after an accept are `role="status"`; borders and fills use the
-existing colors with real borders, so forced-colors mode shows them; nothing animates.
-
-**Job page.** "Need your decision" counts the decisions still waiting (a heading group
-once; failed and not-converted items too, since each needs a decision) and is broken down
-by kind, each linking to the first decision of that kind on the review screen
-(`?item=<key>`; "3 need your decision: 1 equation, 1 figure, 1 group of repeated
-headings."). "Optional items (accepted; nothing to do)" counts the notes
-nobody has opened; they never count toward done. When some of them are the second
-automated check's, the label says so: "Optional items (accepted; nothing required, 1
-worth a look)". The summary also counts
-list items, gives the model cost of the whole job (`Job.cost_usd`: every attempt,
-including one interrupted before it stored a result) and lists the static checks of the
-HTML file that did not pass, each as a sentence from `web/messages.py` with its code
-("All 11 structure checks passed" otherwise). An incomplete or failed job's state ("Job states":
-a stop with its reason, or a finished job's gap notes, "Stopped early" or "Pages kept as
-pictures") is the page title and the status box (once; the section under it, "What you can
-do", has the retry or the safe ways on), and a finished but incomplete job gets a note at
-the top of its results.
-
-**Messages.** `web/messages.py` maps every `(Check.name, Check.code)` pair and every
+*Messages.* `web/messages.py` maps every `(Check.name, Check.code)` pair and every
 `Fix.reason` the pipeline can emit to one plain sentence that says what is wrong and
 what to look at. `tests/test_web_review_messages.py` collects the codes from the
 pipeline's source with `ast` (not from a hand-kept list), so a new code fails the test
-until it has a sentence, and a sentence whose code no longer exists fails it too. An
-unknown code still gets a neutral sentence plus the code.
-
-**Narrow screens.** Long file names, codes and document text wrap
-(`overflow-wrap: anywhere` on headings, ledes, summaries, error text, table row headers
-and the review cards; `break-word` everywhere else), so no page scrolls sideways at 320
-CSS px. A table wider than the screen scrolls inside its own `.table-scroll` box, which
-is `position: relative` so the visually hidden button text in it cannot widen the page.
+until it has a sentence, and a sentence whose code no longer exists fails it too.
 
 #### Symbols in handwritten equations (`web/inventory.py`, `routes/inventory.py`, H11)
 
-A writer's notation is consistent, so a letter misread once is usually misread everywhere: an `x`
-read as `X`, a `p` read as `\rho`. The Symbols screen shows that pattern and fixes it at once. It is
-linked as "Symbols in the handwritten equations" under "All items as a list" on the review screen
-and in the list view, only while the document has handwritten equations.
+A letter misread once is usually misread everywhere: an `x` read as `X`, a `p` read as `\rho`. The
+Symbols screen (`/jobs/{id}/symbols`) shows that pattern and fixes it at once. The review screen and
+the list view link it while the document has handwritten equations.
 
 *What it lists.* Every equation item read from an image page (`IMAGE_PAGE_REASON`) that has a
 proposal, except on a page measured as a scan (`PageType.kind` `scan_*`: printed, not handwritten).
-Typed documents are not listed: their letters come from the PDF's text layer, not from a reading, so
-there is nothing to re-letter. Math inside a paragraph read from a page image is part of that
-paragraph's text and is not listed. A symbol is found in the proposal's LaTeX by token: a letter, a
-Greek or similar command, and the digits and bars that can be taken for a letter (`1`, `0`, `2`, `5`,
-`6`, `9`, `|`). Words inside `\text{}` and similar commands are not symbols. Families
-(`inventory.FAMILIES`) are the look-alikes: x X × χ, p P ρ, l 1 I | ℓ, z Z 2 ζ, u U μ, v V ν, w W ω,
-o O 0, s S 5 σ, and so on; families with more than one symbol read come first, then the rest, then
-"Other symbols". Each symbol has its name in words ("small x", "capital X", "Greek rho"), how often
-it was read and in how many equations, and a list of every place under a fold: the equation's small
-picture, a link to its card, the LaTeX with the symbol marked, and "the 2nd one in it" when it
-stands more than once. Places in equations already decided are listed as "Decided: stays." Under each
-symbol's select a line says where the change lands ("Changes: Equation 1 (page 1), Equation 2 (page 1, 2
-times)") before the list is opened. With no handwritten equation the screen says when it becomes useful
-(handwritten and scanned pages are read when "Convert scanned or handwritten pages" is checked at upload) and
-shows a small example that is not part of the document.
+Typed documents are not listed: their letters come from the PDF's text layer. Math inside a paragraph
+read from a page image is part of that paragraph's text and is not listed. A symbol is found in the
+proposal's LaTeX by token: a letter, a Greek or similar command, and the digits and bars that can be
+taken for a letter. Words inside `\text{}` and similar commands are not symbols. The look-alikes are
+`inventory.FAMILIES` (x X × χ, p P ρ, l 1 I | ℓ and so on). Places in equations already decided are
+listed and never changed.
 
-*The change.* One form per symbol: a select with the other symbols of its family (nothing chosen
-beforehand; the server refuses anything else), a checkbox on each place, checked until it is unchecked (checked means "will change", so there is no
-double negative), and "Change all ...", which waits for a replacement and at least one checked place (with
-script: `aria-disabled`, and a status line that is a live region and says "3 of 3 places change to capital
-X."; before a replacement is chosen, a visually hidden polite status (`data-symbol-count`) says
-"4 of 5 places checked." when the count in the "Places (n of m checked)" summary changes, and is left
-empty once a replacement is chosen, so the count is not said twice; without script the button is always
-there and the server says what is missing). The form posts the checked
-places (`include`, with `places=chosen`); `exclude` still works for a script. `POST /jobs/{id}/symbols` goes through `routes/edits.write_review`: the job
-is locked, the review version must be the one the page was drawn at, and each equation still waiting
-is edited the way an ordinary edit is checked (`web.edit_check`: the LaTeX must convert and must not
-differ from the PDF's text where that changes the meaning). An equation that fails is left as it was
-and counted in the notice; the others change. It is one write, one re-render, one `ReviewEdit` per
-changed equation with action `relabel` and the mark `symbol_inventory` (from, to, how many), and one
-Undo (the screen's own notice has the button; Undo from it returns to the screen).
+*The change.* One form per symbol: a select with the other symbols of its family (the server refuses
+anything else) and a checkbox per place (`include`, sent with `places=chosen`), each selected until
+the person clears it. `exclude` is the same choice the other way round, for a script. The forms work
+without JavaScript; `app.js` says where the change lands from `data-symbol-to`,
+`data-symbol-affect` and `data-symbol-count`. `POST /jobs/{id}/symbols` goes through
+`routes/edits.write_review`: the job is locked, the review version must be the one the page was drawn
+at, and each equation still waiting is checked the way an ordinary edit is (`web.edit_check`: the
+LaTeX must convert and must not differ from the PDF's text where that changes the meaning). One that
+fails is left as it was and counted in the notice; the others change. It is one write, one re-render,
+one `ReviewEdit` per changed equation with action `relabel` and the mark `symbol_inventory`, one row
+on the review record and one Undo, which returns to this screen.
 
 *It never accepts.* A handwritten equation is a required decision (ADR 0007, point 12). The change
 edits the proposal only: the status, `review` and `reviewed` stay, and the checks that made the item a
-decision (`image_page.*`) are kept next to the new checks of the changed LaTeX. Each equation is still
-looked at on its card. The record shows the write as one row ("Changed small x to capital X in 7
-equations at once ... Each equation stayed waiting for a decision."), not one per equation.
+decision (`image_page.*`) are kept next to the new checks of the changed LaTeX.
 
-*What it does not do.* It does not look at the pictures: the small picture is the whole equation, not
-the symbol. It lists inline math in prose no more than the review does. Typed (text-layer)
-equations are not part of it. Interface: the form is plain HTML (no script); the screen has
-44 px targets for the select, the fold, the button, each link and each checkbox
-label, a visible border in forced-colors mode, and the marked symbol is underlined, not only
-colored. `tests/test_web_inventory.py` and `tests/test_web_inventory_browser.py` (keyboard only,
-axe at 1440 and 390 px, 44 px at 320 px, forced-colors) cover it.
+`tests/test_web_inventory.py` and `tests/test_web_inventory_browser.py` cover it.
 
 ## The demo and the public pages
+
+`DESIGN.md` records the visual system; `/style` (dev and test only) shows every component. A public
+page sets `body.mode-read`. `_contents.html` is the "On this page" list of the long ones: each page
+names its own headings' ids there, so an id and its entry change together.
 
 **The stored demo** is three committed files in `web/demo/`: `report.json` (the result),
 `index.html` (the page) and `source.pdf`. `/demo`, `/demo/listen`, `/demo/compare`, the sample
@@ -4153,24 +3455,22 @@ structured data read it, and every other page is `noindex`. A page's date is in
 changed after its date. It needs the full history, so it is skipped in CI's shallow checkout: run
 the full suite locally before a release.
 
-**Pictures of the product.** `DESIGN.md` records the visual system; `/style` (dev and test only) shows
-every component.
+**One text for each fact.** Pages that state the same fact include the same file, so they cannot
+disagree; change the file, not the page. `_who_holds.html` (who holds what and for how long, one list
+per company, from `web/recipients.py`: the offices page, `/security` and both downloadable summaries),
+`_retention_table.html` and `_deletion_rules.html` (when a document goes), `_vendor_line.html` (who
+receives an upload), `_whole_pages.html` (the December 2026 results), `_new_account_pages.html` (a new
+account's day, from the money it may spend, `deps.open_allowance`), `_handwriting_accuracy.html`. The
+landing page and the offices summary type part of the December results themselves, and all three take
+their numbers from [eval-whole-pages.md](eval-whole-pages.md): change them together.
 
-- The hero's picture is `web/static/hero/product.png`: `/demo` in Chromium at a fixed 720 x 462
-  window, light theme, scrolled to the paragraph that leads into equation 2.4
-  (`scripts/hero_screenshot.py`). It is shown whole and links to `/demo`. At 320 px it is 288 px
-  wide, so its small text is a picture of the page, not something to read. Take it again when the
-  demo or the student page looks different ([deploy-railway.md](deploy-railway.md), "Ship a new version").
-- "Hear the difference" is built by `scripts/hero_assets.py` from `web/demo/`: a crop of one
-  equation, its text layer, MathML, readings and a font subset, written to `web/static/hero/` and
-  `vendor/fonts/`.
-- The December 2026 results on `/limits`, the offices page and the comparison guide are one text,
-  `_whole_pages.html`; the landing page and the offices summary state part of it. Their numbers are
-  [eval-whole-pages.md](eval-whole-pages.md)'s: change them together.
-- What a new account can convert in a day is one text, `_new_account_pages.html`, from the money it may
-  spend (`deps.open_allowance`); how well handwriting is read is another, `_handwriting_accuracy.html`.
-- The icons and the social card are drawn from `web/static/icon.svg` by `scripts/brand_icons.py`,
-  offline. Run it after a change to the mark, the accent or the card's words.
+**Pictures of the product.** `web/static/hero/product.png` is `/demo` in Chromium
+(`scripts/hero_screenshot.py`): take it again when the demo or the student page looks different
+([deploy-railway.md](deploy-railway.md), "Ship a new version"). "Hear the difference" is built by
+`scripts/hero_assets.py` from `web/demo/`: a crop of one equation, its text layer, MathML, readings
+and a font subset, written to `web/static/hero/` and `vendor/fonts/`. The icons and the social card
+are drawn from `web/static/icon.svg` by `scripts/brand_icons.py`, offline; run it after a change to
+the mark, the accent or the card's words.
 
 ## Security headers
 
@@ -4199,7 +3499,7 @@ Cache-Control: no-store            (everything except /static/; page images:
 Strict-Transport-Security: max-age=31536000; includeSubDomains   (production only)
 ```
 
-Three public pages (`/`, `/privacy`, `/limits`) are the exception to `no-store` for a visitor
+Four public pages (`/`, `/demo/compare`, `/privacy`, `/limits`) are the exception to `no-store` for a visitor
 who is signed out and has no flash message: they answer
 `Cache-Control: public, no-cache` with an `ETag` (`cached_html` in `web/assets.py`, called
 from `public_page` in `routes/pages.py`) and a 304 with no body for a matching
@@ -4214,9 +3514,9 @@ XML, SVG) between 1 KB and 8 MiB with a known length, when the browser sends
 are left alone (the BREACH rule in [security.md](security.md)). On the landing page: 19,195 to
 5,408 bytes; `app.css` 108,117 to 23,542.
 
-**Image sizes.** A stored crop is drawn with `width` and `height` read from the PNG header
-(`routes/review.py` `_crop_sizes`, `inventory.Place.crop_size`), so the page does not move
-when it loads. Images cut on request (region images, the job card's example) have no known
+**Image sizes.** A stored crop is drawn with `width` and `height` made from the PNG header
+(`views.crop_sizes`; `crop_shown_size` in `routes/review.py` puts every crop of the review at one
+scale), so the page does not move when it loads. Images cut on request (region images, the job card's example) have no known
 size until the render child makes them and are not sized.
 
 `form-action` names Google's and Microsoft's sign-in hosts because the sign-in buttons
@@ -4236,7 +3536,9 @@ right; more entries than `TRUSTED_PROXY_HOPS + 1` logs `proxy_hops_unexpected` o
 The converted document (`/view`, `/download`, `/demo`) gets its own policy instead:
 `sandbox; default-src 'none'; img-src data:; style-src 'unsafe-inline'`. It may carry
 inline styles and data: images, and the sandbox stops it running scripts, submitting
-forms or reading our cookies.
+forms or reading our cookies. `/jobs/{id}/preview` is the same document for the job page's frame
+(`PREVIEW_HEADERS`): the same policy with `frame-ancestors 'self'` and `X-Frame-Options: SAMEORIGIN`,
+the one address of the site that may be framed, and only by our own pages.
 
 The app pages have no inline scripts, styles or event handlers (a test scans the
 templates). htmx is vendored at `web/static/vendor/` (version, hashes and license in its
@@ -4257,81 +3559,61 @@ a stylesheet from our origin (`marks.css`, one per page), not as inline styles.
 
 ## Accessibility of the app itself
 
-Server-rendered pages that work without JavaScript: htmx only polls the job status
-and, separately, its list of steps (every 3 s, 204 while unchanged), and the documents
-list while something converts (every 5 s, focus kept; see "My documents"). The status
-box is a polite live region that changes per step, not per element; the counts are in
-the list of steps outside it. When the job finishes the status box says so and links to
-the first decision and to the results ("Start the review or show the results", "Show
-the results", or "Show why it stopped"); the page is not reloaded under the reader, which
-would send a screen reader back to the top. The fragment of a finished job carries `data-finished`, `data-state`, `data-title` and `data-summary`. `app.js` ("When a job
-finishes") sets the tab title from `data-title` and, if the person chose "Notify me when it
-finishes" (a button shown only where the `Notification` API exists and is not blocked; the
-browser's permission question is asked only when it is used, by Enter or a click), shows one browser
-notice with `data-summary` when the tab is in the background. Nothing is sent to the server.
-A poll that fails (the server cannot be reached, or answers an error) is said once, in the
-page's polite live region (the status box on the job page, the summary on a batch, a region
-beside the documents list on My documents and a course): "This page could not check for news.
-It will try again in a few seconds." (`_poll_failed.html`, `app.js` "A poll that fails"), in
-the warning notice style; the next poll that succeeds hides it. A
-page opened after the job finished says nothing more. There is no email: the app has no mail
-provider in production. Without
-JavaScript the status page does not reload by itself, because a reload the user did not
-choose sends a screen reader back to the top each time (WCAG 2.2.1, failure F41; axe
-rule `meta-refresh`, critical). It has a "refresh the status" link and, inside
-`<noscript>`, an opt-in link to `/jobs/{id}?auto=1`, which adds a 15 s `<noscript>` meta
-refresh until the job finishes and shows a "Stop reloading this page" link. Every page has a skip link, one
-`<main>`, a labeled navigation, unique titles (prefixed "Error:" when a form has errors),
-labels on every control, error summaries linked to fields, visible focus rings, and
-status written in words, not color alone. After a failed form the error summary takes
-focus (`autofocus` on a `tabindex="-1"` box, so it works without JavaScript), and so does
-the first one-time notice after a redirect ("deleted"), because a live region present at
-page load is not announced. While htmx polls, the status fragment carries a `<title>`
-that htmx moves into the document title, so the tab title follows the status.
+Server-rendered pages that work without JavaScript. Every page has a skip link, one `<main>`, a
+labeled navigation, a unique title (prefixed "Error:" when a form has errors), a label on every
+control, error summaries linked to fields, visible focus rings, and status written in words, not
+color alone.
+
+**Polling** (`web/poll.py`). htmx asks for a fragment every 3 s: the job's status and, separately,
+its list of steps; My documents and a course while something converts; the batch page. An unchanged
+fragment is a 204, a hidden tab does not ask, and a fragment address opened by itself redirects to its
+page. The job page's status region is a polite live region that changes per step, not per element;
+the counts are in the list of steps outside it. While htmx polls, the fragment carries a `<title>`
+that htmx moves into the document title.
+
+**When a job finishes** the region says so, and the heading and the body of the page are swapped in
+the same answer ("The job page"). The page is not reloaded under the reader, which would send a
+screen reader back to the top. The fragment of a finished job carries `data-finished`, `data-title`
+and `data-summary`: `app.js` sets the tab title from the second and, if the person asked for it on
+that page, shows one browser notice with the third when the tab is in the background. The browser's
+permission question is asked only when the button is used. Nothing is sent to the server, and there is
+no email: the app has no mail provider in production.
+
+**A poll that fails** is said once, in the page's polite live region (`_poll_failed.html`, `app.js`
+"A poll that fails"); the next poll that succeeds hides it.
+
+**Without JavaScript** the status page does not reload by itself, because a reload the user did not
+choose sends a screen reader back to the top each time (WCAG 2.2.1, failure F41). It has a link that
+refreshes the status and, inside `<noscript>`, an opt-in link to `/jobs/{id}?auto=1`, which adds a
+15 s `<noscript>` meta refresh until the job finishes.
+
+**Focus.** After a failed form the error summary takes focus (`autofocus` on a `tabindex="-1"` box, so
+it works without JavaScript), and so does the first one-time notice after a redirect, because a live
+region present at page load is not announced. A redirect that names a fragment must name a focusable
+element: the browser skips `autofocus` when the address has a fragment, which is why the page tools
+redirect to `#page-tools-summary`.
+
+**Links into a closed section.** A section inside a closed `<details>` cannot be scrolled to, so
+`openAround()` in `app.js` opens every `<details>` around the address's target, at load and on
+`hashchange`. Every link may therefore point into a fold (`/jobs/{id}#sharing-heading`). Without
+JavaScript the browser goes to the page and leaves the fold closed.
 
 Following an error summary link would scroll the control to the top of the window and
 cut off its label, hint and error message. `app.js` (as the GOV.UK error summary does)
 scrolls the start of the field's `.field` wrapper to the top instead and focuses the
-control without scrolling again; when the field is taller than the window (320 x 256,
-which is 400% zoom, where a heading-level error alone wraps to 170 px) the focused
+control without scrolling again. When the field is taller than the window (400% zoom) the focused
 control stays in view with as much of the field as fits above it. Without JavaScript,
-`scroll-margin-top: 8rem` on form controls keeps the label in view on wider screens.
+`scroll-margin-top` on form controls keeps the label in view on wider screens.
 
-`tests/test_web_keyboard_browser.py` is the keyboard-only walk (helpers in
+**The tests.** `tests/test_web_keyboard_browser.py` is the keyboard-only walk (helpers in
 `tests/fixtures/web/keyboard.py`): it presses Tab and Shift+Tab through every page of the app
 at 1280, 390 and 320 CSS px and checks the skip link, that every stop is in the window, shows a
-focus ring, is not covered and has a name, that Tab reaches every control with no trap and does
-not change the page, and that the header, main and footer are visited in that order; then it
-does the main flows with keys alone (sign in, upload, downloads, the review with Undo, an edit
-and a refused one, the page tools, the Symbols screen, deleting a document and an account) and
-checks where focus lands after each redirect. A redirect that names a fragment must name a
-focusable element: the browser skips `autofocus` when the address has a fragment, which is why
-the page tools redirect to `#page-tools-summary`. `tests/test_web_focus_style.py` checks the
-ring's colors from the stylesheet. What they cover and do not is in `docs/acr/`.
-
-`tests/test_web_browser.py` checks the pages under the real CSP, the job page as htmx updates it
-and the upload-to-review flow with JavaScript off. `test_web_ux_browser.py` runs axe-core on the
-landing page, My documents, a job page, the admin page, the help and the notices (every rule at
-serious and above, the WCAG 2.2 AA and best-practice rules at moderate and above), and checks each
-at 320 CSS px; `test_web_open_signup_browser.py` scans the sign-in, account and admin pages, and
-`test_web_axe_browser.py` the states that are only scanned. No test applies the WCAG 1.4.12
-text-spacing override. `test_web_review_split_browser.py` runs the WCAG 2.2 AA and
-best-practice rules (target size included) at moderate and above on every state of the
-review screen at 1440 and 390 CSS px, checks 320 CSS px reflow,
-measures every mark (at least 24 x 24 CSS px), completes a whole review with
-JavaScript off, checks that focus lands on the next decision's heading after each
-decision, that shortcuts are on by default, can be turned off and never fire while typing, that the window stays at the top on load, and that the marks keep
-their colors in forced-colors mode. `test_web_review_ux_browser.py` does the same at
-1280 and 320 CSS px for the states the UX review fixes added (the readings marked, the
-live check, "Use my edit anyway", the notice with Undo, your decisions, a stale write
-refused, the page after the session ended, a draft put back) and checks the keyboard
-flow: the first control of the decision within five Tab stops, Undo one Shift+Tab from
-the heading that takes focus after a decision.
-
-Contrast of the review screen's own colors (`tests/test_web_review_split.py` computes
-them from `app.css`): mark outlines on the white page image at least 3:1 (decision
-#7a4b00 7.4:1, selected #1a4fa0 7.9:1, optional #4b5a75 7.0:1, accepted #1d6b35 6.5:1),
-white text on the numbered discs at least 4.5:1.
+focus ring, is not covered and has a name, and that Tab reaches every control with no trap; then it
+does the main flows with keys alone and checks where focus lands after each redirect.
+`tests/test_web_focus_style.py` checks the ring's colors from the stylesheet, and
+`tests/test_web_review_split.py` the contrast of the review screen's marks and text. The axe scans run
+the WCAG 2.2 AA and best-practice rules; the table under "Tests" says which file covers which pages.
+No test applies the WCAG 1.4.12 text-spacing override. What they cover and do not is in `docs/acr/`.
 
 ## Privacy
 
