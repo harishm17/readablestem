@@ -3352,8 +3352,8 @@ test fails when a table with a user id is added without it.
 - A request holds one database connection at a time. One that held a connection and asked the
   pool for another would wait for a request that does the same: ten of them (`make_engine`)
   stop every page for 30 seconds. So code that runs inside a session reads over that session's
-  connection (`db.read_scope`), and what must commit on its own, such as the budget, is read
-  or written before the session opens. `tests/test_audit_authz.py` walks the routes for it.
+  connection (`db.read_scope`), and what must commit on its own, such as a hold on the day's
+  money, is done with no session open. `tests/test_audit_authz.py` walks the routes for it.
 - SQLite has no row locks. A read that asks for one (`with_for_update`) begins its
   transaction with `BEGIN IMMEDIATE`, which takes the database's write lock, so two writers
   that read a row before changing it run one after the other, as on Postgres; two review

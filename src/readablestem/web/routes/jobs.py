@@ -2015,7 +2015,7 @@ def load_job_status(request: Request, job_id: str, user: CurrentUser) -> JobView
     def viewed(job: Job, _state: output.ExportState) -> JobView:
         # Today's budget matters to a waiting job and to the parts listed beside one.
         waits = job.status == JobStatus.QUEUED or bool(job.part_group)
-        closed = waits and conversions_closed(ctx, user) is not None
+        closed = waits and conversions_closed(ctx, user, session) is not None
         return job_view(
             session,
             job,

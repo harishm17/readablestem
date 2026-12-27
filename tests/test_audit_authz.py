@@ -413,7 +413,8 @@ def test_no_request_needs_a_second_database_connection(site):
     person it is for, works with one connection. Not a pool of one: some routes answer a failed
     read with less instead of an error, so the answer would not show it."""
     pool = site.ctx.factory.kw["bind"].pool
-    asking, needed_two = [("", "")], set()
+    asking: list[object] = [""]
+    needed_two = set()
 
     @event.listens_for(pool, "checkout")
     def _taken(*_: object) -> None:
@@ -422,6 +423,14 @@ def test_no_request_needs_a_second_database_connection(site):
 
     tokens = {site.alice: csrf_from(site.alice.get("/app").text)}
     tokens[site.admin] = csrf_from(site.admin.get("/admin").text)
+    # Two answers that the walk below does not meet.
+    asking.append("a document that waits")
+    waits = job_id_from(upload(site.alice, pdf(1)))
+    assert site.alice.get(f"/jobs/{waits}").status_code == 200
+    asking.append("a share that is refused")
+    form = {"csrf_token": tokens[site.alice], "email": "nobody", "role": "view"}
+    share = fill(site, "/jobs/{job_id}/share")
+    assert site.alice.post(share, data=form).status_code == 422
     reads = [route for route in ROUTES if route[0] == "GET"]
     writes = [route for route in ROUTES if route[0] == "POST" and route[1] != "/logout"]
     deletes = [route for route in writes if route[1].endswith("/delete")]

@@ -336,19 +336,22 @@ def pages_covered(ctx: AppContext, session: Session, user: CurrentUser) -> int |
     return _pages_for(ctx, left, spend_limits.TYPICAL_PAGE_USD)
 
 
-def conversions_closed(ctx: AppContext, user: CurrentUser) -> str | None:
+def conversions_closed(
+    ctx: AppContext, user: CurrentUser, held: Session | None = None
+) -> str | None:
     """Why no new conversion can start for `user` today, or None while one can: "daily"
     (the day's spend cap is used up: for everybody) or "open" (the pool for new accounts
     is, and the day's cap is not: only for open-tier accounts, `web.spend`) or "person" (this
-    new account has used its own share of the pool)."""
-    snapshot = ctx.guard.snapshot()
+    new account has used its own share of the pool). `held`: the session the caller has open, if
+    it has one (`db.read_scope`)."""
+    snapshot = ctx.guard.snapshot(held)
     headroom = ctx.min_headroom_usd
     if snapshot.remaining_usd is not None and snapshot.remaining_usd <= headroom:
         return "daily"
     pool_left = snapshot.open_remaining_usd
     if user.access_tier == "open" and pool_left is not None and pool_left <= headroom:
         return "open"
-    if user.access_tier == "open" and ctx.guard.used_share(user.id, headroom):
+    if user.access_tier == "open" and ctx.guard.used_share(user.id, headroom, held):
         return "person"
     return None
 

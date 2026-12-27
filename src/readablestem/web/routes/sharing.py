@@ -131,6 +131,7 @@ def add_share(
     """Give a person access, or change the right they have. A mistake is the page again
     (422) with the reason beside the field and what was typed kept."""
     ctx = get_ctx(request)
+    refused = None
     with session_scope(ctx.factory) as session:
         job = job_access(session, job_id, user, OWNER, lock=True)
         owned_id = job.id  # redirects are built from the owned row, not the request
@@ -139,17 +140,19 @@ def add_share(
             row, outcome = shares.share(session, job, user.email, email, role)
             kept_role = row.role
         except shares.ShareError as exc:
-            log_event(logger, "share_refused", job_id=owned_id, code=exc.code)
-            field = "share-role" if exc.code == "bad_role" else "share-email"
-            return _page(
-                request,
-                owned_id,
-                title,
-                errors=[{"field_id": field, "message": exc.message}],
-                typed=email[:320],
-                typed_role=role if role in shares.ROLES else shares.VIEW,
-                status_code=422,
-            )
+            refused = exc
+    if refused is not None:  # after the session, as the page opens its own
+        log_event(logger, "share_refused", job_id=owned_id, code=refused.code)
+        field = "share-role" if refused.code == "bad_role" else "share-email"
+        return _page(
+            request,
+            owned_id,
+            title,
+            errors=[{"field_id": field, "message": refused.message}],
+            typed=email[:320],
+            typed_role=role if role in shares.ROLES else shares.VIEW,
+            status_code=422,
+        )
     log_event(logger, "share_set", job_id=owned_id, role=kept_role)
     flash(
         request,
