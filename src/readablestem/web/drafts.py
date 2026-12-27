@@ -27,7 +27,10 @@ import threading
 from collections.abc import Callable, Generator, Hashable, Iterable
 from weakref import WeakValueDictionary
 
+from sqlalchemy.orm import Session
+
 from readablestem.pipeline.safe_html import cleaned_before
+from readablestem.web import drawing
 from readablestem.web.page_images import RenderCache
 
 # A page is its text and its pictures: 0.1 to 1.5 MB for most documents, 14 MB for a dense one of
@@ -44,12 +47,14 @@ _LOCKS: WeakValueDictionary[str, threading.Lock] = WeakValueDictionary()
 _LOCKS_GUARD = threading.Lock()
 
 
-def page_of(job_id: str, made_from: Hashable, make: Callable[[], str]) -> str:
+def page_of(session: Session, job_id: str, made_from: Hashable, make: Callable[[], str]) -> str:
     """The draft kept for `made_from`, or the one `make` returns, which is then kept. When
-    `make` raises, so does this, and nothing is kept."""
+    `make` raises, so does this, and nothing is kept. Another request that makes it is waited for
+    with no connection, no longer than for a turn (`drawing.wait_for`)."""
     with _LOCKS_GUARD:
         lock = _LOCKS.setdefault(job_id, threading.Lock())
-    with lock:
+    drawing.wait_for(session, lock)
+    try:
         kept = CACHE.get(job_id, made_from, "draft")
         if kept is None:
             page = make()
@@ -57,6 +62,8 @@ def page_of(job_id: str, made_from: Hashable, make: Callable[[], str]) -> str:
             CACHE.put(job_id, made_from, "draft", page.encode("utf-8"))
             return page
         EQUATIONS.get(job_id, None, "equations")  # looked at, so the next answer finds them
+    finally:
+        lock.release()
     return kept.decode("utf-8")
 
 

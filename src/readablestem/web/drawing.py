@@ -15,20 +15,37 @@ once: others wait for that row.
 from __future__ import annotations
 
 import threading
+import time
 from collections.abc import Generator
 from contextlib import contextmanager
 
+from sqlalchemy import func, select
 from sqlalchemy.exc import TimeoutError as SATimeoutError
 from sqlalchemy.orm import Session
 
-# The drawings share one interpreter, so more of them at once end no sooner: they take memory, and
-# time from every small request beside them.
-AT_ONCE = 2
-WAIT_S = 60.0  # fifty large documents opened at the same moment all get their turn
-_turns = threading.BoundedSemaphore(AT_ONCE)
+from readablestem.web.db import Blob, Job
 
-# `session.info` key: the session locked its document's row and keeps it to the end.
+# The drawings share one interpreter, so more of them at once end no sooner: they take memory, and
+# time from every small request beside them. Short documents have turns of their own, so nobody
+# waits behind somebody else's long ones for a page that takes a moment.
+AT_ONCE = 2
+SHORT_AT_ONCE = 4
+_turns = threading.BoundedSemaphore(AT_ONCE)
+_short_turns = threading.BoundedSemaphore(SHORT_AT_ONCE)
+
+# A short document is drawn in under half a second or so. Its pages alone do not say that: one
+# photographed page takes longer than twenty typed ones, by the size of its picture.
+SHORT_PAGES = 20
+SHORT_PICTURES = 4 * 1024 * 1024
+
+# How long one request waits in all, for its turns and for another request that draws the same
+# page: fifty large documents opened at the same moment all get their turn.
+WAIT_S = 60.0
+
+# `session.info` keys: the session locked its document's row and keeps it to the end; and how
+# long its request may still wait.
 KEEPS_ROW = "keeps_the_row"
+_WAIT_LEFT = "drawing_wait_left"
 
 
 class NoTurn(SATimeoutError):
@@ -42,19 +59,39 @@ def give_back(session: Session) -> None:
         session.commit()
 
 
+def wait_for(session: Session, lock: threading.Lock | threading.Semaphore) -> None:
+    """Take `lock`, waited for with no connection, for what is left of the request's `WAIT_S`."""
+    give_back(session)
+    left = session.info.get(_WAIT_LEFT, WAIT_S)
+    began = time.monotonic()
+    taken = lock.acquire(timeout=max(left, 0.0))
+    session.info[_WAIT_LEFT] = left - (time.monotonic() - began)
+    if not taken:
+        raise NoTurn
+
+
+def is_short(session: Session, job: Job) -> bool:
+    """Is `job` drawn in a moment? By its pages and the bytes of its stored pictures."""
+    if job.page_count > SHORT_PAGES:
+        return False
+    pictures = select(func.sum(func.length(Blob.content))).where(
+        Blob.job_id == job.id, Blob.kind == "crop"
+    )
+    return (session.scalar(pictures) or 0) <= SHORT_PICTURES
+
+
 @contextmanager
-def turn(session: Session) -> Generator[None]:
+def turn(session: Session, *, short: bool = False) -> Generator[None]:
     """A turn to draw, waited for with no connection. Read inside it, then `give_back`."""
     if session.info.get(KEEPS_ROW):
         yield
         return
-    give_back(session)
-    if not _turns.acquire(timeout=WAIT_S):
-        raise NoTurn
+    turns = _short_turns if short else _turns
+    wait_for(session, turns)
     try:
         yield
     finally:
-        _turns.release()
+        turns.release()
 
 
 @contextmanager

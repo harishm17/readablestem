@@ -548,6 +548,19 @@ def restart_owner_clock(
             say_also(request, note)
 
 
+def restart_clocks(session: Session, jobs: list[Job], settings) -> list[Job]:
+    """Those of `jobs` that are still there, read again, with their deletion clocks restarted: a
+    file of several documents takes long enough to make for one of them to be deleted."""
+    there = set()
+    for job in sorted(jobs, key=lambda job: job.id):  # one order, so two requests cannot block
+        if session.get(Job, job.id, with_for_update=True, populate_existing=True) is None:
+            continue
+        if not expired(job):
+            retention.restart_clock(job, settings)
+            there.add(job)
+    return [job for job in jobs if job in there]
+
+
 def _missing(session: Session, job_id: str, user: CurrentUser, job: Job | None) -> PageError:
     """The 404 for a job that cannot be shown. Its owner learns that it was deleted and
     why (an expired row still waiting for the purge, or the upload in their own usage
@@ -622,7 +635,7 @@ def _drawn(
         drawing.give_back(session)
         return html
 
-    with drawing.turn(session):
+    with drawing.turn(session, short=drawing.is_short(session, job)):
         crops, stored, _ = _crops(session, job.id), job.result_json or {}, job.pictures
         drawing.give_back(session)
         result = DocumentResult.model_validate(stored)
@@ -759,7 +772,9 @@ def current_file[T](
         except ObjectDeletedError:  # deleted while it waited to be drawn: `job_access` says so
             continue
         if last or _unchanged(session, job):
-            return CurrentFile(job, state, taken)
+            # A share can be removed, or the document's time end, while the page waits or is drawn.
+            job_access(session, job_id, user, VIEW)
+            return CurrentFile(job, allowed(job), taken)
     raise RuntimeError("the job's row changed under a lock")
 
 
@@ -796,12 +811,11 @@ def served_html(ctx: AppContext, session: Session, job: Job, state: output.Expor
                 checked_on,
                 None if options is None else options.model_dump_json(),
             )
-            # Another request may be drawing it. The wait for that holds no connection either, and
-            # who keeps the row does not wait: the other may need a connection to end.
+            # Another request may be drawing it. Who keeps the row does not wait for that: the
+            # other may need a connection to end.
             if session.info.get(drawing.KEEPS_ROW):
                 return make()
-            drawing.give_back(session)
-            return drafts.page_of(job.id, made_from, make)
+            return drafts.page_of(session, job.id, made_from, make)
     except (SATimeoutError, ObjectDeletedError):
         raise
     except Exception as exc:
@@ -2883,6 +2897,7 @@ def combine_parts(request: Request, job_id: str, user: UserDep, format: str = "h
         if file_type != "html":
             name = name.removesuffix(".html") + "." + file_type
             media = exports.media_type(file_type)
+        as_read = [_moves(k.job) for k in kept]
         try:
             body = combine_rules.combined_file(
                 session,
@@ -2915,10 +2930,17 @@ def combine_parts(request: Request, job_id: str, user: UserDep, format: str = "h
                 "available, and each part is its own document.",
                 context={"job_id": job.id},
             ) from None
-        taken = [k.job.id for k in kept]
-        for item in kept:
-            retention.restart_clock(item.job, ctx.settings)
-    for part_id in taken:
+        # Joined from the parts as they were read: one deleted or changed since is not joined.
+        there = restart_clocks(session, [k.job for k in kept], ctx.settings)
+        if [_moves(job) for job in there] != as_read:
+            raise PageError(
+                409,
+                "The parts changed while they were joined",
+                "A part was deleted or changed meanwhile. Nothing was downloaded. Try again to "
+                "join the parts as they are now.",
+                context={"job_id": job_id},
+            )
+    for part_id in [k.job.id for k in kept]:
         events.record_download(
             ctx.factory,
             ctx.settings,
@@ -3014,15 +3036,14 @@ def view(request: Request, job_id: str, user: UserDep) -> Response:
     with session_scope(ctx.factory) as session:
         # The preview can be saved as it is, so a draft says so here as in its download; a
         # reader is never shown one (`output.shown`).
-        html = current_file(
+        job, _, html = current_file(
             ctx,
             session,
             job_id,
             user,
             output.shown,
             lambda job, state: served_html(ctx, session, job, state),
-        ).taken
-        job = job_access(session, job_id, user, VIEW)
+        )
         if output.may_take_draft(role_of(session, job, user) or VIEW):
             job.seen()
     events.record(
