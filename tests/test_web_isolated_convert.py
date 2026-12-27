@@ -409,6 +409,14 @@ def test_a_child_that_repeats_a_picture_or_names_one_at_length_is_refused():
         c._handle(frame)
 
 
+def test_a_model_answer_that_comes_after_the_end_is_dropped():
+    c = conversion()
+    c.sock, other = socket.socketpair()
+    other.close()
+    c.reap()
+    c._reply(1, value="late")  # (raised, it would end its thread with a traceback)
+
+
 def test_a_poison_pdf_fails_its_job_at_once_and_the_next_job_converts(env):
     fault, code = ("abort", "conversion_crashed")
     poisoned = queue_job(env, age_s=10)

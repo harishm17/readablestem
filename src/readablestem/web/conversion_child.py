@@ -99,7 +99,10 @@ def write_frame(
 def _send_unless(sock: socket.socket, data: bytes, give_up: Callable[[], bool]) -> None:
     # (not `settimeout`: it would hold for the thread that reads this socket too)
     room = select.poll()
-    room.register(sock, select.POLLOUT)
+    try:
+        room.register(sock, select.POLLOUT)
+    except ValueError:  # what a closed socket is to `register`; to `send` it is an OSError
+        raise OSError("closed") from None
     left = memoryview(data)
     while left:
         try:

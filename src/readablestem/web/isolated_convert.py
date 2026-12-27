@@ -576,9 +576,10 @@ class _Conversion:
                 cancelled = self.cancelled is not None and self.cancelled()
                 return cancelled or time.monotonic() > deadline
 
-        if not self.send_lock.acquire(timeout=-1 if limit_s is None else limit_s):
-            self.unread = True
-            raise TimeoutError("the child does not read")
+        while not self.send_lock.acquire(timeout=-1 if give_up is None else POLL_S):
+            if give_up is not None and give_up():  # an earlier message is not read
+                self.unread = True
+                raise TimeoutError("the child does not read")
         try:
             if self.unread:
                 raise TimeoutError("the child does not read")
