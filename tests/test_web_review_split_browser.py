@@ -358,17 +358,46 @@ def advised_bold_job(site, browser) -> str:
     return job_id
 
 
+def test_the_keys_stay_off_for_the_visit_where_the_browser_keeps_nothing(site, browser, job):
+    context, page = open_page(browser, site)
+    context.add_init_script(
+        "Object.defineProperty(window, 'localStorage', "
+        "{ get() { throw new DOMException('blocked', 'SecurityError'); } });"
+    )
+    url = f"{site.base}/jobs/{job}/review?item=p1-e2"
+    page.goto(url)
+    page.locator("#decision").get_by_role("link", name="Keyboard shortcuts").click()
+    page.get_by_label("Use keyboard shortcuts").uncheck()
+    page.goto(url)
+    page.locator("#decision-title").focus()
+    page.keyboard.press("p")  # with the keys on it would say there is no previous question
+    page.wait_for_timeout(300)
+    assert page.locator("#decision-notice").inner_text() == ""
+    page.locator("#decision").get_by_role("link", name="Keyboard shortcuts").click()
+    assert not page.get_by_label("Use keyboard shortcuts").is_checked()
+    context.close()
+
+
+def test_a_picture_that_does_not_load_offers_nothing_to_enlarge(site, browser, job):
+    """The equation's and the figure's: both say so, and lose the link that would open it."""
+    context, page = open_page(browser, site)
+    page.route(re.compile(r"/regions/|/crops?/"), lambda route: route.abort())
+    for item in ("p1-e2", "p1-e6"):
+        page.goto(f"{site.base}/jobs/{job}/review?item={item}")
+        page.get_by_text("This picture did not load.").wait_for()
+        assert not page.locator("#decision a[data-enlarge]").count(), item
+    context.close()
+
+
 def test_keyboard_shortcuts_are_on_by_default_listed_in_view_and_never_fire_while_typing(
     site, browser, job, advised_bold_job
 ):
     context, page = open_page(browser, site)
     url = f"{site.base}/jobs/{job}/review"
     page.goto(url)
-    # On for someone who never chose. The switch and the keys are in the list view.
-    page.get_by_role("link", name="List view").click()
+    # On for someone who never chose. The question leads to the switch and the keys, in view.
+    page.locator("#decision").get_by_role("link", name="Keyboard shortcuts").click()
     assert page.get_by_label("Use keyboard shortcuts").is_checked()
-    assert not page.locator("#shortcuts .keys").is_visible()
-    page.get_by_text("Keyboard shortcuts", exact=True).click()
     assert page.locator("#shortcuts .keys").is_visible()
     page.goto(url)
     page.locator("details.edit-box:has(#latex-p1-e2)").evaluate(

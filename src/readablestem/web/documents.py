@@ -156,10 +156,18 @@ class DocumentRow:
         return self.action is not None and self.action.kind == "review"
 
     @property
+    def dated(self) -> bool:
+        """The row says itself when the document is deleted; for the others the list does."""
+        return bool(self.ending) or self.kept_longer
+
+    @property
     def compare(self) -> str:
         """Where a finished document is compared with its PDF, page by page ("" for any
-        other, for the sample and for a result this version cannot open for review)."""
+        other, for the sample, for a source file, which has no PDF, and for a result this
+        version cannot open for review)."""
         if self.group != states.READY or self.is_sample or self.state is None:
+            return ""
+        if self.estimated:
             return ""
         if self.state.key == "newer_version":
             return ""
@@ -208,6 +216,11 @@ class DocumentList:
 
     def group(self, key: str) -> Group:
         return next(g for g in self.groups if g.key == key)
+
+    @property
+    def undated(self) -> bool:
+        """Some row does not say when its document is deleted: the list says it for them."""
+        return any(not row.dated for row in self.rows)
 
     @property
     def unfinished(self) -> int:

@@ -180,7 +180,7 @@ Play, and the button that chooses it. The person compares results and never has 
 - On a phone the picture, the reading and the buttons follow each other, and the page of the PDF is one press away.
 - What the checks found, the record of an item and the accepted items are in the list view. Accept many, Symbols and
   the list view are for people who want them, behind links.
-- Keyboard shortcuts are optional, listed on the screen, and never answer for a whole page.
+- Keyboard shortcuts are optional, listed one link from the question, and never answer for a whole page.
 
 ## Words
 

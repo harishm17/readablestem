@@ -174,7 +174,6 @@ from readablestem.web.routes.review import (
     same_group_view,
     stale_notice,
     status_words,
-    times_phrase,
     undo_offer,
     why_asked,
 )
@@ -411,7 +410,6 @@ class Panel:
     # An equation whose reading cannot stand and has no repair to offer: the LaTeX is open and the
     # other choices are in view, as there is no answer to agree with.
     broken: bool = False
-    subtitle: str = ""
     status: str = ""  # in words; the pill's colour only repeats it
     status_class: str = ""
     item: ReviewItem | None = None
@@ -420,7 +418,6 @@ class Panel:
     pages: PageGroupView | None = None  # pages (or handwriting) kept as pictures
     why: str | None = None
     checks: list[CheckView] = field(default_factory=list)
-    reason_code: str | None = None
     compare: EquationCompare | None = None
     compare_size: tuple[float, float] | None = None  # crop size in CSS px (aspect ratio)
     # The proposal's reading and the PDF text's, the symbols that differ marked; only
@@ -470,11 +467,8 @@ class Panel:
     show_on_page: str | None = None
     home_page: int = 0  # the page it is on (1-based), when that may not be the page shown
     prev_href: str | None = None
-    prev_label: str = ""
     next_href: str | None = None
-    next_label: str = ""
     decision_key: str | None = None
-    confidence: str = ""
     ready: ReadyView | None = None  # mode "done": the finish line
     group_pages: list[PageLink] = field(default_factory=list)
     # A decided heading group: what was decided, and which of the two choices would
@@ -840,7 +834,6 @@ class SplitBuilder:
         panel = Panel(
             mode="notice",
             title="A note about this page",
-            subtitle=f"Page {page}",
             status=strings.OPTIONAL_ITEM,
             status_class="pill-optional",
             notice=card,
@@ -917,15 +910,9 @@ class SplitBuilder:
             before = queue.previous(self.queue, decision)
             after = queue.following(self.queue, decision)
             if before is not None:
-                panel.prev_href, panel.prev_label = (
-                    self.decision_url(before),
-                    f"Question {before.number}",
-                )
+                panel.prev_href = self.decision_url(before)
             if after is not None:
-                panel.next_href, panel.next_label = (
-                    self.decision_url(after),
-                    f"Question {after.number}",
-                )
+                panel.next_href = self.decision_url(after)
             if decision.is_group:
                 self._group_panel(panel, decision)
                 return panel
@@ -970,20 +957,8 @@ class SplitBuilder:
         element = self.elements.get(fix.element_id)
         page = self.page_of(fix)
         panel.item = item
-        where = {
-            Kind.EQUATION: "in a sentence"
-            if element and element.display == "inline"
-            else "on its own line",
-        }.get(fix.kind, "")
         panel.question = _question(item)
-        # The question names an equation, a figure or a table; a line of text it does not.
-        named = fix.kind in (Kind.EQUATION, Kind.FIGURE, Kind.TABLE)
-        label = "" if named else item.label
-        place = ", ".join(p for p in (label, f"page {page}" if page else "", where) if p)
-        panel.subtitle = place[:1].upper() + place[1:]
-        panel.confidence = item.confidence_label
         panel.checks = item.checks
-        panel.reason_code = fix.reason
         panel.slips = slip_notes(element, fix)
         panel.layers = layer_notes(element)
         doubts = doubts_of(element, fix, chips_for(element, fix))
@@ -1214,7 +1189,6 @@ class SplitBuilder:
         panel.question = f"Is “{group.text}” a heading?"
         lead = decision.lead
         page = self.page_of(lead)
-        panel.subtitle = f"Repeated heading, {times_phrase(len(decision.fixes))}"
         panel.show_on_page = (
             self.url(item=decision.key, page=page, anchor=f"box-{lead.element_id}")
             if page
@@ -1241,7 +1215,6 @@ class SplitBuilder:
         panel.same = same
         panel.why = why
         panel.question = "Do these places match the PDF?"
-        panel.subtitle = f"{same.kind}, page {same.page}"
         panel.show_on_page = self.url(
             item=decision.key, page=same.page, anchor=f"box-{lead.element_id}"
         )

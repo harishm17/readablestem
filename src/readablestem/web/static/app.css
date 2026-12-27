@@ -7,6 +7,9 @@
 
 * { box-sizing: border-box; }
 
+/* What is marked `hidden` is not there, whatever display its class sets. */
+[hidden] { display: none !important; }
+
 html { -webkit-text-size-adjust: 100%; }
 
 /* The page is at least as tall as the window and the main column takes the spare room, so the
@@ -702,7 +705,6 @@ mtable[data-aligned-rows="false"] mtd[columnalign="left"] { padding-left: 0.4em;
 
 /* "Hear this" next to a decision, and the Play controls on the landing page. */
 .hear { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); margin: var(--space-2) 0; }
-.hear button[hidden] { display: none; }
 .hear-note { color: var(--ink-muted); max-width: var(--prose-max); }
 .hear-note:empty { display: none; }
 
@@ -821,7 +823,6 @@ img.image-failed { width: 100%; min-width: 16rem; height: auto; padding: var(--s
 .field-inline .inline-controls { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
 .decide-row { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: var(--space-4) 0 var(--space-1); }
 .decide-row:focus { outline: none; }
-.decide-row [hidden] { display: none; }
 @media (max-width: 40rem) { .decide-row .inline-form { display: flex; flex: 1 1 8rem; } }
 .decide-row .button, .decide-row .button-secondary { min-width: 7rem; min-height: 2.75rem; font-weight: 700; }
 @media (max-width: 40rem) { .decide-row .button, .decide-row .button-secondary { flex: 1 1 8rem; } }
@@ -872,7 +873,6 @@ button[data-tone="quiet"]:hover { background: var(--surface); color: var(--ink);
 .read-through .hint { margin: 0; }
 .keys { display: grid; grid-template-columns: auto 1fr; gap: var(--space-1) var(--space-3); margin: var(--space-2) 0; }
 .keys div { display: contents; }
-.keys div[hidden] { display: none; }
 .keys dd { margin: 0; }
 kbd { border: 1px solid var(--border-control); border-bottom-width: 2px; border-radius: 4px; padding: 0 var(--space-1); background: var(--bg); }
 
@@ -905,7 +905,6 @@ fieldset.fallback > legend { font-weight: 700; padding: 0; margin: 0 0 var(--spa
 .page-step { margin: 0; display: flex; gap: var(--space-4); font-size: var(--step-0); }
 .page-step a { display: inline-flex; align-items: center; min-height: var(--target-min); }
 .page-wide { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-1) var(--space-3); margin: 0 0 var(--space-2); }
-.page-wide[hidden] { display: none; }
 .page-scroll {
   position: relative; overflow: auto; box-sizing: border-box; max-height: 80vh; overscroll-behavior: contain;
   border: 1px solid var(--border-control); border-radius: var(--radius-frame); background: var(--paper);
@@ -1046,10 +1045,6 @@ fieldset.fallback > legend { font-weight: 700; padding: 0; margin: 0 0 var(--spa
 .finding-action { margin: 0; }
 .table-source-grid { margin-top: var(--space-4); padding-top: var(--space-3); border-top: 1px solid var(--border-subtle); }
 .table-source-grid .part-label { margin-top: 0; }
-
-/* A page's title with its one action beside it. */
-.screen-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3) var(--space-5); margin: var(--space-7) 0 var(--space-4); }
-.screen-head h1 { margin: 0; }
 
 /* My documents: one ruled table for each group, under its heading. A row is a document, how it
    stands, and the one next step; Delete is there and quiet. The column headings are for a
@@ -1424,7 +1419,6 @@ main.job-page :is(.doc-main, #job-status-region) { max-width: var(--column-max);
 /* The address a person copies is a read-only box that wraps, so all of it shows (never one line
    cut off). `field-sizing` grows it to the text where the browser can; `rows` is the fallback. */
 .copy-row textarea { flex: 1 1 16rem; width: auto; min-width: 0; field-sizing: content; resize: none; overflow-wrap: anywhere; }
-.copy-row [hidden] { display: none; }
 #share-copy-state:empty { display: none; }
 .share-list { list-style: none; margin: 0; padding: 0; }
 .share-list li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-1) var(--space-5); padding: var(--space-2) 0; border-bottom: 1px solid var(--border-subtle); }
@@ -1575,7 +1569,6 @@ main.job-page :is(.doc-main, #job-status-region) { max-width: var(--column-max);
 @media (prefers-color-scheme: dark) { .script img { padding: var(--space-2) var(--space-3); border-radius: var(--radius-control); } }
 /* Play: one width whatever it says, so nothing moves when it becomes Stop. */
 .play { min-height: 2.75rem; min-width: 6.25rem; }
-.play[hidden] { display: none; }
 .play .icon { width: 1.05em; height: 1.05em; }
 .play:not([data-speaking]) .icon-stop, .play[data-speaking] .icon-play { display: none; }
 .play-what { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -1791,7 +1784,6 @@ section + .rows > section:first-child { border-top: 1px solid var(--border-subtl
 .parts-foot { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-1) var(--space-5); max-width: 40rem; margin-top: var(--space-6); border-top: 1px solid var(--border-subtle); padding-top: var(--space-3); }
 .parts-foot p { margin: 0; }
 .parts-builder { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-3); align-items: flex-end; margin: var(--space-3) 0 var(--space-2); }
-.parts-builder[hidden] { display: none; }
 .parts-builder .field { margin: 0; }
 .parts-builder input[type="number"] { width: 8rem; min-height: 2.75rem; }
 .parts-builder-note { flex-basis: 100%; margin: 0; min-height: 1.4em; }
@@ -1804,7 +1796,6 @@ section + .rows > section:first-child { border-top: 1px solid var(--border-subtl
 .parts-name { font-weight: 700; flex: 1 1 5rem; min-width: 0; }
 .parts-problem { color: var(--err); flex: 1 1 8rem; min-width: 0; }
 .parts-row .link-button { margin-left: auto; flex: none; min-height: 2rem; }
-.parts-row .link-button[hidden] { display: none; }
 .parts-advanced { margin: var(--space-3) 0 var(--space-4); max-width: 40rem; }
 @media (forced-colors: active) { .parts-problem { color: CanvasText; } .parts-row { border-color: CanvasText; } }
 

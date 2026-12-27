@@ -14,7 +14,6 @@
   <script src="{{ static_url('listen.js') }}" defer></script>{% endblock %}
 {% from "_table_card.html" import table_split_body with context %}
 {% from "_describe.html" import describe_box with context %}
-{% from "_report_item.html" import report_link with context %}
 {% from "_leave_out.html" import leave_out_forms with context %}
 {% from "_hear.html" import play_button %}
 {% from "_read_through.html" import compare_download, read_through with context %}
@@ -254,6 +253,15 @@
 
 {# The end of every question, quiet links in two lines: the ways to change the item (their folds are
    just above) and the next question, then the two pages with the rest. #}
+{# The single keys (app.js), explained and turned off in the list view (WCAG 2.1.4). app.js shows
+   the link: without it there are no keys. #}
+{% macro keys_link() %}<li><a href="{{ list_url }}#shortcuts" data-shortcuts-link hidden>Keyboard shortcuts</a></li>{% endmacro %}
+
+{# What the page reader noted about the page shown stands on the page's own view. #}
+{% macro page_notes_link() %}
+{% if page.reader_notes or page.slips or page.layers %}<li><a href="/jobs/{{ job.id }}/review?mode=page&amp;page={{ page.number }}#{{ "about-page-title" if page.reader_notes else "page-notes" }}">Notes on page {{ page.number }}</a></li>{% endif %}
+{% endmacro %}
+
 {% macro last_line(p) %}
 {% set item = p.item %}
 {% set eid = item.element_id if item else "" %}
@@ -280,10 +288,12 @@
   {% if p.prev_href and steps|length > max_steps %}<li><a href="{{ p.prev_href }}" rel="prev">Previous question</a></li>{% endif %}
   {% if p.next_href %}<li><a href="{{ p.next_href }}" rel="next">{{ "Skip for now" if p.status_class == "pill-required" else "Next question" }}</a></li>{% endif %}
   {% if to_page %}<li class="to-page{% if p.home_page and p.home_page != page.number %} to-page-away{% endif %}"><a href="{{ p.show_on_page }}">Show it on the page</a></li>{% endif %}
+  {{ page_notes_link() }}
 </ul>
 <ul class="rest rest-more">
   <li><a href="{{ p.list_href }}">List view</a></li>
   <li><a href="/help/review">How reviewing works</a></li>
+  {{ keys_link() }}
 </ul>
 {% endmacro %}
 
@@ -781,6 +791,8 @@
       <li><a href="/jobs/{{ job.id }}/listen">Listen to it</a></li>
       <li><a href="{{ list_url }}{% if optional %}?at=optional-checks#optional-checks{% endif %}">{% if optional %}{{ strings.OPTIONAL_ITEMS }} ({{ optional|length }}){% else %}List view{% endif %}</a></li>
       <li><a href="/help/review">How reviewing works</a></li>
+      {{ page_notes_link() }}
+      {{ keys_link() }}
     </ul>
     <p class="hint">The student page says: “{{ ready.students }}”{% if ready.changes %} {{ ready.changes }}{% endif %}</p>
     {% else %}
@@ -817,7 +829,7 @@
        would read as an answer about the one page beside it. #}
     {% if page.next_href %}<p class="page-onward"><a class="button-secondary" href="{{ page.next_href }}">Next page: {{ page.number + 1 }} of {{ page.count }}</a></p>
     {% elif not open_count %}{{ read_through(job.id, read_on, source_name, "review", result_version, page.count) }}{% endif %}
-    <ul class="rest"><li><a href="{{ list_url }}">List view</a></li><li><a href="/help/review">How reviewing works</a></li></ul>
+    <ul class="rest"><li><a href="{{ list_url }}">List view</a></li><li><a href="/help/review">How reviewing works</a></li>{{ keys_link() }}</ul>
     {% else %}
     {% if panel.why %}<p class="why">{{ panel.why }}</p>{% endif %}
     {% if job.exam_mode %}<p class="hint">{{ exam_words.on }}</p>{% endif %}
@@ -869,7 +881,7 @@
      flow, so the pane holds only the page and never runs past the window (2.4.11). #}
   {% if panel.mode == "page" and (page.slips or page.layers) %}
   <div class="page-notes-area">
-    <details class="optional-box">
+    <details class="optional-box" id="page-notes">
       <summary>Smaller notes on page {{ page.number }}</summary>
       <p class="hint">Students do not see these notes.</p>
       {% if page.slips %}

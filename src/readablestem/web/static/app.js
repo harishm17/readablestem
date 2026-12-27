@@ -636,9 +636,9 @@ document.addEventListener("htmx:beforeRequest", function (event) {
  *   so an edit is less likely to be dropped out of habit (the server refuses to accept with
  *   a changed field in any case);
  * - offers keyboard shortcuts (N, P, A, E). They are on until the reviewer turns them off
- *   in the list view (WCAG 2.1.4: single-key shortcuts must be possible to turn off; speech
- *   input can type letters by accident; the choice is remembered), and never act while focus is
- *   in a field.
+ *   in the list view, where every question's last line leads (WCAG 2.1.4: single-key shortcuts
+ *   must be possible to turn off; speech input can type letters by accident; the choice is
+ *   remembered), and never act while focus is in a field.
  *   A key with nothing to act on says so in the status line (#decision-notice).
  */
 (function () {
@@ -729,10 +729,10 @@ document.addEventListener("htmx:beforeRequest", function (event) {
     says.className = "hint";
     if (document.getElementById("page-view")) says.append("This picture did not load. ", link, " or reload to try again.");
     else says.append("This picture did not load. Reload the page to try again.");
-    var enlarge = image.classList.contains("cmp-image")
-      ? document.querySelector('a[data-enlarge="cmp-image"]')
-      : pair && pair.querySelector(".enlarge-link");
-    if (enlarge) enlarge.hidden = true;
+    // "Enlarge" goes with the picture it would show, wherever it stands.
+    document.querySelectorAll("a[data-enlarge]").forEach(function (link) {
+      if (link.getAttribute("href") === image.getAttribute("src")) link.remove();
+    });
     ((pair && pair.querySelector(".pair-head")) || image.closest(".crop-box") || image).after(says);
   }
 
@@ -897,17 +897,44 @@ document.addEventListener("htmx:beforeRequest", function (event) {
     return document.querySelector('.steps a[rel="' + rel + '"], #decision .rest a[rel="' + rel + '"]');
   }
 
+  // The choice, "on" or "off". Where the browser keeps nothing for the site it stays in the tab's
+  // own name, which lasts from page to page until the tab is closed.
+  function choice() {
+    if (window.name.indexOf(STORE + "=") === 0) return window.name.slice(STORE.length + 1);
+    try {
+      return window.localStorage.getItem(STORE);
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function choose(value) {
+    var kept = true;
+    try {
+      window.localStorage.setItem(STORE, value);
+    } catch (e) {
+      kept = false;
+    }
+    if (!kept) window.name = STORE + "=" + value;
+    else if (window.name.indexOf(STORE + "=") === 0) window.name = "";
+  }
+
   // On unless this reviewer turned them off: nothing stored is on. A device with only a touch
   // screen has no keys to press: they are off there unless turned on.
   function keysAreOn() {
-    var stored = null;
-    try {
-      stored = window.localStorage.getItem(STORE);
-    } catch (e) {
-      stored = null;
-    }
-    if (stored === "on") return true;
-    return stored !== "off" && !window.matchMedia("(any-hover: none) and (any-pointer: coarse)").matches;
+    var chosen = choice();
+    return chosen === "on" || (chosen !== "off" && !touchOnly());
+  }
+
+  function touchOnly() {
+    return window.matchMedia("(any-hover: none) and (any-pointer: coarse)").matches;
+  }
+
+  // The way from a question to the switch: there wherever the keys act or were turned off.
+  function shortcutsLink() {
+    document.querySelectorAll("[data-shortcuts-link]").forEach(function (link) {
+      link.hidden = touchOnly() && !keysAreOn();
+    });
   }
 
   // The switch, with the list of keys, in the list view.
@@ -917,13 +944,13 @@ document.addEventListener("htmx:beforeRequest", function (event) {
     if (!box || !toggle) return;
     box.hidden = false;
     toggle.checked = keysAreOn();
-    toggle.addEventListener("change", function () {
-      try {
-        window.localStorage.setItem(STORE, toggle.checked ? "on" : "off");
-      } catch (e) {
-        /* private mode: nothing is kept */
-      }
-    });
+    toggle.addEventListener("change", function () { choose(toggle.checked ? "on" : "off"); });
+    // It was hidden when the browser looked for the address's target.
+    if (window.location.hash === "#shortcuts") {
+      box.open = true;
+      box.scrollIntoView();
+      box.querySelector("summary").focus();
+    }
   }
 
   function shortcuts() {
@@ -1000,6 +1027,7 @@ document.addEventListener("htmx:beforeRequest", function (event) {
   watchImages();
   watchEdits();
   shortcuts();
+  shortcutsLink();
   if (window.location.hash.indexOf("#table-correct-") === 0) openFold(window.location.hash);
 })();
 
@@ -1534,11 +1562,9 @@ document.addEventListener("htmx:beforeRequest", function (event) {
     if (!link || typeof HTMLDialogElement === "undefined") return;
     event.preventDefault();
     var box = enlargeDialog();
-    // The picture the link names by its class, the one under its line, or the one beside it.
-    var named = link.getAttribute("data-enlarge");
+    // The picture under the link's line, or the one beside it.
     var near = link.closest(".pair-head") || link;
-    var original = named ? document.querySelector("." + named)
-      : near.parentElement ? near.parentElement.querySelector("img") : null;
+    var original = near.parentElement ? near.parentElement.querySelector("img") : null;
     var image = box.querySelector("img");
     image.src = link.href;
     image.alt = original ? original.alt : "";

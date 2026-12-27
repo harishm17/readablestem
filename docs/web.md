@@ -1446,10 +1446,11 @@ the state's group ("Job states" above). A row has:
 - the document's title with the pages of a part, and under it the uploaded file's name when that says
   something else (`DocumentRow.file_note`);
 - its state in words (`components/status.html`), and its deletion time when it is kept longer than usual or
-  has only hours left. One sentence above the tables says when the others are deleted;
+  has only hours left. One sentence above the tables says when the others are deleted, whenever there
+  is one (`DocumentList.undated`); the upload form's own line speaks only of the next upload;
 - one next step (`act-{id}`: answer the questions, download, try again, or open for a converted document
-  nobody has looked at), "Compare" (`cmp-{id}`) for a finished one, and Delete (`del-{id}`), which asks on
-  its own page.
+  nobody has looked at), "Compare" (`cmp-{id}`) for a finished one that was a PDF, and Delete
+  (`del-{id}`), which asks on its own page.
 
 Someone with no documents sees the form as the page. Documents others shared are in
 `_shared_with_you.html`.
@@ -2409,11 +2410,14 @@ they are on. The look is in DESIGN.md.
 
 ### The review screen (`/jobs/{id}/review`)
 
-**Order of the page.** In the document the decision comes first (`#decision`), then the optional
-items, "Your decisions", the page tools and the shortcuts (`.optional-area`), then the page
-(`#page-view`) and the notes about it (`.page-notes-area`, outside the sticky pane so it can't
-push the picture out of the window). On a wide screen the grid puts the page at the left.
-Stacked, links lead from the decision to its place on the page and back. Up to 12 decisions
+**Order of the page.** In the document the decision comes first (`#decision`): the question, its
+evidence, the answers and two lines of links. Then comes the page of the PDF (`#page-view`). On a wide
+screen the grid puts the page beside the decision. Stacked, links lead from the decision to its place
+on the page and back. The optional items, the answers given, the page changes and the keyboard shortcuts are in
+the list view, one link away. The notes on a page are on the page's own view (`mode=page`): the page
+reader's before the page's tools (`#about-page-title`), the small ones after the page
+(`.page-notes-area`, outside the sticky pane so it can't push the picture out of the window). A
+question whose page has any links to them ("Notes on page 4"). Up to 12 decisions
 (`MAX_STEPS`) are shown as numbered steps, more as a progress bar, and a single one as neither.
 A heading group, a page group and a same-place group each count as one decision, here and in
 every other count.
@@ -2423,8 +2427,8 @@ then the answers as rows (`.answers`), in the flow of the page, and the rest in 
 `_review_shared.html`; not folded when they are all there is). Each answer says what students get. An
 answer has the filled button only when the PDF's own text gives it (one letter's style,
 `compare.suggest_fix`); where the tool's own output is all there is to judge, the answers have equal
-weight. "More about this item" (`#more-about`) holds the
-confidence, every failed check with its code, and the report link. By kind:
+weight. The confidence, every failed check with its code, and the report link are on the item's card in
+the list view. By kind:
 
 - *Equation.* The crop from the PDF and the proposal at the same scale. The crop is a little wider
   than the equation (`compare.context_clip`), so a letter's weight can be judged against the body
@@ -2530,10 +2534,9 @@ write made, so a write made since refuses it, and an undo is never offered for a
 stored before snapshots held the checks can't be undone, and Undo isn't offered for them. With
 JavaScript the words that had been typed come back as well ("Drafts" below).
 
-**Your decisions** (folded) lists what the reviewer decided, apart from the optional items. Each
-line says what the item is (a heading's words, the start of a description, the equation itself),
-not only its number. The list view separates the reviewer's decisions from what was accepted
-automatically the same way.
+**Your answers**, in the list view, lists what the reviewer decided, apart from the optional items and
+from what was accepted automatically. Each line says what the item is (a heading's words, the start of
+a description, the equation itself), not only its number.
 
 **Edits are checked like proposals** (`web/edit_check.py`): the same cleaning, LaTeX validators,
 conversion, MathML checks, spoken version and cross-checks against the PDF's own text
@@ -2615,8 +2618,8 @@ fix on the page is a link on the picture, in one of these states:
 | An optional item, or a notice about text | dashed frame; its "Note" label on hover, focus or selection |
 | Accepted or decided | dotted frame, only with accepted items shown |
 
-The legend names only the kinds on the page. There is no second list of marks: in the sticky pane
-it took the room of the picture and ran over the footer (WCAG 2.4.11).
+There is no legend and no second list of marks: each mark's name says its kind and state, and in the
+sticky pane a list took the room of the picture and ran over the footer (WCAG 2.4.11).
 
 A mark is two boxes (`web.marks`): an invisible link, at least 24 CSS px each way at the smallest
 size the page is drawn (`.page-frame` is at least 36rem wide and scrolls in its own region) and 44
@@ -2726,8 +2729,11 @@ point 12).
 card and no shortcuts.
 
 - They are on until turned off (`#shortcuts-on`; `readablestem.review-shortcuts` in `localStorage`;
-  WCAG 2.1.4). On a touch-only device (`(any-hover: none) and (any-pointer: coarse)`) neither the
-  keys nor their list are there unless the choice was stored as "on".
+  WCAG 2.1.4). The switch and the list of keys are at the end of the list view (`#shortcuts`), and
+  "Keyboard shortcuts" in a question's last line opens them. Where the browser keeps nothing for the
+  site the choice stays in the tab's `window.name`, so it holds until the tab is closed. On a touch-only
+  device (`(any-hover: none) and (any-pointer: coarse)`) the keys are off and the link is not there
+  unless the choice was stored as "on".
 - A key does nothing with a modifier held, while an input method is composing, behind an open
   dialog, or in a field. A key with nothing to act on says so in `#decision-notice`.
 - A never answers. It moves focus to the main answer (`mainAnswer`: the filled button, else
@@ -2747,13 +2753,13 @@ card and no shortcuts.
   moved to do it: side by side the pane is as high as the space under the header (`--page-top`,
   measured once, so after scrolling it is about a header's height shorter than it could be).
 - *Enlarge* opens a crop in a dialog (without script, the picture itself), and *Fit* or *Zoom in* for the page is
-  kept for the tab. A crop box is a tab stop only while its picture is wider than the box.
+  kept for the tab. A crop box is a tab stop only while its picture is wider than the box. A picture that
+  did not load says so and loses its Enlarge.
 
-- *Nothing floats over a form.* `.decision-bar` stands after the evidence in the flow, so it covers no
-  label, field or focus ring. For a figure the bar says that it answers for the alt text, the longer
-  description and the data table.
+- *Nothing floats over a form.* The answers stand after the evidence in the flow, so they cover no
+  label, field or focus ring.
 
-**Comparing whole pages** (`mode=page`, "Compare it with the PDF, page by page" on the job page).
+**Comparing whole pages** (`mode=page`, "Compare with the PDF" on the job page).
 Beside the picture of the PDF page (above it on a narrow screen) stands that page as students get it: a
 frame of `GET /jobs/{id}/preview?page=N`, which is the student page cut at its page breaks
 (`web/page_cut.py`), so Tab and a screen reader meet nothing but that page in it. "Change page N" is

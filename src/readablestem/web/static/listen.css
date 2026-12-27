@@ -21,7 +21,6 @@
    In a short window (a laptop at 200% or 400% zoom is 450 or 225 CSS px tall) the block does
    not stick: only the bar does, one compact row (Play or Pause, Previous, Next, the place) of
    at most a third of the window, and the voice note scrolls with the page. */
-.listen-controls[hidden], .listen-transport[hidden], .listen-controls [hidden], .listen-filter[hidden] { display: none; }
 .listen-transport { position: sticky; top: 0; z-index: var(--z-sticky); border-top: 2px solid var(--accent); border-bottom: 1px solid var(--border-subtle); background: var(--bg); padding: var(--space-3) 0; margin: var(--space-4) 0; }
 .listen-bar { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-3); align-items: center; margin: 0; }
 .listen-bar button { min-height: 2.5rem; min-width: 2.75rem; }
@@ -42,10 +41,8 @@
 }
 @media (forced-colors: active) { .listen-transport, .listen-bar { border-color: CanvasText; } }
 .listen-voice-note { margin: var(--space-2) 0 0; color: var(--ink); max-width: var(--prose-max); }
-.listen-voice-note[hidden] { display: none; }
 @media (max-height: 32rem) { .listen-voice-note { margin: 0 0 var(--space-2); } }
 .listen-voice-note .link-button { min-height: 2rem; padding: 0; }
-.listen-voice-note [hidden] { display: none; }
 .listen-voice-note a, .listen-voice-note .link-button { margin-left: var(--space-2); }
 .listen-follow { display: inline-flex; align-items: center; gap: var(--space-2); font-weight: 700; margin: 0; }
 .listen-follow input { width: 1.5rem; height: 1.5rem; margin: 0; }
@@ -86,7 +83,6 @@ html { scroll-padding-top: calc(var(--listen-sticky) + var(--space-3)); }
   .listen-item > .listen-text { grid-column: 1 / -1; grid-row: 2; }
   .listen-item > .listen-place { grid-column: 2; grid-row: 1; }
 }
-.listen-item[hidden], .listen-before[hidden] { display: none; }
 .listen-transcript:last-child .listen-item:last-child { border-bottom: 1px solid var(--border-subtle); }
 .listen-role { font-size: var(--step--1); font-weight: 700; color: var(--ink-muted); }
 .listen-place { font-size: var(--step--1); min-height: 1.5rem; }

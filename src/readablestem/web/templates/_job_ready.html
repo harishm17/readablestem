@@ -9,7 +9,7 @@
   {% if in_status %}{% elif job.can_review and pg.has_pages and not job.is_sample %}{{ compare_download(job.id, pg.finish.read_on) }}
   {% else %}<p><a class="button" href="/jobs/{{ job.id }}/download">Download the HTML file</a></p>{% endif %}
   <h2 id="ready-heading">{{ "Before you post it" if job.is_owner else "Before it is posted" }}</h2>
-  {% if not in_status %}<p>Compare the student page with the PDF. Automatic checks can miss errors.</p>{% endif %}
+  {% if not in_status %}<p>Compare the student page with the {{ pg.finish.source_name }}. Automatic checks can miss errors.</p>{% endif %}
   <ul class="need-list need-rows" aria-labelledby="ready-heading">
     {% if pg.notices.not_handled %}
     {% set n = pg.notices.not_handled|length %}

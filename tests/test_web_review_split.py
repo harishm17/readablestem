@@ -220,7 +220,10 @@ def test_the_reader_notes_of_a_page_are_shown_for_every_block_with_or_without_a_
     assert "heading slip" in card and "paragraph slip" in card and "a look" not in card
     links = re.findall(r'<a href="[^"]*item=p1-e0[^"]*"', card)
     assert links and "p1-e4" not in card  # a link to the heading's panel, none for the paragraph
-    assert "The reader's notes for page 2" not in screen(split, "?page=2")
+    # A question leads to the notes on the page beside it, and to none where there are none.
+    to_notes = "mode=page&amp;page=1#about-page-title"
+    assert to_notes in screen(split, "?item=p1-e2&page=1")
+    assert "#about-page-title" not in screen(split, "?item=p1-e2&page=2")
     for view in (screen(split, "?item=p1-e2"), screen(split, "/list")):
         assert "&lt;b&gt;nu&lt;/b&gt;" in view and "Another letter." in view
 
