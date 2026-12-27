@@ -64,6 +64,9 @@
 - Many people opening drafts, or waiting for a document, at the same moment no longer stop the site. Twenty
   drafts at once made every page wait half a minute and refused some; a request now uses one database
   connection, not two.
+- Other pages stay quick while many large documents are opened: a request holds no database connection while
+  it draws one, and two are drawn at once. With twenty of up to 100 pages opened together, the slowest check
+  that the site is up took 1 second, not 14, and the drafts themselves came sooner.
 
 ## Pipeline 0.5.42, render 19 (2026-12-27): the whole site redrawn and reworded, and review asks only what matters
 

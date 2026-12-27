@@ -2972,8 +2972,8 @@ Canvas version. Every route that hands out a file or a word about it goes throug
 decisions, their role), makes the file again (`pipeline.assemble.render_html`, and its static checks,
 `result_json.html_checks`) if it is out of date, asks again, and reads the
 bytes, the name, the banner and the draft question from that same row. The render runs with no
-lock held, and the file is stored only if nothing it was made from changed meanwhile (the
-status, the attempt, `result_version` and `output_version` unchanged); otherwise it is made
+lock and no database connection held, and the file is stored only if nothing it was made from
+changed meanwhile (the status, the attempt, `result_version` and `output_version` unchanged); otherwise it is made
 again from the newer row. The third and last try holds the row's lock, so it always ends with
 the current file, and a slow render makes a review click wait only then. A zip asks for each
 document in the same way, and leaves out one that stopped being ready while the others were
@@ -3378,6 +3378,12 @@ test fails when a table with a user id is added without it.
   stop every page for 30 seconds. So code that runs inside a session reads over that session's
   connection (`db.read_scope`), and what must commit on its own, such as a hold on the day's
   money, is done with no session open. `tests/test_audit_authz.py` walks the routes for it.
+- A request that draws a document holds no connection while it draws (`web/drawing.py`): a
+  100-page document takes seconds, and ten such requests would stop every other page. It waits for
+  a turn, reads what the page is made from, gives the connection back and draws. Two documents are
+  drawn at once in the web process; a request that finds no turn in 60 seconds gets the same page
+  as one that finds no connection. Only a request that locked its document's row keeps the
+  connection: a new title, contact or language, and the third try of `current_file`.
 - SQLite has no row locks. A read that asks for one (`with_for_update`) begins its
   transaction with `BEGIN IMMEDIATE`, which takes the database's write lock, so two writers
   that read a row before changing it run one after the other, as on Postgres; two review
