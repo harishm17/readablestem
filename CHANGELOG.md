@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- The site has a new layout and shorter words. Review asks one question at a time, with its answers in rows
+  of equal weight; a document that is ready says to compare it with the PDF first, then to download it.
+- While a long document converts, one step is always shown as in progress: “Putting the pages together” after
+  the last page and “Building the HTML file” after the last item. The page looked stuck in both places.
 - A long typed PDF is checked about three times faster at upload, so a dense 500-page file is no longer
   refused as unreadable.
 - A file whose check takes too long is told so, with what to do, and is no longer called damaged. The same
