@@ -20,21 +20,48 @@ concurrency:
 # Actions are pinned to full commit SHAs (tag in the comment). Tags and SHAs checked with
 # `gh api repos/<owner>/<repo>/git/ref/tags/<tag>` on 2026-10-07 (artifact actions on
 # 2026-11-03). setup-uv publishes no floating major tag (no `v10`), so it must be pinned to
-# an exact release. Dependabot (.github/dependabot.yml) proposes updates weekly.
+# an exact release. Dependabot (.github/dependabot.yml) proposes updates monthly.
 
 jobs:
+  # A merge whose exact tree the pull request's own run has passed is not tested again: on a push
+  # to main, `skip` is "true" only when scripts/tested_on_pr.sh can show that, and then only the
+  # 3.14 leg of `static` runs, which no pull request has. On every other event the steps do not
+  # run, `skip` is empty and everything runs. The API reads are of public data, which needs no
+  # permission beyond `contents: read`; were one refused, main would run in full.
+  tested:
+    name: tested on the pull request?
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      skip: ${{ steps.decide.outputs.skip }}
+    steps:
+      # A failed checkout must mean a full run, not a failed one: the script is then missing and `skip` stays empty.
+      - if: github.event_name == 'push'
+        continue-on-error: true
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - if: github.event_name == 'push'
+        name: Did the merged pull request pass on this tree?
+        id: decide
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BEFORE: ${{ github.event.before }}
+        run: scripts/tested_on_pr.sh | tee -a "$GITHUB_OUTPUT"
+
   # What runs where (docs/development.md, "CI"). Production runs Python 3.12 (Dockerfile), so
   # the suite runs on 3.12 only; 3.14 gets ruff, ty, a compile of every file and an import of
   # every module in `static`, which is where a newer interpreter's refusals show. A pull request
-  # runs the 3.12 leg only; the 3.14 leg runs on main, weekly and by hand.
+  # runs the 3.12 leg only; the 3.14 leg runs on main (always, see `tested`), weekly and by hand.
   static:
     name: ruff + ty (Python ${{ matrix.python-version }})
+    needs: tested
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        python-version: ${{ fromJSON(github.event_name == 'pull_request' && '["3.12"]' || '["3.12", "3.14"]') }}
+        python-version: ${{ fromJSON(github.event_name == 'pull_request' && '["3.12"]' || needs.tested.outputs.skip == 'true' && '["3.14"]' || '["3.12", "3.14"]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -74,6 +101,8 @@ jobs:
 
   pytest:
     name: pytest (shard ${{ matrix.shard }}/6)
+    needs: tested
+    if: needs.tested.outputs.skip != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
@@ -166,6 +195,8 @@ jobs:
   # replay"). `-rs` prints each skip with its reason.
   workflows:
     name: workflow suite (replay of the recorded answers, shard ${{ matrix.shard }}/2)
+    needs: tested
+    if: needs.tested.outputs.skip != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
@@ -248,6 +279,8 @@ jobs:
   # Its own job, beside the workflow shards: neither waits for the other.
   source:
     name: LaTeX source in the real sandbox
+    needs: tested
+    if: needs.tested.outputs.skip != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -279,23 +312,31 @@ jobs:
           tests/test_source_escapes.py tests/test_source_child.py
           tests/test_web_source.py
 
-  # One name for branch protection to require instead of each job above: it fails when any
-  # job that ran failed or was cancelled, and passes when the rest were skipped by design.
+  # One name for branch protection to require instead of each job above: every job must have
+  # passed. A skipped job counts as passed only when `tested` said the tree was already tested.
   ci-passed:
     name: CI passed
-    needs: [static, pytest, shard-coverage, postgres, browser, dependency-audit, docker, eval-gate, secret-scan, workflows, source]
+    needs: [tested, static, pytest, shard-coverage, postgres, browser, dependency-audit, docker, eval-gate, secret-scan, workflows, source]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     env:
       RESULTS: ${{ join(needs.*.result, ' ') }}
+      SKIP: ${{ needs.tested.outputs.skip }}
     steps:
       - run: |
-          echo "job results: $RESULTS"
-          case " $RESULTS " in *" failure "*|*" cancelled "*) exit 1;; esac
+          echo "job results: $RESULTS (already tested: ${SKIP:-no})"
+          for result in $RESULTS; do
+            case "$result $SKIP" in
+              "success "*|"skipped true") ;;
+              *) exit 1 ;;
+            esac
+          done
 
   postgres:
     name: pytest -m postgres (Postgres 18)
+    needs: tested
+    if: needs.tested.outputs.skip != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     services:
@@ -349,6 +390,8 @@ jobs:
 
   browser:
     name: pytest -m browser (Playwright Chromium, shard ${{ matrix.shard }}/4)
+    needs: tested
+    if: needs.tested.outputs.skip != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
@@ -413,6 +456,8 @@ jobs:
 
   dependency-audit:
     name: pip-audit (locked dependencies)
+    needs: tested
+    if: needs.tested.outputs.skip != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -443,6 +488,8 @@ jobs:
 
   docker:
     name: docker build (no push)
+    needs: tested
+    if: needs.tested.outputs.skip != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -478,6 +525,8 @@ jobs:
   # uploads a run measured, so the two together hold the whole record's bar.
   eval-gate:
     name: eval gate (replay of the committed record, shard ${{ matrix.shard }}/2)
+    needs: tested
+    if: needs.tested.outputs.skip != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
@@ -500,7 +549,7 @@ jobs:
         run: uv sync --locked
       # A pull request replays only when it changes what the replay reads: the package
       # (the web app aside), the corpus's recorded answers, the record or the lockfile.
-      # main and a manual run always replay.
+      # main (unless `tested` says it was), the weekly run and a manual run always replay.
       - name: Does this change touch what the replay reads?
         id: replay
         run: |
@@ -553,6 +602,8 @@ jobs:
 
   secret-scan:
     name: gitleaks
+    needs: tested
+    if: needs.tested.outputs.skip != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     # Runs the gitleaks CLI directly over the full history. gitleaks-action failed on the

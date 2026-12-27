@@ -15,7 +15,7 @@ variables: [deploy-railway.md](deploy-railway.md).
 | Deploy health check of `/healthz` | On every deploy, Railway | A new deployment takes traffic only once `/healthz` answers (timeout 300 s) |
 | Outside-in check of `/readyz` | About 4 times a day, GitHub Actions `uptime.yml` (asked for every 5 minutes; "Health, readiness and shutdown") | Skips unless the repo variable `LIVE_URL` is set; a failed run is emailed by GitHub. This is the only check of `/readyz` |
 | Outside-in check of `/healthz/ops` and `/demo` | A few times a day, GitHub Actions `uptime.yml` (asked for every 3 hours) | Same variable and the same email. GitHub turns scheduled workflows off after 60 days with no commit to a public repository ("Health, readiness and shutdown") |
-| Dependency updates | Weekly, Dependabot | One grouped PR per ecosystem (uv, actions, Docker) |
+| Dependency updates | Monthly, Dependabot | One grouped PR per ecosystem (uv, actions, Docker) |
 
 The same tasks run by hand:
 
@@ -535,7 +535,7 @@ it is fixed. Two limits to know:
 - GitHub **disables scheduled workflows in a public repository after 60 days with no commit** (it
   mails a notice when it does). With no commits there are no checks and no alerts. After a long
   quiet spell open the Actions tab, choose "Uptime", and press "Enable workflow", or push any
-  commit. Dependabot's weekly PRs normally keep it alive, but only once merged.
+  commit. Dependabot's monthly PRs keep it alive only once merged.
 
 When the 503 names `cron`: look at the `cron` service's deployments (`ops cron` failing, or the
 service stopped). When it names `backup`: look at its latest deployment for `backup_failed
@@ -834,14 +834,16 @@ Nothing it prints is document content.
 
 ## CI and dependency updates
 
-`ci.yml` runs on every push to `main` and every pull request:
+`ci.yml` runs on every push to `main` and every pull request. On `main` it skips what the merged
+pull request already passed on the same tree ([development.md](development.md), "CI"):
 
 | Job | What it checks |
 |---|---|
+| `tested` | On a push to `main`, whether the merged pull request's run passed on exactly this tree. If so, only `static` on 3.14 runs; if it cannot tell, everything runs |
 | `static` (3.12, 3.14) | `ruff check`, `ruff format --check`, `ty check src`, `scripts/dead_code.py` (no function, class, method or property of the package without a caller in `src` or `scripts`; tests do not count), a compile of every Python file and an import of every module |
 | `pytest` (shards) | `pytest -n logical --shard i/6` on Python 3.12, the version production runs (offline, parallel; Postgres tests use the embedded server). Python 3.14 gets the `static` checks only. Rules and sharding: [development.md](development.md), "CI" |
 | `shard-coverage` | Every collected test ran in exactly one shard, and every route of the app gave some test its own answer (not only a refusal) |
-| `ci-passed` | Fails if any other job failed or was cancelled; the one check to require in branch protection |
+| `ci-passed` | Fails if any other job failed, was cancelled, or was skipped without `tested` saying so; the one check to require in branch protection |
 | `postgres` | `alembic upgrade head` and `alembic check` (models match migrations), then `pytest -m postgres`, against a Postgres 18 service container (the major the backup image uses). Zero collected tests fails the job |
 | `browser` | `pytest -m browser -n 3 --dist loadfile --shard i/4` (four jobs) with Playwright Chromium (axe-core checks); the browsers and axe-core are cached; zero collected tests fails the job |
 | `dependency-audit` | `pip-audit` over the exported lock (all groups and extras); any known vulnerability fails the job. An unfixable one needs a commented ignore entry in the workflow |
@@ -851,6 +853,6 @@ Nothing it prints is document content.
 | `secret-scan` | gitleaks over the full history |
 
 Every action is pinned to a commit SHA with its tag in a comment; Dependabot proposes
-updates weekly. `eval-guard.yml` fails a pull request that changes a model constant or a
+updates monthly. `eval-guard.yml` fails a pull request that changes a model constant or a
 prompt without the matching `data/eval/latest-*.json` (label `eval-unchanged` or trailer
 `Eval-Unchanged: <reason>` to opt out). See `docs/eval.md`, "Eval guard".
