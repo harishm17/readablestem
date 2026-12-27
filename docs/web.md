@@ -760,13 +760,12 @@ was not converted as an exam, and whose title or file name holds one of the word
 stored nowhere; it blocks nothing and changes no count, and no prompt reads it. The student's
 page and files never say it.
 
-**The form's shape** (`_upload_form.html`): the file field with its facts and the exam box, then three
-folds, then who receives the file (`_vendor_line.html`) and the button. Two folds say their current setting
-in their summary (`data-group-state`), written by the template and rewritten by `static/app.js` as the
-choices change: `#group-convert` (the course, the language, and scanned and handwritten pages when
-offered) and `#group-keep` (how long to keep it). `#pdf-more` has the file types and daily limits, and
-"Main file of a LaTeX zip" when LaTeX source is on. A fold opens by itself when it holds an error, a
-course, the scan box or a keeping choice that is not the default. The language is "Detect it" unless
+**The form's shape** (`_upload_form.html`): the file field with its facts, the exam box, who receives the
+file (`_vendor_line.html`), one fold and the button. The fold, `#upload-options`, says the current choices
+in its summary (`#options-state`), written by the template and rewritten by `static/app.js` as they change.
+It holds the course, the language, and scanned and handwritten pages when offered; how long to keep the
+file (`#keep-choices`); the file types and daily limits; and "Main file of a LaTeX zip" when LaTeX source
+is on. It opens by itself when it holds an error or a choice that is not the default. The language is "Detect it" unless
 chosen (`Job.language`, `PendingUpload.language`, handed to the converter as `ConversionOptions.language`,
 which is not part of a step's key). While uploads are closed for the day (the spend cap, the open pool, the
 account's own share or its pages) a notice with the time they open stands in place of the form. When an
@@ -1416,22 +1415,23 @@ its kind and page (each shown as a picture or, for an equation of a Word or LaTe
 
 ## My documents (`web/documents.py`)
 
-`/app` is one table (`_documents.html`) in the order the work comes: documents with decisions open,
-oldest first (it is a queue, and the oldest is deleted first); stopped ones, newest first; what is
-waiting or converting; then what is ready, newest first. The order is the state's group ("Job states"
-above). A summary line counts them, and `#review-next` opens the first review. A row has:
+`/app` starts with the upload form as one row, then the documents (`_documents.html`): one table for each
+group with rows in it, in the order the work comes. `#group-needs` has documents with questions open, oldest
+first (it is a queue, and the oldest is deleted first), then stopped ones, newest first, and large files whose
+pages are not chosen yet (`pending-{id}`); `#group-working` is waiting or converting; `#group-ready` is
+finished, newest first; `#group-canceled` is canceled or deleted. Each heading has its count. The order is
+the state's group ("Job states" above). A row has:
 
 - the document's title with the pages of a part, and under it the uploaded file's name when that says
   something else (`DocumentRow.file_note`);
-- its state in words (`components/status.html`), and when it is deleted, with a note in the last hours;
-- one next step (`act-{id}`: review, download, try again, or open for a converted document nobody has
-  looked at) and Delete (`del-{id}`), which asks on its own page.
+- its state in words (`components/status.html`), and its deletion time when it is kept longer than usual or
+  has only hours left. One sentence above the tables says when the others are deleted;
+- one next step (`act-{id}`: answer the questions, download, try again, or open for a converted document
+  nobody has looked at), "Compare" (`cmp-{id}`) for a finished one, and Delete (`del-{id}`), which asks on
+  its own page.
 
-The list comes before the upload form, except after a refused upload, for a revised version
-(`revises`) and for someone with no documents. Documents others shared are in `_shared_with_you.html`,
-and large files not yet split are listed as waiting for a choice (`#pending`). The form
-(`_upload_form.html`) keeps its options in folds, each of which says its current setting in its
-summary (`data-group-state`).
+Someone with no documents sees the form as the page. Documents others shared are in
+`_shared_with_you.html`.
 
 Only the title and the fixes are read from each stored result, through JSON paths, and only for
 finished jobs. While a document is waiting or converting, htmx polls `/app/documents` every 3 s, and

@@ -332,6 +332,7 @@ input[type="file"]::file-selector-button:hover { background: var(--accent-tint);
   padding: var(--space-3) var(--space-4);
   margin: var(--space-4) 0 var(--space-5);
 }
+h1 + .error-summary { margin-top: var(--space-5); }
 .error-summary h2 { margin-top: var(--space-1); }
 .error-summary a { color: var(--err); font-weight: 700; }
 
@@ -1042,32 +1043,37 @@ fieldset.fallback > legend { font-weight: 700; padding: 0; margin: 0 0 var(--spa
 .table-source-grid { margin-top: var(--space-4); padding-top: var(--space-3); border-top: 1px solid var(--border-subtle); }
 .table-source-grid .part-label { margin-top: 0; }
 
-/* A page's title with its one action beside it, and a list's summary line with its own. */
-.screen-head, .list-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3) var(--space-5); }
-.screen-head { margin: var(--space-7) 0 var(--space-4); }
-.screen-head h1, .list-head p { margin: 0; }
-.list-head { margin-bottom: var(--space-4); min-height: 2.75rem; }
-.documents-summary { color: var(--ink-muted); }
+/* A page's title with its one action beside it. */
+.screen-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3) var(--space-5); margin: var(--space-7) 0 var(--space-4); }
+.screen-head h1 { margin: 0; }
 
-/* My documents: one ruled table. A row is a document, how it stands, when it is deleted, and
-   the one next step; Delete is there and quiet. */
+/* My documents: one ruled table for each group, under its heading. A row is a document, how it
+   stands, and the one next step; Delete is there and quiet. The column headings are for a
+   screen reader: the group's heading and the row say it to the eye. */
+.list-note { margin-bottom: var(--space-5); }
+.group-title { margin: var(--space-6) 0 var(--space-3); }
+.list-note + .group-title { margin-top: 0; }
 .doc-table { width: 100%; }
-.doc-table thead th { background: none; border: 0; border-bottom: 2px solid var(--ink); padding: 0 var(--space-4) var(--space-2) 0; font-weight: 400; font-size: var(--step-0); color: var(--ink-muted); }
+.documents .doc-table { border-top: 2px solid var(--accent); }
+.doc-table thead th { background: none; border: 0; border-bottom: 2px solid var(--accent); padding: 0 var(--space-4) var(--space-2) 0; font-weight: 400; font-size: var(--step-0); color: var(--ink-muted); }
+.documents .doc-table thead { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .doc-table tbody :is(th, td) { border: 0; border-bottom: 1px solid var(--border-subtle); padding: var(--space-4) var(--space-4) var(--space-4) 0; vertical-align: top; font-weight: 400; }
-.doc-table tbody td { padding-top: calc(var(--space-4) + 0.1rem); }
 .doc-table :is(th, td):last-child { padding-right: 0; }
 .doc-name { font-weight: 700; font-size: var(--step-1); line-height: 1.35; overflow-wrap: anywhere; }
 .doc-file { display: block; color: var(--ink-muted); font-weight: 400; margin: var(--space-1) 0 0; overflow-wrap: anywhere; }
-.doc-table td time { white-space: nowrap; }
-.row-actions { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-4); margin: -0.6rem 0; }
+.doc-until { display: block; margin-top: var(--space-1); }
+span.doc-until { color: var(--ink-muted); }
+.doc-table td time, .doc-file time { white-space: nowrap; }
+.doc-table tbody td { padding-top: calc(var(--space-4) - 0.1rem); }
+.row-actions { display: flex; align-items: center; gap: var(--space-2) var(--space-5); min-height: 2.75rem; margin: -0.5rem 0; }
 .row-actions .act, .row-actions .button-small { white-space: nowrap; }
+.row-second { display: inline-flex; align-items: center; min-height: 2.75rem; }
 .row-delete, .row-delete:visited { display: inline-flex; align-items: center; min-height: 2.75rem; margin-left: auto; color: var(--ink-muted); }
 .row-delete:hover { color: var(--err); }
 @media (min-width: 60.01rem) {
   .doc-table { table-layout: fixed; }
-  .doc-table th:nth-child(2) { width: 24%; }
-  .doc-table th:nth-child(3) { width: 14.5%; }
-  .doc-table th:nth-child(4) { width: 21.5%; }
+  .doc-table :is(th, td):nth-child(2) { width: 27%; }
+  .doc-table :is(th, td):nth-child(3) { width: 27%; }
 }
 @media (forced-colors: active) {
   .doc-table thead th { border-color: CanvasText; }
@@ -1083,17 +1089,16 @@ fieldset.fallback > legend { font-weight: 700; padding: 0; margin: 0 0 var(--spa
     clip: rect(0 0 0 0); white-space: nowrap;
   }
   .doc-table, .doc-table tbody, .doc-table tr, .doc-table th, .doc-table td { display: block; }
-  .doc-table tbody { border-top: 2px solid var(--ink); }
+  .doc-table:not(.documents *) tbody { border-top: 2px solid var(--accent); }
   .doc-table tbody tr { padding: var(--space-4) 0; border-bottom: 1px solid var(--border-subtle); }
   .doc-table tbody :is(th, td) { border: 0; padding: 0 0 var(--space-2); }
   .doc-table tbody td:last-child { padding: 0; }
-  .doc-table tbody td:not(:last-child) { display: inline-block; margin-right: var(--space-5); }
-  .row-actions { margin: 0; }
-  .doc-table td[data-label]::before {
-    content: attr(data-label) ": ";
-    content: attr(data-label) ": " / "";
-    color: var(--ink-muted);
-  }
+  .doc-table tbody td.no-step { display: none; }
+  .row-actions { margin: 0; flex-wrap: wrap; }
+  /* Never beside the row's main step: on a line of its own, or at the end after "Compare". */
+  .row-actions > .row-delete { margin: 0; }
+  .row-actions > :is(.act, form, .button-small) + .row-delete { margin-right: 100%; }
+  .row-actions > .row-second + .row-delete { margin-left: auto; }
 }
 /* Days and pseudonyms are short codes: never break them to make room. */
 .usage-table tbody th { overflow-wrap: normal; white-space: nowrap; }
@@ -1343,21 +1348,37 @@ main.job-page :is(.doc-main, .doc-side, .doc-wide, .doc-top, #job-status-region)
 }
 
 /* The upload form: the file and the button are the form; what most people never change is in
-   three folds that each say their current setting. */
-
-/* The file field is a box a file can be dropped on: the browser's own file input, made large. */
+   one fold that says the current settings. The file field is a box a file can be dropped on:
+   the browser's own file input, made large. */
 #upload { max-width: var(--column-max); }
-section + #upload { margin-top: var(--space-8); padding-top: var(--space-2); border-top: 2px solid var(--accent); }
-section + #upload > h2 { font-size: var(--step-3); }
-.upload-form .file-field { margin-bottom: var(--space-5); }
+.upload-form .file-field { margin-bottom: var(--space-4); }
 .upload-form .file-field > label { font-size: var(--step-1); }
-.upload-form input[type="file"] { display: block; width: 100%; padding: var(--space-5) var(--space-4); border: 1px dashed var(--border-control); background: var(--surface); }
+.upload-form input[type="file"] { display: block; width: 100%; padding: var(--space-5) var(--space-4); border: 1px dashed var(--border-control); background: none; }
 .upload-form input[type="file"]:hover { border-color: var(--accent); }
 .upload-form .field-error input[type="file"] { border: 2px solid var(--err); }
 .upload-form input[type="file"]::file-selector-button { min-height: 2.75rem; }
-.upload-form .exam-choice { margin-bottom: var(--space-5); }
+.upload-form .exam-choice { margin-bottom: var(--space-2); }
 .folds > details > summary > span { padding: var(--space-1) 0; }
 .folds summary .fold-now { display: block; }
+.options-grid h2, .options-grid h3 { margin: var(--space-4) 0 var(--space-3); font-size: var(--step-0); font-family: var(--font-sans); letter-spacing: 0; line-height: 1.35; }
+/* With documents on the page the form is one row above them: the button beside the file field,
+   the choices under both. The button stays last in the markup, after everything it sends. */
+#upload.upload-row { max-width: none; margin-bottom: var(--space-7); }
+.upload-row h2 { margin: var(--space-6) 0 var(--space-4); }
+.upload-row .file-field > label { font-size: var(--step-0); }
+.upload-row input[type="file"] { padding: var(--space-2) var(--space-3); }
+@media (min-width: 48rem) {
+  .upload-row .upload-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--space-4); }
+  .upload-row .upload-form > * { grid-column: 1 / -1; }
+  .upload-row .upload-form > .file-field { grid-area: 1 / 1; }
+  .upload-row .submit-row { display: contents; }
+  .upload-row .submit-row > .button { grid-area: 1 / 2; align-self: end; min-height: 3.875rem; margin-bottom: var(--space-4); }
+  .upload-row .submit-row > .upload-status { grid-area: 2 / 1 / auto / -1; margin-bottom: var(--space-3); }
+}
+@media (min-width: 60.01rem) {
+  .upload-row .options-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--space-7); max-width: none; }
+  .upload-row .options-limits { grid-column: 1 / -1; }
+}
 .folds .field:last-child { margin-bottom: 0; }
 /* The first visit: the form, and the recorded sample beside it. */
 .start { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-7); }
@@ -1367,12 +1388,7 @@ section + #upload > h2 { font-size: var(--step-3); }
 @media (min-width: 58rem) { .start { grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: clamp(3rem, 6vw, 5.5rem); align-items: start; } .start > .start-sample { margin-top: var(--space-7); } }
 .submit-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); margin-top: var(--space-5); }
 .submit-row .upload-status { margin: 0; }
-/* The button stays in reach of a file just chosen, with the file's name beside it. */
-@media (min-height: 40rem) {
-  .upload-form .submit-row { position: sticky; bottom: 0; z-index: 2; padding: var(--space-3) 0; background: var(--bg); }
-  html:has(.upload-form) { scroll-padding-bottom: 6rem; }
-}
-.vendor-line { margin-top: var(--space-3); max-width: 40rem; }
+.upload-form .vendor-line { margin: var(--space-2) 0 var(--space-4); max-width: 40rem; }
 .upload-status { font-weight: 700; }
 .upload-status:empty { display: none; }
 

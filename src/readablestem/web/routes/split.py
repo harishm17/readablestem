@@ -1674,7 +1674,7 @@ def _group_state(kept: int, bold: int, size: int) -> str:
 def _next_document(
     request: Request, user: CurrentUser, job_id: str
 ) -> documents.DocumentRow | None:
-    """What "Review next" on My documents opens (`DocumentList.review_next`), this one aside."""
+    """The first document with questions waiting on My documents, this one aside."""
     ctx = get_ctx(request)
     closed = conversions_closed(ctx, user) is not None
     with session_scope(ctx.factory) as session:

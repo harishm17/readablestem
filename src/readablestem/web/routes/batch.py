@@ -92,6 +92,7 @@ def summary(rows: list[dict[str, Any]], kept: int, refused: int) -> str:
         ("converting", "converting"),
         ("waiting", "waiting"),
         ("stopped", "stopped"),
+        ("canceled", "canceled"),
     ):
         if states.count(key):
             parts.append(f"{states.count(key)} {label}")
@@ -115,6 +116,7 @@ def _state(state: states.State) -> str:
         states.WAITING: "waiting",
         states.WORKING: "converting",
         states.FAILED: "stopped",
+        states.OFF: "canceled",
         states.NEEDS_YOU: "decide",
     }.get(state.tone, "ready")
 
@@ -198,7 +200,8 @@ def _context(request: Request, result_id: str, user) -> dict[str, Any] | None:
             {
                 "id": item.job_id,
                 "name": name,
-                "also": row.file_note if row else "",
+                # The files as they were sent: this page answers one upload, so their names stay.
+                "also": row.filename if row and row.filename != row.name else "",
                 "pages": row.page_words if row else plural(item.pages, "page", "pages"),
                 "exam_mode": bool(row and row.exam_mode),
                 "label": row.label if row else state.label,

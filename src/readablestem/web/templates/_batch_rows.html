@@ -39,10 +39,10 @@
           <td role="cell">
             {{ status_badge(row.badge, row.label) }}
           </td>
-          <td role="cell">
+          {% set step = row.action %}
+          <td role="cell"{% if not step %} class="no-step"{% endif %}>
             <div class="row-actions">
             {# The state's next step (web/states.py): a link, or "Try again" as a form. #}
-            {% set step = row.action %}
             {% if step and step.form %}
             {% call form("job.retry", step.href, {"class": "inline-form"}) %}
               <button type="submit" id="batch-act-{{ row.id }}" class="button-secondary button-small">{{ step.label }}<span class="visually-hidden"> {{ row.name }}</span></button>

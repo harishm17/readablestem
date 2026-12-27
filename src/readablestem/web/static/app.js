@@ -466,28 +466,28 @@
   });
 })();
 
-/* Upload form option groups (_upload_form.html). Each group is a <details> whose summary
- * line says what is set ("No course · Scanned pages kept as pictures"). The server writes
- * that line for the first view; this rewrites it as the boxes inside change, so a closed
- * group never states a choice that is no longer the one made. Without this file the line
- * stays as the page was sent, and the form still submits what is ticked.
+/* The upload form's options (_upload_form.html): a <details> whose summary line says what is
+ * set ("No course · Scanned pages kept as pictures"). The server writes that line for the
+ * first view; this rewrites it as the boxes inside change, so the closed fold never states a
+ * choice that is no longer the one made. Without this file the line stays as the page was
+ * sent, and the form still submits what is ticked.
  */
 (function () {
   "use strict";
 
   function describe(group) {
-    if (group.getAttribute("data-summary") === "retention") {
-      var share = group.querySelector("#share");
-      var keep = group.querySelector("#keep");
-      var key = share && share.checked ? "share" : keep && keep.checked ? "keep" : "default";
-      return group.getAttribute("data-text-" + key) || "";
-    }
     var parts = [];
     group.querySelectorAll("select[data-none]").forEach(function (box) {
       parts.push(box.value ? box.options[box.selectedIndex].text : box.getAttribute("data-none"));
     });
     group.querySelectorAll("input[type='checkbox'][data-on]").forEach(function (box) {
       parts.push(box.getAttribute(box.checked ? "data-on" : "data-off"));
+    });
+    group.querySelectorAll("[data-text-default]").forEach(function (box) {
+      var share = box.querySelector("#share");
+      var keep = box.querySelector("#keep");
+      var key = share && share.checked ? "share" : keep && keep.checked ? "keep" : "default";
+      parts.push(box.getAttribute("data-text-" + key));
     });
     return parts.join(" · ");
   }
@@ -497,7 +497,7 @@
     if (!state) return;
     function update() {
       var text = describe(group);
-      if (text && state.textContent.trim() !== text) state.textContent = text;
+      if (text && state.textContent.replace(/\s+/g, " ").trim() !== text) state.textContent = text;
     }
     group.addEventListener("change", update);
     window.addEventListener("pageshow", update); // the browser may restore ticked boxes

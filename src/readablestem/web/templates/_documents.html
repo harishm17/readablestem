@@ -1,47 +1,32 @@
 {% from "components/forms.html" import form with context %}
 {% from "components/status.html" import status_badge %}
 {% from "_icon.html" import icon %}
-{# My documents, one ruled table in the order the documents need the person: decisions first,
-   then what stopped, what is converting, and what is done (web/documents.py). While a
-   document is waiting or converting, htmx polls GET /app/documents and swaps the whole list
-   when something changed (204 otherwise); every link keeps its id, so htmx puts focus back
-   on the same link after a swap. The list is not a live region: a document finishing changes
-   the tab title ("My documents (4 of 6 finished)"), not what is being read.
-   A row has one next step and Delete; its label, icon and next step are its state
-   (web/states.py). A stopped row offers "Try again" as a form when a try is left. #}
+{# My documents, one ruled table for each group, in the order the documents need the person:
+   what waits for them, what is converting, what is ready, what they canceled
+   (web/documents.py). While a document is waiting or converting, htmx polls
+   GET /app/documents and swaps the whole list when something changed (204 otherwise); every
+   link keeps its id, so htmx puts focus back on the same link after a swap. The list is not a
+   live region: a document finishing changes the tab title ("My documents (4 of 6 finished)"),
+   not what is being read. A row has one next step, then Delete; its label, icon and next step
+   are its state (web/states.py). A stopped row offers "Try again" as a form when a try is left.
+   The course page includes this list too, under its own h2. #}
 {% if page_title|default("") %}<title>{{ page_title }} | ReadableSTEM</title>
 {% endif %}
 {% set list_url = list_url|default("/app/documents") %}
+{% set hl = "h3" if "?" in list_url else "h2" %}
 {# What a screen reader hears after "Delete" and the other row controls. Two rows with one name
    (a file uploaded again) are told apart by when they were uploaded. #}
 {% macro row_name(row) %}<span class="visually-hidden"> {{ row.control_name }}{% if row.twin %}, uploaded {{ row.created_at|utc_short }}{% endif %}</span>{% endmacro %}
-<div id="documents" class="documents"{% if documents.unfinished %} hx-get="{{ list_url }}{{ "&" if "?" in list_url else "?" }}v={{ documents.version }}" hx-trigger="{{ poll_trigger }}" hx-swap="outerHTML"{% endif %}>
-  {% set next = documents.review_next %}
-  <div class="list-head">
-    <p class="documents-summary">{{ documents.summary }}.</p>
-    {% if next %}<a class="button" id="review-next" href="/jobs/{{ next.id }}/review">Review next<span class="visually-hidden">: {{ next.name }}</span>{{ icon("arrow") }}</a>{% endif %}
-  </div>
-  <div class="table-scroll">
-  {# Explicit roles: on a phone the rows are shown as stacked blocks (app.css), and some
-     browsers drop a table's semantics when its display changes. #}
-  <table class="doc-table" role="table" aria-label="Documents">
-    <thead role="rowgroup">
-      <tr role="row">
-        <th scope="col" role="columnheader">Document</th>
-        <th scope="col" role="columnheader">Status</th>
-        <th scope="col" role="columnheader">Deletes</th>
-        <th scope="col" role="columnheader">Next step</th>
-      </tr>
-    </thead>
-    <tbody role="rowgroup">
-      {% for row in documents.rows %}
+
+{% macro document_row(row) %}
       <tr role="row">
         <th scope="row" role="rowheader">
           <a class="doc-name" id="doc-{{ row.id }}" href="/jobs/{{ row.id }}">{{ row.name }}</a>
-          <span class="doc-file">{% if row.file_note %}{{ row.file_note }} · {% endif %}{{ row.page_words }}{% if row.part_label %}, part of a larger file{% endif %}{% if row.exam_mode %} · {{ exam_words.short }}{% endif %}</span>
+          <span class="doc-file">{% if row.file_note %}{{ row.file_note }} · {% endif %}{{ row.page_words }}{% if row.part_label %}, part of a larger file{% endif %}{% if row.exam_mode %} · {{ exam_words.short }}{% endif %}{% if row.twin %} · uploaded {{ row.created_at|utc_short }}{% endif %}</span>
         </th>
-        <td role="cell">{{ status_badge(row.badge, row.label) }}</td>
-        <td role="cell" data-label="Deletes">{{ row.retain_until|utc_short }}{% if row.ending %}<br><strong>{{ row.ending }}</strong>{% endif %}</td>
+        <td role="cell">{{ status_badge(row.badge, row.label) }}
+          {%- if row.ending %}<strong class="doc-until">{{ row.ending }}</strong>
+          {%- elif row.kept_longer %}<span class="doc-until">Deletes {{ row.retain_until|utc_short }}</span>{% endif %}</td>
         <td role="cell">
           <div class="row-actions">
           {% set step = row.action %}
@@ -50,14 +35,55 @@
             <button type="submit" id="act-{{ row.id }}" class="button-secondary button-small">{{ step.label }}{{ row_name(row) }}</button>
           {% endcall %}
           {% elif step %}
-          <a id="act-{{ row.id }}" class="act" href="{{ step.href }}">{{ step.label }}{{ row_name(row) }}{{ icon("download" if step.kind == "download" else "arrow") }}</a>
+          <a id="act-{{ row.id }}" class="{{ "button-secondary button-small" if row.group == "needs" else "act" }}" href="{{ step.href }}">{% if step.kind == "download" %}{{ icon("download") }}{% endif %}{{ step.label }}{{ row_name(row) }}</a>
           {% endif %}
+          {% if row.compare %}<a id="cmp-{{ row.id }}" class="row-second" href="{{ row.compare }}">Compare{{ row_name(row) }}</a>{% endif %}
           <a id="del-{{ row.id }}" class="row-delete" href="/jobs/{{ row.id }}/delete?from=app">Delete{{ row_name(row) }}</a>
           </div>
         </td>
       </tr>
-      {% endfor %}
+{% endmacro %}
+
+{# A file kept while its pages, or what happens to its scanned pages, are chosen (web/pending.py). #}
+{% macro pending_row(item) %}
+      <tr role="row">
+        <th scope="row" role="rowheader">
+          <a class="doc-name" id="pending-{{ item.id }}" href="/uploads/{{ item.id }}">{{ item.filename }}</a>
+          <span class="doc-file">{{ item.pages }} pages, {{ item.size_text }}</span>
+        </th>
+        <td role="cell">{{ status_badge("decisions", "Has scanned pages" if item.scans else "Too large for one conversion") }}
+          <span class="doc-until">Deletes {{ item.retain_until|utc_short }}</span></td>
+        <td role="cell">
+          <div class="row-actions">
+          <a id="pending-act-{{ item.id }}" class="button-secondary button-small" href="/uploads/{{ item.id }}">{% if item.scans %}Choose what happens<span class="visually-hidden"> to the scanned pages of {{ item.filename }}</span>{% else %}Choose pages<span class="visually-hidden"> of {{ item.filename }}</span>{% endif %}</a>
+          </div>
+        </td>
+      </tr>
+{% endmacro %}
+
+<div id="documents" class="documents"{% if documents.unfinished %} hx-get="{{ list_url }}{{ "&" if "?" in list_url else "?" }}v={{ documents.version }}" hx-trigger="{{ poll_trigger }}" hx-swap="outerHTML"{% endif %}>
+  <p class="hint list-note">Files are deleted {{ retention_hours }} hours after you last work on them, unless the row gives a date.</p>
+  {% for key, title in (("needs", "Needs you"), ("working", "Converting"), ("ready", "Ready"), ("canceled", "Canceled")) %}
+  {% set rows = documents.group(key).rows %}
+  {% set held = documents.pending if key == "needs" else [] %}
+  {% if rows or held %}
+  <{{ hl }} class="group-title" id="group-{{ key }}">{{ title }} ({{ rows|length + held|length }})</{{ hl }}>
+  {# Explicit roles: on a phone the rows are shown as stacked blocks (app.css), and some
+     browsers drop a table's semantics when its display changes. #}
+  <table class="doc-table" role="table" aria-labelledby="group-{{ key }}">
+    <thead role="rowgroup">
+      <tr role="row">
+        <th scope="col" role="columnheader">Document</th>
+        <th scope="col" role="columnheader">Status</th>
+        <th scope="col" role="columnheader">Next step</th>
+      </tr>
+    </thead>
+    <tbody role="rowgroup">
+      {% for row in rows if row.decide %}{{ document_row(row) }}{% endfor %}
+      {% for item in held %}{{ pending_row(item) }}{% endfor %}
+      {% for row in rows if not row.decide %}{{ document_row(row) }}{% endfor %}
     </tbody>
   </table>
-  </div>
+  {% endif %}
+  {% endfor %}
 </div>

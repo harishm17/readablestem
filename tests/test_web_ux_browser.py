@@ -252,7 +252,7 @@ def test_the_list_refreshes_in_place_and_keeps_focus(site, browser):
     delete.focus()
     assert site.run_worker() == job_id
     page.wait_for_function("() => document.title === 'My documents | ReadableSTEM'", timeout=15000)
-    assert "(3 decisions)" in page.locator("#documents").inner_text()
+    assert "Answer 3 questions" in page.locator("#documents").inner_text()
     assert page.evaluate("document.activeElement.id") == f"del-{job_id}"
     assert page.locator("#documents[hx-get]").count() == 0  # nothing left to wait for
     context.close()
