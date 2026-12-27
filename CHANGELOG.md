@@ -11,6 +11,9 @@
   half a minute, and is ready to read sooner overall. The job page names that step.
 - After an edit, pictures that did not change are no longer encoded again, also after a restart.
 - A question about a decorative picture no longer appears and then goes away by itself.
+- My documents and the page chooser stay quick while a large file waits for its pages to be chosen: the file
+  is read from the database only to show the chooser and to cut out parts. With a 96 MB file waiting, My
+  documents takes 15 ms of server time, not 570.
 
 ## Pipeline 0.5.42, render 19 (2026-12-27): the whole site redrawn and reworded, and review asks only what matters
 
