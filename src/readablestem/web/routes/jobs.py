@@ -790,13 +790,11 @@ def served_html(ctx: AppContext, session: Session, job: Job, state: output.Expor
                 checked_on,
                 None if options is None else options.model_dump_json(),
             )
-            if session.info.get(
-                drawing.KEEPS_ROW
-            ):  # nor does it wait for who may need a connection
+            # Another request may be drawing it. The wait for that holds no connection either, and
+            # who keeps the row does not wait: the other may need a connection to end.
+            if session.info.get(drawing.KEEPS_ROW):
                 return make()
-            drawing.give_back(
-                session
-            )  # another request may be drawing it: the wait for that holds none
+            drawing.give_back(session)
             return drafts.page_of(job.id, made_from, make)
     except SATimeoutError:
         raise
