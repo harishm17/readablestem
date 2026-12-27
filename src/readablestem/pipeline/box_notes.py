@@ -10,6 +10,7 @@ the reviewer reads all of it.
 from __future__ import annotations
 
 import re
+from collections import defaultdict
 from collections.abc import Sequence
 
 from readablestem.core.types import IMAGE_PAGE_ORIGINAL_REASON, Element, Kind, Note
@@ -66,8 +67,9 @@ def _named(element: Element) -> bool:
     return element.kind is Kind.HEADING or element.role == "aside" or element.bold or label
 
 
-def _written(note: Note, host: Element, after: Element | None) -> Note | None:
-    """`note` of `host` as the page writes it, or None; `after`: the block after the host."""
+def _written(note: Note, host: Element, after: Element | None, page: set[str]) -> Note | None:
+    """`note` of `host` as the page writes it, or None; `after`: the block after the host,
+    `page`: the words of the page's own text."""
     heading = host.kind is Kind.HEADING
     title = (host.text or "") if heading else ""
     if note.kind not in STUDENT_NOTE_KINDS or not _only_a_box(note.text, title):
@@ -83,8 +85,8 @@ def _written(note: Note, host: Element, after: Element | None) -> Note | None:
     if boxed is None:
         return note
     names = _words(" ".join(_NAME.findall(note.text)))
-    if not names <= _words(f"{title} {boxed.text or ''}") | _PLAIN | _PART:
-        return note  # the name of the box, which the part itself does not have
+    if not names <= page | _PLAIN | _PART:
+        return note  # the name of the box, which the page's text does not have
     if _named(boxed):
         return None
     return note.model_copy(update={"text": BOX_NOTE, "apart": within and not first})
@@ -92,12 +94,19 @@ def _written(note: Note, host: Element, after: Element | None) -> Note | None:
 
 def shortened(ordered: Sequence[Element]) -> list[Element]:
     """The elements, in reading order, with the box notes the student's page writes."""
+    pages: defaultdict[int, set[str]] = defaultdict(set)
+    for element in ordered:
+        pages[element.page] |= _words(element.text or "")
     out: list[Element] = []
     after: Element | None = None
     for element in reversed(ordered):
         if element.notes:
             there = after if after is not None and after.page == element.page else None
-            notes = [n for note in element.notes if (n := _written(note, element, there))]
+            notes = [
+                n
+                for note in element.notes
+                if (n := _written(note, element, there, pages[element.page]))
+            ]
             element = element.model_copy(update={"notes": notes})
         out.append(element)
         if element.display != "inline" and IMAGE_PAGE_ORIGINAL_REASON not in element.reasons:

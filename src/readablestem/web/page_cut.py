@@ -2,8 +2,8 @@
 
 The student page is one HTML file. Two screens show a part of it beside the picture of one PDF
 page: the public comparison (`routes.demo_compare`) and the review screen's page-by-page one
-(`one_page`). Both cut the file as it was written, between the children of its `<main>`, so what
-they show is what students get.
+(`one_page`); the document's own page shows how it starts (`opening`). All cut the file as it was
+written, between the children of its `<main>`, so what they show is what students get.
 """
 
 from __future__ import annotations
@@ -16,6 +16,7 @@ VOID = frozenset({"area", "base", "br", "col", "embed", "hr", "img", "input", "l
 PAGE_BREAK = re.compile(r"pagebreak-(\d+)")
 # The document's own furniture between its pages: contents list, first notice, last section.
 FURNITURE = frozenset({"toc", "checked-notice", "about"})
+_TAG = re.compile(r"<[^>]*>")
 _SKIP_LINK = re.compile(r'<a class="skip-link[^>]*>.*?</a>', re.S)
 
 
@@ -116,5 +117,24 @@ def one_page(document: str, number: int) -> str:
 
     body = "\n".join(block.html for block in cut.blocks if shown(block))
     body = body or "<p>Nothing on this page of the PDF is in the student page.</p>"
+    return _with_main(document, cut, body)
+
+
+def opening(document: str, characters: int) -> str:
+    """The student page up to the block that brings its text to `characters`: enough for a small
+    picture of how it starts, without the pictures of the pages after it."""
+    cut = _Cutter(document)
+    shown: list[str] = []
+    text = 0
+    for block in cut.blocks:
+        shown.append(block.html)
+        if not block.is_furniture:
+            text += len(_TAG.sub("", block.html))
+        if text >= characters:
+            break
+    return _with_main(document, cut, "\n".join(shown))
+
+
+def _with_main(document: str, cut: _Cutter, body: str) -> str:
     head = _SKIP_LINK.sub("", document[: cut.start])
     return f"{head}\n{body}\n</main>\n</body>\n</html>\n"

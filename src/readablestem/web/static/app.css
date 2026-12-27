@@ -235,15 +235,11 @@ main :is(.fix-list, .done-list, .bulk-preview) > li { max-width: none; }
 .card-surface { background: var(--surface); }
 @media (forced-colors: active) { .card { border: 1px solid CanvasText; } }
 
-/* Disclosures: every <summary> has one of two looks, set here and nowhere else. Plain, the
-   default: bold, a 44px target, the accent on the marker. Boxed: the summary of a details that
-   has its own frame (.compact-item): inset to the frame, a rule under it while
-   open. Other rules may lay a summary out (flex, inline) but not restyle it. The header menu
+/* Disclosures: every <summary> is bold, a 44px target, the accent on the marker. Other rules may
+   lay a summary out (flex, inline) or set a secondary one in regular weight. The header menu
    (.nav-menu > summary) keeps its own rules. */
 summary { display: list-item; cursor: pointer; min-height: 2.75rem; padding: var(--space-2) 0; font-weight: 700; }
 summary::marker { color: var(--accent); }
-.compact-item > summary { padding: var(--space-2) var(--space-4); list-style-position: inside; }
-.compact-item[open] > summary { border-bottom: 1px solid var(--border-subtle); }
 
 /* A list of folded sections (questions, settings, detail): ruled rows, the title in the accent, a
    chevron at the end of the row. The whole line is the target. `.faq` is the read pages' name for
@@ -1792,19 +1788,19 @@ section + .rows > section:first-child { border-top: 1px solid var(--border-subtl
 
 /* The review list: a compact row per waiting decision, the first decision first; the tools for
    finding or speeding up the others folded. */
-.compact-item { border: 1px solid var(--border-subtle); border-radius: var(--radius-frame); margin: 0 0 var(--space-3); }
-.compact-item > summary { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-3); align-items: center; }
-.compact-item > .fix-card { border: 0; margin: 0; padding-top: var(--space-1); }
-.compact-status { margin-left: auto; font-weight: 700; }
+.compact-item { border-top: 1px solid var(--border-subtle); }
+.compact-item > .fix-card { border: 0; margin: 0; padding: 0 0 var(--space-5); }
+.compact-status { margin-left: var(--space-3); font-weight: 700; }
 .compact-item .fix-meta { display: none; }
-@media (forced-colors: active) { .compact-item { border-color: CanvasText; } }
 .list-links { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); margin: var(--space-1) 0 0; }
 .list-links a { display: inline-flex; align-items: center; min-height: 1.75rem; }
-.list-tools { margin: var(--space-2) 0 var(--space-4); padding: 0 var(--space-4); border: 1px solid var(--border-subtle); border-radius: var(--radius-frame); }
+.list-tools { margin: var(--space-2) 0 var(--space-4); border-block: 1px solid var(--border-subtle); }
+.list-tools > summary { font-weight: 400; }
+.list-pager { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); align-items: center; margin: var(--space-3) 0; }
+.list-pager p { margin: 0; }
 .list-tools[open] { padding-bottom: var(--space-3); }
 .list-tools .review-toc { margin: var(--space-3) 0; }
 .list-tools .review-toc h3 { margin: var(--space-3) 0 var(--space-1); }
-@media (forced-colors: active) { .list-tools { border-color: CanvasText; } }
 
 /* A finger (F-288, SW17): the small targets of the review screen and the link-styled buttons
    grow to --target-touch. The page chips, the Previous and Next page links and every

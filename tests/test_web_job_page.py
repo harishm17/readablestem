@@ -256,6 +256,8 @@ def test_the_preview_of_one_page_holds_only_that_page(titled):
     whole = titled.job(titled.job_id).html
     pages = {n: set(re.findall(rf'id="(p{n}-e\d+)"', whole)) for n in (1, 2)}
     assert pages[1] and pages[2]
+    start = titled.browser.get(f"/jobs/{titled.job_id}/preview").text
+    assert pages[1] <= set(re.findall(r'id="([^"]+)"', start))  # the job page's picture of it
     for number, other in ((1, 2), (2, 1)):
         shown = titled.browser.get(f"/jobs/{titled.job_id}/preview?page={number}").text
         assert pages[number] <= set(re.findall(r'id="([^"]+)"', shown))

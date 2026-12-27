@@ -523,7 +523,7 @@
       <li id="item-{{ item.element_id }}" class="review-item" tabindex="-1">
         {% for notice in item.notices %}{{ saved_notice(notice) }}{% endfor %}
         {% if compact %}<details class="compact-item"{% if loop.first or item.open or item.changed %} open{% endif %}>
-          <summary>{{ item.label }}{% if item.page %}, page {{ item.page }}{% endif %}<span class="compact-status status-badge fix-{{ item.status }}">{{ item.status_label }}</span></summary>{% endif %}
+          <summary>{{ item.label }}{% if item.page %}, page {{ item.page }}{% endif %}{% if item.status != "needs_review" %}<span class="compact-status status-badge fix-{{ item.status }}">{{ item.status_label }}</span>{% endif %}</summary>{% endif %}
         <article id="fix-{{ item.element_id }}" class="fix-card" aria-labelledby="fix-title-{{ item.element_id }}">
           <h4 id="fix-title-{{ item.element_id }}"{% if compact %} class="visually-hidden"{% endif %}>{{ item.label }}{% if item.page %} <span class="meta">on page {{ item.page }}</span>{% endif %}</h4>
           {{ card_body(item) }}

@@ -116,7 +116,7 @@ from readablestem.web.intake import (  # noqa: F401  (re-exported: the caps are 
     store_job,
 )
 from readablestem.web.logsafe import log_event, log_exception
-from readablestem.web.page_cut import one_page
+from readablestem.web.page_cut import one_page, opening
 from readablestem.web.pdf_probe import IMAGE_PAGE_REFUSALS, MAX_PAGE_SIDE_PT
 from readablestem.web.pending import MAX_PENDING_PER_USER
 from readablestem.web.quota import (
@@ -2910,15 +2910,19 @@ def view(request: Request, job_id: str, user: UserDep) -> Response:
     )
 
 
+# Text enough to fill the small picture of the student page on the job page, at any width.
+PREVIEW_CHARACTERS = 3000
+
+
 @router.get("/jobs/{job_id}/preview")
 def preview(
     request: Request, job_id: str, user: UserDep, page: Annotated[int | None, Query(ge=1)] = None
 ) -> Response:
-    """The student page as the job page shows it beside the next step: the same HTML as `view`, in
-    a frame of ours. Drawn by the page, not opened by a person, so it is not "looked at"
-    (`Job.seen`), not counted as a view and restarts nothing. `page`: only what stands on that page
-    of the PDF, for the review screen's comparison, so that the frame holds nothing else to tab
-    through or listen to."""
+    """The student page in a frame of ours, cut from the same HTML as `view`. Drawn by the page,
+    not opened by a person, so it is not "looked at" (`Job.seen`), not counted as a view and
+    restarts nothing. How the page starts, for the small picture of it on the job page; with
+    `page`, only what stands on that page of the PDF, for the review screen's comparison, so that
+    the frame holds nothing else to tab through or listen to."""
     ctx = get_ctx(request)
     with session_scope(ctx.factory) as session:
         html = current_file(
@@ -2929,8 +2933,7 @@ def preview(
             output.shown,
             lambda job, state: served_html(ctx, session, job, state),
         ).taken
-    if page is not None:
-        html = one_page(html, page)
+    html = opening(html, PREVIEW_CHARACTERS) if page is None else one_page(html, page)
     return Response(html, media_type="text/html; charset=utf-8", headers=PREVIEW_HEADERS)
 
 
