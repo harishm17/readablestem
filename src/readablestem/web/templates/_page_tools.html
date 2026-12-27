@@ -23,7 +23,7 @@
   {% else %}
 
   <section class="tool-section" id="page-tools-edit" aria-labelledby="edit-title" tabindex="-1">
-    <h3 id="edit-title" class="part-label">Text on this page</h3>
+    <h2 id="edit-title" class="part-label">Text on this page</h2>
     {% if tools.lines %}
     <p class="hint" id="edit-hint">Choose a line to change its words, make it a heading, set it apart or leave it out. Equations, figures and tables are changed on their own.</p>
     <ul class="text-lines" aria-describedby="edit-hint">
@@ -47,7 +47,7 @@
     {% set ed = tools.editor %}
     {% set eid = ed.element_id %}
     <div class="tool-editor" role="group" aria-labelledby="editor-title-{{ eid }}">
-      <h4 id="editor-title-{{ eid }}">{{ ed.label }}</h4>
+      <h3 id="editor-title-{{ eid }}">{{ ed.label }}</h3>
       {% call form("review.edit_element", "/jobs/" ~ job.id ~ "/edit/" ~ eid, {"class": "decide-form"}) %}
         {{ tool_fields() }}<input type="hidden" name="action" value="text">
         <div class="{{ field_classes(ed.errors.get("text")) }}">
@@ -134,7 +134,7 @@
   {% set add = tools.add %}
   <section class="tool-section" id="page-tools-add" aria-labelledby="add-title" tabindex="-1">
     <details{% if add.confirming or add.errors or add.values.values()|select|list %} open{% endif %}>
-    <summary><h3 id="add-title" class="part-label">Add a missing equation or picture</h3></summary>
+    <summary><h2 id="add-title" class="part-label">Add a missing equation or picture</h2></summary>
     {% if add.confirming %}
     <figure class="region-preview">
       {{ region_image(add.preview_url, "The part of page " ~ tools.number ~ " you chose, cut out.", add.preview_size, "the part of page " ~ tools.number ~ " you chose") }}
@@ -211,7 +211,7 @@
   </section>
 
   <section class="tool-section" id="page-tools-omit" aria-labelledby="omit-title" tabindex="-1">
-    <h3 id="omit-title" class="part-label">Leave this page out</h3>
+    <h2 id="omit-title" class="part-label">Leave this page out</h2>
     {% if tools.blank %}<p>This page looks blank.</p>{% endif %}
     <p class="hint" id="omit-hint">For a blank page or a cover. The student file says that the page is not there. You can put it back.</p>
     {% if tools.only_page %}

@@ -676,7 +676,7 @@
 {% macro about_page() %}
 {% if page.reader_notes %}
 <section class="chips reader-notes about-page" aria-labelledby="about-page-title">
-  <h3 id="about-page-title" class="part-label">Notes on page {{ page.number }}</h3>
+  <h2 id="about-page-title" class="part-label">Notes on page {{ page.number }}</h2>
   <p class="hint">Students do not see them. Add what they say to the page if students need it.</p>
   <ul class="reader-notes-page">{% for note in page.reader_notes %}<li>{{ note }}</li>{% endfor %}</ul>
 </section>

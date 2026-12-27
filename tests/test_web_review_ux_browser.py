@@ -99,9 +99,7 @@ def walk(browser, site, job: str, page, check) -> None:
     page.reload()  # the description's fold closed again: the answers give way to it
     page.get_by_role("button", name="Looks right (figure 1)").click()
     page.wait_for_url(f"{url}?item={GROUP}")
-    alt_field(other).fill(
-        "A car drives along a road from a house."
-    )
+    alt_field(other).fill("A car drives along a road from a house.")
     other.get_by_role("button", name="Save changes (figure 1)").click()
     other.locator(".stale-notice").wait_for()
     check(other, "stale write refused")

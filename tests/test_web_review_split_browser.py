@@ -294,9 +294,7 @@ def test_the_whole_review_can_be_done_without_javascript(site, browser, job):
     assert "Saved: bold ω." in page.get_by_role("status").inner_text()
     # Decision 2: write better alt text.
     page.get_by_text("Change the description").first.click()
-    page.get_by_label("Alt text for figure 1").fill(
-        "A car drives along a road from a house."
-    )
+    page.get_by_label("Alt text for figure 1").fill("A car drives along a road from a house.")
     page.get_by_role("button", name="Save changes (figure 1)").click()
     page.wait_for_url(f"{url}?item={GROUP}")
     # Decision 3: the group, one button for all three.
