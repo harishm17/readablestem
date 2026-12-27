@@ -59,3 +59,14 @@ def limit_memory(max_bytes: int) -> None:
             resource.setrlimit(resource.RLIMIT_AS, (max_bytes, hard))
     except (ImportError, ValueError, OSError):
         pass
+
+
+def give_back_memory() -> None:
+    """Return what this process has freed to the system (glibc; best effort elsewhere). The C
+    library otherwise keeps it: resident memory falls, the address space stays."""
+    try:
+        import ctypes
+
+        ctypes.CDLL(None).malloc_trim(0)
+    except (ImportError, OSError, AttributeError):
+        pass

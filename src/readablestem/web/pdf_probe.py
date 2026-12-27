@@ -78,7 +78,8 @@ The review screen uses the same child, with the same memory cap, for more things
      "bytes": M}, a newline and the M moved bytes, or the refusal and nothing more. Its
      address-space cap grows with the file here (`move_limit`).
   2. It waits until the parent, which now holds the M bytes, ends stdin. Only then does it load
-     a page, under the probe's own cap: the probe above on the moved bytes, and its line. So
+     a page, under the probe's own cap (what the move freed is given back first; address space
+     it took over the cap stays): the probe above on the moved bytes, and its line. So
      code running through a page cannot reach the bytes that are stored, only the last line.
 - `python -m readablestem.web.pdf_probe outline` prints {"ok": true, "starts": [P, ...]}: the
   0-based pages where the PDF's top-level bookmarks point (chapter starts), for suggesting
@@ -104,7 +105,7 @@ import unicodedata
 from typing import TYPE_CHECKING, Any
 
 from readablestem.core import content_budget, structure_bound, structure_move
-from readablestem.core.childenv import limit_memory
+from readablestem.core.childenv import give_back_memory, limit_memory
 from readablestem.core.images import MAX_UPLOAD_IMAGE_PIXELS
 from readablestem.web import tagged_cut
 
@@ -912,7 +913,10 @@ def _check_main(args: list[str]) -> int:
     # The parent ends stdin when it holds every byte. Until then no page is loaded: what a page
     # could make this process do to its own output would reach bytes still in the pipe.
     sys.stdin.buffer.read(1)
-    limit_memory(MEMORY_LIMIT_BYTES)  # the page checks' own cap, whatever the file's size
+    give_back_memory()  # the file as objects: hundreds of MB for one with many of them
+    # The page checks' own cap, whatever the file's size. Where the move took more, that address
+    # space is still this process's: it can be used again, and none can be added.
+    limit_memory(MEMORY_LIMIT_BYTES)
     answer = _page_answer(moved, args[3:], max_pages=max_pages)
     out.write(json.dumps(answer).encode() + b"\n")
     return 0
