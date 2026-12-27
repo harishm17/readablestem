@@ -289,7 +289,8 @@ class Job(Base):
     def file_current(self) -> bool:
         """The stored HTML says what the stored result says. A first conversion's file is marked
         out of date only when it could not be made whole before it was stored
-        (`web.finished_page`): it is then the conversion's own, without its version line."""
+        (`web.finished_page`): it is then the conversion's own, without its version line and with
+        its pictures only named (`figure_images.filled`, which `routes.jobs._remade` asks)."""
         return not self.html_stale or (self.output_version or 1) == 1
 
     @property

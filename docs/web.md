@@ -2530,8 +2530,8 @@ is `convert_isolated`, which has `convert_pdf`'s signature.
   machine, 40 s on a busy one). The conversion does not encode them as well: the worker asks it for
   a page that only names each picture by the SHA-256 of its crop (`pictures_by_name`,
   `figure_images.by_name`), as only the checks of its words read that page. Stored in place of
-  the finished file, it has the crops themselves put in (`figure_images.filled`): complete, larger
-  where a crop is a photograph, and shown only if the first view cannot make the page either.
+  the finished file it stays that small; only if the first view cannot make the page either is it
+  shown, with the crops themselves put in (`figure_images.filled`, in `routes/jobs.py` `_remade`).
 - *Still in the web process.* Not conversions: the sample document's crops (`web/sample.py`,
   once per process, from a file shipped in the repository) and what the review screen cuts
   through `web/page_images.py`, which already uses the probe's child.

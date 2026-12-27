@@ -348,20 +348,26 @@ def test_a_poison_pdf_fails_its_job_at_once_and_the_next_job_converts(env):
     assert env.worker().requeue_expired() == (0, 0)
 
 
-def test_a_page_not_made_in_time_leaves_the_conversions_own_complete_and_out_of_date(
-    env, monkeypatch
-):
-    """The conversion's own page only names its pictures; as the stand-in it holds every one,
-    as cut, until the first view makes the page."""
+def test_a_page_that_cannot_be_made_is_the_conversions_own_with_its_pictures(env, monkeypatch):
+    """The conversion's own page only names its pictures. Shown because neither the worker nor
+    the first view could make the page, it holds every one, as cut."""
     monkeypatch.setattr(finished_page, "LIMIT_S", 0.0)
     job_id = queue_job(env, file=MIXED_COURSE)
     assert worker_with(env).run_once() == job_id
-    job = env.job(job_id)
-    assert job.status == "done" and job.html_stale
-    held = re.findall(r'<img src="data:image/png;base64,([^"]+)"', job.html)
+    assert env.job(job_id).status == "done" and env.job(job_id).html_stale
+
+    def broken(*args, **kwargs):
+        raise RuntimeError("no page")
+
+    monkeypatch.setattr("readablestem.web.review.rerender_html", broken)
+    with env.client() as client:
+        login(client, ALICE)
+        page = client.get(f"/jobs/{job_id}/view")
+    assert page.status_code == 200
+    held = re.findall(r'<img src="data:image/png;base64,([^"]+)"', page.text)
     with session_scope(env.ctx.factory) as session:
         crops = set(session.scalars(select(Blob.content).where(Blob.job_id == job_id)))
-    assert len(held) == job.html.count("<img ") > 0
+    assert len(held) == page.text.count("<img ") > 0
     assert {base64.b64decode(picture) for picture in held} <= crops
 
 

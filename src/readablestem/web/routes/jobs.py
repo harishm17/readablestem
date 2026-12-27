@@ -624,6 +624,9 @@ def _remade(ctx: AppContext, session: Session, job: Job) -> bool:
         # yet. The stored page is still this result's page, so it is served as it was before
         # pages were made again; the failure is ours to read.
         log_exception(logger, "older_page_not_remade", exc, job_id=job.id)
+        # The conversion's own page, stored when none could be made, only names its pictures.
+        whole = figure_images.filled(job.html, lambda: _crops(session, job.id).values())
+        set_committed_value(job, "html", whole)
         return True
     stored = result.model_dump(mode="json", exclude={"html"})
     still_open, title = documents.list_facts(stored, job.filename)

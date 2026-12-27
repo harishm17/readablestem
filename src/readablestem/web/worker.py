@@ -114,7 +114,7 @@ from readablestem.core.types import (
 from readablestem.models.base import send_timeout_s
 from readablestem.observability.logging import job_log_context
 from readablestem.ops import limits
-from readablestem.pipeline import figure_images, page_reader, page_reader_figures, second_look
+from readablestem.pipeline import page_reader, page_reader_figures, second_look
 from readablestem.pipeline import step_facts as pipeline_step_facts
 from readablestem.web import (
     access,
@@ -1248,8 +1248,6 @@ class Worker:
         job_id = attempt.claim.job_id
         attempt.compared = self._compare_ahead(attempt)
         attempt.page = self._page_ahead(attempt, output)
-        if attempt.page is None:  # the conversion's own page stands in for it, complete
-            output.result.html = figure_images.filled(output.result.html, output.crops.values())
         try:
             stored = self._write_result_retrying(attempt, output)
         except Exception as exc:

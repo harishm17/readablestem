@@ -44,8 +44,9 @@ another key, so what it cannot vouch for is encoded again.
 The page the web's conversion child makes is only read by the pipeline's own checks of its words;
 the worker makes the page people get from the checked result (`web.finished_page`). So that
 page only names its pictures (`by_name`): encoding them took up to a seventh of a scanned
-document's conversion, and the crops they are made from travel beside it anyway. When it has to
-stand in for the page after all, `filled` puts the crops in as they are.
+document's conversion, and the crops they are made from travel and are stored beside it anyway
+(a photographed page's crop is some 7 MB, its encoded picture 0.2). If that page is ever shown,
+because no other could be made, `filled` puts the crops in as they are.
 """
 
 from __future__ import annotations
@@ -200,11 +201,12 @@ def by_name() -> Generator[None]:
         _by_name.reset(token)
 
 
-def filled(html: str, crops: Iterable[bytes]) -> str:
-    """A page made under `by_name`, complete: its pictures are the crops themselves, as cut."""
+def filled(html: str, crops: Callable[[], Iterable[bytes]]) -> str:
+    """A page made under `by_name`, complete: its pictures are the crops themselves, as cut.
+    Any other page is given back as it is, and its `crops` are not asked for."""
     if _NAMED.search(html) is None:
         return html
-    named = {hashlib.sha256(png).hexdigest(): png for png in crops}
+    named = {hashlib.sha256(png).hexdigest(): png for png in crops()}
 
     def picture(found: re.Match[str]) -> str:
         png = named.get(found.group(1), b"")
