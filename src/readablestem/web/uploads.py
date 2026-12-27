@@ -68,6 +68,9 @@ if TYPE_CHECKING:
 # Room for the multipart boundaries and the small text fields around the file itself.
 FORM_OVERHEAD_BYTES = 64 * 1024
 INSPECT_TIMEOUT_S = 30.0
+# The same for a file checked before its turn (`ChecksAhead`): files that hang must not keep the
+# places from the next person's upload for longer. One that needs more is checked again, alone.
+AHEAD_TIMEOUT_S = 10.0
 # Status code per rejection code.
 REJECTION_STATUS = {
     "missing_file": 400,
@@ -424,8 +427,9 @@ class ChecksAhead:
     child as ever (`check`, `inspect_upload` with its bytes and seconds), as many as the gate
     has free places for (`UploadGate.lend`). `take` gives a file's answer in its turn, so what is
     done with the answers, and in which order, does not change. A place is lent until its file's
-    turn, so the moved bytes that wait are bounded with the children. Leaving the `with` waits
-    for the children that still run."""
+    turn, so the moved bytes that wait are bounded with the children. A check before its file's
+    turn has at most `AHEAD_TIMEOUT_S`. Leaving the `with` waits for the children that still
+    run."""
 
     def __init__(
         self, gate: UploadGate, files: Iterable[bytes], check: Callable[[bytes, float], Checked]
@@ -461,11 +465,12 @@ class ChecksAhead:
         begun = self._ahead.pop(data, None)
         if begun is not None:
             self._gate.give_back()
+        ahead_s = min(timeout_s, AHEAD_TIMEOUT_S)
         while self._waiting and self._gate.lend():
             following = next(iter(self._waiting))
             del self._waiting[following]
             try:
-                ahead = self._pool.submit(self._run, self._check, following, timeout_s)
+                ahead = self._pool.submit(self._run, self._check, following, ahead_s)
             except RuntimeError:  # no thread can start: one file after another, as without places
                 self._gate.give_back()
                 self._waiting.clear()
@@ -564,7 +569,6 @@ def _take_checked(
         sandbox.stop(child)
 
     stop = threading.Timer(timeout_s, expire)
-    stop.start()
 
     def feed() -> None:
         assert child.stdin is not None
@@ -576,8 +580,9 @@ def _take_checked(
             child.stdin.close()
 
     feeder = threading.Thread(target=feed, daemon=True)
-    feeder.start()
     try:
+        stop.start()
+        feeder.start()
         assert child.stdout is not None
         first = child.stdout.readline(ANSWER_ROOM)
         size = _said_bytes(first)
@@ -593,7 +598,8 @@ def _take_checked(
         stop.cancel()
         sandbox.stop(child)  # one that is done is not touched; one still running is stopped
         taken.set()
-        feeder.join()
+        if feeder.ident is not None:  # else no thread could start
+            feeder.join()
     if fired.is_set():
         raise UploadRejected("too_slow")
     if status == -signal.SIGKILL:

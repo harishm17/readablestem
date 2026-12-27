@@ -182,6 +182,33 @@ def test_the_files_are_checked_side_by_side_only_in_the_free_places_for_uploads(
     assert most == 1 and len(jobs_of(web)) == 14
 
 
+def test_files_that_hang_keep_another_persons_upload_waiting_only_briefly(web, monkeypatch):
+    """Two of them are checked before their turn, in places another person may need: those checks
+    are stopped sooner than a file's own."""
+    ended, hanging = threading.Event(), [(f"{n}.pdf", make_pdf(n)) for n in (1, 2, 3)]
+    begun = threading.Semaphore(0)
+
+    def check(data, *, timeout_s, **_kwargs):
+        if data in dict(hanging).values():
+            begun.release()
+            ended.wait(timeout_s)
+            raise UploadRejected("too_slow")
+        return 1, ImagePageCount(0, 0), data
+
+    monkeypatch.setattr("readablestem.web.routes.jobs.inspect_upload", check)
+    monkeypatch.setattr("readablestem.web.uploads.AHEAD_TIMEOUT_S", 0.5)
+    alice = threading.Thread(target=lambda: send(web.alice, hanging))
+    alice.start()
+    for _file in hanging:
+        assert begun.acquire(timeout=10)
+    asked = time.monotonic()
+    send(web.bob, [("bob.pdf", make_pdf(9))])
+    waited = time.monotonic() - asked
+    ended.set()
+    alice.join()
+    assert waited < 5 and [job.filename for job in jobs_of(web)] == ["bob.pdf"]
+
+
 def test_more_files_than_allowed_is_refused_whole(web, monkeypatch):
     monkeypatch.setattr(access, "INVITED_FILES_PER_UPLOAD", 2)
     files = [(f"f{n}.pdf", make_pdf(1)) for n in range(3)]
