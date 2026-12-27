@@ -2294,7 +2294,8 @@ step, not for each element, so a screen reader hears each step once.
   waiting job that was tried again says nothing, since its upload is not when it began). Past ten
   minutes or twice its own estimate, whichever is more (`job_page.slow_after`), a note in its own
   polite region says it is slow and that nothing is lost.
-- When a poll fails, `_poll_failed.html` says so. A poll that changes nothing (204) is silent.
+- When a poll fails, or one is given up after 40 s or more, `_poll_failed.html` says so. A poll that changes
+  nothing (204) is silent.
 - Without JavaScript the page links to itself, and `?auto=1` reloads it every 15 s, only when chosen.
 - `#notify-box` offers a browser notification. Nothing is asked until its button is pressed, and it is
   sent only when the page is not in front.
@@ -3262,12 +3263,16 @@ labeled navigation, a unique title (prefixed "Error:" when a form has errors), a
 control, error summaries linked to fields, visible focus rings, and status written in words, not
 color alone.
 
-**Polling** (`web/poll.py`). htmx asks for a fragment every 3 s: the job's status and, separately,
-its list of steps; My documents and a course while something converts; the batch page. An unchanged
-fragment is a 204, a hidden tab does not ask, and a fragment address opened by itself redirects to its
-page. The job page's status region is a polite live region that changes per step, not per element;
-the counts are in the list of steps outside it. While htmx polls, the fragment carries a `<title>`
-that htmx moves into the document title.
+**Polling** (`web/poll.py`). htmx asks for a fragment every 3 s: the job's status and, separately, its
+list of steps; My documents and a course while something converts; the batch page. An unchanged fragment
+is a 204, and a fragment address opened by itself redirects to its page. A hidden tab does not ask, with
+one exception: the job's status, at most every 15 s, while the notice below is on and the browser allows
+it. A poll is given up after 10 s without its answer, so a connection that died does not stop the next
+one. After each one given up the next has twice the time, up to 60 s, and it keeps twice what a slow
+answer took, so a slow server's answer still arrives. No other request has a limit. The job page's
+status region is a polite live region that changes per step, not per element; the counts are in the list
+of steps outside it. While htmx polls, the fragment carries a `<title>` that htmx moves into the
+document title.
 
 **When a job finishes** the region says so, and the heading and the body of the page are swapped in
 the same answer ("The job page"). The page is not reloaded under the reader, which would send a
@@ -3277,8 +3282,11 @@ that page, shows one browser notice with the third when the tab is in the backgr
 permission question is asked only when the button is used. Nothing is sent to the server, and there is
 no email: the app has no mail provider in production.
 
-**A poll that fails** is said once, in the page's polite live region (`_poll_failed.html`, `app.js`
-"A poll that fails"); the next poll that succeeds hides it.
+**A poll that fails** (the server cannot be reached, or answers an error) is said once, in the page's
+polite live region (`_poll_failed.html`, `app.js` "The requests a page makes by itself"); the next poll
+that succeeds hides it. A poll given up may only be slow, so silence is said once one was given up after
+40 s: normally the third in a row, after about 70 s. Coming back to a tab that asked while it was hidden starts over: it asks at once or
+within 3 s, and a failure is said again.
 
 **Without JavaScript** the status page does not reload by itself, because a reload the user did not
 choose sends a screen reader back to the top each time (WCAG 2.2.1, failure F41). It has a link that
