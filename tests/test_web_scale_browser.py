@@ -164,9 +164,19 @@ def test_finish_notice_opt_in_title_and_announcement(site, browser):
     page.keyboard.press("Enter")
     expect(page.locator("#notify-state")).to_contain_text("You will get a notification")
     assert page.evaluate("window.__asked") == 1
+    # The person leaves the tab, and the connection its poll is on dies without a word: the poll is
+    # given up and said, and a later one brings the news to the hidden tab.
+    lost = []
+    page.route("**/status?*", lambda route: lost.append(route), times=1)  # never answered
+    with page.expect_request("**/status?*"):
+        pass
+    page.evaluate("Object.defineProperty(document, 'hidden', { get: () => true })")
     assert site.run_worker() == job_id
+    failed = page.locator("[data-poll-failed]")
+    expect(failed).to_be_visible(timeout=20000)
     finished = page.locator("#job-status[data-finished]")
-    finished.wait_for(timeout=15000)
+    finished.wait_for(timeout=30000)
+    expect(failed).to_be_hidden()
     wanted = f"{finished.get_attribute('data-title')} | ReadableSTEM"
     page.wait_for_function("(t) => document.title === t", arg=wanted, timeout=5000)
     assert job_id not in page.title()

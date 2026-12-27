@@ -2292,7 +2292,7 @@ step, not for each element, so a screen reader hears each step once.
   waiting job that was tried again says nothing, since its upload is not when it began). Past ten
   minutes or twice its own estimate, whichever is more (`job_page.slow_after`), a note in its own
   polite region says it is slow and that nothing is lost.
-- When a poll fails, `_poll_failed.html` says so. A poll that changes nothing (204) is silent.
+- When a poll fails or is given up, `_poll_failed.html` says so. A poll that changes nothing (204) is silent.
 - Without JavaScript the page links to itself, and `?auto=1` reloads it every 15 s, only when chosen.
 - `#notify-box` offers a browser notification. Nothing is asked until its button is pressed, and it is
   sent only when the page is not in front.
@@ -3252,8 +3252,11 @@ color alone.
 
 **Polling** (`web/poll.py`). htmx asks for a fragment every 3 s: the job's status and, separately,
 its list of steps; My documents and a course while something converts; the batch page. An unchanged
-fragment is a 204, a hidden tab does not ask, and a fragment address opened by itself redirects to its
-page. The job page's status region is a polite live region that changes per step, not per element;
+fragment is a 204, and a fragment address opened by itself redirects to its page. A hidden tab does not
+ask, with one exception: the job's status, at most every 15 s, while the notice below is on and the
+browser allows it. A poll is given up after 10 s without its answer, so a connection that died does not
+stop the next one. After each one given up the next has twice the time, up to 60 s, and it keeps
+twice what a slow answer took, so a slow server's answer still arrives. No other request has a limit. The job page's status region is a polite live region that changes per step, not per element;
 the counts are in the list of steps outside it. While htmx polls, the fragment carries a `<title>`
 that htmx moves into the document title.
 
@@ -3265,7 +3268,7 @@ that page, shows one browser notice with the third when the tab is in the backgr
 permission question is asked only when the button is used. Nothing is sent to the server, and there is
 no email: the app has no mail provider in production.
 
-**A poll that fails** is said once, in the page's polite live region (`_poll_failed.html`, `app.js`
+**A poll that fails**, or is given up, is said once, in the page's polite live region (`_poll_failed.html`, `app.js`
 "A poll that fails"); the next poll that succeeds hides it.
 
 **Without JavaScript** the status page does not reload by itself, because a reload the user did not
