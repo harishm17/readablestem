@@ -7,9 +7,11 @@ preview) asks the server for a small piece of itself with htmx. Two rules hold f
   anything else (a bookmarked address, a link followed by mistake, a person without scripts)
   it answers a 303 to the page that contains the piece (`fragment_or_redirect`).
 - One interval. Every poller asks every `POLL_S` seconds (`TRIGGER` is the htmx attribute value
-  the templates print). "Nothing changed" is a 204, so a screen reader is not interrupted;
-  `static/app.js` writes the time of the last answer, 204 included, into the quiet line
-  "Last checked" outside the live region, so the page shows it is still looking.
+  the templates print). "Nothing changed" is a 204, so a screen reader is not interrupted.
+
+The page's side of it is in `static/app.js` ("The requests a page makes by itself"): a hidden tab
+does not ask, except for the status of a document whose notice is on, and a poll without an answer
+is given up after a time, so that the next one can go out.
 """
 
 from __future__ import annotations

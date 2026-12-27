@@ -124,6 +124,8 @@ def test_a_draft_is_made_once_for_each_version_and_goes_with_its_document(site, 
     monkeypatch.setattr(assemble, "render_html", render_html)
     kept = page_images.RenderCache(drafts.CACHE_BYTES)  # holds this test's drafts only
     monkeypatch.setattr(drafts, "CACHE", kept)
+    equations = page_images.RenderCache(drafts.EQUATIONS_BYTES)
+    monkeypatch.setattr(drafts, "EQUATIONS", equations)
     job = f"/jobs/{site.job_id}"
     first = site.browser.get(f"{job}/view").text
     assert "Draft" in first
@@ -140,14 +142,15 @@ def test_a_draft_is_made_once_for_each_version_and_goes_with_its_document(site, 
     decided = site.browser.get(f"{job}/view").text
     assert decided != titled
     assert made.count(assemble.CHECKER) == 3
-    assert kept.size()[0] == 1
+    assert kept.size()[0] == equations.size()[0] == 1
     kept.drop_job(site.job_id)
+    equations.drop_job(site.job_id)
     assert site.browser.get(f"{job}/view").text == decided
 
     with session_scope(site.ctx.factory) as session:
         retention.delete_jobs(session, [site.job_id])
     assert site.browser.get(f"{job}/view").status_code == 404
-    assert kept.size() == (0, 0)
+    assert kept.size() == equations.size() == (0, 0)
     assert "Named later" not in statement_values(site.ctx)
 
 

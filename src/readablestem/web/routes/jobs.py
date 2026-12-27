@@ -622,6 +622,7 @@ def _remade(ctx: AppContext, session: Session, job: Job) -> bool:
         with (
             notation.in_force(ctx.factory, ctx.settings, job.id),
             figure_images.recorded() as pictures,
+            drafts.cleaned_equations(job.id),
         ):
             html = rerender_job_html(
                 job,
@@ -763,7 +764,10 @@ def served_html(ctx: AppContext, session: Session, job: Job, state: output.Expor
         def make() -> str:
             result = DocumentResult.model_validate(job.result_json or {})
             crops = _crops(session, job.id)
-            html = rerender_job_html(job, result, crops, checked_on=checked_on, audience=CHECKER)
+            with drafts.cleaned_equations(job.id):
+                html = rerender_job_html(
+                    job, result, crops, checked_on=checked_on, audience=CHECKER
+                )
             return output.marked(html, state)
 
         with notation.in_force(ctx.factory, ctx.settings, job.id) as options:
@@ -2284,7 +2288,7 @@ def set_language(
 
         output.output_changed(job, output.LANGUAGE)  # counted first: the file says its version
         take_back_reading(request, result)  # `store_change`'s rule, before the file is made
-        with figure_images.recorded() as pictures:
+        with figure_images.recorded() as pictures, drafts.cleaned_equations(job.id):
             job.html = rerender_job_html(
                 job,
                 result,

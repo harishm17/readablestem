@@ -37,11 +37,16 @@
 - Checking a document whose decisions are still open is quicker: its draft is made once for each change, not
   again for each page turned or each download. The draft leaves the web process's memory five minutes
   after it was last asked for.
+- After an answer in review, or a change of a document's title or language, the draft and the file come back
+  sooner: only the equations that changed are worked out again, not all of them.
 - My documents no longer slows down with documents that have converted only in part: a list of 20 with 5 of
   them takes 25 ms of server time, not 500.
 - “Listen as a student” loads each picture when it is chosen, not all of them with the page. On the demo the
   page is 21 kB, not 353, and Play is ready in about a second. In a long document, Next takes
   half the time.
+- A page that waits for a document no longer stops looking when its connection dies without a word: it asks
+  again after 10 seconds, not after up to a quarter of an hour. If the silence lasts, it says so.
+- “Notify me when it finishes” also works while the tab is in the background, where it never came before.
 - The storage check at upload adds up a person's documents without reading them: 17 ms for 40 documents, not
   172.
 - The web process holds about a quarter less memory in everyday use (`MALLOC_ARENA_MAX=2`).
@@ -49,6 +54,9 @@
 - A deleted document leaves more of the web process's memory: also its “Listen as a student” transcript,
   a finished page of it and its pictures. What another process deletes leaves it on a timer: transcripts
   after ten minutes, figures after fifteen, page pictures after an hour.
+- A model answer that stops while its connection is kept alive ends at the time limit of one call, about
+  5 minutes. Before, it held its document until the document failed, and every document waiting behind it.
+- A connection to the model provider that is not made in 10 seconds is tried again, as a refused one is.
 - A deleted account's address leaves the web process's memory with it. The database library kept some
   addresses, course names and sign-in ids until a restart, with the statements it had prepared.
 

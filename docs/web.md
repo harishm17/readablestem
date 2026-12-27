@@ -1286,9 +1286,11 @@ who should read it or review it with them. Students get the file from the course
   it at every page turned. The access check is asked first, on every request. The page is kept by all it is made
   from: the row's status, attempt, `result_version` and `output_version`, `RENDER_VERSION`, the count of open
   decisions, the day of the last one and the run options with the course's notation; so a write needs to tell
-  nobody, and two web processes are each right on their own. It leaves the memory with the document
-  (`ops.retention.delete_jobs`); a deletion made by another process, as the hourly purge is, leaves it there until
-  its 5 minutes are over, and nobody can ask for it. See docs/output.md "Audiences of notices".
+  nobody, and two web processes are each right on their own. Beside it are the document's equations as its last
+  page was made with them (`drafts.cleaned_equations`, 16 MB in all, 8 MB for one document): the next page, draft
+  or student file, cleans only the new ones, and one that left the document leaves with that page. Both leave the
+  memory with the document (`ops.retention.delete_jobs`); a deletion made by another process, as the hourly purge
+  is, leaves them there until their 5 minutes are over, and nobody can ask for them. See docs/output.md "Audiences of notices".
 - **One check.** Every route loads its job with `job_access(session, job_id, user, need)`, with `need` `"view"`,
   `"review"` or `"owner"`. A stranger or someone whose share was removed gets the same 404 as for an id that does
   not exist; a shared person asking for more than their right gets a 403 page. A document past its retention time
@@ -1985,7 +1987,9 @@ whose worker died is requeued when its lease runs out, whichever worker notices 
   `web/worker.py`, not settings yet), plus the longest one call may take for each step that is on
   whose calls may take minutes: the page reader (297 s), its close-ups (230 s) and the second look
   (230 s). They follow one another, so no single call can outlast its job: one page has about 12
-  minutes, 100 pages have 62. A 100-page
+  minutes, 100 pages have 62. A call's limit holds for its whole answer, also when the provider only
+  keeps the connection alive (`models.anthropic_client._AnswerLimit`): its page takes the way of any
+  timed-out call, and a call left over from a deleted job ends by then too. A 100-page
   document of the repository's own fixtures converted in 31 s (fake models, one CPU) and in
   193 s with a simulated 2 s of model latency a call (8 at once), so the limit is 16 times
   the slower figure (2026-11-03). Past it the
@@ -2180,7 +2184,7 @@ first answer lets the waiting documents start. `/healthz/ops` answers 503 meanwh
 (`model_service` on the admin page). It is this server's own memory, forgotten on restart.
 
 **A short overload costs seconds, not pages.** A 5xx, an overload or a connection that could not
-be made (`models.base.SendReply.failing`) pauses every request of the process, as a 429 does, and
+be made, refused or not there after 10 s (`models.base.SendReply.failing`, `CONNECT_LIMIT_S`), pauses every request of the process, as a 429 does, and
 is sent again after 1, 2, 4, 8, 15 and 30 seconds (`next_send`). The requests in flight share that
 minute, so a service that stays down is given up once, not once for each page. Nothing is billed
 for those sends.
@@ -2299,7 +2303,8 @@ step, not for each element, so a screen reader hears each step once.
   waiting job that was tried again says nothing, since its upload is not when it began). Past ten
   minutes or twice its own estimate, whichever is more (`job_page.slow_after`), a note in its own
   polite region says it is slow and that nothing is lost.
-- When a poll fails, `_poll_failed.html` says so. A poll that changes nothing (204) is silent.
+- When a poll fails, or one is given up after 40 s or more, `_poll_failed.html` says so. A poll that changes
+  nothing (204) is silent.
 - Without JavaScript the page links to itself, and `?auto=1` reloads it every 15 s, only when chosen.
 - `#notify-box` offers a browser notification. Nothing is asked until its button is pressed, and it is
   sent only when the page is not in front.
@@ -3257,12 +3262,16 @@ labeled navigation, a unique title (prefixed "Error:" when a form has errors), a
 control, error summaries linked to fields, visible focus rings, and status written in words, not
 color alone.
 
-**Polling** (`web/poll.py`). htmx asks for a fragment every 3 s: the job's status and, separately,
-its list of steps; My documents and a course while something converts; the batch page. An unchanged
-fragment is a 204, a hidden tab does not ask, and a fragment address opened by itself redirects to its
-page. The job page's status region is a polite live region that changes per step, not per element;
-the counts are in the list of steps outside it. While htmx polls, the fragment carries a `<title>`
-that htmx moves into the document title.
+**Polling** (`web/poll.py`). htmx asks for a fragment every 3 s: the job's status and, separately, its
+list of steps; My documents and a course while something converts; the batch page. An unchanged fragment
+is a 204, and a fragment address opened by itself redirects to its page. A hidden tab does not ask, with
+one exception: the job's status, at most every 15 s, while the notice below is on and the browser allows
+it. A poll is given up after 10 s without its answer, so a connection that died does not stop the next
+one. After each one given up the next has twice the time, up to 60 s, and it keeps twice what a slow
+answer took, so a slow server's answer still arrives. No other request has a limit. The job page's
+status region is a polite live region that changes per step, not per element; the counts are in the list
+of steps outside it. While htmx polls, the fragment carries a `<title>` that htmx moves into the
+document title.
 
 **When a job finishes** the region says so, and the heading and the body of the page are swapped in
 the same answer ("The job page"). The page is not reloaded under the reader, which would send a
@@ -3272,8 +3281,11 @@ that page, shows one browser notice with the third when the tab is in the backgr
 permission question is asked only when the button is used. Nothing is sent to the server, and there is
 no email: the app has no mail provider in production.
 
-**A poll that fails** is said once, in the page's polite live region (`_poll_failed.html`, `app.js`
-"A poll that fails"); the next poll that succeeds hides it.
+**A poll that fails** (the server cannot be reached, or answers an error) is said once, in the page's
+polite live region (`_poll_failed.html`, `app.js` "The requests a page makes by itself"); the next poll
+that succeeds hides it. A poll given up may only be slow, so silence is said once one was given up after
+40 s: normally the third in a row, after about 70 s. Coming back to a tab that asked while it was hidden starts over: it asks at once or
+within 3 s, and a failure is said again.
 
 **Without JavaScript** the status page does not reload by itself, because a reload the user did not
 choose sends a screen reader back to the top each time (WCAG 2.2.1, failure F41). It has a link that

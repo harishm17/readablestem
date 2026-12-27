@@ -552,31 +552,49 @@
   });
 })();
 
-/* A tab nobody is looking at does not poll (web/poll.py). htmx's "every" trigger keeps asking
- * in a background tab, and its trigger filter is an expression (`allowEval` is off here), so
- * the request is cancelled instead. The timer keeps running: the first tick after the tab is
- * shown asks again, within one interval, and nothing is lost meanwhile (the answer is the
- * current state, not a queue of changes).
- */
-document.addEventListener("htmx:beforeRequest", function (event) {
-  var elt = event.detail && event.detail.elt;
-  var trigger = elt && elt.getAttribute ? elt.getAttribute("hx-trigger") : "";
-  if (document.hidden && trigger && trigger.indexOf("every") === 0) event.preventDefault();
-});
-
-/* A poll that fails (web/poll.py): the server could not be reached, or answered an error. htmx
- * drops it silently, so a person on bad Wi-Fi believed the page was still looking. The page says
- * so once, in its live region (_poll_failed.html, words from the server), and the notice goes
- * when a poll succeeds. A session that ended is not a failure here: its answer sends the page to
- * sign in (web/return_to.py) before htmx calls it an error.
+/* The requests a page makes by itself (web/poll.py), all of them:
+ *
+ * - A tab nobody is looking at does not poll. htmx's "every" trigger keeps asking in a
+ *   background tab, and its trigger filter is an expression (`allowEval` is off here), so the
+ *   request is cancelled instead. The timer keeps running: the first tick after the tab is
+ *   shown asks again, within one interval, and nothing is lost meanwhile (the answer is the
+ *   current state, not a queue of changes). The one exception is the job page's status while
+ *   the person has asked to be told ("When a job finishes" below): it asks now and then.
+ * - A poll is given up after a time. A connection can die without a word (a router that forgot
+ *   it, Wi-Fi that went), and htmx sends no second request while the first is open: the page
+ *   then waited a quarter of an hour. The browser drops a request that is given up, so its
+ *   answer can no longer arrive. A server that is only slow is given twice the time at each try,
+ *   and keeps it while its answers are slow, so they do arrive. Other requests have no limit.
+ * - A poll that fails is said: the server could not be reached, or answered an error. htmx drops
+ *   it silently, so a person on bad Wi-Fi believed the page was still looking. The page says so
+ *   once, in its live region (_poll_failed.html, words from the server), and the notice goes when
+ *   a poll succeeds. A poll given up may only be slow, so silence is said when it lasts: once
+ *   one of `SILENT_MS` is given up. A session that ended is not a failure here: its answer sends
+ *   the page to sign in (web/return_to.py) before htmx calls it an error.
  */
 (function () {
   "use strict";
 
-  function isPoll(event) {
-    var elt = event.detail && event.detail.elt;
+  var LIMIT_MS = 10000;
+  var MOST_MS = 60000; // longer than a request waits for one of the server's database connections
+  var SILENT_MS = 40000; // the limit of the third poll in a row: given up after less, a poll may be slow
+  var AWAY_MS = 15000; // between two polls of a hidden tab
+
+  var limits = {}; // the next poll's limit, by the id of the element that polls
+  var asked = 0; // when the job's status was last asked for
+  var away = false; // and whether the tab was hidden then
+
+  // The element whose poll the event is about, or null. Its request names it also after the
+  // answer has replaced it, when htmx gives the event to the element around it.
+  function polling(event) {
+    var detail = event.detail || {};
+    var elt = (detail.requestConfig || detail).elt;
     var trigger = elt && elt.getAttribute ? elt.getAttribute("hx-trigger") : "";
-    return !!trigger && trigger.indexOf("every") === 0;
+    return trigger && trigger.indexOf("every") === 0 ? elt : null;
+  }
+
+  function noticeIsOn() {
+    return !!document.querySelector("#notify-box[data-notice-on]") && window.Notification.permission === "granted";
   }
 
   function say(failed) {
@@ -592,13 +610,54 @@ document.addEventListener("htmx:beforeRequest", function (event) {
     }
   }
 
-  ["htmx:sendError", "htmx:responseError"].forEach(function (name) {
+  document.addEventListener("htmx:configRequest", function (event) {
+    var elt = polling(event);
+    if (elt) event.detail.timeout = limits[elt.id] || LIMIT_MS;
+  });
+
+  document.addEventListener("htmx:beforeRequest", function (event) {
+    var elt = polling(event);
+    if (!elt) return;
+    var status = elt.id === "job-status";
+    if (document.hidden && !(status && noticeIsOn() && Date.now() - asked >= AWAY_MS)) {
+      event.preventDefault();
+      return;
+    }
+    event.detail.requestConfig.sentAt = Date.now();
+    if (status) {
+      asked = Date.now();
+      away = document.hidden;
+    }
+  });
+
+  ["htmx:sendError", "htmx:timeout", "htmx:responseError"].forEach(function (name) {
     document.addEventListener(name, function (event) {
-      if (isPoll(event)) say(true);
+      var elt = polling(event);
+      if (!elt) return;
+      var limit = event.detail.xhr.timeout;
+      if (name === "htmx:timeout") limits[elt.id] = Math.min(MOST_MS, 2 * limit);
+      if (name !== "htmx:timeout" || limit >= SILENT_MS) say(true);
     });
   });
+
   document.addEventListener("htmx:afterRequest", function (event) {
-    if (isPoll(event) && event.detail.successful) say(false);
+    var elt = polling(event);
+    if (!elt) return;
+    if (event.detail.xhr.status) { // an answer came, whatever it says
+      var took = Date.now() - event.detail.requestConfig.sentAt;
+      limits[elt.id] = Math.min(MOST_MS, Math.max(LIMIT_MS, 2 * took));
+    }
+    if (event.detail.successful) say(false);
+  });
+
+  // Back on a tab that asked while it was hidden: ask anew, not after a long limit has run out,
+  // and say again what was said to nobody.
+  document.addEventListener("visibilitychange", function () {
+    if (document.hidden || !away || !noticeIsOn()) return;
+    away = false;
+    limits = {};
+    say(false);
+    window.htmx.trigger("#job-status", "htmx:abort");
   });
 })();
 
@@ -1331,6 +1390,7 @@ document.addEventListener("htmx:beforeRequest", function (event) {
     }
     box.hidden = false;
     if (permission === "granted") {
+      box.setAttribute("data-notice-on", ""); // the status is asked for in a hidden tab too, less often
       button.setAttribute("aria-disabled", "true");
       button.textContent = "Notifications are on";
       say("You will get a notification when it finishes, if this tab is in the background.");

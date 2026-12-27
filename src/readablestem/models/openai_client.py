@@ -78,6 +78,7 @@ from readablestem.config import Settings
 from readablestem.core.budget import BudgetExceeded, JobBudget, Reservation
 from readablestem.core.types import ModelCall, Outcome
 from readablestem.models.base import (  # (the retry constants live there, for the HTTP readers)
+    CONNECT_LIMIT_S,
     INITIAL_RETRY_DELAY_S,
     MAX_RETRY_AFTER_S,
     MAX_RETRY_DELAY_S,
@@ -86,6 +87,7 @@ from readablestem.models.base import (  # (the retry constants live there, for t
     T,
     VisionRequest,
     fenced_context,
+    never_connected,
     next_send,
     rate_gate,
     resend_after_timeout,
@@ -280,7 +282,7 @@ class OpenAIVisionClient:
                 if base is None:
                     base = openai.OpenAI(api_key=self._settings.require_openai_key())
                 self._sdk = base.with_options(
-                    timeout=self._settings.model_timeout_s,
+                    timeout=_timeouts(self._settings.model_timeout_s),
                     max_retries=0,
                 )
             return self._sdk
@@ -333,7 +335,7 @@ class OpenAIVisionClient:
             self._settings.model_timeout_s, request.max_output_tokens, own_s=request.timeout_s
         )
         if timeout_s > self._settings.model_timeout_s:
-            sdk = sdk.with_options(timeout=timeout_s, max_retries=0)
+            sdk = sdk.with_options(timeout=_timeouts(timeout_s), max_retries=0)
         try:
             raw = sdk.responses.with_raw_response.parse(
                 model=request.model,
@@ -387,6 +389,11 @@ class OpenAIVisionClient:
         return _Reply(outcome, parsed=parsed if outcome == "ok" else None, usage=_usage(response))
 
 
+def _timeouts(seconds: float) -> openai.Timeout:
+    """`seconds` for each wait of a send, and at most `CONNECT_LIMIT_S` for its connection."""
+    return openai.Timeout(seconds, connect=min(seconds, CONNECT_LIMIT_S))
+
+
 def prompt_cache_key(request: VisionRequest) -> str:
     """Content-free routing key: requests with the same instructions share a cache."""
     return f"readablestem:{request.step}:{request.prompt_version}"
@@ -425,7 +432,7 @@ def _input_content(request: VisionRequest, context: str | None) -> list[Response
 
 def exception_outcome(exc: openai.OpenAIError) -> Outcome:
     """Category for an SDK exception. Order matters: APITimeoutError is a connection error."""
-    if isinstance(exc, openai.APITimeoutError):
+    if isinstance(exc, openai.APITimeoutError) and not never_connected(exc):
         return "timeout"
     if isinstance(exc, openai.ContentFilterFinishReasonError):
         return "refused"  # the provider declined to produce output, like a refusal
