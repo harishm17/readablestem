@@ -15,7 +15,9 @@ upload probe's child process, never stored.
 from __future__ import annotations
 
 import hashlib
+import re
 import struct
+import time
 
 import pymupdf
 import pytest
@@ -23,7 +25,7 @@ import pytest
 from fixtures.web.review_doc import PAGE, review_output, review_pdf
 from fixtures.web.support import ALICE, BOB, WebEnv, job_id_from, login, upload
 from readablestem.ops import retention
-from readablestem.web import page_images, pdf_probe
+from readablestem.web import ahead, page_images, pdf_probe
 from readablestem.web.db import session_scope
 
 
@@ -228,6 +230,56 @@ def test_a_picture_asked_for_again_is_not_drawn_again_and_goes_with_its_job(web,
     assert page_images.CACHE.size() == (0, 0)
     # A render that was still running when the job went keeps nothing either.
     page_images.CACHE.put(web.job_id, "upload", ("render", "0"), first[0].content)
+    assert page_images.CACHE.size() == (0, 0)
+
+
+def test_the_next_question_opens_with_its_pictures_drawn_and_no_request_waits_for_them(
+    web, monkeypatch
+):
+    drawn = []
+    real = page_images._child
+    monkeypatch.setattr(
+        page_images, "_child", lambda *a: (time.sleep(0.2), drawn.append(a[0]), real(*a))[2]
+    )
+    monkeypatch.setattr(page_images, "CACHE", page_images.RenderCache(page_images.CACHE_BYTES))
+    monkeypatch.setattr(ahead, "PAUSE_S", 0.05)
+    screen = f"/jobs/{web.job_id}/review?item="
+
+    def settled() -> int:
+        """How many pictures were drawn, once nothing more is wanted."""
+        ends = time.monotonic() + 20
+        while ahead._WANTED and time.monotonic() < ends:
+            time.sleep(0.02)
+        assert not ahead._WANTED
+        return len(drawn)
+
+    with page_images.render_slot("someone-else"):  # a request is drawing: nothing starts
+        web.browser.get(screen + "p1-e6")  # the figure; after it, three copies of a heading
+        time.sleep(0.5)
+        assert drawn == []
+    assert settled() == 4  # each copy, and the page
+    following = web.browser.get(screen + "hg-p1-e3").text
+    pictures = set(re.findall(r'<img[^>]* src="(/jobs/[^"]+/(?:pages|regions)/[^"]+)"', following))
+    assert len(pictures) == 4
+    assert {web.browser.get(url).status_code for url in pictures} == {200}
+    before = settled()  # with those of the equation, the question after the headings
+
+    # Asked for while it is being drawn: the request waits for that drawing.
+    page_images.CACHE.drop_job(web.job_id)
+    web.browser.get(screen + "p1-e6")
+    ends = time.monotonic() + 20
+    while len(drawn) == before and time.monotonic() < ends:
+        time.sleep(0.01)
+    assert web.browser.get(f"/jobs/{web.job_id}/regions/p1-e3.png").status_code == 200
+    assert settled() == before + 4
+
+    # A document deleted meanwhile: its access check refuses, and nothing is drawn or kept.
+    page_images.CACHE.drop_job(web.job_id)
+    with page_images.render_slot("someone-else"):
+        web.browser.get(screen + "p1-e6")
+        with session_scope(web.ctx.factory) as session:
+            retention.delete_jobs(session, [web.job_id])
+    assert settled() == before + 4
     assert page_images.CACHE.size() == (0, 0)
 
 
