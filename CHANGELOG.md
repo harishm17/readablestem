@@ -91,6 +91,8 @@
   work, not 53.
 - When Google does not answer as somebody signs in, the page says so and asks to try again in a few minutes,
   as it did for Microsoft, not that something went wrong here.
+- In a Word or LaTeX table, a cell that holds only a picture, or a picture beside a formula, says “(picture
+  below)” instead of reading as empty. In a very large Word table each picture follows its row, once.
 
 ## Pipeline 0.5.42, render 19 (2026-12-27): the whole site redrawn and reworded, and review asks only what matters
 
