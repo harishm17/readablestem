@@ -2291,12 +2291,11 @@ def next_pictures(builder: SplitBuilder, decision: queue.Decision | None) -> lis
 
     def picture(what: str, draw: Callable[..., bytes]) -> ahead.Picture:
         def allowed() -> None:
-            with page_images.spare_slot():
-                try:
-                    pdf, kept = _lazy_upload(request, job_id, user)
-                    draw(pdf, kept)
-                except PageError:
-                    return  # deleted, or no longer this person's to review
+            try:
+                pdf, kept = _lazy_upload(request, job_id, user)
+                draw(pdf, kept)
+            except PageError:
+                return  # deleted, or no longer this person's to review
 
         return ahead.Picture(job_id, what, allowed)
 

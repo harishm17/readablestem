@@ -244,6 +244,7 @@ def test_the_next_question_opens_with_its_pictures_drawn_and_no_request_waits_fo
     )
     monkeypatch.setattr(page_images, "CACHE", page_images.RenderCache(page_images.CACHE_BYTES))
     monkeypatch.setattr(ahead, "PAUSE_S", 0.05)
+    ahead.forget()  # who reviewed in the tests before
     screen = f"/jobs/{web.job_id}/review?item="
 
     def settled() -> int:
@@ -274,24 +275,36 @@ def test_the_next_question_opens_with_its_pictures_drawn_and_no_request_waits_fo
     assert web.browser.get(f"/jobs/{web.job_id}/regions/p1-e3.png").status_code == 200
     assert settled() == before + 4
 
-    # Meanwhile the document is no longer this person's, or is deleted: nothing is drawn or kept.
-    login(web.client(), BOB)
-    with session_scope(web.ctx.factory) as session:
-        alice, bob = (session.scalar(select(User.id).where(User.email == e)) for e in (ALICE, BOB))
-
-    def owned_by(user_id):
-        return lambda session: setattr(session.get(Job, web.job_id), "user_id", user_id)
-
-    for change in (owned_by(bob), lambda session: retention.delete_jobs(session, [web.job_id])):
-        page_images.CACHE.drop_job(web.job_id)
+    def hand_to(email):
         with session_scope(web.ctx.factory) as session:
-            owned_by(alice)(session)
+            owner = session.scalar(select(User.id).where(User.email == email))
+            session.get(Job, web.job_id).user_id = owner
+
+    def delete():
+        with session_scope(web.ctx.factory) as session:
+            retention.delete_jobs(session, [web.job_id])
+
+    # Meanwhile the document is no longer this person's, or is deleted: nothing is drawn or kept.
+    # Nor is anything while a fourth person reviews.
+    others = {email: web.client() for email in (BOB, "carol@example.org", "dan@example.org")}
+    for email, browser in others.items():
+        web.allow(email)
+        login(browser, email)
+    ahead.forget()
+    for change in (lambda: hand_to(BOB), "a fourth person", delete):
+        page_images.CACHE.drop_job(web.job_id)
+        hand_to(ALICE)
         with page_images.render_slot("someone-else"):
             assert web.browser.get(screen + "p1-e6").status_code == 200
-            with session_scope(web.ctx.factory) as session:
-                change(session)
+            if callable(change):
+                change()
+            else:
+                for email, browser in others.items():
+                    hand_to(email)
+                    assert browser.get(screen + "p1-e6").status_code == 200
         assert settled() == before + 4
         assert page_images.CACHE.size() == (0, 0)
+        ahead.forget()
 
 
 def test_a_region_that_cannot_be_drawn_costs_no_other_region_its_picture(monkeypatch, tmp_path):

@@ -26,10 +26,11 @@ burst of image requests cannot park threads each holding a copy of a large PDF:
 - at most `MAX_CONCURRENT_RENDERS` children run at once per instance; a request waits
   at most `SLOT_WAIT_S` for one (`RenderBusy`, 503). With the per-user cap, one user can
   keep at most four threads waiting;
-- the next question's pictures (`web.ahead`) take no slot (`spare_slot`): one is drawn at a time,
-  started only while no request is drawing, and given up when requests keep both children busy.
+- the next question's pictures (`web.ahead`) take no slot: one is drawn at a time, started only
+  while no request draws or waits to (`RenderGate.idle`).
 
-A picture asked for while it is being drawn is not drawn twice: the second one waits for the first.
+A picture asked for while it is being drawn is not drawn twice: the second one waits for the first,
+`SLOT_WAIT_S` at most.
 
 The functions here are the seam the web tests replace with fakes.
 """
@@ -251,45 +252,10 @@ def render_slot(user_id: str) -> AbstractContextManager[None]:
     return GATE.slot(user_id)
 
 
-class _Children:
-    """How many children run now, and whether this thread's is one that gives way."""
-
-    def __init__(self) -> None:
-        self.running = 0
-        self.lock = threading.Lock()
-        self.this_thread = threading.local()
-
-    def give_way(self) -> None:
-        with self.lock:
-            if self.running > MAX_CONCURRENT_RENDERS:
-                raise RenderBusy()
-
-
-_CHILDREN = _Children()
-
-
-@contextmanager
-def spare_slot() -> Generator[None]:
-    """Render what nobody waits for yet. It holds no slot, so no request is refused or waits for
-    it. Entering it raises RenderBusy unless no request is rendering; a render under it raises
-    that within `sandbox.WAITING_POLL_SECONDS` of the requests having all their children running.
-    One thread at a time uses it (`web.ahead`)."""
-    if not GATE.idle():
-        raise RenderBusy()
-    _CHILDREN.this_thread.gives_way = True
-    try:
-        yield
-    finally:
-        _CHILDREN.this_thread.gives_way = False
-
-
 def _child(args: list[str], data: bytes, timeout_s: float) -> bytes:
     """Run `python -m readablestem.web.pdf_probe ARGS` with the PDF on stdin; its stdout, or
-    RenderFailed. The caller holds a render slot (`render_slot`, `spare_slot`). MuPDF's own
-    messages (stderr) are discarded, never logged: they can quote the PDF."""
-    gives_way = getattr(_CHILDREN.this_thread, "gives_way", False)
-    with _CHILDREN.lock:
-        _CHILDREN.running += 1
+    RenderFailed. The caller holds a render slot (`render_slot`). MuPDF's own messages
+    (stderr) are discarded, never logged: they can quote the PDF."""
     try:
         # no keys or secrets for the process that reads the PDF, and confined (no other
         # process's environment, no network); told where the server vouches the PDF is moved
@@ -299,13 +265,9 @@ def _child(args: list[str], data: bytes, timeout_s: float) -> bytes:
             child_env(moved=isinstance(data, structure_move.Moved)),
             data,
             timeout_s,
-            waiting=_CHILDREN.give_way if gives_way else None,
         )
     except (subprocess.TimeoutExpired, OSError):
         raise RenderFailed() from None
-    finally:
-        with _CHILDREN.lock:
-            _CHILDREN.running -= 1
     if completed.returncode != 0:
         raise RenderFailed()
     return completed.stdout
@@ -345,7 +307,8 @@ def render_region(
     upload row, which is never rewritten (a different upload is a different row), so a hit
     is always the picture of this upload. `pdf` may then be a function that loads the PDF,
     called only on a miss: a repeat loads nothing. Of several asking for one picture at once,
-    one draws it and the others wait for it."""
+    one draws it and the others wait for it, `SLOT_WAIT_S` at most: then they draw it too, so a
+    page that hangs costs each of them little more than its own time limit."""
     args = ["render", str(page), f"{zoom:.4f}", str(max_side)]
     if clip is not None:
         args += ["--clip", _numbers(clip)]
@@ -363,11 +326,15 @@ def render_region(
     what = tuple(args)
     with _LOCKS_GUARD:
         lock = _LOCKS.setdefault((*cache_as, what), threading.Lock())
-    with lock:
+    alone = lock.acquire(timeout=SLOT_WAIT_S)
+    try:
         png = CACHE.get(*cache_as, what)
         if png is None:
             png = _drawn(args, pdf)
             CACHE.put(*cache_as, what, png)
+    finally:
+        if alone:
+            lock.release()
     return png
 
 
