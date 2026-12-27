@@ -22,8 +22,10 @@
   files in half. The bytes to store leave that process before it opens a page.
 - Uploading a revised version compares its left-out pages and hand-added pictures in one process for each
   file: 22 of them in 2 seconds, not 11.
-- The PDFs of one upload are checked up to three at once while nobody else uploads, each in its own process.
-  Ten course files take about half the time again.
+- The PDFs of one upload are checked two at once while nobody else uploads, each in its own process.
+  Ten course files take about half the time again. One place stays free, so the next person's upload does not
+  wait for them. The checks of one upload may take three minutes together, not two.
+- A server that cannot start another thread no longer leaves the process of an upload's check running.
 - My documents and the page chooser stay quick while a large file waits for its pages to be chosen: the file
   is read from the database only to show the chooser and to cut out parts. With a 96 MB file waiting, My
   documents takes 15 ms of server time, not 570.
@@ -33,11 +35,16 @@
 - Checking a document whose decisions are still open is quicker: its draft is made once for each change, not
   again for each page turned or each download. The draft leaves the web process's memory five minutes
   after it was last asked for.
+- After an answer in review, or a change of a document's title or language, the draft and the file come back
+  sooner: only the equations that changed are worked out again, not all of them.
 - My documents no longer slows down with documents that have converted only in part: a list of 20 with 5 of
   them takes 25 ms of server time, not 500.
 - “Listen as a student” loads each picture when it is chosen, not all of them with the page. On the demo the
   page is 21 kB, not 353, and Play is ready in about a second. In a long document, Next takes
   half the time.
+- A page that waits for a document no longer stops looking when its connection dies without a word: it asks
+  again after 10 seconds, not after up to a quarter of an hour. If the silence lasts, it says so.
+- “Notify me when it finishes” also works while the tab is in the background, where it never came before.
 - The storage check at upload adds up a person's documents without reading them: 17 ms for 40 documents, not
   172.
 - The web process holds about a quarter less memory in everyday use (`MALLOC_ARENA_MAX=2`).
