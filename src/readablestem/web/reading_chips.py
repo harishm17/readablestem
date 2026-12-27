@@ -32,6 +32,7 @@ from markupsafe import Markup
 
 from readablestem.core.types import (
     Element,
+    FigureFix,
     Fix,
     Kind,
     OtherSource,
@@ -261,10 +262,11 @@ def _whole_word(texts: list[str], reading: str, alt: str) -> tuple[str, str]:
 class DoubtNote:
     reading: str  # what the reader wrote
     alt: str  # ... and what else it may be ("" when it gave none)
-    stands: bool  # the student page has `reading` (a close-up may have read other words since)
+    stands: bool  # what the student page has is `reading`
+    read_again: bool = False  # a close-up has read the block since, and has other words
 
     def said(self) -> str:
-        if not self.stands and self.alt:
+        if self.read_again and self.alt:
             return f"This was first read as “{self.reading}” or “{self.alt}”"
         if self.alt:
             return f"“{self.reading}” may be “{self.alt}”"
@@ -279,17 +281,30 @@ def _on_page(element: Element, fix: Fix | None) -> list[str]:
     if fix is not None and fix.table is not None:
         texts += [c.text for c in fix.table.grid.cells]
     if fix is not None and fix.figure is not None:
-        texts += [fix.figure.alt, fix.figure.long_description]
-        grids = [g for g in (fix.figure.data_table, *fix.figure.more_tables) if g is not None]
-        texts += [c.text for g in grids for c in g.cells]
+        texts += _figure_words(fix.figure)
     return [t for t in texts if t]
 
 
+def _figure_words(figure: FigureFix) -> list[str | None]:
+    grids = [g for g in (figure.data_table, *figure.more_tables) if g is not None]
+    return [figure.alt, figure.long_description, *(c.text for g in grids for c in g.cells)]
+
+
+def _read_again(fix: Fix | None) -> bool:
+    """Has a close-up written other words for a figure than the reading its doubts come from?
+    Which of the doubted places it changed is not known, so none is taken to stand."""
+    figure = fix.figure if fix is not None else None
+    before = figure.first_reading if figure is not None else None
+    if figure is None or before is None:
+        return False
+    return _figure_words(figure) != _figure_words(before)
+
+
 def _stands(reading: str, texts: list[str]) -> bool:
-    """Is `reading` in `texts` as words of its own ("10" is not in "100")?"""
+    """Is `reading` in `texts` as words of its own ("10" is not in "100", nor in "10.5")?"""
     whole = re.escape(" ".join(reading.split()))
-    before = r"(?<![^\W_])" if reading[:1].isalnum() else ""
-    after = r"(?![^\W_])" if reading[-1:].isalnum() else ""
+    before = r"(?<![^\W_])(?<!\d[.,])" if reading[:1].isalnum() else ""
+    after = r"(?![^\W_])(?![.,]\d)" if reading[-1:].isalnum() else ""
     return any(re.search(before + whole + after, " ".join(t.split())) for t in texts)
 
 
@@ -305,6 +320,7 @@ def doubts_of(
     symbols = element.kind is Kind.EQUATION
     choices = element.alternatives.symbols if chips and element.alternatives else []
     texts = _on_page(element, fix)
+    again = _read_again(fix)
     found = []
     for doubt in element.doubts:
         if doubt.alt and any(
@@ -320,7 +336,7 @@ def doubts_of(
         else:
             reading, alt = _whole_word(texts, reading, alt)
             stands = _stands(reading, texts)
-        found.append(DoubtNote(reading, alt, stands))
+        found.append(DoubtNote(reading, alt, stands and not again, again))
     return list(dict.fromkeys(found))
 
 

@@ -20,6 +20,7 @@ from readablestem.core.types import (
     Check,
     Element,
     EquationFix,
+    FigureFix,
     Fix,
     Kind,
     ReaderDoubt,
@@ -204,3 +205,22 @@ def test_the_card_asks_about_one_doubt_only_when_that_is_all_there_is(tmp_path, 
         env.run_worker()
         bar = section(card(env), 'class="decision-bar"', "</div>")
     assert ("Keep “" in bar) is names_it and "mathbf" not in bar
+
+
+@pytest.mark.parametrize(
+    ("alt", "again", "stands"),
+    [
+        ("An arrow of 10 N and one of 10.5 N.", None, True),
+        ("An arrow of 10.5 N.", None, False),
+        # A close-up has corrected one 10; which of the two was doubted is not known.
+        ("An arrow of 10 N and one of 18 N.", "An arrow of 10 N and one of 10 N.", False),
+    ],
+)
+def test_a_figures_doubt_stands_only_for_the_words_it_was_noted_on(alt, again, stands):
+    figure = FigureFix(alt=alt, first_reading=FigureFix(alt=again) if again else None)
+    fix = Fix(element_id="f", kind=Kind.FIGURE, status=Status.NEEDS_REVIEW, figure=figure)
+    element = next(e for e in review_output().result.elements if e.kind is Kind.FIGURE)
+    element.doubts = [ReaderDoubt(reading="10", alt="18")]
+    [doubt] = reading_chips.doubts_of(element, fix)
+    assert doubt.stands is stands
+    assert (reading_chips.one_doubt(None, [doubt]) is not None) is stands
