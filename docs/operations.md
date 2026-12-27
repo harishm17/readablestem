@@ -134,7 +134,10 @@ for "how full is the volume" and the per-document figures for "what does one doc
 
 **What a document stores** (measured 2026-11-19 on fourteen documents of up to 100 pages): 24 KB to 1.4 MB a
 page, the most for scanned pages, and 140 MB for the largest document (100 scanned pages). A finished job
-keeps no step records (`forget_steps`) unless a Try again could improve it.
+keeps the model's answers about its pages in `step_records` until the document is deleted, so that converting it
+again does not pay for them twice: 1.5 to 2.8 KB a page (measured 2026-12-26 on three corpus documents of 1, 2 and 6
+pages). Its other step records are deleted when it finishes (`forget_steps`) unless a Try again could improve it. The
+per-person cap does not count step records; the whole-service cap does.
 
 *No per-job cap.* A cap that refuses none of these with a margin of four would be 560 MB a job, above a
 person's whole allowance (`STORAGE_PER_USER_MB` 300; 250 for the open tier), so it would never refuse

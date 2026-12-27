@@ -37,7 +37,9 @@
   commands LaTeX reported a problem with.{% endif %} We also store its file name, images cut from it (equations and
   figures), the conversion result (proposed LaTeX, MathML, alt text, headings and the names of
   any files attached inside the PDF), the model's answers for the steps a conversion has
-  finished (kept with the document so that “Try again” asks only for what is missing), the
+  finished (kept with the document so that “Try again” asks only for what is missing; the
+  answers about its pages, which hold the pages' text, stay until the document is deleted, so that
+  converting it again does not ask for them twice), the
   converted HTML, a count of the changes made to it and the time of the last one (they make the
   version id its file shows), and your review decisions.</p>
 <p>The review record of a document lists what the tool did, who made each review decision and when,

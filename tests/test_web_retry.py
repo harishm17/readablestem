@@ -510,8 +510,8 @@ READER = {"feature_page_reader": True, "page_reader_typed_pages": True}
 @pytest.mark.parametrize("site", [READER], indirect=True)
 def test_pages_the_service_did_not_answer_for_are_said_offered_and_sent_alone(site):
     """A service that fails half way through a file (or refuses the key) leaves pages unread: the
-    document is not finished, its button sends only those pages, and a later run that reads fewer
-    pages never replaces the file."""
+    document is not finished, its button sends only those pages, and converting it again with a
+    later version asks for none of the pages it has the answer to."""
     words = "<p>Read by the model.</p>"
     answer = f"<page_html>{words}</page_html><page_report>{{}}</page_report>"
     site.pages["page_reader"] = lambda request: answer
@@ -535,12 +535,13 @@ def test_pages_the_service_did_not_answer_for_are_said_offered_and_sent_alone(si
         row = session.get(Job, job_id)
         assert row is not None and row.result_json is not None
         row.result_json = row.result_json | {"pipeline_version": "0.0.1"}
-    before = site.job(job_id).result_json
-    site.state["reads"] = 0
+    site.state["asked"], site.state["reads"] = [], 0
     assert site.post_retry(site.browser, job_id).status_code == 303
     assert site.run_worker() == job_id
+    assert "page_reader" not in site.state["asked"]
     after = site.job(job_id)
-    assert (after.result_json, after.unfinished_code) == (before, "model_unanswered")
+    assert (after.status, after.error_code, after.unfinished_code) == ("done", None, None)
+    assert after.cost_usd == whole.cost_usd
 
 
 def test_a_new_run_that_keeps_failing_is_bounded_like_a_stopped_document(site):

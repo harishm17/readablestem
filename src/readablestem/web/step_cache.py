@@ -18,7 +18,9 @@ picture) have no element to hang a fix on. Each of their answers is kept as it c
 record whose slot is `ANSWER_SLOT` plus the start of the question's key
 (`models.question.question_key`), and given back to the same question on the next try. The
 key is the question and nothing else, so the answer is read again by whatever code the next
-try runs. Only what was stored before this try began is given back.
+try runs. Only what was stored before this try began is given back. These answers stay when the
+job finishes (`forget`): "Convert it again" on a finished document asks only the questions that
+changed.
 
 The cache never fails a conversion: a read or write that raises is logged by type and
 counts as a miss. Nothing here is logged with content. Records are document-derived and
@@ -183,5 +185,12 @@ def _without_nul(value):
 
 
 def forget(session: Session, job_id: str) -> None:
-    """Delete a job's records (it finished and cannot be tried again, or it is deleted)."""
-    session.execute(delete(StepRecord).where(StepRecord.job_id == job_id))
+    """Delete the element steps of a job that finished with nothing left to try again. Its
+    page-level answers stay until the document is deleted (`ops.retention.delete_jobs`): they are
+    paid for, and good for any later conversion of the document that asks the same question. (A
+    step's `Fix` is good for this release's code only.)"""
+    session.execute(
+        delete(StepRecord).where(
+            StepRecord.job_id == job_id, StepRecord.element_id.not_like(f"{ANSWER_SLOT}%")
+        )
+    )
