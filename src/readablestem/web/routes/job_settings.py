@@ -36,7 +36,7 @@ from readablestem.web.deps import (
     get_ctx,
     render,
     require_csrf,
-    say_new_time,
+    say_also,
 )
 from readablestem.web.forms import submit_once
 from readablestem.web.logsafe import log_event
@@ -138,7 +138,7 @@ def set_title(
             return RedirectResponse(f"/jobs/{owned_id}", status_code=303)
         job.title_override = chosen
         _remake_html(session, job, output.TITLE)
-        say_new_time(request, retention.restart_clock_and_say(job, ctx.settings))
+        say_also(request, retention.restart_clock_and_say(job, ctx.settings))
     log_event(logger, "title_set", job_id=job_id, own=chosen is not None)
     said = empty or "The title students hear is now the one in the title box."
     flash(request, f"{said} The HTML file was made again with it.", undo=False, kind="success")
@@ -170,7 +170,7 @@ def set_contact(
             return RedirectResponse(f"/jobs/{owned_id}", status_code=303)
         job.contact_line = line or None
         _remake_html(session, job, output.CONTACT)
-        say_new_time(request, retention.restart_clock_and_say(job, ctx.settings))
+        say_also(request, retention.restart_clock_and_say(job, ctx.settings))
     log_event(logger, "contact_set", job_id=job_id, has_contact=bool(line))
     message = (
         "The contact line was added to the student file. The HTML file was made again."

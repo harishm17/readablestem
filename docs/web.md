@@ -3126,8 +3126,8 @@ validators (`fixed_file`).
 **Compression** (`CompressionMiddleware`, outermost): gzip for text types (HTML, CSS, JS, JSON,
 XML, SVG) between 1 KB and 8 MiB with a known length, when the browser sends
 `Accept-Encoding: gzip`; the answer carries `Vary: Accept-Encoding`, and an `ETag` becomes weak
-(`W/`). Fonts, images, PDFs, downloads, streamed answers and pages that printed the CSRF token
-are left alone (the BREACH rule in [security.md](security.md)). On the landing page: 19,195 to
+(`W/`). Fonts, images, PDFs, downloads and streamed answers are left alone. A page's CSRF token is
+masked anew for each answer (BREACH, in [security.md](security.md)). On the landing page: 19,195 to
 5,408 bytes; `app.css` 108,117 to 23,542.
 
 **Image sizes.** A stored crop is drawn with `width` and `height` made from the PNG header

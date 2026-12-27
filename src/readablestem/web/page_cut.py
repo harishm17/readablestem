@@ -9,6 +9,7 @@ written, between the children of its `<main>`, so what they show is what student
 from __future__ import annotations
 
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass
 from html.parser import HTMLParser
 
@@ -100,11 +101,18 @@ def blocks(document: str) -> list[Block]:
     return _Cutter(document).blocks
 
 
-def one_page(document: str, number: int) -> str:
-    """The student page with only what stands on PDF page `number`: whole blocks, so a list that
-    runs over a page break is on both pages. A document of one page has no page breaks."""
+def page_marker(source_pages: Sequence[int], page: int) -> int:
+    """The number in the marker of a document's 0-based `page`: a part of a longer file is
+    numbered as the whole file is (`DocumentResult.source_pages`)."""
+    return (source_pages[page] if page < len(source_pages) else page) + 1
+
+
+def one_page(document: str, number: int, first: int) -> str:
+    """The student page with only what stands on the page whose marker is `number`: whole blocks,
+    so a list that runs over a page break is on both pages. `first`: the marker of the first page
+    with anything on it, for a document with content on one page only, which has no page breaks."""
     cut = _Cutter(document)
-    first_page = min((block.last for block in cut.blocks if block.last), default=number)
+    first_page = min((block.last for block in cut.blocks if block.last), default=first)
 
     def shown(block: Block) -> bool:
         if block.is_furniture:

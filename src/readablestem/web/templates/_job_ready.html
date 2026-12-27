@@ -16,7 +16,7 @@
     {% endif %}
     {% if job.can_review and pg.has_pages and not in_status and not job.is_sample %}
     {# The way to a page's tools from a document with no decision (WS19.6). #}
-    <li id="fix-a-page"><a class="act" href="/jobs/{{ job.id }}/review?mode=page&amp;page=1">Compare it with the PDF, page by page</a></li>
+    <li id="fix-a-page"><a class="act" href="/jobs/{{ job.id }}/review?mode=page&amp;page=1">Compare with the PDF</a></li>
     {% endif %}
     {# The language has its own line below. #}
     {% set other_notes = pg.notices.worth_checking|rejectattr("code", "in", ("lang_detected", "lang_assumed", "lang_mixed"))|list|length %}

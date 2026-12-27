@@ -104,7 +104,7 @@ from readablestem.web.deps import (
     pages_covered,
     render,
     require_csrf,
-    say_new_time,
+    say_also,
 )
 from readablestem.web.forms import submit_once
 from readablestem.web.health import worker_paused
@@ -116,7 +116,7 @@ from readablestem.web.intake import (  # noqa: F401  (re-exported: the caps are 
     store_job,
 )
 from readablestem.web.logsafe import log_event, log_exception
-from readablestem.web.page_cut import one_page, opening
+from readablestem.web.page_cut import one_page, opening, page_marker
 from readablestem.web.pdf_probe import IMAGE_PAGE_REFUSALS, MAX_PAGE_SIDE_PT
 from readablestem.web.pending import MAX_PENDING_PER_USER
 from readablestem.web.quota import (
@@ -530,7 +530,7 @@ def restart_owner_clock(
     if is_owner(job, user):
         note = retention.restart_clock_and_say(job, settings)
         if request is not None:
-            say_new_time(request, note)
+            say_also(request, note)
 
 
 def _missing(session: Session, job_id: str, user: CurrentUser, job: Job | None) -> PageError:
@@ -2184,10 +2184,14 @@ def set_language(
         except ValueError:
             raise refused from None
         crops = _crops(session, job.id)
-        from readablestem.web.review import bump_result_version, rerender_job_html
+        from readablestem.web.review import (
+            bump_result_version,
+            rerender_job_html,
+            take_back_reading,
+        )
 
         output.output_changed(job, output.LANGUAGE)  # counted first: the file says its version
-        result.read_through_on = None  # `store_change`'s rule, before the file is made
+        take_back_reading(request, result)  # `store_change`'s rule, before the file is made
         job.html = rerender_job_html(
             job,
             result,
@@ -2197,7 +2201,7 @@ def set_language(
         job.result_json = result.model_dump(mode="json", exclude={"html"})
         job.html_stale = False  # made from the stored result, review writes included
         bump_result_version(job)  # review forms open in other tabs are now stale
-        say_new_time(request, retention.restart_clock_and_say(job, get_ctx(request).settings))
+        say_also(request, retention.restart_clock_and_say(job, get_ctx(request).settings))
     log_event(logger, "language_set", job_id=job_id)
     flash(
         request,
@@ -2236,7 +2240,7 @@ def continue_cut_off(request: Request, job_id: str, user: UserDep) -> Response:
         from readablestem.web.review import bump_result_version
 
         bump_result_version(job)  # review forms open in other tabs are now stale
-        say_new_time(request, retention.restart_clock_and_say(job, get_ctx(request).settings))
+        say_also(request, retention.restart_clock_and_say(job, get_ctx(request).settings))
     log_event(logger, "cut_off_continued", job_id=job_id)
     flash(request, "You chose to continue with the pages before the empty ones.", kind="success")
     return RedirectResponse(f"/jobs/{owned_id}", status_code=303)
@@ -2304,7 +2308,7 @@ def retry_job(request: Request, job_id: str, user: UserDep) -> Response:
                 session.rollback()  # it stays canceled, and nothing was counted
                 refused = "over_quota"
             else:
-                say_new_time(request, retention.restart_clock_and_say(job, ctx.settings))
+                say_also(request, retention.restart_clock_and_say(job, ctx.settings))
             tries = job.retries or 0
     if refused == "no_tries_left":
         raise PageError(
@@ -2407,7 +2411,7 @@ def read_pages_job(request: Request, job_id: str, user: UserDep) -> Response:
                 refused = "over_quota"
             else:
                 recounted = recount
-                say_new_time(request, retention.restart_clock_and_say(job, ctx.settings))
+                say_also(request, retention.restart_clock_and_say(job, ctx.settings))
     if refused == "already_queued":
         flash(request, RETRY_ALREADY, undo=False)  # a second click: already what was asked
         return RedirectResponse(f"/jobs/{owned_id}", status_code=303)
@@ -2925,15 +2929,20 @@ def preview(
     the frame holds nothing else to tab through or listen to."""
     ctx = get_ctx(request)
     with session_scope(ctx.factory) as session:
-        html = current_file(
+        html, stored = current_file(
             ctx,
             session,
             job_id,
             user,
             output.shown,
-            lambda job, state: served_html(ctx, session, job, state),
+            lambda job, state: (served_html(ctx, session, job, state), job.result_json or {}),
         ).taken
-    html = opening(html, PREVIEW_CHARACTERS) if page is None else one_page(html, page)
+    if page is None:
+        html = opening(html, PREVIEW_CHARACTERS)
+    else:
+        source = stored.get("source_pages") or []
+        with_content = min((e["page"] for e in stored.get("elements", [])), default=page - 1)
+        html = one_page(html, page_marker(source, page - 1), page_marker(source, with_content))
     return Response(html, media_type="text/html; charset=utf-8", headers=PREVIEW_HEADERS)
 
 

@@ -85,6 +85,7 @@ ENCLOSED = """\
 @supports not ((-moz-appearance: none) or (-webkit-hyphens: none)) {
   menclose { --line: max(1px, 0.06em); --to: calc(50% - var(--line) / 2);
     --from: calc(50% + var(--line) / 2); --no: linear-gradient(transparent, transparent);
+    --up: initial; --down: initial; --across: initial;
     padding: 0 0.1em; print-color-adjust: exact;
     background-image: var(--up, var(--no)), var(--down, var(--no)), var(--across, var(--no)); }
   menclose[notation~="updiagonalstrike"] { --up: linear-gradient(to bottom right,

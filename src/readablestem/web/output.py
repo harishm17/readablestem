@@ -49,7 +49,7 @@ from readablestem.pipeline.assemble import Stamp, mark_draft
 from readablestem.web import documents, shares
 from readablestem.web.database import as_utc
 from readablestem.web.db import Job, JobStatus, utcnow
-from readablestem.web.deps import SESSION_CSRF, PageError, csrf_token
+from readablestem.web.deps import SESSION_CSRF, PageError, session_secret
 
 READY = "ready"
 DRAFT = "draft"
@@ -174,7 +174,7 @@ def _signature(key: str, job: Job, expires: int) -> str:
 def mint_token(request: Request, job: Job, now: float | None = None) -> str:
     """A confirm for this job at its current output version, for this session only. The
     draft page's POST is the one caller."""
-    key = csrf_token(request)
+    key = session_secret(request)
     expires = int(now if now is not None else time.time()) + TOKEN_S
     return f"{expires}.{_signature(key, job, expires)}"
 

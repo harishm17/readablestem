@@ -131,7 +131,7 @@ def write_structure(
                 )
             )
         output.output_changed(job, output.PAGE_EDIT)  # the file is made again when asked for
-        written = store_change(job, result)
+        written = store_change(request, job, result, [change])
         restart_owner_clock(job, user, ctx.settings, request)
         outcomes.record_write(
             session,
@@ -797,7 +797,7 @@ def write_review(
             exc.job_id = job.id
             raise
         output.output_changed(job, output.DECISION)  # the file is made again when asked for
-        written = store_change(job, result)
+        written = store_change(request, job, result, changes)
         restart_owner_clock(job, user, ctx.settings, request)
         outcomes.record_write(
             session,

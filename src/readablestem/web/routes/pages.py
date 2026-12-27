@@ -20,12 +20,12 @@ from readablestem.web.assets import cached_html, fixed_file, static_url
 from readablestem.web.database import ping
 from readablestem.web.dates import format_day
 from readablestem.web.db import Job, JobStatus, session_scope, utcnow
-from readablestem.web.deps import SESSION_FLASH, current_user, get_ctx, render
+from readablestem.web.deps import PRINTED_CSRF, SESSION_FLASH, current_user, get_ctx, render
 from readablestem.web.health import ops_freshness, readiness, worker_paused
 from readablestem.web.quota import next_day_start
 from readablestem.web.recipients import privacy_context
 from readablestem.web.sample import DEMO_DIR
-from readablestem.web.security import CARRIES_SECRET, VIEW_CSP
+from readablestem.web.security import VIEW_CSP
 from readablestem.web.speech_diff import read_text_layer
 
 router = APIRouter()
@@ -86,7 +86,7 @@ def public_page(request: Request, template: str, context: dict[str, object]) -> 
     session = request.session
     own = current_user(request) is not None or session.get(SESSION_FLASH)
     page = render(request, template, context)
-    if own or getattr(request.state, CARRIES_SECRET, False):
+    if own or hasattr(request.state, PRINTED_CSRF):
         return page
     return cached_html(request, bytes(page.body).decode("utf-8"), max_age=0, revalidate=True)
 

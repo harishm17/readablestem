@@ -111,6 +111,7 @@ from readablestem.web.listen import speakable
 from readablestem.web.logsafe import log_event
 from readablestem.web.mathml import try_sanitize_mathml
 from readablestem.web.messages import KIND_LABELS, explain_check, explain_notice
+from readablestem.web.page_cut import page_marker
 from readablestem.web.page_edits import (
     HEADING_CODE,
     HEADING_TOO_LONG,
@@ -247,6 +248,7 @@ class PageSlip:
 class PageView:
     number: int  # 1-based
     count: int
+    marker: int  # the page's number in the student page (`page_cut.page_marker`)
     image_url: str
     width: float | None  # points; None when unknown (no marks then)
     height: float | None
@@ -1377,6 +1379,7 @@ class SplitBuilder:
         return PageView(
             number=number,
             count=self.page_count,
+            marker=page_marker(self.result.source_pages, number - 1),
             image_url=f"/jobs/{self.job_id}/pages/{number}.png",
             width=size[0] if size else None,
             height=size[1] if size else None,

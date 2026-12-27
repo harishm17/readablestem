@@ -303,10 +303,10 @@ count. The refusal is a 429 page that says how long to wait (`Retry-After`). The
 project and source zips (`routes/jobs.py`) build one document's files and are not on this rule.
 
 Compression and BREACH (`web/security.py`, `CompressionMiddleware`): text responses over 1 KB
-are gzip-compressed when the browser asks, but never a page that printed the CSRF token
-(`deps.csrf_token` marks the request `carries_secret`), so a page that holds a secret next to
-text an attacker can influence is never compressed. That leaves the signed-in form pages
-(including the review screen) uncompressed. Downloads (`Content-Disposition: attachment`),
+are gzip-compressed when the browser asks, and the hosting edge compresses what the app sends
+plain. The size of a compressed page can give away a secret that stands next to text an attacker
+can influence, so the CSRF token a page prints is the session's secret under a random mask, made
+anew for each answer (`deps.csrf_token`). Downloads (`Content-Disposition: attachment`),
 streamed answers (no `Content-Length`) and answers over 8 MiB are passed through unchanged.
 
 The rate limit is on by default and production refuses to start with `RATE_LIMITS_ENABLED=false`. It is in memory, per instance: with two instances the allowance is doubled, and a

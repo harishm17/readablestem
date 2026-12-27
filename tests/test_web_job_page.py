@@ -232,10 +232,13 @@ def test_a_person_can_say_they_read_it_until_something_changes(titled):
     said, unsaid = "Your instructor read this version against the PDF on", "not been reviewed by"
     change(titled, "/read-through", read="yes")
     assert said not in titled.job(titled.job_id).html, "a decision is still open"
-    titled.job_id = convert(titled, fixes=[])
+    note = titled.converter.output.result.fix_for("p1-e5")  # an optional one
+    titled.job_id = convert(titled, fixes=[note])
     change(titled, "/read-through", read="yes")
     html = titled.job(titled.job_id).html
     assert said in html and unsaid not in html
+    change(titled, "/review/p1-e5", action="accept")  # "Looks right": students get the same
+    assert said in titled.browser.get(f"/jobs/{titled.job_id}/view").text
     assert "Read against the PDF on" in page_text(own_page(titled))
     assert (
         "read the whole version against" in titled.browser.get(f"/jobs/{titled.job_id}/record").text
@@ -246,6 +249,7 @@ def test_a_person_can_say_they_read_it_until_something_changes(titled):
     change(titled, "/read-through", read="yes")
     change(titled, "/language", lang="fr")
     assert said not in titled.job(titled.job_id).html
+    assert "no longer says you read it" in page_text(own_page(titled))
     change(titled, "/read-through", read="yes", version=str(before))
     assert said not in titled.job(titled.job_id).html
 
@@ -262,3 +266,8 @@ def test_the_preview_of_one_page_holds_only_that_page(titled):
         shown = titled.browser.get(f"/jobs/{titled.job_id}/preview?page={number}").text
         assert pages[number] <= set(re.findall(r'id="([^"]+)"', shown))
         assert not re.search(rf'id="p{other}-e', shown) and "skip-link readable" not in shown
+    # A part of a longer file: its first page is page 41 of the whole one, and marked so.
+    titled.job_id = convert(titled, source_pages=[40, 41, 42])
+    change(titled, "/title", title="Vectors, part 2")
+    shown = titled.browser.get(f"/jobs/{titled.job_id}/preview?page=2").text
+    assert 'id="pagebreak-42"' in shown and pages[2] <= set(re.findall(r'id="([^"]+)"', shown))

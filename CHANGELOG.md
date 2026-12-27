@@ -22,6 +22,8 @@
   plain rows with one item open at a time.
 - With no decision left, the review screen shows the student page beside the PDF page, one page at a
   time. "I have read it against the PDF" records the day, and the student page then says so.
+- "Looks right" on an optional note keeps that statement; a change that takes it back says so. In a
+  part of a longer file the comparison shows the right page.
 - After an answer the screen says what the answer did. Undo gives back the words that were typed, and
   only real differences between the PDF and the student page are counted.
 - An equation the tool could not read offers its choices in one list, and one whose reading cannot stand
@@ -41,6 +43,8 @@
 - A message about how long a document is kept says so in days or hours from now, not as a time in UTC.
   A time estimate that has run out is no longer shown.
 - The keyboard shortcuts of the review screen are not shown on a device with only a touch screen.
+- The CSRF token on a page is masked anew for each answer: the hosting edge compresses every page, also
+  the ones the app left plain because of the token. Forms open during the release must be loaded again.
 - The second look at each finished page is on in the production profile. Replays of the recorded answers
   run without it.
 

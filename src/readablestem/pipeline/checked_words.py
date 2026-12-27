@@ -143,7 +143,9 @@ def review_sentence(s: CheckedSummary) -> str:
             f"read this version against the {source_noun(s.origin)} on {long_date(s.read_on)}"
         )
     if n := s.load.decided:
-        when = "" if s.reviewed_on in (None, s.read_on) else f" on {long_date(s.reviewed_on)}"
+        # One day at most: the reading's is the person's own, a decision's is counted in UTC.
+        dated = s.reviewed_on is not None and s.read_on is None
+        when = f" on {long_date(s.reviewed_on)}" if dated else ""
         said.append(f"reviewed {plural(n, 'item')} the tool pointed out{when}")
     text = f"Your instructor {' and '.join(said)}."
     if not s.gone_through:
@@ -428,7 +430,8 @@ def finish_sentence(s: CheckedSummary, *, owner: bool = True) -> str:
         said = []
         if s.load.decided:
             items = plural(s.load.decided, "item")
-            when = f", the last on {long_date(s.reviewed_on)}" if s.reviewed_on else ""
+            dated = s.reviewed_on is not None and s.read_on is None
+            when = f", the last on {long_date(s.reviewed_on)}" if dated else ""
             said.append(f"You reviewed {items}{when}." if owner else f"{items} reviewed{when}.")
         if s.read_on is not None:
             read = f"against the {source_noun(s.origin)} on {long_date(s.read_on)}."

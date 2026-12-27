@@ -100,6 +100,8 @@ from readablestem.web.db import db_safe
 from readablestem.web.messages import explain_check
 
 if TYPE_CHECKING:
+    from fastapi import Request
+
     from readablestem.pipeline.assemble import Stamp
     from readablestem.web.db import Job
     from readablestem.web.page_edits import StructureChange
@@ -207,14 +209,33 @@ def bump_result_version(job: Job) -> int:
     return job.result_version
 
 
-def store_change(job: Job, result: DocumentResult) -> int:
-    """Store the result a review write or a page edit has changed, and count the write (its
-    number is returned). Every such write goes through here, because a change to what students
-    get takes back "I have read it against the PDF": nobody has read this version. The caller
-    has marked the file out of date (`output.output_changed`)."""
-    result.read_through_on = None
+READ_TAKEN_BACK = "The student page no longer says you read it against the original."
+
+
+def store_change(
+    request: Request,
+    job: Job,
+    result: DocumentResult,
+    changes: Sequence[ReviewChange | StructureChange],
+) -> int:
+    """Store the result a review write or a page edit has changed (`changes`), and count the
+    write (its number is returned). Every such write goes through here, because a change to what
+    students get takes back "I have read it against the PDF" (nobody has read this version), and
+    the write's notice says so; "Looks right" on an optional note changes nothing they get. The
+    caller has marked the file out of date (`output.output_changed`)."""
+    if not all(isinstance(c, ReviewChange) and c.same_content for c in changes):
+        take_back_reading(request, result)
     job.result_json = db_safe(result.model_dump(mode="json", exclude={"html"}))
     return bump_result_version(job)
+
+
+def take_back_reading(request: Request, result: DocumentResult) -> None:
+    """The document is about to change: nobody has read the new version."""
+    from readablestem.web.deps import say_also
+
+    if result.read_through_on is not None:
+        result.read_through_on = None
+        say_also(request, READ_TAKEN_BACK)
 
 
 def is_stale(current: int | None, sent: str) -> bool:
@@ -255,6 +276,12 @@ class ReviewChange:
             and self.before.get("status") == Status.ACCEPTED.value
             and not self.before.get("reviewed")
         )
+
+    @property
+    def same_content(self) -> bool:
+        """Students get the same: a person only looked at what was there, or undid that."""
+        kept = (SNAPSHOT_FIELDS | LATER_SNAPSHOT_FIELDS) - {"checks", "reviewed"}
+        return all(self.before.get(name) == self.after.get(name) for name in kept)
 
     @property
     def element_id(self) -> str:

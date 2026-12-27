@@ -1427,7 +1427,8 @@ def _check_view(check: Check, fix: Fix, *, note: bool = False) -> CheckView:
 
 
 def _unread(fix: Fix) -> bool:
-    return any(c.code == "illegible" for c in fix.failed_checks)
+    """Words of the page nobody has read yet (a figure's own words are not the page's)."""
+    return fix.kind is not Kind.FIGURE and any(c.code == "illegible" for c in fix.failed_checks)
 
 
 def why_asked(fix: Fix, scan_cost: str = "", not_read: bool = False) -> str | None:
@@ -2474,7 +2475,7 @@ def review_action(
                 keep_open=keep_open,
             )
             output.output_changed(job, output.DECISION)  # the file is made again when asked for
-            written = store_change(job, result)
+            written = store_change(request, job, result, change_made.every)
             restart_owner_clock(job, user, get_ctx(request).settings, request)
             _decision_events(request, session, user, job, result, "single", change_made.every)
             session.add_all(_review_edit(job.id, user, c, written) for c in change_made.every)
@@ -2608,7 +2609,7 @@ def _group_action(
             outcome = apply_group(result, group_key, action, {"level": level}, every=every)
             if outcome.changes:  # nothing left to decide: no write, no re-render
                 output.output_changed(job, output.DECISION)  # the file is made again when asked for
-                written = store_change(job, result)
+                written = store_change(request, job, result, outcome.changes)
                 restart_owner_clock(job, user, get_ctx(request).settings, request)
                 _decision_events(request, session, user, job, result, "group", outcome.changes)
                 session.add_all(_review_edit(job.id, user, c, written) for c in outcome.changes)
@@ -2686,7 +2687,7 @@ def _one_answer_action(
             outcome = apply_to_waiting(result, group_key)
             if outcome.changes:  # nothing left to decide: no write, no re-render
                 output.output_changed(job, output.DECISION)  # the file is made again when asked for
-                written = store_change(job, result)
+                written = store_change(request, job, result, outcome.changes)
                 restart_owner_clock(job, user, get_ctx(request).settings, request)
                 _decision_events(request, session, user, job, result, "group", outcome.changes)
                 session.add_all(_review_edit(job.id, user, c, written) for c in outcome.changes)
@@ -2922,7 +2923,7 @@ def undo(
                 if isinstance(change, StructureChange) and change.removed:
                     drop_crops(session, job.id, change.removed)
             output.output_changed(job, output.DECISION)  # the file is made again when asked for
-            written = store_change(job, result)
+            written = store_change(request, job, result, changes)
             restart_owner_clock(job, user, get_ctx(request).settings, request)
             # What the undone write recorded, taken back (`web.outcomes`).
             outcomes.record_undo(
