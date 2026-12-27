@@ -1786,6 +1786,7 @@ def _image_pages_pass(
     concurrency: int,
     observer: Callable[[ModelCall], None] | None,
     measured: list[CallFact],
+    pictures: dict[int, bytes],
     step_cache: StepCache | None = None,
     stage_progress: StageProgressFn | None = None,
     exam: bool = False,
@@ -1795,7 +1796,7 @@ def _image_pages_pass(
     """Read the kept pages `pages` (`image_page.kept_reads`) from a picture of each (ADR 0007),
     and the pages `by_reader` with the page reader (`reader_route.Takes.split`; none with
     `feature_page_reader` off). `first`: the first page of the document as it is converted, which
-    keeps its running head.
+    keeps its running head. `pictures` gets the pictures the second look needs again.
 
     Returns what was built for the pages that were read, the reason of each of the reader's pages
     that was not (`page_type.UNREAD_BY_READER`), and the summary (None when there was no page to
@@ -1829,6 +1830,8 @@ def _image_pages_pass(
             ),
             first=first,
         )
+        if settings.feature_second_look:
+            pictures.update(page_reader_pass.pictures_sent(reader_outcomes))
     renders = {
         number: partial(
             layout.render_page,
@@ -1984,6 +1987,7 @@ def _convert(
         elements = sorted(doc.elements, key=lambda e: e.order)
         kept: dict[int, str] = dict(doc.kept_pages)
         sizes = dict(zip(doc.pages, doc.page_sizes, strict=False))
+        pictures: dict[int, bytes] = {}  # (of pages the reader built, for the second look)
         image_built: dict[int, image_page.Built] = {}
         # The reader's pages it did not build, with the reason each is kept for
         unread: dict[int, str] = {}
@@ -2053,6 +2057,7 @@ def _convert(
                 observer=call_observer,
                 step_cache=step_cache,
                 measured=measured,
+                pictures=pictures,
                 stage_progress=stage_progress,
                 exam=options.exam_mode,
                 by_reader=by_reader,
@@ -2361,6 +2366,7 @@ def _convert(
             settings,
             pdf_bytes,
             pages_as_read,
+            pictures,
             concurrency=concurrency,
             on_page=lambda done, total: _send(stage_progress, "compare", done, total),
         )

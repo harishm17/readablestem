@@ -82,6 +82,11 @@
   says that its parts changed.
 - Several people opening the demo right after a release wait less, and no longer hold up other pages. Its
   pages are made once for all of them, not once for each, and a finished picture no longer waits for another.
+- A typed document converts with about a fifth less computing. The second look at a page uses the picture the
+  page was read from, and what is hidden on a page is looked for less often. The wait for a document is
+  mostly the model's, so it hardly changes.
+- A page with thousands of notes or marks no longer holds up a conversion: one with 4,000 takes 10 seconds of
+  work, not 53.
 
 ## Pipeline 0.5.42, render 19 (2026-12-27): the whole site redrawn and reworded, and review asks only what matters
 

@@ -33,6 +33,8 @@ from readablestem.pipeline.layout.context import LayoutError, log
 
 DOCUMENT_CACHE_SIZE = 4
 DOCUMENT_CACHE_TTL_S = 120.0  # a cached document unused for this long is closed
+# The most characters and boxes kept with a cached document (`page_type.Unseen`), about 30 MB.
+MAX_UNSEEN_KEPT = 100_000
 PROBE_TIMEOUT_S = 60.0  # longest a child process may take to open and render the pages ...
 
 # ... plus this for each page after the first: a page of 86,000 strokes takes about a second
@@ -310,12 +312,15 @@ def _draw_fresh(
     recorded answers replay as they are; they join this at the next full re-record.
     Text a person cannot see (almost white on white, or a point high) is washed out: a model
     can read it."""
-    unseen = page_type.unseen_boxes(sheet)
+    unseen = _CACHE.unseen(sheet)
     glyph_boxes.empty_store()
     pymupdf.TOOLS.glyph_cache_empty()
     pixmap = sheet.get_pixmap(matrix=matrix, clip=clip, alpha=False)
     turned = sheet.rotation_matrix * matrix
-    page_type.wash_out(pixmap, *([box * turned for box in boxes] for boxes in unseen))
+    faint, tiny = (
+        [pymupdf.Rect(box) * turned for box in boxes] for boxes in (unseen.faint, unseen.tiny)
+    )
+    page_type.wash_out(pixmap, faint, tiny)
     return pixmap
 
 
@@ -358,8 +363,8 @@ def render_box_at(
 
 def without_covered(blocks: list[dict[str, Any]], sheet: pymupdf.Page) -> list[dict[str, Any]]:
     """A raw text dictionary's blocks, changed in place: without the characters nobody sees
-    although their span looks visible (`page_type.covered_origins`), each span with its `text`."""
-    covered = page_type.covered_origins(sheet)
+    although their span looks visible (`page_type.Unseen`), each span with its `text`."""
+    covered = page_type.unseen(sheet).covered
     for block in blocks:
         for line in block.get("lines", ()):
             for span in line["spans"]:
@@ -373,7 +378,7 @@ def page_blocks(pdf_bytes: bytes, page: int) -> list[dict[str, Any]]:
     """The text blocks of the page's own text layer as PyMuPDF's "dict" extraction gives them
     (lines, spans, fonts, sizes, origins), default flags, without the characters nobody sees
     although their span looks visible: under a picture or a fill painted later, or in the
-    colour of what is behind them (`page_type.covered_origins`, what layout leaves out too).
+    colour of what is behind them (`page_type.Unseen`, what layout leaves out too).
     Where a font states a size nobody could read, the sizes and boxes are the drawn ones
     (`glyph_boxes.fit`). The codes of symbol fonts are as they are stored (the model has the
     picture); `rows.shown_blocks` has them read, for words that are shown to a person.
@@ -382,7 +387,7 @@ def page_blocks(pdf_bytes: bytes, page: int) -> list[dict[str, Any]]:
     with _cached_page(pdf_bytes, page) as sheet:
         if sheet is None:
             return []
-        covered = page_type.covered_origins(sheet)
+        covered = page_type.unseen(sheet).covered
         plain = glyph_boxes.read_text(sheet, "dict")["blocks"]
         lines = (line for block in plain for line in block.get("lines", ()))
         small = any(span["size"] < page_type.TINY_PT for line in lines for span in line["spans"])
@@ -470,6 +475,8 @@ class _Cached:
     doc: pymupdf.Document
     used: float  # time.monotonic() of the last use
     turned: set[int] = field(default_factory=set)  # pages `page_type.turn_page` has seen
+    unseen: dict[int, page_type.Unseen] = field(default_factory=dict)  # by page
+    unseen_size: int = 0  # the characters and boxes in it
 
 
 class _DocumentCache:
@@ -519,6 +526,22 @@ class _DocumentCache:
             entry.turned.add(number)
             page_type.turn_page(page)
         return page
+
+    def unseen(self, page: pymupdf.Page) -> page_type.Unseen:
+        """`page_type.unseen` of a page `page` gave, found once: nothing changes such a page after
+        it was turned upright. For `_draw_fresh` only, which empties MuPDF's caches next: finding
+        it reads the page and may draw it, and a crop cut later can depend on that."""
+        doc, number = page.parent, page.number
+        assert doc is not None and number is not None
+        entry = next(e for e in self.entries.values() if e.doc._graft_id == doc._graft_id)
+        found = entry.unseen.get(number)
+        if found is None:
+            found = page_type.unseen(page)
+            size = len(found.covered) + len(found.faint) + len(found.tiny)
+            if entry.unseen_size + size <= MAX_UNSEEN_KEPT:
+                entry.unseen[number] = found
+                entry.unseen_size += size
+        return found
 
     def release(self, pdf_bytes: bytes | None) -> None:
         if pdf_bytes is None:

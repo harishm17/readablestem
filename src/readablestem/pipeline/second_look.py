@@ -169,15 +169,24 @@ def parse_answer(text: str) -> list[_Said] | None:
     return None if errors and not said else said[:MAX_FINDINGS]
 
 
-def _look(client: TextClient, model: str, pdf_bytes: bytes, page: int, lines: PageLines) -> Look:
+def _look(
+    client: TextClient,
+    model: str,
+    pdf_bytes: bytes,
+    page: int,
+    lines: PageLines,
+    png: bytes | None,
+) -> Look:
     look = Look(page)
     try:
-        picture, png = page_reader.encode_picture(page_reader.picture_of(pdf_bytes, page))
+        if png is None:
+            _, png = page_reader.encode_picture(page_reader.picture_of(pdf_bytes, page))
         text = ask_text(client, build_request(png, lines, model=model), look.calls)
         if look.calls[-1].outcome == "oversized_image":  # (refused unread: nothing was billed)
-            smaller = picture.resize(
-                (picture.width * 9 // 10, picture.height * 9 // 10), Image.Resampling.LANCZOS
-            )
+            with Image.open(io.BytesIO(png)) as picture:
+                smaller = picture.resize(
+                    (picture.width * 9 // 10, picture.height * 9 // 10), Image.Resampling.LANCZOS
+                )
             out = io.BytesIO()
             smaller.save(out, "PNG")
             text = ask_text(client, build_request(out.getvalue(), lines, model=model), look.calls)
@@ -198,20 +207,26 @@ def look_at(
     settings: Settings,
     pdf_bytes: bytes,
     pages: Mapping[int, PageLines],
+    pictures: dict[int, bytes],
     *,
     concurrency: int = 4,
     on_page: Callable[[int, int], None] | None = None,
 ) -> list[Look]:
     """Every page of `pages` (0-based -> its lines) checked, in page order. Once a spend
-    reservation is refused, no further page is asked about."""
+    reservation is refused, no further page is asked about.
+
+    `pictures`: the pictures the page reader sent (`page_reader_pass.pictures_sent`), each taken
+    out as its page is asked about; a page without one is drawn. So is the last page: a crop cut
+    after this can depend on what MuPDF drew before it."""
     model = settings.model_for(STEP)
+    pictures.pop(max(pages, default=0), None)
     stopped = threading.Event()
     refusal: list[BudgetExceeded] = []
 
     def one(number: int) -> Look:
         if stopped.is_set():
             return Look(number, stopped=refusal[0])
-        look = _look(client, model, pdf_bytes, number, pages[number])
+        look = _look(client, model, pdf_bytes, number, pages[number], pictures.pop(number, None))
         if look.stopped is not None:
             refusal.append(look.stopped)
             stopped.set()

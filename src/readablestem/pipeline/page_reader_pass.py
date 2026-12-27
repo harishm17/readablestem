@@ -73,6 +73,27 @@ class ReaderOutcome:
         return page_type.READER_SERVICE_FAILED
 
 
+# The most bytes of page pictures kept for the second look (`pictures_sent`); one is 0.1 to 1 MB,
+# and a page past it is drawn again.
+MAX_PICTURES_KEPT = 32 * 1024 * 1024
+
+
+def pictures_sent(outcomes: Mapping[int, ReaderOutcome]) -> dict[int, bytes]:
+    """The picture of each page that was built, for `second_look.look_at`, up to
+    MAX_PICTURES_KEPT in all. Not one the provider had asked for again in a smaller size."""
+    kept: dict[int, bytes] = {}
+    size = 0
+    for number, outcome in sorted(outcomes.items()):
+        if outcome.built is None or outcome.png is None:
+            continue
+        size += len(outcome.png)
+        if size > MAX_PICTURES_KEPT:
+            break
+        if not any(call.picture_retries for call in outcome.calls):
+            kept[number] = outcome.png
+    return kept
+
+
 def _page(
     client: TextClient,
     settings: Settings,
