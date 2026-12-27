@@ -28,6 +28,7 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import RedirectResponse, Response
 from markupsafe import Markup
+from sqlalchemy.orm import undefer
 
 from readablestem.web import access, events, pending, poll, ranges
 from readablestem.web import storage as stored_bytes
@@ -82,13 +83,15 @@ SHRINK_TO_DPI = 150
 
 
 def owned_pending(
-    session, upload_id: str, user: CurrentUser, *, lock: bool = False
+    session, upload_id: str, user: CurrentUser, *, lock: bool = False, content: bool = False
 ) -> PendingUpload:
     """The person's waiting file, or a 404 page (also for someone else's, and for one past
-    its deletion time, so the retention promise does not wait for the purge)."""
+    its deletion time, so the retention promise does not wait for the purge). `content`: with
+    the file's bytes, up to 100 MB, for the callers that read them; the others leave them."""
     if not JOB_ID.match(upload_id):
         raise PageError(404, *NOT_FOUND)
-    row = session.get(PendingUpload, upload_id, with_for_update=lock or None)
+    options = [undefer(PendingUpload.content)] if content else None
+    row = session.get(PendingUpload, upload_id, options=options, with_for_update=lock or None)
     if row is None or row.user_id != user.id or pending.is_expired(row):
         raise PageError(404, *NOT_FOUND)
     return row
@@ -122,14 +125,14 @@ def chooser_context(
 ) -> dict[str, Any]:
     """What the chooser page shows. `fragment`: only the preview is wanted (it is fetched
     while the person types), so the suggestion, which reads the file's outline in a child
-    process, is not made."""
+    process, is not made, and the file's bytes are not loaded."""
     s = ctx.settings
     now = utcnow()
     from readablestem.web.outcome import image_pages_cost
     from readablestem.web.routes.jobs import IMAGE_PAGE_WHAT, Placed, scans_note
 
     with session_scope(ctx.factory) as session:
-        row = owned_pending(session, upload_id, user)
+        row = owned_pending(session, upload_id, user, content=not fragment)
         left = pages_left(
             session, user.id, quota=access.page_quota(s, user.access_tier), day=utc_today(now)
         )
@@ -294,7 +297,7 @@ def _start_parts(
     s = ctx.settings
     out = Outcome()
     with session_scope(ctx.factory) as session:
-        row = owned_pending(session, upload_id, user)
+        row = owned_pending(session, upload_id, user, content=True)
         data, name, total = bytes(row.content), row.filename, row.pages
         done = {p for p in (row.done_pages or []) if isinstance(p, int)}
         course, exam, mode = row.course_id, bool(row.exam_mode), row.retention_mode

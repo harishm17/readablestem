@@ -1592,7 +1592,10 @@ large columns (megabytes for a long document) and are deferred on the model (`we
 reading a job loads neither, and the first use of one loads it, inside the session (one more
 query). A detached row cannot load them, so a route reads what it needs before its session
 closes, and a query that needs them for every row it returns, or a row handed out of its
-session, loads them with the row (`db.LARGE_COLUMNS`). Two more columns stand in for them:
+session, loads them with the row (`db.LARGE_COLUMNS`). A waiting large file's bytes
+(`pending_uploads.content`) are deferred the same way: only the page that reads its outline
+and the cutting of parts load them (`routes.parts.owned_pending`, `content=True`). Two more
+columns stand in for a job's large ones:
 `jobs.html_version` (the render version written in the page's head, set whenever `html` is
 assigned; NULL for no page, or for a row from before the column, which `Job.has_html` fills in
 the first time it looks) answers "is there a page" and "was it made by an older renderer"
