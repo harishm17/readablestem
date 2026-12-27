@@ -255,6 +255,10 @@ class _AnswerLimit:
         with self._lock:
             self._left = True
         self._timer.cancel()
+        # The response, this and the timer refer to each other: untied, the request and its picture
+        # are freed with the call, not at some later collection.
+        del self._response.close
+        del self._response, self._give_back
 
     def _close(self) -> None:
         with self._lock:
