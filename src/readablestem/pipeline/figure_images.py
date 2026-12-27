@@ -105,10 +105,7 @@ def _key(png: bytes, figure_type: str | None) -> Key:
 def student_image(png: bytes, figure_type: str | None) -> tuple[str, bytes]:
     """(MIME type, bytes) of the image to embed for a figure crop (see the module
     docstring), from the cache when this crop was seen before with this figure type."""
-    return _image_for(_key(png, figure_type), png)
-
-
-def _image_for(key: Key, png: bytes) -> tuple[str, bytes]:
+    key = _key(png, figure_type)
     now = time.monotonic()
     with _cache_lock:
         _expire(now)
@@ -117,7 +114,7 @@ def _image_for(key: Key, png: bytes) -> tuple[str, bytes]:
             _cache[key] = (now, found[1])
             _cache.move_to_end(key)
             return found[1]
-    made = _student_image(png, key[1])
+    made = _student_image(png, figure_type)
     _keep(key, made)
     return made
 
@@ -243,10 +240,9 @@ def img_html(png: bytes | None, alt: str, attrs: str, figure_type: str | None) -
     `attrs` (width and height) appended; None when there is no PNG crop."""
     if png is None or not png.startswith(_PNG_SIGNATURE):
         return None
-    key = _key(png, figure_type)
-    mime, data = _image_for(key, png)
+    mime, data = student_image(png, figure_type)
     encoded = base64.b64encode(data).decode("ascii")
     if (record := _record.get()) is not None:
-        record[_name(key)] = _digest(mime, encoded)
+        record[_name(_key(png, figure_type))] = _digest(mime, encoded)
     src = f"data:{mime};base64,{encoded}"
     return f'<img src="{src}" alt="{escape_text(alt)}"{attrs}>'
