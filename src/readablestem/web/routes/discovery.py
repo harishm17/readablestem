@@ -121,7 +121,7 @@ OLD_SHOWCASE = {
     "examples/physics-2-3/converted.html": "/demo",
     "examples/physics-2-3/listen.html": "/demo/listen",
     "method": "/limits#accuracy",
-    "stemcheck": "/limits#stemcheck",
+    "stemcheck": "/limits",
 }
 
 
