@@ -287,3 +287,26 @@ def test_a_page_is_read_without_its_pictures_files_and_with_the_same_text():
         assert page.get_text("dict", textpage=kept)["blocks"] == whole
     for read in (access.page_blocks(data, 0), seen):
         assert words(read) == words(whole) and not any("image" in block for block in read)
+
+
+def test_a_crop_is_the_same_whether_or_not_the_text_read_packs_the_pictures():
+    """MuPDF draws a part of a picture from the whole one when a read has left it decoded, and else
+    from that part alone, a little beside it."""
+    pixmap = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 900, 900), False)
+    for n in range(0, 900, 7):
+        pixmap.set_rect(pymupdf.IRect(n, 0, n + 3, 900), (20, 90, 160))
+    with pymupdf.open() as doc:
+        doc.new_page().insert_image((100, 100, 400, 400), pixmap=pixmap)
+        data = doc.tobytes()
+    box = (163, 171, 290, 333)
+
+    def cropped(read):
+        release()
+        pymupdf.TOOLS.store_shrink(100)
+        with access._cached_page(data, 0) as page:
+            read(page)
+        return crop(data, element(box))
+
+    whole = cropped(lambda page: page.get_text("dict"))
+    assert cropped(lambda page: None) != whole
+    assert cropped(lambda page: glyph_boxes.read_text(page, "dict")) == whole

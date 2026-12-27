@@ -49,7 +49,7 @@ from __future__ import annotations
 
 from collections import Counter
 from collections.abc import Callable, Generator, Iterable, Sequence
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from dataclasses import dataclass
 from functools import partial
 from statistics import median
@@ -76,9 +76,10 @@ def read_text(page: pymupdf.Page, option: str = "text", **kwargs: Any) -> Any:
 
     Such a dictionary holds the file of each picture on the page, and MuPDF decodes a picture that
     is not stored as a JPEG and encodes it again for that: 0.25 s for 1,500 x 1,500 pixels, on each
-    of the 13 to 19 reads of a page. Nobody here reads those files. `TEXT_PRESERVE_IMAGES` stays as
-    the caller has it all the same: without the pictures in the text page MuPDF joins the text on
-    both sides of one, and the page has other lines and blocks."""
+    of the 13 to 19 reads of a page. Nobody here reads those files, but a crop drawn later needs
+    the decoded picture, so that stays (`_decode`: a look in MuPDF's store once it is there).
+    `TEXT_PRESERVE_IMAGES` stays as the caller has it too: without the pictures in the text page
+    MuPDF joins the text on both sides of one, and the page has other lines and blocks."""
     flags = _flags(kwargs, pymupdf.TEXTFLAGS_DICT)
     textpage = kwargs.get("textpage")
     pictures = textpage is not None or flags & pymupdf.TEXT_PRESERVE_IMAGES
@@ -103,6 +104,8 @@ def _pictures_aside(textpage: pymupdf.TextPage) -> Generator[None]:
         if at.block.type == mupdf.FZ_STEXT_BLOCK_IMAGE:
             box = at.block.bbox
             boxes.append((box, (box.x0, box.y0, box.x1, box.y1)))
+            if mupdf.ll_fz_contains_rect(stored.mediabox, box):
+                _decode(mupdf.FzStextBlock(at.block).i_image())
         at = mupdf.ll_fz_stext_page_block_iterator_next_dfs(at)
     try:
         for box, _ in boxes:
@@ -111,6 +114,29 @@ def _pictures_aside(textpage: pymupdf.TextPage) -> Generator[None]:
     finally:
         for box, place in boxes:
             box.x0, box.y0, box.x1, box.y1 = place
+
+
+def _decode(image: Any) -> None:
+    """Leave the picture decoded whole in MuPDF's store, as PyMuPDF does when it encodes it, and
+    its mask: a drawing of a part of the page takes its pixels from there. Without it MuPDF
+    decodes only the part it draws, and sets it down up to half a pixel off."""
+    mupdf = pymupdf.mupdf
+    for part in (image if _encoded(image) else None, image.mask()):
+        if part is not None and part.m_internal:
+            # A broken picture has no pixels to leave.
+            with suppress(RuntimeError, mupdf.FzErrorBase):
+                mupdf.fz_get_unscaled_pixmap_from_image(part)
+
+
+def _encoded(image: Any) -> bool:
+    """Whether PyMuPDF encodes this picture. The rest it hands on as the file stores them: a JPEG
+    (not one in CMYK, whose colors it turns round) and its like."""
+    mupdf = pymupdf.mupdf
+    stored = mupdf.ll_fz_compressed_image_buffer(image.m_internal)
+    kind = stored.params.type if stored else mupdf.FZ_IMAGE_UNKNOWN
+    if kind < mupdf.FZ_IMAGE_BMP or kind == mupdf.FZ_IMAGE_JBIG2:
+        return True
+    return kind == mupdf.FZ_IMAGE_JPEG and image.n() == 4
 
 
 @contextmanager
