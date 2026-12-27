@@ -89,6 +89,9 @@ def _is_worker(config) -> bool:
 def pytest_collection_modifyitems(config, items):
     spec = config.getoption("--shard")
     config._shard_collected = [item.nodeid for item in items]
+    for item in items:  # what `--dist loadgroup` keeps on one worker (tests/_sharding.py)
+        if item.get_closest_marker("xdist_group") is None:
+            item.add_marker(pytest.mark.xdist_group(_sharding.unit(item)))
     report = config.getoption("--shard-report")
     # Under xdist the controller never collects; one worker saves the full collection.
     if report and _is_worker(config) and config.workerinput["workerid"] == "gw0":

@@ -19,7 +19,7 @@ printed pages read differently.
 | EPUB validators | `tests/test_export_epub_validators.py` skips unless EPUBCheck and DAISY Ace are installed: set `EPUBCHECK_JAR` (needs Java; `JAVA` if not on PATH) and `ACE` (for example `npx -y @daisy/ace`). CI runs them in `epub.yml` |
 | `make test-fast` | Unit tests in parallel (`pytest -n auto`, pytest-xdist), without the Postgres, browser, network, live-model and slow markers |
 | `make test-network` | Live OpenStax API test (`pytest -m network`) |
-| Workflow suite | `uv run pytest -m workflow -n auto --dist loadfile -rs`: the corpus's files through the real app, from recorded model answers, at no cost (docs/eval.md, "Recording and replay"). Needs `make table-model` and `uv run python -m readablestem.eval.corpus check --fetch` once |
+| Workflow suite | `uv run pytest -m workflow -n auto --dist loadgroup -rs`: the corpus's files through the real app, from recorded model answers, at no cost (docs/eval.md, "Recording and replay"). Needs `make table-model` and `uv run python -m readablestem.eval.corpus check --fetch` once |
 | `make lint` | `ruff check` + `ruff format --check` + `scripts/dead_code.py` (a function, class, method or property of the package that nothing in `src` or `scripts` calls; tests do not count) |
 | `make fmt` | Format and auto-fix |
 | `make ci-local` | What CI's `static` and `pytest` jobs run (ruff, ty, the unused-code check, pytest), on 3.12 and again on 3.14 (`.local/venv-3.14`). Run it before pushing |
@@ -84,7 +84,8 @@ Jobs, by check name:
 | `pytest (shard i/3)` | The offline suite on Python 3.12, in three shards |
 | `every test ran in exactly one shard` | Fails if any collected test ran in no shard or in two, or if a route of the app gave no test its own answer |
 | `pytest -m browser (Playwright Chromium, shard i/2)` | Browser tests, two shards of three xdist workers each |
-| `workflow suite (replay of the recorded answers) and LaTeX source` | `pytest -m workflow`: corpus files converted by the real app from recorded answers. Tests that need answers kept out of the repository are skipped and listed. The same job installs LaTeXML and bubblewrap, runs `ops sandbox-probe` and the LaTeX source tests with `READABLESTEM_REQUIRE_SANDBOX_TESTS=1`, so a missing sandbox fails |
+| `workflow suite (replay of the recorded answers, shard i/2)` | `pytest -m workflow`: corpus files converted by the real app from recorded answers, in two shards. Tests that need answers kept out of the repository are skipped and listed. LaTeXML and bubblewrap are installed and `READABLESTEM_REQUIRE_SANDBOX_TESTS=1` is set, since the hostile-input files include LaTeX sources |
+| `LaTeX source in the real sandbox` | Installs LaTeXML and bubblewrap, runs `ops sandbox-probe` and the LaTeX source tests with `READABLESTEM_REQUIRE_SANDBOX_TESTS=1`, so a missing sandbox fails |
 | `CI passed` | Fails if any job failed or was cancelled; require this one in branch protection |
 
 The other jobs (`postgres`, `docker`, `pip-audit`, `eval gate`, `gitleaks`) are described in
@@ -106,8 +107,11 @@ run on changes to the export. No workflow calls a paid model: the live measureme
 **Shards.** `pytest --shard 2/3` runs the second of three shards (`tests/_sharding.py`,
 hooks in `tests/conftest.py`). Test files are dealt to shards longest first, by the durations
 in `tests/shard_durations.json` (tests of 0.05 s or more; every other test counts 0.02 s).
-A file is never split, so module-scoped servers and browsers start once. A new file needs no
-entry: it gets the default weight and lands in exactly one shard. Each shard writes a report
+A file is never split, so module-scoped servers and browsers start once. A file may group its
+tests with `pytest.mark.xdist_group` instead: then each group is dealt out on its own (the
+hostile-input workflow groups by case, so its cases spread over the shards). Every other test
+gets its file as its group, so `--dist loadgroup` keeps the same units on one worker. A new
+file needs no entry: it gets the default weight and lands in exactly one shard. Each shard writes a report
 with `--shard-report`, and `scripts/check_shards.py` (job `every test ran in exactly one
 shard`) fails if the shards collected different tests, or a collected test ran in none or in
 two.
@@ -126,8 +130,8 @@ uv run pytest -n 4 --dist loadfile -m "not network and not live_model and not sl
   --shard-record tests/shard_durations.json
 ```
 
-To change the shard count, edit the matrix and `SHARD` of `pytest` and the count in
-`shard-coverage` in `ci.yml`.
+To change a shard count, edit the matrix and `SHARD` of the job (`pytest`, `browser` or
+`workflows`) and its count in `shard-coverage` in `ci.yml`.
 
 **Browser tests in parallel.** `pytest -m browser -n 3 --dist loadfile --shard i/2` (two
 jobs, also checked by `every test ran in exactly one shard`): each worker starts
