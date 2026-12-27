@@ -625,7 +625,10 @@ class PendingUpload(Base):
     filename: Mapped[str] = mapped_column(String(255))
     pages: Mapped[int] = mapped_column(Integer)
     size_bytes: Mapped[int] = mapped_column(Integer)
-    content: Mapped[bytes] = mapped_column(LargeBinary)
+    # The file, up to `MAX_LARGE_UPLOAD_MB`, deferred like `Job.result_json`: listing, checking or
+    # deleting a waiting file does not load it. What reads it asks for it with the row
+    # (`routes.parts.owned_pending`); a detached row cannot fetch it.
+    content: Mapped[bytes] = mapped_column(LargeBinary, deferred=True)
     # The choices made with the upload, applied to every part: the course, exam mode, how
     # long to keep the documents.
     course_id: Mapped[str | None] = mapped_column(

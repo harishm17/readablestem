@@ -6,6 +6,9 @@
   refused as unreadable.
 - A file whose check takes too long is told so, with what to do, and is no longer called damaged. The same
   holds for a Word or PowerPoint file that takes too long to turn into a PDF.
+- My documents and the page chooser stay quick while a large file waits for its pages to be chosen: the file
+  is read from the database only to show the chooser and to cut out parts. With a 96 MB file waiting, My
+  documents takes 15 ms of server time, not 570.
 
 ## Pipeline 0.5.42, render 19 (2026-12-27): the whole site redrawn and reworded, and review asks only what matters
 
