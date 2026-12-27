@@ -6,6 +6,8 @@
   refused as unreadable.
 - A file whose check takes too long is told so, with what to do, and is no longer called damaged. The same
   holds for a Word or PowerPoint file that takes too long to turn into a PDF.
+- Opening a document's page or its record takes about a quarter of the work it did, and the next question in
+  review comes up faster. While a large document is being made, other pages no longer wait seconds for it.
 - A finished document opens at once the first time. Its page is made before the document is called done,
   which comes a few seconds later than before. A long document of scans then opens in under a second, not
   half a minute, and is ready to read sooner overall. The job page names that step.
@@ -24,6 +26,14 @@
 - A long document of photographed pages converts. Its pictures come back in several messages, up to 400 MB
   in all; before, more than 128 MB (about 33 pages) ended the job as if the file had crashed the converter.
   A document over the new limit is told so, and to split it into smaller parts.
+- My documents no longer slows down with documents that have converted only in part: a list of 20 with 5 of
+  them takes 25 ms of server time, not 500.
+- “Listen as a student” loads each picture when it is chosen, not all of them with the page. On the demo the
+  page is 21 kB, not 353, and Play is ready in about a second.
+- The storage check at upload adds up a person's documents without reading them: 17 ms for 40 documents, not
+  172.
+- The web process holds about a quarter less memory in everyday use (`MALLOC_ARENA_MAX=2`).
+- A database upgrade writes its log lines as information, not as errors.
 
 ## Pipeline 0.5.42, render 19 (2026-12-27): the whole site redrawn and reworded, and review asks only what matters
 

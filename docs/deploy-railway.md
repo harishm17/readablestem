@@ -448,7 +448,7 @@ answer (the web process's first 0.3 GB is in it) and 0.9 GB for what else the we
 the least: a dense 100-page document and the web process fit, but not hostile uploads that fill every cap beside
 them (the kernel then ends the process it picks, first of all the conversion).
 
-**CPU.** One vCPU is enough (deploy.md: about 20 CPU-seconds for a 30-page document, about 25 for 100 pages and 35 for 100 pages with 51 MB of pictures, measured 2026-11-03 on one CPU with fake models: 31 s and 44 s of wall time). Replicas: 1.
+**CPU.** One vCPU is enough (deploy.md: about 20 CPU-seconds for a 30-page document, about 25 for 100 pages and 35 for 100 pages with 51 MB of pictures, measured 2026-11-03 on one CPU with fake models: 31 s and 44 s of wall time). The service may use the plan's 8 vCPU (`railway metrics --cpu`, 2026-12-27), so timings taken on one CPU are the worst case. Replicas: 1.
 
 **Request size.** `MAX_LARGE_UPLOAD_MB=100` (and `MAX_UPLOAD_MB=50`) apply. The app enforces its own limits: it refuses a request whose declared length or
 streamed size is over `MAX_LARGE_UPLOAD_MB` (middleware in `web/security.py`, `web/uploads.py`) and

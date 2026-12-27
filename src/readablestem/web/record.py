@@ -39,7 +39,7 @@ from readablestem.core.types import (
     Kind,
     Status,
 )
-from readablestem.pipeline import checked, checked_words
+from readablestem.pipeline import checked_words
 from readablestem.pipeline import notices as notice_rules
 from readablestem.pipeline.checked import CheckedSummary
 from readablestem.pipeline.checked_words import plural
@@ -652,12 +652,14 @@ def build(
     title_chosen: bool,
     contact_set: bool,
     exam_mode: bool,
+    summary: CheckedSummary,
     downloaded_formats: list[str] | None = None,
     state: Any = None,
     scans_offered: bool = False,
 ) -> Record:
     """The record from a finished job's parts. `edits` are its `ReviewEdit` rows (any
-    order); `who` maps a user id to the name shown for them; `state` is the job's
+    order); `who` maps a user id to the name shown for them; `summary` is the
+    result's `checked.of_result`, which `state` was read from too; `state` is the job's
     `states.State`, whose label and gap notes the record prints. `who` and `file_who` map a
     user id to the words that name the person on the page and in the CSV (`shares.names_of`).
     `review_url` is the review screen's address for a reader who may open it, else None: the
@@ -680,7 +682,6 @@ def build(
     not_read = outcome.not_read_pages(result)  # 0-based
     ref = _item_ref(result, review_url)
     counts = job_page.breakdown(result.fixes)
-    summary = checked.of_result(result)
     decisions = []
     ordered = sorted(edits, key=lambda e: (as_utc(e.created_at) or e.created_at, e.id))
     relabeled = [e for e in ordered if _relabel_mark(e) is not None]
