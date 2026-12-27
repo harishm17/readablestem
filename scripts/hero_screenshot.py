@@ -52,7 +52,7 @@ def main() -> None:
         top, bottom = page.evaluate(
             "() => { const e = [...document.querySelectorAll('.equation-labelled')]"
             ".find(e => e.querySelector('.equation-label').textContent.trim().endsWith('2.4'));"
-            "const f = e.previousElementSibling.previousElementSibling;"
+            "let f = e; while (f.tagName !== 'FIGURE') f = f.previousElementSibling;"
             "return [f.getBoundingClientRect().top + scrollY,"
             " e.nextElementSibling.getBoundingClientRect().bottom + scrollY]; }"
         )
