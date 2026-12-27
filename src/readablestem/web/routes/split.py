@@ -2312,9 +2312,9 @@ def _render_failed(job_id: str, exc: page_images.RenderFailed, what: str) -> Res
     log_event(logger, "page_image_failed", job_id=job_id, what=what, code=exc.code)
     if isinstance(exc, page_images.RenderLimited):  # this user's own burst: slow down
         headers = IMAGE_HEADERS | {"Retry-After": "2"}
-        return Response("Too many images at once.", status_code=429, headers=headers)
+        return Response("Too many pictures at once.", status_code=429, headers=headers)
     headers = IMAGE_HEADERS | {"Retry-After": "5"}
-    return Response("The image could not be made.", status_code=503, headers=headers)
+    return Response("The picture could not be made.", status_code=503, headers=headers)
 
 
 @router.get("/jobs/{job_id}/pages/{number}.png")

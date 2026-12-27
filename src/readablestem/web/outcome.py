@@ -161,7 +161,7 @@ def _decided_pages(data: Mapping[str, Any]) -> set[int]:
     }
 
 
-KEPT = "The HTML keeps their original images, marked “Not converted”."
+KEPT = "The HTML keeps the original pictures of them, marked “Not converted”."
 
 # Why an equation, figure or table failed when the model service is the cause: it returned errors or
 # did not answer in time.
@@ -846,7 +846,7 @@ def _pages_message(result_json: dict[str, Any] | None) -> str:
         it = _plural(len(missed), "it", "they")
         sentences.append(
             f"{_pages_text(missed)} {_plural(len(missed), 'was', 'were')} sent to be read "
-            f"from an image, but {it} could not be read this time."
+            f"from a picture, but {it} could not be read this time."
         )
     for reason, (one, many) in PAGE_WORDS.items():
         pages = [p for p in by_reason.get(reason) or [] if p not in tried]

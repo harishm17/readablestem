@@ -1525,7 +1525,7 @@ def apply_group(
 # decision: keep them as pictures, marked "Not converted". A kept image has no proposal,
 # so the decision is the same as "Keep as picture" (reject) on each of them.
 KEPT_IMAGE_ONLY = (
-    "This stays an image of the original, marked “Not converted”: there is nothing else "
+    "This stays a picture of the original, marked “Not converted”: there is nothing else "
     "to choose for it."
 )
 

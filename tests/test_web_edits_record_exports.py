@@ -124,7 +124,7 @@ def test_the_record_lists_every_new_kind_of_decision_with_who_and_when(review):
     # What the instructor did by hand is counted, and what the tool did not check is said.
     summary = {r["item"]: r["detail"] for r in record_rows(review) if r["section"] == "summary"}
     assert summary["Pictures added by hand"] == "1" and summary["Equations marked by hand"] == "1"
-    assert summary["Images described in words"] == "1"
+    assert summary["Pictures described in words"] == "1"
     assert summary["Pages left out of the student file"] == "2"
     words = text_of(review.browser.get(f"/jobs/{review.job_id}/record").text)
     assert "Page 2 was left out by the person" in words

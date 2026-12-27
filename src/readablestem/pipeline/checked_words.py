@@ -132,7 +132,7 @@ def review_sentence(s: CheckedSummary) -> str:
     """Not reviewed by a person; or that the instructor read the version against the
     original, how many items they reviewed, each with its day, and how many they kept although
     they differ. Only what a person did is counted: an optional note nobody opened is the
-    instructor's to look at (`notes_line`), not a doubt a student can act on."""
+    instructor's to look at, not a doubt a student can act on."""
     if not s.reviewed:
         return NOT_REVIEWED
     said = []
@@ -446,17 +446,6 @@ def card_equations(s: CheckedSummary) -> str:
         if n:
             text += f"; {n} {'is' if n == 1 else 'are'} shown as {shown}"
     return f"{text}."
-
-
-def notes_line(s: CheckedSummary) -> str:
-    """The optional notes nobody opened, never counted as reviewed ("" when none)."""
-    u = s.unopened
-    if not u:
-        return ""
-    return (
-        f"{plural(u, 'item')} {'was' if u == 1 else 'were'} accepted by the tool with an "
-        "optional note nobody has opened, so not reviewed"
-    )
 
 
 NOTES_HOLD = "None holds up the file."

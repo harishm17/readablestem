@@ -1033,10 +1033,6 @@ class Finish:
     def source_name(self) -> str:
         return checked_words.source_noun(self.summary.origin)
 
-    @property
-    def notes_line(self) -> str:
-        return checked_words.notes_line(self.summary)
-
 
 def draft_sentence(fixes: list[Fix], origin: str = "pdf") -> str:
     """What students get when a draft is downloaded with decisions open. An equation of a Word
@@ -1051,7 +1047,7 @@ def draft_sentence(fixes: list[Fix], origin: str = "pdf") -> str:
         sentences.append(f"For {kinds}, students will get the tool's suggestion as it is.")
     if images:
         kinds = kinds_phrase(dict(Counter(word_kind(f) for f in images)))
-        verb, shown = ("is", "an image") if len(images) == 1 else ("are", "images")
+        verb, shown = ("is", "a picture") if len(images) == 1 else ("are", "pictures")
         sentences.append(f"{kinds[0].upper()}{kinds[1:]} {verb} {shown} marked “Not converted”.")
     if written:
         kinds = kinds_phrase(dict(Counter(word_kind(f) for f in written)))

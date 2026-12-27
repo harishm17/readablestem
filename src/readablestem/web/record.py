@@ -84,7 +84,7 @@ ACTION_WORDS = {
     "reject": strings.KEPT_ORIGINAL,
     "add_data_table": "Added a data table",  # (records from before render 17)
     # Edits no decision on a proposal covers (T3-5, T3-16).
-    "describe": "Described the image in words",
+    "describe": "Described the picture in words",
     "edit_text": "Changed the words of the text",
     "make_heading": "Made a heading of a paragraph",
     "set_role": "Made a paragraph a sidebar or a quotation, or took that off",
@@ -587,14 +587,14 @@ ADDED_ID = re.compile(r"p\d+-x\d+")
 
 def by_hand_counts(result: DocumentResult) -> dict[str, int]:
     """What the instructor added or described by hand, from the stored result: pictures and
-    equations added (their ids have an "x"), images described in words."""
+    equations added (their ids have an "x"), pictures described in words."""
     elements = [*result.elements, *(e for held in result.omitted for e in held.elements)]
     fixes = [*result.fixes, *(f for held in result.omitted for f in held.fixes)]
     added = [e for e in elements if ADDED_ID.fullmatch(e.id)]
     counts = {
         "Pictures added by hand": sum(1 for e in added if e.kind is Kind.FIGURE),
         "Equations marked by hand": sum(1 for e in added if e.kind is Kind.EQUATION),
-        "Images described in words": sum(1 for f in fixes if f.described),
+        "Pictures described in words": sum(1 for f in fixes if f.described),
     }
     return {name: n for name, n in counts.items() if n}
 
@@ -602,11 +602,11 @@ def by_hand_counts(result: DocumentResult) -> dict[str, int]:
 def by_hand_not_checked(result: DocumentResult) -> list[str]:
     lines = []
     counts = by_hand_counts(result)
-    if counts.get("Images described in words"):
+    if counts.get("Pictures described in words"):
         lines.append(
-            f"{counts['Images described in words']} images are described in words by the "
+            f"{counts['Pictures described in words']} pictures are described in words by the "
             "person. The tool checked the description's form (its length, no web address, not "
-            "a file name), not whether it says what the image shows."
+            "a file name), not whether it says what the picture shows."
         )
     added = counts.get("Pictures added by hand", 0)
     if added:

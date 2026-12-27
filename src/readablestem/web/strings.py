@@ -63,7 +63,3 @@ MODEL_READS_TODAY = "Model reads today"
 # look at the results") and as the label of the box.
 OPT_IN = "let ReadableSTEM look at the results"
 OPT_IN_LABEL = f"Also {OPT_IN}"
-
-# The practice document, and the public demo.
-OPEN_SAMPLE = "Open the sample document"
-SEE_DEMO = "See the demo first (no sign-in)"

@@ -629,7 +629,7 @@ REASON_MESSAGES: dict[str, str] = {
     # Orchestrator (pipeline.run)
     "internal_error": "Something went wrong while this item was processed, so the original "
     "is kept, but you can still fill it in yourself.",
-    "crop_error": "The image of this item could not be cut out of the PDF, so the model never "
+    "crop_error": "The picture of this item could not be cut out of the PDF, so the model never "
     "saw it.",
     # LaTeX source (readablestem.source)
     "source_figure_missing": "This figure has no picture this tool could read from the "
@@ -645,12 +645,12 @@ REASON_MESSAGES: dict[str, str] = {
     # Pages and handwriting kept as pictures before any model work (pipeline.page_type).
     # Final wording for the beta (handwriting design, section 3.3).
     # Where such pages are read when asked for, `explain_reason` adds how to ask.
-    "handwritten_page": "This page is handwritten and was not converted, so it is kept as an "
-    "image, marked “Not converted”.",
-    "scanned_page": "This page is a scanned image and was not converted, so it is kept as an "
-    "image, marked “Not converted”.",
-    "unread_page": "Nothing on this page could be read as text, so the page is kept as an "
-    "image, marked “Not converted”.",
+    "handwritten_page": "This page is handwritten and was not converted, so it is kept as a "
+    "picture, marked “Not converted”.",
+    "scanned_page": "This page is a scan and was not converted, so it is kept as a "
+    "picture, marked “Not converted”.",
+    "unread_page": "Nothing on this page could be read as text, so the page is kept as a "
+    "picture, marked “Not converted”.",
     "page_read_failed": "This page could not be read, so it is kept as a picture, marked "
     "“Not converted”. The rest of the document was read.",
     "page_not_rendered": "This page could not be shown, so nothing was read from it and the "

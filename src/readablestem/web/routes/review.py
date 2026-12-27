@@ -202,7 +202,7 @@ DONE_MESSAGES = {
     "accept": "Kept as it is.",
     "edit": "Saved. Students get this version.",
     "reject": "The original from the PDF is kept in the document.",
-    DESCRIBE: "Your description is now the alt text of the image: students using a screen "
+    DESCRIBE: "Your description is now the alt text of the picture: students using a screen "
     "reader hear it.",
 }
 DESCRIPTION_REMOVED = "The description was taken away."
@@ -920,7 +920,7 @@ def reading_note(result: DocumentResult, pages: list[int]) -> str:
             reason = READING_FAILED.get(record.outcome, READING_FAILED_OTHER)
             why.setdefault(reason, []).append(record.page + 1)
     return " ".join(
-        f"The tool tried to read {pages_phrase(found).lower()} from an image, but {reason}."
+        f"The tool tried to read {pages_phrase(found).lower()} from a picture, but {reason}."
         for reason, found in why.items()
     )
 
