@@ -69,7 +69,7 @@ CLOCKS = {
     ("pipeline/figure_images.py", "student_image"): CACHE,
     ("pipeline/figure_images.py", "_keep"): CACHE,
     ("pipeline/figure_images.py", "_on_time"): CACHE,
-    ("pipeline/layout/figures.py", "_digests"): ENDS_JOB,
+    ("pipeline/layout/figures.py", "_image_infos"): ENDS_JOB,
     ("pipeline/layout/figures.py", "_image_xrefs"): ENDS_JOB,
     ("pipeline/layout/figures.py", "_plain_image"): ENDS_JOB,
     ("pipeline/layout/figures.py", "_charge"): ENDS_JOB,

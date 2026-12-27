@@ -1170,7 +1170,7 @@ page (size, PDF page label, text rows, big pictures) and the file's `/Creator`.
   last page (`slides._repeats`): each row is a whole row there (the same text exactly, not a part
   of a longer row), the rows are in the same order and within 10 % of the page of where they were,
   and every picture and drawing is there too. Pictures are every raster image (a digest of its
-  pixels, made once for each page: `figures._digests`; empty ones skipped) and the vector drawings in the body
+  pixels, `get_image_info(hashes=True)`, empty ones skipped) and the vector drawings in the body
   (kind, color and box; the top fifth and bottom 12 % are the headline and footline), each within
   3 pt of where it was. A page's pictures and drawings are read only when its rows are all on
   the frame's last page (`slides.LazyMarks`), so a file that is not a deck never decodes its pictures

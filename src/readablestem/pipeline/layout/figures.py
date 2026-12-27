@@ -191,33 +191,14 @@ def _image_infos(page: pymupdf.Page, *, hashes: bool = False) -> list[dict[str, 
     whose images are all within the pixel budget: hashing decodes them (twice a page's
     images, on every call, in PyMuPDF's own `xrefs=True`), so on a page with one over it the
     infos come without digests."""
-    infos = page.get_image_info()
     if not hashes or not _images_in_budget(page):
-        return infos
-    return [
-        {**info, "digest": digest}
-        for info, digest in zip(infos, _digests(page, infos), strict=True)
-    ]
-
-
-def _digests(page: pymupdf.Page, infos: list[dict[str, Any]]) -> list[bytes]:
-    """The digest of each picture of `infos` (`page.get_image_info()`). Making them decodes every
-    picture of the page, and three steps ask, each with a page object of its own: the document
-    keeps the digests (16 bytes a picture) and gives them again while the page draws the same
-    pictures in the same places."""
-    doc, number = _where(page)
-    memo = _decode_memo(doc)
-    drawn = hash(tuple((i["bbox"], i["transform"], i["width"], i["height"]) for i in infos))
-    kept = memo.pages.get(number)
-    if kept is not None and kept[0] == drawn:
-        return kept[1]
+        return page.get_image_info()
+    memo = _decode_memo(_where(page)[0])
     started = time.perf_counter()
     try:
-        digests = [info["digest"] for info in page.get_image_info(hashes=True)]
+        return page.get_image_info(hashes=True)
     finally:
         _charge(memo, started)
-    memo.pages[number] = (drawn, digests)
-    return digests
 
 
 def _image_xrefs(page: pymupdf.Page, count: int) -> list[int]:
@@ -232,10 +213,10 @@ def _image_xrefs(page: pymupdf.Page, count: int) -> list[int]:
         return [0] * count
     listed = doc.get_page_images(number)
     if _images_in_budget(page):
-        digests = _digests(page, infos)
         memo = _decode_memo(doc)
         started = time.perf_counter()
         try:
+            hashed = page.get_image_info(hashes=True)
             by_digest: dict[bytes, int] = {}
             for item in listed:
                 xref = item[0]
@@ -244,7 +225,7 @@ def _image_xrefs(page: pymupdf.Page, count: int) -> list[int]:
                 by_digest[memo.digests[xref]] = xref
         finally:
             _charge(memo, started)
-        xrefs = [by_digest.get(digest, 0) for digest in digests]
+        xrefs = [by_digest.get(info.get("digest"), 0) for info in hashed]
     else:
         by_size: dict[tuple[int, int], list[int]] = {}
         for item in listed:
@@ -275,7 +256,6 @@ class _DecodeMemo:
     def __init__(self) -> None:
         self.answers: dict[int, bool] = {}
         self.digests: dict[int, bytes] = {}  # a digest of each image's pixels, by xref
-        self.pages: dict[int, tuple[int, list[bytes]]] = {}  # by page number (`_digests`)
         self.spent_s = 0.0
 
 
