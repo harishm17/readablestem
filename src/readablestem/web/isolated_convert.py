@@ -111,6 +111,9 @@ CPU_FACTOR = float(protocol.MAX_THREADS)
 # which records the failure as "timeout", always fires first.
 DEADLINE_SLACK_S = 5.0
 REAP_WAIT_S = 5.0
+# How long the child may take to read one answer. Its reader does nothing else, so a child that
+# does not is broken or hostile, and the loop that answers it is the one that ends it.
+REPLY_LIMIT_S = 60.0
 # Environment the child needs besides `core.childenv`: where the table model file is.
 _EXTRA_ENV = ("TABLE_MODEL_DIR", "XDG_CACHE_HOME", "HOME", sandbox.BACKEND_ENV)
 # Settings the child does not get: where the database is, and who the people are.
@@ -119,6 +122,8 @@ _NOT_FOR_CHILD = frozenset({"database_url", "admin_emails"})
 MAX_IMAGES_PER_REQUEST = 32
 # The longest code or element id of a reported pair the parent logs.
 MAX_REPORTED_CHARS = 120
+# The longest name of a picture: what its column holds (`db.Blob.element_id`).
+MAX_NAME_CHARS = 64
 # Requests the child may have open at once: twice the steps it runs at once (a pass has its
 # own pool), at least this many; more
 # is not the pipeline, and each costs a thread here.
@@ -440,6 +445,7 @@ class _Conversion:
         self.max_in_flight = max(MIN_IN_FLIGHT, 2 * concurrency)
         self.killed_before = cgroup_oom_kills()
         self.send_lock = threading.Lock()
+        self.unread = False  # the child does not read its answers (`REPLY_LIMIT_S`)
         self.proc: subprocess.Popen[bytes] | None = None
         # The child's confinement (`sandbox.confined`), ended once the child is reaped.
         self.confinement = ExitStack()
@@ -522,7 +528,7 @@ class _Conversion:
         assert sock is not None
         try:
             while (parts := protocol.read_frame(sock, admit=self._admit)) is not None:
-                self.frames.put((parts, sum(len(p) for p in parts)))
+                self.frames.put((parts, protocol.held_size([len(p) for p in parts])))
         except ValueError:  # over a limit (`_admit`'s too), or not a frame
             self.refused = True
         except OSError as exc:  # the socket failed under the reader: the end, and why
@@ -556,12 +562,32 @@ class _Conversion:
                 self.kept += size
             self.held_changed.notify_all()
 
-    def _send(self, parts: list[bytes]) -> None:
+    def _send(self, parts: list[bytes], limit_s: float | None = None) -> None:
+        """Send the child one frame. With `limit_s`, TimeoutError (and `unread`) when it has not
+        read it by then, or once the conversion is cancelled while it does not."""
         sock = self.sock
         if sock is None:
             raise OSError("closed")
-        with self.send_lock:
-            protocol.write_frame(sock, parts)
+        give_up = None
+        if limit_s is not None:
+            deadline = time.monotonic() + limit_s
+
+            def give_up() -> bool:
+                cancelled = self.cancelled is not None and self.cancelled()
+                return cancelled or time.monotonic() > deadline
+
+        if not self.send_lock.acquire(timeout=-1 if limit_s is None else limit_s):
+            self.unread = True
+            raise TimeoutError("the child does not read")
+        try:
+            if self.unread:
+                raise TimeoutError("the child does not read")
+            protocol.write_frame(sock, parts, give_up=give_up)
+        except TimeoutError:  # part of the frame went: nothing after it can be read
+            self.unread = True  # `run` ends the child
+            raise
+        finally:
+            self.send_lock.release()
 
     def _reply(self, ident: int, *, value: Any = None, error: protocol.ErrorWire | None = None):
         try:
@@ -572,9 +598,9 @@ class _Conversion:
                 data = pickle.dumps(message)
             except Exception as exc:  # an answer that cannot be sent is a failed request
                 data = pickle.dumps({"id": ident, "error": protocol.error_to_wire(exc)})
-            self._send([data])
+            self._send([data], REPLY_LIMIT_S)
         except OSError:
-            pass  # the child was killed while the request ran
+            pass  # the child was killed while the request ran, or does not read (`unread`)
 
     def kill_group(self) -> None:
         """End the child and everything it started (`sandbox.stop`: its supervisor kills and
@@ -618,6 +644,9 @@ class _Conversion:
                 if deadline is not None and time.monotonic() > deadline:
                     log_event(logger, "conversion_child_timeout", logging.WARNING)
                     raise ConversionTimeout("the conversion ran past its time limit")
+                if self.unread:
+                    log_event(logger, "conversion_child_protocol", logging.ERROR, what="unread")
+                    raise ConversionCrashed("the child does not read its answers")
                 try:
                     item = self.frames.get(timeout=POLL_S)
                 except queue.Empty:
@@ -652,8 +681,7 @@ class _Conversion:
         self.kill_group()  # whatever it started (the render probes) goes with it
         self.reap()
         if self.refused:
-            log_event(logger, "conversion_child_frame_refused", logging.ERROR)
-            return ConversionTooLarge("the child sent more than a result may be")
+            return self._too_large()
         if code is not None and code < 0:
             number = -code
             kills = cgroup_oom_kills()
@@ -681,6 +709,11 @@ class _Conversion:
                 log_event(logger, "conversion_child_unavailable", logging.ERROR, exit_code=code)
                 return ConversionUnavailable("the child could not run")
         return ConversionCrashed("the child ended without an answer")
+
+    @staticmethod
+    def _too_large() -> ConversionTooLarge:
+        log_event(logger, "conversion_child_frame_refused", logging.ERROR)
+        return ConversionTooLarge("the child sent more than a result may be")
 
     # ------------------------------------------------------------------ messages
 
@@ -918,14 +951,14 @@ class _Conversion:
         if not (
             isinstance(ids, list)
             and len(ids) == len(blobs) > 0
-            and all(isinstance(i, str) for i in ids)
+            and all(isinstance(i, str) and len(i) <= MAX_NAME_CHARS for i in ids)
         ):
             raise _Protocol("crops")
         crops = dict(zip(ids, blobs, strict=True))
         if len(crops) != len(ids) or not self.crops.keys().isdisjoint(crops):
             raise _Protocol("crops")
         if len(self.crops) + len(crops) > protocol.MAX_PARTS:
-            raise ConversionTooLarge("the child sent more than a result may be")
+            raise self._too_large()
         return crops
 
     def _done(self, header: dict[str, Any]) -> ConversionOutput:

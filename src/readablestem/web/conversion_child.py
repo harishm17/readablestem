@@ -35,6 +35,7 @@ import contextlib
 import json
 import os
 import pickle
+import select
 import signal
 import socket
 import struct
@@ -59,6 +60,8 @@ MAX_FRAME_BYTES = 128 * 1024 * 1024
 CROPS_FRAME_BYTES = 8 * 1024 * 1024
 MAX_PARENT_FRAME_BYTES = 512 * 1024 * 1024
 MAX_PARTS = 100_000
+# What a part takes in memory beside its bytes, about: a frame of empty parts is not free.
+PART_BYTES = 100
 _COUNT = struct.Struct(">I")
 _LENGTH = struct.Struct(">Q")
 
@@ -80,11 +83,36 @@ MAX_THREADS = 4
 # --------------------------------------------------------------------------- frames
 
 
-def write_frame(sock: socket.socket, parts: Sequence[bytes]) -> None:
+def write_frame(
+    sock: socket.socket, parts: Sequence[bytes], *, give_up: Callable[[], bool] | None = None
+) -> None:
+    """Send one frame. `give_up` is asked now and then while the other end does not read: once it
+    says yes, TimeoutError. Part of the frame may have gone, so the stream is of no use then."""
     head = _COUNT.pack(len(parts)) + b"".join(_LENGTH.pack(len(p)) for p in parts)
-    sock.sendall(head)
-    for part in parts:
-        sock.sendall(part)
+    for data in (head, *parts):
+        if give_up is None:
+            sock.sendall(data)
+        else:
+            _send_unless(sock, data, give_up)
+
+
+def _send_unless(sock: socket.socket, data: bytes, give_up: Callable[[], bool]) -> None:
+    # (not `settimeout`: it would hold for the thread that reads this socket too)
+    room = select.poll()
+    room.register(sock, select.POLLOUT)
+    left = memoryview(data)
+    while left:
+        try:
+            left = left[sock.send(left, socket.MSG_DONTWAIT) :]
+        except BlockingIOError:
+            if give_up():
+                raise TimeoutError("the other end does not read") from None
+            room.poll(200)  # ms
+
+
+def held_size(sizes: Sequence[int]) -> int:
+    """What a frame with parts of these sizes takes of the reader's memory."""
+    return sum(sizes) + PART_BYTES * (len(sizes) + 2)  # (2: the frame itself)
 
 
 def _read_exact(sock: socket.socket, size: int) -> bytearray | None:
@@ -109,7 +137,7 @@ def read_frame(
 ) -> list[bytearray] | None:
     """The parts of the next frame; None at the end of the stream (a frame cut short is
     the end too). Raises ValueError for a frame larger than `limit` or with too many parts.
-    `admit(total_size)` is called once the sizes are known, before any part is allocated: it
+    `admit(held_size)` is called once the sizes are known, before any part is allocated: it
     may wait (to bound what is held) and returns False to stop reading (the stream ends)."""
     raw = _read_exact(sock, _COUNT.size)
     if raw is None:
@@ -123,7 +151,7 @@ def read_frame(
     sizes = [_LENGTH.unpack_from(raw, i * _LENGTH.size)[0] for i in range(count)]
     if sum(sizes) > (MAX_FRAME_BYTES if limit is None else limit):
         raise ValueError("frame too large")
-    if admit is not None and not admit(sum(sizes)):
+    if admit is not None and not admit(held_size(sizes)):
         return None
     parts = []
     for size in sizes:

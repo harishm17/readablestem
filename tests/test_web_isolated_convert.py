@@ -14,6 +14,7 @@ import random
 import re
 import socket
 import subprocess
+import sys
 import threading
 import time
 from datetime import timedelta
@@ -274,6 +275,31 @@ def test_a_hanging_child_is_killed_at_the_time_limit(spawned, monkeypatch):
     assert spawned.all_gone()
 
 
+def test_a_child_that_never_reads_its_answers_is_ended(spawned, monkeypatch):
+    """Answers were sent with no limit by the loop that ends a child, so such a child was never
+    ended, and the pictures it had sent were never given back."""
+    asks = (
+        "import socket, sys, time\n"
+        "from readablestem.web import conversion_child as protocol\n"
+        "link = socket.socket(fileno=int(sys.argv[1]))\n"
+        "ask = protocol.encode({'op': 'progress', 'done': 0, 'total': 1, 'id': 1})\n"
+        "while True: protocol.write_frame(link, ask)\n"
+    )
+    monkeypatch.setattr(isolated_convert, "REPLY_LIMIT_S", 0.5)
+    monkeypatch.setattr(
+        isolated_convert,
+        "child_command",
+        lambda fd, memory, cpu: [sys.executable, "-c", asks, str(fd)],
+    )
+    settings = offline_settings()
+    client, _ = offline_client(settings)
+    with pytest.raises(ConversionCrashed):
+        convert_isolated(
+            b"%PDF-1.4", settings=settings, client=client, progress=lambda *_: None, limit_s=60
+        )
+    assert spawned.all_gone()
+
+
 def test_the_child_cannot_use_more_than_its_memory_cap(spawned):
     """A real allocation past the cap, not a stand-in: `conversion_memory_mb` is enforced."""
     settings = offline_settings(conversion_memory_mb=1536)
@@ -373,8 +399,10 @@ def test_a_result_larger_than_one_frame_is_stored_whole_up_to_the_limit_for_one_
     assert "Split it into smaller parts" in job_error_message(job.error_code)
 
 
-def test_a_child_that_repeats_a_picture_is_refused():
+def test_a_child_that_repeats_a_picture_or_names_one_at_length_is_refused():
     c = conversion()
+    with pytest.raises(_Protocol):
+        c._handle([json.dumps({"op": "crops", "ids": ["a" * 65]}).encode(), b"png"])
     frame = [b'{"op": "crops", "ids": ["a"]}', b"png"]
     c._handle(frame)
     with pytest.raises(_Protocol):
