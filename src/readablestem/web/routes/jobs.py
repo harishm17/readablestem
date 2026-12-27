@@ -1189,9 +1189,11 @@ def _storage_placed(
 
 
 # How long the probes of one upload may take in all: each file has its own 30 s, but ten
-# files that hang must not hold the person's upload slot for five minutes. The time of a check that
-# was run again (`ChecksAhead.lost_s`, about 30 s, once an upload) comes on top.
-INSPECT_BUDGET_S = 120.0
+# files that hang must not hold the person's upload slot for five minutes, after which Railway
+# closes a request that sends nothing (docs/deploy-railway.md, "Request size"). Long enough for
+# thirty files of 10 s checked two at once. The time of a check that was run again
+# (`ChecksAhead.lost_s`, about 30 s, once an upload) comes on top.
+INSPECT_BUDGET_S = 180.0
 # Word and PowerPoint files of one upload are made into PDFs one after another, each in the
 # time `OFFICE_TIMEOUT_S` allows; together they get this long, so ten slow files cannot hold
 # the request for fifteen minutes. A file the time ran out for is refused, not queued.
