@@ -14,6 +14,7 @@ upload probe's child process, never stored.
 
 from __future__ import annotations
 
+import hashlib
 import struct
 
 import pymupdf
@@ -228,3 +229,29 @@ def test_a_picture_asked_for_again_is_not_drawn_again_and_goes_with_its_job(web,
     # A render that was still running when the job went keeps nothing either.
     page_images.CACHE.put(web.job_id, "upload", ("render", "0"), first[0].content)
     assert page_images.CACHE.size() == (0, 0)
+
+
+def test_a_region_that_cannot_be_drawn_costs_no_other_region_its_picture(monkeypatch, tmp_path):
+    """The regions of a file that a revised upload is compared by are drawn by one child: each
+    is the picture `render_region` makes, and one the child dies on, or takes too long over, is
+    the only one without."""
+    pdf, box = review_pdf(), (72.0, 72.0, 300.0, 200.0)
+    size = {"zoom": 1.5, "max_side": 2400}
+    looks = page_images.region_looks(pdf, [(0, None), (99, None), (0, box), (1, None)], **size)
+    first, region, second = (
+        hashlib.sha256(page_images.render_region(pdf, page, clip=clip, **size)).hexdigest()
+        for page, clip in ((0, None), (0, box), (1, None))
+    )
+    assert list(looks) == [first, None, region, second]
+
+    child = tmp_path / "child.sh"
+    child.write_text(
+        "#!/bin/sh\nshift 5; cat > /dev/null\n"
+        'for page; do case "$page" in 2) exit 3;; 4) exec sleep 60;; esac\n'
+        'printf "%064d\\n" "$page"; done\n'
+    )
+    child.chmod(0o755)
+    monkeypatch.setattr(page_images.sys, "executable", str(child))
+    monkeypatch.setattr(page_images, "RENDER_TIMEOUT_S", 2.0)
+    looks = page_images.region_looks(pdf, [(page, None) for page in range(6)], **size)
+    assert list(looks) == [f"{0:064}", f"{1:064}", None, f"{3:064}", None, f"{5:064}"]

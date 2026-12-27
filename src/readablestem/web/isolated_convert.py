@@ -433,7 +433,7 @@ class _Conversion:
 
     def start(self) -> None:
         # bytes that are not vouched for are moved by the child (`core.structure_move`): it has
-        # the room the upload's move child has for them (`pdf_probe.move_limit`)
+        # the room the upload's own child has for it (`pdf_probe.move_limit`)
         per_byte = 2 if self.moved else MOVE_MEMORY_PER_BYTE
         memory = self.settings.conversion_memory_mb * 1024 * 1024 + per_byte * len(self.pdf)
         cpu = 0 if self.limit_s is None else max(1, math.ceil(self.limit_s * CPU_FACTOR))
