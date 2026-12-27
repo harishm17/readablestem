@@ -51,11 +51,14 @@ MAX_TEXT_BYTES = 64 * 1024 * 1024
 # The most of that which may be JSON. 100 dense pages are about 5 MB; hostile JSON takes up to 50
 # times its size once read (measured).
 MAX_HEAD_BYTES = 16 * 1024 * 1024
-# The page of a document with at most this many elements and pixels of pictures is made in the web
-# process, as a first view makes it: in under about 0.8 s (0.12 s a million pixels, 3 ms an
-# element, measured), where starting the child alone takes over a second.
-QUICK_ELEMENTS = 100
-QUICK_PIXELS = 4_000_000
+# The page of a short document is made in the web process, as a first view makes it: starting the
+# child alone takes over a second. Nothing stops it there, so its time is estimated before it
+# starts, from the most each part was found to take with hostile documents (2026-12-27). The time
+# of a formula grows with the square of its length and the rest with the size of the document: the
+# length of the result's JSON times the longest text in it bounds both.
+QUICK_S = 1.2
+S_PER_SQUARE_CHARACTER = 4e-8
+S_PER_PIXEL = 3e-7  # noise; the pictures of a real document take under half of it
 EXIT_FAILED = 1
 
 
@@ -90,14 +93,23 @@ class PageFailed(Exception):
     """The child did not make the page. Says how it ended, nothing of the document."""
 
 
-def quick(result: DocumentResult, crops: dict[str, bytes]) -> bool:
-    """Is the page made here sooner than a child is started to make it?"""
-    sizes = [png_size(png) for png in crops.values()]
-    return (
-        len(result.elements) <= QUICK_ELEMENTS
-        and None not in sizes
-        and sum(size[0] * size[1] for size in sizes if size) <= QUICK_PIXELS
-    )
+def quick(inputs: PageInputs) -> bool:
+    """Is the page certainly made here in about the time it takes to start a child?"""
+    sizes = [png_size(png) for png in inputs.crops.values()]
+    if None in sizes:
+        return False
+    pixels = sum(size[0] * size[1] for size in sizes if size)
+    text = len(json.dumps(inputs.result)) * _longest(inputs.result)
+    return S_PER_PIXEL * pixels + S_PER_SQUARE_CHARACTER * text <= QUICK_S
+
+
+def _longest(value: Any) -> int:
+    """The length of the longest text in a JSON value; 100 at least, which bounds the number of
+    short ones."""
+    if isinstance(value, str):
+        return max(len(value), 100)
+    inner = value.values() if isinstance(value, dict) else value if isinstance(value, list) else ()
+    return max(map(_longest, inner), default=100)
 
 
 def make(

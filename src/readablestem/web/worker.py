@@ -1454,7 +1454,7 @@ class Worker:
                 result, crops = output.result.model_copy(deep=True), dict(output.crops)
                 self._settle(session, job, attempt, result, crops, ahead=True)
                 inputs = self._page_inputs(session, job, crops, ahead=True)
-            quick = finished_page.quick(result, crops)
+            quick = finished_page.quick(inputs)
             return (finished_page.make if quick else self._make_page)(
                 inputs,
                 notation.conversion_options(self.factory, self.settings, job_id),

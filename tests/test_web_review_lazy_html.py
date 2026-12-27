@@ -4,6 +4,7 @@ for a run of clicks. The real pipeline and the offline client, as test_web_pipel
 
 from __future__ import annotations
 
+from datetime import date
 from types import SimpleNamespace
 
 import pytest
@@ -55,7 +56,7 @@ def convert_again(site: Site) -> str:
 def test_a_converted_document_is_stored_as_its_first_view_would_make_it(site, monkeypatch, where):
     """Nobody waits for it: the conversion ends with the file a view would make, and with what
     is stored beside it."""
-    name, value = ("QUICK_ELEMENTS", -1) if where == "in a child" else ("make_isolated", None)
+    name, value = ("QUICK_S", 0) if where == "in a child" else ("make_isolated", None)
     monkeypatch.setattr(finished_page, name, value)
     job_id = convert_again(site)
     stored = site.job(job_id)
@@ -70,6 +71,22 @@ def test_a_converted_document_is_stored_as_its_first_view_would_make_it(site, mo
         assert getattr(made, name) == getattr(stored, name), name
 
 
+def test_only_a_page_that_is_soon_made_is_made_in_the_worker(site):
+    """Nothing stops it there: a short document that takes long to write goes to a child."""
+
+    def quick(text: str = "", texts: int = 1, side: int = 1) -> bool:
+        result = {**(site.job(site.job_id).result_json or {}), "more": [text] * texts}
+        crops = {"p1-e1": png(side, side)}
+        stamp = assemble.Stamp("a-1", date(2026, 12, 27))
+        inputs = finished_page.PageInputs(result, crops, None, None, "a.pdf", stamp, None)
+        return finished_page.quick(inputs)
+
+    assert quick()
+    assert not quick(text="<mi>x</mi><mo>+</mo>" * 2000)
+    assert not quick(text="<mi>x</mi>", texts=100_000)
+    assert not quick(side=2500)
+
+
 def test_a_title_set_after_the_page_was_made_is_not_lost(site, monkeypatch):
     """The page is made before the result is stored: a write in between is in the file."""
     real = finished_page.make_isolated
@@ -82,7 +99,7 @@ def test_a_title_set_after_the_page_was_made_is_not_lost(site, monkeypatch):
             job.title_override = "Set at the last moment"
         return page
 
-    monkeypatch.setattr(finished_page, "QUICK_ELEMENTS", -1)
+    monkeypatch.setattr(finished_page, "QUICK_S", 0)
     monkeypatch.setattr(finished_page, "make_isolated", then_titled)
     job_id = convert_again(site)
     assert fetch(site.browser, f"/jobs/{job_id}/download").status_code == 200
