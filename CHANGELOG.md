@@ -5,6 +5,7 @@
 - Every page is redrawn to one design: one type scale, one accent color, few boxes, the same words for
   the same thing everywhere, in light and dark. `DESIGN.md` describes it.
 - The home page shows a whole page of a PDF and what the tool made of it, then what to do with it.
+- “Demo” opens on pages of the PDF beside what students get; the whole converted page is one link further.
 - My documents is one table: each document with its status in plain words, one next step and Delete.
   The upload form is short, and the choices most people leave alone are folded.
 - A document's page says its state and the one next step beside a small view of the student page. What

@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block body_class %}mode-read{% endblock %}
 {% block main_class %}wrap wide{% endblock %}
-{% block title %}The demo beside its PDF{% endblock %}
+{% block title %}Demo: a PDF beside what students get{% endblock %}
 {% block description %}Pages of a physics textbook PDF beside the web page they became, what a person would check in them, and how the equations are read aloud.{% endblock %}
 {% block head %}
   <link rel="stylesheet" href="/demo/compare/document.css?v={{ shown.version }}">
@@ -13,11 +13,10 @@
 <img src="{{ p.url }}" width="{{ p.width }}" height="{{ p.height }}"{% if lazy %} loading="lazy"{% endif %} alt="{{ alt }}">
 {%- endmacro %}
 {% block content %}
-<p class="crumb"><a href="/demo">Back to the demo</a></p>
-<h1>The demo beside its PDF</h1>
+<h1>A PDF beside what students get</h1>
 <p class="lede">Pages of <a href="{{ shown.credit.page_url }}">{{ shown.credit.page_title }}</a>, from the OpenStax
-  textbook <cite>{{ shown.credit.book_title }}</cite>, next to what students get.</p>
-<p class="hint">Converted on {{ shown.credit.date }}. {% if shown.pages|selectattr("questions")|list %}The questions are the ones the tool asked;
+  textbook <cite>{{ shown.credit.book_title }}</cite>.</p>
+<p class="hint">Converted on {{ shown.credit.date|day }}. {% if shown.pages|selectattr("questions")|list %}The questions are the ones the tool asked;
   nobody has answered them.{% else %}No person has corrected it.{% endif %}</p>
 <ul class="actions">
   <li><a href="/demo">Read the whole converted page</a></li>

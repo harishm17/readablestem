@@ -107,13 +107,13 @@ PUBLIC_PAGES = (
     ),
     PublicPage(
         "/demo",
-        "Demo",
-        "OpenStax Physics 2.3 converted, no sign-in needed",
+        "The converted page of the demo",
+        "OpenStax Physics 2.3 as students get it, no sign-in needed",
         ("src/readablestem/web/demo/index.html",),
     ),
     PublicPage(
         "/demo/compare",
-        "The demo beside its PDF",
+        "Demo",
         "pages of the demo's PDF beside what they became, the questions a person is asked about "
         "them, and how equations are read aloud from each",
         (_T + "demo_compare.html", "src/readablestem/web/demo/index.html"),

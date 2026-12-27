@@ -15,7 +15,7 @@
   {% set feedback_label = "Send feedback by email" %}
 {% endif %}
 {% set links = {
-  "demo": ("/demo", "Demo"),
+  "demo": ("/demo/compare", "Demo"),
   "help": ("/help", "Help"),
   "posting": ("/help/posting", "Posting in your course"),
   "status": ("/status", "Service status"),
@@ -30,13 +30,12 @@
   "guide-compare": ("/guides/readablestem-mathpix-latexml", "Choosing a tool"),
   "open-source": ("/terms#open-source", "Open source"),
   "source": (source_url, "Source code"),
-  "demo-compare": ("/demo/compare", "The demo beside its PDF"),
   "feedback": (feedback_href|default(""), feedback_label|default("")),
   "author": ("https://harishmanoharan.com/?ref=readablestem", "Harish Manoharan"),
 } %}
 {% set marks = {
   "help": ("help", "help-review", "help-latex"), "pricing": ("pricing",), "security": ("security",),
-  "demo": ("demo",), "demo-compare": ("demo-compare",), "posting": ("posting",), "status": ("status",), "privacy": ("privacy",),
+  "demo": ("demo",), "posting": ("posting",), "status": ("status",), "privacy": ("privacy",),
   "terms": ("terms",), "limits": ("limits",), "offices": ("offices",), "guides": ("guides",),
   "guide-ada": ("guide-ada",), "guide-compare": ("guide-compare",),
 } %}
@@ -80,7 +79,7 @@
       <div>
         <h2 class="card-title">Product</h2>
         <ul>
-          {% for key in ("demo", "demo-compare", "limits", "pricing", "status") %}
+          {% for key in ("demo", "limits", "pricing", "status") %}
           <li>{{ link(key) }}</li>
           {% endfor %}
         </ul>

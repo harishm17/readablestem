@@ -500,7 +500,6 @@ SECTIONS: dict[str, str] = {
     "/account": "account",
     "/admin": "admin",
     "/demo": "demo",
-    "/demo/compare": "demo-compare",
     "/help": "help",
     "/help/review": "help-review",
     "/help/latex": "help-latex",

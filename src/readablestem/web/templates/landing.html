@@ -22,7 +22,7 @@
       {% else %}
       <a class="button" href="/login">Convert a PDF {{ icon("arrow") }}</a>
       {% endif %}
-      <a class="act" href="/demo">Open the demo</a>
+      <a class="act" href="/demo/compare">Open the demo</a>
     </p>
     {% if not user %}
     <p class="hint hero-hint">Free during the beta. The demo needs no sign-in.</p>
@@ -54,7 +54,7 @@
   <div class="beside showcase">
     <figure class="shot">
       <a href="/demo"><img src="{{ static_url('hero/product.png') }}" width="{{ hero.product_width }}" height="{{ hero.product_height }}" loading="lazy"
-        alt="The converted page: a position versus time graph with its caption and a description to open, a paragraph about its slope, and equation 2.4 as a fraction. Opens the demo."></a>
+        alt="The converted page: a position versus time graph with its caption and a description to open, a paragraph about its slope, and equation 2.4 as a fraction. Opens the whole page."></a>
       <figcaption>Converted from <a href="https://openstax.org/books/physics/pages/2-3-position-vs-time-graphs">OpenStax Physics 2.3</a>, CC BY 4.0.</figcaption>
     </figure>
     <div>
@@ -66,7 +66,7 @@
           and correct anything.</li>
         <li><strong>Post one file.</strong> Put it in your course and link it where the PDF was.</li>
       </ol>
-      <p><a class="act" href="/demo/compare">See the demo beside its PDF {{ icon("arrow") }}</a></p>
+      <p><a class="act" href="/demo">Read the whole converted page {{ icon("arrow") }}</a></p>
     </div>
   </div>
 </section>
