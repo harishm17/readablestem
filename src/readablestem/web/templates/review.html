@@ -18,14 +18,9 @@
 {% endmacro %}
 
 {% macro counted(n, one, many) %}{{ n }} {{ one if n == 1 else many }}{% endmacro %}
-{# The optional notes as the job page counts them (`triage.review_load`), then the notices. #}
-{% macro notes_checked_line() -%}
-{%- set n = notes_load.notes -%}
-{%- if n %}{{ notes_load.checked_notes }} of {{ counted(n, "note", "notes") }} checked{% endif -%}
-{%- if n and note_rows %}, {% endif -%}
-{%- if note_rows %}{{ counted(note_rows|length, "notice", "notices") }}{% endif -%}
-{%- if not n and not note_rows %}none{% endif -%}
-{%- endmacro %}
+{# The same count as the review screen's "Optional items": the items with a note, and the notes
+   on links, text and figures. #}
+{% set optional_count = optional|length + note_rows|length %}
 
 {% from "_review_shared.html" import error_line, second_look, said_line, pdf_said_line, latex_field, alt_fields, equation_ways, other_ways, way, figure_choices, figure_fallback, same_places with context %}
 {% from "components/fields.html" import field, field_classes, field_error, field_aria %}
@@ -377,7 +372,7 @@
 <li id="item-{{ item.element_id }}" class="review-item" tabindex="-1">
   <details class="done-item"{% if item.open %} open{% endif %}>
     {# The summary names the item (its words, or the equation itself), not only its number. #}
-    <summary id="fix-title-{{ item.element_id }}">{{ item.label }}{% if item.mathml %} <span class="item-math">{{ item.mathml }}</span>{% elif item.preview %} “{{ item.preview }}”{% endif %}{% if item.page and not item.kept_image %}, page {{ item.page }}{% endif %}: {% if with_notes %}{{ item.notes }}{% else %}{{ item.status_label }}{% endif %}</summary>
+    <summary id="fix-title-{{ item.element_id }}">{{ item.label }}{% if item.mathml %} <span class="item-math">{{ item.mathml }}</span>{% elif item.preview %} “{{ item.preview }}”{% endif %}{% if item.page and not item.kept_image %}, page {{ item.page }}{% endif %}{% if with_notes %} <span class="item-note">{{ item.notes }}</span>{% else %}: {{ item.status_label }}{% endif %}</summary>
     <article id="fix-{{ item.element_id }}" class="fix-card" aria-labelledby="fix-title-{{ item.element_id }}">
       {{ card_body(item) }}
     </article>
@@ -411,7 +406,7 @@
           <li><a href="{{ parts.link('group-' ~ g.slug) }}">{{ g.title }}</a>: {{ group_counts(g) }}</li>
           {% endfor %}
         </ul>{% endif %}</li>
-      <li><a href="{{ parts.link('optional-checks') }}">{{ strings.OPTIONAL_ITEMS }}</a>: {{ notes_checked_line() }}</li>
+      <li><a href="{{ parts.link('optional-checks') }}">{{ strings.OPTIONAL_ITEMS }}</a>: {{ optional_count }}</li>
       <li><a href="{{ parts.link('decided') }}">Your decisions</a>: {{ mine|length }}</li>
       <li><a href="{{ parts.link('accepted') }}">Accepted automatically</a>: {{ auto|length }}</li>
       {% if has_pages %}<li><a href="{{ parts.link('page-changes') }}">Page changes</a></li>{% endif %}
@@ -475,8 +470,8 @@
   {% endcall %}
   {% endif %}
   <p>{% if remaining %}<strong>{{ remaining }} {{ "decision" if remaining == 1 else "decisions" }} left:</strong>
-    {{ remaining_by_kind|join(", ") }}.{% else %}Nothing left to decide.{% endif %}{% if optional %}
-    {{ counted(optional|length, "optional item", "optional items") }} below.{% endif %}</p>
+    {{ remaining_by_kind|join(", ") }}.{% else %}Nothing left to decide.{% endif %}{% if optional_count %}
+    {{ counted(optional_count, "optional item", "optional items") }} below.{% endif %}</p>
   {% if stopping_line %}<p class="stopping-line">{{ stopping_line }}</p>{% endif %}
   <p class="list-links">{% if has_pages %}<a href="/jobs/{{ job.id }}/review">One decision at a time</a>
     {% endif %}{% if symbols_offer %}<a href="/jobs/{{ job.id }}/symbols?view=list">Symbols</a>
@@ -548,12 +543,12 @@
 
 {% if parts.shows("optional-checks", "optional", "notes") %}
 <section id="optional-checks" class="review-section" aria-labelledby="optional-checks-title" tabindex="-1">
-  <h2 id="optional-checks-title">{{ strings.OPTIONAL_ITEMS }}: {{ notes_checked_line() }}</h2>
+  <h2 id="optional-checks-title">{{ strings.OPTIONAL_ITEMS }} ({{ optional_count }})</h2>
   {% if optional %}
-  <p>Accepted automatically with a small note; you can still change any.</p>
+  <p>Already on the student page. Look at these if you have time.</p>
   {% if optional_shown %}
   <details class="done-group"{% if optional_open %} open{% endif %}>
-    <summary>Show {% if optional_shown|length != optional|length %}{{ optional_shown|length }} of the {% else %}the {% endif %}{{ counted(optional|length, "optional item", "optional items") }}</summary>
+    <summary>{% if optional_shown|length != optional|length %}{{ optional_shown|length }} of the {% endif %}{{ counted(optional|length, "item", "items") }} with a note</summary>
     <ol class="fix-list done-list">
       {% for item in optional_shown %}{{ folded_item(item, true) }}{% endfor %}
     </ol>

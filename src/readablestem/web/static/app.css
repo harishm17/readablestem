@@ -501,6 +501,7 @@ mtable[data-aligned-rows="false"] mtd[columnalign="left"] { padding-left: 0.4em;
 .done-list { margin: var(--space-2) 0 0 var(--space-4); }
 .done-item { border-bottom: 1px solid var(--border-subtle); }
 .done-item > .fix-card { margin-top: var(--space-2); }
+.item-note { display: block; max-width: var(--prose-max); padding-inline-start: 1.15rem; font-weight: 400; color: var(--ink-muted); }
 
 /* ===================================================================== review screen
    One decision at a time beside the page it is on (templates/review_split.html).

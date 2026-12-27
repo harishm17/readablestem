@@ -18,8 +18,10 @@
     {# The way to a page's tools from a document with no decision (WS19.6). #}
     <li id="fix-a-page"><a class="act" href="/jobs/{{ job.id }}/review?mode=page&amp;page=1">Compare it with the PDF, page by page</a></li>
     {% endif %}
-    {% if pg.notices.worth_checking and not job.is_sample %}
-    <li><a class="act" href="#worth-checking-heading">Read the tool’s {{ "note" if pg.notices.worth_checking|length == 1 else pg.notices.worth_checking|length ~ " notes" }} on this file</a></li>
+    {# The language has its own line below. #}
+    {% set other_notes = pg.notices.worth_checking|rejectattr("code", "in", ("lang_detected", "lang_assumed", "lang_mixed"))|list|length %}
+    {% if other_notes and not job.is_sample %}
+    <li><a class="act" href="#worth-checking-heading">Read the tool’s {{ "note" if other_notes == 1 else other_notes ~ " notes" }} on this file</a></li>
     {% endif %}
     {% if pg.language_check and job.is_owner %}
     <li><a class="act" href="#language-heading">Confirm the language: {{ pg.language.split(" (")[0] }}</a></li>

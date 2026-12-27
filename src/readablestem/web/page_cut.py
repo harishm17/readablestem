@@ -101,11 +101,9 @@ def blocks(document: str) -> list[Block]:
 
 def one_page(document: str, number: int) -> str:
     """The student page with only what stands on PDF page `number`: whole blocks, so a list that
-    runs over a page break is on both pages. A document without page breaks is left whole."""
+    runs over a page break is on both pages. A document of one page has no page breaks."""
     cut = _Cutter(document)
-    pages = [block.last for block in cut.blocks if block.last]
-    if not pages:
-        return document
+    first_page = min((block.last for block in cut.blocks if block.last), default=number)
 
     def shown(block: Block) -> bool:
         if block.is_furniture:
@@ -113,7 +111,7 @@ def one_page(document: str, number: int) -> str:
         if block.is_break:
             return block.last == number
         if not block.last:  # before the first page break
-            return number == min(pages)
+            return number == first_page
         return block.first <= number <= block.last
 
     body = "\n".join(block.html for block in cut.blocks if shown(block))

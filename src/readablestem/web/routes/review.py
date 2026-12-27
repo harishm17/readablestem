@@ -2044,9 +2044,9 @@ def _page(
         "deciding_all": filtered.groups,
         "optional": optional,
         "optional_shown": parts.shown("optional"),
-        "optional_open": any(item.open for item in parts.shown("optional")),
-        # "N of M notes checked": the count the job page's "notes not opened" comes from.
-        "notes_load": triage.review_load(result.fixes),
+        # Open for the reader the job page sent here ("Look at the optional items").
+        "optional_open": where == "optional-checks"
+        or any(item.open for item in parts.shown("optional")),
         "mine": mine,
         "mine_shown": parts.shown("decided"),
         "mine_open": any(item.open for item in parts.shown("decided")),
