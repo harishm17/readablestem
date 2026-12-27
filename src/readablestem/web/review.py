@@ -6,7 +6,7 @@ The web route owns the transaction; this module owns the rules:
   fix has nothing to accept, and an invalid proposal must be edited, which re-validates
   it; the reviewer can also keep the original by rejecting it), and never with a field
   of the form changed from the proposal (the change would be dropped silently: the
-  reviewer is asked to Save edit it or undo it),
+  reviewer is asked to save it or undo it),
 - edit: the reviewer's LaTeX / alt text / heading level (and a figure's long
   description, `pipeline.figure_details`) goes through the same cleaning
   and deterministic validators as model output (`equation_step.clean_latex`,
@@ -108,7 +108,7 @@ logger = logging.getLogger(__name__)
 
 ACTIONS = ("accept", "edit", "reject")
 STATUS_FOR_ACTION = {"accept": Status.ACCEPTED, "edit": Status.EDITED, "reject": Status.REJECTED}
-# A figure's alt text saved without deciding (the form's "Save, decide later"): posted as its
+# A figure's alt text saved without deciding (the form's "Save for later"): posted as its
 # own action, applied as an edit that leaves a waiting item waiting (`apply_review(keep_open)`).
 SAVE_ONLY = "save"
 _TICKED = {"on", "true", "1"}
@@ -130,7 +130,7 @@ NOT_EQUATION = "not_equation"
 ITEM_WRITES = frozenset({"read_again", NOT_EQUATION})
 MAX_LATEX_CHARS = 5000
 TEXT_EDIT_ELSEWHERE = (
-    "Change the words of this text with “Change the words” on the page, then Accept it; "
+    "Change the words of this text with “Change the words” on the page, then choose Looks right; "
     "or keep it as an image."
 )
 MAX_ALT_CHARS = 1000
@@ -231,7 +231,7 @@ class ReviewChange:
     note: str = ""
     # An edit used although it differs from the PDF where it changes the meaning.
     anyway: bool = False
-    # A figure's text saved without deciding ("Save, decide later"): the item still waits.
+    # A figure's text saved without deciding ("Save for later"): the item still waits.
     kept_open: bool = False
     # What the same edit changed in another fix: a table cell and the equation behind it are one
     # reading (`pipeline.table_math`), so editing one writes the other. Recorded and undone with it.
@@ -517,7 +517,7 @@ def has_proposal(fix: Fix) -> bool:
 
 def can_accept(fix: Fix) -> bool:
     """Only a proposal that passed every error-level check may be accepted as it is;
-    anything else goes through "Save edit", which validates it again. So does a figure whose
+    anything else goes through "Save changes", which validates it again. So does a figure whose
     copy of the picture is lost or unreliable (`figure_details.writing_lost_open`): what it holds
     is the model's uncorrected reading, for a person to correct."""
     from readablestem.pipeline import figure_details
@@ -612,8 +612,8 @@ def apply_review(
 ) -> ReviewChange:
     """Apply one decision to `result` in place. Raises LookupError or ReviewInvalid.
 
-    `keep_open`: a figure's alt text saved without deciding (the figure form's "Save, decide
-    later"): the same edit and checks as "Save and accept", but an item still waiting keeps
+    `keep_open`: a figure's alt text saved without deciding (the figure form's "Save for
+    later"): the same edit and checks as "Save changes", but an item still waiting keeps
     waiting, so the reviewer can come back and accept it.
 
     `anyway`: the reviewer chose "Use my edit anyway" for LaTeX that differs from the
@@ -631,7 +631,7 @@ def apply_review(
     if action not in ACTIONS or (keep_open and (action != "edit" or fix.kind is not Kind.FIGURE)):
         raise ReviewInvalid([FieldError(field_id("actions", element_id), "Choose an action.")])
     if keep_open and not fix.pending:
-        # "Save, decide later" keeps a waiting figure waiting; a decided one has nothing to keep
+        # "Save for later" keeps a waiting figure waiting; a decided one has nothing to keep
         # open (the card does not offer it), so a stale or hand-made form would leave a decision
         # open on a fix nobody is asked about (review 210 L1).
         raise ReviewInvalid([FieldError(field_id("actions", element_id), NOT_WAITING)])
@@ -655,7 +655,7 @@ def apply_review(
     warnings: list[Check] = []
     note = ""
     if action == "accept" and not has_proposal(fix):
-        message = "There is no proposal to accept. Edit it, or reject it to keep the original."
+        message = "Nothing was read here to keep. Edit it, or keep the original."
         if fix.kind is Kind.TABLE:
             message = NO_TABLE_TO_ACCEPT
         elif fix.figure is not None:
@@ -664,13 +664,13 @@ def apply_review(
             )
         raise ReviewInvalid([FieldError(field_id("actions", element_id), message)])
     if action == "accept" and not can_accept(fix):
-        message = "This proposal failed a required check, so it cannot be accepted as it is. "
+        message = "This failed a required check, so it cannot be kept as it is. "
         message += "Edit it, or reject it to keep the original."
         raise ReviewInvalid([FieldError(field_id("actions", element_id), message)])
     if action == "accept" and headers_required(fix):
         raise ReviewInvalid([FieldError(field_id("actions", element_id), NO_HEADERS_TO_ACCEPT)])
     if action == "accept" and fix.heading is not None:
-        _refuse_moved_level(result, element_id, fix.heading.level, then="then Save edit")
+        _refuse_moved_level(result, element_id, fix.heading.level, then="then Save changes")
     if action == "accept":
         _refuse_unsaved_change(fix, form)
     # Only a heading decision can move other headings: the outline before it, to compare.
@@ -782,20 +782,13 @@ def _written_through(
     return []
 
 
-UNSAVED = "Choose {save} to use your change, or {undo} to keep the proposal."
+SAVE_CHANGES = "Save changes"  # the save button of every card
+UNSAVED = "Choose {save} to use your change, or {undo} to keep it as it was."
 
 
-def save_label(fix: Fix) -> str:
-    """The save button on this item's card: a figure's "Save and accept" while it waits,
-    else "Save changes"; "Save edit" on every other card."""
-    if fix.figure is not None:
-        return "Save and accept" if fix.pending else "Save changes"
-    return "Save edit"
-
-
-def _unsaved(fix: Fix, undo: str) -> str:
-    """`UNSAVED`, naming the save button the item's card shows."""
-    return UNSAVED.format(save=save_label(fix), undo=undo)
+def _unsaved(undo: str) -> str:
+    """`UNSAVED`, naming the save button the cards show."""
+    return UNSAVED.format(save=SAVE_CHANGES, undo=undo)
 
 
 def _same_text(typed: str, stored: str) -> bool:
@@ -804,9 +797,9 @@ def _same_text(typed: str, stored: str) -> bool:
 
 
 def _refuse_unsaved_change(fix: Fix, form: Mapping[str, str]) -> None:
-    """Raise ReviewInvalid when Accept comes with a field changed from the proposal.
+    """Raise ReviewInvalid when "Looks right" comes with a field changed from the proposal.
 
-    Accept and Save edit share one form, so the fields always come with Accept; Accept
+    Accepting and saving share one form, so the fields always come with Accept; Accept
     keeps the proposal and never reads them. A reviewer who typed a correction and then
     pressed Accept out of habit would lose it without a word (and with it the fix the
     screen asked for), so that is refused with the change kept in the field. Only fields
@@ -816,7 +809,7 @@ def _refuse_unsaved_change(fix: Fix, form: Mapping[str, str]) -> None:
     if fix.equation is not None and "latex" in form:
         typed = form["latex"]
         if not _same_text(typed, fix.equation.latex):
-            message = "You changed the LaTeX. " + _unsaved(fix, "undo it")
+            message = "You changed the LaTeX. " + _unsaved("undo it")
             raise ReviewInvalid([FieldError(field_id("latex", eid), message)], {"latex": typed})
     if fix.figure is not None and "alt" in form:
         from readablestem.pipeline import validate
@@ -825,14 +818,14 @@ def _refuse_unsaved_change(fix: Fix, form: Mapping[str, str]) -> None:
         decorative = form.get("decorative") in {"on", "true", "1"}
         values = {"alt": alt, "decorative": "on" if decorative else "", **_details_values(form)}
         if decorative != fix.figure.decorative:
-            message = "You changed “Decorative”. " + _unsaved(fix, "change it back")
+            message = "You changed “Decorative”. " + _unsaved("change it back")
             raise ReviewInvalid([FieldError(field_id("decorative", eid), message)], values)
         if not decorative and alt != validate.clean_alt(fix.figure.alt):
-            message = "You changed the alt text. " + _unsaved(fix, "undo it")
+            message = "You changed the alt text. " + _unsaved("undo it")
             raise ReviewInvalid([FieldError(field_id("alt", eid), message)], values)
         _refuse_unsaved_details(fix, form, values)
     if fix.heading is not None and "level" in form and form["level"] != str(fix.heading.level):
-        message = "You changed the level. " + _unsaved(fix, "set it back")
+        message = "You changed the level. " + _unsaved("set it back")
         raise ReviewInvalid([FieldError(field_id("level", eid), message)], {"level": form["level"]})
 
 
@@ -892,9 +885,9 @@ def _refuse_no_op(
     """Saving a field as it was is not a correction: say so instead of recording one (it
     would also count as an edit in ops). A rejected fix is the exception: saving its
     proposal unchanged puts it back in the document. So does a figure with an open
-    `picture_writing_lost` decision when the save decides (`deciding`, "Save and accept"): its
+    `picture_writing_lost` decision when the save decides (`deciding`, "Save changes"): its
     text, saved as it is, is the reviewer's own (it has been validated again) and closes the
-    decision. "Save, decide later" decides nothing, so unchanged it is refused as any other."""
+    decision. "Save for later" decides nothing, so unchanged it is refused as any other."""
     from readablestem.pipeline import figure_details
 
     if fix.status is Status.REJECTED or (deciding and figure_details.writing_lost_open(fix.checks)):
@@ -902,7 +895,9 @@ def _refuse_no_op(
     if figure_details.writing_lost_open(fix.checks):
         message = LOST_UNCHANGED
     elif fix.pending and can_accept(fix):
-        message = f"Nothing changed. Choose Accept to keep it as it is, or change the {what} first."
+        message = (
+            f"Nothing changed. Choose Looks right to keep it as it is, or change the {what} first."
+        )
     else:
         message = f"Nothing changed: this is the {what} it already has."
     raise ReviewInvalid([FieldError(fid, message)], values)
@@ -1059,7 +1054,7 @@ LONG_TOO_LONG = "Keep the longer description under {limit:,} characters."
 FACTS_TOO_LONG = "Keep the list of facts under {limit:,} characters."
 TOO_MANY_FORMULAS = "Not saved: use at most {limit} formulas here."
 LOST_UNCHANGED = (
-    "Nothing changed. Correct the long description, then choose \u201cSave and accept\u201d."
+    "Nothing changed. Correct the long description, then choose \u201cSave changes\u201d."
 )
 NOT_WAITING = "This figure is already decided. Choose \u201cSave changes\u201d to change it."
 LOST_NEEDS_TEXT = "The long description is missing from this form: reload the page and try again."
@@ -1168,15 +1163,15 @@ def _refuse_unsaved_details(fix: Fix, form: Mapping[str, str], values: dict[str,
     if "long_description" in form:
         typed = figure_details.clean_long_description(form["long_description"])
         if typed != (figure.long_description or ""):
-            message = "You changed the longer description. " + _unsaved(fix, "undo it")
+            message = "You changed the longer description. " + _unsaved("undo it")
             raise ReviewInvalid([FieldError(field_id("longdesc", eid), message)], values)
     if "facts" in form and [f.text for f in _typed_facts(figure, form["facts"])] != [
         f.text for f in figure.facts
     ]:
-        message = "You changed the facts. " + _unsaved(fix, "undo it")
+        message = "You changed the facts. " + _unsaved("undo it")
         raise ReviewInvalid([FieldError(field_id("facts", eid), message)], values)
     if form.get("remove_data_table") in _CHECKED and figure.data_table is not None:
-        message = "You chose to remove the data table. " + _unsaved(fix, "uncheck it")
+        message = "You chose to remove the data table. " + _unsaved("uncheck it")
         raise ReviewInvalid([FieldError(field_id("datatable", eid), message)], values)
 
 
@@ -1197,8 +1192,8 @@ def _edited_details(
     removed; when it stays, so do its `figure.data_values` and `figure.values_checked` checks
     (where its values came from is still true), and a figure the reader said a description
     cannot be enough for keeps that decision. A figure with an open `picture_writing_lost`
-    decision is closed only by a deciding save (`keep_open` false, "Save and accept"), which
-    needs the long description in the form and no `[unclear]` left in it; "Save, decide later"
+    decision is closed only by a deciding save (`keep_open` false, "Save changes"), which
+    needs the long description in the form and no `[unclear]` left in it; "Save for later"
     saves the text and keeps the decision open (its check stays on the fix)."""
     from readablestem.pipeline import figure_details, figure_step
 

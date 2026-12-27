@@ -545,7 +545,7 @@ def not_checked_list(result: DocumentResult, summary: CheckedSummary) -> list[st
     if summary.open_required:
         out.append(
             f"{summary.open_required} decisions were still open when this record was made. "
-            "The file has the tool's proposals for them."
+            "The file has the tool's own reading for them."
         )
     if summary.pictures:
         out.append(checked_words.not_converted_sentence(summary))

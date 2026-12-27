@@ -39,7 +39,7 @@ from readablestem.web.deps import render
 from readablestem.web.mathml import try_sanitize_mathml
 from readablestem.web.review import group_fixes, item_labels
 from readablestem.web.routes.pages import public_page
-from readablestem.web.routes.review import pages_phrase, reject_words, why_asked
+from readablestem.web.routes.review import LOOKS_RIGHT, pages_phrase, reject_words, why_asked
 from readablestem.web.routes.split import render_item_region
 from readablestem.web.sample import DEMO_DIR
 
@@ -220,7 +220,7 @@ class _Builder:
         words = reject_words(fix.kind, element, fix)
         title = self.labels.get(fix.element_id, "This item")
         proposal = ""
-        accept = ("Accept", "It goes into the document as proposed.")
+        accept = (LOOKS_RIGHT, "The student page keeps it as it is.")
         why = why_asked(fix) or ""
         if fix.kind is Kind.HEADING and fix.heading is not None:
             title = f"Is “{fix.heading.text}” a heading?"

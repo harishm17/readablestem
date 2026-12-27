@@ -66,10 +66,10 @@ def time_tag(value: datetime | None, form: str = "full") -> Markup:
     filter). `form="short"` (the `utc_short` filter) is the day and time alone, for a table column:
     app.js adds the weekday and "in 3 hours" to the full one. Not for <title> or attributes: use
     `format_when` there."""
-    if value is None:
+    when = as_utc(value)
+    if when is None:
         return Markup("")
     if form == "short":
-        when = as_utc(value)
         words = f"{when:%b} {when.day}, {format_time(when)}"
         return Markup('<time class="local-time" data-form="short" datetime="{}">{}</time>').format(
             machine_date(value), words

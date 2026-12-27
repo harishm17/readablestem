@@ -706,7 +706,7 @@ document.addEventListener("htmx:beforeRequest", function (event) {
     var tried = false;
     function failed() {
       if (tried) {
-        if (gaveUp) gaveUp();
+        gaveUp();
         return;
       }
       tried = true;
@@ -724,36 +724,84 @@ document.addEventListener("htmx:beforeRequest", function (event) {
     var note = document.querySelector(".page-failed");
     document.querySelectorAll(".page-image, .region-image, .cmp-image").forEach(function (image) {
       var isPage = image.classList.contains("page-image");
-      retryOnce(image, isPage && note ? function () { note.hidden = false; } : null);
+      retryOnce(image, function () {
+        if (isPage && note) note.hidden = false;
+        else image.classList.add("image-failed");
+      });
     });
   }
 
+  // Whether a field still has what the server drew in it.
+  function changed(field) {
+    if (field.type === "checkbox") return field.checked !== field.defaultChecked;
+    if (field.tagName === "SELECT") {
+      var set = Array.prototype.filter.call(field.options, function (o) { return o.defaultSelected; })[0] || field.options[0];
+      return !!set && field.value !== set.value;
+    }
+    return field.value !== field.defaultValue;
+  }
+
+  // The bar with the answer follows the form it answers for (`data-decide-form` names it):
+  // "Looks right" while nothing is changed, "Save changes" once something is, and back again
+  // when the change is taken back. A form the server drew with a refused edit stays edited.
   function watchEdits() {
     document.querySelectorAll(".decide-form").forEach(function (form) {
-      // The choices that sit above the form (`data-decide-form` names it) follow it.
       var bars = form.id ? document.querySelectorAll('[data-decide-form="' + form.id + '"]') : [];
-      // A card with no proposal: Save edit waits for something typed (data-needs-edit).
+      var drawnEdited = form.classList.contains("is-edited");
+      bars.forEach(function (bar) { bar.classList.add("follows"); });
+      // A card with nothing read: its save button waits for something typed (data-needs-edit).
       var needs = form.querySelectorAll("[data-needs-edit]");
-      needs.forEach(function (button) { button.disabled = true; });
-      function typed() {
-        return Array.prototype.some.call(
-          form.querySelectorAll("textarea[data-edit-field]"),
-          function (field) { return field.value.trim() !== ""; }
-        );
+      function follow() {
+        var fields = Array.prototype.slice.call(form.querySelectorAll("[data-edit-field]"));
+        var typed = fields.some(function (field) { return field.tagName === "TEXTAREA" && field.value.trim() !== ""; });
+        var edited = drawnEdited || fields.some(changed);
+        needs.forEach(function (button) { button.disabled = !typed; });
+        form.classList.toggle("is-edited", edited);
+        bars.forEach(function (bar) { bar.classList.toggle("is-edited", edited); });
       }
-      function edited() {
-        needs.forEach(function (button) { button.disabled = !typed(); });
-        form.classList.add("is-edited");
-        bars.forEach(function (bar) { bar.classList.add("is-edited"); });
-      }
-      form.addEventListener("input", function (event) {
-        if (event.target.closest("[data-edit-field]")) edited();
-      });
-      form.addEventListener("change", function (event) {
-        if (event.target.closest("[data-edit-field]")) edited();
+      form.addEventListener("input", follow);
+      form.addEventListener("change", follow);
+      follow();
+      // A bar that gives way to its form's fold while that is open (it has its own save button).
+      var fold = form.querySelector(".edit-box");
+      bars.forEach(function (bar) {
+        if (!fold || !bar.hasAttribute("data-yields")) return;
+        var yields = function () { bar.classList.toggle("is-open", fold.open); };
+        fold.addEventListener("toggle", yields);
+        yields();
       });
     });
+    // The folds the bar opens itself: drawn only while open.
+    document.querySelectorAll("a[data-opens-fold]").forEach(function (link) {
+      var fold = foldOf(link.getAttribute("href"));
+      if (fold) fold.classList.add("from-bar");
+    });
   }
+
+  // The fold a link's address points to or into.
+  function foldOf(hash) {
+    var target = hash && hash.length > 1 ? document.getElementById(hash.slice(1)) : null;
+    return target ? target.closest("details") : null;
+  }
+
+  // Opens it and puts the cursor in its field (the one named, or its first).
+  function openFold(hash) {
+    var fold = foldOf(hash);
+    if (!fold) return false;
+    fold.open = true;
+    var target = document.getElementById(hash.slice(1));
+    var field = target === fold ? fold.querySelector("[data-edit-field], [data-edit-start]") : target;
+    if (field) field.focus();
+    return true;
+  }
+
+  document.addEventListener("click", function (event) {
+    if (event.defaultPrevented || event.button !== 0) return;
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    var link = event.target instanceof Element
+      ? event.target.closest('a[data-opens-fold], a[href^="#table-correct-"]') : null;
+    if (link && openFold(link.getAttribute("href"))) event.preventDefault();
+  });
 
   function typing(target) {
     if (!(target instanceof Element)) return false;
@@ -801,7 +849,7 @@ document.addEventListener("htmx:beforeRequest", function (event) {
   }
 
   // The list of keys names only what this card can do: a key the card cannot act on is
-  // left out (a table kept as an image has no Accept; the last decision has no next). The
+  // left out (a table kept as an image has no one answer; the last decision has no next). The
   // keys still answer in the status line if pressed. Read from the card itself, so a new
   // kind of card needs no second list.
   function listKeysTheCardCanUse(box) {
@@ -821,7 +869,7 @@ document.addEventListener("htmx:beforeRequest", function (event) {
     // A on a button that goes against a check or a suggestion only moves focus to it.
     var word = box.querySelector('[data-key="a"] dd');
     if (word && accept && accept.hasAttribute("data-anyway")) {
-      word.textContent = "go to the accept button (it needs a press)";
+      word.textContent = "go to “" + accept.firstChild.textContent.trim() + "” (it needs a press)";
     }
   }
 
@@ -892,7 +940,9 @@ document.addEventListener("htmx:beforeRequest", function (event) {
         }
         var accept = panel.querySelector('[data-role="accept"]');
         if (!accept || accept.disabled) {
-          say("There is nothing to accept here.");
+          say("There is no single answer to press here.");
+        } else if (getComputedStyle(accept).display === "none") {
+          say("You have changed this: save the changes, or cancel them.");
         } else if (accept.hasAttribute("data-anyway")) {
           // Accepting goes against a check, or against what the page suggests for a group of
           // headings: never by a single key. Focus goes to the button.
@@ -900,22 +950,23 @@ document.addEventListener("htmx:beforeRequest", function (event) {
           say(
             (accept.getAttribute("data-anyway") === "advice"
               ? "A does not press this one, because the page suggests the other choice."
-              : "A does not accept this one, because accepting goes against a check.") +
+              : "A does not press this one, because it goes against a check.") +
               " Focus is on the button: press it if you mean it."
           );
         } else {
           accept.click();
         }
       } else {
-        var edit = panel.querySelector(".edit-box");
         // The first field, or where editing starts without being an edit itself (a
         // table's cell list: data-edit-start, which keeps no draft).
         var field = panel.querySelector("[data-edit-field], [data-edit-start]");
         if (!field) {
-          say("There is nothing to edit here.");
+          say("There is nothing to change here.");
           return;
         }
-        if (edit) edit.open = true;
+        for (var fold = field.closest("details"); fold && panel.contains(fold); fold = fold.parentElement.closest("details")) {
+          fold.open = true;
+        }
         field.focus();
       }
     });
@@ -928,6 +979,7 @@ document.addEventListener("htmx:beforeRequest", function (event) {
   watchImages();
   watchEdits();
   shortcuts();
+  if (window.location.hash.indexOf("#table-correct-") === 0) openFold(window.location.hash);
 })();
 
 /* Drafts of a decision's fields (UX review MF19), on the review screen and the list view.
@@ -1095,20 +1147,12 @@ document.addEventListener("htmx:beforeRequest", function (event) {
       store.removeItem(key(form));
       return;
     }
-    form.classList.add("is-edited");
-    if (form.id) {
-      document.querySelectorAll('[data-decide-form="' + form.id + '"]').forEach(function (bar) {
-        bar.classList.add("is-edited");
-      });
-    }
-    for (var open = form.closest("details"); open; open = open.parentElement.closest("details")) {
+    for (var open = restored[0].closest("details"); open; open = open.parentElement.closest("details")) {
       open.open = true;
     }
-    var inner = restored[0].closest("details");
-    if (inner) inner.open = true;
     restored.forEach(function (field) {
       note(field);
-      // As if typed: the live check (htmx) and "Save edit" as the main button follow.
+      // As if typed: the live check (htmx) and the bar follow.
       field.dispatchEvent(new Event(field.tagName === "TEXTAREA" ? "input" : "change", { bubbles: true }));
     });
   }
@@ -1126,6 +1170,22 @@ document.addEventListener("htmx:beforeRequest", function (event) {
     document.querySelectorAll("form [data-edit-field]").forEach(function (field) {
       var form = field.form;
       if (form && form.getAttribute("action") && forms.indexOf(form) < 0) forms.push(form);
+    });
+    // "Cancel" beside a save button: back to the card as it was, the draft forgotten.
+    document.addEventListener("click", function (event) {
+      var link = event.target instanceof Element ? event.target.closest("[data-forget-draft]") : null;
+      var form = link && link.closest("form");
+      if (!form) return;
+      store.removeItem(key(form));
+      if (link.origin + link.pathname + link.search !== window.location.origin + window.location.pathname + window.location.search) return;
+      // The same address with a fragment would not load the page again.
+      event.preventDefault();
+      form.reset();
+      form.querySelectorAll("details[open]").forEach(function (fold) { fold.open = false; });
+      var first = fieldsOf(form)[0];
+      if (first) first.dispatchEvent(new Event("input", { bubbles: true }));
+      var heading = document.getElementById("decision-title");
+      if (heading) heading.focus();
     });
     forms.forEach(function (form) {
       restore(form);
@@ -1389,17 +1449,6 @@ document.addEventListener("htmx:beforeRequest", function (event) {
     sync();
   });
 
-  // A table finding's "Change the table" opens the folded place where it is changed.
-  function openCorrection(hash) {
-    var target = hash && hash.indexOf("#table-correct-") === 0 ? document.getElementById(hash.slice(1)) : null;
-    if (target && target.tagName === "DETAILS") target.open = true;
-  }
-  document.addEventListener("click", function (event) {
-    var link = event.target instanceof Element ? event.target.closest('a[href^="#table-correct-"]') : null;
-    if (link) openCorrection(link.getAttribute("href"));
-  });
-  openCorrection(window.location.hash);
-
   // The picture of the PDF, larger, in a dialog (Escape or Close puts you back where you were).
   var dialog = null;
   var opener = null;
@@ -1436,19 +1485,15 @@ document.addEventListener("htmx:beforeRequest", function (event) {
     if (!link || typeof HTMLDialogElement === "undefined") return;
     event.preventDefault();
     var box = enlargeDialog();
-    var original = link.parentElement ? link.parentElement.querySelector("img") : null;
+    // The picture under the link's line, or beside it.
+    var near = link.closest(".pair-head") || link;
+    var original = near.parentElement ? near.parentElement.querySelector("img") : null;
     var image = box.querySelector("img");
     image.src = link.href;
     image.alt = original ? original.alt : "";
     opener = link;
     box.showModal();
   });
-
-  var split = document.querySelector(".split");
-  var toggle = document.querySelector(".view-toggle");
-  var decision = document.getElementById("decision");
-  var pageView = document.getElementById("page-view");
-  if (!split || !toggle || !decision || !pageView || !window.matchMedia) return;
 
   var KEEP = "readablestem.fit-width";
   var fitButton = document.querySelector("[data-fit-width]");
@@ -1470,58 +1515,10 @@ document.addEventListener("htmx:beforeRequest", function (event) {
     applyFit();
   }
 
-  var narrow = window.matchMedia("(max-width: 63.99rem)");
-  var where = {};
-  var links = {
-    decision: toggle.querySelector('[data-view="decision"]'),
-    page: toggle.querySelector('[data-view="page"]'),
-  };
-
-  function active() {
-    var top = pageView.getBoundingClientRect().top;
-    return top < window.innerHeight * 0.5 ? "page" : "decision";
-  }
-
-  function mark() {
-    var now = active();
-    Object.keys(links).forEach(function (view) {
-      if (!links[view]) return;
-      if (view === now) links[view].setAttribute("aria-current", "true");
-      else links[view].removeAttribute("aria-current");
-    });
-  }
-
-  var queued = false;
-  window.addEventListener("scroll", function () {
-    if (queued) return;
-    queued = true;
-    window.requestAnimationFrame(function () { queued = false; mark(); });
-  }, { passive: true });
-  window.addEventListener("resize", mark);
-
-  toggle.addEventListener("click", function (event) {
-    var link = event.target instanceof Element ? event.target.closest("a[data-view]") : null;
-    if (!link || !narrow.matches) return;
-    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-    var view = link.getAttribute("data-view");
-    var from = active();
-    if (view === from) { event.preventDefault(); return; }
-    event.preventDefault();
-    where[from] = window.scrollY;
-    var target = view === "page" ? pageView : decision;
-    var heading = view === "page" ? pageView : document.getElementById("decision-title");
-    var top = where[view] !== undefined
-      ? where[view]
-      : target.getBoundingClientRect().top + window.scrollY - 8;
-    window.scrollTo(0, Math.max(top, 0));
-    if (heading) heading.focus({ preventScroll: true });
-    mark();
-  });
-  mark();
 })();
 /* ==== end ux2-lane-b ======================================================================== */
 
-/* The review's decision bar sticks to the bottom of a wide, tall window (app.css). Its height
+/* The review's decision bar sticks to the bottom of a tall window (app.css). Its height
  * depends on the item (one or two rows of choices, up to three notes), so the room a focused
  * control needs to stay above it is measured, not guessed: app.css reads --decision-bar-height
  * as the page's scroll padding. Without this file the padding is a fixed two rows. */

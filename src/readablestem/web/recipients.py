@@ -304,7 +304,7 @@ MATERIALS: tuple[Material, ...] = (
         switches=(),
         what="On the review screen, a picture of a region you mark as an equation, or of a "
         "table cell you ask to have read as math, with a little of the nearby text.",
-        stored="The reading is kept with the document as a proposal for you to decide on.",
+        stored="The reading is kept with the document for you to decide on.",
         short=None,
         label="Pictures of regions and table cells you ask to have read on the review screen",
         vendor=(),

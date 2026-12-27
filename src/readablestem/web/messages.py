@@ -67,8 +67,7 @@ CHECK_MESSAGES: dict[tuple[str, str], str] = {
     "control character, usually where a backslash was lost: retype the LaTeX.",
     ("latex.length", "too_long"): f"The LaTeX is longer than {MAX_LATEX_CHARS:,} characters, "
     "which usually means more than one equation was transcribed.",
-    ("latex.balanced_braces", "unbalanced_braces"): "A { has no matching } (or the other way "
-    "round).",
+    ("latex.balanced_braces", "unbalanced_braces"): "A { or } has no partner in the LaTeX.",
     ("latex.balanced_environments", "unbalanced_env"): "A \\begin{...} has no matching "
     "\\end{...} (or the other way round).",
     ("latex.no_math_delimiters", "math_delimiter"): "The LaTeX contains a $ sign: remove the "
@@ -124,150 +123,206 @@ CHECK_MESSAGES: dict[tuple[str, str], str] = {
     "equation itself may still be right.",
     ("speech.generated", "speech_empty"): "The spoken version came out empty, though the "
     "equation itself may still be right.",
-    ("equation.text_layer", "text_layer_mismatch"): "The symbols in this transcription differ "
-    "a lot from the text stored in the PDF, so compare it with the image symbol by symbol.",
-    ("equation.text_layer", "symbol_mismatch"): "A letter, digit or Greek letter in this "
-    "transcription differs from the text stored in the PDF (a wrong digit, a misread or "
-    "missing symbol), so compare it with the image symbol by symbol.",
-    ("equation.box_ends", "box_ends"): "This transcription leaves out characters the "
-    "PDF stores at the start or the end of the formula. They may be the text beside it or a "
-    "part of it, so check in the image that nothing of the formula is missing at its start or "
-    "its end.",
-    ("equation.text_layer_numbers", "number_mismatch"): "A number differs from the text stored "
-    "in the PDF: the digits are the same but make a different number (36 for 63, 9.81 for "
-    "98.1, a decimal point or an exponent moved), so compare the numbers with the image.",
-    ("equation.text_layer_case", "case_mismatch"): "A capital letter is small here, or a small "
-    "letter is a capital, compared with the text stored in the PDF (W for w, S for s), so "
-    "compare the letters with the image.",
-    ("equation.text_layer_signs", "sign_mismatch"): "A sign, relation or arrow differs from "
-    "the PDF (a minus missing or added, ± read as +, =, <, ≤ or ≈ mixed up, a vector arrow "
-    "dropped), so look at the minus signs, plus/minus, relations and arrows.",
-    ("equation.text_layer_accents", "accent_mismatch"): "An accent differs from the PDF (a hat "
-    "or tilde dropped or added, or a tilde for a hat, a check for a breve), so look at "
-    "the marks over the letters in the image.",
-    ("equation.drawn_marks", "mark_mismatch"): "A bracket, comma, dot, prime or other mark differs "
-    "from the characters drawn in the PDF (one dropped, added or changed), so look at the "
-    "brackets, punctuation and dots in the image.",
-    ("equation.text_layer_species", "species_mismatch"): "A formula, charge, state or arrow "
-    "differs from the PDF (a count, element or minus sign changed, a reaction cut short, or "
-    "a neighboring word taken in), so compare each formula with the image.",
-    ("equation.text_layer_style", "style_mismatch"): "A style that carries meaning differs "
-    "from the PDF (a bold vector or double-struck letter shown plain, or the reverse), so look at "
-    "those letters.",
-    ("equation.text_layer_style", "course_notation_mismatch"): "The course's notation says "
-    "this letter is written bold, and the reading has it plain. Look at the image, and at the "
-    "notation the instructor gave.",
-    ("equation.glyph_style", "glyph_style_mismatch"): "A letter's style differs from the PDF's "
-    "font (upright in the PDF but italic here, bold against bold italic, plain against "
-    "script or double-struck), so compare those letters with the image.",
-    ("equation.text_layer_style", "style_cosmetic"): "A letter's style differs from the PDF "
-    "only where it does not change the meaning (a bold subscript or digit, or a style such "
-    "as double-struck that the PDF's text cannot show), so this was accepted as it is.",
-    ("equation.page_reading", "page_reading_mismatch"): "Reading the crop and reading the "
-    "whole page gave different answers, so compare this equation with the page symbol by symbol.",
-    ("equation.page_reading", "reader_crop_mismatch"): "Reading the whole page and "
-    "reading a close-up of this equation's box gave different answers, so compare each with "
-    "the picture symbol by symbol and pick the one that is right.",
-    ("equation.flag_policy", "flag_policy"): "Readings of this kind are wrong more often than "
-    "others, though no check found a problem here, so compare it with the image symbol by "
-    "symbol.",
-    ("equation.no_text_layer", "no_text_layer"): "This equation is a picture, so the PDF holds "
-    "no text to check the transcription against: compare it with the picture symbol by "
-    "symbol.",
-    # The reading was not compared with the PDF's own text, and why (`equation_step.not_compared`).
-    ("equation.not_compared", "no_characters"): "The PDF holds no text for this equation, so "
-    "the reading was not checked against it: compare it with the picture symbol by symbol.",
-    ("equation.not_compared", "unmapped_characters"): "The PDF's font does not say which "
-    "characters these are, so the reading was not checked against the PDF's text: compare it "
-    "with the picture symbol by symbol.",
-    ("equation.not_compared", "no_usable_characters"): "The PDF's text for this equation holds "
-    "only signs and punctuation, so the reading was not checked against it: compare it with "
-    "the picture symbol by symbol.",
-    ("equation.not_compared", "bold_letter"): "This bold letter was written from the PDF's own "
-    "text and no reading of the picture was made, so there was nothing to compare.",
-    # A page converted from an image (pipeline.image_page, ADR 0007)
-    ("image_page.no_text_layer", "image_page"): "This was read from an image of the page, so "
-    "nothing in the PDF can confirm it: compare it with the original page.",
-    ("image_page.read_confidence", "read_medium"): "The tool was not sure of every word or "
-    "symbol here and used the context to settle some, so compare it with the original page.",
-    ("image_page.read_confidence", "read_low"): "Part of this was hard to read, so compare "
-    "it with the original page and correct what is wrong.",
-    ("image_page.maths_always_checked", "maths_checked"): "This was read from an image and holds "
-    "math, and every such block is checked, however sure the tool was: compare each formula "
-    "with the original page symbol by symbol.",
-    ("image_page.illegible", "illegible"): "Some of this could not be read and is marked "
-    "[illegible]: look at the original page and write what it says.",
-    ("image_page.inline_math", "inline_math_invalid"): "A formula in this text could not be "
-    "converted and is shown as its LaTeX in square brackets: look at the original page and "
-    "correct it.",
-    ("image_page.single_reading", "single_reading_no_box"): "The place of this equation on "
-    "the page could not be found, so it was read once, from the whole page, and not read "
-    "again from its own picture: compare it with the original page symbol by symbol.",
-    ("equation.reader_reading", "reader_reading"): "This equation was read from the page by the "
-    "tool, which had the PDF's text beside the picture, and was not read again from a "
-    "picture of the equation alone: compare it with the original page symbol by symbol.",
-    ("image_page.single_reading", "single_reading_reader"): "This equation has one reading, from "
-    "the whole page, and no second reading from its own picture: compare it with the original "
-    "page symbol by symbol.",
-    ("image_page.single_reading", "single_reading_crop_failed"): "The picture cut out for this "
-    "equation did not show an equation (its place on the page may be off), so this is the "
-    "reading from the whole page, not read again: compare it with the original page symbol by "
-    "symbol.",
-    ("image_page.omitted_region", "omitted_region"): "There is writing here that nothing in "
-    "the converted page accounts for, so the reading probably left it out: look at the picture "
-    "of this part of the page, then write what it says or keep it as an image.",
     (
-        "page_reader.doubt",
-        "reader_doubt",
-    ): "The tool was not sure of something here: what it was unsure of is listed with the "
-    "other way it may read. Look at the original page and correct the words or the formula if "
-    "it is wrong.",
-    ("page.second_look", "second_look"): "The tool compared the finished page with the original a "
-    "second time and found something here to check. If the original page agrees with it, correct "
-    "the item; if not, accept the item as it is.",
-    ("page_reader.omitted_words", "words_omitted"): "Some words that are on this page may be "
-    "missing from the reading. This note is about the whole page, not this item: compare "
-    "the converted page with the original and add what is missing.",
-    ("page_reader.not_enough", "description_not_enough"): "The tool says a description cannot "
-    "give a student what this picture is for. Look at the original page: add what is missing, "
-    "or ask for a tactile or data version.",
-    ("image_page.case_check", "case_mismatch"): "A letter here is written taller or shorter than "
-    "the capital or small letter it was read as, so compare the case of each letter with the "
-    "picture.",
-    ("image_page.script_check", "script_lost"): "The ink has a small raised or lowered mark that "
-    "the reading shows as an ordinary symbol, or leaves out, so look for a missing power or "
-    "subscript.",
-    ("image_page.script_check", "script_added"): "The reading has a power or subscript on a "
-    "symbol that is written at full size on the line, so look at whether it should be there.",
-    ("image_page.script_check", "script_moved"): "A power is written as a subscript here, or the "
-    "reverse, so look at which way each small mark sits.",
-    ("table.no_text_layer", "no_text_layer"): "This table was read from an image of the page, "
-    "so nothing in the PDF can confirm its cells: compare every value with the original.",
-    ("equation.region", "half_fraction"): "The part of the page this equation was read "
-    "from ends at a fraction bar and may hold only the top or the bottom of a fraction, so "
-    "compare it with the page and write the whole fraction if part is missing.",
-    ("equation.pdf_correction", "glyph_reconciled"): "One symbol was corrected from the PDF's "
-    "text, which names it exactly, and the reading before the correction is kept in the record.",
-    ("equation.pdf_correction", "unit_dropped"): "A unit that the PDF sets outside the "
-    "formula was taken out of the reading, which is kept as it was in the record.",
-    ("equation.pdf_correction", "slash_kept"): "The PDF prints a slash here, so it is written as "
-    "a slash and not as a fraction, and the reading before is kept in the record.",
-    ("equation.pdf_correction", "number_dropped"): "The equation number printed beside this "
-    "display was taken out of the formula and kept as its number, and the reading before is kept "
-    "in the record.",
+        "equation.text_layer",
+        "text_layer_mismatch",
+    ): "Many symbols differ from the text stored in the PDF. Compare them one by one.",
+    (
+        "equation.text_layer",
+        "symbol_mismatch",
+    ): "A letter, digit or Greek letter differs from the text stored in the PDF.",
+    ("equation.box_ends", "box_ends"): (
+        "The PDF has characters at the start or end of this equation that the student page does "
+        "not. They may belong to the text beside it. Check that nothing is missing at either "
+        "end."
+    ),
+    ("equation.text_layer_numbers", "number_mismatch"): (
+        "A number differs from the text stored in the PDF. The digits are the same but in "
+        "another order or place, such as 36 for 63 or 9.81 for 98.1."
+    ),
+    ("equation.text_layer_case", "case_mismatch"): (
+        "A capital letter is small here, or a small letter is a capital, compared with the text "
+        "stored in the PDF."
+    ),
+    ("equation.text_layer_signs", "sign_mismatch"): (
+        "A sign or arrow differs from the PDF. Look at the minus signs, ±, =, <, ≤, ≈ and arrows."
+    ),
+    (
+        "equation.text_layer_accents",
+        "accent_mismatch",
+    ): "A mark over a letter, such as a hat or a tilde, differs from the PDF.",
+    (
+        "equation.drawn_marks",
+        "mark_mismatch",
+    ): "A bracket, comma, dot or prime differs from the PDF.",
+    (
+        "equation.text_layer_species",
+        "species_mismatch",
+    ): "A chemical formula, charge, state or arrow differs from the PDF. Compare each formula.",
+    ("equation.text_layer_style", "style_mismatch"): (
+        "A letter style that carries meaning differs from the PDF, such as a bold vector shown "
+        "plain."
+    ),
+    (
+        "equation.text_layer_style",
+        "course_notation_mismatch",
+    ): "Your course notation writes this letter in bold, but it was read as plain.",
+    (
+        "equation.glyph_style",
+        "glyph_style_mismatch",
+    ): "A letter's style differs from the PDF, such as upright for italic or bold for plain.",
+    (
+        "equation.text_layer_style",
+        "style_cosmetic",
+    ): "A letter's style differs from the PDF, but not in a way that changes the meaning.",
+    (
+        "equation.page_reading",
+        "page_reading_mismatch",
+    ): "The tool read this equation twice and got two answers. Compare it symbol by symbol.",
+    ("equation.page_reading", "reader_crop_mismatch"): (
+        "The tool read this equation twice and got two answers. Compare both with your PDF and "
+        "pick the right one."
+    ),
+    (
+        "equation.flag_policy",
+        "flag_policy",
+    ): "No check found a problem, but equations like this are misread more often than others.",
+    ("equation.no_text_layer", "no_text_layer"): (
+        "This equation is a picture in the PDF, so there was no text to check the reading "
+        "against. Compare it symbol by symbol."
+    ),
+    # The reading was not compared with the PDF's own text, and why (`equation_step.not_compared`).
+    ("equation.not_compared", "no_characters"): (
+        "The PDF stores no text for this equation, so the reading could not be checked against "
+        "it. Compare it symbol by symbol."
+    ),
+    ("equation.not_compared", "unmapped_characters"): (
+        "The PDF's font does not say which characters these are, so the reading could not be "
+        "checked against it. Compare it symbol by symbol."
+    ),
+    ("equation.not_compared", "no_usable_characters"): (
+        "The PDF stores only signs and punctuation for this equation, so the reading could not "
+        "be checked against it. Compare it symbol by symbol."
+    ),
+    ("equation.not_compared", "bold_letter"): (
+        "This bold letter comes from the PDF's own text. The picture was not read as well, so "
+        "there was nothing to compare it with."
+    ),
+    # A page converted from an image (pipeline.image_page, ADR 0007)
+    ("image_page.no_text_layer", "image_page"): (
+        "This was read from a picture of the page, so there was no text to check it against. "
+        "Compare it with your PDF."
+    ),
+    ("image_page.read_confidence", "read_medium"): (
+        "The tool was not sure of every word or symbol here and used the context to settle some."
+    ),
+    (
+        "image_page.read_confidence",
+        "read_low",
+    ): "Part of this was hard to read. Compare it with your PDF and correct what is wrong.",
+    ("image_page.maths_always_checked", "maths_checked"): (
+        "This was read from a picture and has math in it, so you are always asked to check it. "
+        "Compare each formula symbol by symbol."
+    ),
+    ("image_page.illegible", "illegible"): (
+        "Some of this could not be read and is marked [illegible]. Look at your PDF and write "
+        "what it says."
+    ),
+    ("image_page.inline_math", "inline_math_invalid"): (
+        "A formula in this text could not be converted, so its LaTeX is shown in square "
+        "brackets. Correct it from your PDF."
+    ),
+    ("image_page.single_reading", "single_reading_no_box"): (
+        "This equation was read once, with the whole page, and not again from a close-up. "
+        "Compare it symbol by symbol."
+    ),
+    ("equation.reader_reading", "reader_reading"): (
+        "This equation was read once, with the whole page, and not again from a close-up. "
+        "Compare it symbol by symbol."
+    ),
+    ("image_page.single_reading", "single_reading_reader"): (
+        "This equation was read once, with the whole page, and not again from a close-up. "
+        "Compare it symbol by symbol."
+    ),
+    ("image_page.single_reading", "single_reading_crop_failed"): (
+        "This equation was read once, with the whole page. A close-up of it could not be read. "
+        "Compare it symbol by symbol."
+    ),
+    ("image_page.omitted_region", "omitted_region"): (
+        "There is writing here that the student page seems to leave out. Write what it says, or "
+        "keep it as an image."
+    ),
+    ("page_reader.doubt", "reader_doubt"): (
+        "The tool was unsure of something here. It is listed below with the other way it may read."
+    ),
+    ("page.second_look", "second_look"): (
+        "The tool compared the finished page with your PDF a second time and found something to "
+        "check here. If your PDF agrees with it, correct this item."
+    ),
+    ("page_reader.omitted_words", "words_omitted"): (
+        "Some words on this page may be missing. This is about the whole page, not only this "
+        "item: compare the page with your PDF and add what is missing."
+    ),
+    ("page_reader.not_enough", "description_not_enough"): (
+        "Words may not be enough for what this picture is for. Add what is missing, or ask for "
+        "a tactile or data version."
+    ),
+    ("image_page.case_check", "case_mismatch"): (
+        "A letter here is taller or shorter than the capital or small letter it was read as. "
+        "Compare the case of each letter."
+    ),
+    ("image_page.script_check", "script_lost"): (
+        "There is a small raised or lowered mark that the student page shows at full size or "
+        "leaves out. Look for a missing power or subscript."
+    ),
+    ("image_page.script_check", "script_added"): (
+        "The student page has a power or subscript on a symbol that is written at full size on "
+        "the line."
+    ),
+    ("image_page.script_check", "script_moved"): (
+        "A power may be shown as a subscript here, or the reverse. Look at which way each small "
+        "mark sits."
+    ),
+    ("table.no_text_layer", "no_text_layer"): (
+        "This table was read from a picture of the page, so there was no text to check its "
+        "cells against. Compare every value."
+    ),
+    ("equation.region", "half_fraction"): (
+        "The equation was cut at a fraction bar, so the top or the bottom may be missing. "
+        "Compare it with the page."
+    ),
+    (
+        "equation.pdf_correction",
+        "glyph_reconciled",
+    ): "One symbol was corrected from the PDF's own text, which names it exactly.",
+    (
+        "equation.pdf_correction",
+        "unit_dropped",
+    ): "A unit that the PDF sets outside the formula was taken out of it.",
+    (
+        "equation.pdf_correction",
+        "slash_kept",
+    ): "The PDF prints a slash here, so it is written as a slash and not as a fraction.",
+    ("equation.pdf_correction", "number_dropped"): (
+        "The equation number printed beside this formula was kept as its number, not as part of "
+        "the math."
+    ),
     # Only results made before the main model read every equation first carry this note.
     ("equation.single_reading", "single_reading"): "In this older result the smaller model "
     "read this equation once, and its answer passed every check, so it was accepted as it "
     "stood. Newer conversions have the main model read every equation.",
-    ("equation.fallback_reading", "fallback_answer"): "The main model could not answer, so "
-    "another model read this equation. Its answer passed every check, so it was accepted, "
-    "but it is worth a look.",
-    ("equation.fallback_reading", "fallback_not_reread"): "The main model could not answer, so "
-    "another model read this equation, and a check wanted a second reading from the main "
-    "model that could not be made: compare it with the image symbol by symbol.",
-    ("equation.not_equation", "not_equation_unconfirmed"): "A model other than the main "
-    "one judged that this is not an equation, and the main model could not be asked to confirm "
-    "it: look at the image.",
+    ("equation.fallback_reading", "fallback_answer"): (
+        "The main model could not answer, so another model read this equation. Its answer "
+        "passed every check."
+    ),
+    ("equation.fallback_reading", "fallback_not_reread"): (
+        "The main model could not answer, so another model read this equation once. Compare it "
+        "symbol by symbol."
+    ),
+    (
+        "equation.not_equation",
+        "not_equation_unconfirmed",
+    ): "The tool thinks this is not an equation but could not confirm it.",
     # Alt text (pipeline.validate.check_alt)
     ("alt.decorative", "decorative_with_text"): "A decorative figure must have empty alt "
     "text, so clear the text or uncheck Decorative.",
@@ -275,143 +330,197 @@ CHECK_MESSAGES: dict[tuple[str, str], str] = {
     "decorative.",
     ("alt.length", "too_long"): f"The alt text is long: keep it to {ALT_MAX_CHARS} "
     "characters or fewer.",
-    ("alt.no_redundant_prefix", "redundant_prefix"): "The alt text starts with words like "
-    '"image of", which screen readers already say, so start with what it shows.',
-    ("alt.not_filename", "filename"): "The alt text looks like a file name, so describe what "
-    "the figure shows instead.",
+    ("alt.no_redundant_prefix", "redundant_prefix"): (
+        "The alt text starts with words like “image of”, which screen readers already say. "
+        "Start with what it shows."
+    ),
+    (
+        "alt.not_filename",
+        "filename",
+    ): "The alt text looks like a file name. Describe what the figure shows instead.",
     ("alt.no_bidi_controls", "bidi_control"): "The alt text contains invisible characters that "
     "reverse the reading direction, so retype it without them.",
-    ("alt.no_url_or_markup", "url_or_markup"): "The alt text contains a web address, HTML or "
-    "a LaTeX command, so use plain words instead.",
+    ("alt.no_url_or_markup", "url_or_markup"): (
+        "The alt text has a web address, HTML or a LaTeX command in it. Use plain words instead."
+    ),
     ("alt.not_placeholder", "placeholder"): 'The alt text is a placeholder (like "image" or '
     '"Figure 2") and says nothing about the figure.',
-    ("alt.not_caption_copy", "caption_copy"): "The alt text repeats the caption, which is read "
-    "out anyway, so say what the figure shows instead.",
+    ("alt.not_caption_copy", "caption_copy"): (
+        "The alt text repeats the caption, which is read out anyway. Say what the figure shows "
+        "instead."
+    ),
     # Figures (pipeline.figure_step)
-    ("figure.decorative_consistency", "decorative_conflict"): "The figure was marked "
-    "decorative but looks like it carries information (a chart, a caption or a "
-    "description), so look at it before hiding it from screen readers.",
+    ("figure.decorative_consistency", "decorative_conflict"): (
+        "This figure was marked decorative but may carry information. Look at it before hiding "
+        "it from screen readers."
+    ),
     # Decoration with evidence only (pipeline.decoration, WS6.4)
-    ("figure.decoration", "decoration_unproven"): "Only the model says this figure is "
-    "decoration: it is not repeated on the pages and is not a rule, so it is not hidden from "
-    "screen readers. Describe it, or mark it as decorative.",
-    ("figure.decoration", "decoration_by_rule"): "The figure could not be read, and it is "
-    "decoration by its shape or because it repeats on the pages, so screen readers skip it; "
-    "worth a look.",
+    ("figure.decoration", "decoration_unproven"): (
+        "This figure may be decoration, but nothing in the PDF confirms it. Describe it, or "
+        "mark it as decorative."
+    ),
+    ("figure.decoration", "decoration_by_rule"): (
+        "This figure looks like decoration, from its shape or because it repeats, so screen "
+        "readers skip it."
+    ),
     # Tables (pipeline.table_step)
-    ("table.grid", "grid_invalid"): "The rebuilt table's cells overlap, leave gaps or reach "
-    "outside the table, so compare its rows and columns with the image.",
-    ("table.headers", "header_problem"): "The header cells look wrong (a header below the "
-    "data, a data cell among the headers, or a header that runs into the data), so look at which "
-    "cells are headers.",
+    ("table.grid", "grid_invalid"): "Cells overlap or leave gaps. Compare the rows and columns.",
+    (
+        "table.headers",
+        "header_problem",
+    ): "The header cells look wrong. Check which cells are headers.",
     ("table.headers", "no_headers"): "No cell is marked as a header, so screen readers cannot "
     "say what each value means: mark the header row or column.",
-    ("table.headers", "none_printed"): "The page shows no header for this table, so none is "
-    "marked. If a row or a column does name the others, mark it.",
-    ("table.grid_agreement", "grid_size_differs"): "The model and the PDF's own layout found "
-    "a different number of rows or columns, so look at whether a row or column is missing, split "
-    "or merged.",
-    ("table.grid_agreement", "spans_differ"): "The model and the PDF's own layout disagree on "
-    "which cells are merged across rows or columns, so look at the merged cells.",
-    ("table.cell_text", "text_mismatch"): "A word or number in the rebuilt table differs from "
-    "the text stored in the PDF (missing, added twice or changed), so compare the cells with "
-    "the image.",
-    ("table.cell_text", "cell_mismatch"): "Every word and number is in the right row, but one "
-    "sits in a different column than in the PDF (an empty cell left out, or two values "
-    "swapped), so compare each row's cells with the image.",
-    ("table.cell_text", "row_mismatch"): "Every word and number is there, but one sits in a "
-    "different row than in the PDF, so compare the rows with the image.",
+    ("table.headers", "none_printed"): (
+        "The page shows no headers for this table, so none are marked. If a row or a column "
+        "does name the others, mark it."
+    ),
+    ("table.grid_agreement", "grid_size_differs"): (
+        "The PDF's own layout has a different number of rows or columns. Look for one that is "
+        "missing, split or merged."
+    ),
+    (
+        "table.grid_agreement",
+        "spans_differ",
+    ): "The PDF's own layout merges different cells. Look at the merged cells.",
+    (
+        "table.cell_text",
+        "text_mismatch",
+    ): "A word or number differs from the text stored in the PDF.",
+    ("table.cell_text", "cell_mismatch"): (
+        "Every word and number is in the right row, but one is in a different column than in "
+        "the PDF."
+    ),
+    (
+        "table.cell_text",
+        "row_mismatch",
+    ): "Every word and number is there, but one is in a different row than in the PDF.",
     ("table.cell_text", "whitespace_differs"): "The cells match the text stored in the PDF "
     "once spacing is ignored, so this was accepted as it is.",
-    ("table.cell_text", "no_pdf_text"): "The PDF stores no text for this table to compare "
-    "the cells with, so compare every value with the image.",
-    ("table.edge_text", "text_at_edge"): "There is text right under this table, in the same "
-    "size and lined up with one of its columns, that is not in a cell: probably the rest of a "
-    "wrapped cell, so compare the last row with the image.",
-    ("table.math", "invalid_latex"): "The math in a cell could not be converted, so that "
-    "cell shows plain text instead: compare it with the image.",
-    ("table.math", "flattened_maths"): "Some cells of the grid read from the PDF hold math "
-    "that its text gives flat (a fraction, or an accent such as a vector arrow), so the "
-    "table cannot be used as it is: write those cells as LaTeX, or keep the image.",
-    ("table.math_symbols", "symbol_mismatch"): "A letter, digit or Greek letter in a math "
-    "cell differs from the text stored in the PDF, so compare that cell with the image "
-    "symbol by symbol.",
-    ("table.math_signs", "sign_mismatch"): "A sign or relation in a math cell differs from "
-    "the PDF (a minus missing or added, ± read as +, = and ≈ mixed up), so look at the signs in "
-    "the math cells.",
-    ("table.math_style", "style_mismatch"): "A style that carries meaning differs from the "
-    "PDF in a math cell (a bold vector read as a plain letter, or the other way round), so look "
-    "at those letters.",
-    ("table.math_style", "style_cosmetic"): "A letter's style in a math cell differs from "
-    "the PDF only where it does not change the meaning, so this was accepted as it is.",
-    ("table.cell_reading", "differs_from_table_reading"): "This formula is also a cell of a "
-    "table, and the table's own reading of that cell is different, so compare both with the "
-    "image and keep the one that is right.",
-    ("table.row_headers", "row_headers_dropped"): "A column of row labels comes after data "
-    "cells and could not be used as one, so the table has no row headers: look at whether each "
-    "value can still be found by its row.",
+    ("table.cell_text", "no_pdf_text"): (
+        "The PDF stores no text for this table, so its cells could not be checked. Compare "
+        "every value."
+    ),
+    ("table.edge_text", "text_at_edge"): (
+        "There is text right under this table, lined up with a column. It may be the rest of "
+        "the last row."
+    ),
+    (
+        "table.math",
+        "invalid_latex",
+    ): "The math in a cell could not be converted, so that cell shows plain text.",
+    ("table.math", "flattened_maths"): (
+        "Some cells hold math that the PDF's text does not store fully, such as a fraction or a "
+        "vector arrow. Write those cells as LaTeX, or keep the image."
+    ),
+    ("table.math_symbols", "symbol_mismatch"): (
+        "A letter, digit or Greek letter in a math cell differs from the text stored in the PDF."
+    ),
+    (
+        "table.math_signs",
+        "sign_mismatch",
+    ): "A sign in a math cell differs from the PDF. Look at the minus signs, ± and =.",
+    ("table.math_style", "style_mismatch"): (
+        "A letter style that carries meaning differs from the PDF in a math cell, such as a "
+        "bold vector shown plain."
+    ),
+    ("table.math_style", "style_cosmetic"): (
+        "A letter's style in a math cell differs from the PDF, but not in a way that changes "
+        "the meaning."
+    ),
+    ("table.cell_reading", "differs_from_table_reading"): (
+        "This formula is also a cell of a table, and the two were read differently. Keep the "
+        "one that is right."
+    ),
+    ("table.row_headers", "row_headers_dropped"): (
+        "The column of row labels could not be used as headers, because it comes after data "
+        "cells. Check that each value can still be found by its row."
+    ),
     # The grid has the header rows the PDF's layout shows, or none (`table_step.layout_headers`):
     # the sentence names no header, and `no_headers` asks for the choice when there is none.
-    ("table.source", "local_grid"): "No model could read this table, so this is the grid "
-    "built from the PDF's own text: compare it with the image.",
-    ("image_page.fallback_reading", "fallback_not_reread"): "The main model could not read this "
-    "scanned page, so another model did, and nothing else read it again: compare what was "
-    "made of this part of the page with the image.",
-    ("table.fallback_reading", "fallback_not_reread"): "The main model could not read this "
-    "table, so another model did, and nothing else read it again: compare it with the image, "
-    "cell by cell.",
-    ("table.kind", "written_as_text"): "The model judged that this is not a table of data, so "
-    "students get its text in reading order; if it is one, use the grid read from the PDF.",
-    ("table.kind", "numbers_not_a_table"): "The model judged that this is not a table of data, "
-    "but its cells hold numbers, so this is the grid built from the PDF's own text: compare it "
-    "with the image.",
+    ("table.source", "local_grid"): (
+        "The tool could not read this table, so its rows and columns come from the PDF's own text."
+    ),
+    ("image_page.fallback_reading", "fallback_not_reread"): (
+        "The main model could not read this scanned page, so another model read it once. "
+        "Compare it with your PDF."
+    ),
+    ("table.fallback_reading", "fallback_not_reread"): (
+        "The main model could not read this table, so another model read it once. Compare every "
+        "cell."
+    ),
+    ("table.kind", "written_as_text"): (
+        "This did not look like a table of data, so students get its text in reading order. If "
+        "it is a table, use the rows and columns from the PDF."
+    ),
+    ("table.kind", "numbers_not_a_table"): (
+        "This did not look like a table of data, but its cells hold numbers, so its rows and "
+        "columns come from the PDF's own text."
+    ),
     # Long descriptions and chart data tables (pipeline.figure_step)
-    ("figure.data_values", "values_from_image"): "A data table was read from the picture, so "
-    "its values may be off, or may not match the numbers the PDF itself prints there. Students "
-    "get it with a caption that says the values are approximate.",
-    ("figure.values_checked", "values_printed_unchecked"): "The model says this chart's values "
-    "are printed on it, and nothing in the PDF's own text could confirm that: compare the data "
-    "table with the picture.",
-    ("figure.values_checked", "values_not_in_text"): "The model says the values in this table "
-    "are printed on the picture, but the PDF's own text there has other numbers, so its caption "
-    "says the values are approximate: compare it with the picture, and remove it if it is wrong.",
-    ("figure.fallback_reading", "fallback_answer"): "The main model could not answer, so "
-    "another model described this figure. Its answer passed every check, so it was accepted, "
-    "but it is worth a look.",
-    ("figure.fallback_reading", "fallback_not_reread"): "The main model could not answer, so "
-    "another model described this figure, and nothing can check a description against the file: "
-    "compare it with the image.",
-    ("figure.transcription", "picture_writing_lost"): "This picture holds writing, a table or "
-    "values printed on it that could not be copied out (the answer was too long or could not be "
-    "used), so students who cannot see it get none of it. Nothing was copied: write what it says "
-    "in the long description box below, then choose \u201cSave and accept\u201d. "
-    "\u201cSave, decide later\u201d keeps the figure waiting.",
-    ("figure.long_description", "long_description_unsure"): "The model could not "
-    "read part of this picture clearly, so what is written about it may be wrong in places: "
-    "compare it with the picture.",
-    ("figure.source_alt", "source_alt_unchecked"): "No description from the model was usable, "
-    "so this is the alt text the PDF's own tags give the picture: compare it with the image"
-    ".",
+    ("figure.data_values", "values_from_image"): (
+        "The data table was read from the picture, so its values may be off. Its caption tells "
+        "students they are approximate."
+    ),
+    ("figure.values_checked", "values_printed_unchecked"): (
+        "The values seem to be printed on this chart, but the PDF's own text could not confirm "
+        "them. Compare the data table with the picture."
+    ),
+    ("figure.values_checked", "values_not_in_text"): (
+        "The PDF's own text has other numbers here, so the caption says the values are "
+        "approximate. Compare the table with the picture, and remove it if it is wrong."
+    ),
+    ("figure.fallback_reading", "fallback_answer"): (
+        "The main model could not answer, so another model described this figure. Its answer "
+        "passed every check."
+    ),
+    ("figure.fallback_reading", "fallback_not_reread"): (
+        "The main model could not answer, so another model described this figure. Compare it "
+        "with the picture."
+    ),
+    ("figure.transcription", "picture_writing_lost"): (
+        "This picture has writing, a table or values on it that could not be copied out. Write "
+        "what it says in the longer description."
+    ),
+    (
+        "figure.long_description",
+        "long_description_unsure",
+    ): "Part of this picture was hard to read, so the description may be wrong in places.",
+    ("figure.source_alt", "source_alt_unchecked"): (
+        "This alt text comes from the PDF itself. The tool could not write a description of its "
+        "own."
+    ),
     # Headings (pipeline.heading_step)
     ("heading.text", "heading.empty_text"): "This heading has no text, so it cannot be used "
     "as a heading.",
-    ("heading.outline", "heading.level_repaired"): "The level was changed so the outline does "
-    "not skip a level, so look at whether it fits the sections around it.",
-    ("heading.evidence", "heading.weak_evidence"): "Only weak signs say this is a heading "
-    "(bold at body size, no larger font or section number), so look at whether it is a label in "
-    "the text, not a heading.",
-    ("heading.all_caps", "heading.all_caps"): "The text is all capitals, which is often a "
-    "label or running header rather than a section heading.",
-    ("heading.length", "heading.very_short"): "The text is very short, which is often a label "
-    '(like "Ex.") rather than a section heading.',
-    ("heading.sentence", "heading.sentence_like"): "It reads like a sentence or a lead-in "
-    "(it ends in a full stop, a question mark or a colon), not a title: decide whether it is "
-    "a heading or just bold text.",
-    ("heading.numbered", "heading.numbered_unconfirmed"): "It is a numbered line that may be a "
-    "section title, but the numbers do not look like a run of sections (they do not start at "
-    "1 or 2, or the line is long): decide whether it is a heading or just text.",
-    ("heading.list_like", "heading.list_like"): 'It starts like a numbered list item ("1.", '
-    '"A)"), so it may be part of a list rather than a heading.',
+    ("heading.outline", "heading.level_repaired"): (
+        "The level was changed so that the headings do not skip a level. Check that it fits the "
+        "sections around it."
+    ),
+    ("heading.evidence", "heading.weak_evidence"): (
+        "This line is bold but no larger than the text, and it has no section number. It may be "
+        "a label in the text."
+    ),
+    (
+        "heading.all_caps",
+        "heading.all_caps",
+    ): "The text is all capitals, which is often a label or a running header.",
+    (
+        "heading.length",
+        "heading.very_short",
+    ): "The text is very short, which is often a label such as “Ex.”.",
+    (
+        "heading.sentence",
+        "heading.sentence_like",
+    ): "It reads like a sentence or a lead-in, not a title.",
+    (
+        "heading.numbered",
+        "heading.numbered_unconfirmed",
+    ): "It is a numbered line, but the numbers around it do not look like a run of sections.",
+    (
+        "heading.list_like",
+        "heading.list_like",
+    ): "It starts like a numbered list item, so it may be part of a list.",
     # Whole-document checks of the output HTML (pipeline.html_checks)
     ("html.lang", "missing_lang"): "The document does not say which language it is in.",
     ("html.title", "missing_title"): "The document has no title.",
@@ -476,8 +585,8 @@ AXE_RULE_MESSAGE = (
 # Fix.reason: why there is no usable proposal (ABSTAINED or FAILED).
 REASON_MESSAGES: dict[str, str] = {
     # Equation and figure steps
-    "low_confidence": "The model was not sure enough to make a proposal, so write one "
-    "yourself or keep the original.",
+    "low_confidence": "The tool was not sure enough to write this. Write it yourself, or keep "
+    "the original.",
     # (A box the main model judged is no equation goes back to the PDF's words, or to a
     # figure, with nobody asked; this is what is left: a table's cell, a mark inside a line
     # with no characters, a cheap model's verdict the main model could not confirm.)
@@ -486,10 +595,10 @@ REASON_MESSAGES: dict[str, str] = {
     # An equation read from a PDF, and a formula of a LaTeX or Word source that could not be
     # converted and has no proposal of ours (`source.ltx_reader.equation_fix`): the same words
     # are true of both, so they name neither the model nor the image.
-    "invalid_latex": "The LaTeX for this equation failed a required check (listed below), so "
-    "correct it or keep the original.",
-    "invalid_alt": "The model's alt text failed a required check (listed below), so write new alt "
-    f"text or choose “{strings.KEEP_WITHOUT_DESCRIPTION}”.",
+    "invalid_latex": "What was read for this equation failed a check, so it is not used. Type "
+    "the LaTeX, or keep the original.",
+    "invalid_alt": "The alt text written for this figure failed a check, so it is not used. Write "
+    f"the alt text, or choose “{strings.KEEP_WITHOUT_DESCRIPTION}”.",
     # f"model_{outcome}" for every models.base Outcome: no usable answer from any attempt
     "model_ok": "The model answered, but its answer could not be used.",
     "model_refused": "The model declined to answer for this item.",
@@ -505,7 +614,7 @@ REASON_MESSAGES: dict[str, str] = {
     # is its own text, as the PDF gives it.
     "text.rtl_order": "This text is written right to left (Arabic or Hebrew). The PDF may store "
     "its words in a different order from the one they are read in, so compare them with the "
-    "original: if they read right, accept them as they are; if not, change the words.",
+    "original: if they read right, choose Looks right; if not, change the words.",
     "text.option_labels": "Answer options (A, B, C and so on) run together in one paragraph or "
     "list item, so a screen reader reads them as one block. If each option can still be told "
     "from the next, choose Looks right; if not, split it into one part per option, or change "
@@ -516,12 +625,12 @@ REASON_MESSAGES: dict[str, str] = {
     "the PDF's own text, where the PDF has them. Compare them with the original: if students need "
     "them, choose Looks right; if not, leave them out.",
     # Table step (pipeline.table_step)
-    "table_not_rebuilt": "This table is kept as an image of the original, so screen readers "
-    "cannot read its cells: keep it as an image or rebuild it as a table yourself.",
-    "not_data_table": "The model judged that this is not a table of data (for example text "
-    "set out in boxes), so the image is kept: rebuild it as a table yourself if it is one.",
-    "invalid_table": "The model's answer could not be made into a table, so the image is "
-    "kept: rebuild it as a table yourself or keep the image.",
+    "table_not_rebuilt": "The tool could not rebuild this table, so the student page has a "
+    "picture of it. Screen readers cannot read the cells of a picture.",
+    "not_data_table": "This looks like text set out in boxes, not a table of data, so the "
+    "student page has a picture of it. Screen readers cannot read a picture.",
+    "invalid_table": "The tool's reading of this table could not be used, so the student page "
+    "has a picture of it. Screen readers cannot read the cells of a picture.",
     # Orchestrator (pipeline.run)
     "internal_error": "Something went wrong while this item was processed, so the original "
     "is kept, but you can still fill it in yourself.",
@@ -588,118 +697,149 @@ NOTICE_MESSAGES: dict[str, str] = {
     "the handwriting is kept as an image after it.",
     "ocr_text_layer_ignored": "Hidden text that a tablet or a text recognition (OCR) program "
     "guessed from the page ({count} characters) was not used.",
-    "drawings_not_analysed": "The drawings on this page were not analyzed, so handwriting on "
-    "it may be missing: compare the page with the original.",
-    "tables_not_searched": "The search for tables was not made or not finished on this page, "
-    "so a table here may be read as plain text: compare "
-    "the page with the original.",
-    "hidden_text_ignored": "Some text in the PDF ({count} characters) cannot be seen when "
-    "the page is shown or printed, so it was left out: if students need it, add it to your "
-    "source file and upload that again.",
-    "hidden_text_check": "This page has a lot of text ({count} characters) that cannot be seen "
-    "when the page is shown or printed, so it was left out. It may be words the page needs, "
-    "such as text drawn as shapes: compare the page with the original. If students need it, "
-    "add it to your source file and upload that again.",
+    "drawings_not_analysed": (
+        "The drawings on this page were not analyzed, so handwriting on it may be missing. "
+        "Compare the page with your PDF."
+    ),
+    "tables_not_searched": (
+        "The search for tables did not finish on this page, so a table may read as plain text. "
+        "Compare the page with your PDF."
+    ),
+    "hidden_text_ignored": (
+        "Some text in the PDF ({count} characters) cannot be seen when the page is shown or "
+        "printed, so it was left out. If students need it, add it to your source file and "
+        "upload that again."
+    ),
+    "hidden_text_check": (
+        "This page has a lot of text ({count} characters) that cannot be seen when it is shown "
+        "or printed, so it was left out. It may be words the page needs. If students need it, "
+        "add it to your source file and upload that again."
+    ),
     "file_cut_off": "This file looks cut off: its last pages are empty, so the rest is not in "
     "the converted file. Upload a fresh copy, or continue with the pages before them.",
-    "file_repaired": "This PDF was damaged, and the tool had to repair it to open it. Compare the "
-    "converted file with the original: a page that is empty in the PDF may have "
-    "lost its content.",
-    "structure_ignored": "This PDF's tags (its own record of headings, pictures and their "
-    "descriptions) were not used. It was read like an untagged file, so a description the "
-    "PDF gives a picture is not carried over. Compare the converted file with the original.",
-    "code_block": "Program code is kept as a code block with its line breaks and "
-    "indentation, without highlighting.",
-    "footnote": "A footnote is kept where it falls in the text; its mark in the text links "
-    "to it where the mark could be found.",
-    "colour_used": "Passages printed in color: {count}. The converted file does not keep "
-    "color. If a color carries a meaning here (for example, answers in red), say that "
-    "meaning in words.",
-    "table_header_missing": "This table goes on from the page before, but its columns could not "
-    "be given the header of the first part, so a screen reader cannot name them. Look at the "
-    "table and set its header row.",
-    "table_header_carried": "This table goes on from the page before and has no header row "
-    "of its own, so students get it with the header row of the part before it. Look at whether it "
-    "is the same table. If it is not, set this table's own header row.",
-    "colour_only": "A figure tells things apart by color alone, so add labels or patterns "
-    "that do not depend on seeing the color.",
-    "scripts_flattened": "Raised or lowered text here (an exponent, a charge, a subscript) "
-    "could not be kept and is written on the line, so look at whether it reads right.",
-    "layer_words_noted": "Pages where the reading differed from the PDF's own text in words left "
-    "out or in a number, sign or unit: {count}. Missing words were put back; a number, sign or "
-    "unit was kept as read. The review page notes each place. Students do not see these notes; "
-    "compare each place with the PDF.",
-    "reader_noted": "Notes left while reading, on things to compare with the PDF: {count}. "
-    "Students do not see them.",
-    "reader_noted_exam": "This looks like an exam or quiz, or part of one, and it was not "
-    "converted as one, so a figure description may give an answer away. If students will be "
-    "tested with it, change the exam or quiz choice.",
+    "file_repaired": (
+        "This PDF was damaged and had to be repaired to open it. A page that is empty may have "
+        "lost its content, so compare the pages with your PDF."
+    ),
+    "structure_ignored": (
+        "This PDF's tags were not used, so any picture descriptions stored in them are not "
+        "carried over."
+    ),
+    "code_block": "Program code keeps its line breaks and indentation, without highlighting.",
+    "footnote": (
+        "A footnote stays where it falls in the text, and its mark links to it where the mark "
+        "could be found."
+    ),
+    "colour_used": (
+        "Passages printed in color: {count}. The student page does not keep color. If a color "
+        "means something, such as answers in red, say it in words."
+    ),
+    "table_header_missing": (
+        "This table goes on from the page before, but it could not be given that table's "
+        "headers. Set its header row."
+    ),
+    "table_header_carried": (
+        "This table goes on from the page before, so it has that table's header row. If it is a "
+        "different table, set its own."
+    ),
+    "colour_only": (
+        "A figure tells things apart by color alone. Say in its description what each color means."
+    ),
+    "scripts_flattened": (
+        "Raised or lowered text here, such as an exponent or a charge, is written on the line. "
+        "Check that it reads right."
+    ),
+    "layer_words_noted": (
+        "Pages where the reading and the PDF's own text differ in a word, number or sign: "
+        "{count}. Missing words were put back. Each place is listed on its page, for you only."
+    ),
+    "reader_noted": "Notes for you on this page: {count}. Students do not see them.",
+    "reader_noted_exam": (
+        "This looks like an exam or quiz but was not converted as one, so a figure description "
+        "may give an answer away. If students will be tested with it, change the exam or quiz "
+        "choice."
+    ),
     "signs_misnamed": "Formulas set in a font that gives some of its signs the wrong name (an "
     "equals sign stored as “¼”, for example): {count}. Those signs were read from the picture and "
     "could not be compared with the PDF's own text.",
-    "struck_text": "Text struck through on the page is kept, shown struck through and read "
-    "out as deleted: if students no longer need it, take it out with the page tools.",
-    "struck_not_kept": "Something in this table or equation is struck through on the page. The "
-    "converted file cannot show that here, so it reads as ordinary text: compare it with the PDF"
-    ", and take out what students no longer need.",
-    "form_fields": "This PDF is a fillable form. Its fields are written out as text (a blank, a "
-    "box with its state, or the value filled in), and the converted file cannot be filled in: "
-    "keep the PDF for students who need to fill it in.",
-    "annotations_read": "This tool cannot tell which comments in the PDF were written for "
-    "students. All of them ({count}) are in this file, as paragraphs that start “Note on the "
-    "page:”, so read them before you post it. To leave one out, upload a copy of the PDF "
-    "without that comment, or leave its page out.",
-    "attachments_not_converted": "Files attached to this PDF ({count}) are not converted and "
-    "are not in this file. Give students the original PDF, or the files themselves, if they "
-    "need them.",
-    "option_labels": "Answer options (A, B, C and so on) run together in one paragraph or list "
-    "item, so a screen reader reads them as one block: look at whether each option can be told "
-    "from the next, and split it into parts with the page tools, or change the words, if not.",
-    "rtl_text": "This text is written right to left (Arabic or Hebrew). The PDF may store its "
-    "words in a different order from the one they are read in, so the words may be out of "
-    "order: compare it with the original.",
-    "text_not_on_page": "Words of a part of the page are not in the page students are given: "
-    "read it against the original, and put the words back if students need them.",
-    "lines_missing": "The reading of this page left lines of the PDF's own text out. They were put "
-    "back where the PDF has them: compare them with the original, and leave out what students do "
-    "not need.",
-    "link_scheme_dropped": "A link in the PDF was not kept because it was not a web or "
-    "email address.",
-    "link_text_unclear": "A link's text does not say where it goes (for example, click "
-    "here), so reword it.",
-    "lang_detected": "The language of the document was detected from its text, so look at whether "
-    "it is right.",
-    "lang_assumed": "The language of this document could not be found: the PDF does not say "
-    "which it is in and the text is too short to tell, so English is assumed. Confirm the "
-    "language before you post it, because a screen reader reads the whole file in its voice.",
-    "lang_mixed": "No one language makes up most of this document, so the one with the most "
-    "text is used for the whole file and passages in other languages are marked. Confirm the "
-    "language before you post it, because a screen reader reads the file in its voice.",
+    "struck_text": (
+        "Text struck through on the page is kept and read out as deleted. If students do not "
+        "need it, take it out."
+    ),
+    "struck_not_kept": (
+        "Something in this table or equation is struck through on the page but reads as "
+        "ordinary text here. Take out what students do not need."
+    ),
+    "form_fields": (
+        "This PDF is a fillable form. Its fields are written out as text and cannot be filled "
+        "in here, so keep the PDF for students who need to fill it in."
+    ),
+    "annotations_read": (
+        "All {count} comments in the PDF are on the student page, each starting “Note on the "
+        "page:”. Read them before you post it, and leave out any that are not for students."
+    ),
+    "attachments_not_converted": (
+        "Files attached to this PDF ({count}) are not converted. Give them to students yourself "
+        "if they need them."
+    ),
+    "option_labels": (
+        "Answer options (A, B, C) run together here, so a screen reader reads them as one "
+        "block. Split them if students need to tell them apart."
+    ),
+    "rtl_text": (
+        "This text is written right to left. The PDF may store its words in another order, so "
+        "check that they read in the right order."
+    ),
+    "text_not_on_page": (
+        "Some words of this part of the page are not on the student page. Put them back if "
+        "students need them."
+    ),
+    "lines_missing": (
+        "The reading of this page left out lines of the PDF's own text. They were put back "
+        "where the PDF has them. Leave out what students do not need."
+    ),
+    "link_scheme_dropped": "A link in the PDF was not kept: it is not a web or email address.",
+    "link_text_unclear": "This link's text does not say where it goes (for example, “click here”).",
+    "lang_detected": "The language was detected from the text. Check that it is right.",
+    "lang_assumed": (
+        "The PDF does not say which language it is in, so English is assumed. Confirm it before "
+        "you post: screen readers read the whole page in that voice."
+    ),
+    "lang_mixed": (
+        "This document has more than one main language. The one with the most text is used, and "
+        "passages in others are marked. Confirm it before you post: screen readers read the "
+        "page in that voice."
+    ),
     "long_description_missing": "A complex figure, such as a chart or a diagram, has no "
     "long description yet.",
-    "picture_writing_not_transcribed": "A picture holds writing (text, handwriting, equations, "
-    "code or a table) that is described here and not written out, so a student who cannot see "
-    "the picture does not get the words. Compare it with the picture, and write the text in the "
-    "figure's long description if students need it word for word.",
-    "image_page_converted": "This page was converted from an image of it, and the reading could "
-    "not be confirmed against text in the PDF, so compare it with the original, which is kept "
-    "with the page.",
-    "page_order_stopped": "The budget for this document ran out before the model could "
-    "check the reading order of this page, so the page keeps the order this tool's rules "
-    "found. Check that its columns, notes and headers are read in the right order.",
-    "page_order_unchecked": "The model's reading order for this page could not be used (its "
-    "answer did not pass this tool's check, or the page could not be sent to it), so the page "
-    "keeps the order this tool's rules found. Check that its columns, notes and headers are "
-    "read in the right order.",
-    "page_reader_stopped": "The budget for this document ran out before the model could read "
-    "this page, so the page has the text and layout this tool's rules found in the PDF. Compare "
-    "it with the original.",
-    "page_reader_unread": "The model's reading of this page could not be used (it did not "
-    "answer, or its answer did not pass this tool's check), so the page has the text and layout "
-    "this tool's rules found in the PDF. Compare it with the original.",
-    "second_look_missing": "This tool compares each page it read with the original a second time. "
-    "It could not do that for this page (the model gave no usable answer, or the budget for this "
-    "document ran out), so compare this page with the original.",
+    "picture_writing_not_transcribed": (
+        "This picture has writing on it that is described but not written out. If students need "
+        "the exact words, add them to the longer description."
+    ),
+    "image_page_converted": (
+        "This page was read from a picture, so there was no text to check it against. Compare "
+        "it with your PDF."
+    ),
+    "page_order_stopped": (
+        "The reading order of this page was not checked by the model, because the budget for "
+        "this document ran out. Check that columns, notes and headers read in the right order."
+    ),
+    "page_order_unchecked": (
+        "The reading order of this page could not be checked by the model. Check that columns, "
+        "notes and headers read in the right order."
+    ),
+    "page_reader_stopped": (
+        "The budget for this document ran out before this page was read, so it has the text and "
+        "layout found in the PDF. Compare it with your PDF."
+    ),
+    "page_reader_unread": (
+        "The model could not read this page, so it has the text and layout found in the PDF. "
+        "Compare it with your PDF."
+    ),
+    "second_look_missing": (
+        "This page was not compared with your PDF a second time, as the other pages were. "
+        "Compare it yourself."
+    ),
     "page_omitted": "You left this page out of the student file and of the review, and the "
     "file says that it is not there.",
     # "{count}" is the number of paragraphs or list items left out of this page.
@@ -773,7 +913,7 @@ HANDLED_MESSAGES: dict[str, tuple[str, str, str]] = {
     ),
 }
 
-UNKNOWN_CHECK_MESSAGE = "A check did not pass, so compare the proposal with the original closely."
+UNKNOWN_CHECK_MESSAGE = "A check did not pass, so compare it with your PDF closely."
 # A table check with no sentence of its own is still named by the part of the table it is about,
 # so the reviewer is told where to look (rows, headers, words, maths), not only that one failed.
 UNKNOWN_TABLE_CHECK_MESSAGE = (
@@ -815,13 +955,13 @@ class Explained:
 
 # The same decision when the model gave a reading: its own copy of the picture (for a table, its
 # rows as it gave them), which nobody has corrected. It is in no file a student gets until the
-# reviewer decides with "Save and accept".
+# reviewer decides with "Save changes".
 PICTURE_TEXT_PROPOSED = (
     "This picture holds writing, a table or values printed on it, and the model's copy of it "
     "could not be relied on. The long description box below holds the model's reading as it gave "
     "it (for a table, its rows), uncorrected, and a part of the picture may be missing from it: "
-    "compare it with the picture and correct it, then choose \u201cSave and accept\u201d. "
-    "\u201cSave, decide later\u201d keeps the figure waiting. Until you accept, it is in no file "
+    "compare it with the picture and correct it, then choose \u201cSave changes\u201d. "
+    "\u201cSave for later\u201d keeps the figure waiting. Until you save it, it is in no file "
     "a student gets, and the figure has only its alt text."
 )
 

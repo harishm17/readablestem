@@ -6,7 +6,7 @@ most one `events.Outcome`: its kind, the reason code that put it in front of the
 ("none" when nothing did), one of six outcomes, where it was read from and what raised it.
 
 - kept: "Accept", bulk accept, "Keep as headings", "Accept the clean tables".
-- edited: "Save edit", "Use my edit anyway", "Save, decide later", a changed cell, level or
+- edited: "Save changes", "Use my edit anyway", "Save for later", a changed cell, level or
   description, a symbol changed on the Symbols screen, a paragraph's words, a line made a
   heading.
 - replaced: the other reading was taken (a choice for a doubtful symbol or the other reading of

@@ -10,7 +10,7 @@ decision first):
   be changed (`web.table_card`, `templates/_table_card.html`; after a change to a table
   the reviewer stays on it); for repeated headings, and for places of the page with the
   same doubt and the same answer, one card for the whole group. Accept,
-  Save edit and Reject post to the same route as the list view (`routes/review.py`),
+  Save changes and Reject post to the same route as the list view (`routes/review.py`),
   which redirects to the next decision still open (`?item=<key>`), where the decision's
   heading takes focus and says what just changed;
 - the optional items (accepted automatically with a note), folded;
@@ -20,7 +20,7 @@ decision first):
   ("Show accepted"). Each mark is a link to its item.
 
 Everything is a link or a form, so it works without JavaScript (`static/app.js` only
-adds keyboard shortcuts, scrolls the page image to the item, makes "Save edit" the main
+adds keyboard shortcuts, scrolls the page image to the item, makes "Save changes" the main
 button once a field is changed and keeps a draft of what is typed in this browser tab;
 htmx checks LaTeX while it is typed, `live_check`). Every form carries the review
 version its page was drawn at, so a form from an out-of-date tab is refused, not applied
@@ -378,12 +378,9 @@ class OptionalLine:
 class ReadyView:
     """The review screen's finish line (no decision open): what the job page says."""
 
-    title: str  # the state's label (`web.states`): "Ready to post", "Ready", "Partly ..."
     sentence: str  # what remains, or what was not converted ("" when nothing does)
     finish: str  # what people reviewed (`pipeline.checked_words.finish_sentence`)
-    notes: str  # the optional notes nobody opened, never counted as reviewed ("" when none)
     shareable: bool  # the file can go to students (not a job that stopped early)
-    checks_scope: str = ""  # what the structure checks look at, and what not
 
 
 @dataclass
@@ -405,7 +402,7 @@ class NoticeCard:
 class Reading:
     """One reading of an equation, as speech and as LaTeX."""
 
-    who: str  # "The proposal", "The other reading"
+    who: str  # "The student page", "The other reading"
     speech: str
     latex: str
 
@@ -445,7 +442,7 @@ class Panel:
     # when the checks found a difference (`web.speech_diff`).
     spoken: SpokenDiff | None = None
     # A decision whose proposal changes the meaning: the fix comes first (the suggested
-    # one-click fix, else the edit box, open), and Accept is the secondary "Accept anyway".
+    # one-click fix, else the edit box, open), and Accept is the secondary "Keep it anyway".
     changes_meaning: bool = False
     suggestion: Suggestion | None = None
     # The other readings of a symbol the reader was unsure of, as one-click choices
@@ -643,7 +640,7 @@ def _first_note(fix: Fix, compare: EquationCompare | None = None) -> str:
         ):
             # Not a difference: a style the PDF's text cannot carry (web.compare).
             shown = ", ".join(compare.unseen)
-            return f"The proposal has a {shown}, a style the PDF's text cannot show."
+            return f"The student page has a {shown}, a style the PDF's text cannot show."
         if code in SHORT_NOTES:
             return SHORT_NOTES[code]
         return explain_check(check, fix=fix).text
@@ -870,19 +867,17 @@ class SplitBuilder:
         state = states.state_of(facts, states.counts_of(summary))
         # "Ready to post" says it all; the others say what remains.
         return ReadyView(
-            title=state.label,
             sentence="" if state.key == "ready" else state.message,
             finish=checked_words.finish_sentence(summary),
-            notes=checked_words.notes_line(summary),
             shareable=state.shareable,
-            checks_scope=checked_words.CHECKS_NOT_MEANING,
         )
 
     def panel(self, decision: queue.Decision | None, fix: Fix | None) -> Panel:
         total = len(self.queue)
         if decision is None and fix is None:
             ready = self.ready()
-            return Panel(mode="done", title=ready.title, ready=ready)
+            title = "All decisions made" if total else "Nothing needs your decision"
+            return Panel(mode="done", title=title, ready=ready)
         if decision is not None:
             lead = decision.lead
             panel = Panel(
@@ -1085,7 +1080,7 @@ class SplitBuilder:
                 ev.sentence = self._sentence_around(element, said or "[equation]")
             if fix.equation is not None and panel.other is not None:
                 ev.readings = [
-                    Reading("The proposal", said, fix.equation.latex),
+                    Reading("The student page", said, fix.equation.latex),
                     Reading("The other reading", speakable(panel.other.speech), panel.other.latex),
                 ]
             ev.image_only = no_text or not (ev.sentence or item.text_layer)
@@ -1208,7 +1203,7 @@ class SplitBuilder:
             self.item(fix)
         group = page_group_view(self.result, list(decision.fixes), self.items)
         panel.pages = group
-        panel.question = group.title
+        panel.question = _page_question(group)
         lead = decision.lead
         page = self.page_of(lead)
         panel.show_on_page = (
@@ -1712,11 +1707,26 @@ def _question(item: ReviewItem) -> str:
         shown = item.alt or item.decorative
         return f"Does this describe {name}?" if shown else f"What does {name} show?"
     if item.kind == "table":
-        headers = item.table is not None and item.table.needs_headers
-        return f"Where are the headers of {name}?" if headers else f"Does {name} match the PDF?"
+        table = item.table
+        if table is not None and table.needs_headers:
+            return f"Where are the headers of {name}?"
+        if table is None or table.proposal:
+            return f"Does {name} match the PDF?"
+        if table.local:
+            return f"Are these the right rows and columns for {name}?"
+        return f"What should students get for {name}?"
     if item.kind == "heading":
         return "Is this line a heading?"
     return "Is this what the page says?"
+
+
+def _page_question(group: PageGroupView) -> str:
+    """What the card of pages (or handwriting) kept as images asks."""
+    if group.reason == "handwriting_on_page":
+        return "What should students get for this handwriting?"
+    if len(group.pages) == 1:
+        return f"What should students get for page {group.pages[0]}?"
+    return f"What should students get for these {len(group.pages)} pages?"
 
 
 def headline(open_count: int, total: int) -> str:
@@ -1858,9 +1868,7 @@ def split_page(
         "headline": headline(open_count, len(builder.queue)),
         "stopping_line": queue.stopping_words(builder.result.fixes),
         "optional": optional,
-        "notes_checked": load.checked_notes,
         "notes_total": load.notes,
-        "notice_count": len(notices),
         "next_document": next_document,
         "optional_open": panel.mode == "item" and panel.status_class == "pill-optional",
         "notice": notice,
@@ -2056,7 +2064,7 @@ def live_check(
     latex: Annotated[str, Form()] = "",
     csrf_token: Annotated[str, Form()] = "",
 ) -> Response:
-    """The checks Save edit would run, on the LaTeX being typed (htmx, debounced): an HTML
+    """The checks Save changes would run, on the LaTeX being typed (htmx, debounced): an HTML
     fragment, nothing stored and nothing logged but the request line. Signed out (the
     session ended in another tab), it answers 204 and changes nothing on the page, so
     the background request never takes the reviewer away from what they are typing.

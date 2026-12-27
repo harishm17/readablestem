@@ -133,7 +133,7 @@
 
   {% set add = tools.add %}
   <section class="tool-section" id="page-tools-add" aria-labelledby="add-title" tabindex="-1">
-    <details{% if add.confirming or add.errors or add.values %} open{% endif %}>
+    <details{% if add.confirming or add.errors or add.values.values()|select|list %} open{% endif %}>
     <summary><h3 id="add-title" class="part-label">Add something the tool missed</h3></summary>
     {% if add.confirming %}
     <figure class="region-preview">

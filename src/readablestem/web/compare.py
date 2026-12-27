@@ -64,6 +64,10 @@ DEFAULT_FONT_PT = 10.0
 COMPARE_PX_PER_PT = 3.5
 
 
+# More letters than this missing, and twice as many as the student page has: other text.
+MANY_MISSING = 12
+
+
 @dataclass(frozen=True)
 class DiffRow:
     """One line of the "What differs" table. Text only: the table is the way to get this
@@ -88,6 +92,9 @@ class EquationCompare:
     pdf_marks: set[str] = field(default_factory=set)  # characters to outline on the crop
     proposal_marks: set[str] = field(default_factory=set)  # ... in the proposed MathML
     summary: str | None = None  # the one sentence that says what to look at
+    # The PDF's box holds far more than the equation (the lines around it, usually): a letter by
+    # letter list would mark nearly every word, so there is none.
+    more_text: bool = False
     # Every sentence, by what it is about: "style" (a style that changes the meaning),
     # "symbol", "sign", "number", "case", "species", "accent", "mark", "cosmetic" (a style that
     # does not) and "unseen".
@@ -137,8 +144,11 @@ def _shown(letter: str, style: str) -> str:
     return letter
 
 
+STUDENT_PAGE = "the student page"  # what the sentences call the tool's reading
+
+
 def _style_sentence(
-    letter: str, pdf: str, proposal: str, meaning: bool, other: str = "the proposal"
+    letter: str, pdf: str, proposal: str, meaning: bool, other: str = STUDENT_PAGE
 ) -> str:
     vector = " (a vector)" if meaning else ""
     if pdf.startswith("bold") and not proposal.startswith("bold"):
@@ -163,7 +173,7 @@ def _signs(text: str) -> Counter[str]:
 
 
 def compare_equation(
-    element: Element | None, fix: Fix, *, other: str = "the proposal"
+    element: Element | None, fix: Fix, *, other: str = STUDENT_PAGE
 ) -> EquationCompare:
     """The differences the step's text-layer checks look at, letter by letter. Empty
     when the PDF has no text layer for the equation or there is no proposal. `other`
@@ -220,6 +230,12 @@ def compare_equation(
     expected, proposed = _symbol_bag(text), _symbol_bag(mathml_text)
     missing = sorted((expected - proposed).elements())
     extra = sorted((proposed - expected).elements())
+    if len(missing) > MANY_MISSING and len(missing) > 2 * proposed.total():
+        return EquationCompare(
+            summary=f"The PDF has much more text in this place than {other}. Compare them, and "
+            "check that nothing of the equation is missing.",
+            more_text=True,
+        )
     for symbol in sorted(set(expected) | set(proposed)):
         pdf_n, got_n = expected[symbol], proposed[symbol]
         if pdf_n == got_n:
