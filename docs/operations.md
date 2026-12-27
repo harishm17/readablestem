@@ -565,7 +565,7 @@ worker go on. The child is limited to `CONVERSION_MEMORY_MB` of address space (d
 twice the PDF; resident memory is lower: about 0.5 GB for 6 to 30 pages, about 2 GB for a dense
 100-page document) and 4 times the job's time limit in CPU seconds, and is killed at the job's time limit, when the job is deleted or taken over, and
 at shutdown. Web service and child share the service's RAM: while a job converts, expect the web
-process plus one child (the finished page is made by a second one after the first has ended), and if the service has a memory limit make it 4 GB (docs/deploy-railway.md,
+process plus one child (the finished page is made by a second one after the first has ended), and if the service has a memory limit make it at least 4 GB (docs/deploy-railway.md,
 "Memory, CPU and request size"). Do not set `CONVERSION_MEMORY_MB` below 1536: the table detector's ONNX runtime then
 hangs instead of failing, and the job ends as `timeout`. What to look for:
 
