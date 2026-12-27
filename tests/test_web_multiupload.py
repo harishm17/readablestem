@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import io
 import re
+import threading
+import time
 import zipfile
 from html import unescape
 
@@ -26,8 +28,10 @@ from fixtures.web.support import (
     make_pdf,
     token,
 )
+from readablestem.pipeline.page_type import ImagePageCount
 from readablestem.web import access
 from readablestem.web.db import Event, Job, QuotaDay, session_scope
+from readablestem.web.uploads import UploadRejected
 
 
 def text_of(html: str) -> str:
@@ -111,6 +115,46 @@ def test_a_file_that_cannot_be_used_does_not_stop_the_others(web):
     assert "2 of 3 files uploaded" in page
     assert "notes.docx is not a PDF" in page and "Not uploaded" in page
     assert pages_used(web) == 2  # the refused file used none
+
+
+def test_the_files_are_checked_side_by_side_only_in_the_free_places_for_uploads(web, monkeypatch):
+    """Two files are checked beside the one whose turn it is while nobody else uploads, and none
+    while others fill the places. A file that was too slow beside others is checked again alone:
+    it says no more of a file than it did when they were checked one after another."""
+    running, most, lock = 0, 0, threading.Condition()
+
+    def check(data, **_kwargs):
+        nonlocal running, most
+        with lock:
+            running += 1
+            most = max(most, running)
+            lock.notify_all()
+            beside = lock.wait_for(lambda: running > 1, timeout=0.5)
+        time.sleep(0.05)
+        with lock:
+            running -= 1
+        if beside and data == slow:
+            raise UploadRejected("too_slow")
+        return data.count(b"/Type/Page/"), ImagePageCount(0, 0), data
+
+    monkeypatch.setattr("readablestem.web.routes.jobs.inspect_upload", check)
+    names = [f"{n}.pdf" for n in range(1, 6)]
+    files = [(name, make_pdf(n + 1)) for n, name in enumerate(names)]
+    slow = files[1][1]
+
+    page = text_of(answer(web.alice, send(web.alice, files)).text)
+    assert most == web.ctx.uploads.limit == 3
+    assert sorted(job.filename for job in jobs_of(web)) == names
+    assert [page.index(name) for name in names] == sorted(page.index(name) for name in names)
+
+    most = 0
+    others = ["someone-1", "someone-2"]
+    for other in others:  # only one place is left, and Bob's upload takes it
+        assert web.ctx.uploads.enter(other) is None
+    answer(web.bob, send(web.bob, files[:3]))
+    for other in others:
+        web.ctx.uploads.leave(other)
+    assert most == 1 and len(jobs_of(web)) == 8
 
 
 def test_more_files_than_allowed_is_refused_whole(web, monkeypatch):
