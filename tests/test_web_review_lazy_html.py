@@ -74,8 +74,9 @@ def test_a_converted_document_is_stored_as_its_first_view_would_make_it(site, mo
 def test_only_a_page_that_is_soon_made_is_made_in_the_worker(site):
     """Nothing stops it there: a short document that takes long to write goes to a child."""
 
-    def quick(text: str = "", texts: int = 1, side: int = 1) -> bool:
+    def quick(text: str = "", texts: int = 1, side: int = 1, last_page: int = 0) -> bool:
         result = {**(site.job(site.job_id).result_json or {}), "more": [text] * texts}
+        result["elements"][0]["last_page"] = last_page
         crops = {"p1-e1": png(side, side)}
         stamp = assemble.Stamp("a-1", date(2026, 12, 27))
         inputs = finished_page.PageInputs(result, crops, None, None, "a.pdf", stamp, None)
@@ -85,6 +86,7 @@ def test_only_a_page_that_is_soon_made_is_made_in_the_worker(site):
     assert not quick(text="<mi>x</mi><mo>+</mo>" * 2000)
     assert not quick(text="<mi>x</mi>", texts=100_000)
     assert not quick(side=2500)
+    assert not quick(last_page=100_000)
 
 
 def test_a_title_set_after_the_page_was_made_is_not_lost(site, monkeypatch):

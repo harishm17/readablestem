@@ -58,6 +58,7 @@ MAX_HEAD_BYTES = 16 * 1024 * 1024
 # length of the result's JSON times the longest text in it bounds both.
 QUICK_S = 1.2
 S_PER_SQUARE_CHARACTER = 4e-8
+QUICK_PAGES = 500  # a mark is written for every page up to an element's last one
 S_PER_PIXEL = 3e-7  # noise; the pictures of a real document take under half of it
 EXIT_FAILED = 1
 
@@ -96,7 +97,8 @@ class PageFailed(Exception):
 def quick(inputs: PageInputs) -> bool:
     """Is the page certainly made here in about the time it takes to start a child?"""
     sizes = [png_size(png) for png in inputs.crops.values()]
-    if None in sizes:
+    last_pages = [element.get("last_page") or 0 for element in inputs.result.get("elements", [])]
+    if None in sizes or max(last_pages, default=0) > QUICK_PAGES:
         return False
     pixels = sum(size[0] * size[1] for size in sizes if size)
     text = len(json.dumps(inputs.result)) * _longest(inputs.result)
