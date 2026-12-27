@@ -1281,9 +1281,11 @@ who should read it or review it with them. Students get the file from the course
   it at every page turned. The access check is asked first, on every request. The page is kept by all it is made
   from: the row's status, attempt, `result_version` and `output_version`, `RENDER_VERSION`, the count of open
   decisions, the day of the last one and the run options with the course's notation; so a write needs to tell
-  nobody, and two web processes are each right on their own. It leaves the memory with the document
-  (`ops.retention.delete_jobs`); a deletion made by another process, as the hourly purge is, leaves it there until
-  its 5 minutes are over, and nobody can ask for it. See docs/output.md "Audiences of notices".
+  nobody, and two web processes are each right on their own. Beside it are the document's equations as its last
+  page was made with them (`drafts.cleaned_equations`, 16 MB in all, 8 MB for one document): the next page, draft
+  or student file, cleans only the new ones, and one that left the document leaves with that page. Both leave the
+  memory with the document (`ops.retention.delete_jobs`); a deletion made by another process, as the hourly purge
+  is, leaves them there until their 5 minutes are over, and nobody can ask for them. See docs/output.md "Audiences of notices".
 - **One check.** Every route loads its job with `job_access(session, job_id, user, need)`, with `need` `"view"`,
   `"review"` or `"owner"`. A stranger or someone whose share was removed gets the same 404 as for an id that does
   not exist; a shared person asking for more than their right gets a 403 page. A document past its retention time
