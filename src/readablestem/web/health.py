@@ -7,7 +7,7 @@ It answers with the status word alone; which check failed, the numbers, the stor
 sandbox probe and the production profile's hash are the admin's
 (`ops_report`, `/admin/health`, `/admin`).
 `/healthz` says the process answers and the database does. `/readyz` says the service can
-do its job: the database answers and takes a write within a second, the worker thread is
+do its job: the database answers and takes a write within a second, the worker threads are
 alive and not stuck, and the model provider is set up. Each check is one word; nothing in the
 answer comes from a setting's value, so a key or a connection string can never end up in it.
 
@@ -29,7 +29,6 @@ from datetime import timedelta
 from types import FrameType
 
 from sqlalchemy import and_, func, or_, select, text, update
-from sqlalchemy.orm import Session
 
 from readablestem.config import Settings
 from readablestem.ops import heartbeat, profile
@@ -100,43 +99,49 @@ FAILURES_PER_HOUR = 3
 OUR_SIDE_FAILURES = states.RETRYABLE_FAILURES - {"budget_daily"}
 
 
-def queue_numbers(session: Session, ctx: AppContext) -> dict[str, int]:
+def queue_numbers(ctx: AppContext) -> dict[str, int]:
     """`oldest_wait_s`: how long the oldest queued document a worker could start now has
     waited since it last went into the queue (`Job.queued_at`; 0 when there is none; a
     document held back by today's budget, the open pool or its owner's share is not late).
     `failed_last_hour`:
     conversions that ended with an `OUR_SIDE_FAILURES` code in the last hour: stopped ones,
     finished ones the model service left parts of, and those of a document that still has its
-    earlier file (`Job.unfinished_code`)."""
+    earlier file (`Job.unfinished_code`).
+
+    It opens its own session, once the budget is read (the guard reads it over a connection of
+    its own): call it with none open."""
     now = utcnow()
-    oldest = 0
+    startable = None
     if not ctx.guard.cap_reached(ctx.min_headroom_usd):
         startable = [Job.status == JobStatus.QUEUED, User.is_allowed.is_(True)]
         if ctx.guard.cap_reached(ctx.min_headroom_usd, pool=access.POOL_OPEN):
             startable.append(User.access_tier != access.OPEN)
         else:
             startable.append(ctx.guard.person_can_start(ctx.min_headroom_usd))
-        since = as_utc(
-            session.scalar(
-                select(func.min(func.coalesce(Job.queued_at, Job.created_at)))
-                .join(User, User.id == Job.user_id)
-                .where(*startable)
-            )
-        )
-        oldest = max(0, int((now - since).total_seconds())) if since is not None else 0
     ours, since_when = sorted(OUR_SIDE_FAILURES), now - timedelta(hours=1)
-    failed = session.scalar(
-        select(func.count()).where(
-            or_(
-                and_(
-                    Job.status.in_((JobStatus.FAILED, JobStatus.DONE)),
-                    Job.error_code.in_(ours),
-                    Job.finished_at >= since_when,
-                ),
-                and_(Job.unfinished_code.in_(ours), Job.unfinished_at >= since_when),
+    since = None
+    with session_scope(ctx.factory) as session:
+        if startable is not None:
+            since = as_utc(
+                session.scalar(
+                    select(func.min(func.coalesce(Job.queued_at, Job.created_at)))
+                    .join(User, User.id == Job.user_id)
+                    .where(*startable)
+                )
+            )
+        failed = session.scalar(
+            select(func.count()).where(
+                or_(
+                    and_(
+                        Job.status.in_((JobStatus.FAILED, JobStatus.DONE)),
+                        Job.error_code.in_(ours),
+                        Job.finished_at >= since_when,
+                    ),
+                    and_(Job.unfinished_code.in_(ours), Job.unfinished_at >= since_when),
+                )
             )
         )
-    )
+    oldest = max(0, int((now - since).total_seconds())) if since is not None else 0
     return {"oldest_wait_s": oldest, "failed_last_hour": int(failed or 0)}
 
 
@@ -150,7 +155,7 @@ def ops_freshness(ctx: AppContext) -> tuple[bool, list[str]]:
         with session_scope(ctx.factory) as session:
             stale = heartbeat.stale_names(session)
             full = storage.global_full(session, ctx.settings)
-            queue = queue_numbers(session, ctx)
+        queue = queue_numbers(ctx)
     except Exception:
         return False, ["database"]
     if full:  # new uploads are being refused until the purge has caught up (`web.storage`)
@@ -174,7 +179,7 @@ def ops_report(ctx: AppContext) -> tuple[bool, dict[str, object]]:
     try:
         with session_scope(ctx.factory) as session:
             stored: dict[str, int | bool] | None = storage.report(session, ctx.settings)
-            queue = queue_numbers(session, ctx)
+        queue = queue_numbers(ctx)
     except Exception:
         stored, queue = None, None
     details: dict[str, object] = {

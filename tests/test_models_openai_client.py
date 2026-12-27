@@ -272,7 +272,7 @@ USAGE, RESERVATION, NOTHING = "usage", "reservation", "nothing"
     [
         pytest.param(raises(httpx2.ReadTimeout), "timeout", RESERVATION, id="timeout"),
         pytest.param(raises(httpx2.WriteTimeout), "timeout", RESERVATION, id="write-timeout"),
-        pytest.param(raises(httpx2.ConnectTimeout), "timeout", NOTHING, id="connect-timeout"),
+        pytest.param(raises(httpx2.ConnectTimeout), "api_error", NOTHING, id="connect-timeout"),
         pytest.param(raises(httpx2.ConnectError), "api_error", NOTHING, id="connection"),
         pytest.param(
             raises(httpx2.RemoteProtocolError), "api_error", RESERVATION, id="dropped-after-send"

@@ -252,10 +252,13 @@ def render_slot(user_id: str) -> AbstractContextManager[None]:
     return GATE.slot(user_id)
 
 
-def _child(args: list[str], data: bytes, timeout_s: float) -> bytes:
+def _child(
+    args: list[str], data: bytes, timeout_s: float, *, most: int = sandbox.MAX_CONFINED_OUTPUT
+) -> bytes:
     """Run `python -m readablestem.web.pdf_probe ARGS` with the PDF on stdin; its stdout, or
-    RenderFailed. The caller holds a render slot (`render_slot`). MuPDF's own messages
-    (stderr) are discarded, never logged: they can quote the PDF."""
+    RenderFailed, also for one of over `most` bytes. The caller holds a render slot
+    (`render_slot`). MuPDF's own messages (stderr) are discarded, never logged: they can quote
+    the PDF."""
     try:
         # no keys or secrets for the process that reads the PDF, and confined (no other
         # process's environment, no network); told where the server vouches the PDF is moved
@@ -265,6 +268,7 @@ def _child(args: list[str], data: bytes, timeout_s: float) -> bytes:
             child_env(moved=isinstance(data, structure_move.Moved)),
             data,
             timeout_s,
+            max_output=most,
         )
     except (subprocess.TimeoutExpired, OSError):
         raise RenderFailed() from None
@@ -440,7 +444,7 @@ def render_page(
 def page_sizes(pdf: bytes) -> dict[int, tuple[float, float]]:
     """0-based page -> (width, height) in points, for results stored before they recorded
     page sizes. Raises RenderFailed."""
-    out = _child(["sizes"], pdf, SIZES_TIMEOUT_S)
+    out = _child(["sizes"], pdf, SIZES_TIMEOUT_S, most=sandbox.MAX_JSON_OUTPUT)
     try:
         answer = json.loads(out.decode("utf-8").strip().splitlines()[-1])
         sizes = answer["sizes"]
@@ -452,7 +456,8 @@ def page_sizes(pdf: bytes) -> dict[int, tuple[float, float]]:
 def region_text(pdf: bytes, page: int, clip: BBox) -> str:
     """The words inside `clip` on page `page` (0-based): the text layer of a region the
     reviewer marked. Raises RenderFailed."""
-    out = _child(["text", str(page), _numbers(clip)], pdf, SIZES_TIMEOUT_S)
+    args = ["text", str(page), _numbers(clip)]
+    out = _child(args, pdf, SIZES_TIMEOUT_S, most=sandbox.MAX_JSON_OUTPUT)
     try:
         answer = json.loads(out.decode("utf-8").strip().splitlines()[-1])
         text = answer["text"]

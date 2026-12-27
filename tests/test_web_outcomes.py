@@ -325,8 +325,9 @@ def test_a_dense_one_page_pdf_cannot_spend_a_whole_job_allowance(env):
 def test_pdfs_with_nothing_to_convert_are_refused_at_upload(env, data, code, message):
     response = upload(env.browser, data)
     assert response.status_code == 422
-    assert message in response.text
-    assert "OCR" not in response.text or code != "scanned"  # never "run OCR first"
+    said = re.search(r'<p class="error-message" id="pdf-error">.*?</p>', response.text, re.DOTALL)
+    assert said and message in said[0]
+    assert "OCR" not in said[0] or code != "scanned"  # never "run OCR first"
     with session_scope(env.ctx.factory) as session:
         assert session.scalar(select(Job.id)) is None  # nothing queued, no quota spent
 

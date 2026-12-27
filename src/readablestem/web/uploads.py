@@ -14,8 +14,10 @@ Uploads are untrusted bytes from the internet, so:
 - A body that says (Content-Length) it is more than the person may still store is refused
   before any of it is read (`routes.jobs._storage_refusal`, with the words of a file refused
   after being read).
-- At most `MAX_CONCURRENT_UPLOADS` uploads are taken in at once, and one per user
-  (`UploadGate`). The file is held once while it is read (`_body_of` hands out the parser's
+- At most `MAX_CONCURRENT_UPLOADS` uploads are checked and stored at once, and one per user
+  is taken in (`UploadGate`). While they arrive, uploads are bounded by the bytes they declare,
+  together as many as `MAX_CONCURRENT_UPLOADS` of the largest, so a few people on slow lines do
+  not keep the others out. The file is held once while it is read (`_body_of` hands out the parser's
   buffer, it does not copy it), and a second and third time by the database driver when it is
   stored (measured with SQLite: 3 times in all; Postgres has not been measured). The probe child
   reads it from a pipe. So each costs about three times its size: with the defaults (3 at once,
@@ -48,6 +50,7 @@ from concurrent.futures import Future, ThreadPoolExecutor, wait
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
+import anyio
 from starlette.datastructures import UploadFile
 from starlette.formparsers import MultiPartException, MultiPartParser
 from starlette.requests import Request
@@ -68,10 +71,23 @@ if TYPE_CHECKING:
 # Room for the multipart boundaries and the small text fields around the file itself.
 FORM_OVERHEAD_BYTES = 64 * 1024
 INSPECT_TIMEOUT_S = 30.0
+# A body that brings nothing for this long is ended: its connection is most likely gone, and the
+# person who tries again waits for it (`forms.WAIT_S`).
+BODY_IDLE_S = 30.0
+# Railway ends a request whose body is not whole in this time (docs/deploy-railway.md, "Request
+# size"). A body that would take longer at its pace so far is ended when another needs its room.
+BODY_WHOLE_S = 300.0
+PACE_KNOWN_S = 5.0  # how long a body arrives before its pace is judged
+ROOM_WAIT_S = 6.0  # what an upload waits for the room of such a body: longer than that
+# A whole body waits this long for a place to be checked in. With the time of the checks
+# (`routes.jobs.INSPECT_BUDGET_S`) it stays under the 5 idle minutes after which Railway hangs up,
+# except for Word and PowerPoint files that take all of their own time (`OFFICE_BUDGET_S`) too.
+PLACE_WAIT_S = 60.0
 # Status code per rejection code.
 REJECTION_STATUS = {
     "missing_file": 400,
     "bad_form": 400,
+    "stalled": 400,  # not 408: a browser may send a request answered so again by itself
     "empty": 400,
     "not_pdf": 415,
     "too_large": 413,
@@ -187,12 +203,35 @@ def one_file(settings: Settings) -> str:
 
 
 @dataclass
-class UploadGate:
-    """Bounds uploads in progress: `limit` in total and one per user (module docstring).
+class Body:
+    """The body of one upload in progress, as `UploadGate` counts it."""
 
-    `enter(user_id)` returns None when admitted (call `leave(user_id)` afterwards, in a
-    `finally`), else the reason: "busy" (too many in total) or "own_upload" (this user
-    already has one in progress). Per process; each instance has its own memory.
+    declared: int  # the most it may bring (`read_upload_form` ends it there)
+    received: int = 0
+    since: float = field(default_factory=time.monotonic)
+    waiting: anyio.CancelScope | None = None  # while it arrives: the wait for its next bytes
+    placed: bool = False  # it has a place: it is being checked and stored
+
+    def too_slow(self) -> bool:
+        passed = time.monotonic() - self.since
+        behind = self.received * BODY_WHOLE_S < self.declared * passed
+        return self.waiting is not None and passed > PACE_KNOWN_S and behind
+
+
+@dataclass
+class UploadGate:
+    """Bounds uploads in progress: one per user, the bytes of all together, and `limit` being
+    checked and stored (module docstring).
+
+    `enter(user_id, declared)` returns None when admitted (call `leave(user_id)` afterwards, in
+    a `finally`), else the reason: "busy" (no room for its bytes) or "own_upload" (this user
+    already has one in progress). An upload counts as the bytes it declares (the largest body
+    when it declares none) until it leaves, so what is in memory never passes `limit` of the
+    largest. When there is no room, the bodies that arrive too slowly to become whole in time are
+    ended if that makes the room; `admit` waits for it, the smallest upload first (who declares
+    much and sends little cannot take the room again before it). A whole body then takes one of
+    the `limit` places (`place`). Per process; each instance has its own memory. `enter` and
+    `admit` are called on the event loop.
 
     A place no upload uses may be lent to a file that is checked before its turn
     (`ChecksAhead`): `lend()` says whether one was free, `give_back()` returns it. Lending never
@@ -205,7 +244,9 @@ class UploadGate:
     """
 
     limit: int
-    _users: set[str] = field(default_factory=set)
+    largest: int = 100 * 1024 * 1024 + FORM_OVERHEAD_BYTES  # the most one body may bring
+    bodies: dict[str, Body] = field(default_factory=dict)
+    _asking: dict[str, int] = field(default_factory=dict)  # the sizes that wait for room
     _lent: int = 0
     _lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
     _checks: threading.Semaphore = field(init=False, repr=False)
@@ -218,22 +259,60 @@ class UploadGate:
         with self._checks:
             yield
 
-    def enter(self, user_id: str) -> str | None:
+    def enter(self, user_id: str, declared: int | None = None) -> str | None:
+        size = self.largest if declared is None else min(declared, self.largest)
         with self._lock:
-            if user_id in self._users:
+            if user_id in self.bodies:
                 return "own_upload"
-            if len(self._users) >= self.limit:
-                return "busy"
-            self._users.add(user_id)
-            return None
+            held = sum(body.declared for body in self.bodies.values())
+            before = sum(asked for asked in self._asking.values() if asked < size)
+            over = held + before + size - self.limit * self.largest
+            if over <= 0:
+                self.bodies[user_id] = Body(size)
+                return None
+            slow = [body for body in self.bodies.values() if body.too_slow()]
+            if sum(body.declared for body in slow) >= over:
+                for body in slow:
+                    if over > 0 and body.waiting is not None:
+                        body.waiting.cancel()  # its room is free once it has left
+                        over -= body.declared
+            return "busy"
+
+    async def admit(self, user_id: str, declared: int | None = None) -> str | None:
+        deadline = time.monotonic() + ROOM_WAIT_S
+        try:
+            while (refused := self.enter(user_id, declared)) == "busy":
+                if time.monotonic() > deadline:
+                    break
+                self._asking[user_id] = self.largest if declared is None else declared
+                await anyio.sleep(0.05)
+            return refused
+        finally:
+            self._asking.pop(user_id, None)
+
+    def take_place(self, user_id: str) -> bool:
+        with self._lock:
+            if self._placed() < self.limit:
+                self.bodies[user_id].placed = True
+            return self.bodies[user_id].placed
+
+    async def place(self, user_id: str) -> bool:
+        """Whether the upload got a place to be checked in, in `PLACE_WAIT_S`."""
+        deadline = time.monotonic() + PLACE_WAIT_S
+        while not (placed := self.take_place(user_id)) and time.monotonic() < deadline:
+            await anyio.sleep(0.05)
+        return placed
 
     def leave(self, user_id: str) -> None:
         with self._lock:
-            self._users.discard(user_id)
+            self.bodies.pop(user_id, None)
+
+    def _placed(self) -> int:
+        return sum(body.placed for body in self.bodies.values())
 
     def lend(self) -> bool:
         with self._lock:
-            if len(self._users) + self._lent >= self.limit - 1:  # one place stays free
+            if self._placed() + self._lent >= self.limit - 1:  # one place stays free
                 return False
             self._lent += 1
             return True
@@ -255,6 +334,7 @@ async def read_upload_form(
     max_bytes: int,
     max_total_bytes: int | None = None,
     max_files: int = 1,
+    body: Body | None = None,
 ) -> UploadForm:
     """Parse a multipart upload of up to `max_files` files, refusing a file of more than
     `max_bytes` and a body of more than `max_total_bytes` (default `max_bytes`: with one
@@ -262,7 +342,9 @@ async def read_upload_form(
 
     Raises UploadRejected("too_large") as soon as the body exceeds the limit (plus a
     little room for the form fields), UploadRejected("too_many_files") for more than
-    `max_files` files, and UploadRejected("bad_form") for malformed bodies.
+    `max_files` files, UploadRejected("bad_form") for malformed bodies, and
+    UploadRejected("stalled") when nothing arrives for `BODY_IDLE_S` or the gate ends the
+    body for its pace (`body`: the gate's count of it).
     """
     total = max_bytes if max_total_bytes is None else max(max_total_bytes, max_bytes)
     limit = total + FORM_OVERHEAD_BYTES
@@ -273,11 +355,21 @@ async def read_upload_form(
     if not content_type.startswith("multipart/form-data"):
         raise UploadRejected("bad_form")
 
+    counted = body or Body(limit)
+
     async def limited() -> AsyncGenerator[bytes]:
-        received = 0
-        async for chunk in request.stream():
-            received += len(chunk)
-            if received > limit:
+        stream = request.stream()
+        while True:
+            chunk = None
+            with anyio.move_on_after(BODY_IDLE_S) as counted.waiting:
+                chunk = await anext(stream, None)
+                if chunk is None:
+                    counted.waiting = None  # whole: its pace no longer matters
+                    return
+            if chunk is None:
+                raise UploadRejected("stalled")
+            counted.received += len(chunk)
+            if counted.received > min(limit, counted.declared):
                 raise UploadRejected("too_large")
             yield chunk
 
@@ -510,7 +602,9 @@ def _run_child(args: list[str], data: bytes, timeout_s: float) -> bytes:
         # no secrets, and confined: no other process's environment, no network. MuPDF's own
         # messages (stderr) are discarded, never logged.
         env = child_env(moved=isinstance(data, structure_move.Moved))
-        completed = sandbox.run_confined(command, env, data, timeout_s)
+        completed = sandbox.run_confined(
+            command, env, data, timeout_s, max_output=sandbox.MAX_JSON_OUTPUT
+        )
     except subprocess.TimeoutExpired:
         raise UploadRejected("too_slow") from None
     except OSError:
@@ -736,7 +830,9 @@ def outline_starts_isolated(data: bytes, *, timeout_s: float = OUTLINE_TIMEOUT_S
     command = [sys.executable, "-m", "readablestem.web.pdf_probe", "outline"]
     try:
         env = child_env(moved=isinstance(data, structure_move.Moved))
-        completed = sandbox.run_confined(command, env, data, timeout_s)
+        completed = sandbox.run_confined(
+            command, env, data, timeout_s, max_output=sandbox.MAX_JSON_OUTPUT
+        )
         if completed.returncode != 0:
             return []
         answer = json.loads(completed.stdout.decode("utf-8").strip().splitlines()[-1])
@@ -785,7 +881,7 @@ def check_word_isolated(data: bytes) -> tuple[office_convert.Census, int]:
     the conversion is: the file's census and the pages it will count as, or `UploadRejected`
     with the category the Office route uses for the same file. Nothing is converted."""
     command = [sys.executable, "-m", "readablestem.web.office_convert", "--check"]
-    out = _office_child(command, data, WORD_CHECK_TIMEOUT_S)
+    out = _office_child(command, data, WORD_CHECK_TIMEOUT_S, max_output=sandbox.MAX_JSON_OUTPUT)
     try:
         answer = json.loads(out.partition(b"\n")[0].decode("utf-8"))
     except ValueError:
@@ -807,8 +903,14 @@ def _run_office_child(
     data: bytes, soffice: str, timeout_s: float
 ) -> tuple[bytes, office_convert.Census]:
     command = [sys.executable, "-m", "readablestem.web.office_convert", soffice, str(timeout_s)]
-    out = _office_child(command, data, timeout_s + OFFICE_OVERHEAD_S, soffice=soffice)
+    room = sandbox.MAX_JSON_OUTPUT
+    out = _office_child(
+        command, data, timeout_s + OFFICE_OVERHEAD_S,
+        max_output=room + office_convert.MAX_PDF_BYTES, soffice=soffice,
+    )  # fmt: skip
     header, _, body = out.partition(b"\n")
+    if len(header) > room:
+        raise UploadRejected("office_failed")
     try:
         answer = json.loads(header.decode("utf-8"))
     except ValueError:
@@ -843,14 +945,19 @@ def _office_pipes() -> set[str]:
 
 
 def _office_child(
-    command: list[str], data: bytes, timeout_s: float, *, soffice: str | None = None
+    command: list[str],
+    data: bytes,
+    timeout_s: float,
+    *,
+    max_output: int,
+    soffice: str | None = None,
 ) -> bytes:
     """The stdout of an Office child (`web.office_convert`) given `data`, confined
     (`sandbox.confined`: LibreOffice writes only its private folder; with `soffice`, the program
     it runs, its install is executable and it makes its pipe in `_OFFICE_PIPE_DIR`, removed
     here), in a process group of its own that is ended with it (`sandbox.stop`);
-    `UploadRejected("office_failed")` where it cannot start, `"office_slow"` where it does not end
-    in `timeout_s`."""
+    `UploadRejected("office_failed")` where it cannot start or writes more than `max_output`,
+    `"office_slow"` where it does not end in `timeout_s`."""
     libreoffice = soffice is not None
     sockets = (_OFFICE_PIPE_DIR,) if libreoffice else ()
     programs = (office_convert.install_folder(soffice),) if soffice is not None else ()
@@ -868,14 +975,16 @@ def _office_child(
         except OSError:
             raise UploadRejected("office_failed") from None
         try:
-            out, _ = child.communicate(data, timeout=timeout_s)
+            with child:
+                try:
+                    return sandbox.exchange(child, data, timeout_s, max_output=max_output)
+                finally:
+                    sandbox.stop(child, group=True)  # LibreOffice starts helpers
         except subprocess.TimeoutExpired:
             raise UploadRejected("office_slow") from None
         except OSError:
             raise UploadRejected("office_failed") from None
         finally:
-            sandbox.stop(child, group=True)  # LibreOffice starts helpers
             for pipe in (_office_pipes() - before) if libreoffice else ():
                 with contextlib.suppress(OSError):
                     os.unlink(pipe)
-    return out

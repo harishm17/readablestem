@@ -453,14 +453,17 @@ async def convert_parts(request: Request, upload_id: str, user: UserDep) -> Resp
 
         log_event(logger, "upload_rejected", code=CLOSED_CODES[closed])
         raise conversions_paused(closed, kept=True)
-    if (refused := ctx.uploads.enter(user.id)) is not None:
-        from readablestem.web.routes.jobs import upload_busy
+    from readablestem.web.routes.jobs import upload_busy
 
+    if (refused := await ctx.uploads.admit(user.id)) is not None:
         log_event(logger, "upload_rejected", code=f"upload_{refused}")
         raise upload_busy(refused)
     try:
         enforce(request, "upload_user", user.id, limit=access.uploads_per_window(user.access_tier))
         counted[0] = 1
+        if not await ctx.uploads.place(user.id):
+            log_event(logger, "upload_rejected", code="upload_busy")
+            raise upload_busy("busy")
 
         def enforce_each(count: int) -> None:
             for _ in range(max(0, count - 1)):

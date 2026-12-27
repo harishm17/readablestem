@@ -56,7 +56,7 @@ from __future__ import annotations
 
 import threading
 import uuid
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from typing import Any
@@ -69,7 +69,15 @@ from readablestem.config import Settings
 from readablestem.core.budget import BudgetExceeded, Reservation, SpendGuard
 from readablestem.web.access import OPEN, POOL_OPEN
 from readablestem.web.database import insert_ignore, rowcount, utc_today
-from readablestem.web.db import QuotaDay, SpendDay, SpendHold, User, session_scope, utcnow
+from readablestem.web.db import (
+    QuotaDay,
+    SpendDay,
+    SpendHold,
+    User,
+    read_scope,
+    session_scope,
+    utcnow,
+)
 
 # Float sums of many small costs drift by ~1e-16; this keeps an exact fit under the cap.
 _EPSILON = 1e-9
@@ -126,6 +134,25 @@ class SpendSnapshot:
             if x is not None
         ]
         return min(left) if left else None
+
+
+@dataclass(frozen=True)
+class Need:
+    """What one document may still take today, with what its calls hold now counted as unspent."""
+
+    user_id: str
+    pool: str | None
+    most_usd: float  # its own cap leaves it this much, whatever it does
+    pages_usd: float  # its pages at a dear page's price, and one call's hold
+    held_usd: float = 0.0  # what its calls in flight hold now
+
+
+def _together(needs: Sequence[Need], burst_usd: float) -> float:
+    """What must be free for documents that convert side by side, so that none is refused a call
+    for what another holds: each one's pages and one hold, and `burst_usd` for the calls in
+    flight at that moment. Never more than their own caps allow them."""
+    pages = sum(min(n.most_usd, n.pages_usd) for n in needs)
+    return min(sum(n.most_usd for n in needs), pages + burst_usd)
 
 
 class DbSpendGuard:
@@ -306,13 +333,14 @@ class DbSpendGuard:
         used_up = self._share_used(self.open_user_cap_usd - headroom_usd)
         return or_(User.access_tier != OPEN, ~used_up.where(QuotaDay.user_id == User.id).exists())
 
-    def used_share(self, user_id: str, headroom_usd: float) -> bool:
+    def used_share(self, user_id: str, headroom_usd: float, held: Session | None = None) -> bool:
         """Has the new account `user_id` spent so much today that less than `headroom_usd` of its
-        share is left? What its calls hold does not count: most of a hold comes back."""
+        share is left? What its calls hold does not count: most of a hold comes back. `held`: as
+        `snapshot` takes it."""
         if self.open_user_cap_usd is None:
             return False
         used_up = self._share_used(self.open_user_cap_usd - headroom_usd)
-        with session_scope(self.factory) as session:
+        with read_scope(self.factory, held) as session:
             return session.scalar(used_up.where(QuotaDay.user_id == user_id)) is not None
 
     def _share_used(self, spent_usd: float) -> Select[str]:
@@ -464,9 +492,45 @@ class DbSpendGuard:
                 )
         return released, dollars
 
-    def snapshot(self) -> SpendSnapshot:
+    def short_of(
+        self,
+        session: Session,
+        books: SpendSnapshot,
+        need: Need,
+        others: Sequence[Need],
+        burst_usd: float,
+    ) -> str | None:
+        """Which of the limits `need` shares with `others` could not hold them all: "day", "pool",
+        "person" (its owner's own share) or None. A limit it shares with none of them binds it as
+        it would alone, so it is not asked here. `books`: `snapshot(session)`, read by the
+        caller in the transaction that claims the document."""
+
+        def short(cap: float | None, spent: float, held: float, sharing: list[Need]) -> bool:
+            if cap is None or not sharing:
+                return False
+            # (what these documents hold is inside their needs; the rest is a re-read's, say)
+            foreign = max(0.0, held - sum(n.held_usd for n in sharing))
+            return cap - spent - foreign < _together([*sharing, need], burst_usd) - _EPSILON
+
+        if short(books.cap_usd, books.spent_usd, books.held_usd, list(others)):
+            return "day"
+        if need.pool != POOL_OPEN:
+            return None
+        pooled = [n for n in others if n.pool == POOL_OPEN]
+        if short(books.open_cap_usd, books.open_spent_usd, books.open_held_usd, pooled):
+            return "pool"
+        own = [n for n in pooled if n.user_id == need.user_id]
+        if own and self.open_user_cap_usd is not None:
+            used = self._used_by(session, need.user_id, books.day)
+            if short(self.open_user_cap_usd, 0.0, used, own):
+                return "person"
+        return None
+
+    def snapshot(self, held: Session | None = None) -> SpendSnapshot:
+        """Today's money. `held`: the session the caller has open, if it has one (`db.read_scope`).
+        Only reads take one: a reservation and its settlement commit on their own."""
         day = self._today()
-        with session_scope(self.factory) as session:
+        with read_scope(self.factory, held) as session:
             row = session.execute(
                 select(
                     SpendDay.spent_usd,
@@ -475,7 +539,7 @@ class DbSpendGuard:
                     SpendDay.open_held_usd,
                 ).where(SpendDay.day == day)
             ).first()
-        spent, held, open_spent, open_held = (
+        spent, on_hold, open_spent, open_held = (
             (float(row[0]), float(row[1]), float(row[2]), float(row[3]))
             if row
             else (0.0, 0.0, 0.0, 0.0)
@@ -483,7 +547,7 @@ class DbSpendGuard:
         return SpendSnapshot(
             day=day,
             spent_usd=spent,
-            held_usd=held,
+            held_usd=on_hold,
             cap_usd=self.cap_usd,
             open_spent_usd=open_spent,
             open_held_usd=open_held,

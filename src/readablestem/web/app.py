@@ -2,8 +2,8 @@
 
 Server-rendered Jinja pages (autoescape on) that work without JavaScript; htmx (vendored,
 same-origin) only adds live status updates. One process serves the pages and, when
-RUN_WORKER is on, runs the background worker thread (started and stopped with the app's
-lifespan).
+RUN_WORKER is on, runs the background worker threads (`web.worker.Workers`, started and stopped
+with the app's lifespan).
 
 Run locally: `readablestem serve --reload` (see docs/web.md).
 """
@@ -119,11 +119,12 @@ from readablestem.web.security import (
 )
 from readablestem.web.seo import CrawlerRequestsMiddleware
 from readablestem.web.spend import DbSpendGuard, conversion_headroom_usd
-from readablestem.web.uploads import UploadGate
+from readablestem.web.uploads import FORM_OVERHEAD_BYTES, UploadGate
 from readablestem.web.worker import (
     ClientFactory,
     Converter,
     Worker,
+    Workers,
     default_client_factory,
     default_converter,
 )
@@ -511,7 +512,10 @@ def create_app(
         ),
         oauth=make_oauth(settings),
         min_headroom_usd=conversion_headroom_usd(settings),
-        uploads=UploadGate(limit=settings.max_concurrent_uploads),
+        uploads=UploadGate(
+            limit=settings.max_concurrent_uploads,
+            largest=settings.upload_limit_bytes + FORM_OVERHEAD_BYTES,
+        ),
     )
 
     @asynccontextmanager
@@ -532,13 +536,16 @@ def create_app(
             # In the background: neither start-up nor /healthz waits for it.
             run_probe(ctx.sandbox, timeout_s=settings.sandbox_probe_timeout_s)
         if settings.run_worker:
-            ctx.worker = Worker(
-                settings,
-                factory,
-                converter=ctx.converter,
-                client_factory=ctx.client_factory,
-                guard=ctx.guard,
-                headroom_usd=ctx.min_headroom_usd,
+            ctx.worker = Workers(
+                lambda first: Worker(
+                    settings,
+                    factory,
+                    converter=ctx.converter,
+                    client_factory=ctx.client_factory,
+                    guard=ctx.guard,
+                    headroom_usd=ctx.min_headroom_usd,
+                    purge=first,
+                )
             )
             ctx.worker.start()
             restore_sigterm = stop_worker_on_sigterm(ctx.worker)

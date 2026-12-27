@@ -483,7 +483,10 @@ and `log_exception`; the OpenAI and Anthropic clients log `model_call`, `model_c
 `model_call_retry_skipped`) goes through `observability.logging.log_fields`: the message
 is the event name alone and the fields become top-level keys, so
 `@message:job_failed AND @error_code:internal_error` or
-`@message:model_call AND @code:project_spend_limit_exceeded` work as written. `log_exception` adds `error_type` and `stack`, as the chain does for
+`@message:model_call AND @code:project_spend_limit_exceeded` work as written. `longest_silence_s` on
+Claude's `model_call` is the longest wait for the next event, or for the end, of a streamed answer (pings
+are not seen, so they count as silence). A call that went well is logged at INFO when that was 30 s or more,
+so `@message:model_call AND @outcome:ok` counts them; the others only with `LOG_LEVEL=DEBUG`. `log_exception` adds `error_type` and `stack`, as the chain does for
 `exc_info`.
 
 ## Health, readiness and shutdown
@@ -499,8 +502,8 @@ is the event name alone and the fields become top-level keys, so
 model name can leak): `database` (`ok`, `unreachable`), `database_write` (`ok`, or `failed`
 when a write that touches no data is not accepted within 1 second, as when another connection
 holds the write lock: pages that only read still work then), `worker` (`ok`; `disabled` when
-`RUN_WORKER=false`; `stopping` after SIGTERM; `stopped` if the thread died; `stalled` if
-neither the loop nor a running conversion has shown life for six minutes; `not_started`),
+`RUN_WORKER=false`; `stopping` after SIGTERM; `stopped` if one of the two threads died; `stalled` if
+one of them, or the conversion it runs, has shown no life for six minutes; `not_started`),
 `model_provider` (`ok`; `no_key` if the selected provider's key is empty; `unpriced_model`;
 `fake` with `FAKE_MODELS`). A spent daily cap is not "not ready": the service is working
 and says so on `/status`.
@@ -545,10 +548,10 @@ reason=...` (the table in "Backups and restore").
 live, then SIGKILL after `RAILWAY_DEPLOYMENT_DRAINING_SECONDS` (docs.railway.com, "Deployment
 Teardown"). Production sets it to 10 seconds (`deploy.drainingSeconds` on `web` in `.railway/railway.ts`;
 Railway's default is 0). The app does what it can in the time it is given: it stops the worker at once (no new
-job is claimed, the running conversion is cancelled so no more model calls are sent, and its
-lease ends now so another run requeues it immediately instead of after two minutes). Then uvicorn
+job is claimed, the running conversions are cancelled so no more model calls are sent, and their
+leases end now so another run requeues them immediately instead of after two minutes). Then uvicorn
 drains open connections for at most 5 seconds (`GRACEFUL_SHUTDOWN_S`) and the app's shutdown
-makes sure the worker is stopped (3 seconds). If the process is killed before the lease is
+makes sure both workers are stopped (3 seconds in all). If the process is killed before the lease is
 ended, the lease runs out and the job is requeued by the next worker. The requeued job restarts
 from the beginning on another attempt (three attempts end in `lease_expired`; a worker that
 shut down cleanly gives its attempt back, up to 3 times for each try). Look for
@@ -578,11 +581,11 @@ hangs instead of failing, and the job ends as `timeout`. What to look for:
 | `error_code=conversion_unavailable` with `conversion_child_link_failed` (ERROR, `error_type`) | The child could not read a message this process sent it (`error_type` is the exception's class, for example `UnpicklingError`): the two processes disagree, which is the deployment's fault and not the PDF's. The job page offers "Try again". If it repeats, the worker and the child are running different code: redeploy |
 | `conversion_child_read_failed` (WARNING, `error_type`, `errno`) | The socket to the child failed while this process was reading it. `errno=104` (connection reset) next to `conversion_child_died` is a child that ended before it had read its input; the line after it says how the job ended |
 | `conversion_child_retry` | The child was killed by a SIGKILL this process did not send; the conversion was run once more. `cgroup_oom_kills` on `conversion_child_died` says whether the kernel's OOM killer did it (cgroup v2). Frequent ones mean the service is short of memory: raise its allowance, not `CONVERSION_MEMORY_MB` |
-| `conversion_child_frame_refused`, then `error_code=result_too_large` | The conversion's answer was more than the web process takes: 400 MB in all (`isolated_convert.MAX_KEPT_BYTES`), or 128 MB in one message. Nearly all of an answer is pictures, and a page kept as a photograph is 4 to 8 MB of it, so this is a document with 50 or more of the largest such pages. The person is told to split it. The model calls made before are paid for |
+| `conversion_child_frame_refused`, then `error_code=result_too_large` | The conversion's answer was more than the web process takes: 400 MB in all (`isolated_convert.MAX_KEPT_BYTES`), 128 MB in one message, or 64 MB of JSON in one. Nearly all of an answer is pictures, and a page kept as a photograph is 4 to 8 MB of it, so this is a document with 50 or more of the largest such pages. The person is told to split it. The model calls made before are paid for |
 | `conversion_child_timeout` | The converter's own backstop fired (the worker's limit normally does first: `job_timeout`, `error_code=timeout`). `conversion_child_died signal=24` is the CPU limit |
 | `conversion_child_protocol` | The child sent something that is not the protocol, or did not read its answers for a minute (`what=unread`) (a bug, or a compromised child): the job is failed `conversion_crashed`. Treat repeated ones on one account as an incident |
 | `conversion_child_unreaped` | A child did not die within 5 s of SIGKILL (a process stuck in the kernel); check the host |
-| `page_ahead_failed` (`error_type`) | The document is done, but its student file could not be made ahead of the first view (`web/finished_page.py`: `PageFailed` is a child that ended with an error, `TimeoutExpired` one that took over 240 s). The first view makes it, in the web process: slower for that person, nothing is lost. Many at once mean the host is short of memory or processor time |
+| `page_ahead_failed` (`error_type`) | The document is done, but its student file could not be made ahead of the first view (`web/finished_page.py`: `PageFailed` is a child that ended with an error, `TimeoutExpired` one that took over 240 s, `TooMuchOutput` one that wrote more than it may). The first view makes it, in the web process: slower for that person, nothing is lost. Many at once mean the host is short of memory or processor time |
 | `conversion_abandoned` | No longer expected for a hung MuPDF; it would mean a callback in the web process (the database) hung |
 
 A crashed or out-of-memory child fails the job at once; it is not requeued, so one poison PDF
@@ -825,12 +828,12 @@ Nothing it prints is document content.
 | The `cron` service's run failed, or `purge_backstop_deleted` in the web logs | The `cron` service's deployments list and logs; `@message:purge_backstop_deleted OR @message:aggregate_failed` | The worker's backstop keeps purging meanwhile, so documents are still deleted on time; fix the cron anyway. `aggregate_failed` (with `error_type` and `stack`): the purge still ran, so fix the bug; jobs stay unaggregated until then. A job that expires first is aggregated as it is deleted, or, if that fails too (`aggregate_on_delete_failed`), counted in `unaggregated_deleted` |
 | `/healthz/ops` is 503 naming `backup`, or no `backup_ok` line today | The `backup` service's latest deployment log: `backup_failed reason=...` ("Backups and restore") | Read the reason (a full `/backups` volume, a database that cannot be reached, a dump that was cut short or did not restore, a missing table). The previous good dump is kept until it ages out; fix it before then |
 | `/healthz/ops` is 503 naming `cron` | The `cron` service's latest deployment and logs | `ops cron` is failing (`aggregate_failed`, a database error) or the service has stopped; fix it and redeploy the service, or run `readablestem ops cron` once by hand |
-| `/healthz/ops` is 503 naming `queue` | `/admin`: "Oldest waiting document"; `/readyz`'s `worker` word; `job_claimed` lines in the logs | A document that could start has waited over 30 minutes. With `worker: stalled` or `stopped`, see the `/readyz` row above. With `ok` and no `job_claimed` lines, the claim query finds nothing it may take (the owner is off the allowlist, say). With many documents claimed, the queue is only long: more than one worker slot is the fix |
+| `/healthz/ops` is 503 naming `queue` | `/admin`: "Oldest waiting document"; `/readyz`'s `worker` word; `job_claimed` lines in the logs | A document that could start has waited over 30 minutes. With `worker: stalled` or `stopped`, see the `/readyz` row above. With `ok` and no `job_claimed` lines, the claim query finds nothing it may take (the owner is off the allowlist, say). With many documents claimed, the queue is only long. Two convert at once, unless little is left of the day's, the pool's or the person's money or both are over 20 pages (docs/web.md, "Worker"): `beside` in `job_claimed` is how many were converting |
 | `/healthz/ops` is 503 naming `failures` | `/admin`: "Stopped on our side, last hour"; `@message:job_failed` with their `error_code` | More than 3 documents stopped on our side in an hour. Read the codes in the rows of "The conversion child" and above (`conversion_interrupted` many at once: the host is short of memory; `conversion_unavailable`: the image; `store_failed`: the database). Each of those documents offers "Try again" |
 | The GitHub "Uptime" workflow stopped running, or its last run is over 60 days old, or its ops job fails with "no commit for N days" | The Actions tab: a "disabled" banner | GitHub turns off scheduled workflows in a public repository after 60 days with no commit; the ops job fails from day 51 to warn first. Push a commit (any small fix), or press "Enable workflow" once it is off |
 | `unaggregated_deleted` above 0 | The cron history | Some statistics are lost for those jobs; nothing else to do |
 | Purge itself failing | `purge_done` missing for over an hour (from both `source=cron` and `source=worker`), or `purge_backstop_failed` | Treat as a privacy incident: run `readablestem ops purge` by hand, then fix the cause. Job pages already answer 404 once `retain_until` has passed, purged or not |
-| Too many connections | The Postgres service's connection count (`max_connections`, `SHOW max_connections`) | The web process pools up to 10 connections (5 plus 5 overflow; the routes are synchronous, so each request in a query holds one) and the cron service opens its own for a few seconds an hour, the backup's `psql` a few more once a day; Railway's Postgres allows 100 by default (`max_connections`), so one web replica uses a tenth. Two replicas would still fit, but the rate limits and the upload gate are per process |
+| Too many connections | The Postgres service's connection count (`max_connections`, `SHOW max_connections`) | The web process pools up to 10 connections (5 plus 5 overflow; the routes are synchronous, so each request in a query holds one, and never two) and the cron service opens its own for a few seconds an hour, the backup's `psql` a few more once a day; Railway's Postgres allows 100 by default (`max_connections`), so one web replica uses a tenth. Two replicas would still fit, but the rate limits and the upload gate are per process |
 | The GitHub uptime run failed | The run's log (`/readyz` job or `/healthz/ops` job) | For `/readyz`: the rows above and the custom domain and certificate. For `/healthz/ops`: the rows above for `backup`, `cron`, `queue` and `failures` (`/admin` names which), and the commit-age step |
 
 ## CI and dependency updates

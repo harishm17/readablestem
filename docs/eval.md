@@ -1762,8 +1762,9 @@ Owed:
   for Word, PowerPoint and notebook files, a structure checker and a TeX compile step each
   add their cases in the change that adds the reader (docs/dependencies.md names the test
   for each).
-- **One slice of waiting.** With one worker the second person waits for the whole hostile
-  job. When the queue has slots the `next` check becomes one page slice.
+- **One slice of waiting.** The app converts two documents at once, so one hostile job leaves
+  a place for the next person's short document; two of them do not. When the queue works in page
+  slices the `next` check becomes one page slice.
 
 ## What a page costs, how long it takes, what it asks and what its files hold (`eval cost`, `eval speed`, `eval burden`, `eval outputs`)
 

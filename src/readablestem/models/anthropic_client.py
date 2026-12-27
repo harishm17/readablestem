@@ -42,13 +42,14 @@ What is specific to Claude:
   does not match its schema) is sent once more to the same model and is then
   `invalid_output`; `RateLimitError`, a status of 500 or more (529 overloaded included),
   `APIConnectionError` and other API errors are `api_error`, `APITimeoutError` is
-  `timeout`; a 400 (`BadRequestError`) is `api_error` and not retried.
+  `timeout` (`api_error` when no connection was made in `CONNECT_LIMIT_S`: nothing was sent);
+  a 400 (`BadRequestError`) is `api_error` and not retried.
 - Free-text mode (`run_text`, `VisionRequest.free_text`): no output format; `thinking` is
   adaptive at the request's effort; `max_tokens` is exactly `max_output_tokens` (the limit
   measured on recorded answers counts thinking, so no allowance is added, and the reservation
   prices that same limit); the answer is read from a stream, as the prototype that recorded the
   page reader's answers did, so a long answer is not one request that must finish inside a read
-  timeout.
+  timeout. The whole answer has the same limit (`_AnswerLimit`), also while only pings arrive.
   A stop at `max_tokens` is the outcome "cut_off" with the text so far kept. With
   `strict_picture_size`, a picture the provider would shrink is refused (`transformations:
   {oversized_image: error}` on the image block) and that 400 is the outcome "oversized_image"
@@ -63,9 +64,11 @@ What is specific to Claude:
 from __future__ import annotations
 
 import base64
+import contextlib
 import hashlib
 import logging
 import re
+import socket
 import threading
 import time
 from collections.abc import Callable, Iterable, Mapping
@@ -80,11 +83,13 @@ from readablestem.config import Settings
 from readablestem.core.budget import BudgetExceeded, JobBudget, Reservation
 from readablestem.core.types import ModelCall, Outcome
 from readablestem.models.base import (
+    CONNECT_LIMIT_S,
     OVERLOADED,
     WORKSPACE_HEADER,
     SendReply,
     T,
     VisionRequest,
+    never_connected,
     next_send,
     rate_gate,
     resend_after_timeout,
@@ -154,6 +159,7 @@ class _Reply(SendReply):
     charge: float | None = None  # the cost of the usage; None: priced from `usage` alone
     served_by: str | None = None  # the model that answered, when it is not the one asked
     picture_limit: list[int] | None = None  # the size a refused oversized picture should be
+    longest_silence_s: float | None = None  # of a streamed answer, from its opening to its end
 
 
 @dataclass
@@ -208,6 +214,68 @@ class _CacheGate:
 
 
 _CACHE_GATE = _CacheGate()
+
+
+# A streamed answer silent for this long is worth a line in production, also when it went well.
+LONG_SILENCE_S = 30.0
+
+
+class _AnswerLimit:
+    """Ends a streamed answer that is not whole after `seconds`, whatever the stream does.
+
+    The thread that reads the stream cannot do it: it waits inside the SDK, which drops pings
+    unseen, and its read timeout starts again with each one. So a timer shuts the connection
+    down, and the reader, woken by that, sees a broken stream and lets go of the connection
+    itself. Shut down and not closed: closing a socket another thread reads does not wake that
+    thread, and frees the descriptor's number for the next connection while it is still being
+    read. The connection carries this answer alone (HTTP/1.1; the SDK's client has HTTP/2 off).
+
+    An answer read to its end gives its connection back by `Response.close`, perhaps to another
+    call. That takes the lock too: the timer is either too late and does nothing, or has shut the
+    connection down before, and the pool drops a connection that has ended."""
+
+    def __init__(self, response: httpx2.Response, seconds: float) -> None:
+        self.passed = False
+        self._response = response
+        self._give_back = response.close
+        response.close = self._close
+        self._lock = threading.Lock()
+        self._left = False
+        self._timer = threading.Timer(max(0.0, seconds), self._end)
+        self._timer.daemon = True
+
+    def __enter__(self) -> _AnswerLimit:
+        try:
+            self._timer.start()
+        except RuntimeError:  # the process can start no thread
+            self._end()  # now, not never: the request is sent, and is charged as one cut off
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        with self._lock:
+            self._left = True
+        self._timer.cancel()
+        # The response, this and the timer refer to each other: untied, the request and its picture
+        # are freed with the call, not at some later collection.
+        del self._response.close
+        del self._response, self._give_back
+
+    def _close(self) -> None:
+        with self._lock:
+            self._left = True
+        self._give_back()
+
+    def _end(self) -> None:
+        with self._lock:
+            if self._left:
+                return
+            self.passed = True
+            stream = self._response.extensions.get("network_stream")
+            sock = stream.get_extra_info("socket") if stream is not None else None
+            if sock is not None:
+                with contextlib.suppress(OSError):  # the other side was faster
+                    # (`SSLSocket.shutdown` would also drop the TLS state under the reader)
+                    socket.socket.shutdown(sock, socket.SHUT_RDWR)
 
 
 class AnthropicVisionClient:
@@ -358,7 +426,8 @@ class AnthropicVisionClient:
         )
         if last.outcome == "oversized_image":
             call = call.model_copy(update={"picture_limit": last.picture_limit})
-        _log_call(call, last, sends=len(replies))
+        silences = [r.longest_silence_s for r in replies if r.longest_silence_s is not None]
+        _log_call(call, last, sends=len(replies), longest_silence_s=max(silences, default=None))
         return last.parsed, call
 
     @property
@@ -434,7 +503,7 @@ class AnthropicVisionClient:
                 if base is None:
                     base = build_sdk(self._settings, http_client=self._http_client)
                 self._sdk = base.with_options(
-                    timeout=self._settings.model_timeout_s,
+                    timeout=_timeouts(self._settings.model_timeout_s),
                     max_retries=0,
                 )
             return self._sdk
@@ -496,7 +565,7 @@ class AnthropicVisionClient:
         if schema is None:  # a free-text request sets its own timeout (`_exchange_text`)
             return self._exchange_text(sdk, request, params, first=first)
         if timeout_s > self._settings.model_timeout_s:
-            sdk = sdk.with_options(timeout=timeout_s, max_retries=0)
+            sdk = sdk.with_options(timeout=_timeouts(timeout_s), max_retries=0)
         try:
             raw = sdk.messages.with_raw_response.create(**params)
         except anthropic.AnthropicError as exc:
@@ -543,39 +612,60 @@ class AnthropicVisionClient:
             params["max_tokens"],
             own_s=request.timeout_s,
         )
-        # The SDK's timeout is per read: a stream that keeps sending events (pings too) never
-        # trips it. So the same number is also the whole answer's limit (`deadline`), checked
-        # as each event arrives; a stream that goes quiet is stopped by the per-read limit.
-        sdk = sdk.with_options(timeout=timeout_s, max_retries=0)
+        # The SDK's timeout is per read, so it stops a stream that goes quiet. The same number is
+        # also the whole answer's limit, for a stream that keeps sending without coming to an end.
+        sdk = sdk.with_options(timeout=_timeouts(timeout_s), max_retries=0)
         deadline = time.monotonic() + timeout_s
         manager = sdk.messages.stream(**params)  # builds the request only: a bad keyword raises
+        message: Any = None  # the whole answer
+        limit: _AnswerLimit | None = None
+        silence: float | None = None
         try:
-            with manager as stream:
-                for _event in stream:
-                    if first is not None:  # the answer has begun: the cache is written
-                        first(True)
-                        first = None
-                    if time.monotonic() > deadline:
-                        # Closing the stream stops the answer; what was written so far is
-                        # billed and not seen. A resend would take as long again.
-                        return _Reply(
-                            "timeout", error="StreamDeadline", retryable=False, billed_unseen=True
-                        )
-                try:
-                    message = stream.get_final_message()
-                except (ValueError, AttributeError, TypeError) as exc:
-                    return _Reply("api_error", error=type(exc).__name__)
-        except anthropic.AnthropicError as exc:
-            picture = _oversized_reply(exc, request)
-            if picture is not None:
-                return picture
-            reply = _error_reply(exc)
-            if reply.outcome == "timeout" and not resend_after_timeout(
-                timeout_s, self._settings.model_timeout_s
+            with (
+                manager as stream,
+                _AnswerLimit(stream.response, deadline - time.monotonic()) as limit,
             ):
-                reply = replace(reply, retryable=False)
-            return reply
-        return self._read_message(request, None, message)
+                last = time.monotonic()
+                try:
+                    for event in stream:
+                        if first is not None:  # the answer has begun: the cache is written
+                            first(True)
+                            first = None
+                        now = time.monotonic()
+                        silence = max(silence or 0.0, now - last)
+                        last = now
+                        if event.type == "message_stop":
+                            message = _read(event, "message")
+                finally:  # (the silence a stalled answer ends in counts as well)
+                    silence = max(silence or 0.0, time.monotonic() - last)
+                if message is None and not limit.passed:
+                    try:
+                        message = stream.get_final_message()
+                    except (ValueError, AttributeError, TypeError) as exc:
+                        return _Reply("api_error", error=type(exc).__name__)
+        except anthropic.AnthropicError as exc:
+            # (an answer that is whole counts, also when its connection broke right after it)
+            if message is None and not (limit is not None and limit.passed):
+                picture = _oversized_reply(exc, request)
+                if picture is not None:
+                    return picture
+                reply = _error_reply(exc)
+                if reply.outcome == "timeout" and not resend_after_timeout(
+                    timeout_s, self._settings.model_timeout_s
+                ):
+                    reply = replace(reply, retryable=False)
+                return replace(reply, longest_silence_s=silence)
+        if message is None:
+            # Ending the stream stops the answer; what was written so far is billed and not seen.
+            # A resend would take as long again.
+            return _Reply(
+                "timeout",
+                error="StreamDeadline",
+                retryable=False,
+                billed_unseen=True,
+                longest_silence_s=silence,
+            )
+        return replace(self._read_message(request, None, message), longest_silence_s=silence)
 
     def _params(
         self,
@@ -721,6 +811,11 @@ def build_sdk(
     )
 
 
+def _timeouts(seconds: float) -> anthropic.Timeout:
+    """`seconds` for each wait of a send, and at most `CONNECT_LIMIT_S` for its connection."""
+    return anthropic.Timeout(seconds, connect=min(seconds, CONNECT_LIMIT_S))
+
+
 def _request_schema(schema: type[BaseModel]) -> dict[str, Any]:
     """The JSON schema of `schema` as every measured request has sent it. SDK 2 leaves out the
     `type` beside an `enum`, which says the same in other bytes; it is put back, so that an SDK
@@ -860,7 +955,7 @@ def _charge(model: str, reply: _Reply, estimate: float) -> float:
 
 def exception_outcome(exc: anthropic.AnthropicError) -> Outcome:
     """Category for an SDK exception. Order matters: APITimeoutError is a connection error."""
-    if isinstance(exc, anthropic.APITimeoutError):
+    if isinstance(exc, anthropic.APITimeoutError) and not never_connected(exc):
         return "timeout"
     # APIConnectionError, RateLimitError, InternalServerError (500, 529), BadRequestError and
     # every other APIStatusError: the request did not produce a usable response.
@@ -951,12 +1046,18 @@ def _log_retry(request: VisionRequest, reply: _Reply, *, sends: int, delay_s: fl
     )
 
 
-def _log_call(call: ModelCall, reply: _Reply, *, sends: int) -> None:
+def _log_call(
+    call: ModelCall, reply: _Reply, *, sends: int, longest_silence_s: float | None
+) -> None:
     """One line per call, numbers and category codes only; same keys as the OpenAI client's
-    (plus the cache write and the model that answered when a fallback served it)."""
+    (plus the cache write, the model that answered when a fallback served it, and the longest
+    silence of a streamed answer: the SDK shows no pings, so a silence with pings counts whole).
+    A call that went well is logged at INFO when it was silent for `LONG_SILENCE_S`."""
+    long_silence = longest_silence_s is not None and longest_silence_s >= LONG_SILENCE_S
+    level = logging.INFO if long_silence else logging.DEBUG
     log_fields(
         log,
-        logging.DEBUG if call.outcome == "ok" else logging.WARNING,
+        level if call.outcome == "ok" else logging.WARNING,
         "model_call",
         step=call.step,
         model=call.model,
@@ -972,6 +1073,7 @@ def _log_call(call: ModelCall, reply: _Reply, *, sends: int) -> None:
         reasoning_tokens=call.reasoning_tokens,
         cost_usd=round(call.cost_usd, 6),
         latency_ms=call.latency_ms,
+        longest_silence_s=None if longest_silence_s is None else round(longest_silence_s, 1),
         error=reply.error,
         status=reply.status,
         code=reply.code,
