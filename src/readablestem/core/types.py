@@ -1902,9 +1902,19 @@ class ConversionOptions(BaseModel):
         return cls(image_pages=settings.feature_image_pages)
 
 
-# Stages of a conversion as the job page shows them, in order.
+# Stages of a conversion as the job page shows them, in order. "finish" is the web worker's own,
+# after the converter's: the file as it is stored (`web.finished_page`).
 Stage = Literal[
-    "queued", "layout", "pages", "equations", "figures", "tables", "assemble", "compare", "checks"
+    "queued",
+    "layout",
+    "pages",
+    "equations",
+    "figures",
+    "tables",
+    "assemble",
+    "compare",
+    "checks",
+    "finish",
 ]
 
 

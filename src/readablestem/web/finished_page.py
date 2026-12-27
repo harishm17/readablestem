@@ -123,8 +123,8 @@ def make_isolated(
     `waiting` raised."""
     from readablestem.web.isolated_convert import child_environment
 
-    data = pickle.dumps((inputs, options))
-    memory = memory_mb * 1024 * 1024 + 2 * len(data)
+    crops = sum(map(len, inputs.crops.values()))
+    memory = memory_mb * 1024 * 1024 + 2 * crops
     done = sandbox.run_confined(
         [
             sys.executable,
@@ -134,7 +134,8 @@ def make_isolated(
             str(int(LIMIT_S)),
         ],
         child_environment(),
-        data,
+        # Written as it is made: the crops can be 128 MB, and this process holds them already.
+        lambda stdin: pickle.dump((inputs, options), stdin, protocol=pickle.HIGHEST_PROTOCOL),
         LIMIT_S,
         waiting=waiting,
     )

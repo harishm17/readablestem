@@ -720,14 +720,15 @@ def confined(
 def run_confined(
     command: list[str],
     env: dict[str, str],
-    data: bytes,
+    data: bytes | Callable[[IO[bytes]], None],
     timeout_s: float,
     *,
     read: tuple[Path, ...] = (),
     waiting: Callable[[], None] | None = None,
 ) -> subprocess.CompletedProcess[bytes]:
     """`command` run to its end as a `confined` child (reading `read` too), with `data` on its
-    stdin and its stdout and stderr captured; raises what `subprocess.run` raises
+    stdin (or what `data` writes there itself, from a thread, so a large input is not held twice)
+    and its stdout and stderr captured; raises what `subprocess.run` raises
     (`TimeoutExpired`, once `stop` has ended it, and `OSError`). `waiting` is called every
     `WAITING_POLL_SECONDS` while it runs; what it raises ends the child and is raised here."""
     ends = time.monotonic() + timeout_s
@@ -742,7 +743,7 @@ def run_confined(
         ) as proc,
     ):
         try:
-            if waiting is None:
+            if waiting is None and isinstance(data, bytes):
                 out, err = proc.communicate(data, timeout=timeout_s)
             else:
                 # `communicate` called again after a timeout does not go on sending its input.
@@ -756,16 +757,20 @@ def run_confined(
                     except subprocess.TimeoutExpired:
                         if time.monotonic() >= ends:
                             raise
-                        waiting()
+                        if waiting is not None:
+                            waiting()
         except BaseException:
             stop(proc)
             raise
         return subprocess.CompletedProcess(argv, proc.returncode, out, err)
 
 
-def _feed(stdin: IO[bytes], data: bytes) -> None:
+def _feed(stdin: IO[bytes], data: bytes | Callable[[IO[bytes]], None]) -> None:
     with contextlib.suppress(OSError), stdin:  # the child ended before it had read it all
-        stdin.write(data)
+        if isinstance(data, bytes):
+            stdin.write(data)
+        else:
+            data(stdin)
 
 
 def stop(proc: subprocess.Popen, *, group: bool = False) -> None:

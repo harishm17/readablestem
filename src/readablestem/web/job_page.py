@@ -82,7 +82,17 @@ from readablestem.web.outcome import unread_phrase
 
 StageState = Literal["done", "now"]
 # Stages in the order they run (`core.types.Stage`, without "queued").
-STAGE_ORDER = ("layout", "pages", "equations", "figures", "tables", "assemble", "compare", "checks")
+STAGE_ORDER = (
+    "layout",
+    "pages",
+    "equations",
+    "figures",
+    "tables",
+    "assemble",
+    "compare",
+    "checks",
+    "finish",
+)
 # The status box's sentence while a stage runs: one per step, so the live region
 # announces a change per step.
 STAGE_SENTENCES = {
@@ -94,6 +104,7 @@ STAGE_SENTENCES = {
     "assemble": "Building the HTML file.",
     "compare": "Comparing each finished page with the original.",
     "checks": "Running the structure checks on the HTML file.",
+    "finish": "Making the final version of the HTML file.",
 }
 FOUND_KINDS = (
     ("equation", "equation", "equations"),
@@ -204,6 +215,7 @@ def stage_lines(progress: dict[str, Any] | None) -> list[StageLine]:
         ("assemble", "Building the HTML file"),
         ("compare", "Comparing the finished pages with the original"),
         ("checks", "Running the structure checks"),
+        ("finish", "Making the final version of the HTML file"),
     ):
         done, total = _count(events.get(stage, {}), "done"), _count(events.get(stage, {}), "total")
         if total:

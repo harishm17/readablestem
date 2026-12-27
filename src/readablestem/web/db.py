@@ -287,10 +287,12 @@ class Job(Base):
 
     @property
     def file_current(self) -> bool:
-        """The stored HTML says what the stored result says. A first conversion's file is marked
-        out of date only when it could not be made whole before it was stored
-        (`web.finished_page`): it is then the conversion's own, without its version line and with
-        its pictures only named (`figure_images.filled`, which `routes.jobs._remade` asks)."""
+        """The stored HTML says what the stored result says, or nobody has decided anything since
+        the conversion. A first conversion's file is marked out of date when no page was made
+        before it was stored (it is then the conversion's own, without its version line and with
+        its pictures only named: `figure_images.filled`), or when something it says, such as the
+        title, changed while the page was made (`web.finished_page`). `routes.jobs.current_file`
+        makes it again either way."""
         return not self.html_stale or (self.output_version or 1) == 1
 
     @property

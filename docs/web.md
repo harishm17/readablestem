@@ -2584,8 +2584,8 @@ From top to bottom:
    moves while the next is drawn); the layout's count is done by then and never steps back),
    "Equations: 14 of 21 read
    and checked against your PDF's text", "Figures: 5 of 7 described", "Tables: ...",
-   "Building the HTML file", "Running the structure checks", each "(done)" or "(in
-   progress)". Without JavaScript the page shows them as they were when it loaded, with
+   "Building the HTML file", "Running the structure checks", "Making the final version of the
+   HTML file" (the worker's own step, `finish`), each "(done)" or "(in progress)". Without JavaScript the page shows them as they were when it loaded, with
    the "refresh the status" link and the opt-in reload.
 3. **What to do next.** With decisions open: "Review 3 decisions" (the main button,
    straight to the first open decision), "Preview the student version" and "Download a

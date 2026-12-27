@@ -41,7 +41,7 @@ from readablestem.core.types import (
 from readablestem.models import make_vision_client
 from readablestem.models.fake import image_key
 from readablestem.pipeline import run as pipeline_run
-from readablestem.web import retry, states
+from readablestem.web import finished_page, retry, states
 from readablestem.web.app import create_app
 from readablestem.web.auth import set_allowed
 from readablestem.web.db import (
@@ -204,10 +204,11 @@ def fixes_json(result: DocumentResult) -> list[dict]:
 # --------------------------------------------------------------------------- cancel
 
 
-def test_canceling_gives_the_pages_back_only_before_a_worker_began_the_document(site):
+def test_canceling_gives_the_pages_back_only_before_a_worker_began_the_document(site, monkeypatch):
     """Cancel on a waiting document stops it at once and returns the pages counted at upload;
     "Convert it" queues it again without using a try, and counts the pages again. Cancel on one
-    a worker began asks it to stop and returns nothing (what `PAGES_RULE` says)."""
+    a worker began asks it to stop and returns nothing (what `PAGES_RULE` says), up to its last
+    step, the finished page."""
     job_id = job_id_from(upload(site.browser, PDF.read_bytes(), filename="waiting.pdf"))
     counted = site.pages_used()
     assert counted > 0
@@ -249,6 +250,19 @@ def test_canceling_gives_the_pages_back_only_before_a_worker_began_the_document(
     )
     assert site.job(begun).cancel_requested_at is not None
     assert site.pages_used() == before
+    # Pressed while the finished page is made, after the conversion itself.
+    late = job_id_from(upload(site.browser, PDF.read_bytes(), filename="late.pdf"))
+    make, shown = finished_page.make_isolated, []
+
+    def then_canceled(*args, **kwargs):
+        shown.append(site.browser.get(f"/jobs/{late}").text)
+        site.browser.post(f"/jobs/{late}/cancel", data={"csrf_token": csrf_from(shown[0])})
+        return make(*args, **kwargs)
+
+    monkeypatch.setattr(finished_page, "make_isolated", then_canceled)
+    assert site.run_worker() == late
+    assert (site.job(late).status, site.job(late).error_code) == ("failed", "canceled")
+    assert "Making the final version of the HTML file" in text_of(shown[0])
 
 
 # --------------------------------------------------------------------------- the pipeline

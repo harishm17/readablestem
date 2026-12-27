@@ -472,6 +472,8 @@ class _Attempt:
     compared: dict[tuple[int, carry_edits.Box | None], bool] = field(default_factory=dict)
     # The student file, made before the result is stored (`Worker._page_ahead`), or None.
     page: finished_page.FinishedPage | None = None
+    # Where the job page's progress goes, the conversion's and the worker's (`_stage_progress`).
+    stage_progress: StageProgressFn | None = None
 
 
 @dataclass
@@ -926,8 +928,9 @@ class Worker:
 
         # stage_progress: live progress by stage, stored on the job row for its page
         # (only to a converter that takes it: older fakes and scripts do not).
+        attempt.stage_progress = self._stage_progress(attempt)
         if _accepts(self.converter, "stage_progress"):
-            kwargs["stage_progress"] = self._stage_progress(attempt)
+            kwargs["stage_progress"] = attempt.stage_progress
 
         # step_cache: the job's finished model steps (T3-1). A try-again asks the model only
         # for what the earlier tries did not finish.
@@ -1248,6 +1251,7 @@ class Worker:
         job_id = attempt.claim.job_id
         attempt.compared = self._compare_ahead(attempt)
         attempt.page = self._page_ahead(attempt, output)
+        self._beat(attempt)  # a Cancel pressed since the last beat ends it here, not as "done"
         try:
             stored = self._write_result_retrying(attempt, output)
         except Exception as exc:
@@ -1427,8 +1431,9 @@ class Worker:
     ) -> finished_page.FinishedPage | None:
         """The student file as the store will want it (`web.finished_page`), made before the
         store's transaction and before the document is called done, so nobody waits for it on the
-        first view. The lease is beaten as it goes, and a deleted or canceled job ends it. Never
-        fails the conversion: without a page the first view makes it."""
+        first view. The lease is beaten as it goes, often enough that a deleted or canceled job
+        ends it within seconds. Never fails the conversion: without a page the first view makes
+        it."""
         from readablestem.web import notation
 
         job_id = attempt.claim.job_id
@@ -1436,7 +1441,7 @@ class Worker:
 
         def waiting() -> None:
             nonlocal beaten
-            if time.monotonic() - beaten >= self.lease_s / 3:
+            if time.monotonic() - beaten >= min(PROGRESS_WRITE_S, self.lease_s / 3):
                 self._beat(attempt)
                 beaten = time.monotonic()
             if attempt.cancelled.is_set():
@@ -1444,6 +1449,8 @@ class Worker:
 
         try:
             waiting()
+            if attempt.stage_progress is not None:
+                attempt.stage_progress(ProgressEvent(stage="finish"))
             # Closed without a commit: what `_settle` changes here is only read.
             with self.factory() as session, session.no_autoflush:
                 job = session.get(Job, job_id)
