@@ -2,7 +2,11 @@
 
 `pytest --shard 2/4` runs the second of four shards. Tests are grouped by file (module-scoped
 fixtures, such as the browser tests' servers, stay together) and the groups are dealt out
-longest first to the lightest shard. The result depends only on the collected test ids and
+longest first to the lightest shard. A test file may group its tests itself with
+`pytest.mark.xdist_group` (the hostile-input workflow does, by case); the group then is the
+unit, so one file's groups can spread. A test with no such mark gets its file as its
+`xdist_group` (tests/conftest.py), so `--dist loadgroup` keeps the same units on one worker
+that the shards keep together. The result depends only on the collected tests and
 `tests/shard_durations.json`, so every shard computes the same split. A test or file missing
 from the durations file gets a default weight and still lands in exactly one shard.
 
@@ -26,6 +30,14 @@ DEFAULT_SECONDS = 0.02
 MIN_RECORDED = 0.05
 
 
+def unit(item) -> str:
+    """What a test is dealt out with: the name of its `xdist_group` mark, else its file."""
+    mark = item.get_closest_marker("xdist_group")
+    if mark is not None:
+        return str(mark.args[0] if mark.args else mark.kwargs.get("name", "default"))
+    return item.nodeid.split("::", 1)[0]
+
+
 def parse_shard(value: str) -> tuple[int, int]:
     """`"2/4"` -> (2, 4). Shards count from 1."""
     try:
@@ -44,24 +56,26 @@ def load_durations(path: Path = DURATIONS) -> dict[str, float]:
         return {}
 
 
-def assign(nodeids: list[str], total: int, durations: dict[str, float]) -> dict[str, int]:
-    """Shard number (1..total) for every file in `nodeids`, keyed by file path."""
+def assign(tests: list[tuple[str, str]], total: int, durations: dict[str, float]) -> dict[str, int]:
+    """Shard number (1..total) for every unit of `tests`, (unit, test id) pairs."""
     weight: dict[str, float] = defaultdict(float)
-    for nodeid in nodeids:
-        weight[nodeid.split("::", 1)[0]] += durations.get(nodeid, DEFAULT_SECONDS)
+    for group, nodeid in tests:
+        weight[group] += durations.get(nodeid, DEFAULT_SECONDS)
     load = [0.0] * total
     shard_of: dict[str, int] = {}
-    for path in sorted(weight, key=lambda p: (-weight[p], p)):
+    for group in sorted(weight, key=lambda g: (-weight[g], g)):
         lightest = min(range(total), key=lambda i: (load[i], i))
-        load[lightest] += weight[path]
-        shard_of[path] = lightest + 1
+        load[lightest] += weight[group]
+        shard_of[group] = lightest + 1
     return shard_of
 
 
 def select(items: list, index: int, total: int, durations: dict[str, float]):
     """Split `items` into (kept, dropped) for shard `index` of `total`."""
-    shard_of = assign([item.nodeid for item in items], total, durations)
+    units = [unit(item) for item in items]
+    tests = [(group, item.nodeid) for group, item in zip(units, items, strict=True)]
+    shard_of = assign(tests, total, durations)
     kept, dropped = [], []
-    for item in items:
-        (kept if shard_of[item.nodeid.split("::", 1)[0]] == index else dropped).append(item)
+    for item, group in zip(items, units, strict=True):
+        (kept if shard_of[group] == index else dropped).append(item)
     return kept, dropped

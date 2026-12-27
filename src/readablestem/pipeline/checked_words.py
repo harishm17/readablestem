@@ -9,10 +9,11 @@ can move them into one string table as they are.
 
 Rules every sentence here keeps (honesty claims, CONTRIBUTING.md "Wording"):
 
-- A person "reviewed"; the tool's checks are "structure checks". Nothing says "checked" of
-  a person's review, and nothing says a document is accessible or conforms to anything.
-- An optional note nobody opened is never counted as reviewed, and an "Accept anyway" is said
-  apart: "kept as the tool wrote them without a check passing".
+- A person "reviewed" items or "read" the version; the tool's checks are "structure checks".
+  Nothing says "checked" of a person's review, and nothing says a document is accessible or
+  conforms to anything.
+- An optional note nobody opened is never counted as reviewed, and an item kept although it
+  differs from the original is said apart.
 - A missing fact never gives a stronger claim: "every part the tool found" (parts it did not
   find are not counted), no date when the day is not known, no "all checks passed" when no
   checks are stored.
@@ -20,6 +21,7 @@ Rules every sentence here keeps (honesty claims, CONTRIBUTING.md "Wording"):
 
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Mapping
 from datetime import date
 
@@ -83,9 +85,8 @@ def _pages_list(pages: tuple[int, ...]) -> str:
 # What the tool does not know, whatever the document. Plain facts about the method; the
 # record lists them, and the job page names the first two.
 NEVER_CHECKED = (
-    "Whether the file reads well with a screen reader. Nobody has listened to it with NVDA, "
-    "JAWS or VoiceOver.",
-    "The axe accessibility test. It runs on the tool's own test documents, not on yours.",
+    "How the file sounds in a screen reader (NVDA, JAWS or VoiceOver).",
+    "The axe accessibility test.",
     "Whether each item says what the PDF meant. The structure checks look at the structure "
     "of the file (language, title, headings, lists, tables, image descriptions), not at "
     "the meaning.",
@@ -96,6 +97,7 @@ NEVER_CHECKED = (
 # The student statement: the same sentences close the page ("About this version") and,
 # when the page is unreviewed or a part is a picture or left out, open it.
 NOT_REVIEWED = "This version has not been reviewed by a person."
+REST_NOT_REVIEWED = "The rest has not been reviewed by a person."
 MATHS_ALL = "Its equations are written so that screen readers can read them aloud."
 NOTICE_TITLE = "Before you read"
 NOTICE_ABOUT_LINK = "About this version"
@@ -120,20 +122,35 @@ def maths_sentence(s: CheckedSummary) -> str:
     )
 
 
+def _kept_differing(k: int) -> str:
+    """What is said of the `k` items a person kept although a check found that they differ."""
+    were, differ = ("was", "it differs") if k == 1 else ("were", "they differ")
+    return f"{were} kept although a check found that {differ} from the original"
+
+
 def review_sentence(s: CheckedSummary) -> str:
-    """One of three forms: not reviewed by a person; "Your instructor reviewed N of M parts
-    the tool flagged, on <date>."; and the same with the parts kept with a check failing.
-    An optional note nobody opened is in M, never in N."""
+    """Not reviewed by a person; or that the instructor read the version against the
+    original, how many items they reviewed, each with its day, and how many they kept although
+    they differ; and, when they answered some items and neither read the version nor answered
+    every decision, that nobody reviewed the rest. Only what a person did is counted: an optional
+    note nobody opened is the instructor's to look at, not a doubt a student can act on."""
     if not s.reviewed:
         return NOT_REVIEWED
-    when = f", on {long_date(s.reviewed_on)}" if s.reviewed_on is not None else ""
-    flagged = "item the tool flagged" if s.flagged == 1 else "items the tool flagged"
-    text = f"Your instructor reviewed {s.load.decided} of {s.flagged} {flagged}{when}."
-    if k := s.accepted_failing:
-        were, them = ("was", "it") if k == 1 else ("were", "them")
-        text += (
-            f" {plural(k, 'item')} {were} kept as the tool wrote {them} without a check passing."
+    said = []
+    if s.read_on is not None:
+        said.append(
+            f"read this version against the {source_noun(s.origin)} on {long_date(s.read_on)}"
         )
+    if n := s.load.decided:
+        # One day at most: the reading's is the person's own, a decision's is counted in UTC.
+        dated = s.reviewed_on is not None and s.read_on is None
+        when = f" on {long_date(s.reviewed_on)}" if dated else ""
+        said.append(f"reviewed {plural(n, 'flagged item')}{when}")
+    text = f"Your instructor {' and '.join(said)}."
+    if not s.gone_through:
+        text += f" {REST_NOT_REVIEWED}"
+    if k := s.accepted_failing:
+        text += f" {plural(k, 'item')} {_kept_differing(k)}."
     return text
 
 
@@ -152,25 +169,36 @@ def source_noun(origin: str) -> str:
     return SOURCE_NOUNS.get(origin, "PDF")
 
 
-def pictures_sentence(s: CheckedSummary) -> str:
-    """The parts shown as pictures (as written, for a LaTeX source), with their count."""
-    k = s.pictures
+def _described_sentence(k: int) -> str:
+    """The parts shown as pictures with the instructor's own words for them."""
     if not k:
         return ""
+    shown = "is a picture" if k == 1 else "are pictures"
+    return f"{plural(k, 'item')} {shown} of the original with a description by your instructor."
+
+
+def pictures_sentence(s: CheckedSummary) -> str:
+    """The parts shown as pictures (as written, for a LaTeX source), with their count: first
+    those nobody described, which a reader has to ask for, then those a person described."""
+    k = s.undescribed
+    described = _described_sentence(s.pictures - k)
+    if not k:
+        return described
     parts = f"{plural(k, 'item')} could not be converted"
     if s.origin == "pdf":
         shown = "is shown as a picture" if k == 1 else "are shown as pictures"
         shown += " of the original"
     elif s.origin == "docx":  # Word has no LaTeX: the tool made it from Word's own equation
         shown = "is shown as LaTeX" if k == 1 else "are shown as LaTeX"
-        shown += " that this tool made from the Word file"
+        shown += " made from the Word file"
     else:
         shown = "is shown as it was written" if k == 1 else "are shown as they were written"
         shown += f" in the {source_noun(s.origin)}"
-    return (
+    asked = (
         f"{parts} and {shown}, marked “Not converted” or “No description”: ask your "
         "instructor for a version you can read."
     )
+    return f"{asked} {described}".strip()
 
 
 def left_out_sentence(s: CheckedSummary) -> str:
@@ -288,22 +316,28 @@ def more_pictures(n: int) -> str:
 
 # --------------------------------------------------------------------------- the owner
 
-READY_ALL = "Every item the tool found was converted."
+READY_ALL = "Every item found was converted."
 RECORD_NO_PICTURES = "No item is shown as a picture."
 NO_CHECKS = "No structure checks are stored for this file."
 CHECKS_SCOPE = "They check structure, not whether the content is right."
 
 
 def not_converted_sentence(s: CheckedSummary) -> str:
-    """What stands between the file and "Ready to post" among its parts, said as each is
-    shown: "2 equations are shown as images that screen readers cannot read." for a picture;
+    """What stands between the file and a plain "Converted" among its parts, said as each is
+    shown: "2 equations are shown as pictures, which screen readers cannot read." for a picture
+    ("1 table is shown as a picture with your description." once a person described it);
     "2 equations are shown as LaTeX text, not written so that screen readers can read them
     aloud." for an equation of a Word or LaTeX file, which has no picture ("" when none)."""
     c = s.converted
     said = []
     if s.images:
-        verb = "is shown as an image" if s.images == 1 else "are shown as images"
-        said.append(f"{kinds_phrase(c.pictures_by_kind)} {verb} that screen readers cannot read.")
+        described = c.described_by_kind
+        silent = Counter(c.pictures_by_kind) - Counter(described)
+        for counts, how in ((silent, ", which screen readers cannot read"), (described, "")):
+            if n := sum(counts.values()):
+                verb = "is shown as a picture" if n == 1 else "are shown as pictures"
+                how = how or f" with your {'description' if n == 1 else 'descriptions'}"
+                said.append(f"{kinds_phrase(counts)} {verb}{how}.")
     if s.written:
         verb, it = ("is", "it") if s.written == 1 else ("are", "them")
         said.append(
@@ -355,7 +389,7 @@ def checks_failed_sentence(s: CheckedSummary) -> str:
 
 
 def remains(s: CheckedSummary) -> str:
-    """What stands between a finished job with no open decision and "Ready to post" ("" when
+    """What stands between a finished job with no open decision and a plain "Converted" ("" when
     nothing does)."""
     parts = [
         not_converted_sentence(s),
@@ -389,20 +423,21 @@ def finish_sentence(s: CheckedSummary, *, owner: bool = True) -> str:
     when. The owner is told "You reviewed"; a reviewer, who need not have, is told what was."""
     if not s.reviewed:
         if not s.flagged:
-            return "No decision was needed in this file, and nobody has reviewed it."
-        text = "Nobody has reviewed this file yet."
+            return "No decision was needed in this file, and it has not been reviewed."
+        text = "This file has not been reviewed yet."
     else:
-        when = f", the last on {long_date(s.reviewed_on)}" if s.reviewed_on else ""
-        flagged = plural(s.flagged, "flagged item")
-        text = (
-            f"You reviewed {s.load.decided} of {flagged}{when}."
-            if owner
-            else f"{s.load.decided} of {flagged} reviewed{when}."
-        )
+        said = []
+        if s.load.decided:
+            items = plural(s.load.decided, "item")
+            dated = s.reviewed_on is not None and s.read_on is None
+            when = f", the last on {long_date(s.reviewed_on)}" if dated else ""
+            said.append(f"You reviewed {items}{when}." if owner else f"{items} reviewed{when}.")
+        if s.read_on is not None:
+            read = f"against the {source_noun(s.origin)} on {long_date(s.read_on)}."
+            said.append(f"You read it {read}" if owner else f"Read {read}")
+        text = " ".join(said)
         if k := s.accepted_failing:
-            text += f" {plural(k, 'item')} kept with a check failing."
-    if u := s.unopened:
-        text += f" {plural(u, 'optional note')} not opened."
+            text += f" {plural(k, 'item')} {_kept_differing(k)}."
     return text
 
 
@@ -411,7 +446,7 @@ def card_equations(s: CheckedSummary) -> str:
     c = s.converted
     text = f"{c.equations_mathml} of {c.equations} are MathML, read with their structure"
     for n, shown in (
-        (c.pictures_by_kind.get("equation", 0), "an image"),
+        (c.pictures_by_kind.get("equation", 0), "a picture"),
         (c.written_by_kind.get("equation", 0), "LaTeX text"),
     ):
         if n:
@@ -419,25 +454,12 @@ def card_equations(s: CheckedSummary) -> str:
     return f"{text}."
 
 
-def notes_line(s: CheckedSummary) -> str:
-    """The optional notes nobody opened, never counted as reviewed ("" when none)."""
-    u = s.unopened
-    if not u:
-        return ""
-    return (
-        f"{plural(u, 'item')} {'was' if u == 1 else 'were'} accepted by the tool with an "
-        "optional note nobody has opened, so not reviewed"
-    )
-
-
 NOTES_HOLD = "None holds up the file."
 CHECKS_NOT_MEANING = (
     "the structure checks look at the structure of the file, not at whether each item says "
     "what you meant."
 )
-DID_NOT_RUN = (
-    "the axe accessibility test (we run it on our own documents) and testing with a screen reader."
-)
+DID_NOT_RUN = "the axe accessibility test and testing with a screen reader."
 
 
 def card_yes(s: CheckedSummary) -> str:
@@ -477,14 +499,11 @@ def record_not_reviewed(s: CheckedSummary) -> list[str]:
     lines = []
     if u := s.unopened:
         lines.append(
-            f"{plural(u, 'optional note')} {'was' if u == 1 else 'were'} accepted by the tool "
-            "and never opened by a person: not reviewed."
+            f"{plural(u, 'optional note')} {'was' if u == 1 else 'were'} accepted automatically "
+            "and not reviewed by a person."
         )
     if k := s.accepted_failing:
-        lines.append(
-            f"{plural(k, 'item')} {'was' if k == 1 else 'were'} kept as the tool wrote "
-            f"{'it' if k == 1 else 'them'} with a check failing (“Accept anyway”)."
-        )
+        lines.append(f"{plural(k, 'item')} {_kept_differing(k)}.")
     return lines
 
 
@@ -492,9 +511,9 @@ def record_not_reviewed(s: CheckedSummary) -> list[str]:
 ACTION_ROWS = {
     "open": "Decisions still open",
     "accepted": "Accepted as proposed by a person",
-    "accepted_failing_check": "Accepted by a person with a check failing",
+    "accepted_failing_check": "Accepted by a person although it differs from the original",
     "edited": "Edited by a person",
-    "kept_as_image": "Kept as image by a person",
+    "kept_as_image": "Kept as a picture by a person",
     "marked_decorative": "Marked as decoration by a person",
     "optional_unopened": "Optional notes never opened",
 }

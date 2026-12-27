@@ -12,10 +12,9 @@ loops over this list and names every entry. Provider-specific retention wording 
 
 What each recipient receives is the second list, `sent_material(settings)`: one row per kind
 of material (`MATERIALS`), tied to the settings that send it, with what is kept from the
-answer and the day the row was first stated in public. The privacy page, the vendor line
-(`vendor_sentence`), the offices page, its summary and drawing and the account deletion notes
-are written from it, and a production start is refused while a row that is on is not stated
-on the rendered page or has no date, or before the day its `starts` names
+answer and the day the row was first stated in public. The privacy page, the offices page
+and its summary are written from it, and a production start is refused while a row that is on
+is not stated on the rendered page or has no date, or before the day its `starts` names
 (`ops.launch.sent_material_problems`); until then the privacy page lists it as coming
 (`coming_material`).
 """
@@ -85,13 +84,8 @@ class Material:
 
     `switches` are the `Settings` fields that turn it on (any one of them is enough); empty
     means it is always sent. `what` is the sentence every long list prints (the privacy page,
-    the offices page and its summary); `stored` says what is kept from the answer; `short`
-    is its name in the one-line notes (the account deletion notes, the drawing), None when the
-    cut-outs' name already covers it; `label` names it in the privacy page's dated list.
-    `vendor` holds its words in the one-line vendor sentence
-    (`vendor_sentence`), each as (slot, words): "parts" names what the pictures are of,
-    "with" goes after "a little nearby text", "also" is a whole-page clause after "and so do".
-    `stated` is the
+    the offices page and its summary); `stored` says what is kept from the answer; `label`
+    names it in the privacy page's dated list. `stated` is the
     day the row was first stated in public (its sentence on the privacy page): a production
     start is refused while a row that is on has no date or a date still to come
     (`ops.launch.sent_material_problems`). `starts`: the day it starts being sent in
@@ -107,9 +101,7 @@ class Material:
     switches: tuple[str, ...]
     what: str
     stored: str
-    short: str | None
     label: str
-    vendor: tuple[tuple[str, str], ...]
     stated: date | None
     whole_pages: bool = False
     to: tuple[str, ...] = ()
@@ -127,8 +119,8 @@ class Material:
 
 
 # Every kind of material a conversion or a review sends to a model, in the order the lists
-# print them. Adding a kind is one row here: the privacy page, the vendor line, the offices
-# page, its summary and drawing, the deletion notes and the launch check all read this list.
+# print them. Adding a kind is one row here: the privacy page, the offices page, its
+# summary and the launch check all read this list.
 # Senders (grep the callers of `VisionClient.run`): equation_step and figure_step send the
 # cut-outs; table_step the tables;
 # notation_memory adds to the equation request; image_page the scanned
@@ -142,9 +134,7 @@ MATERIALS: tuple[Material, ...] = (
         what="Pictures of the equations and figures cut from your file, with a little of the "
         "nearby text, to propose LaTeX for equations and alt text for figures.",
         stored="The proposed LaTeX, MathML and alt text are kept with the document.",
-        short="equation and figure images and nearby text",
         label="Pictures of equations and figures, with a little nearby text",
-        vendor=(("parts", "equations"), ("parts", "figures")),
         stated=date(2026, 10, 7),
     ),
     Material(
@@ -152,9 +142,7 @@ MATERIALS: tuple[Material, ...] = (
         switches=(),
         what="Pictures of the tables cut from your file, to rebuild them as tables.",
         stored="The rebuilt table is kept with the document.",
-        short="table images",
         label="Pictures of tables",
-        vendor=(("parts", "tables"),),
         stated=date(2026, 10, 9),
     ),
     Material(
@@ -163,9 +151,7 @@ MATERIALS: tuple[Material, ...] = (
         what="For a document you upload for one of your courses, that course's notation (its "
         "symbols and what they mean), sent with the equations.",
         stored="Nothing more is kept from the answer than the equations' readings.",
-        short="course notation",
         label="A course's notation",
-        vendor=(("with", "and, for a document in one of your courses, the course's notation"),),
         stated=date(2026, 10, 9),
     ),
     Material(
@@ -175,9 +161,7 @@ MATERIALS: tuple[Material, ...] = (
         "model can say which lines belong together and in what order to read them.",
         stored="Only the grouping and the order that come back are used; the text of your "
         "document stays the text of your file, and what is kept is counts.",
-        short="page pictures",
         label="Pictures of whole pages, with their lines of text, to group and order the text",
-        vendor=(("also", "whole pages, to say in what order to read them"),),
         # Stated in public as a coming change on 2026-11-27, a day before the switch goes on in
         # production (privacy.html, "Changes to this notice": before it takes effect).
         # `stated` is the day (UTC) the page saying so went live in production (main
@@ -189,16 +173,14 @@ MATERIALS: tuple[Material, ...] = (
     Material(
         key="page_reader",
         switches=("feature_page_reader",),
-        what="A picture of each typed page that holds math, with the page's own text, for the "
-        "tool to read the page, also when the page has handwriting or a picture on it; "
+        what="A picture of each typed page that holds math, with the page's own text, for "
+        "ReadableSTEM to read the page, also when the page has handwriting or a picture on it; "
         "and, for a figure that needs a closer look, a larger picture of that figure. Scanned "
         "and handwritten pages are sent only when you ask for them to be converted.",
         stored="The page as read, its text, its equations, tables and figure descriptions, is "
         "kept with the document, and what it read that needs your decision is shown to you "
         "to decide.",
-        short="page pictures",
-        label="Pictures of whole pages the tool takes, with their text, and of figures",
-        vendor=(("also", "pictures of whole pages, and of figures on them, that the tool reads"),),
+        label="Pictures of whole pages ReadableSTEM takes, with their text, and of figures",
         # Stated in public as a coming change on 2026-12-11, a day before the switch goes on in
         # production (privacy.html, "Changes to this notice": before it takes effect).
         stated=date(2026, 12, 11),
@@ -208,7 +190,7 @@ MATERIALS: tuple[Material, ...] = (
     Material(
         key="page_reader_typed",
         switches=("page_reader_typed_pages",),
-        what="A picture of every page of a PDF, with the page's own text, for the tool to read "
+        what="A picture of every page of a PDF, with the page's own text, for ReadableSTEM to read "
         "the page; and, for a figure that needs a closer look, a larger picture of that figure. "
         "A file that is made into a PDF to be converted is sent the same way. "
         "A page with nothing on it is not sent, and scanned and handwritten pages are sent only "
@@ -216,9 +198,7 @@ MATERIALS: tuple[Material, ...] = (
         stored="The page as read, its text, its equations, tables and figure descriptions, is "
         "kept with the document, and what it read that needs your decision is shown to you "
         "to decide.",
-        short="page pictures",
         label="Pictures of every page of a PDF, with their text, and of figures",
-        vendor=(("also", "pictures of every page of a PDF, with its text, that the tool reads"),),
         # To be stated in public as a coming change before the switch goes on in production
         # (privacy.html, "Changes to this notice": before it takes effect).
         stated=date(2026, 12, 24),
@@ -231,20 +211,19 @@ MATERIALS: tuple[Material, ...] = (
             (
                 "reading_order",
                 {
-                    "what": "For a page of a PDF the tool could not read from its picture, that "
+                    "what": "For a page of a PDF that could not be read from its picture, that "
                     "picture again, with the page's lines of text as a numbered list, so a model "
                     "can say which lines belong together and in what order to read them.",
                     "stored": "Only the grouping and the order that come back are used; the text "
                     "of such a page stays the text of your file, and what is kept is counts.",
-                    "vendor": (),
                 },
             ),
             (
                 "page_reader_scans",
                 {
-                    "what": "If you check “Convert scanned or handwritten pages”, the tool also "
-                    "takes each scanned or handwritten page, and each page of drawings with no "
-                    "text it can use: a picture of the whole page, with any text the file holds "
+                    "what": "If you check “Convert scanned or handwritten pages”, ReadableSTEM "
+                    "also takes each scanned or handwritten page, and each page of drawings with "
+                    "no text it can use: a picture of the whole page, with any text the file holds "
                     "for it, and a larger picture of a figure that needs a closer look, to read "
                     "it.",
                 },
@@ -254,16 +233,13 @@ MATERIALS: tuple[Material, ...] = (
     Material(
         key="page_reader_scans",
         switches=("page_reader_scans",),
-        what="If you check “Convert scanned or handwritten pages”, the tool also takes "
+        what="If you check “Convert scanned or handwritten pages”, ReadableSTEM also takes "
         "each scanned or handwritten page and each typed page with something its text cannot "
         "explain: a picture of the whole page, with the page's own text, and a larger picture "
         "of a figure that needs a closer look, to read it.",
         stored="The page as read is kept with the document, and what it read that needs your "
         "decision is shown to you to decide.",
-        short="page pictures",
-        label="Pictures of scanned, handwritten and other pages the tool takes when you "
-        "ask for scans",
-        vendor=(("also", "pictures of the pages the tool takes when you ask for scans"),),
+        label="Pictures of scanned, handwritten and other pages converted when you ask for scans",
         # Stated in public as a coming change on 2026-12-12, a day before the switch goes on in
         # production (privacy.html, "Changes to this notice": before it takes effect).
         stated=date(2026, 12, 12),
@@ -273,13 +249,11 @@ MATERIALS: tuple[Material, ...] = (
     Material(
         key="second_look",
         switches=("feature_second_look",),
-        what="Each page the tool read from its picture is sent once more: the same picture, with "
+        what="Each page read from its picture is sent once more: the same picture, with "
         "the finished page as text, so a model can compare the two and say what is wrong.",
         stored="What it says is wrong is kept with the document and shown to you to decide. "
         "Students do not see it.",
-        short="page pictures",
-        label="Pictures of the pages the tool read, once more, with the finished page, to check it",
-        vendor=(("also", "those pages once more, with the finished page, to check it"),),
+        label="Pictures of the same pages once more, with the finished page, to check it",
         # Stated in public as a coming change before the switch goes on in production
         # (privacy.html, "Changes to this notice": before it takes effect).
         stated=date(2026, 12, 26),
@@ -293,9 +267,7 @@ MATERIALS: tuple[Material, ...] = (
         "or handwritten page, and of parts of it that need a second look, to read it.",
         stored="The text read from the page is kept with the document, and what it read that needs "
         "your decision is shown to you to decide.",
-        short="page pictures",
         label="Pictures of scanned or handwritten pages you ask to have converted",
-        vendor=(("also", "whole pages you ask to have read as scans"),),
         stated=date(2026, 10, 21),
         whole_pages=True,
     ),
@@ -304,10 +276,8 @@ MATERIALS: tuple[Material, ...] = (
         switches=(),
         what="On the review screen, a picture of a region you mark as an equation, or of a "
         "table cell you ask to have read as math, with a little of the nearby text.",
-        stored="The reading is kept with the document as a proposal for you to decide on.",
-        short=None,
+        stored="The reading is kept with the document for you to decide on.",
         label="Pictures of regions and table cells you ask to have read on the review screen",
-        vendor=(),
         # Sent since the review actions were built (T3-5, T3-11), and first named on its own
         # in the release that went live on this day (pull request 172; the sentence was
         # written on 2026-11-11, but the privacy page a visitor could read did not carry it
@@ -315,11 +285,6 @@ MATERIALS: tuple[Material, ...] = (
         stated=date(2026, 11, 19),
     ),
 )
-
-
-def _join(words: list[str]) -> str:
-    """Words as a list in a sentence: a; a and b; a, b and c."""
-    return words[0] if len(words) == 1 else ", ".join(words[:-1]) + " and " + words[-1]
 
 
 def material_on(material: Material, settings: Settings) -> bool:
@@ -361,51 +326,11 @@ def coming_material(settings: Settings) -> list[Material]:
 
 
 def vendor_sentence(settings: Settings) -> str:
-    """The one line beside the upload button and on the landing page, built from
-    `sent_material`. With the cut-outs, the tables and the scanned pages on it is the
-    sentence the page has said since D-008."""
+    """Who processes a file, in one sentence, beside the upload button and on the landing page.
+    What is sent, kind by kind, is on the privacy page it links to (`sent_material`)."""
     vendor = model_vendor(settings)
-    models = "Anthropic's Claude models" if vendor == "Anthropic" else f"{vendor}'s models"
-    slots: dict[str, list[str]] = {"parts": [], "with": [], "also": []}
-    for m in sent_material(settings):
-        for slot, words in m.vendor:
-            slots[slot].append(words)
-    nearby = " ".join(["a little nearby text", *slots["with"]])
-    line = f"Pictures of the {_join(slots['parts'])} in your file, with {nearby}, go to {models}"
-    line += " to propose readings"
-    if slots["also"]:
-        line += ", and so do " + " and ".join(slots["also"])
-    return line + ". They are not used to train models."
-
-
-def notation_words(settings: Settings) -> dict[str, str]:
-    """The course notation disclosure, in the two places a person is told it: `course` (the
-    course pages) and `upload` (the upload form's course choice). Built from the same facts
-    as the `notation` row of `MATERIALS`: the company is the model provider (`model_vendor`),
-    what is sent is each symbol's styled letter, its name and its meaning, at most
-    `MAX_CONTEXT_ENTRIES` of them with each equation, and not the notes
-    (`pipeline.notation_memory.notation_context`); who else sees the list is the course's
-    name and the symbols that concern an equation, shown to a person who reviews a shared
-    document (`web.notation.card_notation`, the job page's line)."""
-    from readablestem.pipeline.notation_memory import MAX_CONTEXT_ENTRIES
-
-    vendor = model_vendor(settings)
-
-    def sent(documents: str) -> str:
-        return (
-            f"are sent to {vendor}, the model provider, with each equation of {documents}, "
-            f"at most {MAX_CONTEXT_ENTRIES} symbols with each equation"
-        )
-
-    return {
-        "course": (
-            "Only you can open a course\u2019s list. A person you share a document with to review "
-            "sees the course\u2019s name, the symbols the document was read with and, for each "
-            "equation they review, the ones that apply to it. The symbols and their meanings "
-            f"{sent('the documents you convert in the course')}. Your notes are not sent."
-        ),
-        "upload": (f"If the course has symbols, they and their meanings {sent('this document')}."),
-    }
+    models = "Anthropic's Claude" if vendor == "Anthropic" else f"{vendor}'s models"
+    return f"Your files are processed by {models} and are not used to train AI models."
 
 
 def material_context(settings: Settings) -> dict[str, Any]:
@@ -417,13 +342,9 @@ def material_context(settings: Settings) -> dict[str, Any]:
         "stated_material": stated_material(settings),
         "coming_material": coming_material(settings),
         "vendor_sentence": vendor_sentence(settings),
-        # The short names, for the one-line notes: "equation and figure images and nearby
-        # text and page pictures".
-        "sent_short": _join(list(dict.fromkeys(m.short for m in sent if m.short))),
         "whole_pages_sent": any(m.whole_pages for m in sent),
         # A page is read from its picture (text comes back), not only put in order.
         "pages_read": any(m.whole_pages and m.key != "reading_order" for m in sent),
-        "notation_words": notation_words(settings),
     }
 
 

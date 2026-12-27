@@ -171,11 +171,20 @@ class LayerLine:
     # Each character of the line's spans with the font that stores it, for the check of the
     # answer (`page_reader_layer_check`); not in the prompt.
     glyphs: tuple[tuple[str, str], ...] = ()
+    # The letters and digits of the line stand at one height (a raised or lowered run that
+    # `text` marks does not); not in the prompt.
+    level: bool = True
+    # Where each of `glyphs` is across the page (left, right); empty for a line that does not
+    # run across it. Not in the prompt.
+    across: tuple[tuple[float, float], ...] = ()
 
     @property
     def stored(self) -> str:
         """The line as the PDF stores it, without the marks `text` has for the prompt."""
         return " ".join("".join(char for _, char in self.glyphs).split())
+
+
+LEVEL = 0.1  # x the size of a line's letters: what stands higher or lower is raised or lowered
 
 
 def layer_lines(blocks: Sequence[dict]) -> list[LayerLine]:
@@ -214,15 +223,33 @@ def layer_lines(blocks: Sequence[dict]) -> list[LayerLine]:
                     text = "_{" + text.strip() + "}"
                 parts.append(text)
             x0, y0, x1, y1 = (float(v) for v in line["bbox"])
+            dx, dy = line.get("dir", (1.0, 0.0))
+            heights = [
+                s["origin"][1] * dx - s["origin"][0] * dy
+                for s in spans
+                if any(c.isalnum() for c in s["text"])
+            ]
             lines.append(
                 LayerLine(
                     len(lines) + 1,
                     re.sub(r"\s+", " ", "".join(parts)).strip(),
                     (x0, y0, x1, y1),
                     tuple((s["font"], char) for s in shown for char in s["text"]),
+                    not heights or max(heights) - min(heights) <= LEVEL * body_size,
+                    tuple(at for s in shown for at in _across(s)) if dx > 0.99 else (),
                 )
             )
     return lines
+
+
+def _across(span: dict) -> list[tuple[float, float]]:
+    """The left and right of each character of a span: its own box where the span has it, else
+    an even share of the span's (right at both its ends, near enough inside it)."""
+    if chars := span.get("chars"):
+        return [(float(c["bbox"][0]), float(c["bbox"][2])) for c in chars]
+    x0, x1, count = float(span["bbox"][0]), float(span["bbox"][2]), len(span["text"])
+    step = (x1 - x0) / max(1, count)
+    return [(x0 + step * k, x0 + step * (k + 1)) for k in range(count)]
 
 
 def text_layer(blocks: Sequence[dict]) -> str:

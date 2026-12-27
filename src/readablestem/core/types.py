@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterable, Iterator, Sequence
+from datetime import date
 from enum import StrEnum
 from typing import TYPE_CHECKING, Any, Literal
 from urllib.parse import urlsplit
@@ -134,14 +135,14 @@ IMAGE_PAGE_NO_CROP_REASON = "image page inline"
 # A display equation of a page the page reader built whose page has no text layer and whose box
 # is usable (`image_page._add_equation`, mode "untyped"): the reader's LaTeX (`page_latex`) is the
 # proposal and the equation step's crop reading checks it (`equation_step._serve_reader_reading`).
-# Without this reason the crop is the proposal. A "Read again" replaces it with the next reason.
+# Without this reason the crop is the proposal. Reading it again replaces it with the next one.
 IMAGE_PAGE_READER_PROPOSAL_REASON = "image page reader proposal"
 # The same element read again at the reviewer's request (`web.reread`): the fresh crop reading is
 # the proposal, and where it differs from the reader's reading, that is the other one to choose
 # (`EquationFix.other_source` "page_reader", `equation_step.transcribe`).
 IMAGE_PAGE_READER_REREAD_REASON = "image page reader reread"
 # Whose reading `EquationFix.other_latex` is: the crop's (the reader's reading is the proposal), or
-# the page reader's (the crop's reading is the proposal, after "Read again").
+# the page reader's (the crop's reading is the proposal, once read again).
 OtherSource = Literal["crop", "page_reader"]
 # Every element read from an image page whose last reader was not the configured page model
 # (the router's fallback answered): nothing else read the page, so what was made of it asks
@@ -268,7 +269,7 @@ class EquationFix(BaseModel):
     # is the one that was not chosen (`other_source` says whose it is): the page reader's reading
     # and the crop's, on a display of a page without a text layer
     # (`IMAGE_PAGE_READER_PROPOSAL_REASON`): `latex` is the reader's and this is the crop's
-    # ("crop"); after "Read again" the roles turn: `latex` is the new crop reading and this
+    # ("crop"); once read again the roles turn: `latex` is the new crop reading and this
     # is the reader's ("page_reader").
     # None: no disagreement.
     other_latex: str | None = Field(default=None, exclude_if=lambda v: v is None)
@@ -783,12 +784,15 @@ class ReaderDoubt(BaseModel):
     """Something the page reader marked as doubtful in a block: the reading it wrote (`reading`:
     words, or the LaTeX of a symbol) and what else it may be (`alt`; "" when the reader says only
     that it is unclear on the page). It is the reviewer's, never the student's: the block asks
-    for a decision (`reader_doubt`) and the review card lists each doubt beside the picture. Every
-    doubt in a block, in whatever part of it (words, a cell, a figure's description, a formula),
-    is one entry on the element that holds it."""
+    for a decision (`reader_doubt`), or has an optional note when the doubt changes no meaning
+    (`doubt_noted`), and the review card lists each doubt beside the picture. Every doubt in a
+    block, in whatever part of it (words, a cell, a figure's description, a formula), is one entry
+    on the element that holds it. `aside`: it is about something the student does not depend on,
+    whatever the readings are: a label in a described picture, or an equation's printed number."""
 
     reading: str
     alt: str = Field(default="", exclude_if=lambda v: not v)
+    aside: bool = Field(default=False, exclude_if=lambda v: not v)
 
 
 class PageFinding(BaseModel):
@@ -1269,7 +1273,7 @@ class Notice(BaseModel):
     kept as an image), the decision is the `Fix` with the same `element_id`, and only
     fixes count towards `DocumentStats.required_decisions`. A required notice no fix
     stands behind (open tracked changes in a Word file, right-to-left text, answer options run
-    together) keeps the job at "Ready", never "Ready to post": `web.states` lists those codes.
+    together) holds the job until a person has looked: `web.states` lists those codes.
     """
 
     code: str
@@ -1663,6 +1667,9 @@ class DocumentResult(BaseModel):
     # Paragraphs and list items the reviewer left out (`LeftOutBlock`); empty for every
     # result before the option existed, and left out of the JSON then.
     left_out_blocks: list[LeftOutBlock] = Field(default_factory=list, exclude_if=lambda v: not v)
+    # The day a person said they had read the converted version against the original
+    # (`web.routes.job_settings.set_read_through`); None: nobody said so, and left out of the JSON.
+    read_through_on: date | None = Field(default=None, exclude_if=lambda v: v is None)
     # 0-based page -> the page's printed label ("iv", "12"): the PDF's own page label, else
     # the number printed in the margin (`pipeline.page_labels`). Only pages that have one;
     # the output's page markers say the PDF position for the rest. Left out of the JSON when

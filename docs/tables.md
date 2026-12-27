@@ -541,16 +541,15 @@ person:
 | `header_source` | Set by | Meaning |
 |---|---|---|
 | `model` | `table_step` (the header policy) | the model marked the header cells; the policy kept them |
-| `layout` | `table_step.layout_headers`, "Use this grid instead" | the reader of the PDF found the header rows itself (a ruled line under the row, a gap, a header the table reader marked: `TableGrid.header_rows` of the grid read from the PDF) |
+| `layout` | `table_step.layout_headers`, the `use_local` change | the reader of the PDF found the header rows itself (a ruled line under the row, a gap, a header the table reader marked: `TableGrid.header_rows` of the grid read from the PDF) |
 | `source` | `source/ltx_reader`, `source/docx_reader` | the Word or LaTeX file marks them (a `thead` or `th`, a header row Word repeats, or the table style's first-row flag, which also has the warning check) |
 | `reviewer` | the card's header choice, "Save headers" | a person chose them; Undo puts the earlier grid back whole |
 | `none` | all of the above | no header cell and no evidence for one |
 
 A grid read from the PDF with no header row found (`none`) has no header cell, so
 `table.headers` `no_headers` fails and the table is required: the card offers **Use the first
-row as headers**, **Use the first column as headers**, **Use the first row and column as
-headers** and **This grid is not a table**, and no accept. The first three are the same
-`headers` edit "Change the table" makes.
+row as headers**, **Use the first column as headers**, **Use the first row and column as headers**
+and **It is not a table**, and no accept. The first three are the same `headers` edit "Change the table" makes.
 The field is left out of the stored JSON when it is None. A Word or LaTeX table with no header
 mark (`none`) is the same required choice, with no model call (`ltx_reader.headers_to_choose`);
 a one-row table and a table that is not data are excepted.
@@ -563,7 +562,8 @@ All codes are content-free (`Check.name`, `Check.code`); each has a sentence in
 | Check | Code | What it means | Tier |
 |---|---|---|---|
 | `table.grid` | `grid_invalid` | cells overlap or reach outside the table (`grid_problems`) | required |
-| `table.headers` | `header_problem` | a header below the body, a data cell among the headers, a header spanning into the body, headers covering the table | required |
+| `table.headers` | `header_problem` | a column header among the values, or headers covering a table of several rows and columns: a value would be read out under a name that is not its own | required |
+| `table.headers` | `header_irregular` | a data cell among the headers, a header that goes on beside the values, or a row of headers alone (a blank form): every value keeps its own names | optional |
 | `table.headers` | `no_headers` | a data table with no header cell at all | required |
 | `table.headers` | `none_printed` | the same for a table read from the picture of its page: the page prints none | note |
 | `table.grid_agreement` | `grid_size_differs`, `spans_differ` | words that share a row, a column or a merged cell in the PDF's grid do not in the model's (only with a local grid that holds words). A row or column with nothing written in it, or a merge of empty cells, that only one of the two grids has is no difference (`table_step._facing`) | required |

@@ -1,8 +1,8 @@
 /* Listen as a student (templates/_listen_player.html, static/listen.js). Loaded after
    app.css, which styles its fields, hints and focus ring; the buttons are controls.css. */
 
-.listen-doc { margin: 0 0 var(--space-3); }
-.listen-honest { max-width: var(--prose-max); }
+.listen-doc { margin: 0 0 var(--space-1); font-size: var(--step-1); }
+.listen-honest { max-width: var(--prose-max); margin: 0 0 var(--space-4); }
 
 .listen-row { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-3); align-items: flex-end; margin: 0 0 var(--space-3); }
 .listen-row button { min-height: 2.75rem; min-width: 2.75rem; }
@@ -47,10 +47,9 @@
 .listen-voice-note a, .listen-voice-note .link-button { margin-left: var(--space-2); }
 .listen-follow { display: inline-flex; align-items: center; gap: var(--space-2); font-weight: 700; margin: 0; }
 .listen-follow input { width: 1.5rem; height: 1.5rem; margin: 0; }
-.listen-more { border: 1px solid var(--border-subtle); border-radius: var(--radius-frame); background: var(--surface); padding: var(--space-2) var(--space-4); margin: 0 0 var(--space-4); }
+.listen-more { margin: 0 0 var(--space-4); }
 .listen-more > summary { cursor: pointer; font-weight: 700; min-height: 1.5rem; }
 .listen-more[open] > summary { margin-bottom: var(--space-3); }
-@media (forced-colors: active) { .listen-more { border-color: CanvasText; } }
 
 /* The index and the filter: quiet, collapsed until wanted. */
 .listen-index { margin: 0 0 var(--space-3); max-width: var(--prose-max); }
@@ -65,24 +64,33 @@
 
 /* The transcript: one line per thing a screen reader says, each with its role, divided by
    a hairline and not boxed, so a long document reads as a document and not a stack of cards.
-   The transcript has the reading width (--prose-max), the role a small line above the text.
+   Each row is the role, the words, and the link to the place on the student page, in three columns; on a
+   phone the role and the link share the first line.
    On a wide window a second column draws the selected item (an equation, a picture, a table):
    the page's .listen-layout. It is for the eyes only (aria-hidden, no focus, no live region)
    and hidden below the width where it would crowd the text. */
-[data-listen-transcript] { max-width: var(--prose-max); }
+[data-listen-transcript] { max-width: var(--column-max); }
 .listen-transcript { list-style: none; margin: 0 0 var(--space-4); padding: 0; }
 /* What sticks covers the top of the window, so anything scrolled into view, by a link, a hash or
    the Tab key, stops below it (WCAG 2.4.11). listen.js keeps --listen-sticky on the page's root. */
 html { scroll-padding-top: calc(var(--listen-sticky) + var(--space-3)); }
-.listen-item { border-top: 1px solid var(--border-subtle); padding: var(--space-2) var(--space-2); margin: 0; overflow-wrap: anywhere; }
+.listen-item { max-width: none; border-top: 1px solid var(--border-subtle); padding: var(--space-2); margin: 0; overflow-wrap: anywhere; display: grid; grid-template-columns: 9rem minmax(0, 1fr) auto; gap: 0 var(--space-4); align-items: baseline; }
+.listen-item > .listen-role { grid-column: 1; }
+.listen-item > .listen-text { grid-column: 2; }
+.listen-item > .listen-place { grid-column: 3; }
+@media (max-width: 40rem) {
+  .listen-item { grid-template-columns: minmax(0, 1fr) auto; }
+  .listen-item > .listen-text { grid-column: 1 / -1; grid-row: 2; }
+  .listen-item > .listen-place { grid-column: 2; grid-row: 1; }
+}
 .listen-item[hidden], .listen-before[hidden] { display: none; }
 .listen-transcript:last-child .listen-item:last-child { border-bottom: 1px solid var(--border-subtle); }
-.listen-role { display: block; font-size: var(--step--1); font-weight: 700; color: var(--ink-muted); }
-.listen-place { display: inline-block; margin-top: var(--space-1); font-size: var(--step--1); }
+.listen-role { font-size: var(--step--1); font-weight: 700; color: var(--ink-muted); }
+.listen-place { font-size: var(--step--1); min-height: 1.5rem; }
 .listen-layout { display: block; }
 .listen-thing { display: none; }
 @media (min-width: 64rem) {
-  .listen-layout { display: grid; grid-template-columns: minmax(0, var(--prose-max)) minmax(16rem, 1fr); gap: var(--space-5); align-items: start; }
+  .listen-layout { display: grid; grid-template-columns: minmax(0, var(--column-max)) minmax(16rem, 1fr); gap: var(--space-5); align-items: start; }
   .listen-thing:not([hidden]) { display: block; position: sticky; top: calc(var(--listen-sticky) + var(--space-3)); max-height: calc(100vh - var(--listen-sticky) - var(--space-5)); overflow: auto; border: 1px solid var(--border-subtle); border-radius: var(--radius-frame); background: var(--surface); padding: var(--space-4); }
   .listen-thing math { font-size: 1.6em; }
   .listen-thing img { max-width: 100%; height: auto; }

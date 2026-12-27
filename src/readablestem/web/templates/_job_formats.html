@@ -1,0 +1,43 @@
+{# Audiences: owner, reviewer #}
+{# Every file type but the HTML file, one ruled row each: the link, then what it is for. For the
+   owner and a reviewer of a document with no decision open. #}
+<ul class="format-list" aria-labelledby="formats-heading">
+  {% if job.is_owner %}
+  {# For Canvas (pipeline/export_canvas.py): a plain link, so it works without JavaScript. The
+     course number is optional; with it the zip also holds a page to paste (a GET form). #}
+  <li id="route-canvas">
+    <a href="/jobs/{{ job.id }}/download/canvas">Canvas (zip)</a>
+    <div><p id="canvas-help">For a Canvas page. The pictures are separate files, because Canvas removes them from pasted pages.</p>
+    <details class="canvas-course">
+      <summary>Add a page to paste</summary>
+      <form class="canvas-download" method="get" action="/jobs/{{ job.id }}/download/canvas">
+        <div class="field">
+          <label for="canvas-course">Canvas course number</label>
+          <p class="hint" id="canvas-course-hint">The number after /courses/ in the address of your course.</p>
+          <input type="text" id="canvas-course" name="course" class="input-short" inputmode="numeric"
+                 pattern="[0-9]{1,20}" maxlength="20" autocomplete="off" aria-describedby="canvas-course-hint">
+        </div>
+        <button type="submit" class="button-secondary">Download for this course</button>
+      </form>
+    </details></div>
+  </li>
+  {# T3-8: the same page as an IMS Common Cartridge, which Canvas, Blackboard, Moodle and D2L
+     import. Not yet tried in a live course; the page says so. #}
+  <li id="route-cartridge">
+    <a href="/jobs/{{ job.id }}/download/cartridge">Common Cartridge (.imscc)</a>
+    <p>To import into Canvas, Blackboard, Moodle or D2L. Not yet tested in a live course. <a href="/help/posting#cartridge">Import steps</a></p>
+  </li>
+  {% endif %}
+  {# Word and EPUB (routes/exports.py): plain links to GET routes, so they work without
+     JavaScript. Word needs pandoc on the server (`word_export`). #}
+  {% if word_export|default(false) %}
+  <li id="route-word">
+    <a href="/jobs/{{ job.id }}/download.docx">Word (.docx)</a>
+    <div><p>For a student who works in Word. Check it in Word before you share it.</p>{% include "_word_as_words.html" %}</div>
+  </li>
+  {% endif %}
+  <li id="route-epub">
+    <a href="/jobs/{{ job.id }}/download.epub">EPUB</a>
+    <p>For e-readers and reading apps.</p>
+  </li>
+</ul>

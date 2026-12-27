@@ -71,7 +71,15 @@ from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from xml.etree import ElementTree as ET
 
-from readablestem.core.types import INLINE_MARKER_RE, DocumentResult, Element, Fix, Kind, Status
+from readablestem.core.types import (
+    INLINE_MARKER_RE,
+    DocumentResult,
+    Element,
+    Fix,
+    Kind,
+    Status,
+    TableGrid,
+)
 from readablestem.pipeline import output_chars, table_cells
 from readablestem.pipeline.export_canvas import _Node, _parse
 from readablestem.pipeline.html_checks import has_hole
@@ -843,11 +851,13 @@ def held_words(elements: Iterable[Element], fixes: Iterable[Fix]) -> dict[str, C
     its words too: if the page lacks them, its fix becomes the decision
     (`notices.not_on_page_decisions`)."""
     kept = (Status.FAILED, Status.ABSTAINED, Status.REJECTED)
+    fixes = list(fixes)
     accounted = {f.element_id for f in fixes if f.pending or f.status in kept}
+    grids = {f.element_id: f.table.grid for f in fixes if f.table is not None}
     held = {}
     for element in elements:
         if element.id not in accounted:
-            words = wanted_words(element)
+            words = wanted_words(element, grids.get(element.id))
             if words:
                 held[element.id] = words
     return held
@@ -999,19 +1009,20 @@ def fold(text: str) -> list[str]:
     return words
 
 
-def wanted_words(element: Element) -> Counter[str]:
+def wanted_words(element: Element, drawn: TableGrid | None = None) -> Counter[str]:
     """The folded words the page must show at `element`'s place: its text (a table's cells
     and caption), its caption. The words of a figure's picture, an equation and the words
     inside an inline math marker are not asked for: another check counts them. A caption with
-    formulas is drawn from its marked text (`Element.caption_marked`), so that is what is held."""
+    formulas is drawn from its marked text (`Element.caption_marked`), so that is what is held.
+    `drawn`: the grid of a table's fix, whose caption the page shows."""
     if element.kind == Kind.EQUATION:
         return Counter()
     caption = element.caption_marked or element.caption or ""
     parts = []
     if element.kind == Kind.TABLE:
         if element.table is not None:
-            grid = element.table
-            parts += [cell.text for cell in grid.cells]
+            parts += [cell.text for cell in element.table.cells]
+        if (grid := element.table or drawn) is not None:
             # The page draws one caption: the grid's own copy, else the element's. One with
             # maths is written with MathML (`TableGrid.caption_latex`): the page shows its
             # words only, so only they are wanted, not the spoken formula.

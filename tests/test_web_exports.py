@@ -273,7 +273,7 @@ def record_words(env, job_id: str) -> str:
 
 def test_the_record_does_not_vouch_for_the_other_files(web):  # noqa: F811
     words = record_words(web, finished_job(web))
-    assert "Nobody has checked how they open in Word or a reading app" in words
+    assert "How they open in Word or a reading app was not checked" in words
 
 
 @needs_pandoc
