@@ -4,10 +4,9 @@ this" speaks for one decision."""
 
 from __future__ import annotations
 
-from collections import OrderedDict
-from collections.abc import Callable, Mapping
+import pickle
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
-from threading import Lock
 
 from readablestem.core.types import Element, Fix, Kind
 from readablestem.pipeline import listening
@@ -20,8 +19,15 @@ from readablestem.pipeline.listening import (
     spoken_words,
 )
 from readablestem.web.mathml import try_sanitize_mathml
+from readablestem.web.page_images import RenderCache
 
-CACHE_SIZE = 32
+# The last transcripts made, so that opening the page again builds nothing (over a second for a
+# long document, which a whole class may open). One is 0.1 to 2 MB. Each leaves the memory `KEEP_S`
+# after it was made, and at once when its document is deleted in this process (`forget_job`,
+# called by `ops.retention.delete_jobs`).
+CACHE_BYTES = 16 * 1024 * 1024
+KEEP_S = 10 * 60
+CACHE = RenderCache(CACHE_BYTES, keep_s=KEEP_S)
 
 
 def build_transcript(
@@ -44,35 +50,9 @@ def build_transcript(
 # ----------------------------------------------------------------------------- the cache
 
 
-class _Cache:
-    """The last few transcripts, kept per job result version (a review write bumps it), so
-    opening the page again, or going to the next item, builds nothing."""
-
-    def __init__(self, size: int = CACHE_SIZE) -> None:
-        self.size = size
-        self._items: OrderedDict[tuple[str, int, str], list[Item]] = OrderedDict()
-        self._lock = Lock()
-
-    def get(self, key: tuple[str, int, str]) -> list[Item] | None:
-        with self._lock:
-            found = self._items.get(key)
-            if found is not None:
-                self._items.move_to_end(key)
-            return found
-
-    def put(self, key: tuple[str, int, str], items: list[Item]) -> None:
-        with self._lock:
-            self._items[key] = items
-            self._items.move_to_end(key)
-            while len(self._items) > self.size:
-                self._items.popitem(last=False)
-
-    def clear(self) -> None:
-        with self._lock:
-            self._items.clear()
-
-
-CACHE = _Cache()
+def forget_job(job_ids: Iterable[str]) -> None:
+    """Drop the transcripts of these jobs (they were deleted or expired)."""
+    CACHE.forget_job(job_ids)
 
 
 def transcript_for(
@@ -87,13 +67,14 @@ def transcript_for(
     only when there is nothing kept (reading a stored result is not free)."""
     import hashlib
 
-    key = (job_id, version, hashlib.sha256(html.encode("utf-8")).hexdigest()[:16])
-    found = CACHE.get(key)
-    if found is None:
-        said = speeches if isinstance(speeches, Mapping) or speeches is None else speeches()
-        found = build_transcript(html, said, picture_url=picture_url)
-        CACHE.put(key, found)
-    return found
+    made_from = (version, hashlib.sha256(html.encode("utf-8")).hexdigest()[:16])
+    kept = CACHE.get(job_id, made_from, "transcript")
+    if kept is not None:
+        return pickle.loads(kept)  # bytes this process made, below
+    said = speeches if isinstance(speeches, Mapping) or speeches is None else speeches()
+    items = build_transcript(html, said, picture_url=picture_url)
+    CACHE.put(job_id, made_from, "transcript", pickle.dumps(items))
+    return items
 
 
 def stored_speeches(result: object) -> dict[str, str]:
