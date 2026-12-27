@@ -426,9 +426,11 @@ What the two layers cover:
   is at the `RLIMIT_NPROC` limit while the program has not used its own allowance, what filled
   the room is not the program, and if the program then ends in failure the supervisor makes a
   marker file in a folder no grant covers; the conversion fails as `source_busy` ("The server is
-  busy ... Try again"), not as a bad document. Nothing the program prints or exits with is read:
-  a document that prints "Resource temporarily unavailable", or a program that hits its own task
-  limit, is an ordinary failure.
+  busy ... Try again"), not as a bad document. The marker says that the machine was full, not that
+  this ended the program, so a cause LaTeXML names itself comes first: its memory cap, a missing
+  file, a loop. Nothing the program prints can make a failure `source_busy`: a document that
+  prints "Resource temporarily unavailable", or a program that hits its own task limit, is an
+  ordinary failure.
 - **Limits.** `RLIMIT_AS` 512 MB per task, CPU, file size, no core, 256 files, and `RLIMIT_NPROC`
   set to the user's tasks at that moment (**as the kernel counts them**: the launcher finds the
   count by asking `fork_fits`, a search for the smallest limit under which a throwaway child's
@@ -756,10 +758,9 @@ times slower than normal, with generated files; times are as measured there):
 - **One form drawn many times.** A form is counted once per page, but each `Do` runs it
   again. A 1 MB form of white space drawn 300 times (5.4 KB file) took the upload probe 11.5 s,
   600 times 21.8 s, 1000 times 38.1 s, with 69 MB of memory in every case. The probe's own
-  limit stops it: past `INSPECT_TIMEOUT_S` (30 s) the upload is refused as `unreadable`
-  ("could not be opened. It may be damaged."), and the address-space cap of 768 MB bounds
-  memory. A file the probe takes is converted inside the job's time limit (180 s and 30 s a
-  page): the 600-draw file took 141.8 s in a conversion with the model steps stubbed (child
+  limit stops it: past `INSPECT_TIMEOUT_S` (30 s) the upload is refused as `too_slow`,
+  and the address-space cap of 768 MB bounds memory. A file the probe takes is converted
+  inside the job's time limit (180 s and 30 s a page): the 600-draw file took 141.8 s in a conversion with the model steps stubbed (child
   peak 105 MB), and a slower one ends with the time-limit message. Bounding the draws
   themselves needs the drawing operators counted, which means scanning every page's content
   for them; the three limits above are what stop a larger file until then.
@@ -773,7 +774,7 @@ times slower than normal, with generated files; times are as measured there):
   scanning for objects, including every object stream. A file that lists 80,000 objects took
   the probe 11.6 s and 85 MB; 200,000 objects (451 KB), 4 million objects in one stream
   (9.3 MB) and 4 million across 2,000 streams (17 MB) did not finish in 40 s and were
-  killed at the probe's 30 s limit in the app: refused as `unreadable`, with memory
+  killed at the probe's 30 s limit in the app: refused as `too_slow`, with memory
   under 90 MB at the point of the kill. The upload size limit and the probe's time limit and
   address-space cap are the bounds; no code of its own.
 
