@@ -400,7 +400,7 @@ def upload(
 
 
 def statement_values(ctx: Any) -> str:
-    """Every value the prepared statements in the database engine's cache hold."""
+    """Every value the compiled statements in the database engine's cache hold."""
     engine: Engine = ctx.factory.kw["bind"]
     cache = engine.get_execution_options().get("compiled_cache", engine._compiled_cache)
     kept = list(cache.values())

@@ -909,16 +909,18 @@ class RequestToken(Base):
 # --------------------------------------------------------------------------- engine
 
 
-CODE_LENGTH = 64  # a text column up to this long holds ids, codes and hashes, not a person's text
+# A text column up to this long holds ids, codes and hashes. The exceptions, a notation entry's
+# symbols (64), are never compared or set in a statement: one that did would be kept.
+CODE_LENGTH = 64
 
 
 class StatementCache(LRUCache[Any, Any]):
-    """SQLAlchemy's cache of prepared statements, without the ones that hold somebody's text.
+    """SQLAlchemy's cache of compiled statements, without the ones that hold somebody's text.
 
     The library keeps the first statement of each form with the values it was sent, for as long
     as the form stays in the cache. So the address in `User.email == email`, or a whole page in
     an UPDATE, stayed in the process after the account or document was deleted. A statement with
-    a value of a free-text, JSON or bytes column still runs, but is prepared again each time.
+    a value of a free-text, JSON or bytes column still runs, but is compiled again each time.
     One written with a named `bindparam`, its value passed beside it, holds nothing and is kept.
     """
 
