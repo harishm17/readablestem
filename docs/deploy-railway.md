@@ -435,8 +435,8 @@ peak: it has ended before the child reaches it (measured
 with Word files; PowerPoint is not measured). An upload is held once while it is read and twice more by
 the database driver when it is stored, so one of 100 MB adds about 300 MB, and
 `MAX_CONCURRENT_UPLOADS=3` of them 900 MB. The probe that checks an upload before layout has its own
-address-space cap of 768 MB, and 8 times the file more until it loads a page. It uses far less (50 to
-220 MB measured, the most for a file of 95 MB). At most five run at once: one for each upload, and two for
+address-space cap of 768 MB, and 8 times the file more until it loads a page. It uses less (50 to
+220 MB measured for ordinary files, the most for one of 95 MB, and 483 MB for the heaviest altered test file). At most five run at once: one for each upload, and two for
 files checked before their turn, whose checked bytes (at most 100 MB each) also wait in the web process. If
 hostile files filled every cap, that is 6.2 GB of address space where three uploads of 100 MB alone are 4.7.
 
