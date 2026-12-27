@@ -1642,7 +1642,7 @@ class Worker:
             if (changes or edits.items) and attempt.page is None and not ahead:
                 from readablestem.web import notation
 
-                with notation.in_force(self.factory, self.settings, job.id):
+                with notation.in_force(self.factory, self.settings, job.id, session):
                     result.html = rerender_job_html(job, result, crops)
         except Exception as exc:  # the result is as the pipeline made it, with every decision new
             if not ahead:  # the store meets it too, and says it once

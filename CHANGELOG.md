@@ -61,6 +61,9 @@
 - A connection to the model provider that is not made in 10 seconds is tried again, as a refused one is.
 - A deleted account's address leaves the web process's memory with it. The database library kept some
   addresses, course names and sign-in ids until a restart, with the statements it had prepared.
+- Many people opening drafts, or waiting for a document, at the same moment no longer stop the site. Twenty
+  drafts at once made every page wait half a minute and refused some; a request now uses one database
+  connection, not two.
 
 ## Pipeline 0.5.42, render 19 (2026-12-27): the whole site redrawn and reworded, and review asks only what matters
 
