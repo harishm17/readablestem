@@ -155,8 +155,20 @@ def test_no_search_reads_the_embedded_pictures_and_none_hides_a_character(monkey
     assert count(html) == 0
     assert html.count(output_chars.UNREADABLE) == 3  # the paragraph's two, the alt text's
     assert "unreadable_character" in [c.code for c in checks]
-    hidden = '<img src="data:image/png;base64,AAAA\ue000" alt="A">'
-    assert "unreadable_character" in failed_codes(doc(hidden))
+    picture = '<img src="data:image/png;base64,AAAA" alt="A">'
+    assert "unreadable_character" not in failed_codes(doc(f"<p>{picture} {picture}</p>"))
+    for hidden in (
+        f"<p>\ue000{picture}{picture}</p>",
+        f"<p>{picture}\ue000{picture}</p>",
+        f"<p>{picture}{picture}\ue000</p>",
+        f"<p>{picture}&#xE000;{picture}</p>",
+        picture.replace("AAAA", "AAAA\ue000"),  # these are not base64, so they are searched
+        picture.replace("AAAA", "AA&#xE000;AA"),
+        picture.replace("AAAA", "AA==\ue000"),
+        picture.replace('AAAA"', "AAAA\ue000'"),
+        picture.replace("base64", "\ue000base64"),
+    ):
+        assert "unreadable_character" in failed_codes(doc(hidden)), ascii(hidden)
 
 
 # --------------------------------------------------------------------------- axe (no browser)

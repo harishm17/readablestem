@@ -2423,11 +2423,14 @@ def mark_draft(html: str, open_decisions: int) -> str:
         f'padding: 0.75em 1em; margin: 0.5rem; font-size: 1.25em">'
         f"<strong>{word}{colon}</strong>{_escape(rest)}</p>"
     )
-    if head := _HEAD_TAG.search(html):
-        html = html[: head.end()] + DRAFT_STATE_META + html[head.end() :]
-    if start := (_MAIN_TAG.search(html) or _BODY_TAG.search(html)):
-        return html[: start.end()] + banner + html[start.end() :]
-    return banner + html
+    head = _HEAD_TAG.search(html)
+    state, after = (DRAFT_STATE_META, head.end()) if head else ("", 0)
+    start = _MAIN_TAG.search(html, after) or _BODY_TAG.search(html, after)
+    if not start:
+        return banner + html[:after] + state + html[after:]
+    # Only the front changes, so the page, most of it pictures, is copied once and not per `+`.
+    front = html[: start.end()]
+    return html.replace(front, front[:after] + state + front[after:] + banner, 1)
 
 
 MAX_SUBJECT_TITLE = 100  # characters of the document's title in a message's subject
