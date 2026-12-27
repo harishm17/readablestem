@@ -302,6 +302,9 @@ def csrf_valid(request: Request, submitted: object) -> bool:
     expected = request.session.get(SESSION_CSRF)
     if not isinstance(expected, str) or not expected or not isinstance(submitted, str):
         return False
+    # A form drawn by 0.5.41 or before carries the secret itself: remove after 2027-01-31.
+    if hmac.compare_digest(expected.encode(), submitted.encode()):
+        return True
     try:
         sent = base64.urlsafe_b64decode(submitted.encode())
     except ValueError:
@@ -358,14 +361,12 @@ def _pages_for(ctx: AppContext, usd: float, page_usd: float) -> int:
 
 
 def open_allowance(ctx: AppContext) -> dict[str, Any]:
-    """What one new account may spend a day and about how many pages that pays for
-    (`_new_account_pages.html`): the money runs out long before the page limit. None without such
-    a limit."""
+    """About how many pages a new account's daily share pays for (`_new_account_pages.html`): it
+    runs out long before the page limit. None without such a share."""
     share = ctx.settings.open_tier_user_daily_spend_cap_usd
     if share is None:
-        return {"open_user_usd": None, "open_user_pages": None, "open_user_dense_pages": None}
+        return {"open_user_pages": None, "open_user_dense_pages": None}
     return {
-        "open_user_usd": share,
         "open_user_pages": _pages_for(ctx, share, spend_limits.TYPICAL_PAGE_USD),
         "open_user_dense_pages": _pages_for(ctx, share, spend_limits.DENSE_PAGE_USD[1]),
     }

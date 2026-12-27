@@ -108,7 +108,7 @@ def test_a_page_a_cap_stopped_the_reader_before_is_named_as_left_to_the_rules(we
     job_id = convert(web, stopped_by="budget_daily", notices=[left])
     assert web.job(job_id).error_code == "budget_daily"
     text = page_text(web.browser.get(f"/jobs/{job_id}").text)
-    assert "Page 1 was not read" in text
+    assert "Page 1 was not converted" in text
     assert "equations and figures were not converted" not in text
 
 
@@ -141,18 +141,15 @@ def test_a_pdf_with_no_content_says_so_in_the_status_box(web):
 
 
 def test_the_job_page_shows_no_model_cost(web):
-    """T1-11, then WS10.9: the model's cost is for the admin page. The owner is told one thing
-    about money, once the job is done, on the document's Record page (not the document page):
-    what the document has cost in all (`$0.50` here)."""
+    """T1-11: what the models cost is for the admin page, on neither page of the document."""
     job_id = convert(web)
     with session_scope(web.ctx.factory) as session:
         job = session.get(Job, job_id)
         assert job is not None
         job.cost_usd = 0.5  # an earlier attempt was interrupted after spending
-    html = web.browser.get(f"/jobs/{job_id}").text
-    assert "Model cost" not in html and "$0.012" not in html and "$0.50" not in html
-    record = web.browser.get(f"/jobs/{job_id}/record").text
-    assert record.count("$0.50") == 1 and 'id="settled-cost"' in record
+    for path in (f"/jobs/{job_id}", f"/jobs/{job_id}/record"):
+        html = web.browser.get(path).text
+        assert "Model cost" not in html and "$0.012" not in html and "$0.50" not in html
 
 
 @pytest.fixture
@@ -249,7 +246,7 @@ def test_a_person_can_say_they_read_it_until_something_changes(titled):
     change(titled, "/read-through", read="yes")
     change(titled, "/language", lang="fr")
     assert said not in titled.job(titled.job_id).html
-    assert "no longer says you read it" in page_text(own_page(titled))
+    assert "no longer says it was read against" in page_text(own_page(titled))
     change(titled, "/read-through", read="yes", version=str(before))
     assert said not in titled.job(titled.job_id).html
 

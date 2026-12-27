@@ -291,9 +291,8 @@ def test_a_draft_download_asks_first_and_says_what_students_get(web):
     assert page.status_code == 200
     text = page_text(page.text)
     assert "3 decisions are still open." in text
-    assert "For 1 equation and 1 figure, students will get the tool's suggestion as it is." in (
-        text
-    )  # the abstained equation is the picture
+    # (the abstained equation is the picture)
+    assert "For 1 equation and 1 figure, students will get the converted version" in text
     assert "1 equation is a picture marked “Not converted”." in text
     assert (
         f'<a class="button" href="/jobs/{job_id}/review?item=p1-e5">Review 3 decisions first'

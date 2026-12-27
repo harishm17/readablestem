@@ -66,7 +66,8 @@ def test_the_page_says_what_it_is_and_is_not_a_certification(web):
     assert page.status_code == 200
     words = text_of(page.text)
     assert rec.STATEMENT in words and rec.KEEP_NOTE in words
-    assert "certif" not in words.lower() and "complian" not in words.lower()
+    rest = words.replace(rec.STATEMENT, "").lower()  # which says what it does not certify
+    assert "certif" not in rest and "complian" not in words.lower()
     assert "<h1>Review record</h1>" in page.text
     assert page.headers["cache-control"] == "no-store"
 

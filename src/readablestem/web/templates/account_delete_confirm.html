@@ -18,9 +18,9 @@
 {% if invitation_only %}
 <p>You are on the invitation list. Deleting removes you from it.</p>
 {% elif tier_open %}
-<p>Signing in again makes a new, empty account. Today's limits do not reset.</p>
+<p>Signing in again creates a new, empty account. Today's limits do not reset.</p>
 {% else %}
-<p>Signing in again makes a new, empty account with new-account limits ({% include "_new_account_pages.html" %}).{% if is_admin %} It has no admin rights.{% endif %}</p>
+<p>Signing in again creates a new, empty account with new-account limits.{% if is_admin %} It has no admin rights.{% endif %}</p>
 {% endif %}
 <div class="confirm-actions">
   {% call form("account.delete", "/account/delete", {"class": "inline-form"}) %}

@@ -43,7 +43,7 @@
     {% if open_pool_closed %}
     <p><strong>Conversions for new accounts are paused for today.</strong> Uploads open again at {{ next_reset|utc }}. Documents already queued wait until then.</p>
     {% elif own_share_closed %}
-    <p><strong>You have used today's budget for a new account.</strong> Uploads open again at {{ next_reset|utc }}. Documents already queued wait until then.</p>
+    <p><strong>You have reached today's limit for a new account.</strong> Uploads open again at {{ next_reset|utc }}. Documents already queued wait until then.</p>
     {% else %}
     <p><strong>Conversions are paused for today.</strong> Uploads open again at {{ next_reset|utc }}. Documents already queued wait until then.</p>
     {% endif %}
@@ -123,8 +123,7 @@
                    data-on="Scanned pages converted" data-off="Scanned pages kept as pictures">
             <label for="image_pages">Convert scanned or handwritten pages</label>
             <p class="hint" id="image-pages-hint">Slower, and less accurate than typed pages. Handwriting
-              is <a href="/limits#handles">often misread</a>: compare each page with the original.{% for m in sent_material|default([]) if m.key == "scanned_pages" %} A
-              picture of each such page goes to {{ m.to|join(" and ") }}.{% endfor %}</p>
+              is <a href="/limits#handles">often misread</a>: compare each page with the original.</p>
           </div>
           {% endif %}
         </div>
@@ -135,11 +134,11 @@
       <details class="retention-choices" id="group-keep" data-summary="retention"
                data-text-default="Deleted {{ retention_hours }} hours after you last work on it"
                data-text-keep="Deleted {{ week_days }} days after you last work on it"
-               data-text-share="Kept {{ opt_in_days }} days, and we may look at the results"{% if open_keep %} open{% endif %}>
+               data-text-share="Kept {{ opt_in_days }} days, and used to improve ReadableSTEM"{% if open_keep %} open{% endif %}>
         <summary>
           <span>Storage
           <span class="fold-now" id="keep-state" data-group-state>
-            {%- if share_on %}Kept {{ opt_in_days }} days, and we may look at the results
+            {%- if share_on %}Kept {{ opt_in_days }} days, and used to improve ReadableSTEM
             {%- elif keep_on %}Deleted {{ week_days }} days after you last work on it
             {%- else %}Deleted {{ retention_hours }} hours after you last work on it{% endif -%}
           </span></span>
@@ -153,7 +152,7 @@
           <div class="field checkbox-field">
             <input type="checkbox" id="share" name="share" value="on" aria-describedby="share-hint"{% if share_on %} checked{% endif %}>
             <label for="share">{{ strings.OPT_IN_LABEL }} ({{ opt_in_days }} days)</label>
-            <p class="hint" id="share-hint">To find and fix mistakes in the tool.</p>
+            <p class="hint" id="share-hint">The document is used only to find and fix conversion errors.</p>
           </div>
         </div>
       </details>
@@ -164,8 +163,7 @@
           <ul>
             <li>{% with accepted_types = acc %}{% include "_accepted_types.html" %}{% endwith %}</li>
             {% if not revising %}
-            <li>One document holds up to {{ one_document }}. A bigger file, up to {{ one_file }}, is kept
-              so you can choose its pages.</li>
+            <li>One document holds up to {{ one_document }}. For a longer file, up to {{ one_file }}, choose which pages to convert.</li>
             {% endif %}
             {% if word_source %}
             <li>In a Word (.docx) file, every {{ chars_per_page }} characters or picture count as one
@@ -181,8 +179,7 @@
               <a href="/help/latex">What a LaTeX upload may hold</a>.</li>
             {% endif %}
             {% if pages_left is not none %}
-            <li>{% if pages_covered is not none %}{{ covered_phrase(pages_covered) }} The page limit for a new
-              account: {% endif %}{{ allowance(page_quota - pages_left, page_quota, "page", next_reset) }} {{ PAGES_RULE }}</li>
+            <li>{% if pages_covered is not none %}{{ covered_phrase(pages_covered) }} {% endif %}{{ allowance(page_quota - pages_left, page_quota, "page", next_reset) }} {{ PAGES_RULE }}</li>
             {% endif %}
             {% if uploads_per_window %}<li>Each account can upload {{ uploads_per_window }} files every {{ upload_window_minutes }} minutes.</li>{% endif %}
           </ul>

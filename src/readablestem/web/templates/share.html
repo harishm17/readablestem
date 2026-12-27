@@ -10,7 +10,7 @@
 {% block content %}
 <p class="crumb"><a href="/jobs/{{ job_id }}">Back to the document</a></p>
 <h1>Share {{ doc_title }}</h1>
-<p class="lede">Add a person, then send them the link yourself. Nothing is emailed from here.</p>
+<p class="lede">Add a person, then send them the link. ReadableSTEM does not email them.</p>
 {% include "_error_summary.html" %}
 
 <div class="rows">
@@ -35,7 +35,7 @@
   {% if shares %}
   {{ people_list(shares, role_words, ("share.add", "/jobs/" ~ job_id ~ "/share"), ("share.revoke", "/jobs/" ~ job_id ~ "/share/"), "/revoke") }}
   {% else %}
-  <p>Nobody yet.</p>
+  <p>No one yet.</p>
   {% endif %}
   <p class="hint" id="share-count">{{ shares|length }} of {{ max_shares }} people.{% if shares|length >= max_shares %} To add someone else, remove a person first.{% endif %}</p>
   </div>
@@ -69,7 +69,7 @@
   <p class="hint" id="address-hint">Opens only for the people above, after they sign in. There are no public links.</p>
   {% if retain_until %}
   <p id="share-expiry">The link stops working when the document is deleted, {{ retain_until|utc }}.
-    {%- if retention_mode != "dev" %} Sharing does not move that date; your own work on it does. <a href="/jobs/{{ job_id }}#retention-line">Keep it longer</a>.{% endif %}</p>
+    {%- if retention_mode != "dev" %} <a href="/jobs/{{ job_id }}#retention-line">Keep it longer</a>.{% endif %}</p>
   {% endif %}
   </div>
 </section>

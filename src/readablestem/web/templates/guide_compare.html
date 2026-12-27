@@ -50,7 +50,7 @@
 </dl>
 
 <h2 id="equations">How often each is wrong</h2>
-{% include "_whole_pages.html" %}
+{% with compared = true %}{% include "_whole_pages.html" %}{% endwith %}
 <p>We have not run Mathpix, Aelira or LaTeXML on these tests, so this page makes no accuracy comparison
   with them.</p>
 
@@ -92,7 +92,7 @@
 {% endif %}
 {%- endmacro %}
 {% macro cell_4(tool) -%}
-{% if tool == 0 %}A review screen where the instructor answers what the tool asks and can edit anything. {{ src(RS, "2026-11-03") }}
+{% if tool == 0 %}A review screen where the instructor answers questions and can edit anything. {{ src(RS, "2026-11-03") }}
 {% elif tool == 1 %}The pages we read describe none. Figure alt text &ldquo;remains yours to write&rdquo;. {{ src(MX, "2026-10-28") }}
 {% elif tool == 2 %}Its site says supported fixes need human review and that the team handles remaining issues. {{ src(AE, "2026-11-03") }}
 {% elif tool == 3 %}None in the recipe: the reply is graded as it comes. {{ src(WP, "2026-12-25", "Report") }}
@@ -103,7 +103,7 @@
 {% if tool == 0 %}Uploaded to the service and deleted {{ retention_hours }} hours after you last work on it; longer only if you choose. {{ src("/privacy", "2026-11-03", "Privacy notice") }}
 {% elif tool == 1 %}Uploaded to Mathpix. For its accessible PDF, the original is otherwise deleted once the pages have been recognized. {{ src("https://docs.mathpix.com/guides/accessible-pdf", "2026-11-03") }}
 {% elif tool == 2 %}Self-hosted on your own servers, or a managed cloud; its site says retention depends on the deployment. {{ src(AE, "2026-11-03") }}
-{% elif tool == 3 %}Sent to the model's provider; its terms apply. Not compared here.
+{% elif tool == 3 %}Sent to the chatbot's provider; its terms apply. Not compared here.
 {% elif tool == 4 %}A command-line program you run yourself. {{ src(LX, "2026-10-28") }}
 {% endif %}
 {%- endmacro %}

@@ -51,7 +51,7 @@
 {% if p.doubts %}
 {% set eid = p.item.element_id %}
 <section class="chips reader-notes" aria-labelledby="doubts-title-{{ eid }}">
-  <h3 id="doubts-title-{{ eid }}" class="part-label">Words the tool was unsure of</h3>
+  <h3 id="doubts-title-{{ eid }}" class="part-label">Uncertain words</h3>
   <p class="hint">Each line has the words on the student page, then the other way they may read.</p>
   <ul>{% for note in p.doubts %}<li>{{ note }}</li>{% endfor %}</ul>
 </section>
@@ -59,7 +59,7 @@
 {% if p.slips %}
 {% set eid = p.item.element_id %}
 <section class="chips reader-notes" aria-labelledby="slips-title-{{ eid }}">
-  <h3 id="slips-title-{{ eid }}" class="part-label">The tool's notes</h3>
+  <h3 id="slips-title-{{ eid }}" class="part-label">Notes</h3>
   <p class="hint">Written while reading the picture. Students do not see {{ "it" if p.slips|length == 1 else "them" }}: add the words yourself if they are needed.</p>
   <ul>{% for note in p.slips %}<li>{{ note }}</li>{% endfor %}</ul>
 </section>
@@ -245,7 +245,7 @@
   {% if item.values.get("description") %}
   <p class="cmp-none">A picture. Screen readers read your description: “{{ item.values.get("description") }}”</p>
   {% else %}
-  <p class="cmp-none">A picture for now: the tool could not read it.</p>
+  <p class="cmp-none">A picture for now. It could not be read.</p>
   {% endif %}
   {% endif %}
   {% if not p.other %}{{ said_line(item, p.spoken) }}{% endif %}
@@ -289,7 +289,7 @@
    choice is a button that posts the whole LaTeX it gives as an ordinary edit; none is
    selected, and nothing happens until one is pressed. #}
 <section class="chips" aria-labelledby="chips-title-{{ eid }}">
-  <h3 id="chips-title-{{ eid }}" class="part-label">Symbols the tool was unsure of</h3>
+  <h3 id="chips-title-{{ eid }}" class="part-label">Uncertain symbols</h3>
   <p class="hint" id="chips-hint-{{ eid }}">Look at the picture. If another reading is right, choose it here.</p>
   {{ chips_form(p, p.chips, "second_reader_choice", "it may be", "chip-group") }}
 </section>
@@ -788,7 +788,7 @@
     <p class="done-actions"><a class="button" href="/jobs/{{ job.id }}">Go to the download</a>
       <a class="act" href="/jobs/{{ job.id }}/view">{{ icon("open") }}Open the student page</a>
       <a class="act" href="/jobs/{{ job.id }}/listen">{{ icon("listen") }}Listen to it</a></p>
-    <p>Read it through once before you post it: the checks look at its structure, not at whether each item says what you meant.{% if not from_source %} <a href="/jobs/{{ job.id }}/review?mode=page&amp;page=1">Compare it with the PDF, page by page</a>{% endif %}</p>
+    <p>Automatic checks can miss errors, so read it through before you post it.{% if not from_source %} <a href="/jobs/{{ job.id }}/review?mode=page&amp;page=1">Compare it with the PDF, page by page</a>{% endif %}</p>
     {{ read_through(job.id, read_on, source_name, "review", result_version, 0 if from_source else page.count) }}
     {% else %}
     <p><a class="act" href="/jobs/{{ job.id }}">{{ icon("back") }}Back to the document</a></p>
@@ -902,7 +902,7 @@
         <div data-key="a"><dt><kbd>A</kbd></dt><dd>go to the main answer; Enter chooses it</dd></div>
         <div data-key="e"><dt><kbd>E</kbd></dt><dd>change it</dd></div>
       </dl>
-      <p class="hint">The keys this decision can use. They do nothing while you type, and none of them decides anything by itself.</p>
+      <p class="hint">These keys work when you are not typing. None of them decides anything by itself.</p>
     </details>
     {% endif %}
   </section>
@@ -962,7 +962,7 @@
        for the reviewer, and its slip notes on every block (a block with no panel too). #}
     {% if page.reader_notes or page.slips %}
     <section class="chips reader-notes page-reader-notes" aria-labelledby="page-reader-notes-title">
-      <h3 id="page-reader-notes-title" class="part-label">The tool's notes for page {{ page.number }}</h3>
+      <h3 id="page-reader-notes-title" class="part-label">Notes for page {{ page.number }}</h3>
       <p class="hint">Written while reading this page. Students do not see them: add what they say to the page if students need it.</p>
       {% if page.reader_notes %}
       <p class="part-label">About the page</p>

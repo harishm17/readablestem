@@ -68,7 +68,8 @@ its image exactly as before.
 
    *Superseded 2026-12-05 by ADR 0012: the tiers below are what was decided in 2026-10. A block is
    a decision only where a check on `core.triage.REASONS` asks; the reader's confidence is a
-   reason for a picture only, and "maths is always checked" is gone.*
+   reason for a picture only, and "maths is always checked" is gone. Since 2026-12-27 words read at
+   confidence `high` carry no note of their own: the page's notice says it once.*
 
    | Block | Tier |
    |---|---|

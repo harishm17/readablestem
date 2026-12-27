@@ -27,7 +27,7 @@
   {# Beside the download, the look the checks cannot replace: the student page against the PDF. #}
   {% set compare = next_step and state.download_in_status and job.finished and job.can_review and job.page and job.page.has_pages and not job.is_sample %}
   <p class="status-line">{{ status_badge(state.badge, state.label) }}
-    <span class="status-text">{{ state.message }}{% if compare and not job.page.finish.read_on %} Compare it with the PDF before {{ "you post it" if job.is_owner else "it is posted" }}: the checks can miss errors in meaning.{% elif state.key == "not_checked" %} Read it through before students get it.{% endif %}</span></p>
+    <span class="status-text">{{ state.message }}{% if compare and not job.page.finish.read_on %} Compare it with the PDF before {{ "you post it" if job.is_owner else "it is posted" }}. Automatic checks can miss errors.{% elif state.key == "not_checked" %} Read it through before students get it.{% endif %}</span></p>
   {% if next_step %}<p class="status-next"><a class="button" id="next-step" href="{{ next_step[0] }}">{% if next_step[1].startswith("Download") %}{{ icon("download") }}{% endif %}<span>{{ next_step[1] }}</span></a>{% if compare %} <a class="button-secondary" id="fix-a-page" href="/jobs/{{ job.id }}/review?mode=page&amp;page=1">Compare with the PDF</a>{% endif %}</p>{% endif %}
   {# A stopped source: every file or command that stopped it, from LaTeX's own report
      (web/views.py, `source_stop_names`). Names from the source, escaped. #}
@@ -67,9 +67,7 @@
   <p id="paused-note">{{ paused_sentence }}</p>
   {% endif %}
   {% if provider_down|default(false) and job.status == "running" %}
-  <p id="provider-down-note">The model is not answering right now, so this document
-    may stop early with items not converted. If it does, “Try again” converts them once the
-    service is back; nothing is lost.</p>
+  <p id="provider-down-note">The conversion service is responding slowly, so some items may not be converted. If so, choose “Try again” later.</p>
   {% endif %}
 </div>
 {% if finished_swap|default(false) %}

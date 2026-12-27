@@ -675,11 +675,15 @@ def is_omitted_writing(element: Element | None) -> bool:
     return element is not None and IMAGE_PAGE_OMISSION_REASON in element.reasons
 
 
+# A heading or a block of text: its picture is a band of the page, the block outlined.
+WORDS = (Kind.HEADING, Kind.PARAGRAPH, Kind.LIST_ITEM)
+
+
 def region_clip(element: Element, kind: Kind, page_size: tuple[float, float] | None) -> BBox:
     """The part of the page a region picture of this item is cut from."""
     if kind is Kind.EQUATION:
         return context_clip(element, page_size)
-    if kind is Kind.HEADING:
+    if kind in WORDS:
         return band_clip(element, page_size)
     if is_omitted_writing(element):
         return writing_clip(element, page_size)

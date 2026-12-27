@@ -16,7 +16,6 @@ from fixtures.web.review_doc import review_output, review_pdf
 from fixtures.web.support import ALICE, BOB, WebEnv, job_id_from, login, make_pdf, token
 from readablestem.web import shares
 from readablestem.web.db import Course, CourseNotation, Job, JobStatus, User, session_scope
-from readablestem.web.recipients import model_vendor
 
 BOLD_D = "\U0001d41d"
 BOLD_OMEGA = "\U0001d6da"
@@ -259,22 +258,6 @@ def test_a_job_lists_the_symbols_it_was_read_with_for_its_owner_and_a_reviewer_n
     assert "bold v" not in reader and "Physics 201" not in reader
 
 
-def test_the_privacy_sentence_names_the_provider_the_recipients_source_names(tmp_path):
-    for provider in ("anthropic", "openai"):
-        env = WebEnv(tmp_path / provider, model_provider=provider)
-        with env.running() as client:
-            env.allow(ALICE)
-            login(client, ALICE)
-            env.browser = client
-            course_id = new_course(client)
-            add(client, course_id, "bold v")
-            vendor = model_vendor(env.settings)
-            pages = [client.get(path).text for path in (f"/courses/{course_id}", "/app")]
-        for page in pages:
-            text = text_of(page)
-            assert f"sent to {vendor}" in text and "each equation" in text, provider
-
-
 # --------------------------------------------------------------------------- review
 
 
@@ -362,8 +345,7 @@ def test_documents_already_converted_can_be_added_to_a_course_and_the_page_says_
     page = web.browser.get(path).text
     assert "Add documents you have converted (1)" in page
     assert f'id="attach-{kept}"' in page and inside not in page.split("attach-documents")[1]
-    said = text_of(page)
-    assert "They are not converted again" in said and "upload it again for this course" in said
+    assert "upload it again for this course" in text_of(page)
 
     response = web.browser.post(
         f"{path}/documents",

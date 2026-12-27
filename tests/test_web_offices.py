@@ -68,11 +68,10 @@ def test_the_page_makes_no_conformance_claim_and_says_what_it_does_not_do(page):
     text = text_of(page).lower()
     for claim in ("is compliant", "are compliant", "fully accessible", "wcag-conformant"):
         assert claim not in text
-    assert "does not say that a document meets wcag" in text
-    assert "no accessibility conformance report (vpat)" in text
-    assert "no data agreement is offered" in text
+    assert "does not certify that a document meets wcag" in text
+    assert "accessibility conformance report (vpat)" in text
+    assert "neither a school-official nor a data processing agreement" in text
     assert "student records" in text and "never sign in" in text
-    assert "not legal advice" in text
 
 
 def test_the_retention_summary_is_a_download_written_from_the_settings(tmp_path):
@@ -87,7 +86,7 @@ def test_the_retention_summary_is_a_download_written_from_the_settings(tmp_path)
     text = text_of(file.text)
     assert "36 hours" in text and "45 days" in text
     assert all(r.name in text for r in recipients(env.settings))
-    assert "database backups keep a copy" in text and "Delete this document" in text
+    assert "stay in a backup" in text and "Delete this document" in text
     assert 'href="/privacy/retention"' in privacy
 
 

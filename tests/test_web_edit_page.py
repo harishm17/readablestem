@@ -162,7 +162,7 @@ def test_an_equation_may_not_be_left_out_or_repeated_or_invented(edits):
             "Keep the mark [equation 1] in the text, or remove the equation as well.",
         ),
         ("It is [equation 1] and [equation 1] again.", "twice"),
-        ("Angular velocity [equation 1] and ⟦p1-e5⟧ here.", "tool's own"),
+        ("Angular velocity [equation 1] and ⟦p1-e5⟧ here.", "⟦p1-e5⟧"),
     ]:
         response = edit_post(edits, PARAGRAPH, action="text", text=typed)
         assert response.status_code == 422, typed
@@ -392,7 +392,7 @@ def test_an_equation_read_is_refused_when_the_document_has_used_its_allowance(tm
         with_model(env, EQUATION_ANSWER)
         response = add_post(env, "equation")
         assert response.status_code == 422
-        assert "This document has used its allowance" in unescape(response.text)
+        assert "This document has reached its limit" in unescape(response.text)
         assert not any(e.id == "p1-x1" for e in stored(env).elements)
         assert env.job(env.job_id).cost_usd == pytest.approx(0.01, abs=1e-9)  # the conversion's
 

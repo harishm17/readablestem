@@ -79,8 +79,8 @@
 <div class="folds doc-wide">
 {% if pg.notices.worth_checking %}
 {# Open when it is short: a note nobody opens is a note nobody reads. #}
-<details id="worth-checking"{% if pg.notices.worth_checking|length <= 3 %} open{% endif %}><summary><span><h2 id="worth-checking-heading">Notes from the tool</h2>
-  <span class="fold-now">{{ pg.notices.worth_checking|length }} {{ "note" if pg.notices.worth_checking|length == 1 else "notes" }}. None holds the file up.</span></span></summary>
+<details id="worth-checking"{% if pg.notices.worth_checking|length <= 3 %} open{% endif %}><summary><span><h2 id="worth-checking-heading">Conversion notes</h2>
+  <span class="fold-now">{{ pg.notices.worth_checking|length }} {{ "note" if pg.notices.worth_checking|length == 1 else "notes" }}</span></span></summary>
   <div>{% with notices_part = "worth_checking" %}{% include "_job_notices.html" %}{% endwith %}</div>
 </details>
 {% endif %}
@@ -91,7 +91,7 @@
 {% endif %}
 
 <details id="results"{% if state.gaps or (job.rerun and job.is_owner) %} open{% endif %}>
-  <summary><h2 id="results-heading">What was converted and checked</h2></summary>
+  <summary><h2 id="results-heading">Conversion details</h2></summary>
   <div>
   <p id="results-line">{{ pg.found }}</p>
   {% if state.gaps %}
@@ -126,7 +126,7 @@
   {# T1-11: say what ran and what did not, so a pass is not read as more than it is. #}
   <div id="checks-ran">
     <p><strong>Ran on this file:</strong> {{ checked_words.checks_ran(s.checked) }}</p>
-    <p><strong>Did not run on this file:</strong> {{ checked_words.DID_NOT_RUN }}</p>
+    <p><strong>Not run on this file:</strong> {{ checked_words.DID_NOT_RUN }}</p>
   </div>
   {# Decisions are the one unit (MF6, T1-3, T1-11): the same count here, on the review screen and
      in My documents. A group of repeated headings is one decision. #}
@@ -173,8 +173,7 @@
   {% include "_job_retention.html" %}
   {% endif %}
   <h3 id="sharing-heading">Share with a colleague</h3>
-  <p>Someone you name can read or review the document with you. Students get it from your course,
-    not from here.</p>
+  <p>Invite someone to read or review the document with you.</p>
   <p><a class="act" href="/jobs/{{ job.id }}/share">Share this document</a></p>
   {% if from_pdf %}{# a source file has no revised version yet (WS18.8) #}
   <h3 id="revise-heading">If you change the PDF</h3>
@@ -191,8 +190,8 @@
    accessibility office. #}
 <details id="record"><summary><h2 id="record-link-heading">Record for your accessibility office</h2></summary>
   <div>
-  <p>What the tool did and what you decided. It is a record, not a verdict, and it is deleted with
-    the document.</p>
+  <p>What was converted, what was checked and what you decided. Save a copy: it is deleted with the
+    document.</p>
   {% if job.version_line %}<p class="hint" id="job-version">{{ job.version_line }}</p>{% endif %}
   <ul class="actions">
     <li><a class="act" href="/jobs/{{ job.id }}/record">Open the review record</a></li>

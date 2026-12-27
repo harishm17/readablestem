@@ -752,13 +752,14 @@ document.addEventListener("htmx:beforeRequest", function (event) {
   // A picture of one item that did not load: said above it, with the way to the page's picture.
   function pictureFailed(image) {
     image.classList.add("image-failed");
-    var pair = image.closest(".pair");
+    var pair = image.closest(".pair, .figure-view");
     var says = document.createElement("p");
     var link = document.createElement("a");
     link.href = "#page-view";
     link.textContent = "Compare with the whole page";
     says.className = "hint";
-    says.append("This picture did not load. ", link, " or reload to try again.");
+    if (document.getElementById("page-view")) says.append("This picture did not load. ", link, " or reload to try again.");
+    else says.append("This picture did not load. Reload the page to try again.");
     var enlarge = pair && pair.querySelector(".enlarge-link");
     if (enlarge) enlarge.remove();
     ((pair && pair.querySelector(".pair-head")) || image.closest(".crop-box") || image).after(says);
@@ -1039,6 +1040,7 @@ document.addEventListener("htmx:beforeRequest", function (event) {
 
   if (!document.querySelector(".split")) {
     if (document.querySelector(".review-form")) watchEdits();
+    watchImages();
     return;
   }
   landOnDecision();

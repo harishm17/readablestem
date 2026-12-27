@@ -116,6 +116,11 @@ from readablestem.pipeline.validate import check_alt, clean_alt, has_errors, wit
 DOUBT_REASON = "page_reader_doubt"
 DOUBT_CHECK = "page_reader.doubt"
 DOUBT_CODE = "reader_doubt"
+# The same check where the doubt is no question for a person (`_doubt_check`): a note.
+DOUBT_NOTED_CODE = "doubt_noted"
+# Writing inside a described picture that the reader said it could not read: a note.
+UNREAD_CHECK = "page_reader.unread"
+UNREAD_CODE = "unread_in_picture"
 # The page check's one flag that is a decision (S3: "omitted (words)" met the bar on both sets;
 # every other kind stays in the log): a note on the page, optional tier, never a required one.
 OMITTED_WORDS_CHECK = "page_reader.omitted_words"
@@ -2442,7 +2447,7 @@ class _Walker:
             "" if figure.decorative else alt, decorative=figure.decorative, caption=caption
         )
         tier, required = image_page._tier_checks(Kind.FIGURE, "high", illegible)
-        if usable and (role not in {"text-image", "table-image"} or not enough):
+        if usable:
             self.pictures.append((element_id, box))
         if look is not None:
             self.counts[f"figure_close_up_{look.outcome}"] += 1
@@ -2795,8 +2800,29 @@ class _NoteRef:
     cell: TableCell | None = None
 
 
-def _doubt_check() -> Check:
-    return Check(name=DOUBT_CHECK, passed=False, severity="warning", code=DOUBT_CODE)
+def _doubt_check(element: Element, fix: Fix) -> Check:
+    """The check for the doubts an element holds: a question when one of them matters
+    (`reading_alternatives.matters`), else a note. A doubt about a label in a picture is a note:
+    the description stands, and a reader who says it is not enough asks by itself."""
+    cells = fix.table.grid.cells if fix.table is not None else ()
+    latex = fix.equation.latex if fix.equation is not None else None
+    said = (element.text, element.page_latex, latex, *(c.text for c in cells))
+    words = " ".join(filter(None, said))
+    asks = element.kind is not Kind.FIGURE and any(
+        reading_alternatives.matters(d.reading, d.alt, words) for d in element.doubts
+    )
+    code = DOUBT_CODE if asks else DOUBT_NOTED_CODE
+    return Check(name=DOUBT_CHECK, passed=False, severity="warning", code=code)
+
+
+def _put_check(fix: Fix, check: Check) -> bool:
+    """One more check on a fix: it asks (`triage.ask_if_checked`), or it is a note, and a fix that
+    listed none is an optional item now. Returns whether it made the fix ask."""
+    fix.checks = [*fix.checks, check]
+    asked = triage.ask_if_checked(fix)
+    if fix.review == "none":
+        fix.review = "optional"
+    return asked
 
 
 def _not_enough(fix: Fix) -> None:
@@ -2880,7 +2906,11 @@ def build_page(
         bbox, _ = builder.bbox_units(units)
         picture = _picture_around(bbox, walker.pictures) if units is not None else None
         if picture is not None:  # (writing in a picture: its description stands for it)
-            _not_enough(builder.fixes[picture])
+            if all(c.code != UNREAD_CODE for c in builder.fixes[picture].checks):
+                unread = Check(
+                    name=UNREAD_CHECK, passed=False, severity="warning", code=UNREAD_CODE
+                )
+                _put_check(builder.fixes[picture], unread)
             counts["unreadable_in_picture"] += 1
             continue
         image_page.add_omitted_region(builder, bbox)
@@ -3001,7 +3031,8 @@ def _within(inner: BBox, box: BBox) -> bool:
 
 def raise_doubts(elements: list[Element], fixes: dict[str, Fix]) -> int:
     """Every element that holds a doubt of the reader (`Element.doubts`) asks for the decision
-    (`reader_doubt`): on its own fix, or, where it has none yet (a heading, a display
+    (`reader_doubt`) or, where no doubt of it matters, has a note (`_doubt_check`): on its own
+    fix, or, where it has none yet (a heading, a display
     equation), by `DOUBT_REASON` for `add_doubt_checks` to make once the steps have made it.
     Returns the doubts the elements hold: with the build's count of doubts written, all of
     them are raised or none is lost."""
@@ -3017,10 +3048,8 @@ def raise_doubts(elements: list[Element], fixes: dict[str, Fix]) -> int:
                     update={"reasons": [*element.reasons, DOUBT_REASON]}
                 )
             continue
-        if any(c.name == DOUBT_CHECK for c in fix.checks):
-            continue
-        fix.checks = [*fix.checks, _doubt_check()]
-        triage.ask_if_checked(fix)
+        if all(c.name != DOUBT_CHECK for c in fix.checks):
+            _put_check(fix, _doubt_check(element, fix))
     return raised
 
 
@@ -3029,14 +3058,10 @@ def _put_omitted_note(fix: Fix) -> None:
     equation is tier "none") is raised to optional so the note shows; a failed fix holds its card
     as at build and takes the note all the same."""
     if not any(c.name == OMITTED_WORDS_CHECK for c in fix.checks):
-        fix.checks = [
-            *fix.checks,
-            Check(
-                name=OMITTED_WORDS_CHECK, passed=False, severity="warning", code=OMITTED_WORDS_CODE
-            ),
-        ]
-    if fix.review == "none":
-        fix.review = "optional"
+        check = Check(
+            name=OMITTED_WORDS_CHECK, passed=False, severity="warning", code=OMITTED_WORDS_CODE
+        )
+        _put_check(fix, check)
 
 
 def add_omitted_words_notes(built: Mapping[int, Built]) -> dict[int, Counter[str]]:
@@ -3119,8 +3144,8 @@ def add_to_records(records: Sequence[ImagePageRecord], counts: Mapping[int, Coun
 
 def add_doubt_checks(elements: Sequence[Element], fixes: dict[str, Fix]) -> int:
     """After the steps have made their fixes: the doubts the reader marked on an element whose
-    fix did not exist at build (a heading, a display equation) become the decision they are
-    (`reader_doubt`). Returns how many fixes were made to ask."""
+    fix did not exist at build (a heading, a display equation) become the decision or the note
+    they are (`_doubt_check`). Returns how many fixes were made to ask."""
     asked = 0
     for element in elements:
         fix = fixes.get(element.id)
@@ -3128,6 +3153,5 @@ def add_doubt_checks(elements: Sequence[Element], fixes: dict[str, Fix]) -> int:
             continue
         if fix.status is Status.FAILED or any(c.name == DOUBT_CHECK for c in fix.checks):
             continue
-        fix.checks = [*fix.checks, _doubt_check()]
-        asked += triage.ask_if_checked(fix)
+        asked += _put_check(fix, _doubt_check(element, fix))
     return asked

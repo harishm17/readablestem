@@ -128,8 +128,10 @@ def test_an_element_outside_the_vocabulary_is_read_dropped_or_unwrapped_by_what_
     assert cells == ["1. Release", "(3) Hold", "(4) Set", "B. ☐ Keep", "Mix", "S Rest"]
     assert "Area \\(x^{2}\\) here" in [n.text() for n in answer.nodes]
     assert (reader["labels_as_text"], reader["labels_lost"]) == (8, 1)
-    asking = [f for f in built.fixes.values() if any(c.code == "reader_doubt" for c in f.checks)]
-    assert len(asking) == 2 and reader["doubts"] == reader["doubts_raised"] == 3
+    noted = [
+        f for f in built.fixes.values() if any(c.name == "page_reader.doubt" for c in f.checks)
+    ]
+    assert len(noted) == 2 and reader["doubts"] == reader["doubts_raised"] == 3
 
 
 def test_a_less_than_sign_that_is_not_markup_does_not_open_a_tag():
@@ -849,8 +851,9 @@ def test_a_close_up_that_is_cut_off_or_refused_leaves_the_readers_figure_and_is_
 
 def test_every_doubt_the_reader_writes_is_counted_once_and_asks_on_the_block_that_holds_it():
     """A doubt in a heading, a paragraph, a list item, a cell, a figure's summary or fact, a
-    note or a formula is one entry on its block, which asks for a decision; a cell keeps its
-    struck words and blank as runs."""
+    note or a formula is one entry on its block, which asks for a decision, but for a figure: its
+    description stands for a label nobody could read. A cell keeps its struck words and blank as
+    runs."""
     answer = parse_answer(
         "<page_html>"
         '<h1>Motion <mark class="unsure">fast</mark></h1>'
@@ -881,8 +884,9 @@ def test_every_doubt_the_reader_writes_is_counted_once_and_asks_on_the_block_tha
         if fix is None:
             assert page_reader_build.DOUBT_REASON in element.reasons, element.kind
         else:
-            assert any(c.code == "reader_doubt" for c in fix.checks), element.kind
-            assert fix.review == "required", element.kind  # (also once somebody has answered)
+            assert any(c.name == "page_reader.doubt" for c in fix.checks), element.kind
+            asks = "optional" if element.kind is Kind.FIGURE else "required"
+            assert fix.review == asks, element.kind  # (also once somebody has answered)
     table = next(f.table for f in built.fixes.values() if f.table is not None)
     first = next(c for c in table.grid.cells if (c.row, c.col) == (0, 0))
     assert {r.kind for r in first.runs} == {"deleted", "blank"}
@@ -971,43 +975,42 @@ def test_a_typed_maths_page_is_the_readers_when_it_is_on_and_stays_layouts_other
     record = on.image_pages.per_page[0]  # type: ignore[union-attr]
     assert (record.route, record.outcome) == ("page_reader", "converted")
     words = " ".join(e.text or "" for e in on.elements)
-    # The lines the reader did not write are back, once each and in their places, and the page
-    # asks one question about all of them, whose card shows each place.
+    # The lines the reader did not write are back, once each and in their places. The words are
+    # the PDF's own, so each has a note and nobody is asked.
     assert "Reader words only." in words and on.html.count("Cart number 3 runs") == 1
     assert words.index("Cart number 0") < words.index("Then cart 3 slows")
-    (decision,) = [d for d in triage.decisions(on) if "text.lines_missing" in d.reasons]
-    lost = [f for f in on.fixes if f.reason == "text.lines_missing"]
-    assert decision.members == len(lost) >= 2
-    assert [n.page for n in on.notices if n.code == "lines_missing"] == [0] * len(lost)
+    lost = [f for f in on.fixes if any(c.code == "text.lines_added" for c in f.checks)]
+    assert len(lost) >= 2 and all(f.optional_note for f in lost)
+    assert not [d for d in triage.decisions(on) if d.element_id in {f.element_id for f in lost}]
     # its words were held against its own text layer: it was not read from a picture
     assert "image-page-note" not in on.html
     assert not [n for n in on.notices if n.code == "image_page_converted"]
     assert not [c for f in on.fixes for c in f.checks if c.name.endswith(".no_text_layer")]
 
-    # One short line left out is asked about too, but not when the page has it all the same: in a
+    # One short line left out is put back too, but not when the page has it all the same: in a
     # table's cell, or read otherwise than the PDF stores it.
     lines = [f"Cart number {n} runs along the track." for n in range(6)]
     lines += ["v = d / t", *(f"Then cart {n} slows on rough ground." for n in range(4))]
     whole = [f'<p data-src="L{n}">{text}</p>' for n, text in enumerate(lines, 1)]
 
-    def asked(page: list[str], left_out: list[dict[str, Any]] | None = None) -> list[str]:
+    def added(page: list[str], left_out: list[dict[str, Any]] | None = None) -> list[str]:
         report = json.dumps({"left_out": left_out or []})
         answer = f"<page_html>{''.join(page)}</page_html><page_report>{report}</page_report>"
         result, _ = convert_maths(answer, feature_page_reader=True)
-        back = {f.element_id for f in result.fixes if f.reason == "text.lines_missing"}
+        back = {f.element_id for f in result.fixes if "text.lines_added" in triage.tier_reasons(f)}
         return [e.text or "" for e in result.elements if e.id in back]
 
     cell = f'<table class="data"><tbody><tr><td>{lines[2]}</td><td>A</td></tr></tbody></table>'
     misread = '<p data-src="L3">Kart nomber 2 rans olong tha trock.</p>'
-    assert asked(whole) == []
-    assert asked([*whole[:2], cell, *whole[3:]]) == []
-    assert asked([*whole[:2], misread, *whole[3:]]) == []
-    assert asked([*whole[:2], *whole[3:]]) == [lines[2]]
+    assert added(whole) == []
+    assert added([*whole[:2], cell, *whole[3:]]) == []
+    assert added([*whole[:2], misread, *whole[3:]]) == []
+    assert added([*whole[:2], *whole[3:]]) == [lines[2]]
     # ... and also when the reader names it as left out, or a table that cites it lacks it.
     named = [{"where": "L3", "what": "a sentence", "why": "not needed"}]
-    assert asked([*whole[:2], *whole[3:]], named) == [lines[2]]
+    assert added([*whole[:2], *whole[3:]], named) == [lines[2]]
     short = cell.replace(lines[2], "B").replace("<table", '<table data-src="L3"')
-    assert asked([*whole[:2], short, *whole[3:]]) == [lines[2]]
+    assert added([*whole[:2], short, *whole[3:]]) == [lines[2]]
 
     # No usable answer: neither layout's version nor another step's stands in for the page.
     failed, fake = convert_maths("not an answer", feature_page_reader=True)

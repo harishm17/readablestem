@@ -111,7 +111,8 @@ RTL_TEXT = "rtl_text"
 # the page the student is given and that the page does not mark.
 TEXT_NOT_ON_PAGE = "text_not_on_page"
 # Raised by the check of a page's reading against its own text layer
-# (`page_reader_layer_check`): a paragraph of the words the reading had left out.
+# (`page_reader_layer_check`): a paragraph of the words the reading had left out, with maths in
+# it. (One with none is an optional note.)
 LINES_MISSING = "lines_missing"
 TEXT_CODES = (OPTION_LABELS, RTL_TEXT, TEXT_NOT_ON_PAGE, LINES_MISSING)
 # The reason of the decision each of those raises (`Fix.reason`), in the order one is chosen

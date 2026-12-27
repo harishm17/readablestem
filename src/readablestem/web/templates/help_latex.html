@@ -42,19 +42,19 @@
 </dl>
 
 <h2 id="refused">When the upload is refused</h2>
-<p>Nothing was converted, and no pages were taken from your day.</p>
+<p>Nothing was converted or counted.</p>
 <dl class="limits-list message-list">
   <div><dt>“could not be opened as a zip file”</dt>
     <dd>The zip is damaged or has a password. Zip the project again.</dd></div>
   <div><dt>“is too big or has too many files”</dt>
     <dd>Take out what the document does not use.</dd></div>
-  <div><dt>“has a file with a path or a link this tool will not open”</dt>
+  <div><dt>“has a file with an unsafe path or link”</dt>
     <dd>Zip the project again with plain files only: no links, no <code>..</code> or full paths, no
       name used twice.</dd></div>
-  <div><dt>“has a kind of file this tool does not read”</dt>
+  <div><dt>“has an unsupported kind of file”</dt>
     <dd>Often <code>.eps</code>, <code>.svg</code> or a zip inside the zip. Convert pictures to PNG,
       JPEG or PDF.</dd></div>
-  <div><dt>“uses something this tool will not run”</dt>
+  <div><dt>“uses something that is not allowed”</dt>
     <dd>The source starts a program or writes a file (<code>\write18</code>, <code>\openout</code>,
       <code>\directlua</code>, <code>minted</code>, <code>pythontex</code>), or reads a file outside
       the project. Remove that line.</dd></div>
@@ -64,12 +64,12 @@
     <dd>Type the name of the one to convert in “Main file” on the upload form.</dd></div>
   <div><dt>“is longer than one conversion takes”</dt>
     <dd>Split the project into parts.</dd></div>
-  <div><dt>A slide deck, class or package it “cannot convert” or “cannot read”</dt>
+  <div><dt>A slide deck, or a class or package that is “not supported yet”</dt>
     <dd>Upload the PDF. See <a href="#not-read">classes and packages</a>.</dd></div>
 </dl>
 
 <h2 id="stopped">When the conversion stops</h2>
-<p>The tool stops rather than give students raw code or a page with text missing. The message names the
+<p>ReadableSTEM stops rather than give students raw code or a page with text missing. The message names the
   file and line when LaTeX gives them. The pages stay counted.</p>
 <dl class="limits-list message-list">
   <div><dt>“asks for the file … and it is not in the upload”</dt>
@@ -82,10 +82,10 @@
       <code>\^{}</code>), or put the exponent or subscript inside <code>$</code> signs.</dd></div>
   <div><dt>“are not defined”</dt>
     <dd>Define those commands in the source, or in a file it reads with <code>\input</code>.</dd></div>
-  <div><dt>“which this tool cannot read yet”</dt>
-    <dd>The commands come from a package it does not read. If the package is your own, copy the
+  <div><dt>“which is not supported yet”</dt>
+    <dd>The commands come from an unsupported package. If the package is your own, copy the
       definitions you use into the source. Otherwise upload the PDF.</dd></div>
-  <div><dt>“The server is busy right now”</dt>
+  <div><dt>“The service is busy”</dt>
     <dd>Upload it again in a few minutes.</dd></div>
 </dl>
 
@@ -99,11 +99,11 @@
     <code>scrbook</code>, <code>memoir</code> and <code>extarticle</code>.</li>
   <li><strong><code>babel</code>:</strong> loading it is fine; <code>\selectlanguage</code> and
     <code>\foreignlanguage</code> stop the conversion.</li>
-  <li><strong>Anything else:</strong> the tool tries, and names what it could not read.</li>
+  <li><strong>Anything else:</strong> converted where possible, with a note of what could not be read.</li>
 </ul>
 
 <h2 id="wrong">When something is missing</h2>
-<p>For these the tool finishes, and asks you or tells you. <a href="/help/review">How the questions
+<p>In these cases the conversion finishes with a question or a note. <a href="/help/review">How the questions
   work</a>.</p>
 <dl class="limits-list">
   <div><dt>A formula with an unknown command</dt>

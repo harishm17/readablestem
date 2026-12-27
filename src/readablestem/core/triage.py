@@ -67,7 +67,7 @@ REPEATED_LABEL = "heading.repeated_label"
 # `Fix.group_key` of the places of one page that `join_places` made one decision: "sg-" + the
 # first one's element id.
 SAME_GROUP_PREFIX = "sg-"
-# Doubts about a page's own text (its order, the lines its reading left out): what a person looks
+# Doubts about a page's own text (its order, the maths its reading left out): what a person looks
 # at is the page, not the words of one block, so one look answers every block that has them.
 PAGE_TEXT_DOUBTS = frozenset({"text.rtl_order", "text.lines_missing"})
 
@@ -105,7 +105,7 @@ SOURCE_ROWS = (
     # layout doubts a paragraph or list item: right-to-left words, or option labels
     # (`pipeline.notices.text_decisions`); or the finished page lacks an element's words
     # (`pipeline.notices.not_on_page_decisions`), or the reading of a page lacks lines of the
-    # PDF's own text (`pipeline.page_reader_layer_check`)
+    # PDF's own text that hold maths (`pipeline.page_reader_layer_check`)
     Source(
         "text",
         DOUBT,
@@ -213,9 +213,6 @@ REASONS: tuple[Reason, ...] = (
         "case_mismatch",
         "species_mismatch",
         "accent_mismatch",
-        # a letter the course's notation memory has settled (what the instructor stated) written
-        # in another style than the course says; a style difference on any other letter is a note
-        "course_notation_mismatch",
     ),
     # --- equations: readers that disagree, or a second reading that was owed and not made
     *_rows(
@@ -237,10 +234,13 @@ REASONS: tuple[Reason, ...] = (
     *_rows(READERS, _E, "differs_from_table_reading"),
     # --- equations: notes. A style difference is a heuristic about a font, and a picture of an
     # equation has no text layer to be held against (both were required, 2026-12-05 withdrawn).
+    # Bold or not is never a question, on a letter the course has settled either: the symbol is
+    # the same one and the note offers the course's style.
     *_rows(
         NOTE,
         _E,
         "style_mismatch",
+        "course_notation_mismatch",
         "style_cosmetic",
         "glyph_style_mismatch",
         "no_text_layer",
@@ -281,7 +281,6 @@ REASONS: tuple[Reason, ...] = (
         "no_pdf_text",
         "flattened_maths",
         "local_grid",
-        "header_problem",
         "no_headers",
         "numbers_not_a_table",
     ),
@@ -304,6 +303,8 @@ REASONS: tuple[Reason, ...] = (
         "whitespace_differs",
         "style_cosmetic",
         "row_headers_dropped",
+        # the table has headers, and one of them heads nothing or stands in an unusual place
+        "header_problem",
         # the reader saw the page, and no cell of the table is a header there
         "none_printed",
         "written_as_text",
@@ -346,6 +347,8 @@ REASONS: tuple[Reason, ...] = (
         _H,
         "heading.weak_evidence",
     ),
+    # writing inside a picture that the reader could not read: the description stands for it
+    *_rows(NOTE, _F, "unread_in_picture"),
     # --- the words of a page read from its picture, and of layout's own doubts
     *_rows(NOTHING_MADE, _P, "illegible"),
     # a formula of the words, or of a figure's or table's caption, that did not validate: it
@@ -368,12 +371,18 @@ REASONS: tuple[Reason, ...] = (
     # the page reader said it was unsure of words or a symbol and the doubt could not be put on
     # the thing it is about (no place to offer the other reading, or more doubts than a card holds)
     *_rows(READERS, _P | _E | _T | _F, "reader_doubt"),
+    # ... and a doubt that is no question: a full stop or a comma, a letter's style, or a label
+    # inside a picture whose description stands (`reading_alternatives.matters`)
+    *_rows(NOTE, _ALL, "doubt_noted"),
     # a second model call that saw the finished page beside its picture says a part is wrong
     *_rows(READERS, _ALL, "second_look"),
     # the page reader said a figure's description cannot give what the task needs
     *_rows(NOTHING_MADE, _F, "description_not_enough"),
     *_rows(LAYOUT, _P, "text.rtl_order", "text.option_labels"),
-    # lines of the PDF's own text that the reading of the page lacks, put back in their place
+    # lines of the PDF's own text that the reading of the page lacks, put back in their place.
+    # A sentence's words are the file's own, so they are said and not asked about; a line with
+    # maths is asked about, because a PDF stores a fraction or a power as letters in a row
+    *_rows(NOTE, _P, "text.lines_added"),
     *_rows(LAYOUT, _P, "text.lines_missing"),
     # the finished page lacks the words of an element: every kind whose words the check holds
     # (`pipeline.output_audit.held_words`; an equation's are counted by another check)

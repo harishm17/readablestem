@@ -166,7 +166,7 @@ def test_privacy_and_terms_describe_real_behaviour(pages):
     assert "never contain document text" in privacy
     terms = " ".join(pages["/terms"].split())
     assert "student records" in terms and "assists" in terms
-    assert "beta built and maintained by Harish Manoharan" in terms
+    assert "service in beta, built and maintained by Harish Manoharan" in terms
     assert "an individual developer" not in terms and "not a company" not in terms
     assert "governed by the law of the State of Texas, USA" in terms
     assert "does not certify" in terms

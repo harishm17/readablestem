@@ -101,8 +101,8 @@ def test_the_record_lists_every_new_kind_of_decision_with_who_and_when(review):
     wanted = {
         "Changed the words of the text": "Paragraph",
         "Made a heading of a paragraph": None,
-        "Added a picture the tool missed, with the person's own alt text": None,
-        "Marked an equation the tool missed; the tool read it and a person looked at it": None,
+        "Added a missing picture, with the person's own alt text": None,
+        "Added a missing equation; it was read automatically and a person looked at it": None,
         "Described the picture in words": None,
         "Left the page out of the student file and of the review": "Page 2",
     }
@@ -118,8 +118,8 @@ def test_the_record_lists_every_new_kind_of_decision_with_who_and_when(review):
     assert WORDS in words_row["detail"] and "before" in words_row["detail"]  # from and to
     assert by_decision["Left the page out of the student file and of the review"]["page"] == "2"
     assert (
-        by_decision["Added a picture the tool missed, with the person's own alt text"]["tool_had"]
-        == "Not found by the tool"
+        by_decision["Added a missing picture, with the person's own alt text"]["tool_had"]
+        == "Missed by the conversion"
     )
     # What the instructor did by hand is counted, and what the tool did not check is said.
     summary = {r["item"]: r["detail"] for r in record_rows(review) if r["section"] == "summary"}
@@ -141,7 +141,7 @@ def test_clean_tables_accepted_together_and_a_cell_read_by_the_model_are_marked(
     decisions = [r["decision"] for r in rows]
     bulk = "Accepted, together with the other clean tables, in one action"
     assert decisions.count(bulk) == 2
-    assert "Table cell read by the model at the person's request, then saved" in decisions
+    assert "Table cell read automatically at the person's request, then saved" in decisions
     assert all(r["by"] == ALICE for r in rows)
 
 

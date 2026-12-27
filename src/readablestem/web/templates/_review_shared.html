@@ -30,7 +30,7 @@
     {% if f.version_says %}<p><strong>{{ "Read aloud as" if f.view == "listen" else "The file says" }}:</strong> {{ f.version_says }}</p>{% endif %}
     {% if f.page_shows %}<p><strong>The page shows:</strong> {{ f.page_shows }}</p>{% endif %}
     {% if f.why %}<p>{{ f.why }}</p>{% endif %}
-    {% if not f.sure %}<p class="hint">The tool is less sure of this one.</p>{% endif %}
+    {% if not f.sure %}<p class="hint">This one is less certain.</p>{% endif %}
   </li>{% endfor %}</ul>
 </div>
 {% endif %}

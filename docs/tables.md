@@ -562,7 +562,7 @@ All codes are content-free (`Check.name`, `Check.code`); each has a sentence in
 | Check | Code | What it means | Tier |
 |---|---|---|---|
 | `table.grid` | `grid_invalid` | cells overlap or reach outside the table (`grid_problems`) | required |
-| `table.headers` | `header_problem` | a header below the body, a data cell among the headers, a header spanning into the body, headers covering the table | required |
+| `table.headers` | `header_problem` | a header below the body, a data cell among the headers, a header spanning into the body, headers covering the table | optional |
 | `table.headers` | `no_headers` | a data table with no header cell at all | required |
 | `table.headers` | `none_printed` | the same for a table read from the picture of its page: the page prints none | note |
 | `table.grid_agreement` | `grid_size_differs`, `spans_differ` | words that share a row, a column or a merged cell in the PDF's grid do not in the model's (only with a local grid that holds words). A row or column with nothing written in it, or a merge of empty cells, that only one of the two grids has is no difference (`table_step._facing`) | required |

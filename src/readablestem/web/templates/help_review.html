@@ -10,13 +10,13 @@
    as the screen names them. When a button's words change, change them here. No claim about a
    standard, about accuracy or about a named screen reader. #}
 <h1>Reviewing a document</h1>
-<p class="lede">The tool asks you about the places it was unsure of. Each question stands beside the
-  page of your PDF it comes from.</p>
+<p class="lede">ReadableSTEM asks only where a mistake could change what students learn and the PDF
+  does not settle it. Each question stands beside the page of your PDF it comes from.</p>
 {{ contents([
   ("answer", "Answer a question"),
   ("kinds", "What you may be asked"),
   ("faster", "Go faster"),
-  ("tools", "Fix something it did not ask about"),
+  ("tools", "Fix something else"),
   ("colleague", "If you cannot see the PDF"),
   ("undecided", "Stop partway"),
   ("ready", "Before you post it")
@@ -24,10 +24,10 @@
 
 <h2 id="answer">Answer a question</h2>
 <ol class="steps-list">
-  <li>Compare the answer the tool suggests with your PDF. The place is marked on the page beside
+  <li>Compare the suggested answer with your PDF. The place is marked on the page beside
     it.</li>
-  <li>If it matches, choose <strong>Looks right</strong>. When the tool proposes a correction, its
-    button names it, such as <strong>Use bold ω</strong>: check that against the PDF too.</li>
+  <li>If it matches, choose <strong>Looks right</strong>. When a correction is suggested, its
+    button names it: check that against the PDF too.</li>
   <li>If neither is right, correct it, or choose <strong>Keep as picture</strong> under “Other
     choices”. The line with each choice says what students will get.</li>
   <li>The next question opens. <strong>Undo</strong> takes your last answer back.</li>
@@ -37,7 +37,7 @@
 <dl class="limits-list">
   <div><dt>Does the equation match?</dt>
     <dd>Compare every symbol, sign, exponent and index. <strong>Edit the LaTeX</strong> corrects
-      it; <strong>Ask the model to read it again</strong> tries once more. Kept as a picture, a
+      it; <strong>Read it again</strong> tries once more. Kept as a picture, a
       screen reader gets only the characters stored in the PDF, which can run fractions and
       exponents together.</dd></div>
   <div><dt>Does this describe the figure?</dt>
@@ -55,8 +55,8 @@
     <dd>Text read from a scan or a photo. Compare the words, names and numbers with the
       picture.</dd></div>
   <div><dt>Which version matches?</dt>
-    <dd>The tool read the place twice and got two answers. The differences are marked. Keep the
-      one your PDF shows.</dd></div>
+    <dd>Two readings of the same place differ. The differences are marked. Keep the one your PDF
+      shows.</dd></div>
   <div><dt>What should students get for the page?</dt>
     <dd>A page that is still a picture. Convert it, describe it in your own words, or leave it
       out.</dd></div>
@@ -65,9 +65,9 @@
 <h2 id="faster">Go faster</h2>
 <ul>
   <li><strong>Accept many equations</strong> and <strong>Accept many figures</strong> list the ones
-    the tool found nothing wrong with, {{ bulk_page_size }} at a time, each beside your PDF. Clear
+    that passed every check, {{ bulk_page_size }} at a time, each beside your PDF. Clear
     the box on any you want to decide on its own.</li>
-  <li><strong>Symbols</strong>, for handwriting, corrects a letter the tool misread everywhere at
+  <li><strong>Symbols</strong>, for handwriting, corrects a misread letter everywhere at
     once.</li>
   <li><strong>List view</strong> shows every item in one list.</li>
   <li>With a keyboard, these keys work when you are not typing. You can turn them off under
@@ -80,21 +80,21 @@
   <div><dt><kbd>P</kbd></dt><dd>previous decision</dd></div>
 </dl>
 
-<h2 id="tools">Fix something it did not ask about</h2>
+<h2 id="tools">Fix something else</h2>
 <p>Under the questions, <strong>Change page 4</strong> (the page you are on) works on the whole page.
   When nothing is left to decide, <strong>Compare with the PDF</strong> on the document’s page opens
   it.</p>
 <ul>
   <li>Change the words of a paragraph, make a line a heading, or leave a line out.</li>
-  <li>Add an equation or a picture the tool missed.</li>
+  <li>Add a missing equation or picture.</li>
   <li>Leave out the whole page, for a cover or a blank page. You can put it back.</li>
 </ul>
-<p><strong>Optional items</strong> are places the tool accepted with a small doubt. Nothing waits for
-  them.</p>
+<p><strong>Optional items</strong> are already on the student page, with a small doubt. You can check
+  them or leave them.</p>
 
 <h2 id="colleague">If you cannot see the PDF</h2>
-<p>Your PDF is shown as a picture here. For an equation, <strong>Compare in words</strong> reads out what
-  the tool wrote and what a screen reader finds in the PDF. For figures, tables and whole pages, ask
+<p>Your PDF is shown as a picture here. For an equation, <strong>Compare in words</strong> reads out the converted
+  equation and what a screen reader finds in the PDF. For figures, tables and whole pages, ask
   someone who can see them: <strong>Share this document</strong>, under “Storage, sharing and new
   versions” on the document’s page, lets a colleague answer the questions with you.</p>
 
@@ -106,7 +106,7 @@
 
 <h2 id="ready">Before you post it</h2>
 <p>When the screen says “All decisions made”, open the student page and read it once beside your PDF.
-  The tool can be wrong in places it did not ask about. Then see
+  There can be errors where no question was asked. Then see
   <a href="/help/posting">posting it in your course</a>.</p>
 
 {{ help_row("review") }}

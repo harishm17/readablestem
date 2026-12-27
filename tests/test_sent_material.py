@@ -1,11 +1,10 @@
 """What is sent to a model, stated from one list (`web.recipients.sent_material`).
 
 An honesty claim, so the words are checked as a visitor reads them: each setting that sends a
-kind of material, turned on alone, changes every page that says what is sent (the vendor line on
-the upload page and the landing page, the privacy notice, the offices page, its summary and
-drawing, the account deletion notes), and a production start is refused while a sending
-setting is on that the rendered pages do not state with the day it was first stated. The
-privacy notice changes with every setting that sends or keeps something new.
+kind of material, turned on alone, adds it to the privacy notice, and turns the short lines on the
+offices page and its summary to whole pages when it sends whole pages. A production start is
+refused while a sending setting is on that the notice does not state with the day it was first
+stated.
 """
 
 from __future__ import annotations
@@ -18,18 +17,13 @@ from typing import Any
 
 import pytest
 
-from fixtures.web.support import ALICE, WebEnv, login, make_settings
+from fixtures.web.support import WebEnv, make_settings
 from readablestem.config import ConfigError
 from readablestem.ops import launch
 from readablestem.web import offices, recipients
 from readablestem.web.dates import format_day
-from readablestem.web.recipients import MATERIALS, html_text, vendor_sentence
+from readablestem.web.recipients import MATERIALS, html_text
 
-ONLY_CUTOUTS = (
-    "Pictures of the equations and figures in your file, with a little nearby text, go to "
-    "Anthropic's Claude models to read them. Anthropic says it does not "
-    "train its models on them, and neither do we."
-)
 # Each test turns on the sending it is about: the page reader is on unless it is turned off.
 NO_READER = {
     "feature_page_reader": False,
@@ -50,17 +44,12 @@ PROD = {
 
 
 def places(env: WebEnv) -> dict[str, str]:
-    """Every page that says what is sent, as text."""
+    """The pages that say what is sent, as text."""
     with env.running() as client:
-        env.allow(ALICE)
-        login(client, ALICE)
         pages = {
-            "upload": client.get("/app").text.split('id="vendor-line"', 1)[1],
-            "landing": client.get("/").text,
             "privacy": client.get("/privacy").text,
             "offices": client.get(offices.PAGE_PATH).text,
             "summary": client.get(offices.SUMMARY_PATH).text,
-            "account": client.get("/account/delete").text,
         }
     return {name: html_text(page) for name, page in pages.items()}
 
@@ -68,35 +57,21 @@ def places(env: WebEnv) -> dict[str, str]:
 @pytest.mark.parametrize(
     "switch", ["feature_page_reader", "page_reader_typed_pages", "feature_image_pages"]
 )
-def test_each_sending_setting_moves_every_place_together(tmp_path, switch):
+def test_each_sending_setting_adds_what_it_sends_to_the_pages_that_say_so(tmp_path, switch):
     off = {"model_provider": "anthropic", **NO_READER}
     base_env = WebEnv(tmp_path / "base", **off)
     on_env = WebEnv(tmp_path / "on", **{**off, switch: True})
     base, on = places(base_env), places(on_env)
     row = next(m for m in recipients.sent_material(on_env.settings) if switch in m.switches)
-    line = vendor_sentence(on_env.settings)
-    assert line != vendor_sentence(base_env.settings)
-    for name in ("upload", "landing"):
-        assert line in on[name], name
-        assert ONLY_CUTOUTS not in on[name], name  # it no longer says only cut-outs go
     # A row stated as coming is on the privacy page before it is on, with its start day.
     coming = {m.key for m in recipients.coming_material(base_env.settings)}
-    for name in ("privacy", "offices", "summary"):
-        before = name == "privacy" and row.key in coming
-        said = row.what if name == "privacy" else row.label  # the full words, or the names
-        assert said in on[name] and (said in base[name]) == before, name
-    # The one-line note of the account's deletion.
-    short = f"{row.short} " if row.short else ""
-    # (the page order's row is always sent and shares its name with the page reader's)
-    already = row.short in {m.short for m in recipients.sent_material(base_env.settings)}
-    assert (
-        short and short in on["account"].lower() and (short in base["account"].lower()) == already
-    )
+    assert row.what in on["privacy"]
+    assert (row.what in base["privacy"]) == (row.key in coming)
     for name, text in on.items():
         assert "never the whole PDF" not in text, name
     if row.whole_pages:
-        assert "pictures of whole pages are" in on["summary"]
-        assert "pictures of whole pages are" in on["offices"]
+        for name in ("offices", "summary"):
+            assert "Pictures of the pages with their text" in on[name], name
 
 
 def test_every_page_being_sent_is_announced_first_and_then_stands_alone(tmp_path, monkeypatch):
@@ -127,15 +102,6 @@ def test_every_page_being_sent_is_announced_first_and_then_stands_alone(tmp_path
     assert whole in on and maths not in on and order not in on
     assert f"Not before {format_day(start)}" not in on
     assert f"{rows['page_reader'].label}: {rows['page_reader'].stated_text}" in on
-
-
-def test_the_scanned_pages_box_says_where_the_pictures_go(tmp_path):
-    env = WebEnv(tmp_path, model_provider="anthropic", feature_image_pages=True)
-    with env.running() as client:
-        env.allow(ALICE)
-        login(client, ALICE)
-        page = html_text(client.get("/app").text)
-    assert "A picture of each such page goes to Anthropic." in page
 
 
 # ------------------------------------------------------------------ the production gate

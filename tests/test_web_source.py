@@ -144,7 +144,7 @@ def test_several_files_each_become_a_document_or_say_why(web):
 
 
 def test_a_plain_escape_is_refused_with_the_pdf_advice(web):
-    snippet, words = ("\\immediate\\write18{id}", "will not run")
+    snippet, words = ("\\immediate\\write18{id}", "not allowed")
     source = f"\\documentclass{{article}}\\begin{{document}}{snippet}\\end{{document}}"
     for upload in ((source.encode(), "a.tex"), (make_zip({"main.tex": source}), "a.zip")):
         text = refused(web, *upload)
@@ -164,7 +164,10 @@ def zip_with_attr(name: str, data: bytes, attr: int) -> bytes:
 @pytest.mark.parametrize(
     ("data", "words"),
     [
-        (zip_with_attr("main.tex", b"/etc/passwd", (stat.S_IFLNK | 0o777) << 16), "path or a link"),
+        (
+            zip_with_attr("main.tex", b"/etc/passwd", (stat.S_IFLNK | 0o777) << 16),
+            "unsafe path or link",
+        ),
         (b"PK\x03\x04 not really a zip", "could not be opened as a zip"),
         (make_zip({"a.tex": "\\section{x}"}), "No main file"),
     ],
@@ -336,7 +339,8 @@ class TestRealConversion:
         review = env.browser.get(f"/jobs/{job_id}/review/list")
         assert review.status_code == 200 and "Figure" in review.text
         assert "LaTeX source" in review.text
-        assert "in the PDF" not in review.text and "your PDF" not in review.text
+        shown = review.text.partition("<main")[2]
+        assert "in the PDF" not in shown and "your PDF" not in shown.lower()
         # No choice that leads nowhere (SW18.5): no link back to this list, and a link to
         # an item lands on it.
         assert f'href="/jobs/{job_id}/review"' not in review.text
@@ -399,10 +403,7 @@ def test_with_the_word_switch_on_a_docx_is_read_from_the_file_and_not_made_into_
         # No compile witness ran for a source: the page says so beside how the file was read,
         # the record says it was not checked, and it holds nothing back.
         said = " ".join(page.split())
-        assert (
-            "not compared with its printed pages"
-            in said.partition("What was converted and checked")[2]
-        )
+        assert "not compared with its printed pages" in said
         assert READY_ALL in said
         sheet = client.get(f"/jobs/{job_id}/record.csv").text
         assert "not compared with its printed pages" in sheet

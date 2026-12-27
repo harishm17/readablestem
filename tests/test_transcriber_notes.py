@@ -92,7 +92,7 @@ def test_a_note_on_a_box_stands_apart_and_says_no_more_than_the_page():
     html = render_html(title="T", lang="en", elements=built.elements, fixes=[], crops={})
     said = [i.say for i in listen.build_transcript(html)]
     assert "List, 2 items" in " ".join(said)  # a note between two items does not end their list
-    assert not any("from Teacher Support" in s for s in said)  # its own heading says it
+    assert any("through “Name the stage.”" in s for s in said)  # nothing else says where it ends
     assert "Transcriber's note: The next part is in a box. end note" in said
     # (a name the page does not print as one is said nowhere else)
     assert "Transcriber's note: The next part, Sample Proof, is in a box. end note" in said

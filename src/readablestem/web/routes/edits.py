@@ -976,14 +976,14 @@ def read_cell(
     log_event(
         logger, "review", job_id=job_id, element_id=element_id, action="edit", change="read_cell"
     )
-    message = "The tool read this cell. " + done_message(change, element)
+    message = "The cell was read.  " + done_message(change, element)
     flash(request, message, element_id=element_id, kind="success")
     from readablestem.web.routes.split import review_url
 
     return RedirectResponse(review_url(owned_id, item=element_id), status_code=303)
 
 
-NOT_READ = "The tool could not read this cell as math. Type the LaTeX yourself."
+NOT_READ = "This cell could not be read as math. Type the LaTeX yourself."
 
 
 def _marked_model_read(change: ReviewChange) -> ReviewChange:

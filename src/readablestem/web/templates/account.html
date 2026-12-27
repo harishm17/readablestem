@@ -9,10 +9,10 @@
 
 <div class="rows">
 <section aria-labelledby="account-details">
-  <h2 id="account-details">What we hold</h2>
+  <h2 id="account-details">Details</h2>
   <dl class="limits-list">
     <div><dt>Email address</dt><dd>{{ user.email|breakable }}</dd></div>
-    {% if joined %}<div><dt>Account made</dt><dd>{{ joined|utc }}</dd></div>{% endif %}
+    {% if joined %}<div><dt>Member since</dt><dd>{{ joined|utc }}</dd></div>{% endif %}
     <div><dt>Documents kept now</dt><dd>{{ documents }}</dd></div>
   </dl>
 </section>
@@ -39,7 +39,7 @@
     <div class="field checkbox-field">
       <input type="checkbox" id="keep-default" name="keep_default" value="on" aria-describedby="keep-default-hint"{% if keep_default %} checked{% endif %}>
       <label for="keep-default">Keep new documents for {{ week_days }} days</label>
-      <p class="hint" id="keep-default-hint">You can still choose for each upload. Documents you have now keep their time.</p>
+      <p class="hint" id="keep-default-hint">You can change this for each upload. Existing documents keep their dates.</p>
     </div>
     <button type="submit" class="button-secondary">Save storage time</button>
   {% endcall %}
@@ -50,18 +50,18 @@
   <h2 id="account-limits">Daily limits</h2>
   <div>
   <dl class="limits-list">
-    {% if pages_covered is not none %}<div><dt>Budget</dt><dd>{{ covered_phrase(pages_covered) }}</dd></div>{% endif %}
+    {% if pages_covered is not none %}<div><dt>Left today</dt><dd>{{ covered_phrase(pages_covered) }}</dd></div>{% endif %}
     <div><dt>Pages</dt><dd>{% if page_quota is none %}No limit set.{% else %}{{ allowance(page_quota - pages_left, page_quota, "page", next_reset) }}{% endif %}</dd></div>
-    <div><dt>{{ strings.MODEL_READS_TODAY }}</dt><dd>{{ allowance(rereads_used, reread_allowance, "read", next_reset) }} Includes reads by people you share with.</dd></div>
+    {% if reread_allowance %}<div><dt>{{ strings.MODEL_READS_TODAY }}</dt><dd>{{ allowance(rereads_used, reread_allowance, "request", next_reset) }}</dd></div>{% endif %}
   </dl>
-  <p class="hint">These are the limits of {{ "a new" if tier_open else "an invited" }} account. {{ PAGES_RULE }}</p>
+  <p class="hint">{{ PAGES_RULE }}</p>
   </div>
 </section>
 
 <section aria-labelledby="account-export">
   <h2 id="account-export">Your data</h2>
   <div>
-  <p>One zip: your ready documents in each file type with their review records, your courses and your account settings.</p>
+  <p>A zip file with your finished documents in every format, their review records, your courses and your settings.</p>
   <p><a class="button-secondary" href="/account/export">Download everything (zip)</a></p>
   </div>
 </section>
@@ -69,7 +69,7 @@
 <section aria-labelledby="account-delete">
   <h2 id="account-delete">Delete account</h2>
   <div>
-  <p>Deletes your email, name, documents, decisions and courses. It cannot be undone. The next page says what deleting does not reach.</p>
+  <p>Permanently deletes your account, documents, decisions and courses.</p>
   <p><a class="button-danger-outline" href="/account/delete">Delete my account</a></p>
   </div>
 </section>

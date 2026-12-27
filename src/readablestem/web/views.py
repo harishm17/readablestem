@@ -45,7 +45,7 @@ from readablestem.web.outcome import FAILURES
 FIX_STATUS_LABELS = {
     Status.ACCEPTED: "Accepted automatically",
     Status.NEEDS_REVIEW: "Needs your decision",
-    Status.ABSTAINED: "Not converted (the tool was not sure)",
+    Status.ABSTAINED: "Not converted (hard to read)",
     Status.FAILED: "Not converted (error)",
     Status.EDITED: "Edited by you",
     Status.REJECTED: strings.KEPT_ORIGINAL,
@@ -88,10 +88,8 @@ WORD_STOP_MESSAGES = {
     + WORD_SAVE_AS_PDF,
     "source_unreadable": "This Word file could not be read, so nothing was converted. "
     + WORD_SAVE_AS_PDF,
-    "source_timeout": "This Word file did not finish in the time or memory one conversion may "
-    "use, which usually means a very large file. Trying again will not change that. "
-    + WORD_SAVE_AS_PDF,
-    "source_refused": "This Word file has something this tool will not read, so nothing was "
+    "source_timeout": "This Word file is too large to convert in one piece. " + WORD_SAVE_AS_PDF,
+    "source_refused": "This Word file has something that cannot be read safely, so nothing was "
     "converted. " + WORD_SAVE_AS_PDF,
 }
 
@@ -153,13 +151,13 @@ def source_stop_message(code: str | None, detail: dict[str, Any] | None) -> str:
         )
     if code == "source_unsupported_class" and detail.get("class"):
         return (
-            f"This source uses the document class {detail['class']}, which this tool cannot "
-            "read from source yet, so nothing was converted. Upload the PDF."
+            f"This source uses the document class {detail['class']}, which is not "
+            "supported yet, so nothing was converted. Upload the PDF."
         )
     if code == "source_unsupported_package" and detail.get("package") and not first:
         # Refused by name in the conversion child (`source.intake.check_support`).
         return (
-            f"This source loads the package {detail['package']}, which this tool cannot read "
+            f"This source loads the package {detail['package']}, which is not supported "
             "yet, so nothing was converted. Compile it to a PDF and upload that."
         )
     if code in ("source_undefined", "source_unsupported_package") and first:
@@ -172,23 +170,23 @@ def source_stop_message(code: str | None, detail: dict[str, Any] | None) -> str:
         # not read yet, or the instructor's own, whose file in the upload is not read.
         if code == "source_unsupported_package" and detail.get("origin") == "distribution":
             return (
-                f"This source uses {count} from the package {detail['package']}, which this "
-                f"tool cannot read yet: {names}{first_at}. {they} would appear to students as "
+                f"This source uses {count} from the package {detail['package']}, which is "
+                f"not supported yet: {names}{first_at}. {they} would appear to students as "
                 "raw code, so nothing was converted. Upload the PDF."
             )
         if code == "source_unsupported_package" and detail.get("origin") == "own":
             return (
                 f"This source uses {count} from the package {detail['package']}, which is not "
-                f"a standard TeX package: {names}{first_at}. This tool does not read package "
-                f"files from the upload, so {they.lower()} would appear to students as raw code "
+                f"a standard TeX package: {names}{first_at}. Package files in the "
+                f"upload are not read, so {they.lower()} would appear to students as raw code "
                 "and "
                 f"nothing was converted. Copy the definitions you use into the source (a file "
                 "it reads with \\input counts), or upload the PDF."
             )
         if code == "source_unsupported_package" and detail.get("package"):
             return (
-                f"This source uses {count} from the package {detail['package']}, which this "
-                f"tool cannot read yet: {names}{first_at}. {they} would appear to students as "
+                f"This source uses {count} from the package {detail['package']}, which is "
+                f"not supported yet: {names}{first_at}. {they} would appear to students as "
                 "raw code, so nothing was converted. A package file in the upload is not read "
                 "either: copy the definitions you use into the source, or upload the PDF."
             )
@@ -220,7 +218,7 @@ def job_error_message(code: str | None, *, with_hint: bool = True) -> str:
     is left."""
     failure = FAILURES.get(code or "")
     if failure is None:
-        return "The conversion stopped, and the tool has no more specific reason to show."
+        return "The conversion stopped for an unknown reason."
     return f"{failure.words} {failure.hint}" if with_hint and failure.hint else failure.words
 
 

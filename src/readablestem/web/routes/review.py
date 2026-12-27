@@ -229,9 +229,7 @@ TABLE_OPEN_NO_TEXT = (
     "Saved. The PDF has no text to check this table against. Compare the rest with the picture, "
     "then choose Looks right."
 )
-USE_LOCAL_DONE = (
-    "Compare it with the picture: the tool could not check its words against anything else."
-)
+USE_LOCAL_DONE = "Compare it with the picture. Its words could not be checked automatically."
 EDIT_ANYWAY = "edit_anyway"  # the action of "Use my edit anyway"
 # What the words of a text decision are called on its card: the text layer's, not a picture's.
 TEXT_LAYER_LABEL = "Text as the PDF gives it"
@@ -782,8 +780,8 @@ PAGE_GROUP_WORDS: dict[str, dict[str, tuple[str, str]]] = {
     "unread_page": {
         "title": ("Page kept as a picture", "Pages kept as pictures"),
         "lead": (
-            "{pages} has drawings or writing that this tool could not read.",
-            "{pages} have drawings or writing that this tool could not read.",
+            "{pages} has drawings or writing that could not be read.",
+            "{pages} have drawings or writing that could not be read.",
         ),
         "explain": (
             "Students get any text read from it, then a picture of the page marked “Not "
@@ -800,8 +798,8 @@ PAGE_GROUP_WORDS: dict[str, dict[str, tuple[str, str]]] = {
     "reader_service_failed": {
         "title": ("Page not converted yet", "Pages not converted yet"),
         "lead": (
-            "{pages} could not be read: the model service did not answer.",
-            "{pages} could not be read: the model service did not answer.",
+            "{pages} could not be read because of a temporary service problem.",
+            "{pages} could not be read because of a temporary service problem.",
         ),
         "explain": (
             "Students get any words stored in the PDF, then a picture of the page marked “Not "
@@ -813,8 +811,8 @@ PAGE_GROUP_WORDS: dict[str, dict[str, tuple[str, str]]] = {
     "reader_limit_reached": {
         "title": ("Page not converted yet", "Pages not converted yet"),
         "lead": (
-            "{pages} could not be read: a spending limit was reached first.",
-            "{pages} could not be read: a spending limit was reached first.",
+            "{pages} could not be read before the limit for one conversion was reached.",
+            "{pages} could not be read before the limit for one conversion was reached.",
         ),
         "explain": (
             "Students get any words stored in the PDF, then a picture of the page marked “Not "
@@ -826,8 +824,8 @@ PAGE_GROUP_WORDS: dict[str, dict[str, tuple[str, str]]] = {
     "reader_answer_unusable": {
         "title": ("Page not converted yet", "Pages not converted yet"),
         "lead": (
-            "{pages} could not be read: the model gave no answer that could be used.",
-            "{pages} could not be read: the model gave no answer that could be used.",
+            "{pages} could not be read this time.",
+            "{pages} could not be read this time.",
         ),
         "explain": (
             "Students get any words stored in the PDF, then a picture of the page marked “Not "
@@ -902,17 +900,14 @@ PAGE_GROUP_HINTS = {
 }
 
 
-# Why a page asked to be read from a picture stayed an image (`ImagePageRecord.outcome`).
+# Why a page asked to be read from a picture stayed an image (`ImagePageRecord.outcome`), where
+# there is more to say than that it could not be read.
 READING_FAILED = {
-    "refused": "the model did not give an answer",
-    "invalid_output": "the answer could not be used",
-    "empty": "nothing readable came back",
-    "timeout": "it took too long",
-    "api_error": "the model service had an error",
-    "budget_exceeded": "the spending limit for this document was reached",
-    "no_image": "the page could not be drawn",
+    "timeout": "because of a temporary service problem",
+    "api_error": "because of a temporary service problem",
+    "budget_exceeded": "before the limit for one conversion was reached",
 }
-READING_FAILED_OTHER = "it did not work"
+READING_FAILED_OTHER = "this time"
 
 
 def reading_note(result: DocumentResult, pages: list[int]) -> str:
@@ -928,8 +923,7 @@ def reading_note(result: DocumentResult, pages: list[int]) -> str:
             reason = READING_FAILED.get(record.outcome, READING_FAILED_OTHER)
             why.setdefault(reason, []).append(record.page + 1)
     return " ".join(
-        f"The tool tried to read {pages_phrase(found).lower()} from a picture, but {reason}."
-        for reason, found in why.items()
+        f"{pages_phrase(found)} could not be read {reason}." for reason, found in why.items()
     )
 
 
@@ -1165,7 +1159,7 @@ def _item(
     source_note: str = "",
     origin: str = "pdf",
     tied: frozenset[str] | None = None,
-    scan_cost: str = "",
+    scans_offered: bool = False,
     not_read: frozenset[int] = frozenset(),
 ) -> ReviewItem:
     """`label`: the item's name (`web.review.item_labels`), else kind and `number`;
@@ -1212,7 +1206,9 @@ def _item(
         # two checks that say the same thing are one line
         checks=list({v.text: v for v in views}.values()),
         reason=explain_reason(
-            reason, scan_cost=scan_cost, not_read=element is not None and element.page in not_read
+            reason,
+            scans_offered=scans_offered,
+            not_read=element is not None and element.page in not_read,
         )
         if reason
         else None,
@@ -1431,14 +1427,14 @@ def _unread(fix: Fix) -> bool:
     return fix.kind is not Kind.FIGURE and any(c.code == "illegible" for c in fix.failed_checks)
 
 
-def why_asked(fix: Fix, scan_cost: str = "", not_read: bool = False) -> str | None:
+def why_asked(fix: Fix, scans_offered: bool = False, not_read: bool = False) -> str | None:
     """The one sentence that says what to look at. `not_read`: as in `explain_reason`."""
     if fix.reason:
-        return explain_reason(fix.reason, scan_cost=scan_cost, not_read=not_read).text
+        return explain_reason(fix.reason, scans_offered=scans_offered, not_read=not_read).text
     for check in sorted(fix.failed_checks, key=lambda c: c.code != "illegible"):
         return explain_check(check, fix=fix).text
     if fix.pending and fix.confidence is not None and fix.kind is not Kind.FIGURE:
-        return "No check found a fault, but the tool was not sure of it."
+        return "This item was hard to read. Compare it with your PDF."
     return None
 
 
@@ -1964,7 +1960,7 @@ def _page(
     places = heading_places(result)
     notes = source_item_notes(result)
     tied = table_math.tied_ids(result.elements)
-    scan_cost = outcome.image_pages_cost_offered(get_ctx(request).settings)
+    scans_offered = get_ctx(request).settings.feature_image_pages
     not_read = outcome.not_read_pages(result)
     items = {
         f.element_id: _item(
@@ -1978,7 +1974,7 @@ def _page(
             source_note=notes.get(f.element_id, ""),
             origin=result.origin,
             tied=tied,
-            scan_cost=scan_cost,
+            scans_offered=scans_offered,
             not_read=not_read,
         )
         for g in fix_groups

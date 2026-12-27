@@ -16,8 +16,7 @@
 <h1>A PDF beside what students get</h1>
 <p class="lede">Pages of <a href="{{ shown.credit.page_url }}">{{ shown.credit.page_title }}</a>, from the OpenStax
   textbook <cite>{{ shown.credit.book_title }}</cite>.</p>
-<p class="hint">Converted on {{ shown.credit.date|day }}. {% if shown.pages|selectattr("questions")|list %}The questions are the ones the tool asked;
-  nobody has answered them.{% else %}No person has corrected it.{% endif %}</p>
+<p class="hint">Converted on {{ shown.credit.date|day }}. {% if shown.pages|selectattr("questions")|list %}Shown as converted, with its review questions still open.{% else %}Shown as converted, without corrections.{% endif %}</p>
 <ul class="actions">
   <li><a href="/demo">Read the whole converted page</a></li>
   <li><a href="#read-aloud">Hear the equations</a></li>
@@ -39,14 +38,14 @@
   </div>
 </div>
 
-{% if page.questions %}<h3>What the tool asks about page {{ page.number }}</h3>{% endif %}
+{% if page.questions %}<h3>Review questions for page {{ page.number }}</h3>{% endif %}
 {% for q in page.questions %}
 <div class="compare-question">
   <h4>{{ q.title }}</h4>
   <p class="hint">{{ q.where }}</p>
   {% if q.picture %}<p class="compare-crop">{{ picture(q.picture, "This part of the PDF page, with what is around it.") }}</p>{% endif %}
   <dl class="compare-facts">
-    {% if q.mathml or q.proposal %}<dt>What the tool proposes</dt>
+    {% if q.mathml or q.proposal %}<dt>Suggested answer</dt>
     <dd>{% if q.mathml %}{{ q.mathml }} {% endif %}{{ q.proposal }}</dd>{% endif %}
     {% if q.why %}<dt>Why it asks</dt>
     <dd>{{ q.why }}</dd>{% endif %}
@@ -55,10 +54,10 @@
   </dl>
 </div>
 {% else %}
-<p>Nothing on this page needed a decision.{% if page.notes %} The tool suggests a look at:{% endif %}</p>
+<p>Nothing on this page needed a decision.{% if page.notes %} Optional items:{% endif %}</p>
 {% endfor %}
 {% if page.notes %}
-{% if page.questions %}<p>The tool also suggests a look at:</p>{% endif %}
+{% if page.questions %}<p>Optional items:</p>{% endif %}
 <ul>
   {% for label, why in page.notes %}<li><strong>{{ label }}.</strong> {{ why }}</li>
   {% endfor %}
@@ -90,9 +89,9 @@
   </div>
 </section>
 {% endfor %}
-<p class="diff-source">Both readings come from this tool&rsquo;s own speech rules, not from NVDA, JAWS or VoiceOver,
-  which each speak differently. These pages and equations were chosen as examples. How often the tool
-  is wrong is on <a href="/limits#accuracy">Accuracy and limits</a>.</p>
+<p class="diff-source">Both readings use ReadableSTEM&rsquo;s own speech rules. NVDA, JAWS and VoiceOver each speak
+  differently. These pages and equations were chosen as examples; test results are on
+  <a href="/limits#accuracy">Accuracy and limits</a>.</p>
 {% endif %}
 
 <h2 id="credit">Source and license</h2>

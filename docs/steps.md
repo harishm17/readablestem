@@ -542,8 +542,8 @@ says nothing about style, a passed check on a match, and otherwise the kind of d
 - **Meaning-level** (check `equation.text_layer_style`, code `style_mismatch`, a note since
   2026-12-05: a heuristic about a font asks nobody; confidence scaled by 0.6,
   `MEANING_MISMATCH_FACTOR`, once even when a sign differs as well. On a letter the course's notation memory has settled, what the instructor stated,
-  the code is `course_notation_mismatch` instead, which asks: it is held against something the
-  file's owner said. `equation_step.text_layer_style_check` makes the check, the step and a
+  the code is `course_notation_mismatch` instead, a note too since 0.5.42: bold or not is never a
+  question by itself, and the note offers the course's style. `equation_step.text_layer_style_check` makes the check, the step and a
   reviewer's typed edit both call it):
   - a variable whose weight changed. A variable is a one-letter token that is not the
     label of a bold symbol: anywhere at base level, and in the sub/superscripts and
@@ -553,7 +553,7 @@ says nothing about style, a passed check on a match, and otherwise the kind of d
     - a letter that is bold in the PDF read as a plain variable: a vector read as a
       scalar (`𝛚` -> `\omega`; `𝐝 = 𝐝0` -> `\mathbf{d} = d_0`; `e^{i𝐤·𝐫}` ->
       `e^{i k \cdot r}`). Plain occurrences in the PDF are matched to labels and words
-      first, so when in doubt it asks;
+      first, so when in doubt it is noted;
     - a letter known to be plain made a bold variable: a scalar read as a vector. Known
       plain = a math italic code point, or a letter layout found, not bold, in a regular
       font with a bold face (`Element.regular_letters`: Computer Modern CMR/CMMI, Times,
@@ -901,8 +901,7 @@ happens and every request is as before (same prompt, same version, same context)
   is added (`text_layer_style_check(..., course_bold=...)`): when the text layer shows no bold
   at all (a font that does not mark it), a letter the course writes bold, not known
   plain there, read as a plain variable and bold nowhere in the transcription, is the
-  meaning-level difference, `course_notation_mismatch` (a required decision: the course
-  said so). A letter
+  meaning-level difference, `course_notation_mismatch` (an optional note). A letter
   the course also lists plain (a plain v for speed beside a bold v for velocity) is no
   evidence. When the text layer shows any bold, it alone decides, as before. The review
   card says why: "The PDF's text does not show which letters are bold, and the proposal

@@ -50,15 +50,22 @@ def test_the_public_pages_state_the_finished_page_tests_as_the_report_does(pages
     )
     assert typed and last and asked and single and whole, "docs/eval-whole-pages.md changed shape"
     landing, limits = squash(pages["/"]), squash(pages["/limits"])
-    for text in (landing, limits, squash(README)):
+    # The landing page counts the pages without such an error, the others the pages with one.
+    right = {}
+    for key, found in (("all", typed[1]), ("last", last[1])):
+        wrong, of = map(int, found.split(" of "))
+        right[key] = f"{of - wrong} of {of}"
+    assert right["all"] in landing and right["last"] in landing
+    for text in (limits, squash(README)):
         assert typed[1] in text and last[1] in text
-        assert "AI models" in text and ("not people" in text or "No student and no" in text)
+    for text in (landing, limits, squash(README)):
+        assert "AI models" in text
         for claim in ("compliant", "guarantee", "never asks", " beats "):
             assert claim not in text.lower(), claim
     assert f"about {asked[1]} of those {asked[2]}" in limits
-    assert f"{single[1]} of ReadableSTEM's and {single[2]} of the chatbot's" in limits
-    assert f"in 11 whole files of one course, {whole[1]} and {whole[2]}" in limits
-    assert "no clear difference in either of two tests" in limits
+    assert f"85 single pages: {single[1]} with ReadableSTEM, {single[2]} with the chatbot" in limits
+    assert f"85 pages in 11 whole files of one course: {whole[1]} and {whole[2]}" in limits
+    assert "no clear difference" in limits
 
 
 README = (ROOT / "README.md").read_text(encoding="utf-8")

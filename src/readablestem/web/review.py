@@ -210,7 +210,7 @@ def bump_result_version(job: Job) -> int:
     return job.result_version
 
 
-READ_TAKEN_BACK = "The student page no longer says you read it against the original."
+READ_TAKEN_BACK = "The student page no longer says it was read against the original."
 
 
 def store_change(
@@ -450,6 +450,10 @@ def item_labels(result: DocumentResult) -> dict[str, str]:
     return labels
 
 
+# One printed number, with a letter or a prime at most: not "(1) (2)", and not "*".
+_ONE_NUMBER = re.compile(r"[^\s()\[\],;]*\d[^\s()\[\],;]*")
+
+
 def _printed_equations(result: DocumentResult) -> dict[str, str]:
     """element_id -> the number printed beside the equation ("2.4"). Empty when two equations
     share one (chapters joined in one file): a name must mean one item."""
@@ -457,7 +461,9 @@ def _printed_equations(result: DocumentResult) -> dict[str, str]:
     printed = {
         e.id: number
         for e in result.elements
-        if e.id in shown and (number := equation_number(e.equation_label))
+        if e.id in shown
+        and (number := equation_number(e.equation_label))
+        and _ONE_NUMBER.fullmatch(number)
     }
     return printed if len(set(printed.values())) == len(printed) else {}
 

@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block body_class %}mode-read{% endblock %}
 {% block title %}Terms of use{% endblock %}
-{% block description %}Terms of use for ReadableSTEM, a free beta built by Harish Manoharan: who can use it, the daily limits and what you may upload.{% endblock %}
+{% block description %}Terms of use for ReadableSTEM, a free, open-source service in beta: who can use it, the daily limits and what you may upload.{% endblock %}
 {% block content %}
 <h1>Terms of use</h1>
 <h2 id="summary">In short</h2>
@@ -9,29 +9,29 @@
   <li><strong>Upload only your own materials</strong>, or ones you have the right to adapt.
     Never upload student records, graded work or anything with students' personal
     information.</li>
-  <li><strong>Review the output</strong> before you post it. Proposals can be wrong, and the
-    tool does not certify that a document meets any standard or law.</li>
+  <li><strong>Review the output</strong> before you post it. Results can contain errors, and ReadableSTEM
+    does not certify that a document meets any standard or law.</li>
   <li><strong>It is a free beta.</strong> It may change, pause or stop, has daily limits, and
     comes without warranty.</li>
 </ul>
-<p>The full terms follow, and they are the ones that count. What happens to your files is in the
-  <a href="/privacy">privacy notice</a>.</p>
+<p>This is a summary; the terms below apply. The <a href="/privacy">privacy notice</a> covers how your files
+  are handled.</p>
 
 <h2>The service</h2>
-<p>ReadableSTEM is a free beta built and maintained by Harish Manoharan.
+<p>ReadableSTEM is a free service in beta, built and maintained by Harish Manoharan.
   <a href="/for-accessibility-offices#continuity">Support and continuity</a>.
   {% if signup_open %}It is open to anyone who signs in with {{ sign_in_words or "Google" }}{% if microsoft_on %} (a Microsoft school
   or work account must be from a university that is set up for it){% endif %}.{% else %}It is open by invitation to a small group of instructors.{% endif %}
-  It may change, pause or stop at any time. Daily limits apply to pages and uploads, and the
-  service pauses for the day when its budget for model calls is used up.
+  It may change, pause or stop at any time. Daily limits apply to pages and uploads, and conversions pause for the rest of the day
+  when the service reaches its daily capacity.
   {% if signup_open %}New accounts have lower daily limits than invited ones and their own share of
-  that budget, so conversions for new accounts can pause while others go on.{% endif %}</p>
+  that capacity, so conversions for new accounts can pause while others go on.{% endif %}</p>
 
 <h2>What it does, and what it does not</h2>
-<p>The tool assists you in making course materials more accessible: it proposes MathML for
-  equations, a repaired heading outline and descriptions of figures, and asks
-  you about some of them. Proposals can be wrong, also where it asks nothing. Review the output, using the review screen,
-  before you post it for students. The tool does not certify that a document meets any
+<p>ReadableSTEM assists you in making course materials more accessible. It proposes MathML for
+  equations, a heading outline and descriptions of figures, and asks you about some of them. Results can
+  contain errors, also where no question is asked. Review the output before you post it for students.
+  ReadableSTEM does not certify that a document meets any
   accessibility standard or law, and it does not replace an accessibility review.</p>
 
 <h2>Your materials</h2>
@@ -45,7 +45,7 @@
 </ul>
 
 <h2>Fair use</h2>
-<p>Do not try to get around the limits, sign-in or security of the service, or use it to
+<p>Do not circumvent the limits, sign-in or security of the service, or use it to
   process material you are not allowed to share. Access can be removed if the service is
   misused.</p>
 
@@ -59,7 +59,7 @@
 <p>Anyone can make an account by signing in with their own {{ sign_in_words or "Google" }} account. Do not share your session or let others use
   your account. You can delete your account yourself at any time, from the Account page;
   that deletes your documents too. An account can be blocked, and access removed, at any time,
-  for example if the service is misused or its limits are being got around.</p>
+  for example if the service is misused or its limits are circumvented.</p>
 {% else %}
 <p>Access is by invitation. You sign in as yourself, with {{ sign_in_words or "Google" }}. Do not
   share your session or let others use your access. Access can be removed at any time.</p>

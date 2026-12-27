@@ -7,8 +7,7 @@
 {% if answered %}
 <p>You have answered these questions for this document. Thank you.</p>
 {% else %}
-<p>Both are optional. We keep only your choice and the number, to learn whether the tool is worth
-  your time. <a href="/privacy">How long we keep them</a></p>
+<p>Both are optional. We keep only your two answers. <a href="/privacy">How long we keep them</a></p>
 {% with fb_job_id=job_id, fb_choices=choices, fb_values=values, fb_errors=field_errors %}
 {% include "_feedback_form.html" %}
 {% endwith %}

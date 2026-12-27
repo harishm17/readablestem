@@ -139,7 +139,7 @@ def _contents(bundle: Bundle) -> str:
         lines += [
             "",
             "records/: the review record of each of these documents, as a CSV file named as",
-            "the document. It says what the tool did and what a person decided.",
+            "the document. It says what was converted and what a person decided.",
         ]
     if bundle.held_back:
         lines += [

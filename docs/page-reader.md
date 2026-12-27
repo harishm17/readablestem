@@ -178,7 +178,10 @@ the student's page too, and is said to be approximate. The marks it makes where 
 
 ## What the reviewer sees
 
-- **Decisions.** Each block that the reader marked unsure asks (`reader_doubt`); so does a
+- **Decisions.** A block that the reader marked unsure asks (`reader_doubt`) when the other
+  reading would change what a student is told (`reading_alternatives.matters`). A full stop or a
+  comma, a letter's weight, and a label inside a picture whose description stands are optional
+  notes (`doubt_noted`, `unread_in_picture`). Asked too: a
   figure whose description is not enough, a table or equation the existing steps ask about, and
   a display number that disagrees with the page's label. Each is an ordinary card with the
   reading and, where the reader gave one, the other reading.
@@ -221,10 +224,14 @@ the student's page too, and is said to be approximate. The marks it makes where 
   align are not compared (`layer_skipped_<reason>`); a page with 5% or more undecoded characters is
   compared on the words that do decode, and does not count as held against its layer
   (`layer_unclean`). Four things can follow:
-  - **Lost lines are put back, with one required decision for the page** (`layer_lost`, reason
-    `text.lines_missing`, notice `lines_missing`). A line is lost when the page lacks, in any
+  - **Lost lines are put back** (`layer_lost`). The words of a sentence are the file's own, so each
+    has an optional note (`text.lines_added`). A line with maths, which a PDF stores as
+    letters in a row, makes one required decision for the page (reason `text.lines_missing`,
+    notice `lines_missing`). Until 0.5.42 every one asked: on 795 real pages it put back 12
+    paragraphs, and none was a loss of the document's content. A line is lost when the page lacks, in any
     order, `LOST_WORDS` (3) ordinary words of it, and no element that cites it has as many words
-    of its own (a PDF can store other letters than it prints). An ordinary word has four or more
+    of its own (a PDF can store other letters than it prints) that no line it cites explains. The
+    letters of a picture font (Wingdings and its like) are no letters. An ordinary word has four or more
     letters and no digit, in any alphabet; in a script with no spaces each letter counts as part
     of one. Accents, ligatures, words split or joined, and the names the LaTeX writes as commands
     make no difference. One ordinary word is enough for a line that no element cites, most of whose

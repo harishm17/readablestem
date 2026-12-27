@@ -9,7 +9,7 @@ place a code is mapped. It rewrites, in place, the raw text
 dictionary of one page (`layout._text_blocks`) before anything else reads it, so rows, list
 markers, maths detection and every output see the mapped character:
 
-- tables keyed on the font's base name (`_TABLES`): the Symbol family, Wingdings, MT-Extra,
+- tables keyed on the font's base name (`_TABLES`): the Symbol family, Math1, Wingdings, MT-Extra,
   the APS math font `AdvP4C4E74` and the MathTime Pro 2 fonts, each for the private-use form
   of a code (Word and LibreOffice write Symbol's alpha as U+F061) and for the plain form where
   one is known. The
@@ -187,6 +187,8 @@ _TABLES = (
         _SYMBOL,
         _SYMBOL_LETTERS,
     ),
+    # Mathematica's old maths fonts: their letters are where Symbol has them ("w" is omega).
+    _Table(re.compile(r"^Math1(?:Mono)?(?:[,\-].*)?$", re.I), plain=_SYMBOL_LETTERS),
     # OpenSymbol keeps Symbol's private-use codes; its other code points are its own.
     _Table(re.compile(r"^OpenSymbol(?:[,\-].*)?$", re.I), _SYMBOL),
     # Wingdings 2 and 3 are other tables: not matched.
@@ -216,6 +218,13 @@ _TABLES = (
     ),
 )
 _SUBSET_PREFIX = re.compile(r"^[A-Z]{6}\+")
+# Fonts of pictures: whatever letter a PDF stores for one of their glyphs, none is printed.
+_PICTURES = re.compile(r"^(?:Wingdings|Webdings|(?:ITC)?Zapf ?Dingbats)", re.I)
+
+
+@cache
+def draws_no_letters(font: str) -> bool:
+    return _PICTURES.match(_SUBSET_PREFIX.sub("", font)) is not None
 
 
 @cache

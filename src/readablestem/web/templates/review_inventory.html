@@ -55,9 +55,9 @@
 {% endmacro %}
 
 {% if not inv.families %}
-<p class="symbols-intro">This document has no handwritten equations that were converted. When it does, you can correct a letter the tool misread here, everywhere at once.</p>
+<p class="symbols-intro">This document has no converted handwritten equations. When it does, you can correct a misread letter here, everywhere at once.</p>
 {% else %}
-<p class="symbols-intro">If the tool misread a letter in the handwriting, change it here everywhere at once. The equations you change still wait for your decision.</p>
+<p class="symbols-intro">Correct a misread letter here, everywhere at once. The equations you change still wait for your decision.</p>
 
 {% for family in inv.families %}
 <section class="symbol-family" aria-labelledby="family-{{ loop.index }}">

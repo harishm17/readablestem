@@ -78,8 +78,8 @@ CHECK_MESSAGES: dict[tuple[str, str], str] = {
     "read files or change settings, so it is never allowed.",
     ("latex.allowed_commands", "unknown_command"): "The LaTeX uses a command that is not on "
     "the list of supported math commands, so look for a typo or rewrite it.",
-    ("latex.allowed_commands", "unsupported_ce"): "The chemistry in \\ce{...} is outside what "
-    "this tool can read, so write the formula with ordinary LaTeX.",
+    ("latex.allowed_commands", "unsupported_ce"): "The chemistry in \\ce{...} is not supported "
+    "here, so write the formula with ordinary LaTeX.",
     ("latex.allowed_environments", "unknown_environment"): "The LaTeX uses an environment "
     "(\\begin{...}) that is not supported.",
     ("latex.command_arguments", "bad_argument"): "A command has an argument in a form that is "
@@ -178,51 +178,48 @@ CHECK_MESSAGES: dict[tuple[str, str], str] = {
     (
         "equation.page_reading",
         "page_reading_mismatch",
-    ): "The tool read this equation twice and got two answers. Compare it symbol by symbol.",
+    ): "Two readings of this equation differ. Compare it with your PDF symbol by symbol.",
     ("equation.page_reading", "reader_crop_mismatch"): (
-        "The tool read this equation twice and got two answers. Compare both with your PDF and "
-        "pick the right one."
+        "Two readings of this equation differ. Choose the one that matches your PDF."
     ),
     (
         "equation.flag_policy",
         "flag_policy",
-    ): "No check found a problem, but equations like this are misread more often than others.",
+    ): "Equations like this are misread more often than others. Compare it symbol by symbol.",
     ("equation.no_text_layer", "no_text_layer"): (
-        "This equation is a picture in the PDF, so there was no text to check the reading "
-        "against. Compare it symbol by symbol."
+        "This equation is a picture in the PDF, so it could not be checked automatically. Compare "
+        "it symbol by symbol."
     ),
     # The reading was not compared with the PDF's own text, and why (`equation_step.not_compared`).
     ("equation.not_compared", "no_characters"): (
-        "The PDF stores no text for this equation, so the reading could not be checked against "
-        "it. Compare it symbol by symbol."
+        "The PDF stores no text for this equation, so it could not be checked automatically. "
+        "Compare it symbol by symbol."
     ),
     ("equation.not_compared", "unmapped_characters"): (
-        "The PDF's font does not say which characters these are, so the reading could not be "
-        "checked against it. Compare it symbol by symbol."
+        "The PDF's font does not identify these characters, so they could not be checked "
+        "automatically. Compare them symbol by symbol."
     ),
     ("equation.not_compared", "no_usable_characters"): (
-        "The PDF stores only signs and punctuation for this equation, so the reading could not "
-        "be checked against it. Compare it symbol by symbol."
+        "The PDF stores only signs and punctuation for this equation, so it could not be checked "
+        "automatically. Compare it symbol by symbol."
     ),
     ("equation.not_compared", "bold_letter"): (
-        "This bold letter comes from the PDF's own text. The picture was not read as well, so "
-        "there was nothing to compare it with."
+        "This bold letter comes from the PDF's own text and was not checked against the picture."
     ),
     # A page converted from an image (pipeline.image_page, ADR 0007)
     ("image_page.no_text_layer", "image_page"): (
-        "This was read from a picture of the page, so there was no text to check it against. "
-        "Compare it with your PDF."
+        "This was read from a picture of the page. Compare it with your PDF."
     ),
     ("image_page.read_confidence", "read_medium"): (
-        "The tool was not sure of every word or symbol here and used the context to settle some."
+        "Some words or symbols here were hard to read. Compare them with your PDF."
     ),
     (
         "image_page.read_confidence",
         "read_low",
     ): "Part of this was hard to read. Compare it with your PDF and correct what is wrong.",
     ("image_page.maths_always_checked", "maths_checked"): (
-        "This was read from a picture and has math in it, so you are always asked to check it. "
-        "Compare each formula symbol by symbol."
+        "This math was read from a picture of the page. Compare each formula with your PDF symbol "
+        "by symbol."
     ),
     ("image_page.illegible", "illegible"): (
         "Some of this could not be read and is marked [illegible]. Look at your PDF and write "
@@ -233,31 +230,41 @@ CHECK_MESSAGES: dict[tuple[str, str], str] = {
         "brackets. Correct it from your PDF."
     ),
     ("image_page.single_reading", "single_reading_no_box"): (
-        "Read once, with the whole page, and not again from a close-up. "
-        "Compare it symbol by symbol."
+        "This equation could not be checked automatically. Compare it with your PDF symbol by "
+        "symbol."
     ),
     ("equation.reader_reading", "reader_reading"): (
-        "Read once, with the whole page, and not again from a close-up. "
-        "Compare it symbol by symbol."
+        "This equation could not be checked automatically. Compare it with your PDF symbol by "
+        "symbol."
     ),
     ("image_page.single_reading", "single_reading_reader"): (
-        "Read once, with the whole page, and not again from a close-up. "
-        "Compare it symbol by symbol."
+        "This equation could not be checked automatically. Compare it with your PDF symbol by "
+        "symbol."
     ),
     ("image_page.single_reading", "single_reading_crop_failed"): (
-        "Read once, with the whole page. A close-up of it could not be read. "
-        "Compare it symbol by symbol."
+        "This equation could not be checked automatically. Compare it with your PDF symbol by "
+        "symbol."
     ),
     ("image_page.omitted_region", "omitted_region"): (
         "There is writing here that the student page seems to leave out. Write what it says, or "
         "keep it as a picture."
     ),
     ("page_reader.doubt", "reader_doubt"): (
-        "The tool was unsure of some of the words. They are listed below."
+        "Some of the words were hard to read. They are listed below."
+    ),
+    ("page_reader.lines", "text.lines_added"): (
+        "These lines were added from the PDF's own text. If students do not need them, leave them "
+        "out."
+    ),
+    ("page_reader.doubt", "doubt_noted"): (
+        "A small detail here was hard to read. It is listed below."
+    ),
+    ("page_reader.unread", "unread_in_picture"): (
+        "Some of the writing in this picture could not be read."
     ),
     ("page.second_look", "second_look"): (
-        "The tool compared the finished page with your PDF a second time and found something to "
-        "check here. If your PDF agrees with it, correct this item."
+        "A second check of this page found a possible error here. If it is right, correct this "
+        "item."
     ),
     ("page_reader.omitted_words", "words_omitted"): (
         "Some words on this page may be missing. This is about the whole page, not only this "
@@ -284,8 +291,8 @@ CHECK_MESSAGES: dict[tuple[str, str], str] = {
         "mark sits."
     ),
     ("table.no_text_layer", "no_text_layer"): (
-        "This table was read from a picture of the page, so there was no text to check its "
-        "cells against. Compare every value."
+        "This table was read from a picture of the page, so its cells could not be checked "
+        "automatically. Compare every value."
     ),
     ("equation.region", "half_fraction"): (
         "The equation was cut at a fraction bar, so the top or the bottom may be missing. "
@@ -322,7 +329,7 @@ CHECK_MESSAGES: dict[tuple[str, str], str] = {
     (
         "equation.not_equation",
         "not_equation_unconfirmed",
-    ): "The tool thinks this is not an equation but could not confirm it.",
+    ): "This may not be an equation.",
     # Alt text (pipeline.validate.check_alt)
     ("alt.decorative", "decorative_with_text"): "A decorative figure must have empty alt "
     "text, so clear the text or uncheck Decorative.",
@@ -439,11 +446,11 @@ CHECK_MESSAGES: dict[tuple[str, str], str] = {
     # The grid has the header rows the PDF's layout shows, or none (`table_step.layout_headers`):
     # the sentence names no header, and `no_headers` asks for the choice when there is none.
     ("table.source", "local_grid"): (
-        "The tool could not read this table, so its rows and columns come from the PDF's own text."
+        "The rows and columns of this table come from the PDF's own text. Compare them with the "
+        "original."
     ),
     ("image_page.fallback_reading", "fallback_not_reread"): (
-        "The main model could not read this scanned page, so another model read it once. "
-        "Compare it with your PDF."
+        "This scanned page was hard to read. Compare it with your PDF."
     ),
     ("table.fallback_reading", "fallback_not_reread"): (
         "The main model could not read this table, so another model read it once. Compare every "
@@ -487,8 +494,7 @@ CHECK_MESSAGES: dict[tuple[str, str], str] = {
         "long_description_unsure",
     ): "Part of this picture was hard to read, so the description may be wrong in places.",
     ("figure.source_alt", "source_alt_unchecked"): (
-        "This alt text comes from the PDF itself. The tool could not write a description of its "
-        "own."
+        "This alt text comes from the PDF itself and was not checked against the picture."
     ),
     # Headings (pipeline.heading_step)
     ("heading.text", "heading.empty_text"): "This heading has no text, so it cannot be used "
@@ -540,8 +546,8 @@ CHECK_MESSAGES: dict[tuple[str, str], str] = {
     "in the text or on its own line.",
     ("html.self_contained", "external_resource"): "The document loads something from another "
     "site, but it should work on its own.",
-    ("html.wording", "banned_wording"): "The document text promises more than this tool can "
-    "back up (for example that it meets a legal standard).",
+    ("html.wording", "banned_wording"): "The document text makes a claim that cannot be verified "
+    "(for example that it meets a legal standard).",
     # Tables in the output HTML (pipeline.html_checks, tables-step block)
     ("html.table_headers", "table_no_headers"): "A data table in the document has no header "
     "cells, so screen readers cannot say what its values mean. Mark a header on the table's card, "
@@ -580,32 +586,35 @@ AXE_RULE_MESSAGE = (
     'The automatic accessibility check (axe-core) reported a problem with its rule "{rule}".'
 )
 
+NOT_CONVERTED_ITEM = "This item could not be converted automatically."
+SERVICE_PROBLEM_ITEM = "This item was not converted because of a temporary service problem."
+
 # Fix.reason: why there is no usable proposal (ABSTAINED or FAILED).
 REASON_MESSAGES: dict[str, str] = {
     # Equation and figure steps
-    "low_confidence": "The tool was not sure enough to write this. Write it yourself, or keep "
-    "the original.",
+    "low_confidence": "This item could not be converted reliably. Write it yourself, or keep the "
+    "original.",
     # (A box the main model judged is no equation goes back to the PDF's words, or to a
     # figure, with nobody asked; this is what is left: a table's cell, a mark inside a line
     # with no characters, a cheap model's verdict the main model could not confirm.)
-    "not_equation": "The model judged that this is not an equation: if it is, type the LaTeX, "
-    f"and if not, choose “{strings.KEEP_AS_IMAGE}”.",
+    "not_equation": "This may not be an equation. If it is, type the LaTeX. If not, "
+    f"choose “{strings.KEEP_AS_IMAGE}”.",
     # An equation read from a PDF, and a formula of a LaTeX or Word source that could not be
     # converted and has no proposal of ours (`source.ltx_reader.equation_fix`): the same words
     # are true of both, so they name neither the model nor the image.
-    "invalid_latex": "What was read for this equation failed a check, so it is not used. Type "
-    "the LaTeX, or keep the picture.",
-    "invalid_alt": "The alt text written for this figure failed a check, so it is not used. Write "
-    f"the alt text, or choose “{strings.KEEP_WITHOUT_DESCRIPTION}”.",
+    "invalid_latex": "This equation could not be converted reliably. Type the LaTeX, or keep the "
+    "picture.",
+    "invalid_alt": "No usable alt text could be written for this figure. Write the alt text, or "
+    f"choose “{strings.KEEP_WITHOUT_DESCRIPTION}”.",
     # f"model_{outcome}" for every models.base Outcome: no usable answer from any attempt
-    "model_ok": "The model answered, but its answer could not be used.",
-    "model_refused": "The model declined to answer for this item.",
-    "model_invalid_output": "The model's answer was not in the expected format.",
-    "model_timeout": "The model did not answer in time.",
-    "model_api_error": "The model service returned an error.",
-    "model_budget_exceeded": "The spending limit was reached before this item could be sent "
-    "to the model.",
-    "model_skipped": "No model was asked about this item.",
+    "model_ok": NOT_CONVERTED_ITEM,
+    "model_refused": NOT_CONVERTED_ITEM,
+    "model_invalid_output": NOT_CONVERTED_ITEM,
+    "model_timeout": SERVICE_PROBLEM_ITEM,
+    "model_api_error": SERVICE_PROBLEM_ITEM,
+    "model_budget_exceeded": "The limit for one conversion was reached before this item was "
+    "converted.",
+    "model_skipped": NOT_CONVERTED_ITEM,
     # Heading step
     "heading.empty_text": "This heading has no text, so it cannot be used as a heading.",
     # A paragraph or list item layout doubts (`pipeline.notices.text_decisions`): the proposal
@@ -616,32 +625,29 @@ REASON_MESSAGES: dict[str, str] = {
     "them as one block. Splitting them makes each one an item of its own.",
     "text.not_on_page": "Words of this part are not in the page students are given. Read it "
     "against the original, and put the words back if students need them.",
-    "text.lines_missing": "The reading of this page left these lines out. They were put back from "
-    "the PDF's own text, where the PDF has them. Compare them with the original: if students need "
-    "them, choose Looks right; if not, leave them out.",
+    "text.lines_missing": "These lines were added from the PDF's own text, which does not store "
+    "how maths is laid out. Check them against the page.",
     # Table step (pipeline.table_step)
-    "table_not_rebuilt": "The tool could not rebuild this table, so the student page has a "
-    "picture of it. Screen readers cannot read the cells of a picture.",
+    "table_not_rebuilt": "This table could not be rebuilt, so the student page has a picture of "
+    "it. Screen readers cannot read the cells of a picture.",
     "not_data_table": "This looks like text set out in boxes, not a table of data, so the "
     "student page has a picture of it. Screen readers cannot read a picture.",
-    "invalid_table": "The tool's reading of this table could not be used, so the student page "
-    "has a picture of it. Screen readers cannot read the cells of a picture.",
+    "invalid_table": "This table could not be rebuilt, so the student page has a picture of "
+    "it. Screen readers cannot read the cells of a picture.",
     # Orchestrator (pipeline.run)
-    "internal_error": "Something went wrong while this item was processed, so the original "
-    "is kept, but you can still fill it in yourself.",
-    "crop_error": "The picture of this item could not be cut out of the PDF, so the model never "
-    "saw it.",
+    "internal_error": "Something went wrong with this item, so the original is kept. You can still "
+    "fill it in yourself.",
+    "crop_error": "This item could not be taken from the PDF, so it was not converted.",
     # LaTeX source (readablestem.source)
-    "source_figure_missing": "This figure has no picture this tool could read from the "
-    "LaTeX project (a drawing made in LaTeX, a missing file or a format it does not "
-    "read), so describe it yourself.",
+    "source_figure_missing": "The picture of this figure could not be read from the LaTeX project "
+    "(a drawing made in LaTeX, a missing file or an unsupported format), so describe it "
+    "yourself.",
     # f"budget_{scope}" for every BudgetExceeded scope (core.budget, web.worker)
-    "budget_daily": "Today's spending limit was reached before this item was converted.",
-    "budget_job_usd": "This document's spending limit was reached before this item was converted.",
-    "budget_job_calls": "This document's limit on model calls was reached before this item "
-    "was converted.",
+    "budget_daily": "The service reached its daily limit before this item was converted.",
+    "budget_job_usd": "The limit for one conversion was reached before this item was converted.",
+    "budget_job_calls": "The limit for one conversion was reached before this item was converted.",
     "budget_cancelled": "The conversion was stopped before this item was converted.",
-    "budget_unknown": "A spending limit was reached before this item was converted.",
+    "budget_unknown": "The limit for one conversion was reached before this item was converted.",
     # Pages and handwriting kept as pictures before any model work (pipeline.page_type).
     # Final wording for the beta (handwriting design, section 3.3).
     # Where such pages are read when asked for, `explain_reason` adds how to ask.
@@ -655,12 +661,13 @@ REASON_MESSAGES: dict[str, str] = {
     "“Not converted”. The rest of the document was read.",
     "page_not_rendered": "This page could not be shown, so nothing was read from it and the "
     "file says so, marked “Not converted”. The rest of the document was read.",
-    "reader_service_failed": "The model service did not answer for this page, so it is not "
-    "converted yet. The file has a picture of it, after any words stored in the PDF.",
-    "reader_limit_reached": "A spending limit was reached before this page could be read, so it "
-    "is not converted yet. The file has a picture of it, after any words stored in the PDF.",
-    "reader_answer_unusable": "The model gave no answer that could be used for this page, so it "
-    "is not converted yet. The file has a picture of it, after any words stored in the PDF.",
+    "reader_service_failed": "This page is not converted yet because of a temporary service "
+    "problem. The file has a picture of it, after any words stored in the PDF.",
+    "reader_limit_reached": "The limit for one conversion was reached before this page was read, "
+    "so it is not converted "
+    "yet. The file has a picture of it, after any words stored in the PDF.",
+    "reader_answer_unusable": "This page could not be read this time, so it is not converted "
+    "yet. The file has a picture of it, after any words stored in the PDF.",
     "handwriting_on_page": "This is handwriting on a typed page and was not converted, so "
     "it is kept as a picture after the typed text.",
 }
@@ -676,18 +683,19 @@ NOTICE_MESSAGES: dict[str, str] = {
     # characters (web.job_page). Final wording for the beta (handwriting design, 3.3).
     "scanned_page": "A scanned image, not converted: the page is kept as a picture.",
     "handwritten_page": "Handwritten, not converted: the page is kept as a picture.",
-    "unread_page": "Drawings or writing this tool could not read, not converted: the page is "
+    "unread_page": "Drawings or writing that could not be read, not converted: the page is "
     "kept as a picture, after any text read from it.",
     "page_read_failed": "This page could not be read, so it is kept as a picture. The rest of "
     "the document was read.",
     "page_not_rendered": "This page could not be shown, so nothing was read from it. The rest "
     "of the document was read: compare the file with the original.",
-    "reader_service_failed": "Not converted yet, because the model service did not answer: the "
+    "reader_service_failed": "Not converted yet, because of a temporary service problem: the "
     "page is kept as a picture, after any words stored in the PDF.",
-    "reader_limit_reached": "Not converted yet, because a spending limit was reached: the page is "
+    "reader_limit_reached": "Not converted yet, because the limit for one conversion was "
+    "reached: the page is "
     "kept as a picture, after any words stored in the PDF.",
-    "reader_answer_unusable": "Not converted yet, because the model gave no answer that could be "
-    "used: the page is kept as a picture, after any words stored in the PDF.",
+    "reader_answer_unusable": "Not converted yet, because it could not be read this "
+    "time: the page is kept as a picture, after any words stored in the PDF.",
     "handwriting_on_page": "Handwriting on a typed page: the typed text was converted, and "
     "the handwriting is kept as a picture after it.",
     "ocr_text_layer_ignored": "Hidden text that a tablet or a text recognition (OCR) program "
@@ -790,8 +798,7 @@ NOTICE_MESSAGES: dict[str, str] = {
         "students need them."
     ),
     "lines_missing": (
-        "The reading of this page left out lines of the PDF's own text. They were put back "
-        "where the PDF has them. Leave out what students do not need."
+        "Some lines with maths were added from the PDF's own text. Check them against the page."
     ),
     "link_scheme_dropped": "A link in the PDF was not kept: it is not a web or email address.",
     "link_text_unclear": "This link's text does not say where it goes (for example, “click here”).",
@@ -811,29 +818,25 @@ NOTICE_MESSAGES: dict[str, str] = {
         "This picture has writing on it that is described but not written out. If students need "
         "the exact words, add them to the longer description."
     ),
-    "image_page_converted": (
-        "This page was read from a picture, so there was no text to check it against. Compare "
-        "it with your PDF."
-    ),
+    "image_page_converted": ("This page was read from a picture. Compare it with your PDF."),
     "page_order_stopped": (
-        "The reading order of this page was not checked by the model, because the budget for "
-        "this document ran out. Check that columns, notes and headers read in the right order."
+        "The reading order of this page was not checked. Check "
+        "that columns, notes and headers read in the right order."
     ),
     "page_order_unchecked": (
-        "The reading order of this page could not be checked by the model. Check that columns, "
+        "The reading order of this page could not be checked. Check that columns, "
         "notes and headers read in the right order."
     ),
     "page_reader_stopped": (
-        "The budget for this document ran out before this page was read, so it has the text and "
-        "layout found in the PDF. Compare it with your PDF."
+        "The limit for one conversion was reached before this page was read, so it has the text "
+        "and layout found in the PDF. Compare it with your PDF."
     ),
     "page_reader_unread": (
-        "The model could not read this page, so it has the text and layout found in the PDF. "
+        "This page could not be read from its picture, so it has the text and layout found in the "
+        "PDF. "
         "Compare it with your PDF."
     ),
-    "second_look_missing": (
-        "This page was not compared with your PDF a second time. Compare it yourself."
-    ),
+    "second_look_missing": ("The second check of this page did not run. Compare it with your PDF."),
     "page_omitted": "You left this page out of the student file and of the review, and the "
     "file says that it is not there.",
     # "{count}" is the number of paragraphs or list items left out of this page.
@@ -842,13 +845,14 @@ NOTICE_MESSAGES: dict[str, str] = {
     "with “Put it back”.",
     "source_error": "A formula in the LaTeX source uses a command LaTeX does not know, so it "
     "is shown as it was written and is a decision for you.",
-    "source_unread": "This tool could not read part of the source file, so it is not in the file.",
+    "source_unread": "Part of the source file could not be read, so it is not in the "
+    "converted file.",
     # "{count}" is the number of problems, pictures or pages.
     "source_unplaced": "LaTeX reported {count} problems that could not be matched to a place in "
     "the converted file, so nothing there says where they are: read the file against your "
     "source before you post it.",
     "source_figure_missing": "The source names {count} pictures that are not in the upload or "
-    "that this tool cannot read, so each figure shows no picture: add them and upload again, or "
+    "are an unsupported kind, so each figure shows no picture: add them and upload again, or "
     "describe each figure yourself.",
     # One sentence for a LaTeX and a Word source: nothing compiles or prints either in a job yet.
     "source_not_compared": "This file was converted from the source itself and was not compared "
@@ -857,8 +861,8 @@ NOTICE_MESSAGES: dict[str, str] = {
     "actualtext_ignored": "The PDF holds other words for some of this page than the ones "
     "printed on it. The printed words were used. Compare the page with the original.",
     # Word and PowerPoint uploads (`web.office_census`); "{count}" is the number counted.
-    "office_tracked_changes": "Tracked changes (insertions and deletions) that nobody "
-    "accepted or rejected in this Word file: {count}. The PDF this was read from may show "
+    "office_tracked_changes": "Tracked changes (insertions and deletions) not yet accepted or "
+    "rejected in this Word file: {count}. The PDF this was read from may show "
     "words that were deleted and not yet the final text. Accept or reject them in Word, then "
     "upload the file again, before you give this to students.",
     "office_speaker_notes": "Slides with speaker notes: {count}. The notes are not in this "
@@ -879,8 +883,8 @@ NOTICE_MESSAGES: dict[str, str] = {
     "columns. Look at them, or split the table in Word and upload the file again.",
     "word_rtl_text": "Right-to-left paragraphs in the Word file: {count}. Their words are in "
     "reading order, but this file shows them left to right.",
-    "word_tracked_changes": "Tracked changes (insertions and deletions) that nobody accepted "
-    "or rejected in this Word file: {count}. This file has the text as if all were accepted. "
+    "word_tracked_changes": "Tracked changes (insertions and deletions) not yet accepted or "
+    "rejected in this Word file: {count}. This file has the text as if all were accepted. "
     "Accept or reject them in Word, then upload the file again, before you give this to "
     "students.",
 }
@@ -951,7 +955,7 @@ class Explained:
 # rows as it gave them), which nobody has corrected. It is in no file a student gets until the
 # reviewer decides with "Save changes".
 PICTURE_TEXT_PROPOSED = (
-    "The tool may have copied the writing or values on this picture wrongly. Correct the longer "
+    "The writing or values copied from this picture may be wrong. Correct the longer "
     "description, then save it. Until then students get only the alt text."
 )
 
@@ -990,8 +994,8 @@ def source_item_notes(result: DocumentResult) -> dict[str, str]:
     notes: dict[str, str] = {}
     for figure in report.figures:
         notes[figure.element_id] = (
-            f"The picture “{figure.name}” named at this figure is not in the upload, or is a "
-            "kind this tool does not read (PNG, JPEG, GIF and PDF are read). Add it and upload "
+            f"The picture “{figure.name}” named at this figure is not in the upload, or is an "
+            "unsupported kind (use PNG, JPEG, GIF or PDF). Add it and upload "
             "again, or describe the figure yourself."
         )
     commands: dict[str, list[str]] = {}
@@ -1029,22 +1033,23 @@ NOT_READ_NOTICE = (
 
 
 # The two reasons that point to the scan option, where it is offered: the way to ask is the
-# document's button (`states.read_pages_step`, ux-instructor row 8), not a new upload, and what
-# reading such pages uses is added (`outcome.image_pages_cost_offered`), as everywhere else the
-# option is offered. A page its job asked to be read is `NOT_READ_REASON` instead.
+# document's button (`states.read_pages_step`), not a new upload. A page its
+# job asked to be read is `NOT_READ_REASON` instead.
 SCAN_OPTION_REASONS = ("handwritten_page", "scanned_page")
 READ_PAGES_ROUTE = "“Convert the remaining pages” on the document's page reads it."
 
 
-def explain_reason(reason: str, *, scan_cost: str = "", not_read: bool = False) -> Explained:
-    """The sentence for a stored reason. `scan_cost`: what reading scanned or handwritten
-    pages uses, added to the reasons that tell the person to ask for them to be read.
+def explain_reason(
+    reason: str, *, scans_offered: bool = False, not_read: bool = False
+) -> Explained:
+    """The sentence for a stored reason. `scans_offered`: this deployment reads scanned and
+    handwritten pages when asked, so their reasons say how to ask.
     `not_read`: the item's page was sent to be read and was not (`NOT_READ_CODES`)."""
     if not_read and reason in NOT_READ_CODES:
         return Explained(NOT_READ_REASON, reason, known=True)
     text = REASON_MESSAGES.get(reason)
-    if text is not None and scan_cost and reason in SCAN_OPTION_REASONS:
-        text = f"{text} {READ_PAGES_ROUTE} {scan_cost}"
+    if text is not None and scans_offered and reason in SCAN_OPTION_REASONS:
+        text = f"{text} {READ_PAGES_ROUTE}"
     return Explained(text or UNKNOWN_REASON_MESSAGE, reason, known=text is not None)
 
 
@@ -1055,6 +1060,22 @@ CONVERTED_NOTICE_MESSAGES: dict[str, str] = {
     "small errors are possible, so compare it with the original.",
     "handwriting_on_page": "Handwriting on a typed page, read from a picture of it and "
     "converted to text: small errors are possible, so compare it with the original.",
+}
+
+
+# The same notice about several figures of one page, said once (`job_page._one_line_per_page`).
+NOTICE_MANY = {
+    "picture_writing_not_transcribed": (
+        "These pictures have writing on them that is described but not written out. If students "
+        "need the exact words, add them to the longer descriptions."
+    ),
+    "colour_only": (
+        "These figures tell things apart by color alone. Say in their descriptions what each "
+        "color means."
+    ),
+    "link_text_unclear": (
+        "The text of these links does not say where they go (for example, “click here”)."
+    ),
 }
 
 

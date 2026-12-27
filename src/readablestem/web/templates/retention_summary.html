@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<title>ReadableSTEM: what is kept, for how long, and who receives it</title>
+<title>ReadableSTEM: data retention summary</title>
 {# A self-contained file for a disability or privacy office to keep or print: the stylesheet of
    the offices summary is put inline by web/offices.py, no script, no outside request. Every
    statement is written from what the privacy notice and the security page are written from,
@@ -15,19 +15,18 @@
 </head>
 <body>
 <main>
-<h1>ReadableSTEM: what is kept, for how long, and who receives it</h1>
-<p class="meta">Facts as they were on {{ as_of }}. This describes the beta; it is not a
-  contract. <a href="{{ site_url }}/privacy">Open the live privacy notice</a>, which may be
-  newer.</p>
+<h1>ReadableSTEM: data retention summary</h1>
+<p class="meta">As of {{ as_of }}, for the public beta. This is not a contract.
+  <a href="{{ site_url }}/privacy">Current privacy notice</a>.</p>
 
-<h2>Who holds what</h2>
+<h2>Data and retention</h2>
 {% include "_who_holds.html" %}
 
 <h2>How long a document is kept</h2>
 {% set retention_voice = "instructor" %}
 {% include "_retention_table.html" %}
 
-<h2>How it is deleted</h2>
+<h2>Deletion</h2>
 {% include "_deletion_rules.html" %}
 {% if contact_email %}<p class="meta">Questions: <a href="mailto:{{ contact_email }}">{{ contact_email }}</a></p>{% endif %}
 </main>

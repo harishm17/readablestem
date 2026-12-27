@@ -25,7 +25,7 @@
      import. Not yet tried in a live course; the page says so. #}
   <li id="route-cartridge">
     <a href="/jobs/{{ job.id }}/download/cartridge">Common Cartridge (.imscc)</a>
-    <p>To import into Canvas, Blackboard, Moodle or D2L. Not yet tried in a live course. <a href="/help/posting#cartridge">Import steps</a></p>
+    <p>To import into Canvas, Blackboard, Moodle or D2L. Not yet tested in a live course. <a href="/help/posting#cartridge">Import steps</a></p>
   </li>
   {% endif %}
   {# Word and EPUB (routes/exports.py): plain links to GET routes, so they work without
@@ -33,7 +33,7 @@
   {% if word_export|default(false) %}
   <li id="route-word">
     <a href="/jobs/{{ job.id }}/download.docx">Word (.docx)</a>
-    <div><p>For a student who works in Word. Look through it in Word first.</p>{% include "_word_as_words.html" %}</div>
+    <div><p>For a student who works in Word. Check it in Word before you share it.</p>{% include "_word_as_words.html" %}</div>
   </li>
   {% endif %}
   <li id="route-epub">

@@ -1,10 +1,21 @@
 # Changelog
 
-## Pipeline 0.5.42, render 19 (2026-12-27): the whole site redrawn, one question at a time in review
+## Pipeline 0.5.42, render 19 (2026-12-27): the whole site redrawn and reworded, and review asks only what matters
 
 - Every page is redrawn to one design: one type scale, one accent color, few boxes, the same words for
   the same thing everywhere, in light and dark. `DESIGN.md` describes it.
-- The home page shows a whole page of a PDF and what the tool made of it, then what to do with it.
+- Every text is rewritten to say what happens and what to do, not how it works inside. Limits are in
+  pages, with no dollar amounts. One sentence says who processes a file; the full list of what is sent is on
+  the privacy notice, unchanged.
+- Review asks only where a mistake would mislead a student and the PDF does not settle it. On 795 real
+  pages it now asks 28 questions where it asked 54, and 14 documents of 35 still need a person. Bold or
+  not, punctuation, a formula's printed number, unread writing inside a picture and a plain sentence put
+  back from the PDF are notes to look at.
+- The picture beside a question about words shows the lines around them.
+- Text that a slide hides under another box is no longer put on the student page.
+- A line of the PDF whose bullet or numbers are stored as other letters is no longer added a second time.
+- The font Math1 stores ω as w: it is read as ω.
+- The home page shows a whole page of a PDF and the student page made from it, then what to do with it.
 - “Demo” opens on pages of the PDF beside what students get; the whole converted page is one link further.
 - My documents is one table: each document with its status in plain words, one next step and Delete.
   The upload form is short, and the choices most people leave alone are folded.
@@ -28,7 +39,7 @@
   part of a longer file the comparison shows the right page.
 - After an answer the screen says what the answer did. Undo gives back the words that were typed, and
   only real differences between the PDF and the student page are counted.
-- An equation the tool could not read offers its choices in one list, and one whose reading cannot stand
+- An equation that could not be read offers its choices in one list, and one whose reading cannot stand
   opens its LaTeX. A picture that fails to load says so where it should be, with what to use instead. Words still marked
   [illegible] are kept with “Keep it marked [illegible]”, not “Looks right”.
 - Accepting many, Symbols, Listen, the review record, courses, sharing, the account and choosing the
@@ -46,7 +57,8 @@
   A time estimate that has run out is no longer shown.
 - The keyboard shortcuts of the review screen are not shown on a device with only a touch screen.
 - The CSRF token on a page is masked anew for each answer: the hosting edge compresses every page, also
-  the ones the app left plain because of the token. Forms open during the release must be loaded again.
+  the ones the app left plain because of the token. Forms opened before the
+  release still work.
 - The second look at each finished page is on in the production profile. Replays of the recorded answers
   run without it.
 

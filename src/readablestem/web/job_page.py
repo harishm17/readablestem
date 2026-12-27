@@ -68,7 +68,7 @@ from readablestem.pipeline.checked_words import (
 from readablestem.pipeline.source_facts import flattened_parts
 from readablestem.pipeline.speech import GREEK, SYMBOLS, refresh_readings
 from readablestem.web import notice_places, outcome
-from readablestem.web.messages import HANDLED_MESSAGES, explain_notice
+from readablestem.web.messages import HANDLED_MESSAGES, NOTICE_MANY, explain_notice
 from readablestem.web.outcome import unread_phrase
 
 # --------------------------------------------------------------------------- words
@@ -693,8 +693,8 @@ def before_after(
                 f"No: {plural(facts.bold_maths_letters, 'bold letter')} in the math "
                 f"{'is' if facts.bold_maths_letters == 1 else 'are'} stored as plain "
                 "letters, so a vector reads like any other letter.",
-                f"{yes}: bold letters are written as bold math. A letter the tool read "
-                "differently from your PDF is one of your decisions.",
+                f"{yes}: bold letters are written as bold math. A letter read differently from "
+                "your PDF is one of your decisions.",
             )
         )
     rows += [
@@ -849,8 +849,8 @@ def notice_lists(result: DocumentResult) -> NoticeLists:
             what = unread_phrase(report.unread_words, report.unread_pictures)
             one = report.unread_words + report.unread_pictures == 1
             text = (
-                f"This tool could not read {what} of the {source_noun(result.origin)}, so "
-                f"{'it is' if one else 'they are'} not in the file."
+                f"{what[0].upper()}{what[1:]} of the {source_noun(result.origin)} could not be "
+                f"read, so {'it is' if one else 'they are'} not in the converted file."
             )
             first = (report.unread_start,) if report.unread_start else ()
             line = replace(line, text=text, count=1, names=first, lead="The first words not read")
@@ -877,8 +877,10 @@ def notice_lists(result: DocumentResult) -> NoticeLists:
 def _one_line_per_repeat(lines: list[NoticeLine]) -> list[NoticeLine]:
     """A notice that says the same thing on several pages is one line, where the first of
     them was, naming the pages ("Pages 6, 7, 8 and 9: ..."), each a link to it on its page,
-    with the times added up (ux-visual-design #18). A line about a decision or a named link,
-    figure or paragraph keeps its own line: what it names differs from page to page."""
+    with the times added up (ux-visual-design #18). Said of several links or figures of one
+    page, it is one line naming them all. A line about a decision or a paragraph keeps its own
+    line: what it names differs from page to page."""
+    lines = _one_line_per_page(lines)
     groups: dict[tuple[str, str], list[NoticeLine]] = {}
     for line in lines:
         if line.page and not (line.decision or line.with_label or line.names or line.snippet):
@@ -891,6 +893,40 @@ def _one_line_per_repeat(lines: list[NoticeLine]) -> list[NoticeLine]:
         elif line is same[0]:
             pages = tuple((s.page, s.place) for s in same)
             out.append(replace(line, where="Pages", pages=pages, count=sum(s.count for s in same)))
+    return out
+
+
+def _one_line_per_page(lines: list[NoticeLine]) -> list[NoticeLine]:
+    """The same notice about several links or figures of one page, as one line with their names."""
+
+    def key(line: NoticeLine) -> tuple[str, str, int, str] | None:
+        alone = line.decision or line.with_label or line.snippet or line.notes
+        return (
+            None
+            if alone or not (line.page and line.names)
+            else (line.code, line.text, line.page, line.lead)
+        )
+
+    groups: dict[tuple[str, str, int, str] | None, list[NoticeLine]] = {}
+    for line in lines:
+        groups.setdefault(key(line), []).append(line)
+    out: list[NoticeLine] = []
+    for line in lines:
+        same = groups[key(line)] if key(line) is not None else [line]
+        if len(same) == 1:
+            out.append(line)
+        elif line is same[0]:
+            names = tuple(dict.fromkeys(name for s in same for name in s.names))
+            out.append(
+                replace(
+                    line,
+                    text=NOTICE_MANY.get(line.code, line.text),
+                    names=names,
+                    lead=line.lead if line.lead.endswith("s") else f"{line.lead}s",
+                    place=f"page={line.page}#page-view",
+                    count=1 if len(names) == len(same) else sum(s.count for s in same),
+                )
+            )
     return out
 
 
@@ -1044,7 +1080,7 @@ def draft_sentence(fixes: list[Fix], origin: str = "pdf") -> str:
     sentences = []
     if proposals:
         kinds = kinds_phrase(dict(Counter(f.kind.value for f in proposals)))
-        sentences.append(f"For {kinds}, students will get the tool's suggestion as it is.")
+        sentences.append(f"For {kinds}, students will get the converted version as it is.")
     if images:
         kinds = kinds_phrase(dict(Counter(word_kind(f) for f in images)))
         verb, shown = ("is", "a picture") if len(images) == 1 else ("are", "pictures")

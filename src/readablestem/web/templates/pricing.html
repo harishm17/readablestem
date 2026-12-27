@@ -1,22 +1,21 @@
 {% extends "base.html" %}
 {% block body_class %}mode-read{% endblock %}
 {% block title %}Pricing{% endblock %}
-{% block description %}ReadableSTEM is free during the beta, with daily limits. No prices are set.{% endblock %}
+{% block description %}ReadableSTEM is free and open source. The hosted beta has daily limits.{% endblock %}
 {% block content %}
 {# WS25.1, the free-beta page: what is free, the limits, and how to ask for more. No prices, no
    cost per page (the cost model has no figure under the production profile), no plan table
    beyond the limits list that /limits shows and the upload routes enforce. #}
 <h1>Pricing</h1>
-<p class="lede">Free during the beta: conversion, review and every download. There is nothing to buy, and no
-  prices are set.</p>
+<p class="lede">Free during the beta: conversion, review and every download. ReadableSTEM is
+  <a href="/terms#open-source">open source</a>, so you can also run your own copy.</p>
 
 <h2 id="free">What you can convert</h2>
 {% include "_upload_limits.html" %}
 
-<h2 id="offices">For an office or a department</h2>
-<p>To plan a pilot or ask for more than these limits,
+<h2 id="offices">For offices and departments</h2>
+<p>To plan a pilot or ask for higher limits,
   {% if contact_email %}write to <a href="mailto:{{ contact_email }}">{{ contact_email }}</a>{% else %}use the feedback link in the footer{% endif %}.
-  No contract, service-level agreement or data processing agreement is offered. Start with
-  <a href="/for-accessibility-offices">For accessibility offices</a>.</p>
-<p>The beta can change, pause or stop, as the <a href="/terms">terms</a> say.</p>
+  Requirements, accuracy and data handling are on <a href="/for-accessibility-offices">For accessibility
+  offices</a>.</p>
 {% endblock %}

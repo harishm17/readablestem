@@ -31,11 +31,10 @@
       </tbody>
     </table>
   </div>
-  <p class="hint">Read from the tags and text of your PDF and counted in the HTML. The counts say
-    what is there, not whether it is right.</p>
+  <p class="hint">Counted from the tags and text of your PDF and from the HTML file.</p>
   {% if card.examples %}
   <h3 id="hear-heading">What a screen reader is given</h3>
-  {% if card.tagged %}<p>Your PDF is tagged, so a reader may get more than its text layer. We did not check the tags.</p>{% endif %}
+  {% if card.tagged %}<p>Your PDF is tagged, so a screen reader may get more than its text layer. The tags were not checked.</p>{% endif %}
   <ul class="fix-list" aria-labelledby="hear-heading">
     {% for example in card.examples %}
     <li class="fix-card">

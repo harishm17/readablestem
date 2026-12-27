@@ -42,6 +42,7 @@ from readablestem.core.types import (
 from readablestem.pipeline import checked, checked_words
 from readablestem.pipeline import notices as notice_rules
 from readablestem.pipeline.checked import CheckedSummary
+from readablestem.pipeline.checked_words import plural
 from readablestem.web import exam, job_page, outcome, strings
 from readablestem.web.database import as_utc
 from readablestem.web.dates import format_when, machine_date
@@ -71,10 +72,9 @@ from readablestem.web.review import (
 )
 
 STATEMENT = (
-    "This record lists what the tool did to this document, what a person decided and when, "
-    "which items were not converted, and which structure checks ran. It does not say that "
-    "the document meets any standard or law, and nobody at the tool has looked at the "
-    "document. The accessibility office makes that judgment."
+    "This record lists what was converted, what a person decided and when, which items were not "
+    "converted, and which structure checks ran. It does not certify that the document meets any "
+    "standard or law. The accessibility office makes that assessment."
 )
 KEEP_NOTE = (
     "This record is deleted with the document. Print this page or save the CSV file to keep it."
@@ -93,12 +93,11 @@ ACTION_WORDS = {
     "leave_out_block": "Left a paragraph out of the student file",
     "split_block": "Split a paragraph or list item into separate parts",
     "restore_block": "Put a paragraph left out back into the student file",
-    "add_figure": "Added a picture the tool missed, with the person's own alt text",
-    "add_equation": "Marked an equation the tool missed; the tool read it and a person looked at "
-    "it",
+    "add_figure": "Added a missing picture, with the person's own alt text",
+    "add_equation": "Added a missing equation; it was read automatically and a person looked at it",
     "omit_page": "Left the page out of the student file and of the review",
     "restore_page": "Put the page back into the student file and the review",
-    "read_again": "Had the tool read the equation again",
+    "read_again": "Had the equation read again",
     "not_equation": "Gave the equation back to the text",
     "carried": "Carried over from the earlier version of the document",
     "relabel": "Changed a symbol in several equations at once",
@@ -107,7 +106,7 @@ ACTION_WORDS = {
     UNDO_ACTION: "Undid the decision before",
 }
 # A decision with a mark in its `after` (web.review.BULK_KEY, MODEL_READ_KEY) says more.
-CHOICE_WORDS = "Edited: chose another reading the tool offered for one symbol"
+CHOICE_WORDS = "Edited: chose another suggested reading for one symbol"
 WITNESS_WORDS = "Edited: chose the other reading of this equation"
 BULK_WORDS = "Accepted, together with the other clean tables, in one action"
 # The bulk accepts of equations and figures (web.bulk_accept) keep their kind under BULK_KEY.
@@ -121,7 +120,7 @@ RELABEL_WORDS = (
     "stayed waiting for a decision."
 )
 MAX_NAMED_EQUATIONS = 6
-MODEL_READ_WORDS = "Table cell read by the model at the person's request, then saved"
+MODEL_READ_WORDS = "Table cell read automatically at the person's request, then saved"
 # What a carried edit was (web.carry_edits.CARRIED_KEY).
 CARRIED_EDIT_WORDS = {
     "text": "change to the words of the text",
@@ -159,8 +158,8 @@ STRUCTURE_TOOL_HAD = {
     "leave_out_block": "A paragraph in the file",
     "split_block": "One paragraph or list item",
     "restore_block": "A paragraph left out",
-    "add_figure": "Not found by the tool",
-    "add_equation": "Not found by the tool",
+    "add_figure": "Missed by the conversion",
+    "add_equation": "Missed by the conversion",
     "omit_page": "A page of the file",
     "restore_page": "A page left out",
 }
@@ -174,20 +173,20 @@ FORMAT_WORDS = {
 }
 TOOL_STATUS_WORDS = {
     "needs_review": "Asked for a decision",
-    "accepted": "Accepted by the tool",
+    "accepted": "Accepted automatically",
     "abstained": "No proposal made",
     "failed": "Not converted (error)",
     "edited": "Already edited",
     "rejected": "Already rejected",
 }
-# What the tool does not know, whatever the document. Plain facts about the method: the
+# What is not known, whatever the document. Plain facts about the method: the
 # summary's (`pipeline.checked_words.NEVER_CHECKED`), then what only the record says.
 ALWAYS_NOT_CHECKED = (
     *checked_words.NEVER_CHECKED,
-    "How the file looks in your course site (for example Canvas). It has not been tried "
-    "in a live course.",
+    "How the file looks in your course site (for example Canvas). It has not been tested in a live "
+    "course.",
     "The Word and EPUB files. They are made from the HTML file, and the structure checks "
-    "above are of the HTML file. Nobody has checked how they open in Word or a reading app.",
+    "above are of the HTML file. How they open in Word or a reading app was not checked.",
 )
 
 
@@ -539,21 +538,21 @@ def not_checked_list(result: DocumentResult, summary: CheckedSummary) -> list[st
     by_tool = Counter(
         f.kind for f in result.fixes if f.status is Status.ACCEPTED and not f.decided_by_reviewer
     )
-    for kind, words in (
-        (Kind.EQUATION, "equations"),
-        (Kind.FIGURE, "figure descriptions"),
-        (Kind.HEADING, "headings"),
-        (Kind.TABLE, "tables"),
+    for kind, word in (
+        (Kind.EQUATION, "equation"),
+        (Kind.FIGURE, "figure description"),
+        (Kind.HEADING, "heading"),
+        (Kind.TABLE, "table"),
     ):
-        if by_tool[kind]:
+        if n := by_tool[kind]:
             out.append(
-                f"{by_tool[kind]} {words} were accepted by the tool after its own automatic "
-                "checks, with no decision from a person."
+                f"{plural(n, word)} {'was' if n == 1 else 'were'} accepted automatically after "
+                "the checks passed, with no decision from a person."
             )
-    if summary.open_required:
+    if n := summary.open_required:
         out.append(
-            f"{summary.open_required} decisions were still open when this record was made. "
-            "The file has the tool's own reading for them."
+            f"{plural(n, 'decision')} {'was' if n == 1 else 'were'} still open when this record "
+            f"was made. The file has the automatic conversion for {'it' if n == 1 else 'them'}."
         )
     if summary.pictures:
         out.append(checked_words.not_converted_sentence(summary))
@@ -611,14 +610,14 @@ def by_hand_not_checked(result: DocumentResult) -> list[str]:
     if counts.get("Pictures described in words"):
         lines.append(
             f"{counts['Pictures described in words']} pictures are described in words by the "
-            "person. The tool checked the description's form (its length, no web address, not "
-            "a file name), not whether it says what the picture shows."
+            "person. The form of each description was checked (its length, no web address, not a "
+            "file name), not whether it says what the picture shows."
         )
     added = counts.get("Pictures added by hand", 0)
     if added:
         lines.append(
-            f"{added} pictures were added by hand, with the person's own alt text, which the "
-            "tool did not check against the picture."
+            f"{added} pictures were added by hand, with the person's own alt text, which was not "
+            "checked against the picture."
         )
     if result.omitted:
         pages = ", ".join(str(n) for n in sorted(o.page + 1 for o in result.omitted))
@@ -655,7 +654,7 @@ def build(
     exam_mode: bool,
     downloaded_formats: list[str] | None = None,
     state: Any = None,
-    scan_cost: str = "",
+    scans_offered: bool = False,
 ) -> Record:
     """The record from a finished job's parts. `edits` are its `ReviewEdit` rows (any
     order); `who` maps a user id to the name shown for them; `state` is the job's
@@ -719,7 +718,7 @@ def build(
             or KIND_LABELS.get(elements[p.element_id].kind, p.kind.title()),
             page=p.page if summary.origin == "pdf" else None,  # a source has no pages
             why=explain_reason(
-                fix.reason, scan_cost=scan_cost, not_read=p.page - 1 in not_read
+                fix.reason, scans_offered=scans_offered, not_read=p.page - 1 in not_read
             ).text
             if (fix := fixes.get(p.element_id)) is not None and fix.reason
             else "",
@@ -848,7 +847,7 @@ def to_csv(record: Record) -> str:
     row("summary", "Items found", detail=c.items)
     for kind, n in record.by_kind.items():
         row("summary", f"Found: {kind}", detail=n)
-    row("summary", "Accepted by the tool, no decision from a person", detail=c.accepted)
+    row("summary", "Accepted automatically, no decision from a person", detail=c.accepted)
     row("summary", "Decisions made by a person", detail=c.decided)
     row("summary", "Changes to pages made by a person", detail=record.changes)
     s = record.checked

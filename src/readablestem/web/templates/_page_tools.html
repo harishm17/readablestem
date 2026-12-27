@@ -15,7 +15,7 @@
 <details class="optional-box page-tools" id="page-tools"{% if tools.opens %} open{% endif %}>
   <summary id="page-tools-summary">Change page {{ tools.number }}</summary>
   {% if tools.omitted %}
-  <p>Page {{ tools.number }} is left out of the student file and of this review. Nothing was deleted.</p>
+  <p>Page {{ tools.number }} is left out of the student file and of this review. You can put it back.</p>
   {% call form("review.restore_page", "/jobs/" ~ job.id ~ "/pages/" ~ tools.number ~ "/restore", {"class": "inline-form"}) %}
     {{ tool_fields() }}
     <button type="submit" class="button-secondary" data-role="restore-page">Put page {{ tools.number }} back</button>
@@ -41,7 +41,7 @@
       {% endfor %}
     </ul>
     {% else %}
-    <p>Nothing was found on this page that has words to change.</p>
+    <p>This page has no text to change.</p>
     {% endif %}
     {% if tools.editor %}
     {% set ed = tools.editor %}
@@ -117,7 +117,7 @@
         {{ tool_fields() }}<input type="hidden" name="action" value="split">
         <div class="{{ field_classes(ed.errors.get("split")) }}">
           <label for="split-{{ eid }}">Split this {{ ed.label|lower }} into separate parts</label>
-          <p class="hint" id="split-hint-{{ eid }}">For answer options or list items that run together in one block. Each line becomes its own {{ ed.label|lower }}, in this order.{% if ed.lines and "\n" in ed.lines %} The breaks are where the tool found the next label (B, C and so on): move them if it is wrong.{% else %} Put a line break where each part starts.{% endif %} Check that every line reads as one item. Only line breaks can change here; to change a word, use “Save the words”.</p>
+          <p class="hint" id="split-hint-{{ eid }}">For answer options or list items that run together in one block. Each line becomes its own {{ ed.label|lower }}, in this order.{% if ed.lines and "\n" in ed.lines %} The breaks are at the labels found (B, C and so on): move them if it is wrong.{% else %} Put a line break where each part starts.{% endif %} Check that every line reads as one item. Only line breaks can change here; to change a word, use “Save the words”.</p>
           {{ field_error("split-error-" ~ eid, ed.errors.get("split")) }}
           <textarea id="split-{{ eid }}" name="lines" rows="{{ [ed.lines.split("\n")|length + 1, 4]|max }}" maxlength="12000" class="prose-input" data-edit-field
                     {{ field_aria("split-error-" ~ eid, ed.errors.get("split"), "split-hint-" ~ eid) }}>{{ ed.lines }}</textarea>
@@ -134,7 +134,7 @@
   {% set add = tools.add %}
   <section class="tool-section" id="page-tools-add" aria-labelledby="add-title" tabindex="-1">
     <details{% if add.confirming or add.errors or add.values.values()|select|list %} open{% endif %}>
-    <summary><h3 id="add-title" class="part-label">Add something the tool missed</h3></summary>
+    <summary><h3 id="add-title" class="part-label">Add a missing equation or picture</h3></summary>
     {% if add.confirming %}
     <figure class="region-preview">
       {{ region_image(add.preview_url, "The part of page " ~ tools.number ~ " you chose, cut out.", add.preview_size, "the part of page " ~ tools.number ~ " you chose") }}
@@ -153,7 +153,7 @@
                   {{ field_aria("addalt-error-" ~ tools.number, add.errors.get("addalt"), "addalt-hint-" ~ tools.number) }}>{{ add.values.get("alt", "") }}</textarea>
       </div>
       {% else %}
-      <p id="add-note-{{ tools.number }}">The tool will read this part as an equation. It takes a few seconds and uses part of this document's allowance for reading with the model. You then look at what it read, as a decision.{% if not job.is_owner %} {{ REREAD_SHARED_NOTE }}{% endif %}</p>
+      <p id="add-note-{{ tools.number }}">This part will be read as an equation, which takes a few seconds. You then check the result.{% if not job.is_owner %} {{ REREAD_SHARED_NOTE }}{% endif %}</p>
       {% endif %}
       {{ field_error("add-error-" ~ tools.number, add.errors.get("add")) }}
       <div class="decide-row" id="add-{{ tools.number }}" tabindex="-1">

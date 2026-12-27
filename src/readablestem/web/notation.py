@@ -229,7 +229,7 @@ def parse_entry(symbol: str, meaning: str, note: str) -> EntryInput:
         canonical = canonical_symbol(symbol)
         if canonical is None:
             message = (
-                "This tool cannot tell which symbol that is. Write one symbol another way, "
+                "That symbol was not recognized. Write one symbol another way, "
                 "for example “bold d” or “\\mathbf{d}”."
             )
             errors.append(FieldError("symbol", message))
@@ -669,9 +669,9 @@ def settled_symbols(element: Element | None, fix: Fix, edit: ReviewEdit | None) 
     bold or double-struck letters of a proposal that carries the failed style check
     (`style_mismatch`) that the PDF's text layer does not show in that style. A style
     difference is a note since 2026-12-05 (`core.triage.REASONS`), so a proposal reaches an
-    accept only when a person opens its note and accepts it, not because it asked; the one style
-    difference that asks is `course_notation_mismatch`, on a letter the course's notation has
-    settled already, and accepting it learns nothing new. The loop learns from edits and from
+    accept only when a person opens its note and accepts it, not because it asked
+    (`course_notation_mismatch` is on a letter the course's notation has settled already, and
+    accepting it learns nothing new). The loop learns from edits and from
     those accepts."""
     if fix.kind is not Kind.EQUATION or fix.equation is None or edit is None:
         return []

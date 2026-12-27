@@ -240,7 +240,7 @@ def unread_message(result_json: dict[str, Any] | None) -> str:
     one = words + pictures == 1
     noun = source_noun(str((result_json or {}).get("origin", "pdf")))
     return (
-        f"This tool could not read part of the {noun}: {unread_phrase(words, pictures)} "
+        f"Part of the {noun} could not be read: {unread_phrase(words, pictures)} "
         f"from it {'is' if one else 'are'} not in the file, as listed under “Not handled in "
         f"this file” below. Look at whether the file reads well without {'it' if one else 'them'} "
         "before you post it, or upload the PDF instead."
@@ -269,7 +269,7 @@ FAILURES: dict[str, Failure] = {
     "timeout": Failure(
         "service",
         "The conversion took longer than a document of this size is allowed and was stopped.",
-        hint="You can use “Try again”: what was already converted is kept. If it stops "
+        hint="Use “Try again”. What was already converted is kept. If it stops "
         "again, try splitting the document into smaller parts.",
     ),
     "lease_expired": Failure(
@@ -280,7 +280,7 @@ FAILURES: dict[str, Failure] = {
     "conversion_unavailable": Failure(
         "service",
         "The converter could not start. This is on our side, not a problem with your file.",
-        hint="Use “Try again” in a little while.",
+        hint="Use “Try again” in a few minutes.",
     ),
     "conversion_interrupted": Failure(
         "service",
@@ -295,25 +295,23 @@ FAILURES: dict[str, Failure] = {
     ),
     "internal_error": Failure(
         "service",
-        "Something went wrong on our side. The error was recorded without any "
-        "of your document's content.",
-        hint="You can use “Try again”: what was already converted is kept.",
+        "Something went wrong on our side.",
+        hint="Use “Try again”. What was already converted is kept.",
     ),
     # worth trying again on the day the person who runs the site has set the key
     "model_not_configured": Failure(
         "service",
-        "Conversions are not set up on this server yet. Nothing was "
-        "converted or sent anywhere. Tell the person who runs this site.",
+        "Conversions are not set up on this server. Contact the site's administrator.",
     ),
     MODEL_UNANSWERED: Failure(
         "service",
-        "The model service did not answer for part of it.",
-        hint="Use “Try again” in a little while.",
+        "Part of this document could not be converted because of a temporary service problem.",
+        hint="Use “Try again” in a few minutes.",
     ),
     "budget_daily": Failure(
         "service",
-        "Today's conversion budget ran out while this document was being converted.",
-        hint="After 00:00 UTC, use “Try again”: what was already converted is kept.",
+        "The service reached its daily limit before this document was finished.",
+        hint="After 00:00 UTC, use “Try again”. What was already converted is kept.",
     ),
     "encrypted": Failure(
         "file", "The PDF is password-protected. Save a copy without the password and upload that."
@@ -347,26 +345,26 @@ FAILURES: dict[str, Failure] = {
     # allowance of path items. Never "run OCR": OCR'd scans are what these are.
     "scanned": Failure(
         "file",
-        "Every page of this PDF is a scanned image, so this tool cannot convert it. "
-        "It has no text this tool can use. Export a PDF from the original file (LaTeX, Word or "
+        "Every page of this PDF is a scanned image with no text to convert. "
+        "Export a PDF from the original file (LaTeX, Word or "
         "PowerPoint) and upload that instead.",
     ),
     "scanned_ocr": Failure(
         "file",
-        "Every page of this PDF is a scanned image, so this tool cannot convert "
-        "it. Its text was guessed by OCR, which is often wrong in math, so it is not used. "
+        "Every page of this PDF is a scanned image. Text added by OCR is often wrong in math, so "
+        "it is not used. "
         "Export a PDF from the original file (LaTeX, Word or PowerPoint) and upload that instead.",
     ),
     "handwritten": Failure(
         "file",
-        "This PDF is handwritten, so this tool cannot convert it. Its hidden text, "
-        "guessed from the handwriting, is often wrong in math, so it is not used. Export a PDF "
+        "This PDF is handwritten. Text recognized from handwriting is often wrong in math, so it "
+        "is not used. Export a PDF "
         "from a typed version (LaTeX, Word or PowerPoint) and upload that instead.",
     ),
     "handwritten_no_text": Failure(
         "file",
-        "This PDF is handwritten, so this tool cannot convert it. "
-        "It has no text this tool can use. Export a PDF from a typed version (LaTeX, Word or "
+        "This PDF is handwritten and has no text to convert. "
+        "Export a PDF from a typed version (LaTeX, Word or "
         "PowerPoint) and upload that instead.",
     ),
     # LaTeX source and Word files read from the file (readablestem.source):
@@ -379,7 +377,7 @@ FAILURES: dict[str, Failure] = {
     ),
     "source_refused": Failure(
         "file",
-        "This source file uses something this tool will not run. Remove it, "
+        "This source file uses a command that is not allowed. Remove it, "
         "or upload the PDF instead.",
     ),
     "source_timeout": Failure(
@@ -418,13 +416,13 @@ FAILURES: dict[str, Failure] = {
     ),
     "source_unsupported_class": Failure(
         "file",
-        "This source uses a document class this tool cannot read from "
-        "source yet, so nothing was converted. Upload the PDF.",
+        "This source uses a document class that is not supported yet, so nothing was "
+        "converted. Upload the PDF.",
     ),
     "source_unsupported_package": Failure(
         "file",
-        "This source uses commands from a package this tool cannot "
-        "read yet. They would appear to students as raw code, so nothing was converted. Copy the "
+        "This source uses commands from a package that is not supported "
+        "yet. They would appear to students as raw code, so nothing was converted. Copy the "
         "definitions you use into the source, or upload the PDF.",
     ),
     "content_too_large": Failure(
@@ -442,32 +440,31 @@ FAILURES: dict[str, Failure] = {
     ),
     "budget_job_usd": Failure(
         "limit",
-        "This document needed more model work than one conversion is allowed. "
-        "Try splitting it into smaller parts.",
+        "This document reached the limit for one conversion. Split it into smaller parts and "
+        "upload each one.",
     ),
     "budget_job_calls": Failure(
         "limit",
-        "This document needed more model calls than one conversion is "
-        "allowed. Try splitting it into smaller parts.",
+        "This document reached the limit for one conversion. Split it into smaller parts and "
+        "upload each one.",
     ),
     "conversion_oom": Failure(
         "limit",
-        "This PDF needed more memory than a conversion may use. Try splitting "
-        "it into smaller parts.",
+        "This PDF is too complex to convert in one piece. Split it into smaller parts and upload "
+        "each one.",
     ),
     "upload_missing": Failure("gone", "The uploaded file was no longer available."),
     "source_busy": Failure(
         "gone",
-        "The server is busy right now and could not start converting this source "
+        "The service is busy and could not convert this source "
         "file. Upload it again in a few minutes, or upload the PDF instead.",
     ),
     "source_unavailable": Failure(
         "gone",
-        "Reading source files is not available on this server at the "
-        "moment, so this file was not converted. Save it as a PDF and upload that.",
+        "Source files cannot be converted at the moment. Save the file as a PDF and upload that.",
     ),
     "access_removed": Failure(
-        "gone", "Your access to this tool was removed, so this document was not converted."
+        "gone", "Your access was removed, so this document was not converted."
     ),
 }
 
@@ -491,55 +488,54 @@ READ_PAGES_ROUTE = (
 )
 
 
-def scans_message(code: str, *, cost: str = "", read_pages: bool = False) -> str | None:
+def scans_message(code: str, *, read_pages: bool = False) -> str | None:
     """What a PDF of only scans or handwriting is told where the deployment offers to convert
-    such pages: it was not converted because nobody asked. None for any other code. `cost`: what
-    reading them costs (`image_pages_cost`), said after the way to ask. `read_pages`: the viewer
-    has the button that reads them from the file uploaded (`states.read_pages_step`,
+    such pages: it was not converted because nobody asked. None for any other code. `read_pages`:
+    the viewer has the button that reads them from the file uploaded (`states.read_pages_step`,
     ux-instructor row 8), the way to ask in place of a new upload."""
     if code not in IMAGE_PAGE_FAILS:
         return None
     lead = (
-        f"{IMAGE_PAGE_FAILS[code]}, so it was not converted: such pages are read only when you ask."
+        f"{IMAGE_PAGE_FAILS[code]}. Scanned and handwritten pages are converted only when you "
+        "choose it."
     )
-    route = READ_PAGES_ROUTE if read_pages else OPT_IN_ROUTE
-    return " ".join(part for part in (lead, route, cost) if part)
+    return f"{lead} {READ_PAGES_ROUTE if read_pages else OPT_IN_ROUTE}"
 
 
 # The worker is stuck or stopped (`health.worker_paused`): said on `/status` and on the page
 # of a document that is waiting or converting.
 CONVERSIONS_PAUSED = (
-    "Conversions are paused by a problem on our side. We are alerted and the service restarts "
-    "itself; documents that are waiting keep their place and nothing is lost."
+    "Conversions are paused because of a problem on our side. Waiting documents keep their place "
+    "and start automatically when service resumes."
 )
 
 # A queued job held back because today's budget is spent (the worker claims nothing then).
 WAITING_BUDGET = (
-    "Today's conversion budget has been used up, so conversions start again after 00:00 UTC. "
-    "Your document stays in the queue and starts then; you can leave this page."
+    "The service has reached its daily limit. Your document will start automatically after 00:00 "
+    "UTC. You can close this page."
 )
 
 # A finished document nobody has opened (`states`, "not_checked"). What to do about it stands
 # after it on the document's page (`_job_status.html`), as for one that was opened.
-NOT_OPENED = "Nobody has opened the converted file yet."
+NOT_OPENED = "The converted file has not been opened yet."
 
 # The same while the model service is down (`web.provider_health`): the worker claims nothing.
 # A finished document whose stored result this version cannot read: a newer version of the tool
 # made it, before the tool was rolled back.
 NEWER_VERSION = (
-    "This document was made by a newer version of this tool than the one running now, so its "
-    "review and its details open again when the tool is updated. Nothing is lost."
+    "This document was made with a newer version of ReadableSTEM. Its review and details open "
+    "again when this site is updated."
 )
 NEWER_VERSION_FILE = "The converted file is as it was, and can be downloaded."
 WAITING_SERVICE = (
-    "The model is not answering right now, so no conversion can start. Your document stays in "
-    "the queue and starts by itself when the model answers again; you can leave this page."
+    "Conversions are temporarily unavailable. Your document will start automatically when service "
+    "resumes. You can close this page."
 )
 
 
 def _were_not_read(pages: tuple[int, ...]) -> str:
     verb = _plural(len(pages), "was", "were")
-    return f"{_pages_text(list(pages))} {verb} not read by the model."
+    return f"{_pages_text(list(pages))} {verb} not converted."
 
 
 def outage_message(result_json: dict[str, Any] | None, *, offered: bool = True) -> str:
@@ -549,7 +545,7 @@ def outage_message(result_json: dict[str, Any] | None, *, offered: bool = True) 
     pages = stopped_pages(result_json).service
     if not (n or pages):
         return ""
-    said = ["The model service failed or did not answer in time for part of this document."]
+    said = ["Part of this document could not be converted because of a temporary service problem."]
     if pages:
         said.append(_were_not_read(pages))
     if n:
@@ -557,8 +553,8 @@ def outage_message(result_json: dict[str, Any] | None, *, offered: bool = True) 
     said.append("Nothing is wrong with your PDF.")
     if offered:
         said.append(
-            f"Use “{strings.CONVERT_MISSING_ITEMS}”, now or later: only what is missing "
-            "is sent again, and it does not use up your daily pages."
+            f"Use “{strings.CONVERT_MISSING_ITEMS}” at any time. It converts only what is missing "
+            "and does not count toward your daily pages."
         )
     return " ".join(said)
 
@@ -578,17 +574,16 @@ def budget_message(result_json: dict[str, Any] | None, code: str, *, offered: bo
         return f"{said} {_were_not_read(pages)}" if pages else said
 
     if code == "budget_daily":
-        text = left("Today's conversion budget ran out part way through")
+        text = left("The service reached its daily limit part way through")
         if offered:
             text += (
-                f" After 00:00 UTC use “{strings.CONVERT_MISSING_ITEMS}” to convert "
-                "them: only what is missing is sent again, and it does not use up your daily pages."
+                f" After 00:00 UTC, use “{strings.CONVERT_MISSING_ITEMS}”. It converts only what "
+                "is missing and does not count toward your daily pages."
             )
         return text
     return (
-        left("This document needed more model work than one conversion may use")
-        + " Split the PDF into smaller parts and upload each one: every part gets its "
-        "own allowance."
+        left("This document reached the limit for one conversion")
+        + " Split the PDF into smaller parts and upload each one separately."
     )
 
 
@@ -610,22 +605,22 @@ PAGE_WORDS = {
     "handwritten_page": ("is handwritten", "are handwritten"),
     "scanned_page": ("is a scanned image", "are scanned images"),
     "unread_page": (
-        "has drawings or writing this tool could not read",
-        "have drawings or writing this tool could not read",
+        "has drawings or writing that could not be read",
+        "have drawings or writing that could not be read",
     ),
     "page_read_failed": ("could not be read", "could not be read"),
     "page_not_rendered": ("could not be shown", "could not be shown"),
     page_type.READER_SERVICE_FAILED: (
-        "got no answer from the model service",
-        "got no answer from the model service",
+        "could not be read because of a temporary service problem",
+        "could not be read because of a temporary service problem",
     ),
     page_type.READER_LIMIT_REACHED: (
-        "could not be read before a spending limit was reached",
-        "could not be read before a spending limit was reached",
+        "could not be read before the limit for one conversion was reached",
+        "could not be read before the limit for one conversion was reached",
     ),
     page_type.READER_ANSWER_UNUSABLE: (
-        "got no answer from the model that could be used",
-        "got no answer from the model that could be used",
+        "could not be read this time",
+        "could not be read this time",
     ),
 }
 HANDWRITING_ON_PAGE = "handwriting_on_page"
@@ -688,8 +683,8 @@ _KIND_COUNT_WORDS = (
     ("handwritten", "handwritten", "handwritten"),
     (
         "unread",
-        "with drawings or writing this tool could not read",
-        "with drawings or writing this tool could not read",
+        "with drawings or writing that could not be read",
+        "with drawings or writing that could not be read",
     ),
 )
 
@@ -722,50 +717,26 @@ def _count_parts(count: page_type.ImagePageCount) -> str:
     return ", ".join(parts)
 
 
-def _dollars(value: float) -> str:
-    return f"${value:.2f}" if value >= 0.01 else f"${value:.4f}"
-
-
-def image_pages_cost(settings: Settings, pages: int | None = None, many: bool = True) -> str:
-    """What reading scanned and handwritten pages costs the service (never a charge to the
-    person: the words say "of the server's budget"), in the one wording every place that
-    offers the option uses (the upload form, the offer, the refusal, /limits). Both figures are
-    limits, so they say "up to": the per-page setting is what one page may spend and the
-    per-job setting the most one document may (`Settings.image_pages_estimate`, the figure the
-    job's cap uses); a job that reaches it stops reading and keeps the rest as pictures.
-    With `pages` (the count of such pages in this file) it gives the estimate for the file.
-    `many`: those pages are more than one ("them", not "it")."""
-    per_page = settings.image_pages_usd_per_page
-    most = settings.image_pages_max_usd_per_job
-    if not pages:
-        return (
-            f"Reading a scanned or handwritten page uses up to {_dollars(per_page)} of the "
-            f"server\u2019s budget, and one document at most {_dollars(most)}. A document that "
-            "reaches that stops being read, and the pages left stay pictures."
-        )
-    each = f"{pages} {_plural(pages, 'page', 'pages')} at up to {_dollars(per_page)} each"
-    if pages * per_page > most:
-        each += f", and one document uses at most {_dollars(most)}"
-    cost = _dollars(settings.image_pages_estimate(pages))
+def scan_page_limit(settings: Settings, pages: int | None = None) -> str:
+    """How many scanned and handwritten pages one document may have converted, in the one wording
+    every place that offers the option uses: the per-document setting over the per-page one, so
+    it says "up to about". With `pages` (such pages in this file), "" when they are within it."""
+    most = int(settings.image_pages_max_usd_per_job // settings.image_pages_usd_per_page)
+    if pages is not None and pages <= most:
+        return ""
     return (
-        f"Reading {'them' if many else 'it'} would use up to {cost} of the server\u2019s budget "
-        f"({each})."
+        f"Up to about {most} scanned or handwritten {_plural(most, 'page is', 'pages are')} "
+        "converted in one document. The rest stay pictures."
     )
-
-
-def image_pages_cost_offered(settings: Settings) -> str:
-    """`image_pages_cost` where the option is offered, else nothing (a deployment without it
-    has no scan option to say a cost of)."""
-    return image_pages_cost(settings) if settings.feature_image_pages else ""
 
 
 def image_pages_offer(
     count: page_type.ImagePageCount, settings: Settings, *, listed: bool = False
 ) -> str:
     """What is said of scanned and handwritten pages the box was not checked for: how many,
-    that they are kept as pictures unless the reader asks, and what reading them would cost
-    (the per-page setting, `Settings.image_pages_estimate`). `listed`: the page already names
-    the pages and says they are kept (the job page's gap note), so only the count's cost is added.
+    that they are kept as pictures unless the reader asks, and the limit when they are over it.
+    `listed`: the page already names the pages and says they are kept (the job page's gap note),
+    so only the limit is added.
     "" when there is no such page and none could not be told."""
     if not count.possible:
         return ""
@@ -777,13 +748,12 @@ def image_pages_offer(
         if (parts := _count_parts(count)) and count.found:
             what += f" ({parts})"
         sentences.append(
-            f"{what}. They are kept as pictures, marked “Not converted”, unless you ask for "
-            "them to be read."
+            f"{what}. {'They are kept as pictures' if many else 'It is kept as a picture'}, "
+            f"marked “Not converted”, unless you ask for {'them' if many else 'it'} to be read."
         )
-    # With the count unsure ("at least") the pages counted are not all there are, so an
-    # estimate for them would understate: say the per-page and per-document limits instead.
-    sentences.append(image_pages_cost(settings, None if count.at_least else pages, many))
-    return " ".join(sentences)
+    # With the count unsure ("at least") the pages counted are not all there are.
+    sentences.append(scan_page_limit(settings, None if count.at_least else pages))
+    return " ".join(filter(None, sentences))
 
 
 # A page the image page pass was asked to read and kept as a picture: the job asked for its

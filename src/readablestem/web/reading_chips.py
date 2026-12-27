@@ -155,8 +155,8 @@ class OtherReading:
 def _why(source: str) -> str:
     if source == "page_reader":
         lead = (
-            "The student page has the reading of the picture of the formula, read again. "
-            "This is the tool's reading of the whole page."
+            "The student page has the reading of a close-up of the formula. This is the reading of "
+            "the whole page."
         )
     else:
         lead = (

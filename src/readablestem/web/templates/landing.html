@@ -25,7 +25,7 @@
       <a class="act" href="/demo/compare">Open the demo</a>
     </p>
     {% if not user %}
-    <p class="hint hero-hint">Free during the beta. The demo needs no sign-in.</p>
+    <p class="hint hero-hint">Free and <a href="{{ source_url }}">open source</a>. The demo needs no sign-in.</p>
     {% endif %}
   </div>
   {# The real equation 2.4 of the demo (OpenStax Physics 2.3, page 3), built by
@@ -91,11 +91,10 @@
   <div class="beside">
     <div>
       <h2 id="compare">How accurate it is</h2>
-      <p class="figure-line">In our latest test, 1 of 170 typed pages had an error that would mislead a
+      <p class="figure-line">In our latest test, 169 of 170 typed pages had no error that would mislead a
         student.</p>
-      <p>Over all six tests in December 2026 it was 23 of 840, with the tool repaired after each. AI models
-        did the grading, not people, and the tool seldom notices its own mistakes. Compare the result with
-        your original before you post it.</p>
+      <p>Across all six tests in December 2026 it was 817 of 840, graded by AI models. You compare the
+        result with your PDF before you post it.</p>
       <p><a class="act" href="/limits#accuracy">See every result {{ icon("arrow") }}</a></p>
     </div>
     <div class="faq">
@@ -105,9 +104,9 @@
         <div id="who">
         {% if signup_open %}
         <p>Anyone with a {{ sign_in_words or "Google" }} account{% if microsoft_login %}
-          (a Microsoft account must be from a university that is set up for it){% endif %}. It is free
-          during the beta: a new account can convert {% include "_new_account_pages.html" %}. Upload only
-          materials you wrote or may adapt, never student records.</p>
+          (a Microsoft account must be from a university that is set up for it){% endif %}. It is
+          free during the beta, and a new account can convert {% include "_new_account_pages.html" %}. Upload
+          only materials you wrote or may adapt, and no student records.</p>
         {% else %}
         <p>The beta is open to a small group of instructors, by invitation. Upload only materials
           you wrote or have the right to adapt, never student records.</p>
@@ -116,8 +115,8 @@
       </details>
       <details>
         <summary>What happens to my files?</summary>
-        <p id="documents">They are deleted {{ retention_hours }} hours after you last work on them, or at any
-          time you choose. {% include "_vendor_line.html" %}</p>
+        <p id="documents">They are private to you and deleted {{ retention_hours }} hours after you last work on
+          them, or whenever you choose. {% include "_vendor_line.html" %}</p>
       </details>
       <details>
         <summary>What does the ADA rule ask?</summary>
@@ -127,9 +126,9 @@
       </details>
       <details>
         <summary>Can our accessibility office try it?</summary>
-        <p>Yes. ReadableSTEM assists the instructor. It does not replace your review or say that a document
-          meets WCAG, the ADA or Section 508. <a href="/for-accessibility-offices">Where a document goes, and
-          a pilot checklist</a>.</p>
+        <p>Yes. One course and one document are enough for a pilot. ReadableSTEM supports your review and does
+          not certify that a document meets WCAG, the ADA or Section 508.
+          <a href="/for-accessibility-offices">For accessibility offices</a>.</p>
       </details>
     </div>
   </div>

@@ -171,7 +171,7 @@ STEP_WORDS = {
     "compare": "comparing the finished pages with the original",
     "checks": "running the structure checks on the HTML file",
 }
-UNKNOWN_CAUSE = "The tool cannot tell whether your file or the service caused it."
+UNKNOWN_CAUSE = "It is not known whether your file or the service caused it."
 
 # --------------------------------------------------------------------------- the answer
 
@@ -489,10 +489,8 @@ def rerun_step(job: Facts) -> Step | None:
         f"/jobs/{job.id}/retry",
         form=True,
         explain=(
-            "This document was converted before the converter's latest changes. Converting it "
-            "again keeps the decisions you made, uses none of your daily pages and has a "
-            "spending limit of its own. It can open new decisions. It is offered once for each "
-            "version."
+            "ReadableSTEM has been updated since this document was converted. Your decisions carry "
+            "over and the pages do not count again. You may be asked new questions."
         ),
     )
 
@@ -555,8 +553,7 @@ def _retry_step(job: Facts, left: int) -> Step:
         f"Try again ({left} left)",
         f"/jobs/{job.id}/retry",
         form=True,
-        explain="Try again puts your document back in the queue. Nothing is counted against "
-        "your daily pages, and anything that was already converted is kept.",
+        explain="This does not count toward your daily pages. What was already converted is kept.",
     )
 
 
@@ -590,8 +587,7 @@ def _stopped(job: Facts, left: int, viewer: str, ctx: Context) -> State:
         read = read_pages_step(job, ctx.settings) if owner else None
         message = None
         if ctx.image_pages_offered:
-            cost = words.image_pages_cost(ctx.settings) if ctx.settings else ""
-            message = words.scans_message(code, cost=cost, read_pages=read is not None)
+            message = words.scans_message(code, read_pages=read is not None)
         message = message or source_stop_message(code, job.error_detail)
         steps = (read, _upload()) if read else (_upload(),) if owner else ()
         return _make("stopped_file", message, steps)
@@ -644,8 +640,8 @@ def gaps_of(job: Facts, left: int, viewer: str = "owner", ctx: Context | None = 
             strings.CONVERT_MISSING_ITEMS,
             f"/jobs/{job.id}/retry",
             form=True,
-            explain="Only the items that were not converted are sent again. Nothing is counted "
-            "against your daily pages, and your decisions are kept.",
+            explain="Only the missing items are converted. They do not count toward your daily "
+            "pages, and your decisions are kept.",
         )
         if left and owner
         else None
@@ -667,8 +663,8 @@ def gaps_of(job: Facts, left: int, viewer: str = "owner", ctx: Context | None = 
             action = replace(
                 missing,
                 label=READ_AGAIN,
-                explain="Only the pages that could not be read are sent again. Nothing is "
-                "counted against your daily pages, and your decisions are kept.",
+                explain="Only the missing pages are converted. They do not count toward your "
+                "daily pages, and your decisions are kept.",
             )
         out.append(Gap("pages_as_pictures", "Pages kept as pictures", text, action))
     if text := words.unread_message(data):
@@ -694,7 +690,7 @@ READ_AGAIN = "Read the pages again"
 def _offer(
     job: Facts, data: dict[str, Any] | None, text: str, owner: bool, ctx: Context | None
 ) -> tuple[str, Step | None]:
-    """The pages note, with the cost of reading them and the way to ask when the deployment
+    """The pages note, with the limit on reading them and the way to ask when the deployment
     offers it, the box was not checked and the viewer owns it: the button that reads them
     (`read_pages_step`). The count is `outcome.image_pages_in`."""
     step = read_pages_step(job, ctx.settings if ctx else None) if owner else None
@@ -702,7 +698,7 @@ def _offer(
         return text, None
     assert ctx is not None and ctx.settings is not None
     offer = words.image_pages_offer(words.image_pages_in(data), ctx.settings, listed=True)
-    return f"{text} {offer}", step
+    return f"{text} {offer}".rstrip(), step
 
 
 def read_pages_step(job: Facts, settings: Settings | None) -> Step | None:

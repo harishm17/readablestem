@@ -26,16 +26,16 @@
     <tr>
       <th scope="row">Also “{{ strings.OPT_IN }}”</th>
       <td><strong>{{ opt_in_days }} days</strong> after upload</td>
-      <td>The people who run ReadableSTEM, to find mistakes in the tool</td>
+      <td>Also the ReadableSTEM maintainers, to improve conversions</td>
     </tr>
     <tr>
       <th scope="row">“Delete this document”, or deleting the account</th>
       <td>At once, from the database</td>
-      <td>Nobody</td>
+      <td>No one</td>
     </tr>
     <tr>
       <th scope="row">Database backups</th>
-      <td>A deleted document can stay in a backup for up to about a week; longer only if new backups fail</td>
+      <td>A deleted document can stay in a backup for about a week; longer only if new backups fail</td>
       <td>Used only to recover the service</td>
     </tr>
     {% for r in recipients if r.gets_documents %}

@@ -1534,9 +1534,9 @@ notice, and `web.states` still holds that job (`look_first`). The reviewer's too
 for a block that is still whole is "Split it" in the page tools (docs/web.md, "The page
 tools"); the notice's words say so.
 
-Lines the page reader left out are put back as paragraphs with the reason
-`text.lines_missing` (docs/page-reader.md, "The text-layer check"): all of a page's are
-one decision.
+Lines the page reader left out are put back as paragraphs (docs/page-reader.md, "The text-layer
+check"). Those with maths have the reason `text.lines_missing`, and all of a page's are one
+decision; the others have an optional note, `text.lines_added`.
 
 Another doubt is found after the page is drawn, not by layout: the conservation check
 (`output_audit.text_off_page`, called by `run` straight after `assemble.render_html`, on PDF
@@ -3004,9 +3004,9 @@ decides each fix:
 |---|---|---|
 | display equation | an equation element with the picture-of-an-equation reason and the page reader's LaTeX in `page_latex`; the equation step reads the crop of its box and compares (ADR 0006's two readings) | **required** only where a check on the list asks (a crop that reads differently, a symbol the box does not show); `equation.no_text_layer` is a note (ADR 0012) |
 | table | a TABLE element, `TableFix` from the model's grid through the table step's constructor and checks | **required** only where a check asks (`no_text_layer` and the reader's confidence are notes) |
-| paragraph, list item | an element and a `PARAGRAPH` fix | optional (the reader's `high`, `medium` or `low` is a note); **required** with an `[illegible]` or with an inline formula that failed |
+| paragraph, list item | an element and a `PARAGRAPH` fix | none at `high` (the page's notice `image_page_converted` says once that its words were read from a picture); optional at `medium` or `low`; **required** with an `[illegible]` or with an inline formula that failed |
 | inline formula | an inline equation element validated like any LaTeX, accepted without a decision of its own (it rides with its paragraph) | none |
-| heading | a heading element with the page reader's level (`REASON_IMAGE_HEADING`); the heading step repairs the outline, then `tier_headings` | optional; required as for prose, or when the heading step asks |
+| heading | a heading element with the page reader's level (`REASON_IMAGE_HEADING`); the heading step repairs the outline, then `tier_headings` | as for prose; required too when the heading step asks |
 | figure | a figure element, the description as its alt text | optional at `high`; required otherwise |
 
 A display equation whose crop cannot be read (box off the page, "not an equation") keeps the page

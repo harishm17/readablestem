@@ -55,9 +55,9 @@ logger = logging.getLogger(__name__)
 # (`worker.Worker._give_back_pages`); a canceled one a worker began, a deleted one and any other
 # failed one give nothing back.
 PAGES_RULE = (
-    "Pages count when you upload. A document you cancel before it starts, or that stops for "
-    "being only scans or handwriting, gives its pages back if it is still the day you uploaded "
-    "it. Any other failed or deleted document does not."
+    "Pages count when you upload. They are returned the same day if you cancel before the "
+    "conversion starts, or if the PDF turns out to be only scans or handwriting. Other failed or "
+    "deleted documents still count."
 )
 
 
@@ -82,8 +82,8 @@ def covered_phrase(covered: int) -> str:
     """What a new account's share of the day's money still pays for, said before the page limit:
     it runs out long before the pages do. `covered`: `deps.pages_covered`."""
     return (
-        f"About {covered} more {'page' if covered == 1 else 'pages'} can be read today with a new "
-        "account's daily budget, fewer if they are dense with equations."
+        f"You can convert about {covered} more {'page' if covered == 1 else 'pages'} today, fewer "
+        "if they are dense with equations."
     )
 
 
@@ -93,8 +93,8 @@ def part_read_today(pages: int, covered: int | None, resets_at: str | Markup) ->
     if covered is None or pages <= covered:
         return ""
     return Markup(
-        "Your daily budget covers about {} of these {} pages today. The others stay in the file, "
-        "not read, and you can have them converted after {}."
+        "About {} of these {} pages can be converted today. The others stay in the file as "
+        "pictures, and you can convert them after {}."
     ).format(covered, pages, resets_at)
 
 

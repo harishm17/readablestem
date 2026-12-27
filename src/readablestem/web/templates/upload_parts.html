@@ -29,17 +29,16 @@
 {% if only_images %}
 {# Every page is a scan or handwriting, and the box was not checked (ux-instructor row 7): kept
    as pictures nothing would be converted, so the one choice is reading them. #}
-<p><strong>{{ pending.filename }}</strong> {{ only_images }} ({{ pending.pages }} {{ "page" if pending.pages == 1 else "pages" }}, {{ size_text }}),
-  which are read only when you ask. Nothing is converted or counted yet.</p>
-<p id="parts-scans">{{ only_cost }}</p>
+<p><strong>{{ pending.filename }}</strong> {{ only_images }} ({{ pending.pages }} {{ "page" if pending.pages == 1 else "pages" }}, {{ size_text }}).
+  Pages like these are converted only when you ask.</p>
+{% if scan_limit %}<p id="parts-scans">{{ scan_limit }}</p>{% endif %}
 {% call form("upload.parts", "/uploads/" ~ pending.id, {"class": "upload-form"}) %}
   <input type="hidden" name="whole" value="1">
   <input type="hidden" name="images" value="read">
   <button type="submit" class="button">Read the pages and convert it</button>
 {% endcall %}
 {% else %}
-<p><strong>{{ pending.filename }}</strong> has {{ pending.pages }} pages ({{ size_text }}).
-  Nothing is converted or counted yet.</p>
+<p><strong>{{ pending.filename }}</strong> has {{ pending.pages }} pages ({{ size_text }}).</p>
 <p id="parts-scans">{{ scans_note }}</p>
 {% call form("upload.parts", "/uploads/" ~ pending.id, {"class": "upload-form"}) %}
   <input type="hidden" name="whole" value="1">
@@ -67,7 +66,7 @@
 {% else %}
 {% if scans_note %}<p id="parts-scans">{{ scans_note }}</p>{% endif %}
 <p class="lede"><strong>{{ pending.filename }}</strong> has {{ pending.pages }} pages. It is converted in parts, each its own document of up to {{ one_document }}.</p>
-<p class="hint">Nothing is converted or counted yet. {% if pages_covered is not none %}{{ covered_phrase(pages_covered) }} The page limit: {% endif %}{% if pages_left is not none %}{{ allowance(page_quota - pages_left, page_quota, "page", next_reset) }}{% endif %}</p>
+<p class="hint">{% if pages_covered is not none %}{{ covered_phrase(pages_covered) }} The page limit: {% endif %}{% if pages_left is not none %}{{ allowance(page_quota - pages_left, page_quota, "page", next_reset) }}{% endif %}</p>
 {% if done_label %}
 <p id="parts-done">Pages {{ done_label }} {{ "is" if done_count == 1 else "are" }} already sent.</p>
 {% endif %}

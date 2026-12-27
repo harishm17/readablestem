@@ -79,12 +79,9 @@ def _printed_names(element: Element) -> set[str]:
     return _words(text[: max(label, default=0)])
 
 
-def _written(
-    note: Note, host: Element, after: Element | None, printed: set[str], page: set[str]
-) -> Note | None:
+def _written(note: Note, host: Element, after: Element | None, printed: set[str]) -> Note | None:
     """`note` of `host` as the page writes it, or None; `after`: the block after the host,
-    `printed`: the words of the names printed on the page (`_printed_names`), `page`: the words
-    of its whole text."""
+    `printed`: the words of the names printed on the page (`_printed_names`)."""
     heading = host.kind is Kind.HEADING
     title = (host.text or "") if heading else ""
     if note.kind not in STUDENT_NOTE_KINDS or not _only_a_box(note.text, title):
@@ -99,9 +96,11 @@ def _written(
         return note  # in the middle of the words, or about the words before it
     if boxed is None:
         return note
-    name, *last = (_words(" ".join(_NAME.findall(s))) for s in _END.split(note.text, maxsplit=1))
+    if _END.search(note.text):
+        return note  # it says where the box ends, which nothing on the page does
+    name = _words(" ".join(_NAME.findall(note.text)))
     start = _words(" ".join(_WORD.findall(boxed.text or "")[: len(name)]))
-    if not name <= printed | start | _PLAIN | _PART or any(end - page - _PLAIN for end in last):
+    if not name <= printed | start | _PLAIN:
         return note  # a name the student meets nowhere else
     if _named(boxed):
         return None
@@ -111,17 +110,15 @@ def _written(
 def shortened(ordered: Sequence[Element]) -> list[Element]:
     """The elements, in reading order, with the box notes the student's page writes."""
     printed: defaultdict[int, set[str]] = defaultdict(set)
-    words: defaultdict[int, set[str]] = defaultdict(set)
     for element in ordered:
-        words[element.page] |= _words(element.text or "")
         printed[element.page] |= _printed_names(element)
     out: list[Element] = []
     after: Element | None = None
     for element in reversed(ordered):
         if element.notes:
             there = after if after is not None and after.page == element.page else None
-            names, page = printed[element.page], words[element.page]
-            written = (_written(note, element, there, names, page) for note in element.notes)
+            names = printed[element.page]
+            written = (_written(note, element, there, names) for note in element.notes)
             notes = [note for note in written if note is not None]
             element = element.model_copy(update={"notes": notes})
         out.append(element)

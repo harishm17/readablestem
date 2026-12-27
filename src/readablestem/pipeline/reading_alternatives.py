@@ -34,10 +34,11 @@ from readablestem.core.types import (
     ReadingAlternatives,
     SymbolAlternative,
 )
-from readablestem.pipeline import equation_step
+from readablestem.pipeline import equation_step, math_canonical
 from readablestem.pipeline.validate import has_errors
 
 Display = Literal["block", "inline"]
+_DECIMAL = re.compile(r"\d[.,]\d")
 
 # A LaTeX token: a command (`\rho`), an escaped character (`\%`), or one other character.
 _TOKEN = re.compile(r"\\[A-Za-z]+|\\.|\S", re.DOTALL)
@@ -80,6 +81,18 @@ def find_symbol(latex: str, symbol: str, occurrence: int) -> tuple[int, int] | N
         else:
             at += 1
     return None
+
+
+def matters(reading: str, other: str, words: str) -> bool:
+    """Would a student be told something else if `reading` were `other` ("": the reader gave no
+    other reading)? Not for a mark of punctuation, a space or a letter's style, except where the
+    words it stands in (`words`) have a number with a point or a comma in it."""
+    said, may = math_canonical.latex_stream(reading), math_canonical.latex_stream(other)
+    if said is None or may is None:
+        return True
+    if not said and not may:  # (punctuation: the stream leaves out what ends a formula)
+        return _DECIMAL.search(words) is not None
+    return said != may
 
 
 def _convertible(latex: str, display: Display) -> bool:

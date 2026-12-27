@@ -8,8 +8,8 @@
    changes. The flags come from routes/pages.py `_features`, the same ones the landing page
    lists features from. Each fact is said once, here; other pages link to it. #}
 <h1>Accuracy and limits</h1>
-<p class="lede">Most pages come out right. Some do not, and the tool does not always notice. Read the
-  result beside your PDF before you post it.</p>
+<p class="lede">What ReadableSTEM converts well, what to check, and what you can upload. Compare the result with your PDF
+  before you post it.</p>
 {% from "_contents.html" import contents %}
 {{ contents([
   ("accuracy", "How accurate it is"),
@@ -21,7 +21,7 @@
 ]) }}
 
 <h2 id="accuracy">How accurate it is</h2>
-{% include "_whole_pages.html" %}
+{% with compared = true %}{% include "_whole_pages.html" %}{% endwith %}
 
 <h2 id="handles">What to check in the result</h2>
 <dl class="limits-list">
@@ -30,15 +30,15 @@
     missed.</dd></div>
   <div><dt>Chemistry</dt><dd>The weakest area. In the newest test (3 textbook sections, November 2026), about a
     third (0.33) of the equations were right as chemistry. Check every one.</dd></div>
-  <div><dt>Tables</dt><dd>A table the tool cannot read stays a picture, marked “Not converted”, and you are asked
+  <div><dt>Tables</dt><dd>A table that cannot be read stays a picture, marked “Not converted”, and you are asked
     about it. A table without ruled lines can come out as plain text.</dd></div>
-  <div><dt>Figures</dt><dd>Charts and diagrams can also get a longer description or a table of values. How good
-    those are has not been measured, so read them. For an exam, check the exam box so descriptions leave out
+  <div><dt>Figures</dt><dd>Charts and diagrams can also get a longer description or a table of values. Their
+    quality has not been measured, so read them. For an exam, check the exam box so descriptions leave out
     the answers.</dd></div>
   {% if image_pages_on %}
   <div><dt>Scans and handwriting</dt><dd>Converted only when you check “Convert scanned or handwritten pages”.
     Nothing in the PDF can confirm what was read, so compare each such page with the original.
-    {% include "_handwriting_accuracy.html" %} {{ image_pages_cost }} Without the check, these pages stay as
+    {% include "_handwriting_accuracy.html" %} {{ scan_page_limit }} Without the check, these pages stay as
     pictures, marked “Not converted”, and a PDF made only of them is refused.</dd></div>
   {% else %}
   <div><dt>Scans and handwriting</dt><dd>Not converted. Each such page stays a picture, marked “Not converted”, and
@@ -49,7 +49,7 @@
     one frame are merged. A PowerPoint deck keeps every step.</dd></div>
   <div><dt>Links and marks</dt><dd>Links over pictures or in captions are lost. So are text colors, and strikes inside
     tables and equations. A blank to fill in inside an equation is not marked as a blank.</dd></div>
-  <div><dt>Language</dt><dd>Worked out from the text unless you choose it. If the tool is not sure, it asks you. A
+  <div><dt>Language</dt><dd>Worked out from the text unless you choose it. You are asked when it is uncertain. A
     passage in another language is marked only when it is a whole paragraph or list item.</dd></div>
   <div><dt>Comments</dt><dd>A sticky note in the PDF becomes a paragraph that starts “Note on the page:”. Remove the
     ones meant only for you. Files attached to the PDF are not converted.</dd></div>
@@ -57,21 +57,20 @@
 
 <h2 id="not-yet">What it does not do</h2>
 <ul>
-  <li><strong>It does not certify.</strong> It does not say that a document meets WCAG, the ADA, Section 508
+  <li><strong>Certify compliance.</strong> ReadableSTEM does not state that a document meets WCAG, the ADA, Section 508
     or any other standard or law.</li>
-  <li><strong>Its checks look at structure, not meaning.</strong> They cover the language, title, headings, lists
-    and alt text of every file. They do not replace testing with a screen reader.</li>
-  <li><strong>It does not use hidden text.</strong> Text a scanner or tablet guessed and hid in the PDF is left
+  <li><strong>Check meaning.</strong> The automatic checks cover structure: language, title, headings, lists and
+    alt text. They do not replace testing with a screen reader.</li>
+  <li><strong>Use hidden text.</strong> Text a scanner or tablet guessed and hid in the PDF is left
     out, because it is often wrong. Some hidden text can still get through, such as white text on a white page.</li>
-  <li><strong>It does not convert math in headings.</strong> It stays as plain characters.</li>
+  <li><strong>Convert math in headings.</strong> It stays as plain characters.</li>
 </ul>
 
 <h2 id="review-time">How much review it needs</h2>
 <p>In the December 2026 tests, typed pages had 48 questions on 420 pages, about one in nine pages. Scanned,
-  photographed and handwritten pages had 69 on 40, about 1.7 a page. Few questions also means few warnings, so read
-  the rest too.</p>
+  photographed and handwritten pages had 69 on 40, about 1.7 a page. Read the pages without questions too.</p>
 <p id="stemcheck">For a second check, <a href="https://github.com/harishm17/stemcheck">stemcheck</a> compares any
-  HTML version with the PDF's own text and lists where they differ. It is free, uses no model, and comes from the same
+  HTML version with the PDF's own text and lists where they differ. It is free and open source, from the same
   author.</p>
 
 <h2 id="use">What you can upload</h2>

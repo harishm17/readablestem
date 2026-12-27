@@ -887,7 +887,8 @@ def _tier_checks(
 ) -> tuple[list[Check], bool]:
     """The checks that say why a block has its tier, and whether it is required: whether any
     of them asks (`core.triage.REASONS`). The first (`no_text_layer`) is on every block: nothing
-    can confirm a reading made from an image, so every one is at least a note. The reader's
+    can confirm a reading made from an image, so every one is at least a note (words say it once
+    for the page, `_tier_of`). The reader's
     confidence asks only for a picture (a figure); for words, maths and tables it is a note, and
     an `[illegible]` marker or an inline formula that did not validate asks."""
     checks = [
@@ -918,6 +919,16 @@ def _tier_checks(
     return checks, any(triage.asks_check(kind, c) for c in checks)
 
 
+def _tier_of(checks: list[Check], required: bool) -> Literal["required", "optional", "none"]:
+    """The tier of words read from a picture (prose, a heading). Where the only note is that the
+    page was read from a picture, the page's own notice (`image_page_converted`) says it once for
+    every line of it: a note on each line would bury the ones that point at something."""
+    if required:
+        return "required"
+    noted = any(not c.passed and c.name not in NO_TEXT_LAYER_CHECKS for c in checks)
+    return "optional" if noted else "none"
+
+
 def _prose_fix(
     element: Element,
     block: Block,
@@ -932,7 +943,7 @@ def _prose_fix(
         status=Status.NEEDS_REVIEW if required else Status.ACCEPTED,
         confidence=confidence,
         checks=checks,
-        review="required" if required else "optional",
+        review=_tier_of(checks, required),
     )
 
 
@@ -1520,7 +1531,7 @@ def tier_headings(fixes: Sequence[Fix], elements: Sequence[Element]) -> None:
         if fix.status is Status.ACCEPTED and required:
             fix.status = Status.NEEDS_REVIEW
         if checks and (fix.review == "none" or (fix.review == "optional" and required)):
-            fix.review = "required" if required else "optional"
+            fix.review = _tier_of(checks, required)
         if fix.confidence is not None:
             fix.confidence = min(fix.confidence, CONFIDENCE_VALUE[confidence])
 

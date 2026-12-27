@@ -1,80 +1,78 @@
 {% extends "base.html" %}
 {% block body_class %}mode-read{% endblock %}
 {% block title %}Security{% endblock %}
-{% block description %}What ReadableSTEM stores, who receives it, how long it is kept, how uploaded files are handled, what was and was not tested, and how to report a problem.{% endblock %}
+{% block description %}How ReadableSTEM stores, protects and deletes course documents, what has been tested, and how to report a vulnerability.{% endblock %}
 {% block content %}
 {# WS25.3. Written only from what the code and docs/security.md, docs/vendor-information.md and
    docs/deploy-railway.md state. What needs the owner or a lawyer (an agreement, a liability
    term) is not here. Who receives what is read from the settings (`_who_holds.html`), as on
    /privacy. No sentence here may say that the tool or a document meets a standard or a law. #}
 <h1>Security</h1>
-<p class="lede">Where your files go, who can open them, and what has not been tested. This is a beta run by one
-  person, not a contract or an audit.</p>
+<p class="lede">How ReadableSTEM stores, protects and deletes course documents. The code is
+  <a href="{{ source_url }}">open source</a>, so you can check each point.</p>
 
 {% from "_contents.html" import contents %}
 {{ contents([
-  ("stored", "What is stored, and who receives it"),
-  ("deletion", "How deleting works"),
-  ("access", "Who can open a document"),
-  ("files", "How uploaded files are handled"),
-  ("tested", "What was tested, and what was not"),
-  ("agreement", "No agreement is offered"),
-  ("report", "Report a problem")
+  ("stored", "Data and retention"),
+  ("deletion", "Deletion"),
+  ("access", "Access"),
+  ("files", "File handling"),
+  ("tested", "Testing"),
+  ("agreement", "Agreements"),
+  ("report", "Report a vulnerability")
 ]) }}
 
-<h2 id="stored">What is stored, and who receives it</h2>
+<h2 id="stored">Data and retention</h2>
 {% include "_who_holds.html" %}
-<p>The <a href="/privacy">privacy notice</a> has the full wording and is the page to cite.</p>
+<p>The <a href="/privacy">privacy notice</a> is the complete statement.</p>
 
-<h2 id="deletion">How deleting works</h2>
+<h2 id="deletion">Deletion</h2>
 {% include "_deletion_rules.html" %}
-<p><a href="/privacy/retention" download>Download the retention summary</a>, one file for a disability or privacy
-  office.</p>
+<p><a href="/privacy/retention" download>Download the retention summary</a> for a disability or privacy office.</p>
 
-<h2 id="access">Who can open a document</h2>
+<h2 id="access">Access</h2>
 <ul>
-  <li><strong>Only the person who uploaded it, and the people they name.</strong> Each one must sign in with the
-    exact address entered. Everyone else gets “not found”, as for a document that does not exist.</li>
+  <li><strong>Documents are private.</strong> Only the person who uploaded a document, and the people they name, can
+    open it, after signing in. Anyone else is told that it was not found.</li>
   <li><strong>Sign-in is with {{ sign_in_words or "Google" }}</strong>{% if microsoft_login %} (Microsoft is
     for a school or work account from a university that is set up){% endif %}. Students never
     sign in.</li>
-  <li>Every form is protected against cross-site requests. Sign-in attempts and uploads are rate limited.</li>
+  <li>Forms are protected against cross-site requests, and sign-ins and uploads are rate limited.</li>
 </ul>
 
-<h2 id="files">How uploaded files are handled</h2>
+<h2 id="files">File handling</h2>
 <ul>
-  <li><strong>Opened apart.</strong> A separate short-lived process opens each file first, with time and memory
-    limits. The conversion runs in a child process with limits of its own.{% if latex_source %} LaTeX source is read
-    by LaTeXML in a sandbox with no network.{% endif %}</li>
-  <li><strong>Shown without scripts.</strong> Everything that reaches a web page is escaped or checked against an
-    allowed list, and the converted file is served with a policy that blocks scripts.</li>
-  <li><strong>Temporary copies are removed.</strong> The file is stored in the database. Some steps write a copy of it,
-    or of what was made from it, to a private folder that is removed when the step
-    ends: {% include "_folder_steps.html" %}.</li>
-  <li><strong>A PDF can carry instructions for the model.</strong> They can remove or change any text of that
-    document's own result, and the tool may not ask about it, so compare the result with the original. They
-    reach no other document or account.</li>
+  <li><strong>Isolated.</strong> Each file is opened and converted in separate processes with time and memory
+    limits.{% if latex_source %} LaTeX source is read
+    in a sandbox with no network access.{% endif %}</li>
+  <li><strong>No scripts.</strong> Content from a file is escaped or checked against an allowed list, and the converted
+    page is served under a policy that blocks scripts.</li>
+  <li><strong>Temporary copies are removed.</strong> Documents are stored in the database. A step that needs a working
+    copy uses a private folder that is removed when the step ends.</li>
+  <li><strong>Contained.</strong> Hidden instructions in a PDF can change the result of that document, sometimes
+    without a question about it, but never reach another document or account. Compare each result with its original.</li>
 </ul>
 
-<h2 id="tested">What was tested, and what was not</h2>
+<h2 id="tested">Testing</h2>
 <dl class="limits-list">
-  <div><dt>Tested by the project's own checks</dt><dd>Who may open which document, when documents are deleted, how
-    hostile files are refused, and the escaping of what reaches a page. A marked document goes through every
-    step, and the marker must appear in no log, cookie, header or event.</dd></div>
-  <div><dt>Not done</dt><dd>No independent security test, and no accessibility conformance report. Nobody has tested the
-    output by listening with NVDA, JAWS or VoiceOver.</dd></div>
-  <div><dt>Accepted for the beta</dt><dd>The <a href="{{ source_url }}/blob/main/docs/security.md#residual-risks-accepted-for-the-beta">remaining
-    risks</a> are listed in the <a href="{{ source_url }}/blob/main/docs/security.md">security notes</a>.</dd></div>
+  <div><dt>Automated tests</dt><dd>Access to documents, deletion, malicious files, the escaping of page content, and
+    that no document content reaches a log.</dd></div>
+  <div><dt>Not done yet</dt><dd>An independent security test, an accessibility conformance report (VPAT), and
+    listening tests with NVDA, JAWS and VoiceOver.</dd></div>
+  <div><dt>Documentation</dt><dd>The <a href="{{ source_url }}/blob/main/docs/security.md">security notes</a> describe the
+    design and list the <a href="{{ source_url }}/blob/main/docs/security.md#residual-risks-accepted-for-the-beta">known
+    risks</a>.</dd></div>
 </dl>
 
-<h2 id="agreement">No agreement is offered</h2>
-<p>ReadableSTEM does not sign a school-official or data processing agreement: there is no company behind it
-  that could. <a href="/for-accessibility-offices#rule-out">What else may rule it out for an office</a>.</p>
+<h2 id="agreement">Agreements</h2>
+<p>The hosted beta does not include a data processing or school-official agreement. An institution that needs one
+  can <a href="{{ source_url }}/blob/main/docs/deploy-railway.md">run its own copy</a>. See also the
+  <a href="/for-accessibility-offices#rule-out">requirements to check first</a>.</p>
 
-<h2 id="report">Report a problem</h2>
-<p>Report it privately, not in a public issue: use
+<h2 id="report">Report a vulnerability</h2>
+<p>Please report it privately, not in a public issue. Use
   <a href="{{ source_url }}/security/advisories/new">GitHub's private reporting</a>{% if contact_email %} or email
   <a href="mailto:{{ contact_email }}">{{ contact_email }}</a> with “ReadableSTEM security” in the
-  subject{% endif %}. Send a small made-up PDF, never someone's real document.
-  <a href="{{ source_url }}/blob/main/SECURITY.md">The full policy</a>.</p>
+  subject{% endif %}. Attach a made-up PDF, not a real document.
+  <a href="{{ source_url }}/blob/main/SECURITY.md">Security policy</a>.</p>
 {% endblock %}

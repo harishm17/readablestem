@@ -115,6 +115,7 @@ COVER_CORE = 0.6
 COVER_ZOOM = 2.0
 COVER_PIXEL_DELTA = 24
 COVER_CHANGED_SHARE = 0.01
+COVER_SEEN_SHARE = 0.2  # of the text's box, clear of other text, for the test to say anything
 COVER_TEST_SPANS = 24
 REDACT_INSET = 0.5  # pt: how far inside a run of glyphs the removal stays
 THICK_STROKE = 3.0  # pt: a stroked line this wide can cover the middle of a glyph
@@ -1177,9 +1178,12 @@ def _covered(page: pymupdf.Page, thick: Sequence[BBox] | None = None) -> set[tup
     # One run per line of a trace span (a span can hold a whole paragraph): the box of its
     # covered glyphs only, so the render test removes nothing else.
     runs: list[tuple[BBox, list[tuple[int, int]], int]] = []  # (glyphs' box, origins, chars)
-    for span in glyph_boxes.trace(page):
-        if span.get("type") not in (0, 1) or float(span.get("opacity", 1.0)) <= INVISIBLE_OPACITY:
-            continue
+    spans = [
+        span
+        for span in glyph_boxes.trace(page)
+        if span.get("type") in (0, 1) and float(span.get("opacity", 1.0)) > INVISIBLE_OPACITY
+    ]
+    for span in spans:
         seq = int(span.get("seqno", -1))
         sbox = span["bbox"]
         later = [b for i, b in covers if i > seq and _overlap(sbox, b)]
@@ -1200,7 +1204,15 @@ def _covered(page: pymupdf.Page, thick: Sequence[BBox] | None = None) -> set[tup
             runs.append((box, [g[1] for g in glyphs], len(glyphs)))
     if not runs:
         return set()
-    hidden = _cover_test(page, runs)
+    under = {o for _, origins, _ in runs for o in origins}
+    over = [
+        ch[3]
+        for span in spans
+        if any(_overlap(span["bbox"], box) for box, _, _ in runs)
+        for ch in span.get("chars", ())
+        if origin_key(ch[2]) not in under
+    ]
+    hidden = _cover_test(page, runs, over)
     return {o for (_, origins, _), h in zip(runs, hidden, strict=True) if h for o in origins}
 
 
@@ -1219,12 +1231,16 @@ def _same_box(a: Sequence[float], b: Sequence[float]) -> bool:
 
 
 def _cover_test(
-    page: pymupdf.Page, runs: list[tuple[BBox, list[tuple[int, int]], int]]
+    page: pymupdf.Page,
+    runs: list[tuple[BBox, list[tuple[int, int]], int]],
+    over: Sequence[BBox] = (),
 ) -> list[bool]:
     """For each candidate run of covered text: is it really hidden? Render the page (a
     one-page copy, unrotated, with its annotations: a box drawn with an annotation tool
     hides like one in the page), remove the runs with redactions that remove text only,
-    render again: text that still showed changes pixels in its box. The largest
+    render again: text that still showed changes pixels in its box. `over`: the boxes of the
+    page's other glyphs, which are not looked at: a redaction takes them too where they are
+    printed on top of the cover. The largest
     COVER_TEST_SPANS runs are tested; the rest follow the majority. Any failure means
     "not hidden", so the text is kept as it was before this check existed."""
     order = sorted(range(len(runs)), key=lambda i: -runs[i][2])
@@ -1261,7 +1277,7 @@ def _cover_test(
         if (before.width, before.height) != (after.width, after.height):
             return [False] * len(runs)
         for i in tested:
-            verdict[i] = _unchanged(before, after, clip, runs[i][0])
+            verdict[i] = _unchanged(before, after, clip, runs[i][0], over)
     except Exception:  # a page the redaction cannot rewrite: keep its text
         return [False] * len(runs)
     finally:
@@ -1399,24 +1415,48 @@ def _drop_icons(page: pymupdf.Page) -> None:
 
 
 def _unchanged(
-    before: pymupdf.Pixmap, after: pymupdf.Pixmap, clip: pymupdf.Rect, box: BBox
+    before: pymupdf.Pixmap,
+    after: pymupdf.Pixmap,
+    clip: pymupdf.Rect,
+    box: BBox,
+    over: Sequence[BBox] = (),
 ) -> bool:
-    """Removing the text in `box` changed almost no pixels of it."""
-    x0 = max(0, int((box[0] - clip.x0) * COVER_ZOOM))
-    y0 = max(0, int((box[1] - clip.y0) * COVER_ZOOM))
-    x1 = min(before.width, math.ceil((box[2] - clip.x0) * COVER_ZOOM))
-    y1 = min(before.height, math.ceil((box[3] - clip.y0) * COVER_ZOOM))
+    """Removing the text in `box` changed almost no pixels of it, or almost none outside the
+    boxes `over` (where that leaves COVER_SEEN_SHARE of it to look at)."""
+
+    def pixels(box: Sequence[float]) -> tuple[int, int, int, int]:
+        return (
+            max(0, int((box[0] - clip.x0) * COVER_ZOOM)),
+            max(0, int((box[1] - clip.y0) * COVER_ZOOM)),
+            min(before.width, math.ceil((box[2] - clip.x0) * COVER_ZOOM)),
+            min(before.height, math.ceil((box[3] - clip.y0) * COVER_ZOOM)),
+        )
+
+    x0, y0, x1, y1 = pixels(box)
     if x1 <= x0 or y1 <= y0:
         return False
+    masks = [pixels(other) for other in over if _overlap(other, box)]
     a, b, stride = before.samples, after.samples, before.stride
-    changed = 0
+    changed = seen = whole = 0
     for y in range(y0, y1):
         row = y * stride
-        ra, rb = a[row + x0 : row + x1], b[row + x0 : row + x1]
+        ra, rb = bytearray(a[row + x0 : row + x1]), bytearray(b[row + x0 : row + x1])
+        if ra != rb:
+            whole += sum(1 for p, q in zip(ra, rb, strict=True) if abs(p - q) > COVER_PIXEL_DELTA)
+        looked = bytearray(b"\x01") * (x1 - x0)
+        for mx0, my0, mx1, my1 in masks:
+            # (a pixel more on each side: a letter's edge is drawn a little outside its box)
+            left, right = max(0, mx0 - 1 - x0), min(x1 - x0, mx1 + 1 - x0)
+            if my0 - 1 <= y <= my1 and left < right:
+                rb[left:right] = ra[left:right]
+                looked[left:right] = bytes(right - left)
+        seen += sum(looked)
         if ra != rb:
             changed += sum(1 for p, q in zip(ra, rb, strict=True) if abs(p - q) > COVER_PIXEL_DELTA)
     total = (x1 - x0) * (y1 - y0)
-    return changed <= max(2, COVER_CHANGED_SHARE * total)
+    if whole <= max(2, COVER_CHANGED_SHARE * total):
+        return True
+    return seen >= COVER_SEEN_SHARE * total and changed <= max(2, COVER_CHANGED_SHARE * seen)
 
 
 # ---------------------------------------------------------------------------- ink

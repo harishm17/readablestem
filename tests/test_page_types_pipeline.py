@@ -225,12 +225,12 @@ def pages_used(env) -> int:
 @pytest.mark.parametrize(
     ("name", "says"),
     [
-        ("ios_notes.pdf", "is handwritten, so this tool cannot convert it. Its hidden text"),
-        ("note_titled_layer.pdf", "is handwritten, so this tool cannot convert it."),
-        ("ink_titled_pages.pdf", "cannot convert it. It has no text this tool can use"),
-        ("ink_no_layer.pdf", "cannot convert it. It has no text this tool can use"),
+        ("ios_notes.pdf", "is handwritten. Text recognized from handwriting"),
+        ("note_titled_layer.pdf", "is handwritten."),
+        ("ink_titled_pages.pdf", "is handwritten and has no text to convert"),
+        ("ink_no_layer.pdf", "is handwritten and has no text to convert"),
         ("scan_ocr.pdf", "running OCR again will not help"),
-        ("scan_text_under_image.pdf", "is scanned, so this tool cannot convert it"),
+        ("scan_text_under_image.pdf", "is scanned"),
     ],
 )  # fmt: skip
 def test_a_pdf_of_only_handwritten_or_scanned_pages_is_refused_before_any_quota(env, name, says):
@@ -238,13 +238,12 @@ def test_a_pdf_of_only_handwritten_or_scanned_pages_is_refused_before_any_quota(
     assert response.status_code == 422
     text = text_of(response.text)
     assert says in text
-    assert "no pages were taken from your daily allowance" in text
-    assert "yet" not in text.split("cannot convert it")[1][:5]  # no promise of later
+    assert "Nothing was converted or counted" in text
     # The error summary links one sentence to the field, which says the rest once.
     found = re.search(r'<div class="error-summary".*?</ul>', response.text, re.S)
-    assert found and "so this tool cannot convert it." in text_of(found.group(0))
-    assert "daily allowance" not in found.group(0)
-    assert text.count("no pages were taken from your daily allowance") == 1
+    assert found and name in text_of(found.group(0))
+    assert "counted" not in found.group(0)
+    assert text.count("Nothing was converted or counted") == 1
     with session_scope(env.ctx.factory) as session:
         assert session.scalar(select(Job.id)) is None
     assert pages_used(env) == 0

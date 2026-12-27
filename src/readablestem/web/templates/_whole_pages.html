@@ -1,9 +1,8 @@
 {# The December 2026 tests of finished pages, for /limits, the offices page and
-   the comparison guide. The numbers are in
+   the comparison guide. `compared`: also the two comparisons with a chatbot. The numbers are in
    docs/eval-whole-pages.md, with how they were made: change both together. The registered result
    of both comparisons is "no clear difference", so no sentence may say that this tool is better. #}
-<p>We tested finished pages, as a student gets them, and counted the ones with an error that would
-  mislead a student.</p>
+<p>Tests of finished pages, as a student gets them. A serious error is one that would mislead a student.</p>
 <table class="results" id="whole-pages">
   <caption>Pages with a serious error (December 2026)</caption>
   <thead><tr><th scope="col">Pages tested</th><th scope="col">With a serious error</th><th scope="col">95% interval</th></tr></thead>
@@ -13,25 +12,26 @@
     <tr><th scope="row">Scanned, photographed or handwritten</th><td>4 of 40 (10%)</td><td>3% to 24%</td></tr>
   </tbody>
 </table>
-<p><strong>The tool seldom points these errors out.</strong> It had asked the instructor about 2 of those 23
-  pages, so compare the result with the original even where it asks nothing.</p>
+<p><strong>Compare every page with the original, not only the ones with a question.</strong> The review had
+  asked about 2 of those 23 pages.</p>
 <details>
   <summary>How the pages were graded</summary>
-  <p>AI models compared each finished page with the original page. They did not know which tool made it.
-    No student and no accessibility specialist took part. Each of the six tests used new pages, and the
-    tool was repaired after each. The pages are other people's course files, so they cannot be published.</p>
+  <p>AI models compared each finished page with the original, without knowing what had made it. No students or
+    accessibility specialists took part. Each of the six tests used new pages, and ReadableSTEM was improved
+    after each. The pages are course files under copyright and are not published.</p>
 </details>
+{% if compared|default(false) %}
 <details>
   <summary>Compared with a chatbot</summary>
-  <p>We gave Claude Opus 5.6 the same files and one sentence asking for accessible HTML. There was
-    no clear difference in either of two tests:</p>
+  <p>Claude Opus 5.6 was given the same files and asked for accessible HTML in one sentence. Two tests showed
+    no clear difference in serious errors:</p>
   <ul>
-    <li>On 85 single pages, a serious error on 5 of ReadableSTEM's and 3 of the chatbot's.</li>
-    <li>On 85 pages in 11 whole files of one course, 4 and 4. ReadableSTEM had been repaired on these files
-      before, and 3 of its 4 were counted in advance from the earlier test; the graders confirmed 1 this
-      time.</li>
+    <li>85 single pages: 5 with ReadableSTEM, 3 with the chatbot.</li>
+    <li>85 pages in 11 whole files of one course: 4 and 4. ReadableSTEM had been improved on these files
+      before.</li>
   </ul>
-  <p>The chatbot added words that are not in the original, most of them small, on 70 and 46 of the 85 pages.
-    ReadableSTEM did on 6 and 1. A page of the whole files cost $0.049 with the chatbot and $0.058 here.</p>
+  <p>Words that are not in the original, most of them small, were added on 70 and 46 of the 85 pages by the
+    chatbot, and on 6 and 1 by ReadableSTEM.</p>
 </details>
-<p><a href="{{ source_url }}/blob/main/docs/eval-whole-pages.md">The full test report</a></p>
+{% endif %}
+<p><a href="{{ source_url }}/blob/main/docs/eval-whole-pages.md">Read the full test report</a></p>

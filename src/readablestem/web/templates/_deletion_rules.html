@@ -2,12 +2,11 @@
    downloadable retention summary (retention_summary.html) both include this, so the two cannot
    differ. `backup_days` is in the context of both. #}
 <ul>
-  <li>A document past its time answers “not found” at once, and an hourly job deletes it and
-    what was made from it. “Delete this document” removes the same rows at once, after a confirm page.</li>
-  <li>Deleting an account removes the person's documents, courses, events and sign-in. A
-    scrambled fingerprint of the address stays until the next day so the day's limits do not
-    reset, and one line of a one-way hash of the account id and the time stays so a restored
-    backup can delete the account again.</li>
-  <li>What remains after deleting: database backups keep a copy for about {{ backup_days }} days
-    (the last good one for longer, if new backups fail), and the model provider's own retention is its own.</li>
+  <li>A document past its time can no longer be opened, and it is deleted within the hour with everything made
+    from it. “Delete this document” removes it at once.</li>
+  <li>Deleting an account removes the person's documents, courses, activity and sign-in. A keyed
+    hash of the address is kept until the next day, to apply that day's limits, and a one-way hash of the
+    account id is kept so that a restored backup cannot bring the account back.</li>
+  <li>Backups keep a copy for about {{ backup_days }} days, or longer if new backups fail. They are used only to
+    restore the service. The AI provider's retention is stated above.</li>
 </ul>

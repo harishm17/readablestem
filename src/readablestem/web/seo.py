@@ -171,8 +171,7 @@ PUBLIC_PAGES = (
     PublicPage(
         "/for-accessibility-offices",
         "For accessibility offices",
-        "where a document goes, who receives it, how long it is kept, and what the tool "
-        "does not do",
+        "where a document goes, who receives it, how long it is kept, and what it does not do",
         (_T + "offices.html", _T + "_who_holds.html", _RECIPIENTS),
     ),
     PublicPage(

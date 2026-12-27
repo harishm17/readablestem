@@ -2,7 +2,7 @@
 {% from "components/fields.html" import field %}
 {% set course_error = field_errors.get("course") %}
 {% if courses or course_error %}
-{% set course_hint %}Read with the course’s notation. {{ notation_words.upload }} <a href="/courses">Your courses</a>{% endset %}
+{% set course_hint %}The course’s notation is used to read the equations. <a href="/courses">Your courses</a>{% endset %}
 {% call(aria) field("course", "Course (optional)", error=course_error, hint=course_hint) %}
   <select id="course" name="course" data-none="No course"{{ aria }}>
     <option value="">No course</option>
@@ -10,5 +10,5 @@
   </select>
 {% endcall %}
 {% else %}
-<p class="hint"><a href="/courses">Add a course</a> to read documents with its notation.</p>
+<p class="hint"><a href="/courses">Add a course</a> to save its notation for your documents.</p>
 {% endif %}

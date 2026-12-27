@@ -81,7 +81,7 @@
     {% endcall %}
     <button type="submit" class="button-secondary">Add symbol</button>
   {% endcall %}
-  <p class="hint">{{ notation_words.course }}</p>
+  <p class="hint">Only you can open this list. The symbols and their meanings are used when the course’s documents are converted; your notes stay private. People who review a shared document see the course’s name and the symbols it uses.</p>
   </div>
 </section>
 
@@ -104,7 +104,7 @@
   {% if attachable %}
   <details class="attach-documents" id="attach-documents">
     <summary>Add documents you have converted ({{ attachable|length }})</summary>
-    <p>They are listed here and show this notation in review. They are not converted again: to have the PDF read with this notation, upload it again for this course.</p>
+    <p>They are listed here and show this notation in review. To convert a PDF with this notation, upload it again for this course.</p>
     {% if people and people.rows %}<p><strong>People with access to this course can open a document as soon as you add it.</strong></p>{% endif %}
     {% call form("course.attach", "/courses/" ~ course.id ~ "/documents") %}
       <fieldset class="field">

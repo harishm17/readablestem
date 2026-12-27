@@ -209,7 +209,7 @@ OFFICE_BUSY_WAIT_S = 60
 UPLOAD_BUSY_WAIT_S = 10
 # A refused upload costs nothing: the probe runs before the daily page count.
 PDF_ADVICE = " Save a copy as a PDF first."
-NOTHING_TAKEN = "Nothing was converted, and no pages were taken from your daily allowance."
+NOTHING_TAKEN = "Nothing was converted or counted."
 # A document made from a source file (LaTeX, Word) has no revised version yet: what carries a
 # decision over to a new version is the picture of the item, and a source item has none.
 SOURCE_REVISE_REFUSED = (
@@ -283,7 +283,7 @@ def upload_error_message(
         # .doc or .ppt: its row says what this installation takes instead; a locked .docx or
         # .pptx (a kind it takes, so no row): a copy without the password.
         + (step or "Save a copy without a password, or save it as a PDF, and upload that."),
-        "office_unsafe": f"{name} has something this tool will not open: macros, content "
+        "office_unsafe": f"{name} has content that cannot be opened safely: macros, content "
         "linked from another file or web address, or far more data inside it than a "
         "document needs. Save a copy without them (put pictures in the file instead of "
         "linking them), or save it as a PDF, and upload that.",
@@ -322,20 +322,18 @@ def upload_error_message(
         # OCR first": that makes exactly the files refused here. One sentence for what
         # happened (the error summary's link), then why and what to do (the field's
         # message, `upload_error_summary`).
-        "scanned": f"{name} is scanned, so this tool cannot convert it. It has no text "
-        f"this tool can use. {NOTHING_TAKEN} If you have the original file (LaTeX, Word or "
+        "scanned": f"{name} is scanned and has no text to convert. "
+        f"{NOTHING_TAKEN} If you have the original file (LaTeX, Word or "
         "PowerPoint), export a PDF from it and upload that instead.",
-        "scanned_ocr": f"{name} is scanned, so this tool cannot convert it. Its text was "
-        "guessed from the images by a text recognition (OCR) program, which is often wrong "
-        f"in math, so it is not used; running OCR again will not help. {NOTHING_TAKEN} If "
+        "scanned_ocr": f"{name} is scanned. Text added by OCR is often wrong in math, so it "
+        f"is not used, and running OCR again will not help. {NOTHING_TAKEN} If "
         "you have the original file (LaTeX, Word or PowerPoint), export a PDF from it and "
         "upload that instead.",
-        "handwritten": f"{name} is handwritten, so this tool cannot convert it. Its hidden "
-        "text, guessed from the handwriting by a tablet or an OCR program, is often wrong in "
-        f"math, so it is not used. {NOTHING_TAKEN} If you have a typed version (LaTeX, Word "
-        "or PowerPoint), export a PDF from it and upload that instead.",
-        "handwritten_no_text": f"{name} is handwritten, so this tool cannot convert it. "
-        f"It has no text this tool can use. {NOTHING_TAKEN} If you have a typed version "
+        "handwritten": f"{name} is handwritten. Text recognized from handwriting is "
+        f"often wrong in math, so it is not used. {NOTHING_TAKEN} If you have a typed version "
+        "(LaTeX, Word or PowerPoint), export a PDF from it and upload that instead.",
+        "handwritten_no_text": f"{name} is handwritten and has no text to convert. "
+        f"{NOTHING_TAKEN} If you have a typed version "
         "(LaTeX, Word or PowerPoint), export a PDF from it and upload that instead.",
         "no_content": f"Every page of {filename or 'this file'} is blank. Check that you "
         "chose the right file.",
@@ -361,8 +359,8 @@ def upload_error_message(
     if code in IMAGE_PAGE_REFUSALS and s.feature_image_pages:
         # Not "cannot convert it": the pages are read when asked for, and this upload did not.
         return (
-            f"{name} {IMAGE_PAGE_WHAT[code]}, which are read only when you ask. "
-            f"{NOTHING_TAKEN} {IMAGE_PAGES_ADVICE} {outcome_words.image_pages_cost(s)}"
+            f"{name} {IMAGE_PAGE_WHAT[code]}, which are converted only when you choose it. "
+            f"{NOTHING_TAKEN} {IMAGE_PAGES_ADVICE}"
         )
     return message
 
@@ -381,26 +379,26 @@ def source_messages(name: str, max_pages: int) -> dict[str, str]:
         "source_zip_limits": f"{name} is too big or has too many files. A project zip may be up "
         f"to {zip_limits()}. Remove what the document "
         f"does not use, or {pdf}",
-        "source_unsafe_zip": f"{name} has a file with a path or a link this tool will not open. "
+        "source_unsafe_zip": f"{name} has a file with an unsafe path or link. "
         f"Zip the project again with plain files only, or {pdf}",
-        "source_unsupported_file": f"{name} has a kind of file this tool does not read (such as "
+        "source_unsupported_file": f"{name} has an unsupported kind of file (such as "
         "an .eps picture or another zip). Convert pictures to PNG, JPEG or PDF and zip the "
         f"project again, or {pdf}",
-        "source_unsafe": f"{name} uses something this tool will not run: a command that starts "
+        "source_unsafe": f"{name} uses something that is not allowed: a command that starts "
         "a program or writes a file, or a path that leaves the project. Remove it, or "
         f"{pdf}",
         "source_no_main": f"No main file was found in {name}. It needs a .tex file with a "
         f"document class and a document body. Check the project, or {pdf}",
         "source_many_mains": f"{name} has more than one main file. Type the name of the one to "
         "convert in “Main file” and upload it again.",
-        "source_beamer": f"{name} is a Beamer slide deck, which this tool cannot convert from "
+        "source_beamer": f"{name} is a Beamer slide deck, which cannot be converted from "
         "source yet. Upload the compiled PDF.",
         # Refused by name (`source.support`): the list is named, so the sentence stays true
         # as it grows.
-        "source_unsupported_class": f"{name} uses a document class this tool cannot read from "
-        f"source yet ({', '.join(sorted(SUPPORT.classes.refused))}). Compile the version "
+        "source_unsupported_class": f"{name} uses a document class that is not supported "
+        f"yet ({', '.join(sorted(SUPPORT.classes.refused))}). Compile the version "
         f"students should see to a PDF and upload that. {NOTHING_TAKEN}",
-        "source_unsupported_package": f"{name} loads a package this tool cannot read yet "
+        "source_unsupported_package": f"{name} loads a package that is not supported yet "
         f"({', '.join(sorted(SUPPORT.packages.refused))}). Compile it to a PDF and upload "
         f"that. {NOTHING_TAKEN}",
         "source_too_many_pages": f"{name} is longer than one conversion takes (about "
@@ -1061,23 +1059,22 @@ def conversions_paused(closed: str, *, kept: bool) -> PageError:
         return PageError(
             503,
             "Conversions for new accounts are paused for today",
-            "The share of today's budget set aside for new accounts has been used up. "
-            f"Uploads from new accounts open again {wait.words}. {nothing} "
+            "New accounts have reached today's limit. Uploads from new accounts open again "
+            f"{wait.words}. {nothing} "
             "Accounts that were invited are not affected.",
             headers=headers,
         )
     if closed == "person":
         return PageError(
             503,
-            "You have used today's budget for a new account",
+            "You have reached today's limit for a new account",
             f"Your uploads open again {wait.words}. {nothing}",
             headers=headers,
         )
     return PageError(
         503,
         "Conversions are paused for today",
-        f"Today's budget for conversions has been used up. New uploads open again {wait.words}. "
-        f"{nothing}",
+        f"The service has reached its daily limit. New uploads open again {wait.words}. {nothing}",
         headers=headers,
     )
 
@@ -1782,7 +1779,7 @@ async def _answer_one(
 
 def scans_note(settings: Settings, item: Placed) -> str:
     """What is said of a document's scanned and handwritten pages when the box was not
-    checked: how many, that they stay pictures, and what reading them would cost ("" when it
+    checked: how many, that they stay pictures, and the limit when they are over it ("" when it
     has none). The upload's answer and the batch page's row both say it, from the stored counts."""
     if not item.scans or not settings.feature_image_pages:
         return ""

@@ -81,6 +81,7 @@ from readablestem.web.compare import (
     FIGURE_REGION_ZOOM,
     HEADING_REGION_ZOOM,
     TABLE_REGION_ZOOM,
+    WORDS,
     CompareGeometry,
     EquationCompare,
     Suggestion,
@@ -659,12 +660,12 @@ def _first_lower(words: str) -> str:
 
 
 def _why(
-    fix: Fix, compare: EquationCompare | None, scan_cost: str = "", not_read: bool = False
+    fix: Fix, compare: EquationCompare | None, scans_offered: bool = False, not_read: bool = False
 ) -> str | None:
     """The one sentence that says what to look at: the difference found, else `why_asked`."""
     if compare is not None and compare.summary:
         return compare.summary
-    return why_asked(fix, scan_cost, not_read)
+    return why_asked(fix, scans_offered, not_read)
 
 
 class SplitBuilder:
@@ -695,7 +696,7 @@ class SplitBuilder:
         self.places = heading_places(self.result)
         self.queue = queue.decisions(self.result)
         self.sizes = resolve_page_sizes(request, job_id, user, self.result)
-        self.scan_cost = outcome.image_pages_cost_offered(get_ctx(request).settings)
+        self.scans_offered = get_ctx(request).settings.feature_image_pages
         self.not_read = outcome.not_read_pages(self.result)
         self.page_count = _page_count(self.view.page_count, self.result)
         self.omitted = set(self.result.omitted_pages)
@@ -837,7 +838,7 @@ class SplitBuilder:
         )
         panel = Panel(
             mode="notice",
-            title="A note from the tool",
+            title="A note about this page",
             subtitle=f"Page {page}",
             status=strings.OPTIONAL_ITEM,
             status_class="pill-optional",
@@ -1038,7 +1039,7 @@ class SplitBuilder:
         elif fix.kind in TEXT_FIX_KINDS and element is not None:
             panel.region_url = f"/jobs/{self.job_id}/regions/{fix.element_id}.png"
             panel.region_size = self.region_size(element, fix.kind)
-            panel.region_alt = f"{item.label} in the PDF, as it is on the page."
+            panel.region_alt = f"{item.label} in the PDF, outlined, with the lines around it."
             if page:
                 panel.change_href = review_url(
                     self.job_id,
@@ -1075,9 +1076,9 @@ class SplitBuilder:
             if fix.pending and proposed:
                 panel.why = PROPOSED_TABLE
             elif (fix.reason and not rebuilt) or not (fix.reason or listed):
-                panel.why = _why(fix, None, self.scan_cost, self._not_read(element))
+                panel.why = _why(fix, None, self.scans_offered, self._not_read(element))
             return
-        panel.why = _why(fix, panel.compare, self.scan_cost, self._not_read(element))
+        panel.why = _why(fix, panel.compare, self.scans_offered, self._not_read(element))
 
     # ------------------------------------------------------------------ evidence in words
 
@@ -2402,11 +2403,11 @@ def render_item_region(
             trim=True,
             cache_as=kept,
         )
-    if fix.kind is Kind.HEADING:
+    if fix.kind in WORDS:
         return page_images.render_region(
             pdf,
             element.page,
-            zoom=HEADING_REGION_ZOOM,
+            zoom=HEADING_REGION_ZOOM if fix.kind is Kind.HEADING else FIGURE_REGION_ZOOM,
             max_side=page_images.REGION_MAX_SIDE_PX,
             clip=clip,
             box=element.bbox,

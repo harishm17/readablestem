@@ -166,8 +166,8 @@
      checks as a typed edit. A form of its own, so the box above is not sent. #}
   {% call form("review.read_cell", "/jobs/" ~ job.id ~ "/tables/" ~ eid ~ "/read-cell", {"class": "inline-form read-cell"}) %}
     {{ table_fields("split") }}<input type="hidden" name="row" value="{{ c.row }}"><input type="hidden" name="col" value="{{ c.col }}">
-    <button type="submit" class="button-secondary" data-role="read-cell" aria-describedby="read-cell-note-{{ eid }}">Read this cell with the model<span class="visually-hidden">: {{ c.position|lower }}</span></button>
-    <p class="hint" id="read-cell-note-{{ eid }}">The model reads the cell from the page; it takes a few seconds and uses part of this document's allowance. What it reads is checked as if you had typed it.{% if not job.is_owner %} {{ REREAD_SHARED_NOTE }}{% endif %}</p>
+    <button type="submit" class="button-secondary" data-role="read-cell" aria-describedby="read-cell-note-{{ eid }}">Read this cell again<span class="visually-hidden">: {{ c.position|lower }}</span></button>
+    <p class="hint" id="read-cell-note-{{ eid }}">Reads the cell from the PDF. It takes a few seconds.{% if not job.is_owner %} {{ REREAD_SHARED_NOTE }}{% endif %}</p>
   {% endcall %}
   {% endif %}
   {% else %}
@@ -259,7 +259,7 @@
   {% if item.values.get("description") %}
   <p class="cmp-none">A picture. Screen readers read your description: “{{ item.values.get("description") }}”</p>
   {% else %}
-  <p class="cmp-none">A picture marked “Not converted”: the tool could not read this table.</p>
+  <p class="cmp-none">A picture marked “Not converted”. This table could not be read.</p>
   {% endif %}
   {% endif %}
 </div>
@@ -324,7 +324,7 @@
 {{ table_box(t.local, "Rows and columns read from the PDF for " ~ name) }}
 {% if t.local_flat %}{{ flat_hint() }}{% endif %}
 {% else %}
-<p>A picture marked “Not converted”: the tool could not read this table.</p>
+<p>A picture marked “Not converted”. This table could not be read.</p>
 {% endif %}
 {% if t.findings %}
 <p class="part-label">What the checks found</p>

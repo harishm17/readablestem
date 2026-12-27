@@ -17,7 +17,6 @@
    first, because nothing happens to them until somebody chooses. #}
 <section aria-labelledby="pending-heading" id="pending">
   <h2 id="pending-heading">Files waiting for you</h2>
-  <p>Nothing is converted or counted until you choose.</p>
   <ul>
     {% for item in pending %}
     <li>{% if item.scans %}<a href="/uploads/{{ item.id }}">Choose what happens to the scanned pages of {{ item.filename }}</a>{% else %}<a href="/uploads/{{ item.id }}">Choose the pages of {{ item.filename }}</a>, too large for one conversion{% endif %}:

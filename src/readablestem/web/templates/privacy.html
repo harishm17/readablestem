@@ -14,7 +14,7 @@
 {{ contents([
   ("upload", "What you may upload"),
   ("retention-at-a-glance", "How long a document is kept"),
-  ("who-else-sees", "Who else sees your documents"),
+  ("who-else-sees", "Services that process your documents"),
   ("account", "Your account"),
   ("cookies", "Cookies and browser storage"),
   ("logs", "What is logged"),
@@ -46,7 +46,7 @@
   finished (kept with the document so that “Try again” asks only for what is missing), the
   converted HTML, a count of the changes made to it and the time of the last one (they make the
   version id its file shows), and your review decisions.</p>
-<p>The review record of a document lists what the tool did, who made each review decision and when,
+<p>The review record of a document lists what was converted, who made each review decision and when,
   and what was not checked. It is made when you ask for it from what is stored with the
   document, so it is deleted with the document, and the decisions a person made go when their
   account is deleted. Print it or save the CSV to keep a copy.</p>
@@ -67,8 +67,7 @@
     will then be deleted.</li>
   <li>If you also check "{{ strings.OPT_IN_LABEL }} ({{ opt_in_days }} days)", it is
     deleted <strong>{{ opt_in_days }} days</strong> after upload. During that time the people
-    who run ReadableSTEM may look at the conversion results to find and fix mistakes in the
-    tool. Both boxes
+    who run ReadableSTEM may look at the conversion results to find and fix mistakes. Both boxes
     are unchecked unless you check them; “Keep for {{ week_days }} days” can be made the default for new
     uploads in <a href="/account">Account</a>.</li>
   <li>Only your own work restarts these times: a review decision, a download, or a change of the
@@ -103,10 +102,9 @@
     until the document is deleted, also when you delete the course first.</li>
 </ul>
 </details>
-<p><a href="/privacy/retention" download>Download the retention summary</a>, one file for a disability or
-  privacy office.</p>
+<p><a href="/privacy/retention" download>Download the retention summary</a> for a disability or privacy office.</p>
 
-<h2 id="who-else-sees">Who else sees your documents</h2>
+<h2 id="who-else-sees">Services that process your documents</h2>
   {# What each company receives is the list of what is sent (web/recipients.py
      `sent_material`): one item per kind of material the settings send, with what is kept
      from the answer. A setting that sends something new adds its item here, and a
@@ -211,11 +209,11 @@
   and at most a number; to notice the same file uploaded twice, it keeps a scrambled
   fingerprint from which the file cannot be rebuilt (“Delete this document” removes it). For each
   review decision, notes also record, in fixed categories and never in words from your
-  document: what kind of item it was (for example an equation or a heading), the reason the
-  tool asked about it or that it did not ask, what you did (kept, edited, replaced, rejected,
-  removed or added), whether the item was read from a page or from LaTeX source, whether the
-  tool showed it to you or you found it, whether the decision covered one item or several,
-  how it was saved, and the tool's version. Totals of these notes are read only when they
+  document: what kind of item it was (for example an equation or a heading), the reason
+  ReadableSTEM asked about it or that it did not ask, what you did (kept, edited, replaced, rejected,
+  removed or added), whether the item was read from a page or from LaTeX source, whether
+  ReadableSTEM showed it to you or you found it, whether the decision covered one item or several,
+  how it was saved, and the version of ReadableSTEM. Totals of these notes are read only when they
   come from at least {{ outcome_min_accounts }} accounts and {{ outcome_min_documents }}
   documents and no one account gives more than {{ (outcome_max_share * 100)|round|int }}% of
   them or of their pages. No cookies or scripts are used for this. These notes are deleted after {{ event_days }}

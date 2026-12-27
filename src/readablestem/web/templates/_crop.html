@@ -16,7 +16,7 @@
 {% set size = item.crop_size %}
 {% if zoom and size %}{% set k = [2, [1, 480 / size[0]]|max]|min %}{% set size = ((size[0] * k)|round|int, (size[1] * k)|round|int) %}{% endif %}
 <div class="crop-box{% if zoom %} crop-zoom{% endif %}">
-  <div class="crop-scroll" role="group" aria-label="PDF picture of {{ item.label|lower }}" tabindex="0">
+  <div class="crop-scroll" role="group" aria-label="The original {{ item.label|lower }}" tabindex="0">
     <img class="crop-image" src="{{ item.crop_url }}"{% if size %} width="{{ size[0] }}" height="{{ size[1] }}"{% endif %} loading="lazy" alt="{{ alt }}">
   </div>
   <p class="crop-more" hidden>Wider than the screen: scroll sideways to see all of it.</p>
