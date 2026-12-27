@@ -312,6 +312,41 @@ def test_a_running_head_and_foot_are_put_back_with_every_line_the_page_does_not_
     ]
 
 
+def test_a_formula_in_a_sentence_is_where_the_page_prints_it():
+    """Not on its whole paragraph, which the review screen would frame and show for each of them.
+    One with no words of the page around it (handwriting) keeps the paragraph's place."""
+    lines = ("Let F(x)=2x be the map and", "take G=3 as its bound.")
+    layer = tuple(
+        LayerLine(
+            n,
+            words,
+            (100.0, 100.0 * n, 100.0 + 10 * len(words), 100.0 * n + 12),
+            tuple(("F", c) for c in words),
+            across=tuple((100.0 + 10 * k, 110.0 + 10 * k) for k in range(len(words))),
+        )
+        for n, words in enumerate(lines, 1)
+    )
+    built = page_reader_build.build_page(
+        0,
+        page_reader_build.Piece(
+            parse_answer(
+                "<page_html><p data-src='L1-L2'>Let \\(F(x)=2x\\) be the map and take \\(G=3\\) "
+                "as its bound.</p><p data-src='box:100,500,500,560'>So \\(z=1\\).</p>"
+                "</page_html><page_report>{}</page_report>"
+            ),
+            ReaderPage(None, (1000, 1000), 2, layer),  # type: ignore[arg-type]
+        ),
+        box=(0.0, 0.0, 1000.0, 1000.0),
+        png=None,
+        model="m",
+    )
+    assert built is not None
+    first, second, unplaced = (e.bbox for e in built.elements if e.kind is Kind.EQUATION)
+    assert first == (140.0, 100.0, 210.0, 112.0)  # the seven characters of "F(x)=2x"
+    assert second == (150.0, 200.0, 180.0, 212.0)
+    assert unplaced == next(e.bbox for e in built.elements if "So " in (e.text or ""))
+
+
 def test_a_formulas_own_number_becomes_the_equations_label_and_a_check_mark_converts():
     r"""`\tag{n}` / `\tag*{n}` is the number of the display it is in (each display has its own;
     one that differs from the block's `data-label` is a decision); in words, a cell or a

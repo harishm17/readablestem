@@ -994,14 +994,17 @@ fieldset.fallback > legend { font-weight: 700; padding: 0; margin: 0 0 var(--spa
   position: absolute; display: block; border-radius: 3px; pointer-events: none;
   left: var(--fl, 0%); top: var(--ft, 0%); width: var(--fw, 100%); height: var(--fh, 100%);
 }
-.box-required .box-frame { border: 2.5px solid var(--pmark-required); box-shadow: 0 0 0 1.5px #fff, inset 0 0 0 1px #fff; background: rgb(253 243 225 / 0.18); }
+.box-required .box-frame { border: 2.5px solid var(--pmark-required); box-shadow: 0 0 0 1px #fff; }
 /* A heading group's heading on a page other than the one its decision counts on: the
    same number, outlined instead of filled, and a thinner frame. */
 .box-repeat .box-frame { border: 2px solid var(--pmark-required); box-shadow: 0 0 0 1px #fff; }
 .box-optional .box-frame { border: 1.5px dashed var(--pmark-optional); box-shadow: 0 0 0 1px #fff; }
 .box-accepted .box-frame { border: 1.5px dotted var(--pmark-accepted); box-shadow: 0 0 0 1px #fff; }
 .box.is-current { z-index: var(--z-raised); }
-.box.is-current .box-frame { border: 2.5px solid var(--pmark-current); box-shadow: 0 0 0 2px #fff, 0 0 0 5px rgb(26 79 160 / 0.25); background: rgb(232 238 250 / 0.15); }
+.box.is-current .box-frame { border: 2.5px solid var(--pmark-current); box-shadow: 0 0 0 1px #fff; }
+/* Another mark's frame is on much the same spot (web.marks.same_spot): one frame there, and
+   this one's while it is pointed at or focused. Its number shows as ever. */
+.box.is-shared:not(:hover, :focus-visible) .box-frame { visibility: hidden; }
 .box:hover .box-frame { border-style: solid; }
 /* The number sits just outside the frame on the left (in the margin, for a heading), or
    in the page margin on the same line for an equation in a line of text. */

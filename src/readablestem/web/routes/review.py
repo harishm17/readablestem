@@ -997,7 +997,7 @@ def page_group_view(
         hint=hint,
         hidden=hidden,
         reading="" if region or by_reader else reading_note(result, pages),
-        read_again=READ_AGAIN if read_again else "",
+        read_again=READ_AGAIN[many] if read_again else "",
         readable=reason in ("handwritten_page", "scanned_page", "unread_page"),
         button=button,
         members=waiting,

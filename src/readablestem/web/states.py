@@ -662,7 +662,7 @@ def gaps_of(job: Facts, left: int, viewer: str = "owner", ctx: Context | None = 
             # row 6): a try asks again for those pages only (`outcome.READ_AGAIN_OUTCOMES`).
             action = replace(
                 missing,
-                label=READ_AGAIN,
+                label=READ_AGAIN[len(words.read_again_pages(data)) > 1],
                 explain="Only the missing pages are converted. They do not count toward your "
                 "daily pages, and your decisions are kept.",
             )
@@ -684,7 +684,7 @@ def _keeps_pictures(job: Facts) -> bool:
 
 # The try that reads again the pages a job asked to be read and could not (`gaps_of`); the
 # review card of such pages offers the same form.
-READ_AGAIN = "Read the pages again"
+READ_AGAIN = ("Read the page again", "Read the pages again")  # one page, several
 
 
 def _offer(

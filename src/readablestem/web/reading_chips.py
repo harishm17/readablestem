@@ -25,6 +25,7 @@ decision is open and for the proposal the other reading was made against.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 
 from markupsafe import Markup
@@ -32,6 +33,7 @@ from markupsafe import Markup
 from readablestem.core.types import (
     Element,
     Fix,
+    Kind,
     OtherSource,
     ReadingAlternatives,
     SymbolAlternative,
@@ -55,6 +57,7 @@ class ChipGroup:
     which: str  # "the 2nd " when the symbol stands more than once, else ""
     said: str  # ... and how it is spoken
     chips: list[Chip]
+    mathml: Markup | None = None  # ... and drawn (None: the LaTeX is shown)
 
 
 @dataclass(frozen=True)
@@ -92,6 +95,13 @@ def phrase(symbol: SymbolAlternative, option: str) -> str:
     return said
 
 
+def _drawn(latex: str) -> Markup | None:
+    from readablestem.pipeline import equation_step
+
+    mathml, checks = equation_step._convert(latex, "inline")
+    return try_sanitize_mathml(mathml) if mathml is not None and not has_errors(checks) else None
+
+
 def _ordinal(n: int) -> str:
     suffix = "th" if 10 <= n % 100 <= 20 else {1: "st", 2: "nd", 3: "rd"}.get(n % 10, "th")
     return f"{n}{suffix}"
@@ -115,7 +125,11 @@ def _group(reading: ReadingAlternatives, index: int) -> ChipGroup:
         whole = reading.apply(index, number)
         chips.append(Chip(phrase(symbol, option), whole, _say(whole, "block")))
     return ChipGroup(
-        symbol.symbol, _which(reading, symbol), _say(symbol.symbol) or symbol.symbol, chips
+        symbol.symbol,
+        _which(reading, symbol),
+        _say(symbol.symbol) or symbol.symbol,
+        chips,
+        _drawn(symbol.symbol),
     )
 
 
@@ -216,16 +230,52 @@ def offered_other_latex(fix: Fix) -> set[str]:
     }
 
 
-def doubt_notes(element: Element | None) -> list[str]:
+def _whole_word(texts: list[str], reading: str, alt: str) -> tuple[str, str]:
+    """The two readings with the rest of the word they stand in: a reader that doubts two
+    letters marks only those ("ce", not "cœ"), which nobody can find in a table. As they are
+    when they stand in no word of `texts`, or in different ones."""
+    found = {
+        (text[m.start() : at], text[at + len(reading) : m.end()])
+        for text in texts
+        for m in re.finditer(r"[^\W\d_]+", text)
+        for at in range(m.start(), m.end())
+        if text.startswith(reading, at) and at + len(reading) <= m.end()
+    }
+    if len(found) != 1 or not (reading.isalpha() and alt.isalpha()):
+        return reading, alt
+    before, after = found.pop()
+    return before + reading + after, before + alt + after
+
+
+def doubt_notes(
+    element: Element | None, fix: Fix | None = None, chips: Chips | None = None
+) -> list[str]:
     """What the reader was unsure of in a block, one line each, for the review card: the
-    reading it wrote, and the other reading (or "unclear" when it gave none). The student's
-    page shows none of it (it is the reviewer's to look at, beside the block's picture)."""
+    reading it wrote, and the other reading (or "unclear" when it gave none), a formula's as it
+    is read aloud, and letters with the word they stand in (`fix` has a table's words). Not a
+    doubt whose other reading is one of the card's choices (`chips`). The
+    student's page shows none of it (it is the reviewer's to look at, beside the block's
+    picture)."""
     if element is None:
         return []
-    return [
-        f"“{d.reading}” may be “{d.alt}”" if d.alt else f"“{d.reading}” is hard to read"
-        for d in element.doubts
-    ]
+    symbols = element.kind is Kind.EQUATION
+    choices = element.alternatives.symbols if chips and element.alternatives else []
+    texts = [element.text or ""]
+    if fix is not None and fix.table is not None:
+        texts += [c.text for c in fix.table.grid.cells]
+    notes = []
+    for doubt in element.doubts:
+        if doubt.alt and any(
+            doubt.reading in s.symbol and any(doubt.alt in o for o in s.options) for s in choices
+        ):
+            continue
+        reading, alt = doubt.reading, doubt.alt
+        if symbols or "\\" in reading + alt:  # a figure's labels may hold a symbol
+            reading, alt = _say(reading) or reading, _say(alt) or alt if alt else ""
+        else:
+            reading, alt = _whole_word(texts, reading, alt)
+        notes.append(f"“{reading}” may be “{alt}”" if alt else f"“{reading}” is hard to read")
+    return list(dict.fromkeys(notes))
 
 
 def slip_notes(element: Element | None, fix: Fix | None) -> list[str]:

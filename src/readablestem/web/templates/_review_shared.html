@@ -36,6 +36,36 @@
 {% endif %}
 {% endmacro %}
 
+{# What the reader said it was unsure how to write in a block (web.reading_chips.slip_notes):
+   not on the student's page, shown so the reviewer can look at the picture and decide. #}
+{% macro slips_card(p) %}
+{{ second_look(p.item) }}
+{% if p.doubts %}
+{% set eid = p.item.element_id %}
+<section class="chips reader-notes" aria-labelledby="doubts-title-{{ eid }}">
+  <h3 id="doubts-title-{{ eid }}" class="part-label">Uncertain {{ "symbols" if p.item.kind == "equation" else "words" }}</h3>
+  <p class="hint">Each line has the words on the student page, then the other way they may read.</p>
+  <ul>{% for note in p.doubts %}<li>{{ note }}</li>{% endfor %}</ul>
+</section>
+{% endif %}
+{% if p.slips %}
+{% set eid = p.item.element_id %}
+<section class="chips reader-notes" aria-labelledby="slips-title-{{ eid }}">
+  <h3 id="slips-title-{{ eid }}" class="part-label">Notes</h3>
+  <p class="hint">Written while reading the picture. Students do not see {{ "it" if p.slips|length == 1 else "them" }}: add the words yourself if they are needed.</p>
+  <ul>{% for note in p.slips %}<li>{{ note }}</li>{% endfor %}</ul>
+</section>
+{% endif %}
+{% if p.layers %}
+{% set eid = p.item.element_id %}
+<section class="chips reader-notes" aria-labelledby="layers-title-{{ eid }}">
+  <h3 id="layers-title-{{ eid }}" class="part-label">Differences from the PDF's text</h3>
+  <p class="hint">Words that differ between the PDF's stored text and the converted page. Students do not see {{ "this note" if p.layers|length == 1 else "these notes" }}. A restored word is already on the student page.</p>
+  <ul>{% for note in p.layers %}<li>{{ note }}</li>{% endfor %}</ul>
+</section>
+{% endif %}
+{% endmacro %}
+
 {# A decision form's error line: `prefix` is the field's name in `item.errors`. #}
 {% macro error_line(item, prefix) %}{{ field_error(prefix ~ "-error-" ~ item.element_id, item.errors.get(prefix)) }}{% endmacro %}
 

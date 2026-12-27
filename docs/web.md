@@ -2573,8 +2573,11 @@ are pushed apart, each by part of the overlap and never so far that a link stops
 middle of its own item. The layout covers every fix of the page, shown or not, so no subset
 overlaps. The work is bounded (`marks.TRIES_PER_MARK`): elements that overlap each other can't be
 separated and stop at the bound. Numbers stand beside the frame, or in the margin for an equation
-in a line of text, and move along their line where they would cover each other
-(`marks._space_tags`). In forced-colors mode the marks keep their own colors, because the page
+in a line of text, and move along their line where they would cover each other, into the other
+margin when the near one is full; those of one line stand in the order of its items, and the open
+decisions get their places first (`marks._space_tags`). A frame has no fill, so the text under it
+stays readable, and of several items on one spot only the first has its frame drawn at rest
+(`marks.same_spot`). In forced-colors mode the marks keep their own colors, because the page
 picture stays white whatever the theme.
 
 **Marks stylesheet.** The CSP allows no inline style, so the positions are in

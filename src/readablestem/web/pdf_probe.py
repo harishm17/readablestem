@@ -514,8 +514,8 @@ def cut_words(page: pymupdf.Page, area: pymupdf.Rect) -> list[pymupdf.Rect]:
     out = []
     for w in glyph_boxes.words(page, flags=pymupdf.TEXT_MEDIABOX_CLIP):
         word = pymupdf.Rect(w[:4])
-        if word.y1 <= area.y0 or word.y0 >= area.y1:
-            continue
+        if not area.y0 < (word.y0 + word.y1) / 2 < area.y1:
+            continue  # the line above or below: its cover would take a "q" of this line with it
         if word.x0 < area.x0 < word.x1 or word.x0 < area.x1 < word.x1:
             out.append(_cover(word))
     return out

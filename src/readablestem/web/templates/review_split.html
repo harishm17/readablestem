@@ -21,7 +21,7 @@
    and the links (UX review BW11). #}
 {% block skip_links %}<a class="skip-link" href="#decision-title">Skip to the decision</a>{% endblock %}
 
-{% from "_review_shared.html" import second_look, error_line, said_line, pdf_said_line, latex_field, alt_fields, equation_ways, other_ways, way, figure_choices, figure_fallback, same_places with context %}
+{% from "_review_shared.html" import second_look, slips_card, error_line, said_line, pdf_said_line, latex_field, alt_fields, equation_ways, other_ways, way, figure_choices, figure_fallback, same_places with context %}
 {% from "_review_shared.html" import hidden_fields as shared_hidden with context %}
 {% from "components/fields.html" import field, field_classes, field_error, field_aria %}
 {% macro hidden_fields() %}{{ shared_hidden("split") }}{% endmacro %}
@@ -44,36 +44,6 @@
 <a class="cancel-edit" href="/jobs/{{ job.id }}/review?item={{ item.element_id }}#decision-title" data-forget-draft>Cancel</a>
 {% endmacro %}
 
-{# What the reader said it was unsure how to write in a block (web.reading_chips.slip_notes):
-   not on the student's page, shown so the reviewer can look at the picture and decide. #}
-{% macro slips_card(p) %}
-{{ second_look(p.item) }}
-{% if p.doubts %}
-{% set eid = p.item.element_id %}
-<section class="chips reader-notes" aria-labelledby="doubts-title-{{ eid }}">
-  <h3 id="doubts-title-{{ eid }}" class="part-label">Uncertain words</h3>
-  <p class="hint">Each line has the words on the student page, then the other way they may read.</p>
-  <ul>{% for note in p.doubts %}<li>{{ note }}</li>{% endfor %}</ul>
-</section>
-{% endif %}
-{% if p.slips %}
-{% set eid = p.item.element_id %}
-<section class="chips reader-notes" aria-labelledby="slips-title-{{ eid }}">
-  <h3 id="slips-title-{{ eid }}" class="part-label">Notes</h3>
-  <p class="hint">Written while reading the picture. Students do not see {{ "it" if p.slips|length == 1 else "them" }}: add the words yourself if they are needed.</p>
-  <ul>{% for note in p.slips %}<li>{{ note }}</li>{% endfor %}</ul>
-</section>
-{% endif %}
-{% if p.layers %}
-{% set eid = p.item.element_id %}
-<section class="chips reader-notes" aria-labelledby="layers-title-{{ eid }}">
-  <h3 id="layers-title-{{ eid }}" class="part-label">Differences from the PDF's text</h3>
-  <p class="hint">Words that differ between the PDF's stored text and the converted page. Students do not see {{ "this note" if p.layers|length == 1 else "these notes" }}. A restored word is already on the student page.</p>
-  <ul>{% for note in p.layers %}<li>{{ note }}</li>{% endfor %}</ul>
-</section>
-{% endif %}
-{% endmacro %}
-
 {# One form of choices, for a second reader's chips and for the other reading of an equation: each
    button posts the whole LaTeX its choice gives as an ordinary edit, and `origin` says which
    kind of choice it was (web.review.CHOICE_ORIGINS). #}
@@ -84,7 +54,7 @@
   {% for group in chips.groups %}
   {% set gid = prefix ~ "-" ~ eid ~ "-" ~ loop.index %}
   <div class="chip-group" role="group" aria-labelledby="{{ gid }}">
-    <p class="chip-lead" id="{{ gid }}">Where the student page has {{ group.which }}<code class="latex">{{ group.symbol }}</code> (said “{{ group.said }}”), {{ who }}:</p>
+    <p class="chip-lead" id="{{ gid }}">Where the student page has {{ group.which }}{% if group.mathml %}{{ group.mathml }}{% else %}<code class="latex">{{ group.symbol }}</code>{% endif %} (said “{{ group.said }}”), {{ who }}:</p>
     <ul class="chip-list">
       {% for chip in group.chips %}
       {% set cid = gid ~ "-" ~ loop.index %}
@@ -950,7 +920,7 @@
         {% for b in page.boxes %}
         {# The link is the clickable area (at least 24 CSS px, overlapping no other mark);
            the frame inside it hugs the item. Both placed by marks.css (web.marks). #}
-        <a id="box-{{ b.element_id }}" class="box box-{{ b.tier }}{% if b.current %} is-current{% endif %}" href="{{ b.href }}"{% if b.current %} aria-current="true"{% endif %}><span class="box-frame" aria-hidden="true"></span><span class="box-tag" aria-hidden="true">{{ b.tag }}</span><span class="visually-hidden">{% if b.tier != "accepted" %}{{ b.tag }}: {% endif %}{{ b.name }}</span></a>
+        <a id="box-{{ b.element_id }}" class="box box-{{ b.tier }}{% if b.current %} is-current{% endif %}{% if b.shared %} is-shared{% endif %}" href="{{ b.href }}"{% if b.current %} aria-current="true"{% endif %}><span class="box-frame" aria-hidden="true"></span><span class="box-tag" aria-hidden="true">{{ b.tag }}</span><span class="visually-hidden">{% if b.tier != "accepted" %}{{ b.tag }}: {% endif %}{{ b.name }}</span></a>
         {% endfor %}
       </div>
       {% if not page.placed %}<p class="page-note">No marks on this page. Every item is in <a href="{{ list_url }}">the list view</a>.</p>{% endif %}

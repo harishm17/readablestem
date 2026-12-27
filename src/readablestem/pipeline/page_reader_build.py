@@ -66,11 +66,12 @@ from collections import Counter
 from collections.abc import Generator, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
-from itertools import pairwise
+from itertools import groupby, pairwise
 from typing import Final, Literal
 
 from readablestem.core import triage
 from readablestem.core.types import (
+    INLINE_MARKER_RE,
     TYPE_OF_ROLE,
     BBox,
     Check,
@@ -362,6 +363,104 @@ def place(src: str | None, piece: Piece, frame: BBox) -> tuple[int, int, int, in
         return _units_of_box((x0, y0, x1, y1), piece)
     numbers = _cited_lines(src)
     return _units_of_lines(numbers, piece.request.layer, frame) if numbers else None
+
+
+def _middle_in(box: BBox, area: BBox) -> bool:
+    x, y = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
+    return area[0] <= x <= area[2] and area[1] <= y <= area[3]
+
+
+_WORD: Final = re.compile(r"[^\W_]{2,}")
+
+
+@dataclass(frozen=True)
+class _Printed:
+    """A word as a line of the PDF prints it: the line, and its characters' places in it."""
+
+    line: int
+    start: int
+    end: int
+    folded: str
+
+
+def _printed_words(lines: Sequence[LayerLine]) -> list[_Printed]:
+    """The words of the lines, none across a change of font (a formula's letters are in one of
+    their own, and may stand right beside a word)."""
+    words = []
+    for at, line in enumerate(lines):
+        start = 0
+        for _, run in groupby(line.glyphs, key=lambda glyph: glyph[0]):
+            text = "".join(char for _, char in run)
+            words += [
+                _Printed(at, start + m.start(), start + m.end(), m.group().casefold())
+                for m in _WORD.finditer(text)
+            ]
+            start += len(text)
+    return words
+
+
+def printed_places(text: str, lines: Sequence[LayerLine]) -> dict[str, BBox]:
+    """Inline equation id -> where the PDF prints it, for a block's `text` (with its markers)
+    printed on `lines`: what stands between the words on either side of it, which the lines have
+    too. Two formulas with no word between them have one place. None for an equation with no such
+    word on either side, or on a line that does not run across the page."""
+    printed = _printed_words(lines)
+    said: list[str] = []
+    before: dict[str, int] = {}  # each equation: how many words of the block are before it
+    for k, part in enumerate(INLINE_MARKER_RE.split(text)):
+        if k % 2:
+            before[part] = len(said)
+        else:
+            said.extend(found.group().casefold() for found in _WORD.finditer(part))
+    match = difflib.SequenceMatcher(None, said, [w.folded for w in printed], autojunk=False)
+    same = [(b.a + k, b.b + k) for b in match.get_matching_blocks() for k in range(b.size)]
+    worded = {printed[at].line for _, at in same}
+    places: dict[str, BBox] = {}
+    for equation, count in before.items():
+        left = max((at for word, at in same if word < count), default=None)
+        right = min((at for word, at in same if word >= count), default=None)
+        if left is None and right is None:
+            continue
+        first, start = (printed[left].line, printed[left].end) if left is not None else (0, 0)
+        last, end = (
+            (printed[right].line, printed[right].start)
+            if right is not None
+            else (len(lines) - 1, len(lines[-1].glyphs))
+        )
+        parts: list[BBox] = []
+        for at in range(first, last + 1):
+            line = lines[at]
+            stop = end if at == last else len(line.glyphs)
+            found = [
+                across
+                for (_, char), across in zip(
+                    line.glyphs[start if at == first else 0 : stop],
+                    line.across[start if at == first else 0 : stop],
+                    strict=False,
+                )
+                if not char.isspace() and char not in ",.;:"
+            ]
+            if found:
+                parts.append((found[0][0], line.bbox[1], found[-1][1], line.bbox[3]))
+        if not parts:
+            continue
+        box = _around(parts)
+        # (the parts of a fraction, a limit: lines of the block's own with none of its words)
+        for at, line in enumerate(lines):
+            x0, y0, x1, y1 = line.bbox
+            if (
+                at not in worded
+                and box[0] <= (x0 + x1) / 2 <= box[2]
+                and min(box[3], y1) - max(box[1], y0) > 0
+            ):
+                box = _around([box, line.bbox])
+        places[equation] = box
+    return places
+
+
+def _around(boxes: Sequence[BBox]) -> BBox:
+    x0, y0, x1, y1 = zip(*boxes, strict=True)
+    return (min(x0), min(y0), max(x1), max(y1))
 
 
 def _cited_lines(src: str) -> list[int]:
@@ -1364,6 +1463,27 @@ class _Walker:
         hint = image_page._clean_literal(src)[:MAX_SOURCE_HINT] if src else None
         return box, usable, hint or None
 
+    def _where_printed(self, out: _Text, src: str | None, box: BBox) -> None:
+        """Give each formula in a sentence the place it is printed at, not its whole paragraph's
+        (`printed_places`): it is what the reviewer is shown, and what is marked. Looked for on
+        the lines the block cites, or those inside the box it gives."""
+        if not out.equations or not src:
+            return
+        cited = set(_cited_lines(src))
+        boxed = _BOX.search(src) is not None
+        lines = [
+            line
+            for line in self.piece.request.layer
+            if line.number in cited or (boxed and _middle_in(line.bbox, box))
+        ]
+        if not lines:
+            return
+        boxes = printed_places(out.text, lines)
+        out.equations = [
+            e.model_copy(update={"bbox": boxes[e.id]}) if e.id in boxes else e
+            for e in out.equations
+        ]
+
     def text_block(
         self,
         node: Node,
@@ -1394,6 +1514,7 @@ class _Walker:
             self.inline(node.children if children is None else children, element_id, box, out)
         out.text = out.text.rstrip()
         out.runs = [r for r in out.runs if r.end <= len(out.text)]
+        self._where_printed(out, node.attrs.get("data-src"), box)
         if not empty and not re.sub(r"\s", "", re.sub(r"⟦[^⟧]*⟧", "x", out.text)):
             self.builder.next_index -= 1 + len(out.equations)
             self.builder.fixes = {

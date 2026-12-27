@@ -14,6 +14,9 @@
 - A page read from its picture says so once, not on every line of it, and a note that holds for several
   figures of a page is one line naming them.
 - The picture beside a question about words shows the lines around them.
+- A formula in a sentence is marked where the page prints it, not on its whole paragraph, so the marks
+  no longer cover the text, and the picture beside the question shows the formula with a few words
+  around it. A table's card lists what was hard to read in it, each as a whole word.
 - Text that a slide hides under another box is no longer put on the student page.
 - A line of the PDF whose bullet or numbers are stored as other letters is no longer added a second time.
 - The font Math1 stores ω as w: it is read as ω.

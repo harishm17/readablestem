@@ -224,6 +224,7 @@ class Box:
     # counts on), "optional" or "accepted"
     tier: str
     current: bool = False
+    shared: bool = False  # another mark's frame is on the same spot (`marks.same_spot`)
 
 
 @dataclass
@@ -987,7 +988,7 @@ class SplitBuilder:
         panel.reason_code = fix.reason
         panel.slips = slip_notes(element, fix)
         panel.layers = layer_notes(element)
-        panel.doubts = doubt_notes(element)
+        panel.doubts = doubt_notes(element, fix, chips_for(element, fix))
         if page:
             panel.show_on_page = self.url(
                 item=fix.element_id, page=page, anchor=f"box-{fix.element_id}"
@@ -1377,6 +1378,14 @@ class SplitBuilder:
         boxes = notes + boxes  # under the fixes' marks, so a paragraph takes no click from them
         if size is None:
             boxes = []
+        # The selected item's frame is the one drawn, then what needs a decision.
+        rank = {"required": 1, "repeat": 2, "optional": 3, "accepted": 4}
+        order = sorted(boxes, key=lambda b: 0 if b.current else rank[b.tier])
+        shared = marks.same_spot(
+            [(b.element_id, e.bbox) for b in order if (e := self.elements.get(b.element_id))]
+        )
+        for box in boxes:
+            box.shared = box.element_id in shared
         return PageView(
             number=number,
             count=self.page_count,
@@ -2200,6 +2209,7 @@ class PageMarks:
     fixes: dict[str, marks.BBox]
     inline: frozenset[str]
     text: tuple[float, float] | None
+    asked: frozenset[str]  # the fixes a person has to decide, or had to
     notes: dict[str, marks.BBox]
     equations: list[Element]  # one for each fix of an equation on the page
 
@@ -2212,6 +2222,7 @@ class PageMarks:
             list(self.fixes.items()),
             sorted(self.inline),
             self.text,
+            sorted(self.asked),
             list(self.notes.items()),
             [(e.id, e.bbox, e.font_size, e.display) for e in self.equations],
         ]
@@ -2228,7 +2239,9 @@ class PageMarks:
             # a click from an equation inside it.
             for boxes, inline in ((self.fixes, self.inline), (self.notes, frozenset[str]())):
                 if boxes:
-                    placed = marks.place(boxes, self.size, inline=inline, text=self.text)
+                    placed = marks.place(
+                        boxes, self.size, inline=inline, text=self.text, asked=self.asked
+                    )
                     rules.extend(_box_rules(m, self.size) for m in placed.values())
         for element in self.equations:
             clip = context_clip(element, self.size)
@@ -2278,11 +2291,13 @@ def page_marks(
     inline = frozenset(
         e.id for e in on_page.values() if e.kind is Kind.EQUATION and e.display == "inline"
     )
+    asked = frozenset(f.element_id for f in result.fixes if f.review == "required")
     return PageMarks(
         size=sizes.get(index),
         fixes=fixes,
         inline=inline,
         text=(left, right) if on_page else None,
+        asked=asked,
         notes=notes,
         equations=equations,
     )

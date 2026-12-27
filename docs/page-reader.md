@@ -199,6 +199,10 @@ the student's page too, and is said to be approximate. The marks it makes where 
   reading the proposal and offers the reader's as the other one. On a typed page the
   reader's reading is served with no crop call. (Before wave 17's S5 the crop's reading was the
   one served on pages with no text layer; "What was measured" says why that changed.)
+- **A formula in a sentence has its own place.** The reader gives a place for a block, not for a
+  formula in it. On a page with a text layer the block's words are matched to the printed lines, and
+  the formula's box is what stands between the words on either side (`printed_places`). Where they
+  can't be matched (handwriting, a scan) it keeps the block's box.
 - **Doubt marks are reviewer-only.** The reader's doubts (what it was unsure of and the other
   way it may read) go on the reviewer's cards and never on the student's page: they were
   needed about a third of the time and cover few of the real trouble spots (see below).

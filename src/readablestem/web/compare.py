@@ -55,7 +55,7 @@ SIGNS = {"-": "minus", "−": "minus", "+": "plus", "±": "plus-minus", "∓": "
 SIGN_CHARS = {"minus": "−", "plus": "+", "plus-minus": "±", "minus-plus": "∓"}
 
 # The compare crop: this many font sizes of page on each side of the equation.
-INLINE_PAD_EM = 4.0
+INLINE_PAD_EM = 7.0  # two or three words
 BLOCK_PAD_EM = 1.5
 VERTICAL_PAD_EM = 0.2  # more pulls in the descenders of the line above
 DEFAULT_FONT_PT = 10.0
