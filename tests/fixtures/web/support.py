@@ -21,6 +21,7 @@ import pymupdf
 from fastapi.testclient import TestClient
 
 from readablestem.config import Settings
+from readablestem.core import structure_move
 from readablestem.core.budget import JobBudget
 from readablestem.core.types import (
     Check,
@@ -40,9 +41,11 @@ from readablestem.core.types import (
 from readablestem.models.fake import FakeVisionClient
 from readablestem.pipeline.assemble import RENDER_META, RENDER_VERSION
 from readablestem.pipeline.speech import SPEECH_VERSION
+from readablestem.web import uploads
 from readablestem.web.app import create_app
 from readablestem.web.auth import set_allowed
 from readablestem.web.db import LARGE_COLUMNS, Job, session_scope
+from readablestem.web.routes import jobs
 from readablestem.web.worker import Worker
 
 SECRETS = (
@@ -105,7 +108,33 @@ def make_pdf(pages: int = 1, text: str = "Kinematics") -> bytes:
         page.insert_text((72, 72), f"{text} page {number + 1}")
     data = doc.tobytes()
     doc.close()
+    _PLAIN[data] = (pages, text)
     return data
+
+
+# Each `make_pdf()` file by what it was made from, and what the upload check said of the first
+# one made so.
+_PLAIN: dict[bytes, tuple[int, str]] = {}
+_CHECKED: dict[tuple, tuple] = {}
+
+
+def _inspect_upload(data: bytes, **asked: Any) -> tuple:
+    """`uploads.inspect_upload`, which starts two confined children for every upload. A plain
+    `make_pdf()` file goes through them once in a run. A later one made and asked about alike
+    gets the same counts, and its moved bytes from the function the child calls, in this
+    process. Every other file goes through the children each time."""
+    made = _PLAIN.get(data)
+    if made is None:
+        return uploads.inspect_upload(data, **asked)
+    key = (made, *sorted(asked.items()))
+    if key not in _CHECKED:
+        pages, found, moved = uploads.inspect_upload(data, **asked)
+        _CHECKED[key] = (pages, found)
+        return pages, found, moved
+    return (*_CHECKED[key], structure_move.move(data, limit=asked.get("max_bytes")))
+
+
+jobs.inspect_upload = _inspect_upload
 
 
 def encrypted_pdf() -> bytes:
