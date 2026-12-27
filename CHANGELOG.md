@@ -35,7 +35,8 @@
 - My documents no longer slows down with documents that have converted only in part: a list of 20 with 5 of
   them takes 25 ms of server time, not 500.
 - “Listen as a student” loads each picture when it is chosen, not all of them with the page. On the demo the
-  page is 21 kB, not 353, and Play is ready in about a second.
+  page is 21 kB, not 353, and Play is ready in about a second. In a long document, Next takes
+  half the time.
 - The storage check at upload adds up a person's documents without reading them: 17 ms for 40 documents, not
   172.
 - The web process holds about a quarter less memory in everyday use (`MALLOC_ARENA_MAX=2`).

@@ -71,7 +71,8 @@
    On a wide window a second column draws the selected item (an equation, a picture, a table):
    the page's .listen-layout. It is for the eyes only (aria-hidden, no focus, no live region)
    and hidden below the width where it would crowd the text. */
-[data-listen-transcript] { max-width: var(--column-max); }
+/* contain: marking the next item lays out the panel beside the transcript, not every item again. */
+[data-listen-transcript] { max-width: var(--column-max); contain: layout; }
 .listen-transcript { list-style: none; margin: 0 0 var(--space-4); padding: 0; }
 /* What sticks covers the top of the window, so anything scrolled into view, by a link, a hash or
    the Tab key, stops below it (WCAG 2.4.11). listen.js keeps --listen-sticky on the page's root. */
