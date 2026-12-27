@@ -25,6 +25,7 @@ from typing import Any
 
 from sqlalchemy import (
     JSON,
+    BindParameter,
     Boolean,
     CheckConstraint,
     Date,
@@ -52,6 +53,7 @@ from sqlalchemy.orm import (
     sessionmaker,
     undefer,
 )
+from sqlalchemy.util import LRUCache
 
 from readablestem.core import structure_move
 
@@ -907,6 +909,34 @@ class RequestToken(Base):
 # --------------------------------------------------------------------------- engine
 
 
+CODE_LENGTH = 64  # a text column up to this long holds ids, codes and hashes, not a person's text
+
+
+class StatementCache(LRUCache[Any, Any]):
+    """SQLAlchemy's cache of prepared statements, without the ones that hold somebody's text.
+
+    The library keeps the first statement of each form with the values it was sent, for as long
+    as the form stays in the cache. So the address in `User.email == email`, or a whole page in
+    an UPDATE, stayed in the process after the account or document was deleted. A statement with
+    a value of a free-text, JSON or bytes column still runs, but is prepared again each time.
+    One written with a named `bindparam`, its value passed beside it, holds nothing and is kept.
+    """
+
+    __slots__ = ()
+
+    def __setitem__(self, key: Any, value: Any) -> None:
+        if not any(_holds_text(bind) for bind in value.binds.values()):
+            super().__setitem__(key, value)
+
+
+def _holds_text(bind: BindParameter[Any]) -> bool:
+    if bind.value is None:
+        return False
+    if isinstance(bind.type, String):  # Text is one too, with no length
+        return bind.type.length is None or bind.type.length > CODE_LENGTH
+    return isinstance(bind.type, JSON | LargeBinary)
+
+
 def make_engine(database_url: str) -> Engine:
     if database_url.startswith("sqlite"):
         if database_url.startswith("sqlite:///") and ":memory:" not in database_url:
@@ -914,7 +944,10 @@ def make_engine(database_url: str) -> Engine:
 
             Path(database_url.removeprefix("sqlite:///")).parent.mkdir(parents=True, exist_ok=True)
         engine = create_engine(
-            database_url, connect_args={"check_same_thread": False}, pool_pre_ping=True
+            database_url,
+            connect_args={"check_same_thread": False},
+            pool_pre_ping=True,
+            execution_options={"compiled_cache": StatementCache(500)},
         )
 
         @event.listens_for(engine, "connect")
@@ -946,7 +979,12 @@ def make_engine(database_url: str) -> Engine:
     # web replica, the cron service for a few seconds an hour and the backup's `psql` stay far
     # under that.
     return create_engine(
-        database_url, pool_pre_ping=True, pool_size=5, max_overflow=5, connect_args=POSTGRES_BOUNDS
+        database_url,
+        pool_pre_ping=True,
+        pool_size=5,
+        max_overflow=5,
+        connect_args=POSTGRES_BOUNDS,
+        execution_options={"compiled_cache": StatementCache(500)},
     )
 
 

@@ -24,6 +24,7 @@ from fixtures.web.support import (
     job_id_from,
     login,
     make_pdf,
+    statement_values,
     token,
     upload,
 )
@@ -377,6 +378,7 @@ def test_deleting_an_account_removes_the_person_and_everything_of_theirs(open_we
     response = delete_account(me)
     assert response.status_code == 303 and response.headers["location"] == "/"
     assert rows_of(open_web, mine) == dict.fromkeys(before, 0)
+    assert CAROL not in statement_values(open_web.ctx)
     with session_scope(open_web.ctx.factory) as session:
         assert session.get(Job, my_job) is None
         blobs = session.scalar(select(func.count()).select_from(Blob).where(Blob.job_id == my_job))
