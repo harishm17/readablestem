@@ -43,7 +43,7 @@ another key, so what it cannot vouch for is encoded again.
 
 The page the web's conversion child makes is only read by the pipeline's own checks of its words;
 the worker makes the page people get from the checked result (`web.finished_page`). So that
-page only names its pictures (`by_name`): encoding them took up to a seventh of a scanned
+page only names its pictures (`by_name`): encoding them took 15 to 18 percent of a scanned
 document's conversion, and the crops they are made from travel and are stored beside it anyway
 (a photographed page's crop is some 7 MB, its encoded picture 0.2). If that page is ever shown,
 because no other could be made, `filled` puts the crops in as they are.
