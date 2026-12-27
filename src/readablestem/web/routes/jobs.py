@@ -13,14 +13,16 @@ while decisions are open; and the language control's POST.
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import logging
 import re
+import threading
 import time
 import unicodedata
 from collections.abc import Callable, Iterator, Mapping
 from dataclasses import asdict, dataclass, replace
-from datetime import datetime
+from datetime import date, datetime
 from functools import partial
 from pathlib import PurePosixPath
 from typing import Annotated, Any, NamedTuple
@@ -604,6 +606,52 @@ def _unchanged(session: Session, job: Job) -> bool:
     return now is not None and tuple(now) == _moves(job)
 
 
+# How many documents are drawn at once. Drawing is work of the one interpreter, so more at once
+# end no sooner: they only take memory, and turns from every small request beside them.
+MAX_DRAWN_AT_ONCE = 2
+_drawing = threading.BoundedSemaphore(MAX_DRAWN_AT_ONCE)
+
+# `session.info` key: the session holds its document's row until the request ends.
+_HOLDS_ROW = "holds_the_row"
+
+
+def _give_back(session: Session) -> None:
+    """Give the session's database connection back to the pool; its next statement takes one
+    again. The objects stay as they were read. A session that holds its row keeps both."""
+    if not session.info.get(_HOLDS_ROW):
+        session.commit()
+
+
+def _drawn(
+    session: Session, job: Job, checked_on: date | None, audience: str = "student"
+) -> tuple[str, DocumentResult]:
+    """`job`'s page made from its stored result, and that result as the render left it.
+
+    The one place a request draws a whole document, which takes seconds. No connection is held
+    for it: ten requests that did would hold all there are (`db.make_engine`), and every other
+    page would wait for a drawing to end. So whoever waits for a turn holds none, what the page is
+    made from is read when the turn comes, and the connection is given back before the drawing.
+    The row can change or go meanwhile: `current_file` and the store in `_remade` ask again."""
+    from readablestem.web.review import rerender_job_html
+
+    def stored_page() -> str | None:
+        html = job.html  # read only when a picture is missing in memory
+        _give_back(session)
+        return html
+
+    held = session.info.get(_HOLDS_ROW)  # others wait for its row: no turn is waited for
+    _give_back(session)
+    with contextlib.nullcontext() if held else _drawing:
+        crops, stored, _ = _crops(session, job.id), job.result_json or {}, job.pictures
+        _give_back(session)
+        result = DocumentResult.model_validate(stored)
+        with drafts.cleaned_equations(job.id):
+            html = rerender_job_html(
+                job, result, crops, checked_on=checked_on, audience=audience, page=stored_page
+            )
+    return html, result
+
+
 def _remade(ctx: AppContext, session: Session, job: Job) -> bool:
     """Make `job`'s HTML file again from its stored result and store it. False when the row
     changed meanwhile: nothing is stored then, and the caller reads the job again.
@@ -612,22 +660,13 @@ def _remade(ctx: AppContext, session: Session, job: Job) -> bool:
     was made from (`_moves`). What the list and the draft gate read of a result
     (`documents.list_facts`, `states.finished_facts`) is stored with it, as the render can open
     a decision (`decoration.settle`): the gate then answers for this file, not the one before."""
-    from readablestem.web.review import rerender_job_html
-
     status, attempts, result_version, output_version = _moves(job)  # before the render
     try:
-        result = DocumentResult.model_validate(job.result_json or {})
         with (
             notation.in_force(ctx.factory, ctx.settings, job.id, session),
             figure_images.recorded() as pictures,
-            drafts.cleaned_equations(job.id),
         ):
-            html = rerender_job_html(
-                job,
-                result,
-                _crops(session, job.id),
-                checked_on=last_decision(session, job),
-            )
+            html, result = _drawn(session, job, last_decision(session, job))
     except Exception as exc:
         if job.html is None or not job.file_current:
             raise  # a review write changed the result: no stored page says what it says
@@ -721,6 +760,7 @@ def current_file[T](
 
     for tries_left in range(RENDER_TRIES, 0, -1):
         last = tries_left == 1
+        session.info[_HOLDS_ROW] = last
         job = job_access(session, job_id, user, VIEW, lock=last, again=True)
         state = allowed(job)
         if job.status == JobStatus.DONE and _out_of_date(job):
@@ -754,19 +794,12 @@ def served_html(ctx: AppContext, session: Session, job: Job, state: output.Expor
     if not state.draft:
         return job.html or ""
     from readablestem.pipeline.assemble import CHECKER
-    from readablestem.web.review import rerender_job_html
 
     try:
         checked_on = last_decision(session, job)
 
         def make() -> str:
-            result = DocumentResult.model_validate(job.result_json or {})
-            crops = _crops(session, job.id)
-            with drafts.cleaned_equations(job.id):
-                html = rerender_job_html(
-                    job, result, crops, checked_on=checked_on, audience=CHECKER
-                )
-            return output.marked(html, state)
+            return output.marked(_drawn(session, job, checked_on, CHECKER)[0], state)
 
         with notation.in_force(ctx.factory, ctx.settings, job.id, session) as options:
             made_from = (
@@ -776,6 +809,7 @@ def served_html(ctx: AppContext, session: Session, job: Job, state: output.Expor
                 checked_on,
                 None if options is None else options.model_dump_json(),
             )
+            _give_back(session)  # somebody else may be drawing it: the wait holds none either
             return drafts.page_of(job.id, made_from, make)
     except Exception as exc:
         log_exception(logger, "draft_page_not_remade", exc, job_id=job.id)
