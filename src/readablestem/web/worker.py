@@ -32,6 +32,9 @@ queue is safe with several workers or instances:
   outside twice is "conversion_interrupted", offered "Try again"). The conversion thread
   below is that call; model requests, spend reservations, progress and every database write
   stay in this process.
+- The finished file is made before the job is done (`_page_ahead`, `web.finished_page`), in
+  another child, and stored as current if nothing it says changed meanwhile, so the first
+  person to open the document does not wait for it.
 - Every job has a time limit (`job_time_limit_s`). Past it the worker stops extending
   the lease, cancels the conversion (which kills the child within a fraction of a second),
   fails the job with "timeout" and moves on to the next job, so one hung document cannot

@@ -719,7 +719,9 @@ smaller; charts, diagrams and anything else (flagged figures and scanned pages t
 PNG unless the JPEG is at most half its size, which happens for raster charts that are
 photographs or JPEG scans; an image with transparency is kept. MuPDF does the encoding,
 so there is no new dependency, and the bytes depend only on the crop and the figure
-type, so a stored result re-renders to the same file. Equation images are not touched.
+type, so a stored result re-renders to the same file. A file made again takes the images whose crop
+did not change from the stored file (`figure_images.take_back`, docs/web.md) instead of encoding
+them again. Equation images are not touched.
 
 A figure's box is close, not exact. Where its edge runs through a line of text that is in the
 file as another block's words or as its own caption, the picture is cut just clear of that line

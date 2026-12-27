@@ -565,7 +565,7 @@ worker go on. The child is limited to `CONVERSION_MEMORY_MB` of address space (d
 twice the PDF; resident memory is lower: about 0.5 GB for 6 to 30 pages, about 2 GB for a dense
 100-page document) and 4 times the job's time limit in CPU seconds, and is killed at the job's time limit, when the job is deleted or taken over, and
 at shutdown. Web service and child share the service's RAM: while a job converts, expect the web
-process plus one child, and if the service has a memory limit make it 4 GB (docs/deploy-railway.md,
+process plus one child (the finished page is made by a second one after the first has ended), and if the service has a memory limit make it 4 GB (docs/deploy-railway.md,
 "Memory, CPU and request size"). Do not set `CONVERSION_MEMORY_MB` below 1536: the table detector's ONNX runtime then
 hangs instead of failing, and the job ends as `timeout`. What to look for:
 
@@ -582,6 +582,7 @@ hangs instead of failing, and the job ends as `timeout`. What to look for:
 | `conversion_child_timeout` | The converter's own backstop fired (the worker's limit normally does first: `job_timeout`, `error_code=timeout`). `conversion_child_died signal=24` is the CPU limit |
 | `conversion_child_protocol` | The child sent something that is not the protocol (a bug, or a compromised child): the job is failed `conversion_crashed`. Treat repeated ones on one account as an incident |
 | `conversion_child_unreaped` | A child did not die within 5 s of SIGKILL (a process stuck in the kernel); check the host |
+| `page_ahead_failed` (`error_type`) | The document is done, but its student file could not be made ahead of the first view (`web/finished_page.py`: `PageFailed` is a child that ended with an error, `TimeoutExpired` one that took over 120 s). The first view makes it, in the web process: slower for that person, nothing is lost. Many at once mean the host is short of memory or processor time |
 | `conversion_abandoned` | No longer expected for a hung MuPDF; it would mean a callback in the web process (the database) hung |
 
 A crashed or out-of-memory child fails the job at once; it is not requeued, so one poison PDF

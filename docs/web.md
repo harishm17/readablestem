@@ -2513,6 +2513,20 @@ is `convert_isolated`, which has `convert_pdf`'s signature.
   child also loads the table models, which `PRELOAD_TABLE_MODELS` no
   longer does in the web process (the models would only sit in memory there). On one vCPU the
   imports and the model load take longer (deploy.md, "Sizing": 4-5 s for the models alone).
+- *The finished file.* The file the conversion writes knows no job: not its version line, its
+  file name (the title of last resort), a part's page numbers in the longer file, or the decisions
+  carried from an earlier version. So before the document is called done, a second child
+  (`python -m readablestem.web.finished_page`) makes the file again from the checked result and the
+  crops, as the first view would (`Worker._page_ahead`). It is confined like the first and never
+  sees the PDF; it gets its input as a pickle on standard input, from the parent, and answers with
+  JSON and the page, which the parent does not unpickle. `Worker._write_result` stores that page as
+  current only if everything it was made from (`finished_page.PageInputs`: the result, the crops,
+  the title, the contact line, the file name, the version, the day of the last decision) is what the
+  row holds in the transaction that stores it. A title set in between, a child that failed or one
+  that took over `finished_page.LIMIT_S` (120 s) means the conversion's own file is stored marked out
+  of date, and the first view makes it. The cost is one more start of Python (about 2 s) and the
+  render, on the conversion's side of the clock: nobody is waiting on a request, and the web process
+  serves everybody else meanwhile.
 - *Still in the web process.* Not conversions: the sample document's crops (`web/sample.py`,
   once per process, from a file shipped in the repository) and what the review screen cuts
   through `web/page_images.py`, which already uses the probe's child.
@@ -3831,9 +3845,9 @@ symbol-list and bulk accepts, an undo), `page_edit` (a page edit), `language`, `
 `contact`, `rerun` (the worker finished a job that already had a file) and `converted` (the
 first file of a job or the sample: sets the time, leaves the count at 1). A write that leaves the
 output alone (keeping the document 7 more days, adding or removing a share, a download) does not
-call it. The lazy render of a stale page (`routes.jobs.current_file`, also the one a new release
-causes) writes the stamp from the job and does not count, so the first view of a job, whose file
-the pipeline wrote with no job to name, moves nothing. The counter is separate from
+call it. The file made at the end of a conversion (`web.finished_page`) and the lazy render of a stale
+page (`routes.jobs.current_file`, also the one a new release causes) write the stamp from the job
+and do not count. The counter is separate from
 `result_version`, which stays what the review forms read; the draft confirm reads this one.
 
 A decision is one transaction: lock the job row, refuse a form from an out-of-date page
@@ -3843,7 +3857,7 @@ against the PDF included; alt text through `validate.clean_alt`, then `check_alt
 a `ReviewEdit` (its `after` snapshot also records the review version the write made, so
 Undo can find the write's edits), set the fix status (`accepted`, `edited`, `rejected`)
 and `Fix.reviewed` in `result_json`, mark the HTML file out of date (`jobs.html_stale`)
-and count the write (`jobs.result_version`). The file is made again with
+and count the write (`jobs.result_version`). After a change the file is made again with
 `pipeline.assemble.render_html`, and its static checks re-run (`result_json.html_checks`,
 listed on the job page), when somebody asks for it: download, view, the Canvas version or
 the job page. Every route that hands out a file or a word about it goes through one door,
@@ -3857,7 +3871,13 @@ the current file, and a slow render makes a review click wait only then. A zip a
 document in the same way, and leaves out one that stopped being ready while the others were
 made. A run of clicks therefore costs one render, not one each, and the figure images in it are kept per crop (`pipeline.figure_images`, 15 minutes,
 64 MB); measured on a 12-page document with 52 crops, a click went from 210 ms of CPU to
-58 ms. The student note's date is the day of the last
+58 ms.
+After a restart, a pause or somebody
+else's deletion (which empties that memory) the images are read back from the stored file itself,
+which holds every one of them: `jobs.pictures` keeps, per image, the SHA-256 of its crop and of its
+bytes in the file (about 130 bytes an image, no content), so only a picture that changed is encoded
+again. The record is a column of the job and goes with it.
+The student note's date is the day of the last
 decision, not of the render. A page made by an older renderer is out of date in the same
 way: the page carries the render version in its head (`<meta name="readablestem-render">`,
 `pipeline.assemble.RENDER_VERSION`, raised with any change to the sheet, the markup, the
