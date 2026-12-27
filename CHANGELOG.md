@@ -44,6 +44,8 @@
 - A deleted document leaves more of the web process's memory: also its “Listen as a student” transcript,
   a finished page of it and its pictures. What another process deletes leaves it on a timer: transcripts
   after ten minutes, figures after fifteen, page pictures after an hour.
+- In a Word or LaTeX table, a cell that holds only a picture, or a picture beside a formula, says “(picture
+  below)” instead of reading as empty. In a very large Word table each picture follows its row, once.
 
 ## Pipeline 0.5.42, render 19 (2026-12-27): the whole site redrawn and reworded, and review asks only what matters
 

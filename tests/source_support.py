@@ -156,7 +156,7 @@ LOSSES: dict[str, Loss] = {
     "cell_picture": Loss(
         _article("\\begin{tabular}{ll}Pump & \\includegraphics{t1.png}\\\\\\end{tabular}"),
         None,
-        "Pump",
+        ">(picture below)<",
         files=("t1.png",),
         figures=1,
         decision="source_table_picture",
