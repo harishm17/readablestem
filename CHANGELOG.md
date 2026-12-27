@@ -15,6 +15,10 @@
 - A finished document opens at once the first time. Its page is made before the document is called done,
   which comes a few seconds later than before. A long document of scans then opens in under a second, not
   half a minute, and is ready to read sooner overall. The job page names that step.
+- A short document is ready a second or two sooner: no second process is started to make its page.
+- What the web process takes from a process that reads an uploaded file is bounded in every case, Word and
+  PowerPoint files and requests to the model included. One that a hostile file had taken over could write until
+  the web process ran out of memory.
 - After an edit, pictures that did not change are no longer encoded again, also after a restart.
 - A question about a decorative picture no longer appears and then goes away by itself.
 - Checking a Word file at upload takes a fifth of the time, and each PDF starts its check sooner.
@@ -59,6 +63,9 @@
 - A connection to the model provider that is not made in 10 seconds is tried again, as a refused one is.
 - A deleted account's address leaves the web process's memory with it. The database library kept some
   addresses, course names and sign-in ids until a restart, with the statements it had prepared.
+- Many people opening drafts, or waiting for a document, at the same moment no longer stop the site. Twenty
+  drafts at once made every page wait half a minute and refused some; a request now uses one database
+  connection, not two.
 
 ## Pipeline 0.5.42, render 19 (2026-12-27): the whole site redrawn and reworded, and review asks only what matters
 

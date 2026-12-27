@@ -1038,6 +1038,22 @@ def session_scope(factory: sessionmaker[Session]) -> Generator[Session]:
         session.close()
 
 
+@contextmanager
+def read_scope(factory: sessionmaker[Session], held: Session | None) -> Generator[Session]:
+    """A session for reads of its own. With `held`, the session the caller is working in, it reads
+    over that one's connection, and neither writes, commits nor ends anything of `held`'s.
+
+    A request that holds a connection must not ask the pool for a second one: ten such requests
+    hold all ten (`make_engine`), and each waits for the others until the pool gives up (30 s),
+    with every other page behind them. The objects are read anew, not shared with `held`."""
+    if held is None:
+        with session_scope(factory) as session:
+            yield session
+        return
+    with Session(held.connection(), join_transaction_mode="rollback_only") as session:
+        yield session
+
+
 # For a query that reads the large columns of every row it returns, or a row handed out of its
 # session: `session.get(Job, id, options=LARGE_COLUMNS)`, `select(Job).options(*LARGE_COLUMNS)`.
 LARGE_COLUMNS = (undefer(Job.result_json), undefer(Job.html))

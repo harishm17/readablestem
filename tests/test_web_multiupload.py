@@ -137,10 +137,12 @@ def test_the_files_are_checked_side_by_side_only_in_the_free_places_for_uploads(
             running += 1
             most = max(most, running)
             lock.notify_all()
-            beside = lock.wait_for(lambda: running > 1, timeout=0.5)
-        if beside and data == while_bob_sends:
-            bob.start()
-            time.sleep(0.5)
+            before_bob = bool(while_bob_sends) and most < 3
+            beside = lock.wait_for(lambda: running > 1, timeout=20 if before_bob else 0.5)
+            if before_bob and data == while_bob_sends:
+                bob.start()
+            if before_bob:  # the two wait for Bob's, however long it takes to come
+                lock.wait_for(lambda: most > 2, timeout=20)
         time.sleep(0.05)
         with lock:
             running -= 1

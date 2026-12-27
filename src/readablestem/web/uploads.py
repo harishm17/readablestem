@@ -602,7 +602,9 @@ def _run_child(args: list[str], data: bytes, timeout_s: float) -> bytes:
         # no secrets, and confined: no other process's environment, no network. MuPDF's own
         # messages (stderr) are discarded, never logged.
         env = child_env(moved=isinstance(data, structure_move.Moved))
-        completed = sandbox.run_confined(command, env, data, timeout_s)
+        completed = sandbox.run_confined(
+            command, env, data, timeout_s, max_output=sandbox.MAX_JSON_OUTPUT
+        )
     except subprocess.TimeoutExpired:
         raise UploadRejected("too_slow") from None
     except OSError:
@@ -828,7 +830,9 @@ def outline_starts_isolated(data: bytes, *, timeout_s: float = OUTLINE_TIMEOUT_S
     command = [sys.executable, "-m", "readablestem.web.pdf_probe", "outline"]
     try:
         env = child_env(moved=isinstance(data, structure_move.Moved))
-        completed = sandbox.run_confined(command, env, data, timeout_s)
+        completed = sandbox.run_confined(
+            command, env, data, timeout_s, max_output=sandbox.MAX_JSON_OUTPUT
+        )
         if completed.returncode != 0:
             return []
         answer = json.loads(completed.stdout.decode("utf-8").strip().splitlines()[-1])
@@ -877,7 +881,7 @@ def check_word_isolated(data: bytes) -> tuple[office_convert.Census, int]:
     the conversion is: the file's census and the pages it will count as, or `UploadRejected`
     with the category the Office route uses for the same file. Nothing is converted."""
     command = [sys.executable, "-m", "readablestem.web.office_convert", "--check"]
-    out = _office_child(command, data, WORD_CHECK_TIMEOUT_S)
+    out = _office_child(command, data, WORD_CHECK_TIMEOUT_S, max_output=sandbox.MAX_JSON_OUTPUT)
     try:
         answer = json.loads(out.partition(b"\n")[0].decode("utf-8"))
     except ValueError:
@@ -899,8 +903,14 @@ def _run_office_child(
     data: bytes, soffice: str, timeout_s: float
 ) -> tuple[bytes, office_convert.Census]:
     command = [sys.executable, "-m", "readablestem.web.office_convert", soffice, str(timeout_s)]
-    out = _office_child(command, data, timeout_s + OFFICE_OVERHEAD_S, soffice=soffice)
+    room = sandbox.MAX_JSON_OUTPUT
+    out = _office_child(
+        command, data, timeout_s + OFFICE_OVERHEAD_S,
+        max_output=room + office_convert.MAX_PDF_BYTES, soffice=soffice,
+    )  # fmt: skip
     header, _, body = out.partition(b"\n")
+    if len(header) > room:
+        raise UploadRejected("office_failed")
     try:
         answer = json.loads(header.decode("utf-8"))
     except ValueError:
@@ -935,14 +945,19 @@ def _office_pipes() -> set[str]:
 
 
 def _office_child(
-    command: list[str], data: bytes, timeout_s: float, *, soffice: str | None = None
+    command: list[str],
+    data: bytes,
+    timeout_s: float,
+    *,
+    max_output: int,
+    soffice: str | None = None,
 ) -> bytes:
     """The stdout of an Office child (`web.office_convert`) given `data`, confined
     (`sandbox.confined`: LibreOffice writes only its private folder; with `soffice`, the program
     it runs, its install is executable and it makes its pipe in `_OFFICE_PIPE_DIR`, removed
     here), in a process group of its own that is ended with it (`sandbox.stop`);
-    `UploadRejected("office_failed")` where it cannot start, `"office_slow"` where it does not end
-    in `timeout_s`."""
+    `UploadRejected("office_failed")` where it cannot start or writes more than `max_output`,
+    `"office_slow"` where it does not end in `timeout_s`."""
     libreoffice = soffice is not None
     sockets = (_OFFICE_PIPE_DIR,) if libreoffice else ()
     programs = (office_convert.install_folder(soffice),) if soffice is not None else ()
@@ -960,14 +975,16 @@ def _office_child(
         except OSError:
             raise UploadRejected("office_failed") from None
         try:
-            out, _ = child.communicate(data, timeout=timeout_s)
+            with child:
+                try:
+                    return sandbox.exchange(child, data, timeout_s, max_output=max_output)
+                finally:
+                    sandbox.stop(child, group=True)  # LibreOffice starts helpers
         except subprocess.TimeoutExpired:
             raise UploadRejected("office_slow") from None
         except OSError:
             raise UploadRejected("office_failed") from None
         finally:
-            sandbox.stop(child, group=True)  # LibreOffice starts helpers
             for pipe in (_office_pipes() - before) if libreoffice else ():
                 with contextlib.suppress(OSError):
                     os.unlink(pipe)
-    return out
