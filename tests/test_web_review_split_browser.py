@@ -106,7 +106,7 @@ def walk(page, site, job: str, check) -> None:
     page.locator(".error-summary").wait_for()
     check("refused edit")
     page.goto(url)
-    page.get_by_role("button", name="Keep it as it is (equation 1)").click()
+    page.get_by_role("button", name="Keep plain ω (equation 1)").click()
     page.wait_for_url(f"{url}?item=p1-e6")
     wait_images(page)
     check("decision 2: figure")
@@ -259,7 +259,7 @@ def test_focus_moves_to_the_next_decisions_heading_after_each_decision(site, bro
     context, page = open_page(browser, site)
     url = f"{site.base}/jobs/{job}/review"
     page.goto(url)
-    page.get_by_role("button", name="Keep it as it is (equation 1)").click()
+    page.get_by_role("button", name="Keep plain ω (equation 1)").click()
     page.wait_for_url(f"{url}?item=p1-e6")
     _wait_focus(page, "decision-title")
     status = page.get_by_role("status")
@@ -292,7 +292,9 @@ def test_the_whole_review_can_be_done_without_javascript(site, browser, job):
         "Equation 1: Saved. Students get this version." in page.get_by_role("status").inner_text()
     )
     # Decision 2: write better alt text.
-    page.get_by_label("Alt text for figure 1").fill("A car drives along a road from a house.")
+    page.get_by_label("Short description (alt text) for figure 1").fill(
+        "A car drives along a road from a house."
+    )
     page.get_by_role("button", name="Save changes (figure 1)").click()
     page.wait_for_url(f"{url}?item={GROUP}")
     # Decision 3: the group, one button for all three.
@@ -324,14 +326,14 @@ def test_typing_a_fix_then_pressing_accept_keeps_the_fix_without_javascript(site
     )  # closed by default
     field = page.get_by_label("LaTeX for equation 1")
     field.fill(r"\boldsymbol{\omega}")
-    page.get_by_role("button", name="Keep it as it is (equation 1)").click()
+    page.get_by_role("button", name="Keep plain ω (equation 1)").click()
     summary = page.locator(".error-summary")
     assert "You changed the LaTeX." in summary.inner_text()
     assert page.get_by_label("LaTeX for equation 1").input_value() == r"\boldsymbol{\omega}"
     # Save edit is now the main (filled) button; Accept is not.
     save, accept = (
         page.get_by_role("button", name=n).evaluate("e => getComputedStyle(e).backgroundColor")
-        for n in ("Save changes (equation 1)", "Keep it as it is (equation 1)")
+        for n in ("Save changes (equation 1)", "Keep plain ω (equation 1)")
     )
     assert accept != save
     page.get_by_role("button", name="Save changes (equation 1)").click()

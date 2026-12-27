@@ -100,7 +100,9 @@ def walk(browser, site, job: str, page, check) -> None:
     other.goto(f"{url}?item=p1-e6")
     page.get_by_role("button", name="Looks right (figure 1)").click()
     page.wait_for_url(f"{url}?item={GROUP}")
-    other.get_by_label("Alt text for figure 1").fill("A car drives along a road from a house.")
+    other.get_by_label("Short description (alt text) for figure 1").fill(
+        "A car drives along a road from a house."
+    )
     other.get_by_role("button", name="Save changes (figure 1)").click()
     other.locator(".stale-notice").wait_for()
     check(other, "stale write refused")
@@ -111,7 +113,7 @@ def walk(browser, site, job: str, page, check) -> None:
     page.goto(f"{url}/list")
     check(page, "list view")
     page.goto(f"{url}?item=p1-e6")
-    page.get_by_label("Alt text for figure 1").fill(ALT)
+    page.get_by_label("Short description (alt text) for figure 1").fill(ALT)
     sign_out_elsewhere(browser, site)
     page.get_by_role("button", name="Save changes (figure 1)").click()
     page.get_by_role("heading", name="Please sign in again").wait_for()
@@ -246,7 +248,7 @@ def test_stale_undo_and_anyway_work_without_javascript(site, browser, job):
     other.goto(url)
     # Out of date: the other tab decides first.
     other.get_by_role("button", name="Use bold ω in equation 1").click()
-    page.get_by_role("button", name="Keep it as it is (equation 1)").click()
+    page.get_by_role("button", name="Keep plain ω (equation 1)").click()
     notice = page.locator(".stale-notice")
     assert "Your choice was not saved" in notice.inner_text()
     assert "Equation 1 is now: edited by you." in notice.inner_text()
@@ -277,7 +279,7 @@ def test_typed_text_survives_the_session_ending(site, browser, job):
     context, page = open_page(browser, site)
     url = f"{site.base}/jobs/{job}/review?item=p1-e6"
     page.goto(url)
-    page.get_by_label("Alt text for figure 1").fill(ALT)
+    page.get_by_label("Short description (alt text) for figure 1").fill(ALT)
     sign_out_elsewhere(browser, site)
     page.get_by_role("button", name="Save changes (figure 1)").click()
     page.get_by_role("heading", name="Please sign in again").wait_for()
@@ -287,7 +289,7 @@ def test_typed_text_survives_the_session_ending(site, browser, job):
     page.get_by_label("Email address").fill(ALICE)
     page.get_by_role("button", name="Sign in").click()
     page.wait_for_url(url)  # back on the same decision
-    field = page.get_by_label("Alt text for figure 1")
+    field = page.get_by_label("Short description (alt text) for figure 1")
     assert field.input_value() == ALT
     note = page.locator(".kept-draft")
     assert note.inner_text() == "What you typed before is back here. It is not saved yet."
@@ -297,7 +299,7 @@ def test_typed_text_survives_the_session_ending(site, browser, job):
     page.wait_for_url(re.compile(rf"item={GROUP}"))
     page.goto(url)
     assert page.locator(".kept-draft").count() == 0
-    assert page.get_by_label("Alt text for figure 1").input_value() == ALT
+    assert page.get_by_label("Short description (alt text) for figure 1").input_value() == ALT
     context.close()
 
 
@@ -305,7 +307,7 @@ def test_signing_out_in_the_tab_forgets_its_drafts(site, browser, job):
     context, page = open_page(browser, site)
     url = f"{site.base}/jobs/{job}/review?item=p1-e6"
     page.goto(url)
-    page.get_by_label("Alt text for figure 1").fill(ALT)
+    page.get_by_label("Short description (alt text) for figure 1").fill(ALT)
     stored = page.evaluate("Object.keys(sessionStorage).filter(k => k.includes('draft'))")
     assert stored == [f"readablestem.draft:/jobs/{job}/review/p1-e6"]
     page.get_by_role("button", name="Sign out").click()
@@ -314,5 +316,5 @@ def test_signing_out_in_the_tab_forgets_its_drafts(site, browser, job):
     sign_in(page, site.base, ALICE)
     page.goto(url)
     assert page.locator(".kept-draft").count() == 0
-    assert page.get_by_label("Alt text for figure 1").input_value() != ALT
+    assert page.get_by_label("Short description (alt text) for figure 1").input_value() != ALT
     context.close()

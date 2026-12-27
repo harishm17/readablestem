@@ -376,7 +376,7 @@ def vendor_sentence(settings: Settings) -> str:
     else:
         what = f"the {parts} in your file, with a little nearby text,"
     why = " and ".join(["to read them", *slots["why"]])
-    first = f"Pictures of {what} go to {models} {why}."
+    first = f"{models} get pictures of {what.rstrip(',')}, {why}."
     trained = f"{vendor} says it does not train its models on them, and neither do we."
     return " ".join([first, *slots["with"], *slots["asked"], trained])
 

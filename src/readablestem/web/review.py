@@ -92,6 +92,7 @@ from readablestem.core.types import (
     TableGrid,
     grid_problems,
 )
+from readablestem.pipeline.assemble import equation_number
 from readablestem.pipeline.notices import TEXT_DECISION_KINDS, TEXT_NOTICE_OF
 from readablestem.pipeline.page_type import KEPT_IMAGE_REASONS, KEPT_PAGE_REASONS
 from readablestem.pipeline.speech import SPEECH_VERSION
@@ -391,13 +392,15 @@ def group_fixes(result: DocumentResult) -> list[FixGroup]:
 def item_numbers(result: DocumentResult) -> dict[str, int]:
     """element_id -> 1-based number within its kind, in reading order. Stable while the
     reviewer works (unlike a position in the review order, which changes after every
-    decision), so "Equation 3" means the same equation in every message."""
+    decision), so "Equation 3" means the same equation in every message. Equations that are
+    named by their printed number (`_printed_equations`) are counted after the others."""
     position = _positions(result)
+    printed = _printed_equations(result)
     numbers: dict[str, int] = {}
     for kind in GROUP_KINDS:
         ordered = sorted(
             (f.element_id for f in result.fixes if f.kind is kind and not is_kept_image(f)),
-            key=position.__getitem__,
+            key=lambda element_id: (element_id in printed, position[element_id]),
         )
         numbers.update({element_id: i for i, element_id in enumerate(ordered, start=1)})
     # A page kept as a picture is named by its page (`item_labels`), not as a figure.
@@ -411,10 +414,11 @@ _PRINTED_TABLE_NUMBER = re.compile(r"\s*table\s+(\d+(?:[.\-]\d+)*[a-z]?)\b", re.
 
 def item_labels(result: DocumentResult) -> dict[str, str]:
     """element_id -> the item's name in messages ("Equation 3", "Table 4"). Numbers count
-    within a kind (`item_numbers`), except that tables carry the number their captions
-    print when every table has a "Table N" caption and no two share one: a table the
-    detector missed would otherwise shift every number, and the card titled "Table 3"
-    would show the caption "Table 4"."""
+    within a kind (`item_numbers`), except where the document prints its own. Tables carry the
+    number their captions print when every table has a "Table N" caption and no two share one:
+    a table the detector missed would otherwise shift every number, and the card titled
+    "Table 3" would show the caption "Table 4". An equation carries its printed number
+    ("Equation 2.4"), and the others are then "Unnumbered equation 3"."""
     from readablestem.web.messages import KIND_LABELS
 
     numbers = item_numbers(result)
@@ -423,6 +427,15 @@ def item_labels(result: DocumentResult) -> dict[str, str]:
         if fix.element_id in numbers and fix.element_id not in labels:
             kind = KIND_LABELS.get(fix.kind, fix.kind.value.title())
             labels[fix.element_id] = f"{kind} {numbers[fix.element_id]}"
+    if numbered := _printed_equations(result):
+        for fix in result.fixes:
+            if fix.kind is Kind.EQUATION and not is_kept_image(fix):
+                number = numbered.get(fix.element_id)
+                labels[fix.element_id] = (
+                    f"Equation {number}"
+                    if number
+                    else f"Unnumbered equation {numbers[fix.element_id]}"
+                )
     captions = {e.id: e.caption for e in result.elements if e.kind is Kind.TABLE}
     printed: dict[str, str] = {}
     for fix in result.fixes:
@@ -435,6 +448,18 @@ def item_labels(result: DocumentResult) -> dict[str, str]:
     if len(set(printed.values())) == len(printed):
         labels.update({eid: f"Table {number}" for eid, number in printed.items()})
     return labels
+
+
+def _printed_equations(result: DocumentResult) -> dict[str, str]:
+    """element_id -> the number printed beside the equation ("2.4"). Empty when two equations
+    share one (chapters joined in one file): a name must mean one item."""
+    shown = {f.element_id for f in result.fixes if f.kind is Kind.EQUATION and not is_kept_image(f)}
+    printed = {
+        e.id: number
+        for e in result.elements
+        if e.id in shown and (number := equation_number(e.equation_label))
+    }
+    return printed if len(set(printed.values())) == len(printed) else {}
 
 
 def _kept_image_labels(result: DocumentResult) -> dict[str, str]:

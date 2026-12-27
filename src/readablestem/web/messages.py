@@ -233,19 +233,19 @@ CHECK_MESSAGES: dict[tuple[str, str], str] = {
         "brackets. Correct it from your PDF."
     ),
     ("image_page.single_reading", "single_reading_no_box"): (
-        "This equation was read once, with the whole page, and not again from a close-up. "
+        "Read once, with the whole page, and not again from a close-up. "
         "Compare it symbol by symbol."
     ),
     ("equation.reader_reading", "reader_reading"): (
-        "This equation was read once, with the whole page, and not again from a close-up. "
+        "Read once, with the whole page, and not again from a close-up. "
         "Compare it symbol by symbol."
     ),
     ("image_page.single_reading", "single_reading_reader"): (
-        "This equation was read once, with the whole page, and not again from a close-up. "
+        "Read once, with the whole page, and not again from a close-up. "
         "Compare it symbol by symbol."
     ),
     ("image_page.single_reading", "single_reading_crop_failed"): (
-        "This equation was read once, with the whole page. A close-up of it could not be read. "
+        "Read once, with the whole page. A close-up of it could not be read. "
         "Compare it symbol by symbol."
     ),
     ("image_page.omitted_region", "omitted_region"): (
@@ -911,7 +911,7 @@ UNKNOWN_CHECK_MESSAGE = "A check did not pass, so compare it with your PDF close
 # A table check with no sentence of its own is still named by the part of the table it is about,
 # so the reviewer is told where to look (rows, headers, words, maths), not only that one failed.
 UNKNOWN_TABLE_CHECK_MESSAGE = (
-    "A check on the {part} of this table did not pass, so compare them with the picture."
+    "Compare the {part} of this table with the picture: a check on them did not pass."
 )
 TABLE_CHECK_PARTS = {
     "table.grid": "rows and columns",

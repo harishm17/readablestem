@@ -13,7 +13,7 @@
     <input type="hidden" name="version" value="{{ result_version }}"><input type="hidden" name="view" value="{{ view }}"><input type="hidden" name="after" value="review">{% if view == "list" and decision_filter.query %}<input type="hidden" name="flt" value="{{ decision_filter.query }}">{% endif %}
     <button type="submit" class="button-secondary" data-role="omit-page-card" aria-describedby="leave-count-{{ pg.key }}-{{ n }}">Leave page {{ n }} out</button>
   {% endcall %}
-  <p class="hint" id="leave-count-{{ pg.key }}-{{ n }}">The student page says it is not there.{% if drops > 1 %} {{ drops }} decisions waiting on it go with it.{% endif %} You can put it back.</p>
+  <p class="hint" id="leave-count-{{ pg.key }}-{{ n }}">The student page says it is not there.{% if drops > 1 %} Its {{ drops }} open decisions go with it.{% endif %} You can put it back.</p>
 </div>
 {% endfor %}
 {% endif %}

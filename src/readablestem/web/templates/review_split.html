@@ -161,6 +161,7 @@
   </div>
 </div>
 {% elif p.suggestion or item.offers_accept %}
+{% set keep = p.suggestion.keep if p.suggestion else "Keep it as it is" %}
 <div class="decision-bar" role="group" aria-label="Your answer for {{ name }}" data-decide-form="decide-{{ eid }}" data-yields>
   {{ error_line(item, "actions") }}
   <div class="decide-row" id="actions-{{ eid }}" tabindex="-1">
@@ -168,11 +169,11 @@
     <button type="submit" form="suggest-{{ eid }}" class="button" data-role="suggest">{{ p.suggestion.label }}<span class="visually-hidden"> in {{ name }}</span></button>
     {% endif %}
     {% if item.offers_accept %}
-    <button type="submit" form="decide-{{ eid }}" name="action" value="accept" class="{{ 'button-secondary' if (anyway or p.suggestion) else 'button' }}" data-role="accept"{% if anyway %} data-tone="caution" aria-describedby="accept-note-{{ eid }}"{% endif %}>{{ "Keep it as it is" if anyway else item.accept_label }}<span class="visually-hidden"> ({{ name }})</span></button>
+    <button type="submit" form="decide-{{ eid }}" name="action" value="accept" class="{{ 'button-secondary' if (anyway or p.suggestion) else 'button' }}" data-role="accept"{% if anyway %} data-tone="caution" aria-describedby="accept-note-{{ eid }}"{% endif %}>{{ keep if anyway else item.accept_label }}<span class="visually-hidden"> ({{ name }})</span></button>
     {% endif %}
     {{ bar_link("latex-" ~ eid, "Edit the LaTeX", name) }}
   </div>
-  {% if item.offers_accept and anyway %}<p class="hint decide-note" id="accept-note-{{ eid }}">Keep it as it is: students get the different meaning.</p>{% endif %}
+  {% if item.offers_accept and anyway %}<p class="hint decide-note" id="accept-note-{{ eid }}">{{ keep }}: students get the different meaning.</p>{% endif %}
 </div>
 {% else %}
 {{ error_line(item, "actions") }}
@@ -714,7 +715,7 @@
     <li><a href="/jobs/{{ job.id }}/symbols?view=split">Symbols</a></li>
     {% endif %}
     <li><a href="{{ list_url }}">List view</a></li>
-    <li><a href="/help/review">How reviewing works</a></li>
+    <li class="review-help"><a href="/help/review">How reviewing works</a></li>
   </ul>
   <div class="review-title">
     <h1>Review <span class="review-file">{{ job.filename }}</span></h1>

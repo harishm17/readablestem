@@ -15,7 +15,7 @@
   <button type="submit" name="read" value="no" class="link-button">Take it back<span class="visually-hidden">: not read against the {{ source }} yet</span></button>
   {% else %}
   <button type="submit" name="read" value="yes" class="button-secondary" aria-describedby="read-through-note">I have read {{ "all " ~ pages ~ " pages" if pages > 1 else "it" }} against the {{ source }}</button>
-  <p class="hint" id="read-through-note">The student page then says so, with the date, until something is changed.</p>
+  <p class="hint" id="read-through-note">Students see the date you read it, until the document changes.</p>
   {% endif %}
 {% endcall %}
 {% endmacro %}

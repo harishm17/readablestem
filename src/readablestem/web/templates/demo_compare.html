@@ -19,8 +19,9 @@
 <p class="hint">Converted on {{ shown.credit.date|day }}. {% if shown.pages|selectattr("questions")|list %}The questions are the ones the tool asked;
   nobody has answered them.{% else %}No person has corrected it.{% endif %}</p>
 <ul class="actions">
-  <li><a href="/demo">Read the whole converted page</a></li>
-  <li><a href="/demo/listen">Listen to it</a></li>
+  <li><a href="/demo">Read the whole page</a></li>
+  <li><a href="#read-aloud">Hear the equations</a></li>
+  <li><a href="/demo/listen">Listen to the page</a></li>
 </ul>
 
 {% for page in shown.pages %}
@@ -29,10 +30,11 @@
 <div class="panes">
   <div class="pane">
     <h3 class="card-title">The PDF</h3>
+    <a class="to-page" href="#students-{{ page.number }}">Skip to what students get</a>
     <a class="compare-sheet" href="/demo/source.pdf#page={{ page.number }}">{{ picture(page.picture, "Page " ~ page.number ~ " of the PDF. Opens the PDF.", lazy=not loop.first) }}</a>
   </div>
   <div class="pane">
-    <h3 class="card-title">What students get</h3>
+    <h3 class="card-title" id="students-{{ page.number }}">What students get</h3>
     <div class="compare-doc converted">{{ page.html }}</div>
   </div>
 </div>

@@ -2151,7 +2151,7 @@ def live_check(
     context = {
         "check": check,
         "eid": element_id,
-        "label": f"Equation {item_numbers(result).get(element_id, 0)}",
+        "label": item_labels(result).get(element_id, "Equation"),
         "mathml": try_sanitize_mathml(check.mathml),
         "status": live_status(check),
     }

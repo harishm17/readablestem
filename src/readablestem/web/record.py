@@ -77,8 +77,7 @@ STATEMENT = (
     "document. The accessibility office makes that judgment."
 )
 KEEP_NOTE = (
-    "This record is made from what the tool keeps about the document, and that is deleted "
-    "with the document. Print this page or save the CSV file to keep it."
+    "This record is deleted with the document. Print this page or save the CSV file to keep it."
 )
 # The decision words, by the `ReviewEdit.action` and the status the decision left.
 ACTION_WORDS = {

@@ -547,10 +547,13 @@ mtable[data-aligned-rows="false"] mtd[columnalign="left"] { padding-left: 0.4em;
 .review-links a { display: inline-flex; align-items: center; min-height: var(--target-min); }
 .review-head .stopping-line { grid-column: 1 / -1; margin: var(--space-2) 0 0; color: var(--ink-muted); }
 @media (max-width: 40rem) {
-  /* One under the other: a long file name beside the links ran under them at 320px. */
-  .review-head { grid-template-columns: minmax(0, 1fr); }
-  .review-links { justify-self: start; gap: 0 var(--space-4); }
-  .review-head > .steps { justify-self: start; }
+  /* The way back and the links share a row, so the question starts higher; the title and the
+     steps have one each. Help is in the menu. */
+  .review-head { display: flex; flex-wrap: wrap; gap: 0 var(--space-4); }
+  .review-head .back-link { flex: 1 1 8rem; }
+  .review-links { gap: 0 var(--space-4); }
+  .review-help { display: none; }
+  .review-title, .review-head > .steps { flex: 1 1 100%; }
   .review-links a { min-height: 2.75rem; }
 }
 
@@ -858,14 +861,14 @@ button[data-tone="quiet"]:hover { background: var(--surface); color: var(--ink);
 .keys dd { margin: 0; }
 kbd { border: 1px solid var(--border-control); border-bottom-width: 2px; border-radius: 4px; padding: 0 var(--space-1); background: var(--bg); }
 
-/* The decision bar: the answer, in one block after what it rests on. While that is longer than
-   the window the bar stays at its foot; what takes focus is scrolled clear of it. */
-@media (min-height: 40rem) {
+/* The decision bar: the answer, in one block after what it rests on. In a large window, with the
+   picture beside it, the bar stays at the foot while the rest is longer than the window, and what
+   takes focus is scrolled clear of it. In a small one it would cover what is being judged. */
+@media (min-height: 50rem) and (min-width: 64rem) {
   .decision-bar { position: sticky; bottom: 0; z-index: 2; }
   .bar-form { display: contents; }
-  html:has(.decision-bar) { scroll-padding-bottom: 14rem; }
+  html:has(.decision-bar) { scroll-padding-bottom: 10rem; }
 }
-@media (min-height: 40rem) and (min-width: 64rem) { html:has(.decision-bar) { scroll-padding-bottom: 10rem; } }
 .decision-bar {
   margin: var(--space-4) 0 var(--space-3); padding: var(--space-3) 0;
   background: var(--bg); border-top: 2px solid var(--accent);
@@ -1630,6 +1633,7 @@ section + #upload > h2 { font-size: var(--step-3); }
 .compare-sheet img { display: block; width: 100%; height: auto; }
 .compare-doc { padding: var(--space-3) var(--space-5); border: 1px solid var(--border-subtle); min-width: 0; }
 @media (max-width: 51.99rem) { .compare-page .panes { grid-template-columns: minmax(0, 1fr); } }
+@media (min-width: 52rem) { .compare-page .to-page { display: none; } }
 /* On a phone the document gets the whole column, as at /demo: which of its equations take focus
    to be scrolled was decided for that width. */
 @media (max-width: 40rem) {

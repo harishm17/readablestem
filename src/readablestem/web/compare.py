@@ -459,6 +459,7 @@ class Suggestion:
     LaTeX with only that letter's style changed to the PDF's ("Use bold ω")."""
 
     label: str  # the button: "Use bold ω"
+    keep: str  # the button beside it, which leaves the student page as it is: "Keep plain ω"
     latex: str  # posted as an edit, so it goes through the same checks as a typed one
 
 
@@ -610,7 +611,8 @@ def suggest_fix(element: Element | None, fix: Fix, compare: EquationCompare) -> 
     checked = check_equation_edit(element, fix, latex)
     if checked.mathml is None or checked.meaning or checked.unchanged:
         return None
-    return Suggestion(f"Use {style} {meaning[0].letter}", latex)
+    row = meaning[0]
+    return Suggestion(f"Use {style} {row.letter}", f"Keep {row.proposal} {row.letter}", latex)
 
 
 # --------------------------------------------------------------------------- regions

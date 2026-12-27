@@ -290,7 +290,7 @@ def test_the_whole_review_is_decided_and_undone_by_keyboard_with_focus_on_the_ne
         assert state["tag"] == "h2" and state["id"] == "decision-title", state
         assert text in state["text"], state
 
-    tab_to(page, "^Keep it as it is")
+    tab_to(page, "^Keep plain ω")
     activate(page)
     lands_on_heading("Decision 2 of 3: Does this describe the figure?")
     tab_to(page, "^Looks right")

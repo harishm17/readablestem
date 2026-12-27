@@ -46,7 +46,7 @@ from readablestem.web.sample import DEMO_DIR
 router = APIRouter()
 
 # What is shown: pages of the PDF (from 1) and equations of the stored result (element ids).
-PAGES = (4, 8, 9)
+PAGES = (3, 8, 9)
 EQUATIONS = ("p3-e9", "p4-e6", "p8-e16")
 
 PICTURES = "/demo/compare/pictures/"
@@ -254,12 +254,13 @@ class _Builder:
         return self.labels.get(fix.element_id, "This item")
 
     def _notes(self, number: int) -> list[tuple[str, str]]:
-        return [
-            (self._named(f), why_asked(f) or "")
-            for group in group_fixes(self.result)
-            for f in group.optional
-            if self.elements[f.element_id].page + 1 == number
-        ]
+        """The optional items of a page; those with the same reason are named together."""
+        named: dict[str, list[str]] = {}
+        for group in group_fixes(self.result):
+            for f in group.optional:
+                if self.elements[f.element_id].page + 1 == number:
+                    named.setdefault(why_asked(f) or "", []).append(self._named(f))
+        return [(" and ".join(names), why) for why, names in named.items()]
 
 
 # --------------------------------------------------------------------------- the converted page

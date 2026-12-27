@@ -739,7 +739,7 @@ def read_pages_step(job: Facts, settings: Settings | None) -> Step | None:
         "Convert the remaining pages",
         f"/jobs/{job.id}/read-pages",
         form=True,
-        explain="Converts this document again, these pages included. Your decisions stay, and "
+        explain="Reads the whole document again, with these pages. Your decisions stay, and "
         "it uses none of your daily pages.",
     )
 

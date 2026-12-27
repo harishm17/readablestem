@@ -519,10 +519,9 @@ WAITING_BUDGET = (
     "Your document stays in the queue and starts then; you can leave this page."
 )
 
-# A finished document nobody has opened (`states`, "not_checked").
-NOT_OPENED = (
-    "Nobody has opened the converted file yet. Compare it with the original before students get it."
-)
+# A finished document nobody has opened (`states`, "not_checked"). What to do about it stands
+# after it on the document's page (`_job_status.html`), as for one that was opened.
+NOT_OPENED = "Nobody has opened the converted file yet."
 
 # The same while the model service is down (`web.provider_health`): the worker claims nothing.
 # A finished document whose stored result this version cannot read: a newer version of the tool

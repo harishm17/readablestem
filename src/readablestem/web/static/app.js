@@ -749,13 +749,28 @@ document.addEventListener("htmx:beforeRequest", function (event) {
     if (image.complete && image.naturalWidth === 0 && image.getAttribute("src")) failed();
   }
 
+  // A picture of one item that did not load: said above it, with the way to the page's picture.
+  function pictureFailed(image) {
+    image.classList.add("image-failed");
+    var pair = image.closest(".pair");
+    var says = document.createElement("p");
+    var link = document.createElement("a");
+    link.href = "#page-view";
+    link.textContent = "Compare with the whole page";
+    says.className = "hint";
+    says.append("This picture did not load. ", link, " or reload to try again.");
+    var enlarge = pair && pair.querySelector(".enlarge-link");
+    if (enlarge) enlarge.remove();
+    ((pair && pair.querySelector(".pair-head")) || image.closest(".crop-box") || image).after(says);
+  }
+
   function watchImages() {
     var note = document.querySelector(".page-failed");
     document.querySelectorAll(".page-image, .region-image, .cmp-image, .crop-image").forEach(function (image) {
       var isPage = image.classList.contains("page-image");
       retryOnce(image, function () {
         if (isPage && note) note.hidden = false;
-        else image.classList.add("image-failed");
+        else pictureFailed(image);
       });
     });
   }
