@@ -783,6 +783,12 @@ times slower than normal, with generated files; times are as measured there):
   1000-draw file took 14.2 s, though the upload refuses it. A render past the limit gives
   "The image could not be made." (503) for that picture and leaves the review screen working.
   A stored document was taken by the probe first, so its render is no longer than its probe.
+- **The regions a revised upload is compared by** (`page_images.region_looks`: pages left out, and
+  pictures and equations added by hand, at most 120 at the upload). One such child draws all those of
+  a file, each within the same 20 s, and gives only a digest of each. One that ends on a region, or
+  is stopped, costs that region and not the others: a new child goes on. Code running through one
+  page could give wrong digests for later pages of the same file, which decides only whether that
+  person's own edits are put back; the two files compared never share a process.
 - **MuPDF's repair path.** A file with no usable cross-reference table is rebuilt by
   scanning for objects, including every object stream. A file that lists 80,000 objects took
   the probe 11.6 s and 85 MB; 200,000 objects (451 KB), 4 million objects in one stream

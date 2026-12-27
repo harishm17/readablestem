@@ -83,12 +83,13 @@ the probe's code ("handwritten", "scanned", ...). Nothing from the document is l
 from __future__ import annotations
 
 import inspect
+import itertools
 import logging
 import os
 import re
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any, Protocol
@@ -1419,9 +1420,9 @@ class Worker:
 
     def _compare_ahead(self, attempt: _Attempt) -> dict[tuple[int, carry_edits.Box | None], bool]:
         """Draw and compare, before the store's transaction, every region carry-over will ask
-        about (`carry_edits.regions_compared`), with the lease beaten as it goes: two drawings
-        a region for a revised upload, so a long list held the job's row lock for minutes and
-        let the lease run out under it. The store looks the answers up and draws only what
+        about (`carry_edits.regions_compared`), with the lease beaten as it goes: a revised
+        upload has up to two drawings a region, and a long list must neither hold the job's row
+        lock nor let the lease run out under it. The store looks the answers up and draws only what
         changed meanwhile (`_carry_decisions`). Never fails the conversion: a problem leaves
         the answers to be drawn in the store, as before."""
         answers: dict[tuple[int, carry_edits.Box | None], bool] = {}
@@ -1433,15 +1434,15 @@ class Worker:
                 )
                 if job is None or earlier is None or earlier.own:
                     return answers
-                same = self._unchanged(session, job, earlier)
                 regions = carry_edits.regions_compared(
                     carry_edits.with_omitted_back(earlier.result)
                 )
+                compared = self._unchanged(session, job, earlier, regions)
             beaten = time.monotonic()
-            for page, box in regions:
+            for region, same in zip(regions, compared, strict=True):
+                answers[region] = same
                 if attempt.cancelled.is_set():
                     break
-                answers[(page, box)] = same(page, box)
                 if time.monotonic() - beaten >= self.lease_s / 3:
                     self._beat(attempt)
                     beaten = time.monotonic()
@@ -1449,39 +1450,27 @@ class Worker:
             log_exception(logger, "carry_compare_failed", exc, job_id=attempt.claim.job_id)
         return answers
 
-    def _unchanged(self, session: Session, job: Job, earlier: Earlier) -> carry_edits.Unchanged:
-        """Does a page, or a region of it, look the same in the earlier file and in the new
-        one? A try-again is the same file, so yes. Else both are drawn the same way and the
-        pictures compared; a file that cannot be read, or a drawing that fails, is "no"."""
+    def _unchanged(
+        self,
+        session: Session,
+        job: Job,
+        earlier: Earlier,
+        regions: Sequence[carry_snapshot.Region],
+    ) -> Iterator[bool]:
+        """Does each region (a page, or a box on it) look the same in the earlier file and in the
+        new one? A try-again is the same file, so yes. Else both are drawn the same way, each by
+        one child process (two at once, as the review screen may have), and the pictures
+        compared as they come; a file that cannot be read, or a drawing that fails, is "no"."""
         if earlier.own:
-            return lambda page, box: True
+            return itertools.repeat(True, len(regions))
         new_pdf = self._upload_of(session, job.id)
         if earlier.looks is not None:  # a snapshot: the earlier PDF is not kept with it
-            return carry_snapshot.unchanged_after(earlier, new_pdf)
+            return carry_snapshot.unchanged_after(earlier, new_pdf, regions)
         old_pdf = self._upload_of(session, earlier.source_id)
-        if new_pdf is None or old_pdf is None:
-            return lambda page, box: False
-        if new_pdf == old_pdf:
-            return lambda page, box: True
-        from readablestem.web import page_images
-
-        def same(page: int, box: tuple[float, float, float, float] | None) -> bool:
-            try:
-                drawn = [
-                    page_images.render_region(
-                        pdf,
-                        page,
-                        zoom=carry_snapshot.COMPARE_ZOOM,
-                        max_side=carry_snapshot.COMPARE_MAX_SIDE_PX,
-                        clip=box,
-                    )
-                    for pdf in (old_pdf, new_pdf)
-                ]
-            except page_images.RenderFailed:
-                return False
-            return drawn[0] == drawn[1]
-
-        return same
+        if new_pdf is None or old_pdf is None or new_pdf == old_pdf:
+            return itertools.repeat(new_pdf is not None and new_pdf == old_pdf, len(regions))
+        drawn = (carry_snapshot.looks_of(pdf, regions) for pdf in (old_pdf, new_pdf))
+        return (old is not None and old == new for old, new in zip(*drawn, strict=True))
 
     def _carry_decisions(
         self,
@@ -1508,15 +1497,12 @@ class Worker:
             # The earlier file with its omitted pages back, so what was decided or edited
             # on a page before it was left out is found like anything else.
             old = carry_edits.with_omitted_back(earlier.result)
-            drawn: list[carry_edits.Unchanged] = []
 
             def unchanged(page: int, box: carry_edits.Box | None) -> bool:
                 # Drawn ahead (`_compare_ahead`), or now for a region not drawn then.
                 if (page, box) in compared:
                     return compared[(page, box)]
-                if not drawn:
-                    drawn.append(self._unchanged(session, job, earlier))
-                return drawn[0](page, box)
+                return next(self._unchanged(session, job, earlier, [(page, box)]))
 
             edits = carry_edits.carry_structure(
                 old,

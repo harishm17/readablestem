@@ -1874,7 +1874,8 @@ elements and fixes (pages left out included; no HTML, notices or stats), the SHA
 crop in place of the crop (a fingerprint is all carry-over uses of one; only the pictures and
 equations added by hand keep their bytes, because they are copied onto the new file), the
 structural review edits, a digest of how each region carry-over compares looked in the earlier
-PDF (so "this page looks the same" can be answered without that PDF), and the earlier file's
+PDF (so "this page looks the same" can be answered without that PDF; one child process draws
+them all, `page_images.region_looks`, each with the time and the memory cap of a review image), and the earlier file's
 name. Nothing about the earlier document's deletion time is changed by taking it. If it cannot
 be taken the upload goes through as before. The worker removes it in the same transaction as
 the carry (`carry_snapshot.peek`), whether or not anything carried; every deletion of a job

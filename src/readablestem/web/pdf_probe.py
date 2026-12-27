@@ -38,7 +38,7 @@ Besides counting pages it refuses, before any quota is spent:
   image_pages`, `FEATURE_IMAGE_PAGES` on) a document of scanned or handwritten pages is
   accepted: the conversion reads them from an image of the page (ADR 0007).
 
-The review screen uses the same child, with the same memory cap, for two more things
+The review screen uses the same child, with the same memory cap, for more things
 (`web.page_images` is the caller):
 
 - `python -m readablestem.web.pdf_probe render PAGE ZOOM MAX_SIDE [--clip X0,Y0,X1,Y1]
@@ -52,6 +52,11 @@ The review screen uses the same child, with the same memory cap, for two more th
   in the child), so no slice of a line or a word shows; `--trim 1` paints over the words
   its left and right edges cut, leaving the region as asked (an equation's compare
   crop). On any failure it writes nothing and exits with status 2.
+- `python -m readablestem.web.pdf_probe looks ZOOM MAX_SIDE REGION...` draws each region as
+  `render` does (`PAGE`, or `PAGE:X0,Y0,X1,Y1`) and prints, as soon as it is drawn, a line with
+  the SHA-256 of its PNG, or `-` where the file has no such region
+  (`web.page_images.region_looks`). A drawing that fails in any other way ends the child with
+  status 2: the caller starts another for the regions after the last line.
 - `python -m readablestem.web.pdf_probe extract PAGES SHRINK` writes a new PDF of the listed
   0-based pages (comma-separated, in that order) to stdout, for converting a large file in
   parts (`web.routes.parts`); with SHRINK `1` the pictures sharper than `SHRINK_ABOVE_DPI`
@@ -90,6 +95,7 @@ exits after one answer.
 
 from __future__ import annotations
 
+import hashlib
 import heapq
 import json
 import logging
@@ -932,6 +938,29 @@ def _render_main(args: list[str], data: bytes) -> int:
     return 0
 
 
+def _looks_main(args: list[str], data: bytes) -> int:
+    """The `looks` mode (module text). The file is opened again for each region, as a child for
+    each did: a page that was turned to be read is not turned twice."""
+    for region in args[2:]:
+        page, _, box = region.partition(":")
+        try:
+            png = render(
+                data,
+                page=int(page),
+                zoom=float(args[0]),
+                max_side=int(args[1]),
+                clip=_rect(box) if box else None,
+            )
+            said = hashlib.sha256(png).hexdigest()
+        except ProbeRejected as exc:
+            if exc.code == "too_large":  # no room left, which a new child may have
+                raise
+            said = "-"
+        sys.stdout.write(said + "\n")
+        sys.stdout.flush()  # the parent gives each region its own time
+    return 0
+
+
 def _read_pdf(cap: bool) -> bytes:
     """The PDF on stdin. Where the parent says the server vouches it is moved, `for_pages` takes
     it as it is; every other bytes are moved by this child, so with `cap` (this process is the
@@ -958,11 +987,13 @@ def main(argv: list[str] | None = None, *, cap: bool = False) -> int:
         return 0
     if args and args[0] == "check":
         return _check_main(args[1:])
-    if args and args[0] in {"render", "sizes", "text", "outline"}:
+    if args and args[0] in {"render", "looks", "sizes", "text", "outline"}:
         data = _read_pdf(cap)
         try:
             if args[0] == "render":
                 return _render_main(args[1:], data)
+            if args[0] == "looks":
+                return _looks_main(args[1:], data)
             if args[0] == "text":
                 said = region_text(data, page=int(args[1]), clip=_rect(args[2]))
                 sys.stdout.write(json.dumps({"ok": True, "text": said}) + "\n")
