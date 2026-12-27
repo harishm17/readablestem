@@ -29,7 +29,7 @@ from fixtures.web.support import (
     token,
 )
 from readablestem.pipeline.page_type import ImagePageCount
-from readablestem.web import access
+from readablestem.web import access, uploads
 from readablestem.web.db import Event, Job, QuotaDay, session_scope
 from readablestem.web.uploads import CheckKilled, UploadRejected
 
@@ -182,31 +182,43 @@ def test_the_files_are_checked_side_by_side_only_in_the_free_places_for_uploads(
     assert most == 1 and len(jobs_of(web)) == 14
 
 
-def test_files_that_hang_keep_another_persons_upload_waiting_only_briefly(web, monkeypatch):
-    """Two of them are checked before their turn, in places another person may need: those checks
-    are stopped sooner than a file's own."""
-    ended, hanging = threading.Event(), [(f"{n}.pdf", make_pdf(n)) for n in (1, 2, 3)]
-    begun = threading.Semaphore(0)
+def test_a_long_check_ahead_is_stopped_only_for_another_person_who_waits(
+    web, monkeypatch, tmp_path
+):
+    """Three files that hang take every place, two of them before their turn. Nobody waits, so
+    their checks go on; then one is stopped for the upload that comes, and the others are not."""
+    ended, begun, stopped = threading.Event(), [], []
+    child = tmp_path / "child.sh"
+    child.write_text("#!/bin/sh\nexec sleep 60\n")
+    child.chmod(0o755)
+    hanging = [(f"{n}.pdf", make_pdf(n)) for n in (1, 2, 3)]
 
-    def check(data, *, timeout_s, **_kwargs):
-        if data in dict(hanging).values():
-            begun.release()
-            ended.wait(timeout_s)
-            raise UploadRejected("too_slow")
-        return 1, ImagePageCount(0, 0), data
+    def check(data, *, timeout_s, give_way, **_kwargs):
+        if data not in dict(hanging).values():
+            return 1, ImagePageCount(0, 0), data
+        begun.append(data)
+        inspect = uploads.inspect_upload
+        stop = lambda: ended.is_set() or give_way()  # noqa: E731
+        try:
+            return inspect(data, max_pages=5, timeout_s=timeout_s, give_way=stop)
+        finally:
+            stopped.append(data)
 
     monkeypatch.setattr("readablestem.web.routes.jobs.inspect_upload", check)
-    monkeypatch.setattr("readablestem.web.uploads.AHEAD_TIMEOUT_S", 0.5)
+    monkeypatch.setattr(uploads, "GIVE_WAY_S", 0.5)
+    monkeypatch.setattr(uploads.sys, "executable", str(child))
     alice = threading.Thread(target=lambda: send(web.alice, hanging))
     alice.start()
-    for _file in hanging:
-        assert begun.acquire(timeout=10)
-    asked = time.monotonic()
-    send(web.bob, [("bob.pdf", make_pdf(9))])
-    waited = time.monotonic() - asked
-    ended.set()
-    alice.join()
-    assert waited < 5 and [job.filename for job in jobs_of(web)] == ["bob.pdf"]
+    try:
+        time.sleep(2)
+        assert len(begun) == 3 and not stopped
+        asked = time.monotonic()
+        send(web.bob, [("bob.pdf", make_pdf(9))])
+        waited, stops = time.monotonic() - asked, len(stopped)
+    finally:
+        ended.set()
+        alice.join()
+    assert waited < 5 and stops == 1 and [job.filename for job in jobs_of(web)] == ["bob.pdf"]
 
 
 def test_more_files_than_allowed_is_refused_whole(web, monkeypatch):
