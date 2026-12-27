@@ -53,6 +53,7 @@ class Sample:
 
     result: DocumentResult
     html: str
+    pictures: dict[str, str]  # `Job.pictures`
     pdf: bytes
     crops: dict[str, bytes]
     title: str
@@ -80,6 +81,7 @@ def load() -> Sample:
 
 
 def _build() -> Sample:
+    from readablestem.pipeline import figure_images
     from readablestem.pipeline.run import recrop
     from readablestem.web.review import rerender_html
 
@@ -91,11 +93,13 @@ def _build() -> Sample:
     # sharp for the size of the file's text), and the file is written by today's assembler:
     # the sample shows the current output, not the output of the day it was recorded.
     crops = recrop(pdf, result.elements)
-    html = rerender_html(result, crops)
+    with figure_images.recorded() as pictures:
+        html = rerender_html(result, crops)
     result.html = ""
     return Sample(
         result=result,
         html=html,
+        pictures=pictures,
         pdf=pdf,
         crops=crops,
         title=str(meta.get("page_title") or result.title or "Sample document"),
@@ -149,6 +153,7 @@ def open_for(factory: sessionmaker[Session], settings: Settings, user_id: str) -
         )
         job.result_json = sample.result.model_dump(mode="json", exclude={"html"})
         job.html = sample.html
+        job.pictures = sample.pictures
         output.output_changed(job, output.CONVERTED, now)  # version 1, made again with its id
         session.add(job)
         session.flush()

@@ -2172,9 +2172,15 @@ def rerender_job_html(
     """`rerender_html` with the job's own choices for the student file: the title the
     instructor set and the contact line (T1-7, T1-17), and the job's
     version id and date (`output.stamp_of`, WS20.1): the file says which version of the
-    document it is, whoever asks for it and whenever."""
+    document it is, whoever asks for it and whenever.
+
+    The pictures that did not change since the stored file was made are taken from that file
+    (`figure_images.take_back`), not encoded again, unless another renderer made it."""
+    from readablestem.pipeline import assemble, figure_images
     from readablestem.web import output
 
+    if job.html_version == assemble.RENDER_VERSION and job.pictures:
+        figure_images.take_back(job.pictures, lambda: job.html, crops.values())
     return rerender_html(
         result,
         crops,

@@ -43,6 +43,7 @@ from readablestem.pipeline import (
     export_cartridge,
     export_docx,
     export_epub,
+    figure_images,
     text_pass,
 )
 from readablestem.pipeline import language as languages
@@ -606,7 +607,10 @@ def _remade(ctx: AppContext, session: Session, job: Job) -> bool:
     status, attempts, result_version, output_version = _moves(job)  # before the render
     try:
         result = DocumentResult.model_validate(job.result_json or {})
-        with notation.in_force(ctx.factory, ctx.settings, job.id):
+        with (
+            notation.in_force(ctx.factory, ctx.settings, job.id),
+            figure_images.recorded() as pictures,
+        ):
             html = rerender_job_html(
                 job,
                 result,
@@ -626,6 +630,7 @@ def _remade(ctx: AppContext, session: Session, job: Job) -> bool:
     made = {
         "html": html,
         "html_version": assemble.render_version(html),
+        "pictures": pictures,
         "result_json": stored,
         "html_stale": False,
         "open_decisions": still_open,
@@ -2187,12 +2192,14 @@ def set_language(
         from readablestem.web.review import bump_result_version, rerender_job_html
 
         output.output_changed(job, output.LANGUAGE)  # counted first: the file says its version
-        job.html = rerender_job_html(
-            job,
-            result,
-            crops,
-            checked_on=last_decision(session, job),
-        )
+        with figure_images.recorded() as pictures:
+            job.html = rerender_job_html(
+                job,
+                result,
+                crops,
+                checked_on=last_decision(session, job),
+            )
+        job.pictures = pictures
         job.result_json = result.model_dump(mode="json", exclude={"html"})
         job.html_stale = False  # made from the stored result, review writes included
         bump_result_version(job)  # review forms open in other tabs are now stale

@@ -222,6 +222,10 @@ class Job(Base):
     # render, not one each (`web.routes.jobs.current_file`). True: `html` and the checks in
     # `result_json` are from before the last review write.
     html_stale: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    # Which crop each picture inside `html` was made from, by hashes only
+    # (`pipeline.figure_images.recorded`), so making the file again takes the pictures that did
+    # not change from the file before it. NULL: they are encoded again, once. Deleted with the job.
+    pictures: Mapped[dict | None] = mapped_column(JSON, deferred=True)
     # A revised upload (T3-2): the id of the earlier version whose decisions were to be
     # carried over (`web.carry`), not a foreign key (the earlier version may be deleted
     # first), and what happened to them: element ids and counts, never text
@@ -284,8 +288,8 @@ class Job(Base):
     @property
     def file_current(self) -> bool:
         """The stored HTML says what the stored result says. A first conversion's file is marked
-        out of date only so that it is made again with its version line
-        (`output.output_changed`)."""
+        out of date only when it could not be made whole before it was stored
+        (`web.finished_page`): it is then the conversion's own, without its version line."""
         return not self.html_stale or (self.output_version or 1) == 1
 
     @property
