@@ -581,10 +581,13 @@ def applied_phrases(record: list[AppliedSymbol] | None) -> list[str] | None:
 
 
 @contextmanager
-def in_force(factory: sessionmaker[Session], settings: Settings, job_id: str) -> Generator[None]:
+def in_force(
+    factory: sessionmaker[Session], settings: Settings, job_id: str
+) -> Generator[ConversionOptions | None]:
     """The job's course notation in force (`pipeline.options`) for checks run outside a
     conversion: a reviewer's equation edit is checked with the same course evidence as
-    the model's proposal was (`web.edit_check`). Nothing changes without one.
+    the model's proposal was (`web.edit_check`). Nothing changes without one. Gives the
+    options now in force; None: the settings' own.
 
     It is also where the web process says which job it is running pipeline code for: every
     site that runs a step or a check on a job's elements outside the worker (a re-read, a
@@ -593,12 +596,12 @@ def in_force(factory: sessionmaker[Session], settings: Settings, job_id: str) ->
     with job_log_context(job_id):
         found = conversion_options(factory, settings, job_id)
         if found is None:
-            yield
+            yield None
             return
         from readablestem.pipeline import options
 
         with options.using(found):
-            yield
+            yield found
 
 
 def job_course(session: Session, job: Job) -> Course | None:
