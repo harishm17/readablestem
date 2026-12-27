@@ -392,6 +392,27 @@ def test_a_file_that_grows_past_its_size_when_moved_is_refused_as_too_large(monk
     assert rejected.value.code == "too_large"
 
 
+def test_a_file_too_slow_to_check_is_never_called_unreadable(monkeypatch, tmp_path):
+    """A child stopped at its time limit says nothing of the file: a long typed PDF within the
+    limits was refused as unreadable. Each step that reads the upload says "too_slow"."""
+    packed = make_pdf(1)
+    slow = tmp_path / "child.sh"  # every child answers at once but the one that is slow
+    slow.touch(0o755)
+    monkeypatch.setattr(uploads.sys, "executable", str(slow))
+    for step, call in {
+        "move": lambda: uploads.inspect_upload(packed, max_pages=5, timeout_s=0.3),
+        "5": lambda: uploads.inspect_upload(packed, max_pages=5, timeout_s=3),
+        "extract": lambda: uploads.extract_part_isolated(packed, [0], timeout_s=0.3),
+    }.items():
+        slow.write_text(
+            f'#!/bin/sh\nif [ "$3" = {step} ]; then exec sleep 60; fi\n'
+            'cat > /dev/null\nprintf \'{"ok": true, "pages": 1}\\n%%PDF-1.4\'\n'
+        )
+        with pytest.raises(UploadRejected) as rejected:
+            call()
+        assert rejected.value.code == "too_slow", step
+
+
 def test_a_child_does_not_move_bytes_the_server_vouches_for_and_moves_every_other():
     """A file with no page once MuPDF has loaded it is one `move` refuses. A child given it as
     bytes the server vouches for (`structure_move.vouch`: their digest is the recorded one)

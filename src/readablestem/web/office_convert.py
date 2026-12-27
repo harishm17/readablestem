@@ -512,7 +512,7 @@ def _limits() -> None:  # pragma: no cover - runs in the forked child, before ex
 
 def convert(data: bytes, kind: str, soffice: str, timeout_s: float) -> bytes:
     """The tagged PDF LibreOffice makes of `data` (already `preflight`ed), else raise
-    `OfficeRejected("office_failed")`."""
+    `OfficeRejected("office_failed")`, or `"office_slow"` where it took over `timeout_s`."""
     work = Path(tempfile.mkdtemp(prefix="readablestem-office-"))
     try:
         work.chmod(0o700)
@@ -556,7 +556,7 @@ def convert(data: bytes, kind: str, soffice: str, timeout_s: float) -> bytes:
         try:
             process.wait(timeout=timeout_s)
         except subprocess.TimeoutExpired:
-            raise OfficeRejected("office_failed") from None
+            raise OfficeRejected("office_slow") from None
         finally:
             kill_group(process)
         produced = out / "input.pdf"

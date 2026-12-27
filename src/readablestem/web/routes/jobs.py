@@ -290,6 +290,8 @@ def upload_error_message(
         "linking them), or save it as a PDF, and upload that.",
         "office_failed": f"{name} could not be turned into a PDF. It may be damaged or too "
         "complicated. Open it in Word or PowerPoint, save it as a PDF, and upload that.",
+        "office_slow": f"{name} was not converted: turning it into a PDF took too long. Open it "
+        "in Word or PowerPoint, save it as a PDF, and upload that.",
         "office_busy": "Another Word or PowerPoint file is being converted at the moment. "
         f"Try again {retry_after(OFFICE_BUSY_WAIT_S).words}: upload {name} again. Nothing was "
         "uploaded.",
@@ -299,6 +301,9 @@ def upload_error_message(
         "encrypted": f"{name} is password-protected. Save a copy without a password (for "
         "example with Print to PDF) and upload that.",
         "unreadable": f"{name} could not be opened. It may be damaged. {FRESH_COPY}",
+        "too_slow": f"{name} was not converted: checking it took too long. This does not mean "
+        "it is damaged: it may be very long or detailed, or the site may be busy. Upload it "
+        "again on its own, or split it into smaller files and upload each one.",
         "damaged": f"{name} looks damaged or incomplete: it may not have finished "
         f"downloading. {FRESH_COPY}",
         "no_pages": f"{name} has no pages. Check that you chose the right file.",
@@ -1324,7 +1329,7 @@ def _place_files(
                     deadline += spent  # the probes keep their own time
             remaining = deadline - time.monotonic()
             if remaining < 1.0:
-                raise UploadRejected("unreadable")
+                raise UploadRejected("too_slow")  # the files before it took the upload's time
             limit_s = min(INSPECT_TIMEOUT_S, remaining)
             # what was sent: the size the person's limit is judged by (the moved bytes that are
             # stored are about as large, and at most `structure_move.moved_cap`)

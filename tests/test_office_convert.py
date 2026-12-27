@@ -171,7 +171,7 @@ def test_a_conversion_that_hangs_is_killed_with_its_helpers(tmp_path, monkeypatc
     started = time_now()
     with pytest.raises(OfficeRejected) as raised:
         run_convert(soffice, timeout_s=1.5)
-    assert raised.value.code == "office_failed"
+    assert raised.value.code == "office_slow"
     assert time_now() - started < 15
     for pid in map(int, pids.read_text().split()):
         assert not alive(pid), pid
