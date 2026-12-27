@@ -21,7 +21,8 @@ runs:
           --output "$RUNNER_TEMP/$PANDOC_DEB" \
           "https://github.com/jgm/pandoc/releases/download/${PANDOC_VERSION}/${PANDOC_DEB}"
         echo "${PANDOC_SHA256}  $RUNNER_TEMP/$PANDOC_DEB" | sha256sum --check -
-        sudo apt-get update
-        sudo apt-get install -y --no-install-recommends "$RUNNER_TEMP/$PANDOC_DEB"
+        # The package needs only libc6, libgmp10 and zlib1g, which every runner image has, so
+        # dpkg installs it without `apt-get update` (5 to 15 s of fetching the package lists).
+        sudo dpkg --install "$RUNNER_TEMP/$PANDOC_DEB"
         pandoc --version | head -n 1
         test "$(pandoc --version | head -n 1)" = "pandoc ${PANDOC_VERSION}"
