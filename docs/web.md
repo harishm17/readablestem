@@ -1034,7 +1034,7 @@ PDF checks apply; its own (`source/intake.py`, `web/archive_intake.py`):
   sanitiser); a cell that does not pass is its text. The reader fills the fields of today's
   content model that the PDF path fills and it did not: `TableGrid.header_cols` (the leading
   columns LaTeXML wrote as `th`; nothing is guessed from the look of a table), and it counts
-  the color `xcolor` sets on words (by the PDF path's own rule `text_pass.is_run_colour`) for
+  the color `xcolor` sets on words (by the PDF path's own rule `contrast.is_run_colour`) for
   the `colour_used` notice. Runs for emphasis, line breaks, notes, roles, the language of a
   span and the quotation and `babel` definitions need Element v2 (WS16.2) and WS18.2 and are not
   read yet.
