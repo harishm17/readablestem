@@ -330,6 +330,10 @@ def _has_words(node: Node) -> bool:
     return False
 
 
+# What LaTeXML writes for a picture whose author gave it no words.
+_LATEXML_ALT = frozenset({"[Uncaptioned image]", "Refer to caption"})
+
+
 def _picture_link_label(link: Node) -> str | None:
     """For a link that holds only a picture: the words to give it, which are the picture's
     alt text, else the address it goes to (a person who hears the link read has nothing else
@@ -338,7 +342,10 @@ def _picture_link_label(link: Node) -> str | None:
     pictures = [n for n in link.iter() if _is_picture(n)]
     if not pictures or _has_words(link):
         return None
-    if alt := next((a for p in pictures if (a := _squash(p.get("alt") or ""))), ""):
+    from readablestem.pipeline.tagged import usable_alt
+
+    words = [_squash(p.get("alt") or "") for p in pictures]
+    if alt := next((a for w in words if w not in _LATEXML_ALT and (a := usable_alt(w))), ""):
         return alt
     href = link.get("href") or ""
     if href.startswith(("http://", "https://")):
@@ -1095,7 +1102,8 @@ class _Reader:
         code runs are kept). It is no longer a table: a required notice (`FLATTENED_NOTICE`)."""
         before = self.counter
         for row in (r for r in node.iter() if _local(r.tag) == "tr"):
-            cells = [c for c in _children(row) if _squash(self._plain(c))]
+            pictured = {id(c) for c in _children(row) if any(_is_picture(n) for n in c.iter())}
+            cells = [c for c in _children(row) if id(c) in pictured or _squash(self._plain(c))]
             if not cells:
                 continue
             item = self._new(Kind.LIST_ITEM, text="", list_ordered=False, list_level=1)
@@ -1107,6 +1115,8 @@ class _Reader:
                 loose, errors = list(self.loose), self.errors
                 text, found = self._inline_text(cell, item)
                 self.loose, self.errors = loose, errors
+                if not text and id(cell) in pictured:
+                    text = PICTURE_MARK.strip()
                 if not text:
                     continue
                 shift = shown + 3 if pieces else 0
@@ -1577,7 +1587,8 @@ def _grid(table: Node, refs: list[tuple[int, int, int, int, str]]) -> TableGrid 
                         continue
             latex = mathml = None
             maths = [m for m in cell.iter() if _local(m.tag) == "math"]
-            if len(maths) == 1 and not _squash(_text_without_math(cell)):
+            pictured = any(_is_picture(n) for n in cell.iter())
+            if len(maths) == 1 and not pictured and not _squash(_text_without_math(cell)):
                 latex = author_factorials((maths[0].get("alttext") or "").strip()) or None
                 mathml = _serialise_math(maths[0]) or None
             elif maths and not any("ltx_ERROR" in _classes(n) for n in cell.iter()):
@@ -1718,11 +1729,10 @@ def _lenient(grid: TableGrid) -> TableGrid | None:
 
 def _cell_text(cell: Node) -> tuple[str, list[Span]]:
     """The text of a cell as written and the spans of its styled words and links (offsets into
-    it)."""
+    it). A picture leaves `PICTURE_MARK`, also in a cell that holds nothing else."""
     parts: list[str] = []
     spans: list[Span] = []
     length = 0
-    beside_words = _has_words(cell)  # a picture in a cell of words leaves a mark
     in_link = False  # inside a link that holds only a picture (`_picture_link_label`)
 
     def visit(item: Node) -> None:
@@ -1733,7 +1743,7 @@ def _cell_text(cell: Node) -> tuple[str, list[Span]]:
         for child in _children(item):
             start = length
             if _is_picture(child):  # a figure of its own after the table (`_table`)
-                if beside_words and not in_link:
+                if not in_link:
                     parts.append(PICTURE_MARK)
                     length += len(PICTURE_MARK)
             elif _local(child.tag) == "math":
@@ -1742,7 +1752,7 @@ def _cell_text(cell: Node) -> tuple[str, list[Span]]:
                 length += len(shown)
             else:
                 is_link = _local(child.tag) == "a"
-                label = _picture_link_label(child) if beside_words and is_link else None
+                label = _picture_link_label(child) if is_link else None
                 if label is not None:
                     in_link = True
                 visit(child)
@@ -1793,16 +1803,24 @@ def _mixed_cell(cell: Node) -> tuple[str | None, str | None]:
 
     parts: list[str | Node] = []  # words, and each formula's node
 
+    def say(words: str) -> None:
+        if parts and isinstance(before := parts[-1], str):
+            parts[-1] = before + words  # one run of words: its spaces are squashed together
+        else:
+            parts.append(words)
+
     def visit(item: Node) -> None:
         if item.text:
-            parts.append(item.text)
+            say(item.text)
         for child in _children(item):
             if _local(child.tag) == "math":
                 parts.append(child)
+            elif _is_picture(child):
+                say(PICTURE_MARK)
             else:
                 visit(child)
             if child.tail:
-                parts.append(child.tail)
+                say(child.tail)
 
     visit(cell)
     latex: list[str] = []

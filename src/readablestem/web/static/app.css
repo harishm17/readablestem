@@ -519,8 +519,8 @@ mtable[data-aligned-rows="false"] mtd[columnalign="left"] { padding-left: 0.4em;
 
 /* ===================================================================== review screen
    One question at a time beside the page it is on (templates/review_split.html).
-   Marks on the page image: the position of each comes from /jobs/{id}/review/marks.css?page=N
-   (the CSP allows no inline styles). Every mark is a link of at least 24 x 24 CSS px
+   Marks on the page image: the position of each comes from the <style> element in the page's head
+   (`PageMarks` in routes/split.py). Every mark is a link of at least 24 x 24 CSS px
    (WCAG 2.5.8), and what it is is in its shape and its name, never its color alone: the item at
    hand has a solid outline, another open question a thin dashed frame, an optional or accepted
    item (both shown on request) a dotted one. The marks keep their own colors
@@ -606,8 +606,8 @@ mtable[data-aligned-rows="false"] mtd[columnalign="left"] { padding-left: 0.4em;
 
 /* What the question is about: the PDF's own picture, then what the student page has, under plain
    labels, side by side when the item is a few words of a line (`pair-beside`). For an equation
-   both share one scale: the frame is a size container, and marks.css gives each equation its
-   natural width and the student page's font size (and, on a line of its own, its left edge) in
+   both share one scale: the frame is a size container, and the page's own rules give each equation
+   its natural width and the student page's font size (and, on a line of its own, its left edge) in
    cqw (percent of the crop's width). */
 .pair { margin: var(--space-5) 0 var(--space-4); }
 .pair > :last-child { margin-bottom: 0; }
@@ -623,8 +623,8 @@ mtable[data-aligned-rows="false"] mtd[columnalign="left"] { padding-left: 0.4em;
   .pair-beside .pair-side + .pair-side { margin-top: 0; }
 }
 /* A few words of a line, from the PDF and from the student page: two strips of one height, with
-   the item in the middle of each, so the two stand one over (or beside) the other. marks.css says
-   where the item is in the picture (`--at`) and how wide the picture is (`--w`). */
+   the item in the middle of each, so the two stand one over (or beside) the other. The page's own
+   rules say where the item is in the picture (`--at`) and how wide the picture is (`--w`). */
 .pair-beside .crop-scroll { display: flex; align-items: center; min-height: 3rem; border: 1px solid var(--border-subtle); border-radius: var(--radius-control); }
 .pair-beside .crop-box .crop-scroll { background: var(--paper); }
 .pair-beside .cmp-image { flex: none; margin-top: -0.5rem; /* its line sits low in it */ border: 0; border-radius: 0; width: min(100%, var(--w, 100%)); margin-inline-start: calc(50% - var(--at, 0.5) * min(100%, var(--w, 100%))); }
@@ -816,6 +816,10 @@ img.image-failed { width: 100%; min-width: 16rem; height: auto; padding: var(--s
 .member-where { margin: 0 0 var(--space-1); font-weight: 700; }
 .member .region-image { margin: var(--space-1) 0 var(--space-2); }
 .member .decide-row { margin: 0; }
+/* a formula with no picture of its own: its name and the formula on one line, where they fit */
+.member-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-3); padding: var(--space-1) 0; }
+.member-line > p { margin: 0; }
+.member-line > .member-where { min-width: 7.5rem; }
 
 /* The form: Accept and Reject on one row, the edit box folded until it is needed. */
 .decide-form textarea { width: 100%; }
@@ -940,7 +944,7 @@ fieldset.fallback > legend { font-weight: 700; padding: 0; margin: 0 0 var(--spa
   position: absolute; display: block; min-width: 24px; min-height: 24px;
   border-radius: 4px; text-decoration: none; color: inherit;
 }
-/* marks.css gives each mark its frame inside the link (--fl, --ft, --fw, --fh) and, for an
+/* The page's own rules give each mark its frame inside the link (--fl, --ft, --fw, --fh) and, for an
    equation in a line of text, its number's place in the page margin (--tag-left). */
 .box-frame {
   position: absolute; display: block; border-radius: 3px; pointer-events: none;

@@ -29,16 +29,14 @@ htmx checks LaTeX while it is typed, `live_check`). Every form carries the revie
 version its page was drawn at, so a form from an out-of-date tab is refused, not applied
 (`routes/review.py`). The full list of every item is still at `/jobs/{id}/review/list`.
 
-Mark positions come from a stylesheet made per page (`/jobs/{id}/review/marks.css?page=N`:
-element ids and percentages only), because the CSP allows no inline styles. The screen links
-the stylesheet of the page it shows; an `ETag` made from what the page's marks are made of
-lets the browser keep it (`PageMarks`).
+Mark positions are rules made for the page shown (`PageMarks`: element ids and numbers only), in
+one `<style>` element of the screen. The policy of that one answer allows it by its hash
+(`security.csp_with_style`). They are not a file of their own: the first paint would wait for it
+behind the page's pictures.
 """
 
 from __future__ import annotations
 
-import hashlib
-import json
 import logging
 import re
 from collections.abc import Callable, Iterable, Sequence
@@ -80,7 +78,6 @@ from readablestem.web import (
     strings,
 )
 from readablestem.web.answers import Answer, equation_answers
-from readablestem.web.assets import asked_for
 from readablestem.web.compare import (
     COMPARE_PX_PER_PT,
     FIGURE_REGION_ZOOM,
@@ -180,6 +177,7 @@ from readablestem.web.routes.review import (
     undo_offer,
     why_asked,
 )
+from readablestem.web.security import csp_with_style
 from readablestem.web.shares import REVIEW
 from readablestem.web.speech_diff import SpokenDiff, spoken_diff
 from readablestem.web.table_card import fits_beside
@@ -584,7 +582,7 @@ def resolve_page_sizes(
 ) -> dict[int, tuple[float, float]]:
     """The result's page sizes. A result stored before it recorded them gets the PDF's
     own (one child process) and keeps them: they are stored in the job's result the
-    first time, so the next view, its marks.css and its images start no child for them.
+    first time, so the next view and its images start no child for them.
     Empty when neither is available (no slot free, the child failed): the page is then
     shown without marks. `slot_held`: the caller already holds a render slot."""
     if result.page_sizes:
@@ -1216,8 +1214,8 @@ class SplitBuilder:
         why = why_asked(lead) if decision.open else None
         same = same_group_view(self.result, decision.key, self.items, self.elements, why)
         panel.same = same
-        panel.why = why
-        panel.question = "Do these places match the PDF?"
+        panel.why = None if same.doubt else why  # (the question says it)
+        panel.question = same.question
         panel.show_on_page = self.url(
             item=decision.key, page=same.page, anchor=f"box-{lead.element_id}"
         )
@@ -1827,16 +1825,14 @@ def split_page(
         builder.job_id, _stale_anchor(builder.result, at) if at else "optional-checks"
     )
     page_view = builder.page_view(number, selected, current_key, place.key if place else None)
-    # Stylesheets of mark positions: the page shown, and the page of the decision's equation
-    # (its proposal is sized under its crop by a rule in that page's stylesheet).
+    # The rules of the marks: those of the page shown, and of the page of the decision's equation
+    # (its proposal is sized under its crop by one of that page's rules).
     shown = [number]
     if panel.item is not None and panel.item.kind == "equation":
         home = builder.elements.get(panel.item.element_id)
         if home is not None and home.page + 1 != number:
             shown.append(home.page + 1)
-    # Each link carries the stylesheet's own tag (`marks_css`), so the browser keeps the file
-    # for as long as the page's marks are the same: a decision on the same page asks for nothing.
-    mark_pages = [(n, page_marks(builder.result, builder.sizes, n - 1).tag()) for n in shown]
+    mark_rules = "".join(page_marks(builder.result, builder.sizes, n - 1).css() for n in shown)
     open_count = sum(d.open for d in builder.queue)
     notices = builder.notice_lines(number if page_mode else None)
     # Done here: the next document of this person's with decisions waiting ("Review next").
@@ -1850,7 +1846,7 @@ def split_page(
         "job": builder.view,
         "panel": panel,
         "page": page_view,
-        "mark_pages": mark_pages,
+        "mark_rules": mark_rules,
         "steps": [] if page_mode else builder.steps(decision),
         "total": len(builder.queue),
         "open_count": open_count,
@@ -1915,6 +1911,7 @@ def split_page(
     context |= review_context(request, builder.job_id, user, builder.result, shown, flashes)
     context["remember_item"] = panel.decision_key or shown
     response = render(request, "review_split.html", context, status_code=status_code)
+    response.headers["Content-Security-Policy"] = csp_with_style(mark_rules)
     # once this answer is sent
     response.background = BackgroundTask(ahead.want, user.id, next_pictures(builder, decision))
     return response
@@ -2125,9 +2122,9 @@ def _box_rules(mark: marks.Mark, size: tuple[float, float]) -> str:
 
 @dataclass
 class PageMarks:
-    """What one page's stylesheet is made from, and nothing else: the boxes of the fixes and
-    of the notices that get a mark, which of them sit in a line of text, how far the page's
-    content reaches, the page's size, and the equations whose proposal is sized under its
+    """What the rules of one page's marks are made from, and nothing else: the boxes of the
+    fixes and of the notices that get a mark, which of them sit in a line of text, how far the
+    page's content reaches, the page's size, and the equations whose proposal is sized under its
     crop. A decision is not here: a mark looks the same whether its item is open or done
     (the state is a class on the mark, `app.css`)."""
 
@@ -2138,24 +2135,6 @@ class PageMarks:
     asked: frozenset[str]  # the fixes a person has to decide, or had to
     notes: dict[str, marks.BBox]
     equations: list[Element]  # one for each fix of an equation on the page
-
-    def tag(self) -> str:
-        """Same inputs, same stylesheet, same tag (`marks.PLACEMENT_VERSION` changes it when
-        the code that makes the stylesheet does)."""
-        parts = [
-            marks.PLACEMENT_VERSION,
-            self.size,
-            list(self.fixes.items()),
-            sorted(self.inline),
-            self.text,
-            sorted(self.asked),
-            list(self.notes.items()),
-            [(e.id, e.bbox, e.font_size, e.display) for e in self.equations],
-        ]
-        return hashlib.sha256(json.dumps(parts).encode("utf-8")).hexdigest()[:32]
-
-    def etag(self) -> str:
-        return f'"{self.tag()}"'
 
     def css(self) -> str:
         rules: list[str] = []
@@ -2198,10 +2177,17 @@ def content_edges(elements: Iterable[Element], index: int) -> tuple[float, float
 def page_marks(
     result: DocumentResult, sizes: dict[int, tuple[float, float]], index: int
 ) -> PageMarks:
-    """The inputs of the stylesheet of page `index` (0-based), from that page's elements, the
-    fixes on them and the notices about them."""
-    on_page = {e.id: e for e in result.elements if e.page == index}
+    """What the rules of page `index` (0-based) are made from: that page's elements, the
+    fixes on them and the notices about them. The ids stand in the rules, and a result comes from
+    the process that read an uploaded file: one that is not a plain id gets no rule, a page
+    without a width or height gets no marks, and content far off the page counts as at its edge."""
+    size = sizes.get(index)
+    if size is not None and min(size) <= 0:
+        size = None
+    on_page = {e.id: e for e in result.elements if e.page == index and ELEMENT_ID.fullmatch(e.id)}
     left, right = content_edges(result.elements, index)
+    if size is not None:
+        left, right = (min(max(at, 0.0), size[0]) for at in (left, right))
     fixes: dict[str, marks.BBox] = {}
     equations: list[Element] = []
     first_fix: dict[str, Fix] = {}
@@ -2224,7 +2210,7 @@ def page_marks(
     )
     asked = frozenset(f.element_id for f in result.fixes if f.review == "required")
     return PageMarks(
-        size=sizes.get(index),
+        size=size,
         fixes=fixes,
         inline=inline,
         text=(left, right) if on_page else None,
@@ -2232,39 +2218,6 @@ def page_marks(
         notes=notes,
         equations=equations,
     )
-
-
-@router.get("/jobs/{job_id}/review/marks.css")
-def marks_css(
-    request: Request, job_id: str, user: UserDep, page: str = "", v: str = ""
-) -> Response:
-    """Where each mark goes on one page image (`web.marks`: a frame round the element and a
-    clickable area of at least 24 CSS px that overlaps no other), and the size the proposal of
-    each equation on that page is drawn at under its crop. Element ids and numbers only.
-
-    The screen links the stylesheet of the page it shows. Its `ETag` is a hash of
-    what it is made from (`PageMarks.etag`), so the browser asks again each time
-    (`no-cache`) and gets a 304 when that has not changed, without a mark being placed. It is
-    asked only after the same checks as the screen itself. `v`, the tag the screen's link
-    carries, is the same as this page's tag only while the page's marks are unchanged: then the
-    file is kept without asking again, since a new page's marks are a new address. Without it,
-    or from a screen drawn before the marks moved, it is asked again each time."""
-    # Not `_load_versioned`: the job's summary and crops are the screen's and cost far more.
-    with session_scope(get_ctx(request).factory) as session:
-        job = job_access(session, job_id, user, REVIEW)
-        require_done(job)
-        result = DocumentResult.model_validate(job.result_json or {})
-        stored = int(job.page_count or 0)
-    if not (page.isdecimal() and 1 <= int(page) <= _page_count(stored, result)):
-        raise PageError(404, *NOT_FOUND)
-    sizes = resolve_page_sizes(request, job_id, user, result)
-    plan = page_marks(result, sizes, int(page) - 1)
-    etag = plan.etag()
-    keep = "private, max-age=31536000, immutable" if v == plan.tag() else "private, no-cache"
-    headers = {"Cache-Control": keep, "ETag": etag}
-    if asked_for(request, etag):
-        return Response(status_code=304, headers=headers)
-    return Response(plan.css(), media_type="text/css; charset=utf-8", headers=headers)
 
 
 def _png(png: bytes) -> Response:
@@ -2351,7 +2304,7 @@ def region_image(request: Request, job_id: str, element_id: str, user: UserDep) 
         raise PageError(404, *NOT_FOUND)
     try:
         with page_images.render_slot(user.id):
-            # The same sizes as marks.css, so the crop and the proposal under it line up.
+            # The same sizes as `PageMarks`, so the crop and the proposal under it line up.
             sizes = resolve_page_sizes(request, job_id, user, result, slot_held=True)
             pdf, kept = _lazy_upload(request, job_id, user)
             png = render_item_region(pdf, element, fix, sizes.get(element.page), kept)

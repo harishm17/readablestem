@@ -193,10 +193,9 @@ nothing, so those pages don't carry it.
 | GET `/jobs/{id}/review/list?kind=&page=&part=&at=` | review | Every fix as a list ("Review at scale"). `kind` and `page` narrow what needs a decision; `part` picks the view and `at` (an item, heading group or section id) the view that holds it |
 | GET, POST `/jobs/{id}/accept/{equations\|figures}?view=` | review | "Accept many": the list of what would be accepted, one page at a time, and the write that accepts the page (`ids`; 409 and nothing accepted when one of them changed since; one Undo). With nothing to accept it names the next step |
 | GET, POST `/jobs/{id}/symbols?view=` | review | The Symbols screen ("Symbols in handwritten equations"): write one symbol as another of its family in every handwritten equation still waiting, except the places left unchecked; one write. 422 when no symbol, or one outside the family, is chosen |
-| POST `/jobs/{id}/review/{element_id}` | review | One decision: `accept`, `edit`, `edit_anyway`, `save` or `reject` (a table's `change` is `cell`, `headers`, `use_local` or `not_a_table`; `describe` gives a kept picture its words; `reread` reads a waiting equation's picture again and replaces its proposal, and an empty read leaves the day's count as it was; `not_equation` gives a waiting equation's glyphs back to the text with the function the pipeline uses, `pipeline/not_equation.py`, refused for a table's cell or an equation with no text from the PDF). A heading group's key (`hg-p1-e7`) decides every heading of the group still waiting, with `scope=all` every one. `view` says which view to go back to, `version` the review version the page was drawn at ("Stale tabs") |
+| POST `/jobs/{id}/review/{element_id}` | review | One decision: `accept`, `edit`, `edit_anyway`, `save` or `reject` (a table's `change` is `cell`, `headers`, `use_local` or `not_a_table`; `describe` gives a kept picture its words; `reread` reads a waiting equation's picture again and replaces its proposal, and an empty read leaves the day's count as it was; `not_equation` gives a waiting equation's glyphs back to the text with the function the pipeline uses, `pipeline/not_equation.py`, refused for a table's cell or an equation with no text from the PDF). A heading group's key (`hg-p1-e7`) decides every heading of the group still waiting, with `scope=all` every one. A same-place group's key (`sg-p1-e7`) takes `accept`, and `other_reading` when its formulas are all unsure of the same symbols: each gets the other reading as an edit. `view` says which view to go back to, `version` the review version the page was drawn at ("Stale tabs") |
 | POST `/jobs/{id}/review/{element_id}/check` | review | The checks a save would run, on the LaTeX being typed; nothing stored; 204 when signed out |
 | POST `/jobs/{id}/undo` | review | Undo the job's last review write, from the page that write drew |
-| GET `/jobs/{id}/review/marks.css?page=N` | review | Where the marks go on page `N`, and the compare sizes of its equations ("Marks stylesheet") |
 | GET `/jobs/{id}/pages/{n}.png`, `/regions/{element_id}.png`, `/pages/{n}/region.png` | review | A page, an item with the page round it, a region cut as it would be added ("Page images"); 404 for a region that is not one |
 | POST `/jobs/{id}/edit/{element_id}`, `/pages/{n}/add`, `/pages/{n}/omit`, `/pages/{n}/restore` | review | "The page tools". Adding is rate limited (`edit_region`, and `reread` for an equation) and under the job's and the day's spend caps. `omit` with `after=review` goes on to the next decision |
 | POST `/jobs/{id}/tables/accept-clean`, `/jobs/{id}/tables/{element_id}/read-cell` | review | "Rough edges" |
@@ -2503,7 +2502,7 @@ the list view. By kind:
 - *Equation.* The crop from the PDF and the proposal at the same scale. The crop is a little wider
   than the equation (`compare.context_clip`), so a letter's weight can be judged against the body
   text; the render child paints over the words its edges would cut (`--trim`). The proposal's
-  MathML gets its size and left edge in `cqw` from `marks.css`, and is set in Latin Modern Math
+  MathML gets its size and left edge in `cqw` from the marks' rules, and is set in Latin Modern Math
   (`static/vendor/fonts`), because in a browser's default math font a plain omega is as heavy as a
   bold Computer Modern one. The differing symbol is outlined in both: by the child in the crop
   (`--mark`), by `class="flagged"` in the MathML. "What differs" says the same in text, from the
@@ -2705,15 +2704,17 @@ stays readable, and of several items on one spot only the first has its frame dr
 (`marks.same_spot`). In forced-colors mode the marks keep their own colors, because the page
 picture stays white whatever the theme.
 
-**Marks stylesheet.** The CSP allows no inline style, so the positions are in
-`marks.css?page=N`. It is a pure function of the boxes on the page, the page's size, the
-equations' font sizes and `marks.PLACEMENT_VERSION` (bump it when `place` or the rules written from
-its marks change). The `ETag` is a hash of those inputs (`PageMarks.etag` in `routes/split.py`), so
-no mark is placed to compute it, and a decision doesn't change it: open, accepted and current are
-classes. The screen links it with that tag as `v`, and then the answer is `private,
-max-age=31536000, immutable`. Without `v`, or with an old one, it is `private, no-cache` and gets a
-304 while the tag holds. It blocks the first paint on purpose: a mark without its rule would show
-at the top of the picture, and `app.js` reads a mark's place to scroll to it.
+**The marks' rules.** The positions stand in one `<style>` element in the head of the screen
+(`PageMarks.css` in `routes/split.py`), a function of the boxes on the page, the page's size and
+the equations' font sizes: numbers of ours and element ids. An id that is not a plain name
+(`deps.ELEMENT_ID`) gets no rule, so nothing from a document can add one or end the element. The
+policy of that one answer allows the element by the hash of its text (`security.csp_with_style`);
+a text that differs in any way is refused by the browser. Every way of showing the screen, a refused
+answer too, goes through the one response of `split.split_page`, which sets the policy. No htmx answer
+brings a page's marks: a swap would keep the policy of the page it lands in, which does not know
+them. The rules are not a stylesheet of their own because the first paint has to wait for them (a
+mark without its rule would show at the top of the picture, and `app.js` reads a mark's place to
+scroll to it), and a second request gets its answer after the pictures of the page.
 
 **Page images.** Rendered when the browser asks, from the job's own upload, in the upload probe's
 child process (`python -m readablestem.web.pdf_probe render ...`, 768 MB address space, 20 s), never
@@ -3272,8 +3273,7 @@ Cross-Origin-Opener-Policy: same-origin
 Cross-Origin-Resource-Policy: same-origin
 Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()
 Cache-Control: no-store            (everything except /static/; page images:
-                                    private, no-store; marks.css: private, no-cache
-                                    with an ETag)
+                                    private, no-store)
                                    (/static/: public, max-age=31536000, immutable for
                                     hashed names and vendor/ files, public, max-age=3600
                                     with an ETag otherwise; /demo: public,
@@ -3327,9 +3327,10 @@ forms or reading our cookies. `/jobs/{id}/preview` is the same document for the 
 the one address of the site that may be framed, and only by our own pages. When `/view` gives its
 pictures addresses, `img-src` names those of that one answer too (`security.view_csp`).
 
-The app pages have no inline scripts, styles or event handlers (a test scans the
-templates). htmx is vendored at `web/static/vendor/` (version, hashes and license in its
-README) and configured to need no `eval`, inject no `<style>` and keep no history cache.
+The app pages have no inline scripts or event handlers, and one inline style: the marks' rules of
+the review screen, allowed by their hash in `style-src` of that answer alone ("The marks' rules"; a
+test scans the templates, another compares the hash). htmx is vendored at `web/static/vendor/`
+(version, hashes and license in its README) and configured to need no `eval`, inject no `<style>` and keep no history cache.
 Static files are cached for a year under names that change with their content: pages ask
 for `/static/app.<12 hex>.css` and `.js` (`web/assets.py`, `static_url`; the hash is the
 file's SHA-256, read again only when the file changes), `vendor/` files carry their version
@@ -3341,8 +3342,7 @@ WOFF2 (392 KB, against 733 KB for the OpenType file kept beside it). Our own scr
 the reader's time zone ("Times"), checks a chosen upload before it is sent ("Uploads and
 limits"), shows the questions after a download, and adds the review screen's
 enhancements (scrolling the page image to the selected mark, keyboard shortcuts that can be turned off,
-drafts kept in the tab; see "Review screen"). The review screen's per-job geometry comes as
-a stylesheet from our origin (`marks.css`, one per page), not as inline styles.
+drafts kept in the tab; see "Review screen").
 
 ## Accessibility of the app itself
 

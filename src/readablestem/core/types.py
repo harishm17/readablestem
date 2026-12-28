@@ -798,8 +798,8 @@ class ReaderDoubt(BaseModel):
 class PageFinding(BaseModel):
     """What the second look at a finished page says is wrong in a block (`pipeline.second_look`):
     the version's words, what the picture of the page shows there, and what a student would get
-    wrong. The reviewer's, never the student's: the block asks for a decision (`second_look`) and
-    the review card shows it beside the picture. A model wrote it, so it may be mistaken."""
+    wrong. The reviewer's, never the student's: the review card shows it beside the picture. A model
+    wrote it, so it may be mistaken."""
 
     version_says: str
     page_shows: str
@@ -873,6 +873,13 @@ class ReadingAlternatives(BaseModel):
         `symbols` and its `options`; IndexError when out of range)."""
         chosen = self.symbols[symbol]
         return self.latex[: chosen.start] + chosen.options[option] + self.latex[chosen.end :]
+
+    def apply_all(self) -> str:
+        """The reading with the first choice of every doubt in place."""
+        latex = self.latex
+        for symbol in reversed(self.symbols):
+            latex = latex[: symbol.start] + symbol.options[0] + latex[symbol.end :]
+        return latex
 
     @property
     def choices(self) -> int:

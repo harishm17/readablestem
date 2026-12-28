@@ -1,7 +1,8 @@
 """Security headers and privacy-safe error handling (pure ASGI middleware).
 
-Headers: a strict Content-Security-Policy on every app page (no inline script or style
-anywhere, so injected markup cannot run), nosniff, same-origin referrers, no framing,
+Headers: a strict Content-Security-Policy on every app page (no inline script, and no inline
+style but the review screen's one element, allowed by its hash: `csp_with_style`, so injected
+markup cannot run), nosniff, same-origin referrers, no framing,
 `Cache-Control: no-store` on everything that is not a static asset (pages show document
 content), and HSTS in production. A route that sets its own CSP keeps it: the converted
 document is served under a `sandbox` policy instead (`VIEW_CSP`).
@@ -20,7 +21,9 @@ anew for each answer (`deps.csrf_token`), so its size gives nothing away.
 
 from __future__ import annotations
 
+import base64
 import gzip
+import hashlib
 import logging
 from collections.abc import Callable
 
@@ -48,6 +51,14 @@ APP_CSP = "; ".join(
         "form-action 'self' https://accounts.google.com https://login.microsoftonline.com",
     ]
 )
+
+
+def csp_with_style(css: str) -> str:
+    """`APP_CSP` for one answer whose page has these rules in a `<style>` element: the hash allows
+    that exact text and no other inline style, so markup that got into the page still has none."""
+    digest = base64.b64encode(hashlib.sha256(css.encode("utf-8")).digest()).decode("ascii")
+    return APP_CSP.replace("style-src 'self'", f"style-src 'self' 'sha256-{digest}'")
+
 
 # The converted document (and the demo) may carry inline styles and data: images, and is
 # shown from our origin, so it runs sandboxed: no scripts, no forms, no same-origin access.

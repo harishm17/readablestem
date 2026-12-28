@@ -39,8 +39,15 @@ SHORT_PAGES = 20
 SHORT_PICTURES = 4 * 1024 * 1024
 
 # How long one request waits in all, for its turns and for another request that draws the same
-# page: fifty large documents opened at the same moment all get their turn.
+# page, and how many may wait at once. A request that waits keeps its server thread, there are 40
+# (Starlette's default), and nearly every page needs one, the health checks too: with no limit,
+# sixty large documents opened together stopped them all for half a minute.
 WAIT_S = 60.0
+# Those that wait for a short document's turn have places of their own, as the turns are.
+MAX_WAITING = 16
+SHORT_MAX_WAITING = 8
+_waiting = threading.BoundedSemaphore(MAX_WAITING)
+_short_waiting = threading.BoundedSemaphore(SHORT_MAX_WAITING)
 
 # `session.info` keys: the session locked its document's row and keeps it to the end; and how
 # long its request may still wait.
@@ -49,7 +56,8 @@ _WAIT_LEFT = "drawing_wait_left"
 
 
 class NoTurn(SATimeoutError):
-    """No turn came free in `WAIT_S`. Answered like a connection that did not: a calm 503."""
+    """No turn came free in `WAIT_S`, or too many wait for one already. Answered like a connection
+    that did not come free: a calm 503."""
 
 
 def give_back(session: Session) -> None:
@@ -59,12 +67,23 @@ def give_back(session: Session) -> None:
         session.commit()
 
 
-def wait_for(session: Session, lock: threading.Lock | threading.Semaphore) -> None:
-    """Take `lock`, waited for with no connection, for what is left of the request's `WAIT_S`."""
+def wait_for(
+    session: Session, lock: threading.Lock | threading.Semaphore, *, short: bool = False
+) -> None:
+    """Take `lock`, waited for with no connection, for what is left of the request's `WAIT_S`.
+    `short`: it is the turn of a short document."""
     give_back(session)
+    if lock.acquire(blocking=False):
+        return
+    places = _short_waiting if short else _waiting
+    if not places.acquire(blocking=False):
+        raise NoTurn
     left = session.info.get(_WAIT_LEFT, WAIT_S)
     began = time.monotonic()
-    taken = lock.acquire(timeout=max(left, 0.0))
+    try:
+        taken = lock.acquire(timeout=max(left, 0.0))
+    finally:
+        places.release()
     session.info[_WAIT_LEFT] = left - (time.monotonic() - began)
     if not taken:
         raise NoTurn
@@ -87,7 +106,7 @@ def turn(session: Session, *, short: bool = False) -> Generator[None]:
         yield
         return
     turns = _short_turns if short else _turns
-    wait_for(session, turns)
+    wait_for(session, turns, short=short)
     try:
         yield
     finally:

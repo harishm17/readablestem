@@ -9,8 +9,10 @@
    link to its item, every answer a form: it all works without JavaScript. #}
 {% block title %}{% if errors %}Error: {% endif %}{% if panel.mode == "decision" %}{{ panel.title }}: {% endif %}Review {{ job.title }}{% endblock %}
 {% block main_class %}wrap wrap-review{% endblock %}
-{# The marks of the page shown, and the size the student page's side is drawn at, the decision's equation (its own page's stylesheet) #}
-{% block head %}{% for n, tag in mark_pages %}<link rel="stylesheet" href="/jobs/{{ job.id }}/review/marks.css?page={{ n }}&amp;v={{ tag }}">{% endfor %}
+{# Where the marks go on the page shown, and the size the decision's equation is drawn at on the
+   student page's side. The policy of this answer allows exactly this text, by its hash
+   (security.csp_with_style): nothing else may stand in the element. #}
+{% block head %}<style>{{ mark_rules }}</style>
   <script src="{{ static_url('listen.js') }}" defer></script>{% endblock %}
 {% from "_table_card.html" import table_split_body with context %}
 {% from "_describe.html" import describe_box with context %}
@@ -132,7 +134,7 @@
 {% set eid = item.element_id %}
 {% set name = item.label|lower %}
 {% set drawn = p.region_url and p.compare_size %}
-{# Your PDF and the student page, at one size (marks.css, compare.compare_geometry): the letter
+{# Your PDF and the student page, at one size (`PageMarks`, compare.compare_geometry): the letter
    shapes can differ a little, as the student page's side is drawn in a TeX maths font. An
    equation in a line of text has the same few words on each side in both. #}
 <div class="pair{% if p.beside and not p.other %} pair-beside{% endif %}" role="group" aria-label="Your PDF{% if not p.other %} and the student page{% if drawn %}, at the same size{% endif %}{% endif %}">
@@ -869,7 +871,7 @@
         <img class="page-image" src="{{ page.image_url }}" alt="Page {{ page.number }} of the PDF." width="{{ (page.width or 612)|round|int }}" height="{{ (page.height or 792)|round|int }}">
         {% for b in page.boxes %}
         {# The link is the clickable area (at least 24 CSS px, overlapping no other mark);
-           the frame inside it hugs the item. Both placed by marks.css (web.marks). #}
+           the frame inside it hugs the item. Both placed by the rules in the head (web.marks). #}
         <a id="box-{{ b.element_id }}" class="box box-{{ b.tier }}{% if b.current %} is-current{% endif %}{% if b.shared %} is-shared{% endif %}" href="{{ b.href }}"{% if b.current %} aria-current="true"{% endif %}><span class="box-frame" aria-hidden="true"></span>{% if b.tag %}<span class="box-tag" aria-hidden="true">{{ b.tag }}</span>{% endif %}<span class="visually-hidden">{{ b.name }}</span></a>
         {% endfor %}
       </div>

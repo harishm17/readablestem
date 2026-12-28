@@ -4,6 +4,7 @@ for a run of clicks. The real pipeline and the offline client, as test_web_pipel
 
 from __future__ import annotations
 
+import threading
 from datetime import date
 from types import SimpleNamespace
 
@@ -428,3 +429,24 @@ def test_a_page_whose_document_or_share_goes_meanwhile_is_not_served(site, monke
     monkeypatch.setattr(place, name, meanwhile)
     assert reviewer.get(f"/jobs/{site.job_id}/preview").status_code == 404
     assert took
+
+
+def test_a_page_that_would_wait_behind_too_many_is_refused_at_once(site, monkeypatch):
+    """Each one that waits keeps a server thread, and every other page needs one."""
+    from readablestem.web import drawing
+
+    nobody_else_may = threading.BoundedSemaphore(1)
+    nobody_else_may.acquire()
+    monkeypatch.setattr(drawing, "_waiting", nobody_else_may)
+    drawn_by_another, free = threading.Lock(), threading.Lock()
+    drawn_by_another.acquire()
+    with session_scope(site.ctx.factory) as session:
+        with pytest.raises(drawing.NoTurn):
+            drawing.wait_for(session, drawn_by_another)
+        drawing.wait_for(session, free)
+        # Those behind long documents take no place of a short one's.
+        with pytest.raises(drawing.NoTurn) as waited:
+            session.info[drawing._WAIT_LEFT] = 0.01
+            drawing.wait_for(session, drawn_by_another, short=True)
+    assert free.locked()
+    assert session.info[drawing._WAIT_LEFT] < 0.01, waited

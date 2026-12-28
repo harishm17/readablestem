@@ -456,6 +456,36 @@ def test_a_word_file_gives_its_structure_its_equations_and_leaves_hidden_text_ou
 
 
 @needs_pandoc
+@pytest.mark.parametrize("too_large", [False, True])
+def test_a_word_cells_picture_is_shown_once_and_its_place_is_said(too_large, monkeypatch):
+    """A cell of only a picture, and one with a formula too, say where the picture is; it
+    follows the table (or its row, when the table is too large for a grid), once."""
+    if too_large:
+        monkeypatch.setattr(docx_reader, "MAX_TABLE_CELLS", 1)
+    source = str(office.docx_parts()["word/document.xml"])
+    drawing = source[source.index("<w:drawing>") : source.index("</w:drawing>")] + "</w:drawing>"
+    for prefix in ("wp", "a", "pic"):  # the names the package declares on its own document
+        address = source.split(f'xmlns:{prefix}="', 1)[1].split('"', 1)[0]
+        drawing = drawing.replace("<w:drawing", f'<w:drawing xmlns:{prefix}="{address}"', 1)
+    formula = "<m:oMath><m:r><m:t>x</m:t></m:r></m:oMath>"
+    table = (
+        _cells("Disc|ONLY", "Square|BOTH", marked=False)
+        .replace("<w:t>ONLY</w:t>", drawing)
+        .replace("<w:r><w:t>BOTH</w:t></w:r>", f"{formula}<w:r>{drawing}</w:r>")
+    )
+    reading = read_word(word(table + "<w:p><w:r><w:t>After.</w:t></w:r></w:p>"))
+    order = [k for k in kinds(reading) if k != "equation"]
+    if too_large:
+        assert order == ["list_item", "figure", "list_item", "figure", "paragraph"]
+        said = [e.text for e in reading.elements if e.kind is Kind.LIST_ITEM]
+    else:
+        assert order == ["table", "figure", "figure", "paragraph"]
+        cells = reading.elements[0].table.cells
+        said = [c.latex or c.text for c in cells if c.col == 1]
+    assert ["(picture below)" in words for words in said] == [True, True]
+
+
+@needs_pandoc
 def test_a_word_runs_look_is_its_own_or_its_styles_through_what_they_are_based_on():
     def style(kind: str, name: str, base: str, props: str) -> str:
         return (

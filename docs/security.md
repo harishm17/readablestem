@@ -238,7 +238,9 @@ person's right is whatever `shares.role_of` returns, and nothing else decides it
 ### Headers and the served document
 
 Every response carries (`web/security.py`, `test_audit_headers.py`): a Content-Security-Policy
-with `script-src 'self'` and `style-src 'self'` and no `unsafe-inline`; `frame-ancestors
+with `script-src 'self'` and `style-src 'self'` and no `unsafe-inline` (the review screen's own
+answer adds the hash of its one `<style>` element, the places of the marks: element ids checked
+against `deps.ELEMENT_ID` and numbers, `security.csp_with_style`); `frame-ancestors
 'none'` and `X-Frame-Options: DENY`; `X-Content-Type-Options: nosniff`; `Referrer-Policy:
 same-origin`; a Permissions-Policy that turns off camera, microphone, geolocation and payment;
 Cross-Origin-Opener-Policy and Cross-Origin-Resource-Policy `same-origin`; `Cache-Control:

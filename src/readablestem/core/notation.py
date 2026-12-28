@@ -315,6 +315,13 @@ def _latex_expr(tokens: list[str], i: int) -> tuple[_Symbol, int] | None:
     return None if symbol is None else (symbol, i + 1)
 
 
+def is_letter(latex: str) -> bool:
+    r"""Is this one plain letter, Latin or Greek ("w", "\omega")?"""
+    if latex.startswith("\\"):
+        return _greek(latex[1:]) is not None
+    return len(latex) == 1 and latex.isalpha()
+
+
 def _greek(name: str) -> str | None:
     """ "omega" -> U+03C9, "Omega" -> U+03A9 (LaTeX names, also in words)."""
     lower = _GREEK_VARIANTS.get(name.lower(), name.lower())

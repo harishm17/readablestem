@@ -184,8 +184,8 @@ Play, and the button that chooses it. The person compares results and never has 
 
 ## Words
 
-- Say what happened, then what to do. "The tool could not rebuild this table, so the student page has a picture of it."
-- Say "you", "the tool", "your PDF", "the student page". A picture is a "picture", not an "image".
+- Say what happened, then what to do. "This table could not be rebuilt, so the student page has a picture of it."
+- Say "you", "ReadableSTEM" (never "the tool" on a page), "your PDF", "the student page". A picture is a "picture", not an "image".
 - The same act has the same verb everywhere: convert, review, keep, delete, download.
 - Give the consequence before the button that causes it.
 - A person answers a question. "Decision" is for what is stored: the review record, privacy and sharing.
