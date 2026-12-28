@@ -161,6 +161,9 @@ state.
 
 **Caches.** `setup-uv` caches the uv download cache (key: Python version and `uv.lock`);
 Playwright's Chromium (`~/.cache/ms-playwright`) and axe-core are cached with `actions/cache`.
+Installed system packages (LaTeXML, Chromium's libraries) are kept by
+`.github/actions/system-packages`, renewed each week. `.github/actions/bytecode` keeps Python's
+compiled files: it dates each source by its content, so a changed file is always compiled again.
 
 **Cancelling.** A newer push to a pull request cancels that pull request's earlier runs of
 `ci.yml`, `epub.yml` and `eval-guard.yml`. Runs on `main` and manual

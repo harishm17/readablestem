@@ -56,7 +56,7 @@ import sys
 import tempfile
 import threading
 import time
-from collections.abc import Iterator
+from collections.abc import Generator
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -229,7 +229,7 @@ sleep 60;
 
 
 @contextlib.contextmanager
-def room_appears(out: Path) -> Iterator[None]:
+def room_appears(out: Path) -> Generator[None]:
     """120 threads of this process exist while the sandbox works out its task limit, and end once
     the program runs (`out`/ready): the limit then gives it their room (`out`/room says so)."""
     ready, room = out / "ready", out / "room"

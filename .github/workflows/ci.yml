@@ -121,6 +121,10 @@ jobs:
           enable-cache: true
       - name: Install (locked)
         run: uv sync --locked --group browser
+      - name: Restore Python's compiled files
+        uses: ./.github/actions/bytecode
+        with:
+          name: pytest
       # The Word export (tests/test_export_docx.py, test_web_exports.py) runs pandoc; the
       # tests skip without it, so the step checks it is there.
       # The version production runs (3.1.11.1), not the runner's distribution package (3.1.3):
@@ -215,6 +219,10 @@ jobs:
           enable-cache: true
       - name: Install (locked)
         run: uv sync --locked
+      - name: Restore Python's compiled files
+        uses: ./.github/actions/bytecode
+        with:
+          name: workflow
       # The answers were recorded with the SLANet-plus table-structure model present, as in
       # the deployed image. Without it tables use PyMuPDF's grid, the questions differ and
       # the replay stops on answers it does not hold. The key names the pinned checksum.
@@ -426,6 +434,10 @@ jobs:
           enable-cache: true
       - name: Install (locked, with the browser group)
         run: uv sync --locked --all-groups
+      - name: Restore Python's compiled files
+        uses: ./.github/actions/bytecode
+        with:
+          name: browser
       # Chromium's download is cached by Playwright version (the lock pins it). On a hit
       # `playwright install` finds the browser and does nothing.
       - name: Cache the Playwright browsers

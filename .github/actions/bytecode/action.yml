@@ -1,0 +1,42 @@
+name: Restore Python's compiled files
+description: >
+  Keeps the bytecode of the tests, the app and the installed packages in the Actions cache. Without
+  it every pytest worker compiles all of them before its first test (about 20 of the 33 seconds that
+  a shard took to start). Python uses a compiled file only while its source has the same size and
+  time, and a checkout gives every file a new time, so each tracked file's time is set from the hash
+  of its content: a file that changed is always compiled again. That also lets one copy serve a week
+  of commits, where each run compiles only what differs from it.
+inputs:
+  name:
+    description: A short name for the kind of job, for the cache key.
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Date each source by its content and say where bytecode goes
+      id: name
+      shell: bash
+      env:
+        NAME: ${{ inputs.name }}
+        LOCK: ${{ hashFiles('uv.lock') }}
+      run: |
+        set -euo pipefail
+        python3 - <<'EOF'
+        import os
+        import subprocess
+
+        tracked = subprocess.run(
+            ["git", "ls-files", "-z", "--stage", "--", "*.py"], capture_output=True, check=True, text=True
+        ).stdout
+        for entry in filter(None, tracked.split("\0")):
+            about, path = entry.split("\t", 1)
+            when = int(about.split()[1][:8], 16) & 0x7FFFFFFF
+            os.utime(path, (when, when))
+        EOF
+        echo "PYTHONPYCACHEPREFIX=$HOME/.cache/bytecode" >> "$GITHUB_ENV"
+        echo "key=bytecode-$NAME-$ImageOS-$RUNNER_ARCH-${LOCK:0:16}-$(date -u +%G-W%V)" >> "$GITHUB_OUTPUT"
+    - name: Restore the compiled files
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.cache/bytecode
+        key: ${{ steps.name.outputs.key }}
