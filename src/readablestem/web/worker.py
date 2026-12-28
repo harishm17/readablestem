@@ -1488,7 +1488,8 @@ class Worker:
                 step_facts.keep(session, job.id, attempt.facts)
             job.finished_at = self.clock()
             job.lease_until = None
-            # Finished steps are only kept for a result that "Try again" can still improve.
+            # Finished steps are only kept for a result that "Try again" can still improve; page
+            # answers stay for "Convert it again" too (`step_cache.forget`).
             if not retry_rules.offer(
                 status=JobStatus.DONE,
                 error_code=code,
