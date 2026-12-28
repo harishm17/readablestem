@@ -1225,6 +1225,8 @@ def _power_words(
     before: str | None = None,
 ) -> list[str]:
     text = _text_of(sup)
+    if shell := sup.get(_SHELL):  # `1s^2 2s^2`: "1 s 2, 2 s 2"
+        return [text, shell]
     if sup.tag == "mn" and before == "index" and base is not None:
         return ["superscript", text, *(["end superscript"] if followed else [])]
     first = _text_of(sup[0]) if sup.tag == "mrow" and len(sup) > 1 else ""
@@ -1247,7 +1249,8 @@ def _power_words(
         letter = "" if base is None or _ends_bracket(base) else _text_of(_base_of(base))
         angle = letter in _ANGLES or not letter[:1].isalpha()
         angle = (angle and (base is None or base.tag not in _OVER_UNDER)) or before == "unit"
-        return ["degrees"] if angle else ["superscript circle"]
+        one = base is not None and base.tag == "mn" and _text_of(base) == "1"
+        return [("degree" if one else "degrees") if angle else "superscript circle"]
     if before == "transpose" or (
         base is not None and before != "index" and _is_transpose(sup, base, multiplied=multiplied)
     ):
@@ -2506,8 +2509,8 @@ _LONGEST_UNIT = 12  # siblings: a long row is not searched to its end from each 
 def _bare_unit(kids: list[ET.Element], i: int) -> tuple[list[str], int] | None:
     r"""A unit named without a number, as the heading of a column or an axis does
     (`\text{J mol}^{-1}\,\text{K}^{-1}`, `\text{cm}^{-1}`). A power below zero and a unit of two
-    letters, or two units one of them a small letter, say it is one; `\mathrm{A}^{-1}\mathrm{B}`
-    are matrices."""
+    letters or of a small one say it is one; `\mathrm{A}^{-1}\mathrm{B}`
+    are matrices. After a bracket (`(1/4 - 1/9)\ \text{s}^{-1}`) a space says it too."""
     if kids[i].tag == "mo" or _unit_string(kids[i], first=True) is None:
         return None
     found = _unit_run(kids[i : i + _LONGEST_UNIT], 0, "")
@@ -2522,8 +2525,9 @@ def _bare_unit(kids: list[ET.Element], i: int) -> tuple[list[str], int] | None:
         for node in kid.iter()
     )
     names = [_text_of(_base_of(kid)) for kid in run]
-    small = len(names) > 1 and any(name.islower() for name in names)
-    return found if inverse and (small or any(len(name) > 1 for name in names)) else None
+    small = any(name.islower() for name in names)
+    apart = i > 0 and _bracket(kids[i - 1]) in _CLOSERS and bool(kids[i - 1].get(SPACED))
+    return found if inverse and (small or apart or any(len(name) > 1 for name in names)) else None
 
 
 def _counts_hydrogens(kids: list[ET.Element], i: int) -> bool:
@@ -3507,6 +3511,7 @@ _LABELLED = {
 }
 
 
+_SHELL = "shell"  # set on the count of a shell's electrons: what is said after it
 _NOBLE_GASES = frozenset({"He", "Ne", "Ar", "Kr", "Xe", "Rn"})
 
 
@@ -3550,8 +3555,11 @@ def _mark_indices(root: ET.Element, rows: list[list[ET.Element]]) -> None:
         for row in rows
         for a, b, c in zip(row, row[1:], row[2:], strict=False)
     )
+    beside = {id(b): c for row in rows for b, c in pairwise(row)}
     for node in shells if after_core or len(shells) > 1 else []:
         node.set(_BEFORE, "index")
+        after = beside.get(id(node))
+        node[-1].set(_SHELL, "," if after is not None and after.tag == "mn" else " ")
     for node in raised:
         letters = [_text_of(leaf) for leaf in node[-1].iter() if leaf.tag in _TOKENS]
         greek = letters and all(a in GREEK or a in {"i", "j"} for a in letters)

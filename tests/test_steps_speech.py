@@ -354,7 +354,7 @@ def test_every_gold_equation_has_speech():
         (r"5\ \text{kN (C)}", "5 kN (C)"),
         (r"34^\circ\,\text{N}", "34 degrees cap N"),
         # what the rest of the expression shows a script or a sign to be
-        (r"1s^2\,2p^6", "1 s superscript 2 end superscript 2 p superscript 6"),
+        (r"1s^2\,2p^6", "1 s 2, 2 p 6"),
         (
             r"dx^\alpha + \mathbf{h}^1 + \mathbf{W}^2 + v_f^2",
             "d x superscript alpha end superscript plus bold h superscript 1 end superscript"
