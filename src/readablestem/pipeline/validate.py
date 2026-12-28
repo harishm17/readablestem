@@ -894,8 +894,10 @@ _DELIMITER_CHARACTER: Final = {
     "uparrow": "↑", "downarrow": "↓", "updownarrow": "↕",
     "Uparrow": "⇑", "Downarrow": "⇓", "Updownarrow": "⇕",
 }  # fmt: skip
-_BRACE: Final = {"{": r"\{", "}": r"\}", "lbrace": r"\{", "rbrace": r"\}"}
-_BRACE |= {"backslash": r"\backslash "}  # (as a character it would start a command)
+# (a backslash as a character would start a command)
+_BRACE: Final = {
+    "{": r"\{", "}": r"\}", "lbrace": r"\{", "rbrace": r"\}", "backslash": r"\backslash ",
+}  # fmt: skip
 
 
 def _rewrite_sized_delimiters(latex: str) -> str:
