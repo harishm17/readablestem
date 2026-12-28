@@ -16,18 +16,18 @@ Uploads are untrusted bytes from the internet, so:
   after being read).
 - At most `MAX_CONCURRENT_UPLOADS` uploads are checked and stored at once, and one per user
   is taken in (`UploadGate`). While they arrive, uploads are bounded by the bytes they declare,
-  together as many as `MAX_CONCURRENT_UPLOADS` of the largest, so a few people on slow lines do
-  not keep the others out. The file is held once while it is read (`_body_of` hands out the parser's
-  buffer, it does not copy it), and a second and third time by the database driver when it is
-  stored (measured with SQLite: 3 times in all; Postgres has not been measured). The probe child
-  reads it from a pipe. So each costs about three times its size: with the defaults (3 at once,
-  up to 100 MB each: `MAX_LARGE_UPLOAD_MB`) that is at most about 900 MB when all three are as
-  large as allowed, and near 100 MB for ordinary 5 to 10 MB files, however many requests arrive
-  at once; see
-  docs/deploy-railway.md, "Request size", for the memory to allow. Over the limit the user
-  gets a short "try again in a moment" page before any of the body is read. The next PDFs of an
-  upload are checked in the places no upload uses, all but one (`ChecksAhead`). No more
-  than `MAX_CONCURRENT_UPLOADS` files are checked at once, theirs included (`UploadGate.checking`).
+  together as many as `MAX_CONCURRENT_UPLOADS` of the largest and a quarter of one more, so a few
+  people on slow lines do not keep the others out. The file is held once while it is read
+  (`_body_of` hands out the parser's buffer, it does not copy it), and a second and third time
+  by the database driver when it is stored (measured with SQLite: 3 times in all; Postgres has
+  not been measured). The probe child reads it from a pipe. So each costs about three times its
+  size: with the defaults (3 at once, up to 100 MB each: `MAX_LARGE_UPLOAD_MB`) that is at most
+  about 925 MB when all three are as large as allowed, and near 100 MB for ordinary 5 to 10 MB
+  files, however many requests arrive at once; see docs/deploy-railway.md, "Request size", for
+  the memory to allow. Over the limit the user gets a short "try again in a moment" page before
+  any of the body is read. The next PDFs of an upload are checked in the places no upload uses,
+  all but one (`ChecksAhead`). No more than `MAX_CONCURRENT_UPLOADS` files are checked at once,
+  theirs included (`UploadGate.checking`).
 
 Every rejection is an `UploadRejected` with a category `code`, safe to log.
 """
@@ -75,10 +75,10 @@ INSPECT_TIMEOUT_S = 30.0
 # person who tries again waits for it (`forms.WAIT_S`).
 BODY_IDLE_S = 30.0
 # Railway ends a request whose body is not whole in this time (docs/deploy-railway.md, "Request
-# size"). A body that would take longer at its pace so far is ended when another needs its room.
+# size"). A body that will not be whole by then is ended when another needs its room (`too_slow`).
 BODY_WHOLE_S = 300.0
-PACE_KNOWN_S = 5.0  # how long a body arrives before its pace is judged
-ROOM_WAIT_S = 6.0  # what an upload waits for the room of such a body: longer than that
+PACE_KNOWN_S = 10.0  # how long a body arrives before its pace is judged
+ROOM_WAIT_S = 12.0  # what an upload waits for the room of such a body: longer than that
 # A whole body waits this long for a place to be checked in. With the time of the checks
 # (`routes.jobs.INSPECT_BUDGET_S`) it stays under the 5 idle minutes after which Railway hangs up,
 # except for Word and PowerPoint files that take all of their own time (`OFFICE_BUDGET_S`) too.
@@ -211,11 +211,30 @@ class Body:
     since: float = field(default_factory=time.monotonic)
     waiting: anyio.CancelScope | None = None  # while it arrives: the wait for its next bytes
     placed: bool = False  # it has a place: it is being checked and stored
+    # (when, received) twice, `PACE_KNOWN_S` or more apart: its pace lately counts from the first
+    _marks: tuple[tuple[float, int], tuple[float, int]] = field(init=False, repr=False)
+
+    def __post_init__(self) -> None:
+        self._marks = ((self.since, 0), (self.since, 0))
+
+    def arrived(self, size: int) -> None:
+        now = time.monotonic()
+        if now - self._marks[1][0] > PACE_KNOWN_S:
+            self._marks = (self._marks[1], (now, self.received))
+        self.received += size
 
     def too_slow(self) -> bool:
-        passed = time.monotonic() - self.since
+        """Whether it will not be whole in `BODY_WHOLE_S`, by its pace since it began and by its
+        pace lately: one that begins slowly has `PACE_KNOWN_S` to catch up, and a pause does not
+        end a body that was well ahead."""
+        now = time.monotonic()
+        passed = now - self.since
+        if self.waiting is None or passed <= PACE_KNOWN_S:
+            return False
+        marked, had = self._marks[0]
+        lately = (self.received - had) / (now - marked)
         behind = self.received * BODY_WHOLE_S < self.declared * passed
-        return self.waiting is not None and passed > PACE_KNOWN_S and behind
+        return behind and lately * (BODY_WHOLE_S - passed) < self.declared - self.received
 
 
 @dataclass
@@ -227,7 +246,9 @@ class UploadGate:
     a `finally`), else the reason: "busy" (no room for its bytes) or "own_upload" (this user
     already has one in progress). An upload counts as the bytes it declares (the largest body
     when it declares none) until it leaves, so what is in memory never passes `limit` of the
-    largest. When there is no room, the bodies that arrive too slowly to become whole in time are
+    largest and a quarter of one more. Only uploads of up to that quarter may use it, so a few
+    people with the largest files do not keep the ordinary ones out. When there is no room, the
+    bodies that arrive too slowly to become whole in time are
     ended if that makes the room; `admit` waits for it, the smallest upload first (who declares
     much and sends little cannot take the room again before it). A whole body then takes one of
     the `limit` places (`place`). Per process; each instance has its own memory. `enter` and
@@ -266,7 +287,9 @@ class UploadGate:
                 return "own_upload"
             held = sum(body.declared for body in self.bodies.values())
             before = sum(asked for asked in self._asking.values() if asked < size)
-            over = held + before + size - self.limit * self.largest
+            quarter = self.largest // 4  # kept for uploads no larger than it
+            room = self.limit * self.largest + (quarter if size <= quarter else 0)
+            over = held + before + size - room
             if over <= 0:
                 self.bodies[user_id] = Body(size)
                 return None
@@ -368,7 +391,7 @@ async def read_upload_form(
                     return
             if chunk is None:
                 raise UploadRejected("stalled")
-            counted.received += len(chunk)
+            counted.arrived(len(chunk))
             if counted.received > min(limit, counted.declared):
                 raise UploadRejected("too_large")
             yield chunk
