@@ -1194,7 +1194,8 @@ person is sent to `/uploads/{id}`:
 - **The page** suggests parts (`ranges.suggest_parts(total, limit, taken, left=, chapters=)`): as few as fit and
   of nearly equal size; the first sized to the pages left today, so one is never suggested that today's pages
   can't start; and where the PDF has top-level bookmarks (`pdf_probe outline`, read in the child process; none
-  or a failure means even cuts) a part ends before the latest chapter start that leaves it at least half the
+  or a failure means even cuts; read the first time the page is opened, then kept in memory, `pending.OUTLINES`,
+  until 10 minutes after it was last asked for or the file is deleted) a part ends before the latest chapter start that leaves it at least half the
   limit. The summary says from one count (`ranges.schedule`) which parts start now and which can start after the
   reset. The page does not start the later ones: the file stays, and they are sent again.
 - **One field.** The text box `#parts` is the form's one field: one part on each line, ranges with a hyphen,

@@ -17,10 +17,15 @@ What a pending upload is, and is not:
   `MAX_LARGE_UPLOAD_MB`).
 - `done_pages` records which pages were already sent to be converted, so choosing the rest
   later (tomorrow, when the daily pages start again) cannot convert a page twice.
+- Where its chapters start is kept in this process's memory (`OUTLINES`), so that the page chooser
+  reads the file only the first time it is opened. The file never changes, so its id is the whole
+  key. The entry is looked up after the owner check, leaves the memory with the file (`forget`), and
+  10 minutes after it was last asked for, as another process may have deleted the file.
 """
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from datetime import datetime, timedelta
 
 from sqlalchemy import func, select
@@ -31,9 +36,16 @@ from readablestem.pipeline.page_type import ImagePageCount
 from readablestem.web import storage
 from readablestem.web.database import as_utc
 from readablestem.web.db import PendingUpload, utcnow
+from readablestem.web.page_images import RenderCache
 
 # A large file is up to `MAX_LARGE_UPLOAD_MB`, so only a few wait at once per person.
 MAX_PENDING_PER_USER = 2
+OUTLINES = RenderCache(256 * 1024, keep_s=10 * 60, from_use=True)  # page numbers: 3 KB at most
+
+
+def forget(upload_ids: Iterable[str]) -> None:
+    """Drop what is kept in memory of these files (they were deleted)."""
+    OUTLINES.forget_job(upload_ids)
 
 
 class TooManyPending(Exception):
