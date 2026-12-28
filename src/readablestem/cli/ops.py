@@ -1,6 +1,6 @@
 """CLI commands: readablestem ops aggregate|purge|cron|launch-check|backup-check|restore-drill|
 report|storage-report|export-opted-in|replay-erasures|
-sandbox-probe|profile-check|image-facts|demo-pictures|accuracy|lookup.
+sandbox-probe|profile-check|image-facts|demo-pictures|demo-sample|accuracy|lookup.
 
 The same tasks the web app runs on its hourly cron call, for running by hand or as the
 Railway `cron` service (`readablestem ops cron`). Output is counts only, as `key=value` pairs on
@@ -92,6 +92,11 @@ def register(
         help="draw the pictures of /demo/compare into the package, so that no visitor waits "
         "for them (the image build does this)",
     ).set_defaults(func=_cmd_demo_pictures)
+    sub.add_parser(
+        "demo-sample",
+        help="make the sample document into the package, so that nobody who opens it waits "
+        "for it (the image build does this)",
+    ).set_defaults(func=_cmd_demo_sample)
     sub.add_parser(
         "backup-check",
         help="read DATABASE_URL (a restored copy) and say whether the app could run on it: "
@@ -326,6 +331,14 @@ def _cmd_demo_pictures(args: argparse.Namespace) -> int:
     from readablestem.web.routes import demo_compare
 
     print(f"demo_pictures={demo_compare.write_pictures()}")
+    return 0
+
+
+def _cmd_demo_sample(args: argparse.Namespace) -> int:
+    """Write the sample document as the app hands it out; a failure ends the image build."""
+    from readablestem.web import sample
+
+    print(f"demo_sample_pictures={sample.write_made()}")
     return 0
 
 

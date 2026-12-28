@@ -39,6 +39,11 @@ RUN /app/.venv/bin/python -m readablestem.pipeline.table_model --dir /app/models
 # either.
 RUN /app/.venv/bin/readablestem ops demo-pictures
 
+# The sample document (4 MB), made by the same code, so the first person to open it after a start
+# does not wait three seconds for it (src/readablestem/web/sample.py). The build fails if it cannot
+# be made.
+RUN /app/.venv/bin/readablestem ops demo-sample
+
 # ---------------------------------------------------------------- runtime
 FROM python:3.12-slim-trixie@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76 AS runtime
 
