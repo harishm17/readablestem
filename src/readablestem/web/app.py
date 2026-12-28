@@ -15,7 +15,7 @@ import gc
 import logging
 import re
 import secrets
-from collections.abc import AsyncGenerator, Callable
+from collections.abc import AsyncGenerator, Callable, Iterable
 from contextlib import asynccontextmanager
 from datetime import datetime
 from html import escape as html_escape
@@ -37,12 +37,13 @@ from sqlalchemy.exc import TimeoutError as SATimeoutError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.sessions import SessionMiddleware
 from starlette.responses import HTMLResponse
-from starlette.types import ASGIApp
+from starlette.routing import BaseRoute, Mount
+from starlette.types import ASGIApp, Receive, Scope, Send
 
 from readablestem.config import ConfigError, Settings, get_settings
 from readablestem.core import sandbox
 from readablestem.core.types import DocumentResult
-from readablestem.observability.logging import configure_logging, request_logging_middleware
+from readablestem.observability.logging import RequestLoggingMiddleware, configure_logging
 from readablestem.ops.launch import launch_blockers
 from readablestem.pipeline import checked_words, language
 from readablestem.web import (
@@ -62,10 +63,13 @@ from readablestem.web.database import prepare_database
 from readablestem.web.dates import format_day, format_when, time_tag
 from readablestem.web.db import make_engine, make_sessionmaker
 from readablestem.web.deps import (
+    SESSION_FLASH,
+    SESSION_USER,
     AppContext,
     CsrfFailed,
     LoginRequired,
     PageError,
+    current_section,
     current_user,
     render,
 )
@@ -358,10 +362,37 @@ def _on_csrf_failed(request: Request, exc: Exception) -> Response:
     return _error_page(request, 403, "This form has expired", message, back_href=back)
 
 
-def _on_http_error(request: Request, exc: Exception) -> Response:
+# How the parts of an address that `error.html` and `base.html` look at begin. With the section
+# (`current_section`) they are all a signed-out visitor's error page takes from the address.
+_PARTS_READ = ("/courses", "/jobs", "/uploads", "/app/batch", "/login", "/dev-login")
+
+
+def _shared_page_key(request: Request, status: int) -> tuple[int, str, str] | None:
+    """What a signed-out visitor's error page depends on; None when the page is this visitor's
+    own (someone signed in, a notice waiting to be shown) or prints its address."""
+    path, session = request.url.path, request.session
+    if SESSION_USER in session or SESSION_FLASH in session or seo.is_indexable(path):
+        return None
+    part = next((part for part in _PARTS_READ if path.startswith(part)), "")
+    return status, current_section(path), part
+
+
+async def _on_http_error(request: Request, exc: Exception) -> Response:
+    """Mostly the 404s of scanners, up to 2,000 a minute. The page is the same for every
+    signed-out visitor, so it is drawn once for each kind of address (`_shared_page_key`: some
+    tens at most, however many addresses are asked for) and sent from here, without one of the
+    threads that make the real pages."""
     assert isinstance(exc, StarletteHTTPException)
-    title, message = ERROR_TEXT.get(exc.status_code, ("Something went wrong", "Please try again."))
-    return _error_page(request, exc.status_code, title, message)
+    status = exc.status_code
+    kept: dict[tuple[int, str, str], bytes] = request.app.state.error_pages
+    key = _shared_page_key(request, status)
+    if key in kept:
+        return HTMLResponse(kept[key], status_code=status)
+    title, message = ERROR_TEXT.get(status, ("Something went wrong", "Please try again."))
+    response = await run_in_threadpool(_error_page, request, status, title, message)
+    if key is not None:
+        kept[key] = bytes(response.body)
+    return response
 
 
 def _on_validation_error(request: Request, exc: Exception) -> Response:
@@ -405,6 +436,35 @@ def route_of(request: Request) -> str:
 
 
 # --------------------------------------------------------------------------- app
+
+
+def first_parts(routes: Iterable[BaseRoute]) -> re.Pattern[str]:
+    """Matches an address whose first part is the first part of one of `routes`, so any address
+    one of them could take. A route that starts with a parameter takes every address."""
+    firsts = {str(getattr(route, "path", "/{any}")).split("/")[1] for route in routes}
+    names = "|".join("[^/]*" if "{" in first else re.escape(first) for first in sorted(firsts))
+    return re.compile(rf"$|/(?:{names})(?:/|$)")
+
+
+class UnknownAddressMiddleware:
+    """Answers an address outside every part of the site (/wp-login.php) at once, with the 404 the
+    router would come to. The router tries every route of the site twice first (the second time
+    for a slash too many or too few), which costs more than all the rest of such an answer."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] == "http":
+            site = scope["app"]
+            known, count = site.state.known_addresses
+            # Another count: a route was added that `known` has not seen, so ask the router.
+            if not known.match(scope["path"]) and len(site.router.routes) == count:
+                not_found = StarletteHTTPException(status_code=404)
+                response = await _on_http_error(Request(scope, receive), not_found)
+                await response(scope, receive, send)
+                return
+        await self.app(scope, receive, send)
 
 
 def check_web_secrets(settings: Settings) -> None:
@@ -580,8 +640,12 @@ def create_app(
     )
     app.state.ctx = ctx
 
+    app.state.error_pages = {}  # `_on_http_error`
+
     # Added inner-first: Compression > SecurityHeaders > SafeError > RequestSizeLimit >
-    # Session > CrawlerRequests (HEAD, www and trailing-slash redirects) > routes.
+    # Session > CrawlerRequests (HEAD, www and trailing-slash redirects) > UnknownAddress >
+    # routes.
+    app.add_middleware(UnknownAddressMiddleware)
     app.add_middleware(CrawlerRequestsMiddleware, base_url=settings.base_url)
     app.add_middleware(
         RotatingSessionMiddleware,
@@ -597,7 +661,7 @@ def create_app(
     app.add_middleware(SecurityHeadersMiddleware, hsts=settings.env == "prod")
     app.add_middleware(CompressionMiddleware)
     # Outermost: logs method, route template, status and latency only (no query, headers).
-    app.middleware("http")(request_logging_middleware)
+    app.add_middleware(RequestLoggingMiddleware)
 
     app.add_exception_handler(PageError, _on_page_error)
     app.add_exception_handler(ValidationError, _on_unreadable)
@@ -642,5 +706,8 @@ def create_app(
         routers.append(dev.router)
     for router in routers:
         app.include_router(router)
+    mounts = [route for route in app.router.routes if isinstance(route, Mount)]
+    known = first_parts([*mounts, *(route for router in routers for route in router.routes)])
+    app.state.known_addresses = (known, len(mounts) + len(routers))
     app.state.return_pages = build_pages(routers)  # the pages sign-in comes back to
     return app

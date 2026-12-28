@@ -22,7 +22,7 @@ going through the same privacy filter as everything else (`lift_fields`).
 Below WARNING only our own loggers (and uvicorn's and alembic's lifecycle lines) are
 written: third-party DEBUG and INFO lines print URLs with query strings (the OpenAI SDK's
 httpx2 does) or request bodies, so LOG_LEVEL=DEBUG never turns them on. Uvicorn's access
-log is dropped for the same reason; `request_logging_middleware` logs the route template.
+log is dropped for the same reason; `RequestLoggingMiddleware` logs the route template.
 
 With uvicorn: call `configure_logging(settings)` in the app factory and start uvicorn
 with `**uvicorn_log_options()` (no `log_config`, no access log). If uvicorn still applies
@@ -39,7 +39,7 @@ import re
 import sys
 import time
 import traceback
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Mapping
 from contextlib import AbstractContextManager
 from datetime import date, datetime
 from enum import Enum
@@ -48,9 +48,8 @@ from typing import TYPE_CHECKING, Any, cast
 import structlog
 from structlog.typing import EventDict, Processor, WrappedLogger
 
-if TYPE_CHECKING:
-    from starlette.requests import Request
-    from starlette.responses import Response
+if TYPE_CHECKING:  # the conversion's own processes log too, and have no use for the web
+    from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
     from readablestem.config import Settings
 
@@ -465,35 +464,52 @@ def route_template(scope: Mapping[str, Any]) -> str:
     return template if isinstance(template, str) and template else "unmatched"
 
 
-async def request_logging_middleware(
-    request: Request, call_next: Callable[[Request], Awaitable[Response]]
-) -> Response:
-    """One log line per request: method, route template, status, latency_ms and
-    `forwarded_parts`, how many entries `X-Forwarded-For` held (a count, never an address: one
-    public GET with a two-entry header shows how the host treats it, `docs/deploy-railway.md`).
+class RequestLoggingMiddleware:
+    """One log line per request, written as its answer starts: method, route template, status,
+    latency_ms and `forwarded_parts`, how many entries `X-Forwarded-For` held (a count, never an
+    address: one public GET with a two-entry header shows how the host treats it,
+    `docs/deploy-railway.md`).
 
-    Add with `app.middleware("http")(request_logging_middleware)`. No query string, no
-    headers, no path parameters: a URL can carry a filename or an email address.
+    No query string, no headers, no path parameters: a URL can carry a filename or an email
+    address. Plain ASGI and not `app.middleware("http")`, which hands every message of every
+    request from one task to another: that cost more than the line itself, and beside a page
+    that is being made each hand-over waits for the interpreter again.
     """
-    start = time.perf_counter()
-    status = 500  # if the app raises, the server error middleware answers 500
-    try:
-        response = await call_next(request)
-        status = response.status_code
-        return response
-    finally:
-        route = route_template(request.scope)
-        method = request.method if request.method in _METHODS else "OTHER"
-        latency_ms = round((time.perf_counter() - start) * 1000)
-        log = get_logger("readablestem.http")
-        emit = log.debug if route in _QUIET_ROUTES else log.info
-        header = request.headers.get("x-forwarded-for", "")
-        parts = sum(1 for part in header.split(",") if part.strip())
-        emit(
-            "request",
-            method=method,
-            route=route,
-            status=status,
-            latency_ms=latency_ms,
-            forwarded_parts=parts,
-        )
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        start = time.perf_counter()
+        logged = False
+
+        async def logging_send(message: Message) -> None:
+            nonlocal logged
+            if message["type"] == "http.response.start" and not logged:
+                logged = True
+                _log_request(scope, message["status"], start)
+            await send(message)
+
+        try:
+            await self.app(scope, receive, logging_send)
+        finally:
+            if not logged:  # the app raised: the server error middleware answers 500
+                _log_request(scope, 500, start)
+
+
+def _log_request(scope: Scope, status: int, start: float) -> None:
+    route = route_template(scope)
+    log = get_logger("readablestem.http")
+    emit = log.debug if route in _QUIET_ROUTES else log.info
+    header = next((value for name, value in scope["headers"] if name == b"x-forwarded-for"), b"")
+    emit(
+        "request",
+        method=scope["method"] if scope["method"] in _METHODS else "OTHER",
+        route=route,
+        status=status,
+        latency_ms=round((time.perf_counter() - start) * 1000),
+        forwarded_parts=sum(1 for part in header.split(b",") if part.strip()),
+    )

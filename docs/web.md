@@ -3302,6 +3302,14 @@ from `public_page` in `routes/pages.py`) and a 304 with no body for a matching
 `no-store` render. `/favicon.ico`, `/apple-touch-icon.png` and `/demo/source.pdf` answer 304 from the file's own
 validators (`fixed_file`).
 
+**Addresses that do not exist.** Scanners ask for thousands of them, up to 2,000 a minute. A signed-out
+visitor's error page is the same for everybody, so it is drawn once for each kind of address (the
+status, the section of the site, the part whose page says something of its own) and kept in memory
+(`_on_http_error` in `web/app.py`); what is kept does not grow with the addresses asked for. An
+address whose first part no route has (`/wp-login.php`) is answered before the router looks for it
+(`UnknownAddressMiddleware`). Someone signed in, or with a notice waiting, gets a page drawn for
+them. Nobody is slowed down or turned away.
+
 **Compression** (`CompressionMiddleware`, outermost): gzip for text types (HTML, CSS, JS, JSON,
 XML, SVG) between 1 KB and 8 MiB with a known length, when the browser sends
 `Accept-Encoding: gzip`; the answer carries `Vary: Accept-Encoding`, and an `ETag` becomes weak
