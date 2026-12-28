@@ -90,6 +90,8 @@
   work, not 53.
 - When Google does not answer as somebody signs in, the page says so and asks to try again in a few minutes,
   as it did for Microsoft, not that something went wrong here.
+- The page chooser reads a large file only the first time it is opened. A reload, or a list of parts with a
+  mistake in it, takes about 10 ms of server time, not 600 to 950.
 
 ## Pipeline 0.5.42, render 19 (2026-12-27): the whole site redrawn and reworded, and review asks only what matters
 
