@@ -867,7 +867,8 @@ only by comparing the result with the pages. It reaches no other document or acc
   and that a document past it is not served, `test_ops_retention.py` what the purge deletes.
   "Delete this document" removes the same rows at once. What the web process keeps of a draft and
   its equations in memory (`web/drafts.py`) goes with it, or 5 minutes after it was last asked for where another process
-  deleted the document; no request reaches it once the row is gone.
+  deleted the document; no request reaches it once the row is gone. So do the symbols it keeps of a
+  document in a course (`web/notation.py`), there after 10 minutes.
 - The same clock covers what is made from a document: a large file kept while its pages are
   chosen (`pending_uploads`, `RETENTION_HOURS` after it was made; the pages its bookmarks point to leave the web
   process's memory with it, or within 10 minutes where another process deleted it), the answer page of a

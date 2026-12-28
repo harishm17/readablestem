@@ -1631,6 +1631,11 @@ Every form is a plain POST with the CSRF token and an error summary linked to th
   letters in the PDF's text), up to 40, each with a guessed meaning. Nothing is added until the
   instructor checks symbols and posts them (`/courses/{id}/suggestions`); the offer is worked out again
   on the server, so only symbols the documents use are taken. They are saved with source "document".
+  Of a stored result only the few fields that say it are read (`notation_suggest.used_in`), and the
+  web process keeps the symbols of each document in memory (`notation.USED`: at most 1 MB, 10
+  minutes after they were last asked for) by the document's attempt, `result_version`,
+  `output_version`, `html_stale` and `html_version`, so any change of the result is read again. They
+  are looked up only for a course the request may see, and leave with the document as drafts do.
   Macros in a LaTeX source are not seen, because the PDF holds the expanded symbols.
 - **Worker.** `notation.conversion_options` loads the course's symbols when the job runs, so a symbol
   added while it waits is used.

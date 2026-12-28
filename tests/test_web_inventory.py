@@ -133,6 +133,8 @@ def test_only_the_owner_sees_the_screen(symbols):
 
 
 def test_a_change_edits_every_waiting_equation_and_accepts_none(symbols):
+    # what it will change is said before the form
+    assert "Equation 1 (page 1), Equation 2 (page 1, 2 times)" in text_of(page(symbols))
     response = change(symbols, "x", "X")
     assert response.status_code == 200  # followed the redirect to the screen
     assert latex_of(symbols, "p1-e2") == "X + X = p"
