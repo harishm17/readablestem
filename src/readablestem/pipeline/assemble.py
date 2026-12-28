@@ -2601,7 +2601,7 @@ def _in_own_language(part: str, lang: str) -> str:
         return language.reads_as_english(unescape(re.sub(r"<[^<>]*>", " ", html)), lang)
 
     def ours(words: str) -> str:
-        return f'<span lang="en">{words}</span>'
+        return f'<span class="{AUTHORED_CLASS}" lang="en">{words}</span>'
 
     def note(m: re.Match[str]) -> str:
         if english(m[4]):

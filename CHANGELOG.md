@@ -8,6 +8,8 @@
   equation.
 - In a document that is not in English, the notes and picture descriptions that are in English are marked
   as English, and those in the document's language are not, so a screen reader reads each in its own voice.
+- Listen no longer says “Language changes to English” before its own words, such as “answer blank”, in a
+  document in another language, and a wide formula no longer breaks the sentence of a list item in three.
 - Dots drawn above an atom are said as a “lone pair”, and an open bond at the end of a group is a “single
   bond”. The units above and below a fraction line are both said, also when they are equal.
 - Quantum states are read as a physicist would: “bra phi”, “ket psi”, “bra m, cap X ket n”.

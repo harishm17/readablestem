@@ -81,6 +81,10 @@ def test_a_note_in_the_pages_language_is_not_read_out_as_english():
     spoken = re.findall(r'lang="en"[^>]*>([^<]*(?:word is|Wort ist)[^<]*)', html)
     assert spoken == ["Transcriber's note: The word is crossed out. end note"]
     assert "Das Wort ist durchgestrichen." in html
+    # Listen speaks English itself, so its own words are no change of language.
+    said = [i.say for i in listen.build_transcript(html)]
+    assert any("Das Wort ist durchgestrichen. end note" in s for s in said)
+    assert not any("Language changes" in s for s in said)
 
 
 def test_a_note_on_a_box_stands_apart_and_says_no_more_than_the_page():
