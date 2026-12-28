@@ -3,13 +3,14 @@ exceptions without messages, and the request-logging middleware."""
 
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
+import socket
 import threading
 import time
 from base64 import b64encode
 
-import httpx
 import pytest
 import structlog
 import uvicorn
@@ -17,6 +18,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from pydantic import BaseModel
 
+from fixtures.web.support import WebEnv
 from readablestem.observability.logging import (
     DENYLIST,
     MAX_STRING,
@@ -168,33 +170,41 @@ def test_values_are_plain_data_truncated_and_scrubbed_when_nested():
     assert SENTINEL not in json.dumps(out)
 
 
-def test_a_websocket_attempt_does_not_log_its_address(capsys):
-    """Uvicorn writes the path and query of such an attempt to its error log by itself."""
-    configure_logging()
-    app = FastAPI()
-    app.add_middleware(RequestLoggingMiddleware)
-    server = uvicorn.Server(uvicorn.Config(app, port=0, **uvicorn_log_options()))
+@pytest.mark.parametrize("protocol", ["websocket", "h2c"])
+def test_an_attempt_to_switch_protocols_is_one_request_without_its_address_in_the_log(
+    capsys, tmp_path, protocol
+):
+    """On a real server: uvicorn's own lines stay free of the path and query, and the connection
+    ends with the answer. The parser does not read the body of such a request, so bytes behind its
+    headers would otherwise be answered as another one."""
+    config = uvicorn.Config(WebEnv(tmp_path).app, port=0, **uvicorn_log_options())
+    server = uvicorn.Server(config)
     thread = threading.Thread(target=server.run, daemon=True)
     thread.start()
     try:
         deadline = time.monotonic() + 15
         while not server.started and time.monotonic() < deadline:
             time.sleep(0.02)
-        host, port = server.servers[0].sockets[0].getsockname()
-        upgrade = {
-            "Connection": "Upgrade",
-            "Upgrade": "websocket",
-            "Sec-WebSocket-Version": "13",
-            "Sec-WebSocket-Key": b64encode(bytes(16)).decode(),
-        }
-        answer = httpx.get(f"http://{host}:{port}/{SENTINEL}?email={SENTINEL}", headers=upgrade)
+        address = server.servers[0].sockets[0].getsockname()
+        behind = b"GET /robots.txt HTTP/1.1\r\nHost: x\r\n\r\n"
+        with socket.create_connection(address, timeout=10) as connection:
+            connection.sendall(
+                f"GET /{SENTINEL}?email={SENTINEL} HTTP/1.1\r\nHost: x\r\nConnection: Upgrade\r\n"
+                f"Upgrade: {protocol}\r\nSec-WebSocket-Version: 13\r\n"
+                f"Sec-WebSocket-Key: {b64encode(bytes(16)).decode()}\r\n\r\n".encode()
+            )
+            answer = connection.recv(65536)
+            with contextlib.suppress(ConnectionError):  # closed already, as it should be
+                connection.sendall(behind)
+                while more := connection.recv(65536):
+                    answer += more
     finally:
         server.should_exit = True
         thread.join(15)
     out, err = capsys.readouterr()
-    assert answer.status_code == 404
-    assert [r["route"] for r in parse(out) if r["message"] == "request"] == ["unmatched"]
     assert SENTINEL not in out + err
+    assert [r["route"] for r in parse(out) if r["message"] == "request"] == ["unmatched"]
+    assert answer.startswith(b"HTTP/1.1 404") and answer.count(b"HTTP/1.1 ") == 1
 
 
 @pytest.mark.parametrize("ours_first", [True, False], ids=["ours-first", "uvicorn-first"])

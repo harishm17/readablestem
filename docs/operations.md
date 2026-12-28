@@ -455,11 +455,13 @@ Logs are about the system, not the documents. The chain in
 Wiring it into the web app: call `configure_logging(settings)` in `create_app`, and
 start uvicorn with `uvicorn.run(..., **uvicorn_log_options())` (that is,
 `log_config=None, access_log=False, ws="none"`; uvicorn logs the address of every
-WebSocket attempt, and the site has none). Nothing else needs to call it in the server
-process. Uvicorn's default `log_config` would install plain-text handlers that print the
-full path and query string (the OAuth callback's `?code=...`) and tracebacks with their
-messages; `configure_logging` routes uvicorn's records through the chain above and drops
-its access lines whether uvicorn configures logging before or after it, but until
+WebSocket attempt, and the site has none; with this it writes two fixed warnings,
+"Unsupported upgrade request." and "No supported WebSocket library detected", which need
+no action). Nothing else needs to call it in the server process. Uvicorn's default
+`log_config` would install plain-text handlers that print the full path and query string
+(the OAuth callback's `?code=...`) and tracebacks with their messages;
+`configure_logging` routes uvicorn's records through the chain above and drops its
+access lines whether uvicorn configures logging before or after it, but until
 `configure_logging` has run at all, uvicorn's handlers are the only ones there.
 
 Writing a log line:

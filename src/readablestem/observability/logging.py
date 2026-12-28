@@ -365,10 +365,12 @@ def uvicorn_log_options() -> dict[str, Any]:
 
     `uvicorn.run(app, **uvicorn_log_options(), ...)`, then `configure_logging(settings)`
     in the app factory. `configure_logging` also works against uvicorn's default
-    `log_config` (see `_ThroughOurHandler`); these two options just stop uvicorn from setting
-    up handlers that would never be used. The site has no WebSocket, and uvicorn writes the
-    address and query of every attempt at one to its error log: with `ws="none"` such an
-    attempt is an ordinary request, answered and logged like any other.
+    `log_config` (see `_ThroughOurHandler`); the first two options just stop uvicorn from
+    setting up handlers that would never be used.
+
+    `ws="none"`: the site has no WebSocket, and uvicorn writes the address and query of every
+    attempt at one to its error log. Without its WebSocket code the attempt reaches the app,
+    without its body, and `SecurityHeadersMiddleware` ends the connection after the answer.
     """
     return {"log_config": None, "access_log": False, "ws": "none"}
 
