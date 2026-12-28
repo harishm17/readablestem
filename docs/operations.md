@@ -552,20 +552,23 @@ reason=...` (the table in "Backups and restore").
 
 **Shutdown.** On a deploy Railway sends SIGTERM to the old deployment once the new one is
 live, then SIGKILL after `RAILWAY_DEPLOYMENT_DRAINING_SECONDS` (docs.railway.com, "Deployment
-Teardown"). Production sets it to 10 seconds (`deploy.drainingSeconds` on `web` in `.railway/railway.ts`;
+Teardown"). Production sets it to 35 seconds (`deploy.drainingSeconds` on `web` in `.railway/railway.ts`;
 Railway's default is 0). The app does what it can in the time it is given: it stops the worker at once (no new
 job is claimed, the running conversions are cancelled so no more model calls are sent, and their
 leases end now so another run requeues them immediately instead of after two minutes). Then uvicorn
-drains open connections for at most 5 seconds (`GRACEFUL_SHUTDOWN_S`) and the app's shutdown
-makes sure both workers are stopped (3 seconds in all). If the process is killed before the lease is
+takes no new connection and lets the requests under way finish for at most 25 seconds
+(`GRACEFUL_SHUTDOWN_S`), so an upload that a deploy meets half way is still taken and the new deployment converts
+it; one that needs longer ends in a server error and has to be sent again. The app's shutdown then
+makes sure both workers are stopped (3 seconds in all). With nothing under way the process is gone in under a
+second. When the two numbers change, `drainingSeconds` is raised first and lowered last. If the process is killed before the lease is
 ended, the lease runs out and the job is requeued by the next worker. The requeued job restarts
 from the beginning on another attempt (three attempts end in `lease_expired`; a worker that
 shut down cleanly gives its attempt back, up to 3 times for each try). Look for
 `sigterm_received`, `job_cancelled reason=shutdown` and `worker_stopped` in the logs. A conversion
 runs in a child process (below): cancelling it kills the child within 0.2 seconds, so shutdown
 leaves nothing running.
-`tests/test_web_health.py` starts a real server, sends SIGTERM, and checks it exits well inside
-10 seconds.
+`tests/test_web_health.py` starts a real server, sends SIGTERM while a slow request is under way, and checks that
+the request is answered and the process then exits at once.
 
 **The conversion child.** Each conversion runs in a child process (`python -m
 readablestem.web.conversion_child`, started by `web/isolated_convert.py`), so a PDF that crashes,
@@ -594,6 +597,8 @@ hangs instead of failing, and the job ends as `timeout`. What to look for:
 | `conversion_child_unreaped` | A child did not die within 5 s of SIGKILL (a process stuck in the kernel); check the host |
 | `page_ahead_failed` (`error_type`) | The document is done, but its student file could not be made ahead of the first view (`web/finished_page.py`: `PageFailed` is a child that ended with an error, `TimeoutExpired` one that took over 240 s, `TooMuchOutput` one that wrote more than it may). The first view makes it, in the web process: slower for that person, nothing is lost. Many at once mean the host is short of memory or processor time |
 | `sample_file_not_used` | The sample document made with the image is damaged, or was made by other code or from another demo (`web/sample.py`). The app makes it itself: the first person to open it after each start waits about three seconds longer. Build the image again |
+| `older_page_remade` (`seconds`) | After a release, an idle worker made a file again that an older renderer had made (docs/web.md, `Worker.remake_older`). One line for each file made; nothing to do |
+| `older_page_not_remade` (`error_type`) | It could not make that one, and does not try again until the next start. The first person to open the document has it made in the web process, as after any release. Many at once mean the new renderer fails on stored results: look at it before more people open theirs |
 | `conversion_abandoned` | No longer expected for a hung MuPDF; it would mean a callback in the web process (the database) hung |
 
 A crashed or out-of-memory child fails the job at once; it is not requeued, so one poison PDF
@@ -790,9 +795,12 @@ itself, in the background, when it starts and LaTeXML is in the image
 `not_installed` or `not_run`), `result`, `checks`, `bound_mb`, `cgroup`, `seccomp`, `checked_at`.
 Neither start-up nor `/healthz` waits for it. In production (2026-11-04) the probe reports PASS on the Landlock backend, and
 `FEATURE_LATEX_SOURCE` is on. If it ever fails, the step codes (`landlock_step=`, docs/security.md,
-"Why it did not start") say why. `FEATURE_LATEX_SOURCE` takes effect only while the state is `pass`; before
-that, after a FAIL and after a timeout, such an upload gets the 503 "cannot read LaTeX source right
-now" answer and the pages do not offer it. A redeploy runs the probe again.
+"Why it did not start") say why. `FEATURE_LATEX_SOURCE` takes effect only while the state is `pass`. While the
+probe runs the pages offer LaTeX, and such an upload waits for the answer, at most 30 s
+(`routes.jobs.PROBE_WAIT_S`), before it takes one of the `MAX_CONCURRENT_UPLOADS` places, so other uploads are
+checked meanwhile. After a longer wait, a FAIL or a timeout it gets the 503 "LaTeX source is not available on
+this server right now" answer, and after a FAIL or a timeout the pages do not offer it. A redeploy runs the
+probe again.
 
 `readablestem ops sandbox-probe` says whether the sandbox for uploaded TeX (`core/sandbox.py`,
 docs/security.md, "Running uploaded TeX") works on the machine it runs on. Platforms may forbid the

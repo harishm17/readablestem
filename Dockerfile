@@ -44,6 +44,11 @@ RUN /app/.venv/bin/readablestem ops demo-pictures
 # be made.
 RUN /app/.venv/bin/readablestem ops demo-sample
 
+# The templates of the pages (2 MB compiled), so that a start loads them before the port opens
+# and the first visitors do not wait for them (src/readablestem/web/warm.py). One that does not
+# compile fails the build.
+RUN /app/.venv/bin/readablestem ops page-templates
+
 # ---------------------------------------------------------------- runtime
 FROM python:3.12-slim-trixie@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76 AS runtime
 

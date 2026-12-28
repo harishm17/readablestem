@@ -48,3 +48,5 @@ src/readablestem/source/tex_distribution_names.txt
 src/readablestem/web/demo/pictures/
 # Written by `readablestem ops demo-sample` (the image build); never committed.
 src/readablestem/web/demo/sample.zip
+# Written by `readablestem ops page-templates` (the image build); never committed.
+src/readablestem/web/templates_compiled/

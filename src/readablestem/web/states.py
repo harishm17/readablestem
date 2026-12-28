@@ -849,6 +849,11 @@ def finished_facts(result: object) -> dict[str, Any] | None:
     }
 
 
+def say_the_same(facts: dict[str, Any] | None, others: dict[str, Any] | None) -> bool:
+    """Do two `finished_facts` make the same state, whichever release made them?"""
+    return {**(facts or {}), "by": None} == {**(others or {}), "by": None}
+
+
 def _done(job: Facts, counts: Counts, left: int, viewer: str, ctx: Context | None = None) -> State:
     gaps = gaps_of(job, left, viewer, ctx)
     ask = f"Answer {checked_words.plural(counts.open, 'question')}"

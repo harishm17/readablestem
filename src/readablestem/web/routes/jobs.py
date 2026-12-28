@@ -32,7 +32,7 @@ from fastapi import APIRouter, Depends, Form, Query, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import RedirectResponse, Response
 from pydantic import ValidationError
-from sqlalchemy import func, select, update
+from sqlalchemy import func, select
 from sqlalchemy.exc import TimeoutError as SATimeoutError
 from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import set_committed_value
@@ -83,7 +83,7 @@ from readablestem.web import job_page as page_rules
 from readablestem.web import outcome as outcome_words
 from readablestem.web import retry as retry_rules
 from readablestem.web import storage as stored_bytes
-from readablestem.web.database import as_utc, rowcount, utc_today
+from readablestem.web.database import as_utc, utc_today
 from readablestem.web.dates import time_tag
 from readablestem.web.db import (
     SOURCE_MEDIA_PREFIX,
@@ -610,13 +610,6 @@ def _out_of_date(job: Job) -> bool:
 RENDER_TRIES = 3
 
 
-def _moves(job: Job) -> tuple[str, int, int, int]:
-    """What changes whenever anything a file is made from does: the job's status, the claims
-    (a conversion replaces the result and the crops), the review writes, and the output's own
-    count, which the title, the contact line and the language raise too."""
-    return job.status, job.attempts or 0, job.result_version or 0, job.output_version or 1
-
-
 def _unchanged(session: Session, job: Job) -> bool:
     """Is the row still as `job` was read?"""
     now = session.execute(
@@ -624,7 +617,7 @@ def _unchanged(session: Session, job: Job) -> bool:
             Job.id == job.id
         )
     ).first()
-    return now is not None and tuple(now) == _moves(job)
+    return now is not None and tuple(now) == output.moves(job)
 
 
 def _drawn(
@@ -687,10 +680,8 @@ def _made_again(ctx: AppContext, session: Session, job: Job) -> bool:
     meanwhile: nothing is stored then.
 
     The store is one conditional UPDATE, only while the row still says everything the render
-    was made from (`_moves`). What the list and the draft gate read of a result
-    (`documents.list_facts`, `states.finished_facts`) is stored with it, as the render can open
-    a decision (`decoration.settle`): the gate then answers for this file, not the one before."""
-    status, attempts, result_version, output_version = _moves(job)  # before the render
+    was made from (`output.store_file`)."""
+    made_from = output.moves(job)  # before the render
     try:
         with (
             notation.in_force(ctx.factory, ctx.settings, job.id, session),
@@ -711,35 +702,7 @@ def _made_again(ctx: AppContext, session: Session, job: Job) -> bool:
         set_committed_value(job, "html", whole)
         return True
     stored = result.model_dump(mode="json", exclude={"html"})
-    still_open, title = documents.list_facts(stored, job.filename)
-    made = {
-        "html": html,
-        "html_version": assemble.render_version(html),
-        "pictures": pictures,
-        "result_json": stored,
-        "html_stale": False,
-        "open_decisions": still_open,
-        "result_title": title,
-        "state_facts": None if still_open else states.finished_facts(stored),
-    }
-    if not rowcount(
-        session.execute(
-            update(Job)
-            .where(
-                Job.id == job.id,
-                Job.status == status,
-                Job.attempts == attempts,
-                Job.result_version == result_version,
-                Job.output_version == output_version,
-            )
-            .values(**made)
-            .execution_options(synchronize_session=False)
-        )
-    ):
-        return False
-    for name, value in made.items():  # the row object says it without being written again
-        set_committed_value(job, name, value)
-    return True
+    return output.store_file(session, job, made_from, html, pictures, stored)
 
 
 class CurrentFile[T](NamedTuple):
@@ -826,7 +789,7 @@ def served_html(ctx: AppContext, session: Session, job: Job, state: output.Expor
     no other difference.
 
     A draft is made once for each version and kept in memory for a few minutes (`web.drafts`),
-    by all it is made from: the row's versions (`_moves`), the renderer's, the count in its
+    by all it is made from: the row's versions (`output.moves`), the renderer's, the count in its
     banner, the day of the last decision, and the job's run options, whose notation is the
     course's and changes with no write to the job."""
     if not state.draft:
@@ -861,7 +824,7 @@ def served_page(
         return _draft(ctx, session, job, state, kept, cut)
     if session.info.get(drawing.KEEPS_ROW):
         return cut(job.html or "")
-    made_from = ("finished", *_moves(job), job.html_version, job.html_stale)
+    made_from = ("finished", *output.moves(job), job.html_version, job.html_stale)
     return kept(made_from, lambda: job.html or "")
 
 
@@ -885,7 +848,7 @@ def _draft[T](
 
         with notation.in_force(ctx.factory, ctx.settings, job.id, session) as options:
             made_from = (
-                *_moves(job),
+                *output.moves(job),
                 assemble.RENDER_VERSION,
                 state.open_decisions,
                 checked_on,
@@ -1321,6 +1284,9 @@ INSPECT_BUDGET_S = 180.0
 # time `OFFICE_TIMEOUT_S` allows; together they get this long, so ten slow files cannot hold
 # the request for fifteen minutes. A file the time ran out for is refused, not queued.
 OFFICE_BUDGET_S = 180.0
+# How long an upload that needs the sandbox waits for the start-up probe, which ends about 8 s
+# after a start. With `uploads.PLACE_WAIT_S` and `INSPECT_BUDGET_S` it stays under the 5 minutes.
+PROBE_WAIT_S = 30.0
 
 
 async def _take_upload(request: Request, ctx: AppContext, user: CurrentUser) -> Response:
@@ -1390,6 +1356,9 @@ async def _take_upload(request: Request, ctx: AppContext, user: CurrentUser) -> 
     # only for a file whose probe finds such pages.
     image_pages = s.image_pages_for(form.fields.get("image_pages") == "on")
     main_file = (form.fields.get("main_file") or "").strip()[:200] or None
+    # Before it takes a place: those that wait here keep nobody else's file from being checked.
+    if revises is None and any(_needs_sandbox(s, file) for file in form.files):
+        await ctx.sandbox.answered(PROBE_WAIT_S)
     if not await ctx.uploads.place(user.id):
         log_event(logger, "upload_rejected", code="upload_busy")
         raise upload_busy("busy")
@@ -1410,6 +1379,13 @@ async def _take_upload(request: Request, ctx: AppContext, user: CurrentUser) -> 
     if len(placed) == 1:
         return await _answer_one(request, user, placed[0], chosen, revises or "", form.fields)
     return await run_in_threadpool(_results_redirect, ctx, user, placed)
+
+
+def _needs_sandbox(s: Settings, file: UploadedFile) -> bool:
+    """Whether `_place_source` or `_place_word` would take the file once the sandbox has passed."""
+    if s.feature_latex_source and source_intake.kind_of(file.filename, file.data):
+        return True
+    return s.feature_word_source and file.data.startswith(b"PK\x03\x04")
 
 
 def _storage_refusal(
@@ -2979,7 +2955,7 @@ def combine_parts(request: Request, job_id: str, user: UserDep, format: str = "h
         if file_type != "html":
             name = name.removesuffix(".html") + "." + file_type
             media = exports.media_type(file_type)
-        as_read = [_moves(k.job) for k in kept]
+        as_read = [output.moves(k.job) for k in kept]
         try:
             body = combine_rules.combined_file(
                 session,
@@ -3014,7 +2990,7 @@ def combine_parts(request: Request, job_id: str, user: UserDep, format: str = "h
             ) from None
         # Joined from the parts as they were read: one deleted or changed since is not joined.
         there = restart_clocks(session, [k.job for k in kept], ctx.settings)
-        if [_moves(job) for job in there] != as_read:
+        if [output.moves(job) for job in there] != as_read:
             raise PageError(
                 409,
                 "The parts changed while they were joined",
@@ -3173,7 +3149,7 @@ def _page_apart(
 
 def _stored_as(job: Job) -> str:
     """What tells one stored file of `job` from every other, without reading it."""
-    return repr((*_moves(job), job.html_version, job.html_stale))
+    return repr((*output.moves(job), job.html_version, job.html_stale))
 
 
 # A page asks for all its pictures at once, a hundred for a long one. They wait for each other here,

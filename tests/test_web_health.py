@@ -162,7 +162,7 @@ def _get(url: str) -> tuple[int, dict]:
         return exc.code, json.loads(exc.read())
 
 
-def test_a_served_app_answers_readyz_and_exits_quickly_on_sigterm(tmp_path):
+def test_a_served_app_at_sigterm_answers_a_slow_request_under_way_and_exits(tmp_path):
     port = _free_port()
     env = {
         **os.environ,
@@ -194,10 +194,17 @@ def test_a_served_app_answers_readyz_and_exits_quickly_on_sigterm(tmp_path):
             else:
                 pytest.fail("server did not start: " + log.read_text()[-500:])
             assert status == 200 and body["checks"]["worker"] == "ok"
+            with socket.create_connection(("127.0.0.1", port), timeout=10) as slow:
+                slow.sendall(b"POST /logout HTTP/1.1\r\nHost: localhost\r\nContent-Length: 6\r\n")
+                slow.sendall(b"Content-Type: application/x-www-form-urlencoded\r\n\r\na=")
+                time.sleep(0.5)  # the server has begun to read it
+                proc.send_signal(signal.SIGTERM)
+                time.sleep(6)
+                slow.sendall(b"slow")
+                assert slow.recv(100).startswith(b"HTTP/1.1 403")  # its answer: no form token
             began = time.monotonic()
-            proc.send_signal(signal.SIGTERM)
             proc.wait(timeout=10)
-            assert time.monotonic() - began < 8  # the host kills at 10 s
+            assert time.monotonic() - began < 8
         finally:
             if proc.poll() is None:
                 proc.kill()

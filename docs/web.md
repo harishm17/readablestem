@@ -2016,6 +2016,9 @@ out, whichever worker notices first.
   (it used to be two UPDATEs and two SELECTs in three transactions, about 130,000
   transactions and 86,000 writes a day on an idle server). Only when a lease has run out are
   the requeue UPDATEs run, and the daily budget is looked at only when a job waits.
+  From ten minutes after a start, an idle turn of the first worker also makes one file that an older renderer made
+  again (`Worker.remake_older`, "The finished file" below), until none is left; from then on that
+  costs nothing.
 - **Daily budget spent.** While less than the largest single model call is left under
   the daily cap (the same threshold as the upload gate), the worker claims nothing and
   logs `claims_paused` once (`claims_resumed` when it starts again). Queued jobs wait,
@@ -2289,7 +2292,7 @@ is `convert_isolated`, which has `convert_pdf`'s signature.
 - *Shutdown.* SIGTERM stops the worker: the attempt is cancelled, the converter kills the child
   at its next poll (at most 0.2 s) and the lease ends now, so another instance requeues the
   job as before. The child holds no files and no connections, so killing it needs no clean-up.
-  Within `GRACEFUL_SHUTDOWN_S`, `WORKER_STOP_S` and the 10 s `drainingSeconds`.
+  This begins at the signal and does not wait for the requests under way (`GRACEFUL_SHUTDOWN_S`).
 - *Cost.* A fresh process per job, so its start and imports are paid by every job (a fresh
   process also means one document is never in memory another was in). Measured on the
   development box (16 cores, other work running; fake models; a warm web process for the
@@ -3089,7 +3092,16 @@ way: the page carries the render version in its head (`<meta name="readablestem-
 `pipeline.assemble.RENDER_VERSION`, raised with any change to the sheet, the markup, the
 student words or the speech rules), and `current_file` makes a stored page with none or an
 older one again from the stored result, once, so a fix reaches documents converted before
-it. The stored elements and decisions are not touched, with one exception: a figure stored
+it. Usually nobody waits for that: from ten minutes after a release starts (`OLDER_FIRST_S`: a bad one can be
+rolled back first) an idle worker makes these files again, the document last
+opened or finished first, one at a time in a confined child (`Worker.remake_older`). It starts one only
+when no job is queued or running and 5 GB of memory is free, and a job queued meanwhile ends it within half a
+second, or about a second if the file is just being stored. It stores as `current_file` does
+(`output.store_file`), and moves no date, version or event. It leaves to the first view a
+file that a decision left out of date, one it could not make (`older_page_not_remade`; tried once
+for each start), and one whose new file would change what the document list says of it. A renderer never makes
+again a file of its own version or a newer one, so two releases that run side by side do not undo each other's.
+The stored elements and decisions are not touched, with one exception: a figure stored
 as decoration without evidence becomes the required decision
 it would be today (`decoration.settle`, docs/output.md "Decoration"), since its page now
 says "Figure not described". Accepting a decorative figure, or saving one with
@@ -3250,6 +3262,15 @@ stylesheet, held to its box. A page the result no longer has makes
 made once and kept (`AppContext.fixed_pages`; `fixed` of `public_page`). A new demo file, or a changed
 stylesheet on `/demo/compare`, shows after a restart.
 The other public pages are not kept: some depend on what the sandbox probe finds after the start.
+
+**Before the port opens** (`web/warm.py`), `readablestem serve` loads every template and builds every route, so
+the first person on each kind of page does not wait for that. The templates are compiled while the image is
+built (`readablestem ops page-templates` in the Dockerfile), which fails when one does not compile. Loading
+them takes about 0.2 s of the start, logged as `pages_warm`. Compiled code that is missing, damaged or of another text is not used:
+the template is compiled again (some damage is logged as
+`compiled_template_unreadable`). A template that cannot be
+compiled at the start is logged (`template_broken`), and only its own pages fail. A checkout has no compiled
+templates and compiles each at first use.
 
 After converting the demo again (`readablestem demo build`, [eval.md](eval.md) "Public demo"):
 

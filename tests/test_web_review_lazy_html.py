@@ -330,6 +330,16 @@ def decided(result: dict) -> dict:
     return made.model_dump(mode="json", exclude={"html"})
 
 
+def made_by_the_release_before(site: Site) -> None:
+    """The stored file as the renderer before this one left it."""
+    with session_scope(site.ctx.factory) as session:
+        job = session.get(Job, site.job_id)
+        assert job is not None and job.html
+        older = f'content="{assemble.RENDER_VERSION - 1}"'
+        job.html = job.html.replace(f'content="{assemble.RENDER_VERSION}"', older)
+        assert job.html_version == assemble.RENDER_VERSION - 1
+
+
 def test_a_title_set_while_the_file_is_made_is_in_the_file(site, monkeypatch):
     """The title is not part of the result, so only the output's own count says it changed."""
     from readablestem.web import output
@@ -468,12 +478,7 @@ def test_people_who_open_a_document_together_all_get_it_and_the_work_is_done_onc
     place, name = view_pictures, "_cut"
     if "release" in work:
         place, name = review_rules, "rerender_job_html"
-        with session_scope(site.ctx.factory) as session:
-            job = session.get(Job, site.job_id)
-            assert job is not None
-            older = f'content="{assemble.RENDER_VERSION - 1}"'
-            job.html = (job.html or "").replace(f'content="{assemble.RENDER_VERSION}"', older)
-            assert job.html_version == assemble.RENDER_VERSION - 1
+        made_by_the_release_before(site)
     real, times, others_answered = getattr(place, name), [], threading.Event()
 
     def slow(*args, **kwargs):
@@ -494,6 +499,74 @@ def test_people_who_open_a_document_together_all_get_it_and_the_work_is_done_onc
     if "release" in work:
         assert len(times) == 1
         assert sum(answer.text == current.text for answer in later) == 3
+
+
+def everything(site: Site) -> dict:
+    """The document's whole row."""
+    with session_scope(site.ctx.factory) as session:
+        table = Job.__table__
+        return dict(session.execute(select(table).where(table.c.id == site.job_id)).one()._mapping)
+
+
+def idle_worker(site: Site) -> Worker:
+    return Worker(
+        site.ctx.settings,
+        site.ctx.factory,
+        converter=site.ctx.converter,
+        client_factory=site.ctx.client_factory,
+        free_memory=lambda: 10**12,
+        purge=True,
+    )
+
+
+def test_an_idle_worker_makes_the_files_of_the_release_before_again(site):
+    """The file is the one the first view after the release would make, and nothing else of the
+    document moves. A job that waits comes first."""
+    store(site, decided(site.job(site.job_id).result_json))
+    assert site.browser.get(f"/jobs/{site.job_id}/view").status_code == 200
+    current = everything(site)
+    made_by_the_release_before(site)
+    waits = job_id_from(upload(site.browser, PDF.read_bytes(), filename="waits.pdf"))
+    worker = idle_worker(site)
+    assert not worker.remake_older()
+    assert worker.run_once() == waits
+    assert worker.remake_older() and everything(site) == current
+    assert not worker.remake_older()
+
+
+@pytest.mark.parametrize("meanwhile", ["an answer", "deleted", "it fails"])
+def test_a_file_that_cannot_be_made_ahead_is_left_as_it_is(site, monkeypatch, meanwhile):
+    """An answer given while it is made stays, a deleted document stays deleted, and none is tried
+    twice. Whoever opens the document has it made, as without the worker."""
+    ready = decided(site.job(site.job_id).result_json)
+    store(site, ready)
+    assert site.browser.get(f"/jobs/{site.job_id}/view").status_code == 200
+    made_by_the_release_before(site)
+    real, tries = finished_page.make_isolated, []
+
+    def make(*args, **kwargs):
+        tries.append(meanwhile)
+        if meanwhile == "it fails":
+            raise finished_page.PageFailed("exit status 1")
+        with session_scope(site.ctx.factory) as session:
+            if meanwhile == "deleted":
+                retention.delete_jobs(session, [site.job_id])
+            else:
+                job = session.get(Job, site.job_id)
+                assert job is not None
+                job.title_override = "Set meanwhile"
+                written(job, ready)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(finished_page, "make_isolated", make)
+    worker = idle_worker(site)
+    assert worker.remake_older()
+    assert not worker.remake_older() and len(tries) == 1
+    view = site.browser.get(f"/jobs/{site.job_id}/view")
+    assert view.status_code == (404 if meanwhile == "deleted" else 200)
+    if meanwhile != "deleted":
+        assert ("Set meanwhile" in view.text) == (meanwhile == "an answer")
+        assert site.job(site.job_id).html_version == assemble.RENDER_VERSION
 
 
 def test_a_title_set_while_many_wait_for_the_file_costs_one_more_render(site, monkeypatch):
