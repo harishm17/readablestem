@@ -3011,18 +3011,19 @@ def _mark_products(kids: list[ET.Element]) -> None:
             kid.set(_MARK, word)
 
 
-def _distribution_follows(kids: list[ET.Element], start: int) -> bool:
-    """A name with an argument list after the sign: `N(0,1)`, `\\mathrm{Bin}(n,p)`, `U[0,1]`."""
-    names, j = [], start
-    while j < len(kids) and kids[j].tag in {"mi", "mtext", *_SCRIPTS}:
+def _distribution_follows(kids: list[ET.Element], start: int, end: int) -> bool:
+    """A name with an argument list after the sign: `N(0,1)`, `\\mathrm{Bin}(n,p)`, `U[0,1]`. The
+    letters and words from `start` on go to `end`."""
+    word = ""
+    for j in range(start, end):
         node = kids[j]
-        names.append(_text_of(node[0] if node.tag in _SCRIPTS and len(node) else node))
-        j += 1
-    word = "".join(names)
+        word += _text_of(node[0] if node.tag in _SCRIPTS and len(node) else node)
+        if len(word) > 1:
+            break  # (no more of it is asked for)
     if word.startswith("χ"):  # `\\chi^2_p`
         return kids[start].tag in _SCRIPTS and "2" in "".join(kids[start].itertext())
     named = bool(word) and (word[0].isupper() or len(word) > 1)
-    return named and j < len(kids) and _mo_text(kids[j]) in {"(", "["}
+    return named and end < len(kids) and _mo_text(kids[end]) in {"(", "["}
 
 
 _BEFORE_ROUGHLY = frozenset("=≈≤≥<>(,")
@@ -3034,6 +3035,9 @@ def _mark_tilde(kids: list[ET.Element]) -> None:
     numbers their range ("1 to 10"). Any other is "tilde sign": it says similar, equivalent, of
     the order of or distributed as."""
     figures = any(_text_of(kid) in {"△", "▵"} for kid in kids)
+    ends = [len(kids)] * (len(kids) + 1)  # where the letters and words from each place on end
+    for i in range(len(kids) - 1, -1, -1):
+        ends[i] = ends[i + 1] if kids[i].tag in {"mi", "mtext", *_SCRIPTS} else i
     for i, node in enumerate(kids):
         # (`\overset{iid}{\sim}`, `{\sim}2.3`)
         kid = node[0] if len(node) and (node.tag in _OVER_UNDER or len(node) == 1) else node
@@ -3042,7 +3046,7 @@ def _mark_tilde(kids: list[ET.Element]) -> None:
         starts = i == 0 or _mo_text(kids[i - 1]) in _BEFORE_ROUGHLY
         if starts and i + 1 < len(kids) and _number_like(kids[i + 1]):
             word = "approximately"
-        elif _distribution_follows(kids, i + 1):
+        elif _distribution_follows(kids, i + 1, ends[i + 1]):
             word = _DISTRIBUTED
         elif i + 1 < len(kids) and kids[i - 1].tag == kids[i + 1].tag == "mn":
             word = "to"
@@ -3900,8 +3904,13 @@ def _holds_a_product(nodes: list[ET.Element]) -> bool:
 
 def _opening(row: list[ET.Element], end: int) -> int:
     """The index of the opening bracket of the closing one at `end`, or `end`."""
-    openers = (j for j in range(end) if _mo_text(row[j]) in _OPENERS)
-    return next((j for j in openers if _matching(row, j) == end), end)
+    depth = 0
+    for j in range(end, -1, -1):
+        sign = _bracket(row[j])
+        depth += (sign in _CLOSERS) - (sign in _OPENERS)
+        if depth <= 0:
+            return j if depth == 0 else end
+    return end
 
 
 def _agree_on_bars(bars: list[ET.Element]) -> None:
