@@ -78,6 +78,8 @@
   longer decoded and packed again each time its text is read. Slides and notes with screenshots gain most.
 - In review, the pictures of the next question are drawn while you look at this one. In a document of ten
   pages it opens in about a third of the time.
+- In review, a question on another page of the PDF no longer waits for that page's picture to load before it
+  shows: the places of the marks come with the page, not in a file of their own after the pictures.
 - Two documents convert at once, at most one of them over 20 pages, so a short file no longer waits for a
   long one, and a model service that asks for a slower pace is waited out for up to a minute. No spending
   limit changed: the second starts only when the money both may need is free, and only while 5 GB of memory

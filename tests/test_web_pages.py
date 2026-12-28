@@ -241,6 +241,8 @@ def template_files() -> list[Path]:
 def test_templates_have_no_inline_script_or_style():
     for path in template_files():
         text = path.read_text(encoding="utf-8")
+        if path.name == "review_split.html":  # allowed by its hash (test_web_review_split.py)
+            text = text.replace("<style>{{ mark_rules }}</style>", "", 1)
         assert not re.search(r"\sstyle\s*=", text), path.name
         assert "<style" not in text, path.name
         assert not re.search(r"\son[a-z]+\s*=", text), path.name

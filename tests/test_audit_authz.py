@@ -167,7 +167,6 @@ ROUTES: dict[tuple[str, str], str] = {
     ("GET", "/jobs/{job_id}/regions/{element_id}.png"): USER,
     ("GET", "/jobs/{job_id}/review"): USER,
     ("GET", "/jobs/{job_id}/review/list"): USER,
-    ("GET", "/jobs/{job_id}/review/marks.css"): USER,
     ("POST", "/jobs/{job_id}/review/{element_id}"): USER,
     ("POST", "/jobs/{job_id}/review/{element_id}/check"): USER,
     ("GET", "/jobs/{job_id}/status"): USER,

@@ -11,6 +11,9 @@ test_web_review*.py; axe, reflow and keyboard in test_web_review_split_browser.p
 
 from __future__ import annotations
 
+import base64
+import copy
+import hashlib
 import re
 from html import unescape
 
@@ -25,6 +28,7 @@ from readablestem.pipeline.reading_alternatives import Doubt, resolve_doubts
 from readablestem.web import listen
 from readablestem.web.db import Job, ReviewEdit, session_scope
 from readablestem.web.review import FIGURE_KEEP_ACK, apply_to_waiting
+from readablestem.web.security import APP_CSP
 
 
 @pytest.fixture
@@ -183,8 +187,58 @@ def test_results_stored_before_page_sizes_and_tiers_still_load(split):
     assert "Question 1 of 5" in page
     # Page sizes come from the PDF itself, so the marks are still placed.
     assert "The marks could not be placed" not in page
-    css = split.browser.get(f"/jobs/{split.job_id}/review/marks.css?page=1").text
-    assert "#box-p1-e2{left:" in css
+    assert "#box-p1-e2{left:" in section(page, "<style>", "</style>")
+
+
+def test_a_page_of_size_zero_loses_its_marks_and_not_the_screen(split):
+    """A PDF can state a page unit of 0: its size is then stored as 0 x 0."""
+    with session_scope(split.ctx.factory) as session:
+        job = session.get(Job, split.job_id)
+        assert job is not None and job.result_json is not None
+        sizes = job.result_json["page_sizes"]
+        job.result_json = dict(job.result_json) | {"page_sizes": sizes | {"0": [0.0, 0.0]}}
+    assert "#box-" not in mark_rules(split.browser.get(f"/jobs/{split.job_id}/review?item=p1-e2"))
+
+
+def mark_rules(response) -> str:
+    """The rules in the screen's own `<style>`, after checking that the policy of this answer
+    allows exactly them: the app's policy with their hash and nothing else added."""
+    (rules,) = re.findall(r"<style>(.*?)</style>", response.text, re.S)
+    digest = base64.b64encode(hashlib.sha256(rules.encode()).digest()).decode()
+    allowed = APP_CSP.replace("style-src 'self'", f"style-src 'self' 'sha256-{digest}'")
+    assert response.headers["content-security-policy"] == allowed != APP_CSP
+    return rules
+
+
+def test_the_policy_of_each_screen_allows_its_own_mark_rules_and_no_other_page_changes(split):
+    base = f"/jobs/{split.job_id}/review"
+    assert "#box-p1-e2{left:" in mark_rules(split.browser.get(f"{base}?item=p1-e2"))
+    # Beside another page than its own: that page's marks, and the size of the equation.
+    beside = mark_rules(split.browser.get(f"{base}?item=p1-e2&page=2"))
+    assert "#cmp-p1-e2{max-width:" in beside
+    assert mark_rules(split.browser.get(f"{base}?mode=page&page=2"))
+    refused = post(split, "p1-e2", action="edit", latex="\\input{x}", view="split")
+    assert refused.status_code == 422
+    assert "#box-p1-e2{left:" in mark_rules(refused)
+    for path in (f"{base}/list", f"/jobs/{split.job_id}", f"/jobs/{split.job_id}/pages/1.png"):
+        assert split.browser.get(path).headers["content-security-policy"] == APP_CSP, path
+
+
+def test_an_element_id_that_is_not_a_plain_name_writes_no_rule(split):
+    """Ids stand in the rules, and the result comes from the process that read the upload."""
+    hostile = "p1-e5{}body{display:none}</style><script>"
+    with session_scope(split.ctx.factory) as session:
+        job = session.get(Job, split.job_id)
+        assert job is not None and job.result_json is not None
+        data = copy.deepcopy(job.result_json)
+        for row in (*data["elements"], *data["fixes"]):
+            for name in ("id", "element_id"):
+                if row.get(name) == "p1-e5":
+                    row[name] = hostile
+        job.result_json = data
+    rules = mark_rules(split.browser.get(f"/jobs/{split.job_id}/review?mode=page&page=1"))
+    assert "#box-p1-e2{left:" in rules
+    assert "p1-e5" not in rules and "body" not in rules
 
 
 def test_the_reader_notes_of_a_page_are_shown_for_every_block_with_or_without_a_panel(split):
