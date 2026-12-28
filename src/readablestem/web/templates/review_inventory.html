@@ -50,9 +50,7 @@
 {# Where the change lands, in words, so it can be read without opening the list: "Equation 2
    (page 1), Equation 5 (page 1, twice)". #}
 {% macro affected(row) %}
-{% set seen = [] %}
-{% for p in row.places if p.changeable %}{% if p.label not in seen %}{% set _ = seen.append(p.label) %}{% endif %}{% endfor %}
-{% for label in seen %}{% set here = row.places|selectattr("changeable")|selectattr("label", "equalto", label)|list %}{{ label }} (page {{ here[0].page }}{% if here|length > 1 %}, {{ here|length }} times{% endif %}){% if not loop.last %}, {% endif %}{% endfor %}
+{% for label, page, times in row.changes_in %}{{ label }} (page {{ page }}{% if times > 1 %}, {{ times }} times{% endif %}){% if not loop.last %}, {% endif %}{% endfor %}
 {% endmacro %}
 
 {% if not inv.families %}

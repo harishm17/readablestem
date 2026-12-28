@@ -30,7 +30,7 @@ from typing import TYPE_CHECKING, Any
 
 import jinja2
 
-from readablestem.web import office_convert, reports
+from readablestem.web import office_convert, reports, step_cache
 from readablestem.web.dates import format_day
 from readablestem.web.events import (
     EVENT_RETENTION_DAYS,
@@ -160,7 +160,7 @@ MATERIALS: tuple[Material, ...] = (
         what="A picture of each whole page, with its lines of text as a numbered list, so a "
         "model can say which lines belong together and in what order to read them.",
         stored="Only the grouping and the order that come back are used; the text of your "
-        "document stays the text of your file, and what is kept is counts.",
+        "document stays the text of your file.",
         label="Pictures of whole pages, with their lines of text, to group and order the text",
         # Stated in public as a coming change on 2026-11-27, a day before the switch goes on in
         # production (privacy.html, "Changes to this notice": before it takes effect).
@@ -215,7 +215,7 @@ MATERIALS: tuple[Material, ...] = (
                     "picture again, with the page's lines of text as a numbered list, so a model "
                     "can say which lines belong together and in what order to read them.",
                     "stored": "Only the grouping and the order that come back are used; the text "
-                    "of such a page stays the text of your file, and what is kept is counts.",
+                    "of such a page stays the text of your file.",
                 },
             ),
             (
@@ -388,6 +388,11 @@ def privacy_context(settings: Settings) -> dict[str, Any]:
         # LaTeX source).
         "word_source": settings.feature_word_source,
         "week_days": WEEK_DAYS,
+        # A finished document keeps the model's answers about its pages from this day on
+        # (`step_cache.forget`); until then the page lists it as a coming change.
+        "answers_kept": step_cache.answers_kept(),
+        "answers_kept_from": format_day(step_cache.ANSWERS_KEPT_FROM),
+        "answers_kept_stated": format_day(step_cache.ANSWERS_KEPT_STATED),
         # What the notice says of the sign-in cookie and the form tokens (`app.SESSION_MAX_AGE_S`)
         # and of Listen's places kept in the browser. The backups' days stay typed in the notice:
         # they are the host's schedule, checked against `offices.BACKUP_DAYS`.
