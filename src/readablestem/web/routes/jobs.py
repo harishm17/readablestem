@@ -27,6 +27,7 @@ from pathlib import PurePosixPath
 from typing import Annotated, Any, NamedTuple
 from urllib.parse import quote
 
+import anyio
 from fastapi import APIRouter, Depends, Form, Query, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import RedirectResponse, Response
@@ -3101,8 +3102,14 @@ def _stored_as(job: Job) -> str:
     return repr((*_moves(job), job.html_version, job.html_stale))
 
 
+# A page asks for all its pictures at once, a hundred for a long one. They wait for each other here,
+# with neither a thread nor a connection, so that other pages are answered between them: with five
+# people opening 100 pages each, 40 at a time made "My documents" take twice as long, 2 did not.
+PICTURES_AT_ONCE = anyio.CapacityLimiter(2)
+
+
 @router.get("/jobs/{job_id}/view/{right}/{name}")
-def view_picture(request: Request, job_id: str, right: str, name: str) -> Response:
+async def view_picture(request: Request, job_id: str, right: str, name: str) -> Response:
     """One picture of the page `view` answered with (`web.view_pictures`). That page has no origin,
     so its requests bring no session: `right` says who asks, and that person's session, account and
     access are looked up now, as for the page. Whatever is missing, the answer is the same empty
@@ -3111,22 +3118,9 @@ def view_picture(request: Request, job_id: str, right: str, name: str) -> Respon
     holder = ctx.picture_rights.read(job_id, right)
     found = None
     if holder is not None:
-        with (
-            session_scope(ctx.factory) as session,
-            contextlib.suppress(PageError, ObjectDeletedError),
-        ):
-            user = user_of(session, holder)
-            if user is not None:
-                job = job_access(session, job_id, user, VIEW)
-                output.shown(job, role_of(session, job, user))
-                found = view_pictures.picture(
-                    session,
-                    job.id,
-                    name,
-                    _stored_as(job),
-                    lambda: job.html or "",
-                    ctx.picture_rights.names,
-                )
+        found = await anyio.to_thread.run_sync(
+            _picture_for, ctx, job_id, holder, name, limiter=PICTURES_AT_ONCE
+        )
     if found is None:
         return Response(status_code=404)
     media_type, content = found
@@ -3141,6 +3135,29 @@ def view_picture(request: Request, job_id: str, right: str, name: str) -> Respon
             "Referrer-Policy": "no-referrer",
         },
     )
+
+
+def _picture_for(
+    ctx: AppContext, job_id: str, holder: view_pictures.Holder, name: str
+) -> tuple[str, bytes] | None:
+    with (
+        session_scope(ctx.factory) as session,
+        contextlib.suppress(PageError, ObjectDeletedError),
+    ):
+        user = user_of(session, holder)
+        if user is None:
+            return None
+        job = job_access(session, job_id, user, VIEW)
+        output.shown(job, role_of(session, job, user))
+        return view_pictures.picture(
+            session,
+            job.id,
+            name,
+            _stored_as(job),
+            lambda: job.html or "",
+            ctx.picture_rights.names,
+        )
+    return None
 
 
 # Text enough to fill the small picture of the student page on the job page, at any width.

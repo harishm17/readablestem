@@ -52,7 +52,7 @@ LIFE_S = 10 * 60
 # round trip later, for words that come less than a second sooner on a slow line.
 WORTH = 200_000
 # A picture shorter than this stays in the page: a request costs more than its bytes.
-SMALL = 4_000
+SMALL = 8_000
 
 # 100 dense pages are about 10 MB, 100 scanned ones 22.
 CACHE_BYTES = 128 * 1024 * 1024
