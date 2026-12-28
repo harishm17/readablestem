@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import gzip
 import re
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 from fastapi.testclient import TestClient
@@ -29,6 +31,31 @@ def test_a_public_page_answers_a_repeat_visit_with_a_304(client, path):
     again = client.get(path, headers={"If-None-Match": first.headers["etag"]})
     assert again.status_code == 304 and again.content == b""
     assert client.get(path, headers={"If-None-Match": '"another"'}).status_code == 200
+
+
+def test_ten_visitors_share_one_copy_of_the_demo_and_a_signed_in_person_gets_their_own(
+    tmp_path, monkeypatch
+):
+    packed = []
+
+    def compress(data, *args, _compress=gzip.compress, **kwargs):
+        packed.append(data)
+        return _compress(data, *args, **kwargs)
+
+    monkeypatch.setattr(gzip, "compress", compress)
+    env = WebEnv(tmp_path)
+    asked = {"headers": {"Accept-Encoding": "gzip"}}
+    with env.running() as alice, ThreadPoolExecutor(10) as visitors:
+        env.allow(ALICE)
+        login(alice, ALICE)
+        assert ALICE in alice.get("/demo/compare", **asked).text
+        for path in ("/demo/compare", "/demo"):
+            packed.clear()
+            sent = list(visitors.map(lambda _, at=path: env.client().get(at, **asked), range(10)))
+            assert len({page.content for page in sent}) == 1 and ALICE not in sent[0].text
+            assert packed == [sent[0].content]
+        own = alice.get("/demo/compare", **asked)
+        assert ALICE in own.text and own.headers["cache-control"] == "no-store"
 
 
 def test_text_is_compressed_and_no_two_pages_print_the_same_csrf_token(tmp_path):

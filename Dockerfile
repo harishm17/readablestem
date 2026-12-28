@@ -33,6 +33,12 @@ RUN uv sync --locked --no-dev --no-editable
 # src/readablestem/pipeline/table_model.py. Without it, tables use PyMuPDF's own grid.
 RUN /app/.venv/bin/python -m readablestem.pipeline.table_model --dir /app/models
 
+# The pictures of /demo/compare (2.4 MB), drawn by the code and the MuPDF this image carries, so
+# the first visitors after a start do not wait for them (src/readablestem/web/routes/
+# demo_compare.py). A picture that cannot be drawn fails the build: a visitor would not get it
+# either.
+RUN /app/.venv/bin/readablestem ops demo-pictures
+
 # ---------------------------------------------------------------- runtime
 FROM python:3.12-slim-trixie@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76 AS runtime
 

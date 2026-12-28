@@ -92,7 +92,7 @@ class CachedStaticFiles(StaticFiles):
 
 def cached_html(
     request: Request,
-    body: str,
+    body: bytes,
     *,
     max_age: int,
     headers: dict[str, str] | None = None,
@@ -103,7 +103,7 @@ def cached_html(
     `If-None-Match` names the ETag. `revalidate`: asked again every time (the ETag still makes
     it a 304), for a page that changes with the settings. Pages of a signed-in person
     never come through here: they stay `no-store` (`web.security`)."""
-    etag = '"' + hashlib.sha256(body.encode("utf-8")).hexdigest()[:32] + '"'
+    etag = '"' + hashlib.sha256(body).hexdigest()[:32] + '"'
     control = "public, no-cache" if revalidate else f"public, max-age={max_age}"
     sent = {**(headers or {}), "ETag": etag, "Cache-Control": control}
     if asked_for(request, etag):
