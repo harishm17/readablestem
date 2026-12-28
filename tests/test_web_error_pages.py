@@ -74,6 +74,7 @@ def test_a_wrong_address_is_drawn_once_and_each_visitor_gets_their_own_page(env,
     assert {page.text for page in others} == {nobody.text}
     assert len(drawn) == 1
     assert "A deleted course" in stranger.get("/courses.bak").text  # said for that part alone
+    assert "not available at this address" in stranger.post("/robots.txt").text
 
     login(env.browser, ALICE)
     hers = env.browser.get("/wp-login.php")

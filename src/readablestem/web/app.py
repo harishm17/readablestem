@@ -458,7 +458,7 @@ class UnknownAddressMiddleware:
         if scope["type"] == "http":
             site = scope["app"]
             known, count = site.state.known_addresses
-            # Another count: a route was added after `create_app`, so ask the router.
+            # Another count: a route was added that `known` has not seen, so ask the router.
             if not known.match(scope["path"]) and len(site.router.routes) == count:
                 not_found = StarletteHTTPException(status_code=404)
                 response = await _on_http_error(Request(scope, receive), not_found)
@@ -708,6 +708,6 @@ def create_app(
         app.include_router(router)
     mounts = [route for route in app.router.routes if isinstance(route, Mount)]
     known = first_parts([*mounts, *(route for router in routers for route in router.routes)])
-    app.state.known_addresses = (known, len(app.router.routes))
+    app.state.known_addresses = (known, len(mounts) + len(routers))
     app.state.return_pages = build_pages(routers)  # the pages sign-in comes back to
     return app
