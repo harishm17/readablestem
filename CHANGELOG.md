@@ -36,6 +36,10 @@
 - A few people on slow connections no longer close uploading for everybody: uploads of up to 25 MB have
   room of their own, and one that begins slowly has ten seconds to catch up. An upload whose connection was lost
   is ended after 30 seconds, so the same person can upload again; it took up to five minutes.
+- Many large documents opened at the same moment no longer stop every other page: at most 24 requests wait
+  to be drawn, and one more is asked to try again.
+- Choosing the pages of a long file that is kept already is no longer refused because others are uploading.
+- When the database was away for two minutes, a document being converted goes on; it was started again.
 - A server that cannot start another thread no longer leaves the process of an upload's check running.
 - My documents and the page chooser stay quick while a large file waits for its pages to be chosen: the file
   is read from the database only to show the chooser and to cut out parts. With a 96 MB file waiting, My

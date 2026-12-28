@@ -307,7 +307,7 @@ The image does **not** include it by default: it adds a few hundred megabytes. T
 
 With no LibreOffice in the image nothing else changes: the form takes PDFs only and a Word
 file is refused with a message that says to save it as a PDF. `OFFICE_INPUT_ENABLED=false`
-turns it off where it is installed. One conversion runs at a time per instance.
+turns it off where it is installed.
 
 ## Google sign-in client
 

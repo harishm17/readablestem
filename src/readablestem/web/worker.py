@@ -104,7 +104,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any, Protocol
 
-from sqlalchemy import Row, case, delete, func, select, update
+from sqlalchemy import ColumnElement, Row, case, delete, func, select, update
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -549,6 +549,8 @@ class Worker:
         self._thread: threading.Thread | None = None
         self._current: _Attempt | None = None
         self._paused = ""  # why no document is claimed just now
+        # The documents this process is converting, shared by its workers (`Workers`).
+        self.converting: set[str] = set()
         # `purge=False`: another worker of this process runs the retention backstop and the
         # start-up checks (`start`).
         self._first = purge
@@ -562,6 +564,15 @@ class Worker:
     def _lease_until(self, now: datetime) -> datetime:
         return now + timedelta(seconds=self.lease_s)
 
+    def _expired(self, now: datetime) -> tuple[ColumnElement[bool], ...]:
+        """The running jobs whose lease ran out, without those this process is converting: when
+        the database was away for longer than a lease, their next heartbeat renews it."""
+        return (
+            Job.status == JobStatus.RUNNING,
+            Job.lease_until < now,
+            Job.id.not_in(self.converting.copy()),
+        )
+
     def requeue_expired(self, now: datetime | None = None) -> tuple[int, int]:
         """Requeue RUNNING jobs whose lease ran out; fail those out of attempts.
 
@@ -570,7 +581,7 @@ class Worker:
         double-handle a job.
         """
         now = now or self.clock()
-        expired = (Job.status == JobStatus.RUNNING, Job.lease_until < now)
+        expired = self._expired(now)
         with session_scope(self.factory) as session:
             # The dead attempt is the one the job's counter is at: a claim adds one, and the
             # new attempt does not exist until the requeue below commits.
@@ -621,9 +632,7 @@ class Worker:
             .where(Job.status == JobStatus.QUEUED, User.is_allowed.is_(True))
             .limit(1)
         )
-        expired = (
-            select(Job.id).where(Job.status == JobStatus.RUNNING, Job.lease_until < now).limit(1)
-        )
+        expired = select(Job.id).where(*self._expired(now)).limit(1)
         with session_scope(self.factory) as session:
             row = session.execute(select(queued.exists(), expired.exists())).one()
         return bool(row[0]), bool(row[1])
@@ -1857,7 +1866,11 @@ class Worker:
         claim = self.claim()
         if claim is None:
             return None
-        outcome = self.process(claim)
+        self.converting.add(claim.job_id)
+        try:
+            outcome = self.process(claim)
+        finally:
+            self.converting.discard(claim.job_id)
         if outcome in {JobStatus.DONE, JobStatus.FAILED}:  # usage event (web/events.py)
             events.record_finished(self.factory, self.settings, claim.job_id)
         return claim.job_id
@@ -2029,6 +2042,8 @@ class Workers:
     def __init__(self, make: Callable[[bool], Worker], count: int) -> None:
         """`make(first)`: a worker; the first one also does what a process needs once."""
         self._all = [make(number == 0) for number in range(count)]
+        for worker in self._all:
+            worker.converting = self._all[0].converting
 
     def start(self) -> None:
         for worker in self._all:

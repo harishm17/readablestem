@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import functools
 import json
 import logging
 import threading
@@ -37,6 +38,7 @@ from readablestem.web.db import Blob, Job, SpendDay, User, session_scope, utcnow
 from readablestem.web.worker import (
     MAX_ATTEMPTS,
     JobCancelled,
+    Workers,
     error_code_for,
     job_caps,
 )
@@ -177,6 +179,31 @@ def test_expired_leases_are_requeued_then_failed_after_three_attempts(env):
     job = env.job(job_id)
     assert job.status == "failed" and job.error_code == "lease_expired"
     assert job.attempts == MAX_ATTEMPTS and job.lease_until is None
+
+
+def test_a_worker_leaves_what_the_other_one_of_its_process_is_converting(env):
+    """After the database was away for longer than a lease, the idle worker looked first and
+    started the other one's document again."""
+    job_id = queue_job(env)
+    workers = []
+
+    def make(first):
+        workers.append(env.worker(purge=first))
+        return workers[-1]
+
+    Workers(make, 2)
+    convert, seen = env.converter, []
+
+    @functools.wraps(convert.__call__)
+    def meanwhile(pdf, **kwargs):
+        late = utcnow() + timedelta(hours=1)
+        seen.extend([workers[1].pending(late), workers[1].requeue_expired(late)])
+        return convert(pdf, **kwargs)
+
+    workers[0].converter = meanwhile
+    assert workers[0].run_once() == job_id
+    assert seen == [(False, False), (0, 0)]
+    assert env.job(job_id).status == "done" and env.job(job_id).attempts == 1
 
 
 @pytest.mark.parametrize(

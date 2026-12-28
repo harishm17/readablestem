@@ -282,3 +282,17 @@ def test_only_what_cuts_or_reads_the_file_loads_its_bytes(web, monkeypatch):
     assert kept.size()[0] == 1
     assert loaded(web.alice.post(f"{page}/delete", data=form | {"confirm": "yes"}), 303) == 0
     assert pending_rows(web) == [] and kept.size() == (0, 0)
+
+
+def test_the_pages_of_a_small_kept_file_are_chosen_while_large_uploads_come_in(web):
+    """It counted as the largest upload there may be, and was refused after twelve seconds."""
+    upload_id = keep_big(web)
+    uploads = web.app.state.ctx.uploads
+    senders = [f"sender-{n}" for n in range(uploads.limit)]
+    assert [uploads.enter(sender) for sender in senders] == [None] * uploads.limit
+    try:
+        assert choose(web, upload_id, "1-3").status_code == 303
+    finally:
+        for sender in senders:
+            uploads.leave(sender)
+    assert len(jobs_of(web)) == 1

@@ -470,7 +470,12 @@ async def convert_parts(request: Request, upload_id: str, user: UserDep) -> Resp
         raise conversions_paused(closed, kept=True)
     from readablestem.web.routes.jobs import upload_busy
 
-    if (refused := await ctx.uploads.admit(user.id)) is not None:
+    def stored_size() -> int:
+        with session_scope(ctx.factory) as session:
+            return owned_pending(session, upload_id, user).size_bytes
+
+    size = await run_in_threadpool(stored_size)  # (nothing is sent here: the file is kept already)
+    if (refused := await ctx.uploads.admit(user.id, size)) is not None:
         log_event(logger, "upload_rejected", code=f"upload_{refused}")
         raise upload_busy(refused)
     try:
