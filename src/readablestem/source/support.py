@@ -7,7 +7,7 @@ A class or a package is on one of three lists (`SUPPORT`):
   where LaTeXML is installed compares them with it (tests/test_source_convert.py), so an
   upgrade that adds or drops a binding fails that test until the list is copied again. A
   binding is not proof that the package is read: one that only loads the package's own TeX
-  finds nothing with the TeX tree hidden (`source.latexml.HIDDEN_FILES`). Moving such a name
+  finds nothing with the TeX tree hidden (`source/latexml.py`). Moving such a name
   to `plain` or `refused` is the package sweep's job (WS18.0), done from a run, never guessed.
 - `plain`: no binding is used, and the document is read without one. For a class: its
   commands carry layout, not content, so LaTeXML's fallback reads the document as an

@@ -1076,8 +1076,8 @@ PDF checks apply; its own (`source/intake.py`, `web/archive_intake.py`):
 - **TeX Live is not read.** LaTeXML finds a package's own TeX with `kpsewhich`. With TeX Live's base
   installed (the image has `texlive-latex-base`, which `latexml` depends on) it then reads raw TeX for a
   package it has a binding for and runs expl3 under its own interpreter: `\usepackage{siunitx}` took 72 s
-  and ended in over 100 errors (found by the CI job that runs the real sandbox). The sandbox puts an empty
-  file over `kpsewhich` (`sandbox.run(hide=)`, `latexml.HIDDEN_FILES`), so LaTeXML uses only its own
+  and ended in over 100 errors (found by the CI job that runs the real sandbox). LaTeXML is told to
+  look for a program that does not exist (`LATEXML_KPSEWHICH`, `source/latexml.py`), so it uses only its own
   bindings, as it does where TeX Live is not installed: 2 s and the right answer. A package it has no
   binding for is then an unknown-command decision, never a slow raw-TeX run.
 - **Review.** A source has no pages to show, so its review is the list view; the split view
@@ -1989,7 +1989,8 @@ out, whichever worker notices first.
   short ones; a short one may pass a second long one, which is first in line when the first ends.
   *Not a LaTeX file* (nor a Word file read from the file itself): one converts alone, and no job passes
   it. The limit on its sandbox's tasks counts the service's threads (docs/security.md), so a second
-  document starting beside it stalled LaTeXML until its time limit.
+  document starting beside a Word file could leave pandoc no room for its own. LaTeXML starts no process any more, so
+  for a LaTeX file this is no longer needed; the rule has not been changed.
   *Money:* under each limit the two share (the day; the pool, for two new accounts; the
   person's share, for two documents of one new account), what both may still need must be free: for
   each its pages at twice the planning price and one call's reservation, and once the reservations of

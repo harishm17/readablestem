@@ -338,7 +338,7 @@ ENOSYS; x86-64 and arm64 only) and `prlimit` caps. **What is capped, exactly:** 
 limits **per process**. The sandbox joins its cgroup before it starts bubblewrap, so when the
 container delegates a cgroup v2 (the probe says `sandbox_cgroup=ok`) the memory limit (512 MB) and
 the pids limit hold for the whole tree. Without one, the total is bounded by arithmetic: at most 4
-tasks (LaTeXML needs 3, measured: the sandbox's init, `prlimit` becoming perl, perl; counted inside
+tasks (LaTeXML is one, perl, and starts no process; the sandbox's init is another; counted inside
 the sandbox's own user namespace on kernels from 5.14, else as this user's tasks now plus 4) times
 512 MB of address space each (a 29-page equation-heavy document needs between 256 and 384 MB), and
 one source conversion runs at a time on the machine (`sandbox.exclusive`, a file lock), so the
@@ -429,10 +429,7 @@ What the two layers cover:
   is at the `RLIMIT_NPROC` limit while the program has not used its own allowance, what filled
   the room is not the program, and if the program then ends in failure the supervisor makes a
   marker file in a folder no grant covers; the conversion fails as `source_busy` ("The service is
-  busy ... Upload it again"), not as a bad document. It makes the same marker when it is told to
-  stop a program that slept while the room was full: Perl, refused a task, sleeps five seconds and
-  asks again, so LaTeXML can stand still until its time is up. A program that works until its time
-  is up gets no marker and stays a timeout, however full the machine is. The marker says that the machine was full, not that
+  busy ... Upload it again"), not as a bad document. The marker says that the machine was full, not that
   this ended the program, so a cause LaTeXML names itself comes first: its memory cap, a missing
   file, a loop. Nothing the program prints can make a failure `source_busy`: a document that
   prints "Resource temporarily unavailable", or a program that hits its own task limit, is an
@@ -442,12 +439,15 @@ What the two layers cover:
   count by asking `fork_fits`, a search for the smallest limit under which a throwaway child's
   fork works, because the kernel counts every task of the user in the user namespace, including
   ones this container's `/proc` does not show; reading `/proc` undercounted on Railway and made
-  every fork fail, see docs/deploy-railway.md) plus 2 (what LaTeXML needs: one task, the program,
-  measured on every fixture: peak 2 with the supervisor) plus 2 of slack, because the web app's
-  own threads come and go meanwhile and the limit counts them. What the site starts beside a
-  conversion (a page picture is about four tasks while it is drawn) can still take these places:
-  LaTeXML then goes on five seconds later, or whenever there is room. (Twelve threads more, once LaTeXML
-  runs, and it can start nothing: so no other document converts beside it, docs/web.md, "Worker".) One LaTeX conversion at a time (the
+  every fork fail, see docs/deploy-railway.md) plus 2 (LaTeXML is one task, the program) plus 2 of
+  slack, because the web app's own threads come and go meanwhile and the limit counts them.
+  **LaTeXML starts no process**, so nothing that runs beside it can hold it up, however full the
+  limit is: it is told to look for a `kpsewhich` that does not exist and asks the kernel, not
+  `/bin/pwd`, for its folder (`source/latexml.py`), and it converts no pictures. When it did start
+  them, Perl waited five seconds for each one it was refused, and a page picture drawn meanwhile
+  (about four tasks) made a LaTeX file stand still for 5 to 25 s. pandoc needs its threads
+  (`source/pandoc.py`), so a Word file read from the file itself must still convert with no other
+  document beside it (docs/web.md, "Worker"). One LaTeX conversion at a time (the
   `flock`); the caller kills the whole group at the wall-clock limit, the output budget or the
   entry cap.
 - **The program's own task count is bounded by the supervisor, not by the limit.** `RLIMIT_NPROC`
@@ -457,9 +457,7 @@ What the two layers cover:
   the allowance (`Limits.task_bound`), writes the step `over_tasks`, kills and reaps the tree and
   ends; the caller's poll (0.1 s) checks the same as a backstop (`Outcome.over_tasks`). The probe
   checks it (`sandbox_task_growth`: 120 threads exist while the limit is worked out and go a
-  second later, then the program tries 60 children). The checks that the user's other tasks can
-  upset (`sandbox_start`, `sandbox_task_cap`, `sandbox_group_memory_cap`, `latexml`) are asked again
-  before they say `fail`: a limit that does not hold fails each time. So the task count that `sandbox_total_bound_mb`
+  second later, then the program tries 60 children). So the task count that `sandbox_total_bound_mb`
   assumes holds after the next check, not within it: in the 0.05 s before the supervisor looks, a
   program that has been waiting for that room can make as many tasks as the room allows (the
   review's probe: 411), each limited to 512 MB of address space and, together, to the group memory

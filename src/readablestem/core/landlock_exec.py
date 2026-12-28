@@ -197,23 +197,20 @@ def count_tasks() -> int | None:
     return max(high - 2, 1)
 
 
-def program_tasks(root: int) -> tuple[int, bool]:
-    """(tasks of the descendants of `root`, not `root`'s own, and whether every one of their
-    processes sleeps), from /proc."""
+def program_tasks(root: int) -> int:
+    """Tasks of the descendants of `root` (not `root`'s own), from /proc."""
     parents: dict[int, int] = {}
-    states: dict[int, str] = {}
     try:
         for name in os.listdir("/proc"):
             if name.isdigit():
                 try:
                     with open(f"/proc/{name}/stat") as handle:
                         line = handle.read()
-                    fields = line[line.rindex(")") + 2 :].split()
-                    parents[int(name)], states[int(name)] = int(fields[1]), fields[0]
+                    parents[int(name)] = int(line[line.rindex(")") + 2 :].split()[1])
                 except (OSError, ValueError, IndexError):
                     pass
     except OSError:
-        return 0, False
+        return 0
     tree = {root}
     grew = True
     while grew:
@@ -226,7 +223,7 @@ def program_tasks(root: int) -> tuple[int, bool]:
     for pid in tree - {root}:
         with contextlib.suppress(OSError):
             total += len(os.listdir(f"/proc/{pid}/task"))
-    return total, total > 0 and all(states[pid] == "S" for pid in tree - {root})
+    return total
 
 
 def restrict(libc, spec: dict) -> None:
@@ -397,22 +394,10 @@ def main() -> None:
     if spec.get("no_subreaper"):  # a test of the fallback
         subreaper = False
 
-    marker = spec.get("busy_marker", "")
-    # What the looks below found: the user's tasks were at the limit while the program had not used
-    # its allowance (`full`), and the program slept meanwhile (`waited`): Perl, refused a task,
-    # sleeps five seconds and asks again, for as long as it is refused.
-    room = {"full": False, "waited": False}
-
-    def say_busy() -> None:
-        with contextlib.suppress(OSError):
-            open(marker, "w").close()
-
     def on_term(_signum, _frame) -> None:
         """Told to stop (the caller's deadline, or the caller is gone): kill the program and
         everything it started and reap them, then end. Reaping here, not by SIGKILLing the whole
         group, is what leaves no zombie behind for whoever is pid 1."""
-        if marker and room["waited"]:  # the time went on waiting for room, not on the document
-            say_busy()
         if subreaper:
             kill_descendants()
         else:
@@ -433,15 +418,18 @@ def main() -> None:
         if counted is None:  # no task can be made at all: the limit cannot be worked out
             fail("count_tasks")
         assert counted is not None
+        tasks = counted + limits["pids"] + limits.get("slack", 0)
+        tasks += min(0, limits.get("nproc_adjust", 0))
         allowance = limits["pids"] + limits.get("slack", 0)
-        tasks = max(1, counted + allowance + min(0, limits.get("nproc_adjust", 0)))
     supervisor = os.getpid()  # the child's parent, named here: the child cannot ask itself
-    last_look, slept = 0.0, 0
+    marker = spec.get("busy_marker", "")
+    starved = False
+    last_look = 0.0
     try:
         child = os.fork()
     except OSError as exc:  # no room for the program at all
         if marker and exc.errno == errno.EAGAIN:
-            say_busy()
+            open(marker, "w").close()
         fail("fork", exc.errno or 0)
     if child == 0:
         os.close(report_read)
@@ -462,29 +450,23 @@ def main() -> None:
             break
         if os.getppid() != parent:  # the caller (the process, not a thread of it) is gone
             on_term(0, None)
-        if tasks is not None and program_tasks(os.getpid())[0] > allowance:
+        if tasks is not None and program_tasks(os.getpid()) > allowance:
             # More tasks than the allowance: the user's other tasks left after the limit was
             # worked out and RLIMIT_NPROC now gives room it was never meant to. The program's
             # tree is bounded here, whatever the user's other tasks do.
-            room["waited"] = False  # (its own doing, whatever the room was before)
             if step_file:
                 with contextlib.suppress(OSError), open(step_file, "w") as handle:
                     handle.write("over_tasks")
             on_term(0, None)
         now = time.monotonic()
-        if tasks is not None and marker and not room["waited"] and now - last_look > 0.25:
+        if tasks is not None and marker and not starved and now - last_look > 0.25:
             # The machine is "busy" when the user's tasks are at the limit while the program has
             # not used its own allowance: what filled the room is not the program. This is the
             # launcher's own observation, never the program's output.
             last_look = now
             # (+1: the question's own child counts, the program's fork would not.)
-            running, asleep = program_tasks(os.getpid())
-            if running < allowance and not fork_fits(tasks + 1):
-                room["full"] = True
-                slept = slept + 1 if asleep else 0
-                room["waited"] = slept >= 2  # (twice running: more than a moment's pause)
-            else:
-                slept = 0
+            if not fork_fits(tasks + 1) and program_tasks(os.getpid()) < allowance:
+                starved = True
         time.sleep(0.05)
     if subreaper:
         kill_descendants()
@@ -499,8 +481,9 @@ def main() -> None:
             if re.fullmatch(r"[a-z_]+(:[a-z_]+)? ?(E[A-Z0-9]+)?", reported):
                 with open(step_file, "w") as handle:
                     handle.write(reported)
-    if marker and room["full"] and status != 0:
-        say_busy()
+    if marker and starved and status != 0:
+        with contextlib.suppress(OSError):
+            open(marker, "w").close()
     if os.WIFSIGNALED(status):
         with contextlib.suppress(OSError, ValueError):  # SIGKILL's and SIGSTOP's cannot be set
             signal.signal(os.WTERMSIG(status), signal.SIG_DFL)

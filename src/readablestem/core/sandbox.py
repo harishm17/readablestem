@@ -206,8 +206,7 @@ class Outcome:
     # for the RLIMIT_NPROC limit left): killed by the supervisor or by the poll.
     over_tasks: bool = False
     # The program could not fork or start because the machine had no room for more tasks
-    # (the user's task count was at the limit): not the document's fault, try again. With
-    # `timed_out`: it was waiting for room, so its time says nothing about the document.
+    # (the user's task count was at the limit): not the document's fault, try again.
     busy: bool = False
     # Landlock backend: the setup step that failed (a fixed code, `landlock_exec.fail`) and the
     # errno's name, read from the launcher's own report, never from the program.
@@ -240,9 +239,6 @@ LANDLOCK_MIN_ABI = 6
 LAUNCHER = Path(__file__).with_name("landlock_exec.py")
 # The interpreter the Landlock launcher runs in: this process's own, as it started.
 _INTERPRETER = sys.executable
-# Shown in place of a file of the system that must look absent (`hide`), on the Landlock backend:
-# an executable that does nothing, first on PATH.
-_STUB = "#!/bin/sh\nexit 0\n"
 
 
 # Why a backend was refused at the last `backend()` (and so, for the probe, why the sandbox does
@@ -283,10 +279,7 @@ def backend() -> str | None:
     _FAILURES.clear()
     for name in (forced,) if forced in ("bwrap", "landlock") else ("bwrap", "landlock"):
         try:
-            for _ in range(3):  # (the answer is kept: a full machine must not decide it)
-                outcome = _run(name, ["/usr/bin/true"], limits=Limits(wall_s=20))
-                if not outcome.busy:
-                    break
+            outcome = _run(name, ["/usr/bin/true"], limits=Limits(wall_s=20))
         except SandboxUnavailable:
             _FAILURES[name] = ("abi_below_min" if name == "landlock" else "unavailable", "", 0)
             continue
@@ -371,13 +364,11 @@ def build_argv(
     env: dict[str, str] | None = None,
     cwd: str = "/",
     limits: Limits | None = None,
-    hide: tuple[str, ...] = (),
     seccomp_fd: int | None = None,
 ) -> list[str]:
     """The `bwrap` command line for `command` (a list, never a shell string). `ro` and `rw` are
     (host path, path inside) pairs; every path is absolute and `inside` never overlaps
-    `/proc`, `/dev` or `/tmp`. `hide`: files of the system that exist here and are replaced by an
-    empty file inside (the program sees them as present and empty)."""
+    `/proc`, `/dev` or `/tmp`."""
     limits = limits or Limits()
     bwrap, prlimit = bwrap_path(), prlimit_path()
     if bwrap is None:
@@ -399,9 +390,6 @@ def build_argv(
     # bubblewrap is pid 1 of the sandbox: hide what it was started with.
     for hidden in ("/proc/1/environ", "/proc/1/cmdline"):
         args += ["--ro-bind", "/dev/null", hidden]
-    for path in hide:
-        if Path(path).is_file():  # an absent file needs no hiding (and cannot be mounted over)
-            args += ["--ro-bind", "/dev/null", path]
     for key, value in {"PATH": "/usr/local/bin:/usr/bin:/bin", **(env or {})}.items():
         args += ["--setenv", key, value]
     args += [
@@ -587,7 +575,6 @@ def run(
     cwd: str = "/",
     limits: Limits | None = None,
     log: Path | None = None,
-    hide: tuple[str, ...] = (),
     seccomp: bool = True,
     cgroup: bool = True,
     cgroup_parent: Path | None = None,
@@ -607,7 +594,7 @@ def run(
         raise SandboxUnavailable("no sandbox can start here (bubblewrap and Landlock both failed)")
     return _run(
         name, command, ro=ro, rw=rw, tools=tools, env=env, cwd=cwd, limits=limits, log=log,
-        hide=hide, seccomp=seccomp, cgroup=cgroup, cgroup_parent=cgroup_parent,
+        seccomp=seccomp, cgroup=cgroup, cgroup_parent=cgroup_parent,
     )  # fmt: skip
 
 
@@ -856,9 +843,7 @@ def _landlock_spec(
     env: dict[str, str] | None,
     cwd: str,
     limits: Limits,
-    hide: tuple[str, ...],
     scratch: Path,
-    stubs: Path,
     program: bytes | None,
     busy_marker: str = "",
     step_file: str = "",
@@ -869,17 +854,12 @@ def _landlock_spec(
     # The files of /dev a Perl uses; nothing else of /dev, and nothing of /proc.
     names = ("/dev/null", "/dev/zero", "/dev/urandom", "/dev/random")
     devices = [d for d in names if Path(d).exists()]
-    for path in hide:  # must look absent: a do-nothing program of that name, first on PATH
-        if Path(path).is_file():
-            stub = stubs / Path(path).name
-            stub.write_text(_STUB)
-            stub.chmod(0o755)
-    wanted = {"PATH": f"{stubs}:/usr/local/bin:/usr/bin:/bin", **(env or {})}
+    wanted = {"PATH": "/usr/local/bin:/usr/bin:/bin", **(env or {})}
     environment = {k: (str(scratch) if v == "/tmp" else v) for k, v in wanted.items()}
     return {
         "min_abi": LANDLOCK_MIN_ABI,
         "cwd": cwd,
-        "exec": [*trees, str(stubs), *(str(h) for h, _ in tools)],
+        "exec": [*trees, *(str(h) for h, _ in tools)],
         "read": [*reads, *(str(h) for h, _ in ro)],
         "write": [str(scratch), *(str(h) for h, _ in rw)],
         "files_rw": ["/dev/null"],
@@ -909,7 +889,6 @@ def _run(
     cwd: str = "/",
     limits: Limits | None = None,
     log: Path | None = None,
-    hide: tuple[str, ...] = (),
     seccomp: bool = True,
     cgroup: bool = True,
     cgroup_parent: Path | None = None,
@@ -922,7 +901,7 @@ def _run(
     limits = limits or Limits()
     landlock = name == "landlock"
     read_end = write_end = None
-    scratch = stubs = marker_dir = marker = None
+    scratch = marker_dir = marker = None
     sink = None
     group = None
     if landlock:
@@ -932,14 +911,13 @@ def _run(
         if program is None:
             raise SandboxUnavailable("the Landlock backend needs its seccomp filter")
         scratch = Path(tempfile.mkdtemp(prefix="rs-sandbox-"))
-        stubs = Path(tempfile.mkdtemp(prefix="rs-stubs-"))
         # Where the launcher says the machine was busy: in no folder the program is granted, so
         # only the launcher can make the file.
         marker_dir = Path(tempfile.mkdtemp(prefix="rs-marker-"))
         marker = marker_dir / "busy"
         spec = _landlock_spec(
-            command, ro=ro, rw=rw, tools=tools, env=env, cwd=cwd, limits=limits, hide=hide,
-            scratch=scratch, stubs=stubs, program=program, busy_marker=str(marker),
+            command, ro=ro, rw=rw, tools=tools, env=env, cwd=cwd, limits=limits,
+            scratch=scratch, program=program, busy_marker=str(marker),
             step_file=str(marker_dir / "step"),
         )  # fmt: skip
         argv = [_INTERPRETER, "-I", "-S", str(LAUNCHER), json.dumps(spec)]
@@ -951,7 +929,7 @@ def _run(
             os.write(write_end, program)
             os.close(write_end)
         argv = build_argv(
-            command, ro=(*ro, *tools), rw=rw, env=env, cwd=cwd, limits=limits, hide=hide,
+            command, ro=(*ro, *tools), rw=rw, env=env, cwd=cwd, limits=limits,
             seccomp_fd=read_end,
         )  # fmt: skip
         rw_hosts = tuple(host for host, _ in rw)
@@ -1013,11 +991,9 @@ def _run(
                 with contextlib.suppress(ProcessLookupError):
                     os.killpg(proc.pid, signal.SIGKILL)
                 proc.wait()
-                waited = marker is not None and marker.exists()
                 return Outcome(
-                    -9, timed_out=timed_out, over_quota=over, over_memory=heavy, over_tasks=grown,
-                    busy=waited and timed_out and not (over or heavy or grown),
-                )  # fmt: skip
+                    -9, timed_out=timed_out, over_quota=over, over_memory=heavy, over_tasks=grown
+                )
     finally:
         if landlock:
             # No pid namespace to end with the program: whatever it left in its group (it cannot
@@ -1030,6 +1006,6 @@ def _run(
             sink.close()
         if group is not None:
             group.remove()
-        for folder in (scratch, stubs, marker_dir):
+        for folder in (scratch, marker_dir):
             if folder is not None:
                 shutil.rmtree(folder, ignore_errors=True)

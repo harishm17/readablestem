@@ -179,9 +179,8 @@ def run_latexml(project: Path, main: str, out: Path) -> bytes:
     except (sandbox.SandboxUnavailable, OSError):
         raise SourceFailed("source_unavailable") from None
     # The program hit its own limit, of time or of memory: a macro that calls itself, say.
-    # The log cannot tell that from a very large source, so both end here. (Not a run whose time
-    # went on waiting for room on a full machine: `busy`, below.)
-    if outcome.over_memory or (outcome.timed_out and not outcome.busy):
+    # The log cannot tell that from a very large source, so both end here.
+    if outcome.timed_out or outcome.over_memory:
         raise SourceFailed("source_timeout")
     # Perl's own stop at the memory cap. Asked before `busy`, which says only that the machine was
     # full at some moment of a run that failed: this cap is the program's own, whoever else runs.

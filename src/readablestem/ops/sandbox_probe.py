@@ -98,11 +98,6 @@ my $beside = $out; $beside =~ s{/[^/]*$}{};
 print "outside_writable:", (open(X, ">", "$beside/escape-probe") ? "yes" : "no"), "\n";
 """
 
-# The Landlock backend's task limit counts every task of the user, the web app's own included: what
-# starts or ends beside a check can leave its program less room, or more, than the check is about.
-# Such a check is asked again before it says fail. One that is broken fails each time.
-TRIES = 3
-
 TINY_TEX = (
     "\\documentclass{article}\n\\begin{document}\n\\section{Probe}\n"
     "A line with $x^2+\\frac{a}{b}$.\n\\end{document}\n"
@@ -158,16 +153,13 @@ def _perl(
     limits = limits or sandbox.Limits(
         wall_s=wall_s, **({"memory_bytes": memory_bytes} if memory_bytes else {})
     )
-    for _ in range(TRIES):
-        outcome = sandbox.run(
-            ["/usr/bin/perl", "-e", code, sandbox.where(out, "/out")],
-            rw=((out, "/out"),),
-            env={"HOME": "/tmp"},
-            limits=limits,
-            log=log,
-        )
-        if not outcome.busy:
-            break
+    outcome = sandbox.run(
+        ["/usr/bin/perl", "-e", code, sandbox.where(out, "/out")],
+        rw=((out, "/out"),),
+        env={"HOME": "/tmp"},
+        limits=limits,
+        log=log,
+    )
     text = log.read_text(errors="replace") if log.exists() else ""
     return outcome, text
 
@@ -270,19 +262,17 @@ def _check_limits(report: Report, tmp: Path) -> None:
     )
     report.add("sandbox_output_cap", "ok" if outcome.over_quota or not outcome.ok else "fail")
     # Tasks: a program that forks without end is stopped at the limit.
+    _outcome, text = _perl(
+        "my $n = 0; for (1..200) { my $p = fork(); last unless defined $p; "
+        "if ($p == 0) { sleep 3; exit 0 } $n++; } print $n;",
+        tmp=tmp,
+        limits=sandbox.Limits(wall_s=20, pids=16),
+    )
     # (Landlock: the user's own threads start and stop meanwhile, so a few more are allowed.)
     allowed = sandbox.Limits(pids=16).task_bound(sandbox.backend())
-    for _ in range(TRIES):
-        _outcome, text = _perl(
-            "my $n = 0; for (1..200) { my $p = fork(); last unless defined $p; "
-            "if ($p == 0) { sleep 3; exit 0 } $n++; } print $n;",
-            tmp=tmp,
-            limits=sandbox.Limits(wall_s=20, pids=16),
-        )
-        capped = text.strip().isdecimal() and int(text) <= allowed
-        if capped:
-            break
-    report.add("sandbox_task_cap", "ok" if capped else "fail")
+    report.add(
+        "sandbox_task_cap", "ok" if text.strip().isdecimal() and int(text) <= allowed else "fail"
+    )
     # Files: opens stop at the limit.
     _outcome, text = _perl(
         'my $n = 0; for (1..600) { open(my $f, "<", "/usr/bin/perl") or last; push @h, $f; $n++ }'
@@ -295,18 +285,19 @@ def _check_limits(report: Report, tmp: Path) -> None:
     )
     # Memory of the group together: three processes that each hold 100 MB under a group cap of
     # 150 MB are killed (the poll in `sandbox.run`, which bounds the sum where no cgroup does).
-    for _ in range(TRIES):
-        outcome, text = _perl(
-            "$| = 1; my $n = 0; for (1..3) { my $p = fork(); next unless defined $p; $n++;"
-            ' if ($p == 0) { my $x = "a" x 100_000_000; sleep 20; exit 0 } }'
-            ' print "forked:$n\\n"; sleep 20;',
-            tmp=tmp,
-            limits=sandbox.Limits(
-                wall_s=20, memory_bytes=300_000_000, pids=8, group_memory_bytes=150_000_000
-            ),
-        )
-        if outcome.over_memory:
-            break
+    # The program waits for room to make them: on the Landlock backend the web app's other tasks
+    # can take it for a moment, and with one process less there is nothing over the cap to kill.
+    outcome, text = _perl(
+        "$| = 1; my $n = 0; for (1..3) { my $p;"
+        " for (1..50) { $p = fork(); last if defined $p; select(undef, undef, undef, 0.1) }"
+        " next unless defined $p; $n++;"
+        ' if ($p == 0) { my $x = "a" x 100_000_000; sleep 20; exit 0 } }'
+        ' print "forked:$n\\n"; sleep 20;',
+        tmp=tmp,
+        limits=sandbox.Limits(
+            wall_s=20, memory_bytes=300_000_000, pids=8, group_memory_bytes=150_000_000
+        ),
+    )
     report.add("sandbox_group_memory_cap", "ok" if outcome.over_memory else "fail")
     if not outcome.over_memory:  # why: how many of the three tasks could be made, and the end
         forked = text.split("forked:")[1].split()[0] if "forked:" in text else "unknown"
@@ -407,8 +398,6 @@ def _check_latexml(report: Report, tmp: Path, *, require: bool) -> None:
     out = tmp / "latexml-out"
     start = time.monotonic()
     result = latexml.convert(work, "main.tex", out)
-    if result.busy:  # it waited for room (up to its two minutes): not again more than once
-        result = latexml.convert(work, "main.tex", out)
     elapsed = time.monotonic() - start
     html = out / latexml.DOC_PATH
     good = result.ok and html.is_file() and "<math" in html.read_text(errors="replace")
