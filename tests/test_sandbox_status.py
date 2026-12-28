@@ -7,9 +7,11 @@ from __future__ import annotations
 import logging
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 
 import pytest
+from lxml import html
 from sqlalchemy import select
 
 from fixtures.web.support import ADMIN, ALICE, WebEnv, csrf_from, login
@@ -131,3 +133,18 @@ def test_a_tex_file_is_unavailable_unless_the_probe_passed(source_env, state):
     response = send(source_env, ARTICLE.encode(), "a.tex")
     assert response.status_code == 503 and response.headers["retry-after"] == "3600"
     assert job_names(source_env) == []
+
+
+@pytest.mark.parametrize(("answer", "status"), [("pass", 303), ("fail", 503)])
+def test_a_tex_file_sent_while_the_probe_runs_gets_the_probes_answer(source_env, answer, status):
+    source_env.ctx.sandbox.running()
+    page = source_env.browser.get("/app").text
+    assert ".tex" in html.fromstring(page).xpath("//input[@type='file']")[0].get("accept")
+    with ThreadPoolExecutor(1) as other:
+        sent = other.submit(send, source_env, ARTICLE.encode(), "a.tex")
+        with pytest.raises(TimeoutError):  # neither refused nor taken yet
+            sent.result(0.5)
+        assert job_names(source_env) == []
+        source_env.ctx.sandbox.set(answer)
+        assert sent.result(10).status_code == status
+    assert job_names(source_env) == (["a.tex"] if answer == "pass" else [])

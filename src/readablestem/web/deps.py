@@ -116,17 +116,18 @@ class AppContext:
 
     @property
     def latex_source_on(self) -> bool:
-        """LaTeX source (.tex, a project zip) is taken: the flag is on and the sandbox passed."""
-        return self.settings.feature_latex_source and self.sandbox.allows_source()
+        """The pages offer LaTeX source (.tex, a project zip): the flag is on and the sandbox
+        passed, or its probe still runs and an upload waits for it."""
+        return self.settings.feature_latex_source and self.sandbox.offers_source()
 
     @property
     def word_source_on(self) -> bool:
         """A `.docx` is read from the file itself and kept as uploaded (`routes.jobs._place_word`):
-        the flag is on, pandoc is installed and the sandbox passed."""
+        the flag is on, pandoc is installed and the sandbox passed or is still being probed."""
         return (
             self.settings.feature_word_source
             and bool(pandoc_step.installed())
-            and self.sandbox.allows_source()
+            and self.sandbox.offers_source()
         )
 
     def wake_worker(self) -> None:

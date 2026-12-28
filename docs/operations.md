@@ -789,9 +789,12 @@ itself, in the background, when it starts and LaTeXML is in the image
 `not_installed` or `not_run`), `result`, `checks`, `bound_mb`, `cgroup`, `seccomp`, `checked_at`.
 Neither start-up nor `/healthz` waits for it. In production (2026-11-04) the probe reports PASS on the Landlock backend, and
 `FEATURE_LATEX_SOURCE` is on. If it ever fails, the step codes (`landlock_step=`, docs/security.md,
-"Why it did not start") say why. `FEATURE_LATEX_SOURCE` takes effect only while the state is `pass`; before
-that, after a FAIL and after a timeout, such an upload gets the 503 "cannot read LaTeX source right
-now" answer and the pages do not offer it. A redeploy runs the probe again.
+"Why it did not start") say why. `FEATURE_LATEX_SOURCE` takes effect only while the state is `pass`. While the
+probe runs the pages offer LaTeX, and such an upload waits for the answer, at most 30 s
+(`routes.jobs.PROBE_WAIT_S`), before it takes one of the `MAX_CONCURRENT_UPLOADS` places, so other uploads are
+checked meanwhile. After a longer wait, a FAIL or a timeout it gets the 503 "LaTeX source is not available on
+this server right now" answer, and after a FAIL or a timeout the pages do not offer it. A redeploy runs the
+probe again.
 
 `readablestem ops sandbox-probe` says whether the sandbox for uploaded TeX (`core/sandbox.py`,
 docs/security.md, "Running uploaded TeX") works on the machine it runs on. Platforms may forbid the

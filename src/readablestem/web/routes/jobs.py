@@ -1321,6 +1321,9 @@ INSPECT_BUDGET_S = 180.0
 # time `OFFICE_TIMEOUT_S` allows; together they get this long, so ten slow files cannot hold
 # the request for fifteen minutes. A file the time ran out for is refused, not queued.
 OFFICE_BUDGET_S = 180.0
+# How long an upload that needs the sandbox waits for the start-up probe, which ends about 8 s
+# after a start. With `uploads.PLACE_WAIT_S` and `INSPECT_BUDGET_S` it stays under the 5 minutes.
+PROBE_WAIT_S = 30.0
 
 
 async def _take_upload(request: Request, ctx: AppContext, user: CurrentUser) -> Response:
@@ -1390,6 +1393,9 @@ async def _take_upload(request: Request, ctx: AppContext, user: CurrentUser) -> 
     # only for a file whose probe finds such pages.
     image_pages = s.image_pages_for(form.fields.get("image_pages") == "on")
     main_file = (form.fields.get("main_file") or "").strip()[:200] or None
+    # Before it takes a place: those that wait here keep nobody else's file from being checked.
+    if revises is None and any(_needs_sandbox(s, file) for file in form.files):
+        await ctx.sandbox.answered(PROBE_WAIT_S)
     if not await ctx.uploads.place(user.id):
         log_event(logger, "upload_rejected", code="upload_busy")
         raise upload_busy("busy")
@@ -1410,6 +1416,13 @@ async def _take_upload(request: Request, ctx: AppContext, user: CurrentUser) -> 
     if len(placed) == 1:
         return await _answer_one(request, user, placed[0], chosen, revises or "", form.fields)
     return await run_in_threadpool(_results_redirect, ctx, user, placed)
+
+
+def _needs_sandbox(s: Settings, file: UploadedFile) -> bool:
+    """Whether `_place_source` or `_place_word` would take the file once the sandbox has passed."""
+    if s.feature_latex_source and source_intake.kind_of(file.filename, file.data):
+        return True
+    return s.feature_word_source and file.data.startswith(b"PK\x03\x04")
 
 
 def _storage_refusal(
