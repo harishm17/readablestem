@@ -70,6 +70,7 @@ import unicodedata
 import xml.etree.ElementTree as ET
 from collections.abc import Callable, Collection, Iterable, Mapping
 from contextvars import ContextVar
+from functools import cache
 from itertools import pairwise
 from typing import Any
 
@@ -2401,14 +2402,19 @@ def _is_unit_word(node: ET.Element) -> bool:
 _REACTS = speech_chem.FORWARD | speech_chem.BACKWARD | speech_chem.EQUILIBRIUM
 
 
-def _counts_a_compound(kids: list[ET.Element], i: int) -> bool:
-    r"""Is the capital at kids[i] a compound's letter in a scheme (`2\,\mathrm{A} \to \mathrm{B}`)
-    and the number before it how many of it? The row has an arrow and only upright letters (an
-    italic one is a quantity that goes to a value), and not all of them are this letter (`2 A`
-    to `3 A` is a current)."""
-    letter = _text_of(kids[i])
+def _counts_a_compound(node: ET.Element, scheme: Callable[[], set[str]]) -> bool:
+    r"""Is the capital `node` a compound's letter in a scheme (`2\,\mathrm{A} \to \mathrm{B}`)
+    and the number before it how many of it? Not all the names of the row's `scheme`
+    (`_scheme_names`) are this letter (`2 A` to `3 A` is a current)."""
+    letter = _text_of(node)
     if not (len(letter) == 1 and letter.isascii() and letter.isupper()):
         return False
+    return bool(scheme() - {letter})
+
+
+def _scheme_names(kids: list[ET.Element]) -> set[str]:
+    """The names in a row that can be a scheme, or none: it has an arrow and only upright letters
+    (an italic one is a quantity that goes to a value)."""
     arrows = {id(kid) for kid in kids if _text_of(_base_of(kid)) in _REACTS}
     others = [kid for kid in kids if id(kid) not in arrows and kid.tag in _TOKENS | _SCRIPTS]
     names = [kid for kid in map(_base_of, others) if kid.tag in {"mi", "mtext"}]
@@ -2417,7 +2423,7 @@ def _counts_a_compound(kids: list[ET.Element], i: int) -> bool:
         kid.tag == "mtext" or len(_text_of(kid)) > 1 or kid.get("mathvariant") == "normal"
         for kid in names
     )
-    return bool(arrows) and upright and any(_text_of(kid) != letter for kid in names)
+    return {_text_of(kid) for kid in names} if arrows and upright else set()
 
 
 def _base_of(node: ET.Element) -> ET.Element:
@@ -2459,7 +2465,9 @@ def _numbers_a_name(kids: list[ET.Element], i: int, count: str) -> bool:
 _COUNTED = frozenset({"C", "F", "H", "N", "S"})  # unit letters that count atoms as often
 
 
-def _measured_unit(kids: list[ET.Element], i: int) -> tuple[list[str], int] | None:
+def _measured_unit(
+    kids: list[ET.Element], i: int, scheme: Callable[[], set[str]]
+) -> tuple[list[str], int] | None:
     """A unit at kids[i] after a quantity (`_quantity`), the words and the siblings it covers.
     Units are whole tokens (`\\mathrm{mol}` is one `mi`), so "Fe" is never an F and an e, and a
     unit never ends inside letters typed together (`_unit_run`: `2\\,\\mathrm{CO}` is no coulombs).
@@ -2470,13 +2478,14 @@ def _measured_unit(kids: list[ET.Element], i: int) -> tuple[list[str], int] | No
     tight against a whole number and one that formulas count (`_COUNTED`: `2\\mathrm{C}` is two
     carbon); in a row that is chemistry without it (`2K + 2H_2O`) it stays a species, and in any
     other it is a unit (`10\\mathrm{V}`). After a decimal number ("0.0592 V") it is a unit
-    unless a formula goes on: a species symbol, a count or a charge follows it."""
+    unless a formula goes on: a species symbol, a count or a charge follows it.
+    `scheme`: the row's `_scheme_names`."""
     count = _quantity(kids, i)
     if count is None or (kids[i].tag == "mo" and _text_of(kids[i]) in {"(", "["}):
         return None  # a bracket round the unit (`g\\ (\\text{m/s}^2)`) is read, not dropped
     if _numbers_a_name(kids, i, count) or _names_a_direction(kids, i):
         return None
-    if _counts_a_compound(kids, i):
+    if _counts_a_compound(kids[i], scheme):
         return None
     if not count and not _is_unit_word(kids[i]):
         return None  # after a variable only a word of a unit is one: `-n\\,\\mathrm{F}\\,E`
@@ -2617,6 +2626,22 @@ def _matching(kids: list[ET.Element], start: int, kets: Collection[int] = ()) ->
     return None
 
 
+def _all_matching(kids: list[ET.Element], kets: Collection[int] = ()) -> list[int | None]:
+    """`_matching` for each place of the row, found in one pass from its end."""
+    signs = [None if j in kets else _bracket(kid) for j, kid in enumerate(kids)]
+    depth = sum((sign in _OPENERS) - (sign in _CLOSERS) for sign in signs)
+    closing: dict[int, int] = {}  # depth after a closing bracket -> the nearest such bracket
+    out: list[int | None] = [None] * len(kids)
+    for j in range(len(kids) - 1, -1, -1):
+        if signs[j] in _CLOSERS:
+            closing[depth] = j
+            depth += 1
+        elif signs[j] in _OPENERS:
+            depth -= 1
+        out[j] = closing.get(depth)
+    return out
+
+
 def _mark_bars(kids: list[ET.Element]) -> None:
     """A bar between the arguments of a call ("P(A \\mid B)", "E[X \\mid Y]", "P\\{A \\mid B\\}")
     is "given", between set braces "such that", inside angle brackets "vertical bar". After a
@@ -2627,9 +2652,10 @@ def _mark_bars(kids: list[ET.Element]) -> None:
     for bar in kets:
         kids[bar].set(_MARK, _BAR_AS_PRINTED)
         kids[bar].set(_BAR_ROLE, "open")
+    ends = _all_matching(kids, set(kets.values()))
     for i, kid in enumerate(kids):
         opener = _mo_text(kid)
-        if opener not in _OPENERS or (end := _matching(kids, i, kets.values())) is None:
+        if opener not in _OPENERS or (end := ends[i]) is None:
             continue
         called = kids[i - 1] if i > 0 and _identifier(kids[i - 1]) else None
         if opener in {"(", "["} or (called is not None and _is_probability(called)):
@@ -3079,7 +3105,11 @@ def _mark_dots(root: ET.Element, rows: list[list[ET.Element]]) -> None:
     ]
     dots = [(kids, i) for kids, i in signs if _mo_text(kids[i]) in _DOTS]
     dotted = any(node.tag == "mover" and _text_of(node[-1]) in {"˙", "̇"} for node in root.iter())
-    if dotted or any(_an_amount(kids, i, -1) or _an_amount(kids, i, 1) for kids, i in dots):
+    dotted_rows = {id(kids): kids for kids, _ in dots}
+    ends = {key: _all_matching(kids) for key, kids in dotted_rows.items()}
+    if dotted or any(
+        _an_amount(kids, i, step, ends[id(kids)]) for kids, i in dots for step in (-1, 1)
+    ):
         return
     for kids, i in dots:
         kids[i].set(_MARK, "dot")
@@ -3102,17 +3132,18 @@ def _is_vector_fraction(fraction: ET.Element) -> bool:
     return not numbers and any(map(_vector_like, over))
 
 
-def _an_amount(kids: list[ET.Element], i: int, step: int) -> bool:
+def _an_amount(kids: list[ET.Element], i: int, step: int, ends: list[int | None]) -> bool:
     """Is the operand on this side of the sign at kids[i] a number, a fraction, a root, a function's
-    value, a word or a bracket with a number in it (but no list, `(1,2) \\cdot (3,4)`)?"""
+    value, a word or a bracket with a number in it (but no list, `(1,2) \\cdot (3,4)`)? `ends`:
+    where the bracket at each place of the row closes (`_all_matching`)."""
     j = i + step
     if step > 0 and _mo_text(kids[j]) in {"−", "-"} and j + 1 < len(kids):
         j += step
     node = kids[j]
     if (text := _mo_text(node)) in _OPENERS or text in _CLOSERS:
-        ends = range(j) if step < 0 else (j,)
-        spans = [(k, end) for k in ends if (end := _matching(kids, k)) is not None]
-        inside = next((kids[a + 1 : b] for a, b in spans if step > 0 or b == j), [])
+        start = next((k for k in range(j) if ends[k] == j), None) if step < 0 else j
+        end = ends[start] if start is not None else None
+        inside = kids[start + 1 : end] if start is not None and end is not None else []
         numbers = any(map(_number_like, inside))
         return numbers and not any(_mo_text(kid) == "," for kid in inside)
     base = _base_of(node)
@@ -3607,6 +3638,7 @@ def _speak_children(node: ET.Element) -> list[str]:
     chemistry = speech_chem.is_chem_row(kids)
     lines = speech_chem.line_words(kids, chemistry=chemistry)
     names = _listed_names(kids)
+    scheme = cache(lambda: _scheme_names(kids))
     i = 0
     while i < len(kids):
         if i == len(kids) - 1 and _ends_a_proof(kids):
@@ -3615,10 +3647,15 @@ def _speak_children(node: ET.Element) -> list[str]:
         found = _blank_at(kids, i) or _fenced_table(kids, i) or _nuclide(kids, i)
         found = found or _degrees(kids, i)
         if found is None:
-            found = _measured_unit(kids, i)
+            found = _measured_unit(kids, i, scheme)
             if found:
                 _note_units(kids[i : i + found[1]], " ".join(found[0]))
-        if found is None and chemistry and i + 1 < len(kids) and _measured_unit(kids, i + 1):
+        if (
+            found is None
+            and chemistry
+            and i + 1 < len(kids)
+            and _measured_unit(kids, i + 1, scheme)
+        ):
             found = _speak(kids[i]), 1  # the number of a measurement is not a coefficient
         if found is None and i in lines:
             found = [lines[i]], 1

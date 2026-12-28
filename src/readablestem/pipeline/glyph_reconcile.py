@@ -215,7 +215,9 @@ def _swap_caret(latex: str, text: str) -> str | None:
 # ----------------------------------------------------------------------------- F2: unit past box
 
 _UNIT_TAIL = re.compile(
-    r"(?:\\[,;:! ]|~|\s)*\\(?:text|mathrm|textrm|mbox)\{\s*([A-Za-z]{1,"
+    # where a run of spaces starts
+    r"(?<![\s~])(?<!\\[,;:! ])(?!(?<=\\) )(?:\\[,;:! ]|~|\s)*"
+    r"\\(?:text|mathrm|textrm|mbox)\{\s*([A-Za-z]{1,"
     + str(glyph_math.UNIT_LETTERS)
     + r"})\s*\}\s*$"
 )
@@ -369,6 +371,8 @@ def keep_slash(latex: str, text: str | None, *, fraction_bar: bool) -> str | Non
 _NUMBER = r"\(\s*(\d+(?:\.\d+)?)\s*\)"
 _SPACING = r"(?:\s|~|\\[;:! ,]|\\q?quad(?![A-Za-z]))"
 _TRAILING_NUMBER = re.compile(
+    # where a run of spaces starts
+    r"(?<![\s~,])(?<!\\[;:! ])(?!(?<=\\)[ ,])(?<!\\quad)(?<!\\qquad)"
     rf"(?P<lead>(?:{_SPACING}|,)*){_NUMBER}\s*(?P<end>(?:\\end\{{[a-z*]+\}}\s*)?)$"
 )
 _LEADING_NUMBER = re.compile(rf"^\s*{_NUMBER}(?P<tail>{_SPACING}*)")
@@ -419,8 +423,10 @@ def without_own_label(latex: str, label: str) -> str | None:
     before an argument; None when it does not. `f(4)` in equation (4) keeps its 4."""
     number = rf"\(\s*{re.escape(label.strip('() '))}\s*\)"
     apart = r"(?:\s|~|(?<!\\),|\\[;: ]|\\q?quad(?![A-Za-z]))"
+    # (where such a run starts)
+    start = r"(?<![\s~])(?<!(?<!\\),)(?<!\\[;: ])(?!(?<=\\) )(?<!\\quad)(?<!\\qquad)"
     ends = r"(?P<end>(?:\\end\{[a-z*]+\}\s*)?)"
-    trailing = re.search(rf"(?P<lead>{apart}+){number}\s*{ends}$", latex)
+    trailing = re.search(rf"{start}(?P<lead>{apart}+){number}\s*{ends}$", latex)
     if trailing is not None and trailing["lead"].strip():
         kept = latex[: trailing.start()].rstrip()
         return f"{kept} {trailing['end']}".strip() if kept else None

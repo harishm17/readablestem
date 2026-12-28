@@ -98,7 +98,9 @@ def _split(latex: str) -> list[Piece] | None:
     return pieces
 
 
-_WRAPPED = re.compile(r"^\s*\(\s*(.+?)\s*\)\s*([.,;:]?)\s*$", re.S)
+_WRAPPED = re.compile(
+    r"^\s*+\((?=.+\)\s*+[.,;:]?\s*+$)\s*(\S(?:.*\S)?|\s)\s*+\)\s*+([.,;:]?)\s*+$", re.S
+)
 
 
 def _balanced(inner: str) -> bool:

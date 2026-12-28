@@ -685,7 +685,8 @@ _ONE_LETTER = (
     r"(?:\\(?:math[a-z]+|bm|boldsymbol)\s*\{\s*(?:\\[A-Za-z]+|[A-Za-z])\s*\}|\\[A-Za-z]+|[A-Za-z])"
 )
 _STRIKE = re.compile(
-    rf"\\not(?![A-Za-z])\s*(?:\{{\s*({_ONE_LETTER}|[^{{}}]+?)\s*\}}|({_ONE_LETTER}))"
+    rf"\\not(?![A-Za-z])\s*(?:\{{(?=\s*+{_ONE_LETTER}\s*+\}}|[^{{}}]++\}})"
+    rf"\s*({_ONE_LETTER}(?=\s*+\}})|[^{{}}\s]++(?:\s++[^{{}}\s]++)*+|\s)\s*+\}}|({_ONE_LETTER}))"
 )
 _LETTER_COMMANDS = _words(_GREEK, "partial nabla hbar ell")
 
@@ -873,7 +874,7 @@ def _rewrite_upright_letters(latex: str) -> str:
 # it as space between the rows and says nothing; latex2mathml would write it as the text
 # "[2pt]" after the break.
 _ROW_SPACE = re.compile(
-    r"(?<!\\)((?:\\\\)*)\\\\\s*\[\s*-?[\d.]*\s*(?:pt|bp|mm|cm|in|em|ex|mu|pc|dd|cc|sp|\\[A-Za-z]+)\s*\]"
+    r"(?<!\\)((?:\\\\)*)\\\\\s*\[\s*+-?+[\d.]*+\s*+(?:pt|bp|mm|cm|in|em|ex|mu|pc|dd|cc|sp|\\[A-Za-z]+)\s*\]"
 )
 
 
@@ -969,16 +970,18 @@ def rewrite_multicolumn(latex: str) -> str:
 
 _TEXT_FONT_SWITCH = re.compile(
     r"(?<!\\)((?:\\\\)*)\\(?:textrm|textnormal|textup|text|mbox)\s*\{\s*\\(bf|it|rm|sf|tt)"
-    r"(?![A-Za-z])\s*([^{}]*)\}"
+    r"(?![A-Za-z])\s*+([^{}]*)\}"
 )
 _TEXT_FONT = {"bf": "textbf", "it": "textit", "rm": "text", "sf": "textsf", "tt": "texttt"}
 _UNDERLINED_SPACE = re.compile(r"(?<!\\)((?:\\\\)*)\\underline\s*\{\s*(?:~|\\ )\s*\}")
 # A plain TeX switch in maths runs to the end of its group or cell, or to the next switch:
 # `{\bf x}`, `{\rm d}x`, `\rm dx`, `\bf u & \bf v \\`.
 _FONT_SWITCH = r"\\(?:bf|it|rm|sf|tt|cal)(?![A-Za-z])"
+_SWITCH_END = rf"(?:\}}|(?<!\\)&|\\\\|\\end(?![A-Za-z])|{_FONT_SWITCH}|$)"
+# What it holds is read word by word up to there.
 _MATH_FONT_SWITCH = re.compile(
-    r"(?<!\\)((?:\\\\)*)\\(bf|it|rm|sf|tt|cal)(?![A-Za-z])\s*([^{}]*?)\s*"
-    rf"(?=\}}|(?<!\\)&|\\\\|\\end(?![A-Za-z])|{_FONT_SWITCH}|$)"
+    r"(?<!\\)((?:\\\\)*)\\(bf|it|rm|sf|tt|cal)(?![A-Za-z])\s*+"
+    rf"((?:(?!{_SWITCH_END})[^{{}}\s]|\s++(?!{_SWITCH_END}))*+)\s*+(?={_SWITCH_END})"
 )
 _MATH_FONT = {
     "bf": "mathbf", "it": "mathit", "rm": "mathrm", "sf": "mathsf", "tt": "mathtt",

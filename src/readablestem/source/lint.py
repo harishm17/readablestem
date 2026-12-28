@@ -17,6 +17,9 @@ returns a content-free code: the caller never shows or logs the matching text.
 from __future__ import annotations
 
 import re
+from array import array
+from bisect import bisect_left
+from collections.abc import Iterator
 from pathlib import PurePosixPath
 
 # Commands whose argument is a file name. `\input file` and `\input{file}` are both read.
@@ -27,10 +30,9 @@ _FILE_COMMANDS = (
     "read", "csvreader", "pgfplotstableread", "pgfplotsinvokeforeach",
 )  # fmt: skip
 _COMMAND = "|".join(_FILE_COMMANDS)
-_ARG = re.compile(
-    rf"\\(?P<cmd>{_COMMAND})(?![A-Za-z])\s*(?:\[[^\]]*\]\s*)*"
-    rf"(?:\{{(?P<braced>[^{{}}]*)\}}|(?P<bare>[^\s{{}}\\]+))"
-)
+_FILE_COMMAND = re.compile(rf"\\(?P<cmd>{_COMMAND})(?![A-Za-z])\s*+")
+_ARGUMENT = re.compile(r"\{(?P<braced>[^{}]*)\}|(?P<bare>[^\s{}\\]+)")
+_INK = re.compile(r"\S")
 # Commands that name a bibliography database. An absolute path there is a path on the author's
 # machine (the usual case) and is no reason to refuse the upload: inside the sandbox it names
 # nothing. It is not true that LaTeXML never opens the database: when the upload has no
@@ -49,22 +51,91 @@ _BIBLIOGRAPHY = frozenset({"bibliography", "addbibresource"})
 # find nothing, with a file of that name in the project they find it), and when the document
 # loads the `latexml` package with `rawstyles` or `rawclasses`.
 _STYLE_FILES = (".cls", ".clo", ".sty", ".bst")
-_INPUT = re.compile(r"\\(?:input|include|InputIfFileExists)(?![A-Za-z])\s*\{?\s*([^\s{}]+)")
+_INPUT = re.compile(r"\\(?:input|include|InputIfFileExists)(?![A-Za-z])\s*+\{?+\s*+([^\s{}]+)")
 _FORBIDDEN = re.compile(
-    r"\\write\s*\{?\s*-?18(?![A-Za-z])"  # \write18, \write 18, \write{18}
-    r"|\\immediate\s*\\write\s*\{?\s*-?18(?![A-Za-z])"
+    r"\\write\s*+\{?+\s*+-?18(?![A-Za-z])"  # \write18, \write 18, \write{18}
+    r"|\\immediate\s*\\write\s*+\{?+\s*+-?18(?![A-Za-z])"
     r"|\\openout(?![A-Za-z])"
-    r"|\\input\s*\{?\s*\|"  # \input{|cmd}
+    r"|\\input\s*+\{?+\s*+\|"  # \input{|cmd}
     r"|\\directlua(?![A-Za-z])|\\luaexec(?![A-Za-z])|\\luadirect(?![A-Za-z])"
     r"|\\ShellEscape(?![A-Za-z])|\\pdfshellescape(?![A-Za-z])|\\shellescape(?![A-Za-z])"
-    r"|\\usepackage(?:\[[^\]]*\])?\{[^}]*(?<![A-Za-z])(?:shellesc|minted|pythontex|sagetex|gnuplottex)(?![A-Za-z])[^}]*\}"
+)
+_USEPACKAGE = re.compile(r"\\usepackage(?=[\[{])")
+_SHELL_PACKAGE = re.compile(
+    r"(?<![A-Za-z])(?:shellesc|minted|pythontex|sagetex|gnuplottex)(?![A-Za-z])"
 )
 _COMMENT = re.compile(r"(?<!\\)%.*")
 _URL = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*:")
 
 
+class Marks:
+    """The places of one character in a text, to say from anywhere where the next one stands."""
+
+    def __init__(self, text: str, mark: str) -> None:
+        self._places = array("q", (m.start() for m in re.finditer(re.escape(mark), text)))
+
+    def after(self, at: int) -> int:
+        """The first place from `at` on, or -1."""
+        i = bisect_left(self._places, at)
+        return self._places[i] if i < len(self._places) else -1
+
+
+def after_spaces(text: str, at: int) -> int:
+    """The first place from `at` on that is no space (the end of the text when all are)."""
+    found = _INK.search(text, at)
+    return found.start() if found else len(text)
+
+
+def braced(command: re.Pattern[str], text: str) -> Iterator[str]:
+    """What stands in braces after each `command` (which takes the blanks after it), with one
+    `[option]` before the braces or none."""
+    brackets, braces = Marks(text, "]"), Marks(text, "}")
+    at = 0
+    while found := command.search(text, at):
+        at = place = found.end()
+        if text.startswith("[", place) and (end := brackets.after(place)) >= 0:
+            place = after_spaces(text, end + 1)
+        if text.startswith("{", place) and (end := braces.after(place)) >= 0:
+            yield text[place + 1 : end]
+            at = end + 1
+
+
+def _file_arguments(text: str) -> Iterator[tuple[str, str]]:
+    """Each command that names a file, with its argument (in braces, or the word after it)
+    behind any number of `[options]`."""
+    brackets = Marks(text, "]")
+    at = 0
+    while found := _FILE_COMMAND.search(text, at):
+        at = place = option = found.end()
+        while text.startswith("[", place) and (end := brackets.after(place)) >= 0:
+            option, place = place, after_spaces(text, end + 1)
+        # With nothing after the options, the last one is read as the word.
+        argument = _ARGUMENT.match(text, place) or _ARGUMENT.match(text, option)
+        if argument is not None:
+            yield found["cmd"], argument["braced"] or argument["bare"] or ""
+            at = argument.end()
+
+
+def _loads_shell_package(text: str) -> bool:
+    """Does a `\\usepackage` load a package that runs programs?"""
+    brackets, braces = Marks(text, "]"), Marks(text, "}")
+    read: dict[int, int] = {}  # the end of a list of packages -> where reading it began
+    for found in _USEPACKAGE.finditer(text):
+        place = found.end()
+        if text[place] == "[":
+            place = brackets.after(place) + 1
+        if not place or not text.startswith("{", place):
+            continue
+        end = braces.after(place)
+        if end >= 0 and place < read.get(end, end):
+            read[end] = place
+            if _SHELL_PACKAGE.search(text, place + 1, end):
+                return True
+    return False
+
+
 def strip_comments(text: str) -> str:
-    return "\n".join(_COMMENT.sub("", line) for line in text.splitlines())
+    return _COMMENT.sub("", "\n".join(text.splitlines()))
 
 
 _DRIVE_PATH = re.compile(r"^[A-Za-z]:[\\/]")
@@ -87,11 +158,10 @@ def _bad_path(value: str, *, absolute_ok: bool = False) -> bool:
 def problem(text: str) -> str | None:
     """The code of the first thing wrong in `text` ("shell", "path"), or None."""
     clean = strip_comments(text)
-    if _FORBIDDEN.search(clean):
+    if _FORBIDDEN.search(clean) or _loads_shell_package(clean):
         return "shell"
-    for match in _ARG.finditer(clean):
-        value = match.group("braced") or match.group("bare") or ""
-        if _bad_path(value, absolute_ok=match.group("cmd") in _BIBLIOGRAPHY):
+    for command, value in _file_arguments(clean):
+        if _bad_path(value, absolute_ok=command in _BIBLIOGRAPHY):
             return "path"
     return None
 
