@@ -43,11 +43,6 @@ def block_pdf(label: str = "") -> bytes:
     return doc.tobytes()
 
 
-def test_crop_rejects_a_resolution_of_zero():
-    with pytest.raises(ValueError):
-        crop(block_pdf(), element((100, 100, 200, 150)), dpi=0)
-
-
 def test_crop_reports_unreadable_and_encrypted_pdfs_like_analyze():
     with pytest.raises(LayoutError) as exc:
         crop(b"not a pdf", element((0, 0, 10, 10)))

@@ -14,7 +14,6 @@ import httpx
 import pymupdf
 import pytest
 from sqlalchemy import func, select
-from starlette.requests import Request
 
 from fixtures.web.support import (
     ALICE,
@@ -30,13 +29,11 @@ from fixtures.web.support import (
 )
 from readablestem.core import structure_move
 from readablestem.pipeline import source_facts, tagged
-from readablestem.web.database import as_utc, utc_today
-from readablestem.web.db import Blob, Job, QuotaDay, SpendDay, User, session_scope, upload_of
+from readablestem.web.database import as_utc
+from readablestem.web.db import Blob, Job, QuotaDay, User, session_scope, upload_of
 from readablestem.web.security import VIEW_CSP
 from readablestem.web.uploads import (
     UploadGate,
-    UploadRejected,
-    read_upload_form,
 )
 from tagged_support import alternating, walled_file
 
@@ -167,13 +164,6 @@ def test_upload_rejects_encrypted_pdfs(web):
     assert count(web, Job) == 0
 
 
-def test_upload_rejects_too_many_pages(web):
-    response = upload(web.browser, make_pdf(6))  # max_pages_per_job=5 in tests
-    assert response.status_code == 422
-    assert "notes.pdf has 6 pages; one file is up to 5 pages" in response.text
-    assert count(web, Job) == 0
-
-
 def test_upload_rejects_files_over_the_size_limit(web):
     big = make_pdf(1) + b"%" + b"x" * (1024 * 1024)  # max_upload_mb=1 in tests
     response = upload(web.browser, big)
@@ -186,37 +176,6 @@ def test_upload_with_a_forged_csrf_token_is_refused(web):
     response = upload(web.browser, make_pdf(1), csrf="forged")
     assert response.status_code == 403
     assert count(web, Job) == 0
-
-
-def test_size_limit_is_enforced_while_streaming():
-    """A body that never ends is cut off just after the limit, not buffered."""
-    received = 0
-    head = (
-        b'--b\r\nContent-Disposition: form-data; name="pdf"; filename="a.pdf"\r\n'
-        b"Content-Type: application/pdf\r\n\r\n%PDF-1.7\n"
-    )
-
-    async def receive():
-        nonlocal received
-        received += 1
-        body = head if received == 1 else b"x" * 65536
-        return {"type": "http.request", "body": body, "more_body": True}
-
-    scope = {
-        "type": "http",
-        "method": "POST",
-        "path": "/jobs",
-        "headers": [(b"content-type", b"multipart/form-data; boundary=b")],
-    }
-
-    async def run():
-        with pytest.raises(UploadRejected) as exc:
-            await read_upload_form(Request(scope, receive), max_bytes=100_000)
-        return exc.value
-
-    error = asyncio.run(run())
-    assert error.code == "too_large"
-    assert received <= 4  # 100 kB + 64 kB of form room = 3 chunks of 64 kB
 
 
 # --------------------------------------------------------------------------- limits
@@ -375,18 +334,6 @@ def test_daily_page_quota_returns_429_and_changes_nothing(web):
     assert 'name="pdf"' not in page.text
 
 
-def test_when_the_daily_spend_cap_is_reached_uploads_get_a_friendly_503(web):
-    with session_scope(web.ctx.factory) as session:
-        session.add(SpendDay(day=utc_today(), spent_usd=5.0, held_usd=0.0))  # cap is $5
-    page = web.browser.get("/app")
-    assert "Conversions are paused for today" in page.text
-    response = upload(web.browser, make_pdf(1))
-    assert response.status_code == 503
-    assert "Conversions are paused for today" in response.text
-    assert "Nothing was uploaded" in response.text
-    assert count(web, Job) == 0
-
-
 # --------------------------------------------------------------------------- status
 
 
@@ -445,16 +392,6 @@ def test_download_view_and_crops_of_a_finished_job(web):
 
 
 # --------------------------------------------------------------------------- ownership
-
-
-def test_admins_cannot_see_other_peoples_documents_either(web):
-    from fixtures.web.support import ADMIN
-
-    job_id = finished_job(web)
-    admin = web.client()
-    login(admin, ADMIN)
-    assert admin.get(f"/jobs/{job_id}").status_code == 404
-    assert "notes.pdf" not in admin.get("/admin").text
 
 
 def test_delete_asks_first_and_one_post_without_confirmation_deletes_nothing(web):

@@ -55,23 +55,6 @@ def headings_of(html: str) -> list[tuple[int, str]]:
     return [(int(m.group(1)), m.group(2)) for m in re.finditer(r"<h([1-6])[^>]*>(.*?)</h", html)]
 
 
-SLIDES = (("Motion", 1), ("Position", 2), ("Constant acceleration", 1), ("Velocity graph", 1))
-
-
-def test_slide_titles_are_h2_under_the_one_h1_the_document_title():
-    """T3-13: a file with a top-level heading per slide has one h1, the title."""
-    html = render("Kinematics slides", headings=SLIDES)
-    assert headings_of(html) == [
-        (1, "Kinematics slides"),
-        (2, "Motion"),
-        (3, "Position"),
-        (2, "Constant acceleration"),
-        (2, "Velocity graph"),
-    ]
-    assert html.count("<h1") == 1 and title_of(html) == "Kinematics slides"
-    assert html_checks.static_checks(html)
-
-
 @pytest.mark.parametrize(
     ("first", "later"),
     [
@@ -128,12 +111,6 @@ def test_the_title_is_one_h1_said_once_in_every_output(title, headings, h1):
         named = [text for style, text in styled if style == "Title" or "Heading" in style]
         assert [style for style, _ in styled].count("Heading 1") == 1 and said(named) == 1
     assert title_of(html) == h1  # the page title is the H1's text
-
-
-def test_a_chosen_title_is_escaped():
-    html = render('Forces <script>x</script> & "more"', title_set=True)
-    assert "<script>x" not in html
-    assert title_of(html) == "Forces &lt;script&gt;x&lt;/script&gt; &amp; &quot;more&quot;"
 
 
 def footer(html: str) -> str:

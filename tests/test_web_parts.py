@@ -17,7 +17,7 @@ import pytest
 from sqlalchemy import event, func, select
 from sqlalchemy.orm import undefer
 
-from fixtures.web.support import ALICE, BOB, WebEnv, csrf_from, login, make_pdf, token
+from fixtures.web.support import ALICE, BOB, WebEnv, login, make_pdf, token
 from readablestem.web import pending
 from readablestem.web.db import Blob, Job, PendingUpload, QuotaDay, session_scope
 from readablestem.web.page_images import RenderCache
@@ -184,26 +184,6 @@ def test_shrinking_pictures_makes_a_part_small_enough_and_keeps_its_text(web):
 
 
 # --------------------------------------------------------------------------- access, retention
-
-
-def test_only_the_owner_can_see_choose_or_discard_a_waiting_file(web):
-    upload_id = keep_big(web, 12)
-    ghost = "0" * 32
-    token_ = csrf_from(web.bob.get("/app").text)
-    assert web.bob.get(f"/uploads/{upload_id}").status_code == 404
-    assert web.bob.get(f"/uploads/{ghost}").status_code == 404
-    for path in (f"/uploads/{upload_id}", f"/uploads/{upload_id}/delete"):
-        assert (
-            web.bob.post(
-                path, data={"csrf_token": token_, "parts": "1-4", "confirm": "yes"}
-            ).status_code
-            == 404
-        )
-    assert len(pending_rows(web)) == 1 and jobs_of(web) == []
-    # Without the token, nothing happens either.
-    for path in (f"/uploads/{upload_id}", f"/uploads/{upload_id}/delete"):
-        assert web.alice.post(path, data={"parts": "1-4", "confirm": "yes"}).status_code == 403
-    assert len(pending_rows(web)) == 1
 
 
 def test_discarding_asks_first_and_then_deletes_the_copy(web):

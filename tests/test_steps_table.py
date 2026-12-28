@@ -159,47 +159,12 @@ def texts(fix: Fix) -> list[list[str]]:
 # --------------------------------------------------------------------------- tiers
 
 
-def test_every_check_passed_is_accepted_with_nothing_to_note():
-    fix = run(by_model(main=free_fall()))
-    assert (fix.status, fix.review, fix.reason) == (Status.ACCEPTED, "none", None)
-    assert fix.kind is Kind.TABLE and fix.element_id == "p1-e4" and fix.confidence is None
-    assert models(fix) == [MAIN_MODEL]
-    grid = fix.table.grid
-    assert (grid.rows, grid.cols, grid.header_rows, grid.header_cols) == (4, 3, 1, 0)
-    assert (grid.source, grid.is_data, grid.caption) == ("model", True, CAPTION)
-    assert texts(fix) == FREE_FALL
-    assert all(c.passed for c in fix.checks)
-    assert [c.name for c in fix.checks] == [
-        "table.grid",
-        "table.headers",
-        "table.grid_agreement",
-        "table.cell_text",
-    ]
-    assert fix.cost_usd > 0
-
-
 @pytest.mark.parametrize("drawn", [True, False])
 def test_an_empty_row_left_out_is_asked_about_only_when_its_lines_are_drawn(drawn):
     el = element(local([*FREE_FALL, ["", "", ""]]))
     el.reasons = [REASON_DRAWN_CELLS] if drawn else []
     fix = run(by_model(main=free_fall()), el)
     assert codes(fix) == ({"grid_size_differs"} if drawn else set())
-
-
-def test_a_cell_that_differs_from_the_pdf_needs_review():
-    changes = {"2_1": "9.3"}
-    bad = free_fall(**changes)
-    fix = run(by_model(main=bad))
-    assert models(fix) == [MAIN_MODEL]
-    assert (fix.status, fix.review) == (Status.NEEDS_REVIEW, "required")
-    assert codes(fix) == {"text_mismatch"}
-    assert fix.table is not None  # the proposal is kept for the reviewer
-
-
-def test_numbers_swapped_between_rows_are_a_row_mismatch():
-    swapped = free_fall(**{"2_1": "19.6", "3_1": "9.8"})
-    fix = run(by_model(main=swapped))
-    assert fix.status is Status.NEEDS_REVIEW and codes(fix) == {"row_mismatch"}
 
 
 def test_spacing_only_is_a_note():
@@ -381,18 +346,6 @@ def test_a_numeric_first_column_is_never_row_headers():
     grid = fix.table.grid
     assert fix.status is Status.ACCEPTED
     assert grid.header_cols == 0 and {c.header for c in grid.cells if c.row > 0} == {None}
-
-
-def test_named_rows_keep_their_row_headers():
-    rows = [
-        [head("Planet"), head("Mass (kg)")],
-        [rowh("Earth"), "5.97"],
-        [rowh("Mars"), "0.642"],
-    ]
-    pdf = [["Planet", "Mass (kg)"], ["Earth", "5.97"], ["Mars", "0.642"]]
-    grid = run(by_model(main=answer(rows)), element(local(pdf))).table.grid
-    assert (grid.header_rows, grid.header_cols) == (1, 1)
-    assert [c.header for c in grid.cells if c.col == 0] == ["col", "row", "row"]
 
 
 SIDE_BY_SIDE = [

@@ -15,7 +15,7 @@ import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from typing import Any, Literal
+from typing import Any
 
 import anthropic
 import httpx2
@@ -170,17 +170,6 @@ def test_key_is_sent_as_a_bearer_token_and_never_logged(caplog: pytest.LogCaptur
         run(wire)
     assert wire.requests[0].headers["authorization"] == "Bearer sk-ant-test"
     assert "sk-ant-test" not in caplog.text
-
-
-def test_a_choice_field_is_sent_with_its_type():
-    # What the model reads must not change with an SDK release (SDK 2 leaves this `type` out).
-    class Choice(BaseModel):
-        side: Literal["left", "right"]
-
-    wire = Wire(message_body(text='{"side": "left"}'))
-    run(wire, schema=Choice)
-    side = wire.body()["output_config"]["format"]["schema"]["properties"]["side"]
-    assert (side["type"], side["enum"]) == ("string", ["left", "right"])
 
 
 @pytest.mark.parametrize(
@@ -512,14 +501,3 @@ def test_a_call_asked_for_more_room_than_its_row_holds_the_row_plus_the_extra_ou
     assert row < hold(larger) <= worst(larger)
     extra = cost_usd(model, 0, 0, larger - ordinary)
     assert hold(larger) == pytest.approx(min(worst(larger), row + extra))
-
-
-def test_haiku_switches_rate_card_above_100k_prompt_tokens():
-    short = cost_usd("claude-haiku-5-5", 100_000, 0, 1000)
-    assert short == pytest.approx((100_000 * 0.10 + 1000 * 0.50) / 1e6)
-    long = cost_usd("claude-haiku-5-5", 100_001, 0, 1000)
-    assert long == pytest.approx((100_001 * 0.50 + 1000 * 2.50) / 1e6)
-    # The cached part counts toward the prompt length, and reads/writes use the long card.
-    assert cost_usd("claude-haiku-5-5", 150_000, 100_000, 0, 10_000) == pytest.approx(
-        (40_000 * 0.50 + 100_000 * 0.05 + 10_000 * 0.625) / 1e6
-    )

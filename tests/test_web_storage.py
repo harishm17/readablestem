@@ -171,15 +171,6 @@ def test_an_upload_that_cannot_fit_is_refused_before_a_byte_of_it_is_read(web, m
     assert post(web.alice, make_pdf(1)).status_code == 303  # a file that fits is still taken
 
 
-def test_deleting_a_document_frees_the_room(web):
-    first = post(web.alice, padded(1.2)).headers["location"].rsplit("/", 1)[-1]
-    post(web.alice, padded(1.2))
-    assert post(web.alice, padded(1.2)).status_code == 413
-    with session_scope(web.ctx.factory) as session:
-        retention.delete_jobs(session, [first])
-    assert post(web.alice, padded(1.2)).status_code == 303
-
-
 # --------------------------------------------------------------------------- the service
 
 

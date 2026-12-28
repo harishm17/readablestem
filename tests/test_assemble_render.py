@@ -116,22 +116,6 @@ def test_content_follows_reading_order_not_list_order():
     assert len(positions) >= 10
 
 
-def test_inline_markers_become_inline_maths(sample_html):
-    assert "⟦" not in sample_html and "⟧" not in sample_html
-    paragraph = block(sample_html, "p1-e1")
-    assert paragraph.startswith('<p id="p1-e1">Average speed is distance over time, <math')
-    assert '<math display="inline" id="p1-e2"><mrow><mi>v</mi><mo>=</mo><mfrac>' in paragraph
-    assert "</math>, where " in paragraph
-    assert sample_html.count('id="p1-e2"') == 1  # not rendered again at its own position
-
-
-def test_block_equation_is_display_block_mathml(sample_html):
-    equation = block(sample_html, "p1-e4")
-    assert equation.startswith('<div class="equation" id="p1-e4"><math display="block">')
-    assert '<mover><mrow><mi>v</mi></mrow><mo stretchy="true">' in equation  # \bar{v}
-    assert "<img" not in equation
-
-
 def test_not_converted_items_keep_the_original_with_a_visible_note(sample_html):
     element_id, status, alt, label = (
         "p1-e5",

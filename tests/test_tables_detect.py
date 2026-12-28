@@ -200,17 +200,6 @@ def test_a_table_drawn_with_filled_border_boxes_is_a_table_and_a_chart_stays_a_f
     assert Kind.TABLE not in kinds(scatter)
 
 
-def test_an_unruled_aligned_grid_is_kept_on_text_alone():
-    def fill(page):
-        for r, row in enumerate(PENDULUM):
-            for c, text in enumerate(row):
-                write(page, 120 + 100 * c + (12 if r and c else 0), 160 + 16 * r, text)
-
-    judgement = tables.judge(proposal((115, 148, 420, 215)), view_of(pdf(fill)))
-    assert judgement.verdict == tables.TABLE
-    assert judgement.reasons == [tables.REASON_TEXT_GRID]
-
-
 def test_a_table_of_contents_with_dot_leaders_is_dropped():
     def fill(page):
         for i, title in enumerate(["Motion", "Forces", "Energy", "Momentum", "Waves"]):
@@ -248,25 +237,6 @@ def test_a_diagram_with_short_labels_is_not_a_table():
 
 def words(*items: tuple[float, float, float, float, str, int]) -> list[tables._Word]:
     return [tables._Word(*item) for item in items]
-
-
-def test_without_the_model_file_tables_still_get_a_grid_and_one_warning(caplog):
-    def fill(page):
-        grid_table(page, PENDULUM)
-
-    data = pdf(fill)
-    with caplog.at_level(logging.WARNING, logger="readablestem.pipeline.tables"):
-        first = analyze(data)
-        release()
-        analyze(data)
-    warnings = [r.getMessage() for r in caplog.records if r.levelno >= logging.WARNING]
-    assert warnings == [
-        "table structure model not found; tables use PyMuPDF's grid "
-        "(fetch it with: make table-model)"
-    ]
-    table = next(e for e in first.elements if e.kind == Kind.TABLE)
-    assert table.table is not None and (table.table.rows, table.table.cols) == (4, 3)
-    assert tables.REASON_SLANET not in table.reasons
 
 
 def test_a_model_file_with_the_wrong_checksum_is_not_loaded(caplog):

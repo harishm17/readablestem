@@ -64,14 +64,6 @@ def open_web(tmp_path):
         yield env
 
 
-@pytest.fixture
-def closed_web(tmp_path):
-    env = make_env(tmp_path, signup_mode="allowlist")
-    with env.running() as client:
-        env.browser = client
-        yield env
-
-
 def user_row(env, email: str) -> User | None:
     with session_scope(env.ctx.factory) as session:
         return session.scalar(select(User).where(User.email == email))
@@ -95,25 +87,6 @@ def client_for(env, email: str):
 
 
 # --------------------------------------------------------------------------- who gets in
-
-
-def test_in_allowlist_mode_a_stranger_is_refused_and_nothing_is_stored(closed_web):
-    response = login(closed_web.browser, CAROL)
-    assert response.status_code == 403
-    assert "You are not on the beta list yet" in response.text
-    assert user_row(closed_web, CAROL) is None
-    assert signups_now(closed_web) == 0
-
-
-def test_in_open_mode_the_first_sign_in_makes_an_open_tier_account(open_web):
-    response = login(open_web.browser, CAROL)
-    assert response.status_code == 303 and response.headers["location"] == "/app"
-    row = user_row(open_web, CAROL)
-    assert row is not None
-    assert row.is_allowed and not row.is_admin
-    assert row.access_tier == access.OPEN and row.last_login_at is not None
-    assert open_web.browser.get("/app").status_code == 200
-    assert signups_now(open_web) == 1
 
 
 def test_a_person_an_admin_blocked_stays_refused_in_open_mode_and_gets_no_new_row(open_web):

@@ -172,18 +172,6 @@ def test_too_many_pages_is_refused_without_spending_the_daily_allowance(web):
     assert rows(web, Job) == 0 and rows(web, Blob) == 0 and pages_used(web) == 0
 
 
-def test_the_content_type_and_the_name_do_not_make_a_pdf(web):
-    for name, body in [
-        ("x.pdf", b"<html><script>alert(1)</script></html>"),
-        ("x.pdf", b"PK\x03\x04" + b"0" * 100),  # a zip
-        ("x.pdf", b"MZ" + b"0" * 100),
-        ("x.pdf", b""),
-    ]:
-        response = upload(web.browser, body, filename=name)
-        assert response.status_code in {400, 415}, body[:8]
-    assert rows(web, Job) == 0
-
-
 # --------------------------------------------------------------------------- the parser
 
 

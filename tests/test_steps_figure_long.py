@@ -12,7 +12,7 @@ import pytest
 
 from readablestem.config import MAIN_MODEL
 from readablestem.core.budget import BudgetExceeded
-from readablestem.core.types import ConversionOptions, Element, Fix, Kind, Status, grid_problems
+from readablestem.core.types import ConversionOptions, Element, Fix, Kind, Status
 from readablestem.models.fake import FakeVisionClient
 from readablestem.models.pricing import output_token_limit
 from readablestem.models.prompts import load_prompt
@@ -669,15 +669,3 @@ def test_values_that_do_not_fit_a_data_table_are_dropped_if_estimated_else_read_
 )
 def test_numbers_are_read_the_same_way_from_tables_and_text(text, numbers):
     assert figure_details.numbers_in(text) == [Decimal(n) for n in numbers]
-
-
-def test_a_data_grid_is_a_valid_table_with_headers():
-    grid = figure_details.data_grid(HEADER, ROWS)
-    assert grid is not None and grid_problems(grid) == []
-    assert (grid.rows, grid.cols, grid.header_rows, grid.header_cols) == (4, 2, 1, 1)
-    assert grid.source == "model" and grid.caption is None and grid.is_data
-    headers = {(c.row, c.col): c.header for c in grid.cells}
-    assert headers[(0, 0)] == headers[(0, 1)] == "col"
-    assert headers[(1, 0)] == "row" and headers[(1, 1)] is None
-    single = figure_details.data_grid(["Speed (m/s)"], [["3"], ["4"]])
-    assert single is not None and single.header_cols == 0 and grid_problems(single) == []

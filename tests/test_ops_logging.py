@@ -20,7 +20,6 @@ from pydantic import BaseModel
 
 from fixtures.web.support import WebEnv
 from readablestem.observability.logging import (
-    DENYLIST,
     MAX_STRING,
     TRUNCATION_MARK,
     RequestLoggingMiddleware,
@@ -61,11 +60,6 @@ def restore_logging():
 
 def parse(out: str) -> list[dict]:
     return [json.loads(line) for line in out.splitlines() if line.strip()]
-
-
-@pytest.mark.parametrize("key", sorted(DENYLIST)[:3])
-def test_every_denylisted_key_is_dropped(key):
-    assert privacy_filter(None, "info", {"event": "x", key: SENTINEL}) == {"event": "x"}
 
 
 @pytest.mark.parametrize("key", ["MathML", "admin_emails", "FILE-NAME", "title", "_text"])

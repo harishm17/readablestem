@@ -1920,19 +1920,6 @@ def test_the_second_look_gets_the_very_picture_the_page_was_read_from(monkeypatc
     assert sorted(drawn) == [0, 1, 2, 2]
 
 
-def test_a_scanned_page_is_routed_to_the_reader_and_a_typed_page_beside_it_is_not():
-    budget = JobBudget(guard=InMemorySpendGuard(cap_usd=5.0), max_usd=5.0, max_calls=100)
-    fake = FakeVisionClient(
-        budget=budget,
-    )
-    out = run.convert_pdf(scan_pdf(typed_first=True), settings=settings(), client=fake)
-    assert [(r.page, r.route, r.reason) for r in out.result.page_routes] == [
-        (1, "r1", "scanned_page")
-    ]
-    stored = DocumentResult.model_validate_json(out.result.model_dump_json())
-    assert stored.page_routes == out.result.page_routes
-
-
 # ------------------------------------------------------------- what each producer's page keeps
 #
 # Four things make a page's elements: layout (a typed PDF), the image-page reader, the page

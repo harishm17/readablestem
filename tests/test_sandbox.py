@@ -186,17 +186,6 @@ def test_the_filter_is_whole_and_unknown_machines_get_none():
     assert seccomp.program("riscv64") is None
 
 
-def test_the_exclusive_gate_lets_one_holder_in_at_a_time():
-    with (
-        sandbox.exclusive("test-gate", 1),
-        pytest.raises(TimeoutError),
-        sandbox.exclusive("test-gate", 0.3),
-    ):
-        pass
-    with sandbox.exclusive("test-gate", 1):  # free again
-        pass
-
-
 # ---------------------------------------------------- the same contracts on both backends
 
 

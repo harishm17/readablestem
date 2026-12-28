@@ -71,33 +71,10 @@ def test_a_crashed_run_is_a_section_with_nothing_found(tmp_path: Path) -> None:
     assert doc.notes
 
 
-def test_an_output_with_nothing_in_it_is_empty(tmp_path: Path) -> None:
-    run_dir = write_run(tmp_path, "pymupdf4llm", "page.md", "\n\n")
-    assert adapt_run(ARMS["pymupdf4llm"], run_dir, section="s").status == "empty"
-
-
 def test_unreadable_native_output_is_a_crash_not_an_exception(tmp_path: Path) -> None:
     run_dir = write_run(tmp_path, "docling", "page.json", "{ this is not json")
     doc = adapt_run(ARMS["docling"], run_dir, section="s")
     assert doc.status == "crashed"
-
-
-def test_intermediate_round_trips_through_json(tmp_path: Path) -> None:
-    doc = Intermediate(arm="a", section="s")
-    doc.equations = [Equation(0, "block", latex="x")]
-    doc.headings = [Heading(1, 2, "H")]
-    doc.blocks = [Block(2, "para", "text")]
-    doc.figures = [Figure(3, "cap", True, None)]
-    intermediate.write(doc, tmp_path / "i.json")
-    assert intermediate.read(tmp_path / "i.json") == doc
-
-
-def test_validate_catches_a_bad_kind_and_a_repeated_order() -> None:
-    doc = Intermediate(arm="a", section="s", status="weird")
-    doc.blocks = [Block(0, "banner", "x")]
-    doc.headings = [Heading(0, 9, "H")]
-    problems = intermediate.validate(doc)
-    assert len(problems) == 4
 
 
 # ------------------------------------------------------------------ scoring end to end

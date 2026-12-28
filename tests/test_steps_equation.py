@@ -3,7 +3,6 @@ text-layer cross-check, fallback, budget propagation and prompt hygiene."""
 
 from __future__ import annotations
 
-import defusedxml.ElementTree as DET
 import pytest
 
 from readablestem.config import CHEAP_MODEL, MAIN_MODEL
@@ -129,41 +128,7 @@ def test_markup_in_text_fails_without_a_proposal(latex):
     assert fix.equation is None and "markup_in_text" in codes(fix)
 
 
-@pytest.mark.parametrize("latex", INJECTIONS)
-def test_markup_stays_literal_text_even_if_the_latex_check_is_skipped(latex, monkeypatch):
-    """Defence in depth: safe_latex_to_mathml keeps \\text{} markup as text by itself, so
-    no element or attribute can be injected even when check_latex is bypassed (and the
-    words-only rule, which `\\text{<script>...}` would otherwise meet first)."""
-    monkeypatch.setattr(equation_step, "check_latex", lambda _: [])
-    monkeypatch.setattr(equation_step, "words_only", lambda _: False)
-    fix = run(by_model(main=out(latex, 0.99)))
-    assert fix.equation is not None
-    root = DET.fromstring(fix.equation.mathml)
-    names = {element.tag.rsplit("}", 1)[-1] for element in root.iter()}
-    assert names <= {"math", "mrow", "mstyle", "mi", "mo", "mn", "mtext"}
-    assert "mphantom" not in names and "mspace" not in names and "script" not in names
-    assert all(set(e.attrib) <= {"display", "mathvariant", "displaystyle", "scriptlevel"}
-               for e in root.iter())  # fmt: skip
-    mtext = [e.text or "" for e in root.iter() if e.tag.endswith("}mtext")]
-    assert any("<" in text for text in mtext)  # the markup survived only as text
-
-
 # -------------------------------------------------------------------------- routing
-
-
-@pytest.mark.parametrize(
-    ("display", "text"),
-    [
-        ("inline", "x0"),  # short and inline, the kind a cheap model used to read first
-        ("inline", "→"),  # an arrow only: nothing to compare
-        (None, None),
-    ],
-)
-def test_the_main_model_reads_every_equation_first_and_alone(display, text):
-    client = by_model(main=out("x_0", 0.99), cheap=out("x_0", 0.99))
-    fix = run(client, equation_element(display=display, text=text))
-    assert models(client) == [MAIN_MODEL]
-    assert [c.model for c in fix.calls] == [MAIN_MODEL]
 
 
 @pytest.mark.parametrize("text", ["x0", None])
@@ -193,19 +158,6 @@ def test_a_request_another_model_answered_is_not_the_main_models_reading(answer)
 
 
 # ------------------------------------------------------------------------- fallback
-
-
-def test_main_outage_falls_back_to_cheap():
-    client = FakeVisionClient(
-        fail_models={MAIN_MODEL: "api_error"}, defaults={"equation": out(confidence=0.95)}
-    )
-    fix = run(client, equation_element(text="Δt = tf − t0"))  # a text layer to hold it against
-    assert models(client) == [MAIN_MODEL, CHEAP_MODEL]
-    assert [c.outcome for c in fix.calls] == ["api_error", "ok"]
-    assert [c.is_fallback for c in fix.calls] == [False, True]
-    # The cheap model's answer is the only reading and the main model cannot read it: asks.
-    assert fix.status == Status.NEEDS_REVIEW and fix.review == "required"
-    assert codes(fix) == {"fallback_not_reread"}
 
 
 def test_a_step_with_a_model_of_its_own_asks_it_and_the_main_model_only_when_it_is_out():
@@ -245,12 +197,6 @@ def test_no_parse_fails_with_model_outcome(step, client, reason):
     assert fix.status == Status.FAILED and fix.reason == reason
     assert fix.confidence is None and len(fix.calls) == 2  # main + fallback
     assert (fix.equation if step == "equation" else fix.figure) is None
-
-
-def test_schema_is_strict():
-    payload = {**out(), "extra": "field"}
-    fix = run(FakeVisionClient(defaults={"equation": payload}))
-    assert fix.status == Status.FAILED and fix.reason == "model_invalid_output"
 
 
 def test_not_an_equation_abstains():

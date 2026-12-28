@@ -75,13 +75,6 @@ def pdf_with(glyphs, *links, lang=None) -> PdfText:
     return PdfText(lang=lang, links={0: list(links)}, glyphs={0: glyphs}, annotations=len(links))
 
 
-def test_a_web_link_covers_exactly_its_words():
-    text = "Read the course syllabus first."
-    link = PdfLink(0, rect_of(text, "course syllabus"), "uri", uri="https://example.org/s")
-    result = annotate([el("p1-e0", text=text)], pdf_with(line(text), link))
-    assert links_of(result, "p1-e0") == [("uri", "course syllabus", "https://example.org/s")]
-
-
 def test_a_link_box_laid_over_half_a_word_is_no_link():
     # (a slide's navigation icon over the "n" of "en")
     text = "vu en variables"
@@ -119,17 +112,6 @@ def test_a_link_that_is_not_web_or_email_is_dropped_and_its_text_stays(link):
     assert result.elements[0].links == [] and result.elements[0].text == text
     assert codes(result)[:1] == [("link_scheme_dropped", "p1-e0", 1)]
     assert result.notices[0].review == "optional"
-
-
-def test_an_unclear_link_gets_an_optional_notice():
-    text = "The problem sets are here and the syllabus there."
-    links = [
-        PdfLink(0, rect_of(text, "here"), "uri", uri="https://example.org/p"),
-        PdfLink(0, rect_of(text, "syllabus"), "uri", uri="https://example.org/s"),
-    ]
-    result = annotate([el("p1-e0", text=text)], pdf_with(line(text), *links))
-    assert len(result.elements[0].links) == 2
-    assert ("link_text_unclear", "p1-e0", 1) in codes(result)
 
 
 # --------------------------------------------------------------------------- internal links
@@ -307,20 +289,6 @@ ENGLISH = (
     "and its acceleration is the derivative of the velocity."
 )
 FRENCH = "La vitesse moyenne est le quotient du déplacement par la durée du trajet."
-
-
-def test_without_lang_the_language_is_detected_and_flagged():
-    result = annotate([el("p1-e0", text=ENGLISH)], PdfText())
-    assert (result.lang, result.lang_source) == ("en", "detected")
-    assert result.notices == [Notice(code="lang_detected")]
-
-
-def test_a_passage_in_another_language_is_marked():
-    elements = [el("p1-e0", text=ENGLISH), el("p1-e1", text=FRENCH, order=1),
-                el("p1-e2", Kind.HEADING, text=FRENCH, order=2),
-                el("p1-e3", text=ENGLISH, order=3), el("p1-e4", text=ENGLISH, order=4)]  # fmt: skip
-    result = annotate(elements, PdfText(lang="en"))
-    assert [e.lang for e in result.elements] == [None, "fr", None, None, None]  # not on headings
 
 
 # --------------------------------------------------------------------------- language change

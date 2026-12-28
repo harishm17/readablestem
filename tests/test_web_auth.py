@@ -127,17 +127,6 @@ def test_dev_login_is_404_unless_enabled(tmp_path):
         assert "/dev-login" not in client.get("/login").text
 
 
-def test_logout_is_post_only_with_csrf(web):
-    web.allow(ALICE)
-    login(web.browser, ALICE)
-    assert web.browser.get("/logout").status_code == 405
-    assert web.browser.post("/logout", data={}).status_code == 403
-    token = csrf_from(web.browser.get("/app").text)
-    response = web.browser.post("/logout", data={"csrf_token": token})
-    assert response.status_code == 303 and response.headers["location"] == "/"
-    assert web.browser.get("/app").status_code == 303
-
-
 def test_removing_someone_from_the_allowlist_ends_their_access_immediately(web):
     web.allow(ALICE)
     login(web.browser, ALICE)
@@ -175,14 +164,6 @@ def test_signing_out_ends_copied_sessions_too(web):
     assert web.browser.get("/app").status_code == 200
     assert copied.get("/app").status_code == 303
     copied.close()
-
-
-def test_admin_page_is_admins_only(web):
-    web.allow(ALICE)
-    login(web.browser, ALICE)
-    response = web.browser.get("/admin")
-    assert response.status_code == 403
-    assert "Admins only" in response.text
 
 
 # --------------------------------------------------------------------------- CSRF

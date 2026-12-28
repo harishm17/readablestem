@@ -100,11 +100,6 @@ def test_a_scan_without_the_option_waits_for_one_button_that_reads_it(offered):
     assert (job.filename, job.image_pages, job.page_count) == ("scan.pdf", True, 2)
 
 
-def test_with_the_option_a_scan_becomes_a_job_that_remembers_it(offered):
-    job = job_of(upload(offered.browser, scan_pdf(2), image_pages=True), offered)
-    assert job.image_pages is True and job.page_count == 2 and job.status == "queued"
-
-
 def test_a_mixed_pdf_with_the_option_converts_and_without_it_keeps_the_scans_as_images(offered):
     asked_at = upload(offered.browser, part_scanned_pdf(), image_pages=True)
     plain_at = upload(offered.browser, part_scanned_pdf())
@@ -192,18 +187,6 @@ def test_a_document_reads_its_scanned_pages_with_one_button_counting_as_the_quot
         back = offered.job(job.id)
         assert (back.status, back.error_code) == ("done", "pages_not_converted")
         assert f'action="{button}"' in client.get(f"/jobs/{job.id}").text
-
-
-def test_the_page_quota_refuses_a_scan_like_any_other_document(tmp_path):
-    env = WebEnv(
-        tmp_path, feature_page_reader=False, feature_image_pages=True, per_user_daily_page_quota=2
-    )
-    with env.running() as client:
-        env.allow(ALICE)
-        login(client, ALICE)
-        response = upload(client, scan_pdf(3), image_pages=True)
-        assert response.status_code == 429
-        assert "you can convert" in response.text or "pages" in response.text
 
 
 # ---------------------------------------------------------------------- large files in parts

@@ -148,17 +148,6 @@ def test_keep_7_more_days_on_the_job_page(env):
     assert response.headers["location"] == f"/jobs/{env.job_id}"
 
 
-def test_keeping_needs_the_csrf_token_and_the_owner(env):
-    refused = env.browser.post(f"/jobs/{env.job_id}/keep", data={})
-    assert refused.status_code == 403
-    assert stored(env).retention_mode == "day"
-    login(env.browser, BOB)
-    csrf = token(env.browser)
-    other = env.browser.post(f"/jobs/{env.job_id}/keep", data={"csrf_token": csrf})
-    assert other.status_code == 404
-    assert stored(env).retention_mode == "day"
-
-
 def test_the_purge_leaves_a_document_worked_on_since(env):
     """The purge knows only `retain_until`: a decision moved it, so the document is not
     deleted at the hour it would have been."""

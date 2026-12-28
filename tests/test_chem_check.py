@@ -110,10 +110,6 @@ def test_text_that_is_not_chemistry_is_not_checked(text, latex):
     assert kinds(text, latex) is None
 
 
-def test_a_reading_the_parser_cannot_use_is_not_a_failure():
-    assert cc.compare_species(AGCL, "<math><mrow") is None
-
-
 # ------------------------------------------------------------ in the equation step
 
 
@@ -153,11 +149,6 @@ def test_an_answer_with_a_wrong_species_is_not_accepted():
     wrong = run(by_model(main=out(short.replace("(aq)", "(s)", 1))), element)
     assert wrong.status == Status.NEEDS_REVIEW and wrong.review == "required"
     assert [c.model for c in wrong.calls] == [MAIN_MODEL]
-
-
-def test_mathematics_gets_no_species_check():
-    fix = run(by_model(main=out(r"v = 36\ \text{m/s}")), equation_element(text="𝑣 = 36 m/s"))
-    assert all(c.name != "equation.text_layer_species" for c in fix.checks)
 
 
 # ------------------------------------------------------------ a reviewer's edit

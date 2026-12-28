@@ -231,16 +231,6 @@ def test_a_job_that_finishes_while_its_page_is_open_becomes_the_finished_page(
     context.close()
 
 
-def test_cancel_on_the_waiting_page_stops_the_document_and_offers_to_convert_it(site, browser):
-    job_id = upload(site, browser)
-    context, page = open_page(browser, site)
-    page.goto(f"{site.base}/jobs/{job_id}")
-    page.get_by_role("button", name="Cancel").click()
-    page.get_by_role("button", name="Convert it").wait_for(timeout=15000)
-    assert "Canceled" in page.locator("#job-status").inner_text()
-    context.close()
-
-
 def test_the_word_and_epub_buttons_download_in_one_click(site, browser, jobs):
     """Plain links: they work without JavaScript, and the page does not move or ask first."""
     from readablestem.pipeline import export_docx

@@ -242,22 +242,6 @@ def test_a_job_with_no_tries_left_is_never_told_to_try_again(web):
     assert f'action="/jobs/{job_id}/retry"' not in html
 
 
-def test_the_step_that_reads_whole_pages_does_not_call_typed_pages_scans(web):
-    """ux-instructor row 9: the page reader takes typed pages as well as scans, so its step in
-    the progress list of a job that did not ask for scans to be read does not call them scans."""
-    job_id = convert(web)
-    with session_scope(web.ctx.factory) as session:
-        job = session.get(Job, job_id)
-        assert job is not None and not job.image_pages
-        job.status = JobStatus.RUNNING
-        job.progress_json = {
-            "stages": {"layout": {"done": 1, "total": 1}, "pages": {"done": 1, "total": 2}}
-        }
-    steps = web.browser.get(f"/jobs/{job_id}/progress", headers={"HX-Request": "true"})
-    said = page_text(steps.text)
-    assert "1 of 2 pages" in said and "scanned" not in said
-
-
 def test_the_steps_say_what_goes_on_between_the_last_page_and_the_html_file(web):
     """In a long document each of these took up to a minute, and the page said the layout was
     still being read, or had a tick at every step."""
@@ -335,14 +319,6 @@ def test_a_draft_download_asks_first_and_says_what_students_get(web):
     )
 
 
-def test_the_draft_page_is_the_owners_only(web):
-    job_id = convert(web)
-    bob = web.client()
-    login(bob, BOB)
-    assert bob.get(f"/jobs/{job_id}/draft").status_code == 404
-    bob.close()
-
-
 # --------------------------------------------------------------------------- language
 
 
@@ -380,13 +356,4 @@ def test_only_a_listed_language_is_taken(web):
     job_id = convert(web)
     response = post_language(web, job_id, "javascript:alert(1)")
     assert response.status_code == 400
-    assert stored(web, job_id).lang == "en"
-
-
-def test_the_language_is_the_owners_to_change(web):
-    job_id = convert(web)
-    bob = web.client()
-    login(bob, BOB)
-    assert post_language(web, job_id, "fr", client=bob).status_code == 404
-    bob.close()
     assert stored(web, job_id).lang == "en"

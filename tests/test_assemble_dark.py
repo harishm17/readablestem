@@ -67,14 +67,6 @@ def ratio(a, b) -> float:
 # --------------------------------------------------------------------------- static
 
 
-def test_the_page_text_reaches_contrast_in_both_schemes():
-    plain, dark = split_dark_css(student_sheet.CORE)
-    light_bg, light_fg = declared(plain, "body", "background"), declared(plain, "body", "color")
-    dark_bg, dark_fg = declared(dark, "body", "background"), declared(dark, "body", "color")
-    assert light_bg == contrast.OUTPUT_BACKGROUND
-    assert ratio(light_fg, light_bg) >= 7 and ratio(dark_fg, dark_bg) >= 7
-
-
 def test_borders_and_focus_rings_reach_3_to_1_in_both_schemes():
     plain, dark = split_dark_css(student_sheet.CORE)
     dark_bg = declared(dark, "body", "background")

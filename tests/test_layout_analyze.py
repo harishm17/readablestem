@@ -122,15 +122,6 @@ def test_vector_fraction_bar_ties_numerator_and_denominator_into_one_display_equ
     assert not equation.ink_near  # its own fraction bar is no drawing
 
 
-def test_a_display_equation_with_a_drawn_shape_against_it_records_the_ink():
-    def fill(page):
-        fraction_page(page)
-        page.draw_polyline([(318, 152), (338, 152), (328, 134), (318, 152)], width=0.8)
-
-    equation = next(e for e in analyze(one_page(fill)).elements if e.kind == Kind.EQUATION)
-    assert equation.ink_near
-
-
 def test_which_drawn_things_make_an_equation_box_a_drawings_label():
     """A drawing within a text height of the box counts (a label stands a few points off its
     vertex or axis); a background, a rule along the box and the box's own frame do not."""

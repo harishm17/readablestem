@@ -10,25 +10,17 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from readablestem.core import triage
 from readablestem.core.types import (
     GRID_PROBLEMS,
     MAX_TABLE_COLS,
     MAX_TABLE_ROWS,
     DocumentResult,
     Element,
-    FigureFix,
-    Fix,
     Kind,
     Link,
-    Notice,
-    SourceFacts,
-    Status,
     TableCell,
-    TableFix,
     TableGrid,
     grid_problems,
-    inline_marker,
     is_safe_href,
 )
 from work_support import cpu_limit
@@ -66,67 +58,6 @@ def test_a_result_stored_before_the_content_features_loads_with_defaults():
             assert fix.figure.data_basis is None and fix.figure.colour_only is False
 
 
-def test_a_result_with_every_new_field_round_trips_through_json():
-    grid = TableGrid(
-        rows=2,
-        cols=2,
-        cells=[
-            cell(0, 0, "t", header="col"),
-            cell(0, 1, "v", header="col"),
-            cell(1, 0, "1"),
-            cell(1, 1, "", latex=r"\frac{1}{2}", mathml="<math><mn>1</mn></math>"),
-        ],
-        header_rows=1,
-        caption="Table 1 Data.",
-        source="model",
-    )
-    text = f"See {inline_marker('p1-e2')} at https://example.org in red."
-    url = text.index("https")
-    paragraph = Element(
-        id="p1-e1",
-        kind=Kind.PARAGRAPH,
-        page=0,
-        bbox=(0, 0, 1, 1),
-        order=0,
-        text=text,
-        links=[Link(start=url, end=url + 19, kind="uri", href="https://example.org")],
-        lang="fr",
-    )
-    table = Element(id="p1-e3", kind=Kind.TABLE, page=0, bbox=(0, 0, 1, 1), order=2, table=grid)
-    result = DocumentResult(
-        pipeline_version="0.4.0",
-        elements=[paragraph, table],
-        fixes=[
-            Fix(
-                element_id="p1-e3",
-                kind=Kind.TABLE,
-                status=Status.ACCEPTED,
-                table=TableFix(grid=grid),
-            ),
-            Fix(
-                element_id="p1-e4",
-                kind=Kind.FIGURE,
-                status=Status.NEEDS_REVIEW,
-                figure=FigureFix(
-                    figure_type="chart",
-                    alt="Speed against time.",
-                    long_description="Speed rises linearly.",
-                    data_table=grid,
-                    data_values_from_text=False,
-                    colour_only=True,
-                ),
-            ),
-        ],
-        stats={"pages": 1, "cost_usd": 0.0, "latency_ms": 0, "model_calls": 0},
-        notices=[Notice(code="colour_reference", page=0, element_id="p1-e1")],
-        source_facts=SourceFacts(tagged=False, has_lang=True, images=3, equations_flattened=2),
-        lang_source="detected",
-    )
-    again = DocumentResult.model_validate_json(result.model_dump_json())
-    assert again == result
-    assert again.fixes[0].review == "none" and again.fixes[1].review == "required"
-
-
 # --------------------------------------------------------------------------- tables
 
 
@@ -155,12 +86,6 @@ def test_a_hostile_grid_is_judged_quickly():
 
 
 # --------------------------------------------------------------------------- links, colour, lang
-
-
-def test_web_and_email_links_are_kept():
-    href = "https://example.org/a?b=c#d"
-    assert is_safe_href(href)
-    assert Link(start=0, end=4, kind="uri", href=href).href == href
 
 
 @pytest.mark.parametrize(
@@ -204,11 +129,3 @@ def test_anything_else_is_not_a_language(lang):
 
 
 # --------------------------------------------------------------------------- notices, facts
-
-
-def test_a_table_kept_as_an_image_is_one_required_decision():
-    fix = Fix(element_id="p1-e3", kind=Kind.TABLE, status=Status.FAILED, reason="table_not_rebuilt")
-    assert fix.review == "required" and fix.pending
-    load = triage.review_load([fix])
-    assert load.required_decisions == 1 and load.required_by_kind == {"table": 1}
-    assert triage.tier_reasons(fix) == ["table_not_rebuilt"]

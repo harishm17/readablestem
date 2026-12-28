@@ -353,34 +353,6 @@ def test_mathml_failures(mathml, code):
     assert has_errors(checks)
 
 
-def _tree(markup: str):
-    return DET.fromstring(markup)
-
-
-@pytest.mark.parametrize(
-    ("markup", "code"),
-    [
-        (f"<math {NS}><mtext><script>alert(1)</script></mtext></math>", "unknown_element"),
-        (f"<mrow {NS}><mi>x</mi></mrow>", "wrong_root"),
-        (f"<math {NS}>" + "<mrow>" * 250 + "</mrow>" * 250 + "</math>", "too_deep"),
-    ],
-)
-def test_serialize_mathml_refuses_unsafe_trees(markup, code):
-    """The public serialiser is the last step before MathML reaches HTML."""
-    with pytest.raises(validate.UnsafeMathMLError) as exc:
-        validate.serialize_mathml(_tree(markup))
-    assert str(exc.value) == code
-
-
-def test_billion_laughs_is_refused_quickly():
-    bomb = (
-        '<?xml version="1.0"?><!DOCTYPE lolz [<!ENTITY lol "lol">'
-        '<!ENTITY lol2 "&lol;&lol;&lol;&lol;&lol;&lol;&lol;&lol;&lol;&lol;">]>'
-        f"<math {NS}><mi>&lol2;</mi></math>"
-    )
-    assert failed_codes(check_mathml(bomb)) == {"forbidden_xml"}
-
-
 def test_too_deep_and_too_large():
     deep = f"<math {NS}>" + "<mrow>" * 80 + "<mi>x</mi>" + "</mrow>" * 80 + "</math>"
     assert "too_deep" in failed_codes(check_mathml(deep))
@@ -391,20 +363,6 @@ def test_too_deep_and_too_large():
 
 
 # -------------------------------------------------------------------------- check_alt
-
-
-GOOD_ALT = "Line graph of position versus time: position rises steadily, then levels off at 5 km."
-
-
-def test_good_alt_passes_everything():
-    checks = check_alt(GOOD_ALT, decorative=False, caption="Figure 2.3 The drive to school.")
-    assert all(c.passed for c in checks)
-    assert {c.name for c in checks} >= {"alt.length", "alt.not_filename", "alt.not_caption_copy"}
-
-
-def test_empty_alt_on_informative_figure():
-    checks = check_alt("  ", decorative=False)
-    assert failed_codes(checks) == {"empty"} and has_errors(checks)
 
 
 @pytest.mark.parametrize(

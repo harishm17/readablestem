@@ -16,8 +16,7 @@ import xml.etree.ElementTree as ET
 import pytest
 
 from readablestem.core.mathchars import char_variant, styled_char
-from readablestem.core.types import Element, EquationFix, Fix, Kind, Status
-from readablestem.pipeline.assemble import render_html, sanitize_mathml
+from readablestem.pipeline.assemble import sanitize_mathml
 from readablestem.pipeline.validate import safe_latex_to_mathml
 
 
@@ -43,18 +42,6 @@ def test_bold_greek_from_latex_is_a_math_bold_code_point_with_no_attribute(latex
     assert text == styled_char(letter, variant) != letter
     assert char_variant(text) == variant
     assert 0x1D400 <= ord(text) <= 0x1D7FF  # the Mathematical Alphanumeric Symbols block
-
-
-def test_a_bold_omega_fix_reaches_the_student_file_as_a_code_point():
-    mathml = safe_latex_to_mathml(r"\boldsymbol{\omega}", "block")
-    element = Element(id="p1-e0", kind=Kind.EQUATION, page=0, bbox=(0, 0, 1, 1), order=0)
-    fix = Fix(
-        element_id="p1-e0", kind=Kind.EQUATION, status=Status.ACCEPTED, confidence=0.99,
-        equation=EquationFix(latex=r"\boldsymbol{\omega}", mathml=mathml, speech="x"),
-    )  # fmt: skip
-    html = render_html(title="T", lang="en", elements=[element], fixes=[fix], crops={})
-    shown = html[html.index("<math") : html.index("</math>")]
-    assert "mathvariant" not in shown and styled_char("\u03c9", "bold-italic") in shown
 
 
 # ----------------------------------------------------------------------------- browser

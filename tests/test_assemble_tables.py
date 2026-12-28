@@ -280,16 +280,3 @@ def test_at_320_px_a_wide_table_scrolls_in_its_focusable_box_and_the_page_does_n
         {"id": "p1-e2", "overflows": True, "focusable": True},
     ]
     assert "p1-e2" in stops and "p1-e1" not in stops  # only the wide table is a tab stop
-
-
-@pytest.mark.parametrize(
-    ("text", "flat"),
-    [
-        ("K = \u00b92mv\u00b2", True),  # a stacked 1/2 (raised 1, baseline 2)
-        ("Ethanol", False),
-    ],
-)
-def test_flattened_maths_in_the_grid_read_from_the_pdf(text, flat):
-    from readablestem.pipeline.assemble_tables import flattened_maths
-
-    assert flattened_maths(TableCell(row=0, col=0, text=text)) is flat

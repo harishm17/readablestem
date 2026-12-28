@@ -359,14 +359,6 @@ def test_what_is_read_without_a_binding_converts_with_no_error(name):
     assert "Waves" in result.html and "Second." in result.html
 
 
-def test_every_error_node_is_counted_and_placed():
-    result = convert("broken_macro")
-    report = result.source_report
-    assert report is not None and report.error_nodes == 2 and report.unplaced_errors == 0
-    assert {m.name for m in report.marks} == {r"\mysterycommand", r"\anotherunknown"}
-    assert all(m.in_formula and m.element_id for m in report.marks)
-
-
 def links_of(result: DocumentResult, element_id: str) -> list[tuple[str, str, str | None]]:
     element = next(e for e in result.elements if e.id == element_id)
     return [

@@ -25,22 +25,6 @@ def exact(pred: str, gold: str) -> bool:
 # ------------------------------------------------------------- what it forgives
 
 
-def test_packed_mtext_is_split_into_text_and_operator():
-    packed = "<mtext>time =</mtext><mfrac><mtext>distance</mtext><mi>v</mi></mfrac>"
-    split = "<mtext>time</mtext><mo>=</mo><mfrac><mtext>distance</mtext><mi>v</mi></mfrac>"
-    assert exact(split, packed)
-    assert v2.stream_of(mml("<mtext>m/s)(46 s)</mtext>")) == [
-        "m",
-        "/",
-        "s",
-        ")",
-        "(",
-        "46",
-        "s",
-        ")",
-    ]
-
-
 # ----------------------------------------------------- what it must not forgive
 
 

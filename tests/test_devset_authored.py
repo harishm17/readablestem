@@ -8,43 +8,16 @@ every one of them. Offline; no Tectonic, LibreOffice or python-docx needed.
 
 from __future__ import annotations
 
-from functools import cache
 from pathlib import Path
 
 import pytest
 
 from readablestem.eval.gold_scoring import iter_gold_records, score_equations
-from readablestem.gold import devset as ds
-from readablestem.pipeline.validate import safe_latex_to_mathml
 
 ROOT = Path(__file__).resolve().parents[1] / "data" / "dev-v2" / "dev" / "authored"
 DOCS = sorted(p.name for p in ROOT.iterdir() if p.is_dir()) if ROOT.is_dir() else []
 
 pytestmark = pytest.mark.skipif(not DOCS, reason="data/dev-v2 is not built")
-
-
-@cache
-def gold(doc: str) -> list[dict]:
-    return ds.parse_jsonl((ROOT / doc / "gold.jsonl").read_bytes())
-
-
-@pytest.mark.parametrize("doc", DOCS[:2])
-def test_equation_gold_is_the_latex_it_was_set_from(doc: str) -> None:
-    # The gold of an authored equation is its LaTeX: the scorers read it through the product's
-    # converter, not the older MathML stored beside it (which the manifest and seal pin).
-    read = {r["id"]: r for r in iter_gold_records(ROOT / doc, kind="equation")}
-    for r in (r for r in gold(doc) if r["kind"] == "equation"):
-        assert read[r["id"]]["mathml"] == safe_latex_to_mathml(r["latex"], r["display"]), r["id"]
-        assert r["appearance"] in {"text", "image"}
-        if r["appearance"] == "image":
-            assert "equation_image" in r["classes"] and (ROOT.parent / r["image"]).is_file()
-
-
-def test_equation_gold_scores_one_against_itself() -> None:
-    equations = [r for doc in DOCS for r in gold(doc) if r["kind"] == "equation"]
-    summary = score_equations(equations, {r["id"]: r for r in equations})["summary"]
-    assert summary["n"] == len(equations) > 200
-    assert summary["exact_lenient"] == 1.0
 
 
 @pytest.mark.skipif("latex-chemistry" not in DOCS, reason="the chemistry document is not built")

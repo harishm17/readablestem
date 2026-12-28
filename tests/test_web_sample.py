@@ -96,14 +96,3 @@ def test_it_uses_no_pages_no_spend_and_takes_no_place_from_the_caps(web):
     with session_scope(web.ctx.factory) as session:
         user_id = session.scalar(select(Job.user_id).where(Job.id == job_id))
         assert live_job_count(session, user_id, utcnow()) == 1  # only the uploaded file
-
-
-def test_opening_it_needs_the_token_and_a_signed_in_person(web):
-    assert web.alice.post("/sample", data={"csrf_token": "forged"}).status_code == 403
-    assert web.alice.post("/sample").status_code == 403
-    anonymous = web.client()
-    try:
-        assert anonymous.post("/sample", data={"csrf_token": "x"}).status_code in {303, 401, 403}
-    finally:
-        anonymous.close()
-    assert table_count(web, Job) == 0

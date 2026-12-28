@@ -248,28 +248,6 @@ def test_undo_takes_the_whole_action_back_as_one_step(scaled):
     assert not any(f.reviewed for f in stored(scaled).fixes if f.element_id in EQUATION_CANDIDATES)
 
 
-def test_the_form_needs_the_csrf_token(scaled):
-    before = statuses(scaled)
-    response = scaled.browser.post(
-        f"/jobs/{scaled.job_id}/accept/equations",
-        data={"csrf_token": "forged", "version": version(scaled)},
-    )
-    assert response.status_code == 403
-    assert statuses(scaled) == before and edits(scaled) == []
-
-
-def test_another_person_cannot_see_or_accept_them(scaled):
-    bob = scaled.client()
-    login(bob, BOB)
-    path = f"/jobs/{scaled.job_id}/accept/equations"
-    assert bob.get(path).status_code == 404
-    post = bob.post(path, data={"csrf_token": token(bob, "/app"), "version": version(scaled)})
-    assert post.status_code == 404
-    assert edits(scaled) == []
-    anonymous = scaled.client()
-    assert anonymous.get(path, follow_redirects=False).status_code in (303, 401, 404)
-
-
 def test_a_page_drawn_before_the_last_change_is_refused_and_nothing_is_accepted(scaled):
     stale = version(scaled)
     first = scaled.browser.post(

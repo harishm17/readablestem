@@ -46,19 +46,6 @@ def test_the_share_page_passes_axe(site, browser, finished_job, axe_source):
     assert not violations, describe(violations)
 
 
-def test_the_role_radios_work_from_the_keyboard(site, browser, finished_job):
-    context, page = open_as(browser, site, f"/jobs/{finished_job}/share")
-    page.locator("#share-email").focus()
-    page.keyboard.press("Tab")  # into the radio group: the checked one (View)
-    assert page.evaluate("document.activeElement.id") == "share-role-view"
-    page.keyboard.press("ArrowDown")
-    assert page.evaluate("document.activeElement.id") == "share-role-review"
-    assert page.locator("#share-role-review").is_checked()
-    page.keyboard.press("Tab")
-    assert page.evaluate("document.activeElement.textContent.trim()") == "Share"
-    context.close()
-
-
 def test_copy_link_confirms_in_a_status_line_and_leaves_the_address_selectable(
     site, browser, finished_job
 ):

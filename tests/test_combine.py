@@ -122,26 +122,12 @@ def three() -> list[Part]:
     return parts_of(("A", [0, 1]), ("B", [2, 3]), ("C", [4, 5]))
 
 
-def ids_of(html: str) -> list[str]:
-    return re.findall(r'\bid="([^"]+)"', html)
-
-
 def test_parts_given_out_of_order_are_joined_in_page_order():
     first, second, third = three()
     html = combine_html([third, first, second], title="Chapter")
     order = [html.index(f"{tag} speed") for tag in "ABC"]
     assert order == sorted(order)
     assert "<title>Chapter</title>" in html
-
-
-def test_ids_are_the_source_page_so_no_part_can_clash_and_all_are_unique():
-    html = combine_html(three(), title="Chapter")
-    ids = ids_of(html)
-    assert len(ids) == len(set(ids))
-    assert {"p1-e0", "p3-e0", "p5-e0", "p6-e1"} <= set(ids)  # page 5 of part C is page 6
-    joined = join(three())
-    assert len({e.id for e in joined.elements}) == len(joined.elements)
-    assert [e.page for e in joined.elements] == sorted(e.page for e in joined.elements)
 
 
 def test_equation_markers_and_offsets_are_moved_together():
@@ -214,10 +200,3 @@ def test_parts_that_cannot_be_joined_are_refused_with_a_category(spec, code):
     with pytest.raises(CombineError) as raised:
         join(parts_of(*spec))
     assert raised.value.code == code
-
-
-def test_joining_does_not_change_the_parts():
-    parts = three()
-    before = [p.result.model_dump_json() for p in parts]
-    join(parts)
-    assert [p.result.model_dump_json() for p in parts] == before

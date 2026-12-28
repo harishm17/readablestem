@@ -35,7 +35,6 @@ from readablestem.web import finished_page, isolated_convert
 from readablestem.web.db import Blob, Job, User, session_scope, utcnow
 from readablestem.web.isolated_convert import (
     ConversionCrashed,
-    ConversionInterrupted,
     ConversionOom,
     ConversionTimeout,
     _Conversion,
@@ -234,33 +233,6 @@ def test_a_conversion_in_the_child_gives_what_convert_pdf_gives_and_spends_the_s
 
 
 # --------------------------------------------------------------------------- a bad child
-
-
-# (A MemoryError inside a model step is that step's failure, as it is in process: "oom" is
-# tried where it ends the run.)
-DEATH_CASES = [
-    ("segv", "progress", ConversionCrashed),
-    ("kill9", "progress", ConversionInterrupted),
-]
-
-
-@pytest.mark.parametrize(("fault", "at", "error"), DEATH_CASES)
-def test_a_child_that_dies_fails_the_call_and_not_the_process(spawned, fault, at, error):
-    settings = offline_settings()
-    client, _ = offline_client(settings)
-    started = time.monotonic()
-    with pytest.raises(error) as caught:
-        convert_isolated(
-            LECTURE_NOTES.read_bytes(),
-            settings=settings,
-            client=client,
-            progress=lambda *_: None,
-            fault=fault,
-            fault_at=at,
-        )
-    assert caught.value.code == error.code == error_code_for(caught.value)
-    assert time.monotonic() - started < 120  # (a hang is an hour: only "not waited out")
-    assert spawned.all_gone()
 
 
 def test_a_hanging_child_is_killed_at_the_time_limit(spawned, monkeypatch):

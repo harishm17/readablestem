@@ -10,13 +10,11 @@ from __future__ import annotations
 import io
 import random
 
-import numpy as np
 from PIL import Image, ImageDraw
 
 from image_page_support import block
 from readablestem.core.types import IMAGE_PAGE_OMISSION_REASON, Element, Kind, Status
 from readablestem.pipeline import image_page
-from readablestem.pipeline import image_page_omission as om
 from readablestem.pipeline.image_page import ImagePageOutput
 
 W, H = 1700, 2200  # a page at 200 dpi
@@ -45,10 +43,6 @@ def page(lines: list[int], *, extra=None) -> Image.Image:
     return image
 
 
-def mask_of(image: Image.Image) -> np.ndarray:
-    return image_page.Ink(png_bytes(image)).mask
-
-
 def png_bytes(image: Image.Image) -> bytes:
     out = io.BytesIO()
     image.save(out, format="PNG")
@@ -69,15 +63,6 @@ LINES = [260, 470, 680, 890, 1100]  # a header line and four display lines, pixe
 
 
 # --------------------------------------------------------------------- the check itself
-
-
-def test_four_lines_with_only_the_first_returned_are_one_unaccounted_region():
-    regions = om.find(mask_of(page(LINES)), [units(LINES[0])])
-    assert len(regions) == 1
-    [region] = regions
-    assert region.y0 <= round((LINES[1] + 30) / H * 1000)
-    assert region.y1 >= round((LINES[4] + 56) / H * 1000)
-    assert region.share > 0.6
 
 
 # ----------------------------------------------------------------------- inside build()

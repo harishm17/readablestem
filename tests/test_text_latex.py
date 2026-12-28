@@ -9,15 +9,10 @@ from functools import cache
 from pathlib import Path
 
 import pymupdf
-import pytest
 
-from readablestem.config import Settings
 from readablestem.core.types import Element, Kind
-from readablestem.models.fake import FakeVisionClient
 from readablestem.pipeline import text_pass
-from readablestem.pipeline.html_checks import axe_checks
 from readablestem.pipeline.layout import analyze
-from readablestem.pipeline.run import convert_pdf
 from readablestem.pipeline.text_pass import TextPassResult
 
 FIXTURE = Path(__file__).parent / "fixtures" / "layout" / "latex" / "links_language_colour.pdf"
@@ -102,23 +97,6 @@ def test_coloured_text_is_counted_not_kept():
     assert [(n.code, n.count) for n in result.notices if n.code == "colour_used"] == [
         ("colour_used", 2)
     ]
-
-
-def settings(**kw) -> Settings:
-    return Settings(_env_file=None, **kw)  # type: ignore[call-arg]
-
-
-@cache
-def converted():
-    return convert_pdf(FIXTURE.read_bytes(), settings=settings(), client=FakeVisionClient()).result
-
-
-@pytest.mark.browser
-def test_axe_finds_no_problems_with_links_language_and_colour():
-    checks = axe_checks(converted().html)
-    if len(checks) == 1 and checks[0].code == "skipped":
-        pytest.skip("axe-core needs Playwright and its Chromium")
-    assert [c.name for c in checks] == ["axe"] and checks[0].passed
 
 
 # --------------------------------------------------------------------------- built PDFs

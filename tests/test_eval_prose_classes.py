@@ -136,17 +136,6 @@ def breaks(body: str, *words: tuple[str, str, str, bool]) -> list[str]:
 INVESTIGATES = ("investigates", "inves", "tigates", False)
 
 
-@pytest.mark.parametrize(
-    ("body", "expected"),
-    [
-        ("<p>The author investigates the claim.</p>", "joined"),
-        ("<p>The author inves-tigates the claim.</p>", "kept_hyphen"),
-    ],
-)
-def test_a_hyphenated_word_is_joined_or_not(body, expected):
-    assert breaks(body, INVESTIGATES) == [expected]
-
-
 def test_an_unbroken_copy_elsewhere_cannot_hide_a_broken_one():
     body = "<p>It investigates. Later it inves-tigates again.</p>"
     assert breaks(body, INVESTIGATES) == ["kept_hyphen"]

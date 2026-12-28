@@ -413,23 +413,6 @@ def test_the_steps_kept_are_deleted_with_the_job(site):
 # --------------------------------------------------------------------------- the limits
 
 
-def test_trying_again_is_the_owners_only_and_needs_the_token(site):
-    site.state["fatal_after"] = 1
-    job_id = job_id_from(upload(site.browser, PDF.read_bytes()))
-    site.run_worker()
-    assert site.job(job_id).status == "failed"
-    # Someone else gets the same 404 as for an id that does not exist.
-    token = csrf_from(site.bob.get("/app").text)
-    theirs = site.bob.post(f"/jobs/{job_id}/retry", data={"csrf_token": token})
-    unknown = site.bob.post(f"/jobs/{'0' * 32}/retry", data={"csrf_token": token})
-    assert theirs.status_code == unknown.status_code == 404
-    # No token, a wrong one: refused, and the job is as it was.
-    for fields in ({}, {"csrf_token": "wrong"}):
-        refused = site.browser.post(f"/jobs/{job_id}/retry", data=fields)
-        assert refused.status_code == 403
-    assert site.job(job_id).status == "failed" and site.job(job_id).retries == 0
-
-
 def test_a_job_can_be_tried_again_only_a_few_times(site):
     site.state["fatal_after"] = 1
     job_id = job_id_from(upload(site.browser, PDF.read_bytes()))

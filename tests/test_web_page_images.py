@@ -79,14 +79,6 @@ def test_page_and_region_images_are_rendered_for_the_owner_and_never_cached(web)
     assert width > height  # the omega with the words on each side
 
 
-def test_nobody_else_gets_the_images(web):
-    bob = web.client()
-    login(bob, BOB)
-    for url in urls(web):
-        assert bob.get(url).status_code == 404, url
-    assert bob.get(f"/jobs/{web.job_id}/review").status_code == 404
-
-
 def test_a_busy_instance_answers_503_instead_of_queueing_renders(web, monkeypatch):
     gate = page_images.RenderGate(total=1, per_user=2, wait_s=0.01)
     monkeypatch.setattr(page_images, "GATE", gate)

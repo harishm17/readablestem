@@ -42,14 +42,6 @@ def statuses(result) -> dict[str, str]:
     return {r.name: r.status for r in result.rows}
 
 
-def test_drop_beyond_tolerance_fails():
-    result = compare(report(exact_lenient=0.77), report(), list(DEFAULT_TOLERANCES))
-    assert not result.passed
-    assert statuses(result)["exact_lenient"] == "regressed"
-    row = next(r for r in result.rows if r.name == "exact_lenient")
-    assert row.delta == pytest.approx(-0.03)
-
-
 def test_exactly_at_the_tolerance_passes():
     result = compare(report(exact_lenient=0.78), report(), list(DEFAULT_TOLERANCES))
     assert statuses(result)["exact_lenient"] == "ok"

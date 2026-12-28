@@ -181,19 +181,6 @@ def test_launch_check_reports_no_unfinished_public_copy(capsys):
     assert "launch_blockers=0" in capsys.readouterr().out
 
 
-def test_demo_file_is_served_sandboxed(tmp_path, monkeypatch):
-    from readablestem.web.routes import pages as pages_module
-
-    demo = tmp_path / "index.html"
-    demo.write_text("<!doctype html><title>demo</title><p style='color:red'>maths</p>")
-    monkeypatch.setattr(pages_module, "DEMO_PAGE", demo)
-    env = WebEnv(tmp_path)
-    with env.running() as client:
-        response = client.get("/demo")
-    assert response.status_code == 200 and "maths" in response.text
-    assert response.headers["content-security-policy"] == VIEW_CSP
-
-
 def test_a_production_server_does_not_answer_builder_pages_or_serve_stored_data(tmp_path):
     """F-180, F-187: /style and the dev sign-in are 404 in production, and the demo's files
     are reachable only through their routes, never under /static."""

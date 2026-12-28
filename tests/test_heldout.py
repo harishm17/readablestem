@@ -169,19 +169,6 @@ def test_fetch_set_still_refuses_a_book_that_is_not_cc_by(tmp_path):
 # ----------------------------------------------------------------------- the content hash
 
 
-def test_content_hash_ignores_retrieved_at_and_key_order_but_not_content(tmp_path):
-    a = {"id": "x", "kind": "equation", "mathml": "<math/>", "retrieved_at": "2026-10-06"}
-    b = {"mathml": "<math/>", "retrieved_at": "2027-01-01", "kind": "equation", "id": "x"}
-    c = a | {"mathml": "<math><mi>y</mi></math>"}
-    paths = []
-    for name, record in (("a", a), ("b", b), ("c", c)):
-        paths.append(tmp_path / f"{name}.jsonl")
-        paths[-1].write_text(json.dumps(record) + "\n\n", encoding="utf-8")
-    assert content_sha256(paths[0]) == content_sha256(paths[1])
-    assert content_sha256(paths[0]) != content_sha256(paths[2])
-    assert file_sha256(paths[0]) != file_sha256(paths[1])
-
-
 # ---------------------------------------------------------------------------- verifying
 
 

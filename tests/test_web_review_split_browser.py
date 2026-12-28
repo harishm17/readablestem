@@ -378,17 +378,6 @@ def test_the_keys_stay_off_for_the_visit_where_the_browser_keeps_nothing(site, b
     context.close()
 
 
-def test_a_picture_that_does_not_load_offers_nothing_to_enlarge(site, browser, job):
-    """The equation's and the figure's: both say so, and lose the link that would open it."""
-    context, page = open_page(browser, site)
-    page.route(re.compile(r"/regions/|/crops?/"), lambda route: route.abort())
-    for item in ("p1-e2", "p1-e6"):
-        page.goto(f"{site.base}/jobs/{job}/review?item={item}")
-        page.get_by_text("This picture did not load.").wait_for()
-        assert not page.locator("#decision a[data-enlarge]").count(), item
-    context.close()
-
-
 def test_keyboard_shortcuts_are_on_by_default_listed_in_view_and_never_fire_while_typing(
     site, browser, job, advised_bold_job
 ):

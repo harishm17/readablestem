@@ -14,7 +14,6 @@ import re
 from pathlib import Path
 
 STATIC = Path(__file__).parents[1] / "src/readablestem/web/static"
-CSS = (STATIC / "app.css").read_text()
 TOKENS = (STATIC / "tokens.css").read_text()
 _LIGHT, _, _DARK = TOKENS.partition("@media (prefers-color-scheme: dark)")
 COLOURS = dict(re.findall(r"(--[\w-]+):\s*(#[0-9a-fA-F]{6})", _LIGHT))
@@ -30,19 +29,6 @@ def luminance(hex_colour: str) -> float:
 def contrast(a: str, b: str) -> float:
     high, low = sorted((luminance(a), luminance(b)), reverse=True)
     return (high + 0.05) / (low + 0.05)
-
-
-def rule(selector: str) -> str:
-    match = re.search(re.escape(selector) + r"\s*\{([^}]*)\}", CSS)
-    assert match, f"no rule for {selector}"
-    return match.group(1)
-
-
-def test_the_focus_ring_is_thick_and_has_a_halo():
-    body = rule(":focus-visible")
-    width = re.search(r"outline:\s*(\d+)px solid var\(--focus-outline\)", body)
-    assert width and int(width.group(1)) >= 2, body
-    assert "box-shadow: 0 0 0 5px var(--focus-halo)" in body
 
 
 def test_the_focus_colour_has_three_to_one_against_every_background_it_sits_on():

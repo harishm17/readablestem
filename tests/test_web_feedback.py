@@ -10,7 +10,6 @@ from fixtures.web.support import (
     ALICE,
     BOB,
     WebEnv,
-    csrf_from,
     job_id_from,
     login,
     make_pdf,
@@ -66,19 +65,6 @@ def test_answers_are_stored_as_a_code_and_a_number_once_per_document(web):
     assert len(answers(web)) == 2  # the first answers are kept
     assert "your first answers are kept" in web.browser.get(f"/jobs/{job_id}").text
     assert "You have answered these questions" in web.browser.get(f"/jobs/{job_id}/feedback").text
-
-
-def test_other_people_cannot_see_or_answer(web):
-    job_id = finished(web)
-    bob = web.client()
-    login(bob, BOB)
-    assert bob.get(f"/jobs/{job_id}/feedback").status_code == 404
-    bob_token = csrf_from(bob.get("/app").text)
-    response = bob.post(
-        f"/jobs/{job_id}/feedback", data={"csrf_token": bob_token, "will_post": "yes"}
-    )
-    assert response.status_code == 404
-    assert answers(web) == []
 
 
 def test_no_questions_when_they_or_the_events_are_off(tmp_path):

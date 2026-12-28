@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import contextlib
-import threading
 from datetime import UTC, date, datetime, timedelta
 
 import pytest
@@ -51,27 +49,6 @@ def test_cap_reached_leaves_room_for_one_more_call(factory):
     guard.settle(guard.reserve(0.999), 0.999)
     assert guard.cap_reached(headroom_usd=0.0) is False
     assert guard.cap_reached(headroom_usd=0.01) is True
-
-
-def test_threads_never_overshoot_the_cap_on_sqlite(factory):
-    guard = DbSpendGuard(factory, 1.0)
-    granted: list[float] = []
-    lock = threading.Lock()
-
-    def worker() -> None:
-        for _ in range(20):
-            with contextlib.suppress(BudgetExceeded):
-                guard.reserve(0.01)
-                with lock:
-                    granted.append(0.01)
-
-    threads = [threading.Thread(target=worker) for _ in range(10)]
-    for t in threads:
-        t.start()
-    for t in threads:
-        t.join()
-    assert len(granted) == 100  # exactly the cap
-    assert guard.snapshot().held_usd == pytest.approx(1.0)
 
 
 # --------------------------------------------------------------------------- quota

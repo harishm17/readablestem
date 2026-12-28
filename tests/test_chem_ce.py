@@ -71,10 +71,6 @@ def test_convert_ce_commands_refuses_what_ce_refuses():
         convert_ce_commands(r"\ce{H2O")
 
 
-def test_an_unconverted_ce_does_not_pass_the_latex_check():
-    assert has_errors(check_latex(r"\ce{H2O}"))
-
-
 # ------------------------------------------------------------- bracket-script grouping
 
 

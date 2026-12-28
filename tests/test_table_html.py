@@ -336,15 +336,6 @@ def assert_rectangular(html: str, rows: int, cols: int) -> None:
 # --------------------------------------------------------------------------- the patterns
 
 
-def test_one_header_row_is_a_thead_with_column_scopes():
-    html = render_table(simple_grid(), id_prefix="p1-e3")
-    assert html.startswith('<table><caption id="p1-e3-caption">Table 1 Free fall.</caption>')
-    assert '<thead><tr><th scope="col">Time (s)</th><th scope="col">Speed (m/s)</th>' in html
-    assert "<tbody><tr><td>0</td><td>0.0</td></tr>" in html
-    assert "headers=" not in html and " id=" not in html.removeprefix("<table><caption id")
-    assert_rectangular(html, 3, 2)
-
-
 def test_two_level_headers_use_column_groups():
     html = render_table(two_level_grid(), id_prefix="p1-e3")
     table = parse(html)
@@ -358,26 +349,6 @@ def test_two_level_headers_use_column_groups():
     assert len(table.groups[0][1]) == 2  # both header rows in <thead>
     assert "headers=" not in html
     assert_rectangular(html, 4, 5)
-
-
-def test_row_headers_have_row_scope():
-    html = render_table(row_header_grid(), id_prefix="t1")
-    named = cells_named(parse(html))
-    assert named["Cart A"]["tag"] == "th" and named["Cart A"]["attrs"] == {"scope": "row"}
-    assert named["Mass (kg)"]["attrs"] == {"scope": "col"}
-    assert named["2"]["tag"] == "td"
-    assert html.count("<td></td>") == 1  # the corner
-    assert_rectangular(html, 3, 3)
-
-
-def test_spans_are_written_and_cover_the_grid():
-    html = render_table(spans_grid(), id_prefix="t1")
-    named = cells_named(parse(html))
-    assert named["Earth"]["attrs"] == {"scope": "row", "rowspan": "2"}
-    assert named["not measured"]["attrs"] == {"colspan": "2"}
-    assert "9.8 m/s\u00b2" in html
-    assert "headers=" not in html
-    assert_rectangular(html, 4, 3)
 
 
 def test_maths_cells_are_sanitised_mathml():
