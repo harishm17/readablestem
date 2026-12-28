@@ -405,12 +405,24 @@ def is_capital_name(text: str, *, called: bool = False) -> bool:
     return text.isupper() and len(text) > 3 - called and text.lower() in words()
 
 
+def in_pairs(text: str) -> bool:
+    """Every letter twice over, as a genotype is written (`BB`, `Bb`, `TtYY`): the case is then
+    all such a word says (two copies of a gene, the capital first), so it is said. (`II` is a
+    number, and `mM` a unit.)"""
+    pairs = len(text) % 2 == 0 and text[::2].lower() == text[1::2].lower()
+    named = set(text) == {"I"} or any(
+        a.islower() and b.isupper() for a, b in zip(text[::2], text[1::2], strict=False)
+    )
+    return pairs and text.isalpha() and not named
+
+
 def capital_run_words(kids: list[ET.Element], i: int) -> tuple[list[str], int] | None:
     """The reading of a run of upright single capitals that starts at kids[i] in a row that is no
     chemistry (`\\mathrm{BC}`: boron and carbon as often as two letters of a name). The letters
     are said as the letters of one word, with no "cap", so it reads as `\\mathrm{AB}` does and
-    `AB = BC` reads alike on both sides; a procedure's name is said as a word (`UNION(x, y)`: each
-    of its letters is an element too). None when kids[i] does not start such a run."""
+    `AB = BC` reads alike on both sides (`BB`, beside `Bb`, keeps its capitals: `in_pairs`); a
+    procedure's name is said as a word (`UNION(x, y)`: each of its letters is an element too). None
+    when kids[i] does not start such a run."""
     if i and _symbol(kids[i]) and _symbol(kids[i - 1]) and not kids[i - 1].get(SPACED):
         return None  # inside a run, whose first symbol has answered for all of it
     start, end = run_bounds(kids, i)
@@ -423,6 +435,8 @@ def capital_run_words(kids: list[ET.Element], i: int) -> tuple[list[str], int] |
         return None
     name = "".join(_text(k) for k in kids[start:end])
     called = end < len(kids) and _text(kids[end]).startswith("(")
+    if in_pairs(name):
+        return [" ".join(f"cap {letter}" for letter in name)], end - start
     return [name if is_capital_name(name, called=called) else " ".join(name)], end - start
 
 

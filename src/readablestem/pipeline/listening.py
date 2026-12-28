@@ -269,6 +269,11 @@ _BREAKS = re.compile(rf"(?:\s*{BREAK})+\s*")
 _MATH, _END_MATH = "\ue005", "\ue006"
 _APART = re.compile(rf"{_END_MATH}\s+{_MATH}|\u2003")  # (an em space is a wide gap in a line)
 _MATH_MARK = re.compile(f"[{_MATH}{_END_MATH}]")
+# A box alone in a formula, after a paragraph's last sentence, is the sign that a proof is done
+# (after a question, or a number alone, it is a box to fill in).
+_PROOF_BOX = re.compile(
+    rf"^(.*\S\s.*[.!][^\w{_MATH}]*){_MATH}(?:filled )?square{_END_MATH}\s*$", re.S
+)
 _PAUSE = re.compile(rf"([.,;:!?])?{BREAK}")
 
 
@@ -482,6 +487,7 @@ class _Transcript:
 
     def paragraph(self, text: str, kind: str = "paragraph", role: str = _PARAGRAPH) -> None:
         # (a mark that ends the formula printed above these words is not one of them)
+        text = _PROOF_BOX.sub(r"\1end of proof", text)
         text = _LEFT_MARK.sub("", spoken_words(text))
         held = self._held
         self._held = set()

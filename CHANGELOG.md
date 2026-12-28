@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- Formulas are read aloud closer to what is printed. A limit superior reads “as n approaches infinity”, a limit
+  under an arrow alone names the arrow, an integral with a bar over or under it is the upper or the lower
+  integral, `|x|²` is “the absolute value of x end absolute value squared”, a matrix ruled into blocks says its
+  lines, ⊥ in logic is “bottom” everywhere, and 0.36 with a bar is “0 point 36 bar”. A diagram with arrows set
+  in a larger size is converted, not refused.
+- A rule of inference is read as “the inference from …, infer …”, not as a fraction, and the number on a
+  discharged assumption is no longer a power. A fraction of amounts, such as P(¬A)/P(B), is still a fraction.
+- The product of two vectors written with unit vectors is a cross product. Feynman's slash is “slashed p”, no
+  longer “crossed out p”, and a number raised beside a dagger is not a power.
+- Genotypes say their capitals (“cap B b” for Bb), and letters raised on one letter as both N and n are labels,
+  not powers. “min” after a quantity's unit is minutes, not “minimum”, and ½ is “one half”.
+- The columns of an aligned equation are read with a pause between them, and a minimum or maximum of values
+  set in braces is “of the values, row 1: …”, not a matrix or a system.
+- In Listen, the box that closes a proof is “end of proof”. A box to fill in is still a square.
 - A long document opened to read shows its words first and its pictures as they arrive. On a slow connection
   the words of 100 pages are there after 3 to 4 seconds, not 49. The downloaded file is unchanged.
 - The site has a new layout and shorter words. Review asks one question at a time, with its answers in rows

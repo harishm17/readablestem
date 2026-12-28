@@ -191,7 +191,7 @@ def test_openstax_shaped_mathml_is_read_the_same_way(body, speech):
         # a letter below a run of capitals is an index, in a row that is no chemistry
         (
             r"\mathrm{SS}_{\mathrm{T}}=\mathrm{SS}_{\mathrm{B}}+\mathrm{SS}_{\mathrm{W}}",
-            "S S sub cap T equals S S sub cap B end sub plus S S sub cap W",
+            "cap S cap S sub cap T equals cap S cap S sub cap B end sub plus cap S cap S sub cap W",
         ),
         # a run of capitals indexed anywhere in the expression is indexed everywhere in it
         (

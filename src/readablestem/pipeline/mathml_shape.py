@@ -120,6 +120,7 @@ from readablestem.core.mathml_intent import (
     ALLOWED_INTENTS,
     CASES,
     CASES_MARK,
+    SLASHED,
     SPAN_MARK,
     TYPED_EMPTY_CELL,
 )
@@ -193,6 +194,16 @@ def _join_struck_relations(parent: ET.Element) -> None:
         index += 1
 
 
+def _record_slash(node: ET.Element) -> None:
+    r"""What is struck twice over is how `validate` hands on a slash that is notation."""
+    if _local(node) != "menclose" or len(node) != 1:
+        return
+    inner = _only_child(node[0])
+    if _local(inner) == "menclose" and inner.get("notation") == node.get("notation"):
+        node[:] = list(inner)
+        node.set(SLASHED, "true")
+
+
 def _is_sized_null_delimiter(node: ET.Element) -> bool:
     """The `mo` the converter writes for `\\Big.`, `\\bigl.`, `\\middle.` and the like: a period
     with a size (`minsize`, `maxsize`) or the fence of a `\\middle`. A period the reader wrote
@@ -212,6 +223,7 @@ def shape_general(root: ET.Element) -> None:
     """Apply the fixes above to a converted `math` tree, in place."""
     for node in list(root.iter()):
         _join_struck_relations(node)
+        _record_slash(node)
         if _is_sized_null_delimiter(node):
             node.text = ""
             node.set("stretchy", "true")

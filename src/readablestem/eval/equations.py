@@ -55,7 +55,7 @@ import xml.etree.ElementTree as ET
 from dataclasses import asdict, dataclass
 
 from readablestem.core.mathchars import FUNCTION_APPLICATION, is_name_text, is_positive_width
-from readablestem.core.mathml_intent import ALIGNED_ROWS, CASES, TYPED_EMPTY_CELL
+from readablestem.core.mathml_intent import ALIGNED_ROWS, CASES, SLASHED, TYPED_EMPTY_CELL
 from readablestem.eval.ted import Node, tree_edit_distance
 
 MATHML_NS = "http://www.w3.org/1998/Math/MathML"
@@ -358,8 +358,11 @@ def _normalize_node(
         attrs[ALIGNED_ROWS] = elem.get(ALIGNED_ROWS, "")  # the converter's record, or the guess
     if for_speech and tag == "mtable" and elem.get(CASES):
         attrs[CASES] = elem.get(CASES, "")  # the converter's record of a `cases` environment
-    if for_speech and tag == "mtable" and elem.get("columnlines"):
-        attrs["columnlines"] = " ".join(elem.get("columnlines", "").split())  # an augmented bar
+    if for_speech and tag == "menclose" and elem.get(SLASHED):
+        attrs[SLASHED] = "true"  # a slash that is notation, not work struck out
+    for lines in ("columnlines", "rowlines"):  # an augmented bar, the rules between blocks
+        if for_speech and tag == "mtable" and elem.get(lines):
+            attrs[lines] = " ".join(elem.get(lines, "").split())
 
     if tag in TOKEN_TAGS:
         out = ET.Element(tag, attrs)

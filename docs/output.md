@@ -1730,15 +1730,21 @@ LaTeXML source MathML at ingest:
   are a matrix fence (`Bmatrix`). A lone `{` is cases when the writer wrote `cases`: the
   converter records the environment (`data-cases="true"`, from `mathml_shape.record_tables`),
   and a `cases` whose rows are aligned equations (`x+y&=1`) is a system. A brace drawn round any
-  other table (`\left\{\begin{array}...\right.`) is a system when aligned; cases when every row
+  other table (`\left\{\begin{array}...\right.`) is "of the values, row 1: ...; end values" right
+  after a function of a set of values (`\min`, `\max`, `\gcd`), when no row has a condition; a
+  system when aligned; cases when every row
   is a value (no relation-class operator, no condition word: `|x|`, `\sum` and a text are values)
   and a typed condition (a relation or a word such as "if" or "otherwise" after it);
   a matrix when every cell holds a plain value; otherwise read as written ("brace, row 1: ..."),
   never "matrix" and never "cases". A condition gets "if" only when it states one, and a cell that starts with a relation
   (`\in A`) goes on with the value; a `cases`
   cell of plain values is read as written. An augmented matrix says its bar where the
-  column changes ("row 1: 1, 0, vertical line, 5"); a bar in a ruled or value table
-  (`\begin{array}{c|c}`, `\hline`) is not said.
+  column changes ("row 1: 1, 0, vertical line, 5"), and a matrix ruled into blocks its lines both
+  ways ("row 1: cap A, vertical line, cap B; horizontal line; row 2: ..."); a bar in a ruled or value
+  table with no brackets (`\begin{array}{c|c}`, `\hline`) is not said.
+- A slash that is notation (Feynman's `\slashed{p}`, `\not p`, `\not\partial`) is drawn as the stroke
+  of `\cancel{p}` is, one `menclose`, and carries `data-slashed="true"`: the speech says "slashed p"
+  for it and "crossed out p" for work struck out.
 - Every `mtable` the converter writes carries `data-aligned-rows`, "true" for the rows of one
   equation and "false" otherwise, from the environment it rewrote (`aligned`, `align`, `split`,
   `gathered`, an `array` set up as `a & = & b`): the speech reads it and never decides it. MathML

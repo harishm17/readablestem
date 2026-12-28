@@ -679,9 +679,15 @@ _SPELLING = re.compile(
     rf"(?<!\\)((?:\\\\)*)\\(?:({'|'.join(k for k in _SPELLINGS if k != '&')})(?![A-Za-z])|(&))"
 )
 _ENVIRONMENT_SPELLING = re.compile(r"(\\(?:begin|end)\s*\{\s*)(?:small(matrix)|d(cases))(?=\s*\})")
-# `\not` is TeX's stroke through whatever follows. Through a relation it negates it; a letter or a
-# group it crosses out is `\cancel`'s.
-_STRIKE = re.compile(r"\\not(?![A-Za-z])\s*(?:\{\s*([^{}]+?)\s*\}|([A-Za-z]))")
+# `\not` is TeX's stroke through whatever follows. Through a relation it negates it, through one
+# letter it is notation (Feynman's slash), and a group it crosses out is `\cancel`'s.
+_ONE_LETTER = (
+    r"(?:\\(?:math[a-z]+|bm|boldsymbol)\s*\{\s*(?:\\[A-Za-z]+|[A-Za-z])\s*\}|\\[A-Za-z]+|[A-Za-z])"
+)
+_STRIKE = re.compile(
+    rf"\\not(?![A-Za-z])\s*(?:\{{\s*({_ONE_LETTER}|[^{{}}]+?)\s*\}}|({_ONE_LETTER}))"
+)
+_LETTER_COMMANDS = _words(_GREEK, "partial nabla hbar ell")
 
 
 # A fraction set as a raised and a lowered number (`{}^1/_2`, `3^1/_2`): on a letter or a bracket
@@ -721,19 +727,26 @@ def without_end_space(latex: str) -> str:
 
 
 def _rewrite_strikes(latex: str) -> str:
-    r"""`\not{=}` -> `\not =`, `\not{R}` and `\not R` -> `\cancel{R}`, `\not\exists` ->
-    `\nexists`, outside text."""
+    r"""`\not{=}` -> `\not =`, `\not{a+b}` -> `\cancel{a+b}`, `\not p` and `\not{\partial}` ->
+    `\cancel{\cancel{p}}`, as `\slashed{p}` is (`mathml_shape` records the slash), `\not\exists` ->
+    `\nexists`, outside text. A command that is no letter is left for the checks to refuse."""
 
     def one(match: re.Match[str]) -> str:
         struck = match[1] or match[2]
-        relation = struck in {"=", "<", ">"} or struck[1:] in _NEGATABLE
-        return f"\\not {struck} " if relation else f"\\cancel{{{struck}}}"
+        if struck in {"=", "<", ">"} or struck[1:] in _NEGATABLE:
+            return f"\\not {struck} "
+        if not re.fullmatch(_ONE_LETTER, struck):
+            return f"\\cancel{{{struck}}}"
+        letter = struck[0] != "\\" or struck[-1] == "}" or struck[1:] in _LETTER_COMMANDS
+        return f"\\cancel{{\\cancel{{{struck}}}}}" if letter else match[0]
 
     latex = re.sub(r"\\not\s*\\exists(?![A-Za-z])", r"\\nexists", latex)
-    return sub_outside_text(_STRIKE, one, latex)
+    slashed = sub_outside_text(_SLASHED, r"\\cancel{\\cancel{\1\2}}", latex)
+    return sub_outside_text(_STRIKE, one, slashed)
 
 
 _GROUP = r"\{((?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*)\}"
+_SLASHED = re.compile(rf"\\slashed\s*(?:{_GROUP}|(\\[A-Za-z]+|(?<=\s)[A-Za-z]))")
 _LIMIT = rf"\s*([_^])\s*(?:{_GROUP}|(\\[A-Za-z]+|\w))"
 # (a group that is a script or the argument of a command is no sign of its own)
 _LIMITS = re.compile(
@@ -871,14 +884,20 @@ _ROW_SPACE = re.compile(
 _SIZED_DELIMITER = re.compile(
     r"(?<!\\)((?:\\\\)*)(\\(?:big|Big|bigg|Bigg)[lr]?)\s*\\"
     r"(\{|\}|\||(?:lbrace|rbrace|langle|rangle|lvert|rvert|lVert|rVert|vert|Vert"
-    r"|lfloor|rfloor|lceil|rceil|lbrack|rbrack)(?![A-Za-z]))"
+    r"|lfloor|rfloor|lceil|rceil|lbrack|rbrack|backslash"
+    r"|uparrow|downarrow|updownarrow|Uparrow|Downarrow|Updownarrow)(?![A-Za-z]))"
 )
 _DELIMITER_CHARACTER: Final = {
     "|": "‖", "langle": "⟨", "rangle": "⟩", "lvert": "|", "rvert": "|",
     "vert": "|", "lVert": "‖", "rVert": "‖", "Vert": "‖", "lfloor": "⌊",
     "rfloor": "⌋", "lceil": "⌈", "rceil": "⌉", "lbrack": "[", "rbrack": "]",
+    "uparrow": "↑", "downarrow": "↓", "updownarrow": "↕",
+    "Uparrow": "⇑", "Downarrow": "⇓", "Updownarrow": "⇕",
 }  # fmt: skip
-_BRACE: Final = {"{": r"\{", "}": r"\}", "lbrace": r"\{", "rbrace": r"\}"}
+# (a backslash as a character would start a command)
+_BRACE: Final = {
+    "{": r"\{", "}": r"\}", "lbrace": r"\{", "rbrace": r"\}", "backslash": r"\backslash ",
+}  # fmt: skip
 
 
 def _rewrite_sized_delimiters(latex: str) -> str:
@@ -1253,7 +1272,8 @@ ALLOWED_ATTRIBUTES = _words(
     minsize maxsize linethickness numalign denomalign bevelled width height depth voffset
     linebreak notation columnalign rowalign columnspacing rowspacing columnlines rowlines
     columnwidth frame framespacing equalrows equalcolumns rowspan columnspan open close
-    encoding fontstyle fontweight data-aligned-rows data-cases data-typed-empty
+    encoding fontstyle fontweight data-aligned-rows data-cases data-slashed
+    data-typed-empty
     """
 )
 # Allowed on the root <math> only (OpenStax sets alttext there; it is the fallback text
