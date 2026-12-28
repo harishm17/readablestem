@@ -242,8 +242,8 @@ the student's page too, and is said to be approximate. The marks it makes where 
   align are not compared (`layer_skipped_<reason>`); a page with 5% or more undecoded characters is
   compared on the words that do decode, and does not count as held against its layer
   (`layer_unclean`). Four things can follow:
-  - **Lost lines are put back** (`layer_lost`), except on a page with handwriting whose lost lines
-    are garbled (`layer_garbled`): there the text layer is an OCR program's guess at the writing.
+  - **Lost lines are put back** (`layer_lost`), except a garbled line on a scanned page with
+    handwriting (`layer_garbled`): it is an OCR program's guess at the writing.
     The words of a sentence are the file's own, so each
     has an optional note (`text.lines_added`). Where the words in a row may not be what the page
     shows, there is one required decision for the page (reason `text.lines_missing`, notice

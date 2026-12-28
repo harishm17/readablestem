@@ -189,8 +189,10 @@ HAN = "\u690d\u7269\u9700\u8981\u6c34\u548c\u9633\u5149"  # (plants need water a
             None,
         ),
         ("Skdvh fdqqrw vwduw", "<p>Plants cannot grow well</p>", {}, None, None),
-        # an OCR program's letters for handwriting, which the reader read as it is
-        ("r_;, Kq+ +o graph 7' s", f"<p {BY_HAND}>Colour the graph</p>", {}, None, None),
+        # an OCR program's letters for handwriting, which the reader read as it is, and the
+        # printed words of the same scan
+        ("r_;, Kq+ +o graph 7' s", f"<p {BY_HAND}>Colour the graph</p>", {}, None, "scan"),
+        (WATER, f"<p {BY_HAND}>Colour the graph</p>", {}, "optional", "scan"),
     ],
     ids=[
         "line",
@@ -207,6 +209,7 @@ HAN = "\u690d\u7269\u9700\u8981\u6c34\u548c\u9633\u5149"  # (plants need water a
         "figure",
         "garbled",
         "handwriting",
+        "print-by-handwriting",
     ],
 )
 def test_a_line_the_reading_lacks_is_put_back_in_place_and_asked_about_when_it_has_maths(
@@ -218,7 +221,7 @@ def test_a_line_the_reading_lacks_is_put_back_in_place_and_asked_about_when_it_h
 ) -> None:
     """`drawn` at the end of the line: a figure at full size raised above it, or a thin line at
     that distance under the letters' feet. "heading": the line before it is right above it and
-    underlined."""
+    underlined. "scan": the page is a picture under its words."""
     doc = pymupdf.open()
     page = doc.new_page()
     above = 300 - 13.2 if drawn == "heading" else 200
@@ -231,6 +234,10 @@ def test_a_line_the_reading_lacks_is_put_back_in_place_and_asked_about_when_it_h
     if drawn == "raised":
         page.insert_text((after, 295), "2", fontsize=11)
         line += "2"
+    elif drawn == "scan":
+        picture = pymupdf.Pixmap(pymupdf.csGRAY, pymupdf.IRect(0, 0, 60, 80))
+        picture.clear_with(250)
+        page.insert_image(page.rect, pixmap=picture, overlay=False, keep_proportion=False)
     elif drawn == "heading":
         page.draw_line((72, above + 1.5), (200, above + 1.5), width=0.5)
     elif drawn is not None:

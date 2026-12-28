@@ -714,7 +714,8 @@ def test_problems_written_as_paragraphs_are_a_list_with_their_parts_and_answers_
         r"<p>9.17. Find \(v\).</p><p>(a) At the start.</p><p>It is 3.</p><p>(b) At the end.</p>"
         "<p>9.18. Show it.</p><p>9.21. (a) Draw it.</p><p>(b) Name it.</p><h2>Notes</h2>"
         "<p>4 pts each.</p><h2>Quiz</h2><ol><li>Name it.</li></ol><p>Neon.</p>"
-        '<ol start="2"><li>Weigh it.</li></ol><p>Two grams.</p></page_html>'
+        '<ol start="2" data-medium="handwritten"><li>Weigh it.</li></ol><p>Two grams.</p>'
+        '<ol start="3"><li>Heat it.</li><li>Cool it.</li></ol></page_html>'
         "<page_report>{}</page_report>"
     )
     heard = [i.say for i in listen.build_transcript(result.html)]
@@ -735,8 +736,8 @@ def test_problems_written_as_paragraphs_are_a_list_with_their_parts_and_answers_
         "Heading level 2: Notes",
     ]
     quiz = heard.index("Heading level 2: Quiz") + 1
-    assert heard[quiz : quiz + 5] == [
-        "List, 2 items", "1. Name it.", "Neon.", "2. Weigh it.", "Two grams.",
+    assert heard[quiz : quiz + 9] == [
+        "List, 4 items", "1. Name it.", "Neon.", "2. Handwritten:", "Weigh it.", "Printed:", "Two grams.", "3. Heat it.", "4. Cool it.",
     ]  # fmt: skip
 
 

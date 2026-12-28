@@ -13,6 +13,7 @@ from __future__ import annotations
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass
+from itertools import pairwise
 
 from readablestem.pipeline.page_reader_answer import Node
 
@@ -23,6 +24,7 @@ _MONTH = re.compile(
     r"\s*(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.?(?:,?\s+\d|\s*$)"
 )
 _HEADINGS = frozenset({"h1", "h2", "h3", "h4", "h5", "h6"})
+_OF_WORDS = frozenset({"data-src", "lang", "data-medium"})  # what a block says of its words
 _PLACES = frozenset({"div", "blockquote", "li", "ol"})
 
 
@@ -91,11 +93,45 @@ def _label(node: Node | str) -> _Label | None:
     return _Label(form, value, match[0].strip(), words)
 
 
-def _lone_item(node: Node) -> Node | None:
+def _items(node: Node | str) -> list[Node]:
+    """The items of a numbered list that holds nothing else."""
+    if not isinstance(node, Node) or node.tag != "ol" or "type" in node.attrs:
+        return []
     items = [c for c in node.children if isinstance(c, Node) or c.strip()]
-    if node.tag != "ol" or len(items) != 1:
+    found = [c for c in items if isinstance(c, Node) and c.tag == "li"]
+    return found if len(found) == len(items) else []
+
+
+def _lone_item(node: Node) -> Node | None:
+    """The one item of a list, with what its list says of it (the language, the hand)."""
+    items = _items(node)
+    if len(items) != 1:
         return None
-    return items[0] if isinstance(items[0], Node) and items[0].tag == "li" else None
+    said = {k: v for k, v in node.attrs.items() if k in _OF_WORDS}
+    return Node("li", {**said, **items[0].attrs}, items[0].classes, items[0].children)
+
+
+def _apart(nodes: Sequence[Node | str]) -> list[Node | str]:
+    """The items of a list that counts on from a list of one item, each as a list of one: the last
+    questions, which nothing stands under, are of the same list as those before them."""
+    out: list[Node | str] = []
+    before: _Label | None = None
+    for node in nodes:
+        items = _items(node)
+        if not items or not isinstance(node, Node):
+            out.append(node)
+            continue
+        start = node.attrs.get("start", "1")
+        first = int(start) if start.isdecimal() else 1
+        ones = [
+            Node("ol", {**node.attrs, "start": str(first + i)}, node.classes, [item])
+            for i, item in enumerate(items)
+        ]
+        labels = [_label(one) for one in ones]
+        counts = all(a and b and b.follows(a) for a, b in pairwise([before, *labels]))
+        out.extend(ones if counts else [node])
+        before = labels[-1] if counts or len(items) == 1 else None
+    return out
 
 
 def _item_label(node: Node, item: Node) -> _Label | None:
@@ -104,7 +140,7 @@ def _item_label(node: Node, item: Node) -> _Label | None:
         or f"{item.attrs.get('value') or node.attrs.get('start', '1')}."
     )
     match = _NUMBER.fullmatch(text.strip())
-    if match is None or "type" in node.attrs:
+    if match is None:
         return None
     before, number, _ = match.groups()
     value = int(number) if number.isdigit() else ord(number) - ord("a") + 1
@@ -185,7 +221,14 @@ def _tail(nodes: Sequence[Node | str], labels: _Labels, run: list[int], stop: in
     words = {_first_word(nodes[at]) for at in within}
     lettered = labels[run[0]].lettered
 
+    # (a list under the last of such lists is in it only when others hold one)
+    apart = bool(_items(nodes[run[0]]))
+    lists = {n.tag for at in within if at not in labels and isinstance(n := nodes[at], Node)}
+
     def ends(at: int) -> bool:
+        node = nodes[at]
+        if apart and isinstance(node, Node) and node.tag in {"ol", "ul"} - lists:
+            return True
         if lettered and _is_next_problem(nodes[at], labels.get(at)):
             return True
         return _is_title(nodes[at]) and _first_word(nodes[at]) not in words
@@ -221,7 +264,7 @@ def _item(node: Node, label: _Label, held: list[Node | str]) -> Node:
     language and the hand they are in are said of them alone, and a formula on its own line that
     is all the item holds stays on its own line."""
     node = _lone_item(node) or node
-    own = {k: v for k, v in node.attrs.items() if k in {"data-src", "lang", "data-medium"}}
+    own = {k: v for k, v in node.attrs.items() if k in _OF_WORDS}
     first = Node("p", own, children=label.words)
     part = _label(first)
     parts = _labels(held).values()
@@ -247,6 +290,7 @@ def _is_display(node: Node | str) -> bool:
 
 
 def _lists(nodes: list[Node | str], *, lettered: bool) -> list[Node | str]:
+    nodes = _apart(nodes)
     labels = _labels(nodes)
     headings = [i for i, n in enumerate(nodes) if isinstance(n, Node) and n.tag in _HEADINGS]
     out: list[Node | str] = []

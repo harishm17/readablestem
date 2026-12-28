@@ -1217,7 +1217,7 @@ def _is_label(
         return named or len(text) > 1
     if not named or _base_of(first).tag not in {"mi", "mtext"} or not text[:1].isalpha():
         return False
-    if text[0] != "n" or (subscripted and _is_capital(base)):  # (`\mathbf{S}_+^n`, `U_j^n`)
+    if text[0] != "n":
         return True
     return _text_of(base) in _SPACES or base.get("mathvariant") == "double-struck"
 
@@ -3204,7 +3204,10 @@ def _mark_signs(kids: list[ET.Element]) -> None:
                 kid.set(_MARK, " ")
         elif text in {"⇄", "⇆", "⇋"} and chemistry:
             kid.set(_MARK, SYMBOLS["⇌"])
-        elif text == "⊮" and (_no_operand_before(kids, i) or _no_operand_after(kids, i)):
+        elif text == "⊮" and (
+            after in {"⊗", "⊕", "+", "−", "-", "=", "×", "·"}
+            or (_no_operand_before(kids, i) and _no_operand_after(kids, i))
+        ):
             kid.set(_MARK, "double-struck 1")  # what `\mathbb{1}` prints in the AMS fonts
         elif text == "!" and i > 0 and _mo_text(kids[i - 1]) == "∃":
             kids[i - 1].set(_MARK, "there exists a")
@@ -3726,7 +3729,8 @@ def _mark_indices(root: ET.Element, rows: list[list[ET.Element]]) -> None:
             if composed or (i + 1 < len(row) and _is_term(node, row[i + 1])):
                 node.set(_BEFORE, "index")
             changes = i > 0 and _text_of(_base_of(row[i - 1])) in {"Δ", "∆"}
-            if changes and script[:1] in _DEGREE_SIGNS and _is_capital(node[0]):
+            amount = _is_capital(node[0]) and _text_of(node[0]) != "T"  # (`\Delta T^\circ C`)
+            if changes and script[:1] in _DEGREE_SIGNS and amount:
                 node.set(_BEFORE, "standard")  # (`\Delta G^\circ`: no set's interior)
     for node, after in _shells(rows):
         node.set(_BEFORE, "index")
@@ -3746,6 +3750,11 @@ def _mark_indices(root: ET.Element, rows: list[list[ET.Element]]) -> None:
             for member in raised:
                 if id(member) in family and _text_of(member[-1]) == counter:
                     member.set(_BEFORE, "index")
+    steps = [node for node in raised if len(node) == 3 and _text_of(node[2])[:1] == "n"]
+    stepped = {_text_of(node[0]) for node in steps if _text_of(node[2])[1:] in {"+1", "−1", "-1"}}
+    for node in steps:  # the step of a time grid (`U_j^{n+1} = U_j^n`), a sign's own (`S_+^n`)
+        if _text_of(node[0]) in stepped or _mo_text(node[1]) in _AMOUNT_SIGNS:
+            node.set(_BEFORE, "index")
     said: set[str] = set()
     for node in raised:
         subscripted, before = len(node) == 3, node.get(_BEFORE)

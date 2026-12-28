@@ -41,6 +41,7 @@ from readablestem.pipeline import script_marks
 logger = logging.getLogger(__name__)
 
 MAX_ITEMS = 6000  # a transcript stops here, with a last item saying so
+ROWS_COUNTED = 8  # ... but the rows of a table past these do not count (a table has 300 at most)
 MAX_DEPTH = 60  # nesting followed; a deeper tree is read flat
 
 # What an unreadable equation is called, so the transcript never goes quiet about one.
@@ -265,6 +266,7 @@ _SPACE = re.compile(r"\s+")
 
 _BEFORE_PUNCT = re.compile(r" ([,;:!?.)])(?=[\s,;:!?)\]]|[\"'”\u2019](?!\w)|$)")  # (not " .'s")
 NESTED_END = "End of nested list"
+NESTED_ENDS = "End of {} nested lists"
 BREAK = "\ue000"  # a <br> inside text: a pause, said as a comma unless punctuation is there
 _BREAKS = re.compile(rf"(?:\s*{BREAK})+\s*")
 # The start and end of a formula inside text: two with only a space between them stand apart on
@@ -276,7 +278,7 @@ _MATH_MARK = re.compile(f"[{_MATH}{_END_MATH}]")
 # (after a question, or a number alone, it is a box to fill in; after words with no formula in a
 # document without a proof, or after the only words of a list item, one to tick).
 _PROOF_OPENS = re.compile(r"\W*Proof\b")
-_PROVES = re.compile(r"\b(?:[Pp]roofs?|[Pp]rov(?:e|es|ed|en|ing)|Theorem|Lemma|[Ss]how that)\b")
+_PROVES = re.compile(r"\b(?:[Pp]roof|Theorem|Lemma)\b")
 _LAST_BOX = re.compile(rf"{_MATH}(?:filled )?square{_END_MATH}\s*$")
 _SENTENCE_END = re.compile(rf"[.!][^\w{_MATH}]*$")
 _PAUSE = re.compile(rf"([.,;:!?])?{BREAK}")
@@ -300,14 +302,15 @@ _KEPT = "\ue007"
 _CODE_PUNCT = re.compile(r"(?:^|(?<=\s))(?=[,;:!?.)])")
 
 
-def _proof_done(text: str, *, tick: bool, proves: bool) -> str:
+def _proof_done(text: str, *, tick: bool, proves: bool, alone: bool = False) -> str:
     """A paragraph's words with the box that ends a proof said as that. `tick`: they stand where a
-    statement to tick does. `proves`: the document has a proof."""
+    statement to tick does. `proves`: the document has a proof. `alone`: a box with no words
+    stands right after a formula."""
     box = _LAST_BOX.search(text) if text.rstrip().endswith(_END_MATH) else None
     if box is None:
         return text
-    if proves and not tick and not text[: box.start()].strip():  # (after a displayed formula)
-        return "end of proof"
+    if not text[: box.start()].strip():
+        return "end of proof" if alone and proves and not tick else text
     if len(text[: box.start()].split(maxsplit=2)) < 2:
         return text
     if _SENTENCE_END.search(text, max(0, box.start() - 20), box.start()) is None:
@@ -489,9 +492,9 @@ class _Transcript:
         if self.full:
             return
         if self._left and self._lists:  # the outer list goes on: is this still the inner one?
-            self._left = False
-            word = LISTEN_LABELS["list"]
-            self.add(word, NESTED_END, "list", say=NESTED_END)
+            ended = NESTED_END if self._left == 1 else NESTED_ENDS.format(self._left)
+            self._left = 0
+            self.add(LISTEN_LABELS["list"], ended, "list", say=ended)
             if self._marker_at == len(self.items) - 1:
                 self._marker_at += 1
         if len(self.items) >= self._most:
@@ -524,7 +527,9 @@ class _Transcript:
     def paragraph(self, text: str, kind: str = "paragraph", role: str = _PARAGRAPH) -> None:
         # (a mark that ends the formula printed above these words is not one of them)
         tick = self._lists and len(self.items) == self._marker_at  # an item's first words
-        text = spoken_words(_proof_done(text, tick=bool(tick), proves=self.proves))
+        after = bool(self.items) and "equation" in self.items[-1].kinds
+        done = _proof_done(text, tick=bool(tick), proves=self.proves, alone=after)
+        text = spoken_words(done)
         if not (self._algorithm and text == ";"):  # (";" alone is a step that does nothing)
             text = _LEFT_MARK.sub("", text)
         held = self._held
@@ -802,7 +807,7 @@ class _Transcript:
     _algorithm = False  # inside an algorithm's steps (`assemble.ALGORITHM_CLASS`)
     _most = MAX_ITEMS
     _lists = 0  # lists open around this point
-    _left = False  # a list inside a list has just ended
+    _left = 0  # lists inside a list that have just ended
 
     def _plain(self, node: Node) -> str:
         """The words of a piece of code as they stand, its maths as it is spoken."""
@@ -918,7 +923,7 @@ class _Transcript:
                 self.items.insert(self._marker_at, self.items.pop())
             self._label, self._marker = None, ""
         self._lists -= 1
-        self._left = self._lists > 0
+        self._left = self._left + 1 if self._lists else 0
         self._label, self._marker, self._marker_at = outer
         for child in node.children:  # stray content between items is read, not lost
             if isinstance(child, Node) and child.tag not in ("li",):
@@ -1063,22 +1068,23 @@ class _Transcript:
         self.add(
             _TABLE, said, "table", say=f"{_TABLE}, {said}", thing=_thing_table(node, self.drawn)
         )
+        self._most += max(0, len(body) - ROWS_COUNTED)
         for number, r in enumerate(body, 1):
-            self.add(
-                f"{LISTEN_LABELS['row']} {number} of {len(body)}", self.row_words(grid, r), "table",
-                say=f"{LISTEN_LABELS['row']} {number} of {len(body)}: {self.row_words(grid, r)}",
-            )  # fmt: skip
+            row, words = f"{LISTEN_LABELS['row']} {number} of {len(body)}", self.row_words(grid, r)
+            self.add(row, words, "table", say=f"{row}: {words}")
 
     def column_name(self, grid: _Grid, col: int) -> str:
         """The column's header cells, top to bottom, each said once; a title across the whole
         table is no name of a column (`table` says it)."""
-        titles = grid.titles()
-        texts = (
-            spoken_words(self.inline(h.node))
-            for h in grid.column_header_cells(col)
-            if h not in titles
-        )
-        return " ".join(dict.fromkeys(t for t in texts if t))
+        if col not in grid.names:
+            titles = grid.titles()
+            texts = (
+                spoken_words(self.inline(h.node))
+                for h in grid.column_header_cells(col)
+                if h not in titles
+            )
+            grid.names[col] = " ".join(dict.fromkeys(t for t in texts if t))
+        return grid.names[col]
 
     def columns_name(self, grid: _Grid, cell: _Cell) -> str:
         """The columns a body cell stands under: each of two, the first and the last of more,
@@ -1229,6 +1235,8 @@ def _code_levels(lines: list[str]) -> list[int]:
 class _Grid:
     def __init__(self) -> None:
         self.cells: list[_Cell] = []
+        self.over: dict[int, list[_Cell]] = {}  # the cells of each row (`cells_over_row`)
+        self.names: dict[int, str] = {}  # of the columns, once said (`_Transcript.column_name`)
         self.header_rows = 0
         self.rows: list[int] = []
         self.columns = 0
@@ -1245,12 +1253,11 @@ class _Grid:
         return [c for c in across if 1 < self.columns <= c.cols]
 
     def cells_in_row(self, r: int) -> list[_Cell]:
-        return sorted((c for c in self.cells if c.row == r), key=lambda c: c.col)
+        return [c for c in self.cells_over_row(r) if c.row == r]
 
     def cells_over_row(self, r: int) -> list[_Cell]:
         """The cells of a row, those that reach down into it from a row above included."""
-        over = (c for c in self.cells if c.row <= r < c.row + c.rows)
-        return sorted(over, key=lambda c: c.col)
+        return sorted(self.over.get(r, ()), key=lambda c: c.col)
 
     def body_rows(self) -> list[int]:
         return [r for r in self.rows if r >= self.header_rows]
@@ -1286,9 +1293,10 @@ def _grid(table: Node) -> _Grid:
             for dr in range(rows):
                 for dc in range(cols):
                     taken.add((r + dr, c + dc))
-            grid.cells.append(
-                _Cell(cell, r, c, rows, cols, cell.tag == "th", in_head, cell.get("scope"))
-            )
+            placed = _Cell(cell, r, c, rows, cols, cell.tag == "th", in_head, cell.get("scope"))
+            grid.cells.append(placed)
+            for over in range(r, r + rows):
+                grid.over.setdefault(over, []).append(placed)
             c += cols
             grid.columns = max(grid.columns, c)
     heads = sum(1 for _, in_head in trs if in_head)

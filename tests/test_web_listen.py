@@ -30,7 +30,7 @@ def test_page_title_landmarks_headings_paragraphs_and_lists():
             "<main><h1>Motion</h1><h2>Kinematics</h2><p>Speed is <em>distance</em> over time.</p>"
             "<p>Set it to <em>.95</em> here.</p>"
             "<p>Type cd .. or ls ./notes to move .</p><p>Words are separated by .\u2019s</p>"
-            "<ul><li>one</li><li>two<ul><li>inner</li></ul></li><li>three</li></ul></main>"
+            "<ul><li>one</li><li>two<ul><li>inner<ol><li>most</li></ol></li></ul></li><li>three</li></ul></main>"
             '<footer aria-label="About this version"><p>Tell your instructor.</p></footer>'
         )
     )
@@ -58,7 +58,7 @@ def test_page_title_landmarks_headings_paragraphs_and_lists():
     assert "List, 3 items" in spoken
     assert "List, 1 item, nested" in spoken
     assert spoken.index("one") < spoken.index("two") < spoken.index("inner")
-    assert spoken[spoken.index("inner") + 1 :][:2] == ["End of nested list", "three"]
+    assert spoken[spoken.index("inner") + 3 :][:2] == ["End of 2 nested lists", "three"]
     assert "Footer, About this version" in spoken
     # the style sheet is never read
     assert not any("color" in s for s in spoken)
@@ -152,8 +152,9 @@ def test_a_box_after_the_last_sentence_ends_the_proof(words, spoken):
         spoken == "end of proof"
     )
     assert spoken in text
-    alone = f"<main><p>Proof. By {box} = 4,</p><p>{box}</p></main>"  # (after a displayed formula)
-    assert said(listen.build_transcript(doc(alone)))[-1:] == ["end of proof"]
+    for before, last in ((f"By {box} = 4,", "end of proof"), ("Is 7 prime?", "square")):
+        alone = f"<main><p>A short proof. {before}</p><p>{box}</p></main>"  # (a displayed formula)
+        assert said(listen.build_transcript(doc(alone)))[-1:] == [last]
 
 
 def test_a_wide_formula_stays_in_the_sentence_of_its_list_item():

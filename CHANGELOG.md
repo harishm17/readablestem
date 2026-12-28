@@ -4,8 +4,8 @@
 
 - The lines of one worked equation are “line 1, line 2”, no longer “row 1, row 2”, so a derivation does not
   sound like a table.
-- The inverse of a function, f⁻¹ or (g∘f)⁻¹, is “superscript minus 1”, not a power. A superscript n on a
-  letter that has a subscript is a label too, and the 5 in the atomic term 5²S₁⸝₂ is not squared.
+- The inverse of a function, f⁻¹ or (g∘f)⁻¹, is “superscript minus 1”, not a power. The step number of a
+  scheme that also has step n + 1 is a label too, and the 5 in the atomic term 5²S₁⸝₂ is not squared.
 - ΔG° and ΔH° are “standard”, and every pair of arrows between the two sides of a reaction is an “equilibrium
   arrow”.
 - Listen says where a list inside a list ends when the outer list goes on.
@@ -14,7 +14,8 @@
 - Listen reads every row of a table. It stopped after eight.
 - Questions with an answer written under each are one list (“List, 3 items”), where the answers cut it into
   lists of one.
-- On a scanned page of handwriting, the letters an OCR program guessed are no longer put into the text.
+- On a scanned page with handwriting, a line of garbled letters from an OCR program is no longer put into the
+  text. Lines of words still are.
 - The words before handwriting and after it are shorter: “Handwritten:” and “Printed:”.
 - In a table with no headers, a row that is mostly blank says which column each filled cell stands in.
 

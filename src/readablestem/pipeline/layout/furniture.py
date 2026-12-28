@@ -14,6 +14,7 @@ import pymupdf
 
 from readablestem.core.types import BBox
 from readablestem.pipeline import baseline_rules, page_type
+from readablestem.pipeline.layout.access import _cached_page
 from readablestem.pipeline.layout.context import _Document, _PageGuard
 from readablestem.pipeline.layout.drawings import _page_paths
 from readablestem.pipeline.layout.figures import (
@@ -459,6 +460,13 @@ def _page_pictures(page: pymupdf.Page) -> list[int]:
         return []
     xrefs = _image_xrefs(page, len(infos))
     return [xrefs[k] for k in big]
+
+
+def page_is_picture(pdf_bytes: bytes, page: int) -> bool:
+    """A picture covers the page, as a scan does: the letters over or under it are an OCR
+    program's. Same document cache, turn and lock as `render_page`."""
+    with _cached_page(pdf_bytes, page) as sheet:
+        return sheet is not None and bool(_page_pictures(sheet))
 
 
 def _clip_box(box: BBox, rect: pymupdf.Rect) -> BBox:
