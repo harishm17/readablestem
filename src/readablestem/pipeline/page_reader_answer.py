@@ -84,6 +84,8 @@ _CLOSES_P: Final = frozenset(
     {"p", "ul", "ol", "table", "pre", "figure", "div", "aside", "dl", "details"}
     | {"h1", "h2", "h3", "h4", "h5", "h6"}
 )
+# What stands among words: every other element is a block of its own.
+INLINE: Final = frozenset({"em", "strong", "span", "mark", "del", "code", "br"})
 # Elements outside the vocabulary, tier 1: aliases that keep their meaning.
 ALIASES: Final = {"i": "em", "b": "strong", "s": "del", "strike": "del"}
 SCRIPTS: Final = {"sup": "^", "sub": "_"}

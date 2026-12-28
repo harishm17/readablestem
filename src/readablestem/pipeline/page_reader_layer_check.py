@@ -16,7 +16,7 @@ every page the reader built (`run`, after the pass and before the steps).
   short line nothing cites, and a cell of a table that is missing whole. What the
   reader says it left out is no excuse, except for a line that repeats or stands in the margin.
   A garbled line is not put back on a scanned page with handwriting: it is what an OCR program
-  made of the handwriting (`_garbled`).
+  made of the handwriting (`_garbled`). A note says which words were left out.
 - A word dropped inside a line (`_restorable`) is put back when the words on both sides agree, in
   one plain text that cites the line. The restored words are the layer's own characters.
 - A changed number, sign or unit in a sentence (`_changed_numbers`), and a table whose numbers are
@@ -728,6 +728,10 @@ def _restored_note(words: str) -> str:
     return f"Restored from the page's own text, which the reading had left out: {_printed(words)}"
 
 
+def _garbled_note(words: str) -> str:
+    return f"Left out here as misread handwriting, from the page's own text: “{words}”."
+
+
 def _noted(element: Element, text: str, at: int | None = None) -> Element:
     note = Note(at=len(element.text or "") if at is None else at, text=text, kind="layer")
     return element.model_copy(update={"notes": [*element.notes, note]})
@@ -1265,6 +1269,9 @@ def check_pages(
             guessed = [lost for lost in losses if _garbled(lost)]
             if guessed and page_is_picture(pdf_bytes, number):
                 counts[number]["layer_garbled"] += len(guessed)
+                for lost in guessed:
+                    at = max(_place(page.elements, lost) - 1, 0)
+                    page.elements[at] = _noted(page.elements[at], _garbled_note(lost.text))
                 losses = [lost for lost in losses if lost not in guessed]
         if losses:
             _put_back(page, losses)

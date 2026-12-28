@@ -243,7 +243,8 @@ the student's page too, and is said to be approximate. The marks it makes where 
   compared on the words that do decode, and does not count as held against its layer
   (`layer_unclean`). Four things can follow:
   - **Lost lines are put back** (`layer_lost`), except a garbled line on a scanned page with
-    handwriting (`layer_garbled`): it is an OCR program's guess at the writing.
+    handwriting (`layer_garbled`): it is an OCR program's guess at the writing, and an optional
+    note says so.
     The words of a sentence are the file's own, so each
     has an optional note (`text.lines_added`). Where the words in a row may not be what the page
     shows, there is one required decision for the page (reason `text.lines_missing`, notice

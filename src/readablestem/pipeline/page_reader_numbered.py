@@ -15,7 +15,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from itertools import pairwise
 
-from readablestem.pipeline.page_reader_answer import Node
+from readablestem.pipeline.page_reader_answer import INLINE, Node
 
 _NUMBER = re.compile(r"\s*(\(?[A-Z]?(?:\d{1,3}\.)*)(\d{1,3}|[a-z])([.):]{0,2})(?:(?<=\))|(?=\s|$))")
 # "Problem 2.", "Question 2 (10 points)", "Exercise #1.2:", "Part II:"; in bold also "Problem 2"
@@ -130,7 +130,8 @@ def _apart(nodes: Sequence[Node | str]) -> list[Node | str]:
         labels = [_label(one) for one in ones]
         counts = all(a and b and b.follows(a) for a, b in pairwise([before, *labels]))
         out.extend(ones if counts else [node])
-        before = labels[-1] if counts or len(items) == 1 else None
+        if counts or len(items) == 1:  # (not the options under a question)
+            before = labels[-1]
     return out
 
 
@@ -258,11 +259,32 @@ def _tail(nodes: Sequence[Node | str], labels: _Labels, run: list[int], stop: in
     return end
 
 
+def _marked(content: Sequence[Node | str], own: dict[str, str]) -> list[Node | str]:
+    """The content of an item with what is said of it on each of its blocks; the words between
+    them are paragraphs."""
+    out: list[Node | str] = []
+    words: list[Node | str] = []
+
+    def close() -> None:
+        if any(isinstance(w, Node) or w.strip() for w in words):
+            out.append(Node("p", own, children=list(words)))
+        words.clear()
+
+    for child in content:
+        if isinstance(child, str) or child.tag in INLINE:
+            words.append(child)
+            continue
+        close()
+        out.append(Node(child.tag, {**own, **child.attrs}, child.classes, child.children))
+    close()
+    return out
+
+
 def _item(node: Node, label: _Label, held: list[Node | str]) -> Node:
     """The item of a numbered paragraph, with what stands under it. Its own words are the first
     part when they begin with that part's letter and the next part follows ("4: (a) Find"). The
-    language and the hand they are in are said of them alone, and a formula on its own line that
-    is all the item holds stays on its own line."""
+    language and the hand they are in are said of them alone (`_marked`), and a formula on its
+    own line that is all the item holds stays on its own line."""
     node = _lone_item(node) or node
     own = {k: v for k, v in node.attrs.items() if k in _OF_WORDS}
     first = Node("p", own, children=label.words)
@@ -272,7 +294,7 @@ def _item(node: Node, label: _Label, held: list[Node | str]) -> Node:
     words = label.words
     attrs = {**node.attrs, "data-label": label.text}
     if (part and part.lettered and follows) or (words and held and len(own) > ("data-src" in own)):
-        words = [first]
+        words = _marked(label.words, own)
         attrs = {k: v for k, v in attrs.items() if k not in {"lang", "data-medium"}}
     children: list[Node | str] = [*words, *held]
     said = [c for c in children if isinstance(c, Node) or c.strip()]

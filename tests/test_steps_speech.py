@@ -436,6 +436,7 @@ def test_every_gold_equation_has_speech():
             "cap B cap B plus cap B b plus m M plus A B",
         ),
         (r"P_1V_1^n", "cap P sub 1 end sub cap V sub 1 end sub to the power n"),
+        (r"V_1^{n-1}", "cap V sub 1 end sub to the power n minus 1 end power"),
         (r"w \nVdash p", "w does not force p"),
         (r"X^N X^n", "cap X superscript cap N end superscript cap X superscript n"),
         (

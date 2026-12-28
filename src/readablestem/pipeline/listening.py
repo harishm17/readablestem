@@ -277,8 +277,8 @@ _MATH_MARK = re.compile(f"[{_MATH}{_END_MATH}]")
 # A box alone in a formula, after a paragraph's last sentence, is the sign that a proof is done
 # (after a question, or a number alone, it is a box to fill in; after words with no formula in a
 # document without a proof, or after the only words of a list item, one to tick).
-_PROOF_OPENS = re.compile(r"\W*Proof\b")
-_PROVES = re.compile(r"\b(?:[Pp]roof|Theorem|Lemma)\b")
+_PROOF_OPENS = re.compile(r"\W*[Pp]roof\b")
+_PROVES = re.compile(r"\b(?:Proof|Theorem|Lemma)\b")
 _LAST_BOX = re.compile(rf"{_MATH}(?:filled )?square{_END_MATH}\s*$")
 _SENTENCE_END = re.compile(rf"[.!][^\w{_MATH}]*$")
 _PAUSE = re.compile(rf"([.,;:!?])?{BREAK}")
@@ -305,12 +305,12 @@ _CODE_PUNCT = re.compile(r"(?:^|(?<=\s))(?=[,;:!?.)])")
 def _proof_done(text: str, *, tick: bool, proves: bool, alone: bool = False) -> str:
     """A paragraph's words with the box that ends a proof said as that. `tick`: they stand where a
     statement to tick does. `proves`: the document has a proof. `alone`: a box with no words
-    stands right after a formula."""
+    ends an open proof."""
     box = _LAST_BOX.search(text) if text.rstrip().endswith(_END_MATH) else None
     if box is None:
         return text
     if not text[: box.start()].strip():
-        return "end of proof" if alone and proves and not tick else text
+        return "end of proof" if alone and not tick else text
     if len(text[: box.start()].split(maxsplit=2)) < 2:
         return text
     if _SENTENCE_END.search(text, max(0, box.start() - 20), box.start()) is None:
@@ -527,8 +527,10 @@ class _Transcript:
     def paragraph(self, text: str, kind: str = "paragraph", role: str = _PARAGRAPH) -> None:
         # (a mark that ends the formula printed above these words is not one of them)
         tick = self._lists and len(self.items) == self._marker_at  # an item's first words
-        after = bool(self.items) and "equation" in self.items[-1].kinds
+        after = self._proving and "equation" in self.items[-1].kinds
         done = _proof_done(text, tick=bool(tick), proves=self.proves, alone=after)
+        opens = _PROOF_OPENS.match(text) is not None
+        self._proving = (self._proving or opens) and not done.endswith("end of proof")
         text = spoken_words(done)
         if not (self._algorithm and text == ";"):  # (";" alone is a step that does nothing)
             text = _LEFT_MARK.sub("", text)
@@ -808,6 +810,7 @@ class _Transcript:
     _most = MAX_ITEMS
     _lists = 0  # lists open around this point
     _left = 0  # lists inside a list that have just ended
+    _proving = False  # a proof has begun that no box has ended
 
     def _plain(self, node: Node) -> str:
         """The words of a piece of code as they stand, its maths as it is spoken."""
@@ -860,6 +863,7 @@ class _Transcript:
         if text:
             role = f"{_HEADING} level {level}"
             self.add(role, text, "heading", held=held)
+            self._proving = _PROOF_OPENS.match(text) is not None
 
     def p(self, node: Node) -> None:
         role = node.get("role")

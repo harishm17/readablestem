@@ -152,8 +152,8 @@ def test_a_box_after_the_last_sentence_ends_the_proof(words, spoken):
         spoken == "end of proof"
     )
     assert spoken in text
-    for before, last in ((f"By {box} = 4,", "end of proof"), ("Is 7 prime?", "square")):
-        alone = f"<main><p>A short proof. {before}</p><p>{box}</p></main>"  # (a displayed formula)
+    for before, last in (("Proof. By", "end of proof"), ("By a proof,", "square")):
+        alone = f"<main><p>{before} {box} = 4,</p><p>{box}</p></main>"  # (a displayed formula)
         assert said(listen.build_transcript(doc(alone)))[-1:] == [last]
 
 

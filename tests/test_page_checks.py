@@ -191,8 +191,8 @@ HAN = "\u690d\u7269\u9700\u8981\u6c34\u548c\u9633\u5149"  # (plants need water a
         ("Skdvh fdqqrw vwduw", "<p>Plants cannot grow well</p>", {}, None, None),
         # an OCR program's letters for handwriting, which the reader read as it is, and the
         # printed words of the same scan
-        ("r_;, Kq+ +o graph 7' s", f"<p {BY_HAND}>Colour the graph</p>", {}, None, "scan"),
-        (WATER, f"<p {BY_HAND}>Colour the graph</p>", {}, "optional", "scan"),
+        ("r_;, Kq+ +o graph 7' s", f"<p {BY_HAND}>Colour it in</p>", {}, None, "scan"),
+        (WATER, f"<p {BY_HAND}>Colour it in</p>", {}, "optional", "scan"),
     ],
     ids=[
         "line",
@@ -259,6 +259,8 @@ def test_a_line_the_reading_lacks_is_put_back_in_place_and_asked_about_when_it_h
     counts = check_pages(doc.tobytes(), {0: built}, [], {})[0]
     if review is None:
         assert [e.text for e in built.elements] == before and not counts["layer_lost"]
+        noted = [n.text for e in built.elements for n in e.notes]  # (what is left out is said)
+        assert any(line in text for text in noted) == (drawn == "scan")
         return
     assert [e.text for e in built.elements] == [before[0], line, *before[1:]]
     fix = built.fixes[built.elements[1].id]

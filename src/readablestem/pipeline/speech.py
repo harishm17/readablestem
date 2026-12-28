@@ -3801,9 +3801,12 @@ def _mark_indices(root: ET.Element, rows: list[list[ET.Element]]) -> None:
                 if id(member) in family and _text_of(member[-1]) == counter:
                     member.set(_BEFORE, "index")
     steps = [node for node in raised if len(node) == 3 and _text_of(node[2])[:1] == "n"]
-    stepped = {_text_of(node[0]) for node in steps if _text_of(node[2])[1:] in {"+1", "−1", "-1"}}
+    stepped: dict[str, set[str]] = {}
+    for node in steps:
+        stepped.setdefault(_text_of(node[0]), set()).add(_text_of(node[2])[1:])
     for node in steps:  # the step of a time grid (`U_j^{n+1} = U_j^n`), a sign's own (`S_+^n`)
-        if _text_of(node[0]) in stepped or _mo_text(node[1]) in _AMOUNT_SIGNS:
+        near = stepped[_text_of(node[0])] & {"", "+1", "−1", "-1"}
+        if len(near) > 1 or _mo_text(node[1]) in _AMOUNT_SIGNS:
             node.set(_BEFORE, "index")
     said: set[str] = set()
     for node in raised:

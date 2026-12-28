@@ -15,7 +15,7 @@
 - Questions with an answer written under each are one list (“List, 3 items”), where the answers cut it into
   lists of one.
 - On a scanned page with handwriting, a line of garbled letters from an OCR program is no longer put into the
-  text. Lines of words still are.
+  text, and the review page says so. Lines of words still are.
 - The words before handwriting and after it are shorter: “Handwritten:” and “Printed:”.
 - In a table with no headers, a row that is mostly blank says which column each filled cell stands in.
 
