@@ -317,6 +317,16 @@ class Row:
         return sum(p.changeable for p in self.places)
 
     @property
+    def changes_in(self) -> list[tuple[str, int, int]]:
+        """Each equation a change can land in, in order: its label, its page, how many times."""
+        found: dict[str, tuple[str, int, int]] = {}
+        for p in self.places:
+            if p.changeable:
+                label, page, times = found.get(p.label, (p.label, p.page, 0))
+                found[p.label] = label, page, times + 1
+        return list(found.values())
+
+    @property
     def element_id(self) -> str:
         """For ids in the page."""
         return "sym-" + "".join(c if c.isalnum() else f"_{ord(c):x}" for c in self.key)
