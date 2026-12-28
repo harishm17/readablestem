@@ -63,7 +63,7 @@ import difflib
 import re
 import unicodedata
 from collections import Counter
-from collections.abc import Generator, Iterator, Mapping, Sequence
+from collections.abc import Collection, Generator, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from itertools import groupby, pairwise
@@ -617,6 +617,36 @@ def split_tags(latex: str) -> tuple[str, list[str]]:
     return _TAG.sub("", latex).strip(), [label for label in labels if label.strip("()")]
 
 
+# A sign typed in letters inside words, and what it is.
+_TYPED_SIGNS: Final = {
+    "<->": "\\leftrightarrow",
+    "->": "\\rightarrow",
+    "<-": "\\leftarrow",
+    "=>": "\\Rightarrow",
+    "<=": "\\le",
+    ">=": "\\ge",
+}
+_TYPED_SIGN: Final = re.compile(r"(<->|[-=]>|<=|<-(?![\d.])|[<>])")
+_SIGN_IN_WORDS: Final = re.compile(
+    r"\\(text(?:rm|bf|it|sf|tt|normal|up)?|mbox)\s*\{([^{}]*[<>][^{}]*)\}"
+)
+
+
+def _signs_out(latex: str) -> str:
+    r"""`\text{if i < n}` as `\text{if i } < \text{ n}`: the same line on the page. The converter
+    refuses a `<` or `>` in words (`validate.TEXT_MODE_COMMANDS`), and takes the sign beside them.
+    Not for a display: one that does not convert is read again from its picture."""
+
+    def cut(found: re.Match[str]) -> str:
+        return " ".join(
+            _TYPED_SIGNS.get(piece, piece) if at % 2 else f"\\{found[1]}{{{piece}}}"
+            for at, piece in enumerate(_TYPED_SIGN.split(found[2]))
+            if piece
+        )
+
+    return _SIGN_IN_WORDS.sub(cut, latex)
+
+
 def _same_label(first: str, second: str) -> bool:
     """Are two printed labels one? ("(2.1)" and "2.1" are, "(2.1)" and "(2.2)" are not.)"""
     return re.sub(r"[\s()\[\]]", "", first) == re.sub(r"[\s()\[\]]", "", second)
@@ -990,7 +1020,7 @@ class _Walker:
         out.add(self._tag_words(labels))
 
     def _formula(self, latex: str, parent_id: str, box: BBox, out: _Text) -> None:
-        clean, doubts = strip_unsure(latex)
+        clean, doubts = strip_unsure(_signs_out(latex))
         if out.maths is not None:  # a table cell: the formula stays LaTeX, its doubts the table's
             out.maths.append((len(out.text), clean))
             for doubt in doubts:
@@ -1046,7 +1076,8 @@ class _Walker:
         if tag == "span" and "noteref" in node.classes:  # (parted from the word it follows, as
             # layout parts it: it is a link of its own)
             if shown := _note_key(image_page._clean_literal(_source_text(node))):
-                if out.text and not out.text[-1].isspace():
+                beside = bool(out.maths) and out.maths[-1][0] == len(out.text)
+                if beside or (out.text and not out.text[-1].isspace()):
                     out.add(" ")
                 start = len(out.text)
                 out.add(shown)
@@ -1224,7 +1255,7 @@ class _Walker:
             pieces.append(image_page.scrub(before) if marking or maths is not None else before)
             latex = found.latex
             latex, labels = split_tags(latex)
-            clean, doubts = strip_unsure(latex)
+            clean, doubts = strip_unsure(_signs_out(latex))
             if maths is not None:  # a caption read for its LaTeX: a mark stands for the formula
                 cleaned = equation_step.read_latex(clean)
                 ok = clean.strip() and equation_step._convert(cleaned, "inline")[0] is not None
@@ -1329,7 +1360,7 @@ class _Walker:
             pieces.append(text[at : found.start])
             latex = found.latex
             latex, labels = split_tags(latex)
-            clean, doubts = strip_unsure(latex)
+            clean, doubts = strip_unsure(_signs_out(latex))
             reading = equation_step.inline_reading(clean) if clean.strip() else None
             self.counts["description_maths"] += 1
             for doubt in doubts:
@@ -1970,9 +2001,11 @@ class _Walker:
         anchored in the text as the words before it make it). Words alone are text, one formula
         alone is LaTeX, words and maths together are one LaTeX line with the words in `\\text{}`,
         struck words in `\\cancel{}` (the only mark a line of LaTeX can carry; the cell's other
-        runs are for text, so a cell with maths has none). Its doubts are the table's. `lead`:
-        the printed labels of its row (and row group) when it is the row's first cell; its
-        own follows them."""
+        runs are for text, so a cell with maths has none). The footnote marks at its end are no
+        part of the line: they stay in the text (`TableCell.marks_at`). Where the line does not
+        convert, the text holds its formulas as a paragraph does, their LaTeX in brackets. Its
+        doubts are the table's. `lead`: the printed labels of its row (and row group) when it is
+        the row's first cell; its own follows them."""
         out = _Text(context=medium, maths=[], doubts=self._sink)  # (its doubts: the host's)
         out.add(f"{lead}{self._lead(cell)}")
         self.inline(cell.children, "", self.builder.box, out)
@@ -1986,14 +2019,40 @@ class _Walker:
         maths = [
             (min(at, len(text)), latex.strip()) for at, latex in out.maths or [] if latex.strip()
         ]
+        refs = [r for r in out.refs if r[1] <= len(text)]
         if not maths:
-            return text, "", _CellMarks(notes, runs, [r for r in out.refs if r[1] <= len(text)])
-        if len(maths) == 1 and not text.strip():
-            return "", maths[0][1], _CellMarks(notes, [])
+            return text, "", _CellMarks(notes, runs, refs)
         if not any(table_step.is_maths(latex) for _, latex in maths):
             # (letters and numbers alone, as the unit in "Velocity (c)": words where they stand)
-            written = [(at, latex.strip()) for at, latex in out.maths or [] if latex.strip()]
-            return self._cell_words(out.text, written, notes, runs, out.refs)
+            plain = [(at, table_step.plain_text(latex)) for at, latex in maths]
+            words, marks = self._cell_words(text, plain, notes, runs, refs)
+            return words, "", marks
+        full, marks_at = text, None
+        for start, end, _ in reversed(refs):
+            if text[end:marks_at].strip(" ,") or maths[-1][0] > start:
+                break
+            marks_at = start
+        text = text[: maths[-1][0]] + text[maths[-1][0] : marks_at].rstrip()
+        alone = len(maths) == 1 and not text.strip()
+        latex = maths[0][1] if alone else _signs_out(self._cell_line(text, maths, runs))
+        if table_step.to_mathml(equation_step.read_latex(latex)) is None:
+            literal = [(at, f"[{image_page._clean_literal(formula)}]") for at, formula in maths]
+            words, marks = self._cell_words(full, literal, notes, runs, refs)
+            if marks_at is not None:
+                marks.at = marks.refs[-sum(r[0] >= marks_at for r in refs)][0]
+            return words, latex, marks
+        if marks_at is None:
+            return text, latex, _CellMarks(notes, [])
+        text = " ".join(text.split())
+        moved = len(text) + bool(text) - marks_at
+        after = [(a + moved, b + moved, key) for a, b, key in refs if a >= marks_at]
+        text = f"{text} {full[marks_at:]}".strip()
+        return text, latex, _CellMarks(notes, [], after, at=marks_at + moved)
+
+    @staticmethod
+    def _cell_line(text: str, maths: Sequence[tuple[int, str]], runs: Sequence[Run]) -> str:
+        r"""A cell of words and maths as one line of LaTeX: its words in `\text{}`, struck ones
+        in `\cancel{}`, a kept line end as one."""
         struck = [r for r in runs if r.kind == "deleted"]
         ends = {i for r in runs if r.kind == "break" for i in range(r.start, r.end)}
         line = "".join("\n" if i in ends else c for i, c in enumerate(text))
@@ -2018,19 +2077,18 @@ class _Walker:
             crossed = any(r.start <= at and end <= r.end for r in struck)
             parts.append(f"\\cancel{{{body}}}" if crossed else body)
         parts.extend(latex for _, latex in waiting)
-        return text, " ".join(parts), _CellMarks(notes, [])
+        return " ".join(parts)
 
     @staticmethod
     def _cell_words(
         text: str,
-        maths: Sequence[tuple[int, str]],
+        plain: Sequence[tuple[int, str]],
         notes: Sequence[Note],
         runs: Sequence[Run],
         refs: Sequence[tuple[int, int, str]],
-    ) -> tuple[str, str, _CellMarks]:
-        """A cell whose `maths` need no maths markup (`table_step.is_maths`), as its words with
-        each formula's characters where it stands; its marks move with the words."""
-        plain = [(at, table_step.plain_text(latex)) for at, latex in maths]
+    ) -> tuple[str, _CellMarks]:
+        """A cell's words with each formula's characters (`plain`: where it stands, what is
+        written) in them; its marks move with the words."""
 
         def moved(offset: int, *, end: bool = False) -> int:
             return offset + sum(
@@ -2047,9 +2105,9 @@ class _Walker:
                 r.model_copy(update={"start": moved(r.start), "end": moved(r.end, end=True)})
                 for r in runs
             ],
-            [(moved(a), moved(b, end=True), key) for a, b, key in refs if b <= len(text)],
+            [(moved(a), moved(b, end=True), key) for a, b, key in refs],
         )
-        return (words + text[last:]).rstrip(), "", marks
+        return (words + text[last:]).rstrip(), marks
 
     def _rows(
         self,
@@ -2057,16 +2115,18 @@ class _Walker:
         held: list[tuple[str, str]],
         medium: str | None,
         loose: list[Node | str],
-    ) -> tuple[list[image_page.Row], str | None, str | None, dict[tuple[int, int], _CellMarks]]:
-        """The table's rows, its caption (in words, and with its formulas as LaTeX when it has
-        any; all its captions, those beside it included, `_captions_of`, as one) and the notes
-        and runs of its cells by (row, column). A note anywhere else in it (between rows) goes
-        onto `held`: the table's own. Words in it that are in no cell or caption (a paragraph
-        between rows) go onto `loose`, for the caller to place. A row's printed label (and its
-        row group's, on its first row, and one between rows or cells) starts the next cell."""
+    ) -> tuple[list[_TablePart], str | None, str | None]:
+        """The table's rows with what their cells hold, in one part or more (`_parts_of_table`),
+        and its caption (in words, and with its formulas as LaTeX when it has any; all its
+        captions, those beside it included, `_captions_of`, as one). A note anywhere else in it
+        (between rows) goes onto `held`: the table's own. Words in it that are in no cell or
+        caption (a paragraph between rows) go onto `loose`, for the caller to place. A row's
+        printed label (and its row group's, on its first row, and one between rows or cells)
+        starts the next cell."""
         caption: str | None = None
         caption_latex: str | None = None
         rows: list[image_page.Row] = []
+        heads: set[int] = set()  # (the rows of a `thead`)
         cell_notes: dict[tuple[int, int], _CellMarks] = {}
         taken: set[tuple[int, int]] = set()  # (row, column) slots a span holds
         listed = _table_rows(table)
@@ -2136,21 +2196,20 @@ class _Walker:
                         if marks.notes or marks.runs or marks.refs:
                             cell_notes[(r, col)] = marks
                         col += col_span
-                        header: Literal["col", "row", "none"] = "none"
-                        if cell.tag == "th":
-                            header = "col" if group.tag == "thead" or not rows else "row"
                         cells.append(
                             image_page.Cell(
                                 text=text,
                                 latex=latex,
-                                header=header,
+                                header="row" if cell.tag == "th" else "none",
                                 row_span=row_span,
                                 col_span=col_span,
                             )
                         )
                     if cells:
+                        if group.tag == "thead":
+                            heads.add(r)
                         rows.append(image_page.Row(cells=cells))
-        return rows, caption, caption_latex, cell_notes
+        return _parts_of_table(rows, heads, cell_notes), caption, caption_latex
 
     def table(
         self,
@@ -2171,7 +2230,9 @@ class _Walker:
         notes, doubts and close-up calls. The figure's printed label and the table's own start
         the caption (they are the caption when it has none). Words in the table that are in no
         row, cell or caption are paragraphs after it; a table with no rows leaves its caption
-        as a paragraph."""
+        as a paragraph. A table whose column headers change on the way down is a table for each
+        set of them (`_parts_of_table`), the first with the caption and all that is the whole
+        table's."""
         figure, given, held, doubts, calls = outer or (None, None, [], [], [])
         if given is not None:  # (read first, with the table's own captions)
             self._extra_captions.setdefault(id(node), []).insert(0, (given, True))
@@ -2179,11 +2240,11 @@ class _Walker:
         # (held: the table's own notes: its caption's, and any lost; doubts: everything
         # doubtful in it, in its cells and caption)
         with self._part() as read, self._holding(doubts):
-            rows, caption, caption_latex, cell_notes = self._rows(node, held, ctx.medium, loose)
+            parts, caption, caption_latex = self._rows(node, held, ctx.medium, loose)
             labels = self._lead(*(n for n in (figure, node) if n is not None))
         if labels:
             caption, caption_latex = self._labelled(labels, caption, caption_latex)
-        if not rows:
+        if not parts:
             self.counts["table_empty"] += 1
             self._adopt(doubts)
             if caption:  # (its words, with the labels read in them)
@@ -2197,51 +2258,70 @@ class _Walker:
         units = place(src, self.piece, self.builder.box)
         hint = (image_page._clean_literal(src)[:MAX_SOURCE_HINT] or None) if src else None
         before = len(self.builder.elements)
-        image_page._add_table(
-            _carrier(units, kind="table", caption=caption or "", rows=rows),
-            self.builder,
-            caption_latex=caption_latex,
-        )
-        element = self.builder.elements[before]
-        if units is None:
-            self.builder.unplaced.add(element.id)
-        fix = self.builder.fixes.get(element.id)
-        if fix is not None and calls:  # (the close-up calls of the figure it was lifted from)
-            fix.calls = [*fix.calls, *calls]
-        grid = fix.table.grid if fix is not None and fix.table is not None else None
-        for (row, col), marks in cell_notes.items():
-            target = (
-                next((c for c in grid.cells if (c.row, c.col) == (row, col)), None)
-                if grid
-                else None
+        for part in parts:
+            whole = part is parts[0]  # (it carries what is the whole table's)
+            at = len(self.builder.elements)
+            image_page._add_table(
+                _carrier(
+                    units, kind="table", caption=caption or "" if whole else "", rows=part.rows
+                ),
+                self.builder,
+                caption_latex=caption_latex if whole else None,
             )
-            if target is None:
-                held.extend((n.kind, n.text) for n in marks.notes)
-                continue
-            target.notes = marks.notes
-            target.runs = marks.runs
-            self.note_refs.extend(_NoteRef(element.id, *found, target) for found in marks.refs)
-            for note in marks.notes:
-                self._counted(note.kind, "cell")
+            element = self.builder.elements[at]
+            if units is None:
+                self.builder.unplaced.add(element.id)
+            fix = self.builder.fixes.get(element.id)
+            if fix is not None and calls and whole:  # (the close-up calls of the figure it was in)
+                fix.calls = [*fix.calls, *calls]
+            grid = fix.table.grid if fix is not None and fix.table is not None else None
+            held.extend(self._mark_cells(element.id, grid, part.marks, "cell"))
+            if grid is not None:
+                self.counts["unconverted"] += sum(
+                    1 for c in grid.cells if c.latex and c.mathml is None
+                )
+            self.builder.elements[at] = element.model_copy(
+                update={"medium": ctx.medium, "source_hint": hint}
+            )
+            self.counts["tables"] += 1
+            if ctx.medium:
+                self.counts["handwritten_blocks"] += 1
         for kind, _ in held:
             self._counted(kind, "table")
-        self.builder.elements[before] = element.model_copy(
+        self.builder.elements[before] = self.builder.elements[before].model_copy(
             update={
-                "medium": ctx.medium,
-                "source_hint": hint,
                 "notes": [Note(at=0, text=t, kind=k) for k, t in held],  # ty: ignore[invalid-argument-type]
                 "doubts": doubts,
             }
         )
-        fix = self.builder.fixes.get(element.id)
-        if fix is not None and fix.table is not None:
-            self.counts["unconverted"] += sum(
-                1 for c in fix.table.grid.cells if c.latex and c.mathml is None
-            )
-        self.counts["tables"] += 1
-        if ctx.medium:
-            self.counts["handwritten_blocks"] += 1
         self.blocks(loose, ctx)
+
+    def _mark_cells(
+        self,
+        owner: str | None,
+        grid: TableGrid | None,
+        found: Mapping[tuple[int, int], _CellMarks],
+        host: str | None = None,
+    ) -> list[tuple[str, str]]:
+        """What the cells hold besides their words, put on the cells of `grid`; `owner`: the
+        element whose table it is. The notes no cell takes are returned: all of them with no
+        `host` (a figure's table: the notes are the figure's)."""
+        cells = {(c.row, c.col): c for c in grid.cells} if grid is not None else {}
+        lost: list[tuple[str, str]] = []
+        for place_at, marks in found.items():
+            target = cells.get(place_at)
+            if target is None or host is None:
+                lost.extend((n.kind, n.text) for n in marks.notes)
+            else:
+                target.notes = marks.notes
+                for note in marks.notes:
+                    self._counted(note.kind, host)
+            if target is not None:
+                target.runs = marks.runs
+                target.marks_at = marks.at
+                if owner is not None:
+                    self.note_refs.extend(_NoteRef(owner, *ref, target) for ref in marks.refs)
+        return lost
 
     # -- figures ----------------------------------------------------------------------
 
@@ -2311,35 +2391,32 @@ class _Walker:
             elif child.tag == "table":
                 loose: list[Node | str] = []
                 with self._part() as read:
-                    rows, words, words_latex, noted_cells = self._rows(child, held, None, loose)
+                    parts, words, words_latex = self._rows(child, held, None, loose)
                     # (its words in no row: lines of the figure's description)
                     lines = [self._lines(Node("div", children=loose), held)]
-                for marks in noted_cells.values():
-                    held.extend((n.kind, n.text) for n in marks.notes)
-                grid = None
-                if rows:
+                grids: list[TableGrid] = []
+                for part in parts:
                     output = table_step.TableOutput(
-                        is_data_table=True, caption="", rows=image_page._grid_rows(rows)
+                        is_data_table=True, caption="", rows=image_page._grid_rows(part.rows)
                     )
-                    grid = table_step.grid_from_output(output, caption=words, page_read=True)
-                if grid is None:  # (no rows, or none that make a grid: nothing of it is kept)
+                    said = None if grids else words
+                    grid = table_step.grid_from_output(output, caption=said, page_read=True)
+                    held.extend(self._mark_cells(owner and owner[0], grid, part.marks))
+                    grids += [grid] if grid is not None else []
+                if not grids:  # (no rows, or none that make a grid: nothing of it is kept)
                     self._drop(read)
                     if _has_words(child):
                         self.counts["words_unplaced"] += 1
                     continue
-                grid.caption_latex = words_latex
-                content.tables.append(grid)
+                grids[0].caption_latex = words_latex
+                content.tables.extend(grids)
                 content.data_read |= read
                 long_parts.extend(lines)
-                content.bases.append(child.attrs.get("data-basis"))
+                content.bases.extend(child.attrs.get("data-basis") for _ in grids)
                 if node.attrs.get("data-role") != "decoration":
                     # (and only its printed label starts the caption; a decoration keeps no
                     # data table, so its label is lost with it: `figure`)
                     labelled.append(child)
-                by_place = {(c.row, c.col): c for c in grid.cells}
-                for place_at, marks in noted_cells.items():
-                    if place_at in by_place:  # (its notes went onto the figure above)
-                        by_place[place_at].runs = marks.runs
             elif child.tag == "p":
                 with self._part() as read:
                     long_parts.append(
@@ -2833,11 +2910,91 @@ def count_placed(elements: Sequence[Element], fixes: dict[str, Fix]) -> int:
 @dataclass
 class _CellMarks:
     """What a cell holds besides its words: its notes, runs and footnote marks (offsets into its
-    text)."""
+    text), and where the marks after its maths start (`TableCell.marks_at`)."""
 
     notes: list[Note]
     runs: list[Run]
     refs: list[tuple[int, int, str]] = field(default_factory=list)
+    at: int | None = None
+
+
+@dataclass
+class _TablePart:
+    """The rows of a table that stand under one set of column headers, and what their cells hold
+    besides their words, by (row, column)."""
+
+    rows: list[image_page.Row]
+    marks: dict[tuple[int, int], _CellMarks]
+
+
+def _parts_of_table(
+    rows: Sequence[image_page.Row],
+    heads: Collection[int],
+    marks: Mapping[tuple[int, int], _CellMarks],
+) -> list[_TablePart]:
+    """A table's rows (each `th` marked "row") with its column headers marked "col", cut where a
+    new set of column headers starts: under one caption, the rows below stand under the headers
+    nearest above them.
+
+    Column headers are the first row, the rows of a `thead` (`heads`), and each further row right
+    below these whose filled cells, two or more, are all headers, when data follows. A row like
+    that below data starts a new set, unless it holds numbers after its first cell (a total in
+    bold) or a cell above reaches into it. One heading alone in its row is a section's: right
+    above a new set it goes with it."""
+
+    def filled(at: int) -> list[image_page.Cell]:
+        return [c for c in rows[at].cells if c.text.strip() or c.latex.strip()]
+
+    def has_data(first: int, end: int) -> bool:
+        return any(c.header == "none" for at in range(first, end) for c in filled(at))
+
+    def named(at: int) -> bool:
+        cells = filled(at)
+        return len(cells) > 1 and all(c.header != "none" for c in cells)
+
+    def numbers(at: int) -> bool:
+        return any(table_step.is_number(c.text or c.latex) for c in filled(at)[1:])
+
+    def reached(at: int) -> bool:
+        return any(up + c.row_span > at for up in range(at) for c in rows[up].cells)
+
+    starts: list[int] = [0] if rows else []
+    columns: set[int] = set()
+    for at in range(len(rows)):
+        head = at in heads and any(c.header != "none" for c in filled(at))
+        below = at - 1 in columns and all(c.header != "none" for c in filled(at - 1))
+        if at == 0 or (below and (head or (named(at) and has_data(at + 1, len(rows))))):
+            columns.add(at)
+        elif (
+            (head or (named(at) and not numbers(at)))
+            and has_data(starts[-1], at)
+            and has_data(at + 1, len(rows))
+            and not reached(at)
+        ):
+            title = filled(at - 1)
+            own = len(title) == 1 and title[0].header != "none" and has_data(starts[-1], at - 1)
+            columns.update({at, at - 1} if own else {at})
+            starts.append(at - 1 if own else at)
+        elif head:
+            columns.add(at)
+    made = [
+        image_page.Row(
+            cells=[
+                c.model_copy(update={"header": "col"})
+                if at in columns and c.header != "none"
+                else c
+                for c in row.cells
+            ]
+        )
+        for at, row in enumerate(rows)
+    ]
+    return [
+        _TablePart(
+            made[first:end],
+            {(row - first, col): m for (row, col), m in marks.items() if first <= row < end},
+        )
+        for first, end in pairwise([*starts, len(rows)])
+    ]
 
 
 @dataclass
@@ -2912,17 +3069,33 @@ def _link_footnotes(
     """`elements` with a link from each footnote mark (`refs`) to the footnote (`footnotes`: its
     mark, its element's id) that has the same mark: the next one after it, else the last (two
     columns may each have their own "*"). A number with no footnote on the page (a list of
-    references elsewhere) is raised text, so it does not read as an amount."""
+    references elsewhere) is raised text, so it does not read as an amount. "a,b" is two marks
+    when the page has a footnote for each."""
     at = {e.id: i for i, e in enumerate(elements)}
     out = list(elements)
+    keys = {key for key, _ in footnotes}
+    single: list[_NoteRef] = []
     for ref in refs:
+        parts = list(re.finditer(r"[^,;]+", ref.key))
+        if len(parts) > 1 and ref.key not in keys and all(p[0] in keys for p in parts):
+            single += [
+                replace(ref, start=ref.start + p.start(), end=ref.start + p.end(), key=p[0])
+                for p in parts
+            ]
+        else:
+            single.append(ref)
+    for ref in single:
         ids = [i for key, i in footnotes if key == ref.key and i != ref.element_id and i in at]
         if ref.element_id not in at:
             continue
         here = at[ref.element_id]
         if not ids:
-            if ref.cell is None and _RAISED.fullmatch(ref.key):
-                raised = ScriptRun(start=ref.start, end=ref.end, kind="sup")
+            raised = ScriptRun(start=ref.start, end=ref.end, kind="sup")
+            if not _RAISED.fullmatch(ref.key):
+                continue
+            if ref.cell is not None:
+                ref.cell.script_runs = [*ref.cell.script_runs, raised]
+            else:
                 runs = [*out[here].script_runs, raised]
                 out[here] = out[here].model_copy(update={"script_runs": runs})
             continue

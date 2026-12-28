@@ -100,6 +100,8 @@ TOKEN_KINDS = ("blank", "checkbox")
 # by `layout._mark_blanks`) and a printed checkbox: ballot box, with check, with X.
 TOKEN_RE = re.compile(r"_{3,}|[☐☑☒]")
 BLANK_WORDS = "blank"
+# In a table's cell: an empty cell is "blank" too, and a student has to know which to fill in.
+CELL_BLANK_WORDS = "answer blank"
 FILLED_WORDS = "blank, filled in: "  # a form field that has a value (SW39)
 CHECKBOX_WORDS = {"not checked": "Checkbox, not checked: ", "checked": "Checkbox, checked: "}
 CHECKED_BOXES = frozenset("\u2611\u2612")  # ballot box with check, ballot box with X
@@ -361,25 +363,35 @@ def token_runs_in(text: str) -> list[Run]:
     ]
 
 
-def words_holder(text: str, links: Sequence[Link] = (), runs: Sequence[Run] = ()) -> Element:
+def words_holder(
+    text: str,
+    links: Sequence[Link] = (),
+    runs: Sequence[Run] = (),
+    scripts: Sequence[ScriptRun] = (),
+    *,
+    blank: str = "",
+) -> Element:
     """An element for words that have none of their own (a caption, a table cell), so they
-    are written as an element's text is: its `links` and `runs` (offsets into `text`), and
-    the blanks and checkboxes it shows (`token_runs_in`)."""
+    are written as an element's text is: its `links`, `runs` and raised `scripts` (offsets into
+    `text`), and the blanks and checkboxes it shows (`token_runs_in`). `blank`: what its blanks
+    are called, when that is not `BLANK_WORDS`."""
     marked = sorted([*runs, *token_runs_in(text)], key=lambda r: (r.start, r.end))
+    if blank:
+        marked = [r.model_copy(update={"alt": blank}) if r.kind == "blank" else r for r in marked]
     return Element(
         id="words", kind=Kind.PARAGRAPH, page=0, bbox=(0, 0, 0, 0), order=0,
-        text=text, links=list(links), runs=marked,
+        text=text, links=list(links), runs=marked, script_runs=list(scripts),
     )  # fmt: skip
 
 
-def render_words(text: str, links: Sequence[Link] = ()) -> str:
+def render_words(text: str, links: Sequence[Link] = (), *, blank: str = "") -> str:
     """`text`, words with no element of their own (a caption, a table cell), as HTML: escaped,
     with `links` (offsets into `text`, a Word or LaTeX source's caption) and its blanks and
     checkboxes written as an element's are. A `\\n` in them is the end of a line (`<br>`)."""
     ends = [Run(start=i, end=i + 1, kind="break") for i, c in enumerate(text) if c == "\n"]
     if not links and not ends and not TOKEN_RE.search(text):
         return escape_text(text)
-    holder = words_holder(text, links, ends)
+    holder = words_holder(text, links, ends, blank=blank)
     return render_inline_text(text, element=holder, equation=lambda _id: None)
 
 
@@ -486,13 +498,14 @@ def _stacked(segments: Sequence[_Segment]) -> bool:
     return any(a.script and b.script and a.script != b.script for a, b in pairwise(segments))
 
 
-def _token(kind: str, shown: str) -> str:
-    """A blank or a checkbox as the page printed it, with the words that say it."""
+def _token(kind: str, shown: str, blank: str) -> str:
+    """A blank or a checkbox as the page printed it, with the words that say it (`blank`: a
+    blank's)."""
     if kind == "blank" and shown.strip("_"):  # a filled field: its value is what is said
         return f'<span class="blank">{_hidden(FILLED_WORDS)}{escape_text(shown)}</span>'
     if kind == "blank":
         return (
-            f'<span class="blank">{_hidden(BLANK_WORDS)}'
+            f'<span class="blank">{_hidden(blank)}'
             f'<span aria-hidden="true">{escape_text(shown)}</span></span>'
         )
     state = "checked" if shown in CHECKED_BOXES else "not checked"
@@ -518,7 +531,8 @@ def _inner(text: str, segments: Sequence[_Segment], tokens: Sequence[Run] = ()) 
                 word_before = run.kind == "blank" and text[: run.start][-1:].isalnum()
                 word_after = run.kind == "blank" and text[run.end :][:1].isalnum()
                 out.append(" " if word_before else "")  # "Score____" is not said "Scoreblank"
-                out.append(_token(run.kind, text[run.start : run.end]))
+                said = run.alt or BLANK_WORDS
+                out.append(_token(run.kind, text[run.start : run.end], said))
                 out.append(" " if word_after else "")
         elif seg.maths:
             out.append(seg.maths)

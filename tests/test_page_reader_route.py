@@ -673,6 +673,46 @@ def test_the_structure_the_reader_writes_is_the_structure_the_page_has():
     assert "Score blank of 5" in heard and "1. of the item before" not in heard
 
 
+def test_what_a_table_says_is_what_its_page_prints():
+    """A footnote's mark is no power of the formula before it, a sign beside a formula and a
+    formula that does not convert are kept, a place for an answer is not an empty cell, and the
+    values stand under the column headers printed above them."""
+    mark = '<span class="noteref">{}</span>'
+    result, _ = convert(
+        "<page_html><table><tr><th>Name</th><th>Value</th></tr>"
+        rf"<tr><td>A</td><td>\(x^2\){mark.format('a')}</td></tr>"
+        rf"<tr><td>B</td><td>\(5.2\){mark.format('a,b')}</td></tr>"
+        rf"<tr><td>C</td><td>\(\beta_1\){mark.format('14')}</td></tr>"
+        r"<tr><td>D</td><td>\(E_\gamma\) &gt; 14 MeV</td></tr>"
+        rf"<tr><td>E</td><td>\(\lambdabar\){mark.format('b')}</td></tr>"
+        '<tr><td>F</td><td><span class="blank"></span></td></tr><tr><td>G</td><td></td></tr>'
+        "</table>"
+        # two rows of headers with no thead, and a second set of headers further down
+        "<table><tr><th>DF</th><th colspan='2'>a</th></tr>"
+        "<tr><th>v</th><th>P=0.99</th><th>0.95</th></tr><tr><td>1</td><td>16</td><td>39</td></tr>"
+        "<tr><th>Total</th><th>45</th><th>100</th></tr>"
+        "<tr><th colspan='3'>Spring</th></tr><tr><th>Name</th><th>Low</th><th>High</th></tr>"
+        "<tr><td>w</td><td>3</td><td>4</td></tr></table>"
+        '<p class="footnote" data-label="a">First.</p><p class="footnote" data-label="b">Next.</p>'
+        "</page_html><page_report>{}</page_report>"
+    )
+    heard = [i.say.split(": ", 1)[-1] for i in listen.build_transcript(result.html)]
+    for row in (
+        "Name: A; Value: x squared link a",
+        "Name: B; Value: 5.2 link a, link b",
+        "Name: C; Value: beta sub 1 superscript 14",
+        "Name: D; Value: cap E sub gamma, greater than 14 MeV",
+        "Name: E; Value: [\\lambdabar] link b",
+        "Name: F; Value: answer blank",
+        "Name: G; Value: blank",
+        "DF v: 1; a P=0.99: 16; a 0.95: 39",
+        "Total; a P=0.99: 45; a 0.95: 100",
+        "Name: w; Low: 3; High: 4",
+    ):
+        assert row in heard
+    assert result.stats.required_decisions == 1  # (the formula that did not convert)
+
+
 def figure_html(name: str, box: str = "box:40,60,300,260", role: str = "diagram") -> str:
     # alpha's reader says a description is not enough, and doubts a word, and notes a slip
     more = (

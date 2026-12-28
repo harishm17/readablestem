@@ -52,7 +52,7 @@ import re
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 
-from readablestem.core.types import EquationFix, Link, TableCell, TableGrid
+from readablestem.core.types import EquationFix, Link, Run, ScriptRun, TableCell, TableGrid
 from readablestem.pipeline.equation_step import read_latex
 from readablestem.pipeline.safe_html import Display, escape_text, sanitize_mathml
 from readablestem.pipeline.speech import reading_for
@@ -355,40 +355,58 @@ class _Writer:
         return "rowgroup" if self.layout.is_section(placed) else "row"
 
     def content(self, cell: TableCell) -> str:
-        """What a cell holds: its words, formula, or both, then the transcriber's notes the
-        student's page shows (`inline_text.student_notes`), inside the words of a text cell
-        and after a cell of maths."""
+        """What a cell holds: its words, formula, or both, with the footnote marks at its end,
+        then the transcriber's notes the student's page shows (`inline_text.student_notes`),
+        inside the words of a text cell and after a cell of maths."""
         from readablestem.pipeline import inline_text  # it imports us
 
         notes = inline_text.student_notes(cell.notes)
         if cell.mathml:
-            mixed = self.words_and_maths(cell)
-            if mixed is not None:
-                return mixed + "".join(inline_text.note_block(n) for n in notes)
-            mathml = self.math(cell.mathml)
-            if mathml is not None:
-                return mathml + "".join(inline_text.note_block(n) for n in notes)
-        # a cell's bold, italic, code, links, notes, and blanks and checkboxes as a page's
-        if cell.runs or cell.links or notes or inline_text.TOKEN_RE.search(cell.text):
-            holder = inline_text.words_holder(cell.text, cell.links, cell.runs)
-            holder = holder.model_copy(update={"notes": cell.notes})
-            return inline_text.render_inline_text(
-                cell.text, element=holder, equation=lambda _id: None
-            )
-        return escape_text(cell.text)
+            written = self.words_and_maths(cell) or self.math(cell.mathml)
+            if written is not None:
+                marks = "" if cell.marks_at is None else f" {self.words(cell, cell.marks_at)}"
+                return written + marks + "".join(inline_text.note_block(n) for n in notes)
+        return self.words(cell)
+
+    def words(self, cell: TableCell, first: int = 0) -> str:
+        """A cell's text from offset `first` on, its bold, italic, code, links, notes, raised
+        marks, blanks and checkboxes written as a page's are."""
+        from readablestem.pipeline import inline_text  # it imports us
+
+        text = cell.text[first:]
+
+        def here[S: (Link, Run, ScriptRun)](spans: Sequence[S]) -> list[S]:
+            return [
+                s.model_copy(update={"start": s.start - first, "end": s.end - first})
+                for s in spans
+                if s.start >= first
+            ]
+
+        links, runs, scripts = here(cell.links), here(cell.runs), here(cell.script_runs)
+        notes = [] if first else cell.notes
+        shown = inline_text.student_notes(notes)
+        if not (links or runs or scripts or shown or inline_text.TOKEN_RE.search(text)):
+            return escape_text(text)
+        holder = inline_text.words_holder(
+            text, links, runs, scripts, blank=inline_text.CELL_BLANK_WORDS
+        ).model_copy(update={"notes": notes})
+        return inline_text.render_inline_text(text, element=holder, equation=lambda _id: None)
 
     def words_and_maths(self, cell: TableCell) -> str | None:
         """A cell of words with formulas in it as its words and a `<math>` for each formula
         (`table_cells.cell_pieces`), or None: a cell that is only maths, or only words, or one
         of whose formulas does not convert, is written whole."""
-        return self.words_and_maths_of(cell.latex)
+        from readablestem.pipeline import inline_text  # it imports us
+
+        return self.words_and_maths_of(cell.latex, blank=inline_text.CELL_BLANK_WORDS)
 
     def words_and_maths_of(
-        self, latex: str | None, said: str = "", links: Sequence[Link] = ()
+        self, latex: str | None, said: str = "", links: Sequence[Link] = (), *, blank: str = ""
     ) -> str | None:
         """`words_and_maths` for one line of LaTeX with its words in `\\text{}` (a cell's, or a
         caption's: `TableGrid.caption_latex`). `links` are offsets into `said`, the same line with
-        its formulas in words: each is written on its words, and None when one covers a formula."""
+        its formulas in words: each is written on its words, and None when one covers a formula.
+        `blank`: what a blank in it is called (`inline_text.words_holder`)."""
         from readablestem.pipeline import inline_text  # it imports us
 
         pieces = cell_pieces(latex)
@@ -408,7 +426,7 @@ class _Writer:
                     if start <= k.start and k.end <= at
                 ]
                 placed += len(here)
-                parts.append(inline_text.render_words(piece.value, here))  # a blank is "blank"
+                parts.append(inline_text.render_words(piece.value, here, blank=blank))
                 continue
             latex = read_latex(piece.value)
             if has_errors(check_latex(latex)):

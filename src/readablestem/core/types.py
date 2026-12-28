@@ -316,13 +316,19 @@ class TableCell(BaseModel):
     # (`pipeline.table_math`).
     equation_id: str | None = Field(default=None, exclude_if=lambda v: v is None)
     # Words of `text` the source sets in bold, italic or a fixed-pitch face (a Word or LaTeX
-    # table; `strong`, `emphasis`, `code`, `highlight` runs, offsets into `text`). A PDF's
-    # cells have none, and a cell with maths has none.
+    # table; `strong`, `emphasis`, `code`, `highlight` runs, offsets into `text`), or that a page
+    # shows so. A cell with maths has none.
     runs: list[Run] = Field(default_factory=list, exclude_if=lambda v: not v)
     # Words of `text` that link to a web address or to a place in the document (a Word or LaTeX
     # table: a web address, a reference, a citation; "uri" and "internal" links, offsets into
-    # `text`). A PDF's cells have none, and a cell with maths has none.
+    # `text`), and footnote marks that link to their footnote. A cell with maths has only marks
+    # that stand after the maths (`marks_at`).
     links: list[Link] = Field(default_factory=list, exclude_if=lambda v: not v)
+    # Footnote marks with no footnote on the page: raised, as `Element.script_runs` are.
+    script_runs: list[ScriptRun] = Field(default_factory=list, exclude_if=lambda v: not v)
+    # A cell with maths and footnote marks at its end: where in `text` the marks start. They are
+    # no part of `latex`, and are written after the maths.
+    marks_at: int | None = Field(default=None, exclude_if=lambda v: v is None)
     # Transcriber's notes standing in this cell (`Note`, offsets into `text`): written after the
     # words they stand at, never as part of them.
     notes: list[Note] = Field(default_factory=list, exclude_if=lambda v: not v)

@@ -436,6 +436,9 @@ def cell_from_output(
     own = " ".join(out.text.split())
     plain = plain_text(latex) if latex and not maths else ""
     text = plain if plain and _misses_part(own, plain) else own
+    mathml = to_mathml(latex) if maths else None
+    if maths and mathml is None and not own:  # (never an empty cell: `[...]`, as in a paragraph)
+        text = f"[{' '.join(latex.split())}]"
     return TableCell(
         row=row,
         col=col,
@@ -443,7 +446,7 @@ def cell_from_output(
         col_span=col_span,
         text=text,
         latex=latex if maths else None,
-        mathml=to_mathml(latex) if maths else None,
+        mathml=mathml,
         header=None if out.header == "none" else out.header,
     )
 
@@ -511,20 +514,22 @@ def _plain(cell: TableCell) -> str:
     return " ".join((cell.text or cell.latex or "").split())
 
 
+def is_number(text: str) -> bool:
+    """A number or a measurement ("2019", "-3.5", "1.5 x 10^5", "2 kg"): its first letter or digit
+    is a digit."""
+    first = next((ch for ch in unicodedata.normalize("NFKC", text) if ch.isalnum()), "")
+    return first.isdigit()
+
+
 def is_label_column(texts: list[str]) -> bool:
     """The filled cells of a column (`texts`, empty ones left out) are row-header labels: at
-    least one, all different words, none a number or a measurement ("2019", "-3.5",
-    "1.5 x 10^5", "2 kg": a first letter or digit that is a digit). The one test of a label
-    column, for the header policy and for the spans of a picture of a table
+    least one, all different words, none a number (`is_number`). The one test of a label column,
+    for the header policy and for the spans of a picture of a table
     (`figure_step._merged`)."""
     labels = [" ".join(text.split()) for text in texts if text.strip()]
-    firsts = (
-        next((ch for ch in unicodedata.normalize("NFKC", label) if ch.isalnum()), "")
-        for label in labels
-    )
     return (
         bool(labels)
-        and not any(first.isdigit() for first in firsts)
+        and not any(map(is_number, labels))
         and len({label.casefold() for label in labels}) == len(labels)
     )
 
