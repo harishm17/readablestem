@@ -45,7 +45,7 @@
   any files attached inside the PDF), the model's answers for the steps a conversion has
   finished (kept with the document so that “Try again” asks only for what is missing{% if answers_kept %}; the
   answers about its pages, which hold the pages' text, stay until the document is deleted, so that
-  converting it again does not ask for them twice{% endif %}), the
+  converting it again, or uploading a corrected version of it, does not ask for them twice{% endif %}), the
   converted HTML, a count of the changes made to it and the time of the last one (they make the
   version id its file shows), and your review decisions.</p>
 <p>The review record of a document lists what was converted, who made each review decision and when,
@@ -285,8 +285,8 @@
   {% endfor %}
   {% if not answers_kept %}
   <li>From {{ answers_kept_from }} (UTC): when a document finishes converting, the model's answers about its
-    pages, which hold the pages' text, stay until the document is deleted, so that converting it again does
-    not ask for them twice. Until then they are deleted when it finishes, unless “Try again” could use them.
+    pages, which hold the pages' text, stay until the document is deleted, so that converting it again, or
+    uploading a corrected version of it, does not ask for them twice. Until then they are deleted when it finishes, unless “Try again” could use them.
     Stated here on {{ answers_kept_stated }} (UTC).</li>
   {% endif %}
 </ul>
