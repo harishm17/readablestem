@@ -1,6 +1,7 @@
 # Changelog
 
 ## Pipeline 0.5.44, render 20, speech 11 (2026-12-28): problems to move between, and physics said aloud
+## Pipeline 0.5.43, render 20, speech 10 (2026-12-28): every subject read closer to its page
 
 - The problems of a problem sheet are a list, also when the page sets them as plain paragraphs. Each keeps
   its printed number, and its parts, tables and answers stand inside it, so a listener can go from one problem

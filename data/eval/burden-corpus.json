@@ -17,13 +17,13 @@
    "OFFICE_INPUT_ENABLED"
   ]
  },
- "pipeline_version": "0.5.42",
- "commit": "4d346a900c0392e9a9e3ac02934f0a3190bb9720",
+ "pipeline_version": "0.5.43",
+ "commit": "88db4e48bd15b612a90f8c87fc56ce693b5c64c9",
  "provenance": {
-  "commit": "4d346a900c0392e9a9e3ac02934f0a3190bb9720",
+  "commit": "88db4e48bd15b612a90f8c87fc56ce693b5c64c9",
   "clean": true,
-  "pipeline_version": "0.5.42",
-  "render_version": 19,
+  "pipeline_version": "0.5.43",
+  "render_version": 20,
   "tools": {
    "pandoc": "pandoc 3.7.0.2",
    "latexml": "latexml (LaTeXML version 0.8.8)",
@@ -1180,7 +1180,7 @@
       "table: Row 2 of 5: Sun: 8; Mon: 9; Tue: 10; Wed: 11; Thu: 12, Quiz 4; Fri: 13; Sat: 14",
       "table: Row 3 of 5: Sun: 15; Mon: 16; Tue: 17; Wed: 18; Thu: 19, Lab due; Fri: 20; Sat: 21",
       "table: Row 4 of 5: Sun: 22; Mon: 23; Tue: 24; Wed: 25; Thu: 26, No class; Fri: 27; Sat: 28",
-      "table: Row 5 of 5: Sun: 29; Mon: 30; Tue: blank; Wed: blank; Thu: blank; Fri: blank; Sat: blank"
+      "table: Row 5 of 5: Sun: 29; Mon: 30; the other 5 blank"
      ]
     }
    ],
@@ -1201,7 +1201,7 @@
       "paragraph: so 1234 equals 7 times 176 plus 2.",
       "heading: Heading level 2: 3. A proof tree",
       "paragraph: Transcriber's note: Proof tree: each horizontal inference line is written as a fraction bar, with the premises above and the conclusion below. A rule name in parentheses stands beside its line. end note",
-      "equation: Equation: the fraction the fraction cap A, cap A right arrow cap B over cap B end fraction open parenthesis right arrow cap E close parenthesis, the fraction cap B right arrow cap C over cap B right arrow cap C end fraction over cap C end fraction open parenthesis right arrow cap E close parenthesis",
+      "equation: Equation: the inference from the inference from cap A, cap A right arrow cap B, infer cap B end inference open parenthesis right arrow cap E close parenthesis, the inference from cap B right arrow cap C, infer cap B right arrow cap C end inference, infer cap C end inference open parenthesis right arrow cap E close parenthesis",
       "heading: Heading level 2: 4. A commutative square",
       "figure: Figure: A square diagram with A, B, C and D at its corners, joined along its sides by labelled arrows.",
       "expandable: Collapsed section: Description of the figure",
@@ -2068,7 +2068,7 @@
       "table: Row 5 of 5: Molecular mass (g/mol compound); Subtotal (g/mol compound): 75.07",
       "figure: Figure: Ball-and-stick model of a glycine molecule, shown beside the table.",
       "expandable: Collapsed section: Description of picture 6 of 6",
-      "figure: The atoms form a chain from left to right: cap H minus cap O minus cap C open parenthesis equals cap O close parenthesis minus cap C minus cap N, with hydrogens on the second carbon and on the nitrogen. The chain from the left oxygen to the nitrogen zigzags: up to the first carbon, down to the second carbon, then up to the nitrogen. Ball colours: carbon black, oxygen red, nitrogen blue, hydrogen white.",
+      "figure: The atoms form a chain from left to right: H hyphen O hyphen C ( = O) hyphen C hyphen N, with hydrogens on the second carbon and on the nitrogen. The chain from the left oxygen to the nitrogen zigzags: up to the first carbon, down to the second carbon, then up to the nitrogen. Ball colours: carbon black, oxygen red, nitrogen blue, hydrogen white.",
       "list: List, 8 items",
       "figure: The hydrogen at the far left is single-bonded to an oxygen, which is below it and to the right.",
       "figure: That oxygen is single-bonded to the first carbon, which is above it and to the right.",
@@ -3614,9 +3614,9 @@
       "paragraph: Safety: Do not pour any solution down the sink. Used solutions go in the waste container marked ACID-BASE WASTE.",
       "heading: Heading level 2: Data Table",
       "table: Table, 3 rows, 3 columns. Column headers: Time (s), Temperature (\u00b0C), Observations",
-      "table: Row 1 of 3: Time (s): 0; Temperature (\u00b0C): blank; Observations: blank",
-      "table: Row 2 of 3: Time (s): 30; Temperature (\u00b0C): blank; Observations: blank",
-      "table: Row 3 of 3: Time (s): 60; Temperature (\u00b0C): blank; Observations: blank"
+      "table: Row 1 of 3: Time (s): 0; Temperature (\u00b0C): answer blank; Observations: answer blank",
+      "table: Row 2 of 3: Time (s): 30; Temperature (\u00b0C): answer blank; Observations: answer blank",
+      "table: Row 3 of 3: Time (s): 60; Temperature (\u00b0C): answer blank; Observations: answer blank"
      ]
     },
     {
