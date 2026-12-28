@@ -18,7 +18,10 @@ from sqlalchemy import event, func, select
 from sqlalchemy.orm import undefer
 
 from fixtures.web.support import ALICE, BOB, WebEnv, csrf_from, login, make_pdf, token
+from readablestem.web import pending
 from readablestem.web.db import Blob, Job, PendingUpload, QuotaDay, session_scope
+from readablestem.web.page_images import RenderCache
+from readablestem.web.routes import parts as parts_routes
 
 
 def text_of(html: str) -> str:
@@ -236,11 +239,16 @@ def test_the_preview_is_a_fragment_for_the_typed_text_and_only_the_owners(web):
     assert other.status_code == 404
 
 
-def test_only_what_cuts_or_reads_the_file_loads_its_bytes(web):
+def test_only_what_cuts_or_reads_the_file_loads_its_bytes(web, monkeypatch):
     """The waiting file is up to 100 MB: My documents, the preview made while the person types and
-    the discard question once loaded all of it to show its name and pages."""
-    page = f"/uploads/{keep_big(web)}"
-    form = {"csrf_token": token(web.alice, page)}
+    the discard question once loaded all of it to show its name and pages, and the page itself
+    each time it was opened."""
+    kept = RenderCache(1024 * 1024)
+    monkeypatch.setattr(pending, "OUTLINES", kept)
+    book = pymupdf.open("pdf", make_pdf(12))
+    book.set_toc([[1, "One", 1], [1, "Two", 4], [1, "Three", 9]])
+    page = post_file(web.alice, "book.pdf", book.tobytes()).headers["location"]
+    form = {"csrf_token": token(web.alice)}
     loads = 0
 
     @event.listens_for(web.ctx.engine, "before_cursor_execute")
@@ -258,8 +266,19 @@ def test_only_what_cuts_or_reads_the_file_loads_its_bytes(web):
     assert loaded(web.alice.get("/app")) == 0
     assert loaded(web.alice.get(f"{page}/preview", params={"parts": "1-2"}, headers=hx)) == 0
     assert loaded(web.alice.post(f"{page}/delete", data=form)) == 0
-    # The page itself reads the file's outline, and a part is cut out of it: once each.
-    assert loaded(web.alice.get(page)) == 1
+    # The page itself reads the file's outline the first time, and a part is cut out of the file.
+    parts = ">1-3\n4-8\n9-12</textarea>"  # each ends where a chapter does
+    monkeypatch.setattr(parts_routes, "outline_starts_isolated", lambda data: None)
+    failed = web.alice.get(page)
+    assert loaded(failed) == 1 and parts not in failed.text
+    monkeypatch.undo()
+    monkeypatch.setattr(pending, "OUTLINES", kept)
+    first = web.alice.get(page)  # a reading that failed is not kept
+    assert loaded(first) == 1 and parts in first.text
+    again = web.alice.get(page)
+    assert loaded(again) == 0 and parts in again.text
+    assert loaded(web.bob.get(page), 404) == 0
     assert loaded(web.alice.post(page, data=form | {"parts": "1-4"}), 303) == 1
+    assert kept.size()[0] == 1
     assert loaded(web.alice.post(f"{page}/delete", data=form | {"confirm": "yes"}), 303) == 0
-    assert pending_rows(web) == []
+    assert pending_rows(web) == [] and kept.size() == (0, 0)

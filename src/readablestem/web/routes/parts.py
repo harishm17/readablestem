@@ -18,6 +18,7 @@ job of its own. Everything an upload is held to still holds:
 
 from __future__ import annotations
 
+import json
 import logging
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -28,6 +29,7 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import RedirectResponse, Response
 from markupsafe import Markup
+from sqlalchemy import select
 from sqlalchemy.orm import undefer
 
 from readablestem.web import access, events, pending, poll, ranges
@@ -124,15 +126,22 @@ def chooser_context(
     fragment: bool = False,
 ) -> dict[str, Any]:
     """What the chooser page shows. `fragment`: only the preview is wanted (it is fetched
-    while the person types), so the suggestion, which reads the file's outline in a child
-    process, is not made, and the file's bytes are not loaded."""
+    while the person types), so the suggestion is not made. It needs the file's outline, which a
+    child process reads from the file's bytes the first time and is then kept
+    (`pending.OUTLINES`): a repeat loads no bytes."""
     s = ctx.settings
     now = utcnow()
     from readablestem.web.outcome import scan_page_limit
     from readablestem.web.routes.jobs import IMAGE_PAGE_WHAT, Placed, scans_note
 
     with session_scope(ctx.factory) as session:
-        row = owned_pending(session, upload_id, user, content=not fragment)
+        row = owned_pending(session, upload_id, user)
+        outline = None if fragment else pending.OUTLINES.get(row.id, None, "outline")
+        content = None
+        if not fragment and outline is None:
+            content = session.scalar(
+                select(PendingUpload.content).where(PendingUpload.id == row.id)
+            )
         left = pages_left(
             session, user.id, quota=access.page_quota(s, user.access_tier), day=utc_today(now)
         )
@@ -140,7 +149,12 @@ def chooser_context(
         session.expunge(row)
     done = {p for p in (row.done_pages or []) if isinstance(p, int)}
     remaining = row.pages - len(done)
-    chapters = [] if fragment else outline_starts_isolated(bytes(row.content))
+    chapters = json.loads(outline) if outline is not None else []
+    if content is not None:
+        read = outline_starts_isolated(bytes(content))
+        if read is not None:  # a file that could not be read is tried again
+            pending.OUTLINES.put(row.id, None, "outline", json.dumps(read).encode())
+            chapters = read
     suggested = (
         []
         if fragment
@@ -436,6 +450,7 @@ def _remember(ctx: AppContext, upload_id: str, sent: set[int]) -> None:
         row.done_pages = done
         if len(done) >= row.pages:
             session.delete(row)
+            pending.forget([upload_id])
 
 
 @router.post("/uploads/{upload_id}", dependencies=[limited("upload"), Depends(require_csrf)])
@@ -524,6 +539,7 @@ async def discard(request: Request, upload_id: str, user: UserDep) -> Response:
         with session_scope(ctx.factory) as session:
             row = owned_pending(session, upload_id, user)
             session.delete(row)
+            pending.forget([upload_id])
 
     await run_in_threadpool(delete)
     log_event(logger, "pending_discarded", reason="user")

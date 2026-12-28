@@ -15,8 +15,10 @@ result:
 A guess is only a guess: bold is a vector, double-struck is a set (`E` and `P` an operator),
 an arrow or a hat a vector, the nabla an operator, the h-bar a constant, anything else
 "something else". The instructor ticks what to keep and can change what each means; nothing
-is added to a course here. Pure functions over a `DocumentResult`: no model, no database,
-no document text in the output beyond the symbols themselves.
+is added to a course here. Pure functions over a stored result: no model, no database,
+no document text in the output beyond the symbols themselves. Two steps, so that the first can be
+kept for each document (`web.notation`): what one document uses (`used_in`), then what a course's
+documents use together (`suggest`).
 """
 
 from __future__ import annotations
@@ -26,9 +28,11 @@ from collections import Counter
 from collections.abc import Collection, Iterable
 from dataclasses import dataclass
 
+from pydantic import BaseModel
+
 from readablestem.core.mathchars import STYLE_GROUPS, base_char, char_variant
 from readablestem.core.notation import canonical_from_parts, canonical_symbol
-from readablestem.core.types import KEPT_ORIGINAL_STATUSES, DocumentResult, Element, Fix, Kind
+from readablestem.core.types import KEPT_ORIGINAL_STATUSES, Kind, Status
 from readablestem.pipeline import notation_memory
 
 MAX_SUGGESTIONS = 40  # a page of choices, not a wall of them
@@ -46,6 +50,34 @@ _ACCENTED = re.compile(
 _OPERATORS = re.compile(r"\\(?:nabla|hbar)(?![A-Za-z])")
 _PLAIN_VARIANTS = frozenset({"italic", "sans-serif-italic"})  # a maths letter's default
 _OPERATOR_LETTERS = frozenset({"E", "P"})  # double-struck E, P: expectation, probability
+
+
+class _Equation(BaseModel):
+    latex: str
+
+
+class _Fix(BaseModel):
+    element_id: str
+    status: Status
+    equation: _Equation | None = None
+
+
+class _Element(BaseModel):
+    id: str
+    kind: Kind
+    page: int
+    text: str | None = None
+
+
+class _Result(BaseModel):
+    """The few fields of a stored `DocumentResult` that are read here. Checking all of one of 100
+    pages takes a second, for the course page five times."""
+
+    elements: list[_Element] = []
+    fixes: list[_Fix] = []
+
+
+Used = dict[str, tuple[int, int]]  # notation key -> (items that use it, 1-based page of the first)
 
 
 @dataclass(frozen=True)
@@ -94,7 +126,7 @@ def _latex_keys(latex: str) -> set[str]:
 
 def _text_keys(text: str) -> set[str]:
     found = set()
-    for ch in text:
+    for ch in set(text):  # a name lookup for each, and a page has few different ones
         variant = char_variant(ch)
         if variant is None or variant in _PLAIN_VARIANTS:
             continue
@@ -104,20 +136,20 @@ def _text_keys(text: str) -> set[str]:
     return found
 
 
-def _used(fix: Fix | None) -> bool:
+def _in_file(fix: _Fix | None) -> bool:
     return fix is not None and fix.equation is not None and fix.status not in KEPT_ORIGINAL_STATUSES
 
 
-def keys_by_element(result: DocumentResult) -> dict[str, set[str]]:
+def _keys_by_element(result: _Result) -> dict[str, set[str]]:
     """element id -> the notation keys it uses, for the elements that use any."""
-    first: dict[str, Fix] = {}
+    first: dict[str, _Fix] = {}
     for fix in result.fixes:
         first.setdefault(fix.element_id, fix)
     found: dict[str, set[str]] = {}
     for element in result.elements:
         keys: set[str] = set()
         fix = first.get(element.id)
-        if element.kind is Kind.EQUATION and _used(fix) and fix is not None:
+        if element.kind is Kind.EQUATION and _in_file(fix) and fix is not None:
             assert fix.equation is not None
             keys |= _latex_keys(fix.equation.latex)
         if element.text and element.kind in (Kind.EQUATION, Kind.PARAGRAPH, Kind.LIST_ITEM):
@@ -127,23 +159,34 @@ def keys_by_element(result: DocumentResult) -> dict[str, set[str]]:
     return found
 
 
+def used_in(result_json: str) -> Used:
+    """The notation one document uses, from its stored result (the JSON of a `DocumentResult`).
+    Raises ValueError for one that cannot be read."""
+    result = _Result.model_validate_json(result_json)
+    pages = {element.id: element.page + 1 for element in result.elements}
+    used: Used = {}
+    for element_id, keys in _keys_by_element(result).items():
+        page = pages[element_id]
+        for key in keys:
+            count, first = used.get(key, (0, page))
+            used[key] = count + 1, min(first, page)
+    return used
+
+
 def suggest(
-    results: Iterable[DocumentResult],
+    documents: Iterable[Used],
     *,
     known: Collection[str] = (),
     limit: int = MAX_SUGGESTIONS,
 ) -> list[Suggestion]:
-    """The notation the documents use that is not in `known` (keys the course has),
-    most used first, then by page, at most `limit`."""
+    """The notation the documents use (`used_in` of each) that is not in `known` (keys the course
+    has), most used first, then by page, at most `limit`."""
     counts: Counter[str] = Counter()
     first_page: dict[str, int] = {}
-    for result in results:
-        by_id: dict[str, Element] = {e.id: e for e in result.elements}
-        for element_id, keys in keys_by_element(result).items():
-            page = by_id[element_id].page + 1
-            for key in keys:
-                counts[key] += 1
-                first_page[key] = min(first_page.get(key, page), page)
+    for used in documents:
+        for key, (count, page) in used.items():
+            counts[key] += count
+            first_page[key] = min(first_page.get(key, page), page)
     skip = set(known)
     ranked = sorted(
         (key for key in counts if key not in skip),

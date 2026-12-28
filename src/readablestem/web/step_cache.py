@@ -18,7 +18,9 @@ picture) have no element to hang a fix on. Each of their answers is kept as it c
 record whose slot is `ANSWER_SLOT` plus the start of the question's key
 (`models.question.question_key`), and given back to the same question on the next try. The
 key is the question and nothing else, so the answer is read again by whatever code the next
-try runs. Only what was stored before this try began is given back.
+try runs. Only what was stored before this try began is given back. These answers stay when the
+job finishes (`forget`), from the day the privacy page gives for it (`ANSWERS_KEPT_FROM`):
+"Convert it again" on a finished document asks only the questions that changed.
 
 The cache never fails a conversion: a read or write that raises is logged by type and
 counts as a miss. Nothing here is logged with content. Records are document-derived and
@@ -29,6 +31,7 @@ from __future__ import annotations
 
 import logging
 import threading
+from datetime import UTC, date, datetime
 
 from pydantic import ValidationError
 from sqlalchemy import delete, select
@@ -43,6 +46,16 @@ logger = logging.getLogger(__name__)
 # The slot (`StepRecord.element_id`) of a page-level answer: this, then the first
 # characters of its key. No element id starts with it.
 ANSWER_SLOT = "q:"
+
+# The privacy page promises to state a change in what is stored before it takes effect: the day
+# it was first stated there, and the first day (UTC) a finished document keeps its page answers.
+ANSWERS_KEPT_STATED = date(2026, 12, 28)
+ANSWERS_KEPT_FROM = date(2027, 1, 4)
+
+
+def answers_kept() -> bool:
+    """Whether a document that finishes now keeps its page answers. The privacy page says which."""
+    return datetime.now(UTC).date() >= ANSWERS_KEPT_FROM
 
 
 def _slot(key: str) -> str:
@@ -171,5 +184,11 @@ class DbStepCache:
 
 
 def forget(session: Session, job_id: str) -> None:
-    """Delete a job's records (it finished and cannot be tried again, or it is deleted)."""
-    session.execute(delete(StepRecord).where(StepRecord.job_id == job_id))
+    """Delete the element steps of a job that finished with nothing left to try again. Its
+    page-level answers stay until the document is deleted (`ops.retention.delete_jobs`): they are
+    paid for, and good for any later conversion of the document that asks the same question. (A
+    step's `Fix` is good for this release's code only.) Before `ANSWERS_KEPT_FROM` they go too."""
+    records = delete(StepRecord).where(StepRecord.job_id == job_id)
+    if answers_kept():
+        records = records.where(StepRecord.element_id.not_like(f"{ANSWER_SLOT}%"))
+    session.execute(records)

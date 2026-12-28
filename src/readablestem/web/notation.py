@@ -22,13 +22,14 @@ logs or events (ids and counts only), and they are erased with the user
 
 from __future__ import annotations
 
+import json
 import unicodedata
 from collections.abc import Generator, Iterable
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime
 
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import Text, cast, delete, func, select, update
 from sqlalchemy.orm import Session, sessionmaker
 
 from readablestem.config import Settings
@@ -55,6 +56,7 @@ from readablestem.web.db import (
     ReviewEdit,
     utcnow,
 )
+from readablestem.web.page_images import RenderCache
 
 MAX_NAME_CHARS = 200  # courses.name
 MAX_NOTE_CHARS = 200  # notation_entries.note
@@ -427,14 +429,45 @@ def _views(found: list[notation_suggest.Suggestion]) -> list[SuggestionView]:
     return [SuggestionView(s.canonical, s.words, s.latex, s.meaning, _where(s)) for s in found]
 
 
-def _results(rows: Iterable[Job]) -> list[DocumentResult]:
-    out = []
-    for job in rows:
-        try:
-            out.append(DocumentResult.model_validate(job.result_json or {}))
-        except ValueError:  # a result that no longer validates: nothing to read from it
-            continue
-    return out
+# What each document uses is kept in memory by all that a change of its result changes, so a write
+# has to tell nobody: a course page would otherwise read its latest results at every view. It is
+# looked up only for the documents of a course the route has checked, leaves `KEEP_S` after it was
+# last asked for, and at once when the document is deleted in this process (`forget_job`).
+KEEP_S = 10 * 60
+USED = RenderCache(1024 * 1024, keep_s=KEEP_S, from_use=True)  # 1 to 10 KB for a document
+# `result_version` is a review write and `output_version` any other new file of the document. The
+# last two are for the file made again, which can change the result and neither count.
+_MADE_FROM = (
+    Job.id,
+    Job.attempts,
+    Job.result_version,
+    Job.output_version,
+    Job.html_stale,
+    Job.html_version,
+)
+
+
+def forget_job(job_ids: Iterable[str]) -> None:
+    """Drop what is kept of these jobs (they were deleted or expired)."""
+    USED.forget_job(job_ids)
+
+
+def _used_in(session: Session, job_id: str, made_from: tuple) -> notation_suggest.Used:
+    kept = USED.get(job_id, made_from, "used")
+    if kept is not None:
+        return {key: (count, page) for key, (count, page) in json.loads(kept).items()}
+    # Read with the text, in one statement: the result may have changed since `made_from` was.
+    text = cast(Job.result_json, Text).label("text")
+    row = session.execute(select(*_MADE_FROM, text).where(Job.id == job_id)).one_or_none()
+    if row is None:
+        return {}
+    try:
+        used = notation_suggest.used_in(row.text or "")
+    except ValueError:  # a result that no longer validates: nothing to read from it
+        used = {}
+    USED.drop_job(job_id)
+    USED.put(job_id, tuple(row)[:-1], "used", json.dumps(used).encode())
+    return used
 
 
 def course_suggestions(
@@ -445,23 +478,17 @@ def course_suggestions(
     Empty with the feature off or when the course has no room left."""
     if len(course.notation) >= MAX_ENTRIES:
         return []
+    asked = select(*_MADE_FROM).where(
+        Job.course_id == course.id, Job.status == JobStatus.DONE, Job.result_json.is_not(None)
+    )
     if job is not None:
-        if job.course_id != course.id or job.status != JobStatus.DONE or not job.result_json:
-            return []
-        jobs: list[Job] = [job]
+        asked = asked.where(Job.id == job.id)
     else:
-        jobs = list(
-            session.scalars(
-                select(Job)
-                .where(Job.course_id == course.id, Job.status == JobStatus.DONE)
-                .where(Job.result_json.is_not(None))
-                .order_by(Job.created_at.desc())
-                .limit(SUGGESTION_DOCUMENTS)
-            )
-        )
+        asked = asked.order_by(Job.created_at.desc()).limit(SUGGESTION_DOCUMENTS)
+    used = [_used_in(session, row.id, tuple(row)) for row in session.execute(asked).all()]
     known = {r.canonical for r in course.notation}
     room = MAX_ENTRIES - len(course.notation)
-    found = notation_suggest.suggest(_results(jobs), known=known, limit=room)
+    found = notation_suggest.suggest(used, known=known, limit=room)
     return _views(found[: notation_suggest.MAX_SUGGESTIONS])
 
 

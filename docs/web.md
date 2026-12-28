@@ -1195,7 +1195,8 @@ person is sent to `/uploads/{id}`:
 - **The page** suggests parts (`ranges.suggest_parts(total, limit, taken, left=, chapters=)`): as few as fit and
   of nearly equal size; the first sized to the pages left today, so one is never suggested that today's pages
   can't start; and where the PDF has top-level bookmarks (`pdf_probe outline`, read in the child process; none
-  or a failure means even cuts) a part ends before the latest chapter start that leaves it at least half the
+  or a failure means even cuts; read the first time the page is opened, then kept in memory, `pending.OUTLINES`,
+  until 10 minutes after it was last asked for or the file is deleted) a part ends before the latest chapter start that leaves it at least half the
   limit. The summary says from one count (`ranges.schedule`) which parts start now and which can start after the
   reset. The page does not start the later ones: the file stays, and they are sent again.
 - **One field.** The text box `#parts` is the form's one field: one part on each line, ranges with a hyphen,
@@ -1631,6 +1632,11 @@ Every form is a plain POST with the CSRF token and an error summary linked to th
   letters in the PDF's text), up to 40, each with a guessed meaning. Nothing is added until the
   instructor checks symbols and posts them (`/courses/{id}/suggestions`); the offer is worked out again
   on the server, so only symbols the documents use are taken. They are saved with source "document".
+  Of a stored result only the few fields that say it are read (`notation_suggest.used_in`), and the
+  web process keeps the symbols of each document in memory (`notation.USED`: at most 1 MB, 10
+  minutes after they were last asked for) by the document's attempt, `result_version`,
+  `output_version`, `html_stale` and `html_version`, so any change of the result is read again. They
+  are looked up only for a course the request may see, and leave with the document as drafts do.
   Macros in a LaTeX source are not seen, because the PDF holds the expanded symbols.
 - **Worker.** `notation.conversion_options` loads the course's symbols when the job runs, so a symbol
   added while it waits is used.
@@ -2134,9 +2140,14 @@ for a try), and has a spend cap of its own: `jobs.cap_base_usd` and `jobs.cap_ba
 what the job had spent when the re-run began, and the caps (`worker.job_caps`, and the equation
 read's budget in `web/reread.py`) count from there, so a document that used most of its cap the
 first time can be read again. `jobs.rerun_version` records the version it was started for, so it
-is offered once for each version. It is never offered where "Try again" or "Convert the missing items" is, nor on a sample. The finished steps of a finished document are not kept (`forget_steps`),
-so the re-run asks the model again for all of it, up to its cap, until raw answers are kept for
-the job's life.
+is offered once for each version. It is never offered where "Try again" or "Convert the missing
+items" is, nor on a sample. The model's answers about whole pages stay with a document that finishes on or after
+2027-01-04 (`step_cache.ANSWERS_KEPT_FROM`, the day the privacy page gives), so
+the re-run asks only for a page whose question changed (its picture, its text, the prompt, the
+model or the answer format), and "Convert the remaining pages" asks only for the pages not read
+before. Its element steps are not kept (`forget_steps`) and are asked again. A reading that came out
+badly comes back the same while its question is the same: uploading the file as a new document
+reads it afresh.
 
 **A new run that does not finish.** A finished document that is converted again ("Convert it
 again", "Convert the remaining pages", "Convert the missing items") keeps its result, crops,
@@ -2189,8 +2200,9 @@ and of 3 give-backs by a stopped worker count from there). What it does not do:
   model gave it, under the key of its question (`models.question.question_key`, the key of
   the answers file), and a retry gets it back for the same question and reads it with
   whatever code it runs; only answers stored before the retry began are given back. When a
-  job finishes with nothing a retry could improve, its records are deleted at once; the
-  rest go with the job.
+  job finishes with nothing a retry could improve, its element steps are deleted at once; its
+  page answers stay for "Convert it again" (from 2027-01-04 on) and go with the document (`ops.retention.delete_jobs`:
+  its owner deletes it, its keeping time ends, or the account is erased).
 - **Lose decisions.** A partly converted result keeps what the person decided: the new
   result inherits the job's own earlier decisions item by item (`web/carry.py`, the same
   rules as for a revised upload), no `ReviewEdit` is added (they already are the job's) and

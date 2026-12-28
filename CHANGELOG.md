@@ -93,6 +93,11 @@
   work, not 53.
 - When Google does not answer as somebody signs in, the page says so and asks to try again in a few minutes,
   as it did for Microsoft, not that something went wrong here.
+- A course page no longer reads its five latest documents in full at every view: with five of 100 pages it takes
+  about 50 ms of server time, not 1,400, and the first view 420. The Symbols page of a long handwritten
+  document comes in less than half the time.
+- The page chooser no longer reads a large file at every view. Opened again within 10 minutes, one of 300 to 500
+  pages takes about 10 ms of server time, not 600 to 950.
 
 ## Pipeline 0.5.42, render 19 (2026-12-27): the whole site redrawn and reworded, and review asks only what matters
 

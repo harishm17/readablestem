@@ -23,7 +23,9 @@ from fixtures.web.support import (
     token,
 )
 from readablestem.core.notation import canonical_symbol
+from readablestem.web import notation
 from readablestem.web.db import CourseNotation, session_scope
+from readablestem.web.page_images import RenderCache
 
 BOLD_D = canonical_symbol(r"\mathbf{d}")
 REALS = canonical_symbol(r"\mathbb{R}")
@@ -152,6 +154,34 @@ def test_only_the_owner_can_add_to_a_course_or_use_a_job(web):
     mismatch = post(web.browser, f"/courses/{other}/suggestions", "/courses", job=job_id, **fields)
     assert mismatch.status_code == 404  # the job belongs to another course
     assert entries(web) == []
+
+
+def test_the_offer_follows_each_change_of_a_document_and_goes_with_it(web, monkeypatch):
+    kept = RenderCache(1024 * 1024)
+    monkeypatch.setattr(notation, "USED", kept)
+    course_id = new_course(web.browser)
+    job_id = converted(web, course_id)
+    path = f"/courses/{course_id}"
+    first = web.browser.get(path).text
+    assert REALS in form_of(first)[1]["key"]
+    assert form_of(web.browser.get(path).text) == form_of(first)
+    assert kept.size()[0] == 1
+    # kept for the owner's course page only
+    bob = web.client()
+    login(bob, BOB)
+    assert bob.get(path).status_code == 404
+    # the one equation with a double-struck R is kept as a picture: its symbol is no longer used
+    review = f"/jobs/{job_id}/review"
+    version = re.search(r'name="version" value="(\d+)"', web.browser.get(review).text)
+    assert version is not None
+    fields = {"action": "reject", "version": version.group(1)}
+    assert post(web.browser, f"{review}/p1-e3", review, **fields).status_code == 303
+    left = form_of(web.browser.get(path).text)[1]["key"]
+    assert REALS not in left and BOLD_D in left
+    assert kept.size()[0] == 1  # the version before is gone
+    assert post(web.browser, f"/jobs/{job_id}/delete", review, confirm="yes").status_code == 303
+    assert kept.size() == (0, 0)
+    assert "/suggestions" not in web.browser.get(path).text
 
 
 def test_symbols_and_course_names_never_reach_the_logs(web, caplog):
