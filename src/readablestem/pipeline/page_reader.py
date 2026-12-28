@@ -492,6 +492,10 @@ VOCABULARY: Final = Vocabulary(
         # how many rows or columns a table cell covers (read as a whole number from 1 up)
         "rowspan": (None, frozenset({"td", "th"})),
         "colspan": (None, frozenset({"td", "th"})),
+        # the number a list starts at, or an item has, in HTML's own way (whole numbers). The prompt
+        # asks for `data-label`; an answer that wrote these still says what the page prints
+        "start": (None, frozenset({"ol"})),
+        "value": (None, frozenset({"li"})),
         "data-alt": (None, frozenset({"mark"})),  # the other reading; "" is "unclear"
         "data-kind": (
             # on pre: program | algorithm; on a facts li: label | entity | relation | value;

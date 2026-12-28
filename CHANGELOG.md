@@ -29,6 +29,19 @@
 - Gene symbols set apart by spaces are read apart: “v g, b, p r”. Two pauses in a row are one.
 - The demo opens at once, also for the first visitors after an update. Its pictures are made with each release
   and not while a visitor waits, and its pages are prepared once for everybody.
+- In a table, a footnote's mark after a formula is no longer read as a power of it, a “<” or “>” beside a
+  formula is no longer lost, and a formula that cannot be read is shown as it was written, in brackets.
+- A table with a second row of column headers, or with a new set of headers further down, names each value
+  by the headers above it. A place for an answer in a table says “answer blank”; an empty cell says “blank”.
+- Listen counts the empty cells of a row that is mostly empty, says how deep a line of Python stands when that
+  changes, and keeps the punctuation of code.
+- Handwritten, struck-out, bold, italic and highlighted words keep the formula they hold, also in tables.
+  “Handwritten” and “deleted” used to stop at the formula or were lost.
+- The printed choice an answer key sets in bold is said as marked whatever its words are, not only for T and F
+  or yes and no.
+- Bold words and blanks in the steps of an algorithm are kept.
+- Code in a figure or a table cell keeps its lines, and a figure that is only code or text is read as that text.
+- A numbered list that starts at another number than 1 keeps its numbers.
 - A long document opened to read shows its words first and its pictures as they arrive. On a slow connection
   the words of 100 pages are there after 3 to 4 seconds, not 49. The downloaded file is unchanged.
 - The site has a new layout and shorter words. Review asks one question at a time, with its answers in rows

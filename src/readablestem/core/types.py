@@ -289,6 +289,19 @@ MAX_TABLE_COLS = 60
 MAX_TABLE_CELLS = 5000
 
 
+# The marks a part of a maths cell can have (`CellPart`).
+CELL_PART_MARKS: tuple[RunKind, ...] = (
+    "deleted", "handwritten", "highlight", "strong", "emphasis", "code",
+)  # fmt: skip
+
+
+class CellPart(BaseModel):
+    """A part of a maths cell's LaTeX and the marks that cover it (`CELL_PART_MARKS`)."""
+
+    latex: str
+    marks: list[RunKind] = Field(default_factory=list, exclude_if=lambda v: not v)
+
+
 class TableCell(BaseModel):
     """One cell of a `TableGrid`, anchored at (row, col), 0-based, and covering
     `row_span` x `col_span` slots.
@@ -316,13 +329,23 @@ class TableCell(BaseModel):
     # (`pipeline.table_math`).
     equation_id: str | None = Field(default=None, exclude_if=lambda v: v is None)
     # Words of `text` the source sets in bold, italic or a fixed-pitch face (a Word or LaTeX
-    # table; `strong`, `emphasis`, `code`, `highlight` runs, offsets into `text`). A PDF's
-    # cells have none, and a cell with maths has none.
+    # table; `strong`, `emphasis`, `code`, `highlight` runs, offsets into `text`), or that a page
+    # shows so. A cell with maths has none.
     runs: list[Run] = Field(default_factory=list, exclude_if=lambda v: not v)
     # Words of `text` that link to a web address or to a place in the document (a Word or LaTeX
     # table: a web address, a reference, a citation; "uri" and "internal" links, offsets into
-    # `text`). A PDF's cells have none, and a cell with maths has none.
+    # `text`), and footnote marks that link to their footnote. A cell with maths has only marks
+    # that stand after the maths (`marks_at`).
     links: list[Link] = Field(default_factory=list, exclude_if=lambda v: not v)
+    # Footnote marks with no footnote on the page: raised, as `Element.script_runs` are.
+    script_runs: list[ScriptRun] = Field(default_factory=list, exclude_if=lambda v: not v)
+    # A cell with maths and footnote marks at its end: where in `text` the marks start. They are
+    # no part of `latex`, and are written after the maths.
+    marks_at: int | None = Field(default=None, exclude_if=lambda v: v is None)
+    # A cell with maths in which something is struck, handwritten, bold, italic or highlighted:
+    # its LaTeX in the parts these marks cut it into. Used only while the parts make `latex`:
+    # an edit of the cell's LaTeX takes the marks off, as an edit of a text cell does.
+    parts: list[CellPart] = Field(default_factory=list, exclude_if=lambda v: not v)
     # Transcriber's notes standing in this cell (`Note`, offsets into `text`): written after the
     # words they stand at, never as part of them.
     notes: list[Note] = Field(default_factory=list, exclude_if=lambda v: not v)
@@ -750,6 +773,9 @@ class Run(_Span):
     # An "unsure" run: the other reading of these words ("" when the reader says only that they
     # are unclear on the page). Left out of the JSON for every other run.
     alt: str = Field(default="", exclude_if=lambda v: not v)
+    # A "strong" or "highlight" run that picks one of several choices the page prints (the bold
+    # option of a list): said as marked (`inline_text.MARKED_BEFORE`).
+    picked: bool = Field(default=False, exclude_if=lambda v: not v)
 
 
 # What a transcriber's note says (`Note.kind`): "look": how the page looks (colour that groups

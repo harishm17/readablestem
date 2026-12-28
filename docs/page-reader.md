@@ -214,8 +214,9 @@ the student's page too, and is said to be approximate. The marks it makes where 
   about the page. Everything else the reader writes is kept somewhere: words between blocks are a
   paragraph, a block inside a list item or definition stays inside it, blocks
   in a cell are its lines, any part of a figure is a line of its long description, a caption
-  beside a table or figure is its caption (else a paragraph), a plain table in a figure with a
-  description is a table after the figure, and an element the build drops (a script, a `math`)
+  beside a table or figure is its caption (else a paragraph), a plain table and code in a figure with a
+  description are blocks after the figure (a figure that is only writing is that writing in its
+  place, with its caption), and an element the build drops (a script, a `math`)
   leaves a doubt mark. It sits on the page's first paragraph or list item; a page with none has it on its first table or figure;
   a page of only headings and display equations has it on the first of them once the steps have
   made their cards. The page's record counts the notes placed (`omitted_note_placed`), the ones

@@ -68,6 +68,10 @@ def test_a_footnote_is_announced_and_code_is_read_line_by_line():
     items = listen.build_transcript(
         doc(
             "<main><pre><code>for i in x:\n    print(i)</code></pre>"
+            # (braces and labels are read out: the indentation adds nothing)
+            "<pre><code>main:\n    push a\n.L2:\n    ret</code></pre>"
+            "<p>Run <code>git add .</code> , then <code>S -&gt; a . B</code></p>"
+            '<div class="algorithm"><ul><li>skip ;</li><li>;</li></ul></div>'
             '<div role="doc-footnote" lang="fr"><p>12 Voir la note. <a role="doc-backlink" '
             'href="#r">Back</a></p></div><div role="doc-footnote"><p>100 mL is used.</p></div>'
             "</main>"
@@ -76,7 +80,11 @@ def test_a_footnote_is_announced_and_code_is_read_line_by_line():
     spoken = said(items)
     note = next(i for i in items if i.say.startswith("Footnote 12: Voir la note."))
     assert note.lang == "fr" and "Footnote: 100 mL is used." in spoken
-    assert spoken.index("Code, 2 lines: for i in x:") + 1 == spoken.index("print(i)")
+    assert spoken.index("Code, 2 lines: for i in x:") + 1 == spoken.index("level 2: print(i)")
+    assert "push a" in spoken and "ret" in spoken
+    # a space before a mark is the author's in code, and only there
+    assert "Run git add ., then S -> a . B" in spoken
+    assert "skip ;" in spoken and ";" in spoken
 
 
 def test_a_numbered_list_says_the_number_the_page_draws_before_each_item():
@@ -231,6 +239,25 @@ def test_table_is_announced_with_size_headers_and_rows_with_their_headers():
     assert "Row 1 of 1: Name; blank; Phone; 5" in said(listen.build_transcript(doc(form)))
     unfilled = form.replace("<td>5</td>", "<td></td>")
     assert "Row 1 of 1: Name; blank; Phone; blank" in said(listen.build_transcript(doc(unfilled)))
+
+
+def test_a_row_mostly_empty_counts_its_blanks_and_a_title_is_said_once():
+    head = "<tr><th colspan='6'>Disk trace</th></tr>"
+    head += "<tr><th>op</th>" + "".join(f"<th>b{n}</th>" for n in range(1, 6)) + "</tr>"
+    empty = "<td></td>"
+    rows = [
+        f"<th scope='row'>read</th><td>r</td>{empty * 4}",
+        f"<th scope='row'>data</th>{empty * 5}",
+        empty * 6,
+    ]
+    table = f"<thead>{head}</thead>" + "".join(f"<tr>{row}</tr>" for row in rows)
+    spoken = said(listen.build_transcript(doc(f"<main><table>{table}</table></main>")))
+    assert spoken[-4:] == [
+        "Table, Disk trace, 3 rows, 6 columns. Column headers: op, b1, b2, b3, b4, b5",
+        "Row 1 of 3: read; b1: r; the other 4 blank",
+        "Row 2 of 3: data; 5 blank",
+        "Row 3 of 3: 6 blank",
+    ]
 
 
 def test_every_item_has_an_id_from_its_element_that_is_stable_and_unique():

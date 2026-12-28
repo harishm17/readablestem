@@ -29,9 +29,9 @@ cross-references", "Language"):
   struck text and outside raised and lowered text, so every combination nests: the text is cut at
   each edge of each run, and a piece is wrapped in the tags of the runs that cover it. The
   kinds may overlap each other (bold and italic on the same words); two runs of one kind
-  that overlap are one run, the earliest. An inline equation is never inside one (a run
-  that reaches a marker is written in two pieces around it), and neither is a blank or a
-  checkbox.
+  that overlap are one run, the earliest. An inline equation a run covers is inside its tag,
+  as it is inside struck and handwritten words, except in `<code>`; a blank or a checkbox is
+  never inside one (the run is written in pieces around it).
   A kept line end (`Element.runs`, kind "break": a poem's line, an address line) is the one
   space it covers, written as `<br>` in its place, inside whatever else covers it.
 - `passage_attrs`: ` lang="..."` on the element's own block (`<p>`, `<li>`, `<h2>`...)
@@ -100,6 +100,8 @@ TOKEN_KINDS = ("blank", "checkbox")
 # by `layout._mark_blanks`) and a printed checkbox: ballot box, with check, with X.
 TOKEN_RE = re.compile(r"_{3,}|[☐☑☒]")
 BLANK_WORDS = "blank"
+# In a table's cell: an empty cell is "blank" too, and a student has to know which to fill in.
+CELL_BLANK_WORDS = "answer blank"
 FILLED_WORDS = "blank, filled in: "  # a form field that has a value (SW39)
 CHECKBOX_WORDS = {"not checked": "Checkbox, not checked: ", "checked": "Checkbox, checked: "}
 CHECKED_BOXES = frozenset("\u2611\u2612")  # ballot box with check, ballot box with X
@@ -123,7 +125,10 @@ HANDWRITTEN_BEFORE = "handwritten: "
 HANDWRITTEN_AFTER = " end handwritten"
 HANDWRITTEN_CLASS = "handwritten-run"
 # Printed choices of which emphasis picks one ("**T** F" in an answer key): a screen reader and a
-# braille display do not say bold, so the picked one is said as marked (`_picked`).
+# braille display do not say bold, so the picked one is said as marked (`_picked`). The choices
+# are known by what stands on the line: slashes between them ("increase / **no change**"), or
+# letters and words that are choices wherever they stand side by side (`CHOICES_RE`). Those that
+# only the page round the line shows are picked before (`Run.picked`).
 MARKED_BEFORE = "marked: "
 MARKED_AFTER = " end marked"
 # (No comma, "Yes, no ..." is prose, and no opening bracket alone.)
@@ -259,7 +264,8 @@ def render_inline_text(
             )
     if not (links or scripts or struck or tokens or styled or line_ends or hand or notes):
         return _plain(text, placed)
-    picked = _picked(text, styled)
+    code = element is not None and element.preformatted
+    picked = [] if code or not styled else _picked(text, styled, line_ends)
     segments = _segments(
         text,
         placed,
@@ -361,25 +367,35 @@ def token_runs_in(text: str) -> list[Run]:
     ]
 
 
-def words_holder(text: str, links: Sequence[Link] = (), runs: Sequence[Run] = ()) -> Element:
+def words_holder(
+    text: str,
+    links: Sequence[Link] = (),
+    runs: Sequence[Run] = (),
+    scripts: Sequence[ScriptRun] = (),
+    *,
+    blank: str = "",
+) -> Element:
     """An element for words that have none of their own (a caption, a table cell), so they
-    are written as an element's text is: its `links` and `runs` (offsets into `text`), and
-    the blanks and checkboxes it shows (`token_runs_in`)."""
+    are written as an element's text is: its `links`, `runs` and raised `scripts` (offsets into
+    `text`), and the blanks and checkboxes it shows (`token_runs_in`). `blank`: what its blanks
+    are called, when that is not `BLANK_WORDS`."""
     marked = sorted([*runs, *token_runs_in(text)], key=lambda r: (r.start, r.end))
+    if blank:
+        marked = [r.model_copy(update={"alt": blank}) if r.kind == "blank" else r for r in marked]
     return Element(
         id="words", kind=Kind.PARAGRAPH, page=0, bbox=(0, 0, 0, 0), order=0,
-        text=text, links=list(links), runs=marked,
+        text=text, links=list(links), runs=marked, script_runs=list(scripts),
     )  # fmt: skip
 
 
-def render_words(text: str, links: Sequence[Link] = ()) -> str:
+def render_words(text: str, links: Sequence[Link] = (), *, blank: str = "") -> str:
     """`text`, words with no element of their own (a caption, a table cell), as HTML: escaped,
     with `links` (offsets into `text`, a Word or LaTeX source's caption) and its blanks and
     checkboxes written as an element's are. A `\\n` in them is the end of a line (`<br>`)."""
     ends = [Run(start=i, end=i + 1, kind="break") for i, c in enumerate(text) if c == "\n"]
     if not links and not ends and not TOKEN_RE.search(text):
         return escape_text(text)
-    holder = words_holder(text, links, ends)
+    holder = words_holder(text, links, ends, blank=blank)
     return render_inline_text(text, element=holder, equation=lambda _id: None)
 
 
@@ -393,6 +409,51 @@ def _plain(text: str, placed: dict[int, tuple[int, str]]) -> str:
         pos = end
     out.append(escape_text(text[pos:]))
     return "".join(out)
+
+
+# What ends a row of choices divided by slashes, and the slashes: those with space round them, or
+# those without where the line has no other.
+_ROW_END = re.compile(r"[:;?()\[\]]|\.(?=\s)")
+_SLASHES = (re.compile(r"\s+/\s+"), re.compile(r"/"))
+_FORMULA = "\ufffc"  # (stands for each character of an inline equation's marker)
+
+
+def _divided(line: str) -> list[list[tuple[int, int]]]:
+    """The rows of choices divided by slashes on a line (each choice as offsets). Each choice has
+    a letter or a formula ("8/10" is a score); one letter or a formula against another with no
+    space between may be a fraction ("m/s"), so they are none."""
+    rows = []
+    edges = [-1, *(m.start() for m in _ROW_END.finditer(line)), len(line)]
+    for start, end in ((a + 1, b) for a, b in pairwise(edges)):
+        slash = _SLASHES[0] if _SLASHES[0].search(line, start, end) else _SLASHES[1]
+        cuts = [(start, start), *(m.span() for m in slash.finditer(line, start, end)), (end, end)]
+        row = []
+        for (_, a), (b, _) in pairwise(cuts):
+            words = line[a:b].rstrip(" .,!")
+            row.append((a + len(words) - len(words.lstrip()), a + len(words)))
+        letters = [sum(c.isalpha() for c in line[a:b]) for a, b in row]
+        formulas = [_FORMULA in line[a:b] for a, b in row]
+        spaced = slash is _SLASHES[0]
+        if len(row) > 1 and all(
+            n + f > 0 if spaced else n > 1 and not f for n, f in zip(letters, formulas, strict=True)
+        ):
+            rows.append(row)
+    return rows
+
+
+def _side_by_side(line: str) -> list[list[tuple[int, int]]]:
+    """The choices `CHOICES_RE` finds on a line (each as offsets), but not a part of a longer row
+    of the same letters (a line of a truth table: "F T F F T")."""
+    rows = []
+    for choices in CHOICES_RE.finditer(line):
+        words = [w for w in re.finditer(r"\w+", choices.group()) if w.group() != "or"]
+        same = {w.group() for w in words}
+        before = re.search(r"(\w+)[\s()\[\]/|]*$", line[: choices.start()])
+        after = re.match(r"[\s()\[\]/|]*(\w+)", line[choices.end() :])
+        if any(m is not None and m[1] in same for m in (before, after)):
+            continue
+        rows.append([(choices.start() + w.start(), choices.start() + w.end()) for w in words])
+    return rows
 
 
 def _segments(
@@ -444,15 +505,13 @@ def _segments(
             ),
             None,
         )
-        # Maths and blanks are written as they are: no style tag goes round them.
-        styles = (
-            ()
-            if maths is not None or token is not None
-            else tuple(
-                kind
-                for kind in STYLE_TAGS
-                if any(r.start <= start and end <= r.end for r in styled.get(kind, ()))
-            )
+        # A blank is written as it is: no style tag goes round it. (Nor `<code>` round maths.)
+        styles = tuple(
+            kind
+            for kind in STYLE_TAGS
+            if token is None
+            and (maths is None or kind != "code")
+            and any(r.start <= start and end <= r.end for r in styled.get(kind, ()))
         )
         line_end = maths is None and any(r.start <= start and end <= r.end for r in line_ends)
         written = any(r.start <= start and end <= r.end for r in hand)
@@ -465,20 +524,30 @@ def _segments(
     return segments
 
 
-def _picked(text: str, styled: Mapping[str, Sequence[Run]]) -> list[tuple[int, int]]:
-    """Where the text has several printed choices of which one alone is highlighted, or else
-    bold: that one. A question all in bold still says which answer is highlighted."""
-    found = []
-    for choices in CHOICES_RE.finditer(text):
-        words = [w for w in re.finditer(r"\w+", choices.group()) if w.group() != "or"]
-        spans = [(choices.start() + w.start(), choices.start() + w.end()) for w in words]
-        for kind in ("highlight", "strong"):
-            runs = styled.get(kind, ())
-            covered = [s for s in spans if any(r.start <= s[0] and s[1] <= r.end for r in runs)]
-            if len(covered) == 1:
-                found += covered
-                break
-    return found
+def _picked(
+    text: str, styled: Mapping[str, Sequence[Run]], line_ends: Sequence[Run]
+) -> list[tuple[int, int]]:
+    """Where a line of the text has several printed choices of which one alone is highlighted, or
+    else bold: that one. A question all in bold still says which answer is highlighted."""
+    found = [(r.start, r.end) for runs in styled.values() for r in runs if r.picked]
+    words = INLINE_MARKER_RE.sub(lambda m: _FORMULA * len(m[0]), text)
+    edges = [(0, 0), *((r.start, r.end) for r in line_ends), (len(text), len(text))]
+    for (_, first), (last, _) in pairwise(edges):
+        line = words[first:last]
+        for row in (*_side_by_side(line), *_divided(line)):
+            spans = [(first + a, first + b) for a, b in row]
+            for kind in ("highlight", "strong"):
+                runs = styled.get(kind, ())
+                covered = [s for s in spans if any(r.start <= s[0] and s[1] <= r.end for r in runs)]
+                touched = [s for s in spans if any(r.start < s[1] and s[0] < r.end for r in runs)]
+                if len(covered) == 1 and covered == touched:
+                    found += covered
+                    break
+    apart: list[tuple[int, int]] = []
+    for start, end in sorted(found):
+        if not apart or start >= apart[-1][1]:
+            apart.append((start, end))
+    return apart
 
 
 def _stacked(segments: Sequence[_Segment]) -> bool:
@@ -486,13 +555,14 @@ def _stacked(segments: Sequence[_Segment]) -> bool:
     return any(a.script and b.script and a.script != b.script for a, b in pairwise(segments))
 
 
-def _token(kind: str, shown: str) -> str:
-    """A blank or a checkbox as the page printed it, with the words that say it."""
+def _token(kind: str, shown: str, blank: str) -> str:
+    """A blank or a checkbox as the page printed it, with the words that say it (`blank`: a
+    blank's)."""
     if kind == "blank" and shown.strip("_"):  # a filled field: its value is what is said
         return f'<span class="blank">{_hidden(FILLED_WORDS)}{escape_text(shown)}</span>'
     if kind == "blank":
         return (
-            f'<span class="blank">{_hidden(BLANK_WORDS)}'
+            f'<span class="blank">{_hidden(blank)}'
             f'<span aria-hidden="true">{escape_text(shown)}</span></span>'
         )
     state = "checked" if shown in CHECKED_BOXES else "not checked"
@@ -510,6 +580,8 @@ def _inner(text: str, segments: Sequence[_Segment], tokens: Sequence[Run] = ()) 
     i = 0
     while i < len(segments):
         seg = segments[i]
+        starts, ends = seg.picked
+        out.append(_hidden(MARKED_BEFORE) if starts else "")
         if seg.token is not None:
             # One run cut by a link or struck edge is written once, whole, where it
             # starts: its later pieces may be in another group of the callers above.
@@ -518,7 +590,8 @@ def _inner(text: str, segments: Sequence[_Segment], tokens: Sequence[Run] = ()) 
                 word_before = run.kind == "blank" and text[: run.start][-1:].isalnum()
                 word_after = run.kind == "blank" and text[run.end :][:1].isalnum()
                 out.append(" " if word_before else "")  # "Score____" is not said "Scoreblank"
-                out.append(_token(run.kind, text[run.start : run.end]))
+                said = run.alt or BLANK_WORDS
+                out.append(_token(run.kind, text[run.start : run.end], said))
                 out.append(" " if word_after else "")
         elif seg.maths:
             out.append(seg.maths)
@@ -534,14 +607,13 @@ def _inner(text: str, segments: Sequence[_Segment], tokens: Sequence[Run] = ()) 
                 # Text order for the reader; the raised run is drawn on top (`SCRIPT_STACK`).
                 css = STACK_CLASS if tag == "sup" else f"{STACK_CLASS} {STACK_LOW_FIRST}"
                 out.append(f'<span class="{css}">{this}{that}</span>')
+                ends = ends or following.picked[1]
                 i += 1
             else:
                 out.append(this)
         else:
-            starts, ends = seg.picked
-            out.append(_hidden(MARKED_BEFORE) if starts else "")
             out.append(escape_text(text[seg.start : seg.end]))
-            out.append(_hidden(MARKED_AFTER) if ends else "")
+        out.append(_hidden(MARKED_AFTER) if ends else "")
         i += 1
     return "".join(out)
 
