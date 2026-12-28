@@ -558,7 +558,7 @@ job is claimed, the running conversions are cancelled so no more model calls are
 leases end now so another run requeues them immediately instead of after two minutes). Then uvicorn
 takes no new connection and lets the requests under way finish for at most 25 seconds
 (`GRACEFUL_SHUTDOWN_S`), so an upload that a deploy meets half way is still taken and the new deployment converts
-it; one that needs longer ends in an error page and has to be sent again. The app's shutdown then
+it; one that needs longer ends in a server error and has to be sent again. The app's shutdown then
 makes sure both workers are stopped (3 seconds in all). With nothing under way the process is gone in under a
 second. When the two numbers change, `drainingSeconds` is raised first and lowered last. If the process is killed before the lease is
 ended, the lease runs out and the job is requeued by the next worker. The requeued job restarts
