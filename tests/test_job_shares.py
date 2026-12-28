@@ -12,6 +12,8 @@ and deletion do."""
 
 from __future__ import annotations
 
+import base64
+import os
 import re
 from datetime import timedelta
 from unittest.mock import patch
@@ -23,6 +25,7 @@ from fixtures.web.support import (
     ALICE,
     BOB,
     WebEnv,
+    as_current,
     cookie_payload,
     csrf_from,
     job_id_from,
@@ -32,7 +35,7 @@ from fixtures.web.support import (
 )
 from readablestem.core.types import Status
 from readablestem.ops import retention as purge
-from readablestem.web import auth, shares
+from readablestem.web import auth, output, shares, view_pictures
 from readablestem.web.db import (
     Course,
     CourseGrant,
@@ -43,8 +46,9 @@ from readablestem.web.db import (
     session_scope,
     utcnow,
 )
+from readablestem.web.routes import jobs
 from readablestem.web.views import audience_of
-from test_audit_authz import ROUTES
+from test_audit_authz import ROUTES, SIGNED
 
 CAROL = "carol@example.org"  # a viewer
 DAVE = "dave@example.org"  # a reviewer
@@ -323,7 +327,7 @@ def snapshot(env) -> dict:
 
 
 def test_every_job_route_has_a_stated_need():
-    named = {key for key in ROUTES if "{job_id}" in key[1]}
+    named = {key for key, who in ROUTES.items() if "{job_id}" in key[1] and who != SIGNED}
     assert named == set(NEEDS), "state what each job route needs in NEEDS"
 
 
@@ -376,6 +380,120 @@ def test_a_ready_document_opens_for_a_viewer_and_stops_for_a_stranger_and_after_
     for name, path in paths.items():
         for actor in (OWNER, VIEWER, REVIEWER, COURSE_VIEW, COURSE_REVIEW):
             assert send(ready_site, actor, "GET", path).status_code == 404, (name, actor)
+
+
+def store_page(env, *pictures: bytes, job_id: str | None = None) -> str:
+    """Make the document's stored file one with these pictures, as a new version of it."""
+    shown = "".join(
+        f'<p>Words {n}</p><img src="data:image/png;base64,{base64.b64encode(data).decode()}" '
+        f'alt="Picture {n}" width="9" height="9">'
+        for n, data in enumerate(pictures)
+    )
+    html = as_current(f"<!doctype html><html lang='en'><head></head><body>{shown}</body></html>")
+    with session_scope(env.ctx.factory) as session:
+        job = session.get(Job, job_id or env.job_id)
+        job.html, job.output_version = html, (job.output_version or 1) + 1
+    return html
+
+
+def addresses(page) -> list[str]:
+    return re.findall(r'<img src="http://testserver(/[^"]+)"', page.text)
+
+
+def test_a_long_document_is_viewed_words_first_and_its_pictures_are_those_of_the_file(ready_site):
+    """Its large pictures have addresses, which a page in a sandbox asks for with no session.
+    With the pictures back in their places the page is the stored file, and that is what a
+    download still is. An address of an earlier version gives the same picture or nothing."""
+    owner, nobody = ready_site.who[OWNER], ready_site.client()
+    first, second, third, small = (os.urandom(n) for n in (150_000, 150_000, 150_000, 90))
+    stored = store_page(ready_site, first, second, small)
+    page = owner.get(f"/jobs/{ready_site.job_id}/view")
+    of_first, of_second = addresses(page)
+
+    whole = page.text
+    for path in (of_first, of_second):
+        picture = nobody.get(path)
+        assert picture.status_code == 200 and picture.headers["content-type"] == "image/png"
+        assert picture.headers["cache-control"] == "private, no-store"
+        assert picture.headers["cross-origin-resource-policy"] == "cross-origin"
+        assert picture.headers["referrer-policy"] == "no-referrer"
+        data = f"data:image/png;base64,{base64.b64encode(picture.content).decode()}"
+        whole = whole.replace(f"http://testserver{path}", data)
+    assert whole == stored
+    assert owner.get(f"/jobs/{ready_site.job_id}/download").text == stored
+    ours = of_first.rpartition("/")[0]  # one document's pictures, for one answer
+    assert page.headers["content-security-policy"] == (
+        f"sandbox; default-src 'none'; img-src data: http://testserver{ours}/; "
+        "style-src 'unsafe-inline'"
+    )
+
+    view_pictures.CACHE.drop_job(ready_site.job_id)  # as after a restart
+    assert nobody.get(of_second).content == second
+    store_page(ready_site, third, second)
+    assert len(addresses(owner.get(f"/jobs/{ready_site.job_id}/view"))) == 2
+    assert nobody.get(of_second).content == second
+    assert nobody.get(of_first).status_code == 404
+
+
+def test_the_address_of_a_picture_ends_with_the_right_it_was_made_for(ready_site, monkeypatch):
+    """Whoever holds it, it opens what the person it was made for may see now, for a short time;
+    and it says the same about a document that is there as about one that is not."""
+    site, nobody = ready_site, ready_site.client()
+    store_page(site, os.urandom(150_000), os.urandom(150_000))
+    readers = (OWNER, VIEWER, REVIEWER, COURSE_VIEW, COURSE_REVIEW)
+    of = {who: addresses(send(site, who, "GET", f"/jobs/{site.job_id}/view"))[0] for who in readers}
+    nothing = nobody.get(f"/jobs/{'0' * 32}/view/{'x' * 90}/{'0' * 32}")
+    assert nothing.status_code == 404
+
+    def opens(path: str) -> bool:
+        answer = nobody.get(path)
+        if answer.status_code == 200:
+            return True
+        assert (answer.status_code, answer.content) == (404, nothing.content)
+        assert answer.headers == nothing.headers
+        return False
+
+    assert all(opens(path) for path in of.values())
+    right, name = of[OWNER].split("/")[-2:]
+    other = job_id_from(upload(site.who[OWNER], make_pdf(1)))  # finished, theirs, with pictures
+    assert site.run_worker() == other
+    store_page(site, os.urandom(250_000), job_id=other)
+    of_other = addresses(site.who[OWNER].get(f"/jobs/{other}/view"))[0]
+    assert opens(of_other) and not opens(of_other.replace(of_other.split("/")[-2], right))
+    signed = right.rsplit(".", 1)[1]  # changed at its start: the last character has unused bits
+    assert not opens(of[OWNER].replace(signed, ("B" if signed[0] == "A" else "A") + signed[1:]))
+    assert not opens(of[OWNER][:-1] + ("0" if name[-1] != "0" else "1"))
+
+    big = base64.b64encode(os.urandom(250_000)).decode()
+    drawn = f'<p>Draft</p><img src="data:image/png;base64,{big}" alt="Drawn">'
+    with monkeypatch.context() as patched:  # it is a draft again
+        patched.setattr(output, "open_required", lambda job: 1)
+        patched.setattr(jobs, "served_html", lambda *of_job: drawn)
+        of_draft = addresses(send(site, OWNER, "GET", f"/jobs/{site.job_id}/view"))[0]
+        assert opens(of_draft) and opens(of[REVIEWER])
+        assert not opens(of[VIEWER]) and not opens(of[COURSE_VIEW])
+    assert opens(of[VIEWER])  # ready, and the draft's own pictures are still not for a reader
+    assert opens(of_draft)
+    assert not opens(of[VIEWER].replace(name, of_draft.rpartition("/")[2]))
+
+    remove(site, CAROL)
+    assert not opens(of[VIEWER]) and opens(of[REVIEWER])
+    with session_scope(site.ctx.factory) as session:
+        session.delete(session.scalars(select(CourseGrant).where(CourseGrant.email == FRANK)).one())
+        session.scalars(select(User).where(User.email == GINA)).one().is_allowed = False
+    assert not opens(of[COURSE_VIEW]) and not opens(of[COURSE_REVIEW])
+    reviewer = site.who[REVIEWER]
+    reviewer.post("/logout", data={"csrf_token": page_token(reviewer)})
+    assert not opens(of[REVIEWER]) and opens(of[OWNER])
+
+    with monkeypatch.context() as patched:
+        patched.setattr(view_pictures, "LIFE_S", -1)
+        assert not opens(of[OWNER])
+    assert opens(of[OWNER])
+    with session_scope(site.ctx.factory) as session:
+        purge.delete_jobs(session, [site.job_id])
+    assert not opens(of[OWNER])
+    assert view_pictures.CACHE.get(site.job_id, None, view_pictures.STORED) is None
 
 
 def test_words_written_to_the_owner_do_not_reach_a_person_the_document_was_shared_with(

@@ -85,6 +85,7 @@ cannot skip these checks unnoticed.
 |---|---|
 | Public | `/`, `/guides` and the guides, `/demo`, `/demo/compare`, `/demo/listen` (the stored demo's listening transcript; read-only, no user data), `/demo/pictures/{element_id}` (the pictures of the stored demo file and nothing else), `/demo/source.pdf` (page 3 of the demo's source, CC BY 4.0), `/privacy`, `/privacy/retention` (the retention summary download), `/terms`, `/limits`, `/pricing`, `/security`, `/for-accessibility-offices` and its `/summary` download, `/help`, `/help/review`, `/help/posting`, `/help/latex`, `/status`, `/healthz`, `/healthz/ops` (the status word only), `/readyz`, `/login` (GET, POST), `/login/microsoft`, `/auth/callback`, `/auth/microsoft/callback`, `/logout`, `/static/*`; `/dev-login` and `/style` (the design tokens and components; `noindex`, no data) exist only where `ENV` is `dev` or `test` and answer 404 in production (`web/dev_only.py`) |
 | Signed-in user, owner or a person the owner shared the document with (below) | `/account`, `/account/delete` (GET, POST), `POST /account/keep-default` and `POST /account/name` (CSRF-checked; set the caller's own "keep 7 days by default" and name only), `GET /account/export` ("Download everything": the caller's own ready documents in each file type, their review records, courses and settings, built from the same rows as `/app/download`), `/app`, `/app/documents`, `/app/download`, `/app/batch/{id}` and `/app/batch/{id}/download` (the answer to an upload of several files, kept an hour; the uploader only), `POST /jobs`, `POST /sample`, everything under `/jobs/{id}/...`, everything under `/uploads/{id}` (a large file kept for choosing its pages, including the owner-only `GET /uploads/{id}/preview`), everything under `/courses/...` (including `/courses/{id}/download`, and the CSRF-checked `POST /courses/{id}/starter` and `POST /courses/{id}/documents`, which touch only the caller's own course and documents) |
+| Whoever holds the address, while the person it was made for still has access | `GET /jobs/{id}/view/{right}/{name}`: one picture of the student page ("Headers and the served document") |
 | Admin | `/admin`, `/admin/health` (late scheduled tasks, storage, sandbox probe), `POST /admin/allowlist`, `POST /admin/allowlist/remove` and `POST /admin/users/block` (each answers with a question first and acts only with `confirm=yes`; the address is in the form, never in a URL), `POST /admin/users/unblock`, `POST /admin/linked-emails`, `POST /admin/linked-emails/remove`, `GET /admin/reports`, `POST /admin/reports/{report_id}/close` (the problem reports, readable by the operator only) |
 
 `GET /jobs/{id}/share` and `POST /jobs/{id}/share` and `/share/{share_id}/revoke` (who can open a document, below) are owner-only; the POSTs are CSRF-checked and not rate limited (they send nothing, and a document holds at most 10 shares).
@@ -257,6 +258,31 @@ no external resource, no event handler (below). `test_audit_browser.py` loads a 
 does contain a script, an inline handler, a `javascript:` link and a form in Chromium and checks
 that none runs, the cookie is unreadable and the form does not submit; it also shows that a
 script injected into an app page is refused by the policy.
+
+`/view` alone gives the large pictures of a long document addresses of their own
+(`web/view_pictures.py`), so that the words come first. A page in the sandbox has no origin, so the
+browser sends no session cookie with their requests, and the address says who asks:
+
+- **The right.** `/jobs/{id}/view/{right}/{name}` holds the person's id, their session's version and
+  whether that sign-in proved their address, signed with the session secret for that one document. It
+  is good for 10 minutes. It decides nothing by itself: each request asks the database again what
+  `/view` asks. A deletion, the end of the document's time, a share or course grant taken back, a
+  block, an erased account and a sign-out end it at once, and a document that became a draft again
+  gives a reader nothing.
+- **What is left.** Somebody who gets hold of such an address sees that one picture without signing
+  in, for 10 minutes at most and while the person it was made for still could.
+- **What it tells.** Every refusal is the same empty 404, whether the document exists or not. The name
+  is a keyed hash of the document and the picture, so an address from an earlier version gives the
+  same picture or nothing. A draft's picture opens only for a person who is shown drafts. Our logs hold the route's template, never the address; the hosting
+  provider's own request log may hold it. The page carries `Referrer-Policy: same-origin`, so links
+  out of it tell no address, and its own address holds no right.
+- **The policy of that answer** adds one source to `img-src`: this site (`BASE_URL` in production), this document, this right.
+  The sandbox is as it was. The picture's answer alone carries `Cross-Origin-Resource-Policy:
+  cross-origin`, as a browser counts the sandboxed page as another site; with `same-origin` or
+  `same-site` it shows nothing. This lets another site that already has a valid address show the
+  picture. It can't read its pixels. The answer is `private, no-store`.
+
+`test_job_shares.py` checks who gets a picture, until when, and that it is the stored file's own.
 
 ### Uploads and abuse limits
 
@@ -875,7 +901,8 @@ only by comparing the result with the pages. It reaches no other document or acc
   the job, its blobs and review edits. `test_web_jobs.py` checks the deadline each choice gives
   and that a document past it is not served, `test_ops_retention.py` what the purge deletes.
   "Delete this document" removes the same rows at once. What the web process keeps of a draft, its
-  equations, or a finished file being compared page by page in memory (`web/drafts.py`) goes with it, or 5 minutes after it was last asked for where another process
+  equations, or a finished file being compared page by page in memory (`web/drafts.py`), and of a student page and its
+  pictures (`web/view_pictures.py`), goes with it, or 5 minutes after it was last asked for where another process
   deleted the document; no request reaches it once the row is gone. So do the symbols it keeps of a
   document in a course (`web/notation.py`), there after 10 minutes.
 - The same clock covers what is made from a document: a large file kept while its pages are

@@ -424,6 +424,7 @@ figures and tables). The web process starts near 0.2 GB beside it and grows with
 0.5 GB after five people review a 100-page document with a thousand open decisions, and about 1.2 GB after
 pages of 7 and 29 MB are opened. What it keeps for the next request is bounded: 64 MB of figure
 images, 32 MB of page pictures, 64 MB of drafts and of finished files being compared, 16 MB of their equations,
+128 MB of student pages cut into words and pictures,
 16 MB of listening transcripts, 1 MB of the symbols that documents of a course use, and 256 KB of the page
 numbers where chapters of waiting large files start. The image sets `MALLOC_ARENA_MAX=2`: glibc otherwise adds a memory arena
 for nearly every new thread, and the process keeps them. After 5,200 small requests with two bursts it held

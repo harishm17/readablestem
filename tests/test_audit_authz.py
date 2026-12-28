@@ -29,10 +29,12 @@ from readablestem.web.db import (
     User,
     session_scope,
 )
+from readablestem.web.view_pictures import Holder
 
 PUBLIC = "public"
 USER = "user"
 ADMIN_ONLY = "admin"
+SIGNED = "signed"  # no session: the address itself says who asks, and is checked as they are
 
 ROUTES: dict[tuple[str, str], str] = {
     ("GET", "/"): PUBLIC,
@@ -179,6 +181,8 @@ ROUTES: dict[tuple[str, str], str] = {
     ("POST", "/jobs/{job_id}/symbols"): USER,  # T1-7: CSRF, owner only, not rate limited
     ("POST", "/jobs/{job_id}/undo"): USER,
     ("GET", "/jobs/{job_id}/view"): USER,
+    # A picture of that page (tests/test_job_shares.py has who gets it, and until when).
+    ("GET", "/jobs/{job_id}/view/{right}/{name}"): SIGNED,
     # Listen as a student: the transcript of what a screen reader says. Read-only (no POST),
     # access `view`: the owner and anyone it is shared with; a stranger gets the 404.
     ("GET", "/jobs/{job_id}/listen"): USER,
@@ -275,10 +279,19 @@ def site(tmp_path):
             "element_id": "p1-e3",
             "slug": "equations",
             "number": "1",
+            "right": right_of(env, ALICE, job_id),
+            "name": "0" * 32,
         }
         yield env
         for client in (env.bob, env.admin, env.anon):
             client.close()
+
+
+def right_of(env, email: str, job_id: str) -> str:
+    with session_scope(env.ctx.factory) as session:
+        user = session.scalars(select(User).where(User.email == email)).one()
+        holder = Holder(user.id, user.session_version, email_verified=True)
+    return env.ctx.picture_rights.give(job_id, holder)
 
 
 def fill(env, path: str) -> str:

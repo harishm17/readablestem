@@ -13,6 +13,7 @@ while decisions are open; and the language control's POST.
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import logging
 import re
@@ -26,6 +27,7 @@ from pathlib import PurePosixPath
 from typing import Annotated, Any, NamedTuple
 from urllib.parse import quote
 
+import anyio
 from fastapi import APIRouter, Depends, Form, Query, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import RedirectResponse, Response
@@ -73,6 +75,7 @@ from readablestem.web import (
     shares,
     states,
     upload_result,
+    view_pictures,
 )
 from readablestem.web import combine as combine_rules
 from readablestem.web import feedback as feedback_questions
@@ -109,9 +112,11 @@ from readablestem.web.deps import (
     give_back,
     limited,
     pages_covered,
+    picture_right,
     render,
     require_csrf,
     say_also,
+    user_of,
 )
 from readablestem.web.forms import submit_once
 from readablestem.web.health import worker_paused
@@ -134,7 +139,7 @@ from readablestem.web.quota import (
     retry_after,
     try_consume_pages,
 )
-from readablestem.web.security import PREVIEW_HEADERS, VIEW_CSP
+from readablestem.web.security import PREVIEW_HEADERS, VIEW_CSP, view_csp
 from readablestem.web.seo import is_head
 from readablestem.web.shares import OWNER, VIEW
 from readablestem.web.uploads import (
@@ -3078,17 +3083,21 @@ def _canvas_export(
 
 @router.get("/jobs/{job_id}/view")
 def view(request: Request, job_id: str, user: UserDep) -> Response:
+    """The student page to read. A long one comes with its words first: its large pictures have
+    addresses of their own (`web.view_pictures`), good for this person and this document."""
     ctx = get_ctx(request)
+    right = picture_right(request, job_id, user)
+    where = view_pictures.address(ctx.settings, request.headers.get("host"), job_id, right)
     with session_scope(ctx.factory) as session:
         # The preview can be saved as it is, so a draft says so here as in its download; a
         # reader is never shown one (`output.shown`).
-        job, _, html = current_file(
+        job, _, page = current_file(
             ctx,
             session,
             job_id,
             user,
             output.shown,
-            lambda job, state: served_html(ctx, session, job, state),
+            lambda job, state: (_page_apart if where else served_html)(ctx, session, job, state),
         )
         if output.may_take_draft(role_of(session, job, user) or VIEW):
             job.seen()
@@ -3096,11 +3105,113 @@ def view(request: Request, job_id: str, user: UserDep) -> Response:
         ctx.factory, ctx.settings, user.id, events.HTML_VIEWED, job_ref=job_id, once_per_visit=True
     )
     # The bare HTML under the sandboxing policy: no script, no form, no access to the app.
+    policy = VIEW_CSP
+    if where is not None and isinstance(page, bytes):
+        page, policy = view_pictures.words(page, where), view_csp(where)
     return Response(
-        html,
+        page,
         media_type="text/html; charset=utf-8",
-        headers={"Content-Security-Policy": VIEW_CSP},
+        headers={"Content-Security-Policy": policy},
     )
+
+
+def _page_apart(
+    ctx: AppContext, session: Session, job: Job, state: output.ExportState
+) -> bytes | str:
+    """`served_html` with its pictures cut out (`view_pictures.words`), or as it is. The stored
+    file is read only when no cut of this version is kept."""
+    names = ctx.picture_rights.names
+    if state.draft:
+        page = served_html(ctx, session, job, state)
+        drawing.give_back(session)
+        made_from = hashlib.blake2b(page.encode("utf-8"), digest_size=16).hexdigest()
+        return view_pictures.page_of(
+            session, job.id, view_pictures.DRAFT, made_from, lambda: page, names
+        )
+    if _out_of_date(job):  # it could not be made again: served as `_remade` left it, not stored
+        return served_html(ctx, session, job, state)
+    return view_pictures.page_of(
+        session,
+        job.id,
+        view_pictures.STORED,
+        _stored_as(job),
+        lambda: served_html(ctx, session, job, state),
+        names,
+    )
+
+
+def _stored_as(job: Job) -> str:
+    """What tells one stored file of `job` from every other, without reading it."""
+    return repr((*_moves(job), job.html_version, job.html_stale))
+
+
+# A page asks for all its pictures at once, a hundred for a long one. They wait for each other here,
+# with neither a thread nor a connection, so that other pages are answered between them: with five
+# people opening 100 pages each, 40 at a time made "My documents" take twice as long, 2 did not.
+PICTURES_AT_ONCE = anyio.CapacityLimiter(2)
+
+
+@router.get("/jobs/{job_id}/view/{right}/{name}")
+async def view_picture(request: Request, job_id: str, right: str, name: str) -> Response:
+    """One picture of the page `view` answered with (`web.view_pictures`). That page has no origin,
+    so its requests bring no session: `right` says who asks, and that person's session, account and
+    access are looked up now, as for the page. Whatever is missing, the answer is the same empty
+    404, so an address says nothing about a document to whoever finds it."""
+    ctx = get_ctx(request)
+    holder = ctx.picture_rights.read(job_id, right)
+    found = None
+    if holder is not None:
+        found = await anyio.to_thread.run_sync(
+            _picture_for, ctx, job_id, holder, name, limiter=PICTURES_AT_ONCE
+        )
+    if found is None:
+        return Response(status_code=404)
+    media_type, content = found
+    return Response(
+        content,
+        media_type=media_type,
+        headers={
+            "Cache-Control": "private, no-store",
+            # To a browser a page in a sandbox is another site than ours, ours too. So another
+            # site that has a good address can show the picture as well; it cannot read it.
+            "Cross-Origin-Resource-Policy": "cross-origin",
+            "Referrer-Policy": "no-referrer",
+        },
+    )
+
+
+def _picture_for(
+    ctx: AppContext, job_id: str, holder: view_pictures.Holder, name: str
+) -> tuple[str, bytes] | None:
+    with contextlib.suppress(PageError, ObjectDeletedError):
+        with session_scope(ctx.factory) as session:
+            job, drafts = _shown_to(session, job_id, holder)
+            made_from = _stored_as(job)
+            if found := view_pictures.kept_picture(job.id, name, made_from, drafts=drafts):
+                return found
+            found = view_pictures.stored_picture(
+                session,
+                job.id,
+                name,
+                made_from,
+                lambda: job.html or "",
+                ctx.picture_rights.names,
+            )
+        with session_scope(ctx.factory) as session:  # their access may have ended in that wait
+            _shown_to(session, job_id, holder)
+        return found
+    return None
+
+
+def _shown_to(session: Session, job_id: str, holder: view_pictures.Holder) -> tuple[Job, bool]:
+    """The document, if `/view` would show it to them now, and whether they are shown drafts."""
+    user = user_of(session, holder)
+    if user is None:
+        raise PageError(404, *NOT_FOUND)
+    job = job_access(session, job_id, user, VIEW)
+    role = role_of(session, job, user)
+    output.shown(job, role)
+    return job, output.may_take_draft(role)
 
 
 # Text enough to fill the small picture of the student page on the job page, at any width.

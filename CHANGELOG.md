@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- A long document opened to read shows its words first and its pictures as they arrive. On a slow connection
+  the words of 100 pages are there after 3 to 4 seconds, not 49. The downloaded file is unchanged.
 - The site has a new layout and shorter words. Review asks one question at a time, with its answers in rows
   of equal weight; a document that is ready says to compare it with the PDF first, then to download it.
 - Formulas on a page that are unsure of the same letter, such as “Greek omega” or “the letter w”, are one

@@ -457,12 +457,17 @@ def test_a_page_that_cannot_be_made_is_the_conversions_own_with_its_pictures(
     with env.client() as client:
         login(client, ALICE)
         page = client.get(f"/jobs/{job_id}/view")
-    assert page.status_code == 200
-    held = re.findall(r'<img src="data:image/png;base64,([^"]+)"', page.text)
+        assert page.status_code == 200
+        held = [
+            base64.b64decode(where.partition("base64,")[2])
+            if where.startswith("data:")
+            else client.get(where).content
+            for where in re.findall(r'<img src="([^"]+)"', page.text)
+        ]
     with session_scope(env.ctx.factory) as session:
         crops = set(session.scalars(select(Blob.content).where(Blob.job_id == job_id)))
     assert len(held) == page.text.count("<img ") > 0
-    assert {base64.b64decode(picture) for picture in held} <= crops
+    assert set(held) <= crops
 
 
 def test_shutdown_kills_the_child_and_leaves_the_job_for_the_next_worker(env, spawned):

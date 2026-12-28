@@ -158,7 +158,8 @@ two downloads include it, so they can't name different data, companies or times.
 |---|---|---|
 | GET `/jobs/{id}` | view | The job page |
 | GET `/jobs/{id}/status?v=`, `/jobs/{id}/progress?v=` | view | Fragments for htmx polling (204 while unchanged). Opened directly (no `HX-Request` header) they redirect to the job page: a fragment is never a page (`web/poll.py`) |
-| GET `/jobs/{id}/view` | view | The student page inline, sandboxed. A draft carries its banner, and a person who can only view gets no draft |
+| GET `/jobs/{id}/view` | view | The student page inline, sandboxed. A draft carries its banner, and a person who can only view gets no draft. A long one comes words first ("The student page, words first") |
+| GET `/jobs/{id}/view/{right}/{name}` | the address | One large picture of that page. No session: the address says who asks, and their access is checked again ([security.md](security.md)) |
 | GET `/jobs/{id}/preview` | view | The same HTML for the frame on the job page (`security.PREVIEW_HEADERS`: ours alone may frame it, sandboxed). Drawn by a page and not opened by a person, so it doesn't mark the document as looked at (`Job.seen`), isn't counted as a view and restarts no clock |
 | GET `/jobs/{id}/listen` | view | "Listen as a student" below; 409 until the job is done |
 | GET `/jobs/{id}/crops/{element_id}.png` | view | The stored picture of one equation, figure or table; with `?size=student`, or `?size=photo` for a picture that is a JPEG in the student file, the student file's own smaller picture (`pipeline/figure_images.py`), which Listen shows; any other `size` gives the original |
@@ -2461,6 +2462,7 @@ under the field and the typed text kept. None of it is logged.
 | `web/page_images.py`, `web/pdf_probe.py` | rendering in a child process |
 | `web/ahead.py` | the next question's pictures, drawn while this one is read |
 | `web/drafts.py` | the last draft of each document, or the finished file whose pages are turned, kept in memory for the next request |
+| `web/view_pictures.py` | the student page cut into its words and its large pictures, for `/view` |
 | `web/routes/review.py`, `web/review.py` | the decision POST, Undo, the list view; the rules (order, eligibility, validation, table edits, the review version) |
 | `web/edit_check.py` | an edit checked like a proposal |
 | `web/table_card.py`, `templates/_table_card.html` | the table card |
@@ -2858,7 +2860,24 @@ statement names it ("Your instructor read this version against the PDF on ...").
 (`review.store_change`); it can also be taken back. It is the person's own statement: the tool doesn't check it, and the
 sentence never says that anything was "checked".
 
-**Known limits.** The student page at `GET /jobs/{id}/view` (`routes.jobs.student_page`) is the bare
+**The student page, words first** (`web/view_pictures.py`). The student file is one HTML file with its pictures
+inside, so each paragraph waited for every picture before it. `/view` answers with the same page, but each picture of
+8,000 characters or more has an address of its own, when they come to 200,000 characters or more; below that the last
+picture would come a round trip later for little gain. The file, the downloads, the exports, `/preview` and the demo
+stay whole. On a line of 1.6 Mbit/s the words of 100 pages are complete after 3 to 4 s, not 49, and the last picture
+comes about 5% later.
+
+- The cut is made once for each version and kept in memory: 128 MB in all, 32 MB for one document, 5 minutes after it
+  was last asked for. While everything kept is in use, the next document is answered whole, as before.
+- Two pictures are answered at once. The others wait without a thread or a database connection, so other pages stay
+  quick while several people open long documents.
+- "Save page as, HTML only" in the browser keeps the words without the large pictures; the Download button is the way
+  to keep the file. What is copied out of the page carries the addresses of its large pictures, which end after
+  10 minutes: a program that fetches them when it pastes keeps them, another shows gaps later.
+- A page printed before its pictures have arrived has their descriptions or gaps in their places. A picture whose
+  request fails, or is made more than 10 minutes after the page, shows its description until the page is loaded again.
+
+**Known limits.** The student page at `GET /jobs/{id}/view` (`routes.jobs.view`) is the bare
 file with nothing of the app around it: the browser's Back button is the way back. A region's
 picture carries a width and height worked out before it is cut (`compare.region_pixels`,
 `routes.edits.region_crop_pixels`), but a heading's and a table's edges move to whole lines when it
@@ -3307,7 +3326,8 @@ The converted document (`/view`, `/download`, `/demo`) gets its own policy inste
 inline styles and data: images, and the sandbox stops it running scripts, submitting
 forms or reading our cookies. `/jobs/{id}/preview` is the same document for the job page's frame
 (`PREVIEW_HEADERS`): the same policy with `frame-ancestors 'self'` and `X-Frame-Options: SAMEORIGIN`,
-the one address of the site that may be framed, and only by our own pages.
+the one address of the site that may be framed, and only by our own pages. When `/view` gives its
+pictures addresses, `img-src` names those of that one answer too (`security.view_csp`).
 
 The app pages have no inline scripts or event handlers, and one inline style: the marks' rules of
 the review screen, allowed by their hash in `style-src` of that answer alone ("The marks' rules"; a
