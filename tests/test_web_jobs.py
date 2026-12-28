@@ -251,15 +251,17 @@ def test_an_upload_that_stops_arriving_keeps_nobody_out(web, monkeypatch):
                 files = {"pdf": ("a.pdf", make_pdf(1), "application/pdf")}
                 return await client.post(form, data={"csrf_token": csrf}, files=files)
 
-            def lose_one(form):
+            async def lose_one(form):
                 kind = {"content-type": "multipart/form-data; boundary=b"}
-                return asyncio.create_task(alices.post(form, content=cut_off(), headers=kind))
+                lost = asyncio.create_task(alices.post(form, content=cut_off(), headers=kind))
+                while not any(body.received for body in gate.bodies.values()):
+                    await asyncio.sleep(0.01)
+                return lost
 
             # Nobody needs its room: it is ended once nothing has come for BODY_IDLE_S.
             monkeypatch.setattr("readablestem.web.uploads.BODY_IDLE_S", 0.3)
             form = f"/jobs?request_token={secrets.token_urlsafe(24)}"
-            lost = lose_one(form)
-            await asyncio.sleep(0.1)
+            lost = await lose_one(form)
             again = await send(alices, alice_csrf, form)
             assert (await lost).status_code == 400 and "stopped arriving" in (await lost).text
             assert again.status_code == 303
@@ -268,8 +270,7 @@ def test_an_upload_that_stops_arriving_keeps_nobody_out(web, monkeypatch):
             monkeypatch.setattr("readablestem.web.uploads.BODY_IDLE_S", 30.0)
             monkeypatch.setattr("readablestem.web.uploads.PACE_KNOWN_S", 0.1)
             assert [gate.enter(f"someone-{i}") for i in range(gate.limit - 1)] == [None, None]
-            lost = lose_one("/jobs")
-            await asyncio.sleep(0.2)
+            lost = await lose_one("/jobs")
             assert gate.enter("someone-small", gate.largest // 4) is None  # the small files' room
             assert (await send(bobs, bob_csrf, "/jobs")).status_code == 303
             assert (await lost).status_code == 400
