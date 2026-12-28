@@ -702,7 +702,7 @@ def _script(match: re.Match[str]) -> str:
 def _printed(text: str) -> str:
     """A layer line as printed text for a note: the maths marks taken off, and a raised or
     lowered run written as `^2`, `_i` or `^(n+1)`, never with the layer's braces."""
-    text = re.sub(r"([\^_])\{([^}]*)\}", _script, text)
+    text = re.sub(r"([\^_])\{([^}]*)\}", _script, hyphens.STORED_THRICE.sub("-", text))
     return re.sub(r"\s+", " ", text.replace("⟨", "").replace("⟩", "")).strip()
 
 
@@ -841,7 +841,9 @@ def _left_out_rightly(
     for n, words in _line_words(layer).items():
         box = layer.boxes[n]
         margin = box[3] <= band or box[1] >= layer.height - band
-        if n in _named(built) and (margin or repeated.get(words, 0) > 1):
+        if (n in head and words in elsewhere) or (
+            n in _named(built) and (margin or repeated.get(words, 0) > 1)
+        ):  # (a running head taller than the edge's band)
             out.add(n)
     return out
 

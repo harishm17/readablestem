@@ -292,6 +292,7 @@ def test_a_running_head_and_foot_are_put_back_with_every_line_the_page_does_not_
     the same letters; the page's number stays out of both."""
     lines = {20: "Algebra", 40: "Due 3/2018, Paper P1", 60: "Sheet 1", 740: "Name ____ Score ____"}
     lines |= {750: "Dr. Andr´e Roy, Room 1", 760: "Page 1 / 2"}  # noqa: RUF001
+    lines |= {140: "Checked by A. Lee", 200: "Algebra, in due course."}  # (below the band)
     layer = tuple(
         LayerLine(n, words, (72, y, 200, y + 10), tuple(("F", c) for c in words))
         for n, (y, words) in enumerate(lines.items(), 1)
@@ -299,7 +300,7 @@ def test_a_running_head_and_foot_are_put_back_with_every_line_the_page_does_not_
     answer = parse_answer(
         "<page_html><h1>Sheet 1</h1><p>Algebra, in due course.</p></page_html><page_report>"
         '{"page_label": "1", "left_out": ['
-        '{"what": "running head", "where": "L1-L3", "why": ""},'
+        '{"what": "running head", "where": "L1-L3, L7", "why": ""},'
         '{"what": "Footer: Name, Score", "where": "L4", "why": ""},'
         '{"what": "Footer (Dr. André Roy, Room 1, Page 1 / 2)", "where": "L5-L6", "why": ""}'
         "]}</page_report>"
@@ -308,7 +309,7 @@ def test_a_running_head_and_foot_are_put_back_with_every_line_the_page_does_not_
     piece = page_reader_build.Piece(answer, request)
     page_reader_build.keep_head(piece, (0.0, 0.0, 612.0, 792.0))
     assert [n.children for n in piece.answer.nodes[:2]] == [  # type: ignore[union-attr]
-        ["Due 3/2018, Paper P1"],
+        ["Due 3/2018, Paper P1, Checked by A. Lee"],
         ["Name ____ Score ____, Dr. André Roy, Room 1"],
     ]
 

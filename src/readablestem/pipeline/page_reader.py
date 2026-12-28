@@ -45,7 +45,7 @@ from readablestem.models.base import TextClient, VisionRequest
 from readablestem.models.pricing import IMAGE_MAX_EDGE_PX, IMAGE_TOKEN_CAP, UnknownModelError
 from readablestem.models.prompts import load_prompt
 from readablestem.models.router import FallbackBudgetExceeded, ask_text
-from readablestem.pipeline import page_type
+from readablestem.pipeline import hyphens, page_type
 from readablestem.pipeline.layout import access
 
 log = logging.getLogger(__name__)
@@ -180,7 +180,8 @@ class LayerLine:
     @property
     def stored(self) -> str:
         """The line as the PDF stores it, without the marks `text` has for the prompt."""
-        return " ".join("".join(char for _, char in self.glyphs).split())
+        stored = hyphens.STORED_THRICE.sub("-", "".join(char for _, char in self.glyphs))
+        return " ".join(stored.split())
 
 
 LEVEL = 0.1  # x the size of a line's letters: what stands higher or lower is raised or lowered

@@ -478,7 +478,8 @@ def _cited_lines(src: str) -> list[int]:
 
 
 # A running head stands in this share of the page's height at the top, a running foot in as
-# much at the bottom.
+# much at the bottom. `keep_head` goes on to where the text starts (a head that is a table of the
+# course, the date and the authors is taller).
 HEAD_BAND: Final = 0.15
 _QUOTES: Final = re.compile(r"\s*»|«\s*|[\"\u201c\u201d]")
 # (not another "heading": a title of the text)
@@ -500,6 +501,11 @@ def keep_head(piece: Piece, frame: BBox) -> None:
     the page has already are not said twice. Only what the report calls a head or a foot: a page
     number, a stamp and a line that is not on the page stay out."""
     band = HEAD_BAND * (frame[3] - frame[1])
+    top, bottom = frame[1] + band, frame[3] - band
+    out = {n for x in piece.answer.report.left_out for n in _cited_lines(x.get("where") or "")}
+    if text := [line.bbox for line in piece.request.layer if line.number not in out]:
+        top = max(top, min(box[1] for box in text))
+        bottom = min(bottom, max(box[3] for box in text))
     said = _source_text(Node("#root", children=piece.answer.nodes))
     kept: list[Node | str] = []
     for foot in (False, True):
@@ -509,7 +515,7 @@ def keep_head(piece: Piece, frame: BBox) -> None:
         layer = {
             line.number: line
             for line in piece.request.layer
-            if (line.bbox[1] >= frame[3] - band if foot else line.bbox[3] <= frame[1] + band)
+            if (line.bbox[1] >= bottom if foot else line.bbox[3] <= top)
         }
         for entry in piece.answer.report.left_out:
             what, why = entry.get("what") or "", entry.get("why") or ""
