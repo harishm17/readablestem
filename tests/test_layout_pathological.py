@@ -11,22 +11,15 @@ set far above what it takes, so only a return of the old cost fails them.
 
 from __future__ import annotations
 
-import time
-
 import pymupdf
 
 from layout_synth import dots_page, ink_document, slide_with_ink
 from readablestem.pipeline import layout, page_type
+from work_support import cpu_limit
 
-# A ceiling for "bounded time", not a benchmark: the slowest of these takes about 50 s alone and
-# over 60 s with 16 xdist workers on a busy box. The unbounded scan took far longer.
-BOUND_S = 180.0
-
-
-def _timed(data: bytes) -> tuple[layout.Layout, float]:
-    started = time.monotonic()
-    result = layout.analyze(data)
-    return result, time.monotonic() - started
+# A ceiling for "bounded time", in processor time (`cpu_limit`), not a benchmark: the
+# slowest of these takes about 15 s. The unbounded scan took far longer.
+BOUND_S = 90.0
 
 
 # ------------------------------------------------------------------------- the page cap
@@ -35,16 +28,17 @@ def _timed(data: bytes) -> tuple[layout.Layout, float]:
 def test_a_document_of_over_cap_pages_is_read_in_bounded_time(monkeypatch):
     monkeypatch.setattr(page_type, "PAGE_MAX_PATHS", 2000)  # the same code, smaller pages
     data = ink_document(2, 2500, typed_first=True)  # (about 6 s a page)
-    result, seconds = _timed(data)
-    assert seconds < BOUND_S
+    with cpu_limit(BOUND_S):
+        result = layout.analyze(data)
     assert sorted(result.kept_pages) == [0, 1]
     assert all(r == page_type.UNREAD_PAGE for r in result.kept_pages.values())
     assert {e.page for e in result.elements} <= {0}  # only the typed paragraph of page 1
 
 
 def test_a_page_of_many_separate_dots_is_read_in_bounded_time():
-    result, seconds = _timed(dots_page(40_000))
-    assert seconds < BOUND_S
+    data = dots_page(40_000)
+    with cpu_limit(BOUND_S):
+        result = layout.analyze(data)
     assert result.page_types[0].kind in {"born_digital", "mixed_ink"}
 
 
@@ -62,9 +56,8 @@ def test_a_page_of_five_thousand_notes_is_read_in_bounded_time():
         doc.update_object(notes[-1], f"<</Type/Annot/Subtype/Square/Rect{box}/C[1 0 0]>>")
     doc.xref_set_key(page.xref, "Annots", "[" + " ".join(f"{n} 0 R" for n in notes) + "]")
     data = doc.tobytes()
-    started = time.process_time()
-    result = layout.analyze(data)
-    assert time.process_time() - started < 20
+    with cpu_limit(20):
+        result = layout.analyze(data)
     assert any("still read" in (e.text or "") for e in result.elements)
 
 
@@ -72,6 +65,7 @@ def test_a_page_of_five_thousand_notes_is_read_in_bounded_time():
 
 
 def test_the_whole_slide_with_pen_strokes_is_read_in_bounded_time():
-    result, seconds = _timed(slide_with_ink(400, 80))
-    assert seconds < BOUND_S
+    data = slide_with_ink(400, 80)
+    with cpu_limit(BOUND_S):
+        result = layout.analyze(data)
     assert result.page_count == 1

@@ -38,6 +38,7 @@ from readablestem.web import page_images, pdf_probe, uploads
 from readablestem.web.db import Blob, Job, QuotaDay, session_scope
 from readablestem.web.uploads import UploadRejected, inspect_pdf_isolated, safe_filename
 from tagged_support import no_pages_until_loaded
+from work_support import cpu_limit
 
 
 @pytest.fixture
@@ -296,11 +297,9 @@ def test_a_decompression_bomb_costs_a_child_process_for_a_bounded_time():
         b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R >>",
         b"<< /Length %d /Filter /FlateDecode >>\nstream\n" % len(stream) + stream + b"\nendstream",
     )
-    started = time.monotonic()
-    with pytest.raises(UploadRejected) as rejected:
-        inspect_pdf_isolated(bomb, max_pages=5, timeout_s=1.5)
+    with cpu_limit(5), pytest.raises(UploadRejected) as rejected:
+        inspect_pdf_isolated(bomb, max_pages=5)
     assert rejected.value.code == "content_too_large"
-    assert time.monotonic() - started < 15
 
 
 def test_the_probe_child_gets_no_secrets_from_the_environment(monkeypatch):
