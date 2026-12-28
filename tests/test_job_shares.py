@@ -105,7 +105,6 @@ NEEDS: dict[tuple[str, str], str] = {
     ("POST", "/jobs/{job_id}/share/{share_id}/revoke"): "owner",
     ("GET", "/jobs/{job_id}/review"): "review",
     ("GET", "/jobs/{job_id}/review/list"): "review",
-    ("GET", "/jobs/{job_id}/review/marks.css"): "review",
     ("GET", "/jobs/{job_id}/pages/{number}.png"): "review",
     ("GET", "/jobs/{job_id}/regions/{element_id}.png"): "review",
     ("GET", "/jobs/{job_id}/pages/{number}/region.png"): "review",
