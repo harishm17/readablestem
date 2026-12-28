@@ -255,11 +255,19 @@ def _said(built: Built) -> list[str]:
         ),
         # a formula in a sentence keeps its signs
         ("<p>Then \\(x-1<0\\) holds.</p>", ["formula: x-1<0"]),
+        # signs typed in the words of a formula are signs
+        ("<p>\\(\\text{if x >= 3}\\)</p>", ["formula: \\text{if x } \\ge \\text{ 3}"]),
         # code in a figure is code of the page, and the figure keeps its description
         (
             '<figure data-role="diagram"><p class="summary">Two boxes.</p>'
             "<pre>if x:\n    y()</pre></figure>",
             ["figure: Two boxes.", "paragraph: if x:\n    y()"],
+        ),
+        # a diagram nobody described stays a diagram beside its code
+        (
+            '<figure data-role="diagram"><figcaption>Figure 2: memory</figcaption>'
+            "<pre>a = 1</pre></figure>",
+            ["figure: Figure 2: memory", "paragraph: a = 1"],
         ),
         # a picture of writing is that writing, with its caption
         (
@@ -288,7 +296,9 @@ def _said(built: Built) -> list[str]:
         "blank",
         "td-displays",
         "inline-sign",
+        "typed-sign",
         "figure-code",
+        "figure-undescribed",
         "figure-writing",
     ],
 )
@@ -698,7 +708,7 @@ def test_the_structure_the_reader_writes_is_the_structure_the_page_has():
 def test_what_a_table_says_is_what_its_page_prints():
     """A footnote's mark is no power of the formula before it, a sign beside a formula and a
     formula that does not convert are kept, a place for an answer is not an empty cell, and the
-    values stand under the column headers printed above them."""
+    values stand under the column headers printed above them, which a row in bold is not."""
     mark = '<span class="noteref">{}</span>'
     result, _ = convert(
         "<page_html><table><tr><th>Name</th><th>Value</th></tr>"
@@ -715,6 +725,10 @@ def test_what_a_table_says_is_what_its_page_prints():
         "<tr><th>Total</th><th>45</th><th>100</th></tr>"
         "<tr><th colspan='3'>Spring</th></tr><tr><th>Name</th><th>Low</th><th>High</th></tr>"
         "<tr><td>w</td><td>3</td><td>4</td></tr></table>"
+        "<table><tr><th>City</th><th>2017</th></tr><tr><th>Best for</th><th>files</th></tr>"
+        "<tr><td>Rome</td><td>5</td></tr><tr><th>Controls</th><th>Yes</th></tr>"
+        "<tr><td>Oslo</td><td>6</td></tr><tr><th>City</th><th>2019</th></tr>"
+        "<tr><td>Bern</td><td>7</td></tr></table>"
         '<p class="footnote" data-label="a">First.</p><p class="footnote" data-label="b">Next.</p>'
         "</page_html><page_report>{}</page_report>"
     )
@@ -730,6 +744,10 @@ def test_what_a_table_says_is_what_its_page_prints():
         "DF v: 1; a P=0.99: 16; a 0.95: 39",
         "Total; a P=0.99: 45; a 0.95: 100",
         "Name: w; Low: 3; High: 4",
+        "Best for; 2017: files",
+        "City: Rome; 2017: 5",
+        "City: Oslo; 2017: 6",
+        "City: Bern; 2019: 7",
     ):
         assert row in heard
     assert result.stats.required_decisions == 1  # (the formula that did not convert)
@@ -763,17 +781,28 @@ def test_a_mark_round_a_formula_holds_the_formula(place: str):
 
 
 def test_the_choice_the_page_sets_apart_is_said_as_marked():
-    """The bold one of a list of options, and of words that come again with another one bold."""
+    """The bold one of a list of options, of words that come again with another one bold, and of
+    a row with slashes that is a question's or comes again; not of a title, a pair of words, a
+    path, a unit in a column's header or a sentence."""
     result, _ = convert(
-        '<page_html><ol class="options"><li>Programmer</li><li><strong>Compiler</strong></li></ol>'
+        "<page_html><p><strong>CS 6363</strong> / Fall / Homework 3</p>"
+        "<p><strong>colour</strong> / color and /usr/<strong>local</strong>/bin at 5 m/s</p>"
+        "<p><strong>Force</strong> is mass times acceleration.</p>"
+        "<p>Force is <strong>mass</strong> times acceleration.</p>"
+        "<p>From 4 to 2: increase / <strong>no change</strong> / decrease</p>"
+        "<p>From 1 to 4: increase / <strong>no change</strong> / decrease</p>"
+        "<p>Which is odd? <strong>the first</strong> / the second</p>"
+        '<ol class="options"><li>Programmer</li><li><strong>Compiler</strong></li></ol>'
         "<ul><li>Read this</li><li><strong>Then this</strong></li></ul>"
-        "<table><tr><th>Access</th><th>P</th></tr>"
+        "<table><tr><th>Access</th><th><strong>Force</strong> / N</th></tr>"
         "<tr><td><strong>Hit</strong> Miss</td><td>T <strong>F</strong> F T</td></tr>"
         "<tr><td>Hit <strong>Miss</strong></td><td>F <strong>F</strong> T T</td></tr></table>"
         "</page_html><page_report>{}</page_report>"
     )
     heard = " ".join(i.say for i in listen.build_transcript(result.html))
-    assert re.findall(r"marked: (.*?) end marked", heard) == ["Compiler", "Hit", "Miss"]
+    assert re.findall(r"marked: (.*?) end marked", heard) == [
+        *("no change", "no change", "the first", "Compiler", "Hit", "Miss")
+    ]
 
 
 def figure_html(name: str, box: str = "box:40,60,300,260", role: str = "diagram") -> str:
@@ -992,7 +1021,7 @@ def test_every_doubt_the_reader_writes_is_counted_once_and_asks_on_the_block_tha
     """A doubt in a heading, a paragraph, a list item, a cell, a figure's summary or fact, a
     note or a formula is one entry on its block, which asks for a decision, but for a figure: its
     description stands for a label nobody could read. A cell keeps its struck words and blank as
-    runs."""
+    runs. Of a table cut where its headers change, the part with the doubtful cell asks."""
     answer = parse_answer(
         "<page_html>"
         '<h1>Motion <mark class="unsure">fast</mark></h1>'
@@ -1000,6 +1029,9 @@ def test_every_doubt_the_reader_writes_is_counted_once_and_asks_on_the_block_tha
         '<ul><li>Item <mark class="unsure">one</mark></li></ul>'
         '<table><tbody><tr><td><del>9</del> 4 <span class="blank"></span></td>'
         '<td><mark class="unsure" data-alt="7">1</mark></td></tr></tbody></table>'
+        "<table><tr><th>A</th><th>B</th></tr><tr><td>2</td><td>2</td></tr><tr><th>A</th>"
+        '<th>D</th></tr><tr><td>2</td><td><mark class="unsure" data-alt="8">6</mark></td></tr>'
+        "</table>"
         '<figure data-role="diagram"><p class="summary">A box <mark class="unsure">big</mark>.</p>'
         '<ul class="facts"><li>edge <mark class="unsure" data-alt="2">3</mark></li></ul></figure>'
         '<p>Note <span class="tn">a <mark class="unsure">slip</mark></span> here.</p>'
@@ -1015,7 +1047,7 @@ def test_every_doubt_the_reader_writes_is_counted_once_and_asks_on_the_block_tha
     assert built is not None
     reader = built.record.reader
     held = sum(len(e.doubts) for e in built.elements)
-    assert reader["doubts"] == reader["doubts_raised"] == held == 8
+    assert reader["doubts"] == reader["doubts_raised"] == held == 9
     for element in built.elements:
         if not element.doubts:
             continue
@@ -1026,7 +1058,9 @@ def test_every_doubt_the_reader_writes_is_counted_once_and_asks_on_the_block_tha
             assert any(c.name == "page_reader.doubt" for c in fix.checks), element.kind
             asks = "optional" if element.kind is Kind.FIGURE else "required"
             assert fix.review == asks, element.kind  # (also once somebody has answered)
-    table = next(f.table for f in built.fixes.values() if f.table is not None)
+    table, whole, part = (f.table for f in built.fixes.values() if f.table is not None)
+    asking = [bool(e.doubts) for e in built.elements if e.kind is Kind.TABLE]
+    assert asking == [True, False, True] and whole.grid.cells != part.grid.cells
     first = next(c for c in table.grid.cells if (c.row, c.col) == (0, 0))
     assert {r.kind for r in first.runs} == {"deleted", "blank"}
 

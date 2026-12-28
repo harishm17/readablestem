@@ -640,7 +640,7 @@ _TYPED_SIGNS: Final = {
     "<=": "\\le",
     ">=": "\\ge",
 }
-_TYPED_SIGN: Final = re.compile(r"(<->|[-=]>|<=|<-(?![\d.])|[<>])")
+_TYPED_SIGN: Final = re.compile(r"(<->|[-=]>|[<>]=|<-(?![\d.])|[<>])")
 _SIGN_IN_WORDS: Final = re.compile(
     r"\\(text(?:rm|bf|it|sf|tt|normal|up)?|mbox)\s*\{([^{}]*[<>][^{}]*)\}"
 )
@@ -2142,7 +2142,9 @@ class _Walker:
                         if cell.tag not in {"td", "th"}:  # (a label between cells: the next's)
                             labelled.append(cell)
                             continue
+                        known = len(self._sink)
                         text, latex, marks = self._cell(cell, medium, self._lead(*labelled))
+                        marks.doubts = self._sink[known:]
                         labelled = []
                         # The column the grid gives the cell (`table_step.grid_from_output`:
                         # the next one no cell of an earlier row's span holds); the spans are
@@ -2156,7 +2158,7 @@ class _Walker:
                             for rr in range(r, r + row_span)
                             for cc in range(col, col + col_span)
                         )
-                        if marks.notes or marks.runs or marks.refs or marks.parts:
+                        if any((marks.notes, marks.runs, marks.refs, marks.parts, marks.doubts)):
                             cell_notes[(r, col)] = marks
                         col += col_span
                         cells.append(
@@ -2195,7 +2197,7 @@ class _Walker:
         row, cell or caption are paragraphs after it; a table with no rows leaves its caption
         as a paragraph. A table whose column headers change on the way down is a table for each
         set of them (`_parts_of_table`), the first with the caption and all that is the whole
-        table's."""
+        table's; what is in doubt in a cell goes with the cell."""
         figure, given, held, doubts, calls = outer or (None, None, [], [], [])
         if given is not None:  # (read first, with the table's own captions)
             self._extra_captions.setdefault(id(node), []).insert(0, (given, True))
@@ -2243,8 +2245,10 @@ class _Walker:
                 self.counts["unconverted"] += sum(
                     1 for c in grid.cells if c.latex and c.mathml is None
                 )
+            own = [] if whole else [d for m in part.marks.values() for d in m.doubts]
+            doubts[:] = [d for d in doubts if not any(d is mine for mine in own)]
             self.builder.elements[at] = element.model_copy(
-                update={"medium": ctx.medium, "source_hint": hint}
+                update={"medium": ctx.medium, "source_hint": hint, "doubts": own}
             )
             self.counts["tables"] += 1
             if ctx.medium:
@@ -2583,14 +2587,19 @@ class _Walker:
         keeps its description (`_figure_content`, which skips them)."""
         lifted = self._liftable(node)
         rest = self._description(node, lifted)
-        # (a picture of writing with no summary: the words in it are the writing)
-        writing = node.attrs.get("data-role") == "text-image" and not any(
-            isinstance(c, Node) and "summary" in c.classes for c in rest
+        # (a picture of writing with no summary: the words in it are the writing. A diagram with
+        # code in it is still a diagram, and nobody has described it)
+        role = node.attrs.get("data-role")
+        listed = any(isinstance(c, Node) and "facts" in c.classes for c in rest)
+        writing = (
+            role == "text-image"
+            and not listed
+            and not any(isinstance(c, Node) and "summary" in c.classes for c in rest)
         )
         if lifted and not rest and all(n.tag == "table" for n in lifted):
             self._lift_tables(node, lifted, ctx)
             return
-        if (lifted or rest) and (writing or not rest):
+        if (lifted or rest) and (writing or (not rest and role in {"text-image", "table-image"})):
             self._as_blocks(node, ctx)
             return
         self._figure(node, ctx, frozenset(id(n) for n in lifted))
@@ -2968,6 +2977,7 @@ class _CellMarks:
     refs: list[tuple[int, int, str]] = field(default_factory=list)
     at: int | None = None
     parts: list[CellPart] = field(default_factory=list)  # (`TableCell.parts`)
+    doubts: list[ReaderDoubt] = field(default_factory=list)  # (the table's, read in this cell)
 
 
 def _runs_to(runs: Sequence[Run], length: int) -> list[Run]:
@@ -3068,11 +3078,16 @@ def _parts_of_table(
     new set of column headers starts: under one caption, the rows below stand under the headers
     nearest above them.
 
-    Column headers are the first row, the rows of a `thead` (`heads`), and each further row right
-    below these whose filled cells, two or more, are all headers, when data follows. A row like
-    that below data starts a new set, unless it holds numbers after its first cell (a total in
-    bold) or a cell above reaches into it. One heading alone in its row is a section's: right
-    above a new set it goes with it."""
+    Column headers are the first row, the rows of a `thead` (`heads`), and each other row of two
+    or more filled cells, all headers, that shows it names the columns, when data follows:
+
+    - right below column headers: its first column is empty, or held by a header above, or it
+      stands under a header of several columns;
+    - below data (a new set): its first cell is the first header again, or, over words, is empty
+      or has a heading alone in the row above. No cell above reaches into it.
+
+    Without that a row all in headers is a row set in bold ("Best for, files, video"). One
+    heading alone in its row is a section's: right above a new set it goes with it."""
 
     def filled(at: int) -> list[image_page.Cell]:
         return [c for c in rows[at].cells if c.text.strip() or c.latex.strip()]
@@ -3090,15 +3105,31 @@ def _parts_of_table(
     def reached(at: int) -> bool:
         return any(up + c.row_span > at for up in range(at) for c in rows[up].cells)
 
+    def first(at: int) -> str:
+        cell = rows[at].cells[0]
+        return " ".join((cell.text or cell.latex).split()).casefold()
+
+    def held(at: int) -> bool:  # (its first column, by a cell above)
+        return any(up + rows[up].cells[0].row_span > at for up in range(at))
+
+    def names_more(at: int) -> bool:  # (right below column headers)
+        grouped = any(c.col_span > 1 for c in filled(at - 1))
+        return named(at) and (not first(at) or held(at) or grouped)
+
+    def names_again(at: int) -> bool:  # (below data)
+        again = first(at) in {first(up) for up in columns if up >= starts[-1]}
+        titled = len(filled(at - 1)) == 1 and filled(at - 1)[0].header != "none"
+        return named(at) and (again or ((titled or not first(at)) and not numbers(at)))
+
     starts: list[int] = [0] if rows else []
     columns: set[int] = set()
     for at in range(len(rows)):
         head = at in heads and any(c.header != "none" for c in filled(at))
         below = at - 1 in columns and all(c.header != "none" for c in filled(at - 1))
-        if at == 0 or (below and (head or (named(at) and has_data(at + 1, len(rows))))):
+        if at == 0 or (below and (head or (names_more(at) and has_data(at + 1, len(rows))))):
             columns.add(at)
         elif (
-            (head or (named(at) and not numbers(at)))
+            (head or names_again(at))
             and has_data(starts[-1], at)
             and has_data(at + 1, len(rows))
             and not reached(at)
@@ -3228,14 +3259,25 @@ def _with_pick(runs: Sequence[Run], picked: Run) -> list[Run]:
 
 
 def _pick_repeated(elements: list[Element], fixes: Mapping[str, Fix]) -> None:
-    """Choices printed side by side with nothing to say so but that they come again ("Hit
-    **Miss**" under "**Hit** Miss"): where the same words stand on two lines of the page, or in
-    two cells of a column, with another part of them bold or highlighted, that part is picked
-    (`Run.picked`)."""
+    """Choices that only the page shows to be choices (`Run.picked`): the bold or highlighted
+    part is picked
+
+    - where the same words, no sentence, stand on two lines of the page, or in two cells of a
+      column, with another part of them set so ("Hit **Miss**" under "**Hit** Miss");
+    - of a row divided by slashes ("increase / **no change** / decrease") that stands after a
+      question, or that comes again on the page with another part set so or with three or more.
+
+    A title, a pair of words and a path have slashes too ("**hablar** / to speak"), and the
+    header of a column says what the column holds: nothing is picked in them."""
     # (the words, by where they can be compared: (where, words) -> what is picked, who has it)
     found: dict[tuple[object, str], list[tuple[int, int, Element | TableCell, Run]]] = {}
+    rows: dict[tuple[str, ...], list[tuple[int, bool, Element | TableCell, Run]]] = {}
 
     def read(where: object, text: str, runs: Sequence[Run], holder: Element | TableCell) -> None:
+        for options, which, asked, run in _picked_of_rows(text, runs):
+            rows.setdefault(options, []).append((which, asked, holder, run))
+        if text.rstrip().endswith((".", "!", "?")):
+            return
         for kind in _PICKS:
             if mine := [r for r in runs if r.kind == kind and r.start < len(text)]:
                 run = mine[0]
@@ -3254,12 +3296,82 @@ def _pick_repeated(elements: list[Element], fixes: Mapping[str, Fix]) -> None:
         tables += fix.figure.tables if fix is not None and fix.figure is not None else []
         for grid in tables:
             for cell in grid.cells:
-                if not cell.mathml:
+                if not cell.mathml and cell.header is None:
                     read((id(grid), cell.col), cell.text, cell.runs, cell)
-    for same in found.values():
-        if max(start for start, *_ in same) >= min(end for _, end, *_ in same):
-            for _, _, holder, run in same:
-                holder.runs = _with_pick(holder.runs, run)
+    picks = [
+        (holder, run)
+        for same in found.values()
+        if max(start for start, *_ in same) >= min(end for _, end, *_ in same)
+        for _, _, holder, run in same
+    ]
+    picks += [
+        (holder, run)
+        for options, same in rows.items()
+        for _, asked, holder, run in same
+        if asked or len({which for which, *_ in same}) > 1 or (len(same) > 1 and len(options) > 2)
+    ]
+    for holder, run in picks:
+        holder.runs = _with_pick(holder.runs, run)
+
+
+def _picked_of_rows(
+    text: str, runs: Sequence[Run]
+) -> Iterator[tuple[tuple[str, ...], int, bool, Run]]:
+    """The rows divided by slashes in a text of which one part alone is highlighted, or else bold:
+    the parts, which one that is, whether the row stands after a question, and the run."""
+    if "/" not in text or not any(r.kind in _PICKS for r in runs):
+        return
+    words = INLINE_MARKER_RE.sub(lambda m: _FORMULA * len(m[0]), text)
+    ends = [(r.start, r.end) for r in runs if r.kind == "break"]
+    for (_, first), (last, _) in pairwise([(0, 0), *ends, (len(text), len(text))]):
+        near = [r for r in runs if r.kind in _PICKS and r.start < last and first < r.end]
+        for row in _divided(words[first:last]) if near else []:
+            spans = [(first + a, first + b) for a, b in row]
+            for kind in _PICKS:
+                on = [
+                    (at, r)
+                    for at, (a, b) in enumerate(spans)
+                    for r in near
+                    if r.kind == kind and r.start < b and a < r.end
+                ]
+                if len(on) != 1:
+                    continue
+                [(which, run)] = on
+                if run.start <= spans[which][0] and spans[which][1] <= run.end:
+                    options = tuple(" ".join(text[a:b].split()).casefold() for a, b in spans)
+                    asked = text[: spans[0][0]].rstrip(" ([").endswith("?")
+                    yield options, which, asked, run
+                    break
+
+
+# What ends a row of choices divided by slashes, and the slashes: those with space round them, or
+# those without where the line has no other.
+_ROW_END = re.compile(r"[:;?()\[\]]|\.(?=\s)")
+_SLASHES = (re.compile(r"\s+/\s+"), re.compile(r"/"))
+_FORMULA = "\ufffc"  # (stands for each character of an inline equation's marker)
+
+
+def _divided(line: str) -> list[list[tuple[int, int]]]:
+    """The rows divided by slashes on a line (each part as offsets). Each part has a letter or a
+    formula ("8/10" is a score); one letter or a formula against another with no space between
+    may be a fraction ("m/s"), so they are none."""
+    rows = []
+    edges = [-1, *(m.start() for m in _ROW_END.finditer(line)), len(line)]
+    for start, end in ((a + 1, b) for a, b in pairwise(edges)):
+        slash = _SLASHES[0] if _SLASHES[0].search(line, start, end) else _SLASHES[1]
+        cuts = [(start, start), *(m.span() for m in slash.finditer(line, start, end)), (end, end)]
+        row = []
+        for (_, a), (b, _) in pairwise(cuts):
+            words = line[a:b].rstrip(" .,!")
+            row.append((a + len(words) - len(words.lstrip()), a + len(words)))
+        letters = [sum(c.isalpha() for c in line[a:b]) for a, b in row]
+        formulas = [_FORMULA in line[a:b] for a, b in row]
+        spaced = slash is _SLASHES[0]
+        if len(row) > 1 and all(
+            n + f > 0 if spaced else n > 1 and not f for n, f in zip(letters, formulas, strict=True)
+        ):
+            rows.append(row)
+    return rows
 
 
 def _link_footnotes(

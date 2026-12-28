@@ -141,6 +141,8 @@ def test_a_box_after_the_last_sentence_ends_the_proof(words, spoken):
         -1:
     ]
     assert ("end of proof" in text) == (spoken == "end of proof")
+    item = f"<main><ul><li>{words.replace('BOX', box)}</li></ul></main>"  # (a box to tick)
+    assert "end of proof" not in said(listen.build_transcript(doc(item)))[-1]
     assert spoken in text
 
 

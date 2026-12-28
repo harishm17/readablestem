@@ -126,9 +126,9 @@ HANDWRITTEN_AFTER = " end handwritten"
 HANDWRITTEN_CLASS = "handwritten-run"
 # Printed choices of which emphasis picks one ("**T** F" in an answer key): a screen reader and a
 # braille display do not say bold, so the picked one is said as marked (`_picked`). The choices
-# are known by what stands on the line: slashes between them ("increase / **no change**"), or
-# letters and words that are choices wherever they stand side by side (`CHOICES_RE`). Those that
-# only the page round the line shows are picked before (`Run.picked`).
+# are known by what stands on the line: letters and words that are choices wherever they stand
+# side by side (`CHOICES_RE`). Those that only the page round the line shows are picked before
+# (`Run.picked`).
 MARKED_BEFORE = "marked: "
 MARKED_AFTER = " end marked"
 # (No comma, "Yes, no ..." is prose, and no opening bracket alone.)
@@ -411,36 +411,6 @@ def _plain(text: str, placed: dict[int, tuple[int, str]]) -> str:
     return "".join(out)
 
 
-# What ends a row of choices divided by slashes, and the slashes: those with space round them, or
-# those without where the line has no other.
-_ROW_END = re.compile(r"[:;?()\[\]]|\.(?=\s)")
-_SLASHES = (re.compile(r"\s+/\s+"), re.compile(r"/"))
-_FORMULA = "\ufffc"  # (stands for each character of an inline equation's marker)
-
-
-def _divided(line: str) -> list[list[tuple[int, int]]]:
-    """The rows of choices divided by slashes on a line (each choice as offsets). Each choice has
-    a letter or a formula ("8/10" is a score); one letter or a formula against another with no
-    space between may be a fraction ("m/s"), so they are none."""
-    rows = []
-    edges = [-1, *(m.start() for m in _ROW_END.finditer(line)), len(line)]
-    for start, end in ((a + 1, b) for a, b in pairwise(edges)):
-        slash = _SLASHES[0] if _SLASHES[0].search(line, start, end) else _SLASHES[1]
-        cuts = [(start, start), *(m.span() for m in slash.finditer(line, start, end)), (end, end)]
-        row = []
-        for (_, a), (b, _) in pairwise(cuts):
-            words = line[a:b].rstrip(" .,!")
-            row.append((a + len(words) - len(words.lstrip()), a + len(words)))
-        letters = [sum(c.isalpha() for c in line[a:b]) for a, b in row]
-        formulas = [_FORMULA in line[a:b] for a, b in row]
-        spaced = slash is _SLASHES[0]
-        if len(row) > 1 and all(
-            n + f > 0 if spaced else n > 1 and not f for n, f in zip(letters, formulas, strict=True)
-        ):
-            rows.append(row)
-    return rows
-
-
 def _side_by_side(line: str) -> list[list[tuple[int, int]]]:
     """The choices `CHOICES_RE` finds on a line (each as offsets), but not a part of a longer row
     of the same letters (a line of a truth table: "F T F F T")."""
@@ -530,14 +500,15 @@ def _picked(
     """Where a line of the text has several printed choices of which one alone is highlighted, or
     else bold: that one. A question all in bold still says which answer is highlighted."""
     found = [(r.start, r.end) for runs in styled.values() for r in runs if r.picked]
-    words = INLINE_MARKER_RE.sub(lambda m: _FORMULA * len(m[0]), text)
+    words = INLINE_MARKER_RE.sub(lambda m: "\ufffc" * len(m[0]), text)
     edges = [(0, 0), *((r.start, r.end) for r in line_ends), (len(text), len(text))]
     for (_, first), (last, _) in pairwise(edges):
         line = words[first:last]
-        for row in (*_side_by_side(line), *_divided(line)):
+        near = {k: [r for r in v if r.start < last and first < r.end] for k, v in styled.items()}
+        for row in _side_by_side(line):
             spans = [(first + a, first + b) for a, b in row]
             for kind in ("highlight", "strong"):
-                runs = styled.get(kind, ())
+                runs = near.get(kind, ())
                 covered = [s for s in spans if any(r.start <= s[0] and s[1] <= r.end for r in runs)]
                 touched = [s for s in spans if any(r.start < s[1] and s[0] < r.end for r in runs)]
                 if len(covered) == 1 and covered == touched:

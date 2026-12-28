@@ -148,16 +148,11 @@ def test_the_one_choice_that_is_bold_is_said_as_marked():
     assert said("True or false: it moves.", "false: it moves.") == (
         "True or marked: false end marked: it moves."
     )
-    assert said("Hits: increase / no change / decrease.", "no change") == (
-        "Hits: increase / marked: no change end marked / decrease."
-    )
     for text, bold in (
         ("T F: Circle one.", "T F"),
         ("Yes, no trouble.", "Yes"),
         ("L. A law", "L."),
         ("F T F F T", "T"),  # a row of a truth table
-        ("Score: 8/10", "8"),
-        ("at 5 m/s", "s"),
-        ("the input/output ratio", "output"),
+        ("hablar / to speak", "hablar"),
     ):
         assert said(text, bold) == text

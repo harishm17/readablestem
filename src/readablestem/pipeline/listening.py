@@ -271,10 +271,9 @@ _MATH, _END_MATH = "\ue005", "\ue006"
 _APART = re.compile(rf"{_END_MATH}\s+{_MATH}|\u2003")  # (an em space is a wide gap in a line)
 _MATH_MARK = re.compile(f"[{_MATH}{_END_MATH}]")
 # A box alone in a formula, after a paragraph's last sentence, is the sign that a proof is done
-# (after a question, or a number alone, it is a box to fill in).
-_PROOF_BOX = re.compile(
-    rf"^(.*\S\s.*[.!][^\w{_MATH}]*){_MATH}(?:filled )?square{_END_MATH}\s*$", re.S
-)
+# (after a question, or a number alone, it is a box to fill in; so is one in a list item).
+_LAST_BOX = re.compile(rf"{_MATH}(?:filled )?square{_END_MATH}\s*$")
+_SENTENCE_END = re.compile(rf"[.!][^\w{_MATH}]*$")
 _PAUSE = re.compile(rf"([.,;:!?])?{BREAK}")
 
 
@@ -294,6 +293,16 @@ _SCRIPT_END_MARK = re.compile("[\ue002\ue004]")
 # kept from the rule for a sentence (`_BEFORE_PUNCT`) until the words are written (`_Builder.add`).
 _KEPT = "\ue007"
 _CODE_PUNCT = re.compile(r"(?:^|(?<=\s))(?=[,;:!?.)])")
+
+
+def _proof_done(text: str) -> str:
+    """A paragraph's words with the box that ends a proof said as that."""
+    box = _LAST_BOX.search(text) if text.rstrip().endswith(_END_MATH) else None
+    if box is None or len(text[: box.start()].split(maxsplit=2)) < 2:
+        return text
+    if _SENTENCE_END.search(text, max(0, box.start() - 20), box.start()) is None:
+        return text
+    return f"{text[: box.start()]}end of proof"
 
 
 def _script_words(text: str) -> str:
@@ -495,8 +504,7 @@ class _Transcript:
 
     def paragraph(self, text: str, kind: str = "paragraph", role: str = _PARAGRAPH) -> None:
         # (a mark that ends the formula printed above these words is not one of them)
-        text = _PROOF_BOX.sub(r"\1end of proof", text)
-        text = spoken_words(text)
+        text = spoken_words(text if self._lists else _proof_done(text))
         if not (self._algorithm and text == ";"):  # (";" alone is a step that does nothing)
             text = _LEFT_MARK.sub("", text)
         held = self._held

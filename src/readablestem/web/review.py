@@ -74,8 +74,10 @@ from typing import TYPE_CHECKING, Any
 
 from readablestem.core import inline, triage
 from readablestem.core.types import (
+    CELL_PART_MARKS,
     KEPT_ORIGINAL_STATUSES,
     PENDING_STATUSES,
+    CellPart,
     Check,
     DocumentResult,
     Element,
@@ -1210,6 +1212,36 @@ def _notes_after(notes: Sequence[Note], old: str, new: str) -> list[Note]:
     ]
 
 
+# The marks on a part of a maths cell that say something of its words: struck, by hand.
+_CELL_MARK_WORDS = {"deleted": "struck out", "handwritten": "handwritten"}
+
+
+def _parts_after(parts: Sequence[CellPart], latex: str) -> tuple[list[CellPart], set[str]]:
+    """A maths cell's marked parts (`TableCell.parts`) after its LaTeX was retyped, and the
+    words for the marks that came off (`_CELL_MARK_WORDS`): the parts before and after the change
+    stay, and what was typed between them has the marks that all it replaces had."""
+    from readablestem.pipeline.equation_step import read_latex
+
+    if not parts:
+        return [], set()
+    head, tail, rest = 0, len(parts), latex.strip()
+    while head < tail and rest.startswith(words := read_latex(parts[head].latex)):
+        rest, head = rest[len(words) :].lstrip(), head + 1
+    while tail > head and rest.endswith(words := read_latex(parts[tail - 1].latex)):
+        rest, tail = rest[: len(rest) - len(words)].rstrip(), tail - 1
+    changed = parts[head:tail]
+    shared = [k for k in CELL_PART_MARKS if changed and all(k in p.marks for p in changed)]
+    middle = [CellPart(latex=rest, marks=shared)] if rest else []
+    kept = [*parts[:head], *middle, *parts[tail:]]
+    if read_latex(" ".join(p.latex for p in kept)) != latex:  # (they no longer make the cell)
+        kept, changed, shared = [], list(parts), []
+    lost = {k for p in changed for k in p.marks if k not in shared}
+    return (
+        kept if any(p.marks for p in kept) else [],
+        {_CELL_MARK_WORDS[k] for k in lost if k in _CELL_MARK_WORDS},
+    )
+
+
 def _typed_facts(old: FigureFix, typed: str) -> list[Fact]:
     """The facts a reviewer's lines make: a line that is a fact's own words keeps its kind and
     basis (the same words twice keep the facts in order, one each); any other line is the
@@ -2031,6 +2063,7 @@ def _edit_cell(
         raise ReviewInvalid([FieldError(field_id("cell-pick", eid), message)])
     edited = cell.model_copy()
     checks: list[Check] = []
+    lost: set[str] = set()
     if is_maths_cell(grid, cell):
         # A maths cell: its LaTeX goes through an equation's edit checks, against the
         # PDF's text in that cell (web.edit_check): one that differs where it changes
@@ -2056,6 +2089,7 @@ def _edit_cell(
             refused.override = True
             raise refused
         edited.latex, edited.mathml = checked.latex, checked.mathml
+        edited.parts, lost = _parts_after(cell.parts, checked.latex)
         checks = checked.checks
     else:
         # What is stored is what is shown: invisible format characters (bidi controls,
@@ -2068,6 +2102,7 @@ def _edit_cell(
             raise ReviewInvalid([FieldError(fid, "This is the text the cell has already.")], values)
         edited.runs = []  # the source's bold, italic and links belonged to the old words
         edited.links = []
+        edited.script_runs = []
         edited.notes = _notes_after(cell.notes, cell.text, text)
         edited.text = text
     # Text typed into an empty cell of the header rows or column is a header too.
@@ -2081,7 +2116,8 @@ def _edit_cell(
     _refuse_new_problems(grid, after, fid, "The cell was", values)
     fix.table = TableFix(grid=after)
     fix.checks = checks + table_checks(after, element)
-    return [c for c in fix.checks if not c.passed], f"{cell_label(cell)} changed."
+    off = "".join(f" It is no longer marked as {how}." for how in sorted(lost))
+    return [c for c in fix.checks if not c.passed], f"{cell_label(cell)} changed.{off}"
 
 
 # --------------------------------------------------------------------------- clean tables
