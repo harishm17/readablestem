@@ -383,6 +383,21 @@ def test_every_gold_equation_has_speech():
             r"\sum_k |a_k|^2 r",
             "the sum over k of the absolute value of a sub k end sub end absolute value squared r",
         ),
+        # vectors, and a slash that is notation
+        (
+            r"(2\hat{\imath} + \hat{k}) \times 3\hat{\jmath}",
+            "open parenthesis 2 i hat plus k hat close parenthesis cross 3 j hat",
+        ),
+        (r"5 \times 10^3 \hat{x}", "5 times 10 cubed x hat"),
+        (
+            r"\overleftarrow{\slashed{\partial}} + \not p^2 + \cancel{x}",
+            "slashed partial with left arrow above plus slashed p squared plus crossed out x end"
+            " enclosure",
+        ),
+        (
+            r"\gamma^1 \gamma^{2\dagger}",
+            "gamma superscript 1 end superscript gamma superscript 2 dagger end superscript",
+        ),
     ],
 )
 def test_speech_rules(latex, expected):

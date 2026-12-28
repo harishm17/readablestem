@@ -81,6 +81,7 @@ from readablestem.core.mathml_intent import (
     ALIGNED_ROWS,
     ALLOWED_INTENTS,
     CASES,
+    SLASHED,
     SUN_INTENT,
     TYPED_EMPTY_CELL,
     UNCERTAINTY_ARGS,
@@ -1531,6 +1532,7 @@ def _accent_base(base: ET.Element) -> list[str]:
     `\\bar{a+b}` and `a+\\bar{b}`, `\\vec{AB}` and `\\vec{A}B` are said alike."""
     words = _speak(base)
     whole = base.tag in _TOKENS or base.tag in _OVER_UNDER  # (`\underbrace{a+b}` under its label)
+    whole = whole or bool(base.get(SLASHED))
     return words if whole else ["the quantity", *words, "end quantity"]
 
 
@@ -1680,6 +1682,8 @@ def _speak_mroot(node: ET.Element) -> list[str]:
 
 def _speak_menclose(node: ET.Element) -> list[str]:
     notation = node.get("notation", "")
+    if node.get(SLASHED):  # `\slashed{p}`: notation, not work struck out
+        return ["slashed", *_speak_children(node)]
     if "strike" in notation:
         prefix = "crossed out"
     elif "box" in notation:
@@ -2607,10 +2611,45 @@ def _factors(kids: list[ET.Element], i: int, step: int) -> list[ET.Element]:
     return kids[j + 1 : i] if step < 0 else kids[i + 1 : j]
 
 
+_AXES = frozenset("ijkıȷxyzrnesθφϕρ")
+_HATS = frozenset({"^", "ˆ", "\u0302"})
+
+
+def _unit_vector(node: ET.Element) -> bool:
+    r"""A hat on the letter of an axis (`\hat{\imath}`, `\hat{x}`, `\hat{\theta}`)."""
+    while node.tag in _SCRIPTS and len(node):
+        node = node[0]
+    hatted = node.tag == "mover" and len(node) == 2 and _text_of(node[1]) in _HATS
+    return hatted and _text_of(node[0]) in _AXES
+
+
+def _vector_beside(kids: list[ET.Element], i: int, step: int) -> bool:
+    """Is the product before (step -1) or after (+1) the sign at `i` a vector: is one of its
+    factors, or a term in one of its brackets that no dot or bar makes a number?"""
+    j = i + step
+    while 0 <= j < len(kids):
+        held = [kids[j]]
+        if kids[j].tag == "mo" and not _is_nabla(kids[j]):
+            end = _matching(kids, j) if step > 0 else _opening(kids, j)
+            if end is None or end == j:
+                return False
+            held = kids[min(j, end) + 1 : max(j, end)]
+            j = end
+            if any(_mo_text(kid) in {*_DOTS, "|", "‖", "∥"} for kid in held):
+                held = []
+        if any(_vector_like(kid) or _unit_vector(kid) for kid in held):
+            return True
+        if held and held[0].tag == "mfrac" and _is_vector_fraction(held[0]):
+            return True
+        j += step
+    return False
+
+
 def _mark_products(kids: list[ET.Element]) -> None:
     """A centered dot between vectors (or after or before nabla) is "dot"; a cross with a vector or
-    nabla in the product on either side (`\\nabla U \\times A`) is "cross"; between numbers and
-    scalars both stay "times". The vector test is the one `signs.py` uses on the text layer: a
+    nabla in the product on either side (`\\nabla U \\times A`) is "cross", beside a number only
+    when both sides are vectors (`3\\hat{x} \\times 2\\hat{y}`); between numbers and scalars both
+    stay "times". The vector test is the one `signs.py` uses on the text layer: a
     bold letter or a vector arrow."""
     for i, kid in enumerate(kids):
         text = _mo_text(kid)
@@ -2624,6 +2663,7 @@ def _mark_products(kids: list[ET.Element]) -> None:
             factors = [*_factors(kids, i, -1), *_factors(kids, i, 1)]
             vectors = any(map(_vector_like, factors))
             meant = vectors and not (_number_like(left) or _number_like(right))
+            meant = meant or (_vector_beside(kids, i, -1) and _vector_beside(kids, i, 1))
         else:
             meant = _is_nabla(left) or _is_nabla(right)
             meant = meant or (_vector_like(left) and _vector_like(right))
@@ -3184,7 +3224,8 @@ def _mark_indices(root: ET.Element, rows: list[list[ET.Element]]) -> None:
         if node.get(_BEFORE) == "unit":
             continue
         text = _text_of(node[-1])
-        numbered = "1" in said and text.isdigit() and not series
+        number = text.rstrip("†")  # (`\gamma^{2\dagger}` beside `\gamma^{1\dagger}`)
+        numbered = "1" in said and number.isdigit() and not series
         if ({text, text[:1]} & said and not text[:1].isupper()) or numbered:
             node.set(_BEFORE, "index")
 

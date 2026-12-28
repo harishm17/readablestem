@@ -28,7 +28,7 @@ from xml.etree.ElementTree import ParseError
 import defusedxml.ElementTree as SafeET
 from defusedxml import DefusedXmlException
 
-from readablestem.core.mathml_intent import CASES, TYPED_EMPTY_CELL, intent_allowed
+from readablestem.core.mathml_intent import CASES, SLASHED, TYPED_EMPTY_CELL, intent_allowed
 from readablestem.pipeline.mathml_shape import ALIGNED_ROWS, normal_form
 from readablestem.pipeline.speech import spoken_hints
 
@@ -69,7 +69,8 @@ MATHML_ATTRIBUTES = frozenset(
         "movablelimits", "accent", "accentunder", "linethickness", "width", "height",
         "depth", "voffset", "notation", "columnalign", "rowalign", "columnspan", "rowspan",
         "columnlines", "rowlines", "columnspacing", "rowspacing", "frame", "framespacing",
-        "align", "linebreak", "lquote", "rquote", ALIGNED_ROWS, CASES, TYPED_EMPTY_CELL,
+        "align", "linebreak", "lquote", "rquote", ALIGNED_ROWS, CASES, SLASHED,
+        TYPED_EMPTY_CELL,
     }
 )  # fmt: skip
 _ATTR_VALUE = re.compile(r"[A-Za-z0-9 .%+\-]{0,64}")
