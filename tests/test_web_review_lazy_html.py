@@ -214,6 +214,7 @@ def test_the_pages_of_a_version_are_looked_for_once(site, monkeypatch, finished)
     site.browser.post(f"{job}/title", data={"csrf_token": token, "title": "Much, much longer é"})
     titled = turned(1)
     assert "<title>Much, much longer é</title>" in titled
+    assert "down a smooth ramp.</p>\n" in titled  # cut in bytes
     kept.drop_job(site.job_id)
     assert turned(1) == titled
 

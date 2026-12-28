@@ -805,8 +805,9 @@ def served_page(
     """`served_html` with only what stands on the 0-based `page` of the PDF, as UTF-8. The review
     screen asks for one after the other, so the whole page is kept (`web.drafts`), a finished one
     too, with the places of the PDF's pages in it. The row's large columns are read only when it is
-    not. A finished file is kept by the row's versions and its renderer's: whatever writes another
-    one raises one of them (`output.output_changed`, a claim, `_remade`)."""
+    not. A finished file is kept by the row's versions, its renderer's and `html_stale`: whatever
+    writes another one changes one of them (`output.output_changed`, a claim, `_remade`, which after
+    a failure stores the right file under the versions of the wrong one)."""
 
     def find(html: str) -> bytes:
         stored = job.result_json or {}
@@ -824,7 +825,8 @@ def served_page(
         return _draft(ctx, session, job, state, kept, cut)
     if session.info.get(drawing.KEEPS_ROW):
         return cut(job.html or "")
-    return kept(("finished", *_moves(job), job.html_version), lambda: job.html or "")
+    made_from = ("finished", *_moves(job), job.html_version, job.html_stale)
+    return kept(made_from, lambda: job.html or "")
 
 
 def _draft[T](
