@@ -271,7 +271,7 @@ browser sends no session cookie with their requests, and the address says who as
   in, for 10 minutes at most and while the person it was made for still could.
 - **What it tells.** Every refusal is the same empty 404, whether the document exists or not. The name
   is a keyed hash of the document and the picture, so an address from an earlier version gives the
-  same picture or nothing. Our logs hold the route's template, never the address; the hosting
+  same picture or nothing. A draft's picture opens only for a person who is shown drafts. Our logs hold the route's template, never the address; the hosting
   provider's own request log may hold it. The page carries `Referrer-Policy: same-origin`, so links
   out of it tell no address, and its own address holds no right.
 - **The policy of that answer** adds one source to `img-src`: this host, this document, this right.

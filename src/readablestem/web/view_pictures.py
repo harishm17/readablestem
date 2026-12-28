@@ -16,7 +16,8 @@ sign-out all end it at once. What is left is that somebody who is given such an 
 picture without signing in, for `LIFE_S` at most and while the person it was made for still could.
 
 **Never another picture.** A picture's name is a keyed hash of its document and its bytes. An
-address from an earlier version finds the same picture in the file as it is now, or nothing.
+address from an earlier version finds the same picture in the file as it is now, or nothing. The
+pictures of a kept draft are for those who are shown drafts.
 
 **What is kept.** A cut page (`_cut`) stays in memory for the pictures that are asked for next and
 for the next view: one of the stored file and one of a draft for each document, `CACHE_BYTES` in
@@ -29,7 +30,6 @@ the stored file and cuts it, and the others wait for that one with no database c
 from __future__ import annotations
 
 import base64
-import binascii
 import hashlib
 import hmac
 import json
@@ -42,6 +42,7 @@ from weakref import WeakValueDictionary
 import itsdangerous
 from sqlalchemy.orm import Session
 
+from readablestem.config import Settings
 from readablestem.web import drawing
 from readablestem.web.page_images import RenderCache
 
@@ -99,14 +100,17 @@ class Rights:
         return Holder(*said)
 
 
-def address(base_url: str, host: str | None, job_id: str, right: str) -> str | None:
-    """Where the pictures of one answer are, as `img-src` names them: this host, this document,
-    this right. The scheme is ours to say, as a page in a sandbox has none in every browser. None
-    for a host that a policy cannot name (an IPv6 address): the page is then answered whole."""
-    if host is None or not _HOST.fullmatch(host):
-        return None
-    scheme = "https" if base_url.startswith("https:") else "http"
-    return f"{scheme}://{host}/jobs/{job_id}/view/{right}/"
+def address(settings: Settings, host: str | None, job_id: str, right: str) -> str | None:
+    """Where the pictures of one answer are, as `img-src` names them: this site, this document,
+    this right. In production the site is `base_url`, whatever name a proxy passes on. Elsewhere
+    it is the `Host` asked for, as a local run may be on any port: None for one that a policy
+    cannot name (an IPv6 address), and the page is then answered whole."""
+    site = settings.base_url.rstrip("/")
+    if settings.env != "prod":
+        if host is None or not _HOST.fullmatch(host):
+            return None
+        site = f"{site.partition('://')[0]}://{host}"
+    return f"{site}/jobs/{job_id}/view/{right}/"
 
 
 # --------------------------------------------------------------------------- a cut page
@@ -150,7 +154,7 @@ def _cut(html: str, made_from: str, job_id: str, key: bytes) -> bytes | None:
             picture = base64.b64decode(
                 html[first + len(f"data:{kind};base64,") : end], validate=True
             )
-        except binascii.Error:
+        except ValueError:
             continue  # not a picture: it stays as it is
         name = hashlib.blake2b(job_id.encode() + picture, key=key, digest_size=16).hexdigest()
         if name not in pictures:
@@ -222,15 +226,23 @@ def page_of(
     return whole if cut is None or whole else cut
 
 
-def picture(
+def kept_picture(
+    job_id: str, name: str, made_from: str, *, drafts: bool
+) -> tuple[str, bytes] | None:
+    """(type, bytes) of the document's picture `name` from what is kept: of the stored file that
+    `made_from` names, or with `drafts` of the last draft."""
+    cut = CACHE.get(job_id, None, STORED)
+    if cut is not None and _head(cut)[0].made_from == made_from and (found := _picture(cut, name)):
+        return found
+    cut = CACHE.get(job_id, None, DRAFT) if drafts else None
+    return None if cut is None else _picture(cut, name)
+
+
+def stored_picture(
     session: Session, job_id: str, name: str, made_from: str, html: Callable[[], str], key: bytes
 ) -> tuple[str, bytes] | None:
-    """(type, bytes) of the document's picture `name`, from what is kept or from the stored file
-    (`html`, which `made_from` names); None when neither has it."""
-    for what in (STORED, DRAFT):
-        cut = CACHE.get(job_id, None, what)
-        if cut is not None and (found := _picture(cut, name)) is not None:
-            return found
+    """The same from the stored file (`html`, which `made_from` names), cut again when it is not
+    kept. It may wait for another request that does so, and the connection is given back."""
     cut, _ = _made(session, job_id, STORED, made_from, html, key)
     return None if cut is None else _picture(cut, name)
 

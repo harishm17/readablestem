@@ -35,7 +35,7 @@ from fixtures.web.support import (
 )
 from readablestem.core.types import Status
 from readablestem.ops import retention as purge
-from readablestem.web import auth, shares, view_pictures
+from readablestem.web import auth, output, shares, view_pictures
 from readablestem.web.db import (
     Course,
     CourseGrant,
@@ -46,6 +46,7 @@ from readablestem.web.db import (
     session_scope,
     utcnow,
 )
+from readablestem.web.routes import jobs
 from readablestem.web.views import audience_of
 from test_audit_authz import ROUTES, SIGNED
 
@@ -382,7 +383,7 @@ def test_a_ready_document_opens_for_a_viewer_and_stops_for_a_stranger_and_after_
             assert send(ready_site, actor, "GET", path).status_code == 404, (name, actor)
 
 
-def store_page(env, *pictures: bytes) -> str:
+def store_page(env, *pictures: bytes, job_id: str | None = None) -> str:
     """Make the document's stored file one with these pictures, as a new version of it."""
     shown = "".join(
         f'<p>Words {n}</p><img src="data:image/png;base64,{base64.b64encode(data).decode()}" '
@@ -391,7 +392,7 @@ def store_page(env, *pictures: bytes) -> str:
     )
     html = as_current(f"<!doctype html><html lang='en'><head></head><body>{shown}</body></html>")
     with session_scope(env.ctx.factory) as session:
-        job = session.get(Job, env.job_id)
+        job = session.get(Job, job_id or env.job_id)
         job.html, job.output_version = html, (job.output_version or 1) + 1
     return html
 
@@ -455,11 +456,26 @@ def test_the_address_of_a_picture_ends_with_the_right_it_was_made_for(ready_site
 
     assert all(opens(path) for path in of.values())
     right, name = of[OWNER].split("/")[-2:]
-    other = job_id_from(upload(site.who[OWNER], make_pdf(1)))
-    assert not opens(f"/jobs/{other}/view/{right}/{name}")
+    other = job_id_from(upload(site.who[OWNER], make_pdf(1)))  # finished, theirs, with pictures
+    assert site.run_worker() == other
+    store_page(site, os.urandom(250_000), job_id=other)
+    of_other = addresses(site.who[OWNER].get(f"/jobs/{other}/view"))[0]
+    assert opens(of_other) and not opens(of_other.replace(of_other.split("/")[-2], right))
     signed = right.rsplit(".", 1)[1]  # changed at its start: the last character has unused bits
     assert not opens(of[OWNER].replace(signed, ("B" if signed[0] == "A" else "A") + signed[1:]))
     assert not opens(of[OWNER][:-1] + ("0" if name[-1] != "0" else "1"))
+
+    big = base64.b64encode(os.urandom(250_000)).decode()
+    drawn = f'<p>Draft</p><img src="data:image/png;base64,{big}" alt="Drawn">'
+    with monkeypatch.context() as patched:  # it is a draft again
+        patched.setattr(output, "open_required", lambda job: 1)
+        patched.setattr(jobs, "served_html", lambda *of_job: drawn)
+        of_draft = addresses(send(site, OWNER, "GET", f"/jobs/{site.job_id}/view"))[0]
+        assert opens(of_draft) and opens(of[REVIEWER])
+        assert not opens(of[VIEWER]) and not opens(of[COURSE_VIEW])
+    assert opens(of[VIEWER])  # ready, and the draft's own pictures are still not for a reader
+    assert opens(of_draft)
+    assert not opens(of[VIEWER].replace(name, of_draft.rpartition("/")[2]))
 
     remove(site, CAROL)
     assert not opens(of[VIEWER]) and opens(of[REVIEWER])

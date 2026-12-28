@@ -2869,7 +2869,8 @@ comes about 5% later.
 - Two pictures are answered at once. The others wait without a thread or a database connection, so other pages stay
   quick while several people open long documents.
 - "Save page as, HTML only" in the browser keeps the words without the large pictures; the Download button is the way
-  to keep the file.
+  to keep the file. What is copied out of the page carries the addresses of its large pictures, which end after
+  10 minutes: a program that fetches them when it pastes keeps them, another shows gaps later.
 - A page printed before its pictures have arrived has their descriptions or gaps in their places. A picture whose
   request fails, or is made more than 10 minutes after the page, shows its description until the page is loaded again.
 

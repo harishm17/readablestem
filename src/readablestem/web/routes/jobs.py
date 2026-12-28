@@ -3087,8 +3087,7 @@ def view(request: Request, job_id: str, user: UserDep) -> Response:
     addresses of their own (`web.view_pictures`), good for this person and this document."""
     ctx = get_ctx(request)
     right = picture_right(request, job_id, user)
-    host = request.headers.get("host")
-    where = view_pictures.address(ctx.settings.base_url, host, job_id, right)
+    where = view_pictures.address(ctx.settings, request.headers.get("host"), job_id, right)
     with session_scope(ctx.factory) as session:
         # The preview can be saved as it is, so a draft says so here as in its download; a
         # reader is never shown one (`output.shown`).
@@ -3184,24 +3183,35 @@ async def view_picture(request: Request, job_id: str, right: str, name: str) -> 
 def _picture_for(
     ctx: AppContext, job_id: str, holder: view_pictures.Holder, name: str
 ) -> tuple[str, bytes] | None:
-    with (
-        session_scope(ctx.factory) as session,
-        contextlib.suppress(PageError, ObjectDeletedError),
-    ):
-        user = user_of(session, holder)
-        if user is None:
-            return None
-        job = job_access(session, job_id, user, VIEW)
-        output.shown(job, role_of(session, job, user))
-        return view_pictures.picture(
-            session,
-            job.id,
-            name,
-            _stored_as(job),
-            lambda: job.html or "",
-            ctx.picture_rights.names,
-        )
+    with contextlib.suppress(PageError, ObjectDeletedError):
+        with session_scope(ctx.factory) as session:
+            job, drafts = _shown_to(session, job_id, holder)
+            made_from = _stored_as(job)
+            if found := view_pictures.kept_picture(job.id, name, made_from, drafts=drafts):
+                return found
+            found = view_pictures.stored_picture(
+                session,
+                job.id,
+                name,
+                made_from,
+                lambda: job.html or "",
+                ctx.picture_rights.names,
+            )
+        with session_scope(ctx.factory) as session:  # their access may have ended in that wait
+            _shown_to(session, job_id, holder)
+        return found
     return None
+
+
+def _shown_to(session: Session, job_id: str, holder: view_pictures.Holder) -> tuple[Job, bool]:
+    """The document, if `/view` would show it to them now, and whether they are shown drafts."""
+    user = user_of(session, holder)
+    if user is None:
+        raise PageError(404, *NOT_FOUND)
+    job = job_access(session, job_id, user, VIEW)
+    role = role_of(session, job, user)
+    output.shown(job, role)
+    return job, output.may_take_draft(role)
 
 
 # Text enough to fill the small picture of the student page on the job page, at any width.
