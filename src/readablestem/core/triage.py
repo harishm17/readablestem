@@ -37,6 +37,7 @@ the fixed words below, so the web app, the ops aggregates and the eval can all u
 from __future__ import annotations
 
 import logging
+import re
 import threading
 from collections import Counter
 from collections.abc import Callable, Iterable, Sequence
@@ -45,14 +46,17 @@ from typing import Literal
 
 import structlog
 
+from readablestem.core import notation
 from readablestem.core.types import (
     IMAGE_PAGE_REASON,
+    INLINE_MARKER_RE,
     KEPT_ORIGINAL_STATUSES,
     Check,
     DocumentResult,
     Element,
     Fix,
     Kind,
+    PageFinding,
     Review,
     Status,
 )
@@ -378,6 +382,8 @@ REASONS: tuple[Reason, ...] = (
     *_rows(NOTE, _ALL, "doubt_noted"),
     # a second model call that saw the finished page beside its picture says a part is wrong
     *_rows(READERS, _ALL, "second_look"),
+    # ... or is unsure how a part is said, which no picture settles (`finding_asks`)
+    *_rows(NOTE, _ALL, "second_look_noted"),
     # the page reader said a figure's description cannot give what the task needs
     *_rows(NOTHING_MADE, _F, "description_not_enough"),
     *_rows(LAYOUT, _P, "text.rtl_order", "text.option_labels"),
@@ -682,17 +688,68 @@ def _answer(fix: Fix, element: Element) -> tuple[object, ...] | None:
     return None
 
 
+def finding_asks(finding: PageFinding, element: Element) -> bool:
+    """Is what the second look says of `element` a question for a person, or a note? The picture
+    settles what the page has, so a doubt about that asks. It does not settle how a sentence is
+    best said, so a doubt about the spoken words of plain text is a note. What is said of a
+    formula or a table is more than wording: a sign, or the header a value belongs to."""
+    if finding.sure or finding.view != "listen":
+        return True
+    return element.kind not in _PLAIN_TEXT or bool(INLINE_MARKER_RE.search(element.text or ""))
+
+
+_PLAIN_TEXT = (Kind.PARAGRAPH, Kind.LIST_ITEM, Kind.HEADING)
+_LATEX_TOKEN = re.compile(r"\\[A-Za-z]+|\\.|\S")
+
+
+def _holds(latex: str, symbol: str) -> bool:
+    """Does `symbol` stand anywhere in `latex`, token for token ("w" does not in "\\omega")?"""
+    have, want = (f" {' '.join(_LATEX_TOKEN.findall(s))} " for s in (latex, symbol))
+    return want in have
+
+
+def doubted_symbols(fix: Fix, element: Element | None) -> frozenset[tuple[str, str]] | None:
+    """The (reading, other reading) pairs an equation is asked about, when one answer about those
+    letters answers all it is asked; else None. A hand writes a letter alike everywhere, so one
+    look settles it for a page; it says nothing about a digit or a sign in another formula. And
+    the answer is about the letter wherever it stands in the formula, so none of them may be one
+    the reader was sure of."""
+    choices = element.alternatives if element is not None else None
+    if element is None or choices is None or element.findings or fix.equation is None:
+        return None
+    if fix.equation.other_latex or fix.equation.latex != choices.latex:
+        return None
+    if tier_reasons(fix) != ["reader_doubt"] or len(choices.symbols) != len(element.doubts):
+        return None
+    if any(len(s.options) != 1 for s in choices.symbols):
+        return None
+    if any(d.aside or not d.alt for d in element.doubts):
+        return None
+    pairs = frozenset((d.reading, d.alt) for d in element.doubts)
+    if not all(notation.is_letter(symbol) for pair in pairs for symbol in pair):
+        return None
+    if len({reading for reading, _ in pairs}) != len(pairs):
+        return None
+    sure = choices.latex
+    for doubted in sorted(choices.symbols, key=lambda s: s.start, reverse=True):
+        sure = f"{sure[: doubted.start]} {sure[doubted.end :]}"
+    return None if any(_holds(sure, reading) for reading, _ in pairs) else pairs
+
+
 def join_places(fixes: Iterable[Fix], elements: Iterable[Element]) -> None:
-    """One cause, one card: the waiting decisions of one page with the same doubt and the same
-    answer share a `Fix.group_key`. A page, because the card shows every place and one look has
-    to take them in. Each place keeps its own fix, so it can still be answered alone."""
+    """One cause, one card: the waiting decisions of one page with the same doubt share a
+    `Fix.group_key`: places with the same answer, and formulas unsure of the same letters
+    (`doubted_symbols`: "ω or w" in nine of them). A page, because the card shows every place and
+    one look has to take them in. Each place keeps its own fix, so it can still be answered
+    alone."""
     by_id = {element.id: element for element in elements}
     places: dict[tuple[object, ...], list[Fix]] = {}
     for fix in fixes:
         element = by_id.get(fix.element_id)
         if element is None or fix.group_key or not fix.pending or tier_for(fix) != "required":
             continue
-        answer = _answer(fix, element)
+        symbols = doubted_symbols(fix, element)
+        answer = _answer(fix, element) if symbols is None else (symbols,)
         if answer is not None:
             question = (element.page, tuple(tier_reasons(fix)), *answer)
             places.setdefault(question, []).append(fix)

@@ -146,6 +146,17 @@ def about_words(fix: Fix) -> bool:
     )
 
 
+def notes_words(fix: Fix) -> bool:
+    """Is this an open note about the words of a paragraph, list item or heading: a small doubt of
+    the page reader's or of the second look? A person who changes the words has answered it."""
+    return (
+        fix.status is Status.ACCEPTED
+        and not fix.reviewed
+        and fix.kind in (*TEXT_DECISION_KINDS, Kind.HEADING)
+        and any(c.code in ("doubt_noted", "second_look_noted") for c in fix.checks)
+    )
+
+
 # The reasons of figures kept as images before any model work; each is its own notice
 # code (`pipeline.page_type`).
 KEPT_IMAGE_CODES = frozenset(

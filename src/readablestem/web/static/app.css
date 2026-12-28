@@ -816,6 +816,10 @@ img.image-failed { width: 100%; min-width: 16rem; height: auto; padding: var(--s
 .member-where { margin: 0 0 var(--space-1); font-weight: 700; }
 .member .region-image { margin: var(--space-1) 0 var(--space-2); }
 .member .decide-row { margin: 0; }
+/* a formula with no picture of its own: its name and the formula on one line, where they fit */
+.member-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-3); padding: var(--space-1) 0; }
+.member-line > p { margin: 0; }
+.member-line > .member-where { min-width: 7.5rem; }
 
 /* The form: Accept and Reject on one row, the edit box folded until it is needed. */
 .decide-form textarea { width: 100%; }

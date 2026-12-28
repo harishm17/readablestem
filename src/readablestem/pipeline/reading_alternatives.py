@@ -198,6 +198,12 @@ def _kind(current: str, other: str) -> DoubtKind:
     return "other"
 
 
+def symbol_of(reading: str, other: str) -> SymbolAlternative:
+    """One doubt on its own, out of any formula, for what is said about it."""
+    kind = _kind(reading, other)
+    return SymbolAlternative(start=0, end=len(reading), symbol=reading, kind=kind, options=[other])
+
+
 def from_reading(latex: str, other: str, display: Display = "inline") -> ReadingAlternatives | None:
     """Where `other`, another reading of the same expression, differs from `latex` (the stored
     reading), as choices: each differing stretch of `latex` with the other reading's LaTeX for it

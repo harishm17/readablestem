@@ -125,7 +125,7 @@ from readablestem.web.messages import (
     source_item_notes,
 )
 from readablestem.web.page_edits import StructureChange
-from readablestem.web.reading_chips import other_reading_for
+from readablestem.web.reading_chips import SharedDoubt, other_reading_for
 from readablestem.web.review import (
     DESCRIBE,
     GROUP_SLUGS,
@@ -134,6 +134,7 @@ from readablestem.web.review import (
     NOT_CONVERTED,
     NOT_EQUATION,
     NOTHING_TO_COMPARE,
+    OTHER_READING,
     READ_ACTIONS,
     REREAD,
     SAVE_CHANGES,
@@ -157,6 +158,7 @@ from readablestem.web.review import (
     can_accept,
     can_describe,
     clean_tables,
+    doubt_shared,
     facts_text,
     group_anchor,
     group_fixes,
@@ -1039,6 +1041,7 @@ class SameGroupView:
     why: str
     places: list[ReviewItem]  # all of them, reading order
     page_size: tuple[float, float] | None  # of the page they are on, in points
+    doubt: SharedDoubt | None = None  # the symbols they are all unsure of
     values: dict[str, str] = field(default_factory=dict)
     error: str | None = None
     notices: list[Notice] = field(default_factory=list)
@@ -1048,6 +1051,15 @@ class SameGroupView:
     def members(self) -> list[ReviewItem]:
         """The ones still waiting."""
         return [p for p in self.places if p.pending]
+
+    @property
+    def question(self) -> str:
+        if self.doubt is None:
+            return "Do these places match the PDF?"
+        read, other = self.doubt.read, self.doubt.other
+        if self.doubt.many:
+            return f"Are {read} right in these places, or {other}?"
+        return f"Does the PDF have {read} or {other} in these places?"
 
     @property
     def needs_page(self) -> bool:
@@ -1081,6 +1093,7 @@ def same_group_view(
         why=why or "",
         places=[items[f.element_id] for f in members],
         page_size=result.page_sizes.get(element.page) if element is not None else None,
+        doubt=doubt_shared(result, key),
     )
 
 
@@ -2709,8 +2722,10 @@ def _one_answer_action(
     with the same doubt and the same answer are accepted. The places are the ones the form
     showed: a place that changed since refuses it (`refuse_stale`)."""
     same = is_same_group_key(group_key)
+    other = same and action == OTHER_READING
+    doubt = None
     try:
-        if action != ("accept" if same else "reject"):
+        if not other and action != ("accept" if same else "reject"):
             message = (
                 "Keep all of them, or open one to answer it on its own."
                 if same
@@ -2724,13 +2739,20 @@ def _one_answer_action(
             result = DocumentResult.model_validate(job.result_json or {})
             members = [m.element_id for m in group_members(result, group_key)]
             refuse_stale(session, job, version, members)
-            outcome = apply_to_waiting(result, group_key)
+            doubt = doubt_shared(result, group_key) if other else None
+            if other and doubt is None:
+                message = "Open each place to answer it on its own."
+                raise ReviewInvalid([FieldError(f"group-actions-{group_key}", message)])
+            waited = [f for f in group_members(result, group_key) if f.pending]
+            outcome = apply_to_waiting(result, group_key, other=other)
             if outcome.changes:  # nothing left to decide: no write, no re-render
                 output.output_changed(job, output.DECISION)  # the file is made again when asked for
                 written = store_change(request, job, result, outcome.changes)
                 restart_owner_clock(job, user, get_ctx(request).settings, request)
                 _decision_events(request, session, user, job, result, "group", outcome.changes)
                 session.add_all(_review_edit(job.id, user, c, written) for c in outcome.changes)
+            elif other:  # refused for every place: each is a question of its own now
+                store_change(request, job, result, [])
     except LookupError:
         raise PageError(404, *NOT_FOUND) from None
     except ReviewStale as exc:
@@ -2741,14 +2763,16 @@ def _one_answer_action(
     log_event(
         logger, "review_one_answer", job_id=job_id, group=group_key, changed=len(outcome.changes)
     )
-    n = len(outcome.changes)
+    n = len(waited) - len(outcome.left)
     if n and same:
-        message = f"Kept {n} as they are."
+        message = f"Changed {n} to {doubt.other}." if doubt else f"Kept {n} as they are."
         if outcome.left:
             message += f" {len(outcome.left)} left to answer one by one."
     elif n:
         kept = "Kept as a picture" if n == 1 else f"Kept {n} as pictures"
         message = f"{kept}, marked “Not converted”."
+    elif outcome.left:
+        message = "Nothing changed: answer each place on its own."
     else:
         message = "Nothing changed: none of these were waiting for an answer."
     flash(
@@ -2758,6 +2782,11 @@ def _one_answer_action(
         kind="success" if n else "info",
     )
     if view != LIST_VIEW:
+        if other and outcome.left:  # they come next
+            from readablestem.web.routes.split import review_url
+
+            item = outcome.left[0].element_id
+            return RedirectResponse(review_url(owned_id, item=item), status_code=303)
         return _split_redirect(owned_id, result, group_key)
     landing = next_to_review(result, outcome.changes[-1].fix.element_id) if n else None
     anchor = review_anchor(result, landing) if landing else "review-progress"

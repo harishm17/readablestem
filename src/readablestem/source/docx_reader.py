@@ -346,7 +346,8 @@ class _Reader:
         parts: list[str] = []
         spans: list[Span] = []
         length = 0
-        beside_words = bool(_plain(inlines))  # a picture here stood in a sentence
+        # a picture here stood in a sentence, or in a table's cell (`tex`), never empty then
+        beside_words = tex or bool(_plain(inlines))
 
         def emit(text: str) -> None:
             nonlocal length
@@ -541,8 +542,12 @@ class _Reader:
         rows.extend(foot[1])
         element = self._new(Kind.TABLE, text=None)
         failed_before = self.math_failed
+        waiting = len(self.loose)
         grid = self._grid(rows)
         if grid is None:
+            # `_flatten` reads every cell again: its pictures and failed formulas count once
+            del self.loose[waiting:]
+            self.math_failed = failed_before
             self._drop(element)
             self._paragraph(_first_inlines(caption[1]))
             self._flatten(rows)
@@ -707,7 +712,7 @@ class _Reader:
                 inlines: list[Any] = []
                 for paragraph in _paragraph_inlines(cell[4]):
                     inlines += [{"t": "Space"}, *paragraph] if inlines else paragraph
-                if _plain(inlines):
+                if _plain(inlines) or any(i.get("t") == "Image" for i in _flat(inlines)):
                     cells.append(inlines)
             if not cells:
                 continue
@@ -721,6 +726,7 @@ class _Reader:
             self._add_words(element, text, spans)
             if not text.strip() and self.out.elements[-1] is element:
                 self._drop(element)
+            self._flush_pictures()
 
     # ------------------------------------------------------------------ figures
 
@@ -969,7 +975,7 @@ def _latex_of(inlines: list[Any]) -> str:
     word: list[str] = []
 
     def flush() -> None:
-        text = "".join(word).strip()
+        text = re.sub(r"\s+", " ", "".join(word)).strip()
         word.clear()
         if text:
             out.append(r"\text{" + re.sub(r"([\\{}$&#%_^~])", " ", text) + "}")
@@ -980,6 +986,8 @@ def _latex_of(inlines: list[Any]) -> str:
             word.append(item["c"])
         elif kind in ("Space", "SoftBreak", "LineBreak"):
             word.append(" ")
+        elif kind == "Image":
+            word.append(PICTURE_MARK)
         elif kind == "Math":
             flush()
             out.append(item["c"][1])

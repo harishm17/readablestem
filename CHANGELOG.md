@@ -4,6 +4,12 @@
 
 - The site has a new layout and shorter words. Review asks one question at a time, with its answers in rows
   of equal weight; a document that is ready says to compare it with the PDF first, then to download it.
+- Formulas on a page that are unsure of the same letter, such as “Greek omega” or “the letter w”, are one
+  question with one answer for all of them. On 795 test pages that leaves 21 questions, not 28. A doubt about
+  a digit or a sign, or about only one of several equal letters in a formula, is still asked on its own.
+- The final check asks a question only about what the page has. A doubt about how a sentence is best read
+  aloud, when the check is not certain, is a note. Correcting the words settles the note.
+- A linked picture in a table of a LaTeX file is no longer read as “[Uncaptioned image]”.
 - While a long document converts, one step is always shown as in progress: “Putting the pages together” after
   the last page and “Building the HTML file” after the last item. The page looked stuck in both places.
 - A long typed PDF is checked about three times faster at upload, so a dense 500-page file is no longer
@@ -32,6 +38,10 @@
 - A few people on slow connections no longer close uploading for everybody: uploads of up to 25 MB have
   room of their own, and one that begins slowly has ten seconds to catch up. An upload whose connection was lost
   is ended after 30 seconds, so the same person can upload again; it took up to five minutes.
+- Many large documents opened at the same moment no longer stop every other page: at most 24 requests wait
+  to be drawn, and one more is asked to try again.
+- Choosing the pages of a long file that is kept already is no longer refused because others are uploading.
+- When the database was away for two minutes, a document being converted goes on; it was started again.
 - A server that cannot start another thread no longer leaves the process of an upload's check running.
 - My documents and the page chooser stay quick while a large file waits for its pages to be chosen: the file
   is read from the database only to show the chooser and to cut out parts. With a 96 MB file waiting, My
@@ -94,6 +104,8 @@
   page on a document's own page is cut sooner too.
 - When Google does not answer as somebody signs in, the page says so and asks to try again in a few minutes,
   as it did for Microsoft, not that something went wrong here.
+- In a Word or LaTeX table, a cell that holds only a picture, or a picture beside a formula, says “(picture
+  below)” instead of reading as empty. In a very large Word table each picture follows its row, once.
 - A course page no longer reads its five latest documents in full at every view: with five of 100 pages it takes
   about 50 ms of server time, not 1,400, and the first view 420. The Symbols page of a long handwritten
   document comes in less than half the time.

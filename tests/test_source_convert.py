@@ -281,7 +281,7 @@ PLACES = r"""
 \section{On $\frac{a+1}{b}$}
 See\footnote{Note $\frac{a+1}{b}$, \href{https://example.org/n}{here}.} it.
 \begin{table}\caption{Rates $\frac{a+1}{b}$, \href{https://example.org/r}{there}}
-\begin{tabular}{l}A\end{tabular}\end{table}
+\begin{tabular}{l}A \\ \href{https://example.org/w}{\includegraphics{f.png}}\end{tabular}\end{table}
 \begin{figure}\includegraphics{f.png}
 \caption{Plot $\frac{a+1}{b}$, \href{https://example.org/p}{again}}\end{figure}
 \end{document}
@@ -323,8 +323,9 @@ def test_a_formula_a_link_and_a_block_keep_their_structure_wherever_they_stand()
     assert result.html.count("<mfrac>") == 7  # the six above and the table's caption
     captions = [e.table.caption if e.table else e.caption for e in result.elements[-3:-1]]
     assert all("a plus 1 over b" in (caption or "") for caption in captions)
-    for place in "udtnrp":
+    for place in "udtnrpw":
         assert f'href="https://example.org/{place}"' in result.html
+    assert "[Uncaptioned image]" not in result.html  # (LaTeXML's words for a linked picture)
     assert re.search(r"<dt[^>]*><strong>Speed <math", result.html)
 
 
