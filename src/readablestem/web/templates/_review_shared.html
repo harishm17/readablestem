@@ -151,7 +151,7 @@
 {% if page and sg.needs_page %}{{ region_image("/jobs/" ~ job.id ~ "/pages/" ~ sg.page ~ ".png", "Page " ~ sg.page ~ " of the PDF.", sg.page_size, "page " ~ sg.page, lazy=true) }}{% endif %}
 <ul class="member-list">
   {% for p in sg.places %}
-  <li class="member" id="member-{{ p.element_id }}">
+  <li class="member{% if p.mathml and not p.crop_url %} member-line{% endif %}" id="member-{{ p.element_id }}">
     <p class="member-where"><a href="{{ own(p) }}">{{ p.label }}</a>{% if not p.pending %}: {{ p.status_label|lower }}{% elif not p.offers_accept %}: open it to answer{% endif %}</p>
     {% if p.crop_url %}{{ crop_image(p, p.label ~ " in the PDF.") }}{% endif %}
     <p>{% if p.mathml %}{{ p.mathml }}{% elif p.decorative %}Decoration: a screen reader skips it.{% elif p.alt %}{{ p.alt }}{% else %}<span class="read-text" dir="auto"{% if p.read_lang %} lang="{{ p.read_lang }}"{% endif %}>{{ p.read_text or "(no text)" }}</span>{% endif %}</p>
