@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- Chemistry is read aloud more as a chemist would say it. The lines of a formula are bonds, all of them in
+  one formula: R–C≡C–H is “R single bond C triple bond C single bond H”, and –CH₃ opens with a “single bond”,
+  not a “minus”. A line between two whole molecules or two metals is a “hyphen”.
+- An isotope's mass number belongs to its element wherever it is typed: “delta oxygen 18”, “H 2 oxygen 18”,
+  “oxygen 15 open parenthesis alpha comma gamma close parenthesis neon 19”. The formula in the file is mended too.
+- “9 H” in a list of signals is nine hydrogens, no longer 9 henrys, and J/mol K ends in “kelvin”.
+- The label over a reaction arrow is read before the one under it, and formulas in it are spelled. The double
+  bar of a cell is “double vertical bar”.
+- E° reads the same with the degree sign as with a raised circle. A charge written outside the braces of a
+  formula is read as its charge. One shell after a noble-gas core has an electron count, not a square.
+- Gene symbols set apart by spaces are read apart: “v g, b, p r”. Two pauses in a row are one.
 - A long document opened to read shows its words first and its pictures as they arrive. On a slow connection
   the words of 100 pages are there after 3 to 4 seconds, not 49. The downloaded file is unchanged.
 - The site has a new layout and shorter words. Review asks one question at a time, with its answers in rows
