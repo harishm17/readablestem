@@ -82,3 +82,21 @@ def test_a_wrong_address_is_drawn_once_and_each_visitor_gets_their_own_page(env,
     env.browser.post("/logout", data={"csrf_token": csrf_from(hers.text)}, follow_redirects=False)
     assert "You are signed out" in env.browser.get("/wp-login.php").text  # the waiting notice
     assert env.browser.get("/wp-login.php").text == stranger.get("/c.php").text == nobody.text
+
+
+def test_an_error_in_the_outermost_layer_also_ends_a_switching_connection(tmp_path):
+    """Starlette answers that error itself, outside every layer the app adds."""
+
+    class Broken:
+        def __init__(self, app):
+            pass
+
+        async def __call__(self, scope, receive, send):
+            raise RuntimeError(SECRET)
+
+    app = WebEnv(tmp_path).app
+    app.add_middleware(Broken)
+    client = TestClient(app, raise_server_exceptions=False)
+    switching = client.get("/", headers={"Upgrade": "h2c"})
+    assert switching.status_code == 500 and switching.headers["connection"] == "close"
+    assert "connection" not in client.get("/").headers

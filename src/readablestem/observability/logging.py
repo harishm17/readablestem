@@ -370,7 +370,7 @@ def uvicorn_log_options() -> dict[str, Any]:
 
     `ws="none"`: the site has no WebSocket, and uvicorn writes the address and query of every
     attempt at one to its error log. Without its WebSocket code the attempt reaches the app,
-    without its body, and `SecurityHeadersMiddleware` ends the connection after the answer.
+    without its body, and `OneProtocolMiddleware` ends the connection after the answer.
     """
     return {"log_config": None, "access_log": False, "ws": "none"}
 
@@ -390,7 +390,8 @@ def configure_logging(settings: Settings | None = None) -> None:
     for variable in _SDK_LOG_VARIABLES:
         os.environ.pop(variable, None)
     level_name = (settings.log_level if settings is not None else "INFO").upper()
-    level = logging.getLevelNamesMapping().get(level_name, logging.INFO)
+    # Below DEBUG uvicorn writes the address of every connection.
+    level = max(logging.getLevelNamesMapping().get(level_name, logging.INFO), logging.DEBUG)
     shared = _shared_processors()
 
     handler = _StdoutHandler()
@@ -418,6 +419,8 @@ def configure_logging(settings: Settings | None = None) -> None:
     for name in list(logging.root.manager.loggerDict):  # a child already set to DEBUG
         if name.startswith(tuple(f"{quiet_name}." for quiet_name in _QUIET_LOGGERS)):
             logging.getLogger(name).setLevel(quiet)
+    # Its warnings about a broken form quote a byte of it.
+    logging.getLogger("python_multipart").setLevel(max(level, logging.ERROR))
     # Uvicorn's own handlers would bypass the chain: remove them now, and route its records
     # through our handler with logger filters, which survive a later dictConfig.
     for name in _UVICORN_ROUTED:

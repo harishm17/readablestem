@@ -117,6 +117,7 @@ from readablestem.web.routes import (
 from readablestem.web.sandbox_status import run_probe
 from readablestem.web.security import (
     CompressionMiddleware,
+    OneProtocolMiddleware,
     RequestSizeLimitMiddleware,
     SafeErrorMiddleware,
     SecurityHeadersMiddleware,
@@ -446,6 +447,12 @@ def first_parts(routes: Iterable[BaseRoute]) -> re.Pattern[str]:
     return re.compile(rf"$|/(?:{names})(?:/|$)")
 
 
+class Site(FastAPI):
+    def build_middleware_stack(self) -> ASGIApp:
+        # Starlette answers an error in one of our layers from outside all of them.
+        return OneProtocolMiddleware(super().build_middleware_stack())
+
+
 class UnknownAddressMiddleware:
     """Answers an address outside every part of the site (/wp-login.php) at once, with the 404 the
     router would come to. The router tries every route of the site twice first (the second time
@@ -631,7 +638,7 @@ def create_app(
                 await run_in_threadpool(ctx.worker.stop, WORKER_STOP_S)
             engine.dispose()
 
-    app = FastAPI(
+    app = Site(
         title="ReadableSTEM",
         lifespan=lifespan,
         docs_url=None,

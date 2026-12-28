@@ -95,13 +95,6 @@ BASE_HEADERS = {
 
 
 class SecurityHeadersMiddleware:
-    """The headers every answer carries.
-
-    The answer to a request that asks to switch protocols (`Upgrade`, `CONNECT`) also ends its
-    connection. The site has no second protocol, and the HTTP parser stops reading such a request
-    after its headers: whatever its sender put behind them would be read as the next request, on
-    a connection that a proxy may share between visitors."""
-
     def __init__(self, app: ASGIApp, *, hsts: bool = False) -> None:
         self.app = app
         self.hsts = hsts
@@ -111,7 +104,6 @@ class SecurityHeadersMiddleware:
             await self.app(scope, receive, send)
             return
         is_static = str(scope.get("path", "")).startswith("/static/")
-        switches = scope["method"] == "CONNECT" or "upgrade" in Headers(scope=scope)
 
         async def send_with_headers(message: Message) -> None:
             if message["type"] == "http.response.start":
@@ -123,11 +115,32 @@ class SecurityHeadersMiddleware:
                     headers.setdefault("Cache-Control", "no-store")
                 if self.hsts:
                     headers.setdefault("Strict-Transport-Security", HSTS)
-                if switches:
-                    headers["Connection"] = "close"
             await send(message)
 
         await self.app(scope, receive, send_with_headers)
+
+
+class OneProtocolMiddleware:
+    """An answer to a request that asks to switch protocols (`Upgrade`, `CONNECT`) ends its
+    connection: the site has no second protocol. Goes around every other layer, so that it
+    covers every answer."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http" or not (
+            scope["method"] == "CONNECT" or "upgrade" in Headers(scope=scope)
+        ):
+            await self.app(scope, receive, send)
+            return
+
+        async def last_send(message: Message) -> None:
+            if message["type"] == "http.response.start":
+                MutableHeaders(scope=message)["Connection"] = "close"
+            await send(message)
+
+        await self.app(scope, receive, last_send)
 
 
 # Every form in the app except the upload is a few kilobytes.
