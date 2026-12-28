@@ -256,6 +256,12 @@ def test_a_job_that_is_not_done_gives_no_file(web, kind, media):  # noqa: F811
     assert response.status_code == 409 and "Not ready yet" in response.text
 
 
+@pytest.mark.parametrize("page", ["view", "listen"])
+def test_a_job_that_is_not_done_is_not_shown(web, page):  # noqa: F811
+    waiting = job_id_from(upload(web.browser, make_pdf(1)))
+    assert fetch(web.browser, f"/jobs/{waiting}/{page}").status_code == 409
+
+
 # --------------------------------------------------------------------------- the record
 
 

@@ -31,6 +31,20 @@ def right(pred: str, gold: str) -> bool:
     return spoken.spoken_exact(pred, gold, False)
 
 
+# (gold, prediction): the same print, spelled two ways.
+SAME_PRINT = [
+    # maths in text, between dollars
+    (r"\text{if $x^2$ is odd}", r"\text{if }x^2\text{ is odd}"),
+    (r"\text{$1$st}", r"\text{1st}"),
+]
+
+
+@pytest.mark.parametrize(("gold", "pred"), SAME_PRINT)
+def test_same_print_is_right(gold: str, pred: str) -> None:
+    assert right(pred, gold)
+    assert right(gold, pred)
+
+
 # (gold, prediction): prints differently, so a reading like this is wrong.
 DIFFERENT_PRINT = [
     (r"\theta_{\min}", r"\theta_{\max}"),

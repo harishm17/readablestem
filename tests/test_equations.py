@@ -47,6 +47,8 @@ OPENSTAX_DELTA_T = """
         ),
         # Math alphanumeric characters vs mathvariant.
         ('<math><mi mathvariant="bold">v</mi></math>', "<math><mi>\U0001d42f</mi></math>"),
+        # A function name, as an operator or as an identifier.
+        ("<math><mo>sin</mo><mi>x</mi></math>", "<math><mi>sin</mi><mi>x</mi></math>"),
     ],
 )
 def test_equivalent_markup_normalises_identically(a, b):

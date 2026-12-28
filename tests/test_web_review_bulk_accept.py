@@ -272,6 +272,8 @@ def test_a_page_drawn_before_the_last_change_is_refused_and_nothing_is_accepted(
     assert statuses(scaled)["p1-e6"] == "accepted"
     assert accept(scaled, "equations", version=stale, ids=["p2-e7"]).status_code == 303
     assert statuses(scaled)["p2-e7"] == "accepted"
+    # Pressed again with none left: back to the list, not an error page.
+    assert accept(scaled, "equations").status_code == 303
 
 
 # --------------------------------------------------------------------------- leave a page out

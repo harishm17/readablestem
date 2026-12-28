@@ -22,6 +22,23 @@ def exact(pred: str, gold: str) -> bool:
     return v2.score_stream(mml(pred), mml(gold)).exact
 
 
+# ------------------------------------------------------------- what it forgives
+
+
+@pytest.mark.parametrize(
+    ("pred", "gold"),
+    [
+        ("<msup><mn>30</mn><mo>∘</mo></msup>", "<mn>30</mn><mo>°</mo>"),
+        (
+            "<msup><mrow><mi>A</mi><mi>B</mi></mrow><mo>′</mo></msup>",
+            "<mi>A</mi><mi>B</mi><mo>′</mo>",
+        ),
+    ],
+)
+def test_a_degree_sign_or_a_prime_is_the_same_raised_or_inline(pred, gold):
+    assert exact(pred, gold)
+
+
 # ----------------------------------------------------- what it must not forgive
 
 

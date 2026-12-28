@@ -257,6 +257,8 @@ def test_the_steps_say_what_goes_on_between_the_last_page_and_the_html_file(web)
         return page_text(polled.text)
 
     now = "(in progress)"
+    assert f"1 of 2 pages {now}" in steps(layout=layout)
+    assert f"1 of 2 pages {now}" in steps(layout=read, pages={"done": 1, "total": 2})
     joining = steps(layout=layout, pages=read)
     assert f"Putting the pages together {now}" in joining and joining.count(now) == 1
     asking = steps(layout=read, pages=read, tables={"done": 0, "total": 2})

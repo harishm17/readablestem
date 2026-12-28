@@ -37,6 +37,7 @@ from readablestem.web.isolated_convert import (
     ConversionCrashed,
     ConversionOom,
     ConversionTimeout,
+    ConversionUnavailable,
     _Conversion,
     _Protocol,
     convert_isolated,
@@ -269,6 +270,16 @@ def test_a_child_that_never_reads_its_answers_is_ended(spawned, monkeypatch):
         convert_isolated(
             b"%PDF-1.4", settings=settings, client=client, progress=lambda *_: None, limit_s=60
         )
+    assert spawned.all_gone()
+
+
+def test_a_child_that_cannot_run_is_the_services_fault_and_not_the_files(spawned, monkeypatch):
+    broken = [sys.executable, "-c", "import a_library_that_is_missing"]
+    monkeypatch.setattr(isolated_convert, "child_command", lambda *_: broken)
+    settings = offline_settings()
+    client, _ = offline_client(settings)
+    with pytest.raises(ConversionUnavailable):
+        convert_isolated(b"%PDF-1.4", settings=settings, client=client, limit_s=60)
     assert spawned.all_gone()
 
 

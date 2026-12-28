@@ -94,6 +94,8 @@ SAME = [
     # Hyphens in words: in \text{} they are skipped; in the PDF between two letters they
     # may be a hyphen, so they cannot make a flag.
     pytest.param("time-dependent 𝑣", r"\text{time-dependent } v", id="text-hyphen"),
+    # An en dash between digits is a range, not a minus the reading lost.
+    pytest.param("problems 1–3: 𝑥 = 2", r"x = 2", id="range"),
     # Multiplication style: ×, · and juxtaposition are the same for scalars.
     pytest.param("𝐹= 2.0 × 103 N · m", r"F = 2.0 \cdot 10^{3}\ \text{N m}", id="times-as-cdot"),
     # Chromium prints a vector accent as a standalone arrow, \overline as U+2015 and a

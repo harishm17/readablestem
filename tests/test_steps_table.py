@@ -411,6 +411,20 @@ def test_a_table_whose_headers_are_missing_or_name_other_values_needs_review(fir
     assert fix.status is Status.NEEDS_REVIEW and codes(fix) == {code}
 
 
+@pytest.mark.parametrize(
+    ("rows", "found"),
+    [
+        (with_header_row(FREE_FALL), set()),
+        # a header cell that reaches down into the values
+        ([[head("t", row_span=2), head("v")], ["4.9"], ["2", "19.6"]], {"header_irregular"}),
+    ],
+)
+def test_a_table_the_pdf_gives_no_grid_for_is_kept_for_a_person(rows, found):
+    fix = run(by_model(main=answer(rows)), element())
+    assert fix.status is Status.NEEDS_REVIEW and codes(fix) == {"no_pdf_text"} | found
+    assert fix.table is not None and fix.table.grid.source == "model"
+
+
 # --------------------------------------------------------------------------- the grid
 
 
