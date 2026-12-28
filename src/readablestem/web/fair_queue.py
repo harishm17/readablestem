@@ -49,8 +49,7 @@ CONVERSIONS_AT_ONCE = 2
 # short ones, and a long photographed document needs 2 GB when it finishes.
 LONG_PAGES = 20
 # A document that may start does so at once, or at the next poll (`worker_poll_s`, 2 s). One still
-# waiting beside a free place after this is held back: by the money, by the memory, or because this
-# service converts one at a time.
+# waiting beside a free place after this is held back: by the money or by the memory.
 HELD_BACK_AFTER = timedelta(seconds=6)
 
 
@@ -174,15 +173,18 @@ def _no_limit(_job: Queued, _others: list[Queued]) -> str | None:
 
 
 def replay(
-    converting: Sequence[tuple[Queued, int]], queued: Sequence[Queued], now: datetime
+    converting: Sequence[tuple[Queued, int]],
+    queued: Sequence[Queued],
+    now: datetime,
+    at_once: int = CONVERSIONS_AT_ONCE,
 ) -> list[tuple[Queued, int]]:
     """The queued jobs (in `queue_order`) as they will start, each with the time until it is
     done, counted in pages of one document. `converting`: each job with its pages left.
+    `at_once`: `Settings.conversions_at_once`.
 
     The money and the memory are not worked out here, they are seen: a document that could be
     converting beside the other one and still waits (`HELD_BACK_AFTER`) is held back. They then
     go one at a time, in order, and nobody passes."""
-    at_once = CONVERSIONS_AT_ONCE
     if 0 < len(converting) < at_once:
         may_start = beside([job for job, _ in converting], queued, _no_limit)
         if may_start and now - (may_start.queued_at or may_start.created_at) > HELD_BACK_AFTER:

@@ -21,8 +21,8 @@ ROOM_BESIDE_BYTES = 5_000_000_000
 
 def free_bytes(group: Path | None = None, machine: Path = Path("/proc/meminfo")) -> int | None:
     """What is left under the limit of this process's container (cgroup v2) and of every group
-    around it, and of the machine: the least of them. Cached files do not count as used: the
-    kernel drops them when memory is asked for. None when a number cannot be read."""
+    around it, and of the machine: the least of them. Cached files and file names do not count as
+    used: the kernel drops them when memory is asked for. None when a number cannot be read."""
     group = group or sandbox.cgroup_parent() or Path("/sys/fs/cgroup")
     try:
         available = _numbers(machine)["MemAvailable:"] * 1024
@@ -31,7 +31,7 @@ def free_bytes(group: Path | None = None, machine: Path = Path("/proc/meminfo"))
             if not limit.exists() or (most := limit.read_text().strip()) == "max":
                 continue
             held = _numbers(folder / "memory.stat")
-            cached = held["active_file"] + held["inactive_file"]
+            cached = held["active_file"] + held["inactive_file"] + held["slab_reclaimable"]
             used = int((folder / "memory.current").read_text()) - cached
             available = min(available, int(most) - used)
     except (OSError, ValueError, KeyError):

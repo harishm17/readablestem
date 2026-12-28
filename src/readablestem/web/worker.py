@@ -653,10 +653,9 @@ class Worker:
             )
             free_mb = None
             if running:
-                free_mb = self._memory_for_two()
-                if free_mb is None:
-                    return None
                 if (may_start := self._beside(session, running)) is None:
+                    return None
+                if (free_mb := self._memory_for_two()) is None:
                     return None
                 chosen = chosen.where(Job.id == may_start)
             job_id = session.scalar(chosen)
@@ -1905,7 +1904,8 @@ class Worker:
         self._stop.clear()
         self._thread = threading.Thread(target=self._loop, name="readablestem-worker", daemon=True)
         self._thread.start()
-        log_event(logger, "worker_started")
+        free = self.free_memory()
+        log_event(logger, "worker_started", free_mb=None if free is None else free // 1_000_000)
         if self.settings.env == "prod":
             threading.Thread(target=self._watch, name="readablestem-watchdog", daemon=True).start()
         if not self._first:

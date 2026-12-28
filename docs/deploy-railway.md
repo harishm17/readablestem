@@ -450,9 +450,10 @@ The second starts only while **5 GB** is free (`web.free_memory`): the two at th
 uploads taken by the largest and heaviest files measured (2.4 GB). Free is what is left under the container's
 limit, or on the machine when the container has none; cached files do not count as used. With less, or when
 the numbers cannot be read, the second waits its turn and is looked at again at every poll; the first never
-waits. With 8 GB that leaves 3 GB for what is in use when the second starts. `free_mb` in the log line
-`job_claimed` is what was read. A number far above the plan's 8 GB there means the container does not show its
-limit, so this check does not hold: set `CONVERSIONS_AT_ONCE=1`, or accept what the next paragraphs say.
+waits. With 8 GB that leaves 3 GB for what is in use when the second starts. `free_mb` in the log lines
+`worker_started` and `job_claimed` is what was read. A number far above the plan's 8 GB there means the
+container does not show its limit (cgroup v1, or `/sys/fs/cgroup` not mounted), so this check does not hold:
+set `CONVERSIONS_AT_ONCE=1`, or accept what the next paragraphs say.
 
 **One at a time again.** `CONVERSIONS_AT_ONCE=1` on `web` (Railway restarts the service, with the same
 version). It is for a service short of memory, and for a model so fast that pages get slow while two convert.

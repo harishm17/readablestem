@@ -182,6 +182,7 @@ def test_the_free_memory_is_the_containers_and_the_machines_without_cached_files
         (folder / "memory.max").write_text(f"{most}\n")
         (folder / "memory.current").write_text(f"{used}\n")
         stat = f"anon 1\nactive_file {cached // 2}\ninactive_file {cached // 2}\n"
+        stat += "slab_reclaimable 0\n"
         (folder / "memory.stat").write_text(stat)
 
     limit(group, "max", 3 * GB, 0)
@@ -207,3 +208,14 @@ def test_a_latex_file_converts_alone_and_nobody_passes_it(env):
         assert claim is not None and claim.job_id == job_id
         assert env.worker().claim() is None
         env.finish(job_id)
+    # On a service that converts one at a time, the pages behind it add up (nothing shows it: the
+    # next one is not held back, it could not start beside the LaTeX file anyway).
+    queue(env, ALICE, first_age_s=90, media_type="application/x-readablestem-tex")
+    queue(env, BOB, first_age_s=60, pages=5)
+    last = queue(env, CAROL, first_age_s=30, pages=5)[0]
+    assert worker.claim() is not None
+    with session_scope(env.ctx.factory) as session:
+        waiting = session.get(Job, last)
+        assert waiting is not None
+        waits = [queue_wait(session, waiting, at_once)[1] for at_once in (1, 2)]
+        assert waits[0] - waits[1] == 5 * DEFAULT_SECONDS_PER_PAGE
