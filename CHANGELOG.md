@@ -96,6 +96,7 @@
   document comes in less than half the time.
 - The page chooser no longer reads a large file at every view. Opened again within 10 minutes, one of 300 to 500
   pages takes about 10 ms of server time, not 600 to 950.
+- An update of the site while a document converts takes one of the document's three spare tries, not two.
 
 ## Pipeline 0.5.42, render 19 (2026-12-27): the whole site redrawn and reworded, and review asks only what matters
 

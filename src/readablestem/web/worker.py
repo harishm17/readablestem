@@ -468,6 +468,9 @@ class _Attempt:
     user_id: str | None = None  # the job's owner, whose share of that pool it uses
     budget: JobBudget = field(init=False)
     cancelled: threading.Event = field(default_factory=threading.Event)
+    # Whether a stop has given this attempt back (`Worker.stop`), and the lock it is done under.
+    given_back: bool = False
+    giving_back: threading.Lock = field(default_factory=threading.Lock)
     # The finished steps kept for this job (T3-1); None for a converter that takes none.
     step_cache: DbStepCache | None = None
     # When the attempt began and when its conversion ended (`time.monotonic`), and the
@@ -1995,32 +1998,40 @@ class Worker:
         if attempt is not None:
             self._cancel(attempt, "shutdown")
             try:
-                with session_scope(self.factory) as session:
-                    session.execute(
-                        update(Job)
-                        .where(*self._owned(attempt.claim))
-                        .values(
-                            lease_until=self.clock(),
-                            # The attempt was cut short by us, not by the job: it is given back,
-                            # or a job met by three deploys would fail (`requeue_expired` counts
-                            # `attempts - attempts_at_retry`), and `given_back` says it was
-                            # started and put back (the job page reads "restarting"). Only
-                            # `GIVE_BACKS_PER_TRY` times: after that the stop counts as a lost
-                            # attempt, so a job that makes every worker stop still fails.
-                            # `attempts` itself is left alone so each claim keeps its own number
-                            # and `_owned` never matches a stopped worker's late write. A crash
-                            # never gets here and still counts.
-                            attempts_at_retry=Job.attempts_at_retry
-                            + case((Job.given_back < GIVE_BACKS_PER_TRY, 1), else_=0),
-                            given_back=Job.given_back + 1,
-                        )
-                        .execution_options(synchronize_session=False)
-                    )
+                with attempt.giving_back:
+                    self._give_back(attempt)
             except Exception as exc:  # the lease still runs out on its own
                 log_exception(logger, "lease_release_failed", exc, job_id=attempt.claim.job_id)
         if self._thread is not None:
             self._thread.join(timeout=timeout)
         log_event(logger, "worker_stopped")
+
+    def _give_back(self, attempt: _Attempt) -> None:
+        """End the lease of a job this process stops converting, and give its attempt back:
+        it was cut short by us, not by the job, or a job met by three deploys would fail
+        (`requeue_expired` counts `attempts - attempts_at_retry`). `given_back` says it was
+        started and put back (the job page reads "restarting"). Only `GIVE_BACKS_PER_TRY`
+        times: after that the stop counts as a lost attempt, so a job that makes every worker
+        stop still fails. `attempts` itself is left alone so each claim keeps its own number
+        and `_owned` never matches a stopped worker's late write. A crash never gets here and
+        still counts.
+
+        One stop of the process calls `stop` twice (SIGTERM, then the app's end): the second
+        ends the lease again but gives nothing more back."""
+        values: dict[str, Any] = {"lease_until": self.clock()}
+        if not attempt.given_back:
+            values["attempts_at_retry"] = Job.attempts_at_retry + case(
+                (Job.given_back < GIVE_BACKS_PER_TRY, 1), else_=0
+            )
+            values["given_back"] = Job.given_back + 1
+        with session_scope(self.factory) as session:
+            session.execute(
+                update(Job)
+                .where(*self._owned(attempt.claim))
+                .values(**values)
+                .execution_options(synchronize_session=False)
+            )
+        attempt.given_back = True
 
 
 class Workers:

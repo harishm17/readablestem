@@ -36,8 +36,11 @@ def test_every_setting_is_in_the_profile_or_named_as_operations_and_railway_name
     shipped = profile.load()
     assert set(shipped.settings) | shipped.operations == set(Settings.model_fields)
     assert not set(shipped.settings) & shipped.operations
+    # `railway config apply` deletes a variable that railway.ts does not name.
     railway = (ROOT / ".railway/railway.ts").read_text()
-    assert {name.upper() for name in shipped.settings} <= set(
+    guide = set(re.findall(r"[A-Z0-9_]+", (ROOT / "docs/deploy-railway.md").read_text()))
+    told_to_set = {name for name in shipped.operations if name.upper() in guide}
+    assert {name.upper() for name in {*shipped.settings, *told_to_set}} <= set(
         re.findall(r'"([A-Z][A-Z0-9_]+)"', railway)
     )
 

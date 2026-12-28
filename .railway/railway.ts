@@ -118,7 +118,9 @@ const appVariables = [
   "OPEN_TIER_DAILY_REREADS",
   "OPEN_TIER_DAILY_SPEND_CAP_USD",
   "OPEN_TIER_USER_DAILY_SPEND_CAP_USD",
+  "OPT_IN_RETENTION_DAYS",
   "PER_USER_DAILY_PAGE_QUOTA",
+  "RETENTION_HOURS",
   "SESSION_SECRET",
   "SIGNUP_MODE",
   "TRUSTED_PROXY_HOPS",
@@ -131,15 +133,19 @@ const appVariables = [
 // app treats an unset variable as "Microsoft sign-in off", and a half-set group refuses to
 // start. Only web serves sign-in, so cron does not hold them. INSTALL_LATEXML is the image's
 // build argument for LaTeXML (docs/deploy-railway.md, "LaTeXML"): declared so that the variable
-// set in the dashboard is not deleted by the next apply. The production value of each
+// set in the dashboard is not deleted by the next apply. So is every other setting that
+// docs/deploy-railway.md names, whether it has a value or not (tests/test_profile.py). The
+// production value of each
 // behaviour setting named here is in src/readablestem/ops/production.profile.toml, not here.
 const webOnlyVariables = [
+  "CONVERSIONS_AT_ONCE",
   "FEATURE_COURSE_GRANTS",
   "FEATURE_IMAGE_PAGES",
   "FEATURE_LATEX_SOURCE",
   "FEATURE_PAGE_READER",
   "FEATURE_SECOND_LOOK",
   "FEATURE_WORD_SOURCE",
+  "FEEDBACK_URL",
   "INSTALL_LATEXML",
   "IMAGE_PAGES_VECTOR_CHECKS",
   "PAGE_READER_SCANS",
@@ -147,12 +153,19 @@ const webOnlyVariables = [
   "STORAGE_GLOBAL_MAX_MB",
   "STORAGE_OPEN_TIER_MB",
   "STORAGE_PER_USER_MB",
+  "MAX_CONCURRENT_UPLOADS",
+  "MAX_LARGE_UPLOAD_MB",
+  "MAX_PAGES_PER_JOB",
+  "MAX_SOURCE_PAGES",
+  "MAX_UPLOAD_MB",
   "MAX_USD_PER_JOB",
   "MAX_USD_PER_PAGE",
   "MS_ALLOWED_TENANTS",
   "MS_CLIENT_ID",
   "MS_CLIENT_SECRET",
   "PORT",
+  "SESSION_SECRET_PREVIOUS",
+  "SOURCE_URL",
 ];
 
 // The rest of the behaviour settings of the production profile
