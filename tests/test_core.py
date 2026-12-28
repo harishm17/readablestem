@@ -136,6 +136,19 @@ def test_a_big_hold_keeps_waiting_while_the_job_has_other_holds_open_and_never_f
         stuck.reserve(0.20)
     assert exc.value.scope == "job_usd"
 
+    # The job's last other hold settles while the next call is being refused: the room is used.
+    class SettlesDuringTheRefusal(InMemorySpendGuard):
+        def reserve(self, amount_usd: float):
+            try:
+                return super().reserve(amount_usd)
+            except BudgetExceeded:
+                last.settle(only, 0.03)
+                raise
+
+    last = JobBudget(guard=SettlesDuringTheRefusal(cap_usd=0.45), max_usd=6, max_calls=100)
+    only = last.reserve(0.30)
+    assert last.reserve(0.189).amount_usd == pytest.approx(0.189)
+
 
 def test_schema_cascades_job_deletion(tmp_path):
     engine = db.make_engine(f"sqlite:///{tmp_path}/t.db")
