@@ -642,11 +642,11 @@ def create_app(
         finally:
             restore_sigterm()
             ahead.forget()
-            await run_in_threadpool(probe_child.WAITING.close)
             if ctx.worker is not None:
                 # The host kills the process soon after SIGTERM; uvicorn waits at most
                 # `GRACEFUL_SHUTDOWN_S` for connections first (cli.serve), so keep this short.
                 await run_in_threadpool(ctx.worker.stop, WORKER_STOP_S)
+            await run_in_threadpool(probe_child.WAITING.close)
             engine.dispose()
 
     app = Site(

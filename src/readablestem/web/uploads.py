@@ -642,8 +642,8 @@ def _run_check_child(
     try:
         with probe_child.child(args, moved=False) as child:
             return _take_checked(child, data, timeout_s, max_bytes)
-    except OSError:
-        raise UploadRejected("unreadable") from None
+    except OSError:  # no child can start: nothing is known of the file
+        raise UploadRejected("too_slow") from None
 
 
 def _take_checked(
