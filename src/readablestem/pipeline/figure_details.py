@@ -88,7 +88,7 @@ CODE_FENCE = "```"
 # A line that opens a block: the fence alone, or with the language's name ("```python").
 # A line with code between fences on it ("```print(1)```") is a block of that one line.
 _FENCE_LINE = re.compile(r"```[\w+#.-]*")
-_ONE_LINE_CODE = re.compile(r"```(?P<code>[^`]*[^`\s][^`]*)```")
+_ONE_LINE_CODE = re.compile(r"```(?P<code>(?=\s*+[^`\s])[^`]*+)```")
 CODE_WIDE_CHARS = 24  # a code line this long makes the block a tab stop (`assemble` shares it)
 # Alt-text checks that also disqualify a long description (length is judged above, a
 # leading "Image of" or a caption copy only waste words).
@@ -163,11 +163,10 @@ def clean_long_description(text: str) -> str:
 
 def _code_lines(lines: list[str]) -> list[str]:
     """A block of code between its fences, blank lines at its ends dropped; nothing for none."""
-    while lines and not lines[0]:
-        lines = lines[1:]
-    while lines and not lines[-1]:
-        lines = lines[:-1]
-    return [CODE_FENCE, *lines, CODE_FENCE] if lines else []
+    written = [number for number, line in enumerate(lines) if line]
+    if not written:
+        return []
+    return [CODE_FENCE, *lines[written[0] : written[-1] + 1], CODE_FENCE]
 
 
 def long_description_ok(text: str) -> bool:

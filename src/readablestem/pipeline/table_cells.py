@@ -77,17 +77,23 @@ _SCRIPT = re.compile(r"\s*[_^]")
 # One word with no space of its own, and what may follow a word that is not the formula's: the end,
 # another run of words, a printed space, or the sentence's punctuation.
 _ONE_WORD = re.compile(r"[^\W_]\S*")
-_WIDE_SPACE = re.compile(r"(?:^|\\q?quad)\s*$")
 _PARTED = re.compile(r"\s*(?:$|\\(?:text|mbox|q?quad)|\\[ ,;:]|[.,;:])")
 
 
 def _split(latex: str) -> list[Piece] | None:
     pieces: list[Piece] = []
     done = i = 0  # (cut up to here; read up to here)
+    kept = ""  # the word of the last run that begins the formula after it
 
     def cut(to: int) -> None:
-        if formula := latex[done:to].strip():
+        if formula := (kept + latex[done:to]).strip():
             pieces.append(Piece("math", formula))
+
+    def apart(at: int) -> bool:
+        """Does nothing stand before this place since the last cut, or a printed space?"""
+        while at > done and latex[at - 1].isspace():
+            at -= 1
+        return latex.endswith(("\\quad", "\\qquad"), done, at) or (at == done and not kept)
 
     while i < len(latex):
         match = _WORDS.match(latex, i)
@@ -103,23 +109,23 @@ def _split(latex: str) -> list[Piece] | None:
                 return None
             before, space, base = words.rpartition(" ")
             scripted = _SCRIPT.match(latex, end) is not None and bool(base)
-            touches = not (_WIDE_SPACE.search(latex[done:i]) and _PARTED.match(latex, end))
+            touches = not (apart(i) and _PARTED.match(latex, end))
             if touches and not scripted and _ONE_WORD.fullmatch(words):
                 i = end  # (`m^3/\text{kg}`, `\text{Cl}(g)`: it prints as one formula)
                 continue
             if not scripted or before:
                 cut(i)
                 pieces.append(Piece("text", before + space if scripted else words))
-                done = end
-            if scripted and before:  # (its last word is the formula's: `\text{area in cm}^2`)
-                latex = f"{latex[:end]}\\text{{{base}}}{latex[end:]}"
-                end = _group_end(latex, end + len("\\text")) or end
+                # (its last word is the formula's: `\text{area in cm}^2`)
+                done, kept = end, f"\\text{{{base}}}" if scripted else ""
         i = end
     cut(len(latex))
     return pieces
 
 
-_WRAPPED = re.compile(r"^\s*\(\s*(.+?)\s*\)\s*([.,;:]?)\s*$", re.S)
+_WRAPPED = re.compile(
+    r"^\s*+\((?=.+\)\s*+[.,;:]?\s*+$)\s*(\S(?:.*\S)?|\s)\s*+\)\s*+([.,;:]?)\s*+$", re.S
+)
 
 
 def _balanced(inner: str) -> bool:

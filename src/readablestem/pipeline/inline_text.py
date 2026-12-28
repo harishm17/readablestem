@@ -132,7 +132,7 @@ HANDWRITTEN_CLASS = "handwritten-run"
 MARKED_BEFORE = "marked: "
 MARKED_AFTER = " end marked"
 # (No comma, "Yes, no ..." is prose, and no opening bracket alone.)
-_THEN = r"(?:\s*[)\]]\s*(?:[/|]|or\b)?\s*[(\[]?\s*|\s*[/|]\s*|\s+(?:or\s+)?)"
+_THEN = r"(?:\s*+[)\]]\s*+(?:(?:[/|]|or\b)\s*+)?+(?:[(\[]\s*+)?+|\s*+[/|]\s*+|\s++(?:or\s++)?+)"
 CHOICES_RE = re.compile(
     r"(?<!\w)(?:"
     + "|".join(

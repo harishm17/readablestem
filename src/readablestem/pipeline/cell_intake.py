@@ -55,9 +55,9 @@ _DIGIT_GROUP = re.compile(r"(?<=[0-9])\\,(?=[0-9])")
 # and as the escape again in a formula
 _LITERALS = {"\\$": "\ue000", "\\_": "\ue001"}
 _SPACE = re.compile(r"(?<!\\)\\[,;:!]")
-# a path: a capital drive letter, `:\`, names (`C:\temp\notes.txt`)
+# a path: a capital drive letter, `:\`, names, each taken whole (`C:\temp\notes.txt`)
 _DRIVE = re.compile(r"[A-Z]:\\")
-_PATH = re.compile(r"[A-Z]:\\(?:[^\s\\{}^$]+\\?)*")
+_PATH = re.compile(r"[A-Z]:\\(?:[^\s\\{}^$]++\\?)*+")
 # The words around a formula that `\text{}` holds only escaped.
 _FROM_PLACEHOLDER = str.maketrans({v: k[1] for k, v in _LITERALS.items()})
 _TEXT_ESCAPES = str.maketrans({c: "\\" + c for c in "%#&_${}"})

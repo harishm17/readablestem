@@ -28,6 +28,7 @@ from __future__ import annotations
 import math
 import re
 import zipfile
+from collections.abc import Iterator
 from dataclasses import dataclass
 
 from readablestem.source import lint
@@ -52,12 +53,11 @@ _ZIP_CODES = {
     "eps": "source_unsupported_file",
     "unsupported_file": "source_unsupported_file",
 }
-_DOCUMENTCLASS = re.compile(r"\\documentclass\b\s*(?:\[[^\]]*\]\s*)?\{([^}]*)\}")
+_DOCUMENTCLASS = re.compile(r"\\documentclass\b\s*+")
 _BEGIN_DOCUMENT = re.compile(r"\\begin\s*\{document\}")
-_INCLUDE = re.compile(
-    r"\\(?:input|include|subfile|subimport)\b\s*(?:\{[^}]*\}\s*)?\{?([^\s{}]+)\}?"
-)
-_PACKAGES = re.compile(r"\\(?:usepackage|RequirePackage)\s*(?:\[[^\]]*\]\s*)?\{([^}]*)\}")
+_INCLUDE = re.compile(r"\\(?:input|include|subfile|subimport)\b\s*+")
+_NAME = re.compile(r"\{?+([^\s{}]+)\}?")
+_PACKAGES = re.compile(r"\\(?:usepackage|RequirePackage)\s*+")
 _FIGURES = re.compile(r"\\includegraphics\b|\\begin\s*\{tikzpicture\}")
 PREFERRED_MAINS = ("main", "ms", "paper", "article", "document", "slides", "thesis", "report")
 
@@ -146,7 +146,25 @@ def read_texts(kind: str, data: bytes) -> dict[str, str]:
 
 def _is_candidate(text: str) -> bool:
     clean = lint.strip_comments(text)
-    return bool(_DOCUMENTCLASS.search(clean) and _BEGIN_DOCUMENT.search(clean))
+    named = next(lint.braced(_DOCUMENTCLASS, clean), None) is not None
+    return named and _BEGIN_DOCUMENT.search(clean) is not None
+
+
+def _included(text: str) -> Iterator[str]:
+    """The files a text reads in: the argument of `\\input` and its kind, or the second one where
+    the first is a folder (`\\subimport{folder}{file}`)."""
+    braces = lint.Marks(text, "}")
+    ink = lint.once(lint.after_spaces, text)
+    at = 0
+    while found := _INCLUDE.search(text, at):
+        at = found.end()
+        name = None
+        if text.startswith("{", at) and (end := braces.after(at)) >= 0:
+            name = _NAME.match(text, ink(end + 1))
+        name = name or _NAME.match(text, at)
+        if name is not None:
+            yield name.group(1)
+            at = name.end()
 
 
 def find_main(texts: dict[str, str], hint: str | None = None) -> str:
@@ -165,11 +183,15 @@ def find_main(texts: dict[str, str], hint: str | None = None) -> str:
         raise SourceRefused("source_no_main")
     included: set[str] = set()
     for text in tex.values():
-        for match in _INCLUDE.finditer(lint.strip_comments(text)):
-            name = match.group(1).replace("\\", "/")
-            for candidate in (name, f"{name}.tex"):
-                included.update(p for p in tex if p == candidate or p.endswith("/" + candidate))
-    roots = [p for p in candidates if p not in included] or candidates
+        for name in _included(lint.strip_comments(text)):
+            name = name.replace("\\", "/")
+            included.update((name, f"{name}.tex"))
+    # A file is included under its whole path or the end of it after any folder.
+    roots = [
+        p
+        for p in candidates
+        if included.isdisjoint([p, *(p[i + 1 :] for i, c in enumerate(p) if c == "/")])
+    ] or candidates
     if len(roots) == 1:
         return roots[0]
     shallow = min(p.count("/") for p in roots)
@@ -225,8 +247,8 @@ def inspect(
 def document_class(text: str) -> str | None:
     """The class a main file names in its first `\\documentclass`, as written (a name built by
     a macro comes back as the macro), or None."""
-    match = _DOCUMENTCLASS.search(lint.strip_comments(text))
-    return match.group(1).strip() if match else None
+    name = next(lint.braced(_DOCUMENTCLASS, lint.strip_comments(text)), None)
+    return None if name is None else name.strip()
 
 
 def loaded_packages(texts: dict[str, str]) -> list[str]:
@@ -237,8 +259,8 @@ def loaded_packages(texts: dict[str, str]) -> list[str]:
     for path, text in texts.items():
         if not path.lower().endswith((".tex", ".ltx")):
             continue
-        for match in _PACKAGES.finditer(lint.strip_comments(text)):
-            found.update(dict.fromkeys(p.strip() for p in match.group(1).split(",") if p.strip()))
+        for names in lint.braced(_PACKAGES, lint.strip_comments(text)):
+            found.update(dict.fromkeys(p.strip() for p in names.split(",") if p.strip()))
     return list(found)
 
 

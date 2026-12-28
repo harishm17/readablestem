@@ -244,7 +244,7 @@ def _call(
 
 
 _WRAPPERS = [
-    re.compile(r"^```[A-Za-z]*[ \t]*\n?(.*?)\n?```$", re.S),  # a Markdown code fence
+    re.compile(r"^```(?=.*```$)[A-Za-z]*[ \t]*\n?(.*?)\n?```$", re.S),  # a Markdown code fence
     re.compile(r"^\$\$(.*)\$\$$", re.S),
     re.compile(r"^\$(.*)\$$", re.S),
     re.compile(r"^\\\[(.*)\\\]$", re.S),
@@ -352,10 +352,12 @@ _OPEN_PAREN = r"(?:\\left\s*\(|\()"
 _CLOSE_PAREN = r"(?:\\right\s*\)|\))"
 _WRAPPED = re.compile(rf"^{_OPEN_PAREN}(.*?){_CLOSE_PAREN}$", re.S)
 _SPACING = r"(?:\\[,;:! ]|\s|~)*"
+# Where a run of spacing starts.
+_RUN_START = r"(?<![\s~])(?<!\\[,;:! ])(?!(?<=\\) )"
 _LEADING_OPEN = re.compile(rf"^{_OPEN_PAREN}{_SPACING}")
-_TRAILING_OPEN = re.compile(rf"{_SPACING}{_OPEN_PAREN}{_SPACING}$")
+_TRAILING_OPEN = re.compile(rf"{_RUN_START}{_SPACING}{_OPEN_PAREN}{_SPACING}$")
 _LEADING_CLOSE = re.compile(rf"^{_CLOSE_PAREN}{_SPACING}")
-_TRAILING_CLOSE = re.compile(rf"{_SPACING}{_CLOSE_PAREN}$")
+_TRAILING_CLOSE = re.compile(rf"{_RUN_START}{_SPACING}{_CLOSE_PAREN}$")
 
 
 def _top_level_comma(text: str) -> bool:
@@ -420,12 +422,11 @@ def drop_neighbour_brackets(latex: str, text_layer: str | None) -> str:
     return out
 
 
-_GAP = r"(?:\\[,;:! ]|\s|~)*"
 _DASHES = "-\u2212\u2013\u2010\u2011"
 _TEXT_DASH = r"\\text\{\s*[-\u2013\u2212]+\s*\}"
-_TRAILING_DASH = re.compile(rf"{_GAP}(?:{_TEXT_DASH}|-)\s*$")
-_LEADING_DASH = re.compile(rf"^\s*{_TEXT_DASH}{_GAP}")
-_TRAILING_CDOT = re.compile(rf"{_GAP}\\cdot\s*$")
+_TRAILING_DASH = re.compile(rf"{_RUN_START}{_SPACING}(?:{_TEXT_DASH}|-)\s*$")
+_LEADING_DASH = re.compile(rf"^\s*{_TEXT_DASH}{_SPACING}")
+_TRAILING_CDOT = re.compile(rf"{_RUN_START}{_SPACING}\\cdot\s*$")
 
 
 def drop_neighbour_marks(latex: str, text_layer: str | None) -> str:
@@ -486,7 +487,11 @@ def restyle_bold_italic(latex: str, text_layer: str | None, glyphs: Sequence[Gly
 
 
 # Spacing a model may leave before a sentence mark: blanks, ~, \, \; \: \! \  and quads.
-_TRAILING_SPACING = re.compile(r"(?:\s|~|\\[,;:! ]|\\q?quad(?![A-Za-z]))+$")
+_TRAILING_SPACING = re.compile(
+    rf"{_RUN_START}(?<!\\quad)(?<!\\qquad)(?:\s|~|\\[,;:! ]|\\q?quad(?![A-Za-z]))+$"
+)
+# The characters it is written with.
+_SPACING_CHARACTERS = "".join(filter(str.isspace, map(chr, range(0x3001)))) + r"~\,;:!quad"
 
 
 # `\left` or `\right` (not `\leftarrow`, `\rightarrow`...) right before a ".".
@@ -508,7 +513,9 @@ def _without_last_mark(text: str) -> str | None:
         return None  # "\," is a thin space, not a comma
     if text[-1] == "." and _NULL_DELIMITER.search(text[:-1]):
         return None  # "\right." is a delimiter, not a full stop
-    stripped = _TRAILING_SPACING.sub("", text[:-1])
+    body = text[:-1]
+    spacing = _TRAILING_SPACING.search(body, len(body.rstrip(_SPACING_CHARACTERS)))
+    stripped = body[: spacing.start()] if spacing else body
     if text[-1] == "?" and _OPEN_RELATION.search(stripped):
         return None
     return stripped if stripped.strip() else None

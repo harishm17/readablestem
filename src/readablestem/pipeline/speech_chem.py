@@ -47,6 +47,7 @@ from __future__ import annotations
 import re
 import xml.etree.ElementTree as ET
 from collections.abc import Callable
+from functools import cache
 
 from readablestem.eval.equations import APPLIED, CHEMISTRY, SPACED, TIGHT, WIDE, WORD
 from readablestem.pipeline.chem_mathml import has_evidence
@@ -1041,9 +1042,10 @@ def _read_row(kids: list[ET.Element], speak: Speak) -> list[str]:
     """The words of a row already known to be chemistry."""
     words: list[str] = []
     lines = line_words(kids, chemistry=True)
+    dotted = cache(lambda: has_dotted_symbol(kids))
     i = 0
     while i < len(kids):
-        found = ([lines[i]], 1) if i in lines else read_at(kids, i, speak)
+        found = ([lines[i]], 1) if i in lines else read_at(kids, i, speak, dotted)
         if found is None:
             words += speak(kids[i])
             i += 1
@@ -1094,10 +1096,17 @@ def _is_coefficient(kids: list[ET.Element], i: int) -> bool:
     )
 
 
-def read_at(kids: list[ET.Element], i: int, speak: Speak) -> tuple[list[str], int] | None:
+def has_dotted_symbol(kids: list[ET.Element]) -> bool:
+    """Has the row an atom drawn with its lone pair above it?"""
+    return any(dotted_symbol(kid) is not None for kid in kids)
+
+
+def read_at(
+    kids: list[ET.Element], i: int, speak: Speak, dotted: Callable[[], bool]
+) -> tuple[list[str], int] | None:
     """The chemistry reading of what starts at kids[i] (a species, an ion, a state symbol, an
     arrow, a concentration) and the siblings it covers, or None. The caller has decided the
-    row is chemistry (`is_chem_row`)."""
+    row is chemistry (`is_chem_row`). `dotted`: the row's `has_dotted_symbol`."""
     node = kids[i]
     if _is_coefficient(kids, i):
         return [_text(node) + ","], 1  # "2, H 2 O": a pause keeps 2 H from reading as H 2
@@ -1131,7 +1140,7 @@ def read_at(kids: list[ET.Element], i: int, speak: Speak) -> tuple[list[str], in
     if _is_species_token(node):
         said = _species_words(node)
         return [*said[:-1], said[-1].removesuffix(",") if i == len(kids) - 1 else said[-1]], 1
-    if _text(node) == LONE_PAIR and any(map(dotted_symbol, kids)):
+    if _text(node) == LONE_PAIR and dotted():
         return ["lone pair" + "," * (i < len(kids) - 1)], 1  # (`:\ddot{Cl}-`)
     arrow = _over_arrow(node, speak) or _arrow_words(node)
     if arrow is not None and _reacts(kids, i):
