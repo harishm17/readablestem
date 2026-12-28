@@ -454,7 +454,8 @@ Logs are about the system, not the documents. The chain in
 
 Wiring it into the web app: call `configure_logging(settings)` in `create_app`, and
 start uvicorn with `uvicorn.run(..., **uvicorn_log_options())` (that is,
-`log_config=None, access_log=False`). Nothing else needs to call it in the server
+`log_config=None, access_log=False, ws="none"`; uvicorn logs the address of every
+WebSocket attempt, and the site has none). Nothing else needs to call it in the server
 process. Uvicorn's default `log_config` would install plain-text handlers that print the
 full path and query string (the OAuth callback's `?code=...`) and tracebacks with their
 messages; `configure_logging` routes uvicorn's records through the chain above and drops

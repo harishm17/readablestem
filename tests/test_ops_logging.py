@@ -5,9 +5,13 @@ from __future__ import annotations
 
 import json
 import logging
+import threading
+import time
 
+import httpx
 import pytest
 import structlog
+import uvicorn
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from pydantic import BaseModel
@@ -21,6 +25,7 @@ from readablestem.observability.logging import (
     exception_codes,
     is_denied_key,
     privacy_filter,
+    uvicorn_log_options,
 )
 
 SENTINEL = "quokka"
@@ -162,12 +167,40 @@ def test_values_are_plain_data_truncated_and_scrubbed_when_nested():
     assert SENTINEL not in json.dumps(out)
 
 
+def test_a_websocket_attempt_does_not_log_its_address(capsys):
+    """Uvicorn writes the path and query of such an attempt to its error log by itself."""
+    configure_logging()
+    app = FastAPI()
+    app.add_middleware(RequestLoggingMiddleware)
+    server = uvicorn.Server(uvicorn.Config(app, port=0, **uvicorn_log_options()))
+    thread = threading.Thread(target=server.run, daemon=True)
+    thread.start()
+    try:
+        deadline = time.monotonic() + 15
+        while not server.started and time.monotonic() < deadline:
+            time.sleep(0.02)
+        host, port = server.servers[0].sockets[0].getsockname()
+        upgrade = {
+            "Connection": "Upgrade",
+            "Upgrade": "websocket",
+            "Sec-WebSocket-Version": "13",
+            "Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==",
+        }
+        answer = httpx.get(f"http://{host}:{port}/{SENTINEL}?email={SENTINEL}", headers=upgrade)
+    finally:
+        server.should_exit = True
+        thread.join(15)
+    out, err = capsys.readouterr()
+    assert answer.status_code == 404
+    assert [r["route"] for r in parse(out) if r["message"] == "request"] == ["unmatched"]
+    assert SENTINEL not in out + err
+
+
 @pytest.mark.parametrize("ours_first", [True, False], ids=["ours-first", "uvicorn-first"])
 def test_uvicorn_default_log_config_cannot_bypass_the_chain(capsys, ours_first):
     """`uvicorn.run` without `log_config=None` runs dictConfig with its own plain-text
     handlers (full path and query string, tracebacks with messages). Whichever runs
     last, uvicorn's records must still come out through the privacy chain."""
-    uvicorn = pytest.importorskip("uvicorn")
 
     async def app(scope, receive, send) -> None:  # never called
         return None
