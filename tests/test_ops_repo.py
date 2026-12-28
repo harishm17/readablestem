@@ -16,6 +16,7 @@ yaml = pytest.importorskip("yaml")  # PyYAML arrives with uvicorn[standard]
 
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOWS = sorted((ROOT / ".github" / "workflows").glob("*.yml"))
+LOCAL_ACTIONS = sorted((ROOT / ".github" / "actions").glob("*/action.yml"))
 PINNED = re.compile(r"^[\w.-]+/[\w.-]+(/[\w.-]+)*@[0-9a-f]{40} # v\d+(\.\d+)*$")
 
 
@@ -23,7 +24,9 @@ def workflow(path: Path) -> dict:
     return yaml.safe_load(path.read_text())
 
 
-@pytest.mark.parametrize("path", WORKFLOWS, ids=lambda p: p.name)
+@pytest.mark.parametrize(
+    "path", WORKFLOWS + LOCAL_ACTIONS, ids=lambda p: f"{p.parent.name}/{p.name}"
+)
 def test_actions_are_pinned_to_commit_shas(path):
     uses = [
         line.strip().removeprefix("- ").removeprefix("uses: ")
