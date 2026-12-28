@@ -55,6 +55,7 @@ from readablestem.web import (
     probe_child,
     seo,
     strings,
+    warm,
 )
 from readablestem.web.assets import CachedStaticFiles, static_url
 from readablestem.web.auth import make_oauth, seed_admins
@@ -241,6 +242,7 @@ def make_templates(site_url: str = "") -> Jinja2Templates:
         undefined=jinja2.StrictUndefined,  # a missing variable is a bug, not a blank
         trim_blocks=True,
         lstrip_blocks=True,
+        bytecode_cache=warm.CompiledTemplates(),
     )
     env.filters["utc"] = _utc
     env.filters["utc_short"] = _utc_short
@@ -551,8 +553,10 @@ def _session_secret(settings: Settings) -> str:
 
 
 def served_app() -> FastAPI:
-    """The app `readablestem serve` runs."""
-    return create_app(child_waits=True)
+    """The app `readablestem serve` runs, its pages ready before the port opens."""
+    app = create_app(child_waits=True)
+    warm.warm(app)
+    return app
 
 
 def create_app(

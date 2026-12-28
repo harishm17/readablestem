@@ -46,3 +46,5 @@ handwriting-private/
 src/readablestem/source/tex_distribution_names.txt
 # Written by `readablestem ops demo-pictures` (the image build); never committed.
 src/readablestem/web/demo/pictures/
+# Written by `readablestem ops page-templates` (the image build); never committed.
+src/readablestem/web/templates_compiled/

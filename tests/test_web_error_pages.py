@@ -3,13 +3,17 @@
 from __future__ import annotations
 
 import logging
+import shutil
 
+import jinja2
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.exc import OperationalError
 
-from fixtures.web.support import ALICE, WebEnv, csrf_from, login
-from readablestem.web import deps
+from fixtures.web.support import ALICE, WebEnv, csrf_from, login, make_settings
+from readablestem.cli.main import main
+from readablestem.web import app as web_app
+from readablestem.web import deps, warm
 from readablestem.web.security import APP_CSP
 
 SECRET = "postgresql://user:SECRET-PASSWORD@10.0.0.5/a11y"
@@ -100,3 +104,40 @@ def test_an_error_in_the_outermost_layer_also_ends_a_switching_connection(tmp_pa
     switching = client.get("/", headers={"Upgrade": "h2c"})
     assert switching.status_code == 500 and switching.headers["connection"] == "close"
     assert "connection" not in client.get("/").headers
+
+
+def test_a_served_app_uses_the_templates_of_the_image_and_starts_with_a_broken_one(
+    tmp_path, monkeypatch
+):
+    """Three of the image's files are lost, cut short or of an older text, and the folder cannot be
+    written. Only those three are compiled, all before the first visitor, and the one that no
+    longer compiles costs its own page and no other."""
+    templates, compiled, made = tmp_path / "templates", tmp_path / "compiled", []
+    shutil.copytree(web_app.TEMPLATES_DIR, templates)
+    monkeypatch.setattr(web_app, "TEMPLATES_DIR", templates)
+    monkeypatch.setattr(web_app, "get_settings", lambda: make_settings(tmp_path))
+    monkeypatch.setattr(warm, "COMPILED_DIR", compiled)
+    assert main(["ops", "page-templates"]) == 0
+
+    cache = warm.CompiledTemplates()
+    lost, cut = (
+        compiled / (cache.pattern % cache.get_cache_key(name, str(templates / name)))
+        for name in ("landing.html", "login.html")
+    )
+    lost.unlink()
+    cut.write_bytes(cut.read_bytes()[:30])
+    (templates / "limits.html").write_text("{% if %}")
+    compiled.chmod(0o500)
+    compile_one = jinja2.Environment.compile
+
+    def compiling(self, source, name=None, *args, **kwargs):
+        made.append(name)
+        return compile_one(self, source, name, *args, **kwargs)
+
+    monkeypatch.setattr(jinja2.Environment, "compile", compiling)
+    app = web_app.served_app()
+    assert sorted(made) == ["landing.html", "limits.html", "login.html"]
+    with TestClient(app, raise_server_exceptions=False) as visitor:
+        answers = [visitor.get(path).status_code for path in ("/", "/login", "/privacy", "/limits")]
+    assert answers == [200, 200, 200, 500]
+    assert sorted(made) == ["landing.html", "limits.html", "limits.html", "login.html"]
