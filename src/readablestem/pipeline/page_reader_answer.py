@@ -619,7 +619,10 @@ def _entry(value: Any) -> dict[str, str]:
     return {str(k): str(v) for k, v in value.items()} if isinstance(value, dict) else {}
 
 
-_FENCE: Final = re.compile(r"\A\s*```[A-Za-z]*\s*(.*?)\s*```\s*\Z", re.DOTALL)
+# (the look ahead finds the closing fence first, so what is inside is read once)
+_FENCE: Final = re.compile(
+    r"\A\s*+```(?=.*```\s*+\Z)[A-Za-z]*+\s*+(\S(?:.*\S)?|)\s*+```\s*+\Z", re.DOTALL
+)
 
 
 def _report(text: str, answer: Answer) -> Report:

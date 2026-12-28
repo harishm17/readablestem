@@ -31,17 +31,22 @@ MAX_PER_CATEGORY = 20
 MAX_MARKS = 500
 OUTSIDE = "a file outside the project"
 
+# The log repeats words of the source (`\typeout`, a command nobody defined), a line of any length,
+# so each part of a line is looked for once: `(?>...)` keeps the first place it is found at.
 _LINE = re.compile(
-    r"^(?P<level>Error|Fatal|Warning):(?P<category>[A-Za-z_/]+):(?P<object>\S*)"
-    r"(?:\s+(?P<message>.*?))?"
-    r"(?:\s+at\s+(?P<file>[^;]+);\s*line\s+(?P<line>\d+)(?:\s+col\s+\d+)?)?\s*$"
+    r"(?P<level>Error|Fatal|Warning):(?P<category>[A-Za-z_/]+):(?P<object>\S*+)\s*+(?P<said>.*)"
 )
-_COMPLETE = re.compile(r"(?:Conversion|Postprocessing) complete:?.*?(\d+) errors?\b")
+# " at main.tex; line 3 col 5", which ends a message: the file, then what follows the last ";"
+_AT_FILE = re.compile(r"(?<!\s)\s+at\s+(?P<file>[^;]+)$")
+_AT_LINE = re.compile(r"\s*line\s+(?P<line>\d+)(?:\s+col\s+\d+)?")
+_COMPLETE = re.compile(
+    r"(?>.*?(?:Conversion|Postprocessing) complete)(?>.*?(?<!\d)(\d++) errors?\b)"
+)
 _BINDING = re.compile(r"Can't find binding for (class|package) (\S+)")
 _RAW = re.compile(r"Can't find package (\S+)")
 _BIBLIOGRAPHY = re.compile(r"Couldn't find Bibliography")
 # A file of the host that exists and may not be opened (the Landlock backend): not in the upload.
-_UNREADABLE = re.compile(r"Can't open (.+) for reading")
+_UNREADABLE = re.compile(r"(?>.*?Can't open )(.+) for reading")
 
 
 def clean(text: str) -> str:
@@ -73,6 +78,17 @@ def _relative(name: str, prefixes: tuple[str, ...]) -> str:
     return clean(name)
 
 
+def _placed(said: str) -> tuple[str, str, int | None]:
+    """What a line says after its object, as (message, file, line of the file): "" and None
+    when it names no place."""
+    before, _, after = said.rpartition(";")
+    if (line := _AT_LINE.fullmatch(after)) and (
+        file := _AT_FILE.search(before, before.rfind(";") + 1)
+    ):
+        return said[: file.start()], file["file"], int(line["line"])
+    return said, "", None
+
+
 def _read(path: Path) -> str:
     try:
         with path.open("rb") as handle:
@@ -94,32 +110,33 @@ def parse(
     prefixes = ("/work/", f"{project}/" if project is not None else "")
     report = SourceReport()
     kept: dict[str, int] = {}
+    missing: set[str] = set()
     for step, name in (("latexml", "latexml.out"), ("post", "post.out")):
         errors_here = 0
         stated: int | None = None
         for raw in _read(out / name).splitlines():
             line = raw.strip()
-            if done := _COMPLETE.search(line):
+            if done := _COMPLETE.match(line):
                 stated = int(done.group(1))
                 continue
             match = _LINE.match(line)
             if match is None:
                 continue
             level, category = match["level"], match["category"]
-            file = _relative(match["file"] or "", prefixes)
-            number = int(match["line"]) if match["line"] else None
-            message = match["message"] or ""
+            message, place, number = _placed(match["said"])
+            file = _relative(place, prefixes)
             if level == "Warning":
                 report.warnings += 1
                 if category != "missing_file":
                     continue
                 problem = _missing(match["object"], message, file, number, loaded)
-                if problem is not None and problem not in report.missing:
+                if problem is not None and (said := problem.model_dump_json()) not in missing:
+                    missing.add(said)
                     report.missing.append(problem)
                 continue
             errors_here += 1
             obj = match["object"]
-            if category == "I/O" and (refused := _UNREADABLE.search(message)):
+            if category == "I/O" and (refused := _UNREADABLE.match(message)):
                 category, obj = "missing_file", refused.group(1)
             if step == "post" and category == "missing_file":
                 # `latexmlpost` names no file of the project (its "at" is a Perl location); a
