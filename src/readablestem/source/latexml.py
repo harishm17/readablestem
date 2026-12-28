@@ -28,8 +28,8 @@ _DEV_MOUNT = "/opt/latexml-root"
 
 # What a conversion may use: a wall-clock cap well under the web request's patience, CPU time, no
 # single file over 50 MB, and two numbers that bound the worst case where there is no cgroup:
-# at most 4 tasks (measured: LaTeXML needs 3 in the sandbox, with kpsewhich hidden and image
-# conversion off: the sandbox's init, `prlimit` becoming perl, and perl; 4 leaves one spare) and
+# at most 4 tasks (LaTeXML is one, perl, and starts none: `_NO_KPSEWHICH`, `_NO_PWD`; under
+# bubblewrap the sandbox's init is another) and
 # 512 MB of address space each (measured on the fixtures and a 87 KB equation-heavy document of
 # about 29 pages, the page limit: it needs between 256 and 384 MB; 192 MB is enough for the small
 # fixtures). So 4 x 512 MB = 2 GB for the whole sandbox, which `ops sandbox-probe` prints as
@@ -49,8 +49,16 @@ LIMITS = sandbox.Limits(
 # `texlive-latex-base`) it then reads raw TeX for a package it has a binding for and tries to run
 # expl3 under its own interpreter: `\\usepackage{siunitx}` took 72 s and ended in over 100 errors.
 # Without `kpsewhich` it uses its own bindings only, as it does where TeX Live is not installed:
-# 2 s and the right answer. So the program is hidden from LaTeXML (an empty file in the sandbox).
-HIDDEN_FILES = ("/usr/bin/kpsewhich", "/usr/local/bin/kpsewhich", "/bin/kpsewhich")
+# 2 s and the right answer. So LaTeXML is told to look for a program that does not exist
+# (`LaTeXML/Util/Pathname.pm` reads the variable, and starts nothing when it finds none).
+_NO_KPSEWHICH = {"LATEXML_KPSEWHICH": "no-kpsewhich"}
+# The one other program LaTeXML starts is `/bin/pwd`, once a step, through Perl's `Cwd::cwd`.
+# `Cwd::getcwd` asks the kernel for the same. Set before LaTeXML is read; the program itself runs
+# as it is. With both, LaTeXML starts no process: under a task limit that counts the web app's own
+# threads (docs/security.md, "Limits") Perl waits five seconds for each process it is refused, and
+# a page picture drawn meanwhile was enough for that.
+_NO_PWD = r"-MCwd();BEGIN{no warnings; *Cwd::cwd=\&Cwd::getcwd}"
+_PERL = ["/usr/bin/perl", _NO_PWD]
 
 DOC_NAME = "doc.xhtml"
 XML_NAME = "doc.xml"
@@ -98,18 +106,19 @@ def _program(name: str) -> tuple[list[str], dict[str, str], tuple[tuple[Path, st
     (Landlock; `sandbox.where`)."""
     root = _dev_root()
     if root is None:
-        return [f"/usr/bin/{name}"], {}, ()
+        return [*_PERL, f"/usr/bin/{name}"], {}, ()
     inside = sandbox.where(root / "usr", f"{_DEV_MOUNT}/usr")
     perl_dirs = [f"{inside}/share/perl5"]
     arch = root / "usr" / "lib"
     for lib in sorted(arch.glob("*/perl5/*")):
         perl_dirs.append(f"{inside}/lib/{lib.relative_to(arch).as_posix()}")
     env = {"PERL5LIB": ":".join(perl_dirs)}
-    return ["/usr/bin/perl", f"{inside}/bin/{name}"], env, ((root / "usr", f"{_DEV_MOUNT}/usr"),)
+    return [*_PERL, f"{inside}/bin/{name}"], env, ((root / "usr", f"{_DEV_MOUNT}/usr"),)
 
 
 def _env(extra: dict[str, str]) -> dict[str, str]:
-    return {"HOME": "/tmp", "LANG": "C.UTF-8", "TZ": "UTC", "SOURCE_DATE_EPOCH": "1", **extra}
+    fixed = {"HOME": "/tmp", "LANG": "C.UTF-8", "TZ": "UTC", "SOURCE_DATE_EPOCH": "1"}
+    return {**fixed, **_NO_KPSEWHICH, **extra}
 
 
 COMPAT = Path(__file__).with_name("compat.tex")
@@ -147,7 +156,7 @@ def convert(
             f"{work}/{main}",
         ],
         ro=ro, tools=tools, rw=((xml_dir, "/out"),), env=_env(extra), cwd=work, limits=LIMITS,
-        log=out / "latexml.out", hide=HIDDEN_FILES,
+        log=out / "latexml.out",
     )  # fmt: skip
     # latexml exits 0 for "no obvious problems" and for warnings; 10 or more means fatal.
     if not first.ok or not (xml_dir / XML_NAME).is_file():
@@ -167,5 +176,5 @@ def convert(
             f"--log={html_out}/post.log", f"{xml_in}/{XML_NAME}",
         ],
         ro=(*ro, (xml_dir, "/xml")), tools=tools, rw=((html_dir, "/out"),), env=_env(extra),
-        cwd=html_out, limits=second_limits, log=out / "post.out", hide=HIDDEN_FILES,
+        cwd=html_out, limits=second_limits, log=out / "post.out",
     )  # fmt: skip

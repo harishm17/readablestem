@@ -466,22 +466,19 @@ def test_a_second_conversion_waits_for_the_first_and_gives_up_as_a_timeout(monke
 
 
 @pytest.mark.parametrize(
-    ("said", "code"),
+    ("step", "said", "code"),
     [
-        ("Out of memory in perl:util:safesysmalloc\n", "source_timeout"),
+        ("", "Out of memory in perl:util:safesysmalloc\n", "source_timeout"),
         (
+            "",
             "Fatal:recursion:\\a Token \\a expands into itself!\n\tat main.tex; line 3",
             "source_loop",
         ),
-        # (in a formula it converts; a failed run cannot tell where it stood)
-        (
-            "Error:undefined:\\foo The token T_CS[\\foo] is not defined.\n\tat main.tex; line 3",
-            "source_busy",
-        ),
-        ("", "source_busy"),
+        ("", "", "source_failed"),
+        ("fork", "", "source_busy"),  # no room to start LaTeXML
     ],
 )
-def test_a_full_machine_does_not_hide_the_cause_latexml_names(monkeypatch, said, code):
+def test_a_full_machine_is_the_cause_only_if_latexml_did_not_start(monkeypatch, step, said, code):
     # `busy`: the user's tasks were at the limit at some moment of a run that then failed.
     from readablestem.core import sandbox
     from readablestem.source import latexml
@@ -489,7 +486,7 @@ def test_a_full_machine_does_not_hide_the_cause_latexml_names(monkeypatch, said,
     def failed(project, main, out):
         out.mkdir(exist_ok=True)
         (out / "latexml.out").write_text(said, encoding="utf-8")
-        return sandbox.Outcome(1, busy=True)
+        return sandbox.Outcome(1, busy=True, step=step)
 
     monkeypatch.setattr(latexml, "convert", failed)
     blob = envelope.wrap("tex", "a.tex", None, fixture("emphasis.tex").encode())
