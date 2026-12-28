@@ -119,7 +119,7 @@ def say(latex: str) -> str:
         (r"\mathrm{Na^+ - K^+}", "N a plus minus K plus"),
         (
             r"\begin{aligned}\text{gas}&=\mathrm{CO_2}\\ \text{ion}&=\mathrm{Cl^-}\end{aligned}",
-            "row 1: gas equals C O 2; row 2: ion equals C l minus",
+            "line 1: gas equals C O 2; line 2: ion equals C l minus",
         ),
         (r"\mathrm{R = CH_3}", "cap R equals C H 3"),
         # between whole molecules, metals or nuclides it joins two names

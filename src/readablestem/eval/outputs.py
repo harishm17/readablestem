@@ -57,10 +57,6 @@ MEDIA = {
     output_audit.CANVAS_PAGE: "Canvas",
     output_audit.CARTRIDGE: "Common Cartridge",
 }
-# The Listen page reads the first rows of a table and says how many more there are
-# (`listen.MAX_TABLE_ROWS`). The audit reads the transcript with every row, so that what a
-# row says is checked for all of them; the cap itself is the Listen page's, by design.
-_EVERY_ROW = 1_000_000
 
 
 def _code(exc: Exception) -> str:
@@ -116,7 +112,7 @@ def build(
     attempt(
         output_audit.TRANSCRIPT,
         lambda: output_audit.read_transcript(
-            listen.build_transcript(html, speeches, max_rows=_EVERY_ROW),
+            listen.build_transcript(html, speeches),
             no_reading=listen.NO_READING,
             no_description=listen.NO_DESCRIPTION,
         ),

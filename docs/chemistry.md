@@ -223,9 +223,7 @@ From listening to what the review screen said (`tests/test_speech_chem_fixes.py`
   vanadium), and `mol`, `L⁻¹`, `s⁻¹` side by side read as one rate unit ("moles per liter
   second"). A whole number before a symbol stays a coefficient (`2 K`).
 
-Left as they are: an aligned block of half-reactions reads "row 1: row 1:" (a label row of the table
-reading, not chemistry), and two-letter symbols are spelled "C u"; the ion names ("sulfate") are never
-said.
+Left as they are: two-letter symbols are spelled "C u"; the ion names ("sulfate") are never said.
 
 ## What a screen reader says (MathCAT and SRE)
 

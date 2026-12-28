@@ -2043,9 +2043,7 @@ transcript says neither the page labels nor the title of the contents list.
 - Each format numbers a note's mark in its own way, so the mark's digits are not compared.
   A Word footnote with no words is a mark that leads nowhere, and is a dead link.
 - A voice adds the word "link" before a link's name and reads a table row by row, so the
-  transcript's words are compared by their letters. The Listen page reads the first 8 rows
-  of a table and says how many more there are; the audit reads the transcript with every
-  row, so every row's words are checked.
+  transcript's words are compared by their letters.
 - The transcript closes the space before a full stop, and says a paragraph that is only a
   formula in words. A gap is therefore judged where the page has it, and counted for the
   transcript when the transcript says that sentence.

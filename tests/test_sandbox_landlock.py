@@ -303,6 +303,8 @@ def test_what_the_program_leaves_behind_is_killed_when_it_exits(tmp_path):
 
 
 def test_the_whole_group_is_held_to_its_memory_cap(tmp_path):
+    # Many tasks allowed: the limit counts the tests beside this one, and without its forks the
+    # program needs no memory.
     code = (
         "for (1..3) { my $p = fork(); next unless defined $p;"
         ' if ($p == 0) { my $x = "a" x 100_000_000; sleep 20; exit 0 } } sleep 20;'
@@ -310,7 +312,7 @@ def test_the_whole_group_is_held_to_its_memory_cap(tmp_path):
     start = time.monotonic()
     outcome, _ = run_perl(
         code, tmp_path,
-        limits=sandbox.Limits(wall_s=30, memory_bytes=300_000_000, pids=40,
+        limits=sandbox.Limits(wall_s=30, memory_bytes=300_000_000, pids=400,
                               group_memory_bytes=150_000_000),
     )  # fmt: skip
     assert outcome.over_memory and not outcome.ok and time.monotonic() - start < 15

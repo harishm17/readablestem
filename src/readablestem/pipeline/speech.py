@@ -167,7 +167,7 @@ MAX_DEPTH = 64
 #    pause, and a genotype says its capitals.
 # 11: quantum states are bras and kets, units with powers below zero are units, shells have electron
 #    counts, a charge is said to be one, and a raised label of several tokens says where it ends.
-SPEECH_VERSION = 11
+SPEECH_VERSION = 12
 
 
 class SpeechError(ValueError):
@@ -200,7 +200,7 @@ SYMBOLS = {
     "*": "star", "÷": "divided by", "/": "slash", "∘": "composed with",
     "√": "square root", "!": "factorial", "!=": "not equal to", "%": "percent", "′": "prime",
     "″": "double prime",
-    "⊏": "square subset of", "⊐": "square superset of",
+    "↯": "contradiction", "⊏": "square subset of", "⊐": "square superset of",
     "⊑": "square subset of or equal to", "⊒": "square superset of or equal to",
     "‴": "triple prime", "°": "degrees", "∠": "angle", "∂": "partial", "∇": "nabla",
     "∞": "infinity", "ℏ": "h bar", "ℓ": "script l", "∅": "the empty set",
@@ -1170,8 +1170,8 @@ def _is_label(
     alone = len(letters) == len(row) == 1
     if base.tag == "mn":
         return alone and len(text) == 1 and _upright(sup)
-    if _text_of(base) == "e":
-        return False
+    if _text_of(base) == "e" and not subscripted:
+        return False  # (`e_j^m` is an error at a step, no exponential)
     double_struck = base.get("mathvariant") == "double-struck"
     if _text_of(base) in ({"ℙ", "ℍ"} | (set("SDTB") if double_struck else set())):
         return True  # a sphere, a projective space, a disk: its dimension
@@ -1196,7 +1196,7 @@ def _is_label(
         return before == "element" or text == "1" or (named and text == "0") or subscripted
     if _mo_text(first) in _AMOUNT_SIGNS:
         inverse = _text_of(row[1]) == "1" and len(row) == 2
-        return inverse and before == "bracket" and (named or _text_of(base) in {"f", "g", "h"})
+        return inverse and (_text_of(base) in {"f", "g", "h"} or (named and before == "bracket"))
     if _mo_text(first) in _OPENERS:
         return _matching(row, 0) == len(row) - 1 and _ends_bracket(sup)
     if speech_chem.is_star(first) or any(_is_word(kid) for kid in letters):
@@ -1218,7 +1218,9 @@ def _is_label(
         return named or len(text) > 1
     if not named or _base_of(first).tag not in {"mi", "mtext"} or not text[:1].isalpha():
         return False
-    return text[0] != "n" or _text_of(base) in _SPACES or base.get("mathvariant") == "double-struck"
+    if text[0] != "n":
+        return True
+    return _text_of(base) in _SPACES or base.get("mathvariant") == "double-struck"
 
 
 _SPACES = frozenset("ℝℂℕℤℚ")
@@ -1262,7 +1264,8 @@ def _power_words(
         rest = sup[1] if len(sup) == 2 else ET.Element("mrow")
         if rest is not sup[1]:
             rest.extend(sup[1:])
-        said = [SYMBOLS[first]] if first in _PRIMES else ["superscript circle"]
+        circle = "standard" if before == "standard" else "superscript circle"
+        said = [SYMBOLS[first]] if first in _PRIMES else [circle]
         after = {"multiplied": multiplied, "subscripted": subscripted, "before": before}
         return [*said, *_power_words(rest, base, followed=followed, **after)]
     if sup.tag == "mn" and text == "2":
@@ -1276,6 +1279,8 @@ def _power_words(
         # A set's interior, a standard state (`A^\\circ`, `\\mu^\\circ`) are no number of degrees.
         letter = "" if base is None or _ends_bracket(base) else _text_of(_base_of(base))
         angle = letter in _ANGLES or not letter[:1].isalpha()
+        if before == "standard":
+            return ["standard"]
         angle = (angle and (base is None or base.tag not in _OVER_UNDER)) or before == "unit"
         one = base is not None and base.tag == "mn" and _text_of(base) == "1"
         return [("degree" if one else "degrees") if angle else "superscript circle"]
@@ -1299,7 +1304,7 @@ def _power_words(
     if base is not None and _is_label(sup, base, subscripted=subscripted, before=before):
         marks = all(kid.tag == "mo" for kid in (sup if sup.tag == "mrow" else [sup]))
         bracketed = sup.tag == "mrow" and len(sup) > 0 and _mo_text(sup[0]) in _OPENERS
-        ends = followed or not (_is_one_thing(sup) or marks or bracketed)
+        ends = followed or not (_is_one_thing(sup) or _is_signed_token(sup) or marks or bracketed)
         return ["superscript", *_speak(sup), *(["end superscript"] if ends else [])]
     # A token or a signed token ends only where something follows (`e^{-x}+1`, `e^{-}x`); a longer
     # exponent always ends.
@@ -1900,10 +1905,11 @@ def _edge_sign(cell: ET.Element, end: int) -> bool:
     return sign is not None and sign not in {*_OPENERS, *_CLOSERS, *_MATRIX_FENCES, *_POSTFIX}
 
 
-def _speak_mtable(node: ET.Element) -> list[str]:
-    """Rows as "row N: ..." (only when there are several). Cells of the rows of one equation
-    (`_aligned`: the converter's record) read as one line, with a pause where a new pair of
-    columns starts (`x &= 2 & y &= 3`); matrix cells are comma-separated.
+def _speak_mtable(node: ET.Element, line: str = "line") -> list[str]:
+    """Rows as "row N: ..." (only when there are several). The rows of one equation (`_aligned`:
+    the converter's record) are its lines, "line N: ..." (`line`), and the cells of each read as
+    one, with a pause where a new pair of columns starts (`x &= 2 & y &= 3`); matrix cells are
+    comma-separated.
     """
     cells_by_row = _table_cells(node)
     if node.get(_CONVERSION):
@@ -1929,8 +1935,8 @@ def _speak_mtable(node: ET.Element) -> list[str]:
         spoken_rows.append((" " if aligned else ", ").join(p for p in parts if p))
     if len(spoken_rows) == 1:
         return [spoken_rows[0]] if spoken_rows[0] else []
-    joined = "; ".join(f"row {i}: {text}" for i, text in enumerate(spoken_rows, 1))
-    return [joined]
+    line = line if aligned else "row"  # (a table's rows have their own number before these)
+    return ["; ".join(f"{line} {i}: {text}" for i, text in enumerate(spoken_rows, 1))]
 
 
 # ------------------------------------------------------------ matrices and cases
@@ -2166,7 +2172,7 @@ def _cases_at(table: ET.Element, opener: str, closer: str | None) -> tuple[list[
     if opener != "{":
         return None
     if _aligned(table) or _width(next(iter(_table_cells(table, empty=True)), [])) < 2:
-        rows = _speak_mtable(table)
+        rows = _speak_mtable(table, "row")
         words = ["system:", *rows[:-1], f"{rows[-1]};", "end system"] if rows else []
     elif table.get(CASES) == "true" or _states_conditions(table):
         words = _speak_cases(table) or []
@@ -3225,6 +3231,7 @@ def _mark_signs(kids: list[ET.Element]) -> None:
     both in one row before any bracket, are the parts of a complex number (`Re(4000)` is a Reynolds
     number, `Im(T)` an image)."""
     parts = {_text_of(kid) for kid in kids if kid.tag in {"mi", "mtext"}} & set(_PARTS)
+    chemistry = any(kid.get(CHEMISTRY) for kid in kids)
     for i, kid in enumerate(kids):
         text = _mo_text(kid)
         after = _mo_text(kids[i + 1]) if i + 1 < len(kids) else None
@@ -3237,6 +3244,13 @@ def _mark_signs(kids: list[ET.Element]) -> None:
             if name is not None:
                 name.set(_ARG, f"arg {_text_of(name)}")
                 kid.set(_MARK, " ")
+        elif text in {"⇄", "⇆", "⇋"} and chemistry:
+            kid.set(_MARK, SYMBOLS["⇌"])
+        elif text == "⊮" and (
+            after in {"⊗", "⊕", "+", "−", "-", "=", "×", "·"}
+            or (_no_operand_before(kids, i) and _no_operand_after(kids, i))
+        ):
+            kid.set(_MARK, "double-struck 1")  # what `\mathbb{1}` prints in the AMS fonts
         elif text == "!" and i > 0 and _mo_text(kids[i - 1]) == "∃":
             kids[i - 1].set(_MARK, "there exists a")
             kid.set(_MARK, "unique")
@@ -3264,7 +3278,7 @@ def _mark_signs(kids: list[ET.Element]) -> None:
             fences = (_mo_text(kids[i - 1]) if i > 0 else None, after)
             kid.set(_MARK, "choose" if fences == ("(", ")") else "above")
         elif kid.tag in {"msup", "msubsup"} and i + 1 < len(kids):
-            if kid.get(_BEFORE) in {"index", "transpose", "power"}:
+            if kid.get(_BEFORE) in {"index", "transpose", "power", "standard"}:
                 continue
             if _text_of(kid[-1]) in _DEGREE_SIGNS and _per_degree(kid[0], kids[i + 1]):
                 kid.set(_BEFORE, "unit")
@@ -3716,6 +3730,15 @@ def _shells(rows: list[list[ET.Element]]) -> list[tuple[ET.Element, ET.Element |
     return found if known else []
 
 
+def _is_term(node: ET.Element, after: ET.Element) -> bool:
+    r"""The shell and the multiplicity before an atom's term, whose half number says it is one
+    (`5^2S_{1/2}`): 5 is not squared."""
+    if node.tag != "msup" or node[0].tag != "mn" or node[1].tag != "mn" or after.tag != "msub":
+        return False
+    half = "".join(_text_of(leaf) + "/" * (leaf.tag == "mfrac") for leaf in after[1].iter())
+    return "/" in half and half.endswith("2") and _text_of(after[0]) in {"S", "P", "D", "F", "G"}
+
+
 def _mark_indices(root: ET.Element, rows: list[list[ET.Element]]) -> None:
     r"""Mark each superscript the rest of the expression shows to be an index: i, j or a Greek
     letter that is lowered elsewhere (`v^i v_i`, `g^{\alpha\beta} g_{\beta\gamma}`), stands on
@@ -3742,6 +3765,21 @@ def _mark_indices(root: ET.Element, rows: list[list[ET.Element]]) -> None:
         id(a) for row in rows for a, b in pairwise(row) if b.tag == "msub" and _no_base(b[0])
     }
     beside = {id(b): c for row in rows for b, c in pairwise(row)}
+    for row in rows:
+        for i, node in enumerate(row):
+            if node.tag not in {"msup", "msubsup"} or len(node) < 2:
+                continue
+            script = _text_of(node[-1])
+            composed = False
+            if script in {"-1", "−1"} and _ends_bracket(node[0]):
+                inside = [*row[_opening(row, i) : i], *node[0]]
+                composed = any(_mo_text(kid) == "∘" for kid in inside)
+            if composed or (i + 1 < len(row) and _is_term(node, row[i + 1])):
+                node.set(_BEFORE, "index")
+            changes = i > 0 and _text_of(_base_of(row[i - 1])) in {"Δ", "∆"}
+            amount = _is_capital(node[0]) and _text_of(node[0]) != "T"  # (`\Delta T^\circ C`)
+            if changes and script[:1] in _DEGREE_SIGNS and amount:
+                node.set(_BEFORE, "standard")  # (`\Delta G^\circ`: no set's interior)
     for node, after in _shells(rows):
         node.set(_BEFORE, "index")
         node[-1].set(_SHELL, "," if after is not None and after.tag == "mn" else " ")
@@ -3762,6 +3800,14 @@ def _mark_indices(root: ET.Element, rows: list[list[ET.Element]]) -> None:
             for member in raised:
                 if id(member) in family and _text_of(member[-1]) == counter:
                     member.set(_BEFORE, "index")
+    steps = [node for node in raised if len(node) == 3 and _text_of(node[2])[:1] == "n"]
+    stepped: dict[str, set[str]] = {}
+    for node in steps:
+        stepped.setdefault(_text_of(node[0]), set()).add(_text_of(node[2])[1:])
+    for node in steps:  # the step of a time grid (`U_j^{n+1} = U_j^n`), a sign's own (`S_+^n`)
+        near = stepped[_text_of(node[0])] & {"", "+1", "−1", "-1"}
+        if len(near) > 1 or _mo_text(node[1]) in _AMOUNT_SIGNS:
+            node.set(_BEFORE, "index")
     said: set[str] = set()
     for node in raised:
         subscripted, before = len(node) == 3, node.get(_BEFORE)
