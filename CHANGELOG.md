@@ -115,6 +115,9 @@
   document comes in less than half the time.
 - The page chooser no longer reads a large file at every view. Opened again within 10 minutes, one of 300 to 500
   pages takes about 10 ms of server time, not 600 to 950.
+- The site stays quick while scanners ask it for thousands of addresses that do not exist. Beside 300 such
+  requests a second the landing page took 1.6 seconds; it now takes 7 milliseconds. The page for a wrong address
+  is the same.
 
 ## Pipeline 0.5.42, render 19 (2026-12-27): the whole site redrawn and reworded, and review asks only what matters
 
