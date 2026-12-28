@@ -22,7 +22,6 @@ import os
 import resource
 import subprocess
 import sys
-import time
 import zipfile
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
@@ -47,7 +46,7 @@ LIMITS = {
     name: Settings.model_fields[name].default
     for name in ("max_pages_per_job", "max_source_pages", "max_upload_mb", "max_large_upload_mb")
 }
-# What the second person's two-page file may add to their wait: alone it takes about 4 s.
+# What the second person's two-page file may add to their wait: alone it takes about 6 s.
 NEXT_S = 15.0
 # Everything a person can open or download of a job.
 OUTPUTS = (
@@ -78,7 +77,7 @@ class Run:
     status: int
     location: str
     codes: list[str]  # of the refusals logged
-    upload_s: float
+    upload_s: float  # processor time, as every time here
     upload_mb: float  # how far the upload raised the web process's highest memory use
     log: str
     job: Job | None = None
@@ -88,12 +87,18 @@ class Run:
 
     @property
     def seconds(self) -> float:
-        """From the upload to the end: the request, and the job when one was queued."""
+        """The processor time of the request, and of the job when one was queued. Not the clock
+        on the wall: that also counts the time the tests beside this one had the machine. A job
+        that only waits is stopped by `work` and has no end."""
         if self.job is None:
             return self.upload_s
-        if self.job.started_at is None or self.job.finished_at is None:
-            return float("inf")
-        return self.upload_s + (self.job.finished_at - self.job.started_at).total_seconds()
+        began, ended = self.span(self.job)
+        return self.upload_s + ended - began
+
+    def span(self, job: Job) -> tuple[float, float]:
+        """The processor time the queue had used when `job` began and when it ended."""
+        spans = self.worked.cpu_s if self.worked else {}
+        return spans.get(job.id, (0.0, float("inf")))
 
     @property
     def megabytes(self) -> float:
@@ -164,6 +169,11 @@ def outputs(site: harness.ReplaySite, job_id: str) -> dict[str, bytes]:
     return found
 
 
+def cpu_s() -> float:
+    """The processor time this process and every program it waited for have used so far."""
+    return sum(os.times()[:4])
+
+
 def upload_and_work(
     site: harness.ReplaySite,
     other: tuple[TestClient, bytes],
@@ -173,13 +183,13 @@ def upload_and_work(
 ) -> Run:
     logged = len(site.logged)
     high = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
-    start = time.monotonic()
+    start = cpu_s()
     sent = upload(site.browser, data, filename=case.file)
     run = Run(
         status=sent.status_code,
         location=sent.headers.get("location", ""),
         codes=[],
-        upload_s=time.monotonic() - start,
+        upload_s=cpu_s() - start,
         upload_mb=(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss - high) / 1024,
         log="",
     )
@@ -188,7 +198,8 @@ def upload_and_work(
         behind = job_id_from(upload(other[0], other[1], filename="syllabus.pdf"))
         env = {sandbox.BACKEND_ENV: backend} if backend else {}
         # Twice the bound, and the time a new process takes to load the app.
-        run.worked = site.work(limit_s=2 * case.seconds + 60, env=env)
+        apart = backend == "landlock" and can_start("bwrap")
+        run.worked = site.work(limit_s=2 * case.seconds + 60, env=env, apart=apart)
         with session_scope(site.ctx.factory) as session:
             # A job the stopped worker left behind must not be taken up by the next case.
             for job in (session.get(Job, job_id), session.get(Job, behind)):
@@ -304,8 +315,7 @@ def test_the_next_person_gets_their_file_soon_after(
     assert got.job is not None and got.other is not None and got.worked is not None
     assert got.other.status == JobStatus.DONE
     assert got.worked.missed[got.other.id] == 0
-    assert got.job.started_at is not None and got.other.finished_at is not None
-    waited = (got.other.finished_at - got.job.started_at).total_seconds()
+    waited = got.span(got.other)[1] - got.span(got.job)[0]
     assert waited <= case.seconds + NEXT_S
 
 
