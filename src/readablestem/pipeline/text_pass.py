@@ -70,7 +70,7 @@ import contextlib
 import logging
 import re
 from collections import Counter, defaultdict
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from difflib import SequenceMatcher
 from typing import Literal, get_args
@@ -1900,14 +1900,17 @@ def apply(
     elements: list[Element],
     *,
     pages: Iterable[int],
+    pictured: Collection[int] = (),
     layout_lang: str = "en",
     chosen_lang: str | None = None,
 ) -> TextPassResult:
     """The text pass for one conversion (the module docstring says what it adds).
 
-    `pages` are the analysed pages (0-based), `layout_lang` the language layout reported
-    (`Layout.lang`: the PDF's /Lang, else "en"), `chosen_lang` the language the person chose at
-    upload (`ConversionOptions.language`). Never raises: a PDF that cannot be read again gives
+    `pages` are the analysed pages (0-based). `pictured` are those a model read as a picture: it
+    saw which lines strike words and which underline them, so on them a line drawn in the file
+    strikes nothing (a StrikeOut annotation still does: the file says what it is). `layout_lang`
+    is the language layout reported (`Layout.lang`: the PDF's /Lang, else "en"), `chosen_lang` the
+    language the person chose at upload (`ConversionOptions.language`). Never raises: a PDF that cannot be read again gives
     no links or colours (the cross-references and the language still come from the text), and a
     failure of the pass itself leaves the elements as they were, with the language layout
     reported.
@@ -1917,6 +1920,8 @@ def apply(
     except Exception as exc:  # a reading problem never fails the conversion
         log.warning("text pass could not read the PDF: %s", type(exc).__name__)
         pdf = PdfText()
+    for page in pictured:
+        pdf.strikes[page] = [s for s in pdf.strikes.get(page, ()) if s.annotation]
     try:
         return annotate(
             elements,

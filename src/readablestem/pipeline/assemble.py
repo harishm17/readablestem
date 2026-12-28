@@ -150,7 +150,9 @@ AUTHORED_CLASS = table_html.AUTHORED_CLASS
 # wide figure keeps its size in a narrow window; no space between a formula and the comma after it.
 # 19: what a person checked is said without "4 of 11", with the day they read it against the
 # original; a picture they described is no longer listed as unreadable.
-RENDER_VERSION = 19
+# 20: struck, handwritten, bold, italic and highlighted words keep the formula they hold, also in a
+# table; a place for an answer in a table is an "answer blank"; the printed choice in bold is said.
+RENDER_VERSION = 20
 RENDER_META = "readablestem-render"
 _RENDER_LINE = re.compile(
     r'<meta name="' + re.escape(RENDER_META) + r'" content="(\d{1,9})">', re.ASCII

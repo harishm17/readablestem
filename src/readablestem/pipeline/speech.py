@@ -161,7 +161,10 @@ MAX_DEPTH = 64
 #    (`_is_label`, `_mark_rows`): otherwise both are said as printed.
 # 9: a procedure's name in capitals (`\\text{PUSH}(S, x)`) is a word, also when its letters could be
 #    element symbols.
-SPEECH_VERSION = 9
+# 10: the lines of a chemical formula are bonds, a rule of inference is not a fraction, two bars round
+#    a value are its absolute value, the columns of an aligned equation are parted by a pause, and a
+#    genotype says its capitals.
+SPEECH_VERSION = 10
 
 
 class SpeechError(ValueError):
@@ -2695,6 +2698,12 @@ def _vector_like(node: ET.Element) -> bool:
     return _is_nabla(base)
 
 
+def _bold_number(node: ET.Element) -> bool:
+    shown = _text_of(node)
+    bold = node.get("mathvariant") in _BOLD_VARIANTS or any("𝟎" <= ch <= "𝟗" for ch in shown)
+    return node.tag == "mn" and bold and unicodedata.normalize("NFKC", shown) != "0"
+
+
 def _operand(kids: list[ET.Element], i: int, step: int) -> ET.Element | None:
     """The operand before (step -1) or after (+1) the sign at `i`: brackets are skipped on the
     way, and after the sign a unary minus and a differential `d` too (F . d r)."""
@@ -2761,9 +2770,12 @@ def _mark_products(kids: list[ET.Element]) -> None:
     nabla in the product on either side (`\\nabla U \\times A`) is "cross", beside a number only
     when both sides are vectors (`3\\hat{x} \\times 2\\hat{y}`); between numbers and scalars both
     stay "times". The vector test is the one `signs.py` uses on the text layer: a
-    bold letter or a vector arrow."""
+    bold letter or a vector arrow. A row with a number in bold other than the zero vector is
+    in bold as a whole (`\\mathbf{N \\times 2p}`): its letters are no vectors for that."""
     for i, kid in enumerate(kids):
         text = _mo_text(kid)
+        if text == "×" and any(map(_bold_number, kids)):
+            continue
         word = "dot" if text in _DOTS else "cross" if text == "×" else None
         if word is None:
             continue

@@ -389,6 +389,10 @@ def test_every_gold_equation_has_speech():
             "open parenthesis 2 i hat plus k hat close parenthesis cross 3 j hat",
         ),
         (r"5 \times 10^3 \hat{x}", "5 times 10 cubed x hat"),
+        (  # all of it in bold, its numbers too: no vectors
+            r"\mathbf{N \times 2p}",
+            "bold cap N times bold 2 bold p",
+        ),
         (
             r"\overleftarrow{\slashed{\partial}} + \not p^2 + \cancel{x}",
             "slashed partial with left arrow above plus slashed p squared plus crossed out x end"

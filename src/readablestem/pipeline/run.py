@@ -98,7 +98,7 @@ import threading
 import time
 from bisect import bisect_left
 from collections import Counter, defaultdict
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from dataclasses import dataclass, field
 from functools import cache, partial
@@ -179,7 +179,7 @@ log = logging.getLogger(__name__)
 
 # Raise it when what a conversion stores or writes changes, with an entry in CHANGELOG.md; what the
 # release before does with the new values goes in docs/deploy.md ("Roll back").
-PIPELINE_VERSION = "0.5.42"
+PIPELINE_VERSION = "0.5.43"
 CONSERVATION_CHECK = "conservation_check"  # its name among the step facts when it is skipped
 
 ProgressFn = Callable[[int, int], None]  # (pages_done, pages_total)
@@ -835,6 +835,7 @@ def _text_pass(
     pdf_bytes: bytes,
     elements: list[Element],
     pages: list[int],
+    pictured: Collection[int],
     layout_lang: str,
     options: ConversionOptions,
 ) -> text_pass.TextPassResult:
@@ -844,6 +845,7 @@ def _text_pass(
         pdf_bytes,
         elements,
         pages=pages,
+        pictured=pictured,
         layout_lang=layout_lang,
         chosen_lang=options.language,
     )
@@ -2221,6 +2223,7 @@ def _convert(
                     pdf_bytes,
                     elements,
                     readable,
+                    image_built.keys(),
                     doc.lang,
                     options,
                 )

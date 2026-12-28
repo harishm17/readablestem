@@ -1351,12 +1351,13 @@ One use of bold carries meaning by itself: several printed choices of which one 
 highlighted, as in an answer key. That one is said, with hidden words before and after as for
 struck text: "marked: T end marked F". What counts as choices:
 
-- on one line of a paragraph, item or cell: words divided by slashes ("increase / **no change** /
-  decrease"), or the letters and words a form prints side by side ("T F", "Yes No", "A B C D";
-  `inline_text._picked`). A truth-table row, a fraction or a unit is neither;
-- on a page the page reader reads, also the options of one question, and choices with no slash that
-  stand on two lines of the page, or in two cells of a column, with a different one bold
-  (`Run.picked`, `page_reader_build._pick_repeated`).
+- on one line of a paragraph, item or cell: the letters and words a form prints side by side ("T F",
+  "Yes No", "A B C D"; `inline_text._picked`). A row of a truth table is not one;
+- on a page the page reader reads, also the options of one question; words divided by slashes
+  ("increase / **no change** / decrease") that follow a question, are three or more, or come again
+  with another part bold; and choices with no slash that stand on two lines of the page, or in two
+  cells of a column, with a different one bold (`Run.picked`, `page_reader_build._pick_repeated`).
+  A fraction, a unit, a sentence and a header are none of these.
 
 A choice with no such company ("Capacity Conflict **N/A**", once) stays bold and nothing is said.
 
