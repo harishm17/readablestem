@@ -1354,8 +1354,8 @@ struck text: "marked: T end marked F". What counts as choices:
 - on one line of a paragraph, item or cell: the letters and words a form prints side by side ("T F",
   "Yes No", "A B C D"; `inline_text._picked`). A row of a truth table is not one;
 - on a page the page reader reads, also the options of one question; words divided by slashes
-  ("increase / **no change** / decrease") that follow a question, are three or more, or come again
-  with another part bold; and choices with no slash that stand on two lines of the page, or in two
+  ("increase / **no change** / decrease") that follow a question or come again with another part
+  bold; and choices with no slash that stand on two lines of the page, or in two
   cells of a column, with a different one bold (`Run.picked`, `page_reader_build._pick_repeated`).
   A fraction, a unit, a sentence and a header are none of these.
 

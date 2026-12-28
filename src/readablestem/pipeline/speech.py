@@ -2502,15 +2502,21 @@ def _measured_unit(kids: list[ET.Element], i: int) -> tuple[list[str], int] | No
 def _counts_hydrogens(kids: list[ET.Element], i: int) -> bool:
     r"""Is the H at kids[i] after a whole number as likely the hydrogens of a signal as henrys, so
     that the letter is said? Alone (`9\,\mathrm{H}`) and as an item of a list
-    (`J = 7\ \mathrm{Hz}, 3\ \mathrm{H}`) it is. In a sum, a fraction or after an equals sign, and
-    in a list that begins so, it is a quantity."""
+    (`J = 7\ \mathrm{Hz}, 3\ \mathrm{H}`) it is. In a sum, a fraction or after an equals sign, in
+    a list that begins so or holds ohms, volts or amperes, and in brackets that multiply others
+    (`(2\,\mathrm{H})(3\,\mathrm{A})`), it is a quantity."""
     if kids[i - 1].tag != "mn" or kids[i].get(_IN_FRACTION):
         return False
     around = [kids[k] for k in (i - 2, i + 1) if 0 <= k < len(kids)]
     equal = any(
         _mo_text(kids[k]) in {"=", "≈"} and _text_of(kids[k + 2]) == "H" for k in range(i - 1)
     )
-    return not equal and all(_mo_text(kid) in {"(", ")", "[", "]", ",", ";"} for kid in around)
+    circuit = any(a.tag == "mn" and _text_of(b) in {"Ω", "V", "A"} for a, b in pairwise(kids))
+    beside = [_mo_text(_base_of(kids[k])) for k in (i - 3, i + 2) if 0 <= k < len(kids)]
+    alone = [_mo_text(_base_of(kid)) for kid in around] in (["(", ")"], ["[", "]"])
+    if equal or circuit or (alone and any(text in {*_OPENERS, *_CLOSERS} for text in beside)):
+        return False
+    return all(_mo_text(kid) in {"(", ")", "[", "]", ",", ";"} for kid in around)
 
 
 def _unit_fraction(num: ET.Element, den: ET.Element) -> list[str] | None:
@@ -2770,12 +2776,10 @@ def _mark_products(kids: list[ET.Element]) -> None:
     nabla in the product on either side (`\\nabla U \\times A`) is "cross", beside a number only
     when both sides are vectors (`3\\hat{x} \\times 2\\hat{y}`); between numbers and scalars both
     stay "times". The vector test is the one `signs.py` uses on the text layer: a
-    bold letter or a vector arrow. A row with a number in bold other than the zero vector is
-    in bold as a whole (`\\mathbf{N \\times 2p}`): its letters are no vectors for that."""
+    bold letter or a vector arrow. A bold number after the cross (`\\mathbf{N \\times 2p}`)
+    says the product is in bold as a whole: its letters are no vectors for that."""
     for i, kid in enumerate(kids):
         text = _mo_text(kid)
-        if text == "×" and any(map(_bold_number, kids)):
-            continue
         word = "dot" if text in _DOTS else "cross" if text == "×" else None
         if word is None:
             continue
@@ -2784,6 +2788,9 @@ def _mark_products(kids: list[ET.Element]) -> None:
             continue
         if text == "×":
             factors = [*_factors(kids, i, -1), *_factors(kids, i, 1)]
+            drawn = any(node.tag == "mover" for factor in factors for node in factor.iter())
+            if _bold_number(right) and not drawn:
+                continue
             vectors = any(map(_vector_like, factors))
             meant = vectors and not (_number_like(left) or _number_like(right))
             meant = meant or (_vector_beside(kids, i, -1) and _vector_beside(kids, i, 1))
@@ -3190,6 +3197,24 @@ def _to_infinity(kids: list[ET.Element], i: int) -> bool:
     return _text_of(kids[i]) == "∞"
 
 
+def _mark_angles(kids: list[ET.Element]) -> None:
+    r"""In a row with a number of degrees on no temperature scale (`A^\circ + B^\circ = 90^\circ`)
+    the circle on a letter is degrees too, not a standard state."""
+    following: list[ET.Element | None] = [*kids[1:], None]
+    raised = [
+        (kid, after)
+        for kid, after in zip(kids, following, strict=False)
+        if kid.tag == "msup" and len(kid) == 2 and _text_of(kid[1]) in _DEGREE_SIGNS
+    ]
+    if any(
+        kid[0].tag == "mn" and (after is None or _letters(after) not in _TEMPERATURE_SCALES)
+        for kid, after in raised
+    ):
+        for kid, _ in raised:
+            if kid[0].tag == "mi":
+                kid.set(_BEFORE, "unit")
+
+
 def _mark_row(kids: list[ET.Element]) -> None:
     _mark_bars(kids)
     _mark_products(kids)
@@ -3197,6 +3222,7 @@ def _mark_row(kids: list[ET.Element]) -> None:
     _mark_signs(kids)
     _mark_typed_times(kids)
     _mark_conversions(kids)
+    _mark_angles(kids)
 
 
 def _mark_typed_times(kids: list[ET.Element]) -> None:

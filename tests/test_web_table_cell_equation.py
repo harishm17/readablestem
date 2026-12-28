@@ -115,13 +115,15 @@ def test_undo_takes_back_the_cell_and_the_equation_together():
         (r"\text{old } x^3", [["deleted"], []], ""),  # the formula beside the struck words
         (r"\text{older } x^2", [["deleted"], []], ""),  # the struck words themselves
         (r"y", [], " It is no longer marked as struck out."),
+        (r"x^2 + 1", [], " It is no longer marked as struck out."),  # which of the two it was
     ],
 )
 def test_a_retyped_cell_keeps_the_marks_of_what_stays_and_says_which_came_off(typed, kept, off):
     r = result()
     [value] = [c for c in r.fix_for("p1-e1").table.grid.cells if c.text == "0.5"]
-    value.latex, value.mathml = r"\text{old } x^2", MATHML.format("x")
-    value.parts = [CellPart(latex=r"\text{old }", marks=["deleted"]), CellPart(latex="x^2")]
+    struck, live = ("x^2", "x^2 + 1") if typed == "x^2 + 1" else (r"\text{old }", "x^2")
+    value.latex, value.mathml = f"{struck} {live}", MATHML.format("x")
+    value.parts = [CellPart(latex=struck, marks=["deleted"]), CellPart(latex=live)]
     form = {"change": "cell", "row": "1", "col": "1", "cell": typed}
     change = apply_review(r, "p1-e1", "edit", form, anyway=True)
     cells = r.fix_for("p1-e1").table.grid.cells

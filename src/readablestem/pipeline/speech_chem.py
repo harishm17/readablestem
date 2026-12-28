@@ -761,8 +761,10 @@ def _is_pair(before: list[ET.Element], after: list[ET.Element]) -> bool:
 
 
 def _in_square_brackets(part: list[ET.Element]) -> bool:
-    """Is it one pair of square brackets: a concentration (`[H^+]`) or a complex, which has no bond
-    to give outside them?"""
+    """Is it one pair of square brackets, with a script or none: a concentration (`[H^+]`,
+    `[HA]_0`) or a complex, which has no bond to give outside them?"""
+    while len(part) == 1 and part[0].tag in {"mrow", *_SCRIPTS}:
+        part = list(part[0]) if part[0].tag == "mrow" else [part[0][0]]
     depth = 0
     for i, kid in enumerate(part):
         text = _text(kid)
@@ -819,6 +821,8 @@ def line_words(kids: list[ET.Element], *, chemistry: bool) -> dict[int, str]:
         opens = fits and lines[0] == start and _opens(kids, start, pieces)
         found = len(said)
         for i, before, after in zip(lines, parts, parts[1:], strict=False):
+            if any(map(_in_square_brackets, (before, after))):
+                continue
             bond = _bond(kids, i, groups, sums=plus and not arrow)
             if opens or (fits and before and after and all(pieces) and not names):
                 bond = _BONDS[_text(kids[i])]

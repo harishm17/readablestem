@@ -15,8 +15,8 @@
   not powers. “min” after a quantity's unit is minutes, not “minimum”, and ½ is “one half”.
 - The columns of an aligned equation are read with a pause between them, and a minimum or maximum of values
   set in braces is “of the values, row 1: …”, not a matrix or a system.
-- In Listen, the box that closes a proof is “end of proof”. A box to fill in, or to tick beside a statement
-  in a list, is still a square.
+- In Listen, the box that closes a proof is “end of proof”. A box to fill in, or to tick beside a statement,
+  is still a square.
 - Chemistry is read aloud more as a chemist would say it. The lines of a formula are bonds, all of them in
   one formula: R–C≡C–H is “R single bond C triple bond C single bond H”, and –CH₃ opens with a “single bond”,
   not a “minus”. So are R–OH and –OH. A line between two whole molecules or two metals is a “hyphen”.
@@ -44,9 +44,12 @@
   “Handwritten” and “deleted” used to stop at the formula or were lost.
 - The printed choice an answer key sets in bold is said as marked whatever its words are, not only for T and F
   or yes and no, when the page shows that they are choices. Two words with a slash in a sentence are not.
-- On a page read from its picture, a line under words in the file no longer marks them as deleted.
-- In a formula set in bold as a whole, with its numbers, “×” is “times” and not “cross”.
-- Editing the formula of a table cell keeps the struck and handwritten marks beside it.
+- On a page read from its picture, a line under words in the file no longer marks them as deleted. Where the
+  file has a line through words and the reading marked none, an optional note says to look.
+- In bold, “×” before a number is “times” and not “cross”.
+- Editing the formula of a table cell keeps the struck and handwritten marks beside it, or says which came off.
+- The line after a concentration with an index ([HA]₀ − [H⁺]) is a “minus”, not a bond. A raised circle on a
+  letter is “degrees” in a row with an angle. “(2 H)(3 A)” is 2 henrys times 3 amperes.
 - Bold words and blanks in the steps of an algorithm are kept.
 - Code in a figure or a table cell keeps its lines, and a figure that is only code or text is read as that text.
 - A numbered list that starts at another number than 1 keeps its numbers.

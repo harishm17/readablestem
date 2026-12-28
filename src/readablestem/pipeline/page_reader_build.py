@@ -3082,9 +3082,9 @@ def _parts_of_table(
     or more filled cells, all headers, that shows it names the columns, when data follows:
 
     - right below column headers: its first column is empty, or held by a header above, or it
-      stands under a header of several columns;
-    - below data (a new set): its first cell is the first header again, or, over words, is empty
-      or has a heading alone in the row above. No cell above reaches into it.
+      stands under a header of several columns, or gives the units in brackets ("(s), (m/s)");
+    - below data (a new set): its first cell is the first header again. No cell above reaches into
+      it.
 
     Without that a row all in headers is a row set in bold ("Best for, files, video"). One
     heading alone in its row is a section's: right above a new set it goes with it."""
@@ -3099,9 +3099,6 @@ def _parts_of_table(
         cells = filled(at)
         return len(cells) > 1 and all(c.header != "none" for c in cells)
 
-    def numbers(at: int) -> bool:
-        return any(table_step.is_number(c.text or c.latex) for c in filled(at)[1:])
-
     def reached(at: int) -> bool:
         return any(up + c.row_span > at for up in range(at) for c in rows[up].cells)
 
@@ -3114,12 +3111,11 @@ def _parts_of_table(
 
     def names_more(at: int) -> bool:  # (right below column headers)
         grouped = any(c.col_span > 1 for c in filled(at - 1))
-        return named(at) and (not first(at) or held(at) or grouped)
+        units = all((c.text or c.latex).strip()[:1] in {"(", "["} for c in filled(at))
+        return named(at) and (not first(at) or held(at) or grouped or units)
 
     def names_again(at: int) -> bool:  # (below data)
-        again = first(at) in {first(up) for up in columns if up >= starts[-1]}
-        titled = len(filled(at - 1)) == 1 and filled(at - 1)[0].header != "none"
-        return named(at) and (again or ((titled or not first(at)) and not numbers(at)))
+        return named(at) and first(at) in {first(up) for up in columns if up >= starts[-1]}
 
     starts: list[int] = [0] if rows else []
     columns: set[int] = set()
@@ -3265,13 +3261,15 @@ def _pick_repeated(elements: list[Element], fixes: Mapping[str, Fix]) -> None:
     - where the same words, no sentence, stand on two lines of the page, or in two cells of a
       column, with another part of them set so ("Hit **Miss**" under "**Hit** Miss");
     - of a row divided by slashes ("increase / **no change** / decrease") that stands after a
-      question, or that comes again on the page with another part set so or with three or more.
+      question, or that comes again on the page with another part set so. Three or more may have
+      a statement of their own before them ("The rate will increase / **decrease** / stay"), and
+      come again after another one.
 
     A title, a pair of words and a path have slashes too ("**hablar** / to speak"), and the
     header of a column says what the column holds: nothing is picked in them."""
     # (the words, by where they can be compared: (where, words) -> what is picked, who has it)
     found: dict[tuple[object, str], list[tuple[int, int, Element | TableCell, Run]]] = {}
-    rows: dict[tuple[str, ...], list[tuple[int, bool, Element | TableCell, Run]]] = {}
+    rows: dict[tuple[str, ...], list[tuple[object, bool, Element | TableCell, Run]]] = {}
 
     def read(where: object, text: str, runs: Sequence[Run], holder: Element | TableCell) -> None:
         for options, which, asked, run in _picked_of_rows(text, runs):
@@ -3306,9 +3304,9 @@ def _pick_repeated(elements: list[Element], fixes: Mapping[str, Fix]) -> None:
     ]
     picks += [
         (holder, run)
-        for options, same in rows.items()
+        for same in rows.values()
         for _, asked, holder, run in same
-        if asked or len({which for which, *_ in same}) > 1 or (len(same) > 1 and len(options) > 2)
+        if asked or len({which for which, *_ in same}) > 1
     ]
     for holder, run in picks:
         holder.runs = _with_pick(holder.runs, run)
@@ -3316,9 +3314,10 @@ def _pick_repeated(elements: list[Element], fixes: Mapping[str, Fix]) -> None:
 
 def _picked_of_rows(
     text: str, runs: Sequence[Run]
-) -> Iterator[tuple[tuple[str, ...], int, bool, Run]]:
+) -> Iterator[tuple[tuple[str, ...], object, bool, Run]]:
     """The rows divided by slashes in a text of which one part alone is highlighted, or else bold:
-    the parts, which one that is, whether the row stands after a question, and the run."""
+    the parts, which one that is and after what statement, whether the row stands after a
+    question, and the run."""
     if "/" not in text or not any(r.kind in _PICKS for r in runs):
         return
     words = INLINE_MARKER_RE.sub(lambda m: _FORMULA * len(m[0]), text)
@@ -3337,10 +3336,16 @@ def _picked_of_rows(
                 if len(on) != 1:
                     continue
                 [(which, run)] = on
-                if run.start <= spans[which][0] and spans[which][1] <= run.end:
+                stem = len(spans) > 2  # (its first part may hold the statement too)
+                starts = run.start <= spans[which][0] or (stem and which == 0)
+                if starts and spans[which][1] <= run.end:
                     options = tuple(" ".join(text[a:b].split()).casefold() for a, b in spans)
                     asked = text[: spans[0][0]].rstrip(" ([").endswith("?")
-                    yield options, which, asked, run
+                    if stem:
+                        statement = " ".join(text[first : spans[0][1]].split()).casefold()
+                        yield options[1:], (which, statement), asked, run
+                    else:
+                        yield options, which, asked, run
                     break
 
 

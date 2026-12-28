@@ -134,6 +134,7 @@ class _Builder(HTMLParser):
         self.stack = [self.root]
         self.ids: dict[str, Node] = {}
         self.title = ""
+        self.proves = False  # the document has a proof
         self._in_title = False
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
@@ -190,6 +191,7 @@ def parse(html: str) -> _Builder:
     builder = _Builder()
     builder.feed(html)
     builder.close()
+    builder.proves = _PROVES.search(html) is not None
     return builder
 
 
@@ -271,8 +273,10 @@ _MATH, _END_MATH = "\ue005", "\ue006"
 _APART = re.compile(rf"{_END_MATH}\s+{_MATH}|\u2003")  # (an em space is a wide gap in a line)
 _MATH_MARK = re.compile(f"[{_MATH}{_END_MATH}]")
 # A box alone in a formula, after a paragraph's last sentence, is the sign that a proof is done
-# (after a question, or a number alone, it is a box to fill in; so is one after the only words
-# of a list item, a statement to tick).
+# (after a question, or a number alone, it is a box to fill in; after words with no formula in a
+# document without a proof, or after the only words of a list item, one to tick).
+_PROOF_OPENS = re.compile(r"\W*Proof\b")
+_PROVES = re.compile(r"\b(?:Proof|Theorem|Lemma)\b")
 _LAST_BOX = re.compile(rf"{_MATH}(?:filled )?square{_END_MATH}\s*$")
 _SENTENCE_END = re.compile(rf"[.!][^\w{_MATH}]*$")
 _PAUSE = re.compile(rf"([.,;:!?])?{BREAK}")
@@ -296,12 +300,16 @@ _KEPT = "\ue007"
 _CODE_PUNCT = re.compile(r"(?:^|(?<=\s))(?=[,;:!?.)])")
 
 
-def _proof_done(text: str) -> str:
-    """A paragraph's words with the box that ends a proof said as that."""
+def _proof_done(text: str, *, tick: bool, proves: bool) -> str:
+    """A paragraph's words with the box that ends a proof said as that. `tick`: they stand where a
+    statement to tick does. `proves`: the document has a proof."""
     box = _LAST_BOX.search(text) if text.rstrip().endswith(_END_MATH) else None
     if box is None or len(text[: box.start()].split(maxsplit=2)) < 2:
         return text
     if _SENTENCE_END.search(text, max(0, box.start() - 20), box.start()) is None:
+        return text
+    argued = not tick and (proves or _MATH in text[: box.start()])
+    if not argued and _PROOF_OPENS.match(text) is None:
         return text
     return f"{text[: box.start()]}end of proof"
 
@@ -427,6 +435,7 @@ class _Transcript:
         draw_math: Callable[[str], str] | None = None,
     ):
         self.ids = builder.ids
+        self.proves = builder.proves
         self.speeches = speeches or {}
         self.max_rows = max_rows
         self.picture_url = picture_url
@@ -505,8 +514,8 @@ class _Transcript:
 
     def paragraph(self, text: str, kind: str = "paragraph", role: str = _PARAGRAPH) -> None:
         # (a mark that ends the formula printed above these words is not one of them)
-        alone = self._lists and len(self.items) == self._marker_at  # an item's first words
-        text = spoken_words(text if alone else _proof_done(text))
+        tick = self._lists and len(self.items) == self._marker_at  # an item's first words
+        text = spoken_words(_proof_done(text, tick=bool(tick), proves=self.proves))
         if not (self._algorithm and text == ";"):  # (";" alone is a step that does nothing)
             text = _LEFT_MARK.sub("", text)
         held = self._held

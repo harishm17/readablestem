@@ -891,7 +891,8 @@ def _scale_letter(node: ET.Element | None) -> str | None:
 
 
 # The quantities chemistry writes with the raised circle of the standard state (`E°`, `ΔG°`). The
-# degree sign after any other letter is a number of degrees (`A° + B° = 90°`).
+# degree sign after any other letter, and in a row with an angle, is a number of degrees
+# (`A° + B° = 90°`, `G° = 45°`).
 _STATE_LETTERS = frozenset("EGHKSU")
 
 
@@ -926,6 +927,22 @@ def _measures_an_angle(before: list[ET.Element]) -> bool:
     return bool(named) and (named[-1] in FUNCTION_NAMES or "\u2220" in named)
 
 
+def _holds_an_angle(kids: list[ET.Element]) -> bool:
+    """Does the row hold a number of degrees on no temperature scale?"""
+    for at, kid in enumerate(kids):
+        base = _degree_base(kid)
+        typed = _local(kid) in {"mi", "mo"} and (kid.text or "").strip() == DEGREE
+        if _scale_letter(kids[at + 1] if at + 1 < len(kids) else None):
+            continue
+        before = next((k for k in reversed(kids[:at]) if not _is_gap(k)), None)
+        after_number = before is not None and _is_number(before)
+        if (base is not None and _is_number(base)) or (
+            (typed or base is not None) and after_number
+        ):
+            return True
+    return False
+
+
 def _fold_degrees(parent: ET.Element) -> None:
     """Normal form rule 6, in one row."""
     if _local(parent) not in _ROW_PARENTS:
@@ -933,11 +950,13 @@ def _fold_degrees(parent: ET.Element) -> None:
     kids = list(parent)
     out: list[ET.Element] = []
     index = 0
+    angles = _holds_an_angle(kids)
     while index < len(kids):
         kid = kids[index]
         base = _degree_base(kid)
         if base is None:
-            typed = _typed_degree(kid, out, kids[index + 1] if index + 1 < len(kids) else None)
+            after = kids[index + 1] if index + 1 < len(kids) else None
+            typed = None if angles else _typed_degree(kid, out, after)
             out.append(kid if typed is None else typed)
             index += 1
             continue

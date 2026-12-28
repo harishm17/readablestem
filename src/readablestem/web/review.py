@@ -1216,24 +1216,43 @@ def _notes_after(notes: Sequence[Note], old: str, new: str) -> list[Note]:
 _CELL_MARK_WORDS = {"deleted": "struck out", "handwritten": "handwritten"}
 
 
+def _parts_kept(parts: Sequence[CellPart], rest: str, *, last: bool) -> tuple[int, int, str]:
+    """The parts of a maths cell that `rest`, its new LaTeX, still begins and ends with, as the
+    places of the first and one past the last that changed, and what stands there now. `last`:
+    looked for from the end first."""
+    from readablestem.pipeline.equation_step import read_latex
+
+    head, tail = 0, len(parts)
+    for end in (last, not last):
+        while head < tail:
+            words = read_latex(parts[tail - 1 if end else head].latex)
+            if not (rest.endswith(words) if end else rest.startswith(words)):
+                break
+            left = rest[: len(rest) - len(words)] if end else rest[len(words) :]
+            joint = (left[-1:], words[:1]) if end else (words[-1:], left[:1])
+            if all(ch.isalnum() for ch in joint):  # (`5` is no part of `54`)
+                break
+            rest = left.rstrip() if end else left.lstrip()
+            head, tail = (head, tail - 1) if end else (head + 1, tail)
+    return head, tail, rest
+
+
 def _parts_after(parts: Sequence[CellPart], latex: str) -> tuple[list[CellPart], set[str]]:
     """A maths cell's marked parts (`TableCell.parts`) after its LaTeX was retyped, and the
     words for the marks that came off (`_CELL_MARK_WORDS`): the parts before and after the change
-    stay, and what was typed between them has the marks that all it replaces had."""
+    stay, and what was typed between them has the marks that all it replaces had. Where the
+    words kept may be one part or another (`5` typed for a struck 5 and a 5), no mark is kept."""
     from readablestem.pipeline.equation_step import read_latex
 
     if not parts:
         return [], set()
-    head, tail, rest = 0, len(parts), latex.strip()
-    while head < tail and rest.startswith(words := read_latex(parts[head].latex)):
-        rest, head = rest[len(words) :].lstrip(), head + 1
-    while tail > head and rest.endswith(words := read_latex(parts[tail - 1].latex)):
-        rest, tail = rest[: len(rest) - len(words)].rstrip(), tail - 1
+    head, tail, rest = _parts_kept(parts, latex.strip(), last=False)
     changed = parts[head:tail]
     shared = [k for k in CELL_PART_MARKS if changed and all(k in p.marks for p in changed)]
     middle = [CellPart(latex=rest, marks=shared)] if rest else []
     kept = [*parts[:head], *middle, *parts[tail:]]
-    if read_latex(" ".join(p.latex for p in kept)) != latex:  # (they no longer make the cell)
+    unclear = (head, tail, rest) != _parts_kept(parts, latex.strip(), last=True)
+    if unclear or read_latex(" ".join(p.latex for p in kept)) != latex:
         kept, changed, shared = [], list(parts), []
     lost = {k for p in changed for k in p.marks if k not in shared}
     return (

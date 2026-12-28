@@ -1780,6 +1780,7 @@ def annotate(
     elements: list[Element],
     pdf: PdfText,
     *,
+    pictured: Collection[int] = (),
     layout_lang: str = "en",
     chosen_lang: str | None = None,
 ) -> TextPassResult:
@@ -1821,8 +1822,15 @@ def annotate(
         strikes = pdf.strikes.get(element.page)
         if not strikes or element.kind not in LINK_KINDS or not element.text:
             continue
-        if found_struck := deleted_runs(element, aligner, strikes, inline_equations):
+        stated = [s for s in strikes if s.annotation or element.page not in pictured]
+        if found_struck := deleted_runs(element, aligner, stated, inline_equations):
             struck[element.id] = found_struck
+        elif (
+            len(stated) < len(strikes)
+            and all(run.kind != "deleted" for run in element.runs)
+            and deleted_runs(element, aligner, strikes, inline_equations)
+        ):
+            notices.append(make("struck_not_kept", page=element.page, element_id=element.id))
     styled: dict[str, list[Run]] = {}
     bold_markers: set[str] = set()
     marks = {page: highlight_marks(found_marks) for page, found_marks in pdf.highlights.items()}
@@ -1908,7 +1916,8 @@ def apply(
 
     `pages` are the analysed pages (0-based). `pictured` are those a model read as a picture: it
     saw which lines strike words and which underline them, so on them a line drawn in the file
-    strikes nothing (a StrikeOut annotation still does: the file says what it is). `layout_lang`
+    marks no words as deleted. Where the model marked none either, a notice says to look (a
+    StrikeOut annotation still marks them: the file says what it is). `layout_lang`
     is the language layout reported (`Layout.lang`: the PDF's /Lang, else "en"), `chosen_lang` the
     language the person chose at upload (`ConversionOptions.language`). Never raises: a PDF
     that cannot be read again gives no links or colours (the cross-references and the language
@@ -1920,12 +1929,11 @@ def apply(
     except Exception as exc:  # a reading problem never fails the conversion
         log.warning("text pass could not read the PDF: %s", type(exc).__name__)
         pdf = PdfText()
-    for page in pictured:
-        pdf.strikes[page] = [s for s in pdf.strikes.get(page, ()) if s.annotation]
     try:
         return annotate(
             elements,
             pdf,
+            pictured=pictured,
             layout_lang=layout_lang,
             chosen_lang=chosen_lang,
         )

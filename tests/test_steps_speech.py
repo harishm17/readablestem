@@ -394,6 +394,10 @@ def test_every_gold_equation_has_speech():
             "bold cap N times bold 2 bold p",
         ),
         (
+            r"\mathbf{A \times B} = \mathbf{3k}",
+            "bold cap A cross bold cap B equals bold 3 bold k",
+        ),
+        (
             r"\overleftarrow{\slashed{\partial}} + \not p^2 + \cancel{x}",
             "slashed partial with left arrow above plus slashed p squared plus crossed out x end"
             " enclosure",
@@ -444,7 +448,8 @@ def test_every_gold_equation_has_speech():
             " end fraction",
         ),
         (r"\frac{y}{h \to 0}", "the fraction y over h right arrow 0 end fraction"),
-        ("A° + B° = 90°", "cap A degrees plus cap B degrees equals 90 degrees"),
+        ("A° + E° = 90°", "cap A degrees plus cap E degrees equals 90 degrees"),
+        (r"G^\circ = 45^\circ", "cap G degrees equals 45 degrees"),
     ],
 )
 def test_speech_rules(latex, expected):

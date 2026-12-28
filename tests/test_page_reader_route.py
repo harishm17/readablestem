@@ -723,9 +723,10 @@ def test_what_a_table_says_is_what_its_page_prints():
         "<table><tr><th>DF</th><th colspan='2'>a</th></tr>"
         "<tr><th>v</th><th>P=0.99</th><th>0.95</th></tr><tr><td>1</td><td>16</td><td>39</td></tr>"
         "<tr><th>Total</th><th>45</th><th>100</th></tr>"
-        "<tr><th colspan='3'>Spring</th></tr><tr><th>Name</th><th>Low</th><th>High</th></tr>"
+        "<tr><th colspan='3'>Spring</th></tr><tr><th>DF</th><th>Low</th><th>High</th></tr>"
         "<tr><td>w</td><td>3</td><td>4</td></tr></table>"
-        "<table><tr><th>City</th><th>2017</th></tr><tr><th>Best for</th><th>files</th></tr>"
+        "<table><tr><th>City</th><th>2017</th></tr><tr><th colspan='2'>Use</th></tr>"
+        "<tr><th>Best for</th><th>files</th></tr>"
         "<tr><td>Rome</td><td>5</td></tr><tr><th>Controls</th><th>Yes</th></tr>"
         "<tr><td>Oslo</td><td>6</td></tr><tr><th>City</th><th>2019</th></tr>"
         "<tr><td>Bern</td><td>7</td></tr></table>"
@@ -743,7 +744,7 @@ def test_what_a_table_says_is_what_its_page_prints():
         "Name: G; Value: blank",
         "DF v: 1; a P=0.99: 16; a 0.95: 39",
         "Total; a P=0.99: 45; a 0.95: 100",
-        "Name: w; Low: 3; High: 4",
+        "DF: w; Low: 3; High: 4",
         "Best for; 2017: files",
         "City: Rome; 2017: 5",
         "City: Oslo; 2017: 6",
@@ -792,6 +793,10 @@ def test_the_choice_the_page_sets_apart_is_said_as_marked():
         "<p>From 4 to 2: increase / <strong>no change</strong> / decrease</p>"
         "<p>From 1 to 4: increase / <strong>no change</strong> / decrease</p>"
         "<p>Which is odd? <strong>the first</strong> / the second</p>"
+        "<p>The rate will rise / <strong>fall</strong> / stay</p>"
+        "<p>The mass will <strong>rise</strong> / fall / stay</p>"
+        "<p><strong>comer</strong> / to eat / to dine</p>"
+        "<p><strong>comer</strong> / to eat / to dine</p>"
         '<ol class="options"><li>Programmer</li><li><strong>Compiler</strong></li></ol>'
         "<ul><li>Read this</li><li><strong>Then this</strong></li></ul>"
         "<table><tr><th>Access</th><th><strong>Force</strong> / N</th></tr>"
@@ -801,7 +806,7 @@ def test_the_choice_the_page_sets_apart_is_said_as_marked():
     )
     heard = " ".join(i.say for i in listen.build_transcript(result.html))
     assert re.findall(r"marked: (.*?) end marked", heard) == [
-        *("no change", "no change", "the first", "Compiler", "Hit", "Miss")
+        *("no change", "no change", "the first", "fall", "rise", "Compiler", "Hit", "Miss")
     ]
 
 

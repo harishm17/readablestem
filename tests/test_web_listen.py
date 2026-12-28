@@ -127,12 +127,13 @@ def test_block_equation_is_spoken_with_its_label_never_as_latex():
 @pytest.mark.parametrize(
     "words, spoken",
     [
-        ("Hence n is even. BOX", "end of proof"),
+        ("Proof. Hence n is even. BOX", "end of proof"),
         ("By Lemma 3, it is closed. BOX", "end of proof"),
         ("Fill in 3 + 4 = BOX", "square"),
         ("The symbol BOX is a square.", "square"),
         ("Is 7 a prime number? BOX", "square"),
         ("1. BOX", "square"),
+        ("I agree to the terms. BOX", "square"),  # (a box to tick)
     ],
 )
 def test_a_box_after_the_last_sentence_ends_the_proof(words, spoken):
@@ -141,8 +142,9 @@ def test_a_box_after_the_last_sentence_ends_the_proof(words, spoken):
         -1:
     ]
     assert ("end of proof" in text) == (spoken == "end of proof")
-    item = f"<main><ul><li>{words.replace('BOX', box)}</li></ul></main>"  # (a box to tick)
-    assert "end of proof" not in said(listen.build_transcript(doc(item)))[-1]
+    item = f"<main><ul><li>{words.replace('BOX', box)}</li></ul></main>"  # (one to tick too)
+    ends = "end of proof" in said(listen.build_transcript(doc(item)))[-1]
+    assert ends == words.startswith("Proof")
     proof = item.replace("<li>", "<li><p>Let n be 2k.</p><p>").replace("</li>", "</p></li>")
     assert ("end of proof" in said(listen.build_transcript(doc(proof)))[-1]) == (
         spoken == "end of proof"

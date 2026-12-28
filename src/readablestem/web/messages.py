@@ -779,8 +779,8 @@ NOTICE_MESSAGES: dict[str, str] = {
         "need it, take it out."
     ),
     "struck_not_kept": (
-        "Something in this table or equation is struck through on the page but reads as "
-        "ordinary text here. Take out what students do not need."
+        "A line runs through something here on the page, but it reads as ordinary text. Take "
+        "out what students do not need."
     ),
     "form_fields": (
         "This PDF is a fillable form. Its fields are written out as text and cannot be filled "
