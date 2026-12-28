@@ -239,9 +239,7 @@ def test_table_is_announced_with_size_headers_and_rows_with_their_headers():
         "Table, Table 1 Speeds, 12 rows, 3 columns. Column headers: Time (s), Distance (m)"
     )
     assert "Row 1 of 12: Run 1; Time (s): 1; Distance (m): 10" in spoken
-    assert "Row 8 of 12: Run 8; Time (s): 8; Distance (m): 80" in spoken
-    assert not any(s.startswith("Row 9 of") for s in spoken)
-    assert "…4 more rows" in spoken
+    assert "Row 12 of 12: Run 12; Time (s): 12; Distance (m): 120" in spoken
     # an empty cell under a header is said, or the row sounds complete
     gap = said(listen.build_transcript(doc(TABLE.replace("<td>10</td>", "<td></td>"))))
     assert "Row 1 of 12: Run 1; Time (s): 1; Distance (m): blank" in gap

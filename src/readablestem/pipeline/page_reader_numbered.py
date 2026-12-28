@@ -49,7 +49,11 @@ class _Label:
 def _label(node: Node | str) -> _Label | None:
     """The number a paragraph begins with. A letter needs a sign of its own ("a.", "(a)"), and a
     number without one stands before the start of a sentence ("4 Find", not "2.5 mg" or
-    "12 March 1938"). A number with a mark of its own (a doubt, a deletion) stays as written."""
+    "12 March 1938"). A number with a mark of its own (a doubt, a deletion) stays as written.
+    A list of one item is such a problem too: the answer under it cut the list ("1." a question,
+    its answer, "2." the next)."""
+    if isinstance(node, Node) and (item := _lone_item(node)) is not None:
+        return _item_label(node, item)
     if not isinstance(node, Node) or node.tag != "p" or node.classes or "data-label" in node.attrs:
         return None
     words = list(node.children)
@@ -85,6 +89,26 @@ def _label(node: Node | str) -> _Label | None:
     value = int(number) if number.isdigit() else ord(number) - ord("a") + 1
     form = (before, after, bold, number.isalpha())
     return _Label(form, value, match[0].strip(), words)
+
+
+def _lone_item(node: Node) -> Node | None:
+    items = [c for c in node.children if isinstance(c, Node) or c.strip()]
+    if node.tag != "ol" or len(items) != 1:
+        return None
+    return items[0] if isinstance(items[0], Node) and items[0].tag == "li" else None
+
+
+def _item_label(node: Node, item: Node) -> _Label | None:
+    text = (
+        item.attrs.get("data-label")
+        or f"{item.attrs.get('value') or node.attrs.get('start', '1')}."
+    )
+    match = _NUMBER.fullmatch(text.strip())
+    if match is None or "type" in node.attrs:
+        return None
+    before, number, _ = match.groups()
+    value = int(number) if number.isdigit() else ord(number) - ord("a") + 1
+    return _Label((before, "", False, number.isalpha()), value, text.strip(), item.children)
 
 
 type _Labels = dict[int, _Label]  # by the place of the paragraph among its neighbours
@@ -196,6 +220,7 @@ def _item(node: Node, label: _Label, held: list[Node | str]) -> Node:
     part when they begin with that part's letter and the next part follows ("4: (a) Find"). The
     language and the hand they are in are said of them alone, and a formula on its own line that
     is all the item holds stays on its own line."""
+    node = _lone_item(node) or node
     own = {k: v for k, v in node.attrs.items() if k in {"data-src", "lang", "data-medium"}}
     first = Node("p", own, children=label.words)
     part = _label(first)

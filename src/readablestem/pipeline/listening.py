@@ -15,7 +15,7 @@ gets, in reading order, with no model call:
   as" shows, `speeches`), else a fresh reading of the MathML. Never LaTeX: a
   reading that looks like LaTeX is dropped (`speakable`, the rule the review screen applies too);
 - figures (alt text, caption, long description), tables (caption, size, column headers, then
-  rows read with their headers, capped with "...N more rows"), pictures kept as images read as
+  every row with its headers), pictures kept as images read as
   "not converted", page breaks and language changes.
 
 It is an approximation: NVDA, JAWS and VoiceOver each speak differently (the page says so).
@@ -40,7 +40,6 @@ from readablestem.pipeline import script_marks
 
 logger = logging.getLogger(__name__)
 
-MAX_TABLE_ROWS = 8  # body rows read per table; the rest is "...N more rows"
 MAX_ITEMS = 6000  # a transcript stops here, with a last item saying so
 MAX_DEPTH = 60  # nesting followed; a deeper tree is read flat
 
@@ -435,14 +434,12 @@ class _Transcript:
         self,
         builder: _Builder,
         speeches: Mapping[str, str] | None,
-        max_rows: int,
         picture_url: Callable[[str, str], str] | None = None,
         draw_math: Callable[[str], str] | None = None,
     ):
         self.ids = builder.ids
         self.proves = builder.proves
         self.speeches = speeches or {}
-        self.max_rows = max_rows
         self.picture_url = picture_url
         self.draw_math = draw_math
         self.items: list[Item] = []
@@ -1066,14 +1063,11 @@ class _Transcript:
         self.add(
             _TABLE, said, "table", say=f"{_TABLE}, {said}", thing=_thing_table(node, self.drawn)
         )
-        for number, r in enumerate(body[: self.max_rows], 1):
+        for number, r in enumerate(body, 1):
             self.add(
                 f"{LISTEN_LABELS['row']} {number} of {len(body)}", self.row_words(grid, r), "table",
                 say=f"{LISTEN_LABELS['row']} {number} of {len(body)}: {self.row_words(grid, r)}",
             )  # fmt: skip
-        if len(body) > self.max_rows:
-            more = f"…{_plural(len(body) - self.max_rows, 'more row')}"
-            self.add(_TABLE, more, "table", say=more)
 
     def column_name(self, grid: _Grid, col: int) -> str:
         """The column's header cells, top to bottom, each said once; a title across the whole
@@ -1100,18 +1094,21 @@ class _Transcript:
     def row_words(self, grid: _Grid, r: int) -> str:
         """The cells of a row, each with the columns it stands under. An empty one is "blank"; where
         most of the row is empty, or all of it but the names it starts with, the blanks are
-        counted after the rest."""
+        counted after the rest, and a cell under no name says which column it stands in."""
         parts: list[tuple[str, bool, bool]] = []  # (words, a header's, a blank's) as printed
+        rest: list[str] = []  # the filled ones, where the blanks are only counted
         for cell in grid.cells_over_row(r):
             words = spoken_words(self.inline(cell.node))
             if cell.row_header:
                 parts += [(words, True, False)] if words else []
+                rest += [words] if words else []
                 continue
             names = self.columns_name(grid, cell)
             said = f"{names}: {words or BLANK}" if names else words or BLANK
             parts.append((said, False, not words))
+            if words:
+                rest.append(said if names else f"column {cell.col + 1}: {words}")
         blanks = sum(blank for _, _, blank in parts)
-        rest = [words for words, _, blank in parts if not blank]
         # (a form: each name stands beside its own place to fill in)
         form = any(not a[1] and b[1] for a, b in pairwise(parts))
         nothing = blanks > 1 and all(header or blank for _, header, blank in parts)
@@ -1323,7 +1320,6 @@ def build_transcript(
     html: str,
     speeches: Mapping[str, str] | None = None,
     *,
-    max_rows: int = MAX_TABLE_ROWS,
     picture_url: Callable[[str, str], str] | None = None,
     draw_math: Callable[[str], str] | None = None,
 ) -> list[Item]:
@@ -1337,7 +1333,7 @@ def build_transcript(
     picture can be loaded from, or "" for none; the side panel loads it from there, and none is
     copied into the page. `draw_math`: an equation's MathML -> the MathML that panel may draw."""
     builder = parse(html)
-    transcript = _Transcript(builder, speeches, max_rows, picture_url, draw_math)
+    transcript = _Transcript(builder, speeches, picture_url, draw_math)
     root = _document(builder)
     lang = root.get("lang")
     transcript.lang = transcript.told = lang
@@ -1360,9 +1356,9 @@ def _document(builder: _Builder) -> Node:
 
 
 def said_of(builder: _Builder, part: Node, speeches: Mapping[str, str] | None = None) -> list[Item]:
-    """What is said for the children of `part`, a piece of the document `builder` parsed: every
-    row of its tables, and nothing of what comes before the lesson."""
-    transcript = _Transcript(builder, speeches, max_rows=10**6)
+    """What is said for the children of `part`, a piece of the document `builder` parsed,
+    with nothing of what comes before the lesson."""
+    transcript = _Transcript(builder, speeches)
     transcript.lang = transcript.told = _document(builder).get("lang")
     transcript.walk(part, 0)
     return transcript.items

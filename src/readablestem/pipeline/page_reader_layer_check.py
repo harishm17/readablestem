@@ -15,6 +15,8 @@ every page the reader built (`run`, after the pass and before the steps).
   layer does not store, with one required decision for the page (`LINES_MISSING_REASON`). So is a
   short line nothing cites, and a cell of a table that is missing whole. What the
   reader says it left out is no excuse, except for a line that repeats or stands in the margin.
+  Nothing is put back on a page with handwriting whose lost lines are garbled: the layer is what
+  an OCR program made of the handwriting (`_garbled`).
 - A word dropped inside a line (`_restorable`) is put back when the words on both sides agree, in
   one plain text that cites the line. The restored words are the layer's own characters.
 - A changed number, sign or unit in a sentence (`_changed_numbers`), and a table whose numbers are
@@ -1005,6 +1007,13 @@ class _Lost:
     unsure: bool = False  # its words in a row may not be what the page shows
 
 
+def _garbled(lost: _Lost) -> bool:
+    """Are few of its words words ("r_;, Kq+ +o graph 7' s")? On a page with handwriting an OCR
+    program wrote such a line, and nothing else it alone has there is the page's."""
+    words = lost.text.split()
+    return sum(w.strip(".,;:!?()\"'").isalpha() and len(w) > 2 for w in words) * 3 < len(words)
+
+
 def _joined(before: str, after: str) -> str:
     """Two printed lines as one text: a word cut at a hyphen is one word, and keeps the hyphen
     only when it is a compound's."""
@@ -1247,6 +1256,9 @@ def check_pages(
             for stretch in _stretches(layer, lines, missing, excused | labels)
             for lost in _paragraphs(layer, stretch, cited)
         ]
+        if any(e.medium == "handwritten" for e in page.elements) and any(map(_garbled, losses)):
+            counts[number]["layer_garbled"] += len(losses)
+            return
         if losses:
             _put_back(page, losses)
             counts[number]["layer_lost"] += len(losses)
