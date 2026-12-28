@@ -1672,6 +1672,16 @@ still-kept document of the same person (else the form comes back with "was not f
 400, and nothing is queued). The new job stores `jobs.revises_job_id`. Nothing else about the
 upload changes: its pages count against the daily quota like any other conversion.
 
+**Only the changed pages are asked for** (from 2027-01-04, `step_cache.ANSWERS_KEPT_FROM`), whether or
+not the upload says that it is a new version. A page question the new job has no answer to is looked
+for in the same person's other documents that are finished, still kept and not the sample
+(`DbStepCache._in_other_documents`; the newest answer wins; never another person's, nor a shared
+document's). The question is the page's picture and text with everything else that is sent, so a
+page that looks different in any way, a new printed page number included, is asked. An answer found is
+copied to the new job and leaves with it. It costs the job, the person's day and the service's day
+nothing, and is not in the job's call count or its `job_calls`. "Read again" looks only in its own
+document. The log line `steps_reused` counts such answers in `from_other_documents`.
+
 When the new job has been converted, the worker (`Worker._carry_decisions`, in the same
 transaction that stores the result) reads the earlier version's result and crops, if it is
 still the owner's, finished and not past its deletion time, and carries the decisions over
@@ -2161,8 +2171,9 @@ items" is, nor on a sample. The model's answers about whole pages stay with a do
 the re-run asks only for a page whose question changed (its picture, its text, the prompt, the
 model or the answer format), and "Convert the remaining pages" asks only for the pages not read
 before. Its element steps are not kept (`forget_steps`) and are asked again. A reading that came out
-badly comes back the same while its question is the same: uploading the file as a new document
-reads it afresh.
+badly comes back the same while its question is the same, also when the file is uploaded again while
+the earlier document is kept ("Revised versions"). Once every document with that page is deleted, a
+new upload reads it afresh.
 
 **A new run that does not finish.** A finished document that is converted again ("Convert it
 again", "Convert the remaining pages", "Convert the missing items") keeps its result, crops,
@@ -2216,7 +2227,8 @@ and of 3 give-backs by a stopped worker count from there). What it does not do:
   the answers file), and a retry gets it back for the same question and reads it with
   whatever code it runs; only answers stored before the retry began are given back. When a
   job finishes with nothing a retry could improve, its element steps are deleted at once; its
-  page answers stay for "Convert it again" (from 2027-01-04 on) and go with the document (`ops.retention.delete_jobs`:
+  page answers stay for "Convert it again" and for a corrected upload ("Revised versions"; from
+  2027-01-04 on) and go with the document (`ops.retention.delete_jobs`:
   its owner deletes it, its keeping time ends, or the account is erased).
 - **Lose decisions.** A partly converted result keeps what the person decided: the new
   result inherits the job's own earlier decisions item by item (`web/carry.py`, the same
