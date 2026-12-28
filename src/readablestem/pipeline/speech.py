@@ -2482,7 +2482,8 @@ def _measured_unit(kids: list[ET.Element], i: int) -> tuple[list[str], int] | No
     if not speech_chem.is_element(kids[i]):
         return found
     if "." not in count:
-        if found[1] == 1 and _text_of(kids[i]) == "H" and kids[i - 1].tag == "mn":
+        equal = i > 1 and _mo_text(kids[i - 2]) in {"=", "≈"}  # (`L = 5\ \mathrm{H}`)
+        if found[1] == 1 and _text_of(kids[i]) == "H" and kids[i - 1].tag == "mn" and not equal:
             return None  # hydrogens of a spectrum's peak look the same: the letter is both
         apart = bool(kids[i - 1].get(SPACED)) or _text_of(kids[i]) not in _COUNTED
         rest = kids[:i] + kids[i + found[1] :]
