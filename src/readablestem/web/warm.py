@@ -64,6 +64,8 @@ def write_templates() -> int:
     names = env.list_templates()
     for name in names:
         env.get_template(name)
+    for file in COMPILED_DIR.iterdir():
+        file.chmod(0o644)  # Jinja's are for their owner alone: root, and not the app user
     return len(names)
 
 

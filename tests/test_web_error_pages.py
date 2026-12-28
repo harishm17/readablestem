@@ -118,6 +118,8 @@ def test_a_served_app_uses_the_templates_of_the_image_and_starts_with_a_broken_o
     monkeypatch.setattr(web_app, "get_settings", lambda: make_settings(tmp_path))
     monkeypatch.setattr(warm, "COMPILED_DIR", compiled)
     assert main(["ops", "page-templates"]) == 0
+    # written by root in the image build, read by the app user
+    assert all(file.stat().st_mode & 0o004 for file in compiled.iterdir())
 
     cache = warm.CompiledTemplates()
     lost, cut = (
