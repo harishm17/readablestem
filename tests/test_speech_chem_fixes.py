@@ -103,6 +103,7 @@ def test_excited_nuclide(latex: str, speech: str) -> None:
         (r"8.314\ \mathrm{J/mol\ K}", "8.314 joules per mole kelvin"),
         (r"9\ \mathrm{H}", "9 cap H"),  # hydrogens in a count, no henrys
         (r"0.5\ \mathrm{H}", "0.5 henrys"),
+        (r"L = 2\ \mathrm{H} + 3\ \mathrm{H}", "cap L equals 2 henrys plus 3 henrys"),
     ],
 )
 def test_rate_and_molar_units(latex: str, speech: str) -> None:

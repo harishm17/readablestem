@@ -106,6 +106,18 @@ def say(latex: str) -> str:
             " R single bond C H 2 single bond C H 3",
         ),
         (r"-\mathrm{OH}, -\mathrm{CH_3}", "single bond O H comma single bond C H 3"),
+        (r"\mathrm{R-OH}", "R single bond O H"),
+        # concentrations, ions and definitions have no bond between them
+        (
+            r"[\mathrm{H^+}] = [\mathrm{OH^-}]",
+            "open bracket H plus close bracket equals open bracket O H minus close bracket",
+        ),
+        (r"\mathrm{Na^+ - K^+}", "N a plus minus K plus"),
+        (
+            r"\begin{aligned}\text{gas} &= \mathrm{CO_2} \\ \text{ion} &= \mathrm{Cl^-}\end{aligned}",
+            "row 1: gas equals C O 2; row 2: ion equals C l minus",
+        ),
+        (r"\mathrm{R = CH_3}", "cap R equals C H 3"),
         # between whole molecules, metals or nuclides it joins two names
         (r"\alpha_{\mathrm{CO_2-CH_4}}", "alpha sub C O 2 hyphen C H 4 end sub"),
         (r"\mathrm{K-Ar}", "K hyphen A r"),

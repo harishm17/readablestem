@@ -2077,7 +2077,8 @@ def _fenced_table(kids: list[ET.Element], i: int) -> tuple[list[str], int] | Non
     closer = _mo_text(kids[i + 2]) if i + 2 < len(kids) else None
     if opener == "{" and i > 0 and _takes_values(kids[i - 1]):
         rows = _table_cells(table)
-        if len(rows) > 1 and all(len(cells) == 1 for cells in rows):
+        stated = any(_text_of(cells[-1]).startswith(("subject to", "s.t.")) for cells in rows)
+        if len(rows) > 1 and not stated and all(len(cells) == 1 for cells in rows):
             of = [] if kids[i - 1].tag in _SCRIPTS | _OVER_UNDER else ["of"]
             words = [*of, "the values,", *_speak_mtable(table)[:-1]]
             words += [f"{_speak_mtable(table)[-1]};", "end values"]
@@ -2482,9 +2483,8 @@ def _measured_unit(kids: list[ET.Element], i: int) -> tuple[list[str], int] | No
     if not speech_chem.is_element(kids[i]):
         return found
     if "." not in count:
-        equal = i > 1 and _mo_text(kids[i - 2]) in {"=", "≈"}  # (`L = 5\ \mathrm{H}`)
-        if found[1] == 1 and _text_of(kids[i]) == "H" and kids[i - 1].tag == "mn" and not equal:
-            return None  # hydrogens of a spectrum's peak look the same: the letter is both
+        if found[1] == 1 and _text_of(kids[i]) == "H" and _counts_hydrogens(kids, i):
+            return None
         apart = bool(kids[i - 1].get(SPACED)) or _text_of(kids[i]) not in _COUNTED
         rest = kids[:i] + kids[i + found[1] :]
         return found if apart and not speech_chem.is_chem_row(rest) else None
@@ -2494,6 +2494,20 @@ def _measured_unit(kids: list[ET.Element], i: int) -> tuple[list[str], int] | No
     ):
         return None
     return found
+
+
+def _counts_hydrogens(kids: list[ET.Element], i: int) -> bool:
+    r"""Is the H at kids[i] after a whole number as likely the hydrogens of a signal as henrys, so
+    that the letter is said? Alone (`9\,\mathrm{H}`) and as an item of a list
+    (`J = 7\ \mathrm{Hz}, 3\ \mathrm{H}`) it is. In a sum, a fraction or after an equals sign, and
+    in a list that begins so, it is a quantity."""
+    if kids[i - 1].tag != "mn" or kids[i].get(_IN_FRACTION):
+        return False
+    around = [kids[k] for k in (i - 2, i + 1) if 0 <= k < len(kids)]
+    equal = any(
+        _mo_text(kids[k]) in {"=", "≈"} and _text_of(kids[k + 2]) == "H" for k in range(i - 1)
+    )
+    return not equal and all(_mo_text(kid) in {"(", ")", "[", "]", ",", ";"} for kid in around)
 
 
 def _unit_fraction(num: ET.Element, den: ET.Element) -> list[str] | None:
@@ -2514,6 +2528,7 @@ def _unit_fraction(num: ET.Element, den: ET.Element) -> list[str] | None:
 
 _MARK = "speak"  # attribute a row sets on a sign: the words to say in place of its own
 _IN_SCRIPT = "in-script"  # on what a script holds
+_IN_FRACTION = "in-fraction"  # on what a fraction holds
 _CONVERSION = "conversion"  # on a table: a unit conversion (`_mark_conversions`)
 _ARG = "arg-of"  # attribute `_mark_signs` sets on the `max` of `\arg\max`: "arg max"
 _OPENERS = {"(": ")", "[": "]", "{": "}", "⟨": "⟩"}
@@ -3207,6 +3222,9 @@ def _mark_rows(root: ET.Element) -> None:
             for script in list(node)[1:]:
                 for part in script:
                     part.set(_IN_SCRIPT, "1")
+        elif node.tag == "mfrac":
+            for part in node.iter():
+                part.set(_IN_FRACTION, "1")
     rows = [list(node) for node in root.iter() if _is_row(node)]
     for kids in rows:
         _mark_row(kids)
@@ -3232,9 +3250,12 @@ def _mark_rows(root: ET.Element) -> None:
                 node.set(_BEFORE, "index")
 
 
-# Signs that join statements and never amounts. An arrow can stand in an amount's name (a decay)
-# and a wedge can be the lesser of two numbers: what else is there decides those.
+# Signs that join statements. A complement (`|\neg D|`) and an arrow (a decay, a transition, a
+# limit) stand in amounts too, and a wedge can be the lesser of two numbers: what else is there
+# decides those.
 _PROVES = frozenset("⊢⊨⊩⇒⟹⇓¬⊥∀∃")
+_ENTAILS = frozenset("⊢⊨⊩⇒⟹⇓∀∃")  # never in an amount
+_SIGNS_OF_AMOUNTS = frozenset("|∣‖∥#%+−-/·⋅×∩∪∑∏∫<>≤≥∞Δ")
 _INFERS = "infers"  # on a fraction that is one
 
 
@@ -3252,11 +3273,18 @@ def _outside_brackets(part: ET.Element) -> list[ET.Element]:
     return out
 
 
+def _is_amount(node: ET.Element) -> bool:
+    """Is it part of an amount and not of a statement: a number, a size, a sum, a function?"""
+    text = _text_of(_base_of(node))
+    return node.tag == "mn" or text in _SIGNS_OF_AMOUNTS or text in FUNCTION_NAMES
+
+
 def _mark_inferences(root: ET.Element) -> None:
-    r"""Mark the fractions that are a rule of inference, premises over a conclusion: a sign that
-    joins statements stands in one, on no bracket's inside (`\frac{P(\neg A)}{P(B)}` is a quotient),
-    an arrow in only one of its parts, or a logical sign with premises set wide apart. A fraction
-    that is a premise of one, or has one as a premise, is one too."""
+    r"""Mark the fractions that are a rule of inference, premises over a conclusion, by what stands
+    in no bracket (`\frac{P(\neg A)}{P(B)}` is a quotient): a sign that is never in an amount, or,
+    where nothing in it is an amount (`_is_amount`), a denial, an implication in the conclusion
+    alone, or a connective in premises that are set apart. A fraction that is a premise of one, or
+    has one as a premise, is one too."""
     parts = {
         node: [_outside_brackets(part) for part in node]
         for node in root.iter("mfrac")
@@ -3265,96 +3293,19 @@ def _mark_inferences(root: ET.Element) -> None:
     found: set[int] = set()
     for node, (above, below) in parts.items():
         signs = [{_text_of(_base_of(kid)) for kid in part} for part in (above, below)]
-        wide = any(kid.get(SPACED) == WIDE for kid in above[:-1])
-        proves = bool((signs[0] | signs[1]) & _PROVES)
-        proves = proves or len([s for s in signs if s & {"→", "⟶"}]) == 1
-        if proves or (wide and (signs[0] | signs[1]) & {"∧", "∨"}):
+        if (signs[0] | signs[1]) & _ENTAILS:
             found.add(id(node))
-    grown = -1
-    while found and grown != len(found):
-        grown = len(found)
-        for node, (above, _) in parts.items():
-            premises = {id(kid) for kid in above if kid.tag == "mfrac"}
-            if id(node) in found:
-                found |= premises
-            elif premises & found:
+        elif not any(map(_is_amount, (*above, *below))):
+            wide = any(kid.get(SPACED) == WIDE for kid in above[:-1])
+            apart = wide or "," in signs[0] or any(kid.get(SPACED) for kid in above[:-1])
+            words = any(" " in _text_of(kid) for kid in (*above, *below) if kid.tag == "mtext")
+            arrows = [bool(s & {"→", "⟶"}) for s in signs]
+            if (
+                (signs[0] | signs[1]) & {"¬", "⊥"}
+                or (wide and (any(arrows) or (signs[0] | signs[1]) & {"∧", "∨"}))
+                or (not words and (arrows[1] > arrows[0] or (apart and arrows[0])))
+            ):
                 found.add(id(node))
-    for node in parts:
-        if id(node) in found:
-            node.set(_INFERS, "1")
-
-
-def _mark_rows(root: ET.Element) -> None:
-    """Read every row's signs before anything is said: a script or a root is followed by
-    something, or not, according to how its row's bars pair."""
-    for node in root.iter():
-        if node.tag in _SCRIPTS:
-            for script in list(node)[1:]:
-                for part in script:
-                    part.set(_IN_SCRIPT, "1")
-    rows = [list(node) for node in root.iter() if _is_row(node)]
-    for kids in rows:
-        _mark_row(kids)
-        _pair_bars(kids)
-    _agree_on_bars([kid for kids in rows for kid in map(_bar_of, kids) if _mo_text(kid) == "|"])
-    _mark_by_numbers(rows)
-    _mark_dots(root, rows)
-    _mark_by_kin(rows)
-    _mark_indices(root, rows)
-    _mark_transposes(root, rows)
-    _mark_bottoms(root, rows)
-    _mark_discharged(root)
-    _mark_inferences(root)
-    for kids in rows:
-        _mark_limits(kids)
-    for node in root.iter():  # a sign with a script or a label is not the word its plain form is
-        labelled = node.tag in {*_SCRIPTS, *_OVER_UNDER} and len(node) > 0
-        if labelled and _mo_text(node[0]) == "∀":
-            node[0].set(_MARK, "inverted cap A")
-        if labelled and (sign := _mo_text(node[0])) in _LABELLED:
-            node[0].set(_MARK, _LABELLED[sign])
-            if sign in _DOTS:
-                node.set(_BEFORE, "index")
-
-
-# Signs that join statements and never amounts. An arrow can stand in an amount's name (a decay)
-# and a wedge can be the lesser of two numbers: what else is there decides those.
-_PROVES = frozenset("⊢⊨⊩⇒⟹⇓¬⊥∀∃")
-_INFERS = "infers"  # on a fraction that is one
-
-
-def _outside_brackets(part: ET.Element) -> list[ET.Element]:
-    """What stands in a part of a fraction, through its rows and tables but in no bracket."""
-    kids = list(part) if part.tag in {"mrow", "mtable", "mtr", "mtd"} else [part]
-    out: list[ET.Element] = []
-    depth = 0
-    for kid in kids:
-        text = _bracket(kid)
-        depth -= text in _CLOSERS
-        if depth <= 0:
-            out += _outside_brackets(kid) if kid.tag in {"mrow", "mtable", "mtr", "mtd"} else [kid]
-        depth += text in _OPENERS
-    return out
-
-
-def _mark_inferences(root: ET.Element) -> None:
-    r"""Mark the fractions that are a rule of inference, premises over a conclusion: a sign that
-    joins statements stands in one, on no bracket's inside (`\frac{P(\neg A)}{P(B)}` is a quotient),
-    an arrow in only one of its parts, or a logical sign with premises set wide apart. A fraction
-    that is a premise of one, or has one as a premise, is one too."""
-    parts = {
-        node: [_outside_brackets(part) for part in node]
-        for node in root.iter("mfrac")
-        if len(node) == 2 and node.get("linethickness") != "0"
-    }
-    found: set[int] = set()
-    for node, (above, below) in parts.items():
-        signs = [{_text_of(_base_of(kid)) for kid in part} for part in (above, below)]
-        wide = any(kid.get(SPACED) == WIDE for kid in above[:-1])
-        proves = bool((signs[0] | signs[1]) & _PROVES)
-        proves = proves or len([s for s in signs if s & {"→", "⟶"}]) == 1
-        if proves or (wide and (signs[0] | signs[1]) & {"∧", "∨"}):
-            found.add(id(node))
     grown = -1
     while found and grown != len(found):
         grown = len(found)

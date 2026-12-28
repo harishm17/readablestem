@@ -676,6 +676,9 @@ def _bond(kids: list[ET.Element], i: int, groups: dict[int, int], *, sums: bool)
     bond = _BONDS[_text(kids[i])]
     if bond != "double bond":
         return bond
+    ends = [piece([kid]) for kid in (before, after)]
+    if any(end is not None and not (end.takes(2) or (end.lone and end.most > 1)) for end in ends):
+        return None  # (`R = CH_3` says what R is)
     carbon = any("C" in (element_symbols(_letters(_text(kid))) or []) for kid in (before, after))
     return bond if carbon and not sums else None
 
@@ -738,11 +741,12 @@ _ORDERS = {"single bond": 1, "double bond": 2, "triple bond": 3}
 def _all_take(kids: list[ET.Element], lines: list[int], pieces: list[Piece | None]) -> bool:
     """Has every piece the places free that the lines beside it need? The first and the last are
     None where the run opens or ends with a line. A lone symbol stands for an atom of any
-    molecule, but not where a line opens the run: there every place is drawn."""
+    molecule, as far as it has places, but not where a line opens the run: there every place is
+    drawn."""
     orders = [0, *(_ORDERS[_BONDS[_text(kids[i])]] for i in lines), 0]
     return all(
         piece is None
-        or (pieces[0] is not None and len(piece.atoms) == 1 == piece.atoms[0][1])
+        or (pieces[0] is not None and piece.lone and max(a, b) <= piece.most)
         or piece.takes(a + b)
         for piece, a, b in zip(pieces, orders, orders[1:], strict=False)
     )
@@ -756,15 +760,31 @@ def _is_pair(before: list[ET.Element], after: list[ET.Element]) -> bool:
     return len(before) > 1 and len(after) > 1 and all(map(_on_nothing, (before[-2], after[0])))
 
 
+def _in_square_brackets(part: list[ET.Element]) -> bool:
+    """Is it one pair of square brackets: a concentration (`[H^+]`) or a complex, which has no bond
+    to give outside them?"""
+    depth = 0
+    for i, kid in enumerate(part):
+        text = _text(kid)
+        depth += (text == "[") - text.startswith("]")
+        if depth == 0:
+            return i > 0 and i == len(part) - 1
+    return False
+
+
 def _opens(kids: list[ET.Element], start: int, pieces: list[Piece | None]) -> bool:
     """Is the line a run opens with the free place of a substituent (`-CH_3`, `(=O)`, `-CH_2-`)?
     It opens the row, a bracket or an item of a list, what follows has that place free, and it
-    is not what a reaction loses, written over its arrow (`-H`)."""
+    is not what a reaction loses, written over its arrow (`-H`). A `=` at the start of a row
+    relates what follows to the words or the column before it, unless it is set as a line
+    (`{=}`)."""
     first = pieces[1]
     before = _text(kids[start - 1]) if start else ""
+    if _text(kids[start]) == "=" and before not in {"(", "["} and not kids[start].get(TIGHT):
+        return False
     return (
         first is not None
-        and before in {"", ",", "(", "["}
+        and before in {"", ",", ";", "(", "[", "<", ">"}
         and not kids[start].get(ARROW_LABEL)
         and all(piece is not None for piece in pieces[1:-1])
         and first.atoms != (("H", 1),)
@@ -792,7 +812,8 @@ def line_words(kids: list[ET.Element], *, chemistry: bool) -> dict[int, str]:
             continue
         counted = bool(parts[0]) and _is_count(parts[0][0])
         pieces = [piece(part) for part in (parts[0][counted:], *parts[1:])]
-        fits = not plus and not arrow and _all_take(kids, lines, pieces)
+        fits = not plus and not arrow and not any(map(_in_square_brackets, parts))
+        fits = fits and _all_take(kids, lines, pieces)
         first, last = pieces[0], pieces[-1]
         names = first is not None and last is not None and first.whole and last.whole
         opens = fits and lines[0] == start and _opens(kids, start, pieces)
@@ -801,8 +822,11 @@ def line_words(kids: list[ET.Element], *, chemistry: bool) -> dict[int, str]:
             bond = _bond(kids, i, groups, sums=plus and not arrow)
             if opens or (fits and before and after and all(pieces) and not names):
                 bond = _BONDS[_text(kids[i])]
-            if bond == "single bond" and (names or _is_pair(before, after)):
+            if bond == "single bond" and _is_pair(before, after):
                 bond = "hyphen"
+            elif bond == "single bond" and names:  # (in an equation it subtracts)
+                equation = plus or counted or any(_text(kids[k]) == "=" for k in lines)
+                bond = None if equation else "hyphen"
             if bond is not None:
                 said[i] = bond
         if len(said) == found or plus:
@@ -849,6 +873,18 @@ def _lone_lines(kids: list[ET.Element]) -> dict[int, str]:
     bonds = [_BONDS[_text(kids[i])] for i in lines]
     symbols = [atom for p in pieces if p for atom, _ in p.atoms]
     opened = pieces[0] is None
+    # a group with its hydrogen, or CN, on a line that opens the formula (`-OH`, `-CHO`) or on the
+    # rest of a molecule (`R-OH`)
+    groups = [p for p in pieces if p is not None and len(p.atoms) > 1]
+    rests = [p for p in pieces if p is not None and p.lone and p.atoms[0][0] in REST_GROUPS]
+    named = all(
+        p.takes(1) and ("H" in [a for a, _ in p.atoms[1:]] or p.atoms == (("C", 1), ("N", 1)))
+        for p in groups
+    )
+    ends = len(groups) + len(rests) + opened
+    if bonds == ["single bond"] and groups and named and ends == 2:
+        letters = {i: _letters(_text(kid)) for i, kid in enumerate(kids)}
+        return letters | {lines[0]: "single bond"}
     alone = not opened and all(p is not None and len(p.atoms) == 1 for p in pieces)
     if alone and all(symbol in ELEMENTS for symbol in symbols):
         sure = "C" in symbols or (

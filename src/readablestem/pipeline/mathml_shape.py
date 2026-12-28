@@ -890,11 +890,16 @@ def _scale_letter(node: ET.Element | None) -> str | None:
     return letter if known else None
 
 
+# The quantities chemistry writes with the raised circle of the standard state (`E°`, `ΔG°`). The
+# degree sign after any other letter is a number of degrees (`A° + B° = 90°`).
+_STATE_LETTERS = frozenset("EGHKSU")
+
+
 def _typed_degree(
     node: ET.Element, before: list[ET.Element], following: ET.Element | None
 ) -> ET.Element | None:
     """The degree sign typed after a letter (`E°`, `E°_{cell}`) raised on it, as `E^\\circ` writes
-    it, and the letter taken off `before`; None when it is not that."""
+    it, and the letter taken off `before`; None when it is not that (`_STATE_LETTERS`)."""
     sign = node[0] if _local(node) == "msub" and len(node) == 2 else node
     letter = before[-1] if before else None
     if (
@@ -902,8 +907,9 @@ def _typed_degree(
         or _local(sign) not in {"mi", "mo"}
         or (sign.text or "").strip() != DEGREE
         or _local(letter) not in {"mi", "mtext"}
-        or len((letter.text or "").strip()) != 1
+        or (letter.text or "").strip() not in _STATE_LETTERS
         or _scale_letter(following)
+        or _measures_an_angle(before[:-1])
     ):
         return None
     raised = ET.Element(_like_tag(node, "msup" if sign is node else "msubsup"))

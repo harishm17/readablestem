@@ -434,6 +434,13 @@ def test_every_gold_equation_has_speech():
             "the fraction cap P open parenthesis not cap A close parenthesis over open bracket a"
             " plus b close bracket squared end fraction",
         ),
+        (
+            r"\frac{|\neg D|}{|T|}",
+            "the fraction vertical bar not cap D vertical bar over vertical bar cap T vertical bar"
+            " end fraction",
+        ),
+        (r"\frac{y}{h \to 0}", "the fraction y over h right arrow 0 end fraction"),
+        ("A° + B° = 90°", "cap A degrees plus cap B degrees equals 90 degrees"),
     ],
 )
 def test_speech_rules(latex, expected):

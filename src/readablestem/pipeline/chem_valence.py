@@ -66,7 +66,21 @@ class Piece:
 
     def takes(self, bonds: int) -> bool:
         """Can the lines beside it be `bonds` bonds?"""
-        return self._free is not None and self._free % 2 == bonds % 2
+        free = self._free
+        return free is not None and bonds <= free and free % 2 == bonds % 2
+
+    @property
+    def lone(self) -> bool:
+        """Is it one symbol alone, which stands for an atom of any molecule? An ion with no
+        place left (`Na^+`, `Cl^-`) stands for itself."""
+        if len(self.atoms) != 1 or self.atoms[0][1] != 1:
+            return False
+        return not self.charge or _VALENCES.get(self.atoms[0][0], 1) > 1
+
+    @property
+    def most(self) -> int:
+        """The most bonds the lines beside it can be: one for a hydrogen or a rest group."""
+        return max((_VALENCES.get(symbol, 4) for symbol, _ in self.atoms), default=0)
 
 
 def _text(node: ET.Element) -> str:
@@ -74,13 +88,16 @@ def _text(node: ET.Element) -> str:
 
 
 def _spelled(text: str) -> list[str] | None:
-    """The symbols of a token: `CH`, `RC`."""
+    """The symbols of a token: `CH`, `RC`, `CHR`."""
     symbols = element_symbols(text)
-    rest = next((group for group in REST_GROUPS if text.startswith(group)), None)
-    if symbols is not None or rest is None:
-        return symbols
-    after = element_symbols(text[len(rest) :]) if text != rest else []
-    return None if after is None else [rest, *after]
+    if symbols is not None or text in REST_GROUPS:
+        return symbols or [text]
+    for group in REST_GROUPS:
+        if text.startswith(group) and (after := element_symbols(text[len(group) :])):
+            return [group, *after]
+        if text.endswith(group) and (before := element_symbols(text[: -len(group)])):
+            return [*before, group]
+    return None
 
 
 def piece(nodes: list[ET.Element]) -> Piece | None:
