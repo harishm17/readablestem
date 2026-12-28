@@ -310,22 +310,25 @@ _LINE_NAMED = re.compile(rf"(?:\b(lines?)\s+)?\b({_LINE_NUMBER})\b", re.IGNORECA
 _LAYER_NAMED = re.compile(r"\b(?:(the)\s+)?text layer\b", re.IGNORECASE)
 
 
-def _no_line_numbers(text: str, request: ReaderPage) -> str:
-    """A description without the numbers of our lines: "(L81)" goes, unless the page prints it."""
-
-    def ours(match: re.Match[str]) -> str:
-        printed = {name for line in request.layer for name in re.findall(r"L\d+", line.text)}
-        return match[0] if printed.intersection(re.findall(r"L\d+", match[0])) else ""
-
-    return _LINES_ASIDE.sub(ours, text)
+# An L with a number that the page itself prints, in any form of writing (L1, L₂, \(L_{1}\)): an
+# inductor, a vertebra, a norm.
+_PRINTED_L = re.compile(r"(?<![^\W\d_])L[\s_^{}\\()]{0,6}\d")
 
 
-def _plain_note(text: str, request: ReaderPage) -> str:
+def _names_lines(piece: Piece) -> bool:
+    """Is an L with a number in the reader's notes one of our lines? Not on a page sent without
+    lines, nor on one with such a name of its own."""
+    lines = [line.text for line in piece.request.layer]
+    words = [n if isinstance(n, str) else n.text() for n in piece.answer.nodes]
+    printed = unicodedata.normalize("NFKC", "\n".join([*lines, *words]))
+    return bool(lines) and _PRINTED_L.search(printed) is None
+
+
+def _plain_note(text: str, *, lines: bool) -> str:
     """The reader's note to the reviewer in the reviewer's words: "the PDF's own text" for the
-    text layer, and a line it names by our number as "line 9"."""
+    text layer, and a line it names by our number as "line 9" (`lines`: `_names_lines`)."""
     named = text
-    if _LINE_NAMED.search(text) and not any(re.search(r"\bL\d", i.text) for i in request.layer):
-        # (a page with an L1 of its own, an inductor or a loop, may be what the note names)
+    if lines:
         named = _LINES_ASIDE.sub("", text)
         if first := _LINE_FIRST.match(named):
             named = named[first.end() :]
@@ -342,6 +345,8 @@ def _plain_note(text: str, request: ReaderPage) -> str:
 def report_of(piece: Piece) -> PageReport:
     """What the answer's report says about the page."""
     report: Report = piece.answer.report
+    named = any(map(_LINE_NAMED.search, report.reviewer_notes))
+    lines = named and _names_lines(piece)
     return PageReport(
         page_label=report.page_label,
         left_out=report.left_out,
@@ -350,7 +355,7 @@ def report_of(piece: Piece) -> PageReport:
         logical_pages=report.logical_pages,
         continues_from_previous=report.continues_from_previous,
         continues_to_next=report.continues_to_next,
-        reviewer_notes=[_plain_note(n, piece.request) for n in report.reviewer_notes],
+        reviewer_notes=[_plain_note(n, lines=lines) for n in report.reviewer_notes],
     )
 
 
@@ -2436,7 +2441,7 @@ class _Walker:
                     long_parts.append(self._lines(Node("div", children=[child]), held))
                 content.long_read |= read
         said = "\n".join(p for p in long_parts if p).strip()
-        content.long_text = _no_line_numbers(said, self.piece.request) or None
+        content.long_text = said or None
         if labels := self._lead(*labelled):
             content.caption, _ = self._labelled(labels, content.caption, None)
             if content.caption_marked is not None:

@@ -132,6 +132,9 @@ def say(latex: str) -> str:
             r"\mathrm{A} \xrightarrow{\text{In }\mathrm{NH_3}} \mathrm{B}",
             "cap A right arrow with In N H 3 above, cap B",
         ),
+        # an open bond at the end of a group, and a lone pair above its atom
+        (r"\text{H}_3\text{C}{-}", "H 3 C single bond"),
+        (r"\mathrm{CH_3\ddot{O}H}", "C H 3 O, lone pair, H"),
     ],
 )
 def test_chemistry_is_read_as_a_teacher_says_it(latex, speech):

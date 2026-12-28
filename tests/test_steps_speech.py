@@ -487,6 +487,17 @@ def test_every_gold_equation_has_speech():
             "cap S to the power minus 1 end power x equals cap S to the power minus 1 end power"
             " open parenthesis a plus b close parenthesis",
         ),
+        (r"2s^3 + 3s^2 + 4s", "2 s cubed plus 3 s squared plus 4 s"),
+        (
+            r"0.45\ \text{m}^3\,\text{m}^{-3}",
+            "0.45 meters cubed per meter cubed",
+        ),
+        (r"M L T^{-2}", "cap M cap L cap T to the power minus 2"),
+        (
+            r"\langle S \mid R\rangle",
+            "open angle bracket cap S vertical bar cap R close angle bracket",
+        ),
+        (r"\Box\Box p", "box box p"),
     ],
 )
 def test_speech_rules(latex, expected):

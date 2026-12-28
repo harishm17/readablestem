@@ -45,6 +45,7 @@ import secrets
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
+from html import unescape
 from itertools import accumulate, groupby, pairwise
 from typing import Final, Literal
 from urllib.parse import quote
@@ -79,6 +80,7 @@ from readablestem.pipeline import (
     figure_details,
     figure_images,
     inline_text,
+    language,
     navigation,
     output_chars,
     page_type,
@@ -1220,13 +1222,6 @@ class TitlePlan:
         return max(1, min(6, written + offset))
 
 
-def _of_equal_parts(levels: Sequence[int]) -> bool:
-    """Is the file a row of parts, each a level 1 heading with headings under it (h1 h2 h1 h2)?
-    The first of them is a part like the others, not the file's title."""
-    parts = "".join("1" if level == 1 else "2" for level in levels).split("1")[1:]
-    return len(parts) > 1 and all(parts)
-
-
 def title_plan(
     elements: list[Element],
     fixes: list[Fix],
@@ -1241,8 +1236,7 @@ def title_plan(
     The title is the instructor's (`title_set`, used as typed) or `document_title` of the PDF's,
     the headings, the shallowest first, and the file name (`filename`). A heading that names its
     part and not the file is not asked: the first of a series ("Problem 156." before "Problem
-    157.", "II." before "III.", "Case (i)" before "Case (ii)"), one of several parts that each
-    have headings of their own (`_of_equal_parts`), one with deeper ones before it (a
+    157.", "II." before "III.", "Case (i)" before "Case (ii)"), one with deeper ones before it (a
     file that starts inside a chapter), and one that was read as a section's (no heading is at
     level 1). When the title is the same title (`same_title`) as the first of the shallowest
     headings, that heading is the H1 and nothing is added. When it is not and the outline has
@@ -1269,7 +1263,6 @@ def title_plan(
         top == 1
         and tops[:1] == written[:1]
         and not (tops and of_one_series(tops[0][2], [text for *_, text in tops[1:]]))
-        and not _of_equal_parts([level for _, level, _ in written])
     )
     names = [text for *_, text in sorted(written, key=lambda entry: entry[1])] if named else []
     chosen = (
@@ -2585,6 +2578,53 @@ _FIXED_ALT_IMG = re.compile(
     + r')")'
 )
 _DATA_TABLE_CAPTION = re.compile(r'(<caption id="[^"<>]*-data-caption")')
+# What the page reader wrote about the page (a note, what a picture shows, which panel a table is
+# of) is in the page's language or in English, and only the text says which.
+_NOTE_PARTS = re.compile(
+    rf'(<(p|span) class="{inline_text.NOTE_CLASS} {AUTHORED_CLASS}") lang="en">'
+    rf"({inline_text.NOTE_BEFORE})(.*?)({inline_text.NOTE_AFTER})</\2>",
+    re.DOTALL,
+)
+_CAPTION_PARTS = re.compile(
+    r'(<caption id="[^"<>]*-data-caption") lang="en">([^<>]*?\.) ([^<>].*?)</caption>', re.DOTALL
+)
+_DESCRIBED_IMG = re.compile(r'<img\b(?![^<>]*\blang=)[^<>]*\balt="([^"<>]+)"')
+_DESCRIPTION = re.compile(
+    r'(<details class="figure-description")>(<summary.*?</summary>)(.*?)</details>', re.DOTALL
+)
+
+
+def _in_own_language(part: str, lang: str) -> str:
+    """`part` with each thing the page reader wrote in the language it is written in."""
+
+    def english(html: str) -> bool:
+        return language.reads_as_english(unescape(re.sub(r"<[^<>]*>", " ", html)), lang)
+
+    def ours(words: str) -> str:
+        return f'<span lang="en">{words}</span>'
+
+    def note(m: re.Match[str]) -> str:
+        if english(m[4]):
+            return m[0]
+        return f"{m[1]}>{ours(m[3])}{m[4]}{ours(m[5])}</{m[2]}>"
+
+    def caption(m: re.Match[str]) -> str:
+        return m[0] if english(m[3]) else f"{m[1]}>{ours(m[2])} {m[3]}</caption>"
+
+    def picture(m: re.Match[str]) -> str:
+        return f'{m[0]} lang="en"' if english(m[1]) else m[0]
+
+    def description(m: re.Match[str]) -> str:
+        return f'{m[1]} lang="en">{m[2]}{m[3]}</details>' if english(m[3]) else m[0]
+
+    for pattern, written in (
+        (_NOTE_PARTS, note),
+        (_CAPTION_PARTS, caption),
+        (_DESCRIBED_IMG, picture),
+        (_DESCRIPTION, description),
+    ):
+        part = pattern.sub(written, part)
+    return part
 
 
 def _authored_in_english(part: str, lang: str) -> str:
@@ -2594,7 +2634,7 @@ def _authored_in_english(part: str, lang: str) -> str:
         return part
     for pattern in (_AUTHORED_TAG, _FIXED_ALT_IMG, _DATA_TABLE_CAPTION):
         part = pattern.sub(r'\1 lang="en"', part)
-    return part
+    return _in_own_language(part, _clean_lang(lang))
 
 
 def _live(links: list[Link], known: Collection[str]) -> list[Link]:

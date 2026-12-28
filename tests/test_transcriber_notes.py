@@ -6,6 +6,8 @@ in the student's page."""
 
 from __future__ import annotations
 
+import re
+
 from readablestem.core.types import (
     Element,
     Fix,
@@ -65,6 +67,20 @@ def test_a_note_is_written_in_its_own_form_for_each_block_and_spoken_but_a_slip_
     update, dropped = text_words.remap_spans("First second", "Well First second", paragraph)
     assert not dropped
     assert [(n.text, n.at) for n in update["notes"] if n.kind == "look"] == [("paragraph look", 10)]
+
+
+def test_a_note_in_the_pages_language_is_not_read_out_as_english():
+    """What the model writes about a page that is not English is in either language: each part
+    says which it is."""
+    words = "Berechnen Sie die Arbeit, die das Gas beim Ausdehnen verrichtet, und geben Sie sie an."
+    elements = [
+        element("p", Kind.PARAGRAPH, 0, text=words, notes=[note("Das Wort ist durchgestrichen.")]),
+        element("q", Kind.PARAGRAPH, 1, text=words, notes=[note("The word is crossed out.")]),
+    ]
+    html = render_html(title="Blatt", lang="de", elements=elements, fixes=[], crops={})
+    spoken = re.findall(r'lang="en"[^>]*>([^<]*(?:word is|Wort ist)[^<]*)', html)
+    assert spoken == ["Transcriber's note: The word is crossed out. end note"]
+    assert "Das Wort ist durchgestrichen." in html
 
 
 def test_a_note_on_a_box_stands_apart_and_says_no_more_than_the_page():

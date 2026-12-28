@@ -344,6 +344,23 @@ def passage_language(text: str, document_lang: str) -> str | None:
     return None if found is None or same_language(found, document_lang) else found
 
 
+def reads_as_english(text: str, document_lang: str) -> bool:
+    """Is `text` English rather than the document's language? For words written about a page
+    (a note, a picture's description), which are in one of the two: with two languages to
+    choose from a few words are enough, and too few are taken to be in the document's."""
+    if same_language(document_lang, "en"):
+        return True
+    block = _block(text)
+    if block.main != "latin":
+        return False
+    own = VOICE_TAGS.get(primary(document_lang), primary(document_lang))
+    shares = {"en": 0.0, own: 0.0}
+    for label, probability in _classifier().rank(" ".join(block.words["latin"])):
+        if (tag := VOICE_TAGS.get(str(label), str(label))) in shares:
+            shares[tag] += float(probability)
+    return shares["en"] >= MIN_DOCUMENT_CONFIDENCE * sum(shares.values()) > 0
+
+
 # --------------------------------------------------------------------------- document
 
 

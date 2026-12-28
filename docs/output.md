@@ -1500,6 +1500,10 @@ that a part of the page is in a box is shorter or gone (`pipeline/box_notes.py`)
 box opens with a heading, a sidebar or a bold label, else "The next part is in a box." A note that
 says more is kept whole, and the stored note and the reviewer's copy are never changed.
 
+In a document in another language, `lang="en"` is on the words "Transcriber's note:" and "end note", and
+on the note, caption or picture description between them only when that is in English
+(`language.reads_as_english`).
+
 ### Blanks, check boxes and form fields
 
 A blank (a drawn rule in a gap of a row, or three or more typed underscores), a printed check

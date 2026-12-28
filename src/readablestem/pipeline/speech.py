@@ -70,7 +70,7 @@ import unicodedata
 import xml.etree.ElementTree as ET
 from collections.abc import Callable, Collection, Iterable, Mapping
 from contextvars import ContextVar
-from itertools import pairwise
+from itertools import groupby, pairwise
 from typing import Any
 
 import defusedxml
@@ -2482,14 +2482,14 @@ def _names_a_direction(kids: list[ET.Element], i: int) -> bool:
 
 def _numbers_a_name(kids: list[ET.Element], i: int, count: str) -> bool:
     r"""Is the letter at kids[i], tight against a whole number, part of a name with it? An electron
-    shell (`4\text{s}^2`, `3\text{d}^5`) and, as a whole script, any one letter (the orbitals
-    `t_{2\text{g}}`, the symmetry `D_{3\text{h}}`): a measurement is typed with a space, or its
-    unit is no single letter."""
+    shell (`4\text{s}^2`, `3\text{d}^5`), a mass or a matrix (`2\mathrm{M}`) and, as a whole
+    script, any one letter (the orbitals `t_{2\text{g}}`, the symmetry `D_{3\text{h}}`): a
+    measurement is typed with a space, or its unit is no single letter."""
     letter = _text_of(_base_of(kids[i]))
     if kids[i - 1].get(SPACED) or not count.isdigit() or len(letter) != 1:
         return False
     script = bool(kids[i].get(_IN_SCRIPT)) and len(kids) == 2
-    return script or (letter in {"s", "d"} and count in "1234567")
+    return script or (letter in {"s", "d"} and count in "1234567") or letter == "M"
 
 
 _COUNTED = frozenset({"C", "F", "H", "N", "S"})  # unit letters that count atoms as often
@@ -2543,7 +2543,10 @@ def _bare_unit(kids: list[ET.Element], i: int) -> tuple[list[str], int] | None:
     r"""A unit named without a number, as the heading of a column or an axis does
     (`\text{J mol}^{-1}\,\text{K}^{-1}`, `\text{cm}^{-1}`). A power below zero and a unit of two
     letters or of a small one say it is one; `\mathrm{A}^{-1}\mathrm{B}`
-    are matrices. After a bracket (`(1/4 - 1/9)\ \text{s}^{-1}`) a space says it too."""
+    are matrices, `\text{M L T}^{-2}` dimensions and `\text{h}^{-1}(x)` a function's inverse. In
+    single letters what is multiplied comes first, and once (`\mathrm{h}^{-1}\mathrm{g}` and
+    `\mathrm{g h g}^{-1}` are elements of a group).
+    After a bracket (`(1/4 - 1/9)\ \text{s}^{-1}`) a space says it too."""
     if kids[i].tag == "mo" or _unit_string(kids[i], first=True) is None:
         return None
     found = _unit_run(kids[i : i + _LONGEST_UNIT], 0, "")
@@ -2557,10 +2560,24 @@ def _bare_unit(kids: list[ET.Element], i: int) -> tuple[list[str], int] | None:
         for kid in run
         for node in kid.iter()
     )
-    names = [_text_of(_base_of(kid)) for kid in run]
+    after = kids[i + found[1]] if i + found[1] < len(kids) else None
+    goes_on = after is not None and after.tag in {"mi", *_SCRIPTS}
+    if after is not None and _mo_text(after) == "(":
+        return None
+    written = [_text_of(_base_of(kid)) for kid in run]
+    named = any(len(text) > 1 for text in written)
+    names = " ".join(written).split()
+    if set(names) <= {"M", "L", "T"}:
+        return None
+    groups = len(list(groupby(names)))
+    signs = [node.tag == "msup" and (_number_text(node[1]) or "")[:1] in {"-", "−"} for node in run]
+    if all(len(name) == 1 for name in names) and (
+        goes_on or signs != sorted(signs) or groups > len(set(names))
+    ):
+        return None
     small = any(name.islower() for name in names)
     apart = i > 0 and _bracket(kids[i - 1]) in _CLOSERS and bool(kids[i - 1].get(SPACED))
-    return found if inverse and (small or apart or any(len(name) > 1 for name in names)) else None
+    return found if inverse and (small or apart or named) else None
 
 
 def _counts_hydrogens(kids: list[ET.Element], i: int) -> bool:
@@ -2698,8 +2715,9 @@ def _mark_bras(kids: list[ET.Element], kets: Mapping[int, int]) -> None:
     (`\langle n|`), with a ket (`\langle m|n\rangle`), and with an operator between them
     (`\langle m|X|n\rangle`). A group given by generators and relations
     (`\langle a, b \mid a^2 = e\rangle`) is none: it states an equation, or a power of a letter
-    that stands before the bar. Nor is a bar after a comma or a sign, which opens a size
-    (`\langle x, |y|z\rangle`)."""
+    that stands before the bar, or the bar is a separator (`\mid`), stands between two capitals
+    (`\langle S|R\rangle`) or has a bracket after it (`\langle a, b|[a, b]\rangle`). Nor is a bar
+    after a comma or a sign, which opens a size (`\langle x, |y|z\rangle`)."""
     for i, kid in enumerate(kids):
         if _mo_text(kid) != "⟨":
             continue
@@ -2712,7 +2730,8 @@ def _mark_bras(kids: list[ET.Element], kets: Mapping[int, int]) -> None:
             if text in {"|", "∣"}:
                 bars.append(j)
         held = kids[i + 1 : end]
-        if bars and _mo_text(kids[bars[0] - 1]) in {",", ";", "+", "−", "-"}:
+        size = bars and _mo_text(kids[bars[0] - 1]) in {",", ";", "+", "−", "-"}
+        if size and (bars[0] > i + 2 or _mo_text(kids[bars[0] - 1]) in {",", ";"}):
             continue
         if any(_mo_text(k) in {"=", "∈", "≤", "≥", "<", ">"} for k in held if end is not None):
             continue
@@ -2721,7 +2740,11 @@ def _mark_bras(kids: list[ET.Element], kets: Mapping[int, int]) -> None:
         elif end is not None and len(bars) in {1, 2} and i + 1 < bars[0] and bars[-1] + 1 < end:
             left = {_text_of(k) for k in kids[i + 1 : bars[0]] if k.tag == "mi"}
             powers = {_text_of(k[0]) for k in kids[bars[0] : end] if k.tag == "msup"}
-            if len(bars) == 1 and left & powers:
+            sides = kids[i + 1], kids[bars[0] + 1]
+            group = _mo_text(kids[bars[0]]) == "∣" or _text_of(sides[1]) in {"[", "∅"}
+            capitals = {_text_of(side) for side in sides if _is_capital(side)}
+            group = group or (end == i + 4 and len(capitals) == 2 and "".join(capitals).isascii())
+            if len(bars) == 1 and (left & powers or group):
                 continue
             _say_state(kids, bars[-1], end, "ket")
             kid.set(_MARK, "bra")
@@ -3218,7 +3241,8 @@ def _mark_signs(kids: list[ET.Element]) -> None:
         elif _text_of(kid) in {"□", "◻"} and _boxes(kids, i):
             kid.set(_MARK, "box")
         elif text == "≃" and any(
-            kid.tag == "mn" for kid in (*kids[max(i - 1, 0) : i], *kids[i + 1 : i + 2])
+            kid.tag == "mn" and _text_of(kid) != "0"
+            for kid in (*kids[max(i - 1, 0) : i], *kids[i + 1 : i + 2])
         ):
             kid.set(_MARK, "approximately equals")
         elif text == "∋" and any(_mo_text(k) in _STATES for k in kids[i + 1 :]):
@@ -3238,14 +3262,23 @@ def _alone_after_relation(kids: list[ET.Element], i: int) -> bool:
     return before in {"=", ">", "<"} and (after is None or _mo_text(after) in {",", ";", ")", "."})
 
 
+_MODAL = frozenset({"□", "◻", "◇"})
+
+
 def _boxes(kids: list[ET.Element], i: int) -> bool:
     r"""Is the square at kids[i] the operator before a statement or a field (`\Box\varphi`), not a
     blank to fill in (`3 + \square = 5`) or a figure's sign (`\square ABCD`)?"""
     after = kids[i + 1] if i + 1 < len(kids) else None
-    if after is None or not _no_operand_before(kids, i):
+    before = [_text_of(kid) for kid in kids[max(i - 2, 0) : i]]
+    said = before[-1:] and (before[-1] in _MODAL or before[0] in {"∀", "∃"})
+    if after is None or not (said or _no_operand_before(kids, i)):
         return False
     corners = [_is_capital(kid) for kid in kids[i + 1 : i + 4]]
-    operand = after.tag in {"mi", *_SCRIPTS, *_OVER_UNDER} or _mo_text(after) in {"(", "¬"}
+    operand = (
+        _text_of(after) in _MODAL
+        or after.tag in {"mi", *_SCRIPTS, *_OVER_UNDER}
+        or _mo_text(after) in {"(", "¬"}
+    )
     return operand and not (len(corners) == 3 and all(corners))
 
 
@@ -3601,6 +3634,33 @@ _LABELLED = {
 
 _SHELL = "shell"  # set on the count of a shell's electrons: what is said after it
 _NOBLE_GASES = frozenset({"He", "Ne", "Ar", "Kr", "Xe", "Rn"})
+_SHELLS = {"s": (1, 2), "p": (2, 6), "d": (3, 10), "f": (4, 14)}  # the first n; how many it holds
+
+
+def _shells(rows: list[list[ET.Element]]) -> list[tuple[ET.Element, ET.Element | None]]:
+    r"""The shells of an electron configuration, each with what follows it. One shell stands right
+    beside the next (`1s^2 2s^2`) or behind a noble gas (`[Ar] 3d^5`): the terms of a polynomial
+    in s or p have a sign between them (`2s^3 + 3s^2`)."""
+    found, known = [], False
+    for row in rows:
+        last = -2
+        for i in range(1, len(row)):
+            count, node = row[i - 1], row[i]
+            letter = _text_of(node[0]) if node.tag == "msup" else ""
+            if letter not in _SHELLS or count.tag != "mn" or node[-1].tag != "mn":
+                continue
+            n, held = _text_of(count), _text_of(node[-1])
+            first, most = _SHELLS[letter]
+            if not (n.isdigit() and held.isdigit()):
+                continue
+            if not (first <= int(n) <= 7 and int(held) <= most):
+                continue
+            found.append((node, row[i + 1] if i + 1 < len(row) else None))
+            core = [_text_of(kid) for kid in row[max(i - 4, 0) : i - 1]]
+            core = len(core) == 3 and core[0] + core[2] == "[]" and core[1] in _NOBLE_GASES
+            known = known or core or last == i - 2
+            last = i
+    return found if known else []
 
 
 def _mark_indices(root: ET.Element, rows: list[list[ET.Element]]) -> None:
@@ -3628,25 +3688,9 @@ def _mark_indices(root: ET.Element, rows: list[list[ET.Element]]) -> None:
     staggered = {
         id(a) for row in rows for a, b in pairwise(row) if b.tag == "msub" and _no_base(b[0])
     }
-    shells = [
-        b
-        for row in rows
-        for a, b in pairwise(row)
-        if b.tag == "msup"
-        and _text_of(b[0]) in {"s", "p", "d", "f"}
-        and b[-1].tag == "mn"
-        and a.tag == "mn"
-        and _text_of(a) in set("1234567")
-    ]
-    after_core = any(
-        [_text_of(a), _text_of(c)] == ["[", "]"] and _text_of(b) in _NOBLE_GASES
-        for row in rows
-        for a, b, c in zip(row, row[1:], row[2:], strict=False)
-    )
     beside = {id(b): c for row in rows for b, c in pairwise(row)}
-    for node in shells if after_core or len(shells) > 1 else []:
+    for node, after in _shells(rows):
         node.set(_BEFORE, "index")
-        after = beside.get(id(node))
         node[-1].set(_SHELL, "," if after is not None and after.tag == "mn" else " ")
     for node in raised:
         letters = [_text_of(leaf) for leaf in node[-1].iter() if leaf.tag in _TOKENS]
@@ -3679,6 +3723,9 @@ def _mark_indices(root: ET.Element, rows: list[list[ET.Element]]) -> None:
     counted = [node[0] for node in raised if _text_of(node[-1]).isdigit()]
     series = len(set(map(_text_of, counted))) == 1 and not _named(counted[0])
     series = series and any(_mo_text(sign) == "+" for sign in root.iter("mo"))
+    if any(_text_of(node[-1]) == "1" and _is_component(node, beside) for node in raised):
+        said.add("1")  # (`v^1 e_1 + v^2 e_2`)
+        series = False
     for node in raised:
         if node.get(_BEFORE) == "unit":
             continue
@@ -3691,6 +3738,13 @@ def _mark_indices(root: ET.Element, rows: list[list[ET.Element]]) -> None:
         elif ({text, text[:1]} & said and not text[:1].isupper()) or numbered or allele:
             node.set(_BEFORE, "index")
     _agree_on_inverses(raised, beside)
+
+
+def _is_component(node: ET.Element, beside: Mapping[int, ET.Element]) -> bool:
+    """Is the number on a letter lowered on what it multiplies (`v^1 e_1`)?"""
+    after = beside.get(id(node))
+    lowered = after is not None and after.tag == "msub" and _text_of(after[1])
+    return lowered == _text_of(node[-1])
 
 
 def _agree_on_inverses(raised: list[ET.Element], beside: Mapping[int, ET.Element]) -> None:

@@ -4,7 +4,12 @@
 
 - The problems of a problem sheet are a list, also when the page sets them as plain paragraphs. Each keeps
   its printed number, and its parts, tables and answers stand inside it, so a listener can go from one problem
-  to the next.
+  to the next. The last problem ends at the next title or problem, and a part that is only a formula is an
+  equation.
+- In a document that is not in English, the notes and picture descriptions that are in English are marked
+  as English, and those in the document's language are not, so a screen reader reads each in its own voice.
+- Dots drawn above an atom are said as a “lone pair”, and an open bond at the end of a group is a “single
+  bond”. The units above and below a fraction line are both said, also when they are equal.
 - Quantum states are read as a physicist would: “bra phi”, “ket psi”, “bra m, cap X ket n”.
 - Units written with powers below zero are read as units: km s⁻¹ Mpc⁻¹ is “kilometers per second megaparsec”,
   and M after a number is “molar”.

@@ -30,6 +30,7 @@ UNITS = {
     "dL": "deciliter", "mM": "millimolar", "µM": "micromolar", "μM": "micromolar",
     "nM": "nanomolar", "Da": "dalton", "kDa": "kilodalton", "pc": "parsec", "kpc": "kiloparsec",
     "Mpc": "megaparsec", "Gpc": "gigaparsec", "slug": "slug", "M": "molar",
+    "kyr": "kiloyear", "Myr": "megayear", "Gyr": "gigayear",
 }  # fmt: skip
 PLURAL_SAME = {"hertz", "siemens", "lux", "kelvin", "molar"}
 PLURAL_OF = {
@@ -40,7 +41,7 @@ PLURAL_OF = {
 # Units that take an SI prefix (kg, mm, MHz, mA); "min", "h", "cd", "atm" and the like do not.
 PREFIXABLE = {
     "m", "s", "g", "N", "J", "W", "Pa", "Hz", "V", "A", "C", "K", "mol", "L", "T", "F",
-    "H", "Wb", "S", "Ω", "eV", "Bq", "Gy", "Sv", "lx", "cal", "dB", "yr",
+    "H", "Wb", "S", "Ω", "eV", "Bq", "Gy", "Sv", "lx", "cal", "dB",
 }  # fmt: skip
 PREFIXES = {
     "k": "kilo", "M": "mega", "G": "giga", "T": "tera", "m": "milli", "μ": "micro",
@@ -216,18 +217,19 @@ def unit_words(text: str, count: str | None = None) -> str | None:
         return None
     if len(parts) == 2 and parts[1] == ("meter", -1) and parts[0][0] in _TEMPERATURES:
         return None  # `0.512 K/m`: per molal as often as per meter
-    merged: dict[str, int] = {}
+    # What is above the line and what is below stay two, as printed (`m^3 m^-3`).
+    top: dict[str, int] = {}
+    bottom: dict[str, int] = {}
     for name, exp in parts:
-        merged[name] = merged.get(name, 0) + exp
-    top = [(n, e) for n, e in merged.items() if e > 0]
-    bottom = [(n, -e) for n, e in merged.items() if e < 0]
+        side = top if exp > 0 else bottom
+        side[name] = side.get(name, 0) + abs(exp)
     plural = (count or "").strip() != "1"
     words: list[str] = []
-    for index, (name, exp) in enumerate(top):
+    for index, (name, exp) in enumerate(top.items()):
         last = index == len(top) - 1
         reading = _plural(name) if plural and last else name
         words.append(_power(reading, exp))
     if bottom:
         words.append("per")
-        words += [_power(name, exp) for name, exp in bottom]
+        words += [_power(name, exp) for name, exp in bottom.items()]
     return " ".join(words)

@@ -35,6 +35,7 @@ Problems the page sets as plain paragraphs ("9.17. ...", "**24** ...", "(b) ..."
 list when two or more numbers of one form count up in one place, with the printed number as the
 marker and the answers, tables and parts between two of them inside the first
 (`page_reader_numbered.py`). A title with a number in it ("**2.1 Example:**") is not one.
+The last one ends at the next problem or title, and holds no more blocks than the others do.
 A note keeps its formulas as formulas, and does not name the text lines the reader was sent.
 
 ## When it runs

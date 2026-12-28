@@ -54,6 +54,7 @@ from readablestem.pipeline.chem_valence import (
     LONE_PAIR,
     REST_GROUPS,
     Piece,
+    dotted_symbol,
     is_nonmetal,
     never_bonds,
     piece,
@@ -94,7 +95,7 @@ def is_element(node: ET.Element) -> bool:
     (`2\\Pr_x f`: `Pr` is also praseodymium); the mark is on the name under a script too."""
     if node.get(APPLIED) or node.get(WORD):
         return False
-    if node.get(CONCENTRATION):
+    if node.get(CONCENTRATION) or dotted_symbol(node) is not None:
         return True
     text = _text(node)
     if node.tag == "mrow":
@@ -541,6 +542,8 @@ def _charge_words(node: ET.Element) -> list[str] | None:
 
 def _species_words(node: ET.Element) -> list[str]:
     text = _text(node)
+    if dotted := dotted_symbol(node):
+        return [_letters(dotted[0]) + ",", *dotted[1][:-1], dotted[1][-1] + ","]
     if _is_electron(node):
         count = text[:-1]
         return [*([count + ","] if count else []), "e"]
@@ -797,12 +800,25 @@ def _opens(kids: list[ET.Element], start: int, pieces: list[Piece | None]) -> bo
     )
 
 
+def _closes(line: ET.Element, pieces: list[Piece | None]) -> bool:
+    """Is the line a run ends with a bond with nothing at its other end (`H_3C-`, `CH_3CH_2-`)? A
+    sign there is a charge as often (`OH-`), so it is one where it is set as a line (`{-}`), and
+    after a chain of carbon and hydrogen or a group turned to its bond, which has its hydrogens
+    first."""
+    last = pieces[-2]
+    if last is None or not all(piece is not None for piece in pieces[1:-1]):
+        return False
+    chain = {symbol for symbol, _ in last.atoms} == {"C", "H"}
+    turned = len(last.atoms) > 1 and last.atoms[0][0] == "H" and last.atoms[0][1] > 1
+    return bool(line.get(TIGHT)) or (not last.charge and (chain or turned))
+
+
 def line_words(kids: list[ET.Element], *, chemistry: bool) -> dict[int, str]:
     r"""What each line between symbols is (`-`, `=`, `\equiv`), by its place in the row; asked once
     for a row, never for each of its children. A line is a bond where what stands beside it has a
     bond to give (`chem_valence`): between two parts of a molecule (`CH_3-CH_2-OH`) and at the
-    open end of one (`-CH_3`). Between two whole molecules (`CO_2-CH_4`), two metals or two
-    nuclides it only joins two names, a hyphen. A row that is no chemistry says more, or its
+    open end of one (`-CH_3`, `H_3C-`). Between two whole molecules (`CO_2-CH_4`), two metals or
+    two nuclides it only joins two names, a hyphen. A row that is no chemistry says more, or its
     lines stay signs (`_lone_lines`). A line that is not in the answer is the sign it prints."""
     if not any(kid.tag == "mo" and _text(kid) in _BONDS for kid in kids):
         return {}
@@ -823,12 +839,17 @@ def line_words(kids: list[ET.Element], *, chemistry: bool) -> dict[int, str]:
         first, last = pieces[0], pieces[-1]
         names = first is not None and last is not None and first.whole and last.whole
         opens = fits and lines[0] == start and _opens(kids, start, pieces)
+        ends = fits and lines[-1] == end - 1 and _closes(kids[end - 1], pieces)
         found = len(said)
         for i, before, after in zip(lines, parts, parts[1:], strict=False):
             if any(map(_in_square_brackets, (before, after))):
                 continue
             bond = _bond(kids, i, groups, sums=plus and not arrow)
-            if opens or (fits and before and after and all(pieces) and not names):
+            if (
+                opens
+                or (ends and i == lines[-1])
+                or (fits and before and after and all(pieces) and not names)
+            ):
                 bond = _BONDS[_text(kids[i])]
             if bond == "single bond" and _is_pair(before, after):
                 bond = "hyphen"
@@ -1097,14 +1118,20 @@ def read_at(kids: list[ET.Element], i: int, speak: Speak) -> tuple[list[str], in
             charge[-1] += ","
         return charge, 1
     scripted = scripted_words(node, speak, in_row=True)
+    metal = i > 0 and ELEMENTS.get(_text(kids[i - 1])) in _NAMED  # "cobalt I" is its charge
     if scripted is not None:
+        if metal and node.tag == "msub" and _text(node[0]) == "I":
+            scripted = [ELEMENTS["I"], *scripted[1:]]
         if node.tag in {"msup", "msubsup"} and _pause_after_charge(kids, i):
             scripted[-1] += ","  # "N a plus, plus C l minus": a charge, then the sign
         return scripted, 1
-    if _text(node) == "I" and i > 0 and ELEMENTS.get(_text(kids[i - 1])) in _NAMED:
-        return [ELEMENTS["I"]], 1  # "cobalt I" is an oxidation state
+    if metal and _text(node) == "I":
+        return [ELEMENTS["I"]], 1
     if _is_species_token(node):
-        return _species_words(node), 1
+        said = _species_words(node)
+        return [*said[:-1], said[-1].removesuffix(",") if i == len(kids) - 1 else said[-1]], 1
+    if _text(node) == LONE_PAIR and any(map(dotted_symbol, kids)):
+        return ["lone pair" + "," * (i < len(kids) - 1)], 1  # (`:\ddot{Cl}-`)
     arrow = _over_arrow(node, speak) or _arrow_words(node)
     if arrow is not None and _reacts(kids, i):
         return arrow, 1
