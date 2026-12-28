@@ -612,6 +612,7 @@ def _lift_stacked_pairs(frags: list[_Row]) -> list[_Row]:
     """
     rows = [f for f in frags if not f.vertical]
     index = _RowIndex(rows)
+    centres = _Centres()
     claimed: set[int] = set()
     lifted: list[_Row] = []
     removed: dict[int, set[int]] = {}
@@ -619,7 +620,7 @@ def _lift_stacked_pairs(frags: list[_Row]) -> list[_Row]:
         for i, bracket in enumerate(row.chars):
             if bracket.c not in "([" or id(bracket) in claimed:
                 continue
-            found = _binomial_at(row, i, index, claimed)
+            found = _binomial_at(row, i, index, centres, claimed)
             if found is None:
                 continue
             members, baseline = found
@@ -668,8 +669,27 @@ def _without(frags: list[_Row], removed: dict[int, set[int]]) -> list[_Row]:
     return out
 
 
+class _Centres:
+    """The inked glyphs of a row by the x of their centres, so that a bracket looks only at the
+    glyphs near it and not at its whole line. Each row is put in order once."""
+
+    def __init__(self) -> None:
+        self._rows: dict[int, list[tuple[float, int]]] = {}
+
+    def between(self, row: _Row, x0: float, x1: float) -> list[int]:
+        """The places in `row`, in order, of the inked glyphs centred in [x0, x1]."""
+        found = self._rows.get(id(row))
+        if found is None:
+            found = self._rows[id(row)] = sorted(
+                ((c.x0 + c.x1) / 2, i) for i, c in enumerate(row.chars) if not c.blank
+            )
+        lo = bisect.bisect_left(found, (x0, -1))
+        hi = bisect.bisect_right(found, (x1, len(row.chars)))
+        return sorted(i for _, i in found[lo:hi])
+
+
 def _binomial_at(
-    row: _Row, place: int, index: _RowIndex, claimed: set[int]
+    row: _Row, place: int, index: _RowIndex, centres: _Centres, claimed: set[int]
 ) -> tuple[list[tuple[_Row, int, _Char]], float] | None:
     """The glyphs (bracket, top, bottom, closing bracket, each with its row and place) of
     the inline binomial that the opening bracket at `place` of `row` starts, with the
@@ -680,12 +700,11 @@ def _binomial_at(
     middle = (opening.y0 + opening.y1) / 2
     near: list[tuple[_Row, int, _Char]] = []
     for other in index.near(opening.y0 - 1.3 * size, opening.y1 + 1.3 * size):
-        for i, c in enumerate(other.chars):
-            if c.blank or c is opening or id(c) in claimed:
-                continue
-            centre_x = (c.x0 + c.x1) / 2
+        for i in centres.between(other, opening.x1 - 0.3 * size, opening.x1 + 8 * size):
+            c = other.chars[i]
             if (
-                opening.x1 - 0.3 * size <= centre_x <= opening.x1 + 8 * size
+                c is not opening
+                and id(c) not in claimed
                 and c.y1 >= opening.y0 - 0.5 * size  # within reach of the bracket's height
                 and c.y0 <= opening.y1 + 0.5 * size
             ):
