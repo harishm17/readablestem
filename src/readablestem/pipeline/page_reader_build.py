@@ -1819,9 +1819,12 @@ class _Walker:
             if taken:
                 head = ""
                 mine = []
+        level = min(MAX_LEVEL, max(1, deeper.level))
+        if choices:
+            _pick_options(self.builder.elements, start, level)
         if head:  # (no item took them: they went with the list's missing words)
             self.labels_text.difference_update(id(n) for n in mine)
-        self._starts(start, min(MAX_LEVEL, max(1, deeper.level)))
+        self._starts(start, level)
         return not head
 
     def _starts(self, start: int, level: int) -> None:
@@ -3087,6 +3090,73 @@ def _note_key(mark: str) -> str:
     return re.sub(r"[\s()\[\]{}.:^\\]", "", mark)
 
 
+# The marks that pick one of several printed choices, the one that says more first (a question all
+# in bold may have its answer highlighted).
+_PICKS = ("highlight", "strong")
+
+
+def _pick_options(elements: list[Element], start: int, level: int) -> None:
+    """The answer choices of one list (its items from `start` on): those that are bold or
+    highlighted whole, where others are not, are picked (`Run.picked`)."""
+    items = [
+        at
+        for at in range(start, len(elements))
+        if elements[at].kind is Kind.LIST_ITEM and elements[at].list_level == level
+    ]
+    for kind in _PICKS:
+        whole = {
+            at: run
+            for at in items
+            for run in elements[at].runs
+            if run.kind == kind and (run.start, run.end) == (0, len(elements[at].text or ""))
+        }
+        if 0 < len(whole) < len(items):
+            for at, run in whole.items():
+                elements[at] = elements[at].model_copy(
+                    update={"runs": _with_pick(elements[at].runs, run)}
+                )
+            return
+
+
+def _with_pick(runs: Sequence[Run], picked: Run) -> list[Run]:
+    return [r.model_copy(update={"picked": True}) if r is picked else r for r in runs]
+
+
+def _pick_repeated(elements: list[Element], fixes: Mapping[str, Fix]) -> None:
+    """Choices printed side by side with nothing to say so but that they come again ("Hit
+    **Miss**" under "**Hit** Miss"): where the same words stand on two lines of the page, or in
+    two cells of a column, with another part of them bold or highlighted, that part is picked
+    (`Run.picked`)."""
+    # (the words, by where they can be compared: (where, words) -> what is picked, who has it)
+    found: dict[tuple[object, str], list[tuple[int, int, Element | TableCell, Run]]] = {}
+
+    def read(where: object, text: str, runs: Sequence[Run], holder: Element | TableCell) -> None:
+        for kind in _PICKS:
+            if mine := [r for r in runs if r.kind == kind and r.start < len(text)]:
+                run = mine[0]
+                size = [len("".join(text[a:b].split())) for a, b in ((0, run.start), (0, run.end))]
+                rest = f"{text[: run.start]}{text[run.end :]}"
+                if len(mine) == 1 and any(c.isalnum() for c in rest):
+                    key = (where, " ".join(text.split()).casefold())
+                    found.setdefault(key, []).append((size[0], size[1], holder, run))
+                return
+
+    for element in elements:
+        if element.kind in (Kind.PARAGRAPH, Kind.LIST_ITEM) and not element.preformatted:
+            read("text", element.text or "", element.runs, element)
+        fix = fixes.get(element.id)
+        tables = [fix.table.grid] if fix is not None and fix.table is not None else []
+        tables += fix.figure.tables if fix is not None and fix.figure is not None else []
+        for grid in tables:
+            for cell in grid.cells:
+                if not cell.mathml:
+                    read((id(grid), cell.col), cell.text, cell.runs, cell)
+    for same in found.values():
+        if max(start for start, *_ in same) >= min(end for _, end, *_ in same):
+            for _, _, holder, run in same:
+                holder.runs = _with_pick(holder.runs, run)
+
+
 def _link_footnotes(
     elements: list[Element], refs: Sequence[_NoteRef], footnotes: Sequence[tuple[str, str]]
 ) -> list[Element]:
@@ -3294,6 +3364,7 @@ def build_page(
     counts["notes_lost"] = abs(counts["notes_found"] - counts["notes_placed"])
     counts["footnotes"] = len(walker.footnotes)
     builder.elements = _link_footnotes(builder.elements, walker.note_refs, walker.footnotes)
+    _pick_repeated(builder.elements, builder.fixes)
     builder.elements = [e.model_copy(update={"order": i}) for i, e in enumerate(builder.elements)]
     by_kind: Counter[str] = Counter()
     for element in builder.elements:

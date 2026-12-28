@@ -773,6 +773,9 @@ class Run(_Span):
     # An "unsure" run: the other reading of these words ("" when the reader says only that they
     # are unclear on the page). Left out of the JSON for every other run.
     alt: str = Field(default="", exclude_if=lambda v: not v)
+    # A "strong" or "highlight" run that picks one of several choices the page prints (the bold
+    # option of a list): said as marked (`inline_text.MARKED_BEFORE`).
+    picked: bool = Field(default=False, exclude_if=lambda v: not v)
 
 
 # What a transcriber's note says (`Note.kind`): "look": how the page looks (colour that groups

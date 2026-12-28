@@ -740,6 +740,20 @@ def test_a_mark_round_a_formula_holds_the_formula(place: str):
     assert "<caption>" in place or re.search(r"<strong><math.*?</math></strong>", result.html, re.S)
 
 
+def test_the_choice_the_page_sets_apart_is_said_as_marked():
+    """The bold one of a list of options, and of words that come again with another one bold."""
+    result, _ = convert(
+        '<page_html><ol class="options"><li>Programmer</li><li><strong>Compiler</strong></li></ol>'
+        "<ul><li>Read this</li><li><strong>Then this</strong></li></ul>"
+        "<table><tr><th>Access</th><th>P</th></tr>"
+        "<tr><td><strong>Hit</strong> Miss</td><td>T <strong>F</strong> F T</td></tr>"
+        "<tr><td>Hit <strong>Miss</strong></td><td>F <strong>F</strong> T T</td></tr></table>"
+        "</page_html><page_report>{}</page_report>"
+    )
+    heard = " ".join(i.say for i in listen.build_transcript(result.html))
+    assert re.findall(r"marked: (.*?) end marked", heard) == ["Compiler", "Hit", "Miss"]
+
+
 def figure_html(name: str, box: str = "box:40,60,300,260", role: str = "diagram") -> str:
     # alpha's reader says a description is not enough, and doubts a word, and notes a slip
     more = (
