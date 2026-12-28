@@ -443,8 +443,10 @@ What the two layers cover:
   slack, because the web app's own threads come and go meanwhile and the limit counts them.
   **LaTeXML starts no process**, so nothing that runs beside it can hold it up, however full the
   limit is: it is told to look for a `kpsewhich` that does not exist and asks the kernel, not
-  `/bin/pwd`, for its folder (`source/latexml.py`), and it converts no pictures. When it did start
-  them, Perl waited five seconds for each one it was refused, and a page picture drawn meanwhile
+  `/bin/pwd`, for its folder (`source/latexml.py`), and it converts no pictures. (It asks ImageMagick
+  for a picture's size, which would start Ghostscript for a PDF or an EPS; the image's ImageMagick
+  policy refuses those formats, `source/imagemagick-policy.xml`.) When it did start
+  processes, Perl waited five seconds for each one it was refused, and a page picture drawn meanwhile
   (about four tasks) made a LaTeX file stand still for 5 to 25 s. pandoc needs its threads
   (`source/pandoc.py`), so a Word file read from the file itself must still convert with no other
   document beside it (docs/web.md, "Worker"). One LaTeX conversion at a time (the

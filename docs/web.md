@@ -1092,7 +1092,7 @@ PDF checks apply; its own (`source/intake.py`, `web/archive_intake.py`):
   and `/app?revises=` and a `revises` upload for one are refused with `revise_source` (WS18.8).
 - **Failure.** A source that cannot be converted fails the job with `source_failed`,
   `source_unreadable`, `source_refused`, `source_unavailable`, `source_busy` (the machine had no
-  room to start the conversion: "The service is busy ... Upload it again"), `source_timeout` (the program's own time or memory limit: a macro that
+  room to start LaTeXML, or for pandoc's threads: "The service is busy ... Upload it again"), `source_timeout` (the program's own time or memory limit: a macro that
   calls itself, a very large file; not offered "Try again") or `timeout` and the message "Upload
   the PDF instead"; nothing half-made is kept. A Word file read from the file itself that fails has no
   PDF route to fall back to (with the switch off the PDF is made at upload, by LibreOffice, and
