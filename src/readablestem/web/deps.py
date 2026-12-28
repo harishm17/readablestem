@@ -47,6 +47,7 @@ from readablestem.web.quota import retry_after, spent_today
 from readablestem.web.sandbox_status import SandboxStatus
 from readablestem.web.spend import DbSpendGuard
 from readablestem.web.uploads import UploadGate
+from readablestem.web.view_pictures import Holder, Rights
 from readablestem.web.worker import ClientFactory, Converter, Workers
 
 CSRF_FIELD = "csrf_token"
@@ -73,6 +74,8 @@ class AppContext:
     converter: Converter
     client_factory: ClientFactory
     guard: DbSpendGuard
+    # Who may see a picture of a student page, in its address (`web.view_pictures`).
+    picture_rights: Rights
     oauth: Any | None = None  # Authlib registry when Google or Microsoft sign-in is set up
     worker: Workers | None = None
     # Below this much headroom under the daily cap, new uploads are turned away and the
@@ -208,21 +211,34 @@ def current_user(request: Request) -> CurrentUser | None:
     # Sessions signed in before the version existed carry none: version 0, still valid.
     version = request.session.get(SESSION_VERSION, 0)
     if isinstance(uid, str):
+        verified = request.session.get(SESSION_VERIFIED) is True
         with session_scope(get_ctx(request).factory) as session:
-            row = session.scalar(select(User).where(User.id == uid, User.is_allowed.is_(True)))
-            if row is not None and row.session_version == version:
-                user = CurrentUser(
-                    id=row.id,
-                    email=row.email,
-                    name=row.name,
-                    is_admin=row.is_admin,
-                    access_tier=row.access_tier,
-                    email_verified=request.session.get(SESSION_VERIFIED) is True,
-                )
+            user = user_of(session, Holder(uid, version, verified))
         if user is None:  # deleted, removed from the allowlist, blocked or signed out since
             request.session.pop(SESSION_USER, None)
     request.state.user = user
     return user
+
+
+def user_of(session: Session, holder: Holder) -> CurrentUser | None:
+    """The person of a session (`current_user`), or None when it no longer stands for them."""
+    row = session.scalar(select(User).where(User.id == holder.user_id, User.is_allowed.is_(True)))
+    if row is None or row.session_version != holder.session_version:
+        return None
+    return CurrentUser(
+        id=row.id,
+        email=row.email,
+        name=row.name,
+        is_admin=row.is_admin,
+        access_tier=row.access_tier,
+        email_verified=holder.email_verified,
+    )
+
+
+def picture_right(request: Request, job_id: str, user: CurrentUser) -> str:
+    """The right to the pictures of `job_id` for `user`, whose request this is."""
+    holder = Holder(user.id, request.session.get(SESSION_VERSION, 0), user.email_verified)
+    return get_ctx(request).picture_rights.give(job_id, holder)
 
 
 def require_user(request: Request) -> CurrentUser:

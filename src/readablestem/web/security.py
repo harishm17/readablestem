@@ -53,6 +53,13 @@ APP_CSP = "; ".join(
 # shown from our origin, so it runs sandboxed: no scripts, no forms, no same-origin access.
 VIEW_CSP = "sandbox; default-src 'none'; img-src data:; style-src 'unsafe-inline'"
 
+
+def view_csp(pictures: str) -> str:
+    """`VIEW_CSP` for a page whose pictures have addresses of their own (`web.view_pictures`):
+    those under `pictures`, one document's for one answer, and nothing else of ours."""
+    return VIEW_CSP.replace("img-src data:", f"img-src data: {pictures}")
+
+
 # The same document as the job page's own picture of it (`/jobs/{id}/preview`): only our pages may
 # frame it, and it still runs nothing.
 PREVIEW_HEADERS = {
@@ -67,7 +74,8 @@ BASE_HEADERS = {
     "Referrer-Policy": "same-origin",
     "X-Frame-Options": "DENY",
     "Cross-Origin-Opener-Policy": "same-origin",
-    # No other site may embed our pages, images or the converted document.
+    # No other site may embed our pages, images or the converted document. The one exception is
+    # `routes.jobs.view_picture`, whose page has no origin that could be the same.
     "Cross-Origin-Resource-Policy": "same-origin",
     "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=()",
 }

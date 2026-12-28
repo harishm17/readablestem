@@ -137,8 +137,9 @@ class RenderCache:
     quarter of the bound) is not kept. One of a job that was deleted is not kept either: a render
     that was still running when its job went finishes after `forget_job`. With `keep_s`, each
     leaves the memory that many seconds after it was made, or with `from_use` after it was last
-    asked for: a timer drops it, as the deletion of its job may run in another process. Per
-    process, thread safe."""
+    asked for: a timer drops it, as the deletion of its job may run in another process. With
+    `in_use_s` as well, one asked for in the last that many seconds is not dropped for another:
+    the other is not kept. Per process, thread safe."""
 
     MAX_ENTRIES = 512
     MAX_GONE = 4096  # deleted jobs remembered, so a late render of one keeps nothing
@@ -150,11 +151,13 @@ class RenderCache:
         largest: int | None = None,
         keep_s: float = math.inf,
         from_use: bool = False,
+        in_use_s: float = 0.0,
     ) -> None:
         self._limit = limit_bytes
         self._largest = limit_bytes // 4 if largest is None else largest
         self._keep_s = keep_s
         self._from_use = from_use
+        self._in_use_s = in_use_s
         self._timer: threading.Timer | None = None
         # each with the time (`time.monotonic`) it leaves at
         self._items: OrderedDict[_Key, tuple[bytes, float]] = OrderedDict()
@@ -174,19 +177,27 @@ class RenderCache:
             self._items.move_to_end(key)
             return made
 
-    def put(self, job_id: str, made_from: Hashable, what: Hashable, made: bytes) -> None:
+    def put(self, job_id: str, made_from: Hashable, what: Hashable, made: bytes) -> bool:
+        """Is it kept now?"""
         if len(made) > self._largest:
-            return
+            return False
         key = (job_id, made_from, what)
         with self._lock:
             if job_id in self._gone:
-                return
+                return False
             self._drop([key])
-            self._items[key] = made, time.monotonic() + self._keep_s
+            now = time.monotonic()
+            while self._items and (
+                self._bytes + len(made) > self._limit or len(self._items) >= self.MAX_ENTRIES
+            ):
+                oldest, (_, until) = next(iter(self._items.items()))
+                if self._in_use_s and until - self._keep_s > now - self._in_use_s:
+                    return False
+                self._drop([oldest])
+            self._items[key] = made, now + self._keep_s
             self._bytes += len(made)
-            while self._bytes > self._limit or len(self._items) > self.MAX_ENTRIES:
-                self._drop([next(iter(self._items))])
             self._wake()
+            return True
 
     def _drop(self, keys: Iterable[_Key]) -> None:
         """With the lock held."""

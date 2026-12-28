@@ -120,6 +120,7 @@ from readablestem.web.security import (
 from readablestem.web.seo import CrawlerRequestsMiddleware
 from readablestem.web.spend import DbSpendGuard, conversion_headroom_usd
 from readablestem.web.uploads import FORM_OVERHEAD_BYTES, UploadGate
+from readablestem.web.view_pictures import Rights
 from readablestem.web.worker import (
     ClientFactory,
     Converter,
@@ -496,6 +497,7 @@ def create_app(
     check_web_secrets(settings)
     engine = make_engine(settings.database_url)
     factory = make_sessionmaker(engine, course_grants=lambda: settings.feature_course_grants)
+    secret = _session_secret(settings)
     forms.install(factory)  # a form's request token rides on its action's commit (SW43)
     ctx = AppContext(
         settings=settings,
@@ -510,6 +512,7 @@ def create_app(
             open_cap_usd=settings.open_tier_daily_spend_cap_usd,
             open_user_cap_usd=settings.open_tier_user_daily_spend_cap_usd,
         ),
+        picture_rights=Rights([*settings.previous_session_secrets, secret]),
         oauth=make_oauth(settings),
         min_headroom_usd=conversion_headroom_usd(settings),
         uploads=UploadGate(
@@ -582,7 +585,7 @@ def create_app(
     app.add_middleware(CrawlerRequestsMiddleware, base_url=settings.base_url)
     app.add_middleware(
         RotatingSessionMiddleware,
-        secret_key=_session_secret(settings),
+        secret_key=secret,
         previous=settings.previous_session_secrets,
         session_cookie=(HOST_PREFIX if settings.env == "prod" else "") + SESSION_COOKIE,
         max_age=SESSION_MAX_AGE_S,
