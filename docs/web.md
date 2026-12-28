@@ -2012,7 +2012,7 @@ out, whichever worker notices first.
   (it used to be two UPDATEs and two SELECTs in three transactions, about 130,000
   transactions and 86,000 writes a day on an idle server). Only when a lease has run out are
   the requeue UPDATEs run, and the daily budget is looked at only when a job waits.
-  After a start, an idle turn of the first worker also makes one file that an older renderer made
+  From ten minutes after a start, an idle turn of the first worker also makes one file that an older renderer made
   again (`Worker.remake_older`, "The finished file" below), until none is left; from then on that
   costs nothing.
 - **Daily budget spent.** While less than the largest single model call is left under
@@ -3088,7 +3088,8 @@ way: the page carries the render version in its head (`<meta name="readablestem-
 `pipeline.assemble.RENDER_VERSION`, raised with any change to the sheet, the markup, the
 student words or the speech rules), and `current_file` makes a stored page with none or an
 older one again from the stored result, once, so a fix reaches documents converted before
-it. Usually nobody waits for that: after a release an idle worker makes these files again, the document last
+it. Usually nobody waits for that: from ten minutes after a release starts (`OLDER_FIRST_S`: a bad one can be
+rolled back first) an idle worker makes these files again, the document last
 opened or finished first, one at a time in a confined child (`Worker.remake_older`). It starts one only
 when no job is queued or running and 5 GB of memory is free, and a job queued meanwhile ends it within half a
 second, or about a second if the file is just being stored. It stores as `current_file` does

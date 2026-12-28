@@ -19,8 +19,8 @@
 - The words before handwriting and after it are shorter: “Handwritten:” and “Printed:”.
 - In a table with no headers, a row that is mostly blank says which column each filled cell stands in.
 - After a release that changes the student page, the first person to open an earlier document no longer waits while its
-  file is made again: the server makes these files when it has nothing else to do. A 100-page file opens in 0.2
-  seconds, not 2.5.
+  file is made again: from ten minutes after its start the server makes these files when it has nothing else to do. A
+  100-page file opens in 0.2 seconds, not 2.5.
 
 ## Pipeline 0.5.44, render 20, speech 11 (2026-12-28): problems to move between, and physics said aloud
 

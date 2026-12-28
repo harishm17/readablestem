@@ -203,6 +203,8 @@ CROPS_WRITE_BYTES = 16 * 1024 * 1024
 # The retention backstop: first run this long after the loop starts, then this often.
 PURGE_FIRST_S = 600.0
 PURGE_EVERY_S = 3600.0
+# Older files are made again from this long after the start: a bad release can be rolled back first.
+OLDER_FIRST_S = 600.0
 # How often the watchdog (`Worker._watch`) looks at when the loop last showed life.
 WATCH_S = 30.0
 DISCARDED = "discarded"
@@ -569,6 +571,7 @@ class Worker:
         # Files that an older renderer made may be left (`remake_older`). Only the first worker
         # makes them again, so there are never two at once.
         self._older_left = purge
+        self._older_from = time.monotonic() + OLDER_FIRST_S
         # Those it looked at and could not store: left for whoever opens them.
         self._older_passed: set[str] = set()
         # When the loop (or a running conversion's heartbeat) last showed life; /readyz.
@@ -2007,7 +2010,9 @@ class Worker:
             self._seen_at = time.monotonic()
             self.purge_backstop()
             try:
-                worked = self.run_once() is not None or self.remake_older()
+                worked = self.run_once() is not None or (
+                    time.monotonic() >= self._older_from and self.remake_older()
+                )
             except Exception as exc:  # e.g. database briefly unreachable
                 log_exception(logger, "worker_loop_error", exc)
                 worked = False
