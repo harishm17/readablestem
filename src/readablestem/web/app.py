@@ -627,6 +627,7 @@ def create_app(
                     guard=ctx.guard,
                     headroom_usd=ctx.min_headroom_usd,
                     purge=first,
+                    sandbox=ctx.sandbox,
                 ),
                 settings.conversions_at_once,
             )

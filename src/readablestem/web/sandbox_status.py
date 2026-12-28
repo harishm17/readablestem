@@ -12,8 +12,9 @@ itself, once, in the background, when it starts and LaTeXML is in the image
   `SandboxStatus.allows_source()` is true, that is, only when the last probe PASSED with
   `--require-latexml` semantics. An upload that comes while it runs waits for its answer
   (`SandboxStatus.answered`). After a FAIL, a timeout or too long a wait, such an
-  upload gets the existing 503 `source_unavailable` answer. A flag switched on by mistake can
-  therefore never run LaTeXML unsandboxed or under a failed probe.
+  upload gets the existing 503 `source_unavailable` answer. A job that was queued before this
+  process started waits in the queue in the same way (`Worker._queued`). A flag switched on by
+  mistake can therefore never run LaTeXML unsandboxed or under a failed probe.
 
 States: `not_run` (the startup probe is switched off), `not_installed` (the image has no LaTeXML;
 nothing is done), `running`, `pass`, `fail`, `timeout` (counts as a failure).

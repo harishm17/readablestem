@@ -106,7 +106,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any, Protocol
 
-from sqlalchemy import ColumnElement, Row, case, delete, func, or_, select, update
+from sqlalchemy import ColumnElement, Row, case, delete, func, not_, or_, select, update
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -161,6 +161,7 @@ from readablestem.web.logsafe import log_event, log_exception
 from readablestem.web.pdf_probe import IMAGE_PAGE_REFUSALS
 from readablestem.web.provider_health import HEALTH
 from readablestem.web.quota import give_back_pages
+from readablestem.web.sandbox_status import SandboxStatus
 from readablestem.web.spend import DbSpendGuard, Need, conversion_headroom_usd
 from readablestem.web.states import CANCELED
 from readablestem.web.step_cache import DbStepCache
@@ -528,8 +529,12 @@ class Worker:
         headroom_usd: float | None = None,
         purge: bool = True,
         free_memory: Callable[[], int | None] = free_bytes,
+        sandbox: SandboxStatus | None = None,
     ) -> None:
         self.settings = settings
+        # This process's sandbox probe: what is read in the sandbox waits for its PASS. None: no
+        # probe to wait for (tests of other things).
+        self.sandbox = sandbox
         self.free_memory = free_memory
         self._short_of_memory = False  # logged when it changes, not at every poll
         self.factory = factory
@@ -640,6 +645,14 @@ class Worker:
             self.release_holds(attempts=gone)
         return requeued, failed
 
+    def _queued(self) -> tuple[ColumnElement[bool], ...]:
+        """The queued jobs a worker may take. While the sandbox is still being probed those that
+        are read in it keep their place (one queued before a restart, say)."""
+        queued = Job.status == JobStatus.QUEUED
+        if self.sandbox is not None and self.sandbox.state == "running":
+            return queued, not_(from_source())
+        return (queued,)
+
     def pending(self, now: datetime | None = None) -> tuple[bool, bool]:
         """(a job a worker could claim is queued, a running job's lease has run out): one
         read for both, which is all an idle poll costs. The queued test is the one `claim`
@@ -648,7 +661,7 @@ class Worker:
         queued = (
             select(Job.id)
             .join(User, User.id == Job.user_id)
-            .where(Job.status == JobStatus.QUEUED, User.is_allowed.is_(True))
+            .where(*self._queued(), User.is_allowed.is_(True))
             .limit(1)
         )
         expired = select(Job.id).where(*self._expired(now)).limit(1)
@@ -674,7 +687,7 @@ class Worker:
             chosen = (
                 select(Job.id)
                 .join(User, User.id == Job.user_id)
-                .where(Job.status == JobStatus.QUEUED, *owners)
+                .where(*self._queued(), *owners)
                 .order_by(*claim_order_by(Job))
                 .limit(1)
                 .with_for_update(skip_locked=True, of=Job)
@@ -771,7 +784,7 @@ class Worker:
         queued: Sequence[Row[Any]] = session.execute(
             select(*_CLAIM_COLUMNS)
             .join(User, User.id == Job.user_id)
-            .where(Job.status == JobStatus.QUEUED, *owners)
+            .where(*self._queued(), *owners)
             .order_by(*claim_order_by(Job))
         ).all()
         job = beside(running, queued, short_of)
@@ -1260,6 +1273,7 @@ class Worker:
                     Job.image_pages,
                     Job.cap_base_usd,
                     Job.cap_base_calls,
+                    from_source(),
                 ).where(Job.id == claim.job_id)
             ).one_or_none()
             pool = access.spend_pool(access.tier_of(session, job.user_id)) if job else None
@@ -1281,6 +1295,10 @@ class Worker:
         )
         if pdf is None:
             return self._finish_failed(attempt, "upload_missing")
+        if job.from_source and self.sandbox is not None and not self.sandbox.allows_source():
+            code = "source_unavailable"
+            log_event(logger, "job_failed", job_id=claim.job_id, error_code=code)
+            return self._finish_failed(attempt, code)
         with session_scope(self.factory) as session:
             # What a dead attempt of this job still held stays in `cost_usd` (it may have been
             # billed) as spend: it is not in flight any more.
