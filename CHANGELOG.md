@@ -91,6 +91,9 @@
   mostly the model's, so it hardly changes.
 - A page with thousands of notes or marks no longer holds up a conversion: one with 4,000 takes 10 seconds of
   work, not 53.
+- Turning back to a page while comparing a document with its PDF takes about 15 ms of server time at any length, not
+  340 for 100 pages. The whole document is read once for each version, not at every page. The small picture of the student
+  page on a document's own page is cut sooner too.
 - When Google does not answer as somebody signs in, the page says so and asks to try again in a few minutes,
   as it did for Microsoft, not that something went wrong here.
 - A course page no longer reads its five latest documents in full at every view: with five of 100 pages it takes

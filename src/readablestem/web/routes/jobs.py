@@ -19,7 +19,7 @@ import logging
 import re
 import time
 import unicodedata
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Hashable, Iterator, Mapping
 from dataclasses import asdict, dataclass, replace
 from datetime import date, datetime
 from functools import partial
@@ -128,7 +128,7 @@ from readablestem.web.intake import (  # noqa: F401  (re-exported: the caps are 
     store_job,
 )
 from readablestem.web.logsafe import log_event, log_exception
-from readablestem.web.page_cut import one_page, opening, page_marker
+from readablestem.web.page_cut import one_page, opening, places
 from readablestem.web.pdf_probe import IMAGE_PAGE_REFUSALS, MAX_PAGE_SIDE_PT
 from readablestem.web.pending import MAX_PENDING_PER_USER
 from readablestem.web.quota import (
@@ -800,6 +800,50 @@ def served_html(ctx: AppContext, session: Session, job: Job, state: output.Expor
     course's and changes with no write to the job."""
     if not state.draft:
         return job.html or ""
+    kept = partial(drafts.page_of, session, job.id)
+    return _draft(ctx, session, job, state, kept, lambda html: html)
+
+
+def served_page(
+    ctx: AppContext, session: Session, job: Job, state: output.ExportState, page: int
+) -> bytes:
+    """`served_html` with only what stands on the 0-based `page` of the PDF, as UTF-8. The review
+    screen asks for one after the other, so the whole page is kept (`web.drafts`), a finished one
+    too, with the places of the PDF's pages in it. The row's large columns are read only when it is
+    not. A finished file is kept by the row's versions, its renderer's and `html_stale`: whatever
+    writes another one changes one of them (`output.output_changed`, a claim, `_remade`, which after
+    a failure stores the right file under the versions of the wrong one)."""
+
+    def find(html: str) -> bytes:
+        stored = job.result_json or {}
+        drawing.give_back(session)  # a long page takes a moment to read
+        first = min((e["page"] for e in stored.get("elements", [])), default=None)
+        return places(html, stored.get("source_pages") or [], first)
+
+    def kept(made_from: Hashable, make: Callable[[], str]) -> bytes:
+        return one_page(*drafts.page_and_places(session, job.id, made_from, make, find), page)
+
+    def cut(html: str) -> bytes:
+        return one_page(html.encode("utf-8"), find(html), page)
+
+    if state.draft:
+        return _draft(ctx, session, job, state, kept, cut)
+    if session.info.get(drawing.KEEPS_ROW):
+        return cut(job.html or "")
+    made_from = ("finished", *_moves(job), job.html_version, job.html_stale)
+    return kept(made_from, lambda: job.html or "")
+
+
+def _draft[T](
+    ctx: AppContext,
+    session: Session,
+    job: Job,
+    state: output.ExportState,
+    kept: Callable[[Hashable, Callable[[], str]], T],
+    whole: Callable[[str], T],
+) -> T:
+    """The draft `served_html` describes: `kept` takes it from the memory, by all it is made from,
+    or has it made; `whole` is given one that is not to be kept."""
     from readablestem.pipeline.assemble import CHECKER
 
     try:
@@ -819,13 +863,13 @@ def served_html(ctx: AppContext, session: Session, job: Job, state: output.Expor
             # Another request may be drawing it. Who keeps the row does not wait for that: the
             # other may need a connection to end.
             if session.info.get(drawing.KEEPS_ROW):
-                return make()
-            return drafts.page_of(session, job.id, made_from, make)
+                return whole(make())
+            return kept(made_from, make)
     except (SATimeoutError, ObjectDeletedError):
         raise
     except Exception as exc:
         log_exception(logger, "draft_page_not_remade", exc, job_id=job.id)
-    return output.marked(job.html or "", state)
+    return whole(output.marked(job.html or "", state))
 
 
 # --------------------------------------------------------------------------- /app
@@ -3174,21 +3218,16 @@ def preview(
     `page`, only what stands on that page of the PDF, for the review screen's comparison, so that
     the frame holds nothing else to tab through or listen to."""
     ctx = get_ctx(request)
+
+    def read(job: Job, state: output.ExportState) -> str | bytes:
+        if page is None:
+            return served_html(ctx, session, job, state)
+        return served_page(ctx, session, job, state, page - 1)
+
     with session_scope(ctx.factory) as session:
-        html, stored = current_file(
-            ctx,
-            session,
-            job_id,
-            user,
-            output.shown,
-            lambda job, state: (served_html(ctx, session, job, state), job.result_json or {}),
-        ).taken
-    if page is None:
+        html = current_file(ctx, session, job_id, user, output.shown, read).taken
+    if isinstance(html, str):
         html = opening(html, PREVIEW_CHARACTERS)
-    else:
-        source = stored.get("source_pages") or []
-        with_content = min((e["page"] for e in stored.get("elements", [])), default=page - 1)
-        html = one_page(html, page_marker(source, page - 1), page_marker(source, with_content))
     return Response(html, media_type="text/html; charset=utf-8", headers=PREVIEW_HEADERS)
 
 

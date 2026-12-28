@@ -1296,7 +1296,11 @@ who should read it or review it with them. Students get the file from the course
   page was made with them (`drafts.cleaned_equations`, 16 MB in all, 8 MB for one document): the next page, draft
   or student file, cleans only the new ones, and one that left the document leaves with that page. Both leave the
   memory with the document (`ops.retention.delete_jobs`); a deletion made by another process, as the hourly purge
-  is, leaves them there until their 5 minutes are over, and nobody can ask for them. See docs/output.md "Audiences of notices".
+  is, leaves them there until their 5 minutes are over, and nobody can ask for them. While somebody compares the
+  document with its PDF page by page (`GET /jobs/{id}/preview?page=N`), a finished file is kept in the same 64 MB
+  in the same way, by the row's versions and its renderer's, and beside either kind stands where each PDF page is in
+  it (`page_cut.places`: numbers only, 2 to 40 KB, counted in the 64 MB): the whole file is parsed once for each
+  version, not at every page turned. See docs/output.md "Audiences of notices".
 - **One check.** Every route loads its job with `job_access(session, job_id, user, need)`, with `need` `"view"`,
   `"review"` or `"owner"`. A stranger or someone whose share was removed gets the same 404 as for an id that does
   not exist; a shared person asking for more than their right gets a 403 page. A document past its retention time
@@ -2456,7 +2460,7 @@ under the field and the typed text kept. None of it is logged.
 | `web/compare.py`, `web/speech_diff.py` | what differs in an equation, crop geometry, where two readings differ |
 | `web/page_images.py`, `web/pdf_probe.py` | rendering in a child process |
 | `web/ahead.py` | the next question's pictures, drawn while this one is read |
-| `web/drafts.py` | the last draft of each document, kept in memory for its next request |
+| `web/drafts.py` | the last draft of each document, or the finished file whose pages are turned, kept in memory for the next request |
 | `web/view_pictures.py` | the student page cut into its words and its large pictures, for `/view` |
 | `web/routes/review.py`, `web/review.py` | the decision POST, Undo, the list view; the rules (order, eligibility, validation, table edits, the review version) |
 | `web/edit_check.py` | an edit checked like a proposal |
@@ -2840,7 +2844,8 @@ card and no shortcuts.
 **Comparing whole pages** (`mode=page`, "Compare with the PDF" on the job page).
 Beside the picture of the PDF page (above it on a narrow screen) stands that page as students get it: a
 frame of `GET /jobs/{id}/preview?page=N`, which is the student page cut at its page breaks
-(`web/page_cut.py`), so Tab and a screen reader meet nothing but that page in it. "Change page N" is
+(`web/page_cut.py`; the cuts are found once for each version, `web/drafts.py`), so Tab and a screen reader
+meet nothing but that page in it. "Change page N" is
 folded under it.
 
 **"I have read all 6 pages against the PDF"** (`_read_through.html`, `POST /jobs/{id}/read-through`).
