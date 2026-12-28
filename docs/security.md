@@ -274,7 +274,7 @@ browser sends no session cookie with their requests, and the address says who as
   same picture or nothing. A draft's picture opens only for a person who is shown drafts. Our logs hold the route's template, never the address; the hosting
   provider's own request log may hold it. The page carries `Referrer-Policy: same-origin`, so links
   out of it tell no address, and its own address holds no right.
-- **The policy of that answer** adds one source to `img-src`: this host, this document, this right.
+- **The policy of that answer** adds one source to `img-src`: this site (`BASE_URL` in production), this document, this right.
   The sandbox is as it was. The picture's answer alone carries `Cross-Origin-Resource-Policy:
   cross-origin`, as a browser counts the sandboxed page as another site; with `same-origin` or
   `same-site` it shows nothing. This lets another site that already has a valid address show the
