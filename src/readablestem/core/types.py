@@ -197,6 +197,20 @@ Outcome = Literal[
 ]
 
 
+# What a request cost and whether it was sent: the fields a `shared` call has none of.
+PAID_FIELDS = (
+    "input_tokens",
+    "cached_input_tokens",
+    "cache_creation_input_tokens",
+    "output_tokens",
+    "reasoning_tokens",
+    "cost_usd",
+    "latency_ms",
+    "billed_unseen_usd",
+    "shared",
+)
+
+
 class ModelCall(BaseModel):
     """One request to a model provider (one attempt). Content-free."""
 
@@ -220,7 +234,8 @@ class ModelCall(BaseModel):
     # timed out after it was sent). 0: every dollar is a measured one. Left out of the JSON
     # when 0, so a record of a call with none is unchanged.
     billed_unseen_usd: float = Field(default=0.0, exclude_if=lambda v: v == 0)
-    # True when the job asked this exact request earlier and this is that answer given again:
+    # True when the job, or another document of the same person (`web.step_cache`), asked this
+    # exact request earlier and this is that answer given again:
     # nothing was sent, so its cost, tokens and latency are 0 and it is not in the job's call
     # count. Left out of the JSON when false, so a record of a request that was sent is unchanged.
     shared: bool = Field(default=False, exclude_if=lambda v: not v)
@@ -245,6 +260,12 @@ class ModelCall(BaseModel):
         """The model whose reading this call returned: what a test of "did the main model read
         it" compares, never `model` (which a server-side fallback leaves as asked)."""
         return self.served_by or self.model
+
+    def given_again(self) -> ModelCall:
+        """The call that goes with this answer when it is given again: nothing was sent for it
+        (`shared`), so it has no cost, tokens or time; who read the page stays."""
+        nothing = dict.fromkeys(PAID_FIELDS, 0) | {"cost_usd": 0.0, "billed_unseen_usd": 0.0}
+        return self.model_copy(update=nothing | {"shared": True})
 
 
 def answered_by(calls: Sequence[ModelCall]) -> str | None:

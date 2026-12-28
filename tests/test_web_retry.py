@@ -13,6 +13,7 @@ from datetime import UTC, datetime, timedelta
 from html import unescape
 from pathlib import Path
 
+import pymupdf
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import func, select
@@ -48,6 +49,7 @@ from readablestem.web.db import (
     LARGE_COLUMNS,
     Job,
     QuotaDay,
+    SpendDay,
     StepRecord,
     session_scope,
     utcnow,
@@ -574,6 +576,50 @@ def test_pages_the_service_did_not_answer_for_are_said_offered_and_sent_alone(
     assert "page_reader" not in site.state["asked"]
     assert (after.status, after.error_code, after.unfinished_code) == ("done", None, None)
     assert after.cost_usd == whole.cost_usd
+
+
+@pytest.mark.parametrize("case", ["same person", "another person", "before the stated day"])
+@pytest.mark.parametrize("site", [READER], indirect=True)
+def test_a_corrected_file_asks_only_for_the_page_that_changed(site, monkeypatch, case):
+    """The same person uploads their file again with one page corrected: the pages that did not
+    change are taken from the finished document, and the new one and the day pay for one page.
+    Another person's file never answers, and nobody's does before the day the privacy page gives."""
+    today = datetime.now(UTC).date()
+    late = case == "before the stated day"
+    monkeypatch.setattr(step_cache, "ANSWERS_KEPT_FROM", today)
+    reads = iter(range(100))
+    site.pages["page_reader"] = lambda request: (
+        f"<page_html><p>Reading {next(reads)}.</p></page_html><page_report>{{}}</page_report>"
+    )
+
+    def spent() -> float:
+        with session_scope(site.ctx.factory) as session:
+            return float(session.scalar(select(func.sum(SpendDay.spent_usd))) or 0)
+
+    first = make_pdf(4)
+    earlier = job_id_from(upload(site.browser, first, filename="notes.pdf"))
+    assert site.run_worker() == earlier
+    assert site.state["asked"].count("page_reader") == 4
+    paid, pages = spent(), site.pages_used()
+
+    with pymupdf.open(stream=first) as doc:
+        doc[1].insert_text((72, 200), "One line more")
+        corrected = doc.tobytes()
+    if late:
+        monkeypatch.setattr(step_cache, "ANSWERS_KEPT_FROM", today + timedelta(days=1))
+    site.state["asked"] = []
+    browser = site.bob if case == "another person" else site.browser
+    job_id = job_id_from(upload(browser, corrected, filename="notes.pdf"))
+    assert site.run_worker() == job_id
+    job, asked = site.job(job_id), site.state["asked"].count("page_reader")
+    assert (job.status, job.error_code) == ("done", None)
+    assert asked == (1 if case == "same person" else 4)
+    assert job.cost_usd == pytest.approx(paid * asked / 4)
+    assert site.result(job_id).stats.cost_usd == pytest.approx(job.cost_usd)
+    assert job.model_calls == asked and spent() - paid == pytest.approx(job.cost_usd)
+    assert site.pages_used() == pages + 4
+    taken = [f"Reading {n}." in job.html for n in range(4)]
+    assert sum(taken) == 4 - asked
 
 
 @pytest.mark.parametrize("site", [READER], indirect=True)

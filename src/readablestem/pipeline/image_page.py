@@ -1677,7 +1677,7 @@ def record_of(read: PageRead, settings: Settings, built: Built | None) -> ImageP
     return base.model_copy(
         update={
             "model": model if read.calls else "",
-            "calls": len(read.calls),
+            "calls": sum(1 for c in read.calls if not c.shared),
             "cost_usd": cost,
             "latency_ms": sum(c.latency_ms for c in read.calls),
             "input_tokens": sum(c.input_tokens for c in read.calls),

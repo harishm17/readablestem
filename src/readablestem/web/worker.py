@@ -1091,9 +1091,12 @@ class Worker:
             kwargs["stage_progress"] = attempt.stage_progress
 
         # step_cache: the job's finished model steps (T3-1). A try-again asks the model only
-        # for what the earlier tries did not finish.
+        # for what the earlier tries did not finish, and for the pages no other document of the
+        # same person has the answer to.
         if _accepts(self.converter, "step_cache"):
-            attempt.step_cache = DbStepCache(self.factory, attempt.claim.job_id)
+            attempt.step_cache = DbStepCache(
+                self.factory, attempt.claim.job_id, other_documents=True
+            )
             kwargs["step_cache"] = attempt.step_cache
 
         # call_observer: how each model request ended, for the status line about the AI
