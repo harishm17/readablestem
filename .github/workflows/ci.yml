@@ -311,6 +311,7 @@ jobs:
           tests/test_source_intake.py tests/test_source_reader.py tests/test_source_convert.py
           tests/test_source_escapes.py tests/test_source_child.py
           tests/test_web_source.py
+          tests/test_sandbox_landlock.py::test_a_latex_file_converts_while_the_site_uses_every_task_the_limit_allows
 
   # One name for branch protection to require instead of each job above: every job must have
   # passed. A skipped job counts as passed only when `tested` said the tree was already tested.

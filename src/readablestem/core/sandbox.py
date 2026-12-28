@@ -66,8 +66,8 @@ NPROC_EXTRA = 64
 NOFILE = 256
 # Landlock backend: RLIMIT_NPROC counts every task of the user, the web app's threads included,
 # which come and go while a conversion runs; this many more than asked for keep a thread started
-# meanwhile from making LaTeXML's own forks fail. It adds to the tasks of the bound
-# (`Limits.task_bound`), so it is small.
+# meanwhile from making the program's own tasks (pandoc's threads) fail. It adds to the tasks of
+# the bound (`Limits.task_bound`), so it is small.
 LANDLOCK_NPROC_SLACK = 2
 TMPFS_BYTES = 128_000_000
 

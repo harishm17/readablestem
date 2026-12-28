@@ -428,11 +428,11 @@ What the two layers cover:
 - **A busy machine.** The supervisor (not the program) watches the user's task count: when it
   is at the `RLIMIT_NPROC` limit while the program has not used its own allowance, what filled
   the room is not the program, and if the program then ends in failure the supervisor makes a
-  marker file in a folder no grant covers; the conversion fails as `source_busy` ("The service is
-  busy ... Upload it again"), not as a bad document. The marker says that the machine was full, not that
-  this ended the program, so a cause LaTeXML names itself comes first: its memory cap, a missing
-  file, a loop. Nothing the program prints can make a failure `source_busy`: a document that
-  prints "Resource temporarily unavailable", or a program that hits its own task limit, is an
+  marker file in a folder no grant covers. The marker says that the machine was full, not that this
+  ended the program. A Word file then fails as `source_busy` ("The service is busy ... Upload it
+  again"), not as a bad document. A LaTeX file does so only when LaTeXML could not be started: once
+  it runs it starts nothing, so its failure is its own, and the file's cause is named. Nothing the
+  program prints can make a failure `source_busy`: a document that prints "Resource temporarily unavailable", or a program that hits its own task limit, is an
   ordinary failure.
 - **Limits.** `RLIMIT_AS` 512 MB per task, CPU, file size, no core, 256 files, and `RLIMIT_NPROC`
   set to the user's tasks at that moment (**as the kernel counts them**: the launcher finds the

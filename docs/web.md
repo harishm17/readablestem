@@ -1092,7 +1092,7 @@ PDF checks apply; its own (`source/intake.py`, `web/archive_intake.py`):
   and `/app?revises=` and a `revises` upload for one are refused with `revise_source` (WS18.8).
 - **Failure.** A source that cannot be converted fails the job with `source_failed`,
   `source_unreadable`, `source_refused`, `source_unavailable`, `source_busy` (the machine had no
-  room for the conversion's tasks: "The server is busy ... Try again") `source_timeout` (the program's own time or memory limit: a macro that
+  room to start the conversion: "The service is busy ... Upload it again"), `source_timeout` (the program's own time or memory limit: a macro that
   calls itself, a very large file; not offered "Try again") or `timeout` and the message "Upload
   the PDF instead"; nothing half-made is kept. A Word file read from the file itself that fails has no
   PDF route to fall back to (with the switch off the PDF is made at upload, by LibreOffice, and
@@ -1990,7 +1990,8 @@ out, whichever worker notices first.
   *Not a LaTeX file* (nor a Word file read from the file itself): one converts alone, and no job passes
   it. The limit on its sandbox's tasks counts the service's threads (docs/security.md), so a second
   document starting beside a Word file could leave pandoc no room for its own. LaTeXML starts no process any more, so
-  for a LaTeX file this is no longer needed; the rule has not been changed.
+  for a LaTeX file this is no longer needed for its tasks; two conversions also share the memory, and
+  the rule has not been changed.
   *Money:* under each limit the two share (the day; the pool, for two new accounts; the
   person's share, for two documents of one new account), what both may still need must be free: for
   each its pages at twice the planning price and one call's reservation, and once the reservations of
