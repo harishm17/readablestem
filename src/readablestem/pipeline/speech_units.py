@@ -23,17 +23,24 @@ UNITS = {
     "min": "minute", "eV": "electron volt", "T": "tesla", "F": "farad", "H": "henry",
     "Wb": "weber", "S": "siemens", "Ω": "ohm", "Bq": "becquerel", "Gy": "gray",
     "Sv": "sievert", "lx": "lux", "rad": "radian", "u": "atomic mass unit",
-    "atm": "atmosphere", "cal": "calorie", "dB": "decibel", "lb": "pound",
+    "atm": "atmosphere", "cal": "calorie", "dB": "decibel", "lb": "pound", "yr": "year",
     "ft": "foot", "AU": "astronomical unit", "°C": "degree Celsius",
     "°F": "degree Fahrenheit", "Å": "angstrom", "mmHg": "millimeter of mercury",
-    "amu": "atomic mass unit",
+    "amu": "atomic mass unit", "ml": "milliliter", "µl": "microliter", "μl": "microliter",
+    "dL": "deciliter", "mM": "millimolar", "µM": "micromolar", "μM": "micromolar",
+    "nM": "nanomolar", "Da": "dalton", "kDa": "kilodalton", "pc": "parsec", "kpc": "kiloparsec",
+    "Mpc": "megaparsec", "Gpc": "gigaparsec",
 }  # fmt: skip
-PLURAL_SAME = {"hertz", "siemens", "lux", "kelvin"}
-PLURAL_OF = {"foot": "feet", "millimeter of mercury": "millimeters of mercury"}
+PLURAL_SAME = {"hertz", "siemens", "lux", "kelvin", "molar"}
+PLURAL_OF = {
+    "foot": "feet",
+    "inch": "inches",
+    "millimeter of mercury": "millimeters of mercury",
+}
 # Units that take an SI prefix (kg, mm, MHz, mA); "min", "h", "cd", "atm" and the like do not.
 PREFIXABLE = {
     "m", "s", "g", "N", "J", "W", "Pa", "Hz", "V", "A", "C", "K", "mol", "L", "T", "F",
-    "H", "Wb", "S", "Ω", "eV", "Bq", "Gy", "Sv", "lx", "cal", "dB",
+    "H", "Wb", "S", "Ω", "eV", "Bq", "Gy", "Sv", "lx", "cal", "dB", "yr",
 }  # fmt: skip
 PREFIXES = {
     "k": "kilo", "M": "mega", "G": "giga", "T": "tera", "m": "milli", "μ": "micro",
@@ -52,6 +59,9 @@ _NOT_UNITS = frozenset({"pH", "pK", "pV"})
 _COURSE_UNITS = frozenset({"MW", "GW", "TW", "MJ", "GJ", "MV", "MN", "MΩ", "GΩ"})
 
 
+# Concentrations, whose letters are alleles as often (`mM`): units after a number, and in a unit
+# with a power below zero.
+_MOLARS = frozenset({"mM", "µM", "μM", "nM"})
 _TEMPERATURES = frozenset({"kelvin", "degree Celsius"})
 
 
@@ -63,7 +73,7 @@ def is_unit_symbol(text: str, after_number: bool = False) -> bool:
     (`500 MW`, `1.2 GW`, `3 MJ`, `10 MΩ`), never on their own or after a variable (`q MW`).
     `pH`, `pK` and `pV` are never units."""
     if text in UNITS:
-        return True
+        return after_number or text not in _MOLARS
     prefix, rest = text[:1], text[1:]
     if text in _NOT_UNITS or prefix not in PREFIXES or rest not in PREFIXABLE:
         return False
@@ -102,7 +112,7 @@ class _Parser:
 
     def __init__(self, tokens: list[str], after_number: bool) -> None:
         self.tokens = tokens
-        self.after_number = after_number
+        self.after_number = after_number or "-" in tokens
         self.pos = 0
 
     def peek(self) -> str | None:
@@ -142,6 +152,11 @@ class _Parser:
             factor = inner
         else:
             name = _atom_name(tok, self.after_number)
+            raised = self.tokens[self.pos + 1 : self.pos + 4]
+            if tok == "M" and raised == ["^", "-", "1"]:
+                name = "molar"  # `M^-1 s^-1`, a rate constant's
+            if tok == "in" and raised[:1] == ["^"]:
+                name = "inch"  # (`144 in^2`; without a power it is the word)
             if name is None and below:
                 name = {"in": "inch"}.get(tok) or (tok if re.fullmatch("[a-z]{3,}", tok) else None)
             if name is None:

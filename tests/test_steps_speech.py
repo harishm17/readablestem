@@ -212,7 +212,23 @@ def test_every_gold_equation_has_speech():
         (r"P\{A | B\}", "cap P open brace cap A given cap B close brace"),
         (
             r"\sqrt{n}|m\rangle",
-            "the square root of n end root vertical bar m close angle bracket",
+            "the square root of n end root ket m",
+        ),
+        # states: a bra, a ket, an operator between them, and the size of the number they make
+        (r"\langle m|X|n+1\rangle", "bra m, cap X ket n plus 1 end ket"),
+        (
+            r"|\langle f|i\rangle|^2 = 1",
+            "the absolute value of bra f ket i end absolute value squared equals 1",
+        ),
+        (r"|n\rangle\langle n|, |m\rangle", "ket n bra n comma ket m"),
+        # but no group's relations, and no size after a comma
+        (
+            r"\langle a \mid a^n \rangle",
+            "open angle bracket a vertical bar a to the power n close angle bracket",
+        ),
+        (
+            r"\langle x, |y| \rangle",
+            "open angle bracket x comma the absolute value of y close angle bracket",
         ),
         # bars round a set or a mean may be its size: said as the bars they are
         (
@@ -414,7 +430,7 @@ def test_every_gold_equation_has_speech():
         (r"X^N X^n", "cap X superscript cap N end superscript cap X superscript n"),
         (
             r"\mathrm{\mu M\ min^{-1}} + x_{\min}",
-            "mu cap M min to the power minus 1 end power plus x sub minimum",
+            "micromolar per minute plus x sub minimum",
         ),
         (r"½ V", "one half cap V"),
         # columns of an aligned row, and a function of values set one below the other

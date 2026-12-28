@@ -864,6 +864,7 @@ _EXPRESSION_SIGNS = frozenset("=<>≤≥⩽⩾≠≈≃≅≡∝≪≫∈∉∋�
 _SCRIPTED = frozenset({"msub", "msup", "msubsup"})
 _OVER_UNDER = frozenset({"munder", "mover", "munderover"})
 _INNER_ROWS = frozenset({"msqrt", "menclose"})  # their children are read as one row
+_STATE = "state"  # set on a bar of a bra or a ket, which is no absolute value's
 _BAR_ROLE = "bar"  # set on a bar that pairs with another: "open" or "close"
 _BAR_COMPOUND = "bar-compound"  # set on a closing bar whose content is more than one thing
 
@@ -2279,17 +2280,16 @@ def _after_number(prev: ET.Element) -> str | None:
 
 
 def _join_pieces(pieces: list[str]) -> str:
-    """The pieces as one unit string. Two units side by side ("mol", "L^-1") are a product
-    in a chemistry rate or molar quantity ("mol L^-1 s^-1", "J mol^-1 K^-1": a mole and a
-    negative power); other side-by-side units stay as they were (not read as a unit)."""
+    """The pieces as one unit string. Two units side by side are a product where one of them has
+    a negative power: after a power ("m^-3", "s^-1") always, after letters in a chemistry rate or
+    molar quantity ("mol", "L^-1"). Other letters typed together stay together ("ms^-1")."""
     chemical = any(re.search(r"(?<![^\W\d_])[mkμµn]?mol(?![^\W\d_])", p) for p in pieces)
-    if not chemical or not any("^-" in p or "^−" in p for p in pieces):
+    if not any("^-" in p or "^−" in p for p in pieces):
         return "".join(pieces)
     out = pieces[0]
     for piece in pieces[1:]:
-        side_by_side = (out[-1].isalnum() or out[-1] == ")") and (
-            piece[0].isalpha() or piece[0] == "("
-        )
+        ends = out[-1].isdigit() or (chemical and (out[-1].isalpha() or out[-1] == ")"))
+        side_by_side = ends and (piece[0].isalpha() or piece[0] == "(")
         out += ("*" if side_by_side else "") + piece
     return out
 
@@ -2488,7 +2488,8 @@ def _measured_unit(kids: list[ET.Element], i: int) -> tuple[list[str], int] | No
     if "." not in count:
         if found[1] == 1 and _text_of(kids[i]) == "H" and _counts_hydrogens(kids, i):
             return None
-        apart = bool(kids[i - 1].get(SPACED)) or _text_of(kids[i]) not in _COUNTED
+        divided = any(_mo_text(kid) == "/" for kid in kids[i : i + found[1]])  # `1\text{N/m}^2`
+        apart = divided or bool(kids[i - 1].get(SPACED)) or _text_of(kids[i]) not in _COUNTED
         rest = kids[:i] + kids[i + found[1] :]
         return found if apart and not speech_chem.is_chem_row(rest) else None
     following = kids[i + found[1]] if i + found[1] < len(kids) else None
@@ -2497,6 +2498,32 @@ def _measured_unit(kids: list[ET.Element], i: int) -> tuple[list[str], int] | No
     ):
         return None
     return found
+
+
+_LONGEST_UNIT = 12  # siblings: a long row is not searched to its end from each of its places
+
+
+def _bare_unit(kids: list[ET.Element], i: int) -> tuple[list[str], int] | None:
+    r"""A unit named without a number, as the heading of a column or an axis does
+    (`\text{J mol}^{-1}\,\text{K}^{-1}`, `\text{cm}^{-1}`). A power below zero and a unit of two
+    letters, or two units one of them a small letter, say it is one; `\mathrm{A}^{-1}\mathrm{B}`
+    are matrices."""
+    if kids[i].tag == "mo" or _unit_string(kids[i], first=True) is None:
+        return None
+    found = _unit_run(kids[i : i + _LONGEST_UNIT], 0, "")
+    if found is None or _divides_on(kids, i + found[1]):
+        return None
+    if i and kids[i - 1].tag in {"mn", "mi", "mtext"} | _SCRIPTS:
+        return None
+    run = kids[i : i + found[1]]
+    inverse = any(
+        node.tag == "msup" and (_number_text(node[1]) or "")[:1] in {"-", "−"}
+        for kid in run
+        for node in kid.iter()
+    )
+    names = [_text_of(_base_of(kid)) for kid in run]
+    small = len(names) > 1 and any(name.islower() for name in names)
+    return found if inverse and (small or any(len(name) > 1 for name in names)) else None
 
 
 def _counts_hydrogens(kids: list[ET.Element], i: int) -> bool:
@@ -2583,7 +2610,10 @@ def _kets(kids: list[ET.Element]) -> dict[int, int]:
             opened.append(text)
         elif opened and _OPENERS[opened[-1]] == text:
             opened.pop()
-        elif text in {"|", "∣"} and opened[-1:] != ["⟨"]:
+        elif text in {"|", "∣"} and opened[-1:] == ["⟨"]:
+            if _ends_a_bra(kids, i):
+                opened.pop()
+        elif text in {"|", "∣"}:
             for j in range(i + 1, len(kids)):
                 inner = _mo_text(kids[j])
                 if inner == "⟩":
@@ -2591,6 +2621,73 @@ def _kets(kids: list[ET.Element]) -> dict[int, int]:
                 if inner in {"⟩", "⟨", "|", "∣", "{", "}"}:
                     break
     return kets
+
+
+def _ends_a_bra(kids: list[ET.Element], i: int) -> bool:
+    r"""Is the bar at kids[i], in an open angle bracket, the end of a bra that stands alone? It is
+    when nothing closes the angle bracket before the brackets round it close or another opens, or
+    when a comma or a relation stands before the bar of the next ket (`\langle n|, |n\rangle`)."""
+    depth, parted = 0, False
+    for kid in kids[i + 1 :]:
+        text = _bracket(kid)
+        if text == "⟩":
+            return False
+        if text == "⟨" or (text in {"|", "∣"} and depth == 0 and parted):
+            return True
+        depth += (text in _OPENERS) - (text in _CLOSERS)
+        if depth < 0:
+            return True
+        parted = parted or (depth == 0 and text in {"=", ",", ";", "→"})
+    return True
+
+
+def _say_state(kids: list[ET.Element], start: int, end: int, name: str) -> None:
+    """The signs of a ket or a bra say its name, and its end where it holds more than one thing."""
+    kids[start].set(_MARK, name)
+    closing = _base_of(kids[end])
+    closing.set(_MARK, " " if end - start == 2 else f"end {name}")
+    for sign, role in ((kids[start], "open"), (closing, "close")):
+        if _mo_text(sign) in {"|", "∣"}:
+            sign.set(_BAR_ROLE, role)
+            sign.set(_STATE, "1")
+
+
+def _mark_bras(kids: list[ET.Element], kets: Mapping[int, int]) -> None:
+    r"""The angle brackets with a bar in them are the states of quantum mechanics: a bra alone
+    (`\langle n|`), with a ket (`\langle m|n\rangle`), and with an operator between them
+    (`\langle m|X|n\rangle`). A group given by generators and relations
+    (`\langle a, b \mid a^2 = e\rangle`) is none: it states an equation, or a power of a letter
+    that stands before the bar. Nor is a bar after a comma or a sign, which opens a size
+    (`\langle x, |y|z\rangle`)."""
+    for i, kid in enumerate(kids):
+        if _mo_text(kid) != "⟨":
+            continue
+        bars, end = [], None
+        for j in range(i + 1, len(kids)):
+            text = _bracket(kids[j])
+            if text in {"⟩", "⟨"} or j in kets:
+                end = j if text == "⟩" else None
+                break
+            if text in {"|", "∣"}:
+                bars.append(j)
+        held = kids[i + 1 : end]
+        if bars and _mo_text(kids[bars[0] - 1]) in {",", ";", "+", "−", "-"}:
+            continue
+        if any(_mo_text(k) in {"=", "∈", "≤", "≥", "<", ">"} for k in held if end is not None):
+            continue
+        if end is None and bars and bars[0] > i + 1:
+            _say_state(kids, i, bars[0], "bra")
+        elif end is not None and len(bars) in {1, 2} and i + 1 < bars[0] and bars[-1] + 1 < end:
+            left = {_text_of(k) for k in kids[i + 1 : bars[0]] if k.tag == "mi"}
+            powers = {_text_of(k[0]) for k in kids[bars[0] : end] if k.tag == "msup"}
+            if len(bars) == 1 and left & powers:
+                continue
+            _say_state(kids, bars[-1], end, "ket")
+            kid.set(_MARK, "bra")
+            if len(bars) == 2:
+                kids[bars[0]].set(_MARK, ",")
+                kids[bars[0]].set(_BAR_ROLE, "open")
+                kids[bars[0]].set(_STATE, "1")
 
 
 def _bracket(node: ET.Element) -> str | None:
@@ -2624,9 +2721,9 @@ def _mark_bars(kids: list[ET.Element]) -> None:
     marked only when it is the one bar of its brackets (two are the absolute value) and has
     something before it (the bar of `(1 - |x|^2)` opens a pair)."""
     kets = _kets(kids)
-    for bar in kets:
-        kids[bar].set(_MARK, _BAR_AS_PRINTED)
-        kids[bar].set(_BAR_ROLE, "open")
+    for bar, end in kets.items():
+        _say_state(kids, bar, end, "ket")
+    _mark_bras(kids, kets)
     for i, kid in enumerate(kids):
         opener = _mo_text(kid)
         if opener not in _OPENERS or (end := _matching(kids, i, kets.values())) is None:
@@ -2659,6 +2756,8 @@ def _mark_bars(kids: list[ET.Element]) -> None:
         if opener == "{":  # `\\{|f(x)| \\mid x \\in K\\}`: the plain bars are the value's
             bars = [bar for bar in bars if _mo_text(bar) == "∣"] or bars
         for bar in bars[:1] if opener == "{" else bars:
+            if bar.get(_MARK):  # (of a bra and a ket)
+                continue
             alone = len(bars) == 1 and not _no_operand_before(kids, kids.index(bar))
             if _mo_text(bar) == "∣" or alone:
                 bar.set(_MARK, word)
@@ -2865,6 +2964,8 @@ def _encloses(kids: list[ET.Element], start: int, end: int) -> bool:
             return False
     if depth:
         return False
+    if kids[start + 1].get(_MARK) == "bra":
+        return True  # (`\frac{2\pi}{\hbar} |\langle f|V|i\rangle|^2 \rho`)
     before = start > 0 and _bar_operand(kids[start - 1])
     after = end + 1 < len(kids) and (
         kids[end + 1].tag != "mo" or _mo_text(kids[end + 1]) in _OPENERS
@@ -2877,7 +2978,9 @@ def _size_or_determinant(inside: list[ET.Element]) -> bool:
     often as an absolute value? A set or a group in its own brackets (`|\\{1, 2\\}|`,
     `|\\langle a \\rangle|`), a row with a set sign or a colon (`|G:H|`), or anything with a
     capital letter in it, as sets and matrices are named (`|S|`, `|A - \\lambda I|`), or one
-    name that starts with a capital (`|Perm(n)|`)."""
+    name that starts with a capital (`|Perm(n)|`). A bra with its ket is a number."""
+    if inside and inside[0].get(_MARK) == "bra":
+        return False
     if inside and (_mo_text(inside[0]), _mo_text(inside[-1])) in {("{", "}"), ("⟨", "⟩")}:
         return _matching(inside, 0) == len(inside) - 1
     bases = [kid[0] if kid.tag in _SCRIPTED and len(kid) else kid for kid in inside]
@@ -3267,7 +3370,8 @@ def _mark_rows(root: ET.Element) -> None:
     for kids in rows:
         _mark_row(kids)
         _pair_bars(kids)
-    _agree_on_bars([kid for kids in rows for kid in map(_bar_of, kids) if _mo_text(kid) == "|"])
+    bars = [kid for kids in rows for kid in map(_bar_of, kids) if _mo_text(kid) == "|"]
+    _agree_on_bars([bar for bar in bars if not bar.get(_STATE)])
     _mark_by_numbers(rows)
     _mark_dots(root, rows)
     _mark_by_kin(rows)
@@ -3615,7 +3719,7 @@ def _speak_children(node: ET.Element) -> list[str]:
         found = _blank_at(kids, i) or _fenced_table(kids, i) or _nuclide(kids, i)
         found = found or _degrees(kids, i)
         if found is None:
-            found = _measured_unit(kids, i)
+            found = _measured_unit(kids, i) or _bare_unit(kids, i)
             if found:
                 _note_units(kids[i : i + found[1]], " ".join(found[0]))
         if found is None and chemistry and i + 1 < len(kids) and _measured_unit(kids, i + 1):
