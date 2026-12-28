@@ -1092,6 +1092,8 @@ PDF checks apply; its own (`source/intake.py`, `web/archive_intake.py`):
   the one function for the noun: the job page, the review list, the record and the stop advice use
   it). "Upload a revised version" is not offered on a source job (`_job_body.html`, `_job_exam.html`),
   and `/app?revises=` and a `revises` upload for one are refused with `revise_source` (WS18.8).
+- **After a start.** While the new server probes its sandbox, a queued source job keeps its place and other
+  jobs go on (`Worker._queued`). If the probe does not pass, the job ends as `source_unavailable`.
 - **Failure.** A source that cannot be converted fails the job with `source_failed`,
   `source_unreadable`, `source_refused`, `source_unavailable`, `source_busy` (the machine had no
   room to start LaTeXML, or for pandoc's threads: "The service is busy ... Upload it again"), `source_timeout` (the program's own time or memory limit: a macro that

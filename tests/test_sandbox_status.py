@@ -14,11 +14,20 @@ import pytest
 from lxml import html
 from sqlalchemy import select
 
-from fixtures.web.support import ADMIN, ALICE, WebEnv, csrf_from, login
+from fixtures.web.support import (
+    ADMIN,
+    ALICE,
+    WebEnv,
+    csrf_from,
+    job_id_from,
+    login,
+    make_pdf,
+    upload,
+)
 from readablestem.core import sandbox
 from readablestem.observability.logging import FIELDS_ATTR
 from readablestem.source import latexml
-from readablestem.web.db import Job, session_scope
+from readablestem.web.db import Job, JobStatus, session_scope
 from readablestem.web.routes import jobs
 from readablestem.web.sandbox_status import SandboxStatus, run_probe
 
@@ -150,3 +159,19 @@ def test_a_tex_file_sent_while_the_probe_runs_gets_the_probes_answer(source_env,
         source_env.ctx.sandbox.set(answer)
         assert sent.result(10).status_code == status
     assert job_names(source_env) == (["a.tex"] if answer == "pass" else [])
+
+
+@pytest.mark.parametrize(
+    ("answer", "ended"),
+    [("pass", (JobStatus.DONE, None)), ("fail", ("failed", "source_unavailable"))],
+)
+def test_a_tex_file_queued_before_a_restart_waits_for_the_new_probe(source_env, answer, ended):
+    assert send(source_env, ARTICLE.encode(), "a.tex").status_code == 303
+    source_env.ctx.sandbox.running()  # the new server has started
+    assert source_env.run_worker() is None
+    pdf = job_id_from(upload(source_env.browser, make_pdf(1)))  # does not wait behind it
+    assert source_env.run_worker() == pdf
+    source_env.ctx.sandbox.set(answer)
+    job_id = source_env.run_worker()
+    job = source_env.job(job_id)
+    assert job.filename == "a.tex" and (job.status, job.error_code) == ended
