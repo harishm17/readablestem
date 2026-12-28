@@ -352,7 +352,7 @@ def _prepare(root: ET.Element) -> ET.Element:
     for row in list(root.iter()):
         _mark_words(row)
         _part_from_signs(row)
-        _join_thousands(row)
+        _join_numbers(row)
     # The reading is made from the normal form the page has (words joined into one token, a
     # name applied to an argument marked, `Pr` the element or the function), whichever way the
     # MathML arrived: a stored reading, a table's, Listen's and a book's are not in it until it
@@ -477,9 +477,16 @@ def _plain(node: ET.Element) -> str:
     return unicodedata.normalize("NFKC", node.text or "")
 
 
-def _join_thousands(row: ET.Element) -> None:
-    """A number typed with a comma between its thousands is one number: the comma in braces of its
-    own (`30{,}000`, how TeX is told so; `validate` writes `30,000` that way)."""
+_THOUSANDS = re.compile(r"[1-9]\d{0,2}(?:,\d{3})*")
+_GROUP = re.compile(r"\d{3}(?:\.\d+)?")
+# A comma that can only be a decimal one: after a nought, or before any number of digits but three.
+_DECIMAL_COMMA = re.compile(r"0,\d+|\d+,(?:\d{1,2}|\d{4,})")
+
+
+def _join_numbers(row: ET.Element) -> None:
+    """A number typed with a comma in it is one number: the comma in braces of its own (`30{,}000`,
+    how TeX is told so; `validate` writes `30,000` that way). It stands between thousands, or is a
+    decimal comma (`0{,}5`, `31{,}42`: `_DECIMAL_COMMA`)."""
     i = 0
     while i + 2 < len(row):
         first, comma, group = row[i : i + 3]
@@ -488,8 +495,10 @@ def _join_thousands(row: ET.Element) -> None:
             and _local_name(comma) == "mrow"
             and len(comma) == 1
             and _text_of(comma[0]) == ","
-            and re.fullmatch(r"[1-9]\d{0,2}(?:,\d{3})*", _plain(first))
-            and re.fullmatch(r"\d{3}(?:\.\d+)?", _plain(group))
+            and (
+                (_THOUSANDS.fullmatch(_plain(first)) and _GROUP.fullmatch(_plain(group)))
+                or _DECIMAL_COMMA.fullmatch(f"{_plain(first)},{_plain(group)}")
+            )
         ):
             first.text = f"{first.text},{group.text}"
             row.remove(comma)
@@ -815,11 +824,14 @@ def _speak_mtext(node: ET.Element) -> list[str]:
 
 def _speak_mn(node: ET.Element) -> list[str]:
     r"""A number, with its style when it has one, as a styled letter is: `\mathbb{1}` (the
-    indicator) is "double-struck 1"."""
+    indicator) is "double-struck 1". A decimal comma is said as the point is (`0{,}5`, "0.5"):
+    "0 comma 5" is heard as two numbers."""
     if not node.text:
         return []
+    decimal = _DECIMAL_COMMA.fullmatch(_plain(node))
+    text = node.text.replace(",", ".") if decimal else node.text
     variant = VARIANT_PREFIX.get(node.get("mathvariant", ""))
-    return [variant, node.text] if variant else [node.text]
+    return [variant, text] if variant else [text]
 
 
 # --------------------------------------------------------------------- structures
@@ -996,6 +1008,12 @@ def _is_simple(node: ET.Element) -> bool:
     return _is_plain_token(node)
 
 
+def _is_one_thing(node: ET.Element) -> bool:
+    """One plain token: only this can end without its "end" marker where nothing follows. "B sub s
+    c" is heard as B sub s, times c."""
+    return _is_simple(node) and (node.tag != "mrow" or len(node) == 1)
+
+
 def _is_signed_token(node: ET.Element) -> bool:
     """A token, a minus/plus sign plus a token (`10^{-3}`), or a token plus a sign: the
     charge of an ion (`SO_4^{2-}`, `Fe^{3+}`)."""
@@ -1151,6 +1169,9 @@ def _is_label(
         return alone and len(text) == 1 and _upright(sup)
     if _text_of(base) == "e":
         return False
+    double_struck = base.get("mathvariant") == "double-struck"
+    if _text_of(base) in ({"ℙ", "ℍ"} | (set("SDTB") if double_struck else set())):
+        return True  # a sphere, a projective space, a disk: its dimension
     commas = [i for i, kid in enumerate(row) if _mo_text(kid) == ","]
     if commas and not any(_mo_text(kid) in _OPENERS for kid in row[: commas[0]]):
         # (`C^{0,\beta}`: a list is no amount; `n^{\max(p, q)}` is one)
@@ -1275,7 +1296,7 @@ def _power_words(
     if base is not None and _is_label(sup, base, subscripted=subscripted, before=before):
         marks = all(kid.tag == "mo" for kid in (sup if sup.tag == "mrow" else [sup]))
         bracketed = sup.tag == "mrow" and len(sup) > 0 and _mo_text(sup[0]) in _OPENERS
-        ends = followed or not (_is_simple(sup) or marks or bracketed)
+        ends = followed or not (_is_one_thing(sup) or marks or bracketed)
         return ["superscript", *_speak(sup), *(["end superscript"] if ends else [])]
     # A token or a signed token ends only where something follows (`e^{-x}+1`, `e^{-}x`); a longer
     # exponent always ends.
@@ -1308,7 +1329,7 @@ def _sub_words(sub: ET.Element, *, followed: bool = False) -> list[str]:
     mark = _SUN if _mark_suns(sub) else _script_mark(sub)
     if mark is not None:
         return ["sub", mark, *(["end sub"] if followed and mark != _SUN else [])]
-    ends = followed or not (_is_simple(sub) or _is_signed_token(sub))
+    ends = followed or not (_is_one_thing(sub) or _is_signed_token(sub))
     said = _speak(sub)
     if said and said[0].startswith("script"):  # "sub script cap A" is heard as "subscript cap A"
         said = ["the", *said]
@@ -2938,16 +2959,22 @@ def _distribution_follows(kids: list[ET.Element], start: int) -> bool:
     return named and j < len(kids) and _mo_text(kids[j]) in {"(", "["}
 
 
+_BEFORE_ROUGHLY = frozenset("=≈≤≥<>(,")
+
+
 def _mark_tilde(kids: list[ET.Element]) -> None:
     """`x \\sim N(0,1)` is "is distributed as", one between triangles "is similar to", a tilde
-    that starts a number "approximately", one between two numbers their range ("1 to 10"). Any other
-    is "tilde sign": it says similar, equivalent, of the order of or distributed as."""
+    that starts a number (`\\sim 5`, `= {\\sim}2.3`) "approximately", one between two
+    numbers their range ("1 to 10"). Any other is "tilde sign": it says similar, equivalent, of
+    the order of or distributed as."""
     figures = any(_text_of(kid) in {"△", "▵"} for kid in kids)
     for i, node in enumerate(kids):
-        kid = node[0] if node.tag in _OVER_UNDER and len(node) else node  # `\overset{iid}{\sim}`
+        # (`\overset{iid}{\sim}`, `{\sim}2.3`)
+        kid = node[0] if len(node) and (node.tag in _OVER_UNDER or len(node) == 1) else node
         if kid.tag not in {"mi", "mo"} or _text_of(kid) not in {"~", "∼"}:
             continue
-        if i == 0 and len(kids) > 1 and _number_like(kids[1]):
+        starts = i == 0 or _mo_text(kids[i - 1]) in _BEFORE_ROUGHLY
+        if starts and i + 1 < len(kids) and _number_like(kids[i + 1]):
             word = "approximately"
         elif _distribution_follows(kids, i + 1):
             word = _DISTRIBUTED

@@ -105,6 +105,7 @@ from readablestem.pipeline import (
     inline_text,
     language,
     layout,
+    page_reader_numbered,
     reading_alternatives,
     source_facts,
     table_html,
@@ -300,6 +301,44 @@ def inline_hosts(element: Element) -> bool:
     return inline_text.hosts_notes(element)
 
 
+# The reader is shown the page's own text as lines numbered "L1", "L2" and so on
+# (`ReaderPage.layer`). The numbers are ours, so no one who reads its words can use them.
+_LINE_NUMBER = r"L\d+(?:(?:\s*[-–,]\s*|\s+and\s+)L?\d+)*"  # noqa: RUF001
+_LINES_ASIDE = re.compile(rf"\s*\((?:lines?\s+)?{_LINE_NUMBER}\)")
+_LINE_FIRST = re.compile(rf"\A{_LINE_NUMBER}:\s*")
+_LINE_NAMED = re.compile(rf"(?:\b(lines?)\s+)?\b({_LINE_NUMBER})\b", re.IGNORECASE)
+_LAYER_NAMED = re.compile(r"\b(?:(the)\s+)?text layer\b", re.IGNORECASE)
+
+
+def _no_line_numbers(text: str, request: ReaderPage) -> str:
+    """A description without the numbers of our lines: "(L81)" goes, unless the page prints it."""
+
+    def ours(match: re.Match[str]) -> str:
+        printed = {name for line in request.layer for name in re.findall(r"L\d+", line.text)}
+        return match[0] if printed.intersection(re.findall(r"L\d+", match[0])) else ""
+
+    return _LINES_ASIDE.sub(ours, text)
+
+
+def _plain_note(text: str, request: ReaderPage) -> str:
+    """The reader's note to the reviewer in the reviewer's words: "the PDF's own text" for the
+    text layer, and a line it names by our number as "line 9"."""
+    named = text
+    if _LINE_NAMED.search(text) and not any(re.search(r"\bL\d", i.text) for i in request.layer):
+        # (a page with an L1 of its own, an inductor or a loop, may be what the note names)
+        named = _LINES_ASIDE.sub("", text)
+        if first := _LINE_FIRST.match(named):
+            named = named[first.end() :]
+            named = named[:1].upper() + named[1:]
+        named = _LINE_NAMED.sub(
+            lambda m: f"{m[1] or ('Line' if m.start() == 0 else 'line')} {m[2].replace('L', '')}",
+            named,
+        )
+    return _LAYER_NAMED.sub(
+        lambda m: f"{'The' if m.start() == 0 or m[1] == 'The' else 'the'} PDF's own text", named
+    )
+
+
 def report_of(piece: Piece) -> PageReport:
     """What the answer's report says about the page."""
     report: Report = piece.answer.report
@@ -311,7 +350,7 @@ def report_of(piece: Piece) -> PageReport:
         logical_pages=report.logical_pages,
         continues_from_previous=report.continues_from_previous,
         continues_to_next=report.continues_to_next,
-        reviewer_notes=report.reviewer_notes,
+        reviewer_notes=[_plain_note(n, piece.request) for n in report.reviewer_notes],
     )
 
 
@@ -1136,7 +1175,7 @@ class _Walker:
         None when it has none. A note inside it is part of it: one note, all its words."""
         with self._part() as read:
             text = image_page._clean_literal(
-                self._lead(node) + "".join(self.plain(c) for c in node.children)
+                self._lead(node) + "".join(self.plain(c, maths=True) for c in node.children)
             )
         if not text:
             return None
@@ -2396,7 +2435,8 @@ class _Walker:
                 with self._part() as read:
                     long_parts.append(self._lines(Node("div", children=[child]), held))
                 content.long_read |= read
-        content.long_text = "\n".join(p for p in long_parts if p).strip() or None
+        said = "\n".join(p for p in long_parts if p).strip()
+        content.long_text = _no_line_numbers(said, self.piece.request) or None
         if labels := self._lead(*labelled):
             content.caption, _ = self._labelled(labels, content.caption, None)
             if content.caption_marked is not None:
@@ -3525,6 +3565,7 @@ def build_page(
     builder.elements.append(image_page._original_figure(builder).model_copy(update={"order": 0}))
     counts: Counter[str] = Counter()
     walker = _Walker(builder, piece, counts)
+    piece.answer.nodes = page_reader_numbered.numbered(piece.answer.nodes)
     walker.blocks(piece.answer.nodes, _Ctx())
     dropped = piece.answer.dropped
     counts["attrs_dropped"] += sum(n for name, n in dropped.items() if not name.startswith("tag:"))

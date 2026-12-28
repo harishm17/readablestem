@@ -319,8 +319,8 @@ def test_every_gold_equation_has_speech():
         # a script is a power where it can be nothing else, on a name it is a superscript
         (
             r"F^{\mu\nu} = L^p(X) + f^{-1}(V)",
-            "cap F superscript mu nu equals cap L superscript p end superscript open parenthesis"
-            " cap X close parenthesis plus f superscript minus 1 end superscript"
+            "cap F superscript mu nu end superscript equals cap L superscript p end superscript"
+            " open parenthesis cap X close parenthesis plus f superscript minus 1 end superscript"
             " open parenthesis cap V close parenthesis",
         ),
         (

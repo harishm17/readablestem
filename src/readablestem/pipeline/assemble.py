@@ -1220,6 +1220,13 @@ class TitlePlan:
         return max(1, min(6, written + offset))
 
 
+def _of_equal_parts(levels: Sequence[int]) -> bool:
+    """Is the file a row of parts, each a level 1 heading with headings under it (h1 h2 h1 h2)?
+    The first of them is a part like the others, not the file's title."""
+    parts = "".join("1" if level == 1 else "2" for level in levels).split("1")[1:]
+    return len(parts) > 1 and all(parts)
+
+
 def title_plan(
     elements: list[Element],
     fixes: list[Fix],
@@ -1234,7 +1241,8 @@ def title_plan(
     The title is the instructor's (`title_set`, used as typed) or `document_title` of the PDF's,
     the headings, the shallowest first, and the file name (`filename`). A heading that names its
     part and not the file is not asked: the first of a series ("Problem 156." before "Problem
-    157.", "II." before "III.", "Case (i)" before "Case (ii)"), one with deeper ones before it (a
+    157.", "II." before "III.", "Case (i)" before "Case (ii)"), one of several parts that each
+    have headings of their own (`_of_equal_parts`), one with deeper ones before it (a
     file that starts inside a chapter), and one that was read as a section's (no heading is at
     level 1). When the title is the same title (`same_title`) as the first of the shallowest
     headings, that heading is the H1 and nothing is added. When it is not and the outline has
@@ -1261,6 +1269,7 @@ def title_plan(
         top == 1
         and tops[:1] == written[:1]
         and not (tops and of_one_series(tops[0][2], [text for *_, text in tops[1:]]))
+        and not _of_equal_parts([level for _, level, _ in written])
     )
     names = [text for *_, text in sorted(written, key=lambda entry: entry[1])] if named else []
     chosen = (
