@@ -507,6 +507,18 @@ jobs:
         run: |
           docker run --rm readablestem:ci readablestem --version
           test "$(docker run --rm readablestem:ci id -u)" = "10001"
+          # The app user can read every template the build compiled (src/readablestem/web/warm.py). A server
+          # that cannot says nothing: it compiles them again.
+          docker run --rm -i readablestem:ci python - <<'PY'
+          from readablestem.web.app import make_templates
+
+          env = make_templates().env
+          names = env.list_templates()
+          assert names
+          for name in names:
+              source, path, _ = env.loader.get_source(env, name)
+              assert env.bytecode_cache.get_bucket(env, name, path, source).code, name
+          PY
           docker run --rm readablestem:ci latexml --VERSION
           docker run --rm readablestem:ci identify -list policy > "$RUNNER_TEMP/policy.txt"
           scripts/check_imagemagick_policy.sh "$RUNNER_TEMP/policy.txt" src/readablestem/source/imagemagick-policy.xml

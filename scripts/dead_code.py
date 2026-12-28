@@ -64,6 +64,7 @@ CALLED_BY_A_BASE = {
     "handle_entityref": "html.parser.HTMLParser",
     "handle_charref": "html.parser.HTMLParser",
     "readinto": "io.RawIOBase",
+    "dump_bytecode": "jinja2.BytecodeCache",
     "fill_path": "mupdf.FzDevice2, run by MuPDF through use_virtual_fill_path",
     "stroke_path": "mupdf.FzDevice2, run by MuPDF through use_virtual_stroke_path",
     "fill_shade": "mupdf.FzDevice2, run by MuPDF through use_virtual_fill_shade",
