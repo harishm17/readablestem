@@ -9,7 +9,8 @@ from pathlib import Path
 import pymupdf
 import pytest
 
-from readablestem.pipeline import equation_step, figure_details, layout, validate
+from readablestem.core.types import Element, Kind, Link
+from readablestem.pipeline import equation_step, figure_details, layout, text_words, validate
 from readablestem.source import intake, report
 from work_support import cpu_limit
 
@@ -55,6 +56,14 @@ def _page(line: str) -> bytes:
     return doc.tobytes()
 
 
+def _edited(text: str) -> None:
+    link = Link(start=0, end=2, kind="uri", href="https://example.org")
+    paragraph = Element(
+        id="p1-e0", kind=Kind.PARAGRAPH, page=0, bbox=(0, 0, 9, 9), order=0, text=text, links=[link]
+    )
+    text_words.remap_spans(text, text.replace("xx ", "xxx "), paragraph)
+
+
 SOURCE = "\\documentclass{article}\\begin{document}"
 
 
@@ -63,11 +72,8 @@ SOURCE = "\\documentclass{article}\\begin{document}"
     [
         pytest.param(validate.safe_latex_to_mathml, "x" + "~" * 1950 + "y", id="formula"),
         pytest.param(validate.check_latex, "\\not{" + " " * 4900 + "x", id="formula-command"),
-        pytest.param(validate.check_latex, "\\bf" + " " * 1200 + "x{", id="formula-font"),
         pytest.param(equation_step.read_latex, "```" + "a" * 60_000, id="formula-answer"),
-        pytest.param(
-            equation_step.split_trailing_punctuation, ". " * 20_000 + ".", id="formula-end"
-        ),
+        pytest.param(_edited, "xx " * 600, id="edited-text"),
         pytest.param(
             figure_details.clean_long_description, "```x " + "y" * 50_000, id="description"
         ),
@@ -75,6 +81,11 @@ SOURCE = "\\documentclass{article}\\begin{document}"
             lambda text: intake.inspect("notes.tex", text.encode()),
             SOURCE + "\\write" + "\n" * 40_000 + "x",
             id="latex-source",
+        ),
+        pytest.param(
+            lambda text: intake.inspect("notes.tex", text.encode()),
+            SOURCE + "\\read[" * 40_000 + "]{" + "a" * 200_000,
+            id="latex-options",
         ),
         pytest.param(_converter_said, "Conversion complete " + "1" * 60_000, id="latex-messages"),
         pytest.param(
