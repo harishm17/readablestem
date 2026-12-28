@@ -4,7 +4,7 @@ A problem sheet often sets its problems as plain paragraphs that begin with thei
 ("**24** A cube ...", "H6.1 Consider ...", "(b) Find ..."), with parts, tables and answers between
 them, and the reader writes them as it sees them: `<p>` after `<p>`. Someone who listens can then
 not go from one problem to the next. Paragraphs of one place whose printed numbers are of one form
-and count up by one are the items of a list here, before the page is built, and what stands
+and count up are the items of a list here, before the page is built, and what stands
 between two of them stands inside the first: the walk then treats them as any list of the answer
 (the printed number is the item's marker, and no word is added, moved or lost)."""
 
@@ -16,7 +16,7 @@ from dataclasses import dataclass
 
 from readablestem.pipeline.page_reader_answer import Node
 
-_NUMBER = re.compile(r"\s*(\(?[A-Z]?(?:\d{1,3}\.)*)(\d{1,3}|[a-z])([.):]{0,2})(?=\s|$)")
+_NUMBER = re.compile(r"\s*(\(?[A-Z]?(?:\d{1,3}\.)*)(\d{1,3}|[a-z])([.):]{0,2})(?:(?<=\))|(?=\s|$))")
 _HEADINGS = frozenset({"h1", "h2", "h3", "h4", "h5", "h6"})
 _PLACES = frozenset({"div", "blockquote", "li", "ol"})
 
@@ -31,6 +31,14 @@ class _Label:
     @property
     def lettered(self) -> bool:
         return self.form[3]
+
+    def follows(self, before: _Label) -> bool:
+        """Is it the next one? The numbers of the problems set from a book leave some out
+        ("9.17", "9.18", "9.21"); letters and bare numbers do not."""
+        lead, after, bold, lettered = self.form
+        gaps = not lettered and bool(lead or after or bold)
+        step = self.value - before.value
+        return self.form == before.form and (step >= 1 if gaps else step == 1)
 
 
 def _label(node: Node | str) -> _Label | None:
@@ -49,15 +57,21 @@ def _label(node: Node | str) -> _Label | None:
         return None
     text = first.text() if isinstance(first, Node) else first
     match = _NUMBER.match(text)
-    if match is None or (bold and text[match.end() :].strip()):
+    if match is None:
         return None
     before, number, after = match.groups()
     rest = text[match.end() :].lstrip()
-    if rest:
+    if isinstance(first, Node) and rest:
+        if rest[0] not in "([" or len(first.children) > 1:
+            return None  # ("**2.16 Definition:**" is a title; "**7. [8 marks]**" is not)
+        words.insert(0, Node(first.tag, first.attrs, first.classes, [rest]))
+    elif rest:
         words.insert(0, rest)
     elif words and isinstance(words[0], str):
         words[0] = words[0].lstrip()
-    if not after and (number.isalpha() or Node("p", children=words).text().lstrip()[:1].islower()):
+    if not after and number.isalpha():
+        return None
+    if not (before or after) and Node("p", children=words).text().lstrip()[:1].islower():
         return None
     value = int(number) if number.isdigit() else ord(number) - ord("a") + 1
     form = (before, after, bold, number.isalpha())
@@ -72,14 +86,14 @@ def _labels(nodes: Sequence[Node | str]) -> _Labels:
 
 
 def _runs(labels: _Labels, *, lettered: bool) -> list[list[int]]:
-    """Where the labels of one form count up by one, two of them or more; one that begins among
+    """Where the labels of one form count up, two of them or more; one that begins among
     another's is part of it."""
     runs: list[list[int]] = []
     for at, label in labels.items():
         if label.lettered is not lettered:
             continue
         last = next((run for run in reversed(runs) if labels[run[0]].form == label.form), None)
-        if last is not None and labels[last[-1]].value + 1 == label.value:
+        if last is not None and label.follows(labels[last[-1]]):
             last.append(at)
         else:
             runs.append([at])
@@ -90,6 +104,17 @@ def _runs(labels: _Labels, *, lettered: bool) -> list[list[int]]:
     return out
 
 
+def _is_next_problem(node: Node | str, label: _Label | None) -> bool:
+    """A numbered paragraph, or a list of them that does not begin at one ("2.11", "2.12")."""
+    if label is not None:
+        return not label.lettered
+    if not isinstance(node, Node) or node.tag != "ol" or not node.children:
+        return False
+    item = node.children[0]
+    match = _NUMBER.match(item.attrs.get("data-label", "")) if isinstance(item, Node) else None
+    return match is not None and match[2].isdigit() and int(match[2]) > 1
+
+
 def _tail(nodes: Sequence[Node | str], labels: _Labels, run: list[int], stop: int) -> int:
     """Where the last item ends: at the next heading when the others hold more than their words
     (its answer, as theirs), and else after the lists and the lettered parts that follow it."""
@@ -97,6 +122,9 @@ def _tail(nodes: Sequence[Node | str], labels: _Labels, run: list[int], stop: in
     def is_list(node: Node | str) -> bool:
         return node.tag in {"ol", "ul"} if isinstance(node, Node) else not node.strip()
 
+    if labels[run[0]].lettered:  # (the next problem is no part of this one)
+        after = range(run[-1] + 1, stop)
+        stop = next((i for i in after if _is_next_problem(nodes[i], labels.get(i))), stop)
     if any(not is_list(nodes[at]) and at not in labels for at in range(run[0], run[-1])):
         return stop
     end = run[-1] + 1
@@ -104,8 +132,8 @@ def _tail(nodes: Sequence[Node | str], labels: _Labels, run: list[int], stop: in
         end += 1
     part = labels.get(end) if end < stop else None
     if part is not None and part.lettered and part.value <= 2:
-        after = {at: label for at, label in labels.items() if end <= at < stop}
-        end = next((run[-1] + 1 for run in _runs(after, lettered=True)), end)
+        parts = {at: label for at, label in labels.items() if end <= at < stop}
+        end = next((run[-1] + 1 for run in _runs(parts, lettered=True)), end)
     return end
 
 

@@ -705,6 +705,33 @@ def test_the_structure_the_reader_writes_is_the_structure_the_page_has():
     assert "1. of the item before" not in heard
 
 
+def test_problems_written_as_paragraphs_are_a_list_with_their_parts_and_answers_inside():
+    """Paragraphs whose printed numbers count up, a number of the book's left out, are items that
+    keep their numbers; a title with a number, and words about them all, are not."""
+    result, _ = convert(
+        "<page_html><p><b>2.1 Example:</b> A block slides.</p>"
+        r"<p>9.17. Find \(v\).</p><p>(a) At the start.</p><p>It is 3.</p><p>(b) At the end.</p>"
+        "<p>9.18. Show it.</p><p>9.21. (a) Draw it.</p><p>(b) Name it.</p><h2>Notes</h2>"
+        "<p>4 pts each.</p></page_html><page_report>{}</page_report>"
+    )
+    heard = [i.say for i in listen.build_transcript(result.html)]
+    first = heard.index("2.1 Example: A block slides.")
+    assert heard[first + 1 : heard.index("4 pts each.")] == [
+        "List, 3 items",
+        "9.17. Find v.",
+        "List, 2 items, nested",
+        "(a) At the start.",
+        "It is 3.",
+        "(b) At the end.",
+        "9.18. Show it.",
+        "9.21.",
+        "List, 2 items, nested",
+        "(a) Draw it.",
+        "(b) Name it.",
+        "Heading level 2: Notes",
+    ]
+
+
 def test_what_a_table_says_is_what_its_page_prints():
     """A footnote's mark is no power of the formula before it, a sign beside a formula and a
     formula that does not convert are kept, a place for an answer is not an empty cell, and the

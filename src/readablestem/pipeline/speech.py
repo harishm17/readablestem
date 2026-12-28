@@ -164,7 +164,9 @@ MAX_DEPTH = 64
 # 10: the lines of a chemical formula are bonds, a rule of inference is not a fraction, two
 #    bars round a value are its absolute value, the columns of an aligned equation are parted by a
 #    pause, and a genotype says its capitals.
-SPEECH_VERSION = 10
+# 11: quantum states are bras and kets, units with powers below zero are units, shells have electron
+#    counts, a charge is said to be one, and a raised label of several tokens says where it ends.
+SPEECH_VERSION = 11
 
 
 class SpeechError(ValueError):

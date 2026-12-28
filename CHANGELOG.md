@@ -1,5 +1,22 @@
 # Changelog
 
+## Pipeline 0.5.44, render 20, speech 11 (2026-12-28): problems to move between, and physics said aloud
+
+- The problems of a problem sheet are a list, also when the page sets them as plain paragraphs. Each keeps
+  its printed number, and its parts, tables and answers stand inside it, so a listener can go from one problem
+  to the next.
+- Quantum states are read as a physicist would: “bra phi”, “ket psi”, “bra m, cap X ket n”.
+- Units written with powers below zero are read as units: km s⁻¹ Mpc⁻¹ is “kilometers per second megaparsec”,
+  and M after a number is “molar”.
+- Electron shells give their counts (“1 s 2, 2 p 6”), and a charge is said to be one (“N H 4 charge plus”).
+- A value with two uncertainties reads “36, within plus 5 and minus 4”, a tilde before a number is
+  “approximately”, x̂ and ẋ in a product no longer sound like “x dot product”, and the modal □ is “box”.
+- A label of several letters raised on a symbol always says where it ends (“cap F superscript mu nu end
+  superscript”).
+- Notes beside the text keep their formulas as formulas, where they were typed out as code.
+- A table cell that holds text and a formula side by side stays one cell.
+- A chemical formula split across two kinds of type, C(CH₃)₃, is mended in the file.
+
 ## Pipeline 0.5.43, render 20, speech 10 (2026-12-28): every subject read closer to its page
 
 - Formulas are read aloud closer to what is printed. A limit superior reads “as n approaches infinity”, a limit

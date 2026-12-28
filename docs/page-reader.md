@@ -31,6 +31,11 @@ document's first page and without the page's number. A raised mark whose note is
 raised.
 What a list item or a definition holds beside its words (paragraphs, display maths, tables,
 figures) stays inside it (`Element.item_level`).
+Problems the page sets as plain paragraphs ("9.17. ...", "**24** ...", "(b) ...") are the items of a
+list when two or more numbers of one form count up in one place, with the printed number as the
+marker and the answers, tables and parts between two of them inside the first
+(`page_reader_numbered.py`). A title with a number in it ("**2.1 Example:**") is not one.
+A note keeps its formulas as formulas, and does not name the text lines the reader was sent.
 
 ## When it runs
 
