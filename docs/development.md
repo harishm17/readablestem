@@ -87,12 +87,11 @@ Jobs, by check name:
 |---|---|
 | `ruff + ty (Python 3.12)`, `(Python 3.14)` | ruff, ty, a compile of every Python file and an import of every module. A pull request runs 3.12 only; 3.14 runs on `main`, weekly and by hand |
 | `pytest (shard i/6)` | The offline suite on Python 3.12, in six shards |
-| `every test ran in exactly one shard` | Fails if any collected test ran in no shard or in two, or if a route of the app gave no test its own answer |
 | `pytest -m browser (Playwright Chromium, shard i/4)` | Browser tests, four shards of three xdist workers each |
 | `workflow suite (replay of the recorded answers, shard i/2)` | `pytest -m workflow`: corpus files converted by the real app from recorded answers, in two shards. Tests that need answers kept out of the repository are skipped and listed. LaTeXML and bubblewrap are installed and `READABLESTEM_REQUIRE_SANDBOX_TESTS=1` is set, since the hostile-input files include LaTeX sources |
 | `LaTeX source in the real sandbox` | Installs LaTeXML and bubblewrap, runs `ops sandbox-probe` and the LaTeX source tests with `READABLESTEM_REQUIRE_SANDBOX_TESTS=1`, so a missing sandbox fails |
 | `tested on the pull request?` | On a push to `main`: did the merged pull request already pass on exactly this tree? ("On `main`", below) |
-| `CI passed` | Fails if any job failed, was cancelled, or was skipped without `tested` saying so; require this one in branch protection |
+| `CI passed` | Fails if any job failed, was cancelled, or was skipped without `tested` saying so; if any collected test ran in no shard or in two; or if a route of the app gave no test its own answer. Require this one in branch protection |
 
 The other jobs (`postgres`, `docker`, `pip-audit`, `eval gate` in two shards, `gitleaks`) are described in
 [operations.md](operations.md) and in the comments of `ci.yml`. Branch protection is not configured on the repo today.
@@ -130,8 +129,8 @@ tests with `pytest.mark.xdist_group` instead: then each group is dealt out on it
 hostile-input workflow groups by case, so its cases spread over the shards). Every other test
 gets its file as its group, so `--dist loadgroup` keeps the same units on one worker. A new
 file needs no entry: it gets the default weight and lands in exactly one shard. Each shard writes a report
-with `--shard-report`, and `scripts/check_shards.py` (job `every test ran in exactly one
-shard`) fails if the shards collected different tests, or a collected test ran in none or in
+with `--shard-report`, and `scripts/check_shards.py` (in the job
+`CI passed`) fails if the shards collected different tests, or a collected test ran in none or in
 two.
 
 The same reports say which routes of the app the tests reached (`tests/_routes.py` notes
@@ -149,11 +148,11 @@ uv run pytest -n 4 --dist loadfile -m "not network and not live_model and not sl
 ```
 
 To change a shard count, edit the matrix and `SHARD` of the job (`pytest`, `browser` or
-`workflows`) and its count in `shard-coverage` in `ci.yml`. The eval gate's shards are dealt by
+`workflows`) and its count in `ci-passed` in `ci.yml`. The eval gate's shards are dealt by
 `scripts/eval_gate_shard.py`, by each file's pages in the record.
 
 **Browser tests in parallel.** `pytest -m browser -n 3 --dist loadfile --shard i/4` (four
-jobs, also checked by `every test ran in exactly one shard`): each worker starts
+jobs, also checked by `CI passed`): each worker starts
 its own uvicorn server on a free port, keeps its files under `tmp_path_factory` and runs its
 own Chromium. The one shared file is the axe-core download in `.cache/axe-core`, written
 atomically. A new browser test must not use a fixed port, a fixed path or another test's
