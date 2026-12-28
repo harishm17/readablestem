@@ -1905,10 +1905,10 @@ def _edge_sign(cell: ET.Element, end: int) -> bool:
     return sign is not None and sign not in {*_OPENERS, *_CLOSERS, *_MATRIX_FENCES, *_POSTFIX}
 
 
-def _speak_mtable(node: ET.Element) -> list[str]:
+def _speak_mtable(node: ET.Element, line: str = "line") -> list[str]:
     """Rows as "row N: ..." (only when there are several). The rows of one equation (`_aligned`:
-    the converter's record) are its lines, "line N: ...", and the cells of each read as one, with
-    a pause where a new pair of columns starts (`x &= 2 & y &= 3`); matrix cells are
+    the converter's record) are its lines, "line N: ..." (`line`), and the cells of each read as
+    one, with a pause where a new pair of columns starts (`x &= 2 & y &= 3`); matrix cells are
     comma-separated.
     """
     cells_by_row = _table_cells(node)
@@ -1935,7 +1935,7 @@ def _speak_mtable(node: ET.Element) -> list[str]:
         spoken_rows.append((" " if aligned else ", ").join(p for p in parts if p))
     if len(spoken_rows) == 1:
         return [spoken_rows[0]] if spoken_rows[0] else []
-    line = "line" if aligned else "row"  # (a table's rows have their own number before these)
+    line = line if aligned else "row"  # (a table's rows have their own number before these)
     return ["; ".join(f"{line} {i}: {text}" for i, text in enumerate(spoken_rows, 1))]
 
 
@@ -2172,7 +2172,7 @@ def _cases_at(table: ET.Element, opener: str, closer: str | None) -> tuple[list[
     if opener != "{":
         return None
     if _aligned(table) or _width(next(iter(_table_cells(table, empty=True)), [])) < 2:
-        rows = _speak_mtable(table)
+        rows = _speak_mtable(table, "row")
         words = ["system:", *rows[:-1], f"{rows[-1]};", "end system"] if rows else []
     elif table.get(CASES) == "true" or _states_conditions(table):
         words = _speak_cases(table) or []
