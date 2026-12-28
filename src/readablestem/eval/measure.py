@@ -16,9 +16,9 @@ one at a time unless asked otherwise, so that
 - starting the conversion is in the time, as it is for a job;
 - one upload's caches cannot make the next one look faster.
 
-With several at a time the seconds mean nothing, and only the results are read: each upload still
-has a process of its own, forked from one that has done the imports and seen no upload. The
-conversion itself is started afresh either way.
+With several at a time the seconds mean nothing, so read only the results: each upload still has a
+process of its own, forked from one that has done the imports and seen no upload. The conversion
+itself is started afresh either way.
 
 What is measured is content-free: page kinds, step facts (`pipeline.step_facts`), seconds,
 megabytes and dollars, and a hash of each part of the result with its timing left out
@@ -49,12 +49,14 @@ import contextlib
 import hashlib
 import json
 import multiprocessing
+import multiprocessing.connection
 import os
 import resource
 import signal
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from collections import Counter
 from collections.abc import Callable, Iterable, Sequence
@@ -560,6 +562,9 @@ _PRELOAD = [
     "readablestem.web.isolated_convert",
     "readablestem.web.worker",
 ]
+# Starting one also reads the exit status of those that have ended, which can be read once: two
+# threads at it would take a good upload for a failed one.
+_FORKING = threading.Lock()
 
 
 def _forked_main(arguments: list[str]) -> None:
@@ -576,13 +581,14 @@ def _forked(arguments: list[str]) -> int | None:
     context = multiprocessing.get_context("forkserver")
     context.set_forkserver_preload(_PRELOAD)
     process = context.Process(target=_forked_main, args=(arguments,))
-    process.start()
-    process.join(LIMIT_S)
-    if process.exitcode is None:
-        process.kill()
+    with _FORKING:
+        process.start()
+    ended = multiprocessing.connection.wait([process.sentinel], LIMIT_S)
+    with _FORKING:
+        if not ended:
+            process.kill()
         process.join()
-        return None
-    return process.exitcode
+        return process.exitcode if ended else None
 
 
 def _in_a_process(
@@ -636,7 +642,8 @@ def run(
 ) -> list[Converted]:
     """Measure each upload in a process of its own, `at_once` of them at a time (1 for
     seconds that mean anything), pinned to the CPU list `cores` when given. Several at a time
-    fork from one process that holds the imports, unless `cores` or `share` is given. `said` is
+    fork from one process that holds the imports and the environment of the first such run (a
+    script calling this needs its `__main__` guard), unless `cores` or `share` is given. `said` is
     called as each one ends. `outputs`: each process also builds and audits the files a
     student is given (`convert`).
 

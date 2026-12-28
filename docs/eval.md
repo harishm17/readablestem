@@ -1865,7 +1865,8 @@ A replay waits on no model, so its seconds are the local work. The report prints
 - start-up apart, as seconds of a job: starting the conversion process and loading its code
   takes the same time for 1 page and for 40;
 - wall and CPU seconds apart, and the most memory held by the conversion process and by the
-  process that called it;
+  process that called it (without the model providers' SDKs, about 35 MB, which a job's worker
+  also holds);
 - what the models took when the answers were recorded, per step, apart from all of the
   above.
 
