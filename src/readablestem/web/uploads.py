@@ -225,7 +225,8 @@ class Body:
 
     def too_slow(self) -> bool:
         """Whether it will not be whole in `BODY_WHOLE_S`, by its pace since it began and by its
-        pace lately: a slow start or a pause does not end a body that makes up for it."""
+        pace lately: one that begins slowly has `PACE_KNOWN_S` to catch up, and a pause does not
+        end a body that was well ahead."""
         now = time.monotonic()
         passed = now - self.since
         if self.waiting is None or passed <= PACE_KNOWN_S:

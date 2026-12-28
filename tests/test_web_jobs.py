@@ -345,8 +345,14 @@ def test_an_upload_is_ended_for_its_pace_only_when_it_will_not_be_whole_in_time(
         nonlocal ahead
         ahead = 100
         late.arrived(percent)
-        assert not ended_at(112, 8)  # 29 % after 112 of 300 s, but fast enough lately
+        assert not ended_at(112, 8)  # 28 % after 112 of 300 s, but fast enough lately
         assert ended_at(160)
+        late.arrived(60 * percent)
+        ahead = 180
+        late.arrived(1)
+        ahead = 195
+        late.arrived(1)
+        assert not ended_at(200)  # hardly anything for 40 s, but well ahead: 88 % after 200 s
 
     asyncio.run(run())
 
