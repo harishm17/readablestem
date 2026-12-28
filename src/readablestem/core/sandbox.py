@@ -206,7 +206,8 @@ class Outcome:
     # for the RLIMIT_NPROC limit left): killed by the supervisor or by the poll.
     over_tasks: bool = False
     # The program could not fork or start because the machine had no room for more tasks
-    # (the user's task count was at the limit): not the document's fault, try again.
+    # (the user's task count was at the limit): not the document's fault, try again. With
+    # `timed_out`: it was waiting for room, so its time says nothing about the document.
     busy: bool = False
     # Landlock backend: the setup step that failed (a fixed code, `landlock_exec.fail`) and the
     # errno's name, read from the launcher's own report, never from the program.
@@ -282,7 +283,10 @@ def backend() -> str | None:
     _FAILURES.clear()
     for name in (forced,) if forced in ("bwrap", "landlock") else ("bwrap", "landlock"):
         try:
-            outcome = _run(name, ["/usr/bin/true"], limits=Limits(wall_s=20))
+            for _ in range(3):  # (the answer is kept: a full machine must not decide it)
+                outcome = _run(name, ["/usr/bin/true"], limits=Limits(wall_s=20))
+                if not outcome.busy:
+                    break
         except SandboxUnavailable:
             _FAILURES[name] = ("abi_below_min" if name == "landlock" else "unavailable", "", 0)
             continue
@@ -1009,9 +1013,11 @@ def _run(
                 with contextlib.suppress(ProcessLookupError):
                     os.killpg(proc.pid, signal.SIGKILL)
                 proc.wait()
+                waited = marker is not None and marker.exists()
                 return Outcome(
-                    -9, timed_out=timed_out, over_quota=over, over_memory=heavy, over_tasks=grown
-                )
+                    -9, timed_out=timed_out, over_quota=over, over_memory=heavy, over_tasks=grown,
+                    busy=waited and timed_out and not (over or heavy or grown),
+                )  # fmt: skip
     finally:
         if landlock:
             # No pid namespace to end with the program: whatever it left in its group (it cannot

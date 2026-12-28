@@ -217,6 +217,24 @@ def test_a_program_that_waits_for_room_to_appear_is_killed_for_having_too_many_t
     assert made < 2000
 
 
+def test_a_run_that_waited_for_room_until_its_time_was_up_is_busy(tmp_path, monkeypatch):
+    # A limit the user is already over: no fork works, as on a full machine.
+    inner = sandbox._landlock_spec
+
+    def full(*args, **kwargs):
+        spec = inner(*args, **kwargs)
+        spec["limits"]["nproc_adjust"] = -10_000
+        return spec
+
+    monkeypatch.setattr(sandbox, "_landlock_spec", full)
+    limits = sandbox.Limits(wall_s=3, pids=4)
+    outcome, _ = run_perl("sleep 5 until defined fork();", tmp_path, limits=limits)
+    assert outcome.timed_out and outcome.busy
+    # A program that works until its time is up is too slow itself, however full the machine is.
+    outcome, _ = run_perl("while (1) {}", tmp_path, limits=limits)
+    assert outcome.timed_out and not outcome.busy
+
+
 def test_a_kernel_below_the_needed_abi_is_refused_not_bypassed(monkeypatch):
     monkeypatch.setattr(sandbox, "landlock_abi", lambda: sandbox.LANDLOCK_MIN_ABI - 1)
     with pytest.raises(sandbox.SandboxUnavailable):

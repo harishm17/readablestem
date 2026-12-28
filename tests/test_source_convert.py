@@ -481,15 +481,17 @@ def test_a_second_conversion_waits_for_the_first_and_gives_up_as_a_timeout(monke
         ("", "source_busy"),
     ],
 )
-def test_a_full_machine_does_not_hide_the_cause_latexml_names(monkeypatch, said, code):
-    # `busy`: the user's tasks were at the limit at some moment of a run that then failed.
+@pytest.mark.parametrize("timed_out", [False, True])
+def test_a_full_machine_does_not_hide_the_cause_latexml_names(monkeypatch, said, code, timed_out):
+    # `busy`: the user's tasks were at the limit at some moment of a run that then failed, or the
+    # run waited for room until its time was up: "did not finish in the time" blames the file.
     from readablestem.core import sandbox
     from readablestem.source import latexml
 
     def failed(project, main, out):
         out.mkdir(exist_ok=True)
         (out / "latexml.out").write_text(said, encoding="utf-8")
-        return sandbox.Outcome(1, busy=True)
+        return sandbox.Outcome(1, busy=True, timed_out=timed_out)
 
     monkeypatch.setattr(latexml, "convert", failed)
     blob = envelope.wrap("tex", "a.tex", None, fixture("emphasis.tex").encode())
