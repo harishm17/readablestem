@@ -29,7 +29,7 @@ def test_page_title_landmarks_headings_paragraphs_and_lists():
             '<ul><li><a href="#a">Intro</a></li></ul></details></nav>'
             "<main><h1>Motion</h1><h2>Kinematics</h2><p>Speed is <em>distance</em> over time.</p>"
             "<p>Set it to <em>.95</em> here.</p>"
-            "<p>Type cd .. or ls ./notes to move .</p>"
+            "<p>Type cd .. or ls ./notes to move .</p><p>Words are separated by .\u2019s</p>"
             "<ul><li>one</li><li>two<ul><li>inner</li></ul></li><li>three</li></ul></main>"
             '<footer aria-label="About this version"><p>Tell your instructor.</p></footer>'
         )
@@ -54,6 +54,7 @@ def test_page_title_landmarks_headings_paragraphs_and_lists():
     assert "Speed is distance over time." in spoken
     assert "Set it to .95 here." in spoken  # a decimal with no zero keeps the space before it
     assert "Type cd .. or ls ./notes to move." in spoken  # and so does a path
+    assert "Words are separated by .\u2019s" in spoken
     assert "List, 3 items" in spoken
     assert "List, 1 item, nested" in spoken
     assert spoken.index("one") < spoken.index("two") < spoken.index("inner") < spoken.index("three")
@@ -150,6 +151,8 @@ def test_a_box_after_the_last_sentence_ends_the_proof(words, spoken):
         spoken == "end of proof"
     )
     assert spoken in text
+    alone = f"<main><p>Proof. By {box} = 4,</p><p>{box}</p></main>"  # (after a displayed formula)
+    assert said(listen.build_transcript(doc(alone)))[-1:] == ["end of proof"]
 
 
 def test_a_wide_formula_stays_in_the_sentence_of_its_list_item():

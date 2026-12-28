@@ -264,7 +264,7 @@ _BEFORE_KINDS = frozenset({"title", "language", "skip-link"})
 _SPACE = re.compile(r"\s+")
 
 
-_BEFORE_PUNCT = re.compile(r" ([,;:!?.)])(?=[\s,;:!?)\]\"'”\u2019]|$)")
+_BEFORE_PUNCT = re.compile(r" ([,;:!?.)])(?=[\s,;:!?)\]]|[\"'”\u2019](?!\w)|$)")  # (not " .'s")
 BREAK = "\ue000"  # a <br> inside text: a pause, said as a comma unless punctuation is there
 _BREAKS = re.compile(rf"(?:\s*{BREAK})+\s*")
 # The start and end of a formula inside text: two with only a space between them stand apart on
@@ -304,7 +304,11 @@ def _proof_done(text: str, *, tick: bool, proves: bool) -> str:
     """A paragraph's words with the box that ends a proof said as that. `tick`: they stand where a
     statement to tick does. `proves`: the document has a proof."""
     box = _LAST_BOX.search(text) if text.rstrip().endswith(_END_MATH) else None
-    if box is None or len(text[: box.start()].split(maxsplit=2)) < 2:
+    if box is None:
+        return text
+    if proves and not tick and not text[: box.start()].strip():  # (after a displayed formula)
+        return "end of proof"
+    if len(text[: box.start()].split(maxsplit=2)) < 2:
         return text
     if _SENTENCE_END.search(text, max(0, box.start() - 20), box.start()) is None:
         return text

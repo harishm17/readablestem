@@ -315,6 +315,14 @@ def test_every_gold_equation_has_speech():
         (r"\Gamma^i + x^i", "cap gamma superscript i end superscript plus x superscript i"),
         (r"y \sim \chi^2_p", "y is distributed as chi sub p end sub squared"),
         (r"\Delta^\circ\text{C}", "cap delta degrees Celsius"),
+        (r"\Delta G^\circ_r = 0", "cap delta cap G sub r end sub standard equals 0"),
+        (r"5^2\mathrm{S}_{1/2}", "5 superscript 2 end superscript cap S sub 1 slash 2 end sub"),
+        (r"\nVdash \otimes A", "double-struck 1 circled times cap A"),
+        (
+            r"(g \circ f)^{-1} = e_j^m",
+            "open parenthesis g composed with f close parenthesis superscript minus 1"
+            " equals e sub j end sub superscript m",
+        ),
         (r"\mathrm{J/g}^\circ\mathrm{C}", "cap J slash g degrees cap C"),
         # a script is a power where it can be nothing else, on a name it is a superscript
         (

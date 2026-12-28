@@ -1,5 +1,15 @@
 # Changelog
 
+## Pipeline 0.5.45, render 20, speech 12 (2026-12-28): inverses, standard states and derivations said aloud
+
+- The lines of one worked equation are “line 1, line 2”, no longer “row 1, row 2”, so a derivation does not
+  sound like a table.
+- The inverse of a function, f⁻¹ or (g∘f)⁻¹, is “superscript minus 1”, not a power. A superscript n on a
+  letter that has a subscript is a label too, and the 5 in the atomic term 5²S₁⸝₂ is not squared.
+- ΔG° and ΔH° are “standard”, and every pair of arrows between the two sides of a reaction is an “equilibrium
+  arrow”.
+- The box after a displayed formula that ends a proof is “end of proof”, not “square”.
+
 ## Pipeline 0.5.44, render 20, speech 11 (2026-12-28): problems to move between, and physics said aloud
 
 - The problems of a problem sheet are a list, also when the page sets them as plain paragraphs. Each keeps

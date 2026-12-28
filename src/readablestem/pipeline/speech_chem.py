@@ -64,7 +64,7 @@ from readablestem.pipeline.speech_nuclides import ELEMENTS, element_symbols, nuc
 from readablestem.pipeline.speech_units import unit_words
 
 STATE_WORDS = {"aq": "aqueous", "s": "solid", "l": "liquid", "g": "gas"}
-EQUILIBRIUM = {"⇌", "⇋", "⇄"}
+EQUILIBRIUM = {"⇌", "⇋", "⇄", "⇆"}
 FORWARD = {"→", "⟶"}  # `⟹` (`\\implies`) is logic, never a reaction
 BACKWARD = {"←", "⟵"}
 _DELTA = {"Δ", "∆"}
