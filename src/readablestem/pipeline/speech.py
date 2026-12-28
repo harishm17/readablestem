@@ -3642,11 +3642,12 @@ def _mark_discharged(root: ET.Element) -> None:
     (`[\varphi \to \psi]^1`), no power. A wedge makes one of square brackets only: `(u \wedge v)^2`
     is an amount."""
     for row in map(list, root.iter()):
-        for i, node in enumerate(row):
-            if node.tag != "msup" or not _ends_bracket(node[0]):
-                continue
+        ends = [i for i, kid in enumerate(row) if kid.tag == "msup" and _ends_bracket(kid[0])]
+        openings = _openings(row) if ends else []
+        for i in ends:
+            node = row[i]
             grouped = node[0].tag == "mrow"
-            held = list(node[0])[1:-1] if grouped else row[_opening(row, i) + 1 : i]
+            held = list(node[0])[1:-1] if grouped else row[openings[i] + 1 : i]
             signs = {_text_of(kid) for kid in held}
             square = _mo_text(node[0][-1] if grouped else node[0]) == "]"
             if signs & (_PROVES | {"→"}) or (square and signs & {"∧", "∨"}):
@@ -3751,11 +3752,13 @@ def _mark_indices(root: ET.Element, rows: list[list[ET.Element]]) -> None:
         if greek and (lowered & set(letters) or id(node) in after_d or named):
             node.set(_BEFORE, "index")
     for row in rows:
-        for i, node in enumerate(row):
-            if node.tag not in {"msub", "msubsup"} or not _ends_bracket(node[0]):
-                continue
+        lowering = [(i, kid[0]) for i, kid in enumerate(row) if kid.tag in {"msub", "msubsup"}]
+        ends = [i for i, base in lowering if _ends_bracket(base)]
+        openings = _openings(row) if ends else []
+        for i in ends:
+            node = row[i]
             counter = _text_of(_base_of(node[1]))
-            family = {id(n) for part in [*row[_opening(row, i) : i], node[0]] for n in part.iter()}
+            family = {id(n) for part in [*row[openings[i] : i], node[0]] for n in part.iter()}
             for member in raised:
                 if id(member) in family and _text_of(member[-1]) == counter:
                     member.set(_BEFORE, "index")
@@ -3831,21 +3834,26 @@ def _mark_transposes(root: ET.Element, rows: list[list[ET.Element]]) -> None:
         if node.tag in {"msup", "msubsup"} and node[-1].tag == "mi" and _text_of(node[-1]) == "T"
         if node[0].tag != "mo" or _ends_bracket(node[0])  # (`\prod_{t=1}^T`: a count)
     ]
+    if not raised:
+        return
     scripts = {id(node[-1]) for node in raised}
     amount = any(
         id(leaf) not in scripts and _text_of(leaf) == "T" and not leaf.get("mathvariant")
         for leaf in root.iter("mi")
     )
-    beside = {id(node): (row, i) for row in rows for i, node in enumerate(row)}
+    beside = {
+        id(node): (row, i, start)
+        for row in rows
+        for i, (node, start) in enumerate(zip(row, _openings(row), strict=True))
+    }
     sure, open_ = False, []
     for node in raised:
-        base, (row, i) = node[0], beside.get(id(node), ([node], 0))
+        base, (row, i, start) = node[0], beside.get(id(node), ([node], 0, 0))
         bracket, letter = _ends_bracket(base), _text_of(base)
         roman = node[-1].get("mathvariant") in {"normal", "sans-serif"}
         plain = base.tag == "mi" and not base.get("mathvariant") and not roman
         if not bracket and not _is_transpose(node[-1], base, multiplied=True):
             continue
-        start = _opening(row, i)
         lowered = [node[1]] if node.tag == "msubsup" else []  # `x_i x_i^T`
         here = "".join(map(_text_of, [*row[start:i], base, *lowered]))
         doubled = "".join(map(_text_of, row[:start])).endswith(here)
@@ -3900,6 +3908,18 @@ def _holds_a_product(nodes: list[ET.Element]) -> bool:
         for kids in bases
         for a, b in pairwise(kids)
     )
+
+
+def _openings(row: list[ET.Element]) -> list[int]:
+    """For each place of the row the index of the opening bracket of the closing one there, or
+    its own index, found in one pass."""
+    waiting: list[int] = []  # the brackets still open
+    out = []
+    for i, sign in enumerate(map(_bracket, row)):
+        if sign in _OPENERS:
+            waiting.append(i)
+        out.append(waiting.pop() if sign in _CLOSERS and waiting else i)
+    return out
 
 
 def _opening(row: list[ET.Element], end: int) -> int:
