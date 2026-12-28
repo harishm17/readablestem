@@ -95,6 +95,13 @@ BASE_HEADERS = {
 
 
 class SecurityHeadersMiddleware:
+    """The headers every answer carries.
+
+    The answer to a request that asks to switch protocols (`Upgrade`, `CONNECT`) also ends its
+    connection. The site has no second protocol, and the HTTP parser stops reading such a request
+    after its headers: whatever its sender put behind them would be read as the next request, on
+    a connection that a proxy may share between visitors."""
+
     def __init__(self, app: ASGIApp, *, hsts: bool = False) -> None:
         self.app = app
         self.hsts = hsts
@@ -104,6 +111,7 @@ class SecurityHeadersMiddleware:
             await self.app(scope, receive, send)
             return
         is_static = str(scope.get("path", "")).startswith("/static/")
+        switches = scope["method"] == "CONNECT" or "upgrade" in Headers(scope=scope)
 
         async def send_with_headers(message: Message) -> None:
             if message["type"] == "http.response.start":
@@ -115,6 +123,8 @@ class SecurityHeadersMiddleware:
                     headers.setdefault("Cache-Control", "no-store")
                 if self.hsts:
                     headers.setdefault("Strict-Transport-Security", HSTS)
+                if switches:
+                    headers["Connection"] = "close"
             await send(message)
 
         await self.app(scope, receive, send_with_headers)
