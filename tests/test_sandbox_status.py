@@ -19,8 +19,8 @@ from readablestem.core import sandbox
 from readablestem.observability.logging import FIELDS_ATTR
 from readablestem.source import latexml
 from readablestem.web.db import Job, session_scope
-from readablestem.web.sandbox_status import SandboxStatus, run_probe
 from readablestem.web.routes import jobs
+from readablestem.web.sandbox_status import SandboxStatus, run_probe
 
 ARTICLE = "\\documentclass{article}\n\\begin{document}\nHello $x^2$.\n\\end{document}\n"
 
