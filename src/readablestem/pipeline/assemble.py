@@ -41,6 +41,7 @@ from __future__ import annotations
 import base64
 import math
 import re
+import secrets
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
@@ -704,6 +705,30 @@ def _png_data_uri(png: bytes | None) -> str | None:
     return "data:image/png;base64," + base64.b64encode(png).decode("ascii")
 
 
+@dataclass
+class _Pictures:
+    """The page's pictures, kept aside while it is written. A page can be nine tenths base64,
+    and every search of it or of a part of it (characters that are not text, authored tags, alt
+    text) would read all of that for nothing. So a short mark stands in each data URL until the
+    page is finished, and `put_back` is the last step. Half of a mark is random and new for each
+    render, so no document can hold one."""
+
+    word: str = field(default_factory=lambda: f"picture-{secrets.token_hex(16)}")
+    held: list[str] = field(default_factory=list)
+
+    def hold(self, img: str) -> str:
+        """`img`, an `<img>` whose first attribute is its data URL, with a mark for what follows
+        the URL's comma: the data, or nothing in a page that names its pictures
+        (`figure_images.by_name`)."""
+        start = img.index(",") + 1
+        end = img.index('"', start)
+        self.held.append(img[start:end])
+        return f"{img[:start]}{self.word}-{len(self.held) - 1}.{img[end:]}"
+
+    def put_back(self, page: str) -> str:
+        return re.sub(rf"{self.word}-(\d+)\.", lambda m: self.held[int(m[1])], page)
+
+
 def _unit_scale(_element: Element) -> float:
     return 1.0
 
@@ -1289,6 +1314,7 @@ class _Renderer:
     # Figures with a description and no number written so far (`_count_figures`).
     unnumbered_figures: int = 0
     flagged: set[str] = field(default_factory=set)  # ids shown as originals
+    pictures: _Pictures = field(default_factory=_Pictures)
     outline: Outline = field(default_factory=Outline)
     # CSS a feature added for this document (`add_style`), by name.
     styles: dict[str, str] = field(default_factory=dict)
@@ -1905,7 +1931,7 @@ class _Renderer:
         if src is not None:
             alt = _escape(self.image_alt(element, equation_alt(element, self.audience)))
             size = self.picture_size(element, self.crops.get(element.id))
-            image = f'<img src="{src}" alt="{alt}"{size}>'
+            image = self.pictures.hold(f'<img src="{src}" alt="{alt}"{size}>')
             # Read unless the alt text already says it (alt text that gives the PDF's
             # characters does not).
             hidden = ' aria-hidden="true"' if "not converted" in alt.lower() else ""
@@ -1941,7 +1967,7 @@ class _Renderer:
                 _size_attrs(element, self.crops.get(element.id)),
                 proposal.figure_type if proposal is not None else None,
             )
-            return img if img is not None else self.original(element, alt)
+            return self.pictures.hold(img) if img is not None else self.original(element, alt)
 
         if IMAGE_PAGE_OMISSION_REASON in element.reasons and not (
             proposal is not None
@@ -2032,6 +2058,7 @@ class _Renderer:
         if image is None:
             shown = f'<p class="{AUTHORED_CLASS}">The original image is not available.</p>'
         else:
+            image = self.pictures.hold(image)
             summary = say(IMAGE_PAGE_SHOW, self.audience, page=page)
             shown = (
                 f'<details class="{AUTHORED_CLASS}"><summary>{summary}</summary>{image}</details>'
@@ -2058,7 +2085,7 @@ class _Renderer:
         src = _png_data_uri(self.crops.get(element.id))
         if src is not None:
             size = self.picture_size(element, self.crops.get(element.id))
-            return f'<img src="{src}" alt="{_escape(alt)}"{size}>'
+            return self.pictures.hold(f'<img src="{src}" alt="{_escape(alt)}"{size}>')
         text = (element.text or "").strip()
         if text and not self.has_picture(element):
             return f'<p class="original-text">{_escape(text)}</p>'
@@ -2400,11 +2427,14 @@ def mark_draft(html: str, open_decisions: int) -> str:
         f'padding: 0.75em 1em; margin: 0.5rem; font-size: 1.25em">'
         f"<strong>{word}{colon}</strong>{_escape(rest)}</p>"
     )
-    if head := _HEAD_TAG.search(html):
-        html = html[: head.end()] + DRAFT_STATE_META + html[head.end() :]
-    if start := (_MAIN_TAG.search(html) or _BODY_TAG.search(html)):
-        return html[: start.end()] + banner + html[start.end() :]
-    return banner + html
+    head = _HEAD_TAG.search(html)
+    state, after = (DRAFT_STATE_META, head.end()) if head else ("", 0)
+    start = _MAIN_TAG.search(html, after) or _BODY_TAG.search(html, after)
+    if not start:
+        return banner + html[:after] + state + html[after:]
+    # Only the front changes, so the page, most of it pictures, is copied once and not per `+`.
+    front = html[: start.end()]
+    return html.replace(front, front[:after] + state + front[after:] + banner, 1)
 
 
 MAX_SUBJECT_TITLE = 100  # characters of the document's title in a message's subject
@@ -2842,4 +2872,4 @@ def render_html(
     gap = _authored_in_english(
         f'<span class="flagged-inline {AUTHORED_CLASS}">{output_chars.UNREADABLE}</span>', lang
     )
-    return output_chars.mark_html(page, gap)
+    return renderer.pictures.put_back(output_chars.mark_html(page, gap))

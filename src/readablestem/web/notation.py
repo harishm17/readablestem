@@ -516,7 +516,7 @@ def notation_entries(rows: Iterable[CourseNotation]) -> list[NotationEntry]:
 
 
 def conversion_options(
-    factory: sessionmaker[Session], settings: Settings, job_id: str
+    factory: sessionmaker[Session], settings: Settings, job_id: str, held: Session | None = None
 ) -> ConversionOptions | None:
     """The job's run options: its course notation (when the feature is on and the course
     has entries), its exam choice (`Job.exam_mode`, the upload form's box), its language
@@ -524,10 +524,10 @@ def conversion_options(
     scanned and handwritten pages are converted (`Job.image_pages`, the form's other box; the
     feature flag only offers it, so a job that did not ask for it never has it). None when
     the job has neither a course, nor an exam, nor a language, and the settings' own flags are
-    what it needs."""
-    from readablestem.web.db import session_scope
+    what it needs. `held`: the session the caller has open, if it has one (`db.read_scope`)."""
+    from readablestem.web.db import read_scope
 
-    with session_scope(factory) as session:
+    with read_scope(factory, held) as session:
         job = session.get(Job, job_id)
         if job is None:
             return None
@@ -581,24 +581,27 @@ def applied_phrases(record: list[AppliedSymbol] | None) -> list[str] | None:
 
 
 @contextmanager
-def in_force(factory: sessionmaker[Session], settings: Settings, job_id: str) -> Generator[None]:
+def in_force(
+    factory: sessionmaker[Session], settings: Settings, job_id: str, held: Session | None = None
+) -> Generator[ConversionOptions | None]:
     """The job's course notation in force (`pipeline.options`) for checks run outside a
     conversion: a reviewer's equation edit is checked with the same course evidence as
-    the model's proposal was (`web.edit_check`). Nothing changes without one.
+    the model's proposal was (`web.edit_check`). Nothing changes without one. Gives the
+    options now in force; None: the settings' own. `held`: as `conversion_options` takes it.
 
     It is also where the web process says which job it is running pipeline code for: every
     site that runs a step or a check on a job's elements outside the worker (a re-read, a
     decision's checks, a page view's rendering) is inside it, so the job's id is on every line
     that code logs, `core.triage`'s report of a pair the closed list does not hold among them."""
     with job_log_context(job_id):
-        found = conversion_options(factory, settings, job_id)
+        found = conversion_options(factory, settings, job_id, held)
         if found is None:
-            yield
+            yield None
             return
         from readablestem.pipeline import options
 
         with options.using(found):
-            yield
+            yield found
 
 
 def job_course(session: Session, job: Job) -> Course | None:

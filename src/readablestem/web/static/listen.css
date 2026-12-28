@@ -1,7 +1,6 @@
 /* Listen as a student (templates/_listen_player.html, static/listen.js). Loaded after
    app.css, which styles its fields, hints and focus ring; the buttons are controls.css. */
 
-.listen-doc { margin: 0 0 var(--space-1); font-size: var(--step-1); }
 .listen-honest { max-width: var(--prose-max); margin: 0 0 var(--space-4); }
 
 .listen-row { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-3); align-items: flex-end; margin: 0 0 var(--space-3); }
@@ -22,14 +21,16 @@
    In a short window (a laptop at 200% or 400% zoom is 450 or 225 CSS px tall) the block does
    not stick: only the bar does, one compact row (Play or Pause, Previous, Next, the place) of
    at most a third of the window, and the voice note scrolls with the page. */
-.listen-controls[hidden], .listen-transport[hidden], .listen-controls [hidden], .listen-filter[hidden] { display: none; }
-.listen-transport { position: sticky; top: 0; z-index: var(--z-sticky); border: 1px solid var(--border-subtle); border-radius: var(--radius-frame); background: var(--surface); padding: var(--space-2) var(--space-3); margin: var(--space-3) 0; }
+.listen-transport { position: sticky; top: 0; z-index: var(--z-sticky); border-top: 2px solid var(--accent); border-bottom: 1px solid var(--border-subtle); background: var(--bg); padding: var(--space-3) 0; margin: var(--space-4) 0; }
 .listen-bar { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-3); align-items: center; margin: 0; }
 .listen-bar button { min-height: 2.5rem; min-width: 2.75rem; }
+/* What is in the bar is in view already: focus on it must not scroll the page back to make room
+   for the bar (`scroll-padding-top` below). */
+.listen-transport :is(a, button) { scroll-margin-top: calc(-1 * (var(--listen-sticky) + var(--space-3))); }
 .listen-tail { display: inline; }
 @media (max-height: 32rem) {
   .listen-transport { display: contents; }
-  .listen-bar { position: sticky; top: 0; z-index: var(--z-sticky); gap: var(--space-1) var(--space-2); border: 1px solid var(--border-subtle); border-radius: var(--radius-frame); background: var(--surface); padding: var(--space-1) var(--space-2); margin: var(--space-2) 0; }
+  .listen-bar { position: sticky; top: 0; z-index: var(--z-sticky); gap: var(--space-1) var(--space-2); border-top: 2px solid var(--accent); border-bottom: 1px solid var(--border-subtle); background: var(--bg); padding: var(--space-1) 0; margin: var(--space-2) 0; }
   .listen-bar button { min-height: 2rem; min-width: 1.5rem; flex: 0 0 auto; padding-inline: var(--space-2); }
   /* Beside the buttons when they fit; on its own short line under them at 320 px. */
   .listen-bar .listen-position { flex: 1 1 auto; min-width: 6rem; font-size: var(--step--1); line-height: 1.2; }
@@ -40,10 +41,8 @@
 }
 @media (forced-colors: active) { .listen-transport, .listen-bar { border-color: CanvasText; } }
 .listen-voice-note { margin: var(--space-2) 0 0; color: var(--ink); max-width: var(--prose-max); }
-.listen-voice-note[hidden] { display: none; }
 @media (max-height: 32rem) { .listen-voice-note { margin: 0 0 var(--space-2); } }
 .listen-voice-note .link-button { min-height: 2rem; padding: 0; }
-.listen-voice-note [hidden] { display: none; }
 .listen-voice-note a, .listen-voice-note .link-button { margin-left: var(--space-2); }
 .listen-follow { display: inline-flex; align-items: center; gap: var(--space-2); font-weight: 700; margin: 0; }
 .listen-follow input { width: 1.5rem; height: 1.5rem; margin: 0; }
@@ -69,7 +68,8 @@
    On a wide window a second column draws the selected item (an equation, a picture, a table):
    the page's .listen-layout. It is for the eyes only (aria-hidden, no focus, no live region)
    and hidden below the width where it would crowd the text. */
-[data-listen-transcript] { max-width: var(--column-max); }
+/* contain: marking the next item lays out the panel beside the transcript, not every item again. */
+[data-listen-transcript] { max-width: var(--column-max); contain: layout; }
 .listen-transcript { list-style: none; margin: 0 0 var(--space-4); padding: 0; }
 /* What sticks covers the top of the window, so anything scrolled into view, by a link, a hash or
    the Tab key, stops below it (WCAG 2.4.11). listen.js keeps --listen-sticky on the page's root. */
@@ -83,7 +83,6 @@ html { scroll-padding-top: calc(var(--listen-sticky) + var(--space-3)); }
   .listen-item > .listen-text { grid-column: 1 / -1; grid-row: 2; }
   .listen-item > .listen-place { grid-column: 2; grid-row: 1; }
 }
-.listen-item[hidden], .listen-before[hidden] { display: none; }
 .listen-transcript:last-child .listen-item:last-child { border-bottom: 1px solid var(--border-subtle); }
 .listen-role { font-size: var(--step--1); font-weight: 700; color: var(--ink-muted); }
 .listen-place { font-size: var(--step--1); min-height: 1.5rem; }
@@ -91,7 +90,7 @@ html { scroll-padding-top: calc(var(--listen-sticky) + var(--space-3)); }
 .listen-thing { display: none; }
 @media (min-width: 64rem) {
   .listen-layout { display: grid; grid-template-columns: minmax(0, var(--column-max)) minmax(16rem, 1fr); gap: var(--space-5); align-items: start; }
-  .listen-thing:not([hidden]) { display: block; position: sticky; top: calc(var(--listen-sticky) + var(--space-3)); max-height: calc(100vh - var(--listen-sticky) - var(--space-5)); overflow: auto; border: 1px solid var(--border-subtle); border-radius: var(--radius-frame); background: var(--surface); padding: var(--space-4); }
+  .listen-thing:not([hidden]) { display: block; position: sticky; top: calc(var(--listen-sticky) + var(--space-3)); max-height: calc(100vh - var(--listen-sticky) - var(--space-5)); overflow: auto; border-top: 2px solid var(--accent); padding: var(--space-4) 0; }
   .listen-thing math { font-size: 1.6em; }
   .listen-thing img { max-width: 100%; height: auto; }
   .listen-thing table { border-collapse: collapse; }

@@ -26,8 +26,9 @@ Every change that reaches the stored file goes through `output_changed` (WS20.1)
 the change on the job (`Job.output_version`, from 1, and `Job.output_changed_at`) and marks the
 stored HTML out of date, so two copies of one document can be told apart by the version id the
 file, the head of its page and the job page say (`b9487b-12`: the first six characters of the
-job id and the counter). The lazy render of a stale page (`routes.jobs.current_file`) stamps what
-it writes and does not count.
+job id and the counter). What makes the file from the row (`Worker._page_ahead` at the end of a
+conversion, `routes.jobs.current_file` for a page out of date) stamps what it writes and does not
+count.
 
 "Decisions still open" is read in one place, `open_required`: the count of the summary of
 what was checked (`pipeline.checked.open_required`, which is `core.triage.review_load`), so
@@ -75,8 +76,8 @@ NOT_FINISHED = (
 )
 DRAFT_NOT_FOR_VIEWERS = (
     "The owner is still reviewing this document",
-    "Nothing of it is shown or offered to download until the owner has made the decisions "
-    "still open in it. Come back later.",
+    "Nothing of it is shown or offered to download until the owner has answered the "
+    "questions still open in it. Come back later.",
 )
 
 

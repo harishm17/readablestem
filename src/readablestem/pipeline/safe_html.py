@@ -14,8 +14,12 @@ tables) uses exactly the same rules without importing the document assembler.
 
 from __future__ import annotations
 
+import contextlib
+import hashlib
 import html
 import re
+from collections.abc import Generator, Mapping
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from typing import Literal
 from xml.etree.ElementTree import Element as XmlElement
@@ -132,21 +136,9 @@ def _attributes(node: XmlElement) -> str:
     return "".join(kept)
 
 
-def sanitize_mathml(
-    mathml: str,
-    *,
-    display: Display,
-    element_id: str | None = None,
-) -> str | None:
-    """Re-serialise MathML from an allowlisted tree, or None if it cannot be shown.
-
-    The input comes from a converter fed by model output, or from a reviewer's edit, so
-    it is untrusted. It is parsed with defusedxml (no DTDs, entities or external
-    references), and only allowlisted presentation elements and attributes are written
-    back, with all text escaped. Unknown attributes are dropped; an unknown element
-    rejects the whole equation (the caller then shows the original image). `display`
-    is forced to where the equation is placed; `element_id` becomes the root id.
-    """
+def _rebuilt(mathml: str) -> tuple[XmlElement, str] | None:
+    """The allowlisted tree of untrusted MathML and what is written inside its root, or None if
+    it cannot be shown: all that decides whether the page takes it."""
     try:
         root = SafeET.fromstring(mathml, forbid_dtd=True)
     except (ParseError, DefusedXmlException, ValueError):
@@ -162,11 +154,88 @@ def sanitize_mathml(
         return None
     if not writer.has_text:  # nothing a screen reader could speak
         return None
+    return root, inner
+
+
+Cleaned = dict[str, str | None]  # by `_cleaned_key`: the clean MathML, without an id; None: refused
+# What the render before this one cleaned, and what this one has (`cleaned_before`).
+_CLEANED: ContextVar[tuple[Mapping[str, str | None], Cleaned] | None] = ContextVar(
+    "cleaned_equations", default=None
+)
+
+
+@contextlib.contextmanager
+def cleaned_before(before: Mapping[str, str | None]) -> Generator[Cleaned]:
+    """The equations of a page rendered inside are taken from `before`, what this gave when the
+    document was last rendered, and only the others are cleaned. Gives those of this page and no
+    others, so an equation that left the document leaves with the next render.
+
+    What an equation becomes depends on its MathML, where it is placed and this code, on no
+    setting, language or course. The caller keeps `before` in memory only (it is the document's
+    text) and lets it go with the document."""
+    now: Cleaned = {}
+    token = _CLEANED.set((before, now))
+    try:
+        yield now
+    finally:
+        _CLEANED.reset(token)
+
+
+def _cleaned_key(display: str, mathml: str) -> str:
+    return hashlib.sha256(f"{display}:{mathml}".encode("utf-8", "surrogatepass")).hexdigest()
+
+
+def accepts_mathml(mathml: str) -> bool:
+    """Does `sanitize_mathml` write this MathML? The same rules, without the reading it adds to
+    what it writes, for callers that only count."""
+    if (cleaned := _CLEANED.get()) is not None:
+        for display in ("inline", "block"):  # display does not change what is accepted
+            key = _cleaned_key(display, mathml)
+            for known in reversed(cleaned):
+                if key in known:
+                    return known[key] is not None
+    return _rebuilt(mathml) is not None
+
+
+def sanitize_mathml(
+    mathml: str,
+    *,
+    display: Display,
+    element_id: str | None = None,
+) -> str | None:
+    """Re-serialise MathML from an allowlisted tree, or None if it cannot be shown.
+
+    The input comes from a converter fed by model output, or from a reviewer's edit, so
+    it is untrusted. It is parsed with defusedxml (no DTDs, entities or external
+    references), and only allowlisted presentation elements and attributes are written
+    back, with all text escaped. Unknown attributes are dropped; an unknown element
+    rejects the whole equation (the caller then shows the original image). `display`
+    is forced to where the equation is placed; `element_id` becomes the root id.
+    """
+    if (cleaned := _CLEANED.get()) is None:
+        written = _cleaned(mathml, display)
+    else:
+        before, now = cleaned
+        key = _cleaned_key(display, mathml)
+        if key not in now:
+            now[key] = before[key] if key in before else _cleaned(mathml, display)
+        written = now[key]
+    if written is None or not element_id:
+        return written
+    start = f'<math display="{display}"'
+    return f'{start} id="{escape_text(element_id)}"{written[len(start) :]}'
+
+
+def _cleaned(mathml: str, display: Display) -> str | None:
+    """`sanitize_mathml` without an id."""
+    rebuilt = _rebuilt(mathml)
+    if rebuilt is None:
+        return None
+    root, inner = rebuilt
     hints = spoken_hints(root)  # what Listen reads as a unit, MathCAT is told is one
     if hints:
         writer = _MathWriter(hints=hints)
         inner = writer.children(root, depth=1)
-    id_attr = f' id="{escape_text(element_id)}"' if element_id else ""
     intent = root.get("intent", "")
     intent_attr = f' intent="{intent}"' if intent_allowed(intent) else ""  # one of the two values
-    return f'<math display="{display}"{id_attr}{intent_attr}>{inner}</math>'
+    return f'<math display="{display}"{intent_attr}>{inner}</math>'

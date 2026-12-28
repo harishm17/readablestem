@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import random
 import re
+import time
 
 import pymupdf
 import pytest
@@ -185,6 +186,17 @@ def fresh_cache():
     figure_images.clear_cache()
     yield
     figure_images.clear_cache()
+
+
+def test_an_image_leaves_the_memory_at_its_time(fresh_cache, monkeypatch):
+    """Nothing else is asked for: its document may have been deleted by another process."""
+    monkeypatch.setattr(figure_images, "CACHE_TTL_S", 0.05)
+    figure_images.student_image(png(100, 60, noise=True), "photo")
+    assert figure_images._cache
+    until = time.monotonic() + 10
+    while figure_images._cache and time.monotonic() < until:
+        time.sleep(0.02)
+    assert not figure_images._cache
 
 
 def test_deleting_a_job_forgets_the_images_made_from_its_figures(fresh_cache):

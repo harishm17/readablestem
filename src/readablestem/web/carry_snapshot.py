@@ -30,6 +30,7 @@ import base64
 import json
 import logging
 import zlib
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -45,6 +46,7 @@ from readablestem.web.db import (
     JobStatus,
     ReviewEdit,
     session_scope,
+    stored_crops,
     upload_of,
     utcnow,
 )
@@ -82,6 +84,7 @@ COMPARE_MAX_SIDE_PX = 2400
 MAX_LOOKS = 120
 
 Box = carry_edits.Box
+Region = tuple[int, Box | None]  # a 0-based page, and a box on it or all of it
 
 
 @dataclass
@@ -110,12 +113,9 @@ def read(session: Session, source: Job, *, own: bool) -> Earlier | None:
     except ValueError:
         return None
     crops: dict[str, carry.Crop] = {}
-    for element_id, png in session.execute(
-        select(Blob.element_id, Blob.content).where(Blob.job_id == source.id, Blob.kind == "crop")
-    ):
-        if element_id:
-            hand_made = carry_edits.ADDED_ID.fullmatch(element_id)
-            crops[element_id] = bytes(png) if hand_made else carry.crop_digest(png)
+    for element_id, png in stored_crops(session, source.id):
+        hand_made = carry_edits.ADDED_ID.fullmatch(element_id)
+        crops[element_id] = bytes(png) if hand_made else carry.crop_digest(png)
     rows = session.scalars(
         select(ReviewEdit)
         .where(
@@ -181,19 +181,18 @@ def _key(page: int, box: Box | None) -> str:
 
 def _looks(earlier: Earlier, pdf: bytes) -> dict[str, str]:
     """A digest of each region carry-over will ask about, drawn from the earlier PDF."""
+    old = carry_edits.with_omitted_back(earlier.result)
+    regions = carry_edits.regions_compared(old)[:MAX_LOOKS]
+    drawn = zip(regions, looks_of(pdf, regions), strict=True)
+    return {_key(*region): look for region, look in drawn if look is not None}
+
+
+def looks_of(pdf: bytes, regions: Sequence[Region]) -> Iterator[str | None]:
+    """A digest of how each region looks, drawn by one child process for the file, as each is
+    drawn; None for one that cannot be."""
     from readablestem.web import page_images
 
-    looks: dict[str, str] = {}
-    old = carry_edits.with_omitted_back(earlier.result)
-    for page, box in carry_edits.regions_compared(old)[:MAX_LOOKS]:
-        try:
-            drawn = page_images.render_region(
-                pdf, page, zoom=COMPARE_ZOOM, max_side=COMPARE_MAX_SIDE_PX, clip=box
-            )
-        except page_images.RenderFailed:
-            continue
-        looks[_key(page, box)] = carry.crop_digest(drawn)
-    return looks
+    return page_images.region_looks(pdf, regions, zoom=COMPARE_ZOOM, max_side=COMPARE_MAX_SIDE_PX)
 
 
 def _dump(earlier: Earlier) -> bytes:
@@ -272,27 +271,15 @@ def _load(document: dict[str, Any]) -> Earlier | None:
     )
 
 
-def unchanged_after(earlier: Earlier, new_pdf: bytes | None) -> carry_edits.Unchanged:
-    """`carry_edits.Unchanged` for a snapshot: the new file drawn the way the earlier one was
-    at upload, and the digests compared. A region not drawn then, a file that cannot be read
-    or a drawing that fails is "no"."""
-    if earlier.same_file:
-        return lambda page, box: True
+def unchanged_after(
+    earlier: Earlier, new_pdf: bytes | None, regions: Sequence[Region]
+) -> Iterator[bool]:
+    """Whether each region looks the same as it did in the earlier file of a snapshot: the new
+    file drawn the way the earlier one was at upload, and the digests compared. A region not
+    drawn then, a file that cannot be read or a drawing that fails is "no"."""
     looks = earlier.looks or {}
-    if new_pdf is None or not looks:
-        return lambda page, box: False
-    from readablestem.web import page_images
-
-    def same(page: int, box: Box | None) -> bool:
-        before = looks.get(_key(page, box))
-        if before is None:
-            return False
-        try:
-            drawn = page_images.render_region(
-                new_pdf, page, zoom=COMPARE_ZOOM, max_side=COMPARE_MAX_SIDE_PX, clip=box
-            )
-        except page_images.RenderFailed:
-            return False
-        return carry.crop_digest(drawn) == before
-
-    return same
+    known = [region for region in regions if _key(*region) in looks]
+    drawn = iter(()) if new_pdf is None else looks_of(new_pdf, known)
+    for region in regions:
+        before = None if earlier.same_file else looks.get(_key(*region))
+        yield earlier.same_file or (before is not None and next(drawn, None) == before)

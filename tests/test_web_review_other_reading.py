@@ -23,7 +23,7 @@ from readablestem.pipeline import equation_step, run
 from readablestem.web import record
 from readablestem.web.db import Event, ReviewEdit, session_scope
 from readablestem.web.review import CHOICE_KEY, WITNESS_KEY, WITNESS_ORIGIN
-from test_web_review_split import screen, section, stored
+from test_web_review_split import screen, section, stored, text_of
 
 ID = "p2-e2"
 CROP = {"is_equation": True, "latex": "a + b = d", "confidence": 0.9}
@@ -92,7 +92,7 @@ def case(tmp_path, output, **settings):
 
 
 def card(env) -> str:
-    return section(screen(env, f"?item={ID}"), 'id="decision"', 'class="optional-area"')
+    return section(screen(env, f"?item={ID}"), 'id="decision"', 'id="page-view"')
 
 
 def pick(env, latex: str, origin: str = WITNESS_ORIGIN):
@@ -198,10 +198,10 @@ def test_a_scans_display_is_the_readers_and_the_crops_reading_is_the_other_one_t
         assert "<menclose" in student  # the reader's struck term, which the crop's reading lacks
         [fix] = [f for f in stored(env).fixes if f.equation and f.equation.other_latex]
         card_html = section(
-            screen(env, f"?item={fix.element_id}"), 'id="decision"', 'class="optional-area"'
+            screen(env, f"?item={fix.element_id}"), 'id="decision"', 'id="page-view"'
         )
         assert "Use version B" in other(card_html)
-        assert "a + b = d" in other(card_html)  # (the crop's reading; the proposal is the reader's)
+        assert "a plus b equals d" in text_of(other(card_html))  # the crop's
         version = re.search(r'name="version" value="(\d+)"', screen(env)).group(1)  # type: ignore[union-attr]
         taken = env.browser.post(
             f"/jobs/{env.job_id}/review/{fix.element_id}",

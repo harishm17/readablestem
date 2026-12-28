@@ -23,6 +23,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 import pymupdf
+from PIL import Image
 
 from readablestem.core import content_budget, structure_move
 from readablestem.core.childenv import child_env
@@ -32,6 +33,8 @@ from readablestem.pipeline.layout.context import LayoutError, log
 
 DOCUMENT_CACHE_SIZE = 4
 DOCUMENT_CACHE_TTL_S = 120.0  # a cached document unused for this long is closed
+# The most characters and boxes kept with a cached document (`page_type.Unseen`), about 30 MB.
+MAX_UNSEEN_KEPT = 100_000
 PROBE_TIMEOUT_S = 60.0  # longest a child process may take to open and render the pages ...
 
 # ... plus this for each page after the first: a page of 86,000 strokes takes about a second
@@ -169,10 +172,10 @@ def crop(
         zoom = min(dpi / 72.0, (CROP_MAX_SIDE_PX - 1) / max(clip.width, clip.height))
         # A table set sideways on an upright page is cut turned, so it reads upright.
         turn = element.table.turned if element.table is not None else 0
-        pixmap = page.get_pixmap(matrix=_zoom(zoom, turn), clip=clip, alpha=False)
+        pixmap = glyph_boxes.draw(page, matrix=_zoom(zoom, turn), clip=clip, alpha=False)
         if max(pixmap.width, pixmap.height) > CROP_MAX_SIDE_PX:  # defensive; rounding only
             zoom *= (CROP_MAX_SIDE_PX - 1) / max(pixmap.width, pixmap.height)
-            pixmap = page.get_pixmap(matrix=_zoom(zoom, turn), clip=clip, alpha=False)
+            pixmap = glyph_boxes.draw(page, matrix=_zoom(zoom, turn), clip=clip, alpha=False)
         if tag_dpi:
             pixmap.set_dpi(round(zoom * 72), round(zoom * 72))
         return pixmap.tobytes("png")
@@ -235,7 +238,7 @@ def crop_line(
         x0, y0, x1, y1 = element.bbox
         clip = _line_clip(page, element, across)
         zoom = min(LINE_DPI / 72.0, (CROP_MAX_SIDE_PX - 1) / max(clip.width, clip.height))
-        pixmap = page.get_pixmap(matrix=pymupdf.Matrix(zoom, zoom), clip=clip, alpha=False)
+        pixmap = glyph_boxes.draw(page, matrix=pymupdf.Matrix(zoom, zoom), clip=clip, alpha=False)
         ox, oy = pixmap.x, pixmap.y  # the clip's origin in pixels at this zoom
         bx0 = round((x0 - 1) * zoom) - ox
         by0 = round((y0 - 1) * zoom) - oy
@@ -266,7 +269,7 @@ def render_page(pdf_bytes: bytes, page: int, *, dpi: int = 150, max_side_px: int
             raise ValueError(f"page {page} is not in the PDF")
         rect = sheet.rect
         zoom = min(dpi / 72.0, (max_side_px - 1) / max(rect.width, rect.height))
-        pixmap = sheet.get_pixmap(matrix=pymupdf.Matrix(zoom, zoom), alpha=False)
+        pixmap = glyph_boxes.draw(sheet, matrix=pymupdf.Matrix(zoom, zoom), alpha=False)
         return pixmap.tobytes("png")
 
 
@@ -275,8 +278,8 @@ def render_page(pdf_bytes: bytes, page: int, *, dpi: int = 150, max_side_px: int
 MAX_RENDER_PIXELS = 100_000_000
 
 
-def render_page_at(pdf_bytes: bytes, page: int, *, dpi: int) -> bytes:
-    """PNG of the whole page on white at `dpi`, lowered only when the page would be more than
+def render_page_at(pdf_bytes: bytes, page: int, *, dpi: int) -> Image.Image:
+    """The whole page on white at `dpi`, in RGB, lowered only when the page would be more than
     `MAX_RENDER_PIXELS` pixels at it (the caller sizes the picture it sends:
     `page_reader.fit_picture`). Same document cache, turn and lock as `render_page`."""
     if dpi <= 0:
@@ -288,8 +291,13 @@ def render_page_at(pdf_bytes: bytes, page: int, *, dpi: int) -> bytes:
         area = sheet.rect.width * sheet.rect.height * zoom * zoom
         if area > MAX_RENDER_PIXELS:
             zoom *= (MAX_RENDER_PIXELS / area) ** 0.5
-        pixmap = _draw_fresh(sheet, pymupdf.Matrix(zoom, zoom))
-        return pixmap.tobytes("png")
+        return _image(_draw_fresh(sheet, pymupdf.Matrix(zoom, zoom)))
+
+
+def _image(pixmap: pymupdf.Pixmap) -> Image.Image:
+    """The picture `_draw_fresh` drew, for a caller that shrinks it: as a PNG it would be encoded
+    here only to be decoded there."""
+    return Image.frombytes("RGB", (pixmap.width, pixmap.height), pixmap.samples_mv)
 
 
 def _draw_fresh(
@@ -304,12 +312,15 @@ def _draw_fresh(
     recorded answers replay as they are; they join this at the next full re-record.
     Text a person cannot see (almost white on white, or a point high) is washed out: a model
     can read it."""
-    unseen = page_type.unseen_boxes(sheet)
-    pymupdf.TOOLS.store_shrink(100)
+    unseen = _CACHE.unseen(sheet)
+    glyph_boxes.empty_store()
     pymupdf.TOOLS.glyph_cache_empty()
     pixmap = sheet.get_pixmap(matrix=matrix, clip=clip, alpha=False)
     turned = sheet.rotation_matrix * matrix
-    page_type.wash_out(pixmap, *([box * turned for box in boxes] for boxes in unseen))
+    faint, tiny = (
+        [pymupdf.Rect(box) * turned for box in boxes] for boxes in (unseen.faint, unseen.tiny)
+    )
+    page_type.wash_out(pixmap, faint, tiny)
     return pixmap
 
 
@@ -322,8 +333,8 @@ def render_box_at(
     pad: float,
     margin_px: float,
     dpi: int,
-) -> tuple[bytes, float] | None:
-    """PNG of the part of the page a box names, on white at `dpi`, and the part's width in
+) -> tuple[Image.Image, float] | None:
+    """The part of the page a box names, on white at `dpi`, in RGB, and the part's width in
     points. `box` is in the pixels of a picture of the whole page `whole` pixels across and
     down (the reader's `box:` coordinates); the part is the box widened on each side by `pad`
     of its own size plus `margin_px` picture pixels, cut to the page. Lowered only when the part
@@ -347,13 +358,13 @@ def render_box_at(
         if pixels > MAX_RENDER_PIXELS:
             zoom *= (MAX_RENDER_PIXELS / pixels) ** 0.5
         pixmap = _draw_fresh(sheet, pymupdf.Matrix(zoom, zoom), area)
-        return pixmap.tobytes("png"), float(area.width)
+        return _image(pixmap), float(area.width)
 
 
 def without_covered(blocks: list[dict[str, Any]], sheet: pymupdf.Page) -> list[dict[str, Any]]:
     """A raw text dictionary's blocks, changed in place: without the characters nobody sees
-    although their span looks visible (`page_type.covered_origins`), each span with its `text`."""
-    covered = page_type.covered_origins(sheet)
+    although their span looks visible (`page_type.Unseen`), each span with its `text`."""
+    covered = page_type.unseen(sheet).covered
     for block in blocks:
         for line in block.get("lines", ()):
             for span in line["spans"]:
@@ -364,10 +375,10 @@ def without_covered(blocks: list[dict[str, Any]], sheet: pymupdf.Page) -> list[d
 
 
 def page_blocks(pdf_bytes: bytes, page: int) -> list[dict[str, Any]]:
-    """The blocks of the page's own text layer as PyMuPDF's "dict" extraction gives them
+    """The text blocks of the page's own text layer as PyMuPDF's "dict" extraction gives them
     (lines, spans, fonts, sizes, origins), default flags, without the characters nobody sees
     although their span looks visible: under a picture or a fill painted later, or in the
-    colour of what is behind them (`page_type.covered_origins`, what layout leaves out too).
+    colour of what is behind them (`page_type.Unseen`, what layout leaves out too).
     Where a font states a size nobody could read, the sizes and boxes are the drawn ones
     (`glyph_boxes.fit`). The codes of symbol fonts are as they are stored (the model has the
     picture); `rows.shown_blocks` has them read, for words that are shown to a person.
@@ -376,13 +387,13 @@ def page_blocks(pdf_bytes: bytes, page: int) -> list[dict[str, Any]]:
     with _cached_page(pdf_bytes, page) as sheet:
         if sheet is None:
             return []
-        covered = page_type.covered_origins(sheet)
-        plain = sheet.get_text("dict")["blocks"]
+        covered = page_type.unseen(sheet).covered
+        plain = glyph_boxes.read_text(sheet, "dict")["blocks"]
         lines = (line for block in plain for line in block.get("lines", ()))
         small = any(span["size"] < page_type.TINY_PT for line in lines for span in line["spans"])
         if not covered and not small:
             return list(plain)
-        raw = sheet.get_text("rawdict")["blocks"]
+        raw = glyph_boxes.read_text(sheet, "rawdict")["blocks"]
         if small:
             glyph_boxes.fit(raw)
         return without_covered(raw, sheet)
@@ -464,6 +475,8 @@ class _Cached:
     doc: pymupdf.Document
     used: float  # time.monotonic() of the last use
     turned: set[int] = field(default_factory=set)  # pages `page_type.turn_page` has seen
+    unseen: dict[int, page_type.Unseen] = field(default_factory=dict)  # by page
+    unseen_size: int = 0  # the characters and boxes in it
 
 
 class _DocumentCache:
@@ -498,7 +511,7 @@ class _DocumentCache:
             entry = _Cached(pdf_bytes, _open(pdf_bytes), now)
             self.entries[key] = entry
             while len(self.entries) > DOCUMENT_CACHE_SIZE:
-                self.entries.popitem(last=False)[1].doc.close()
+                glyph_boxes.close(self.entries.popitem(last=False)[1].doc)
         entry.used = now
         self.entries.move_to_end(key)
         self.schedule()
@@ -514,6 +527,22 @@ class _DocumentCache:
             page_type.turn_page(page)
         return page
 
+    def unseen(self, page: pymupdf.Page) -> page_type.Unseen:
+        """`page_type.unseen` of a page `page` gave, found once: nothing changes such a page after
+        it was turned upright. For `_draw_fresh` only, which empties MuPDF's caches next: finding
+        it reads the page and may draw it, and a crop cut later can depend on that."""
+        doc, number = page.parent, page.number
+        assert doc is not None and number is not None
+        entry = next(e for e in self.entries.values() if e.doc._graft_id == doc._graft_id)
+        found = entry.unseen.get(number)
+        if found is None:
+            found = page_type.unseen(page)
+            size = len(found.covered) + len(found.faint) + len(found.tiny)
+            if entry.unseen_size + size <= MAX_UNSEEN_KEPT:
+                entry.unseen[number] = found
+                entry.unseen_size += size
+        return found
+
     def release(self, pdf_bytes: bytes | None) -> None:
         if pdf_bytes is None:
             keys = list(self.entries)
@@ -521,11 +550,11 @@ class _DocumentCache:
             keys = [k for k, e in self.entries.items() if e.data is pdf_bytes]
             keys = keys or [k for k in [_digest(pdf_bytes)] if k in self.entries]
         for key in keys:
-            self.entries.pop(key).doc.close()
+            glyph_boxes.close(self.entries.pop(key).doc)
 
     def expire(self, now: float) -> None:
         for key in [k for k, e in self.entries.items() if now - e.used >= DOCUMENT_CACHE_TTL_S]:
-            self.entries.pop(key).doc.close()
+            glyph_boxes.close(self.entries.pop(key).doc)
 
     def schedule(self) -> None:
         """Make sure a timer fires when the least recently used entry expires."""

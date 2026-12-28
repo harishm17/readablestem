@@ -38,6 +38,8 @@ Outcomes, mapped to `Job.error_code` by `web.worker.error_code_for`:
   or the CPU limit: `ConversionTimeout`, "timeout";
 - it cannot start, or cannot read a message this process sent it (it says which, by the
   exception's type): `ConversionUnavailable`, "conversion_unavailable", the service's fault;
+- its answer is more than this process takes (`MAX_KEPT_BYTES`: a hundred photographed pages can
+  be): `ConversionTooLarge`, "result_too_large";
 - the worker cancels the attempt (deleted, taken over, shutting down): the child is killed
   within `POLL_S` and `BudgetExceeded("cancelled")` is raised.
 
@@ -109,20 +111,38 @@ CPU_FACTOR = float(protocol.MAX_THREADS)
 # which records the failure as "timeout", always fires first.
 DEADLINE_SLACK_S = 5.0
 REAP_WAIT_S = 5.0
+# How long the child may take to read one answer. Its reader does nothing else, so a child that
+# does not is broken or hostile, and the loop that answers it is the one that ends it.
+REPLY_LIMIT_S = 60.0
 # Environment the child needs besides `core.childenv`: where the table model file is.
 _EXTRA_ENV = ("TABLE_MODEL_DIR", "XDG_CACHE_HOME", "HOME", sandbox.BACKEND_ENV)
 # Settings the child does not get: where the database is, and who the people are.
 _NOT_FOR_CHILD = frozenset({"database_url", "admin_emails"})
 # Bounds on what a model request from the child may ask the parent to send.
 MAX_IMAGES_PER_REQUEST = 32
+# Its JSON: the instructions and the words of a page, 22 KB at most in the documents measured.
+MAX_REQUEST_JSON_BYTES = 1024 * 1024
 # The longest code or element id of a reported pair the parent logs.
 MAX_REPORTED_CHARS = 120
+# The longest name of a picture: what its column holds (`db.Blob.element_id`).
+MAX_NAME_CHARS = 64
 # Requests the child may have open at once: twice the steps it runs at once (a pass has its
 # own pool), at least this many; more
 # is not the pipeline, and each costs a thread here.
 MIN_IN_FLIGHT = 4
 # What the parent holds of the child's output at once (queued, being read, being handled).
 HELD_BYTES = protocol.MAX_FRAME_BYTES
+# What the parent takes of one result in all: the crops it keeps until the job is stored, and
+# whatever is held beside them. Making the finished page of 100 photographed pages (383 MB of
+# crops) took 2.2 GB in this process and its child, and each MB of crops adds 4.4 MB. So this much
+# takes 2.3 GB, and 3.6 GB with a short photographed document finishing beside it, which fits in
+# production's 8 GB with the other uses of this process (0.9 GB): docs/deploy-railway.md,
+# "Memory, CPU and request size".
+MAX_KEPT_BYTES = 400 * 1024 * 1024
+# The most the JSON of one message may be, where the page in it only names its pictures. Hostile
+# JSON takes about 27 times its size once read (nothing but brackets, measured), so this much
+# takes 1.7 GB, less than the largest honest result does (above).
+MAX_JSON_BYTES = 64 * 1024 * 1024
 # The modules whose pydantic models are what a step asks a model for.
 _SCHEMA_MODULES = frozenset(
     f"readablestem.pipeline.{name}"
@@ -222,6 +242,14 @@ class ConversionTimeout(ConversionFailed):
     """The child ran past its time (wall clock or CPU)."""
 
     code = "timeout"
+
+
+class ConversionTooLarge(ConversionFailed):
+    """The child's answer is more than this process takes (`MAX_KEPT_BYTES`, a frame over
+    `MAX_FRAME_BYTES`, more parts than `MAX_PARTS`): the document has too many large pictures,
+    and in smaller parts each has a limit of its own."""
+
+    code = "result_too_large"
 
 
 class _Protocol(Exception):
@@ -387,6 +415,7 @@ class _Conversion:
         tag_observer: Callable[[TagFacts], None] | None,
         cancelled: Callable[[], bool] | None,
         limit_s: float | None,
+        pictures_by_name: bool = False,
         fault: str | None,
         fault_at: str,
     ) -> None:
@@ -408,11 +437,15 @@ class _Conversion:
         self.limit_s = limit_s
         self.fault = fault
         self.fault_at = fault_at
+        self.pictures_by_name = pictures_by_name
         # What is held of the child's output is bounded in bytes (`_admit`): a child that
         # sends faster than the parent handles waits on its socket instead of filling this
         # process's memory.
         self.frames: queue.Queue[Any] = queue.Queue()
         self.held = 0
+        self.asking = 0  # the images of model requests not answered yet, held beside those
+        self.crops: dict[str, bytes] = {}  # the result's pictures so far, kept to the end
+        self.kept = 0  # the bytes of the frames they came in
         self.held_changed = threading.Condition()
         self.refused = False
         self.closed = threading.Event()
@@ -420,6 +453,7 @@ class _Conversion:
         self.max_in_flight = max(MIN_IN_FLIGHT, 2 * concurrency)
         self.killed_before = cgroup_oom_kills()
         self.send_lock = threading.Lock()
+        self.unread = False  # the child does not read its answers (`REPLY_LIMIT_S`)
         self.proc: subprocess.Popen[bytes] | None = None
         # The child's confinement (`sandbox.confined`), ended once the child is reaped.
         self.confinement = ExitStack()
@@ -433,7 +467,7 @@ class _Conversion:
 
     def start(self) -> None:
         # bytes that are not vouched for are moved by the child (`core.structure_move`): it has
-        # the room the upload's move child has for them (`pdf_probe.move_limit`)
+        # the room the upload's own child has for it (`pdf_probe.move_limit`)
         per_byte = 2 if self.moved else MOVE_MEMORY_PER_BYTE
         memory = self.settings.conversion_memory_mb * 1024 * 1024 + per_byte * len(self.pdf)
         cpu = 0 if self.limit_s is None else max(1, math.ceil(self.limit_s * CPU_FACTOR))
@@ -484,6 +518,7 @@ class _Conversion:
             "fault": self.fault,
             "fault_at": self.fault_at,
             "moved": self.moved,
+            "pictures_by_name": self.pictures_by_name,
         }
         threading.Thread(
             target=self._send_init, args=(init,), name="conversion-init", daemon=True
@@ -499,10 +534,13 @@ class _Conversion:
     def _read(self) -> None:
         sock = self.sock
         assert sock is not None
+        most = MAX_JSON_BYTES if self.pictures_by_name else None
         try:
-            while (parts := protocol.read_frame(sock, admit=self._admit)) is not None:
-                self.frames.put((parts, sum(len(p) for p in parts)))
-        except ValueError:  # a frame over the limit, or one that is not a frame
+            while (
+                parts := protocol.read_frame(sock, head_limit=most, admit=self._admit)
+            ) is not None:
+                self.frames.put((parts, protocol.held_size([len(p) for p in parts])))
+        except ValueError:  # over a limit (`_admit`'s too), or not a frame
             self.refused = True
         except OSError as exc:  # the socket failed under the reader: the end, and why
             log_event(
@@ -516,26 +554,56 @@ class _Conversion:
 
     def _admit(self, size: int) -> bool:
         """Wait until `size` more bytes of the child's output may be held; False once the
-        run is over. A frame is always admitted when nothing else is held."""
+        run is over. A frame is always admitted when nothing else is held, unless it would take
+        what is held and kept past `MAX_KEPT_BYTES`: ValueError, before any of it is read."""
         with self.held_changed:
-            while self.held and self.held + size > HELD_BYTES and not self.closed.is_set():
+            while (
+                (held := self.held + self.asking)
+                and held + size > HELD_BYTES
+                and not self.closed.is_set()
+            ):
                 self.held_changed.wait(0.5)
             if self.closed.is_set():
                 return False
+            if self.kept + self.held + size > MAX_KEPT_BYTES:
+                raise ValueError("answer too large")
             self.held += size
         return True
 
-    def _release(self, size: int) -> None:
+    def _release(self, size: int, *, kept: bool = False) -> None:
         with self.held_changed:
             self.held -= size
+            if kept:
+                self.kept += size
             self.held_changed.notify_all()
 
-    def _send(self, parts: list[bytes]) -> None:
+    def _send(self, parts: list[bytes], limit_s: float | None = None) -> None:
+        """Send the child one frame. With `limit_s`, TimeoutError (and `unread`) when it has not
+        read it by then, or once the conversion is cancelled while it does not."""
         sock = self.sock
         if sock is None:
             raise OSError("closed")
-        with self.send_lock:
-            protocol.write_frame(sock, parts)
+        give_up = None
+        if limit_s is not None:
+            deadline = time.monotonic() + limit_s
+
+            def give_up() -> bool:
+                cancelled = self.cancelled is not None and self.cancelled()
+                return cancelled or time.monotonic() > deadline
+
+        while not self.send_lock.acquire(timeout=-1 if give_up is None else POLL_S):
+            if give_up is not None and give_up():  # an earlier message is not read
+                self.unread = True
+                raise TimeoutError("the child does not read")
+        try:
+            if self.unread:
+                raise TimeoutError("the child does not read")
+            protocol.write_frame(sock, parts, give_up=give_up)
+        except TimeoutError:  # part of the frame went: nothing after it can be read
+            self.unread = True  # `run` ends the child
+            raise
+        finally:
+            self.send_lock.release()
 
     def _reply(self, ident: int, *, value: Any = None, error: protocol.ErrorWire | None = None):
         try:
@@ -546,9 +614,9 @@ class _Conversion:
                 data = pickle.dumps(message)
             except Exception as exc:  # an answer that cannot be sent is a failed request
                 data = pickle.dumps({"id": ident, "error": protocol.error_to_wire(exc)})
-            self._send([data])
+            self._send([data], REPLY_LIMIT_S)
         except OSError:
-            pass  # the child was killed while the request ran
+            pass  # the child was killed while the request ran, or does not read (`unread`)
 
     def kill_group(self) -> None:
         """End the child and everything it started (`sandbox.stop`: its supervisor kills and
@@ -592,6 +660,9 @@ class _Conversion:
                 if deadline is not None and time.monotonic() > deadline:
                     log_event(logger, "conversion_child_timeout", logging.WARNING)
                     raise ConversionTimeout("the conversion ran past its time limit")
+                if self.unread:
+                    log_event(logger, "conversion_child_protocol", logging.ERROR, what="unread")
+                    raise ConversionCrashed("the child does not read its answers")
                 try:
                     item = self.frames.get(timeout=POLL_S)
                 except queue.Empty:
@@ -599,16 +670,19 @@ class _Conversion:
                 if item is _EOF:
                     raise self._ended()
                 parts, size = item
+                crops = len(self.crops)
                 try:
                     output = self._handle(parts)
                 except _Protocol as exc:
                     log_event(logger, "conversion_child_protocol", logging.ERROR, what=str(exc))
                     raise ConversionCrashed("the child broke the protocol") from None
                 finally:
-                    self._release(size)
+                    del item, parts  # (the next wait would hold the frame beside its crops)
+                    self._release(size, kept=len(self.crops) > crops)
                 if output is not None:
                     return output
         finally:
+            self.crops = {}  # the output has its own; a failure's traceback holds this object
             self.reap()
 
     def _ended(self) -> ConversionFailed:
@@ -623,8 +697,7 @@ class _Conversion:
         self.kill_group()  # whatever it started (the render probes) goes with it
         self.reap()
         if self.refused:
-            log_event(logger, "conversion_child_frame_refused", logging.ERROR)
-            return ConversionCrashed("the child sent more than a result may be")
+            return self._too_large()
         if code is not None and code < 0:
             number = -code
             kills = cgroup_oom_kills()
@@ -653,6 +726,11 @@ class _Conversion:
                 return ConversionUnavailable("the child could not run")
         return ConversionCrashed("the child ended without an answer")
 
+    @staticmethod
+    def _too_large() -> ConversionTooLarge:
+        log_event(logger, "conversion_child_frame_refused", logging.ERROR)
+        return ConversionTooLarge("the child sent more than a result may be")
+
     # ------------------------------------------------------------------ messages
 
     def _handle(self, parts: list[bytearray]) -> ConversionOutput | None:
@@ -661,20 +739,21 @@ class _Conversion:
         frame is covered by that, not what the callbacks do with it."""
         try:
             header = json.loads(parts[0])
-            action = self._parse(header["op"], header, [bytes(p) for p in parts[1:]])
+            blobs = [bytes(p) for p in parts[1:]]
+            action = self._parse(header["op"], header, blobs, json_bytes=len(parts[0]))
         except (KeyError, TypeError, IndexError, AttributeError, ValueError) as exc:
             raise _Protocol(type(exc).__name__) from None
         return action()
 
     def _parse(
-        self, op: str, header: dict[str, Any], blobs: list[bytes]
+        self, op: str, header: dict[str, Any], blobs: list[bytes], *, json_bytes: int
     ) -> Callable[[], ConversionOutput | None]:
         """Check one frame and say what to do about it (a function to call): nothing here
         calls out. Raises `_Protocol`, or what reading a missing or misshapen field raises."""
         if op == "model":
             if not isinstance(header["id"], int):
                 raise _Protocol("id")
-            return lambda: self._spawn(self._model, header, blobs)
+            return lambda: self._spawn(header, blobs, json_bytes)
         if op == "progress":
             done, total, ident = header["done"], header["total"], header["id"]
             ok = all(isinstance(n, int) and not isinstance(n, bool) for n in (done, total, ident))
@@ -722,8 +801,11 @@ class _Conversion:
         if op == "tags":
             unsaid = _valid(TagFacts, header["facts"])
             return lambda: self._tagged(unsaid)
+        if op == "crops":
+            crops = self._new_crops(header["ids"], blobs)
+            return lambda: self.crops.update(crops)
         if op == "done":
-            output = self._done(header, blobs)
+            output = self._done(header)
             return lambda: output
         if op == "error":
             failure = self._error(header)
@@ -734,18 +816,35 @@ class _Conversion:
     def _fail(failure: Exception) -> None:
         raise failure
 
-    def _spawn(self, target: Callable[..., None], *args: Any) -> None:
+    def _spawn(self, header: dict[str, Any], images: list[bytes], json_bytes: int) -> None:
+        """Ask the model on a thread of its own. Until it has answered, no more is read of the
+        child than fits beside the request (`_admit`): many can be open, each with as many
+        pictures as a frame holds. What is kept of its JSON is what is asked, not what was read."""
+        ident = header["id"]
+        try:
+            if json_bytes > MAX_REQUEST_JSON_BYTES:
+                raise _Protocol("request")
+            ask = self._question(header, images)
+        except Exception as exc:
+            self._reply(ident, error=protocol.error_to_wire(exc))
+            return
         with self.flight_lock:
             if self.in_flight >= self.max_in_flight:
                 raise _Protocol("flood")
             self.in_flight += 1
+        size = json_bytes + sum(map(len, images))
+        with self.held_changed:
+            self.asking += size
 
         def run() -> None:
             try:
-                target(*args)
+                self._model(ident, ask)
             finally:
                 with self.flight_lock:
                     self.in_flight -= 1
+                with self.held_changed:
+                    self.asking -= size
+                    self.held_changed.notify_all()
 
         threading.Thread(target=run, name="conversion-request", daemon=True).start()
 
@@ -860,38 +959,49 @@ class _Conversion:
             timeout_s=header["timeout_s"],
         )
 
-    def _model(self, header: dict[str, Any], images: list[bytes]) -> None:
-        """One model request, on its own thread: the real client, the job's budget."""
-        ident = header.get("id")
-        if not isinstance(ident, int):
-            return
+    def _question(self, header: dict[str, Any], images: list[bytes]) -> Callable[[], Any]:
+        """The checked request, as a call of the real client with the job's budget."""
+        request, is_fallback = self._request(header, images), bool(header["is_fallback"])
+        if request.free_text:
+            run_text = getattr(self.client, "run_text", None)
+            if run_text is None:
+                raise _Protocol("request")
+            return lambda: run_text(request, is_fallback=is_fallback)
+        schema = resolve_schema(header["schema"])
+        return lambda: self.client.run(request, schema, is_fallback=is_fallback)
+
+    def _model(self, ident: int, ask: Callable[[], Any]) -> None:
+        """One model request, on its own thread."""
         try:
-            request = self._request(header, images)
-            if request.free_text:
-                run_text = getattr(self.client, "run_text", None)
-                if run_text is None:
-                    raise _Protocol("request")
-                value = run_text(request, is_fallback=bool(header["is_fallback"]))
-            else:
-                schema = resolve_schema(header["schema"])
-                value = self.client.run(request, schema, is_fallback=bool(header["is_fallback"]))
+            value = ask()
         except Exception as exc:  # BudgetExceeded and ConfigError reach the child as such
             self._reply(ident, error=protocol.error_to_wire(exc))
             return
         self._reply(ident, value=value)
 
-    def _done(self, header: dict[str, Any], crops: list[bytes]) -> ConversionOutput:
-        ids = header["crop_ids"]
+    def _new_crops(self, ids: Any, blobs: list[bytes]) -> dict[str, bytes]:
+        """The pictures of one "crops" frame, by element id: at least one, none sent before, so
+        a child cannot send such frames for ever."""
         if not (
             isinstance(ids, list)
-            and len(ids) == len(crops)
-            and all(isinstance(i, str) for i in ids)
+            and len(ids) == len(blobs) > 0
+            and all(isinstance(i, str) and len(i) <= MAX_NAME_CHARS for i in ids)
         ):
+            raise _Protocol("crops")
+        crops = dict(zip(ids, blobs, strict=True))
+        if len(crops) != len(ids) or not self.crops.keys().isdisjoint(crops):
+            raise _Protocol("crops")
+        if len(self.crops) + len(crops) > protocol.MAX_PARTS:
+            raise self._too_large()
+        return crops
+
+    def _done(self, header: dict[str, Any]) -> ConversionOutput:
+        if header["crops"] != len(self.crops):  # it says how many it sent
             raise _Protocol("crops")
         try:
             return ConversionOutput(
                 result=DocumentResult.model_validate(header["result"]),
-                crops=dict(zip(ids, crops, strict=True)),
+                crops=self.crops,
                 facts=StepFacts.model_validate(facts) if (facts := header.get("facts")) else None,
             )
         except ValueError:  # pydantic's ValidationError
@@ -947,6 +1057,7 @@ def convert_isolated(
     tag_observer: Callable[[TagFacts], None] | None = None,
     cancelled: Callable[[], bool] | None = None,
     limit_s: float | None = None,
+    pictures_by_name: bool = False,
     fault: str | None = None,
     fault_at: str = "start",
 ) -> ConversionOutput:
@@ -954,7 +1065,9 @@ def convert_isolated(
 
     `cancelled` is polled every `POLL_S`: once true the child is killed and
     `BudgetExceeded("cancelled")` is raised. `limit_s` is the job's time limit: the child's
-    CPU limit and a wall-clock backstop are derived from it. `fault` ("abort", "segv", "hang",
+    CPU limit and a wall-clock backstop are derived from it. `pictures_by_name`: the caller makes
+    the page people get itself, so this one names its pictures instead of holding them
+    (`figure_images.by_name`). `fault` ("abort", "segv", "hang",
     "oom", "exit", "kill9") makes the child do that to itself at `fault_at` ("start",
     "progress", "model"): a test hook, never set by the worker.
     """
@@ -978,6 +1091,7 @@ def convert_isolated(
             tag_observer=tag_observer,
             cancelled=cancelled,
             limit_s=limit_s,
+            pictures_by_name=pictures_by_name,
             fault=fault,
             fault_at=fault_at,
         ).run()

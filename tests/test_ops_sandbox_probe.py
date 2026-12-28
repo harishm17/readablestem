@@ -30,9 +30,14 @@ def test_a_bubblewrap_that_exits_nonzero_fails_and_says_why(monkeypatch, capsys)
 def test_real_probe_passes_and_prints_no_secret(monkeypatch, capsys):
     monkeypatch.delenv("READABLESTEM_LATEXML_ROOT", raising=False)
     monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-secret-key")
-    code = main(["ops", "sandbox-probe"])
-    out = capsys.readouterr().out
-    assert code == 0 and out.strip().splitlines()[-1] == "PASS"
+    # The limit on tasks counts all of this user's: a test beside this one that starts or ends many
+    # while the probe runs upsets it. (CI's `source` job runs the probe once, with nothing beside.)
+    for _ in range(3):
+        code = main(["ops", "sandbox-probe"])
+        out = capsys.readouterr().out
+        if code == 0:
+            break
+    assert code == 0 and out.strip().splitlines()[-1] == "PASS", out
     names = [
         "sandbox_task_cap", "sandbox_file_cap", "sandbox_no_secrets", "sandbox_no_network",
         "sandbox_memory_cap", "sandbox_wall_cap", "sandbox_output_cap",

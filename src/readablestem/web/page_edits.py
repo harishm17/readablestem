@@ -420,7 +420,7 @@ NOTHING_CHANGED = "Nothing changed: this is the text it already has."
 MARK_LEFT_OUT = "Keep the mark {token} in the text, or remove the equation as well."
 MARK_REPEATED = (
     "“{token}” is there twice. Keep it once, where the equation belongs: "
-    "the equation itself is changed in its own decision."
+    "the equation itself is changed on its own."
 )
 NOT_TEXT = "That is not a paragraph, a list item or a heading."
 
@@ -485,7 +485,7 @@ def text_element(result: DocumentResult, element_id: str) -> Element:
 def edit_text(result: DocumentResult, element_id: str, typed: str) -> StructureChange:
     """Change the words of a paragraph, a list item or a heading. The text is cleaned like a
     figure's alt text, an inline equation stays where its "[equation N]" is (the equation
-    is changed in its own decision), links and colours stay on the words that did not
+    is changed on its own), links and colours stay on the words that did not
     change, and the HTML is made again from the stored result. Raises ReviewInvalid with
     nothing changed, LookupError for an element that is not there."""
     element = text_element(result, element_id)
@@ -627,10 +627,10 @@ def make_heading(result: DocumentResult, element_id: str, level_text: str) -> St
 
 # --------------------------------------------------------------------------- what holds a block
 
-HELD_EQUATION = "It holds an equation, which has its own decision, so it stays as it is."
+HELD_EQUATION = "It holds an equation, which is changed on its own, so it stays as it is."
 HELD_FOOTNOTE = "A mark in the text above links to this footnote, so it stays as it is."
 HELD_LINKED = "Another part of the page links to this text, so it stays as it is."
-HELD_DECISION = "A decision is still waiting on this text. Decide it first."
+HELD_DECISION = "A question about this text is still open. Answer it first."
 
 
 def is_footnote(result: DocumentResult, element_id: str) -> bool:
@@ -725,7 +725,7 @@ def set_role(result: DocumentResult, element_id: str, role: str | None) -> Struc
 
 NOT_A_TEXT_BLOCK = (
     "Only a paragraph or a list item can be left out. An equation, a figure or a table is "
-    "changed in its own decision, and a heading is made plain text first, in its own decision "
+    "changed on its own, and a heading is made plain text first "
     "(the outline would change)."
 )
 BLOCK_LAST = "At least one paragraph has to stay in the file."

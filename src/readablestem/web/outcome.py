@@ -306,7 +306,7 @@ FAILURES: dict[str, Failure] = {
     MODEL_UNANSWERED: Failure(
         "service",
         "Part of this document could not be converted because of a temporary service problem.",
-        hint="Use “Try again” in a few minutes.",
+        hint="Use “Try again” in a few minutes. What was already converted is kept.",
     ),
     "budget_daily": Failure(
         "service",
@@ -452,6 +452,11 @@ FAILURES: dict[str, Failure] = {
         "limit",
         "This PDF is too complex to convert in one piece. Split it into smaller parts and upload "
         "each one.",
+    ),
+    "result_too_large": Failure(
+        "limit",
+        "This document and its pictures are too large to convert in one piece. Split it into "
+        "smaller parts and upload each one.",
     ),
     "upload_missing": Failure("gone", "The uploaded file was no longer available."),
     "source_busy": Failure(

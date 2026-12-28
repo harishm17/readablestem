@@ -2,7 +2,7 @@
 
 The hosted beta: an instructor signs in with Google or a university Microsoft account,
 uploads a PDF, watches it convert, reviews the uncertain fixes and downloads one
-accessible HTML file. One FastAPI process serves the pages and runs the background worker
+accessible HTML file. One FastAPI process serves the pages and runs the background workers
 (ADR 0004).
 
 Code: `src/readablestem/web/`. Tests: `tests/test_web_*.py`.
@@ -72,7 +72,7 @@ value and where that value came from. This page does not repeat those values.
 | `DAILY_SPEND_CAP_USD` | Global model spend per UTC day (`spend_days`) |
 | `PER_USER_DAILY_PAGE_QUOTA` | Pages per invited user per UTC day (`quota_days`); open-tier accounts have `OPEN_TIER_DAILY_PAGE_QUOTA` instead |
 | `STORAGE_PER_USER_MB` (300), `STORAGE_OPEN_TIER_MB` (250), `STORAGE_GLOBAL_MAX_MB` (2000) | Stored-bytes caps (`web/storage.py`, docs/operations.md "How much the uploads weigh"): per person by tier, counted with the quota checks in the job's own transaction, and for the database as a whole, 40% of its volume (over it, uploads get a 503 until the purge has caught up) |
-| `MAX_UPLOAD_MB` (50), `MAX_PAGES_PER_JOB` (100), `MAX_CONCURRENT_UPLOADS` (3) | Upload limits (the last: uploads taken in at once per instance, one per user) |
+| `MAX_UPLOAD_MB` (50), `MAX_PAGES_PER_JOB` (100), `MAX_CONCURRENT_UPLOADS` (3) | Upload limits (the last: uploads checked and stored at once per instance, one per user) |
 | `MAX_LARGE_UPLOAD_MB` (100), `MAX_SOURCE_PAGES` (500) | A file over the limits above, up to these, is kept so its pages can be chosen and converted in parts ("Large files in parts"); `MAX_LARGE_UPLOAD_MB` is also the most one upload request may carry, files together (Railway documents no request-size limit). Equal to the limits above, they turn the feature off: such files are refused |
 | `FEATURE_LATEX_SOURCE` | Takes `.tex` files and zips of a LaTeX project ("LaTeX source" below, ADR 0008). Off by default (production's value: the production profile; the start-up sandbox probe passes on Railway with the Landlock backend); needs the image built with `INSTALL_LATEXML` and a PASS from `readablestem ops sandbox-probe` |
 | `MAX_USD_PER_JOB` ($6.00), `MAX_MODEL_CALLS_PER_JOB` (1200) | Per-job budget given to the model client (all attempts together). |
@@ -83,7 +83,7 @@ value and where that value came from. This page does not repeat those values.
 | `FAKE_MODELS` | Dev and test only: every model request is answered by the offline client (placeholder output), so the app runs end to end without an OpenAI key. Refused in production |
 | `MODEL_ANSWERS_FILE`, `MODEL_ANSWERS_OFFLINE`, `MODEL_ANSWERS_LIVE_USD` | Dev and test only: the real client sits behind a JSON-lines file of recorded answers (`eval/answers.py`, the format `eval pipeline --answers` uses). A recorded request is answered from the file at no cost; any other is asked and appended, so a walkthrough or browser test pays for each answer once. With `MODEL_ANSWERS_OFFLINE=true` a missing answer is refused instead of asked, so a replay spends nothing. `MODEL_ANSWERS_LIVE_USD` is the most one process may pay for answers the file lacks: once that is spent a missing answer is refused in the same way, and replayed answers do not count. A replay also needs no room under `DAILY_SPEND_CAP_USD`: uploads and the worker are not held back by the headroom a live call needs (`web.spend.conversion_headroom_usd`), so a copy of the server with a $0.01 cap still converts. Conversions and review-screen re-reads are both recorded. Ignored with `FAKE_MODELS`; refused in production. Keep the file outside the repository |
 | `RETENTION_HOURS`, `OPT_IN_RETENTION_DAYS` | When a job is deleted: 24 h after the last activity, 7 days if the user keeps it, 30 days from upload if they also let ReadableSTEM look at the results (`web/retention.py`) |
-| `RUN_WORKER`, `WORKER_POLL_S` | Run the worker thread in this process; queue poll interval (an upload or a new part wakes the worker at once, so this is only the wait between looks at an idle queue) |
+| `RUN_WORKER`, `WORKER_POLL_S`, `CONVERSIONS_AT_ONCE` | Run the worker threads in this process; queue poll interval (an upload or a new part wakes them at once, so this is only the wait between looks at an idle queue); how many documents convert at once: 2, or 1 to go back to one after the other with a restart |
 | `SOURCE_URL`, `CONTACT_EMAIL` | Footer "Source code" link (the AGPL source offer; the license sentence is on /terms, ADR 0003 addendum); contact on the 403, privacy and terms pages |
 
 ## Routes
@@ -105,6 +105,7 @@ settings and from one text for each fact ("The demo and the public pages").
 | GET `/` | The landing page |
 | GET `/demo`, `/demo/source.pdf` | The stored demo (`web/demo/index.html`) under the sandbox CSP, with an `ETag` and `Cache-Control: public, max-age=3600` ("Security headers"), or a page saying it is being prepared; the page of the PDF it was made from |
 | GET `/demo/listen` | "Listen as a student" for the demo; `noindex`, read-only |
+| GET `/demo/pictures/{element_id}` | One picture of the demo, for `/demo/listen`; any other name is a 404. `Cache-Control: public, max-age=3600`, as `/demo` |
 | GET `/demo/compare`, `/demo/compare/document.css`, `/demo/compare/pictures/{name}.png` | A few pages of the demo beside their PDF (`routes/demo_compare.py`) |
 | GET `/showcase`, `/showcase/{rel}` | 301 to where that page of the old static site went (`OLD_SHOWCASE` in `routes/discovery.py`), else to `/demo/compare` |
 | GET `/guides` and the guides | The list is `seo.GUIDES`, also in the sitemap, `llms.txt` and the footer. Pages name LaTeX source as an input only when `latex_source` is on |
@@ -128,7 +129,7 @@ two downloads include it, so they can't name different data, companies or times.
 
 | Method and path | Who | What |
 |---|---|---|
-| GET `/login` | anyone | Sign-in page, with the consent when sign-up is open. Sign-in pages use the short footer (`footer_mode = "minimal"`) |
+| GET `/login` | anyone | Sign-in page, with the consent when sign-up is open. |
 | POST `/login`, `/login/microsoft` | anyone | Redirect to Google or Microsoft (CSRF-checked form); 503 when Microsoft sign-in is not set up |
 | GET `/auth/callback` | Google | Finishes sign-in; with open sign-up a new verified address gets an account (303 to `/app`); 403 page if not allowlisted (allowlist mode), blocked (open mode) or email not verified; 503 when the day's new accounts are used up; 429 when one address has made too many accounts |
 | GET `/auth/microsoft/callback` | Microsoft | The same for an allowed tenant's address; 403 page if the organization is not set up for the beta or the person is not allowlisted or is blocked, 400 for any token that fails a check. With `admin_consent` (an IT admin back from the approval link, deploy.md, "Microsoft sign-in app"): a notice on `/login`, nothing else |
@@ -160,7 +161,7 @@ two downloads include it, so they can't name different data, companies or times.
 | GET `/jobs/{id}/view` | view | The student page inline, sandboxed. A draft carries its banner, and a person who can only view gets no draft |
 | GET `/jobs/{id}/preview` | view | The same HTML for the frame on the job page (`security.PREVIEW_HEADERS`: ours alone may frame it, sandboxed). Drawn by a page and not opened by a person, so it doesn't mark the document as looked at (`Job.seen`), isn't counted as a view and restarts no clock |
 | GET `/jobs/{id}/listen` | view | "Listen as a student" below; 409 until the job is done |
-| GET `/jobs/{id}/crops/{element_id}.png` | view | The stored picture of one equation, figure or table |
+| GET `/jobs/{id}/crops/{element_id}.png` | view | The stored picture of one equation, figure or table; with `?size=student`, or `?size=photo` for a picture that is a JPEG in the student file, the student file's own smaller picture (`pipeline/figure_images.py`), which Listen shows; any other `size` gives the original |
 | POST `/jobs/{id}/cancel` | owner | A queued job stops at once (`canceled`) and its pages come back when they were counted today; a running one ends at the worker's next reservation or beat, with nothing given back. The upload is kept, and the retry route starts it again without using a try. A finished document that was being converted again is finished again, with the file it had |
 | POST `/jobs/{id}/retry` | owner | The same job goes back in the queue ("Trying a document again"); 409 when it is not stopped or has had its 3 tries, 429 with too many documents waiting or converting |
 | POST `/jobs/{id}/read-pages` | owner | Converts it again with its scanned and handwritten pages read (`states.read_pages_step`) |
@@ -510,11 +511,24 @@ the first sign-in makes an account and how to delete it (`ops/launch.py`).
    next midnight UTC, the time `quota.next_day_start` resets at; the rate limiter's are its own wait; the fixed pauses (storage
    full, busy) are named constants. Refusals that give no time carry a plain `Retry-After` only.
 1b. stored bytes (`web/storage.py`): while the database holds `STORAGE_GLOBAL_MAX_MB` (`storage.database_bytes`) a plain 503 page ("Uploads are paused while storage catches up", `Retry-After` an hour) is answered before the body is read; and per file, in the job's transaction with the person's row locked, an upload that would take the person over `STORAGE_PER_USER_MB` (`STORAGE_OPEN_TIER_MB` for open-tier accounts) is refused with 413 and says how much they store and to delete documents (`storage_user`); a body whose Content-Length is already more than they may still store (less 64 KB for the form's fields) is refused the same way before any of it is read (`routes.jobs._storage_refusal`, which cannot name the file); a large file kept for its pages and the parts cut from it are held to the same cap, and the parts page keeps the file when a part is refused;
-2. uploads in progress: at most `MAX_CONCURRENT_UPLOADS` (3) per instance and one per
-   user (`uploads.UploadGate`). Each upload costs about three times its size in memory
-   while it is read, copied and probed, so this keeps uploads to at most about 900 MB (three
-   of the largest allowed, 100 MB each; near 100 MB for ordinary files) however many
-   requests arrive at once (docs/deploy-railway.md, "Memory, CPU and request size"). Over the limit: a 503
+2. uploads in progress: one per user, and the bytes they declare (the largest body for one that
+   declares none) at most three of the largest together, 300 MB, counted until each is answered
+   (`uploads.UploadGate`). Uploads of up to a quarter of the largest have that much room more, 25 MB together,
+   so a few people with the largest files do not keep the ordinary ones out. When the room is used up,
+   bodies that will not be whole within 5 minutes (Railway ends them then), by their pace since they began
+   and by their pace in the last 10 to 20 s, are ended if that makes the room (`stalled`, 400). None is judged
+   in its first 10 s, and the next uploads wait up to 12 s for the room, the smallest first. A browser shows
+   such an answer only once it has sent the whole file (Chromium, HTTP/1.1 and HTTP/2, 2026-12-27). A body that brings
+   nothing for 30 s is ended in any case, so a person whose line was lost can try again. A whole body then waits up
+   to 60 s for one of `MAX_CONCURRENT_UPLOADS` (3) places to be checked and stored in. An upload costs
+   its size while it arrives and about three times that while it is stored, so uploads keep to at most
+   about 925 MB (near 100 MB for ordinary files) however many
+   requests arrive at once (docs/deploy-railway.md, "Memory, CPU and request size"). A place that
+   is free may be lent to a file of an upload in progress (`UploadGate.lend`), but one
+   place stays free: at most one file in the process is checked before its turn, so the next person's
+   upload does not wait for it. A loan never turns an upload away, but no more than three files are
+   checked at once, so a third person's upload that comes meanwhile may wait for one check to end. Over the
+   limit: a 503
    (busy) or 429 (your own upload is still in progress) page with `Retry-After`, before
    the body is read;
 3. size: a declared `Content-Length` over the limit is refused before reading, and the
@@ -529,8 +543,10 @@ the first sign-in makes an account and how to delete it (`ops/launch.py`).
 5b. the PDF: magic bytes (`%PDF-` in the first 1024 bytes, else 415), then opened in a
    child process (`python -m readablestem.web.pdf_probe`) with a 30 s timeout. A crash or
    hang in MuPDF *while opening the file and counting pages* kills the child, not the
-   server. Password-protected, unreadable or empty files and more than
-   `MAX_PAGES_PER_JOB` pages are refused (422); a file that only opens after MuPDF
+   server. A file whose check, or whose cutting into parts, is stopped at its time limit is
+   `too_slow`, never `unreadable`: nothing is known to be wrong with it. Password-protected,
+   unreadable or empty files and more than `MAX_PAGES_PER_JOB` pages are refused (422); a
+   file that only opens after MuPDF
    repairs it and then has no pages (a download that did not finish) is `damaged`, not
    "no pages"; and so are refused, before any quota is spent:
    a page larger than 5000 pt on a side (`page_too_large`; MuPDF accepts page boxes far
@@ -548,7 +564,9 @@ the first sign-in makes an account and how to delete it (`ops/launch.py`).
    page is blank (`no_content`). A page the probe cannot be sure of (a full-page picture
    with a short title and no hidden layer, which may be a slide; ink beyond the
    probe's allowance of path items) never refuses the upload: the conversion keeps it as a picture with
-   a decision (docs/layout.md "Hidden text and page types"). The child caps its own address space at 768 MB. The conversion
+   a decision (docs/layout.md "Hidden text and page types"). The child caps its own address space at 768 MB.
+   One child does all of it for a file: it gives back the bytes to store first and loads
+   the pages after (docs/security.md, `structure_move`). The conversion
    runs in a child process of its own too; see "Limits of the worker" below;
 6. the page quota: one conditional `UPDATE quota_days SET pages = pages + n WHERE ... AND
    pages + n <= quota`, in the same transaction as the job insert (if over: 429 and the
@@ -696,7 +714,8 @@ private profile in a private temporary directory (removed in a `finally`; the co
 file system is not kept across restarts), macros off, links never updated, an unreachable proxy set for
 every protocol (a second line behind the check, also tested), `RLIMIT_AS` 2 GiB, a CPU
 limit, an output size limit and 256 open files, and its whole process group is killed at
-`OFFICE_TIMEOUT_S`. It makes a **tagged** PDF (`UseTaggedPDF`), so the headings and alt
+`OFFICE_TIMEOUT_S`. The web process takes at most 104 MB from that child (4 MB from the one that only
+checks a Word file). It makes a **tagged** PDF (`UseTaggedPDF`), so the headings and alt
 text of T2-18 (`pipeline/tagged.py`) apply as for a PDF exported from Word. The PDF is then
 probed and limited like any upload (pages, size, scanned or blank), stored as the job's
 upload, and converted as usual; the Word file itself is not kept, and the daily pages
@@ -760,13 +779,12 @@ was not converted as an exam, and whose title or file name holds one of the word
 stored nowhere; it blocks nothing and changes no count, and no prompt reads it. The student's
 page and files never say it.
 
-**The form's shape** (`_upload_form.html`): the file field with its facts and the exam box, then three
-folds, then who receives the file (`_vendor_line.html`) and the button. Two folds say their current setting
-in their summary (`data-group-state`), written by the template and rewritten by `static/app.js` as the
-choices change: `#group-convert` (the course, the language, and scanned and handwritten pages when
-offered) and `#group-keep` (how long to keep it). `#pdf-more` has the file types and daily limits, and
-"Main file of a LaTeX zip" when LaTeX source is on. A fold opens by itself when it holds an error, a
-course, the scan box or a keeping choice that is not the default. The language is "Detect it" unless
+**The form's shape** (`_upload_form.html`): the file field with its facts, the exam box, who receives the
+file (`_vendor_line.html`), one fold and the button. The fold, `#upload-options`, says the current choices
+in its summary (`#options-state`), written by the template and rewritten by `static/app.js` as they change.
+It holds the course, the language, and scanned and handwritten pages when offered; how long to keep the
+file (`#keep-choices`); the file types and daily limits; and "Main file of a LaTeX zip" when LaTeX source
+is on. It opens by itself when it holds an error or a choice that is not the default. The language is "Detect it" unless
 chosen (`Job.language`, `PendingUpload.language`, handed to the converter as `ConversionOptions.language`,
 which is not part of a step's key). While uploads are closed for the day (the spend cap, the open pool, the
 account's own share or its pages) a notice with the time they open stands in place of the form. When an
@@ -1021,14 +1039,14 @@ PDF checks apply; its own (`source/intake.py`, `web/archive_intake.py`):
   sanitiser); a cell that does not pass is its text. The reader fills the fields of today's
   content model that the PDF path fills and it did not: `TableGrid.header_cols` (the leading
   columns LaTeXML wrote as `th`; nothing is guessed from the look of a table), and it counts
-  the color `xcolor` sets on words (by the PDF path's own rule `text_pass.is_run_colour`) for
+  the color `xcolor` sets on words (by the PDF path's own rule `contrast.is_run_colour`) for
   the `colour_used` notice. Runs for emphasis, line breaks, notes, roles, the language of a
   span and the quotation and `babel` definitions need Element v2 (WS16.2) and WS18.2 and are not
   read yet.
 - **One at a time.** A source conversion takes a machine-wide lock (`sandbox.exclusive`, an `flock`)
   before LaTeXML starts and others wait for it, so the sandbox's limits (4 tasks, 512 MB of address
-  space each) bound the whole server and not each conversion; the worker already runs one job at a
-  time, and the lock also covers a job whose abandoned conversion is still ending.
+  space each) bound the whole server and not each conversion. The queue already converts such a
+  document alone; the lock also covers one whose abandoned conversion is still ending.
 - **What the limits stop** (measured 2026-11-25 on the 73 public arXiv sources of the census,
   LaTeXML 0.8.8, pandoc 3.7; nothing was changed for it). The "time limit" group is the memory
   cap, not the clock: of the 12 sources that stop there, 11 end in Perl's own "Out of memory"
@@ -1114,8 +1132,12 @@ account made by open sign-up); more are refused whole. `app.js` checks the numbe
 soon as they are chosen. Each file becomes **a job of its own**, with the course, exam and keeping choices of
 the form (`routes.jobs._place_files`, `intake.store_job`), and each is held to every control an upload has:
 
-- the probe, in a child process with its own 30 s (all the probes of one request share 120 s, so ten files
-  that hang can't hold the person's upload slot for five minutes);
+- the probe, in a child process with its own 30 s (all the probes of one request share 180 s, so ten files
+  that hang can't hold the person's upload slot for five minutes). When all the files are PDFs, two
+  are checked at once while nobody else uploads (`uploads.ChecksAhead`), each in its own process: the next file
+  takes a place of `MAX_CONCURRENT_UPLOADS` that no upload uses, and one place stays free for the next person.
+  The files are placed in order whichever check ends first. A check that was too slow beside others, or that the kernel ended for want of memory, is run again alone, and the
+  rest go one after another; the time that cost, and a wait for a place, is added to the 180 s;
 - the daily pages (`quota_days`, one conditional UPDATE in the job's own transaction), the documents waiting
   or converting (the same 30 or 10) and 40 kept (`intake`), checked for each file: one that does not fit is
   refused and the others still go in;
@@ -1135,7 +1157,7 @@ revised version (`revises`) replaces one document, so it takes one file.
 **Word and PowerPoint among several files, and large ones.** A `.docx` or `.pptx` among the files is made into a
 PDF in the sandbox (above) first, one after another, and from there on the PDF is what is probed, stored,
 counted and converted. The conversions of one request share `OFFICE_BUDGET_S` (180 s); a file the time ran out
-for is refused (`office_budget`), and the probes keep their own 120 s. A Word file whose PDF is over the page or
+for is refused (`office_budget`), and the probes keep their own 180 s. A Word file whose PDF is over the page or
 size limit of one conversion is kept for choosing its pages like a large PDF, as the PDF (never the Word file).
 A PDF over `MAX_LARGE_UPLOAD_MB` is `too_large`. A Word file can be a revised version if it fits one conversion;
 a large one can't.
@@ -1261,9 +1283,18 @@ who should read it or review it with them. Students get the file from the course
   ask `output.check`). Every partial starts with a comment naming its audiences
   (`{# Audiences: owner, reviewer #}`); `tests/test_audit_authz.py` parses the includes and fails when a partial
   is reached by an audience it does not name.
-- **Drafts are made fresh in the checker's words.** The stored page is the student file. A file that leaves as a
-  draft is made again from the stored result with `audience="checker"` (`routes.jobs.served_html`) and marked as
-  a draft; that page is not stored. See docs/output.md "Audiences of notices".
+- **Drafts are made in the checker's words, once for each version.** The stored page is the student file. A file
+  that leaves as a draft is made from the stored result with `audience="checker"` (`routes.jobs.served_html`) and
+  marked as a draft; that page is not stored. The web process keeps the last one of each document in memory
+  (`web/drafts.py`: at most 64 MB in all, 32 MB for one page, 5 minutes after it was last asked for), because the review screen's frame asks for
+  it at every page turned. The access check is asked first, on every request. The page is kept by all it is made
+  from: the row's status, attempt, `result_version` and `output_version`, `RENDER_VERSION`, the count of open
+  decisions, the day of the last one and the run options with the course's notation; so a write needs to tell
+  nobody, and two web processes are each right on their own. Beside it are the document's equations as its last
+  page was made with them (`drafts.cleaned_equations`, 16 MB in all, 8 MB for one document): the next page, draft
+  or student file, cleans only the new ones, and one that left the document leaves with that page. Both leave the
+  memory with the document (`ops.retention.delete_jobs`); a deletion made by another process, as the hourly purge
+  is, leaves them there until their 5 minutes are over, and nobody can ask for them. See docs/output.md "Audiences of notices".
 - **One check.** Every route loads its job with `job_access(session, job_id, user, need)`, with `need` `"view"`,
   `"review"` or `"owner"`. A stranger or someone whose share was removed gets the same 404 as for an id that does
   not exist; a shared person asking for more than their right gets a 403 page. A document past its retention time
@@ -1347,7 +1378,9 @@ current output, not the output of the day it was recorded.
 
 One function, `states.state_of(facts)`, says what state a job is in from its stored facts: its status, error code,
 tries, attempts, lease, sample flag and open decisions, and for a finished job with an outcome code its stored
-result. `states.load` does the same for a list from the jobs' columns alone. Every surface prints what it returns,
+result. `states.load` does the same for a list from the jobs' columns alone; it reads a stored result only for the
+notes to word, never to count its decisions or equations again. A result a later version made is first checked to
+be readable. Every surface prints what it returns,
 and none keeps its own words: the job page and its polled fragment (`data-title` and `data-summary`, for the tab
 title and the browser notice), My documents, the batch page, the parts of a file, the review's done panel, the
 record, the retry route's offer and the admin queue. `components/status.html` draws the icon and the word.
@@ -1370,7 +1403,7 @@ record, the retry route's offer and the admin queue. `components/status.html` dr
 | `partly_converted` | Partly converted | finished, none open, a gap note | ready | the same, or download |
 | `ready` | Converted | finished, none open, no gap note, and the summary says all was converted (below) | ready | download |
 | `not_checked` | Converted | what would be `ready` or `ready_remains`, but nobody who can review it has opened the review, the student page or the listening page since it was converted (`jobs.opened_at`): the message asks them to look | ready | download |
-| `ready_remains` | Converted, with notes | finished, none open, no gap note, but something is a picture, a page is left out or a structure check failed: the message says which | ready | download |
+| `ready_remains` | Converted, with notes to read | finished, none open, no gap note, but something is a picture, a page is left out or a structure check failed: the message says which | ready | download |
 | `newer_version` | Converted by a newer version | finished, but its stored result holds a value this version does not know (the tool was rolled back; `Facts.readable`): the page and the file open, the review and the settings answer 409 (`app._on_unreadable`) | ready | download |
 | `look_first` | Converted: {things} to look at | finished, none open, no gap note, but lines hold it until a person has looked (`holds` in `core.page_checks`): the message lists every one, then what remains | ready | the empty pages or the language when that is one of them, then download |
 | `sample` | Sample | the recorded sample | its state's | open |
@@ -1386,9 +1419,9 @@ nothing first. `tests/test_web_batch.py` walks every key and checks each surface
 
 Every sentence about what was converted, checked or reviewed is made from one model,
 `pipeline.checked.CheckedSummary`, by one module, `pipeline/checked_words.py`; no template writes such a sentence.
-The summary is computed from the stored result (`checked.of_result`) and is never stored. It holds what was
-converted by kind (equations count only when the page's sanitizer accepts the MathML), what was not converted with
-its kind and page (each shown as a picture or, for an equation of a Word or LaTeX file, as its LaTeX text,
+The summary is computed from the stored result (`checked.of_result`), once for a page, and is never stored. It
+holds what was converted by kind (equations count only when the page's sanitizer accepts the MathML:
+`safe_html.accepts_mathml`, which reads nothing aloud), what was not converted with its kind and page (each shown as a picture or, for an equation of a Word or LaTeX file, as its LaTeX text,
 `Picture.as_text`), the pages left out, the structure checks, what people did for each decision
 (`core.triage.review_load`), what is never checked, the day of the last decision and the version.
 
@@ -1416,22 +1449,24 @@ its kind and page (each shown as a picture or, for an equation of a Word or LaTe
 
 ## My documents (`web/documents.py`)
 
-`/app` is one table (`_documents.html`) in the order the work comes: documents with decisions open,
-oldest first (it is a queue, and the oldest is deleted first); stopped ones, newest first; what is
-waiting or converting; then what is ready, newest first. The order is the state's group ("Job states"
-above). A summary line counts them, and `#review-next` opens the first review. A row has:
+`/app` starts with the upload form as one row, then the documents (`_documents.html`): one table for each
+group with rows in it, in the order the work comes. `#group-needs` has documents with questions open, oldest
+first (it is a queue, and the oldest is deleted first), then stopped ones, newest first, and large files whose
+pages are not chosen yet (`pending-{id}`); `#group-working` is waiting or converting; `#group-ready` is
+finished, newest first; `#group-canceled` is canceled or deleted. Each heading has its count. The order is
+the state's group ("Job states" above). A row has:
 
 - the document's title with the pages of a part, and under it the uploaded file's name when that says
   something else (`DocumentRow.file_note`);
-- its state in words (`components/status.html`), and when it is deleted, with a note in the last hours;
-- one next step (`act-{id}`: review, download, try again, or open for a converted document nobody has
-  looked at) and Delete (`del-{id}`), which asks on its own page.
+- its state in words (`components/status.html`), and its deletion time when it is kept longer than usual or
+  has only hours left. One sentence above the tables says when the others are deleted, whenever there
+  is one (`DocumentList.undated`); the upload form's own line speaks only of the next upload;
+- one next step (`act-{id}`: answer the questions, download, try again, or open for a converted document
+  nobody has looked at), "Compare" (`cmp-{id}`) for a finished one that was a PDF, and Delete
+  (`del-{id}`), which asks on its own page.
 
-The list comes before the upload form, except after a refused upload, for a revised version
-(`revises`) and for someone with no documents. Documents others shared are in `_shared_with_you.html`,
-and large files not yet split are listed as waiting for a choice (`#pending`). The form
-(`_upload_form.html`) keeps its options in folds, each of which says its current setting in its
-summary (`data-group-state`).
+Someone with no documents sees the form as the page. Documents others shared are in
+`_shared_with_you.html`.
 
 Only the title and the fixes are read from each stored result, through JSON paths, and only for
 finished jobs. While a document is waiting or converting, htmx polls `/app/documents` every 3 s, and
@@ -1451,7 +1486,9 @@ The job page's own polls (`/jobs/{id}/status` and `/jobs/{id}/progress`) read no
 deferred on the model (`web/db.py`): reading a job loads neither, and the first use of one loads it,
 inside the session. A detached row can't load them, so a route reads what it needs before its session
 closes, and a query that needs them for every row, or a row handed out of its session, loads them with
-the row (`db.LARGE_COLUMNS`). `jobs.html_version` (the render version written in the page's head, set
+the row (`db.LARGE_COLUMNS`). A waiting large file's bytes (`pending_uploads.content`) are deferred the
+same way: only the page that reads its outline and the cutting of parts load them
+(`routes.parts.owned_pending`, `content=True`). `jobs.html_version` (the render version written in the page's head, set
 whenever `html` is assigned; NULL for no page, or for an older row, which `Job.has_html` fills in)
 answers "is there a page" and "was it made by an older renderer" (`routes.jobs.current_file`,
 `require_done`, `output.export_state`), and `jobs.open_decisions` answers the draft gate. Only a finished
@@ -1662,7 +1699,8 @@ elements and fixes (pages left out included; no HTML, notices or stats), the SHA
 crop in place of the crop (a fingerprint is all carry-over uses of one; only the pictures and
 equations added by hand keep their bytes, because they are copied onto the new file), the
 structural review edits, a digest of how each region carry-over compares looked in the earlier
-PDF (so "this page looks the same" can be answered without that PDF), and the earlier file's
+PDF (so "this page looks the same" can be answered without that PDF; one child process draws
+them all, `page_images.region_looks`, each with the time and the memory cap of a review image), and the earlier file's
 name. Nothing about the earlier document's deletion time is changed by taking it. If it cannot
 be taken the upload goes through as before. The worker removes it in the same transaction as
 the carry (`carry_snapshot.peek`), whether or not anything carried; every deletion of a job
@@ -1796,18 +1834,21 @@ transcript** and an optional player (`_listen_player.html`).
 - **Before the lesson.** The page title, language, skip link and an unnamed landmark that opens the
   content are marked `Item.before` by `listen._before_the_lesson`, from the items' kinds and never
   from their words. They are folded, and Play starts at the first item after them
-  (`data-listen-lesson`), else at the first heading.
-- **Kept for each result version** in memory (`listen.CACHE`, the last 32; the key also holds a digest
-  of the HTML). Nothing is stored in the database, logged, or put in an exported file.
+  (`data-listen-lesson`), else at the first heading. The demo starts at its
+  title: what its file says about the demo itself comes last (`routes.listen._demo_items`).
+- **Kept for each result version** in memory (`listen.CACHE`, at most 16 MB and for ten minutes; the key
+  also holds a digest of the HTML), and dropped when the document is deleted. Nothing is stored in the
+  database, logged, or put in an exported file.
 - **What listen.js reads.** Each item is `#item-N` with `data-listen-item`, `data-listen-id`,
   `data-kinds` and `data-say`; the script reads these and `data-listen-*`, never the words on the page.
   The index (headings, equations, pages) is plain links; the filter needs the script.
 - **The item beside the transcript.** In a window 64rem or wider a second column
   (`data-listen-thing-panel`) draws the selected equation, a table's first 40 rows, or a picture, from
   the item's `<template data-listen-thing>`. It is `aria-hidden`, never takes focus and is not a live
-  region, so a screen reader hears the item once. A picture whose data is under 150,000 characters is
-  copied into the page; a larger one is loaded from `/jobs/{id}/crops/{figure id}.png`, which the same
-  people may open. A narrower window has no such column, because the item would become a second scroll
+  region, so a screen reader hears the item once. No picture is copied into the page, which would hold
+  Play back until all of them had arrived: each is loaded when its item is chosen, from
+  `/jobs/{id}/crops/{element id}.png` with the `size` that gives the student page's own picture, which
+  the same people may open, or for the demo from `/demo/pictures/{element id}`. A narrower window has no such column, because the item would become a second scroll
   area in a short window. Each item links to its place on the student page (`Item.anchor`); the demo
   has none.
 - **The player** uses the browser's Web Speech API and is hidden until the script finds it. Play,
@@ -1828,7 +1869,7 @@ transcript** and an optional player (`_listen_player.html`).
   for the visit. No other button answers it. The sentences are in `WORDS` at the top of
   `static/listen.js`.
 - **Where it is offered.** The job page, beside the student page; the review's done panel; the demo;
-  `/help/posting#listen`. `_hear.html` puts a "Hear this" button beside an equation (the proposal's
+  `/help/posting#listen`. `_hear.html` puts a "Play" button (the review screen) or "Hear this" (the list view, accept many) beside an equation (the proposal's
   reading, then how the PDF's text reads, `speech_diff.read_text_layer`; only the proposal when
   `listen.text_layer_unknown`), a figure's description or a heading (`listen.hear_for`), in both review
   views and on accept many. It shares the script and keeps no place.
@@ -1913,10 +1954,12 @@ conservative. A model call now costs one more INSERT to hold and a SELECT and a 
 
 ## Worker (`web/worker.py`)
 
-A thread started and stopped with the app's lifespan when `RUN_WORKER=true` (the default).
-Several workers on one database are safe: a job is claimed by one conditional UPDATE (`WHERE status = 'queued'`,
-after `SELECT ... FOR UPDATE SKIP LOCKED` on Postgres), so a job goes to one of them, and a job
-whose worker died is requeued when its lease runs out, whichever worker notices first.
+Two threads (`Workers`; one with `CONVERSIONS_AT_ONCE=1`) started and stopped with the app's lifespan
+when `RUN_WORKER=true` (the default), each converting one job at a time: a conversion mostly waits for
+the model. Several workers on one database are safe: claims are made one at a time, a job is claimed by
+one conditional UPDATE (`WHERE status = 'queued'`, after `SELECT ... FOR UPDATE SKIP LOCKED` on
+Postgres), so a job goes to one of them, and a job whose worker died is requeued when its lease runs
+out, whichever worker notices first.
 
 - **Claiming.** Fewest attempts first, so a retried job goes behind fresh ones; within
   that, people take turns (`web/fair_queue.py`): the owner whose latest job started
@@ -1927,8 +1970,29 @@ whose worker died is requeued when its lease runs out, whichever worker notices 
   `views.queue_ahead`) replays the same claims, also skipping the jobs of people no
   longer allowed. Postgres: `SELECT ... FOR UPDATE SKIP LOCKED` then an UPDATE in the same
   transaction. SQLite: a conditional UPDATE (`WHERE status = 'queued'`) whose rowcount
-  says who won. Jobs of people no longer on the allowlist are not claimed; removing
+  says who won. A claim waits for any other claim to end (an advisory lock on Postgres, the write
+  lock on SQLite), so what it read of the running jobs and today's money still holds when it takes
+  one, and it asks for no second connection meanwhile. Jobs of people no longer on the allowlist are not claimed; removing
   someone also fails their queued and running jobs with `access_removed`.
+- **Beside a running job.** A queued job starts beside a running one under four conditions
+  (`fair_queue.beside`, `spend.DbSpendGuard.short_of`, `free_memory.free_bytes`); with nothing
+  running the rule above is the whole rule. *Length:* at most one long document (over 20 pages) at a time, so the other place is there for
+  short ones; a short one may pass a second long one, which is first in line when the first ends.
+  *Not a LaTeX file* (nor a Word file read from the file itself): one converts alone, and no job passes
+  it. The limit on its sandbox's tasks counts the service's threads (docs/security.md), so a second
+  document starting beside it stalled LaTeXML until its time limit.
+  *Money:* under each limit the two share (the day; the pool, for two new accounts; the
+  person's share, for two documents of one new account), what both may still need must be free: for
+  each its pages at twice the planning price and one call's reservation, and once the reservations of
+  the calls the other may have in flight, never more than their own caps. Nothing is reserved by
+  that: the caps bind each call as before. A job that does not fit stays queued and its need stays set aside, so a job
+  behind it starts only if there is money for it too. So when little is left of a day documents go one
+  at a time, and two documents of one new account ($1 a day) nearly always do.
+  *Memory:* 5 GB must be free, room for both at their peak and for the uploads meanwhile
+  (deploy-railway.md, "Memory, CPU and request size"). With less, or when it cannot be read, nobody
+  starts beside the running one; every poll looks again. The job page works out neither money nor
+  memory: when a document that could start beside the running one still waits after 6 s
+  (`fair_queue.HELD_BACK_AFTER`), the places and the waits it gives are those of one at a time.
 - **Idle polls.** Every `WORKER_POLL_S` (2 s) the loop does one read: is a job queued
   (the claimable kind) or has a running job's lease run out (`Worker.pending`). With
   neither it goes back to sleep, with no write, no spend snapshot and no claim attempt
@@ -1950,7 +2014,9 @@ whose worker died is requeued when its lease runs out, whichever worker notices 
   `web/worker.py`, not settings yet), plus the longest one call may take for each step that is on
   whose calls may take minutes: the page reader (297 s), its close-ups (230 s) and the second look
   (230 s). They follow one another, so no single call can outlast its job: one page has about 12
-  minutes, 100 pages have 62. A 100-page
+  minutes, 100 pages have 62. A call's limit holds for its whole answer, also when the provider only
+  keeps the connection alive (`models.anthropic_client._AnswerLimit`): its page takes the way of any
+  timed-out call, and a call left over from a deleted job ends by then too. A 100-page
   document of the repository's own fixtures converted in 31 s (fake models, one CPU) and in
   193 s with a simulated 2 s of model latency a call (8 at once), so the limit is 16 times
   the slower figure (2026-11-03). Past it the
@@ -2011,6 +2077,7 @@ whose worker died is requeued when its lease runs out, whichever worker notices 
   | `access_removed` | The owner was removed from the allowlist |
   | `timeout` | The conversion ran past its time limit (or, in its child, its CPU limit) |
   | `conversion_crashed` | The conversion's child process died of a signal or exited without an answer (MuPDF aborting, a segfault). Failed at once, not retried; not offered "Try again" |
+  | `result_too_large` | The conversion's answer was more than the web process takes: 400 MB in all, nearly all of it crops, which is about 100 photographed pages of 4 MB or 50 of 8 MB. Known only at the end, because a page's crop is cut after the page is read. The person is told to split the document; not offered "Try again" |
   | `conversion_unavailable` | The conversion's child could not start (an import failed, a library or the table model file is missing; exit status 1 or 72, or a "startup" error from it), or could not read a message the worker sent it (a "link" error, logged as `conversion_child_link_failed`). The service's fault, not the PDF's: logged at ERROR (`conversion_child_unavailable`, type only); offered "Try again"; a self-check at worker start (`conversion_child_check_ok` or `_failed`) says so early |
   | `conversion_interrupted` | The conversion's child was killed from outside twice (SIGKILL that this process did not send, SIGTERM, SIGHUP or SIGINT: the kernel's OOM killer with other work on the host using the memory, an operator, the host): the first kill is run once more (`conversion_child_retry`), so a job is not blamed on its PDF for another request's memory. The service's side, not the PDF's: offered "Try again" (bounded by `MAX_RETRIES_PER_JOB`), and the finished steps are kept for it |
   | `conversion_oom` | The conversion's child ran out of memory (`MemoryError` under its address-space cap), or the kernel's OOM killer took it on both runs (the cgroup's `oom_kill` counter in `memory.events` rose each time). Failed at once; not offered "Try again" |
@@ -2021,7 +2088,9 @@ whose worker died is requeued when its lease runs out, whichever worker notices 
 
 - **Live progress.** The converter's `ProgressEvent`s (`convert_pdf(stage_progress=)`:
   "layout", "pages" (a scan's pages read from their pictures), then "equations",
-  "figures", "tables" with done and total, then "assemble", "compare" (the second look, with done and total) and "checks"; content-free) are
+  "figures", "tables" with done and total, then "assemble", "compare" (the second look, with done and total) and "checks"; content-free;
+  `job_page.current_stage` names the two stretches without an event of their own, "Putting the pages together" after the last page
+  and "Building the HTML file" after the last item, so that a step is always in progress) are
   kept per stage and written to `jobs.progress_json` as
   `{"stages": {stage: event}}`: a stage seen for the first time or just finished at
   once, other updates at most every 2 s (`worker.PROGRESS_WRITE_S`), and only while
@@ -2093,7 +2162,7 @@ a dead end:
 
 | The document | The button | Why |
 |---|---|---|
-| Failed with `timeout`, `lease_expired`, `conversion_unavailable`, `conversion_interrupted`, `store_failed`, `internal_error`, `budget_daily` or `model_not_configured` ("Stopped: not caused by your file"), or with a code this version does not know ("Stopped", which names the step it stopped in) | "Try again (N left)" | Stopped by something that is not about the file, or not known to be. The file's own stops (a handwritten or scanned file, `no_content`), the limits (`budget_job_*`, `conversion_oom`) and a removed account are not offered a retry: it would stop the same way. With no tries left the state is "Stopped", says how many times it was tried, and offers only "Upload it again as a new document" |
+| Failed with `timeout`, `lease_expired`, `conversion_unavailable`, `conversion_interrupted`, `store_failed`, `internal_error`, `budget_daily` or `model_not_configured` ("Stopped: not caused by your file"), or with a code this version does not know ("Stopped", which names the step it stopped in) | "Try again (N left)" | Stopped by something that is not about the file, or not known to be. The file's own stops (a handwritten or scanned file, `no_content`), the limits (`budget_job_*`, `conversion_oom`, `result_too_large`) and a removed account are not offered a retry: it would stop the same way. With no tries left the state is "Stopped", says how many times it was tried, and offers only "Upload it again as a new document" |
 | Finished with `budget_daily`, or converted while the model was not answering | "Convert the missing items" | Only the items that were not converted are sent again |
 
 `POST /jobs/{id}/retry` (owner only, CSRF, rate limits `retry` per address and `retry_user`
@@ -2147,10 +2216,10 @@ first answer lets the waiting documents start. `/healthz/ops` answers 503 meanwh
 (`model_service` on the admin page). It is this server's own memory, forgotten on restart.
 
 **A short overload costs seconds, not pages.** A 5xx, an overload or a connection that could not
-be made (`models.base.SendReply.failing`) pauses every request of the process, as a 429 does, and
+be made, refused or not there after 10 s (`models.base.SendReply.failing`, `CONNECT_LIMIT_S`), pauses every request of the process, as a 429 does, and
 is sent again after 1, 2, 4, 8, 15 and 30 seconds (`next_send`). The requests in flight share that
-minute, so a service that stays down is given up once, not once for each page. Nothing is billed
-for those sends.
+minute, so a service that stays down is given up once, not once for each page. A 429 is waited out
+the same way, unless the account has no credit. Nothing is billed for those sends.
 
 **The conversion runs in a child process.** MuPDF reads the untrusted PDF on every page (layout
 analysis, page types, the table detector, the text pass, tagged structure, source facts, every
@@ -2168,7 +2237,7 @@ is `convert_isolated`, which has `convert_pdf`'s signature.
   in the parent, against the job caps and the daily cap, and every database write is the
   parent's. Child to parent messages are JSON plus raw bytes, validated (a model request
   is bounded in images, tokens and size; its schema must be a pydantic model of this package);
-  the parent never unpickles what the child sends. A model request is sent only for a model the deployment is configured with (every `*_model` setting and the fallbacks) and a schema one of the steps defines; progress must satisfy 0 <= done <= total <= `MAX_PAGES_PER_JOB`; at most `max(4, 2 x concurrency)` requests are open at once. The parent holds at most 128 MB of the child's output at once (a frame over that is refused and the job fails `conversion_crashed`, `conversion_child_frame_refused`; later frames wait on the socket), read in place without a second copy. The result comes back as JSON
+  the parent never unpickles what the child sends. A model request is sent only for a model the deployment is configured with (every `*_model` setting and the fallbacks) and a schema one of the steps defines; progress must satisfy 0 <= done <= total <= `MAX_PAGES_PER_JOB`; at most `max(4, 2 x concurrency)` requests are open at once. At most 128 MB of the child's output waits to be handled at once (later frames wait on the socket), read in place without a second copy; model requests not yet answered count toward that, their images and their JSON, and the parent keeps only the checked request, not the message it came in. A request of over 1 MB of JSON (`MAX_REQUEST_JSON_BYTES`; the largest measured is 22 KB) is answered with an error and not sent. The result's crops come first, in frames of about 8 MB, and the parent keeps them to the end: with what waits, at most 400 MB (`MAX_KEPT_BYTES`; the reason is in docs/deploy-railway.md, "Memory, CPU and request size"). An answer over that, one frame over 128 MB, or over 64 MB of JSON in one (`MAX_JSON_BYTES`: once read, hostile JSON takes about 27 times its size), is refused before it is read, and the job fails `result_too_large` (`conversion_child_frame_refused`). A crop sent twice or with a name over 64 characters, or a last frame that counts other crops than came, is not the protocol: `conversion_crashed`. So is a child that does not read an answer for 60 s (`REPLY_LIMIT_S`): the loop that ends a child also answers it, and must not wait for ever. The result comes back as JSON
   (`DocumentResult`) and PNG crops, and is the same as an in-process run's apart from the
   timings (`tests/test_web_isolated_convert.py`). A model call still running when the child is
   killed finishes and settles in the parent; its spend counts, as an abandoned thread's did.
@@ -2184,16 +2253,19 @@ is `convert_isolated`, which has `convert_pdf`'s signature.
   child dies with the web process (`PR_SET_PDEATHSIG` on Linux, and the end of its socket).
   Its own process group is killed with it, which takes the render probes (`layout._probe_pages`)
   too.
+- *Python's collector.* The child raises its thresholds as the web process does, and freezes what
+  the imports made: 1.5 s of collector time on a 100-page file, not 8.7, at the same peak memory.
 - *Wall clock.* The worker's own limit (`job_time_limit_s`) is unchanged. At its end the worker
   cancels the attempt, the converter sees that within 0.2 s, kills the child and the job fails
   `timeout`: no thread is left behind, so `conversion_abandoned` no longer happens for a hung
   MuPDF. Deleting the job, losing the lease and shutdown cancel the same way.
 - *Outcomes.* A crash, signal or exit without an answer fails the job at once as
-  `conversion_crashed`, running out of memory as `conversion_oom`, CPU or wall clock as
+  `conversion_crashed`, running out of memory as `conversion_oom`, an answer over its limit as
+  `result_too_large`, CPU or wall clock as
   `timeout` (a kill from outside is run once more, then `conversion_interrupted`, offered "Try
-  again"). None of the three is retried: the same PDF would do the same again, so one poison file costs
+  again"). None of the four is retried: the same PDF would do the same again, so one poison file costs
   one conversion attempt and not three lease expiries (and not three crashes of the whole
-  site). "Try again" is not offered for the first two; `MAX_RETRIES_PER_JOB` still bounds any
+  site). "Try again" is not offered for the first three; `MAX_RETRIES_PER_JOB` still bounds any
   manual try. Errors the pipeline raises (`LayoutError`, budget, configuration) come out as the
   same errors and the same codes as before.
 - *Shutdown.* SIGTERM stops the worker: the attempt is cancelled, the converter kills the child
@@ -2210,6 +2282,34 @@ is `convert_isolated`, which has `convert_pdf`'s signature.
   child also loads the table models, which `PRELOAD_TABLE_MODELS` no
   longer does in the web process (the models would only sit in memory there). On one vCPU the
   imports and the model load take longer (deploy.md, "Sizing": 4-5 s for the models alone).
+- *The finished file.* The file the conversion writes knows no job: not its version line, its
+  file name (the title of last resort), a part's page numbers in the longer file, or the decisions
+  carried from an earlier version. So before the document is called done, a second child
+  (`python -m readablestem.web.finished_page`) makes the file again from the checked result and the
+  crops, as the first view would (`Worker._page_ahead`). It is confined like the first and never
+  sees the PDF; it gets its input as a pickle on standard input, from the parent, and answers with
+  JSON and the page, which the parent does not unpickle. The parent reads at most twice the crops and
+  64 MB of that (`sandbox.run_confined`, `max_output`), and 16 MB of JSON. `Worker._write_result` stores that page as
+  current only if everything it was made from (`finished_page.PageInputs`: the result, the crops,
+  the title, the contact line, the file name, the version, the day of the last decision) is what the
+  row holds in the transaction that stores it. A title set in between means it is stored
+  marked out of date, and the first view makes the file again with the pictures it holds. A child
+  that failed, wrote too much, or took over `finished_page.LIMIT_S` (240 s), means the conversion's own file is
+  stored, marked out of date. A short document's page the worker makes itself, as a first view would, because
+  starting the child takes longer. Nothing stops it there, so `finished_page.quick` estimates the time first,
+  from the pixels of the pictures and from the length of the result's JSON times the longest text in it (the
+  time of a formula grows with the square of its length), and allows 1.2 s. The slowest documents found that it
+  accepts take about that; of eight real short ones seven are accepted and take under 0.4 s (2026-12-27). The cost is one more start of Python (about 1 s) and the render,
+  nearly all of it encoding the pictures (100 pages with 85 kept as pictures: about 25 s on a quiet
+  machine, 40 s on a busy one). The conversion does not encode them as well: the worker asks it for
+  a page that only names each picture by the SHA-256 of its crop (`pictures_by_name`,
+  `figure_images.by_name`), as only the checks of its words read that page. Stored in place of
+  the finished file it stays that small; only if the first view cannot make the page either is it
+  shown, with the crops themselves put in (`figure_images.filled`, in `routes/jobs.py` `_remade`).
+- *What the web process takes from the other children that read an upload.* At most 256 MB of a part cut out of
+  a PDF or a drawn page (`sandbox.MAX_CONFINED_OUTPUT`; a server whose `MAX_LARGE_UPLOAD_MB` is set above that needs it raised
+  too), 4 MB of an answer in JSON (`sandbox.MAX_JSON_OUTPUT`), and of the upload check the size of the file it
+  was allowed and two lines of 4 KB. A child that writes more is ended, and the step fails as for one that crashed.
 - *Still in the web process.* Not conversions: the sample document's crops (`web/sample.py`,
   once per process, from a file shipped in the repository) and what the review screen cuts
   through `web/page_images.py`, which already uses the probe's child.
@@ -2226,8 +2326,9 @@ the status, and `_job_waiting.html` or `_job_body.html` the rest; the look is in
 `tests/test_job_notices.py`, `tests/test_job_progress.py`.
 
 **The state is said once**, in `#job-status-region`, a polite live region: the label, one line, and
-the one main action (`#next-step`: the review while decisions are open, the download when
-`State.download_in_status`; "Job states" above). Nothing else on the page says the state again.
+the one main action (`#next-step`: the review while decisions are open; when
+`State.download_in_status`, comparing with the PDF until the document is marked as read against it, then the
+download, with the other beside it; "Job states" above). Nothing else on the page says the state again.
 `/jobs/{id}/status` is polled every 3 s while the job waits or converts and answers 204 when nothing
 changed. The answer that says it finished (`data-finished`) also sends the heading and `#job-body`
 out of band, and focus moves to the region only when it was in what went. The box changes for each
@@ -2237,16 +2338,16 @@ step, not for each element, so a screen reader hears each step once.
 
 - The steps (`_job_progress.html`, `#job-progress`) are polled apart from the status, outside the live
   region. Each count moves on its own events: the layout's pages (`layout.analyze(on_page=...)`), the
-  pages read from their pictures (`image_page.run(on_page=...)`), then equations, figures and tables.
-- The estimate is the pages ahead in the worker's claim order, what is left of the jobs converting
-  and the job's own pages, at the pace of the last 20 finished jobs (`views.seconds_per_page`), and
-  is called an estimate. There is no percentage and no finish time.
+  pages read from their pictures (`image_page.run(on_page=...)`), then equations, figures and tables. The last
+  one, `finish`, is the worker's own: the finished file, made once the reading is done.
+- A waiting document says its place in line (`job_page.queue_sentence`). There is no percentage, no
+  estimate and no finish time.
 - How long it has been stands outside the live region (`_wait_note.html`, `JobView.waiting_since`; a
   waiting job that was tried again says nothing, since its upload is not when it began). Past ten
   minutes or twice its own estimate, whichever is more (`job_page.slow_after`), a note in its own
   polite region says it is slow and that nothing is lost.
-- `#last-checked` says when the page last asked. It is outside the live region because a 204 changes
-  nothing on purpose. When a poll fails, `_poll_failed.html` says so.
+- When a poll fails, or one is given up after 40 s or more, `_poll_failed.html` says so. A poll that changes
+  nothing (204) is silent.
 - Without JavaScript the page links to itself, and `?auto=1` reloads it every 15 s, only when chosen.
 - `#notify-box` offers a browser notification. Nothing is asked until its button is pressed, and it is
   sent only when the page is not in front.
@@ -2346,6 +2447,8 @@ under the field and the typed text kept. None of it is logged.
 | `web/queue.py` | the decisions, numbered, in order |
 | `web/compare.py`, `web/speech_diff.py` | what differs in an equation, crop geometry, where two readings differ |
 | `web/page_images.py`, `web/pdf_probe.py` | rendering in a child process |
+| `web/ahead.py` | the next question's pictures, drawn while this one is read |
+| `web/drafts.py` | the last draft of each document, kept in memory for its next request |
 | `web/routes/review.py`, `web/review.py` | the decision POST, Undo, the list view; the rules (order, eligibility, validation, table edits, the review version) |
 | `web/edit_check.py` | an edit checked like a proposal |
 | `web/table_card.py`, `templates/_table_card.html` | the table card |
@@ -2364,20 +2467,25 @@ they are on. The look is in DESIGN.md.
 
 ### The review screen (`/jobs/{id}/review`)
 
-**Order of the page.** In the document the decision comes first (`#decision`), then the optional
-items, "Your decisions", the page tools and the shortcuts (`.optional-area`), then the page
-(`#page-view`) and the notes about it (`.page-notes-area`, outside the sticky pane so it can't
-push the picture out of the window). On a wide screen the grid puts the page at the left.
-Stacked, links lead from the decision to its place on the page and back. Up to 12 decisions
+**Order of the page.** In the document the decision comes first (`#decision`): the question, its
+evidence, the answers and two lines of links. Then comes the page of the PDF (`#page-view`). On a wide
+screen the grid puts the page beside the decision. Stacked, links lead from the decision to its place
+on the page and back. The optional items, the answers given, the page changes and the keyboard shortcuts are in
+the list view, one link away. The notes on a page are on the page's own view (`mode=page`): the page
+reader's before the page's tools (`#about-page-title`), the small ones after the page
+(`.page-notes-area`, outside the sticky pane so it can't push the picture out of the window). A
+question whose page has any links to them ("Notes on page 4"). Up to 12 decisions
 (`MAX_STEPS`) are shown as numbered steps, more as a progress bar, and a single one as neither.
 A heading group, a page group and a same-place group each count as one decision, here and in
 every other count.
 
 **One question for each decision.** `#decision-title` is the question. The evidence follows it,
-then the answers in a `.decision-bar`, in the flow of the page: the main answer as the filled
-button, the others in a fold (`other_ways` in `_review_shared.html`; not folded when they are all
-there is). Each answer says what students get. "More about this item" (`#more-about`) holds the
-confidence, every failed check with its code, and the report link. By kind:
+then the answers as rows (`.answers`), in the flow of the page, and the rest in a fold (`other_ways` in
+`_review_shared.html`; not folded when they are all there is). Each answer says what students get. An
+answer has the filled button only when the PDF's own text gives it (one letter's style,
+`compare.suggest_fix`); where the tool's own output is all there is to judge, the answers have equal
+weight. The confidence, every failed check with its code, and the report link are on the item's card in
+the list view. By kind:
 
 - *Equation.* The crop from the PDF and the proposal at the same scale. The crop is a little wider
   than the equation (`compare.context_clip`), so a letter's weight can be judged against the body
@@ -2391,9 +2499,9 @@ confidence, every failed check with its code, and the report link. By kind:
   there) is never called a difference: the screen asks the reviewer to look at the picture.
   "Compare in words" gives both readings aloud, with the words that differ in `<mark>`; only
   symbols are compared, not the words that carry structure, which a flat text layer can't have.
-  When the proposal changes the meaning, the main answer is the repair (`compare.suggest_fix`,
+  When the proposal changes the meaning, the first answer is the repair (`compare.suggest_fix`,
   offered only when it passes the checks and leaves no meaning-level difference), and accepting is
-  the second one, marked `data-anyway`.
+  the second one.
 - *Symbols the tool was unsure of* (`Element.alternatives`, `web/reading_chips.py`): one button for
   each other reading of a symbol, at most three symbols of three options (`MAX_DOUBTS_PER_READING`,
   `MAX_OPTIONS_PER_DOUBT`), each with how the whole
@@ -2416,7 +2524,7 @@ confidence, every failed check with its code, and the report link. By kind:
   list view) keeps both; marking a figure decorative drops both.
 - *Heading group.* One card for every place the same heading stands, with the first in its band of
   the page (`compare.band_clip`, snapped to whole lines by `pdf_probe.snap_band`). What the page
-  itself suggests is the main answer (`hg.suggest`). The level choice opens by itself when the
+  itself suggests comes first (`hg.suggest`). The level choice opens by itself when the
   proposed level would skip one. Deciding them one by one sends `stay=<group key>`, so the reviewer
   returns to the group while any of it waits. Once decided, `scope=all` changes every heading of
   the group again and leaves alone the ones already that way.
@@ -2483,10 +2591,9 @@ write made, so a write made since refuses it, and an undo is never offered for a
 stored before snapshots held the checks can't be undone, and Undo isn't offered for them. With
 JavaScript the words that had been typed come back as well ("Drafts" below).
 
-**Your decisions** (folded) lists what the reviewer decided, apart from the optional items. Each
-line says what the item is (a heading's words, the start of a description, the equation itself),
-not only its number. The list view separates the reviewer's decisions from what was accepted
-automatically the same way.
+**Your answers**, in the list view, lists what the reviewer decided, apart from the optional items and
+from what was accepted automatically. Each line says what the item is (a heading's words, the start of
+a description, the equation itself), not only its number.
 
 **Edits are checked like proposals** (`web/edit_check.py`): the same cleaning, LaTeX validators,
 conversion, MathML checks, spoken version and cross-checks against the PDF's own text
@@ -2568,8 +2675,8 @@ fix on the page is a link on the picture, in one of these states:
 | An optional item, or a notice about text | dashed frame; its "Note" label on hover, focus or selection |
 | Accepted or decided | dotted frame, only with accepted items shown |
 
-The legend names only the kinds on the page. There is no second list of marks: in the sticky pane
-it took the room of the picture and ran over the footer (WCAG 2.4.11).
+There is no legend and no second list of marks: each mark's name says its kind and state, and in the
+sticky pane a list took the room of the picture and ran over the footer (WCAG 2.4.11).
 
 A mark is two boxes (`web.marks`): an invisible link, at least 24 CSS px each way at the smallest
 size the page is drawn (`.page-frame` is at least 36rem wide and scrolls in its own region) and 44
@@ -2602,11 +2709,23 @@ at most 2000 px), regions at most 1600 px. A render needs a slot (`page_images.r
 before the upload is loaded, so no waiting request holds a copy of the PDF: four for each person
 (`MAX_RENDERS_PER_USER`; a fifth is refused at once, 429 with `Retry-After: 2`) and two children for
 each instance (a request waits at most 3 s, then 503). The web process keeps at most 32 MB of the
-pictures it just made in memory (`CACHE_BYTES`), behind the access check, and drops a job's when it is
-deleted or expires (`forget_job`). Nothing is stored on disk or in the browser (`private, no-store`), and a job past its
-retention time, deleted, or someone else's answers 404. A failed render answers 503 (logged as
+pictures it just made in memory (`CACHE_BYTES`), each for at most an hour (`KEEP_S`), behind the access
+check, and drops a job's when it is deleted (`forget_job`). Nothing is stored on disk or in the browser
+(`private, no-store`), and a job past its retention time, deleted, or someone else's answers 404. A failed render answers 503 (logged as
 `page_image_failed` with a code, no content). `app.js` asks once more after 1.5 s and then says the
 picture could not be shown; the decision still works.
+
+*The next question's pictures* (`web/ahead.py`) are drawn while the person looks at this one. Once a
+review screen is sent, one thread draws the pictures of the question an answer or "Skip" leads to
+(`split.next_pictures`) into the same memory cache, one at a time, with the picture routes' own check that
+the document is this person's to review. A drawing takes no slot. It starts only while no request draws or
+waits to, and then runs to its end (20 s at most, as any drawing) beside the requests that come meanwhile,
+so three children can run at once. Only the last screen of each person counts, and a drawing starts within
+30 s of it or not at all. While more than three people have opened a review screen in the last 30 s
+(`ahead.MOST_PEOPLE`), nothing is drawn ahead. A picture asked for while it is being drawn waits for that
+drawing, 3 s at most, and is then drawn by its own request. Where the guess is wrong (an answer that takes
+the item out of the questions goes to the next note on the page) or nothing was drawn ahead, the picture is
+drawn when it is asked for.
 
 **Page sizes.** The marks need each page's size in points, stored with the result
 (`DocumentResult.page_sizes`). A result stored without them gets them from the PDF once (`sizes` in
@@ -2661,7 +2780,7 @@ stays on the table, with one way on to the next decision when it is settled. The
 After an edit the fix's checks are the ones the review ran (`web.review.table_checks`), so a finding
 stays until it is put right; a failed one is a warning on the change, never a refusal. The `review`
 event gets `change=...` and nothing of the table. The list view's card shows the crop, the proposal
-and the main answers, and sends header and cell changes to the review screen.
+and the answers, and sends header and cell changes to the review screen.
 
 **Rough edges.** *Accept all clean tables* (`POST /jobs/{id}/tables/accept-clean`): with two or more
 tables that wait although nothing was found wrong with them (`web.review.is_clean_table`), one
@@ -2674,17 +2793,20 @@ read goes through the cell's checks as if typed. Items read from a picture of a 
 (`IMAGE_PAGE_REASON`) are never part of a many-item accept, whatever their checks say (ADR 0007,
 point 12).
 
-**Keyboard and focus.** "Skip to the decision" leads to `#decision-title`. The shortcuts N (next), P
+**Keyboard and focus.** "Skip to the question" leads to `#decision-title`. The shortcuts N (next), P
 (previous), A (accept) and E (edit) act on the one card this screen shows; the list view has no such
 card and no shortcuts.
 
 - They are on until turned off (`#shortcuts-on`; `readablestem.review-shortcuts` in `localStorage`;
-  WCAG 2.1.4). On a touch-only device (`(any-hover: none) and (any-pointer: coarse)`) neither the
-  keys nor their list are there unless the choice was stored as "on".
+  WCAG 2.1.4). The switch and the list of keys are at the end of the list view (`#shortcuts`), and
+  "Keyboard shortcuts" in a question's last line opens them. Where the browser keeps nothing for the
+  site the choice stays in the tab's `window.name`, so it holds until the tab is closed. On a touch-only
+  device (`(any-hover: none) and (any-pointer: coarse)`) the keys are off and the link is not there
+  unless the choice was stored as "on".
 - A key does nothing with a modifier held, while an input method is composing, behind an open
   dialog, or in a field. A key with nothing to act on says so in `#decision-notice`.
-- A never answers. It moves focus to the main answer (`mainAnswer`: the first filled button of the
-  bar, the open choices or the open fold) and says which one it is; Enter chooses it. So a slip of
+- A never answers. It moves focus to the main answer (`mainAnswer`: the filled button, else
+  the first answer) and says which one it is; Enter chooses it. So a slip of
   the hand decides nothing, whatever the card is.
 - After N or P focus goes to the new question (`readablestem.focus-decision` in `sessionStorage`).
 
@@ -2699,15 +2821,14 @@ card and no shortcuts.
 - *The page region* is scrolled so the selected mark is in its visible part. The window is not
   moved to do it: side by side the pane is as high as the space under the header (`--page-top`,
   measured once, so after scrolling it is about a header's height shorter than it could be).
-- *Enlarge* opens a crop in a dialog (without script, the picture itself), and *Fit the page to the screen width* is
-  kept for the tab. A crop box is a tab stop only while its picture is wider than the box.
+- *Enlarge* opens a crop in a dialog (without script, the picture itself), and *Fit* or *Zoom in* for the page is
+  kept for the tab. A crop box is a tab stop only while its picture is wider than the box. A picture that
+  did not load says so and loses its Enlarge.
 
-- *The answer bar stays in reach.* `.decision-bar` is sticky at the foot of a window at least 64rem
-  wide and 50rem high; in a smaller one it stands after the evidence, where it covers nothing.
-  `scroll-padding-bottom` keeps what takes focus clear of it. For a figure the bar says
-  that it answers for the alt text, the longer description and the data table.
+- *Nothing floats over a form.* The answers stand after the evidence in the flow, so they cover no
+  label, field or focus ring.
 
-**Comparing whole pages** (`mode=page`, "Compare it with the PDF, page by page" on the job page).
+**Comparing whole pages** (`mode=page`, "Compare with the PDF" on the job page).
 Beside the picture of the PDF page (above it on a narrow screen) stands that page as students get it: a
 frame of `GET /jobs/{id}/preview?page=N`, which is the student page cut at its page breaks
 (`web/page_cut.py`), so Tab and a screen reader meet nothing but that page in it. "Change page N" is
@@ -2881,8 +3002,9 @@ symbol-list and bulk accepts, an undo), `page_edit` (a page edit), `language`, `
 `contact`, `rerun` (the worker finished a job that already had a file) and `converted` (the
 first file of a job or the sample: sets the time, leaves the count at 1). A write that leaves the
 output alone (keeping the document 7 more days, adding or removing a share, a download) does not
-call it. The lazy render of a stale page (`routes.jobs.current_file`, also the one a new release
-causes) writes the stamp from the job and does not count. The counter is separate from
+call it. The file made at the end of a conversion (`web.finished_page`) and the lazy render of a stale
+page (`routes.jobs.current_file`, also the one a new release causes) write the stamp from the job
+and do not count. The counter is separate from
 `result_version`, which stays what the review forms read; the draft confirm reads this one.
 
 **A decision is one transaction**: lock the job row, refuse a form from an out-of-date page
@@ -2901,13 +3023,16 @@ Canvas version. Every route that hands out a file or a word about it goes throug
 decisions, their role), makes the file again (`pipeline.assemble.render_html`, and its static checks,
 `result_json.html_checks`) if it is out of date, asks again, and reads the
 bytes, the name, the banner and the draft question from that same row. The render runs with no
-lock held, and the file is stored only if nothing it was made from changed meanwhile (the
-status, the attempt, `result_version` and `output_version` unchanged); otherwise it is made
+lock and no database connection held, and the file is stored only if nothing it was made from
+changed meanwhile (the status, the attempt, `result_version` and `output_version` unchanged); otherwise it is made
 again from the newer row. The third and last try holds the row's lock, so it always ends with
 the current file, and a slow render makes a review click wait only then. A zip asks for each
 document in the same way, and leaves out one that stopped being ready while the others were
 made. A run of clicks therefore costs one render, not one each, and the figure images in it are kept
-per crop (`pipeline.figure_images`, 15 minutes, 64 MB).
+per crop (`pipeline.figure_images`, 15 minutes, 64 MB). After a restart, a pause or somebody else's
+deletion (which empties that memory) the images are read back from the stored file itself, which holds
+every one of them: `jobs.pictures` keeps, for each image, the SHA-256 of its crop and of its bytes in the
+file (about 130 bytes an image, no content), so only a picture that changed is encoded again.
 
 A page made by an older renderer is out of date in the same
 way: the page carries the render version in its head (`<meta name="readablestem-render">`,
@@ -3058,21 +3183,23 @@ names its own headings' ids there, so an id and its entry change together.
 
 **The stored demo** is three committed files in `web/demo/`: `report.json` (the result),
 `index.html` (the page) and `source.pdf`. `/demo`, `/demo/listen`, `/demo/compare`, the sample
-document and the landing page's "Hear the difference" all come from them. No page asks a model.
+document and the landing page's table of what a screen reader says all come from them. No page asks a model.
 
 `/demo/compare` shows the parts named at the top of `routes/demo_compare.py`: `PAGES` (pages of the
-PDF) and `EQUATIONS` (element ids). The page's text says nothing about the document that is not
-read from the result. Its pictures are drawn by the first request for each and kept in memory; only the
+PDF). "What a screen reader says" takes every numbered equation and every figure of the result, and the
+landing page's heading, so nothing is chosen for it. The page's text says nothing about the document that is not
+read from the result. The parts of the page and its pictures are made by the first request for each and kept
+in memory, once however many ask at the same moment (`web/once.py`); only the
 pictures the page shows have an address. The converted side is the demo's own HTML under the demo's own
-stylesheet, held to its box. An id the result no longer has is left out of the page, and
-`tests/test_demo_compare.py` fails.
+stylesheet, held to its box. A page the result no longer has makes
+`tests/test_demo_compare.py` fail.
 
 After converting the demo again (`readablestem demo build`, [eval.md](eval.md) "Public demo"):
 
-1. Run `tests/test_demo_compare.py`. If it fails, choose new `PAGES` and `EQUATIONS`. Look at the page
+1. Run `tests/test_demo_compare.py`. If it fails, choose new `PAGES`. Look at the page
    either way: the choice is editorial.
-2. Run `scripts/hero_assets.py` and `scripts/hero_screenshot.py`, and commit what they write. Both name
-   the equation they use.
+2. Run `scripts/hero_assets.py --font` and commit what it writes. It names the pieces it uses by their
+   ids.
 3. Commit, then run `scripts/page_dates.py` and commit `page_dates.json`.
 
 **Search engines and AI crawlers.** `PUBLIC_PAGES` in `web/seo.py` is the one list of public pages:
@@ -3092,11 +3219,10 @@ account's day, from the money it may spend, `deps.open_allowance`), `_handwritin
 landing page and the offices summary type part of the December results themselves, and all three take
 their numbers from [eval-whole-pages.md](eval-whole-pages.md): change them together.
 
-**Pictures of the product.** `web/static/hero/product.png` is `/demo` in Chromium
-(`scripts/hero_screenshot.py`): take it again when the demo or the student page looks different
-([deploy-railway.md](deploy-railway.md), "Ship a new version"). "Hear the difference" is built by
-`scripts/hero_assets.py` from `web/demo/`: a crop of one equation, its text layer, MathML, readings
-and a font subset, written to `web/static/hero/` and `vendor/fonts/`. The icons and the social card
+**The landing page's evidence.** The table "what a screen reader says" and the example question are
+built by `scripts/hero_assets.py` from `web/demo/`: crops of the PDF page, what its text layer says,
+the stored MathML and readings, and a font subset, written to `web/static/hero/` and `vendor/fonts/`.
+Run it again when the demo is converted again. The icons and the social card
 are drawn from `web/static/icon.svg` by `scripts/brand_icons.py`, offline; run it after a change to
 the mark, the accent or the card's words.
 
@@ -3120,7 +3246,8 @@ Cache-Control: no-store            (everything except /static/; page images:
                                    (/static/: public, max-age=31536000, immutable for
                                     hashed names and vendor/ files, public, max-age=3600
                                     with an ETag otherwise; /demo: public,
-                                    max-age=3600 with an ETag and 304s; the pictures
+                                    max-age=3600 with an ETag and 304s;
+                                    /demo/pictures/: public, max-age=3600; the pictures
                                     and stylesheet of /demo/compare: public,
                                     max-age=86400, at addresses that change with the
                                     demo's files)
@@ -3192,12 +3319,16 @@ labeled navigation, a unique title (prefixed "Error:" when a form has errors), a
 control, error summaries linked to fields, visible focus rings, and status written in words, not
 color alone.
 
-**Polling** (`web/poll.py`). htmx asks for a fragment every 3 s: the job's status and, separately,
-its list of steps; My documents and a course while something converts; the batch page. An unchanged
-fragment is a 204, a hidden tab does not ask, and a fragment address opened by itself redirects to its
-page. The job page's status region is a polite live region that changes per step, not per element;
-the counts are in the list of steps outside it. While htmx polls, the fragment carries a `<title>`
-that htmx moves into the document title.
+**Polling** (`web/poll.py`). htmx asks for a fragment every 3 s: the job's status and, separately, its
+list of steps; My documents and a course while something converts; the batch page. An unchanged fragment
+is a 204, and a fragment address opened by itself redirects to its page. A hidden tab does not ask, with
+one exception: the job's status, at most every 15 s, while the notice below is on and the browser allows
+it. A poll is given up after 10 s without its answer, so a connection that died does not stop the next
+one. After each one given up the next has twice the time, up to 60 s, and it keeps twice what a slow
+answer took, so a slow server's answer still arrives. No other request has a limit. The job page's
+status region is a polite live region that changes per step, not per element; the counts are in the list
+of steps outside it. While htmx polls, the fragment carries a `<title>` that htmx moves into the
+document title.
 
 **When a job finishes** the region says so, and the heading and the body of the page are swapped in
 the same answer ("The job page"). The page is not reloaded under the reader, which would send a
@@ -3207,8 +3338,11 @@ that page, shows one browser notice with the third when the tab is in the backgr
 permission question is asked only when the button is used. Nothing is sent to the server, and there is
 no email: the app has no mail provider in production.
 
-**A poll that fails** is said once, in the page's polite live region (`_poll_failed.html`, `app.js`
-"A poll that fails"); the next poll that succeeds hides it.
+**A poll that fails** (the server cannot be reached, or answers an error) is said once, in the page's
+polite live region (`_poll_failed.html`, `app.js` "The requests a page makes by itself"); the next poll
+that succeeds hides it. A poll given up may only be slow, so silence is said once one was given up after
+40 s: normally the third in a row, after about 70 s. Coming back to a tab that asked while it was hidden starts over: it asks at once or
+within 3 s, and a failure is said again.
 
 **Without JavaScript** the status page does not reload by itself, because a reload the user did not
 choose sends a screen reader back to the top each time (WCAG 2.2.1, failure F41). It has a link that
@@ -3291,6 +3425,20 @@ test fails when a table with a user id is added without it.
   keepalives that find a dead connection within about a minute, 15 s for a row lock
   (`lock_timeout`), 10 minutes for a transaction left idle. A request or job step that hits
   one fails alone instead of holding a connection for ever.
+- A request holds one database connection at a time. One that held a connection and asked the
+  pool for another would wait for a request that does the same: ten of them (`make_engine`)
+  stop every page for 30 seconds. So code that runs inside a session reads over that session's
+  connection (`db.read_scope`), and what must commit on its own, such as a hold on the day's
+  money, is done with no session open. `tests/test_audit_authz.py` walks the routes for it.
+- A request that draws a document holds no connection while it draws (`web/drawing.py`): a
+  100-page document takes seconds, and ten such requests would stop every other page. It waits for
+  a turn, reads what the page is made from, gives the connection back and draws. In the web process
+  two long documents and four short ones are drawn at once; short is up to 20 pages with up to 4 MB
+  of stored pictures, about half a second, so nobody waits for it behind somebody else's large ones.
+  One request waits 60 seconds in all, also for another request that draws the same draft; then it
+  gets the same page as one that finds no connection. After the drawing the document, the right to
+  it and its state are asked for again (`current_file`). Only a request that locked its document's
+  row keeps the connection: a new title, contact or language, and the third try of `current_file`.
 - SQLite has no row locks. A read that asks for one (`with_for_update`) begins its
   transaction with `BEGIN IMMEDIATE`, which takes the database's write lock, so two writers
   that read a row before changing it run one after the other, as on Postgres; two review

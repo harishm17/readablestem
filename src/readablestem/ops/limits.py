@@ -53,6 +53,10 @@ CHARS_PER_TOKEN = 4
 # A job cap this many times a full-size normal document is no longer "stops a runaway".
 RUNAWAY_FACTOR = 25
 
+# What is set aside for a page while two documents convert, in planning rates
+# (`set_aside_usd`): the dearest recorded file cost 1.8 of them a page.
+SET_ASIDE_FACTOR = 2.0
+
 
 @dataclass(frozen=True)
 class Finding:
@@ -191,6 +195,20 @@ def affordable_concurrency(
     return max(1, min(wanted, int(min(room) // largest)))
 
 
+def planning_page_usd(settings: Settings) -> float:
+    """What a page costs on average with the steps that are on."""
+    if settings.feature_page_reader and settings.feature_second_look:
+        return round(PLANNING_USD_PER_PAGE + SECOND_LOOK_USD_PER_PAGE, 3)
+    return PLANNING_USD_PER_PAGE
+
+
+def set_aside_usd(settings: Settings, pages: int, *, image_pages: bool = False) -> float:
+    """What `pages` pages of a dear document cost: kept free for a document while another one
+    converts beside it (`web.spend.DbSpendGuard.short_of`)."""
+    usd = pages * SET_ASIDE_FACTOR * planning_page_usd(settings)
+    return max(usd, settings.image_pages_estimate(pages)) if image_pages else usd
+
+
 def run_cap_problem(settings: Settings, cap_usd: float, workers: int) -> str | None:
     """Why a run cap of `cap_usd` cannot be set for `workers` steps at once, or None: it is
     below one worst-case reservation for each of them, so the steps that fit would be
@@ -218,9 +236,7 @@ def spend_findings(settings: Settings) -> list[Finding]:
     def warning(text: str) -> None:
         out.append(Finding("warning", f"{text}; {who}"))
 
-    page_usd = PLANNING_USD_PER_PAGE
-    if settings.feature_page_reader and settings.feature_second_look:
-        page_usd = round(page_usd + SECOND_LOOK_USD_PER_PAGE, 3)
+    page_usd = planning_page_usd(settings)
     normal_job = settings.max_pages_per_job * page_usd
     # What a full-size job is really allowed (`web.worker.job_caps`): the job cap, lowered by
     # the page cap times the page count.

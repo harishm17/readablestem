@@ -407,6 +407,9 @@ UNGUARDED_CONSTANTS: dict[str, dict[str, str]] = {
         "TIMEOUT_S": _WAIT,
     },
     "readablestem.pipeline.page_reader_figures": {"TIMEOUT_S": _WAIT},
+    "readablestem.pipeline.page_reader_pass": {
+        "MAX_PICTURES_KEPT": "memory only: a page past it has the same picture drawn again",
+    },
     "readablestem.pipeline.page_reader_layer_check": {
         "HEAD_BAND": "imported from `page_reader_build`, where it is guarded",
         "MARGIN_BAND": "imported from `layout.furniture`, where the band is defined",

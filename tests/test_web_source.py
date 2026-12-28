@@ -398,6 +398,7 @@ def test_with_the_word_switch_on_a_docx_is_read_from_the_file_and_not_made_into_
         equation = next(f for f in result.fixes if f.kind is Kind.EQUATION)
         assert equation.status is Status.ACCEPTED and equation.equation is not None
         assert "web version of a Word file" in (done.html or "")
+        assert f'id="cmp-{job_id}"' not in client.get("/app").text  # no PDF to compare it with
         page = client.get(f"/jobs/{job_id}").text
         assert "was read from the file itself" in page and "turned into a tagged PDF" not in page
         # No compile witness ran for a source: the page says so beside how the file was read,

@@ -44,8 +44,9 @@ from __future__ import annotations
 
 import logging
 from collections import Counter
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field, replace
+from functools import cached_property
 from typing import Annotated, Any
 from urllib.parse import parse_qsl, urlencode
 
@@ -74,6 +75,7 @@ from readablestem.pipeline.validate import ALT_MAX_CHARS
 from readablestem.web import (
     bulk_accept,
     events,
+    evidence,
     heading_groups,
     inventory,
     listen,
@@ -88,7 +90,12 @@ from readablestem.web import (
     shares,
     strings,
 )
-from readablestem.web.compare import is_omitted_writing, region_pixels
+from readablestem.web.compare import (
+    compare_equation,
+    is_omitted_writing,
+    region_pixels,
+    suggest_fix,
+)
 from readablestem.web.db import Blob, Job, ReviewEdit, session_scope
 from readablestem.web.deps import (
     ELEMENT_ID,
@@ -118,6 +125,7 @@ from readablestem.web.messages import (
     source_item_notes,
 )
 from readablestem.web.page_edits import StructureChange
+from readablestem.web.reading_chips import other_reading_for
 from readablestem.web.review import (
     DESCRIBE,
     GROUP_SLUGS,
@@ -206,24 +214,25 @@ DONE_MESSAGES = {
     DESCRIBE: "Your description is now the alt text of the picture: students using a screen "
     "reader hear it.",
 }
+STYLE_SAVED = "Saved: "  # "Saved: bold d.", for the question "Should the d be bold here?"
 DESCRIPTION_REMOVED = "The description was taken away."
 # A figure's text: "Save changes" settles it; "Save for later" keeps it waiting.
 FIGURE_SAVED_ACCEPTED = "Saved. Students get your description."
 FIGURE_SAVED_DECORATIVE = "Saved as decoration: screen readers skip it."
 FIGURE_SAVED_OPEN = (
-    "Saved for later. This figure still needs your decision: choose Looks right when the "
+    "Saved for later. This figure still needs your answer: choose Looks right when the "
     "alt text is right."
 )
 # ... and the same for writing the reading left out (`compare.is_omitted_writing`).
 WRITING_SAVED_ACCEPTED = "Saved. Students now hear your words for this writing."
 WRITING_SAVED_OPEN = (
-    "Saved for later. This writing still needs your decision: choose Looks right when your "
+    "Saved for later. This writing still needs your answer: choose Looks right when your "
     "words are right."
 )
 # A table edit: the decision stays open while a required check fails (web.review
 # `table_still_open`), and the grid read from the PDF is not checked against itself.
 TABLE_OPEN = (
-    "Saved. A check still finds something wrong with this table, so it waits for your decision."
+    "Saved. A check still finds something wrong with this table, so it waits for your answer."
 )
 TABLE_OPEN_NO_TEXT = (
     "Saved. The PDF has no text to check this table against. Compare the rest with the picture, "
@@ -603,9 +612,8 @@ class ReviewItem:
     # What a screen reader gets from the PDF for an equation: its text layer ("" when
     # the PDF has none). Shown only to the job's owner, on the review screens.
     text_layer: str = ""
-    # What "Hear this" speaks for the decision (`web.listen.hear_for`): the proposal and, for
-    # an equation, how the PDF's text layer reads. None when there is nothing to play.
-    hear: listen.Hear | None = None
+    # Makes `hear`, when a page asks for it.
+    speak: Callable[[], listen.Hear | None] = lambda: None
     # A page (or handwriting) kept as a picture (`web.review.is_kept_image`): its card says
     # what it is now and offers no figure form (its one decision is the page group's).
     kept_image: bool = False
@@ -630,6 +638,14 @@ class ReviewItem:
     can_not_equation: bool = False
     # ... and the tool read no equation from it: the card says what it can do instead.
     no_proposal: bool = False
+
+    @cached_property
+    def hear(self) -> listen.Hear | None:
+        """What "Hear this" speaks for the decision (`web.listen.hear_for`): the proposal and,
+        for an equation, how the PDF's text layer reads. None when there is nothing to play.
+        Reading an equation aloud is most of the work of a card, so it is done where the button
+        is printed and not for every item built."""
+        return self.speak()
 
     @property
     def offers_accept(self) -> bool:
@@ -1259,7 +1275,7 @@ def _item(
         text_layer=(element.text or "").strip()
         if element is not None and fix.kind is Kind.EQUATION
         else "",
-        hear=listen.hear_for(
+        speak=lambda: listen.hear_for(
             fix.kind.value,
             speech=fix.equation.speech if fix.equation else None,
             alt=fix.figure.alt if fix.figure else None,
@@ -1673,7 +1689,7 @@ class DecisionFilter:
             what.append(f"on page {self.page}")
         tail = f": {' '.join(what)}" if what else ""
         if not self.shown:
-            return f"No decision matches{tail}. {self.total} {n} in all."
+            return f"No question matches{tail}. {self.total} {n} in all."
         return f"Showing {self.shown} of {self.total} {n}{tail}."
 
 
@@ -1921,10 +1937,9 @@ def decider_names(
     return {e: names[u] for e, u in last.items() if e in decided and u in names}
 
 
-def name_decider(item: ReviewItem, name: str | None) -> None:
-    """Say who decided `item` when it was not the reader."""
-    if name is not None:
-        item.status_label = item.status_label.replace(" by you", f" by {name}")
+def by_decider(words: str, name: str | None) -> str:
+    """An item's state (`status_words`), saying who decided it when it was not the reader."""
+    return words if name is None else words.replace(" by you", f" by {name}")
 
 
 def _name_deciders(
@@ -1933,7 +1948,7 @@ def _name_deciders(
     """An item someone else decided says so ("Accepted by Sam"), not "by you"."""
     names = decider_names(request, job_id, user, {i.element_id for i in items.values() if i.by_you})
     for element_id, name in names.items():
-        name_decider(items[element_id], name)
+        items[element_id].status_label = by_decider(items[element_id].status_label, name)
 
 
 def _page(
@@ -2031,6 +2046,15 @@ def _page(
         units = [u for u in parts.shown("decisions", g.slug) if u in g.units]
         if units or (not g.units and parts.number == 1):
             shown_groups.append(replace(g, units=units, of=len(g.units)))
+    words = evidence.EvidenceFinder(result)
+
+    def in_words(item: ReviewItem) -> evidence.Evidence | None:
+        """ "Compare in words" on a card, worked out only for the cards this view draws."""
+        fix = words.first_fix.get(item.element_id)
+        if fix is None:
+            return None
+        return words.find(fix, item.speech or "", other_reading_for(fix))
+
     context: dict[str, Any] = {
         "note_rows": note_rows,
         # Accept many at once (web.bulk_accept), and the filter of the decision list.
@@ -2058,6 +2082,8 @@ def _page(
         # Open for the reader the job page sent here ("Look at the optional items").
         "optional_open": where == "optional-checks"
         or any(item.open for item in parts.shown("optional")),
+        "in_words": in_words,
+        "evidence_image_only": evidence.IMAGE_ONLY,
         "mine": mine,
         "mine_shown": parts.shown("decided"),
         "mine_open": any(item.open for item in parts.shown("decided")),
@@ -2218,7 +2244,7 @@ def _stale_page(
     )
 
 
-ALREADY_SAVED = "Already saved: this item has that decision. Nothing was saved twice."
+ALREADY_SAVED = "Already saved: this item has that answer. Nothing was saved twice."
 
 
 def _already_saved(
@@ -2460,6 +2486,7 @@ def review_action(
             result = DocumentResult.model_validate(job.result_json or {})
             element_id = element_ref(result, element_id)
             refuse_stale(session, job, version, written_with(result, element_id))
+            style = _style_chosen(result, element_id, action, form) if view != LIST_VIEW else ""
             change_made = apply_review(
                 result,
                 element_id,
@@ -2505,7 +2532,7 @@ def review_action(
     )
     table = change_made.fix.kind is Kind.TABLE
     element = next((e for e in result.elements if e.id == element_id), None)
-    message = done_message(change_made, element, result.origin)
+    message = style or done_message(change_made, element, result.origin)
     message += _moved_message(change_made.moved, item_numbers(result))
     flash(request, message, element_id=element_id, kind="success")
     if view != LIST_VIEW:
@@ -2530,6 +2557,25 @@ def review_action(
         return _split_redirect(owned_id, result, stay or element_id)
     response = RedirectResponse(_landing(owned_id, result, element_id), status_code=303)
     return keep_filter(response, flt)
+
+
+def _style_chosen(
+    result: DocumentResult, element_id: str, action: str, form: dict[str, str]
+) -> str:
+    """ "Saved: bold d.": what the answer to "Should the d be bold here?" was, read from the
+    equation before it is changed; "" for any other answer."""
+    fix = result.fix_for(element_id)
+    element = next((e for e in result.elements if e.id == element_id), None)
+    if fix is None or fix.kind is not Kind.EQUATION or not fix.pending or element is None:
+        return ""
+    asked = suggest_fix(element, fix, compare_equation(element, fix))
+    if asked is None:
+        return ""
+    if action == "accept":
+        return f"{STYLE_SAVED}{asked.now} {asked.letter}."
+    if action == "edit" and form.get("latex") == asked.latex:
+        return f"{STYLE_SAVED}{asked.style} {asked.letter}."
+    return ""
 
 
 def list_query(raw: str) -> str:
@@ -2666,7 +2712,7 @@ def _one_answer_action(
     try:
         if action != ("accept" if same else "reject"):
             message = (
-                "Keep all of them, or open one to decide it on its own."
+                "Keep all of them, or open one to answer it on its own."
                 if same
                 else "Choose “Keep”: these pictures have nothing else to accept."
             )
@@ -2699,12 +2745,12 @@ def _one_answer_action(
     if n and same:
         message = f"Kept {n} as they are."
         if outcome.left:
-            message += f" {len(outcome.left)} left to decide one by one."
+            message += f" {len(outcome.left)} left to answer one by one."
     elif n:
         kept = "Kept as a picture" if n == 1 else f"Kept {n} as pictures"
         message = f"{kept}, marked “Not converted”."
     else:
-        message = "Nothing changed: none of these were waiting for a decision."
+        message = "Nothing changed: none of these were waiting for an answer."
     flash(
         request,
         message,
@@ -2731,7 +2777,7 @@ def _group_message(action: str, level: str, outcome: GroupOutcome, *, every: boo
     if not n:
         if every:
             return "Nothing changed: these headings were already like that."
-        return "Nothing changed: none of these headings were waiting for a decision."
+        return "Nothing changed: none of these headings were waiting for an answer."
     if every:  # after "Repeated heading “Teacher Support”: " (the notice's label)
         message = GROUP_REDONE.get(action, "Done.").format(n=n, level=level)
     else:
@@ -2876,7 +2922,7 @@ def undo_offer(request: Request, job_id: str, user: CurrentUser, version: int) -
         return can_undo(last_write(session, job_id, version), user.id)
 
 
-UNDO_PENDING = "Undone. {it} waiting for your decision again."
+UNDO_PENDING = "Undone. {it} waiting for your answer again."
 UNDO_BACK = "Undone. {it} back as {was}."
 UNDO_ITEM = "Undone. It is back as it was."
 

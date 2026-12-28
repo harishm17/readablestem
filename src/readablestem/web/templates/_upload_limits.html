@@ -14,7 +14,9 @@
   <div><dt>Daily limits</dt><dd>{% if signup_open %}A new account can convert
     {% include "_new_account_pages.html" %}. Pages over the limit stay in
     the document as pictures, and you can convert them the next day.{% if invited_page_quota %} An invited account
-    can convert up to {{ invited_page_quota }} pages a day.{% endif %}
+    can convert up to {{ invited_page_quota }} pages a day.{% if contact_email %} To ask for one, write to
+    <a href="mailto:{{ contact_email }}">{{ contact_email }}</a>.{% elif feedback_url %} To ask for one,
+    <a href="{{ feedback_url }}">send feedback</a>.{% endif %}{% endif %}
     {% elif invited_page_quota %}You can convert {{ invited_page_quota }} pages a day.
     {% endif %}
     On a busy day, conversions can wait until the next one. Limits reset at midnight UTC.</dd></div>

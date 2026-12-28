@@ -203,7 +203,7 @@ class Settings(BaseSettings):
     # installed (web/sandbox_status.py); LaTeX source features take effect only after a PASS.
     sandbox_probe_at_startup: bool = True
     sandbox_probe_timeout_s: int = Field(default=240, gt=0)
-    # Uploads taken in at once per instance (one per user); see web/uploads.py.
+    # Uploads checked and stored at once per instance (one per user); see web/uploads.py.
     max_concurrent_uploads: int = Field(default=3, gt=0)
     # Stored bytes (web/storage.py): uploads live in Postgres on a volume of fixed size (5000 MB,
     # .railway/railway.ts), and with 50 and 100 MB uploads one person could fill it. Per person,
@@ -253,6 +253,9 @@ class Settings(BaseSettings):
     # Run the background worker thread inside the web process (one web service).
     run_worker: bool = True
     worker_poll_s: float = Field(default=2.0, gt=0)
+    # Documents converted at the same time. 1: one after the other, for a machine or a model that
+    # two are too much for; it needs a restart, not a new version.
+    conversions_at_once: int = Field(default=2, ge=1, le=2)
     # Load the table detector and the structure model when the worker starts (production
     # only), while it waits for its first job, instead of inside that job: 4-5 s off the
     # first conversion after every start. Only for a conversion run in the web process: the

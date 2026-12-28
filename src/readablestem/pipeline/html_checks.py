@@ -302,8 +302,26 @@ def _skips_a_level(levels: list[int]) -> bool:
     return any(b > a + 1 for a, b in pairwise(levels))
 
 
+# An embedded picture, as the page's `<img>`s are written, and its data: base64 up to the quote.
+_PICTURE = re.compile(r'<img src="data:image/[a-z]+;base64,([A-Za-z0-9+/]*+=*+)"')
+
+
+def _without_pictures(html: str) -> str:
+    """The page without the data of its pictures: most of many pages, and nothing a rule reads.
+    Only base64 letters between their data URL's comma and its closing quote are left out, so
+    whatever a document puts there, no character that is not text goes unseen. One picture is
+    one step: a search holds the interpreter's lock until it ends, and one over a page of 29 MB
+    kept every other request waiting for seconds."""
+    parts, at = [], 0
+    for picture in _PICTURE.finditer(html):
+        parts.append(html[at : picture.start(1)])
+        at = picture.end(1)
+    return "".join([*parts, html[at:]])
+
+
 def static_checks(html: str) -> list[Check]:
     """One Check per rule (see the module docstring). Content-free: codes only."""
+    html = _without_pictures(html)
     doc = _Collector()
     doc.feed(html)
     doc.close()

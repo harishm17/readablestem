@@ -3228,6 +3228,7 @@ def _speak_children(node: ET.Element) -> list[str]:
     kids = list(node)
     _mark_row(kids)
     chemistry = speech_chem.is_chem_row(kids)
+    bonds = None if chemistry else speech_chem.lone_bonds(kids)
     i = 0
     while i < len(kids):
         if i == len(kids) - 1 and _ends_a_proof(kids):
@@ -3244,7 +3245,7 @@ def _speak_children(node: ET.Element) -> list[str]:
         if found is None and chemistry:
             found = speech_chem.read_at(kids, i, _speak)
         elif found is None:
-            found = speech_chem.capital_run_words(kids, i) or speech_chem.lone_bond(kids, i)
+            found = speech_chem.capital_run_words(kids, i) or (([bonds[i]], 1) if bonds else None)
         said, count = found or (_speak(kids[i]), 1)
         if i > 0 and _mixed_number(kids[i - 1], kids[i]):
             words.append("and")

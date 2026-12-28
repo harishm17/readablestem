@@ -17,7 +17,7 @@ a time), content-free by construction: no column can hold text from a document.
 from __future__ import annotations
 
 import uuid
-from collections.abc import Callable, Generator
+from collections.abc import Callable, Generator, Iterator
 from contextlib import contextmanager
 from datetime import UTC, date, datetime
 from enum import StrEnum
@@ -25,6 +25,7 @@ from typing import Any
 
 from sqlalchemy import (
     JSON,
+    BindParameter,
     Boolean,
     CheckConstraint,
     Date,
@@ -52,6 +53,7 @@ from sqlalchemy.orm import (
     sessionmaker,
     undefer,
 )
+from sqlalchemy.util import LRUCache
 
 from readablestem.core import structure_move
 
@@ -223,6 +225,10 @@ class Job(Base):
     # render, not one each (`web.routes.jobs.current_file`). True: `html` and the checks in
     # `result_json` are from before the last review write.
     html_stale: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    # Which crop each picture inside `html` was made from, by hashes only
+    # (`pipeline.figure_images.recorded`), so making the file again takes the pictures that did
+    # not change from the file before it. NULL: they are encoded again, once. Deleted with the job.
+    pictures: Mapped[dict | None] = mapped_column(JSON, deferred=True)
     # A revised upload (T3-2): the id of the earlier version whose decisions were to be
     # carried over (`web.carry`), not a foreign key (the earlier version may be deleted
     # first), and what happened to them: element ids and counts, never text
@@ -284,9 +290,12 @@ class Job(Base):
 
     @property
     def file_current(self) -> bool:
-        """The stored HTML says what the stored result says. A first conversion's file is marked
-        out of date only so that it is made again with its version line
-        (`output.output_changed`)."""
+        """The stored HTML says what the stored result says, or nobody has decided anything since
+        the conversion. A first conversion's file is marked out of date when no page was made
+        before it was stored (it is then the conversion's own, without its version line and with
+        its pictures only named: `figure_images.filled`), or when something it says, such as the
+        title, changed while the page was made (`web.finished_page`). `routes.jobs.current_file`
+        makes it again either way."""
         return not self.html_stale or (self.output_version or 1) == 1
 
     @property
@@ -348,6 +357,24 @@ class Blob(Base):
     job: Mapped[Job] = relationship(back_populates="blobs")
 
     __table_args__ = (UniqueConstraint("job_id", "kind", "element_id", name="uq_blob_slot"),)
+
+
+# Crops read back from the database at once. The driver holds what it fetches and the row made of
+# it, and a photographed page's crop is 4 to 8 MB.
+CROPS_READ_AT_ONCE = 4
+
+
+def stored_crops(session: Session, job_id: str) -> Iterator[tuple[str, bytes]]:
+    """Each stored picture of a job, `(element id, PNG)`, a few read at a time: all of them can
+    be `isolated_convert.MAX_KEPT_BYTES`, and one query for all held them two times more."""
+    rows = session.execute(
+        select(Blob.element_id, Blob.content)
+        .where(Blob.job_id == job_id, Blob.kind == "crop")
+        .execution_options(yield_per=CROPS_READ_AT_ONCE)
+    )
+    for element_id, png in rows:
+        if element_id:
+            yield element_id, png
 
 
 def upload_of(session: Session, job_id: str) -> bytes | None:
@@ -625,7 +652,10 @@ class PendingUpload(Base):
     filename: Mapped[str] = mapped_column(String(255))
     pages: Mapped[int] = mapped_column(Integer)
     size_bytes: Mapped[int] = mapped_column(Integer)
-    content: Mapped[bytes] = mapped_column(LargeBinary)
+    # The file, up to `MAX_LARGE_UPLOAD_MB`, deferred like `Job.result_json`: listing, checking or
+    # deleting a waiting file does not load it. What reads it asks for it with the row
+    # (`routes.parts.owned_pending`); a detached row cannot fetch it.
+    content: Mapped[bytes] = mapped_column(LargeBinary, deferred=True)
     # The choices made with the upload, applied to every part: the course, exam mode, how
     # long to keep the documents.
     course_id: Mapped[str | None] = mapped_column(
@@ -879,6 +909,36 @@ class RequestToken(Base):
 # --------------------------------------------------------------------------- engine
 
 
+# A text column up to this long holds ids, codes and hashes. The exceptions, a notation entry's
+# symbols (64), are never compared or set in a statement: one that did would be kept.
+CODE_LENGTH = 64
+
+
+class StatementCache(LRUCache[Any, Any]):
+    """SQLAlchemy's cache of compiled statements, without the ones that hold somebody's text.
+
+    The library keeps the first statement of each form with the values it was sent, for as long
+    as the form stays in the cache. So the address in `User.email == email`, or a whole page in
+    an UPDATE, stayed in the process after the account or document was deleted. A statement with
+    a value of a free-text, JSON or bytes column still runs, but is compiled again each time.
+    One written with a named `bindparam`, its value passed beside it, holds nothing and is kept.
+    """
+
+    __slots__ = ()
+
+    def __setitem__(self, key: Any, value: Any) -> None:
+        if not any(_holds_text(bind) for bind in value.binds.values()):
+            super().__setitem__(key, value)
+
+
+def _holds_text(bind: BindParameter[Any]) -> bool:
+    if bind.value is None:
+        return False
+    if isinstance(bind.type, String):  # Text is one too, with no length
+        return bind.type.length is None or bind.type.length > CODE_LENGTH
+    return isinstance(bind.type, JSON | LargeBinary)
+
+
 def make_engine(database_url: str) -> Engine:
     if database_url.startswith("sqlite"):
         if database_url.startswith("sqlite:///") and ":memory:" not in database_url:
@@ -886,7 +946,10 @@ def make_engine(database_url: str) -> Engine:
 
             Path(database_url.removeprefix("sqlite:///")).parent.mkdir(parents=True, exist_ok=True)
         engine = create_engine(
-            database_url, connect_args={"check_same_thread": False}, pool_pre_ping=True
+            database_url,
+            connect_args={"check_same_thread": False},
+            pool_pre_ping=True,
+            execution_options={"compiled_cache": StatementCache(500)},
         )
 
         @event.listens_for(engine, "connect")
@@ -918,7 +981,12 @@ def make_engine(database_url: str) -> Engine:
     # web replica, the cron service for a few seconds an hour and the backup's `psql` stay far
     # under that.
     return create_engine(
-        database_url, pool_pre_ping=True, pool_size=5, max_overflow=5, connect_args=POSTGRES_BOUNDS
+        database_url,
+        pool_pre_ping=True,
+        pool_size=5,
+        max_overflow=5,
+        connect_args=POSTGRES_BOUNDS,
+        execution_options={"compiled_cache": StatementCache(500)},
     )
 
 
@@ -968,6 +1036,22 @@ def session_scope(factory: sessionmaker[Session]) -> Generator[Session]:
         raise
     finally:
         session.close()
+
+
+@contextmanager
+def read_scope(factory: sessionmaker[Session], held: Session | None) -> Generator[Session]:
+    """A session for reads of its own. With `held`, the session the caller is working in, it reads
+    over that one's connection, and neither writes, commits nor ends anything of `held`'s.
+
+    A request that holds a connection must not ask the pool for a second one: ten such requests
+    hold all ten (`make_engine`), and each waits for the others until the pool gives up (30 s),
+    with every other page behind them. The objects are read anew, not shared with `held`."""
+    if held is None:
+        with session_scope(factory) as session:
+            yield session
+        return
+    with Session(held.connection(), join_transaction_mode="rollback_only") as session:
+        yield session
 
 
 # For a query that reads the large columns of every row it returns, or a row handed out of its

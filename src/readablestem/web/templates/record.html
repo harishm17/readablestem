@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_back_link.html" import back_link %}
 {# The review record of one finished document (routes/record.py, web/record.py): a page to
    print, and the same facts as a CSV. It is a record of what was done, checked and decided,
    not a verdict: the words never say the document meets a standard or a law. #}
@@ -7,7 +8,7 @@
    it, its words with a note when it is no longer in the document. #}
 {% macro item_ref(r) %}{% if r.href %}<a href="{{ r.href }}">{{ r.text }}</a>{% else %}{{ r.text }}{% if r.note %} ({{ r.note }}){% endif %}{% endif %}{% endmacro %}
 {% block content %}
-<p class="crumb no-print"><a href="/jobs/{{ job_id }}">Back to the document</a></p>
+{{ back_link("/jobs/" ~ job_id, "Back to the document", class="no-print") }}
 <h1>Review record</h1>
 <p class="lede">{{ record.title }}</p>
 <p>{{ statement }}</p>

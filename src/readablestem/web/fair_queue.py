@@ -1,4 +1,5 @@
-"""The order the worker takes queued jobs in: round-robin between people.
+"""The order queued jobs are taken in, round-robin between people, and which may start beside a
+document that is converting.
 
 Without this, one person who queues ten documents is served all ten before the person who
 queued one a minute later (oldest first). The order is:
@@ -13,20 +14,81 @@ queued one a minute later (oldest first). The order is:
 "documents ahead of yours" must say the same thing, so `queue_order` replays the claims
 in Python: after each simulated claim the owner counts as just served, so the next job is
 another person's. `tests/test_web_fair_queue.py` checks that the two agree.
+
+Two documents convert at once (`CONVERSIONS_AT_ONCE`; `Settings.conversions_at_once` can make it
+one). With none converting, the first in line starts. Beside a converting one, and with memory for
+both (`web.free_memory`), `beside` says which may: at most one long document at a time, and
+only when the money both may need is free. A document is passed only when it could not start
+now whatever came behind it (a second long one, one whose own account's share or whose pool is
+in use), and what it will need stays set aside; it is first in line when the other one ends, so
+it does not starve. A LaTeX file, or a Word file read from the file itself, converts alone, and
+nobody passes it: its sandbox counts this service's threads against a limit worked out when it
+starts (docs/security.md, "Limits"), and the threads of a second document leave LaTeXML none to
+start its own programs with. `replay` plays the same rule forward for the place and the wait
+the job page gives.
 """
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
-from datetime import datetime
-from typing import Any
+from datetime import datetime, timedelta
+from typing import Any, Protocol
 
 from sqlalchemy import ColumnElement, func, select
 from sqlalchemy.orm import Session, aliased
 
 from readablestem.web.database import as_utc
-from readablestem.web.db import Job
+from readablestem.web.db import SOURCE_MEDIA_PREFIX, Blob, Job
+
+# Documents converted at the same time. A conversion mostly waits for the model's replies, so a
+# second one halves the wait behind the first. Not more: the requests a minute the provider
+# allows this account are not known, and each document sends up to `MODEL_CONCURRENCY` at once.
+CONVERSIONS_AT_ONCE = 2
+# A document of more pages is long. One long document at a time: the other place stays free for
+# short ones, and a long photographed document needs 2 GB when it finishes.
+LONG_PAGES = 20
+# A document that may start does so at once, or at the next poll (`worker_poll_s`, 2 s). One still
+# waiting beside a free place after this is held back: by the money or by the memory.
+HELD_BACK_AFTER = timedelta(seconds=6)
+
+
+class _Sized(Protocol):
+    @property
+    def page_count(self) -> int: ...
+    @property
+    def from_source(self) -> bool: ...
+
+
+def is_long(page_count: int) -> bool:
+    """(0: the count is not known, so it may be.)"""
+    return not 0 < page_count <= LONG_PAGES
+
+
+def beside[J: _Sized](
+    converting: Sequence[J],
+    queued: Iterable[J],
+    short_of: Callable[[J, list[J]], str | None],
+) -> J | None:
+    """The first of `queued` (in claim order) that may start beside `converting`, or None.
+    `short_of(job, others)` names the limit that could not hold the job's need and theirs."""
+    if not converting:
+        return next(iter(queued), None)
+    if any(job.from_source for job in converting):
+        return None
+    long_one = any(is_long(job.page_count) for job in converting)
+    passed: list[J] = []
+    for job in queued:
+        if job.from_source:
+            return None
+        if not (long_one and is_long(job.page_count)):
+            limit = short_of(job, [*converting, *passed])
+            if limit is None:
+                return job
+            if limit == "day":  # nobody takes the money it waits for
+                return None
+        passed.append(job)
+    return None
 
 
 @dataclass(frozen=True)
@@ -38,6 +100,15 @@ class Queued:
     attempts: int
     created_at: datetime
     page_count: int = 0
+    from_source: bool = False
+    queued_at: datetime | None = None
+
+
+def from_source() -> ColumnElement[bool]:
+    """For a query over `Job`: its upload is read in the source sandbox (LaTeX, or Word itself)."""
+    upload = select(Blob.id).where(Blob.job_id == Job.id, Blob.kind == "upload")
+    upload = upload.where(Blob.media_type.startswith(SOURCE_MEDIA_PREFIX, autoescape=True))
+    return upload.exists().label("from_source")
 
 
 def last_started(session: Session, user_ids: Iterable[str]) -> dict[str, datetime]:
@@ -95,3 +166,40 @@ def queue_order(queued: Sequence[Queued], served: dict[str, datetime]) -> list[Q
         ordered.append(best)
         replayed[best.user_id] = len(ordered)
     return ordered
+
+
+def _no_limit(_job: Queued, _others: list[Queued]) -> str | None:
+    return None
+
+
+def replay(
+    converting: Sequence[tuple[Queued, int]],
+    queued: Sequence[Queued],
+    now: datetime,
+    at_once: int = CONVERSIONS_AT_ONCE,
+) -> list[tuple[Queued, int]]:
+    """The queued jobs (in `queue_order`) as they will start, each with the time until it is
+    done, counted in pages of one document. `converting`: each job with its pages left.
+    `at_once`: `Settings.conversions_at_once`.
+
+    The money and the memory are not worked out here, they are seen: a document that could be
+    converting beside the other one and still waits (`HELD_BACK_AFTER`) is held back. They then
+    go one at a time, in order, and nobody passes."""
+    if 0 < len(converting) < at_once:
+        may_start = beside([job for job, _ in converting], queued, _no_limit)
+        if may_start and now - (may_start.queued_at or may_start.created_at) > HELD_BACK_AFTER:
+            at_once = 1
+    busy = [(left, job) for job, left in converting]
+    waiting, started, pages = list(queued), [], 0
+    while waiting:
+        job = None
+        if len(busy) < at_once:
+            job = beside([other for _, other in busy], waiting, _no_limit)
+        if job is None:
+            pages = min(end for end, _ in busy)
+            busy = [(end, other) for end, other in busy if end > pages]
+            continue
+        waiting.remove(job)
+        busy.append((pages + job.page_count, job))
+        started.append((job, pages + job.page_count))
+    return started

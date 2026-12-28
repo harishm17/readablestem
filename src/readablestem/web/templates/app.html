@@ -2,33 +2,14 @@
 {% from "components/forms.html" import form with context %}
 {% from "_icon.html" import icon %}
 {% set field_errors = field_errors|default({}) %}
-{# With documents, the list comes first and the upload form after it ("Upload files" jumps to
-   it). After a refusal, or for a revised version, the form comes first, so the error and the
-   file field are together. Someone with no documents gets a page that is the form, with the
-   sample beside it. #}
-{% set starting = not documents.rows %}
+{# The upload form comes first, as one row, then the documents by what they need. Someone with
+   no documents gets a page that is the form, with the sample beside it. #}
+{% set starting = not documents.rows and not documents.pending %}
 {% set sent = shared_documents|default([]) or shared_courses|default([]) %}
-{% set upload_first = starting or errors|default([])|length > 0 or revises|default(none) %}
 {% block title %}{% if errors|default([]) %}Error: {% endif %}{{ documents.page_title if not starting else "My documents" if sent else "Convert a document" }}{% endblock %}
 {% block content %}
-{% macro waiting() %}
-{% if pending|default([]) %}
-{# Files kept while their pages, or what happens to their scanned pages, are chosen (web/pending.py):
-   first, because nothing happens to them until somebody chooses. #}
-<section aria-labelledby="pending-heading" id="pending">
-  <h2 id="pending-heading">Files waiting for you</h2>
-  <ul>
-    {% for item in pending %}
-    <li>{% if item.scans %}<a href="/uploads/{{ item.id }}">Choose what happens to the scanned pages of {{ item.filename }}</a>{% else %}<a href="/uploads/{{ item.id }}">Choose the pages of {{ item.filename }}</a>, too large for one conversion{% endif %}:
-      {{ item.pages }} pages, {{ item.size_text }}. Deletes {{ item.retain_until|utc_short }}.</li>
-    {% endfor %}
-  </ul>
-</section>
-{% endif %}
-{% endmacro %}
 {% if starting %}
 {% include "_error_summary.html" %}
-{{ waiting() }}
 {% if sent %}
 <h1>My documents</h1>
 {% include "_shared_with_you.html" %}{# first: it may be all this person came for #}
@@ -53,15 +34,10 @@
   {% endif %}
 </div>
 {% else %}
-<div class="screen-head">
-  <h1>My documents</h1>
-  {% if not upload_first %}<a class="button-secondary" id="upload-another" href="#upload-heading">{{ icon("upload") }}Upload files</a>{% endif %}
-</div>
+<h1>My documents</h1>
 {% include "_error_summary.html" %}
-{{ waiting() }}
-{% if upload_first %}{% include "_upload_form.html" %}{% endif %}
-<section aria-labelledby="jobs-heading">
-  <h2 id="jobs-heading"{% if not upload_first %} class="visually-hidden"{% endif %}>Your documents</h2>
+{% include "_upload_form.html" %}
+<section aria-label="Your documents">
   {% include "_documents.html" %}
   {% if documents.unfinished %}<div role="status">{% include "_poll_failed.html" %}</div>{# the list is not a live region: a failed poll is said here #}
   <p class="hint">This list updates by itself. <a href="/app">Refresh the list</a></p>
@@ -93,6 +69,4 @@
 {% endif %}
 
 {% if not starting %}{% include "_shared_with_you.html" %}{% endif %}
-
-{% if not upload_first %}{% include "_upload_form.html" %}{% endif %}
 {% endblock %}

@@ -21,7 +21,7 @@ from typing import Any
 import jinja2
 import pymupdf
 from fastapi.testclient import TestClient
-from sqlalchemy import event
+from sqlalchemy import event, update
 from sqlalchemy.engine import Engine
 
 from readablestem.config import Settings
@@ -48,7 +48,7 @@ from readablestem.pipeline.speech import SPEECH_VERSION
 from readablestem.web import uploads
 from readablestem.web.app import create_app
 from readablestem.web.auth import set_allowed
-from readablestem.web.db import LARGE_COLUMNS, Job, session_scope
+from readablestem.web.db import LARGE_COLUMNS, Job, JobStatus, session_scope
 from readablestem.web.routes import jobs
 from readablestem.web.worker import Worker
 
@@ -338,6 +338,7 @@ class WebEnv:
             set_allowed(session, email, allowed=True, admin=admin)
 
     def worker(self, **kwargs: Any) -> Worker:
+        kwargs.setdefault("free_memory", lambda: 10**12)  # whatever this machine has left
         return Worker(
             self.settings,
             self.ctx.factory,
@@ -345,6 +346,11 @@ class WebEnv:
             client_factory=fake_client_factory,
             **kwargs,
         )
+
+    def finish(self, job_id: str) -> None:
+        """A claimed job is done, without converting it."""
+        with session_scope(self.ctx.factory) as session:
+            session.execute(update(Job).where(Job.id == job_id).values(status=JobStatus.DONE))
 
     def run_worker(self) -> str | None:
         return self.worker().run_once()
@@ -397,6 +403,15 @@ def upload(
     if exam:
         fields["exam"] = "on"
     return client.post("/jobs", data=fields, files={"pdf": (filename, data, "application/pdf")})
+
+
+def statement_values(ctx: Any) -> str:
+    """Every value the compiled statements in the database engine's cache hold."""
+    engine: Engine = ctx.factory.kw["bind"]
+    cache = engine.get_execution_options().get("compiled_cache", engine._compiled_cache)
+    kept = list(cache.values())
+    assert kept  # it is the cache in use
+    return str([bind.value for statement in kept for bind in statement.binds.values()])
 
 
 def fetch(client: TestClient, path: str):

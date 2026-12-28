@@ -2,13 +2,15 @@
 {% block body_class %}mode-read{% endblock %}
 {% block main_class %}wrap wide{% endblock %}
 {% block title %}Demo: a PDF beside what students get{% endblock %}
-{% block description %}Pages of a physics textbook PDF beside the web page they became, what a person would check in them, and how the equations are read aloud.{% endblock %}
+{% block description %}What a screen reader says for the equations and figures of a physics textbook section, from the PDF and from the web page, and its pages side by side.{% endblock %}
+{% block skip_links %}<a class="skip-link" href="#pages">Skip to the pages</a>{% endblock %}
 {% block head %}
   <link rel="stylesheet" href="/demo/compare/document.css?v={{ shown.version }}">
   <script src="{{ static_url('listen.js') }}" defer></script>
 {% endblock %}
 {# GET /demo/compare (routes/demo_compare.py). `shown` is read from the stored demo, so nothing
    about the document is written here: no page number, equation or count. #}
+{% from "_script_table.html" import script_table with context %}
 {% macro picture(p, alt, lazy=true) -%}
 <img src="{{ p.url }}" width="{{ p.width }}" height="{{ p.height }}"{% if lazy %} loading="lazy"{% endif %} alt="{{ alt }}">
 {%- endmacro %}
@@ -16,12 +18,23 @@
 <h1>A PDF beside what students get</h1>
 <p class="lede">Pages of <a href="{{ shown.credit.page_url }}">{{ shown.credit.page_title }}</a>, from the OpenStax
   textbook <cite>{{ shown.credit.book_title }}</cite>.</p>
-<p class="hint">Converted on {{ shown.credit.date|day }}. {% if shown.pages|selectattr("questions")|list %}Shown as converted, with its review questions still open.{% else %}Shown as converted, without corrections.{% endif %}</p>
 <ul class="actions">
-  <li><a href="/demo">Read the whole converted page</a></li>
-  <li><a href="#read-aloud">Hear the equations</a></li>
+  <li><a href="#pages">See the pages side by side</a></li>
+  <li><a href="/demo">Read the whole web page</a></li>
   <li><a href="/demo/listen">Listen to it</a></li>
 </ul>
+
+{% if shown.rows %}
+<section class="demo-script" aria-labelledby="read-aloud">
+  <h2 id="read-aloud">What a screen reader says</h2>
+  {{ script_table(shown.rows, "What a screen reader says for each numbered equation, each figure and one heading") }}
+  <p class="hint">Both readings use ReadableSTEM&rsquo;s own speech rules. NVDA, JAWS and VoiceOver each speak
+    differently. These are all the numbered equations and all the figures of the section, and one of its headings.</p>
+</section>
+{% endif %}
+
+<p id="pages" tabindex="-1">Three pages, side by side. Converted on {{ shown.credit.date|day }}. {% if shown.pages|selectattr("questions")|list %}Shown as converted, with its review questions still open.{% else %}Shown as converted, without corrections.{% endif %}
+  They were chosen as examples; test results are on <a href="/limits#accuracy">Accuracy and limits</a>.</p>
 
 {% for page in shown.pages %}
 <section class="compare-page" aria-labelledby="page-{{ page.number }}">
@@ -54,7 +67,7 @@
   </dl>
 </div>
 {% else %}
-<p>Nothing on this page needed a decision.{% if page.notes %} Optional items:{% endif %}</p>
+<p>Nothing on this page raised a question.{% if page.notes %} Optional items:{% endif %}</p>
 {% endfor %}
 {% if page.notes %}
 {% if page.questions %}<p>Optional items:</p>{% endif %}
@@ -65,34 +78,6 @@
 {% endif %}
 </section>
 {% endfor %}
-
-{% if shown.readings %}
-<h2 id="read-aloud">How equations are read aloud</h2>
-<p>From the PDF, a screen reader gets only the letters, in the order they were drawn. The web page
-  also says what is over, under and beside what.</p>
-{% for r in shown.readings %}
-<section class="compare-reading" aria-labelledby="equation-{{ r.element_id }}">
-  <h3 id="equation-{{ r.element_id }}">Equation on page {{ r.page }}{% if shown.readings|selectattr("page", "equalto", r.page)|list|length > 1 %} ({{ loop.index }}){% endif %}</h3>
-  <div class="diff-rows">
-    <div class="diff-row">
-      <h4 class="card-title">In the PDF</h4>
-      <div class="sheet compare-eq">{{ picture(r.picture, "The equation as printed in the PDF.") }}</div>
-      <p class="diff-says"><span class="diff-says-label">Read aloud from the PDF</span> <span class="diff-says-text">{{ r.from_pdf }}</span></p>
-      <p class="hear"><button type="button" class="button-secondary button-small" data-hear hidden data-hear-idle="Play" data-hear-a="{{ r.from_pdf }}"><span data-hear-label>Play</span><span class="visually-hidden"> the PDF reading, page {{ r.page }}</span></button><span class="hear-note" data-hear-note role="status"></span></p>
-    </div>
-    <div class="diff-row">
-      <h4 class="card-title">On the web page</h4>
-      <div class="sheet compare-eq" tabindex="0" role="group" aria-label="The equation on the web page">{{ r.mathml }}</div>
-      <p class="diff-says"><span class="diff-says-label">Read aloud from the web page</span> <span class="diff-says-text">{{ r.from_page }}</span></p>
-      <p class="hear"><button type="button" class="button-secondary button-small" data-hear hidden data-hear-idle="Play" data-hear-a="{{ r.from_page }}"><span data-hear-label>Play</span><span class="visually-hidden"> the web page reading, page {{ r.page }}</span></button><span class="hear-note" data-hear-note role="status"></span></p>
-    </div>
-  </div>
-</section>
-{% endfor %}
-<p class="diff-source">Both readings use ReadableSTEM&rsquo;s own speech rules. NVDA, JAWS and VoiceOver each speak
-  differently. These pages and equations were chosen as examples; test results are on
-  <a href="/limits#accuracy">Accuracy and limits</a>.</p>
-{% endif %}
 
 <h2 id="credit">Source and license</h2>
 <p>“{{ shown.credit.page_title }}” is from <cite>{{ shown.credit.book_title }}</cite> by {{ shown.credit.authors }},

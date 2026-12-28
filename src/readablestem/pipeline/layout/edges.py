@@ -17,6 +17,7 @@ from difflib import SequenceMatcher
 import pymupdf
 
 from readablestem.core.types import BBox, Element
+from readablestem.pipeline import glyph_boxes
 from readablestem.pipeline.layout.access import TEXT_FLAGS, _cached_page, padded
 
 SHARE = 0.6  # of a line's letters, in one run, must be the block's: a formula is written otherwise
@@ -104,8 +105,8 @@ def _placed_lines(
 
 def _flat(page: pymupdf.Page, strip: pymupdf.Rect, lines: list[pymupdf.Rect]) -> bool:
     """Is there nothing in the strip but the lines, on a ground of one color?"""
-    pixmap = page.get_pixmap(
-        matrix=pymupdf.Matrix(ZOOM, ZOOM), clip=strip, colorspace=pymupdf.csGRAY, alpha=False
+    pixmap = glyph_boxes.draw(
+        page, matrix=pymupdf.Matrix(ZOOM, ZOOM), clip=strip, colorspace=pymupdf.csGRAY, alpha=False
     )
     seen: set[int] = set()
     boxes = [

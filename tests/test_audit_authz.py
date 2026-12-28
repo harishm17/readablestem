@@ -12,11 +12,13 @@ import re
 from pathlib import Path
 
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import event, func, select
 
 from fixtures.web.support import ADMIN, ALICE, BOB, WebEnv, csrf_from, job_id_from, login, upload
 from fixtures.web.support import make_pdf as pdf
 from readablestem import web as web_package
+from readablestem.web import ahead
+from readablestem.web import review as review_rules
 from readablestem.web.db import (
     Course,
     CourseNotation,
@@ -36,6 +38,7 @@ ROUTES: dict[tuple[str, str], str] = {
     ("GET", "/"): PUBLIC,
     ("GET", "/demo"): PUBLIC,
     ("GET", "/demo/listen"): PUBLIC,  # the stored demo's listening transcript; no user data
+    ("GET", "/demo/pictures/{element_id}"): PUBLIC,  # the stored demo's own pictures only
     ("GET", "/demo/source.pdf"): PUBLIC,  # page 3 of the demo's OpenStax source, CC BY 4.0
     ("GET", "/style"): PUBLIC,
     ("GET", "/privacy"): PUBLIC,
@@ -404,6 +407,57 @@ def test_an_admin_is_not_an_owner(site):
         response = send(site.admin, method, real, token)
         assert response.status_code in {400, 404}, (method, template, response.status_code)
         assert "SECRET" not in response.text, (method, template)
+
+
+def test_no_request_needs_a_second_database_connection_or_draws_with_one(site, monkeypatch):
+    """The pool holds ten: ten requests that each hold one and ask for another wait for each other
+    until it gives up (30 s), and every other page waits behind them. So every route, asked by the
+    person it is for, works with one connection. Not a pool of one: some routes answer a failed
+    read with less instead of an error, so the answer would not show it.
+
+    Nor does one that only reads keep its connection while it draws the document, seconds for a
+    long one: ten of those would stop every other page too. A write that draws keeps its row."""
+    # The next pictures are drawn on a thread of their own, with its own connection.
+    monkeypatch.setattr(ahead, "want", lambda *_: None)
+    pool = site.ctx.factory.kw["bind"].pool
+    asking: list[object] = [""]
+    needed_two = set()
+    drew = {True: set(), False: set()}  # with a connection, and with none
+    render = review_rules.rerender_job_html
+
+    def rendered(*args, **kwargs):
+        html = render(*args, **kwargs)
+        drew[pool.checkedout() > 0].add(asking[-1])
+        return html
+
+    monkeypatch.setattr(review_rules, "rerender_job_html", rendered)
+
+    @event.listens_for(pool, "checkout")
+    def _taken(*_: object) -> None:
+        if pool.checkedout() > 1:
+            needed_two.add(asking[-1])
+
+    tokens = {site.alice: csrf_from(site.alice.get("/app").text)}
+    tokens[site.admin] = csrf_from(site.admin.get("/admin").text)
+    # Two answers that the walk below does not meet.
+    asking.append("a document that waits")
+    waits = job_id_from(upload(site.alice, pdf(1)))
+    assert site.alice.get(f"/jobs/{waits}").status_code == 200
+    asking.append("a share that is refused")
+    form = {"csrf_token": tokens[site.alice], "email": "nobody", "role": "view"}
+    share = fill(site, "/jobs/{job_id}/share")
+    assert site.alice.post(share, data=form).status_code == 422
+    reads = [route for route in ROUTES if route[0] == "GET"]
+    writes = [route for route in ROUTES if route[0] == "POST" and route[1] != "/logout"]
+    deletes = [route for route in writes if route[1].endswith("/delete")]
+    # The reads again after the writes: a decision leaves the file to be made again.
+    for route in [*reads, *(w for w in writes if w not in deletes), *reads, *reversed(deletes)]:
+        client = site.admin if ROUTES[route] == ADMIN_ONLY else site.alice
+        asking.append(route)
+        send(client, route[0], fill(site, route[1]), tokens[client])
+    assert not needed_two
+    assert ("GET", "/jobs/{job_id}/view") in drew[False]
+    assert not drew[True].intersection(reads)
 
 
 # --------------------------------------------------------------------------- partial audiences

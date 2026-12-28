@@ -59,17 +59,18 @@ import statistics
 import time
 import unicodedata
 from collections import Counter
-from collections.abc import Collection, Iterable, Mapping, Sequence
+from collections.abc import Collection, Generator, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
 import pymupdf
 
 from readablestem.core.images import within_budget
-from readablestem.core.types import PageType
 from readablestem.pipeline import contrast, glyph_boxes
 
-if TYPE_CHECKING:  # ink_strokes imports this module; the helpers are imported where used
+if TYPE_CHECKING:  # ink_strokes imports this module; the helpers are imported where used. The
+    # record's module makes every model of the result: an upload's child has no use for them
+    from readablestem.core.types import PageType
     from readablestem.pipeline import ink_strokes
 
 # Stored with every page's classification: raise it when a page can be classified differently.
@@ -117,6 +118,7 @@ COVER_PIXEL_DELTA = 24
 COVER_CHANGED_SHARE = 0.01
 COVER_SEEN_SHARE = 0.2  # of the text's box, clear of other text, for the test to say anything
 COVER_TEST_SPANS = 24
+COVER_MIN_AREA = 4.0  # pt^2: a painted box smaller than this covers nothing
 REDACT_INSET = 0.5  # pt: how far inside a run of glyphs the removal stays
 THICK_STROKE = 3.0  # pt: a stroked line this wide can cover the middle of a glyph
 
@@ -599,6 +601,8 @@ class PageTypeResult:
 
     def to_record(self, page: int) -> PageType:
         """The content-free record stored on the result (`core.types.PageType`)."""
+        from readablestem.core.types import PageType
+
         return PageType(
             page=page,
             kind=self.kind,
@@ -858,45 +862,34 @@ def text_stats(
     return stats
 
 
-def covered_origins(page: pymupdf.Page) -> set[tuple]:
-    """`TextStats.covered` of a page read outside layout: the origins (`origin_key`) of the
-    characters whose span looks visible and that nobody sees, for `is_covered`. The boxes are
-    the fitted ones (`glyph_boxes`): a large integral hangs below the box its font states."""
-    return _covered_glyphs(page)[0]
+@dataclass(frozen=True)
+class Unseen:
+    """What nobody sees on a page although its span looks visible. Nothing in it can be changed:
+    it is kept with the open document (`layout.access`)."""
+
+    covered: frozenset[tuple]  # `TextStats.covered`, for `is_covered`
+    faint: tuple[BBox, ...]  # the boxes of those characters, in unrotated page space
+    tiny: tuple[BBox, ...]  # ... and of the spans printed under TINY_PT
 
 
-def unseen_boxes(page: pymupdf.Page) -> tuple[list[pymupdf.Rect], list[pymupdf.Rect]]:
-    """The boxes (unrotated page space) of the characters of `covered_origins`, and those of the
-    spans printed under TINY_PT."""
-    tiny = [
-        pymupdf.Rect(span["bbox"])
-        for block in glyph_boxes.raw_blocks(page)
-        for line in block.get("lines", ())
-        for span in line["spans"]
-        if span_hidden(span) and not _unpainted(span)
-    ]
-    return [pymupdf.Rect(box) for box in _covered_glyphs(page)[1]], tiny
-
-
-def _covered_glyphs(page: pymupdf.Page) -> tuple[set[tuple], list[BBox]]:
+def unseen(page: pymupdf.Page) -> Unseen:
+    """`Unseen` of a page read outside layout. The boxes are the fitted ones (`glyph_boxes`): a
+    large integral hangs below the box its font states."""
     raw = glyph_boxes.raw_blocks(page)
-    covered = text_stats(page, raw, image_boxes(page)[0], page_drawings(page)).covered
-    if not covered:
-        return set(), []
-    chars = (
-        ch
-        for block in raw
-        for line in block.get("lines", ())
-        for span in line["spans"]
-        for ch in span["chars"]
+    stats = text_stats(page, raw, image_boxes(page)[0], page_drawings(page))
+    spans = [s for block in raw for line in block.get("lines", ()) for s in line["spans"]]
+    chars = (ch for span in spans for ch in span["chars"]) if stats.covered else ()
+    return Unseen(
+        frozenset(stats.covered),
+        tuple(tuple(ch["bbox"]) for ch in chars if is_covered(ch, stats.covered)),
+        tuple(tuple(s["bbox"]) for s in spans if span_hidden(s) and not _unpainted(s)),
     )
-    return covered, [ch["bbox"] for ch in chars if is_covered(ch, covered)]
 
 
 def wash_out(
     pixmap: pymupdf.Pixmap, faint: Sequence[pymupdf.Rect], tiny: Sequence[pymupdf.Rect]
 ) -> None:
-    """Paint out the characters nobody sees (`unseen_boxes`, in the picture's own space): what no
+    """Paint out the characters nobody sees (`Unseen`, in the picture's own space): what no
     person reads there, a model does. A `faint` one is painted in its box's middle colour where
     the picture is flat in it (FLAT_CONTRAST), a `tiny` one in the colour round it where that is
     flat. A box with a picture or other ink there is left as it is."""
@@ -998,7 +991,7 @@ def _flat_spans(
     try:
         if not all(within_budget(i["width"], i["height"]) for i in page.get_image_info()):
             return [False] * len(runs)
-        pix = page.get_pixmap(dpi=FLAT_DPI, colorspace=pymupdf.csRGB, alpha=False)
+        pix = glyph_boxes.draw(page, dpi=FLAT_DPI, colorspace=pymupdf.csRGB, alpha=False)
     except Exception:  # a page MuPDF cannot paint: its text is kept
         return [False] * len(runs)
     pixels = np.frombuffer(pix.samples, dtype=np.uint8).reshape(pix.height, pix.width, 3)
@@ -1081,7 +1074,7 @@ def _ink_outside_text(page: pymupdf.Page, spans: Sequence[BBox]) -> float:
     from the page's usual one (a low-resolution render): writing, a drawing or a photo's
     detail on a picture the text layer does not cover. A blank or see-through picture over
     typed text has none. Measured only for a page the picture rule might apply to."""
-    pix = page.get_pixmap(dpi=INK_RENDER_DPI, colorspace=pymupdf.csGRAY, alpha=False)
+    pix = glyph_boxes.draw(page, dpi=INK_RENDER_DPI, colorspace=pymupdf.csGRAY, alpha=False)
     width, height = pix.width, pix.height
     samples = pix.samples
     if width < 8 or height < 8:
@@ -1167,19 +1160,24 @@ def _across(span: Sequence[float], shape: Sequence[float]) -> bool:
     )
 
 
-def _covered(page: pymupdf.Page, thick: Sequence[BBox] | None = None) -> set[tuple]:
+def _covered(
+    page: pymupdf.Page,
+    thick: Sequence[BBox] | None = None,
+    log: Sequence[tuple[str, BBox]] | None = None,
+) -> set[tuple]:
     """Origins of visible characters painted before an image, a shading, a filled shape
     or a thick stroke that covers them, and that do not show through it (`_cover_test`).
     Annotations are painted after the page, so a box drawn with an annotation tool is a
     cover like any other. A stroke is a cover only when it matches one of the `thick`
     strokes (`_thick_strokes`; None: any stroke may be), so the thin rules of a table drawn
     over its cells are not tested. Words typed on the cover can start on the very spot of the
-    words under it: such an origin comes with its character."""
-    log = page.get_bboxlog()
+    words under it: such an origin comes with its character. `log`: the page's `get_bboxlog`,
+    where it was read already."""
+    log = page.get_bboxlog() if log is None else log
     covers = [
         (i, box)
         for i, (kind, box) in enumerate(log)
-        if _area(box) >= 4.0
+        if _area(box) >= COVER_MIN_AREA
         and (
             kind in ("fill-image", "fill-imgmask", "fill-path", "fill-shade")
             or (kind == "stroke-path" and (thick is None or any(_same_box(box, t) for t in thick)))
@@ -1346,6 +1344,12 @@ ANNOTATION_ART = ICON_ANNOTS | {
     pymupdf.mupdf.PDF_ANNOT_FREE_TEXT,
 }
 _ART_SLACK = 1.0  # pt: an appearance is inside its annotation's box, bar rounding
+_NOT_LISTED = (
+    pymupdf.mupdf.PDF_ANNOT_LINK,
+    pymupdf.mupdf.PDF_ANNOT_POPUP,
+    pymupdf.mupdf.PDF_ANNOT_WIDGET,
+    pymupdf.mupdf.PDF_ANNOT_UNKNOWN,
+)
 _NOT_SHOWN = pymupdf.mupdf.PDF_ANNOT_IS_HIDDEN | pymupdf.mupdf.PDF_ANNOT_IS_NO_VIEW
 
 
@@ -1394,6 +1398,19 @@ def page_drawings(page: pymupdf.Page) -> list[dict[str, Any]]:
     return drawn
 
 
+def annotations(page: pymupdf.Page, *kinds: int) -> Generator[pymupdf.Annot]:
+    """`page.annots(types=kinds)` (of every kind with none given), from one walk over the page's
+    list. PyMuPDF starts that list again for each annotation, so 4,000 on a page took a minute. None
+    may be deleted during the walk."""
+    annot = page.first_annot
+    while annot is not None:
+        kind = annot.type[0]
+        # As PyMuPDF has it: not one of an unknown kind, nor one written in the list itself.
+        if kind not in _NOT_LISTED and (not kinds or kind in kinds) and annot.xref:
+            yield annot
+        annot = annot.next
+
+
 def without_annotation_art(
     page: pymupdf.Page, drawings: list[dict[str, Any]]
 ) -> list[dict[str, Any]]:
@@ -1410,7 +1427,7 @@ def without_annotation_art(
     turned = page.rotation  # the drawings are in unrotated space, a sticky note's box is not
     page.set_rotation(0)
     try:
-        shown = [a for a in page.annots() or () if not a.flags & _NOT_SHOWN]
+        shown = [a for a in annotations(page) if not a.flags & _NOT_SHOWN]
         boxes = [tuple(a.rect) for a in shown]
         art = [tuple(a.rect) for a in shown if a.type[0] in ANNOTATION_ART]
     finally:
@@ -1437,7 +1454,7 @@ def without_annotation_art(
 def _drop_icons(page: pymupdf.Page) -> None:
     """Delete the page's icon annotations (`ICON_ANNOTS`): a comment's icon over a word
     does not make the word covered."""
-    icons = [a.xref for a in page.annots() or [] if a.type[0] in ICON_ANNOTS]
+    icons = [a.xref for a in annotations(page, *ICON_ANNOTS)]
     for xref in icons:
         annot = page.load_annot(xref)
         if annot is not None:
@@ -1856,7 +1873,7 @@ def ink_stats(
         stats.items += len(d.get("items") or ())
         if not paper_rules(d, frame.width, frame.height):
             stats.marks += 1
-    for annot in page.annots(types=[pymupdf.mupdf.PDF_ANNOT_INK]) or []:
+    for annot in annotations(page, pymupdf.mupdf.PDF_ANNOT_INK):
         stats.annot_strokes += len(annot.vertices or [])
     if stats.items > INK_MAX_ITEMS:
         stats.analysed, stats.cause = False, INK_WORK
@@ -2414,6 +2431,11 @@ def _visible_chars(page: PageTypeResult | PageType) -> int:
     return page.text.visible_chars if isinstance(page, PageTypeResult) else page.visible_chars
 
 
+def _untrusted_chars(page: PageTypeResult | PageType) -> int:
+    record = page.text if isinstance(page, PageTypeResult) else page
+    return record.invisible_chars + record.covered_chars
+
+
 def without_picture(result: PageTypeResult) -> PageTypeResult:
     """`result` decided again with the picture over the page not counted as content (a
     background layout recognised: `decide` `picture_counts`)."""
@@ -2483,7 +2505,7 @@ def stroke_regions(strokes: Sequence[BBox]) -> list[BBox]:
 # ---------------------------------------------------------------------------- the upload
 
 
-def _certain(page: PageType) -> str | None:
+def _certain(page: PageTypeResult | PageType) -> str | None:
     """`kept_reason` for a page that is certainly handwritten or a scan. A handwritten page
     is, whatever its typed title: a few machine-drawn curves under a title are not called
     handwriting in the first place (`decide`). A scan needs no visible text or a hidden
@@ -2493,12 +2515,14 @@ def _certain(page: PageType) -> str | None:
     reason = kept_reason(page)
     if reason == HANDWRITTEN_PAGE:
         return reason
-    if reason == SCANNED_PAGE and (page.visible_chars == 0 or page.untrusted_chars >= HIDDEN_FEW):
+    if reason == SCANNED_PAGE and (
+        _visible_chars(page) == 0 or _untrusted_chars(page) >= HIDDEN_FEW
+    ):
         return reason
     return None
 
 
-def refusal_code(pages: Sequence[PageType]) -> str | None:
+def refusal_code(pages: Sequence[PageTypeResult | PageType]) -> str | None:
     """Why a whole document cannot be converted, or None if some page can (the upload
     probe, and the worker for a document the probe did not see whole).
 
@@ -2516,7 +2540,7 @@ def refusal_code(pages: Sequence[PageType]) -> str | None:
     if not certain:
         return "no_content"
     hand = sum(reason == HANDWRITTEN_PAGE for _, reason in certain)
-    hidden = any(p.untrusted_chars >= HIDDEN_FEW for p, _ in certain)
+    hidden = any(_untrusted_chars(p) >= HIDDEN_FEW for p, _ in certain)
     if hand * 2 >= len(certain):
         return "handwritten" if hidden else "handwritten_no_text"
     return "scanned_ocr" if hidden else "scanned"
@@ -2550,9 +2574,88 @@ def _probe_ink(page: pymupdf.Page, budget: InkBudget) -> InkStats:
     return ink_stats(page, without_annotation_art(page, page.get_cdrawings()), budget)
 
 
+_TEXT_PAINT = frozenset({"fill-text", "stroke-text"})  # `get_bboxlog`: text a reader may see
+_PICTURE_PAINT = frozenset({"fill-image", "fill-imgmask", "fill-shade"})  # MuPDF's image blocks
+_PATH_PAINT = frozenset({"fill-path", "stroke-path"})
+_NO_SPACES = dict.fromkeys(SPACES)  # for `str.translate`: the characters `_ink` counts
+PAINT_TESTS = 100_000  # boxes compared on a page before its paint order is read glyph by glyph
+
+
+def _text_bounds(page: pymupdf.Page) -> tuple[int, int] | None:
+    """`(seen, other)` from the page's spans, before anything painted over them is counted.
+    `seen` is no more than the characters `text_stats` calls visible: those of spans that are
+    painted, of a readable size, not a clip, and on the page. `other` is no less than those it
+    may call hidden: every other character MuPDF has, off the page too, as
+    `glyph_boxes.raw_blocks` can give one back. None for a page with a box to put back."""
+    flags = TEXT_FLAGS | actualtext_flag(page)
+    blocks = page.get_text("dict", flags=flags, clip=glyph_boxes.EVERYWHERE)["blocks"]
+    if glyph_boxes.fit(blocks):
+        return None
+    paper = pymupdf.Rect(page.rect * page.derotation_matrix)
+    left, top, right, bottom = paper.x0, paper.y0, paper.x1, paper.y1
+    seen = other = 0
+    for block in blocks:
+        for line in block.get("lines", ()):
+            for span in line["spans"]:
+                n = len(span["text"].translate(_NO_SPACES))
+                x0, y0, x1, y1 = span["bbox"]
+                if (
+                    left <= x0
+                    and x1 <= right
+                    and top <= y0
+                    and y1 <= bottom
+                    and not int(span.get("char_flags", CHAR_FILLED)) & CHAR_CLIPPED
+                    and not span_hidden(span)
+                ):
+                    seen += n
+                else:
+                    other += n
+    return seen, other
+
+
+def surely_convertible(page: pymupdf.Page) -> bool:
+    """Whether `clearly_convertible` is certain to hold for this page, from its spans and the
+    boxes of what it paints: reading every glyph costs three to four times as much, and an upload
+    has to be checked in seconds (`web.uploads.INSPECT_TIMEOUT_S`). False says nothing about the
+    page: it is then read glyph by glyph, and that decides.
+
+    Certain, because each number is a bound on what `text_stats` finds (`_text_bounds`). Text
+    under later paint is none where nothing painted later meets a text item, and is otherwise
+    counted by `_covered`, as `text_stats` does. The boxes of the painted pictures hold the
+    clipped ones of `image_boxes`, so they cover no less of the page."""
+    bounds = _text_bounds(page)
+    if bounds is None:
+        return False
+    seen, other = bounds
+    if seen < TEXT_MIN or other >= seen:
+        return False
+    pictures = _Grid(page.cropbox.width, page.cropbox.height)
+    texts: list[BBox] = []
+    tests, over_text = 0, False
+    log = page.get_bboxlog()
+    for kind, box in log:
+        if not all(map(math.isfinite, box)):  # a matrix that overflows: its place is not known
+            return False
+        if kind in _TEXT_PAINT:
+            texts.append(box)
+            continue
+        if kind in _PICTURE_PAINT:
+            pictures.add(box)
+        elif kind not in _PATH_PAINT:
+            continue
+        if not over_text and _area(box) >= COVER_MIN_AREA:
+            tests += len(texts)
+            over_text = tests > PAINT_TESTS or any(_overlap(box, t) for t in texts)
+    if pictures.fraction >= SCAN_COVERAGE and image_boxes(page)[1] >= SCAN_COVERAGE:
+        return False
+    covered = len(_covered(page, log=log)) if over_text else 0
+    return seen - covered >= TEXT_MIN and other + covered < seen - covered
+
+
 def probe_pages(doc: pymupdf.Document, *, count: bool = False) -> tuple[str | None, ImagePageCount]:
-    """`(refusal_code, image page count)` of a whole open document (the upload probe). Reads
-    the text of each page first, so only a page that is not clearly typed pays for the drawings
+    """`(refusal_code, image page count)` of a whole open document (the upload probe). A page
+    that is surely typed is told from its spans (`surely_convertible`); of any other the text is
+    read first, glyph by glyph, so only a page that is not clearly typed pays for the drawings
     and the ink analysis (within `PROBE_MAX_ITEMS` path items, with `PROBE_GUARD_S` for the
     whole document as the guard). A page whose ink was not analysed is never refused: the
     conversion keeps it as an image with a decision. Without `count` the text is read only as
@@ -2560,28 +2663,31 @@ def probe_pages(doc: pymupdf.Document, *, count: bool = False) -> tuple[str | No
     made); with it every page is read, and the refusal and the count come from one analysis of
     the same pages (`count_image_pages`, `ImagePageCount.unanalysed` for a page whose ink was
     not analysed)."""
-    candidates: list[tuple[int, pymupdf.Page, TextStats, float]] = []
+    candidates: list[tuple[pymupdf.Page, TextStats, float]] = []
     typed = False
     for number in range(doc.page_count):
         page = doc[number]
-        raw = glyph_boxes.raw_blocks(page, flags=TEXT_FLAGS | actualtext_flag(page))
-        images, coverage = image_boxes(page)
-        stats = text_stats(page, raw, images, None)
-        if clearly_convertible(stats, coverage):
+        convertible = surely_convertible(page)
+        if not convertible:
+            raw = glyph_boxes.raw_blocks(page, flags=TEXT_FLAGS | actualtext_flag(page))
+            images, coverage = image_boxes(page)
+            stats = text_stats(page, raw, images, None)
+            convertible = clearly_convertible(stats, coverage)
+            if not convertible:
+                candidates.append((page, stats, coverage))
+        if convertible:
             typed = True
             if not count:
                 return None, ImagePageCount()
-        else:
-            candidates.append((number, page, stats, coverage))
     if not candidates:
         return None, ImagePageCount()
     budget = InkBudget(PROBE_GUARD_S, per_page=False, items=PROBE_MAX_ITEMS)
     hint = producer_hint(doc)
-    records = [
-        decide(stats, _probe_ink(page, budget), coverage, hint).to_record(number)
-        for number, page, stats, coverage in candidates
+    found = [
+        decide(stats, _probe_ink(page, budget), coverage, hint)
+        for page, stats, coverage in candidates
     ]
-    return (None if typed else refusal_code(records)), count_image_pages(records)
+    return (None if typed else refusal_code(found)), count_image_pages(found)
 
 
 @dataclass(frozen=True)
@@ -2618,9 +2724,10 @@ class ImagePageCount:
         return pages > 0 and self.found * 2 > pages
 
 
-def count_image_pages(pages: Iterable[PageType]) -> ImagePageCount:
-    """The count by kind of the pages the image page pass reads (`image_kind`) among page
-    records: the one place a count is made, for the upload probe and for a stored result. A
+def count_image_pages(pages: Iterable[PageTypeResult | PageType]) -> ImagePageCount:
+    """The count by kind of the pages the image page pass reads (`image_kind`) among classifier
+    results or page records: the one place a count is made, for the upload probe and for a stored
+    result. A
     page the pass does not read whose ink was not analysed is counted apart: it may be
     handwriting."""
     kinds: Counter[str] = Counter()

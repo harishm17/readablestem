@@ -65,7 +65,7 @@ from io import BytesIO
 from pathlib import Path
 from typing import TYPE_CHECKING, BinaryIO
 
-from readablestem.core.childenv import child_env
+from readablestem.core.childenv import child_env, limit_memory
 
 if TYPE_CHECKING:
     from readablestem.config import Settings
@@ -512,7 +512,7 @@ def _limits() -> None:  # pragma: no cover - runs in the forked child, before ex
 
 def convert(data: bytes, kind: str, soffice: str, timeout_s: float) -> bytes:
     """The tagged PDF LibreOffice makes of `data` (already `preflight`ed), else raise
-    `OfficeRejected("office_failed")`."""
+    `OfficeRejected("office_failed")`, or `"office_slow"` where it took over `timeout_s`."""
     work = Path(tempfile.mkdtemp(prefix="readablestem-office-"))
     try:
         work.chmod(0o700)
@@ -556,7 +556,7 @@ def convert(data: bytes, kind: str, soffice: str, timeout_s: float) -> bytes:
         try:
             process.wait(timeout=timeout_s)
         except subprocess.TimeoutExpired:
-            raise OfficeRejected("office_failed") from None
+            raise OfficeRejected("office_slow") from None
         finally:
             kill_group(process)
         produced = out / "input.pdf"
@@ -744,8 +744,6 @@ def office_context(kinds: tuple[str, ...], word_source: bool) -> dict[str, objec
 
 def main(argv: list[str] | None = None) -> int:
     """`SOFFICE TIMEOUT_S`: file on stdin; a JSON line, then the PDF when it worked."""
-    from readablestem.web.pdf_probe import limit_memory
-
     args = sys.argv[1:] if argv is None else argv
     limit_memory(WRAPPER_MEMORY_BYTES)
     out = sys.stdout.buffer

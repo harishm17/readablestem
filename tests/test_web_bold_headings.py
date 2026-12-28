@@ -56,13 +56,13 @@ def test_a_heading_group_made_bold_leaves_the_job_ready_when_the_rest_is_decided
     decide(ux, "p1-e2", action="accept")
     decide(ux, "p1-e6", action="accept")
     page = ux.browser.get(f"/jobs/{ux.job_id}").text
-    assert "1 decision needs you" in text_of(page) or "Review 1 decision" in text_of(page)
+    assert "1 question needs an answer" in text_of(page) or "Answer 1 question" in text_of(page)
     decide(ux, GROUP, action="reject")
     assert {f.status.value for f in stored(ux).fixes if f.group_key == GROUP} == {"rejected"}
 
     page = ux.browser.get(f"/jobs/{ux.job_id}").text
     text = text_of(page)
-    assert "needs you" not in text and "Review 1 decision" not in text
+    assert "needs an answer" not in text and "Answer 1 question" not in text
     assert 'id="ready"' in page
     assert "shown as an image" not in text
     assert "shown as images" not in text

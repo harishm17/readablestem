@@ -93,7 +93,15 @@ from readablestem.core.types import (
     Run,
     is_safe_href,
 )
-from readablestem.pipeline import contrast, inline_text, language, layout, page_links, page_type
+from readablestem.pipeline import (
+    contrast,
+    glyph_boxes,
+    inline_text,
+    language,
+    layout,
+    page_links,
+    page_type,
+)
 from readablestem.pipeline import notices as notice_rules
 from readablestem.pipeline.baseline_rules import STRIKE_X_SLACK, Ink, classify
 from readablestem.pipeline.layout import FormField, Glyph, Highlight, Strike
@@ -142,16 +150,6 @@ LONG_URL_CHARS = 40
 URL_CONTEXT_WORDS = 3
 _URL_TEXT = re.compile(r"(?:https?://|www\.)\S+", re.IGNORECASE)
 _CONTEXT_WORD = re.compile(r"[^\W\d_]{2,}")
-
-# Colours of text that are not runs: near black and dark greys read as the body text
-# (the output writes them in its own body colour). OKLCH lightness below
-# `BLACKISH_LIGHTNESS` is black whatever its tint; a colour with less chroma than
-# `GREY_CHROMA` is a grey, kept only when it is too light to read (light grey hints are a
-# contrast problem, so they are kept and made darker); near-white text was printed on a
-# dark fill the output does not have, so it becomes body text too.
-BLACKISH_LIGHTNESS = 0.2
-GREY_CHROMA = 0.035
-WHITEISH_LIGHTNESS = 0.96
 
 
 # ============================================================================ PDF reading
@@ -299,7 +297,7 @@ def page_marks(doc: pymupdf.Document, page: pymupdf.Page) -> tuple[list[PdfMark]
     turned = page.rotation  # an annotation's box is read in unrotated space
     page.set_rotation(0)
     try:
-        annots = [a for a in page.annots() or () if not a.flags & _NOT_SHOWN]
+        annots = [a for a in page_type.annotations(page) if not a.flags & _NOT_SHOWN]
         kinds = {a.xref: a.type[1] for a in annots}
         for annot in annots:
             if annot.type[0] == pymupdf.mupdf.PDF_ANNOT_FILE_ATTACHMENT:
@@ -1061,19 +1059,6 @@ def body_colour(glyphs: Iterable[Glyph]) -> tuple[int, int, int] | None:
     return rgb if ok else None
 
 
-def is_run_colour(rgb: tuple[int, int, int], body: tuple[int, int, int] | None) -> bool:
-    """Is text in this colour a colour run (see `BLACKISH_LIGHTNESS` and the rest)?"""
-    if rgb == body:
-        return False
-    lightness, chroma, _ = contrast.oklch(rgb)
-    if lightness < BLACKISH_LIGHTNESS or lightness >= WHITEISH_LIGHTNESS:
-        return False
-    if chroma < GREY_CHROMA:
-        readable = contrast.contrast_ratio(rgb, contrast.OUTPUT_BACKGROUND)
-        return readable < contrast.MIN_TEXT_CONTRAST
-    return True
-
-
 def _pieces_outside(
     runs: list[tuple[int, int, tuple[int, int, int]]], links: Sequence[Link], text: str
 ) -> int:
@@ -1100,13 +1085,13 @@ def colour_runs(
 ) -> int:
     """How many coloured passages the element has, links left out."""
     candidates = aligner.glyphs_in(element)
-    if not any(is_run_colour(g.rgb, body) for g in candidates):
+    if not any(contrast.is_run_colour(g.rgb, body) for g in candidates):
         return 0
     glyphs, alignment = aligner.of(element)
     runs = labelled_runs(
         element.text or "",
         alignment,
-        lambda i: glyphs[i].rgb if is_run_colour(glyphs[i].rgb, body) else None,
+        lambda i: glyphs[i].rgb if contrast.is_run_colour(glyphs[i].rgb, body) else None,
         across_markers=True,
     )
     return _pieces_outside(runs, links, element.text or "")
@@ -1200,7 +1185,10 @@ HIGHLIGHT_MIN_LIGHTNESS = 0.5
 def is_highlight_colour(rgb: tuple[int, int, int]) -> bool:
     """Is a fill in this colour the colour of a highlight (see `HIGHLIGHT_MIN_LIGHTNESS`)?"""
     lightness, chroma, _ = contrast.oklch(rgb)
-    return HIGHLIGHT_MIN_LIGHTNESS <= lightness < WHITEISH_LIGHTNESS and chroma >= GREY_CHROMA
+    return (
+        HIGHLIGHT_MIN_LIGHTNESS <= lightness < contrast.WHITEISH_LIGHTNESS
+        and chroma >= contrast.GREY_CHROMA
+    )
 
 
 # Filled rectangles of one color and height that stand side by side in a row of this many or
@@ -1478,7 +1466,8 @@ def _shows(page: pymupdf.Page, box: BBox) -> bool:
         strip = pymupdf.Rect(x0, y0 - 0.1, x1, y1 + 0.1) & page.rect
         if strip.is_empty:
             return True
-        pix = page.get_pixmap(
+        pix = glyph_boxes.draw(
+            page,
             matrix=pymupdf.Matrix(STRIKE_SCALE, STRIKE_SCALE),
             clip=strip,
             colorspace=pymupdf.csGRAY,

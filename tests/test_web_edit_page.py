@@ -108,7 +108,7 @@ def element(env, element_id: str) -> Element:
 
 
 def test_options_run_together_are_split_from_their_card(edits):
-    """A list item whose options ran together: its card's main choice splits it one part per
+    """A list item whose options ran together: its card offers to split it one part per
     option (the page tools' split), and "keep the original", which would give students the
     same words as "Looks right", is not a choice."""
     page = edits.browser.get(f"/jobs/{edits.job_id}/review?item={OPTIONS}").text
@@ -116,7 +116,7 @@ def test_options_run_together_are_split_from_their_card(edits):
         rf'<form[^>]*action="/jobs/{edits.job_id}/edit/{OPTIONS}".*?</form>', page, re.S
     )
     assert form is not None and 'name="action" value="split"' in form.group(0)
-    assert re.search(r'class="button" data-role="split-options"', page)
+    assert 'data-role="split-options"' in page
     lines = unescape(re.search(r'name="lines" value="([^"]*)"', form.group(0)).group(1))
     path = f"/jobs/{edits.job_id}/review"
     reject = {

@@ -112,7 +112,8 @@ def test_worker_converts_a_job_and_stores_everything(env, caplog):
     assert job.result_json is not None and "html" not in job.result_json
     assert job.result_json["fixes"][2]["status"] == "needs_review"
     assert job.html is not None and "SECRET-DOC-TEXT" in job.html
-    assert job.html_stale is True  # made again on first view, with its version id
+    assert job.html_stale is False  # ready for its first view, with its version id
+    assert f"Version {job_id[:6]}-1" in job.html
     assert set(blobs(env, job_id, "crop")) == {"p1-e3", "p1-e4", "p1-e5"}
     assert env.converter.calls[0]["pdf"] == pdf
 
@@ -151,6 +152,7 @@ def test_concurrent_claims_on_sqlite_are_exclusive(env):
         while (claim := worker.claim()) is not None:
             with lock:
                 claimed.append(claim.job_id)
+            env.finish(claim.job_id)
 
     threads = [threading.Thread(target=run) for _ in range(4)]
     for t in threads:
@@ -356,7 +358,7 @@ def test_nul_characters_from_the_pdf_are_removed_before_storing(env):
     assert env.run_worker() == job_id
     job = env.job(job_id)
     assert job.status == "done"
-    assert job.html is not None and "\x00" not in job.html and "SECRET-DOC-TEXTtail" in job.html
+    assert job.html is not None and "\x00" not in job.html and "paragraph" in job.html
     assert "\x00" not in json.dumps(job.result_json)
     assert job.result_json is not None and job.result_json["elements"][1]["text"] == "paragraph"
 

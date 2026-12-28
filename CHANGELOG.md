@@ -1,5 +1,97 @@
 # Changelog
 
+## Unreleased
+
+- The site has a new layout and shorter words. Review asks one question at a time, with its answers in rows
+  of equal weight; a document that is ready says to compare it with the PDF first, then to download it.
+- While a long document converts, one step is always shown as in progress: “Putting the pages together” after
+  the last page and “Building the HTML file” after the last item. The page looked stuck in both places.
+- A long typed PDF is checked about three times faster at upload, so a dense 500-page file is no longer
+  refused as unreadable.
+- A file whose check takes too long is told so, with what to do, and is no longer called damaged. The same
+  holds for a Word or PowerPoint file that takes too long to turn into a PDF.
+- Opening a document's page or its record takes about a quarter of the work it did, and the next question in
+  review comes up faster. While a large document is being made, other pages no longer wait seconds for it.
+- A finished document opens at once the first time. Its page is made before the document is called done,
+  which comes a few seconds later than before. A long document of scans then opens in under a second, not
+  half a minute, and is ready to read sooner overall. The job page names that step.
+- A short document is ready a second or two sooner: no second process is started to make its page.
+- What the web process takes from a process that reads an uploaded file is bounded in every case, Word and
+  PowerPoint files and requests to the model included. One that a hostile file had taken over could write until
+  the web process ran out of memory.
+- After an edit, pictures that did not change are no longer encoded again, also after a restart.
+- A question about a decorative picture no longer appears and then goes away by itself.
+- Checking a Word file at upload takes a fifth of the time, and each PDF starts its check sooner.
+- A PDF is checked in one process at upload, not two: a small file in a third of the time, ten course
+  files in half. The bytes to store leave that process before it opens a page.
+- Uploading a revised version compares its left-out pages and hand-added pictures in one process for each
+  file: 22 of them in 2 seconds, not 11.
+- The PDFs of one upload are checked two at once while nobody else uploads, each in its own process.
+  Ten course files take about half the time again. One place stays free, so the next person's upload does not
+  wait for them. The checks of one upload may take three minutes together, not two.
+- A few people on slow connections no longer close uploading for everybody: uploads of up to 25 MB have
+  room of their own, and one that begins slowly has ten seconds to catch up. An upload whose connection was lost
+  is ended after 30 seconds, so the same person can upload again; it took up to five minutes.
+- A server that cannot start another thread no longer leaves the process of an upload's check running.
+- My documents and the page chooser stay quick while a large file waits for its pages to be chosen: the file
+  is read from the database only to show the chooser and to cut out parts. With a 96 MB file waiting, My
+  documents takes 15 ms of server time, not 570.
+- A long document of photographed pages converts. Its pictures come back in several messages, up to 400 MB
+  in all; before, more than 128 MB (about 33 pages) ended the job as if the file had crashed the converter.
+  A document over the new limit is told so, and to split it into smaller parts.
+- Checking a document whose decisions are still open is quicker: its draft is made once for each change, not
+  again for each page turned or each download. The draft leaves the web process's memory five minutes
+  after it was last asked for.
+- After an answer in review, or a change of a document's title or language, the draft and the file come back
+  sooner: only the equations that changed are worked out again, not all of them.
+- My documents no longer slows down with documents that have converted only in part: a list of 20 with 5 of
+  them takes 25 ms of server time, not 500.
+- “Listen as a student” loads each picture when it is chosen, not all of them with the page. On the demo the
+  page is 21 kB, not 353, and Play is ready in about a second. In a long document, Next takes
+  half the time.
+- A page that waits for a document no longer stops looking when its connection dies without a word: it asks
+  again after 10 seconds, not after up to a quarter of an hour. If the silence lasts, it says so.
+- “Notify me when it finishes” also works while the tab is in the background, where it never came before.
+- The storage check at upload adds up a person's documents without reading them: 17 ms for 40 documents, not
+  172.
+- The web process holds about a quarter less memory in everyday use (`MALLOC_ARENA_MAX=2`).
+- A database upgrade writes its log lines as information, not as errors.
+- A deleted document leaves more of the web process's memory: also its “Listen as a student” transcript,
+  a finished page of it and its pictures. What another process deletes leaves it on a timer: transcripts
+  after ten minutes, figures after fifteen, page pictures after an hour.
+- A model answer that stops while its connection is kept alive ends at the time limit of one call, about
+  5 minutes. Before, it held its document until the document failed, and every document waiting behind it.
+- A connection to the model provider that is not made in 10 seconds is tried again, as a refused one is.
+- A deleted account's address leaves the web process's memory with it. The database library kept some
+  addresses, course names and sign-in ids until a restart, with the statements it had prepared.
+- A document with screenshots or other lossless pictures converts with much less work: a page's pictures are no
+  longer decoded and packed again each time its text is read. Slides and notes with screenshots gain most.
+- In review, the pictures of the next question are drawn while you look at this one. In a document of ten
+  pages it opens in about a third of the time.
+- Two documents convert at once, at most one of them over 20 pages, so a short file no longer waits for a
+  long one, and a model service that asks for a slower pace is waited out for up to a minute. No spending
+  limit changed: the second starts only when the money both may need is free, and only while 5 GB of memory
+  is. `CONVERSIONS_AT_ONCE=1` goes back to one at a time with a restart; the waiting out stays.
+- Many people opening drafts, or waiting for a document, at the same moment no longer stop the site. Twenty
+  drafts at once made every page wait half a minute and refused some; a request now uses one database
+  connection, not two.
+- Other pages stay quick while many large documents are opened: a request holds no database connection while
+  it draws one. Two long documents and four short ones are drawn at once, so a short one does not wait behind
+  long ones. With twenty of up to 100 pages opened together, the slowest check that the site is up took
+  under 2 seconds, not 13, and the drafts themselves came sooner.
+- Somebody whose access is removed while a document is being drawn for them no longer gets it. A document
+  deleted meanwhile answers “not found”, not an error; “Download all” goes on without it, and a joined file
+  says that its parts changed.
+- Several people opening the demo right after a release wait less, and no longer hold up other pages. Its
+  pages are made once for all of them, not once for each, and a finished picture no longer waits for another.
+- A typed document converts with about a fifth less computing. The second look at a page uses the picture the
+  page was read from, and what is hidden on a page is looked for less often. The wait for a document is
+  mostly the model's, so it hardly changes.
+- A page with thousands of notes or marks no longer holds up a conversion: one with 4,000 takes 10 seconds of
+  work, not 53.
+- When Google does not answer as somebody signs in, the page says so and asks to try again in a few minutes,
+  as it did for Microsoft, not that something went wrong here.
+
 ## Pipeline 0.5.42, render 19 (2026-12-27): the whole site redrawn and reworded, and review asks only what matters
 
 - Every page is redrawn to one design: one type scale, one accent color, few boxes, the same words for

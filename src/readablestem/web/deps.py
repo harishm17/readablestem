@@ -47,7 +47,7 @@ from readablestem.web.quota import retry_after, spent_today
 from readablestem.web.sandbox_status import SandboxStatus
 from readablestem.web.spend import DbSpendGuard
 from readablestem.web.uploads import UploadGate
-from readablestem.web.worker import ClientFactory, Converter, Worker
+from readablestem.web.worker import ClientFactory, Converter, Workers
 
 CSRF_FIELD = "csrf_token"
 SESSION_USER = "uid"
@@ -74,7 +74,7 @@ class AppContext:
     client_factory: ClientFactory
     guard: DbSpendGuard
     oauth: Any | None = None  # Authlib registry when Google or Microsoft sign-in is set up
-    worker: Worker | None = None
+    worker: Workers | None = None
     # Below this much headroom under the daily cap, new uploads are turned away and the
     # worker claims nothing: not even the largest single model call would fit
     # (`spend.largest_reservation_usd`).
@@ -88,7 +88,7 @@ class AppContext:
 
     def provider_health(self) -> ProviderHealth:
         """The model provider as the worker's recent requests saw it (this process's own
-        memory: the worker is a thread here)."""
+        memory: the workers are threads here)."""
         return HEALTH
 
     def record_provider_call(self, call: ModelCall) -> None:
@@ -116,7 +116,7 @@ class AppContext:
         )
 
     def wake_worker(self) -> None:
-        """A job was queued: the worker looks for it now, not at its next poll."""
+        """A job was queued: the workers look for it now, not at their next poll."""
         if self.worker is not None:
             self.worker.wake()
 
@@ -336,19 +336,22 @@ def pages_covered(ctx: AppContext, session: Session, user: CurrentUser) -> int |
     return _pages_for(ctx, left, spend_limits.TYPICAL_PAGE_USD)
 
 
-def conversions_closed(ctx: AppContext, user: CurrentUser) -> str | None:
+def conversions_closed(
+    ctx: AppContext, user: CurrentUser, held: Session | None = None
+) -> str | None:
     """Why no new conversion can start for `user` today, or None while one can: "daily"
     (the day's spend cap is used up: for everybody) or "open" (the pool for new accounts
     is, and the day's cap is not: only for open-tier accounts, `web.spend`) or "person" (this
-    new account has used its own share of the pool)."""
-    snapshot = ctx.guard.snapshot()
+    new account has used its own share of the pool). `held`: the session the caller has open, if
+    it has one (`db.read_scope`)."""
+    snapshot = ctx.guard.snapshot(held)
     headroom = ctx.min_headroom_usd
     if snapshot.remaining_usd is not None and snapshot.remaining_usd <= headroom:
         return "daily"
     pool_left = snapshot.open_remaining_usd
     if user.access_tier == "open" and pool_left is not None and pool_left <= headroom:
         return "open"
-    if user.access_tier == "open" and ctx.guard.used_share(user.id, headroom):
+    if user.access_tier == "open" and ctx.guard.used_share(user.id, headroom, held):
         return "person"
     return None
 

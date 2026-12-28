@@ -4,12 +4,21 @@ for a run of clicks. The real pipeline and the offline client, as test_web_pipel
 
 from __future__ import annotations
 
-import pytest
+from datetime import date
+from types import SimpleNamespace
 
-from fixtures.web.support import fetch
+import pytest
+from sqlalchemy import select
+
+from fixtures.web.support import fetch, job_id_from, statement_values, upload
 from readablestem.core.types import DocumentResult
-from readablestem.web.db import Job, session_scope
-from test_web_pipeline import Site, csrf_from, paragraph, review, site  # noqa: F401
+from readablestem.ops import retention
+from readablestem.pipeline import assemble, figure_images
+from readablestem.web import drafts, finished_page, page_images
+from readablestem.web.db import Blob, Job, session_scope
+from readablestem.web.worker import Worker
+from test_assemble_figures import png
+from test_web_pipeline import PDF, Site, csrf_from, paragraph, review, site  # noqa: F401
 
 
 def accept(site: Site, element_id: str):
@@ -30,13 +39,166 @@ def test_every_way_to_get_the_file_or_its_checks_refreshes_it(site, path):
     assert site.job(site.job_id).html_stale is False, path
 
 
+def convert_again(site: Site) -> str:
+    """Another conversion of the same file. Its job's id."""
+    job_id = job_id_from(upload(site.browser, PDF.read_bytes(), filename="again.pdf"))
+    worker = Worker(
+        site.ctx.settings,
+        site.ctx.factory,
+        converter=site.ctx.converter,
+        client_factory=site.ctx.client_factory,
+    )
+    assert worker.run_once() == job_id
+    return job_id
+
+
+@pytest.mark.parametrize("where", ["in a child", "small, so in the worker"])
+def test_a_converted_document_is_stored_as_its_first_view_would_make_it(site, monkeypatch, where):
+    """Nobody waits for it: the conversion ends with the file a view would make, and with what
+    is stored beside it."""
+    name, value = ("QUICK_S", 0) if where == "in a child" else ("make_isolated", None)
+    monkeypatch.setattr(finished_page, name, value)
+    job_id = convert_again(site)
+    stored = site.job(job_id)
+    assert stored.status == "done" and stored.html_stale is False
+    with session_scope(site.ctx.factory) as session:
+        job = session.get(Job, job_id)
+        assert job is not None
+        job.html_stale = True
+    assert site.browser.get(f"/jobs/{job_id}").status_code == 200
+    made = site.job(job_id)
+    for name in ("html", "html_version", "result_json", "open_decisions", "state_facts"):
+        assert getattr(made, name) == getattr(stored, name), name
+
+
+def test_only_a_page_that_is_soon_made_is_made_in_the_worker(site):
+    """Nothing stops it there: a short document that takes long to write goes to a child."""
+
+    def quick(text: str = "", texts: int = 1, side: int = 1, last_page: int = 0) -> bool:
+        result = {**(site.job(site.job_id).result_json or {}), "more": [text] * texts}
+        result["elements"][0]["last_page"] = last_page
+        crops = {"p1-e1": png(side, side)}
+        stamp = assemble.Stamp("a-1", date(2026, 12, 27))
+        inputs = finished_page.PageInputs(result, crops, None, None, "a.pdf", stamp, None)
+        return finished_page.quick(inputs)
+
+    assert quick()
+    assert not quick(text="<mi>x</mi><mo>+</mo>" * 2000)
+    assert not quick(text="<mi>x</mi>", texts=100_000)
+    assert not quick(side=2500)
+    assert not quick(last_page=100_000)
+
+
+def test_a_title_set_after_the_page_was_made_is_not_lost(site, monkeypatch):
+    """The page is made before the result is stored: a write in between is in the file."""
+    real = finished_page.make_isolated
+
+    def then_titled(*args, **kwargs):
+        page = real(*args, **kwargs)
+        with session_scope(site.ctx.factory) as session:
+            job = session.scalar(select(Job).where(Job.status == "running"))
+            assert job is not None
+            job.title_override = "Set at the last moment"
+        return page
+
+    monkeypatch.setattr(finished_page, "QUICK_S", 0)
+    monkeypatch.setattr(finished_page, "make_isolated", then_titled)
+    job_id = convert_again(site)
+    assert fetch(site.browser, f"/jobs/{job_id}/download").status_code == 200
+    assert "<title>Set at the last moment</title>" in (site.job(job_id).html or "")
+
+
+def test_a_file_made_again_encodes_only_the_pictures_that_changed(site, monkeypatch):
+    """Also in a process that never saw them: after a restart, or another document's deletion."""
+    encoded, real = [], figure_images._student_image
+    monkeypatch.setattr(
+        figure_images, "_student_image", lambda *args: encoded.append(1) or real(*args)
+    )
+    pictures = site.crops(site.job_id)
+    before = site.job(site.job_id).html or ""
+    assert before.count("data:image/") >= 1
+
+    figure_images.clear_cache()
+    review(site, decisions(site)[0], action="reject")
+    assert site.browser.get(f"/jobs/{site.job_id}").status_code == 200
+    assert encoded == []
+    assert (site.job(site.job_id).html or "") != before
+
+    shown = next(e for e in pictures if f'<figure id="{e}"' in before)
+    figure_images.clear_cache()
+    with session_scope(site.ctx.factory) as session:
+        crop = session.scalar(
+            select(Blob).where(Blob.job_id == site.job_id, Blob.element_id == shown)
+        )
+        job = session.get(Job, site.job_id)
+        assert crop is not None and job is not None
+        crop.content, job.html_stale = png(90, 60), True
+    assert site.browser.get(f"/jobs/{site.job_id}").status_code == 200
+    assert encoded == [1]
+
+
+def test_a_draft_is_made_once_for_each_version_and_goes_with_its_document(site, monkeypatch):
+    """The frame beside each PDF page asks for the draft again; a write is in the next one."""
+    made, real = [], assemble.render_html
+
+    def render_html(**kwargs):
+        made.append(kwargs.get("audience"))
+        return real(**kwargs)
+
+    monkeypatch.setattr(assemble, "render_html", render_html)
+    kept = page_images.RenderCache(drafts.CACHE_BYTES)  # holds this test's drafts only
+    monkeypatch.setattr(drafts, "CACHE", kept)
+    equations = page_images.RenderCache(drafts.EQUATIONS_BYTES)
+    monkeypatch.setattr(drafts, "EQUATIONS", equations)
+    job = f"/jobs/{site.job_id}"
+    first = site.browser.get(f"{job}/view").text
+    assert "Draft" in first
+    for path in ("view", "preview", "preview?page=1", "preview?page=2"):
+        assert site.browser.get(f"{job}/{path}").status_code == 200
+    assert site.browser.get(f"{job}/view").text == first
+    assert made.count(assemble.CHECKER) == 1
+
+    token = csrf_from(site.browser.get(job).text)
+    site.browser.post(f"{job}/title", data={"csrf_token": token, "title": "Named later"})
+    titled = site.browser.get(f"{job}/view").text
+    assert "<title>Named later</title>" in titled
+    review(site, decisions(site)[0], action="reject")
+    decided = site.browser.get(f"{job}/view").text
+    assert decided != titled
+    assert made.count(assemble.CHECKER) == 3
+    assert kept.size()[0] == equations.size()[0] == 1
+    kept.drop_job(site.job_id)
+    equations.drop_job(site.job_id)
+    assert site.browser.get(f"{job}/view").text == decided
+
+    with session_scope(site.ctx.factory) as session:
+        retention.delete_jobs(session, [site.job_id])
+    assert site.browser.get(f"{job}/view").status_code == 404
+    assert kept.size() == equations.size() == (0, 0)
+    assert "Named later" not in statement_values(site.ctx)
+
+
+def test_a_draft_is_kept_while_it_is_looked_at_and_not_for_long_after(site, monkeypatch):
+    """Turning pages keeps it; five minutes without a turn and it is made again."""
+    made, real, now = [], assemble.render_html, [1000.0]
+    monkeypatch.setattr(page_images, "time", SimpleNamespace(monotonic=lambda: now[0]))
+    monkeypatch.setattr(assemble, "render_html", lambda **kw: made.append(1) or real(**kw))
+
+    def asked_after(share: float) -> int:
+        now[0] += share * drafts.KEEP_S
+        assert site.browser.get(f"/jobs/{site.job_id}/view").status_code == 200
+        return len(made)
+
+    assert [asked_after(share) for share in (0, 0.9, 0.9, 1.0)] == [1, 1, 1, 2]
+
+
 def test_a_page_made_by_an_older_renderer_is_made_again_once(site):
     """A stored page with no render version (made before pages carried one, or by an older
     release) is made again from the stored result when it is next opened, once, and the
     stored checks become those of the new page."""
     import re
 
-    from readablestem.pipeline import assemble, checked_words, html_checks
+    from readablestem.pipeline import checked_words, html_checks
 
     site.browser.get(f"/jobs/{site.job_id}")  # the first view makes the stored page
     with session_scope(site.ctx.factory) as session:
@@ -63,8 +225,8 @@ def test_a_page_made_by_an_older_renderer_is_made_again_once(site):
     # The file names the pipeline that converted it, not the one that made the page again.
     assert "ReadableSTEM, pipeline 0.4.0" in (stored.html or "")
 
-    # A page at the current version is not made again for the stored file (a draft is made fresh
-    # each time it leaves, and never stored).
+    # A page at the current version is not made again for the stored file (a draft is made
+    # beside it, and never stored).
     with session_scope(site.ctx.factory) as session:
         job = session.get(Job, site.job_id)
         assert job is not None
@@ -149,7 +311,6 @@ def test_a_decision_opened_while_the_file_is_made_makes_it_a_draft(site, monkeyp
     from fastapi.testclient import TestClient
 
     from fixtures.web.support import login
-    from readablestem.pipeline import assemble
     from readablestem.web.auth import set_allowed
     from readablestem.web.db import JobShare
 
@@ -180,3 +341,44 @@ def test_a_decision_opened_while_the_file_is_made_makes_it_a_draft(site, monkeyp
         assert get(reader, job + path).status_code == 403, path
     assert assemble.DRAFT_STATE_META in get(site.browser, f"{job}/view").text
     assert get(site.browser, "/app/download").status_code == 409  # its one document is held back
+
+
+@pytest.mark.parametrize("when", ["while it waits", "while it is drawn"])
+@pytest.mark.parametrize("gone", ["document", "share"])
+def test_a_page_whose_document_or_share_goes_meanwhile_is_not_served(site, monkeypatch, gone, when):
+    from fastapi.testclient import TestClient
+
+    from fixtures.web.support import login
+    from readablestem.web import drawing
+    from readablestem.web import review as review_rules
+    from readablestem.web.auth import set_allowed
+    from readablestem.web.db import JobShare
+
+    with session_scope(site.ctx.factory) as session:
+        set_allowed(session, "reviewer@example.edu", allowed=True)
+        session.add(JobShare(job_id=site.job_id, email="reviewer@example.edu", role="review"))
+    reviewer = TestClient(site.app, follow_redirects=False)
+    login(reviewer, "reviewer@example.edu")
+    took = []
+
+    def take_away():
+        if not took:
+            took.append(gone)
+            with session_scope(site.ctx.factory) as session:
+                if gone == "document":
+                    retention.delete_jobs(session, [site.job_id])
+                else:
+                    session.delete(session.scalars(select(JobShare)).one())
+
+    place, name = (drawing, "wait_for") if "waits" in when else (review_rules, "rerender_job_html")
+    act = getattr(place, name)
+
+    def meanwhile(first, *args, **kwargs):
+        if place is drawing:
+            drawing.give_back(first)
+        take_away()
+        return act(first, *args, **kwargs)
+
+    monkeypatch.setattr(place, name, meanwhile)
+    assert reviewer.get(f"/jobs/{site.job_id}/preview").status_code == 404
+    assert took

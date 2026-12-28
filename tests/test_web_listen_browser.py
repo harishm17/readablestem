@@ -1,8 +1,8 @@
 """Listen as a student in a real browser (Playwright Chromium), with a stubbed
 `speechSynthesis` so no sound is needed: Play, Pause, Stop and next work, the item being spoken
 is marked, voices on the device are the default and online ones need a choice, the page works
-without speech, "Hear this" plays the proposal and the PDF's reading, the landing hero plays
-its two readings, and the pages pass axe (WCAG 2.2 AA and best practice).
+without speech, "Play" beside an answer reads it, the landing page's table
+plays a column from top to bottom, and the pages pass axe (WCAG 2.2 AA and best practice).
 
 Run with: uv run pytest -m browser tests/test_web_listen_browser.py
 """
@@ -191,18 +191,35 @@ def test_with_no_voice_at_all_the_menu_goes_and_a_line_beside_play_says_why(site
     context.close()
 
 
-def test_hear_this_on_the_review_screen_plays_the_proposal_then_the_pdf(site, browser, job):
+def test_play_beside_an_answer_reads_that_answer(site, browser, job):
     context, page = open_listen(browser, site, f"/jobs/{job}/review?item=p1-e3")
     button = page.locator("[data-hear]").first
     button.wait_for(state="visible")
-    assert button.inner_text().startswith("Hear this")
+    assert button.inner_text().startswith("Play")
     button.click()
     text = spoken(page)
-    assert text and text[0].startswith("Converted page: x plus 1")
-    assert "PDF text: nothing" in " ".join(text)
+    assert "x plus 1" in " ".join(text)
     assert button.inner_text().startswith("Stop")
     button.click()  # a second press stops it
-    assert button.inner_text().startswith("Hear this")
+    assert button.inner_text().startswith("Play")
+    context.close()
+
+
+def test_play_on_the_landing_page_reads_its_column_and_marks_the_cell_it_reads(site, browser):
+    context, page = open_listen(browser, site, "/", signed_in=False)
+    play = page.get_by_role("button", name="Play the PDF")
+    play.click()
+    cells = page.locator('[data-say="pdf"]')
+    for i in range(cells.count()):
+        shown = " ".join(cells.nth(i).inner_text().split())
+        assert spoken(page)[-1] == shown.replace(" [pause]", ",")
+        assert page.locator("[data-saying]").count() == 1
+        assert cells.nth(i).get_attribute("data-saying") is not None
+        page.evaluate("window.__end()")
+    assert page.locator("[data-saying]").count() == 0
+    play.click()
+    page.get_by_role("button", name="Stop the PDF").click()
+    assert page.locator("[data-saying]").count() == 0 and play.is_visible()
     context.close()
 
 

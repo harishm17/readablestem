@@ -17,12 +17,12 @@ from datetime import date, datetime
 from typing import Any
 
 from pydantic import ValidationError
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session
 
 from readablestem.core import triage
 from readablestem.core.types import DocumentResult, Fix, Kind, Status
-from readablestem.pipeline import checked, page_type
+from readablestem.pipeline import page_type
 from readablestem.pipeline.checked import CheckedSummary
 from readablestem.web import carry as carry_rules
 from readablestem.web import combine as combine_rules
@@ -44,7 +44,7 @@ from readablestem.web.outcome import FAILURES
 
 FIX_STATUS_LABELS = {
     Status.ACCEPTED: "Accepted automatically",
-    Status.NEEDS_REVIEW: "Needs your decision",
+    Status.NEEDS_REVIEW: "Needs your answer",
     Status.ABSTAINED: "Not converted (hard to read)",
     Status.FAILED: "Not converted (error)",
     Status.EDITED: "Edited by you",
@@ -282,8 +282,6 @@ class JobView:
     # `jobs.result_version` as loaded with the result: review forms send it back, so a
     # form made before another tab changed the review is refused (web.review).
     result_version: int = 0
-    # While queued: the estimated wait.
-    wait_s: float | None = None
     # While waiting or converting: since when (the upload for a waiting job that was never
     # tried again, the start of the attempt for a running one), and after how many seconds
     # that counts as longer than usual (`job_page.slow_after`). The page counts the elapsed
@@ -515,10 +513,9 @@ def _check_line(explained: Explained, severity: str) -> CheckLine:
     return CheckLine(explained.text, explained.code, severity)
 
 
-def summarise(result_json: dict[str, Any] | None) -> ResultSummary | None:
-    if not result_json:
-        return None
-    result = DocumentResult.model_validate(result_json)
+def summarise(result: DocumentResult, summary: CheckedSummary) -> ResultSummary:
+    """What the job page says of a finished job's result; `summary` is its
+    `checked.of_result`, made once for the whole page."""
     statuses = Counter(f.status for f in result.fixes)
     waiting = triage.units(f for f in result.fixes if f.pending)
     failed = [c for c in result.html_checks if not c.passed]
@@ -546,7 +543,7 @@ def summarise(result_json: dict[str, Any] | None) -> ResultSummary | None:
         checks_run=len(result.html_checks),
         failed_checks=[_check_line(explain_check(c), severity_label(c)) for c in failed],
         counts=job_page.breakdown(result.fixes),
-        checked=checked.of_result(result),
+        checked=summary,
     )
 
 
@@ -560,41 +557,57 @@ def _first_open_by_kind(result: DocumentResult) -> dict[str, str]:
     return first
 
 
-def queue_ahead(session: Session, job: Job) -> int:
-    """Queued jobs the worker will claim before this one."""
-    return len(_jobs_ahead(session, job))
+def queue_ahead(session: Session, job: Job, at_once: int = fair_queue.CONVERSIONS_AT_ONCE) -> int:
+    """Queued jobs that start before this one."""
+    return len(_starts(session, job, at_once)) - 1
 
 
-def _jobs_ahead(session: Session, job: Job) -> list[fair_queue.Queued]:
-    """The queued jobs the worker claims before this one: the same order as `Worker.claim`
-    (`fair_queue`: fewest attempts, people taking turns, then oldest), replayed claim by
-    claim, and like it only jobs whose owner is still allowed."""
+def _starts(session: Session, job: Job, at_once: int) -> list[tuple[fair_queue.Queued, int]]:
+    """The queued jobs that start before this one, then itself, each with the time until it is
+    done, in pages (`fair_queue.replay`, beside what is converting now): the same order as
+    `Worker.claim` (fewest attempts, people taking turns, then oldest, a short one passing a long
+    one that cannot start yet, one at a time while the next one is held back), and like it only
+    jobs whose owner is still allowed."""
     rows = session.execute(
-        select(Job.id, Job.user_id, Job.attempts, Job.created_at, Job.page_count)
+        select(
+            Job.id,
+            Job.user_id,
+            Job.attempts,
+            Job.created_at,
+            Job.queued_at,
+            Job.page_count,
+            Job.pages_done,
+            Job.status,
+            fair_queue.from_source(),
+        )
         .join(User, User.id == Job.user_id)
-        .where(Job.status == JobStatus.QUEUED, User.is_allowed.is_(True))
+        .where(
+            or_(
+                Job.status == JobStatus.RUNNING,
+                and_(Job.status == JobStatus.QUEUED, User.is_allowed.is_(True)),
+                Job.id == job.id,  # (its owner is no longer allowed: still where it would be)
+            )
+        )
     ).all()
-    queued = {
-        row.id: fair_queue.Queued(
+    queued, converting = {}, []
+    for row in rows:
+        item = fair_queue.Queued(
             row.id,
             row.user_id,
             int(row.attempts or 0),
             as_utc(row.created_at) or utcnow(),
             int(row.page_count or 0),
+            bool(row.from_source),
+            as_utc(row.queued_at),
         )
-        for row in rows
-    }
-    if job.id not in queued:  # the owner is no longer allowed: still say where it would be
-        queued[job.id] = fair_queue.Queued(
-            job.id,
-            job.user_id,
-            int(job.attempts or 0),
-            as_utc(job.created_at) or utcnow(),
-            int(job.page_count or 0),
-        )
+        if row.status == JobStatus.RUNNING and row.id != job.id:
+            converting.append((item, max(0, item.page_count - int(row.pages_done or 0))))
+        else:
+            queued[item.id] = item
     served = fair_queue.last_started(session, {q.user_id for q in queued.values()})
-    ordered = fair_queue.queue_order(list(queued.values()), served)
-    return ordered[: [q.id for q in ordered].index(job.id)]
+    order = fair_queue.queue_order(list(queued.values()), served)
+    starts = fair_queue.replay(converting, order, utcnow(), at_once)
+    return starts[: [q.id for q, _ in starts].index(job.id) + 1]
 
 
 # Estimates of the wait use the last few finished jobs (seconds per page, start to end);
@@ -626,17 +639,13 @@ def seconds_per_page(session: Session) -> float:
     return seconds / pages if pages else DEFAULT_SECONDS_PER_PAGE
 
 
-def queue_wait(session: Session, job: Job) -> tuple[int, float]:
+def queue_wait(
+    session: Session, job: Job, at_once: int = fair_queue.CONVERSIONS_AT_ONCE
+) -> tuple[int, float]:
     """(jobs ahead that are this user's, estimated seconds until this one is done) for a
-    queued job: the pages ahead (in `Worker.claim` order, like `queue_ahead`), what is
-    left of the jobs converting now, and its own pages, at the recent pace."""
-    ahead = [(q.user_id, q.page_count) for q in _jobs_ahead(session, job)]
-    running = session.execute(
-        select(Job.page_count, Job.pages_done).where(Job.status == JobStatus.RUNNING)
-    ).all()
-    pages = sum(count or 0 for _, count in ahead) + (job.page_count or 0)
-    pages += sum(max(0, (count or 0) - (done or 0)) for count, done in running)
-    yours = sum(1 for user_id, _ in ahead if user_id == job.user_id)
+    queued job: the pages until then (`_starts`), at the recent pace."""
+    *ahead, (_, pages) = _starts(session, job, at_once)
+    yours = sum(1 for q, _ in ahead if q.user_id == job.user_id)
     return yours, pages * seconds_per_page(session)
 
 
@@ -683,26 +692,23 @@ def job_view(
     with_page: bool = False,
     role: str = "owner",
     context: states.Context | None = None,
+    at_once: int = fair_queue.CONVERSIONS_AT_ONCE,
 ) -> JobView:
     """The job's view model. `with_page`: also the counts from its result, the job page's
     own data (`job_page.PageData`), the queue estimate and the live progress. `role` is what
     the person looking is to the document (`web.shares`); someone it was shared with sees none
     of the owner's other parts and is told who shared it. `context` is what the state reads
     beyond the job (today's budget, the deployment's options); with `with_page` the state is
-    worked out."""
+    worked out. `at_once`: how many documents this service converts at once."""
     owner = role == "owner"
-    ahead = queue_ahead(session, job) if job.status == JobStatus.QUEUED else 0
-    yours, wait_s = (
-        queue_wait(session, job) if with_page and job.status == JobStatus.QUEUED else (0, None)
-    )
+    queued = job.status == JobStatus.QUEUED
+    ahead = queue_ahead(session, job, at_once) if queued else 0
+    yours, wait_s = queue_wait(session, job, at_once) if with_page and queued else (0, None)
     since = None
     slow_s = 0.0
     if with_page and job.status == JobStatus.QUEUED:
         since = as_utc(job.queued_at) or as_utc(job.created_at)
         slow_s = job_page.slow_after(wait_s)
-        # An estimate that has run out is no estimate: only the place in line is said.
-        if wait_s is not None and since is not None and (utcnow() - since).total_seconds() > wait_s:
-            wait_s = None
     elif with_page and job.status == JobStatus.RUNNING:
         since = as_utc(job.started_at) or as_utc(job.created_at)
         pace = seconds_per_page(session)
@@ -726,7 +732,7 @@ def job_view(
     # Only a finished job has a summary (the job page shows it for no other); a poll of one
     # that is waiting or converting does not load its result.
     done = job.status == JobStatus.DONE
-    summary = summarise(job.result_json) if with_page and done and readable else None
+    summary = summarise(result, page.checked) if result is not None and page is not None else None
     view = JobView(
         id=job.id,
         filename=job.filename,
@@ -743,7 +749,6 @@ def job_view(
         retries=job.retries or 0,
         summary=summary,
         result_version=job.result_version or 0,
-        wait_s=wait_s,
         waiting_since=since,
         slow_after_s=slow_s,
         progress=job.progress_json if job.status == JobStatus.RUNNING else None,
@@ -773,9 +778,7 @@ def job_view(
         # Counts are read only for a finished job: a stopped or waiting job may still hold an
         # earlier result, and its decisions are not open while it is not finished (F-314).
         counts = states.counts_of(summary.checked if summary and done else None)
-        line = (
-            job_page.queue_sentence(ahead, yours, wait_s) if job.status == JobStatus.QUEUED else ""
-        )
+        line = job_page.queue_sentence(ahead, yours) if job.status == JobStatus.QUEUED else ""
         base = context or states.Context()
         view.state = states.state_of(
             replace(states.Facts.of(job), readable=readable),
@@ -947,7 +950,7 @@ def _still_needed(rows: list[CombineRow]) -> str:
     if missing:
         needs.append(f"convert the missing items of {plural(missing, 'part')}")
     if decisions:
-        needs.append(f"make the decisions in {plural(decisions, 'part')}")
+        needs.append(f"answer the questions in {plural(decisions, 'part')}")
     if working:
         needs.append(f"wait for {plural(working, 'part')} still converting")
     if stopped:

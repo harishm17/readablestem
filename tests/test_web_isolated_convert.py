@@ -6,16 +6,21 @@ conversion gives what `convert_pdf` gives, and spends what it spends.
 
 from __future__ import annotations
 
+import base64
 import functools
 import json
 import os
+import random
+import re
 import socket
 import subprocess
+import sys
 import threading
 import time
 from datetime import timedelta
 from pathlib import Path
 
+import pymupdf
 import pytest
 from sqlalchemy import select
 
@@ -26,7 +31,7 @@ from readablestem.core.types import TagFacts
 from readablestem.models import make_vision_client
 from readablestem.pipeline.run import convert_pdf
 from readablestem.web import conversion_child as protocol
-from readablestem.web import isolated_convert
+from readablestem.web import finished_page, isolated_convert
 from readablestem.web.db import Blob, Job, User, session_scope, utcnow
 from readablestem.web.isolated_convert import (
     ConversionCrashed,
@@ -270,6 +275,31 @@ def test_a_hanging_child_is_killed_at_the_time_limit(spawned, monkeypatch):
     assert spawned.all_gone()
 
 
+def test_a_child_that_never_reads_its_answers_is_ended(spawned, monkeypatch):
+    """Answers were sent with no limit by the loop that ends a child, so such a child was never
+    ended, and the pictures it had sent were never given back."""
+    asks = (
+        "import socket, sys, time\n"
+        "from readablestem.web import conversion_child as protocol\n"
+        "link = socket.socket(fileno=int(sys.argv[1]))\n"
+        "ask = protocol.encode({'op': 'progress', 'done': 0, 'total': 1, 'id': 1})\n"
+        "while True: protocol.write_frame(link, ask)\n"
+    )
+    monkeypatch.setattr(isolated_convert, "REPLY_LIMIT_S", 0.5)
+    monkeypatch.setattr(
+        isolated_convert,
+        "child_command",
+        lambda fd, memory, cpu: [sys.executable, "-c", asks, str(fd)],
+    )
+    settings = offline_settings()
+    client, _ = offline_client(settings)
+    with pytest.raises(ConversionCrashed):
+        convert_isolated(
+            b"%PDF-1.4", settings=settings, client=client, progress=lambda *_: None, limit_s=60
+        )
+    assert spawned.all_gone()
+
+
 def test_the_child_cannot_use_more_than_its_memory_cap(spawned):
     """A real allocation past the cap, not a stand-in: `conversion_memory_mb` is enforced."""
     settings = offline_settings(conversion_memory_mb=1536)
@@ -289,7 +319,7 @@ def env(tmp_path):
         yield env
 
 
-def queue_job(env, *, age_s: float = 0.0) -> str:
+def queue_job(env, *, age_s: float = 0.0, file: Path = LECTURE_NOTES) -> str:
     with session_scope(env.ctx.factory) as session:
         user = session.scalar(select(User).where(User.email == ALICE))
         assert user is not None
@@ -308,7 +338,7 @@ def queue_job(env, *, age_s: float = 0.0) -> str:
                 job_id=job.id,
                 kind="upload",
                 media_type="application/pdf",
-                content=LECTURE_NOTES.read_bytes(),
+                content=file.read_bytes(),
             )
         )
         return job.id
@@ -328,7 +358,68 @@ def worker_with(env, **kwargs) -> Worker:
     )
 
 
-def test_a_poison_pdf_fails_its_job_at_once_and_the_next_job_converts(env):
+def pages_with_photographs(path: Path, pages: int) -> Path:
+    """A sentence and a photograph a page, each picture's crop about 6 MB."""
+    side = 1400
+    noise = random.Random(1)
+    with pymupdf.open() as doc:
+        for number in range(pages):
+            page = doc.new_page(width=612, height=792)
+            page.insert_text((54, 72), f"Specimen {number} was photographed under a microscope.")
+            picture = pymupdf.Pixmap(pymupdf.csRGB, side, side, noise.randbytes(side**2 * 3), 0)
+            page.insert_image((54, 120, 558, 624), stream=picture.tobytes("jpeg"))
+        doc.save(path)
+    return path
+
+
+def test_a_result_larger_than_one_frame_is_stored_whole_up_to_the_limit_for_one_result(
+    env, monkeypatch, tmp_path
+):
+    """A long document of photographs came back in one frame, over what a frame may be, and the job
+    said the file crashed the converter."""
+    file = pages_with_photographs(tmp_path / "photographs.pdf", 3)
+    monkeypatch.setattr(protocol, "MAX_FRAME_BYTES", 14 * 2**20)
+    monkeypatch.setattr(isolated_convert, "HELD_BYTES", 14 * 2**20)
+    # (the made-up answers of the page reader hold no figure)
+    env.settings = env.settings.model_copy(update={"feature_page_reader": False})
+    job_id = queue_job(env, file=file)
+    assert worker_with(env).run_once() == job_id
+    assert env.job(job_id).status == "done"
+    with session_scope(env.ctx.factory) as session:
+        crops = session.scalars(
+            select(Blob.content).where(Blob.job_id == job_id, Blob.kind == "crop")
+        ).all()
+    assert len(crops) == 3 and sum(map(len, crops)) > 14 * 2**20
+
+    for limit, most in (("MAX_JSON_BYTES", 1000), ("MAX_KEPT_BYTES", 14 * 2**20)):
+        with monkeypatch.context() as patched:
+            patched.setattr(isolated_convert, limit, most)
+            job_id = queue_job(env, file=file)
+            assert worker_with(env).run_once() == job_id
+        job = env.job(job_id)
+        assert job.status == "failed" and job.error_code == "result_too_large", limit
+    assert "Split it into smaller parts" in job_error_message(job.error_code)
+
+
+def test_a_child_that_repeats_a_picture_or_names_one_at_length_is_refused():
+    c = conversion()
+    with pytest.raises(_Protocol):
+        c._handle([json.dumps({"op": "crops", "ids": ["a" * 65]}).encode(), b"png"])
+    frame = [b'{"op": "crops", "ids": ["a"]}', b"png"]
+    c._handle(frame)
+    with pytest.raises(_Protocol):
+        c._handle(frame)
+
+
+def test_a_model_answer_that_comes_after_the_end_is_dropped():
+    c = conversion()
+    c.sock, other = socket.socketpair()
+    other.close()
+    c.reap()
+    c._reply(1, value="late")  # (raised, it would end its thread with a traceback)
+
+
+def test_a_poison_pdf_fails_its_job_at_once_and_the_next_job_converts(env, monkeypatch):
     fault, code = ("abort", "conversion_crashed")
     poisoned = queue_job(env, age_s=10)
     good = queue_job(env)
@@ -340,9 +431,38 @@ def test_a_poison_pdf_fails_its_job_at_once_and_the_next_job_converts(env):
     assert job.lease_until is None and job.finished_at is not None
     assert job_error_message(code) != job_error_message("no such code")
     # The web process is still here, and the queue goes on.
+    monkeypatch.setattr(finished_page, "QUICK_S", 0)
     assert worker_with(env).run_once() == good
     assert env.job(good).status == "done"
+    assert not env.job(good).html_stale  # its page was made in a child too
     assert env.worker().requeue_expired() == (0, 0)
+
+
+@pytest.mark.parametrize("limit", ["LIMIT_S", "MAX_HEAD_BYTES"])
+def test_a_page_that_cannot_be_made_is_the_conversions_own_with_its_pictures(
+    env, monkeypatch, limit
+):
+    """The conversion's own page only names its pictures. Shown because neither the worker nor
+    the first view could make the page, it holds every one, as cut."""
+    monkeypatch.setattr(finished_page, "QUICK_S", 0)
+    monkeypatch.setattr(finished_page, limit, 0)
+    job_id = queue_job(env, file=MIXED_COURSE)
+    assert worker_with(env).run_once() == job_id
+    assert env.job(job_id).status == "done" and env.job(job_id).html_stale
+
+    def broken(*args, **kwargs):
+        raise RuntimeError("no page")
+
+    monkeypatch.setattr("readablestem.web.review.rerender_html", broken)
+    with env.client() as client:
+        login(client, ALICE)
+        page = client.get(f"/jobs/{job_id}/view")
+    assert page.status_code == 200
+    held = re.findall(r'<img src="data:image/png;base64,([^"]+)"', page.text)
+    with session_scope(env.ctx.factory) as session:
+        crops = set(session.scalars(select(Blob.content).where(Blob.job_id == job_id)))
+    assert len(held) == page.text.count("<img ") > 0
+    assert {base64.b64decode(picture) for picture in held} <= crops
 
 
 def test_shutdown_kills_the_child_and_leaves_the_job_for_the_next_worker(env, spawned):
@@ -412,6 +532,7 @@ def test_a_sigkill_from_outside_is_run_once_more_and_then_said_by_its_cause(
         {"timeout_s": "soon"},
         {"schema": "os:system"},
         {"free_text": True},  # only the page reader asks in free text, and it is off here
+        {"padding": "x" * isolated_convert.MAX_REQUEST_JSON_BYTES},
     ],
 )
 def test_a_model_request_outside_the_bounds_is_answered_with_an_error_not_sent(changes):
@@ -421,7 +542,7 @@ def test_a_model_request_outside_the_bounds_is_answered_with_an_error_not_sent(c
     c.client = type("Never", (), {"run": record, "run_text": record})()  # type: ignore[assignment]
     replies: list = []
     c._reply = lambda ident, **kw: replies.append((ident, kw))  # type: ignore[method-assign]
-    c._model({**MODEL_HEADER, **changes}, [])
+    c._handle([json.dumps({**MODEL_HEADER, **changes}).encode()])
     assert not sent
     assert replies and replies[0][0] == 1 and "error" in replies[0][1]
 
@@ -439,6 +560,20 @@ def test_a_child_flooding_the_parent_with_requests_is_refused(monkeypatch):
             c._handle(frame)
     finally:
         release.set()
+
+
+def test_no_more_is_read_of_a_child_than_fits_beside_what_the_model_is_being_asked(monkeypatch):
+    request = json.dumps(MODEL_HEADER).encode()
+    monkeypatch.setattr(isolated_convert, "HELD_BYTES", len(request) + 10)
+    asked, release, admitted = threading.Event(), threading.Event(), threading.Event()
+    c = conversion()
+    c._model = lambda *_: asked.set() or release.wait(5)  # type: ignore[method-assign]
+    c._handle([request, b"8 bytes."])
+    assert asked.wait(5)
+    threading.Thread(target=lambda: c._admit(8) and admitted.set(), daemon=True).start()
+    assert not admitted.wait(0.3)
+    release.set()
+    assert admitted.wait(5)
 
 
 def test_a_frame_cut_short_is_the_end_and_an_oversized_one_is_refused():
@@ -467,8 +602,9 @@ def test_a_frame_cut_short_is_the_end_and_an_oversized_one_is_refused():
         b'{"op": "format_disk"}',
         b'{"op": "progress", "id": 1, "done": "1", "total": 2}',
         b'{"op": "stage", "id": 1, "event": {"stage": "nonsense"}}',
-        b'{"op": "done", "result": {}, "crop_ids": []}',
-        b'{"op": "done", "result": {}, "crop_ids": ["a"]}',
+        b'{"op": "done", "result": {}, "crops": 0}',
+        b'{"op": "done", "result": {}, "crops": 1}',
+        b'{"op": "crops", "ids": ["a"]}',
         b'{"op": "reported", "kind": "nonsense", "code": "c", "element": null}',
         b'{"op": "reported", "kind": "equation", "code": 5, "element": null}',
     ],

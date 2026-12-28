@@ -83,7 +83,7 @@ cannot skip these checks unnoticed.
 
 | Class | Routes |
 |---|---|
-| Public | `/`, `/guides` and the guides, `/demo`, `/demo/compare`, `/demo/listen` (the stored demo's listening transcript; read-only, no user data), `/demo/source.pdf` (page 3 of the demo's source, CC BY 4.0), `/privacy`, `/privacy/retention` (the retention summary download), `/terms`, `/limits`, `/pricing`, `/security`, `/for-accessibility-offices` and its `/summary` download, `/help`, `/help/review`, `/help/posting`, `/help/latex`, `/status`, `/healthz`, `/healthz/ops` (the status word only), `/readyz`, `/login` (GET, POST), `/login/microsoft`, `/auth/callback`, `/auth/microsoft/callback`, `/logout`, `/static/*`; `/dev-login` and `/style` (the design tokens and components; `noindex`, no data) exist only where `ENV` is `dev` or `test` and answer 404 in production (`web/dev_only.py`) |
+| Public | `/`, `/guides` and the guides, `/demo`, `/demo/compare`, `/demo/listen` (the stored demo's listening transcript; read-only, no user data), `/demo/pictures/{element_id}` (the pictures of the stored demo file and nothing else), `/demo/source.pdf` (page 3 of the demo's source, CC BY 4.0), `/privacy`, `/privacy/retention` (the retention summary download), `/terms`, `/limits`, `/pricing`, `/security`, `/for-accessibility-offices` and its `/summary` download, `/help`, `/help/review`, `/help/posting`, `/help/latex`, `/status`, `/healthz`, `/healthz/ops` (the status word only), `/readyz`, `/login` (GET, POST), `/login/microsoft`, `/auth/callback`, `/auth/microsoft/callback`, `/logout`, `/static/*`; `/dev-login` and `/style` (the design tokens and components; `noindex`, no data) exist only where `ENV` is `dev` or `test` and answer 404 in production (`web/dev_only.py`) |
 | Signed-in user, owner or a person the owner shared the document with (below) | `/account`, `/account/delete` (GET, POST), `POST /account/keep-default` and `POST /account/name` (CSRF-checked; set the caller's own "keep 7 days by default" and name only), `GET /account/export` ("Download everything": the caller's own ready documents in each file type, their review records, courses and settings, built from the same rows as `/app/download`), `/app`, `/app/documents`, `/app/download`, `/app/batch/{id}` and `/app/batch/{id}/download` (the answer to an upload of several files, kept an hour; the uploader only), `POST /jobs`, `POST /sample`, everything under `/jobs/{id}/...`, everything under `/uploads/{id}` (a large file kept for choosing its pages, including the owner-only `GET /uploads/{id}/preview`), everything under `/courses/...` (including `/courses/{id}/download`, and the CSRF-checked `POST /courses/{id}/starter` and `POST /courses/{id}/documents`, which touch only the caller's own course and documents) |
 | Admin | `/admin`, `/admin/health` (late scheduled tasks, storage, sandbox probe), `POST /admin/allowlist`, `POST /admin/allowlist/remove` and `POST /admin/users/block` (each answers with a question first and acts only with `confirm=yes`; the address is in the form, never in a URL), `POST /admin/users/unblock`, `POST /admin/linked-emails`, `POST /admin/linked-emails/remove`, `GET /admin/reports`, `POST /admin/reports/{report_id}/close` (the problem reports, readable by the operator only) |
 
@@ -264,18 +264,19 @@ script injected into an app page is refused by the policy.
 | Upload size | `MAX_UPLOAD_MB` a file converted at once, `MAX_LARGE_UPLOAD_MB` a file kept for choosing its pages and the whole request; checked while streaming, never spooled to disk (a Word or PowerPoint file is written to a private temporary directory by the converter for the seconds it takes: below) | `web/uploads.py` |
 | Pages per upload | `MAX_PAGES_PER_JOB` converted at once, `MAX_SOURCE_PAGES` for a file kept for choosing its pages; the quota counts only the pages converted | the probe, before quota or model |
 | Page size | 5000 pt a side | probe |
-| Uploads in progress | 3 per instance, 1 per person; each is held once while it is read and twice more by the database driver when it is stored, so at most about 900 MB at the largest size (`MAX_LARGE_UPLOAD_MB`) | `UploadGate` |
+| Uploads in progress | 1 per person; together at most 3 of the largest (`MAX_LARGE_UPLOAD_MB`) by the bytes they declare, with 25 MB more only for uploads of up to 25 MB, and 3 per instance checked and stored at once; each is held once while it is read and twice more by the database driver when it is stored, so at most about 925 MB. A body that brings nothing for 30 s is ended, and one too slow to be whole in 5 minutes when another upload needs its room. Three people who send the largest files at that pace or faster (about 0.35 MB/s for 100 MB) can still keep out uploads of more than 25 MB; to keep out smaller ones, somebody must fill the 25 MB too | `UploadGate` |
 | Stored bytes per person | `STORAGE_PER_USER_MB` (300, invited) or `STORAGE_OPEN_TIER_MB` (250, open tier): everything they have stored (the uploaded file, whether a PDF, a LaTeX source or a Word file, or the PDF made from a PowerPoint or Word file; crops, results, kept large files) that is not past its deletion time, counted in the same transaction as the job with the person's row locked, so two uploads cannot both pass; a new upload that would go over is refused (413) with how much is used and to delete documents. The old worst case was 2.2 GB a person | `web/storage.py`, `web/intake.py`, `web/pending.py` |
 | Database size, whole service | `STORAGE_GLOBAL_MAX_MB` (2000, 40% of the volume; `storage.database_bytes`, every table): over it new uploads get a plain 503 before the body is read, and `/healthz/ops` goes 503 (`/admin/health` names `storage`), until the hourly purge has deleted enough | `web/storage.py`, `routes/jobs.py`, `web/health.py` |
-| Files in one upload | 30 for invited people and pilots, 10 for an account made by open sign-up (`access.files_per_upload`, also the cap on documents waiting or converting); the request, files together, at most `MAX_LARGE_UPLOAD_MB` (100); each file after the first counts as an upload for `upload_user`, and a file that is refused (or a part that is not started) gives its count back, so the per-person rule counts accepted files only while the per-address `upload` rule stays on requests; the probes of one request share 120 s | `web/uploads.py`, `web/access.py`, `routes/jobs.py` |
+| Files in one upload | 30 for invited people and pilots, 10 for an account made by open sign-up (`access.files_per_upload`, also the cap on documents waiting or converting); the request, files together, at most `MAX_LARGE_UPLOAD_MB` (100); each file after the first counts as an upload for `upload_user`, and a file that is refused (or a part that is not started) gives its count back, so the per-person rule counts accepted files only while the per-address `upload` rule stays on requests; the probes of one request share 180 s, and at most one file in the whole process is checked before its turn, in a place no upload uses, and one more place stays free (`UploadGate.lend`) | `web/uploads.py`, `web/access.py`, `routes/jobs.py` |
 | Large files kept for choosing their pages | 2 per person, up to 100 MB and 500 pages, deleted after `RETENTION_HOURS`; their parts are held to the page quota and the caps below | `web/pending.py`, `web/intake.py` |
 | LaTeX source (`FEATURE_LATEX_SOURCE`) | A `.tex` file or a zip of at most 20 MB, 100 MB unpacked, 500 entries, 50 MB a file, expansion at most 200 times, depth 8; no symlinks, absolute or `..` paths, encrypted members, nested zips, EPS or SVG; an extension allowlist; the lint; checked again in the conversion child; LaTeXML in the sandbox below | `web/archive_intake.py`, `source/intake.py`, `source/lint.py`, `source/convert.py` |
 | Zip of ready documents | 25 documents and 80 MB, in memory | `web/bundle.py` |
 | Answers to an upload of several files | one row per upload, names and numbers only, kept 1 hour, deleted with the person; readable by its owner only (404 for anyone else) | `web/upload_result.py`, `ops.retention.purge_upload_results` |
 | Word and PowerPoint files of one upload | their conversions share 180 s (`OFFICE_BUDGET_S`); the rest are refused with a reason | `routes/jobs.py` (`_place_files`) |
 | Sample document | one per person, outside the quota, the spend and the caps; `sample` rate rule 10 per 10 minutes per address | `web/sample.py` |
-| Probe children | 30 s together (two thirds to the `move` child, which writes the PDF with its structure tree moved off the catalog, the rest to the page checks), 768 MiB address space (the move child: the file plus 8 times its size), minimal environment | `inspect_upload` (an upload), `inspect_pdf_isolated` (a cut part), `pdf_probe` |
-| Conversion child | The whole conversion, in its own process and process group: `CONVERSION_MEMORY_MB` (3072) plus twice the PDF of address space, CPU time 4 times the job's time limit, no core file, killed at the job's time limit, on cancel or shutdown, dies with the web process; minimal environment (no keys, no database URL), model requests and every database write made by the parent; a crash fails that job at once (`conversion_crashed`, `conversion_oom`) | `convert_isolated`, `conversion_child` |
+| Probe children | One child a file, 30 s for all it does (it writes the PDF with its structure tree moved off the catalog, then checks the pages), 768 MiB address space (plus 8 times the file while it is moved, before a page is loaded; what that freed is given back before the pages, and address space it took over the 768 MiB stays but cannot grow), minimal environment; at most `MAX_CONCURRENT_UPLOADS` (3) at once, files checked before their turn included (`UploadGate.checking`) | `inspect_upload` (an upload), `inspect_pdf_isolated` (a cut part), `pdf_probe` |
+| Conversion child | The whole conversion, in its own process and process group: `CONVERSION_MEMORY_MB` (3072) plus twice the PDF of address space, CPU time 4 times the job's time limit, no core file, killed at the job's time limit, on cancel or shutdown, dies with the web process; minimal environment (no keys, no database URL), model requests and every database write made by the parent; at most 400 MB of its answer is taken (`result_too_large`); a crash fails that job at once (`conversion_crashed`, `conversion_oom`) | `convert_isolated`, `conversion_child` |
+| Finished-page child | The student file of a conversion, made from the checked result and the crops in a process of its own that never sees the PDF: `CONVERSION_MEMORY_MB` plus twice the size of the crops of address space, 240 s of CPU and of wall clock, no core file, ended on cancel or shutdown; minimal environment; a failure is logged (`page_ahead_failed`, the type only) and leaves the page to the first view | `web/finished_page.py` |
 | Word and PowerPoint (T3-30) | File checks in a child with a minimal environment and a 768 MiB cap (a ZIP of more than 3000 entries, 500 MB unpacked or an entry over 250 MB is refused unopened: with the 100 MB upload limit that is the same room for compression as the 200 MB and 30 MB were; the sizes are read from the ZIP's directory, nothing is unpacked to check); LibreOffice in its own session and process group with 2 GiB address space, CPU, output-size and open-file limits and `OFFICE_TIMEOUT_S` (90 s) then killed; one conversion at a time per instance; the PDF it makes is probed like any upload | `convert_office_isolated`, `office_convert` |
 | Daily pages per person | `PER_USER_DAILY_PAGE_QUOTA` (invited), `OPEN_TIER_DAILY_PAGE_QUOTA` (open tier); not given back when a job fails, except a file the conversion finds is only scans or handwriting (the upload refuses it uncounted when its probe can tell), and a document canceled before it began | `web/quota.py`, `web/access.py`, `web/worker.py` |
 | Model reads from review per person per day (open tier) | `OPEN_TIER_DAILY_REREADS`, counted before the read and given back when it reads nothing | `web/quota.py` (`try_consume_reread`, `give_back_reread`), `web/reread.py` |
@@ -426,9 +427,11 @@ What the two layers cover:
   is at the `RLIMIT_NPROC` limit while the program has not used its own allowance, what filled
   the room is not the program, and if the program then ends in failure the supervisor makes a
   marker file in a folder no grant covers; the conversion fails as `source_busy` ("The server is
-  busy ... Try again"), not as a bad document. Nothing the program prints or exits with is read:
-  a document that prints "Resource temporarily unavailable", or a program that hits its own task
-  limit, is an ordinary failure.
+  busy ... Try again"), not as a bad document. The marker says that the machine was full, not that
+  this ended the program, so a cause LaTeXML names itself comes first: its memory cap, a missing
+  file, a loop. Nothing the program prints can make a failure `source_busy`: a document that
+  prints "Resource temporarily unavailable", or a program that hits its own task limit, is an
+  ordinary failure.
 - **Limits.** `RLIMIT_AS` 512 MB per task, CPU, file size, no core, 256 files, and `RLIMIT_NPROC`
   set to the user's tasks at that moment (**as the kernel counts them**: the launcher finds the
   count by asking `fork_fits`, a search for the smallest limit under which a throwaway child's
@@ -436,7 +439,8 @@ What the two layers cover:
   ones this container's `/proc` does not show; reading `/proc` undercounted on Railway and made
   every fork fail, see docs/deploy-railway.md) plus 2 (what LaTeXML needs: one task, the program,
   measured on every fixture: peak 2 with the supervisor) plus 2 of slack, because the web app's
-  own threads come and go meanwhile and the limit counts them. One conversion at a time (the
+  own threads come and go meanwhile and the limit counts them. (Twelve threads more, once LaTeXML
+  runs, and it can start nothing: so no other document converts beside it, docs/web.md, "Worker".) One LaTeX conversion at a time (the
   `flock`); the caller kills the whole group at the wall-clock limit, the output budget or the
   entry cap.
 - **The program's own task count is bounded by the supervisor, not by the limit.** `RLIMIT_NPROC`
@@ -580,20 +584,25 @@ that comes out is probed like any upload, and only it is stored.
 
 The PDF is opened first in a child process (`python -m readablestem.web.pdf_probe`) that has no
 secrets in its environment, caps its own memory and is killed at its timeout; MuPDF is C code
-reading bytes from the internet and is never run in the web process on first contact. The
+reading bytes from the internet and is never run in the web process on first contact. Each file
+has a process of its own, the files of one upload too, so code running through one file can change
+nothing that is said or stored of another. The
 conversion that follows is run the same way (`web/isolated_convert.py`, `web/conversion_child.py`): a
 file that passes the probe and still crashes, exhausts memory or hangs MuPDF in a later step
 fails that one job and nothing else, where it used to take the whole web process (every session,
 the worker, and again on each retry) down. The child has no API key, no database URL and no
 token; it asks the parent for model requests and progress over a socket, and what it sends is
 JSON and bytes that the parent validates and never unpickles. The parent kills it at the job's
-time limit, when the job is deleted or taken over, and at shutdown.
+time limit, when the job is deleted or taken over, and at shutdown. The student file it writes is
+not the one people open: that is made from the validated result by another child, which never reads
+the PDF (`web/finished_page.py`), or in the web process.
 
 An empty environment is not enough on its own: the child runs as the same user as the web
 process, and `/proc/1/environ` (tini, the image's pid 1, is not made undumpable) and the web
 process's own environ hold the keys. So every child that parses uploaded bytes (the PDF probe,
-the outline, part and page-move children in `web/uploads.py`, the page images, the conversion
-child, the Word check and LibreOffice's child) is started through `sandbox.confined`: the
+the check, outline and part children in `web/uploads.py`, the page images, the conversion
+child, the child that writes the finished page, the Word check and LibreOffice's child) is
+started through `sandbox.confined`: the
 Landlock launcher of the LaTeX sandbox (`core/landlock_exec.py`) with the parser seccomp filter
 (`core/seccomp.py`, `program(parser=True)`). Under it the child reads and runs only the system
 trees, the interpreter's folders, its own program and LibreOffice's install folder (wherever
@@ -708,7 +717,7 @@ happens: **MuPDF never runs a page of a file whose catalog has a `/StructTreeRoo
   it is refused as too large and is not tried again without object streams (which holds the
   same objects); the child writes its answer line and the moved bytes one after the other, with
   no copy of the whole output, and the parent takes the bytes only from a child that ended with
-  exit code 0. The pages are decided on the file as MuPDF has it once its object streams are
+  exit code 0 (below). The pages are decided on the file as MuPDF has it once its object streams are
   loaded (the object check) and the pages counted, which is where a lost page tree is repaired;
   a file whose pages appear only when it is written is refused as having none, the safe
   direction. It never gives back the bytes it was given: a file with a password or with no page
@@ -717,17 +726,32 @@ happens: **MuPDF never runs a page of a file whose catalog has a `/StructTreeRoo
   server vouches for them, and moves every other bytes, so a file that says it was moved, or that
   MuPDF repairs lazily and so reads its tree back from a later copy of the catalog, is moved like
   any other. Moving bytes moved before keeps the tree under the private key.
-- The upload runs it in a child (`pdf_probe move`, with the checks that load no page) and stores the
+- The upload runs it in a child (`pdf_probe check`, after the checks that load no page) and stores the
   moved bytes, so the stored file, a part cut from it (`tagged_cut`, `pdf_probe.extract`, which
   carry the private key across `Document.select`), a review image, a conversion child and an
-  evaluation all run moved bytes. The page checks of the upload's probe run on the move child's
-  bytes (the file is moved once). The server keeps the digest of the stored moved bytes with the
+  evaluation all run moved bytes. The same child then runs the page checks on them (the file is
+  moved once, and MuPDF is started once). **The bytes are handed over before a page is loaded**: the
+  child says how many there are and writes them, and waits; the parent reads exactly that many
+  (none when it is told more than the cap) and only then ends the child's stdin, which is what the
+  child waits for. So code running through a page (a font, a picture, a content stream) cannot
+  reach what is stored: the pipe is empty, and the copy in the child is not read again. What it can
+  change is the answer to the page checks of its own file, as it could in a process of its own.
+  The bytes are dropped, and the upload refused, where the child dies after it wrote them, gives
+  fewer or more than it said, or does not end with exit code 0
+  (`uploads._take_checked`, `test_audit_uploads.py`). Code running through the file's *objects*
+  (the open, the checks before the pages, the write) can choose the bytes and, since it is one
+  process, the answer to the page checks too: a file of theirs could then be stored that those
+  checks would have refused. A second process for the page checks stopped that only for a bug in
+  the write itself: it opened the bytes the first had chosen, with the same MuPDF. It gains them
+  nothing but their own job: the conversion counts the content of the pages again before it reads
+  them ("Content budget"), and every child that opens a stored file has its own memory cap and
+  time limit. The server keeps the digest of the stored moved bytes with the
   job (`blobs.moved_sha256`); where it opens them for a child (`db.upload_of`) and they still
   have it, the child is told (an environment variable the parent sets, never anything in the
   bytes) and reads them as they are. A child given any other bytes (a file stored before the
   record existed, a part, the CLI, a PDF figure of a LaTeX project, or stored bytes whose digest is
   not the record's) moves them itself, at the start of its work (`access.runnable`,
-  `for_pages`), with the address space the upload's move child has (the probe's 768 MiB and 8
+  `for_pages`), with the address space the upload's child has for it (the probe's 768 MiB and 8
   times the file), and a child given vouched bytes has the probe's.
 - The reader of the structure tree is ours (`pipeline/layout/stated.py`): it reads the tree from
   the private key with object reads only, and every loop over what the file controls (an element's
@@ -756,10 +780,9 @@ times slower than normal, with generated files; times are as measured there):
 - **One form drawn many times.** A form is counted once per page, but each `Do` runs it
   again. A 1 MB form of white space drawn 300 times (5.4 KB file) took the upload probe 11.5 s,
   600 times 21.8 s, 1000 times 38.1 s, with 69 MB of memory in every case. The probe's own
-  limit stops it: past `INSPECT_TIMEOUT_S` (30 s) the upload is refused as `unreadable`
-  ("could not be opened. It may be damaged."), and the address-space cap of 768 MB bounds
-  memory. A file the probe takes is converted inside the job's time limit (180 s and 30 s a
-  page): the 600-draw file took 141.8 s in a conversion with the model steps stubbed (child
+  limit stops it: past `INSPECT_TIMEOUT_S` (30 s) the upload is refused as `too_slow`,
+  and the address-space cap of 768 MB bounds memory. A file the probe takes is converted
+  inside the job's time limit (180 s and 30 s a page): the 600-draw file took 141.8 s in a conversion with the model steps stubbed (child
   peak 105 MB), and a slower one ends with the time-limit message. Bounding the draws
   themselves needs the drawing operators counted, which means scanning every page's content
   for them; the three limits above are what stop a larger file until then.
@@ -769,11 +792,17 @@ times slower than normal, with generated files; times are as measured there):
   1000-draw file took 14.2 s, though the upload refuses it. A render past the limit gives
   "The image could not be made." (503) for that picture and leaves the review screen working.
   A stored document was taken by the probe first, so its render is no longer than its probe.
+- **The regions a revised upload is compared by** (`page_images.region_looks`: pages left out, and
+  pictures and equations added by hand, at most 120 at the upload). One such child draws all those of
+  a file, each within the same 20 s, and gives only a digest of each. One that ends on a region, or
+  is stopped, costs that region and not the others: a new child goes on. Code running through one
+  page could give wrong digests for later pages of the same file, which decides only whether that
+  person's own edits are put back; the two files compared never share a process.
 - **MuPDF's repair path.** A file with no usable cross-reference table is rebuilt by
   scanning for objects, including every object stream. A file that lists 80,000 objects took
   the probe 11.6 s and 85 MB; 200,000 objects (451 KB), 4 million objects in one stream
   (9.3 MB) and 4 million across 2,000 streams (17 MB) did not finish in 40 s and were
-  killed at the probe's 30 s limit in the app: refused as `unreadable`, with memory
+  killed at the probe's 30 s limit in the app: refused as `too_slow`, with memory
   under 90 MB at the point of the kill. The upload size limit and the probe's time limit and
   address-space cap are the bounds; no code of its own.
 
@@ -836,7 +865,9 @@ only by comparing the result with the pages. It reaches no other document or acc
   answers 404 immediately, and the hourly purge (cron, with the worker as a backstop) deletes
   the job, its blobs and review edits. `test_web_jobs.py` checks the deadline each choice gives
   and that a document past it is not served, `test_ops_retention.py` what the purge deletes.
-  "Delete this document" removes the same rows at once.
+  "Delete this document" removes the same rows at once. What the web process keeps of a draft and
+  its equations in memory (`web/drafts.py`) goes with it, or 5 minutes after it was last asked for where another process
+  deleted the document; no request reaches it once the row is gone.
 - The same clock covers what is made from a document: a large file kept while its pages are
   chosen (`pending_uploads`, `RETENTION_HOURS` after it was made), the answer page of a
   multi-file upload (`upload_results`, an hour after it was made) and the sample document. Usage

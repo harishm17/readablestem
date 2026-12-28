@@ -1,9 +1,7 @@
 {# The site footer, in one place: the one list of footer links (each target has one label) and the
-   three arrangements `base.html` asks for through `frame_mode`:
-     "minimal"  the sign-in pages: only the notices that bear on signing in;
-     "compact"  signed-in pages: the help and trust links on one line (the guides and the page
-                for accessibility offices are reached from the header and the guides page);
-     "full"     the public pages.
+   two arrangements `base.html` asks for through `frame_mode`:
+     "compact"  signed-in pages: the links the header does not have;
+     "full"     the public pages: every public section, then who makes the site.
    `frame_wrap` is the page's width class. A link marks itself `aria-current="page"` when `active`
    (`web.deps.current_section`, worked out from the path) is one of the sections it stands for. #}
 {# The feedback target is the form when one is set, else the contact address; each has one label. #}
@@ -17,94 +15,45 @@
 {% set links = {
   "demo": ("/demo/compare", "Demo"),
   "help": ("/help", "Help"),
-  "posting": ("/help/posting", "Posting in your course"),
-  "status": ("/status", "Service status"),
+  "status": ("/status", "Status"),
   "privacy": ("/privacy", "Privacy"),
   "terms": ("/terms", "Terms"),
   "limits": ("/limits", "Accuracy and limits"),
   "offices": ("/for-accessibility-offices", "For accessibility offices"),
   "pricing": ("/pricing", "Pricing"),
   "security": ("/security", "Security"),
-  "guides": ("/guides", "All guides"),
-  "guide-ada": ("/guides/ada-title-ii-stem-course-materials", "ADA Title II guide"),
-  "guide-compare": ("/guides/readablestem-mathpix-latexml", "Choosing a tool"),
-  "open-source": ("/terms#open-source", "Open source"),
-  "source": (source_url, "Source code"),
+  "guides": ("/guides", "Guides"),
+  "open-source": ("/terms#open-source", "open source" if frame_mode != "compact" else "Open source"),
+  "openstax": ("https://openstax.org/books/physics/pages/2-3-position-vs-time-graphs", "OpenStax Physics 2.3"),
   "feedback": (feedback_href|default(""), feedback_label|default("")),
   "author": ("https://harishmanoharan.com/?ref=readablestem", "Harish Manoharan"),
 } %}
 {% set marks = {
-  "help": ("help", "help-review", "help-latex"), "pricing": ("pricing",), "security": ("security",),
-  "demo": ("demo",), "posting": ("posting",), "status": ("status",), "privacy": ("privacy",),
-  "terms": ("terms",), "limits": ("limits",), "offices": ("offices",), "guides": ("guides",),
-  "guide-ada": ("guide-ada",), "guide-compare": ("guide-compare",),
+  "help": ("help", "help-review", "help-latex", "posting"), "pricing": ("pricing",), "security": ("security",),
+  "demo": ("demo",), "status": ("status",), "privacy": ("privacy",),
+  "terms": ("terms",), "limits": ("limits",), "offices": ("offices",), "guides": ("guides", "guide-ada", "guide-compare"),
 } %}
 {% macro link(key) -%}
 <a href="{{ links[key][0] }}"{% if active in marks.get(key, ()) %} aria-current="page"{% endif %}>{{ links[key][1] }}</a>
 {%- endmacro %}
-{% macro note() -%}
-<p class="footer-note">Free and <a href="/terms#open-source">open source</a>. Built and maintained by {{ link("author") }}.</p>
-{%- endmacro %}
-{% if frame_mode == "minimal" %}
-<footer class="site-footer site-footer-compact">
+{% set shown = {
+  "compact": ("guides", "offices", "limits", "privacy", "terms", "open-source", "status"),
+}.get(frame_mode, ("demo", "limits", "help", "guides", "offices", "pricing", "security", "privacy", "terms", "status")) %}
+<footer class="site-footer{% if frame_mode == "compact" %} site-footer-compact{% endif %}">
   <div class="{{ frame_wrap }}">
     <nav aria-label="Footer">
-      <ul class="footer-compact-links">
-        {% for key in ("terms", "privacy", "limits", "status", "open-source") %}
+      <ul class="footer-links">
+        {% for key in shown %}
         <li>{{ link(key) }}</li>
         {% endfor %}
-      </ul>
-    </nav>
-  </div>
-</footer>
-{% elif frame_mode == "compact" %}
-<footer class="site-footer site-footer-compact">
-  <div class="{{ frame_wrap }}">
-    <nav aria-label="Footer">
-      <ul class="footer-compact-links">
-        {% for key in ("guides", "offices", "limits", "privacy", "terms", "open-source", "status") %}
-        <li>{{ link(key) }}</li>
-        {% endfor %}
-        {% if feedback_href is defined %}
+        {% if frame_mode == "compact" and feedback_href is defined %}
         <li>{{ link("feedback") }}</li>
         {% endif %}
       </ul>
     </nav>
+    {% if frame_mode != "compact" %}
+    <p class="footer-note">Free and {{ link("open-source") }}. Built and maintained by {{ link("author") }}. Examples from
+      {{ link("openstax") }}, CC BY 4.0.{% if feedback_href is defined %} {{ link("feedback") }}{% endif %}</p>
+    {% endif %}
   </div>
 </footer>
-{% else %}
-<footer class="site-footer">
-  <div class="{{ frame_wrap }}">
-    <nav aria-label="Footer" class="footer-cols">
-      <div>
-        <h2 class="card-title">Product</h2>
-        <ul>
-          {% for key in ("demo", "limits", "pricing", "status") %}
-          <li>{{ link(key) }}</li>
-          {% endfor %}
-        </ul>
-      </div>
-      <div>
-        <h2 class="card-title">Help and guides</h2>
-        <ul>
-          {% for key in ("help", "posting", "guide-ada", "guide-compare", "guides") %}
-          <li>{{ link(key) }}</li>
-          {% endfor %}
-        </ul>
-      </div>
-      <div>
-        <h2 class="card-title">About</h2>
-        <ul>
-          {% for key in ("offices", "security", "privacy", "terms", "source") %}
-          <li>{{ link(key) }}</li>
-          {% endfor %}
-          {% if feedback_href is defined %}
-          <li>{{ link("feedback") }}</li>
-          {% endif %}
-        </ul>
-      </div>
-    </nav>
-    {{ note() }}
-  </div>
-</footer>
-{% endif %}

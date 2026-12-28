@@ -73,7 +73,8 @@ what is drawn on the page, not on its tables:
 ### How a page's tables are found
 
 1. **Propose.** PyMuPDF Layout (`pymupdf-layout`, ONNX layout models in the wheel) with
-   `page.find_tables(union=True, refine=True)`, under layout's PyMuPDF lock. It returns
+   `page.find_tables(union=True, refine=True)`, under layout's PyMuPDF lock, with its own reads
+   of the page's text made without the pictures (`glyph_boxes.text_without_pictures`). It returns
    boxes in display coordinates (on a page with `/Rotate` too) and PyMuPDF's own refined
    grid for each box. Boxes made from the page's own lines and rules (`own_proposals`) go
    through the same arbitration: *rule frames* (the span between two rules of one extent, a

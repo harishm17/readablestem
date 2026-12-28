@@ -59,7 +59,7 @@ if TYPE_CHECKING:
 
 # Tones, and the badge class (app.css `status-*`) each one is drawn with. The label always
 # says the state in words: the color only repeats it.
-WAITING, WORKING, FAILED, NEEDS_YOU, GAPS, DONE, SAMPLE = (
+WAITING, WORKING, FAILED, NEEDS_YOU, GAPS, DONE, SAMPLE, OFF = (
     "waiting",
     "working",
     "failed",
@@ -67,6 +67,7 @@ WAITING, WORKING, FAILED, NEEDS_YOU, GAPS, DONE, SAMPLE = (
     "done with gaps",
     "done",
     "sample",
+    "off",
 )
 BADGES = {
     WAITING: "queued",
@@ -76,12 +77,21 @@ BADGES = {
     GAPS: "partial",
     DONE: "done",
     SAMPLE: "sample",
+    OFF: "canceled",
 }
 
-# The groups of the documents list, from the tone, in the order the list and its summary
-# line give them: what a person has to act on first.
-NEEDS, WORK, READY = GROUP_ORDER = ("needs", "working", "ready")
-GROUPS = {WAITING: WORK, WORKING: WORK, FAILED: NEEDS, NEEDS_YOU: NEEDS, GAPS: READY, DONE: READY}
+# The groups of the documents list, from the tone, in the order the list gives them: what a
+# person has to act on first, and what they stopped themselves last.
+NEEDS, WORK, READY, SET_ASIDE = GROUP_ORDER = ("needs", "working", "ready", "canceled")
+GROUPS = {
+    WAITING: WORK,
+    WORKING: WORK,
+    FAILED: NEEDS,
+    NEEDS_YOU: NEEDS,
+    GAPS: READY,
+    DONE: READY,
+    OFF: SET_ASIDE,
+}
 
 
 @dataclass(frozen=True)
@@ -102,7 +112,7 @@ TABLE: dict[str, Row] = {
     # The owner pressed "Cancel" on a conversion a worker has begun; it stops at its next step.
     "stopping": Row("Stopping", WORKING, False),
     # Stopped on request (`cancel_job`): the upload is kept, so it can be converted later.
-    "canceled": Row("Canceled", WAITING, True),
+    "canceled": Row("Canceled", OFF, True),
     "stopped_file": Row("Stopped: this file cannot be converted as it is", FAILED, True),
     "stopped_service": Row("Stopped: not caused by your file", FAILED, True),
     "stopped_no_tries": Row("Stopped", FAILED, True),
@@ -125,12 +135,12 @@ TABLE: dict[str, Row] = {
     "look_first": Row("Converted: {things} to look at", GAPS, True),
     # Finished with no decision open, but a part is a picture, a page is left out or a
     # structure check failed (or none is stored): what remains is in the message (SW7).
-    "ready_remains": Row("Converted, with notes", GAPS, True),
+    "ready_remains": Row("Converted, with notes to read", GAPS, True),
     # Its stored result holds something this version does not know (the tool was rolled back):
     # the file is served as it was stored, and the review waits for the newer version.
     "newer_version": Row("Converted by a newer version", GAPS, True),
     "sample": Row("Sample", SAMPLE, True),
-    "deleted": Row("Deleted on {date}", WAITING, True),
+    "deleted": Row("Deleted on {date}", OFF, True),
 }
 # The finished states with no decision open and no gap note: their message is the
 # summary's (`pipeline.checked`) and the notices', never a template's.
@@ -164,12 +174,14 @@ TRY_AGAIN = "You can use “Try again”: what was already converted is kept."
 STEP_WORDS = {
     "layout": "reading the layout of your PDF",
     "pages": "reading the pages",
+    "join": "putting the pages together",
     "equations": "reading the equations",
     "figures": "describing the figures",
     "tables": "looking at the tables",
     "assemble": "building the HTML file",
     "compare": "comparing the finished pages with the original",
     "checks": "running the structure checks on the HTML file",
+    "finish": "making the final version of the HTML file",
 }
 UNKNOWN_CAUSE = "It is not known whether your file or the service caused it."
 
@@ -553,7 +565,7 @@ def _retry_step(job: Facts, left: int) -> Step:
         f"Try again ({left} left)",
         f"/jobs/{job.id}/retry",
         form=True,
-        explain="This does not count toward your daily pages. What was already converted is kept.",
+        explain="This does not count toward your daily pages.",
     )
 
 
@@ -616,7 +628,7 @@ def _canceled(job: Facts, owner: bool) -> State:
         "tries for a document that stopped on its own.",
     )
     message = "You canceled this conversion. Your file is kept, so you can convert it later."
-    return _make("canceled", message, (convert, _upload()) if owner else (), group=NEEDS)
+    return _make("canceled", message, (convert, _upload()) if owner else ())
 
 
 def _no_tries(cause: str, retries: int) -> str:
@@ -791,6 +803,24 @@ def _facts_current(stored: object) -> bool:
     return isinstance(stored, dict) and stored.get("by") == _facts_stamp()
 
 
+def _can_read(result: object) -> bool:
+    """This version can read a stored result. One made by this version or an earlier one was
+    checked when it was stored; one made by a later version (the tool was rolled back) or by an
+    unknown one is checked here."""
+    from readablestem.pipeline.run import PIPELINE_VERSION
+
+    version = result.get("pipeline_version") if isinstance(result, dict) else None
+    made = _version_key(version) if isinstance(version, str) else None
+    now = _version_key(PIPELINE_VERSION)
+    if made is not None and now is not None and made <= now:
+        return True
+    try:
+        DocumentResult.model_validate(result)
+    except ValidationError:
+        return False
+    return True
+
+
 def finished_facts(result: object) -> dict[str, Any] | None:
     """What the state of a finished job with no outcome code reads of its stored result, kept
     in `jobs.state_facts` whenever a result is stored (the `Job.result_json` set event in
@@ -821,7 +851,8 @@ def finished_facts(result: object) -> dict[str, Any] | None:
 
 def _done(job: Facts, counts: Counts, left: int, viewer: str, ctx: Context | None = None) -> State:
     gaps = gaps_of(job, left, viewer, ctx)
-    review = Step("review", "Review", f"/jobs/{job.id}/review")
+    ask = f"Answer {checked_words.plural(counts.open, 'question')}"
+    review = Step("review", ask, f"/jobs/{job.id}/review")
     download = Step("download", "Download", f"/jobs/{job.id}/download")
     missing = [g for g in gaps if g.code in STOPPED_GAPS and g.action is not None]
     if missing:
@@ -863,7 +894,7 @@ def _done(job: Facts, counts: Counts, left: int, viewer: str, ctx: Context | Non
     if counts.whole:
         return _make("ready", checked_words.READY_ALL, steps)
     # Not known to be whole (no summary), or a part is a picture, a page is left out or a
-    # structure check failed: "Converted, with notes", and what remains.
+    # structure check failed: "Converted, with notes to read", and what remains.
     return _make("ready_remains", counts.remains, steps)
 
 
@@ -912,8 +943,10 @@ def load(
     the stored count. One with no decision open and no outcome code reads the facts stored
     with its result (`finished_facts`), and has its result read only when they say it has a
     gap note or a notice to word; one with an outcome code has its result read, since only
-    such a job carries a budget or pages note. A finished job from before `jobs.open_decisions`
-    or `jobs.state_facts` existed has them filled once (the set event, `documents.list_facts`)."""
+    such a job carries a budget or pages note. A result is read for those words alone: what its
+    summary says comes from the stored facts, never from counting every equation again. A
+    finished job from before `jobs.open_decisions` or `jobs.state_facts` existed has them filled
+    once (the set event, `documents.list_facts`)."""
     ids = list(dict.fromkeys(job_ids))
     if not ids:
         return {}
@@ -925,7 +958,7 @@ def load(
         and (r.error_code or not r.open_decisions)
         and not _stored_plain(r)
     ]
-    results: dict[str, tuple[Any, int | None, bool]] = {}
+    results: dict[str, tuple[Any, int | None, bool, Any]] = {}
     if with_result:
         for job in session.scalars(select(Job).where(Job.id.in_(with_result))):
             # The set event stores the list's facts: for a row from before a column, and for
@@ -935,19 +968,22 @@ def load(
                 not job.open_decisions and not _facts_current(job.state_facts)
             ):
                 job.result_json = job.result_json
-            results[job.id] = (job.result_json, job.open_decisions, job.file_current)
+            read = (job.result_json, job.open_decisions, job.file_current, job.state_facts)
+            results[job.id] = read
     out: dict[str, State] = {}
     for r in rows:
-        result, opened, current = results.get(r.id, (None, r.open_decisions, True))
+        unread = (None, r.open_decisions, True, r.state_facts)
+        result, opened, current, stored = results.get(r.id, unread)
         counts = Counts(open=int(opened or 0))
         readable = True
-        if result:
-            try:
-                counts = counts_of(checked.of_result(DocumentResult.model_validate(result)))
-            except ValidationError:
-                readable = False
+        if result and not opened:
+            # Made above when they were missing: only an unreadable result has none.
+            readable = _facts_current(stored)
+            if readable:
+                counts = Counts(0, stored.get("whole"), stored.get("remains") or "")
+        elif result:
+            readable = _can_read(result)
         elif _stored_plain(r):
-            stored = r.state_facts
             counts = Counts(0, stored.get("whole"), stored.get("remains") or "")
             version = stored.get("version")
             result = {"pipeline_version": version} if version else None

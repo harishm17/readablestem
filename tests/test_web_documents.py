@@ -5,10 +5,12 @@ review BW5, BW9, MF10, MF11, MF16, MF20, MF21, MF22, MF24)."""
 from __future__ import annotations
 
 import re
+from datetime import timedelta
 from pathlib import Path
 
 import pymupdf
 import pytest
+from sqlalchemy import select
 
 from fixtures.web.support import (
     ALICE,
@@ -23,9 +25,11 @@ from fixtures.web.support import (
 from readablestem.core import structure_move
 from readablestem.core.content_budget import PAGE_CONTENT_BUDGET_BYTES
 from readablestem.core.types import Status
+from readablestem.pipeline import checked
 from readablestem.web import states
-from readablestem.web.db import Job, JobStatus, session_scope
+from readablestem.web.db import Blob, Course, Job, JobStatus, User, session_scope, utcnow
 from readablestem.web.pdf_probe import ProbeRejected, inspect
+from readablestem.web.routes import jobs as jobs_routes
 
 LAYOUT = Path(__file__).resolve().parent / "fixtures" / "layout"
 
@@ -180,6 +184,24 @@ def test_the_privacy_notice_mentions_usage_events(web):
 # --------------------------------------------------------------------------- list facts
 
 
+def test_a_partly_converted_document_is_listed_without_counting_it_again(web, monkeypatch):
+    """One page kept as a picture gives a document an outcome code. Its result is read for the
+    note about that page, but every view of the list used to count every equation again."""
+    job_id = finish(web, filename="part.pdf", decided=True)
+    with session_scope(web.ctx.factory) as session:
+        job = session.get(Job, job_id)
+        assert job is not None
+        job.result_json = {**(job.result_json or {}), "image_only_pages": [0]}
+        job.error_code = "pages_not_converted"
+
+    def counted_again(*_args, **_kwargs):
+        raise AssertionError("the list counted a stored result again")
+
+    monkeypatch.setattr(checked, "of_result", counted_again)
+    listed = text(web.browser.get("/app").text)
+    assert states.TABLE["partly_converted"].label in listed
+
+
 def test_a_stopped_document_is_listed_with_what_needs_you_and_offers_try_again(web):
     """F-414: a stopped document is listed with its reason in its label and "Try again"
     as its next step, unlike one still waiting."""
@@ -195,3 +217,70 @@ def test_a_stopped_document_is_listed_with_what_needs_you_and_offers_try_again(w
     assert states.TABLE["stopped_service"].label in text(row)
     assert re.search(rf'action="/jobs/{stopped}/retry".*?id="act-{stopped}"', row, re.S)
     assert f'action="/jobs/{waiting}/retry"' not in html
+
+
+def test_every_listed_document_says_when_it_is_deleted_whatever_the_next_upload_keeps(
+    web, monkeypatch
+):
+    """A document's row gives its time, or it is one of the usual kind and the list's own
+    sentence stands over it: with either account default for the next upload, with the upload
+    form there or not, on My documents, in its poll and on a course's page."""
+    kept = {
+        "day": timedelta(hours=20),
+        "last": timedelta(hours=3),  # the usual kind, in its last hours
+        "week": timedelta(days=6),
+        "dev": timedelta(days=29),
+    }
+    jobs = {name: finish(web, filename=f"{name}.pdf", title=name) for name in kept}
+    with session_scope(web.ctx.factory) as session:
+        owner = session.scalars(select(User).where(User.email == ALICE)).one()
+        course = Course(user_id=owner.id, name="Mechanics")
+        session.add(course)
+        session.flush()
+        for name, job_id in jobs.items():
+            job = session.get(Job, job_id)
+            job.course_id = course.id
+            job.retention_mode = "day" if name == "last" else name
+        poll = "/app/documents?v=old"
+        pages = ("/app", poll, f"{poll}&course={course.id}", f"/courses/{course.id}")
+
+    pages_left = jobs_routes.pages_left
+    for listed in (set(kept), {"day"}, {"last"}, {"week"}, {"dev"}, {"week", "dev"}):
+        with session_scope(web.ctx.factory) as session:
+            for name, job_id in jobs.items():  # past its time, a document is not listed
+                left = kept[name] if name in listed else timedelta(days=-1)
+                session.get(Job, job_id).retain_until = utcnow() + left
+        for week_default in (False, True):
+            for form in (True, False):
+                with session_scope(web.ctx.factory) as session:
+                    owner = session.scalars(select(User).where(User.email == ALICE)).one()
+                    owner.keep_week_default = week_default
+                monkeypatch.setattr(
+                    jobs_routes, "pages_left", pages_left if form else lambda *a, **k: 0
+                )
+                for page in pages:
+                    html = web.browser.get(page, headers={"HX-Request": "true"}).text
+                    case = (listed, week_default, form, page)
+                    for name in kept:
+                        assert (f'id="doc-{jobs[name]}"' in html) == (name in listed), case
+                    rows = html.split("<tr")[1:]
+                    undated = {
+                        name
+                        for name in listed
+                        for row in rows
+                        if f'id="doc-{jobs[name]}"' in row and "doc-until" not in row
+                    }
+                    assert undated == listed & {"day"}, case
+                    said = re.findall(r'<p class="hint list-note">(.*?)</p>', html)
+                    assert len(said) == bool(undated), case
+                    assert all(f"{web.ctx.settings.retention_hours} hours" in s for s in said), case
+
+
+def test_only_a_document_that_was_a_pdf_is_compared_with_its_pdf(web):
+    job_id = finish(web, decided=True)
+    link = f'id="cmp-{job_id}"'
+    assert link in web.browser.get("/app").text
+    with session_scope(web.ctx.factory) as session:
+        uploaded = select(Blob).where(Blob.job_id == job_id, Blob.kind == "upload")
+        session.scalars(uploaded).one().media_type = "application/x-readablestem-docx"
+    assert link not in web.browser.get("/app").text

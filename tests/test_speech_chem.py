@@ -5,8 +5,11 @@ not chemistry reads as it did."""
 
 from __future__ import annotations
 
+import sys
+
 import pytest
 
+from readablestem.pipeline import speech_chem
 from readablestem.pipeline.chem import convert_ce_commands
 from readablestem.pipeline.speech import mathml_to_speech
 from readablestem.pipeline.validate import safe_latex_to_mathml
@@ -214,3 +217,27 @@ def test_openstax_shaped_mathml_is_read_the_same_way(body, speech):
 )
 def test_what_is_not_chemistry_reads_as_before(latex, speech):
     assert say(latex) == speech
+
+
+@pytest.mark.parametrize(("letter", "line"), [("C", "-"), ("\u0394", "")])
+def test_the_work_for_a_row_grows_with_its_length_and_not_with_its_square(letter, line):
+    """What a whole row is (a chain of bonds, a run of capitals) is asked once for the row."""
+
+    def work(length: int) -> int:
+        between = f"<mo>{line}</mo>" if line else ""
+        row = between.join([f'<mi mathvariant="normal">{letter}</mi>'] * length)
+        calls = 0
+
+        def count(frame, event, _arg):
+            nonlocal calls
+            calls += event == "call" and frame.f_code.co_filename == speech_chem.__file__
+
+        before = sys.getprofile()
+        sys.setprofile(count)
+        try:
+            mathml_to_speech(f"<math><mrow>{row}</mrow></math>")
+        finally:
+            sys.setprofile(before)
+        return calls
+
+    assert work(120) < 3 * work(60)

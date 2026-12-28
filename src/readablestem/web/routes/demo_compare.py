@@ -1,11 +1,11 @@
 """The demo beside its PDF (`GET /demo/compare`, public): a few pages of the stored demo's PDF,
-each next to what it became, the questions a person would be asked about them, and how a few
-equations are read aloud from the PDF and from the converted page.
+each next to what it became and the questions a person would be asked about them. Before them,
+what a screen reader says for the numbered equations, the figures and one heading.
 
 Everything on it comes from the three files of `web/demo/` (`report.json`, `index.html`,
-`source.pdf`); no model is asked and nothing is stored. `PAGES` and `EQUATIONS` say which
-parts are shown. After the demo is converted again an id here may no longer exist: the page
-leaves that part out, and `tests/test_demo_compare.py` fails until the choice is changed.
+`source.pdf`); no model is asked and nothing is stored. `PAGES` says which pages
+are shown. After the demo is converted again a page may no longer be in it: it is left out, and
+`tests/test_demo_compare.py` fails until the choice is changed.
 
 - **What a page became** is the demo file's own HTML between two page breaks, under the demo
   file's own stylesheet held to that box (`document_css`), so it looks as it does at `/demo`.
@@ -14,6 +14,8 @@ leaves that part out, and `tests/test_demo_compare.py` fails until the choice is
 - **Pictures** are drawn once for the process and kept (`_draw`). Only the pictures the page
   itself shows have an address, so a visitor cannot make the server draw anything else, or
   the same thing twice.
+- **The first visitors after a start** wait while the page's parts and its pictures are made,
+  once for all of them (`web.once`).
 """
 
 from __future__ import annotations
@@ -23,8 +25,7 @@ import json
 import re
 import threading
 from dataclasses import dataclass
-from functools import cache
-from pathlib import Path
+from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import Response
@@ -32,28 +33,29 @@ from markupsafe import Markup
 
 from readablestem.core.types import DocumentResult, Element, Fix, Kind
 from readablestem.pipeline.speech import refresh_readings
-from readablestem.web import heading_groups, listen, page_images
+from readablestem.web import heading_groups, listen, page_images, script_table
 from readablestem.web.compare import region_pixels
 from readablestem.web.deps import render
 from readablestem.web.mathml import try_sanitize_mathml
+from readablestem.web.once import made_once
 from readablestem.web.page_cut import blocks
 from readablestem.web.review import group_fixes, item_labels
-from readablestem.web.routes.pages import public_page
+from readablestem.web.routes.pages import hero, public_page
 from readablestem.web.routes.review import LOOKS_RIGHT, pages_phrase, reject_words, why_asked
 from readablestem.web.routes.split import render_item_region
 from readablestem.web.sample import DEMO_DIR
 
 router = APIRouter()
 
-# What is shown: pages of the PDF (from 1) and equations of the stored result (element ids).
+# What is shown side by side: pages of the PDF (from 1).
 PAGES = (3, 8, 9)
-EQUATIONS = ("p3-e9", "p4-e6", "p8-e16")
 
 PICTURES = "/demo/compare/pictures/"
 # The addresses carry the version of the demo's files, so a new demo has new addresses.
 CACHE_CONTROL = "public, max-age=86400"
 # A picture of part of a page is shown at this many CSS pixels to the PDF's point.
 SHOWN_PX_PER_PT = 1.6
+ROW_PX = 288  # a picture in the table is at most this wide
 HEADING_BASE = 4  # the converted headings start here: the page has h1, h2 and h3 above them
 
 
@@ -66,7 +68,7 @@ class Picture:
 
 @dataclass(frozen=True)
 class Question:
-    """One decision the review screen would ask for, as this page shows it."""
+    """One question of the review screen, as this page shows it."""
 
     title: str
     where: str
@@ -87,19 +89,9 @@ class ShownPage:
 
 
 @dataclass(frozen=True)
-class Reading:
-    element_id: str
-    page: int
-    picture: Picture
-    mathml: Markup
-    from_pdf: str
-    from_page: str
-
-
-@dataclass(frozen=True)
 class Comparison:
     pages: list[ShownPage]
-    readings: list[Reading]
+    rows: list[dict[str, Any]]  # `web/script_table.py`
     credit: dict[str, str]
     version: str
     css: str
@@ -109,14 +101,10 @@ class Comparison:
     pdf: bytes
 
 
-@cache
-def comparison(
-    folder: Path = DEMO_DIR,
-    pages: tuple[int, ...] = PAGES,
-    equations: tuple[str, ...] = EQUATIONS,
-) -> Comparison | None:
-    """What the page shows of a stored demo; None when its files are not in this build."""
-    files = [folder / name for name in ("report.json", "index.html", "source.pdf")]
+@made_once
+def comparison() -> Comparison | None:
+    """What the page shows of the stored demo; None when its files are not in this build."""
+    files = [DEMO_DIR / name for name in ("report.json", "index.html", "source.pdf")]
     if not all(file.is_file() for file in files):
         return None
     raw = [file.read_bytes() for file in files]
@@ -126,10 +114,10 @@ def comparison(
     version = hashlib.sha256(b"".join(raw)).hexdigest()[:12]
     builder = _Builder(result, version)
     converted = converted_pages(document)
-    shown = [n for n in pages if n in converted and n - 1 in result.page_sizes]
+    shown = [n for n in PAGES if n in converted and n - 1 in result.page_sizes]
     return Comparison(
         pages=builder.pages(shown, converted),
-        readings=builder.readings(equations),
+        rows=builder.rows(),
         credit={key: str(value) for key, value in report["demo"].items() if value}
         | {"authors": ", ".join(report["demo"].get("authors") or [])},
         version=version,
@@ -165,25 +153,62 @@ class _Builder:
             )
         return out
 
-    def readings(self, equations: tuple[str, ...]) -> list[Reading]:
-        out = []
-        for element_id in equations:
-            element, fix = self.elements.get(element_id), self.result.fix_for(element_id)
-            if element is None or fix is None or fix.equation is None:
-                continue
-            hear = listen.hear_for(
-                "equation",
-                speech=fix.equation.speech,
-                text_layer=(element.text or "").strip(),
-                mathml=fix.equation.mathml,
-                text_unknown=listen.text_layer_unknown(element, fix),
-            )
-            mathml = try_sanitize_mathml(fix.equation.mathml)
-            picture = self._item_picture(element, fix)
-            if hear is None or not hear.b or mathml is None or picture is None:
-                continue
-            out.append(Reading(element_id, element.page + 1, picture, mathml, hear.b, hear.a))
-        return out
+    def rows(self) -> list[dict[str, Any]]:
+        """Every numbered equation, every figure, and the landing page's heading, with what is
+        read of each."""
+        found = [
+            (element, fix)
+            for fix in self.result.fixes
+            if (element := self.elements.get(fix.element_id)) is not None
+        ]
+        equations = [self._equation_row(e, f) for e, f in found if e.equation_label]
+        figures = [self._figure_row(e, f) for e, f in found if f.figure is not None]
+        rows = [row for row in (*equations, *figures) if row is not None]
+        return rows + hero()["rows"][-1:]
+
+    def _equation_row(self, element: Element, fix: Fix) -> dict[str, Any] | None:
+        if fix.equation is None:
+            return None
+        hear = listen.hear_for(
+            "equation",
+            speech=fix.equation.speech,
+            text_layer=(element.text or "").strip(),
+            mathml=fix.equation.mathml,
+            text_unknown=listen.text_layer_unknown(element, fix),
+        )
+        mathml = try_sanitize_mathml(fix.equation.mathml)
+        if hear is None or not hear.b or mathml is None:
+            return None
+        return {
+            "label": f"Equation {element.equation_label}, page {element.page + 1}",
+            "mathml": mathml,
+            "pdf": [hear.b],
+            "web": script_table.said_parts(hear.a),
+            "note": "",
+        }
+
+    def _figure_row(self, element: Element, fix: Fix) -> dict[str, Any] | None:
+        number = re.match(r"Figure [\d.]+", element.caption or "")
+        name = number[0] if number else "A figure"
+        picture = self._row_picture(element, fix, f"{name} as printed.")
+        if fix.figure is None or picture is None:
+            return None
+        table = fix.figure.data_table
+        return {
+            "label": f"{name}, page {element.page + 1}",
+            "picture": picture,
+            "pdf": ["Nothing. The picture has no description."],
+            "web": [(fix.figure.alt, False)],
+            "note": script_table.points_note(table) if table else "",
+        }
+
+    def _row_picture(self, element: Element, fix: Fix, alt: str) -> dict[str, Any] | None:
+        picture = self._item_picture(element, fix)
+        if picture is None:
+            return None
+        height = round(picture.height * min(1.0, ROW_PX / picture.width))
+        width = min(ROW_PX, picture.width)
+        return {"src": picture.url, "width": width, "height": height, "alt": alt}
 
     def _picture(
         self, name: str, page: int, element_id: str | None, width: float, height: float
@@ -204,7 +229,7 @@ class _Builder:
         return self._picture(element.id, element.page, element.id, width * scale, height * scale)
 
     def _questions(self, number: int, asked: set[str]) -> list[Question]:
-        """The decisions about something on this page; one that covers several of the pages
+        """The questions about something on this page; one that covers several of the pages
         shown is asked once."""
         out = []
         for group in group_fixes(self.result):
@@ -319,19 +344,24 @@ def document_css(document: str) -> str:
 
 # --------------------------------------------------------------------------- the pictures
 
-_LOCK = threading.Lock()
 _DRAWN: dict[str, bytes] = {}
+# One for each picture, so that whoever waits, waits for the picture they asked for.
+_LOCKS: dict[str, threading.Lock] = {}
+_ONE_AT_A_TIME = threading.Lock()
 
 
 def _draw(shown: Comparison, name: str) -> bytes:
-    """The picture, drawn by the first request for it and kept for the process. One at a
-    time: requests that arrive together wait for the one that draws."""
+    """The picture, drawn by the first request for it and kept for the process. A finished one
+    is handed out at once. The others are drawn one at a time, and requests for the same one
+    wait for the one that draws it."""
     key = f"{shown.version}/{name}"
-    with _LOCK:
+    if (png := _DRAWN.get(key)) is not None:
+        return png
+    with _LOCKS.setdefault(key, threading.Lock()):
         if key not in _DRAWN:
             page, element_id = shown.pictures[name]
             fix = shown.result.fix_for(element_id) if element_id else None
-            with page_images.render_slot("demo-compare"):
+            with _ONE_AT_A_TIME, page_images.render_slot("demo-compare"):
                 if fix is None:
                     _DRAWN[key] = page_images.render_page(shown.pdf, page)
                 else:

@@ -13,6 +13,8 @@ from __future__ import annotations
 
 import time
 
+import pymupdf
+
 from layout_synth import dots_page, ink_document, slide_with_ink
 from readablestem.pipeline import layout, page_type
 
@@ -44,6 +46,26 @@ def test_a_page_of_many_separate_dots_is_read_in_bounded_time():
     result, seconds = _timed(dots_page(40_000))
     assert seconds < BOUND_S
     assert result.page_types[0].kind in {"born_digital", "mixed_ink"}
+
+
+def test_a_page_of_five_thousand_notes_is_read_in_bounded_time():
+    """As many as an upload may have on a page. It takes 3 to 10 s; PyMuPDF's own list of
+    them, which starts again for each note, took 40 s."""
+    doc = pymupdf.open()
+    page = doc.new_page()
+    page.insert_text((72, 100), "The words under the notes are still read.")
+    notes = []
+    for i in range(5000):
+        notes.append(doc.get_new_xref())
+        x, y = 20 + i % 70 * 8, 640 + i // 70 * 2
+        box = f"[{x} {y} {x + 6} {y + 1.5}]"
+        doc.update_object(notes[-1], f"<</Type/Annot/Subtype/Square/Rect{box}/C[1 0 0]>>")
+    doc.xref_set_key(page.xref, "Annots", "[" + " ".join(f"{n} 0 R" for n in notes) + "]")
+    data = doc.tobytes()
+    started = time.process_time()
+    result = layout.analyze(data)
+    assert time.process_time() - started < 20
+    assert any("still read" in (e.text or "") for e in result.elements)
 
 
 # ------------------------------------------------------------------------- the detector

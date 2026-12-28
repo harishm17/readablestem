@@ -1,11 +1,18 @@
 """Background worker: claims queued jobs from the database and converts them.
 
-One worker thread runs inside the web process (one replica in production), but the
-queue is safe with several workers or instances:
+Two worker threads (`Workers`: `Settings.conversions_at_once`) run inside the web process (one
+replica in production), each converting one job at a time, but the queue is safe with several
+workers or instances:
 
-- Claiming is atomic. Postgres: `SELECT ... FOR UPDATE SKIP LOCKED` (two workers never
-  wait on, or take, the same row). SQLite: a conditional UPDATE (`... WHERE status =
-  'queued'`) whose rowcount says who won. Fresh jobs go before retried ones (fewest
+- Claiming is atomic, one claim at a time (`_one_claim_at_a_time`: an advisory lock on Postgres,
+  the write lock on SQLite), so what a claim read of the running jobs and of today's money is
+  still true when it takes one. A row somebody else has locked is skipped (Postgres), and the
+  conditional UPDATE (`... WHERE status = 'queued'`) says who won.
+- While another job is running, one starts beside it only if the money both may still need is
+  free under every limit they share, and only one of them is long; a LaTeX source converts alone
+  (`fair_queue.beside`, `DbSpendGuard.short_of`): neither is cut short by what the other
+  spends or holds. And only while there is memory for both (`web.free_memory`).
+- Fresh jobs go before retried ones (fewest
   attempts first); within that people take turns (the owner served least recently first,
   then oldest: `web.fair_queue`), so one person's ten documents never keep another
   person's one waiting behind all of them. A PDF that keeps killing the process cannot jump
@@ -32,10 +39,14 @@ queue is safe with several workers or instances:
   outside twice is "conversion_interrupted", offered "Try again"). The conversion thread
   below is that call; model requests, spend reservations, progress and every database write
   stay in this process.
+- The finished file is made before the job is done (`_page_ahead`, `web.finished_page`), in
+  another child, and stored as current if nothing it says changed meanwhile, so the first
+  person to open the document does not wait for it. A small document's is made in this process,
+  which takes less time than starting the child (`finished_page.quick`).
 - Every job has a time limit (`job_time_limit_s`). Past it the worker stops extending
   the lease, cancels the conversion (which kills the child within a fraction of a second),
   fails the job with "timeout" and moves on to the next job, so one hung document cannot
-  hold the only worker thread for ever. A converter that runs in this process (tests, a
+  hold a worker thread for ever. A converter that runs in this process (tests, a
   fake) cannot be killed from Python: one stuck inside native code (MuPDF) is abandoned. It
   can no longer spend or store anything, but it keeps its thread until the process
   restarts.
@@ -70,8 +81,7 @@ queue is safe with several workers or instances:
 
 Failures become `Job.error_code` categories: `LayoutError.code`, "budget_<scope>",
 "timeout", "conversion_crashed", "conversion_oom", "conversion_interrupted", "store_failed",
-"model_not_configured" or
-"internal_error". A finished job
+"result_too_large", "model_not_configured" or "internal_error". A finished job
 can carry a code too (`result_outcome`): "budget_<scope>" when a spend cap stopped model
 work part way (the result is partial), "model_unanswered" when the model service failed for
 part of it, "pages_not_converted" when pages (or handwriting on typed pages) were kept as
@@ -83,17 +93,18 @@ the probe's code ("handwritten", "scanned", ...). Nothing from the document is l
 from __future__ import annotations
 
 import inspect
+import itertools
 import logging
 import os
 import re
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any, Protocol
 
-from sqlalchemy import case, delete, select, update
+from sqlalchemy import Row, case, delete, func, select, update
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -118,6 +129,7 @@ from readablestem.web import (
     carry_edits,
     carry_snapshot,
     events,
+    finished_page,
     office_census,
     outcome,
     provider_health,
@@ -138,13 +150,14 @@ from readablestem.web.db import (
     upload_of,
     utcnow,
 )
-from readablestem.web.fair_queue import claim_order_by
+from readablestem.web.fair_queue import beside, claim_order_by, from_source
+from readablestem.web.free_memory import ROOM_BESIDE_BYTES, free_bytes
 from readablestem.web.isolated_convert import ConversionFailed, convert_isolated, self_check
 from readablestem.web.logsafe import log_event, log_exception
 from readablestem.web.pdf_probe import IMAGE_PAGE_REFUSALS
 from readablestem.web.provider_health import HEALTH
 from readablestem.web.quota import give_back_pages
-from readablestem.web.spend import DbSpendGuard, conversion_headroom_usd
+from readablestem.web.spend import DbSpendGuard, Need, conversion_headroom_usd
 from readablestem.web.states import CANCELED
 from readablestem.web.step_cache import DbStepCache
 from readablestem.web.step_cache import forget as forget_steps
@@ -168,21 +181,41 @@ DEFAULT_LEASE_S = 120.0
 # here. Measured on 1 vCPU (docs/deploy.md, "Sizing"): 30 dense pages on Claude took 42-51 s
 # (1.4-1.7 s a page; 3.6 s a page median and 5.7 at most on OpenAI), so 30 pages get 18
 # minutes, 20 times the measurement and 6 times the slowest page rate seen. It was 300 s
-# plus 90 s a page (50 minutes for 30 pages), which would hold the only worker that long.
+# plus 90 s a page (50 minutes for 30 pages), which would hold a worker that long.
 JOB_BASE_S = 180.0
 JOB_PER_PAGE_S = 30.0
-# After a timeout, how long to wait for the cancelled conversion to wind down before the
-# next job starts (PyMuPDF is not thread-safe, so two conversions should not overlap).
+# After a timeout, how long to wait for the cancelled conversion to wind down before this
+# worker's next job starts.
 TIMEOUT_GRACE_S = 30.0
 # One retry of the result write after a transient database error (connection lost,
 # database locked) before the job is failed with "store_failed".
 STORE_RETRY_DELAY_S = 1.0
+# Crops are written to the database this much at a time: given all at once, the driver holds a
+# copy of every one until the last is sent.
+CROPS_WRITE_BYTES = 16 * 1024 * 1024
 # The retention backstop: first run this long after the loop starts, then this often.
 PURGE_FIRST_S = 600.0
 PURGE_EVERY_S = 3600.0
 # How often the watchdog (`Worker._watch`) looks at when the loop last showed life.
 WATCH_S = 30.0
 DISCARDED = "discarded"
+# Postgres's name for the lock one claim holds (`Worker._one_claim_at_a_time`): any number no
+# other advisory lock of this database has. There is no other.
+CLAIM_LOCK = 0x5253
+# What a claim reads of a job (`Worker._beside`, `Worker._need`).
+_CLAIM_COLUMNS: tuple[Any, ...] = (
+    Job.id,
+    Job.user_id,
+    Job.status,
+    Job.page_count,
+    Job.image_pages,
+    Job.attempts,
+    Job.cost_usd,
+    Job.held_usd,
+    Job.cap_base_usd,
+    User.access_tier,
+    from_source(),
+)
 _CODE = re.compile(r"^[a-z][a-z0-9_]{0,47}$")
 # Float sums of many small costs drift by ~1e-16; this keeps an exact fit under a cap.
 _EPSILON = 1e-9
@@ -452,6 +485,10 @@ class _Attempt:
     # Whether each region carry-over asks about looks the same in the earlier file and the new
     # one, drawn before the result is stored (`Worker._compare_ahead`), keyed by (page, box).
     compared: dict[tuple[int, carry_edits.Box | None], bool] = field(default_factory=dict)
+    # The student file, made before the result is stored (`Worker._page_ahead`), or None.
+    page: finished_page.FinishedPage | None = None
+    # Where the job page's progress goes, the conversion's and the worker's (`_stage_progress`).
+    stage_progress: StageProgressFn | None = None
 
 
 @dataclass
@@ -477,10 +514,17 @@ class Worker:
         timeout_grace_s: float = TIMEOUT_GRACE_S,
         headroom_usd: float | None = None,
         purge: bool = True,
+        free_memory: Callable[[], int | None] = free_bytes,
     ) -> None:
         self.settings = settings
+        self.free_memory = free_memory
+        self._short_of_memory = False  # logged when it changes, not at every poll
         self.factory = factory
         self.converter = converter
+        # Where the finished file is made (`_page_ahead`): where the conversion runs.
+        self._make_page = (
+            finished_page.make_isolated if converter is convert_isolated else finished_page.make
+        )
         self.client_factory = client_factory
         self.guard: SpendGuard = guard or DbSpendGuard(
             factory,
@@ -505,8 +549,9 @@ class Worker:
         self._thread: threading.Thread | None = None
         self._current: _Attempt | None = None
         self._paused = ""  # why no document is claimed just now
-        self._next_ask = 0.0  # when a service that is down may be asked again (`provider_closed`)
-        # `purge=False`: another slot of the `worker` command runs the retention backstop.
+        # `purge=False`: another worker of this process runs the retention backstop and the
+        # start-up checks (`start`).
+        self._first = purge
         self._next_purge = time.monotonic() + PURGE_FIRST_S if purge else float("inf")
         # When the loop (or a running conversion's heartbeat) last showed life; /readyz.
         self._seen_at = time.monotonic()
@@ -585,51 +630,147 @@ class Worker:
 
     def claim(self, now: datetime | None = None) -> Claim | None:
         """Take the next queued job (`fair_queue`: fewest attempts, then the person served
-        least recently, then oldest), or None.
+        least recently, then oldest), or None. While another job is running, the next that may
+        start beside it (`_beside`).
 
         Only jobs whose owner is still on the allowlist are taken."""
         began = time.monotonic()
         now = now or self.clock()
-        claimed = {
-            "status": JobStatus.RUNNING,
-            "started_at": now,
-            "lease_until": self._lease_until(now),
-            "attempts": Job.attempts + 1,
-            "error_code": None,
-            "error_detail": None,
-        }
         owners = [User.is_allowed.is_(True)]
         if self.open_pool_closed():  # open-tier jobs wait for the next day; others go on
             owners.append(User.access_tier != access.OPEN)
         elif callable(can_start := getattr(self.guard, "person_can_start", None)):
             owners.append(can_start(self.headroom_usd))  # so do those of one who used their share
-        oldest = (
-            select(Job.id)
+        with session_scope(self.factory) as session:
+            running = self._one_claim_at_a_time(session, now)
+            chosen = (
+                select(Job.id)
+                .join(User, User.id == Job.user_id)
+                .where(Job.status == JobStatus.QUEUED, *owners)
+                .order_by(*claim_order_by(Job))
+                .limit(1)
+                .with_for_update(skip_locked=True, of=Job)
+            )
+            free_mb = None
+            if running:
+                if (may_start := self._beside(session, running)) is None:
+                    return None
+                if (free_mb := self._memory_for_two()) is None:
+                    return None
+                chosen = chosen.where(Job.id == may_start)
+            job_id = session.scalar(chosen)
+            if job_id is None:
+                return None
+            won = rowcount(
+                session.execute(
+                    update(Job)
+                    .where(Job.id == job_id, Job.status == JobStatus.QUEUED)
+                    .values(
+                        status=JobStatus.RUNNING,
+                        started_at=now,
+                        lease_until=self._lease_until(now),
+                        attempts=Job.attempts + 1,
+                        error_code=None,
+                        error_detail=None,
+                    )
+                    .execution_options(synchronize_session=False)
+                )
+            )
+            if won != 1:
+                return None
+            attempt = session.scalar(select(Job.attempts).where(Job.id == job_id))
+        log_event(
+            logger,
+            "job_claimed",
+            job_id=job_id,
+            attempt=attempt,
+            beside=len(running),
+            free_mb=free_mb,
+        )
+        return Claim(job_id=job_id, attempt=int(attempt or 1), began=began)
+
+    def _memory_for_two(self) -> int | None:
+        """The free memory in MB when it is enough for a document beside the one converting, or
+        None. None too when it cannot be read: waiting for a turn is only slow, and a machine
+        out of memory can end the site."""
+        free = self.free_memory()
+        free_mb = None if free is None else free // 1_000_000
+        short = free is None or free < ROOM_BESIDE_BYTES
+        if short != self._short_of_memory:
+            self._short_of_memory = short
+            event = "second_conversion_waits" if short else "second_conversion_resumes"
+            log_event(logger, event, reason="memory", free_mb=free_mb)
+        return None if short else free_mb
+
+    def _one_claim_at_a_time(self, session: Session, now: datetime) -> Sequence[Row[Any]]:
+        """Wait for any other claim on this database to end, until this transaction does, then
+        the jobs that are running (their lease has not run out)."""
+        running = select(*_CLAIM_COLUMNS).join(User, User.id == Job.user_id)
+        running = running.where(Job.status == JobStatus.RUNNING, Job.lease_until >= now)
+        if session.get_bind().dialect.name == "postgresql":
+            session.execute(select(func.pg_advisory_xact_lock(CLAIM_LOCK)))
+        else:  # SQLite: a read that asks for the lock takes the write lock (`db.make_engine`)
+            running = running.with_for_update()
+        return session.execute(running).all()
+
+    def _beside(self, session: Session, running: Sequence[Row[Any]]) -> str | None:
+        """The queued job that may start while `running` are converting (`fair_queue.beside`),
+        or None. Reads everything in the claim's own `session`."""
+        guard = self.guard
+        owners = [User.is_allowed.is_(True)]
+        books = None
+        if isinstance(guard, DbSpendGuard):
+            books = guard.snapshot(session)
+            # A pool that is spent is closed until tomorrow. One that is only held has room again
+            # when the calls settle: its next document keeps its place.
+            pool = books.open_cap_usd
+            if pool is not None and books.open_spent_usd + self.headroom_usd >= pool:
+                owners.append(User.access_tier != access.OPEN)
+            else:
+                owners.append(guard.person_can_start(self.headroom_usd))
+
+        def short_of(job: Row[Any], others: list[Row[Any]]) -> str | None:
+            if books is None or not isinstance(guard, DbSpendGuard):  # tests, CLI
+                return None
+            needs = [self._need(other) for other in others]
+            # The other's calls in flight (one is in its need already) and a re-read's.
+            burst_usd = self.settings.model_concurrency * self._largest_usd
+            return guard.short_of(session, books, self._need(job), needs, burst_usd)
+
+        queued: Sequence[Row[Any]] = session.execute(
+            select(*_CLAIM_COLUMNS)
             .join(User, User.id == Job.user_id)
             .where(Job.status == JobStatus.QUEUED, *owners)
             .order_by(*claim_order_by(Job))
-            .limit(1)
-        )
-        for _ in range(5):  # SQLite: lose a race, try the next job
-            with session_scope(self.factory) as session:
-                postgres = session.get_bind().dialect.name == "postgresql"
-                stmt = oldest.with_for_update(skip_locked=True, of=Job) if postgres else oldest
-                job_id = session.scalar(stmt)
-                if job_id is None:
-                    return None
-                won = rowcount(
-                    session.execute(
-                        update(Job)
-                        .where(Job.id == job_id, Job.status == JobStatus.QUEUED)
-                        .values(**claimed)
-                        .execution_options(synchronize_session=False)
-                    )
-                )
-                if won == 1:
-                    attempt = session.scalar(select(Job.attempts).where(Job.id == job_id))
-                    log_event(logger, "job_claimed", job_id=job_id, attempt=attempt)
-                    return Claim(job_id=job_id, attempt=int(attempt or 1), began=began)
-        return None
+        ).all()
+        job = beside(running, queued, short_of)
+        return None if job is None else job.id
+
+    def _need(self, job: Row[Any]) -> Need:
+        """What `job` may still take of today's money (`DbSpendGuard.short_of`)."""
+        pages = job.page_count or self.settings.max_pages_per_job
+        image_pages = self.settings.image_pages_for(bool(job.image_pages))
+        most = job_caps(self.settings, pages, bool(job.image_pages))[0]
+        pool = access.spend_pool(job.access_tier)
+        share = getattr(self.guard, "open_user_cap_usd", None)
+        if pool == access.POOL_OPEN and share is not None:
+            most = min(most, share)
+        running = job.status == JobStatus.RUNNING
+        held = float(job.held_usd or 0.0) if running else 0.0
+        spent = float(job.cost_usd or 0.0) - float(job.cap_base_usd or 0.0) - held
+        most = max(0.0, most - spent)
+        aside = limits.set_aside_usd(self.settings, pages, image_pages=image_pages)
+        # An earlier attempt's spend is no part of what this one's pages cost: a step it had not
+        # finished is asked again. One that has spent more than it was thought to need may go
+        # on to its cap.
+        if running and job.attempts == 1:
+            aside = aside - spent if spent < aside else most
+        return Need(job.user_id, pool, most, aside + self._largest_usd, held)
+
+    def _converting(self) -> bool:
+        with session_scope(self.factory) as session:
+            running = select(Job.id).where(Job.status == JobStatus.RUNNING).limit(1)
+            return session.scalar(running) is not None
 
     def budget_closed(self) -> bool:
         """True while not even one model call fits under today's cap."""
@@ -643,8 +784,7 @@ class Worker:
         (`web.provider_health`). Asks it once in `ASK_EVERY_S` whether it is back."""
         if not HEALTH.is_down():
             return False
-        if time.monotonic() >= self._next_ask:
-            self._next_ask = time.monotonic() + provider_health.ASK_EVERY_S
+        if HEALTH.may_ask():
             try:
                 provider_health.ask(self.client_factory, self.settings, self.guard)
             except BudgetExceeded:
@@ -902,8 +1042,9 @@ class Worker:
 
         # stage_progress: live progress by stage, stored on the job row for its page
         # (only to a converter that takes it: older fakes and scripts do not).
+        attempt.stage_progress = self._stage_progress(attempt)
         if _accepts(self.converter, "stage_progress"):
-            kwargs["stage_progress"] = self._stage_progress(attempt)
+            kwargs["stage_progress"] = attempt.stage_progress
 
         # step_cache: the job's finished model steps (T3-1). A try-again asks the model only
         # for what the earlier tries did not finish.
@@ -933,6 +1074,11 @@ class Worker:
             kwargs["cancelled"] = attempt.cancelled.is_set
         if limit_s is not None and _accepts(self.converter, "limit_s"):
             kwargs["limit_s"] = limit_s
+
+        # pictures_by_name: the page people get is made here (`_page_ahead`), so the converter's
+        # own need not hold its pictures.
+        if _accepts(self.converter, "pictures_by_name"):
+            kwargs["pictures_by_name"] = True
 
         return kwargs
 
@@ -1218,6 +1364,8 @@ class Worker:
     def _store(self, attempt: _Attempt, output: ConversionOutput, seconds: float) -> str:
         job_id = attempt.claim.job_id
         attempt.compared = self._compare_ahead(attempt)
+        attempt.page = self._page_ahead(attempt, output)
+        self._beat(attempt)  # a Cancel pressed since the last beat ends it here, not as "done"
         try:
             stored = self._write_result_retrying(attempt, output)
         except Exception as exc:
@@ -1294,43 +1442,18 @@ class Worker:
                 or job.attempts != attempt.claim.attempt
             ):
                 return False
-            from readablestem.web import notation
-            from readablestem.web import output as output_rules  # imports the app's deps
-
-            result.notation_applied = notation.applied_record(job, result, attempt.notation)
-            earlier = self._earlier_version(session, job)  # before its crops are replaced
-            session.execute(delete(Blob).where(Blob.job_id == job.id, Blob.kind == "crop"))
-            for element_id, png in output.crops.items():
-                session.add(
-                    Blob(
-                        job_id=job.id,
-                        kind="crop",
-                        element_id=element_id,
-                        media_type="image/png",
-                        content=png,
-                    )
-                )
-            if earlier is not None:
-                self._carry_decisions(session, job, result, output.crops, earlier, attempt.compared)
-            # A part of a longer file: its pages are numbered as in that file, and the file
-            # is made again from the result (lazily, `current_file`) to say so.
-            combine_rules.number_part_pages(job, result)
-            # A Word or PowerPoint upload: what its PDF route left out or kept open (T3-30).
-            result.notices = office_census.with_notices(
-                result.notices, office_census.parse(job.office_json), result.origin
-            )
-            job.result_json = db_safe(result.model_dump(mode="json", exclude={"html"}))
+            self._settle(session, job, attempt, result, output.crops)
             job.opened_at = None  # nobody has seen this one yet
-            # A job that already had a file (a part tried again, a re-run after a release) has
-            # its output changed by this one; the first file is version 1 (WS20.1).
-            had_output = job.has_html
-            job.html = db_safe(result.html)
-            # The file is made again from the stored result on first use, with its version id
-            # (the pipeline has no job to name), the file name when the PDF and its headings
-            # have no title (SW14) and the part's page numbers.
-            output_rules.output_changed(
-                job, output_rules.RERUN if had_output else output_rules.CONVERTED, self.clock()
-            )
+            page = attempt.page
+            if page is not None and page.inputs == self._page_inputs(session, job, output.crops):
+                # Made from exactly this: stored as `current_file` would store it.
+                job.result_json = db_safe(page.result)
+                job.html_stale = False
+            # Else something it says changed while it was made (a title, the day), or there is no
+            # page: what is stored stays marked out of date by `_settle`, and is made again from
+            # the stored result on first use, with the pictures the page holds.
+            job.html = db_safe(result.html if page is None else page.html)
+            job.pictures = None if page is None else page.pictures
             # The row already counts every reservation (`_hold_on_job`). A converter that
             # reports more than went through the budget (a test fake) is counted as well.
             # The steps given back by the cache cost this much when they were first run: it
@@ -1367,6 +1490,126 @@ class Worker:
         if attempt.step_cache is not None:
             attempt.step_cache.log_reuse()
         return True
+
+    def _settle(
+        self,
+        session: Session,
+        job: Job,
+        attempt: _Attempt,
+        result: DocumentResult,
+        crops: dict[str, bytes],
+        *,
+        ahead: bool = False,
+    ) -> None:
+        """What the store adds to a conversion, on `result`, `crops` and the job's row: the
+        notation record, the crops, the decisions carried from an earlier version, a part's page
+        numbers, the Office notices, and the change of its output counted. `ahead`: a look before
+        the store, in a session that is thrown away (`_page_ahead`); it writes nothing."""
+        from readablestem.web import notation
+        from readablestem.web import output as output_rules  # imports the app's deps
+
+        result.notation_applied = notation.applied_record(job, result, attempt.notation)
+        # Before its crops are replaced.
+        earlier = self._earlier_version(session, job, keep_snapshot=ahead)
+        if not ahead:
+            session.execute(delete(Blob).where(Blob.job_id == job.id, Blob.kind == "crop"))
+            unsent = 0
+            for element_id, png in crops.items():
+                session.add(
+                    Blob(
+                        job_id=job.id,
+                        kind="crop",
+                        element_id=element_id,
+                        media_type="image/png",
+                        content=png,
+                    )
+                )
+                unsent += len(png)
+                if unsent >= CROPS_WRITE_BYTES:  # the driver copies all it is given at once
+                    session.flush()
+                    unsent = 0
+        if earlier is not None:
+            self._carry_decisions(session, job, result, crops, earlier, attempt, ahead=ahead)
+        # A part of a longer file: its pages are numbered as in that file.
+        combine_rules.number_part_pages(job, result)
+        # A Word or PowerPoint upload: what its PDF route left out or kept open (T3-30).
+        result.notices = office_census.with_notices(
+            result.notices, office_census.parse(job.office_json), result.origin
+        )
+        job.result_json = db_safe(result.model_dump(mode="json", exclude={"html"}))
+        # A job that already had a file (a part tried again, a re-run after a release) has
+        # its output changed by this one; the first file is version 1 (WS20.1).
+        output_rules.output_changed(
+            job, output_rules.RERUN if job.has_html else output_rules.CONVERTED, self.clock()
+        )
+
+    # ------------------------------------------------------------------ the finished file
+
+    def _page_ahead(
+        self, attempt: _Attempt, output: ConversionOutput
+    ) -> finished_page.FinishedPage | None:
+        """The student file as the store will want it (`web.finished_page`), made before the
+        store's transaction and before the document is called done, so nobody waits for it on the
+        first view. The lease is beaten as it goes, often enough that a deleted or canceled job
+        ends it within seconds. Never fails the conversion: without a page the first view makes
+        it."""
+        from readablestem.web import notation
+
+        job_id = attempt.claim.job_id
+        beaten = time.monotonic()
+
+        def waiting() -> None:
+            nonlocal beaten
+            if time.monotonic() - beaten >= min(PROGRESS_WRITE_S, self.lease_s / 3):
+                self._beat(attempt)
+                beaten = time.monotonic()
+            if attempt.cancelled.is_set():
+                raise JobCancelled()
+
+        try:
+            waiting()
+            if attempt.stage_progress is not None:
+                attempt.stage_progress(ProgressEvent(stage="finish"))
+            # Closed without a commit: what `_settle` changes here is only read.
+            with self.factory() as session, session.no_autoflush:
+                job = session.get(Job, job_id)
+                if job is None:
+                    return None
+                result, crops = output.result.model_copy(deep=True), dict(output.crops)
+                self._settle(session, job, attempt, result, crops, ahead=True)
+                inputs = self._page_inputs(session, job, crops, ahead=True)
+            quick = finished_page.quick(inputs)
+            return (finished_page.make if quick else self._make_page)(
+                inputs,
+                notation.conversion_options(self.factory, self.settings, job_id),
+                memory_mb=self.settings.conversion_memory_mb,
+                waiting=waiting,
+            )
+        except JobCancelled:
+            return None
+        except Exception as exc:
+            log_exception(logger, "page_ahead_failed", exc, job_id=job_id)
+            return None
+
+    def _page_inputs(
+        self, session: Session, job: Job, crops: dict[str, bytes], *, ahead: bool = False
+    ) -> finished_page.PageInputs:
+        """What the file of `job` is made from, once `_settle` has run on it: what
+        `routes.jobs._remade` would read of the stored row."""
+        from readablestem.web import output as output_rules
+        from readablestem.web.views import last_decision
+
+        # A carried decision is recorded with the result: ahead of the store, that is today.
+        carried = ahead and any(isinstance(row, ReviewEdit) for row in session.new)
+        return finished_page.PageInputs(
+            result=job.result_json or {},
+            crops=dict(crops),
+            title_override=job.title_override,
+            contact=job.contact_line,
+            filename=job.filename,
+            stamp=output_rules.stamp_of(job),
+            checked_on=utcnow().date() if carried else last_decision(session, job),
+        )
 
     # ------------------------------------------------------------------ earlier decisions
 
@@ -1405,9 +1648,9 @@ class Worker:
 
     def _compare_ahead(self, attempt: _Attempt) -> dict[tuple[int, carry_edits.Box | None], bool]:
         """Draw and compare, before the store's transaction, every region carry-over will ask
-        about (`carry_edits.regions_compared`), with the lease beaten as it goes: two drawings
-        a region for a revised upload, so a long list held the job's row lock for minutes and
-        let the lease run out under it. The store looks the answers up and draws only what
+        about (`carry_edits.regions_compared`), with the lease beaten as it goes: a revised
+        upload has up to two drawings a region, and a long list must neither hold the job's row
+        lock nor let the lease run out under it. The store looks the answers up and draws only what
         changed meanwhile (`_carry_decisions`). Never fails the conversion: a problem leaves
         the answers to be drawn in the store, as before."""
         answers: dict[tuple[int, carry_edits.Box | None], bool] = {}
@@ -1419,15 +1662,15 @@ class Worker:
                 )
                 if job is None or earlier is None or earlier.own:
                     return answers
-                same = self._unchanged(session, job, earlier)
                 regions = carry_edits.regions_compared(
                     carry_edits.with_omitted_back(earlier.result)
                 )
+                compared = self._unchanged(session, job, earlier, regions)
             beaten = time.monotonic()
-            for page, box in regions:
+            for region, same in zip(regions, compared, strict=True):
+                answers[region] = same
                 if attempt.cancelled.is_set():
                     break
-                answers[(page, box)] = same(page, box)
                 if time.monotonic() - beaten >= self.lease_s / 3:
                     self._beat(attempt)
                     beaten = time.monotonic()
@@ -1435,39 +1678,27 @@ class Worker:
             log_exception(logger, "carry_compare_failed", exc, job_id=attempt.claim.job_id)
         return answers
 
-    def _unchanged(self, session: Session, job: Job, earlier: Earlier) -> carry_edits.Unchanged:
-        """Does a page, or a region of it, look the same in the earlier file and in the new
-        one? A try-again is the same file, so yes. Else both are drawn the same way and the
-        pictures compared; a file that cannot be read, or a drawing that fails, is "no"."""
+    def _unchanged(
+        self,
+        session: Session,
+        job: Job,
+        earlier: Earlier,
+        regions: Sequence[carry_snapshot.Region],
+    ) -> Iterator[bool]:
+        """Does each region (a page, or a box on it) look the same in the earlier file and in the
+        new one? A try-again is the same file, so yes. Else both are drawn the same way, each by
+        one child process (two at once, as the review screen may have), and the pictures
+        compared as they come; a file that cannot be read, or a drawing that fails, is "no"."""
         if earlier.own:
-            return lambda page, box: True
+            return itertools.repeat(True, len(regions))
         new_pdf = self._upload_of(session, job.id)
         if earlier.looks is not None:  # a snapshot: the earlier PDF is not kept with it
-            return carry_snapshot.unchanged_after(earlier, new_pdf)
+            return carry_snapshot.unchanged_after(earlier, new_pdf, regions)
         old_pdf = self._upload_of(session, earlier.source_id)
-        if new_pdf is None or old_pdf is None:
-            return lambda page, box: False
-        if new_pdf == old_pdf:
-            return lambda page, box: True
-        from readablestem.web import page_images
-
-        def same(page: int, box: tuple[float, float, float, float] | None) -> bool:
-            try:
-                drawn = [
-                    page_images.render_region(
-                        pdf,
-                        page,
-                        zoom=carry_snapshot.COMPARE_ZOOM,
-                        max_side=carry_snapshot.COMPARE_MAX_SIDE_PX,
-                        clip=box,
-                    )
-                    for pdf in (old_pdf, new_pdf)
-                ]
-            except page_images.RenderFailed:
-                return False
-            return drawn[0] == drawn[1]
-
-        return same
+        if new_pdf is None or old_pdf is None or new_pdf == old_pdf:
+            return itertools.repeat(new_pdf is not None and new_pdf == old_pdf, len(regions))
+        drawn = (carry_snapshot.looks_of(pdf, regions) for pdf in (old_pdf, new_pdf))
+        return (old is not None and old == new for old, new in zip(*drawn, strict=True))
 
     def _carry_decisions(
         self,
@@ -1476,33 +1707,36 @@ class Worker:
         result: DocumentResult,
         crops: dict[str, bytes],
         earlier: Earlier,
-        compared: dict[tuple[int, carry_edits.Box | None], bool],
+        attempt: _Attempt,
+        *,
+        ahead: bool,
     ) -> None:
         """Put the earlier result's decisions and edits on the new result
-        (`carry.carry_decisions`, `carry_edits`) and make the HTML file again from it. For a
+        (`carry.carry_decisions`, `carry_edits`). For a
         revised upload, also record a `ReviewEdit` per carried decision and edit and keep
         the report on the job; for a job tried again the decisions already are its own review
         edits, so nothing is recorded. Never fails the conversion: a problem here leaves the
-        result as the pipeline made it, with every decision to be made again."""
+        result as the pipeline made it, with every decision to be made again.
+
+        A result that cannot be made into a file is such a problem. The file made ahead of the
+        store proves that it can (`_page_ahead`); without one it is made here, to see."""
         from readablestem.web import carry
         from readablestem.web.review import rerender_job_html
 
         backup = result.model_copy(deep=True)
         crops_before = dict(crops)
+        compared = attempt.compared
         edits = carry_edits.EditsCarried()
         try:
             # The earlier file with its omitted pages back, so what was decided or edited
             # on a page before it was left out is found like anything else.
             old = carry_edits.with_omitted_back(earlier.result)
-            drawn: list[carry_edits.Unchanged] = []
 
             def unchanged(page: int, box: carry_edits.Box | None) -> bool:
                 # Drawn ahead (`_compare_ahead`), or now for a region not drawn then.
                 if (page, box) in compared:
                     return compared[(page, box)]
-                if not drawn:
-                    drawn.append(self._unchanged(session, job, earlier))
-                return drawn[0](page, box)
+                return next(self._unchanged(session, job, earlier, [(page, box)]))
 
             edits = carry_edits.carry_structure(
                 old,
@@ -1529,13 +1763,14 @@ class Worker:
             report.edits = edits.ids
             report.edits_dropped = edits.dropped
             report.edits_not_applied = edits.not_applied
-            if changes or edits.items:
+            if (changes or edits.items) and attempt.page is None and not ahead:
                 from readablestem.web import notation
 
-                with notation.in_force(self.factory, self.settings, job.id):
+                with notation.in_force(self.factory, self.settings, job.id, session):
                     result.html = rerender_job_html(job, result, crops)
         except Exception as exc:  # the result is as the pipeline made it, with every decision new
-            log_exception(logger, "carry_failed", exc, job_id=job.id)
+            if not ahead:  # the store meets it too, and says it once
+                log_exception(logger, "carry_failed", exc, job_id=job.id)
             for name in type(result).model_fields:
                 setattr(result, name, getattr(backup, name))
             crops.clear()
@@ -1578,6 +1813,8 @@ class Worker:
                     )
                 )
             job.carried_json = report.to_json() | {"from_name": earlier.name}
+        if ahead:
+            return
         log_event(
             logger,
             "decisions_carried",
@@ -1607,6 +1844,8 @@ class Worker:
         if not queued:  # an idle poll is this one read: no write, no snapshot, no claim
             return None
         reason = "model_service" if down else "daily_budget" if self.budget_closed() else ""
+        if reason == "daily_budget" and self._converting():
+            return None  # what the other document holds comes back: today's budget is not spent
         if reason != self._paused:
             self._paused = reason
             if reason:
@@ -1665,9 +1904,12 @@ class Worker:
         self._stop.clear()
         self._thread = threading.Thread(target=self._loop, name="readablestem-worker", daemon=True)
         self._thread.start()
-        log_event(logger, "worker_started")
+        free = self.free_memory()
+        log_event(logger, "worker_started", free_mb=None if free is None else free // 1_000_000)
         if self.settings.env == "prod":
             threading.Thread(target=self._watch, name="readablestem-watchdog", daemon=True).start()
+        if not self._first:
+            return
         # Holds left by a process that died (a restart, a crash) are given back now, not at
         # midnight. Those of a job still marked running are released when its lease runs out,
         # by attempt (`release_holds(attempts=...)`), so a hold that has no attempt (made by a
@@ -1778,3 +2020,47 @@ class Worker:
         if self._thread is not None:
             self._thread.join(timeout=timeout)
         log_event(logger, "worker_stopped")
+
+
+class Workers:
+    """The workers of one process: `count` of them (`Settings.conversions_at_once`), started,
+    woken and stopped together, asked after as one (`web.health`)."""
+
+    def __init__(self, make: Callable[[bool], Worker], count: int) -> None:
+        """`make(first)`: a worker; the first one also does what a process needs once."""
+        self._all = [make(number == 0) for number in range(count)]
+
+    def start(self) -> None:
+        for worker in self._all:
+            worker.start()
+
+    def wake(self) -> None:
+        for worker in self._all:
+            worker.wake()
+
+    @property
+    def alive(self) -> bool:
+        return all(worker.alive for worker in self._all)
+
+    @property
+    def draining(self) -> bool:
+        return any(worker.draining for worker in self._all)
+
+    def seconds_since_seen(self) -> float:
+        """The one that has been quiet longest."""
+        return max(worker.seconds_since_seen() for worker in self._all)
+
+    def begin_shutdown(self) -> None:
+        for worker in self._all:
+            worker.begin_shutdown()
+
+    def stop(self, timeout: float) -> None:
+        """Stop them side by side: `timeout` is for all of them."""
+        threads = [
+            threading.Thread(target=worker.stop, args=(timeout,), daemon=True)
+            for worker in self._all
+        ]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()

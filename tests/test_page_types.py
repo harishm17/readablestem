@@ -8,6 +8,7 @@ write, and the design review's failing cases rebuilt. No real handwriting or sca
 from __future__ import annotations
 
 import json
+import math
 from pathlib import Path
 
 import pymupdf
@@ -100,6 +101,49 @@ def test_each_fixture_gets_its_page_type_and_what_happens_to_it(name, kinds, kep
     assert [r.kind for r in results] == kinds
     assert [page_type.kept_reason(r) for r in results] == kept
     assert refusal(HANDWRITING / name) == refused
+
+
+def test_the_upload_check_reads_only_the_doubtful_pages_glyph_by_glyph(monkeypatch):
+    """A page that is surely typed is told from its spans (a dense file of 500 pages took longer
+    than an upload may); any other is read glyph by glyph, and the answer is the same as when
+    every page is."""
+    doc = pymupdf.open()
+    for name in ("mixed_course", "scan_ocr", "typed_hidden", "painted_over", "title_slide"):
+        with pymupdf.open(HANDWRITING / f"{name}.pdf") as part:
+            doc.insert_pdf(part)
+    first = doc.page_count
+    line = "A typed line of a course page, long enough to count."
+    with pymupdf.open(HANDWRITING / "scan_ocr.pdf") as scan:
+        photo = scan[0].get_pixmap()
+    kinds = ("typed", "blank", "invisible", "short", "over a picture", "under a picture", "nowhere")
+    for kind in kinds:
+        page = doc.new_page()
+        if kind == "over a picture":
+            page.insert_image(page.rect, pixmap=photo)
+        if kind != "blank":
+            text = "Week 3" if kind == "short" else line
+            page.insert_text((72, 90), text, render_mode=3 if kind == "invisible" else 0)
+        if kind in ("under a picture", "nowhere"):
+            page.insert_image(page.rect, pixmap=photo)
+        if kind == "nowhere":  # its matrix overflows, so MuPDF gives the picture a box of NaN
+            drawn = page.get_contents()[-1]
+            huge = b"1000000000000000 0 0 1000000000000000 0 0 cm\n" * 3
+            doc.update_stream(drawn, doc.xref_stream(drawn).replace(b"q\n", b"q\n" + huge, 1))
+            assert any(math.isnan(box[0]) for _, box in page.get_bboxlog())
+    read = []
+    real = page_type.glyph_boxes.raw_blocks
+    monkeypatch.setattr(
+        page_type.glyph_boxes,
+        "raw_blocks",
+        lambda page, **kwargs: read.append(page.number) or real(page, **kwargs),
+    )
+    answer = page_type.probe_pages(doc, count=True)
+    doubtful = set(read)
+    assert not doubtful & {0, first} and doubtful >= {1, 2, 3, *range(first + 1, first + 7)}
+    monkeypatch.setattr(page_type, "surely_convertible", lambda page: False)
+    assert page_type.probe_pages(doc, count=True) == answer
+    assert set(read) == set(range(doc.page_count))
+    assert answer[0] is None and answer[1].scanned >= 3 and answer[1].handwritten == 2
 
 
 def test_invisible_text_is_counted_never_visible():

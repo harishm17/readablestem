@@ -84,7 +84,7 @@ def walk(page, site, job: str, check) -> None:
     # A form from before that change (the version it carries is now old).
     page.goto(f"{url}?item=p1-e1")
     page.evaluate("document.querySelectorAll('input[name=version]').forEach(i => i.value = '0')")
-    page.locator("#decision summary", has_text="Other choices").click()
+    page.get_by_role("link", name="Other choices (table 1)").click()
     page.get_by_role("button", name="Keep as picture (table 1)").click()
     page.locator(".error-summary").wait_for()
     check("a stale form refused")
@@ -152,15 +152,15 @@ def test_the_keyboard_reaches_everything_in_reading_order(site, browser, job):
     context, page = open_page(browser, site)
     page.goto(f"{site.base}/jobs/{job}/review?item=p1-e1")
     page.locator("#decision-title").focus()
-    seen = tab_until(page, "summary:Other choices")
-    stops = [s for s in seen if not s.startswith("a:Decision") and s != "a:"]
+    seen = tab_until(page, "a:Other choices")
+    stops = [s for s in seen if not s.startswith("a:Question") and s != "a:"]
     assert stops == [
-        "a:Show on the page",
         "a:Enlarge",
         "div:Table 1 on the student page",
         "button:Looks right",  # the choices follow what they decide (DESIGN.md)
         "a:Change the table",
-        "summary:Other choices",
+        "button:Keep as picture",
+        "a:Other choices",
     ], seen
     # "Change the table" from the keyboard: focus goes to the cell list, then the header boxes,
     # and the bar's button saves them once one is changed.
@@ -179,16 +179,16 @@ def test_the_table_decisions_can_be_made_without_javascript(site, browser, job):
     context, page = open_page(browser, site, viewport=NARROW, javascript=False)
     url = f"{site.base}/jobs/{job}/review"
     page.goto(url)
-    assert page.locator("#decision-title").inner_text().startswith("Decision 1 of 3")
+    assert page.locator("#decision-title").inner_text().startswith("Are these the right rows")
     # Tables nothing was read for come first: table 2, then table 3, then the proposal.
     page.get_by_role("button", name="Use this table for table 2").click()
     page.wait_for_url(f"{url}?item=p1-e3")  # stays on the table it changed
-    assert "Decided: Edited by you" in page.locator("#decision").inner_text()
-    page.get_by_role("link", name="Go on to decision 1").click()  # decided ones go last
+    assert "Answered: Edited by you" in page.locator("#decision").inner_text()
+    page.get_by_role("link", name="Go on to question 1").click()  # decided ones go last
     page.get_by_role("button", name="Keep as picture (table 3)").click()
     page.get_by_role("button", name="Looks right (table 1)").click()
     page.wait_for_url(url)
-    assert page.locator("#decision-title").inner_text() == "All decisions made"
+    assert page.locator("#decision-title").inner_text() == "Every question is answered."
     context.close()
     statuses = {f["element_id"]: f["status"] for f in site.job(job).result_json["fixes"]}
     assert statuses["p1-e1"] == "accepted"

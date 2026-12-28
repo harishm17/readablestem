@@ -67,7 +67,7 @@ from __future__ import annotations
 import logging
 import re
 from collections import Counter
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date
 from typing import TYPE_CHECKING, Any
@@ -1146,7 +1146,7 @@ TOO_MANY_FORMULAS = "Not saved: use at most {limit} formulas here."
 LOST_UNCHANGED = (
     "Nothing changed. Correct the long description, then choose \u201cSave changes\u201d."
 )
-NOT_WAITING = "This figure is already decided. Choose \u201cSave changes\u201d to change it."
+NOT_WAITING = "This figure is already answered. Choose \u201cSave changes\u201d to change it."
 LOST_NEEDS_TEXT = "The long description is missing from this form: reload the page and try again."
 LOST_UNCLEAR = (
     "Not saved: the long description still has [unclear] in it. Write what the picture says "
@@ -1573,7 +1573,7 @@ def apply_group(
                 message = (
                     f"Level {level} would skip a level after the heading before one of "
                     f"these, so the document would show it as level {written}. Choose a "
-                    f"level from 1 to {highest} for all of them, or decide them one by one."
+                    f"level from 1 to {highest} for all of them, or answer them one by one."
                 )
                 raise ReviewInvalid([FieldError(fid, message)], {"level": raw})
             text = fix.heading.text if fix.heading is not None else ""
@@ -2200,7 +2200,8 @@ def rerender_html(
     it is never stored.
 
     The static checks of the new HTML replace `result.html_checks`, so the job page lists
-    the checks of the file the user downloads, not of the one before the review.
+    the checks of the file the user downloads, not of the one before the review. A draft's
+    page is never stored, so it is not checked.
     `checked_on` is the day of the last decision for the student note ("Your instructor
     reviewed ... on ..."); None writes no date, because a day nobody recorded is not one
     to claim (decisions carried from an earlier conversion have none).
@@ -2253,7 +2254,8 @@ def rerender_html(
         **({"omitted_pages": result.omitted_pages} if result.omitted else {}),
         **({"left_out_blocks": result.left_out_block_pages} if result.left_out_blocks else {}),
     )
-    result.html_checks = html_checks.static_checks(html)
+    if audience != assemble.CHECKER:
+        result.html_checks = html_checks.static_checks(html)
     return html
 
 
@@ -2264,13 +2266,21 @@ def rerender_job_html(
     *,
     checked_on: date | None = None,
     audience: str = "student",
+    page: Callable[[], str | None] | None = None,
 ) -> str:
     """`rerender_html` with the job's own choices for the student file: the title the
     instructor set and the contact line (T1-7, T1-17), and the job's
     version id and date (`output.stamp_of`, WS20.1): the file says which version of the
-    document it is, whoever asks for it and whenever."""
+    document it is, whoever asks for it and whenever.
+
+    The pictures that did not change since the stored file was made are taken from that file
+    (`figure_images.take_back`), not encoded again, unless another renderer made it. `page`
+    reads that file, for a caller with something to do after the read (`routes.jobs._drawn`)."""
+    from readablestem.pipeline import assemble, figure_images
     from readablestem.web import output
 
+    if job.html_version == assemble.RENDER_VERSION and job.pictures:
+        figure_images.take_back(job.pictures, page or (lambda: job.html), crops.values())
     return rerender_html(
         result,
         crops,
