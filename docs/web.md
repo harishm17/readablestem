@@ -3493,15 +3493,20 @@ test fails when a table with a user id is added without it.
   stop every page for 30 seconds. So code that runs inside a session reads over that session's
   connection (`db.read_scope`), and what must commit on its own, such as a hold on the day's
   money, is done with no session open. `tests/test_audit_authz.py` walks the routes for it.
-- A request that draws a document holds no connection while it draws (`web/drawing.py`): a
-  100-page document takes seconds, and ten such requests would stop every other page. It waits for
-  a turn, reads what the page is made from, gives the connection back and draws. In the web process
-  two long documents and four short ones are drawn at once; short is up to 20 pages with up to 4 MB
-  of stored pictures, about half a second, so nobody waits for it behind somebody else's large ones.
-  One request waits 60 seconds in all, also for another request that draws the same draft; then it
-  gets the same page as one that finds no connection. After the drawing the document, the right to
-  it and its state are asked for again (`current_file`). Only a request that locked its document's
-  row keeps the connection: a new title, contact or language, and the third try of `current_file`.
+- A request that draws a document holds no connection while it draws (`web/drawing.py`): a 100-page
+  document takes seconds, and ten such requests would stop every other page. It waits for a turn,
+  reads what the page is made from, gives the connection back and draws. In the web process two long
+  documents and four short ones are drawn at once; short is up to 20 pages with up to 4 MB of stored
+  pictures, about half a second, so nobody waits for it behind somebody else's large ones. One
+  request waits 60 seconds in all, also for another request that draws the same draft; then it gets
+  the same page as one that finds no connection. At most 16 requests wait at once, and 8 more for a
+  short document's turn. Of several that find a file out of date one makes it and the others take
+  the stored one after it (`jobs._remade`). One that finds no place to wait is refused, except for a
+  file that only an older renderer made, which is served as it is stored (one page of it, for the
+  review screen, is refused), and for a page whose pictures another request is cutting out, which is
+  served whole. After the drawing the document, the right to it and its state are asked for again
+  (`current_file`). Only a request that locked its document's row keeps the connection: a new title,
+  contact or language, and the third try of `current_file`.
 - SQLite has no row locks. A read that asks for one (`with_for_update`) begins its
   transaction with `BEGIN IMMEDIATE`, which takes the database's write lock, so two writers
   that read a row before changing it run one after the other, as on Postgres; two review

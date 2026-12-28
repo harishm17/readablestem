@@ -651,9 +651,40 @@ def _drawn(
     return html, result
 
 
-def _remade(ctx: AppContext, session: Session, job: Job) -> bool:
-    """Make `job`'s HTML file again from its stored result and store it. False when the row
-    changed meanwhile: nothing is stored then, and the caller reads the job again.
+def _remade(
+    ctx: AppContext,
+    session: Session,
+    job: Job,
+    asked: Callable[[], tuple[Job, output.ExportState]],
+) -> bool:
+    """Make `job`'s HTML file again (`_made_again`), unless another request has just done so. False
+    when the caller is to read the job again.
+
+    One request at a time makes a document's file. After its wait each reads the row again
+    (`asked`), and finds the file made, or makes it of what is stored by then. After a release with
+    a newer renderer, thirty people who opened the same 100 pages together each made them. When too
+    many wait already, such a page is served as it is stored: only a file that a review write left
+    out of date is refused. Who keeps the row does not wait: the request it would wait for may need
+    the row to store the file."""
+    if session.info.get(drawing.KEEPS_ROW):
+        return _made_again(ctx, session, job)
+    try:
+        with drafts.alone(session, job.id):
+            job, _ = asked()
+            if job.status != JobStatus.DONE or not _out_of_date(job):
+                return True
+            made = _made_again(ctx, session, job)
+            session.commit()  # before the next one looks
+            return made
+    except drawing.NoTurn:
+        if job.html_stale:
+            raise
+        return True
+
+
+def _made_again(ctx: AppContext, session: Session, job: Job) -> bool:
+    """Make `job`'s HTML file from its stored result and store it. False when the row changed
+    meanwhile: nothing is stored then.
 
     The store is one conditional UPDATE, only while the row still says everything the render
     was made from (`_moves`). What the list and the draft gate read of a result
@@ -760,17 +791,17 @@ def current_file[T](
     def allowed(job: Job) -> output.ExportState:
         return allow(job, role_of(session, job, user))
 
+    def asked(*, lock: bool = False) -> tuple[Job, output.ExportState]:
+        job = job_access(session, job_id, user, VIEW, lock=lock, again=True)
+        return job, allowed(job)
+
     for tries_left in range(RENDER_TRIES, 0, -1):
         last = tries_left == 1
         session.info[drawing.KEEPS_ROW] = last
-        job = job_access(session, job_id, user, VIEW, lock=last, again=True)
-        state = allowed(job)
+        job, state = asked(lock=last)
         try:
             if job.status == JobStatus.DONE and _out_of_date(job):
-                remade = _remade(ctx, session, job)
-                if not last:  # the last try keeps the row until the request ends
-                    session.commit()
-                if not remade:
+                if not _remade(ctx, session, job, asked):
                     continue
                 state = allowed(job)
             taken = read(job, state)
