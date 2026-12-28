@@ -110,8 +110,9 @@ _TOKEN = re.compile(
 _IDEOGRAPH = re.compile(f"[{_IDEOGRAPHS}]")
 _UNSPACED_LETTER = re.compile(f"[{_UNSPACED}]")
 _MATHRUN = re.compile(r"⟨[^⟩]*⟩|\^\{[^}]*\}|_\{[^}]*\}")
+# (a word is tried from its start, or from the character itself, never from between its letters)
 _UNNAMED_WORD = re.compile(
-    rf"\w*(?:{NOT_TEXT.pattern}|{re.escape(UNNAMED)})(?:\w|{NOT_TEXT.pattern})*"
+    rf"(?:(?<!\w)\w*|)(?:{NOT_TEXT.pattern}|{re.escape(UNNAMED)})(?:\w|{NOT_TEXT.pattern})*"
 )
 _MATH_ALNUM = re.compile("[\U0001d400-\U0001d7ff]")  # letters and digits drawn as maths symbols
 _COMMAND = re.compile(r"\\[A-Za-z]+")
@@ -729,7 +730,7 @@ def _noted(element: Element, text: str, at: int | None = None) -> Element:
 # ------------------------------------------------------------- a number, a sign or a unit
 
 _UNREAD = "⟨"  # stands for a formula, or for a word with a glyph that has no name
-_SET_AS_MATHS = re.compile(r"\S*(?:⟨[^⟩]*⟩|[\^_]\{[^}]*\})\S*")
+_SET_AS_MATHS = re.compile(r"(?<!\S)\S*(?:⟨[^⟩]*+⟩|[\^_]\{[^}]*+\})\S*")  # (whole words only)
 # punctuation around a word, which the reading may set otherwise
 _EDGE = "()[]{},.;:?!\"'\u201c\u201d\u2018\u2019\u2026"
 
