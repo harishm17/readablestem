@@ -87,6 +87,8 @@
   mostly the model's, so it hardly changes.
 - A page with thousands of notes or marks no longer holds up a conversion: one with 4,000 takes 10 seconds of
   work, not 53.
+- When Google does not answer as somebody signs in, the page says so and asks to try again in a few minutes,
+  as it did for Microsoft, not that something went wrong here.
 
 ## Pipeline 0.5.42, render 19 (2026-12-27): the whole site redrawn and reworded, and review asks only what matters
 

@@ -419,6 +419,22 @@ def login_page(request: Request) -> Response:
     return render(request, "login.html")
 
 
+async def _to_provider(
+    request: Request, client: Any, redirect_uri: str, provider: str, name: str
+) -> Response:
+    """Send the person to the provider to sign in. The first time after a start this fetches the
+    provider's discovery document, which can fail."""
+    try:
+        return await client.authorize_redirect(request, redirect_uri)
+    except Exception as exc:
+        log_exception(logger, "login_failed", exc, reason="provider_error", provider=provider)
+        raise PageError(
+            503,
+            "Sign-in is not available right now",
+            f"{name} did not answer. Please try again in a few minutes.",
+        ) from None
+
+
 @router.post("/login", dependencies=[Depends(require_csrf), limited("login_google")])
 async def login_start(request: Request) -> Response:
     ctx = get_ctx(request)
@@ -428,7 +444,7 @@ async def login_start(request: Request) -> Response:
             503, "Sign-in is not available", "Google sign-in is not configured on this server."
         )
     redirect_uri = f"{ctx.settings.base_url.rstrip('/')}/auth/callback"
-    return await google.authorize_redirect(request, redirect_uri)
+    return await _to_provider(request, google, redirect_uri, GOOGLE, "Google")
 
 
 @router.get("/auth/callback", dependencies=[limited("callback")])
@@ -485,15 +501,7 @@ async def microsoft_login_start(request: Request) -> Response:
             503, "Sign-in is not available", "Microsoft sign-in is not set up on this server."
         )
     redirect_uri = f"{ctx.settings.base_url.rstrip('/')}/auth/microsoft/callback"
-    try:
-        return await client.authorize_redirect(request, redirect_uri)
-    except Exception as exc:  # Microsoft's discovery document could not be fetched
-        log_exception(logger, "login_failed", exc, reason="provider_error", provider=MICROSOFT)
-        raise PageError(
-            503,
-            "Sign-in is not available right now",
-            "Microsoft did not answer. Please try again in a few minutes.",
-        ) from None
+    return await _to_provider(request, client, redirect_uri, MICROSOFT, "Microsoft")
 
 
 @router.get("/auth/microsoft/callback", dependencies=[limited("callback")])
