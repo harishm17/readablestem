@@ -38,7 +38,7 @@ and access tiers"). In dev and
 test the tables are created on start-up; there is no session secret, so a random one is
 made per process and a restart (or `--reload`) signs everyone out.
 
-`readablestem serve` runs `uvicorn readablestem.web.app:create_app --factory`. Options:
+`readablestem serve` runs `uvicorn readablestem.web.app:served_app --factory`. Options:
 `--host` (default 127.0.0.1; use 0.0.0.0 in a container), `--port` (default `$PORT` or
 8000), `--reload`.
 
@@ -541,7 +541,8 @@ the first sign-in makes an account and how to delete it (`ops/launch.py`).
    container goes to `web/office_convert.py` first, in a child process, and the PDF that
    comes back is what the next step sees (below, "Word and PowerPoint files");
 5b. the PDF: magic bytes (`%PDF-` in the first 1024 bytes, else 415), then opened in a
-   child process (`python -m readablestem.web.pdf_probe`) with a 30 s timeout. A crash or
+   child process (`python -m readablestem.web.pdf_probe`; the server keeps one started, see "The
+   child that waits" below) with a 30 s timeout. A crash or
    hang in MuPDF *while opening the file and counting pages* kills the child, not the
    server. A file whose check, or whose cutting into parts, is stopped at its time limit is
    `too_slow`, never `unreadable`: nothing is known to be wrong with it. Password-protected,
@@ -2460,6 +2461,7 @@ under the field and the typed text kept. None of it is logged.
 | `web/queue.py` | the decisions, numbered, in order |
 | `web/compare.py`, `web/speech_diff.py` | what differs in an equation, crop geometry, where two readings differ |
 | `web/page_images.py`, `web/pdf_probe.py` | rendering in a child process |
+| `web/probe_child.py` | the child itself: started for a question, or the one that waits for it |
 | `web/ahead.py` | the next question's pictures, drawn while this one is read |
 | `web/drafts.py` | the last draft of each document, or the finished file whose pages are turned, kept in memory for the next request |
 | `web/view_pictures.py` | the student page cut into its words and its large pictures, for `/view` |
@@ -2742,6 +2744,16 @@ so three children can run at once. Only the last screen of each person counts, a
 drawing, 3 s at most, and is then drawn by its own request. Where the guess is wrong (an answer that takes
 the item out of the questions goes to the next note on the page) or nothing was drawn ahead, the picture is
 drawn when it is asked for.
+
+**The child that waits** (`web/probe_child.py`). Most of the time a small question to `pdf_probe` takes is
+the start of its child: the launcher, the interpreter, loading MuPDF. So `readablestem serve` keeps one that
+has done that (`pdf_probe wait`), confined like every other. The upload checks, the chapter list of a large
+file, the cutting of parts and the pictures all ask through `probe_child.child`: the child that waits takes
+the question, says it has it, gets the PDF, answers and ends, and then the next one is started. While none
+waits (several people at once, the first moment after an answer) a child is started for the question. A
+waiting child that does not say within 5 s that it has the question is replaced by a new one, which gets the
+file for the first time; a file that ends a child is not tried on another. No other process has one: not the
+command line, the hourly jobs or a conversion.
 
 **Page sizes.** The marks need each page's size in points, stored with the result
 (`DocumentResult.page_sizes`). A result stored without them gets them from the PDF once (`sizes` in

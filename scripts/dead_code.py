@@ -93,6 +93,7 @@ KEPT: dict[str, str] = {
     "(rs-wt/tools/hashrun.py), outside the repository, to replay every upload",
     "in_progress": "the upload gate's count, read by tests/test_web_jobs.py to show the gate "
     "releases; delete it with that test line when web/ is free to change",
+    "served_app": "the app `readablestem serve` runs: uvicorn gets it as a string (cli/serve.py)",
 }
 
 

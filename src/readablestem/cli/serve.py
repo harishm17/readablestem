@@ -1,7 +1,7 @@
 """CLI: `readablestem serve`, `readablestem users allow|deny|unblock|link|unlink|delete|list`,
 `readablestem db upgrade`.
 
-- serve: runs the web app with uvicorn (`create_app` as a factory, so settings are read
+- serve: runs the web app with uvicorn (`served_app` as a factory, so settings are read
   at start-up, and `--reload` works).
 - users: manages the sign-in allowlist in the database named by DATABASE_URL. In dev the
   tables are created on first use; in production the schema must be migrated first.
@@ -91,7 +91,7 @@ def _cmd_serve(args: argparse.Namespace) -> int:
     from readablestem.observability.logging import uvicorn_log_options
 
     uvicorn.run(
-        "readablestem.web.app:create_app",
+        "readablestem.web.app:served_app",
         factory=True,
         host=args.host,
         port=args.port,

@@ -436,7 +436,8 @@ the database driver when it is stored, so one of 100 MB adds about 300 MB, and
 `MAX_CONCURRENT_UPLOADS=3` of them 900 MB, with 25 MB more for small ones that arrive meanwhile. The probe that checks an upload before layout has its own
 address-space cap of 768 MB, and 8 times the file more until it loads a page. It uses less (50 to
 220 MB measured for ordinary files, the most for one of 95 MB, and 483 MB for the heaviest altered test file). At most three run at once in the
-process (`MAX_CONCURRENT_UPLOADS`), files checked before their turn included; the checked bytes of those
+process (`MAX_CONCURRENT_UPLOADS`), files checked before their turn included. One child more waits for the next file
+all the time (`web/probe_child.py`): about 70 MB resident, 34 MB of it its own; the checked bytes of those
 (at most 100 MB each) wait in the web process. If hostile files filled every cap, that is 4.7 GB of address space.
 
 A document of photographed pages is the other large case,

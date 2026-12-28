@@ -42,7 +42,6 @@ import json
 import math
 import re
 import subprocess
-import sys
 import threading
 import time
 from collections import OrderedDict
@@ -51,7 +50,7 @@ from contextlib import AbstractContextManager, contextmanager
 from weakref import WeakValueDictionary
 
 from readablestem.core import sandbox, structure_move
-from readablestem.core.childenv import child_env
+from readablestem.web import probe_child
 from readablestem.web.pdf_probe import PNG_MAGIC
 
 BBox = tuple[float, float, float, float]
@@ -266,26 +265,17 @@ def render_slot(user_id: str) -> AbstractContextManager[None]:
 def _child(
     args: list[str], data: bytes, timeout_s: float, *, most: int = sandbox.MAX_CONFINED_OUTPUT
 ) -> bytes:
-    """Run `python -m readablestem.web.pdf_probe ARGS` with the PDF on stdin; its stdout, or
-    RenderFailed, also for one of over `most` bytes. The caller holds a render slot
-    (`render_slot`). MuPDF's own messages (stderr) are discarded, never logged: they can quote
-    the PDF."""
+    """What a `pdf_probe` child asked `args` says of the PDF, or RenderFailed, also for one of over
+    `most` bytes. The caller holds a render slot (`render_slot`)."""
     try:
         # no keys or secrets for the process that reads the PDF, and confined (no other
-        # process's environment, no network); told where the server vouches the PDF is moved
-        # (`core.structure_move.Moved`), so it is not moved again
-        completed = sandbox.run_confined(
-            [sys.executable, "-m", "readablestem.web.pdf_probe", *args],
-            child_env(moved=isinstance(data, structure_move.Moved)),
-            data,
-            timeout_s,
-            max_output=most,
-        )
+        # process's environment, no network)
+        status, out = probe_child.run(args, data, timeout_s, max_output=most)
     except (subprocess.TimeoutExpired, OSError):
         raise RenderFailed() from None
-    if completed.returncode != 0:
+    if status != 0:
         raise RenderFailed()
-    return completed.stdout
+    return out
 
 
 # One lock for each picture being drawn; it goes when the last request lets go of it.
@@ -391,58 +381,50 @@ def _looks(
     """What one child says of `regions`, in order, until it dies; None and no more for a region
     that took over `RENDER_TIMEOUT_S`."""
     asked = [str(page) if box is None else f"{page}:{_numbers(box)}" for page, box in regions]
-    command = [sys.executable, "-m", "readablestem.web.pdf_probe", "looks"]
-    with sandbox.confined(
-        [*command, f"{zoom:.4f}", str(max_side), *asked],
-        child_env(moved=isinstance(pdf, structure_move.Moved)),
-    ) as (argv, env):
+    args = ["looks", f"{zoom:.4f}", str(max_side), *asked]
+    try:
+        with probe_child.child(args, moved=isinstance(pdf, structure_move.Moved)) as child:
+            yield from _said(child, pdf, len(regions))
+    except OSError:  # no child can start
+        return
+
+
+def _said(child: subprocess.Popen[bytes], pdf: bytes, regions: int) -> Iterator[str | None]:
+    """`_looks`, of the child that was asked."""
+    assert child.stdin is not None and child.stdout is not None
+    stdin, stdout = child.stdin, child.stdout
+    fired = threading.Event()
+
+    def expire() -> None:
+        fired.set()
+        sandbox.stop(child)
+
+    def in_time(read: Callable[[], bytes]) -> bytes:
+        stop = threading.Timer(RENDER_TIMEOUT_S, expire)
+        stop.start()
         try:
-            child = subprocess.Popen(
-                argv,
-                stdin=subprocess.PIPE,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.DEVNULL,  # MuPDF's own messages can quote the PDF
-                env=env,
-            )
-        except OSError:
-            return
-        assert child.stdin is not None and child.stdout is not None
-        stdin, stdout = child.stdin, child.stdout
-        fired = threading.Event()
-
-        def expire() -> None:
-            fired.set()
-            sandbox.stop(child)
-
-        def in_time(read: Callable[[], bytes]) -> bytes:
-            stop = threading.Timer(RENDER_TIMEOUT_S, expire)
-            stop.start()
-            try:
-                return read()
-            finally:
-                stop.cancel()
-
-        def following() -> bytes:
-            return stdout.readline(_LINE)
-
-        def first() -> bytes:
-            with contextlib.suppress(OSError):  # the child ended before it read it all
-                stdin.write(pdf)
-            with contextlib.suppress(OSError):
-                stdin.close()
-            return following()
-
-        try:
-            for number in range(len(regions)):
-                line = in_time(following if number else first)
-                if fired.is_set():
-                    yield None
-                    return
-                if not line.endswith(b"\n"):
-                    return
-                yield line.decode().strip() if _DIGEST.fullmatch(line) else None
+            return read()
         finally:
-            sandbox.stop(child)  # one that is done is not touched
+            stop.cancel()
+
+    def following() -> bytes:
+        return stdout.readline(_LINE)
+
+    def first() -> bytes:
+        with contextlib.suppress(OSError):  # the child ended before it read it all
+            stdin.write(pdf)
+        with contextlib.suppress(OSError):
+            stdin.close()
+        return following()
+
+    for number in range(regions):
+        line = in_time(following if number else first)
+        if fired.is_set():
+            yield None
+            return
+        if not line.endswith(b"\n"):
+            return
+        yield line.decode().strip() if _DIGEST.fullmatch(line) else None
 
 
 def render_page(

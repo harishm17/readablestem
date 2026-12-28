@@ -623,7 +623,10 @@ The PDF is opened first in a child process (`python -m readablestem.web.pdf_prob
 secrets in its environment, caps its own memory and is killed at its timeout; MuPDF is C code
 reading bytes from the internet and is never run in the web process on first contact. Each file
 has a process of its own, the files of one upload too, so code running through one file can change
-nothing that is said or stored of another. The
+nothing that is said or stored of another. The web server keeps one such child started, for the next
+file (`web/probe_child.py`): the same command under the same confinement, which it is in before it
+waits. It gets one question and one file and ends; it is never used again and never copied, and it is
+sent the file only after it said it has the question. The
 conversion that follows is run the same way (`web/isolated_convert.py`, `web/conversion_child.py`): a
 file that passes the probe and still crashes, exhausts memory or hangs MuPDF in a later step
 fails that one job and nothing else, where it used to take the whole web process (every session,

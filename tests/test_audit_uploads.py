@@ -19,6 +19,7 @@ from select import select as select_ready
 
 import pymupdf
 import pytest
+from fastapi.testclient import TestClient
 from sqlalchemy import func, select
 
 from fixtures import office
@@ -28,6 +29,7 @@ from fixtures.web.support import (
     csrf_from,
     login,
     make_pdf,
+    make_settings,
     token,
     upload,
 )
@@ -35,6 +37,7 @@ from readablestem.core import sandbox, structure_move
 from readablestem.core.childenv import child_env
 from readablestem.pipeline.layout import analyze
 from readablestem.web import page_images, pdf_probe, uploads
+from readablestem.web.app import create_app
 from readablestem.web.db import Blob, Job, QuotaDay, session_scope
 from readablestem.web.uploads import UploadRejected, inspect_pdf_isolated, safe_filename
 from tagged_support import no_pages_until_loaded
@@ -491,6 +494,37 @@ def test_a_file_too_slow_to_check_is_never_called_unreadable(monkeypatch, tmp_pa
         with pytest.raises(UploadRejected) as rejected:
             call()
         assert rejected.value.code == "too_slow", says
+
+
+@pytest.mark.skipif(not sandbox.confinement_available(), reason="no child can be confined here")
+def test_a_file_is_read_by_the_child_that_waited_or_a_new_one_if_that_died(monkeypatch, tmp_path):
+    """The web server keeps one child started. It answers the next question and no other is
+    started for it; one that was killed while it waited costs nobody an answer; and none is left
+    when the server has stopped."""
+    waiters, others, popen = [], [], subprocess.Popen
+
+    def child(argv, *args, **kwargs):
+        started = popen(argv, *args, **kwargs)
+        (waiters if json.loads(argv[-1])["cmd"][-1] == "wait" else others).append(started)
+        return started
+
+    def one_waits(count):
+        until = time.monotonic() + 30
+        while len(waiters) < count and time.monotonic() < until:
+            time.sleep(0.01)
+        assert len(waiters) == count
+
+    monkeypatch.setattr(uploads.subprocess, "Popen", child)
+    with TestClient(create_app(make_settings(tmp_path), child_waits=True)):
+        one_waits(1)
+        assert inspect_pdf_isolated(make_pdf(2), max_pages=5) == 2
+        assert (len(others), waiters[0].poll()) == (0, 0)
+        one_waits(2)
+        waiters[1].kill()
+        assert inspect_pdf_isolated(make_pdf(3), max_pages=5) == 3
+        assert len(others) == 1
+        one_waits(3)
+    assert None not in [one.poll() for one in waiters + others]
 
 
 def test_a_child_does_not_move_bytes_the_server_vouches_for_and_moves_every_other():

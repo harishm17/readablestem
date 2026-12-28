@@ -52,6 +52,7 @@ from readablestem.web import (
     forms,
     output,
     poll,
+    probe_child,
     seo,
     strings,
 )
@@ -549,13 +550,20 @@ def _session_secret(settings: Settings) -> str:
     return secrets.token_urlsafe(32)
 
 
+def served_app() -> FastAPI:
+    """The app `readablestem serve` runs."""
+    return create_app(child_waits=True)
+
+
 def create_app(
     settings: Settings | None = None,
     *,
     converter: Converter | None = None,
     client_factory: ClientFactory | None = None,
+    child_waits: bool = False,
 ) -> FastAPI:
-    """Build the web app. Tests pass a fake converter and client factory."""
+    """Build the web app. Tests pass a fake converter and client factory. `child_waits`: while it
+    runs, one child that reads PDFs is kept waiting for the next question (`web.probe_child`)."""
     settings = settings or get_settings()
     # Logging first, so the production profile's `profile_mismatch` lines (written by
     # `check_production`) come out in the service's own format.
@@ -620,6 +628,8 @@ def create_app(
             )
             ctx.worker.start()
             restore_sigterm = stop_worker_on_sigterm(ctx.worker)
+        if child_waits:
+            probe_child.WAITING.open()
         log_event(
             logger,
             "app_started",
@@ -632,6 +642,7 @@ def create_app(
         finally:
             restore_sigterm()
             ahead.forget()
+            await run_in_threadpool(probe_child.WAITING.close)
             if ctx.worker is not None:
                 # The host kills the process soon after SIGTERM; uvicorn waits at most
                 # `GRACEFUL_SHUTDOWN_S` for connections first (cli.serve), so keep this short.
