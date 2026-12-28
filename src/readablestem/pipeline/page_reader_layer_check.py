@@ -63,6 +63,7 @@ from readablestem.pipeline.image_page import (
 from readablestem.pipeline.layout import access
 from readablestem.pipeline.layout.furniture import MARGIN_BAND, box_zone, is_page_digits
 from readablestem.pipeline.layout.ownership import PageLedger
+from readablestem.pipeline.maths_marks import formulas
 from readablestem.pipeline.notices import LINES_MISSING_REASON
 from readablestem.pipeline.output_chars import NOT_TEXT
 from readablestem.pipeline.page_reader_build import HEAD_BAND, RUNNING
@@ -109,8 +110,9 @@ _TOKEN = re.compile(
 _IDEOGRAPH = re.compile(f"[{_IDEOGRAPHS}]")
 _UNSPACED_LETTER = re.compile(f"[{_UNSPACED}]")
 _MATHRUN = re.compile(r"⟨[^⟩]*⟩|\^\{[^}]*\}|_\{[^}]*\}")
+# (a word is tried from its start, or from the character itself, never from between its letters)
 _UNNAMED_WORD = re.compile(
-    rf"\w*(?:{NOT_TEXT.pattern}|{re.escape(UNNAMED)})(?:\w|{NOT_TEXT.pattern})*"
+    rf"(?:(?<!\w)\w*|)(?:{NOT_TEXT.pattern}|{re.escape(UNNAMED)})(?:\w|{NOT_TEXT.pattern})*"
 )
 _MATH_ALNUM = re.compile("[\U0001d400-\U0001d7ff]")  # letters and digits drawn as maths symbols
 _COMMAND = re.compile(r"\\[A-Za-z]+")
@@ -363,6 +365,16 @@ def _plain_words(text: str | None, owner: int) -> list[_Word]:
     return [_Word(w.folded, -1, -1, owner) for w in _words(text or "", owner)]
 
 
+def _note_words(text: str, owner: int) -> list[_Word]:
+    """A note's words, and those of the formulas in it (`Note.text`), in order."""
+    out: list[_Word] = []
+    at = 0
+    for found in formulas(text):
+        out += _plain_words(text[at : found.start], owner) + _latex_words(found.latex, owner)
+        at = found.end
+    return out + _plain_words(text[at:], owner)
+
+
 def _output(built: Built) -> list[_Word]:
     """The words of everything the page built, in reading order. A text element's own words
     carry their offsets in its text; markers, list markers, equations and table cells stand in
@@ -402,7 +414,7 @@ def _output(built: Built) -> list[_Word]:
         rest = text[at:]
         out += [_Word(w.folded, w.start + at, w.end + at, index) for w in _words(rest, index)]
         for note in e.notes:  # words the reader wrote about the block are on the page
-            out += _plain_words(note.text, index)
+            out += _note_words(note.text, index)
         fix = built.fixes.get(e.id)
         if e.kind is Kind.TABLE and fix is not None and fix.table is not None:
             for cell in fix.table.grid.cells:
@@ -718,7 +730,7 @@ def _noted(element: Element, text: str, at: int | None = None) -> Element:
 # ------------------------------------------------------------- a number, a sign or a unit
 
 _UNREAD = "⟨"  # stands for a formula, or for a word with a glyph that has no name
-_SET_AS_MATHS = re.compile(r"\S*(?:⟨[^⟩]*⟩|[\^_]\{[^}]*\})\S*")
+_SET_AS_MATHS = re.compile(r"(?<!\S)\S*(?:⟨[^⟩]*+⟩|[\^_]\{[^}]*+\})\S*")  # (whole words only)
 # punctuation around a word, which the reading may set otherwise
 _EDGE = "()[]{},.;:?!\"'\u201c\u201d\u2018\u2019\u2026"
 

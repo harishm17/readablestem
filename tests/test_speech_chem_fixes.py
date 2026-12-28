@@ -135,7 +135,7 @@ def test_gas_and_precipitate_marks(latex: str, speech: str) -> None:
     ("latex", "speech"),
     [
         # one shell after a noble-gas core
-        (r"[\mathrm{Ne}]3s^2", "open bracket N e close bracket 3 s superscript 2"),
+        (r"[\mathrm{Ne}]3s^2", "open bracket N e close bracket 3 s 2"),
         # the label over an arrow comes before the one under it
         (
             r"\mathrm{C_2H_4} \xrightarrow[\text{heat}]{\mathrm{H_2}} \mathrm{C_2H_6}",

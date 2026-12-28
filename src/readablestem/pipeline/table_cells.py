@@ -14,6 +14,9 @@ Rules, all on the LaTeX of the cell (no model, no text layer):
 - a `\\text{}` (or `\\textrm`, `\\mbox`) run with nothing in it but plain characters and the
   escapes `\\%`, `\\&`, `\\_`, `\\#`, `\\$`, `\\ ` and `~` is text; anything else in it (a command)
   leaves the cell whole;
+- a run inside a group (`K_{\\text{eq}}`), and a word that carries a script (`\\text{C}_{F}`), are
+  part of the formula they stand in; so is one word, with no space, that touches a formula
+  (`m^3/\\text{kg}`, `\\text{MnO}_3\\text{F}`);
 - what lies between two runs is maths when it holds a letter, a symbol or a script; a bare
   number, a sign, a comma or a bracket between words is text again (`2 \\text{ of}` is "2 of");
 - the brackets that wrap a whole formula and the sentence punctuation after it belong to the text:
@@ -69,36 +72,60 @@ def _text_of(argument: str) -> str | None:
     return _ESCAPE.sub(lambda m: _ESCAPES[m.group(0)], argument)
 
 
+_WORDS = re.compile(r"\\(?:" + "|".join(_TEXT_COMMANDS) + r")\s*\{")
+_SCRIPT = re.compile(r"\s*[_^]")
+# One word with no space of its own, and what may follow a word that is not the formula's: the end,
+# another run of words, a printed space, or the sentence's punctuation.
+_ONE_WORD = re.compile(r"[^\W_]\S*")
+_PARTED = re.compile(r"\s*(?:$|\\(?:text|mbox|q?quad)|\\[ ,;:]|[.,;:])")
+
+
 def _split(latex: str) -> list[Piece] | None:
     pieces: list[Piece] = []
-    maths: list[str] = []
-    i = 0
-    pattern = re.compile(r"\\(" + "|".join(_TEXT_COMMANDS) + r")\s*\{")
+    done = i = 0  # (cut up to here; read up to here)
+    kept = ""  # the word of the last run that begins the formula after it
+
+    def cut(to: int) -> None:
+        if formula := (kept + latex[done:to]).strip():
+            pieces.append(Piece("math", formula))
+
+    def apart(at: int) -> bool:
+        """Does nothing stand before this place since the last cut, or a printed space?"""
+        while at > done and latex[at - 1].isspace():
+            at -= 1
+        return latex.endswith(("\\quad", "\\qquad"), done, at) or (at == done and not kept)
+
     while i < len(latex):
-        match = pattern.search(latex, i)
-        if match is None:
-            break
-        end = _group_end(latex, match.end() - 1)
+        match = _WORDS.match(latex, i)
+        if match is None and latex[i] != "{":
+            i += 2 if latex[i] == "\\" else 1
+            continue
+        end = _group_end(latex, match.end() - 1 if match else i)
         if end is None:
             return None
-        words = _text_of(latex[match.end() : end - 1])
-        if words is None:
-            return None
-        if latex[i : match.start()].strip():
-            maths.append(latex[i : match.start()])
-        if maths:
-            pieces.append(Piece("math", " ".join(m.strip() for m in maths)))
-            maths = []
-        pieces.append(Piece("text", words))
+        if match is not None:
+            words = _text_of(latex[match.end() : end - 1])
+            if words is None:
+                return None
+            before, space, base = words.rpartition(" ")
+            scripted = _SCRIPT.match(latex, end) is not None and bool(base)
+            touches = not (apart(i) and _PARTED.match(latex, end))
+            if touches and not scripted and _ONE_WORD.fullmatch(words):
+                i = end  # (`m^3/\text{kg}`, `\text{Cl}(g)`: it prints as one formula)
+                continue
+            if not scripted or before:
+                cut(i)
+                pieces.append(Piece("text", before + space if scripted else words))
+                # (its last word is the formula's: `\text{area in cm}^2`)
+                done, kept = end, f"\\text{{{base}}}" if scripted else ""
         i = end
-    if latex[i:].strip():
-        maths.append(latex[i:])
-    if maths:
-        pieces.append(Piece("math", " ".join(m.strip() for m in maths)))
+    cut(len(latex))
     return pieces
 
 
-_WRAPPED = re.compile(r"^\s*\(\s*(.+?)\s*\)\s*([.,;:]?)\s*$", re.S)
+_WRAPPED = re.compile(
+    r"^\s*+\((?=.+\)\s*+[.,;:]?\s*+$)\s*(\S(?:.*\S)?|\s)\s*+\)\s*+([.,;:]?)\s*+$", re.S
+)
 
 
 def _balanced(inner: str) -> bool:

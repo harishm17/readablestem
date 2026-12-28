@@ -23,7 +23,7 @@ _SIZES = (
     " tiny scriptsize footnotesize small normalsize large Large LARGE huge Huge"
 )
 _QUANTITY = re.compile(r"[-+]?\d[\d.,]*")
-_WIDTH = re.compile(r"\s*\d*\.?\d+\s*[a-z]{2}\s*")
+_WIDTH = re.compile(r"\s*+(?:\d++(?:\.\d++)?+|\.\d++)\s*+[a-z]{2}\s*+")
 _PLAIN_UNIT = re.compile(r"[A-Za-zµμΩ0-9^{}/.~\s-]+")
 
 

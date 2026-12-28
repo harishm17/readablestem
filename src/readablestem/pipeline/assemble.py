@@ -39,12 +39,14 @@ before.
 from __future__ import annotations
 
 import base64
+import logging
 import math
 import re
 import secrets
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
+from html import unescape
 from itertools import accumulate, groupby, pairwise
 from typing import Final, Literal
 from urllib.parse import quote
@@ -79,6 +81,7 @@ from readablestem.pipeline import (
     figure_details,
     figure_images,
     inline_text,
+    language,
     navigation,
     output_chars,
     page_type,
@@ -100,6 +103,7 @@ from readablestem.pipeline.safe_html import split_tag as _split_tag
 
 # Class on every element whose text this module wrote (notes, labels, the about section).
 AUTHORED_CLASS = table_html.AUTHORED_CLASS
+log = logging.getLogger(__name__)
 
 # The version of the student file's making: raise it with any change to the sheet, the
 # markup, the student words or the speech rules. The page carries it in its head
@@ -2576,6 +2580,57 @@ _FIXED_ALT_IMG = re.compile(
     + r')")'
 )
 _DATA_TABLE_CAPTION = re.compile(r'(<caption id="[^"<>]*-data-caption")')
+# What the page reader wrote about the page (a note, what a picture shows, which panel a table is
+# of) is in the page's language or in English, and only the text says which.
+_NOTE_PARTS = re.compile(
+    rf'(<(p|span) class="{inline_text.NOTE_CLASS} {AUTHORED_CLASS}") lang="en">'
+    rf"({inline_text.NOTE_BEFORE})(.*?)({inline_text.NOTE_AFTER})</\2>",
+    re.DOTALL,
+)
+_CAPTION_PARTS = re.compile(
+    r'(<caption id="[^"<>]*-data-caption") lang="en">([^<>]*?\.) ([^<>].*?)</caption>', re.DOTALL
+)
+_DESCRIBED_IMG = re.compile(r'<img\b(?![^<>]*\blang=)[^<>]*\balt="([^"<>]+)"')
+_DESCRIPTION = re.compile(
+    r'(<details class="figure-description")>(<summary.*?</summary>)(.*?)</details>', re.DOTALL
+)
+
+
+def _in_own_language(part: str, lang: str) -> str:
+    """`part` with each thing the page reader wrote in the language it is written in."""
+
+    def english(html: str) -> bool:
+        try:
+            return language.reads_as_english(unescape(re.sub(r"<[^<>]*>", " ", html)), lang)
+        except Exception as exc:  # the detector failing to load: the words stay unmarked
+            log.warning("language detection failed: %s", type(exc).__name__)
+            return False
+
+    def ours(words: str) -> str:
+        return f'<span class="{AUTHORED_CLASS}" lang="en">{words}</span>'
+
+    def note(m: re.Match[str]) -> str:
+        if english(m[4]):
+            return m[0]
+        return f"{m[1]}>{ours(m[3])}{m[4]}{ours(m[5])}</{m[2]}>"
+
+    def caption(m: re.Match[str]) -> str:
+        return m[0] if english(m[3]) else f"{m[1]}>{ours(m[2])} {m[3]}</caption>"
+
+    def picture(m: re.Match[str]) -> str:
+        return f'{m[0]} lang="en"' if english(m[1]) else m[0]
+
+    def description(m: re.Match[str]) -> str:
+        return f'{m[1]} lang="en">{m[2]}{m[3]}</details>' if english(m[3]) else m[0]
+
+    for pattern, written in (
+        (_NOTE_PARTS, note),
+        (_CAPTION_PARTS, caption),
+        (_DESCRIBED_IMG, picture),
+        (_DESCRIPTION, description),
+    ):
+        part = pattern.sub(written, part)
+    return part
 
 
 def _authored_in_english(part: str, lang: str) -> str:
@@ -2585,7 +2640,7 @@ def _authored_in_english(part: str, lang: str) -> str:
         return part
     for pattern in (_AUTHORED_TAG, _FIXED_ALT_IMG, _DATA_TABLE_CAPTION):
         part = pattern.sub(r'\1 lang="en"', part)
-    return part
+    return _in_own_language(part, _clean_lang(lang))
 
 
 def _live(links: list[Link], known: Collection[str]) -> list[Link]:
