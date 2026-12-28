@@ -2285,7 +2285,7 @@ is `convert_isolated`, which has `convert_pdf`'s signature.
 - *Shutdown.* SIGTERM stops the worker: the attempt is cancelled, the converter kills the child
   at its next poll (at most 0.2 s) and the lease ends now, so another instance requeues the
   job as before. The child holds no files and no connections, so killing it needs no clean-up.
-  Within `GRACEFUL_SHUTDOWN_S`, `WORKER_STOP_S` and the 10 s `drainingSeconds`.
+  This begins at the signal and does not wait for the requests under way (`GRACEFUL_SHUTDOWN_S`).
 - *Cost.* A fresh process per job, so its start and imports are paid by every job (a fresh
   process also means one document is never in memory another was in). Measured on the
   development box (16 cores, other work running; fake models; a warm web process for the

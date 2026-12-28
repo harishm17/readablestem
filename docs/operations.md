@@ -552,20 +552,23 @@ reason=...` (the table in "Backups and restore").
 
 **Shutdown.** On a deploy Railway sends SIGTERM to the old deployment once the new one is
 live, then SIGKILL after `RAILWAY_DEPLOYMENT_DRAINING_SECONDS` (docs.railway.com, "Deployment
-Teardown"). Production sets it to 10 seconds (`deploy.drainingSeconds` on `web` in `.railway/railway.ts`;
+Teardown"). Production sets it to 35 seconds (`deploy.drainingSeconds` on `web` in `.railway/railway.ts`;
 Railway's default is 0). The app does what it can in the time it is given: it stops the worker at once (no new
 job is claimed, the running conversions are cancelled so no more model calls are sent, and their
 leases end now so another run requeues them immediately instead of after two minutes). Then uvicorn
-drains open connections for at most 5 seconds (`GRACEFUL_SHUTDOWN_S`) and the app's shutdown
-makes sure both workers are stopped (3 seconds in all). If the process is killed before the lease is
+takes no new connection and lets the requests under way finish for at most 25 seconds
+(`GRACEFUL_SHUTDOWN_S`), so an upload that a deploy meets half way is still taken and the new deployment converts
+it; one that needs longer ends in an error page and has to be sent again. The app's shutdown then
+makes sure both workers are stopped (3 seconds in all). With nothing under way the process is gone in under a
+second. When the two numbers change, `drainingSeconds` is raised first and lowered last. If the process is killed before the lease is
 ended, the lease runs out and the job is requeued by the next worker. The requeued job restarts
 from the beginning on another attempt (three attempts end in `lease_expired`; a worker that
 shut down cleanly gives its attempt back, up to 3 times for each try). Look for
 `sigterm_received`, `job_cancelled reason=shutdown` and `worker_stopped` in the logs. A conversion
 runs in a child process (below): cancelling it kills the child within 0.2 seconds, so shutdown
 leaves nothing running.
-`tests/test_web_health.py` starts a real server, sends SIGTERM, and checks it exits well inside
-10 seconds.
+`tests/test_web_health.py` starts a real server, sends SIGTERM while a slow request is under way, and checks that
+the request is answered and the process then exits at once.
 
 **The conversion child.** Each conversion runs in a child process (`python -m
 readablestem.web.conversion_child`, started by `web/isolated_convert.py`), so a PDF that crashes,

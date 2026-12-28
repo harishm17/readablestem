@@ -24,7 +24,10 @@ import os
 
 from readablestem.cli.args import error as _error
 
-GRACEFUL_SHUTDOWN_S = 5
+# How long requests under way at SIGTERM may still take: an upload on a slow line, mostly. With
+# `web.app.WORKER_STOP_S` it stays under `drainingSeconds` on web in .railway/railway.ts, when
+# the host kills the process.
+GRACEFUL_SHUTDOWN_S = 25
 
 
 def register(
@@ -98,10 +101,8 @@ def _cmd_serve(args: argparse.Namespace) -> int:
         reload=args.reload,
         proxy_headers=True,
         server_header=False,
-        # The host stops the process soon after SIGTERM (Railway: 10 s, set as
-        # drainingSeconds on web in .railway/railway.ts). uvicorn waits this long for open
-        # connections (an htmx poll or a slow upload), then runs the app's shutdown, which
-        # stops the worker and ends the running job's lease (web.app.WORKER_STOP_S).
+        # uvicorn waits at most this long for open connections, then runs the app's shutdown,
+        # which waits for the worker's stop (begun at the signal, `web.health`).
         timeout_graceful_shutdown=GRACEFUL_SHUTDOWN_S,
         **uvicorn_log_options(),
     )

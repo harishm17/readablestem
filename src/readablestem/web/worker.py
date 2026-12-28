@@ -175,7 +175,7 @@ MAX_ATTEMPTS = 3
 # given back for ever.
 GIVE_BACKS_PER_TRY = 3
 # How long the second stop of a process waits for the first one's write (`Worker._give_back`): the
-# host kills the process 10 seconds after the signal.
+# host kills the process a few seconds later (`web.app.WORKER_STOP_S`).
 GIVE_BACK_WAIT_S = 1.0
 DEFAULT_LEASE_S = 120.0
 # Time limit for one conversion: a base (layout, assembly, a slow start) plus a share per
@@ -1994,7 +1994,7 @@ class Worker:
 
     def begin_shutdown(self, timeout: float = 6.0) -> None:
         """Start `stop` on another thread and return at once. Called from the SIGTERM
-        handler: the host kills the process a short time after the signal (10 seconds on
+        handler: the host kills the process a short time after the signal (35 seconds on
         Railway, `drainingSeconds` in .railway/railway.ts; Railway's default is none), so
         the claim loop must stop and the running job's lease must end now, not
         after uvicorn has finished draining connections. Safe to call twice; `stop` is
