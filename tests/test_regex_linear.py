@@ -3,11 +3,14 @@ py/polynomial-redos): a long run that never completes a match must not take quad
 
 from __future__ import annotations
 
+import tempfile
+from pathlib import Path
+
 import pymupdf
 import pytest
 
 from readablestem.pipeline import equation_step, figure_details, layout, validate
-from readablestem.source import intake
+from readablestem.source import intake, report
 from work_support import cpu_limit
 
 N = 50_000
@@ -38,6 +41,12 @@ def test_file_stem_check_is_linear(text: str) -> None:
     _fast(lambda: validate._is_file_stem(text))
 
 
+def _converter_said(line: str) -> None:
+    with tempfile.TemporaryDirectory() as out:
+        (Path(out) / "latexml.out").write_text(line)
+        report.parse(Path(out))
+
+
 def _page(line: str) -> bytes:
     doc = pymupdf.open()
     page = doc.new_page(width=3000)
@@ -66,6 +75,12 @@ SOURCE = "\\documentclass{article}\\begin{document}"
             lambda text: intake.inspect("notes.tex", text.encode()),
             SOURCE + "\\write" + "\n" * 40_000 + "x",
             id="latex-source",
+        ),
+        pytest.param(_converter_said, "Conversion complete " + "1" * 60_000, id="latex-messages"),
+        pytest.param(
+            lambda cell: figure_details.data_grid(["Folder", "Files"], [[cell, "2"]]),
+            "C:\\" + "folder" * 7 + "{1}",
+            id="table-cell",
         ),
         pytest.param(lambda line: layout.analyze(_page(line)), "(" * 1200, id="pdf-line"),
     ],
