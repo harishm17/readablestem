@@ -213,6 +213,12 @@ class PageReport:
     reviewer_notes: list[str] = field(default_factory=list)
 
 
+def _whole(value: str | None, other: int) -> int:
+    """A list's `start` or an item's `value` as the answer wrote it: `other` when it is no whole
+    number of up to four digits."""
+    return int(value) if value and re.fullmatch(r"[0-9]{1,4}", value) else other
+
+
 def _span(cell: Node, name: str, room: int) -> int:
     """A cell's `rowspan` or `colspan` as the answer wrote it: a whole number from 1 up, and 1
     when it is missing or is not one. A span that overshoots is cut to `room` (the columns left
@@ -1086,6 +1092,12 @@ class _Walker:
                 out.refs.append((start, len(out.text), shown))
             return
         start = len(out.text)
+        if tag == "pre" and not out.raw:  # (code in a cell: its line ends are the cell's)
+            self.inline(_line_ends(node.children), parent_id, box, out)
+            if node.attrs.get("data-kind") != "algorithm":
+                out.run("code", start)
+            _break(out)
+            return
         if tag == _TERM:
             self.inline(node.children, parent_id, box, out)
             out.term_end = len(out.text)
@@ -1787,7 +1799,7 @@ class _Walker:
             else:
                 head = f"{head}{self._lead(node)}"
                 mine.append(node)
-        index = 0
+        index = _whole(node.attrs.get("start"), 1) - 1
         items = [c for c in node.children if isinstance(c, Node) and c.tag == "li"]
         # (no number is printed at the first of items that have one, and it gets none: at the top
         # of the page it is the end of an item of the page before, and elsewhere the next numbers
@@ -1798,13 +1810,14 @@ class _Walker:
         counts = at and re.sub(r"\W", "", labels[at - 1]) == str(at)
         first = not any(element.text for element in self.builder.elements)
         begun = ordered and not choices and at > 1 and (first or not counts)
+        begun = begun and "start" not in node.attrs and "value" not in items[0].attrs
         for child in node.children:
             taken = False
             if begun and not head and child is items[0]:
                 index += 1
                 self.blocks(items[0].children, ctx)
             elif isinstance(child, Node) and child.tag == "li":
-                index += 1
+                index = _whole(child.attrs.get("value"), index + 1)
                 # (answer choices with no printed letter are given none)
                 counted = ordered and not choices
                 taken = self.list_item(child, deeper, ordered=counted, index=index, head=head)
@@ -2285,8 +2298,8 @@ class _Walker:
         summary, and an earlier one, words in it outside these parts (text, a list, code, a
         heading) and a table's words in no row are lines of the long description (`_lines`). The
         figure's printed label and its data table's start the caption (they are the caption
-        when it has none). `skip`: the `id`s of its tables built as tables of the page
-        (`_lift_tables`)."""
+        when it has none). `skip`: the `id`s of its tables and code built as blocks of the page
+        (`_liftable`)."""
         content = _FigureContent()
         long_parts: list[str] = []
         if captions := self._captions_of(node, "figcaption"):
@@ -2300,8 +2313,8 @@ class _Walker:
         summaries = [c for c in node.find("p") if "summary" in c.classes]
         summary = summaries[-1] if summaries else None
         labelled: list[Node] = [node]
-        for child in _parts_of_figure(node):
-            if id(child) in skip or (isinstance(child, Node) and child.tag == "figcaption"):
+        for child in _parts_of_figure(_without(node, skip)):
+            if isinstance(child, Node) and child.tag == "figcaption":
                 continue
             if isinstance(child, str):  # (words of the figure in none of its parts)
                 if child.strip():
@@ -2468,29 +2481,36 @@ class _Walker:
 
     @staticmethod
     def _liftable(node: Node) -> list[Node]:
-        """The tables in a `<figure>` that are tables of the page, not a chart's values: a
-        plain `<table>`, or any table in a figure of role `table-image`. A `<table
-        class="data">` is a chart's estimated values and stays the figure's."""
+        """What a `<figure>` holds that is a block of the page: its code and pseudocode, in its
+        description or beside it (a description has no lines and no indentation), and its
+        tables that are no chart's values: a plain `<table>`, or any table in a figure of role
+        `table-image`. A `<table class="data">` is a chart's estimated values and stays the
+        figure's."""
         table_image = node.attrs.get("data-role") == "table-image"
-        return [
-            c
-            for c in node.children
-            if isinstance(c, Node) and c.tag == "table" and (table_image or "data" not in c.classes)
-        ]
+        found: list[Node] = []
+        for child in (c for c in node.children if isinstance(c, Node)):
+            if child.tag == "div":
+                found += [c for c in child.children if isinstance(c, Node) and c.tag == "pre"]
+            elif child.tag == "pre" or (
+                child.tag == "table" and (table_image or "data" not in child.classes)
+            ):
+                found.append(child)
+        return found
 
     @staticmethod
-    def _described(node: Node, tables: list[Node]) -> bool:
-        """Does a figure hold words besides its tables of the page and its captions: a
-        description of a picture that is more than those tables? (A `table-image` figure's
-        summary only names its table.)"""
-        table_image = node.attrs.get("data-role") == "table-image"
-        return any(
-            _has_words(c)
-            for c in node.children
-            if not any(c is t for t in tables)
-            and not (isinstance(c, Node) and c.tag == "figcaption")
-            and not (table_image and isinstance(c, Node) and "summary" in c.classes)
+    def _description(node: Node, lifted: list[Node]) -> list[Node | str]:
+        """What a figure holds with words besides its blocks of the page (`_liftable`) and its
+        captions. (The summary of a `table-image` figure that is only its tables names them.)"""
+        named = node.attrs.get("data-role") == "table-image" and all(
+            n.tag == "table" for n in lifted
         )
+        return [
+            c
+            for c in _without(node, {id(n) for n in lifted}).children
+            if _has_words(c)
+            and not (isinstance(c, Node) and c.tag == "figcaption")
+            and not (named and isinstance(c, Node) and "summary" in c.classes)
+        ]
 
     def _lift_tables(self, node: Node, tables: list[Node], ctx: _Ctx) -> None:
         """A figure that is only tables of the page (`_liftable`) is built as those tables,
@@ -2524,18 +2544,56 @@ class _Walker:
             )
             self.table(child, ctx, outer=outer)
 
+    def _as_blocks(self, node: Node, ctx: _Ctx) -> None:
+        """A figure that is only writing (code, an algorithm, lines of text) is built as that
+        writing, block by block, its caption a paragraph where it stands: a figure with no summary
+        has no place to write it. What it cost to look at, and the reader's word that it is not
+        enough, go to its first block."""
+        first = len(self.builder.elements)
+        if _has_label(node):
+            self._waiting[id(node)] = node
+        beside = self._extra_captions.get(id(node), [])
+        inside = _cited_as(node, node.attrs.get("data-src")).children
+        self.blocks(
+            [*(c for c, lead in beside if lead), *inside, *(c for c, lead in beside if not lead)],
+            ctx,
+        )
+        self._flush(ctx)
+        look = self.piece.looks.get(id(node))
+        if look is not None:
+            self.counts[f"figure_close_up_{look.outcome}"] += 1
+        fixes = (self.builder.fixes.get(e.id) for e in self.builder.elements[first:])
+        if fix := next((f for f in fixes if f is not None), None):
+            fix.calls = [*fix.calls, *(look.calls if look is not None else [])]
+            if node.attrs.get("data-enough") == "no":
+                _not_enough(fix)
+                self.counts["figures_not_enough"] += 1
+                triage.ask_if_checked(fix)
+        self.counts["figures_as_text"] += 1
+
     def figure(self, node: Node, ctx: _Ctx) -> None:
-        """A figure. Its tables of the page (`_liftable`) are built as tables: in place of it
-        when it holds nothing else (`_lift_tables`), else after it, which keeps its description
-        (`_figure_content`, which skips them)."""
-        tables = self._liftable(node)
-        if tables and not self._described(node, tables):
-            self._lift_tables(node, tables, ctx)
+        """A figure. Its tables and code of the page (`_liftable`) are built as blocks: in place
+        of it when it holds nothing else (`_lift_tables`, `_as_blocks`), else after it, which
+        keeps its description (`_figure_content`, which skips them)."""
+        lifted = self._liftable(node)
+        rest = self._description(node, lifted)
+        # (a picture of writing with no summary: the words in it are the writing)
+        writing = node.attrs.get("data-role") == "text-image" and not any(
+            isinstance(c, Node) and "summary" in c.classes for c in rest
+        )
+        if lifted and not rest and all(n.tag == "table" for n in lifted):
+            self._lift_tables(node, lifted, ctx)
             return
-        self._figure(node, ctx, frozenset(id(t) for t in tables))
-        for table in tables:
-            self.counts["figure_tables_lifted"] += 1
-            self.table(table, ctx)
+        if (lifted or rest) and (writing or not rest):
+            self._as_blocks(node, ctx)
+            return
+        self._figure(node, ctx, frozenset(id(n) for n in lifted))
+        for block in lifted:
+            if block.tag == "table":
+                self.counts["figure_tables_lifted"] += 1
+                self.table(block, ctx)
+            else:
+                self.pre(block, ctx)
 
     def _figure(self, node: Node, ctx: _Ctx, lifted: frozenset[int]) -> None:
         """A figure's own element, without its tables of the page (`lifted`)."""
@@ -2676,6 +2734,10 @@ class _Walker:
             if isinstance(child, Node) and child.tag in {"ul", "ol"}:
                 close()
                 lines.extend(self._list_lines(child, held))
+            elif isinstance(child, Node) and child.tag == "pre":
+                close()
+                printed = self.plain(child, held, maths=True).splitlines()
+                lines.extend(image_page._clean_literal(line) for line in printed)
             elif isinstance(child, Node) and child.tag in {"p", "div"} and not _is_note(child):
                 close()
                 lines.append(self._lines(child, held))
@@ -2730,6 +2792,31 @@ def _parts_of_figure(node: Node) -> Iterator[Node | str]:
                 yield replace(child, attrs={}, children=words)
             if stop < len(child.children):
                 yield child.children[stop]
+
+
+def _without(node: Node, skip: Collection[int]) -> Node:
+    """`node` without the parts of it whose `id` is in `skip`, in it or in its description."""
+    if not skip:
+        return node
+    kept = [
+        _without(c, skip) if isinstance(c, Node) and c.tag == "div" else c
+        for c in node.children
+        if id(c) not in skip
+    ]
+    return replace(node, children=kept)
+
+
+def _cited_as(node: Node, src: str | None) -> Node:
+    """`node` with each block in it that does not say where it is printed citing `src`."""
+    if not src:
+        return node
+    kept: list[Node | str] = []
+    for child in node.children:
+        if isinstance(child, Node) and not _has_label(child):
+            inside = _cited_as(child, src) if child.tag == "div" else child
+            child = replace(inside, attrs={"data-src": src, **child.attrs})
+        kept.append(child)
+    return replace(node, children=kept)
 
 
 def _item_split(node: Node) -> tuple[Node, list[Node | str], list[Node | str]]:
@@ -2818,6 +2905,18 @@ def _apart(before: str, formula: str, after: str) -> str:
     the comma or the bracket beside it."""
     touches = not before or before[-1].isalnum() or before.endswith(("\\)", "\u27e7", _MARK))
     return f"{' ' if touches else ''}{formula}{' ' if after[:1].isalnum() else ''}"
+
+
+def _line_ends(children: Sequence[Node | str]) -> list[Node | str]:
+    """The words of code with a `br` for each line end."""
+    out: list[Node | str] = []
+    for child in children:
+        if isinstance(child, Node):
+            out.append(replace(child, children=_line_ends(child.children)))
+            continue
+        for n, line in enumerate(child.strip("\n").split("\n")):
+            out += [Node("br"), line] if n else [line]
+    return out
 
 
 def _is_note(node: Node) -> bool:

@@ -255,6 +255,22 @@ def _said(built: Built) -> list[str]:
         ),
         # a formula in a sentence keeps its signs
         ("<p>Then \\(x-1<0\\) holds.</p>", ["formula: x-1<0"]),
+        # code in a figure is code of the page, and the figure keeps its description
+        (
+            '<figure data-role="diagram"><p class="summary">Two boxes.</p>'
+            "<pre>if x:\n    y()</pre></figure>",
+            ["figure: Two boxes.", "paragraph: if x:\n    y()"],
+        ),
+        # a picture of writing is that writing, with its caption
+        (
+            '<figure data-role="text-image"><figcaption>Figure 3: a loop</figcaption>'
+            "<p>Add two numbers.</p><pre>a = 1\nb = 2</pre></figure>",
+            [
+                "paragraph: Figure 3: a loop",
+                "paragraph: Add two numbers.",
+                "paragraph: a = 1\nb = 2",
+            ],
+        ),
     ],
     ids=[
         "root",
@@ -272,6 +288,8 @@ def _said(built: Built) -> list[str]:
         "blank",
         "td-displays",
         "inline-sign",
+        "figure-code",
+        "figure-writing",
     ],
 )
 def test_no_word_of_the_answer_is_lost_wherever_the_reader_puts_it(html: str, kept: list[str]):
@@ -649,9 +667,9 @@ def test_what_the_reader_marks_on_a_page_reaches_the_student():
 
 def test_the_structure_the_reader_writes_is_the_structure_the_page_has():
     """Two lists are two lists, options with no printed letters get none, the lines of a cell with
-    maths stay lines, the first of a series of headings is no title, a body row of only headers
-    has one header, a table printed without headers has none, which is no question, and a
-    blank is a word of its own."""
+    maths or code stay lines, a list starts at the number the reader gave it, the first of a
+    series of headings is no title, a body row of only headers has one header, a table printed
+    without headers has none, which is no question, and a blank is a word of its own."""
     result, _ = convert(
         "<page_html><h1>Problem 1.</h1><ol><li>First step</li><li>Second step</li></ol>"
         "<ol><li>Another start</li></ol>"
@@ -659,18 +677,21 @@ def test_the_structure_the_reader_writes_is_the_structure_the_page_has():
         '<ol class="options"><li>Yes</li><li>No</li></ol>'
         "<table><tr><th>Shape</th><th>Area</th></tr>"
         r"<tr><th>Disc</th><th>\(\pi r^2\)<br>in metres</th></tr></table>"
-        "<table><tr><td>red</td><td>4</td></tr><tr><td>blue</td><td>7</td></tr></table>"
+        "<table><tr><td>red</td><td>4</td></tr><tr><td>blue</td><td><pre>a = 1\nb = 2</pre></td>"
+        '</tr></table><p>More.</p><ol start="6"><li>Sixth step</li></ol>'
         "<h1>Problem 2.</h1><p>Score____ of 5</p></page_html><page_report>{}</page_report>"
     )
     page = result.html
     assert result.stats.required_decisions == 0
-    assert len(re.findall(r"<ol\b", page)) == 3
+    assert len(re.findall(r"<ol\b", page)) == 4
     assert re.search(r"<ul\b[^>]*>\s*<li[^>]*>\s*(<span[^>]*>\s*)?Yes", page)
     assert re.search(r"</math>[^<]*(</span>)?\s*<br\s*/?>\s*in metres", page)
+    assert re.search(r"a = 1(</\w+>)*\s*<br\s*/?>\s*(<\w+>)*b = 2", page)
     assert len(re.findall(r"<th\b", page)) == 3
     assert not re.search(r"<h1[^>]*>\s*Problem 1", page)
     heard = " ".join(i.say for i in listen.build_transcript(page))
-    assert "Score blank of 5" in heard and "1. of the item before" not in heard
+    assert "Score blank of 5" in heard and "6. Sixth step" in heard
+    assert "1. of the item before" not in heard
 
 
 def test_what_a_table_says_is_what_its_page_prints():

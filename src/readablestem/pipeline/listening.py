@@ -491,7 +491,7 @@ class _Transcript:
     def paragraph(self, text: str, kind: str = "paragraph", role: str = _PARAGRAPH) -> None:
         # (a mark that ends the formula printed above these words is not one of them)
         text = spoken_words(text)
-        if not (self._algorithm and len(text) == 1):  # (";" alone is a step that does nothing)
+        if not (self._algorithm and text == ";"):  # (";" alone is a step that does nothing)
             text = _LEFT_MARK.sub("", text)
         held = self._held
         self._held = set()
