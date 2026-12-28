@@ -2134,7 +2134,8 @@ what the job had spent when the re-run began, and the caps (`worker.job_caps`, a
 read's budget in `web/reread.py`) count from there, so a document that used most of its cap the
 first time can be read again. `jobs.rerun_version` records the version it was started for, so it
 is offered once for each version. It is never offered where "Try again" or "Convert the missing
-items" is, nor on a sample. The model's answers about whole pages stay with a finished document, so
+items" is, nor on a sample. The model's answers about whole pages stay with a document that finishes on or after
+2027-01-04 (`step_cache.ANSWERS_KEPT_FROM`, the day the privacy page gives), so
 the re-run asks only for a page whose question changed (its picture, its text, the prompt, the
 model or the answer format), and "Read the pages kept as pictures" asks only for the pages not read
 before. Its element steps are not kept (`forget_steps`) and are asked again. A reading that came out
@@ -2193,7 +2194,7 @@ and of 3 give-backs by a stopped worker count from there). What it does not do:
   the answers file), and a retry gets it back for the same question and reads it with
   whatever code it runs; only answers stored before the retry began are given back. When a
   job finishes with nothing a retry could improve, its element steps are deleted at once; its
-  page answers stay for "Convert it again" and go with the document (`ops.retention.delete_jobs`:
+  page answers stay for "Convert it again" (from 2027-01-04 on) and go with the document (`ops.retention.delete_jobs`:
   its owner deletes it, its keeping time ends, or the account is erased).
 - **Lose decisions.** A partly converted result keeps what the person decided: the new
   result inherits the job's own earlier decisions item by item (`web/carry.py`, the same

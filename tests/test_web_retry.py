@@ -9,7 +9,7 @@ made, and every limit still holds. Also the status line about the AI service.
 from __future__ import annotations
 
 import re
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from html import unescape
 from pathlib import Path
 
@@ -41,7 +41,7 @@ from readablestem.core.types import (
 from readablestem.models import make_vision_client
 from readablestem.models.fake import image_key
 from readablestem.pipeline import run as pipeline_run
-from readablestem.web import finished_page, retry, states
+from readablestem.web import finished_page, retry, states, step_cache
 from readablestem.web.app import create_app
 from readablestem.web.auth import set_allowed
 from readablestem.web.db import (
@@ -522,11 +522,23 @@ def test_a_new_run_that_does_not_finish_leaves_the_finished_file_and_its_offer(s
 READER = {"feature_page_reader": True, "page_reader_typed_pages": True}
 
 
+@pytest.mark.parametrize("kept", [True, False], ids=["answers kept", "before the stated day"])
 @pytest.mark.parametrize("site", [READER], indirect=True)
-def test_pages_the_service_did_not_answer_for_are_said_offered_and_sent_alone(site):
+def test_pages_the_service_did_not_answer_for_are_said_offered_and_sent_alone(
+    site, monkeypatch, kept
+):
     """A service that fails half way through a file (or refuses the key) leaves pages unread: the
     document is not finished, its button sends only those pages, and converting it again with a
-    later version asks for none of the pages it has the answer to."""
+    later version asks for none of the pages it has the answer to. Before the day the privacy page
+    gives for keeping those answers they are gone, the page says so, and a run that reads fewer
+    pages never replaces the file."""
+    today = datetime.now(UTC).date()
+    monkeypatch.setattr(
+        step_cache, "ANSWERS_KEPT_FROM", today if kept else today + timedelta(days=1)
+    )
+    notice = text_of(site.browser.get("/privacy").text)
+    assert ("Until then they are deleted when it finishes" in notice) != kept
+    assert "which hold the pages' text, stay until the document is deleted" in notice
     words = "<p>Read by the model.</p>"
     answer = f"<page_html>{words}</page_html><page_report>{{}}</page_report>"
     site.pages["page_reader"] = lambda request: answer
@@ -552,9 +564,14 @@ def test_pages_the_service_did_not_answer_for_are_said_offered_and_sent_alone(si
         row.result_json = row.result_json | {"pipeline_version": "0.0.1"}
     site.state["asked"], site.state["reads"] = [], 0
     assert site.post_retry(site.browser, job_id).status_code == 303
+    before = site.job(job_id).result_json
     assert site.run_worker() == job_id
-    assert "page_reader" not in site.state["asked"]
     after = site.job(job_id)
+    if not kept:
+        assert "page_reader" in site.state["asked"]
+        assert (after.result_json, after.unfinished_code) == (before, "model_unanswered")
+        return
+    assert "page_reader" not in site.state["asked"]
     assert (after.status, after.error_code, after.unfinished_code) == ("done", None, None)
     assert after.cost_usd == whole.cost_usd
 

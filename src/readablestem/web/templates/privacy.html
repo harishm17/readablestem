@@ -43,9 +43,9 @@
   commands LaTeX reported a problem with.{% endif %} We also store its file name, pictures cut from it (equations and
   figures), the conversion result (proposed LaTeX, MathML, alt text, headings and the names of
   any files attached inside the PDF), the model's answers for the steps a conversion has
-  finished (kept with the document so that “Try again” asks only for what is missing; the
+  finished (kept with the document so that “Try again” asks only for what is missing{% if answers_kept %}; the
   answers about its pages, which hold the pages' text, stay until the document is deleted, so that
-  converting it again does not ask for them twice), the
+  converting it again does not ask for them twice{% endif %}), the
   converted HTML, a count of the changes made to it and the time of the last one (they make the
   version id its file shows), and your review decisions.</p>
 <p>The review record of a document lists what was converted, who made each review decision and when,
@@ -276,13 +276,19 @@
   on the beta list{% endif %}.</p>
 {# One line per kind of material sent, with the day it was first stated here
    (web/recipients.py `Material.stated`). #}
-{% if coming_material %}
+{% if coming_material or not answers_kept %}
 <p><strong>Coming changes,</strong> stated here before they take effect:</p>
 <ul>
   {% for m in coming_material %}
   <li>Not before {{ m.starts_text }} (UTC), and not sent yet; to be sent to
     {{ m.to|join(" and ") }}: {{ m.what }} {{ m.stored }} Stated here on {{ m.stated_text }} (UTC).</li>
   {% endfor %}
+  {% if not answers_kept %}
+  <li>From {{ answers_kept_from }} (UTC): when a document finishes converting, the model's answers about its
+    pages, which hold the pages' text, stay until the document is deleted, so that converting it again does
+    not ask for them twice. Until then they are deleted when it finishes, unless “Try again” could use them.
+    Stated here on {{ answers_kept_stated }} (UTC).</li>
+  {% endif %}
 </ul>
 {% endif %}
 <details>
