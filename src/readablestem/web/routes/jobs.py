@@ -652,8 +652,35 @@ def _drawn(
 
 
 def _remade(ctx: AppContext, session: Session, job: Job) -> bool:
-    """Make `job`'s HTML file again from its stored result and store it. False when the row
-    changed meanwhile: nothing is stored then, and the caller reads the job again.
+    """Make `job`'s HTML file again (`_made_again`), unless another request has just done so. False
+    when the caller is to read the job again.
+
+    One request at a time makes a document's file; the others find it stored when their wait ends.
+    After a release with a newer renderer, thirty people who opened the same 100 pages together
+    each made them. When too many wait already, such a page is served as it is stored: only a
+    file that a review write left out of date is refused. Who keeps the row does not wait: the
+    request it would wait for may need the row to store the file."""
+    if session.info.get(drawing.KEEPS_ROW):
+        return _made_again(ctx, session, job)
+    try:
+        with drafts.alone(session, job.id):
+            now = session.execute(
+                select(Job.html_stale, Job.html_version).where(Job.id == job.id)
+            ).first()
+            if now != (job.html_stale, job.html_version):
+                return False
+            made = _made_again(ctx, session, job)
+            session.commit()  # before the next one looks
+            return made
+    except drawing.NoTurn:
+        if job.html_stale:
+            raise
+        return True
+
+
+def _made_again(ctx: AppContext, session: Session, job: Job) -> bool:
+    """Make `job`'s HTML file from its stored result and store it. False when the row changed
+    meanwhile: nothing is stored then.
 
     The store is one conditional UPDATE, only while the row still says everything the render
     was made from (`_moves`). What the list and the draft gate read of a result
@@ -767,10 +794,7 @@ def current_file[T](
         state = allowed(job)
         try:
             if job.status == JobStatus.DONE and _out_of_date(job):
-                remade = _remade(ctx, session, job)
-                if not last:  # the last try keeps the row until the request ends
-                    session.commit()
-                if not remade:
+                if not _remade(ctx, session, job):
                     continue
                 state = allowed(job)
             taken = read(job, state)

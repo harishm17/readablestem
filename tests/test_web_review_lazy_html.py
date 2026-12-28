@@ -5,6 +5,7 @@ for a run of clicks. The real pipeline and the offline client, as test_web_pipel
 from __future__ import annotations
 
 import threading
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import date
 from types import SimpleNamespace
 
@@ -450,3 +451,45 @@ def test_a_page_that_would_wait_behind_too_many_is_refused_at_once(site, monkeyp
             drawing.wait_for(session, drawn_by_another, short=True)
     assert free.locked()
     assert session.info[drawing._WAIT_LEFT] < 0.01, waited
+
+
+@pytest.mark.parametrize("work", ["made again after a release", "cut for its pictures"])
+def test_people_who_open_a_document_together_all_get_it_and_the_work_is_done_once(
+    site, monkeypatch, work
+):
+    """More of them than may wait: while one request does the work, the rest are not refused."""
+    from readablestem.web import drawing, view_pictures
+    from readablestem.web import review as review_rules
+
+    store(site, decided(site.job(site.job_id).result_json))
+    current = site.browser.get(f"/jobs/{site.job_id}/view")
+    assert current.status_code == 200
+    place, name = view_pictures, "_cut"
+    if "release" in work:
+        place, name = review_rules, "rerender_job_html"
+        with session_scope(site.ctx.factory) as session:
+            job = session.get(Job, site.job_id)
+            assert job is not None
+            older = f'content="{assemble.RENDER_VERSION - 1}"'
+            job.html = (job.html or "").replace(f'content="{assemble.RENDER_VERSION}"', older)
+            assert job.html_version == assemble.RENDER_VERSION - 1
+    real, times, others_answered = getattr(place, name), [], threading.Event()
+
+    def slow(*args, **kwargs):
+        times.append(name)
+        assert others_answered.wait(30)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(place, name, slow)
+    monkeypatch.setattr(drawing, "_waiting", threading.BoundedSemaphore(2))
+    with ThreadPoolExecutor(6) as people:
+        answers = [people.submit(site.browser.get, f"/jobs/{site.job_id}/view") for _ in range(6)]
+        early = [
+            answer.result() for _, answer in zip(range(3), as_completed(answers, 20), strict=False)
+        ]
+        others_answered.set()
+        later = [answer.result() for answer in answers]
+    assert len(early) == 3 and {answer.status_code for answer in later} == {200}
+    if "release" in work:
+        assert len(times) == 1
+        assert sum(answer.text == current.text for answer in later) == 3
