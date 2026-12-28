@@ -476,7 +476,8 @@ def test_shutdown_kills_the_child_and_leaves_the_job_for_the_next_worker(env, sp
         time.sleep(0.05)
     assert spawned.processes
     started = time.monotonic()
-    worker.stop(timeout=1)  # what SIGTERM does
+    worker.begin_shutdown()  # what SIGTERM does
+    worker.stop(timeout=1)  # and the app's end, while the first is under way
     runner.join(60)
     assert not runner.is_alive()
     assert time.monotonic() - started < 60  # (the child hangs for an hour)
@@ -484,6 +485,7 @@ def test_shutdown_kills_the_child_and_leaves_the_job_for_the_next_worker(env, sp
     job = env.job(job_id)
     lease = job.lease_until
     assert job.status == "running" and lease is not None
+    assert (job.given_back, job.attempts_at_retry) == (1, 1)  # one stop, one attempt given back
     assert env.worker().requeue_expired() == (1, 0)  # requeued at once, as before
     assert env.job(job_id).status == "queued"
 
