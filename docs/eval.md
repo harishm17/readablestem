@@ -1776,10 +1776,11 @@ process of its own, and the recorded answers in front of the model client. Nothi
 and nothing is spent. The database and the web app are not part of it.
 
 Each upload is measured in a fresh process, one at a time by default, so its highest memory
-use and its start-up are its own and no cache carries over. What is kept for an upload is
-content-free: its pages and the kind of each, its step facts (operations.md, "Step facts and
-the step report"), dollars, wall and CPU seconds, peak memory, and each decision it asks of
-a reviewer (page, kind and reason codes).
+use and its start-up are its own and no cache carries over. With several at a time
+(`--at-once`) the processes are forked from one that has done the imports and seen no
+upload. What is kept for an upload is content-free: its pages and the kind of each, its step
+facts (operations.md, "Step facts and the step report"), dollars, wall and CPU seconds, peak
+memory, and each decision it asks of a reviewer (page, kind and reason codes).
 
 **A page has one kind**, the first of these that fits, so that the kinds add up to the run:
 

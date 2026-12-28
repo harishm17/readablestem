@@ -277,15 +277,16 @@ def default_client_factory(settings: Settings, budget: JobBudget) -> VisionClien
     """
     from readablestem import models
 
-    make_vision_client = models.make_vision_client
-    client = make_vision_client(settings, budget, fake=settings.fake_models)
+    def asked() -> VisionClient:
+        return models.make_vision_client(settings, budget, fake=settings.fake_models)
+
     if settings.model_answers_file is None or settings.fake_models:
-        return client
+        return asked()
     from readablestem.eval.answers import CachedClient
 
-    offline = settings.model_answers_offline
     return CachedClient(
-        None if offline else client,
+        # Offline nothing is asked: making a client would only import the providers' SDKs.
+        None if settings.model_answers_offline else asked(),
         settings.model_answers_file,
         settings,
         live_limit_usd=settings.model_answers_live_usd,

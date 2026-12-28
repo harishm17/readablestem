@@ -16,6 +16,10 @@ one at a time unless asked otherwise, so that
 - starting the conversion is in the time, as it is for a job;
 - one upload's caches cannot make the next one look faster.
 
+With several at a time the seconds mean nothing, and only the results are read: each upload still
+has a process of its own, forked from one that has done the imports and seen no upload. The
+conversion itself is started afresh either way.
+
 What is measured is content-free: page kinds, step facts (`pipeline.step_facts`), seconds,
 megabytes and dollars, and a hash of each part of the result with its timing left out
 (`parts`). The one exception is what the student page says (`eval.content`), kept in words
@@ -44,6 +48,7 @@ import argparse
 import contextlib
 import hashlib
 import json
+import multiprocessing
 import os
 import resource
 import signal
@@ -544,6 +549,42 @@ def _held_back(process: subprocess.Popen[Any], share: float) -> int | None:
     return process.returncode
 
 
+# What a measuring process imports on its way (the web worker, the conversion's parent side), for
+# the server that forked ones start from.
+_PRELOAD = [
+    "readablestem.eval.answers",
+    "readablestem.eval.content",
+    "readablestem.eval.measure",
+    "readablestem.ops.profile",
+    "readablestem.pipeline.run",
+    "readablestem.web.isolated_convert",
+    "readablestem.web.worker",
+]
+
+
+def _forked_main(arguments: list[str]) -> None:
+    """`main` in a process forked from the server, as quiet as a started one."""
+    nowhere = os.open(os.devnull, os.O_RDWR)
+    for stream in (0, 1, 2):
+        os.dup2(nowhere, stream)
+    raise SystemExit(main(arguments))
+
+
+def _forked(arguments: list[str]) -> int | None:
+    """The exit status of `main(arguments)` in a process forked from one that holds the imports
+    and nothing of any upload, or None when `LIMIT_S` passed."""
+    context = multiprocessing.get_context("forkserver")
+    context.set_forkserver_preload(_PRELOAD)
+    process = context.Process(target=_forked_main, args=(arguments,))
+    process.start()
+    process.join(LIMIT_S)
+    if process.exitcode is None:
+        process.kill()
+        process.join()
+        return None
+    return process.exitcode
+
+
 def _in_a_process(
     upload: Upload,
     answers: Path,
@@ -551,18 +592,21 @@ def _in_a_process(
     cores: str | None,
     share: float | None,
     outputs: bool = False,
+    forked: bool = False,
 ) -> Converted:
     out = folder / f"{upload.name}.json"
-    command = [sys.executable, "-m", "readablestem.eval.measure", upload.entry]
-    command += ["--answers", str(answers), "--out", str(out)]
-    command += ["--image-pages"] if upload.image_pages else []
-    command += ["--exam"] if upload.exam else []
-    command += ["--outputs"] if outputs else []
+    arguments = [upload.entry, "--answers", str(answers), "--out", str(out)]
+    arguments += ["--image-pages"] if upload.image_pages else []
+    arguments += ["--exam"] if upload.exam else []
+    arguments += ["--outputs"] if outputs else []
+    command = [sys.executable, "-m", "readablestem.eval.measure", *arguments]
     if cores:
         command = ["taskset", "--cpu-list", cores, *command]
     quiet: Any = {"stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
     ended: int | None
-    if share is None:
+    if forked and share is None and not cores:
+        ended = _forked(arguments)
+    elif share is None:
         try:
             ended = subprocess.run(command, timeout=LIMIT_S, **quiet).returncode
         except subprocess.TimeoutExpired:
@@ -591,7 +635,8 @@ def run(
     outputs: bool = False,
 ) -> list[Converted]:
     """Measure each upload in a process of its own, `at_once` of them at a time (1 for
-    seconds that mean anything), pinned to the CPU list `cores` when given. `said` is
+    seconds that mean anything), pinned to the CPU list `cores` when given. Several at a time
+    fork from one process that holds the imports, unless `cores` or `share` is given. `said` is
     called as each one ends. `outputs`: each process also builds and audits the files a
     student is given (`convert`).
 
@@ -610,7 +655,7 @@ def run(
         answers = answers_file(folder)
 
         def one(upload: Upload) -> Converted:
-            done = _in_a_process(upload, answers, folder, cores, share, outputs)
+            done = _in_a_process(upload, answers, folder, cores, share, outputs, at_once > 1)
             if said is not None:
                 said(done)
             return done
