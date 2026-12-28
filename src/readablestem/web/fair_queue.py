@@ -15,8 +15,9 @@ queued one a minute later (oldest first). The order is:
 in Python: after each simulated claim the owner counts as just served, so the next job is
 another person's. `tests/test_web_fair_queue.py` checks that the two agree.
 
-Two documents convert at once (`CONVERSIONS_AT_ONCE`). With none converting, the first in line
-starts. Beside a converting one, `beside` says which may: at most one long document at a time, and
+Two documents convert at once (`CONVERSIONS_AT_ONCE`; `Settings.conversions_at_once` can make it
+one). With none converting, the first in line starts. Beside a converting one, and with memory for
+both (`web.free_memory`), `beside` says which may: at most one long document at a time, and
 only when the money both may need is free. A document is passed only when it could not start
 now whatever came behind it (a second long one, one whose own account's share or whose pool is
 in use), and what it will need stays set aside; it is first in line when the other one ends, so
@@ -48,7 +49,8 @@ CONVERSIONS_AT_ONCE = 2
 # short ones, and a long photographed document needs 2 GB when it finishes.
 LONG_PAGES = 20
 # A document that may start does so at once, or at the next poll (`worker_poll_s`, 2 s). One still
-# waiting beside a free place after this is held back by the money.
+# waiting beside a free place after this is held back: by the money, by the memory, or because this
+# service converts one at a time.
 HELD_BACK_AFTER = timedelta(seconds=6)
 
 
@@ -177,9 +179,9 @@ def replay(
     """The queued jobs (in `queue_order`) as they will start, each with the time until it is
     done, counted in pages of one document. `converting`: each job with its pages left.
 
-    The money is not worked out here, it is seen: a document that could be converting beside
-    the other one and still waits (`HELD_BACK_AFTER`) is held back by it. They then go one at a
-    time, in order, and nobody passes."""
+    The money and the memory are not worked out here, they are seen: a document that could be
+    converting beside the other one and still waits (`HELD_BACK_AFTER`) is held back. They then
+    go one at a time, in order, and nobody passes."""
     at_once = CONVERSIONS_AT_ONCE
     if 0 < len(converting) < at_once:
         may_start = beside([job for job, _ in converting], queued, _no_limit)

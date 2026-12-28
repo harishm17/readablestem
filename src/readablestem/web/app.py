@@ -545,7 +545,8 @@ def create_app(
                     guard=ctx.guard,
                     headroom_usd=ctx.min_headroom_usd,
                     purge=first,
-                )
+                ),
+                settings.conversions_at_once,
             )
             ctx.worker.start()
             restore_sigterm = stop_worker_on_sigterm(ctx.worker)

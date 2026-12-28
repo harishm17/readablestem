@@ -83,7 +83,7 @@ value and where that value came from. This page does not repeat those values.
 | `FAKE_MODELS` | Dev and test only: every model request is answered by the offline client (placeholder output), so the app runs end to end without an OpenAI key. Refused in production |
 | `MODEL_ANSWERS_FILE`, `MODEL_ANSWERS_OFFLINE`, `MODEL_ANSWERS_LIVE_USD` | Dev and test only: the real client sits behind a JSON-lines file of recorded answers (`eval/answers.py`, the format `eval pipeline --answers` uses). A recorded request is answered from the file at no cost; any other is asked and appended, so a walkthrough or browser test pays for each answer once. With `MODEL_ANSWERS_OFFLINE=true` a missing answer is refused instead of asked, so a replay spends nothing. `MODEL_ANSWERS_LIVE_USD` is the most one process may pay for answers the file lacks: once that is spent a missing answer is refused in the same way, and replayed answers do not count. A replay also needs no room under `DAILY_SPEND_CAP_USD`: uploads and the worker are not held back by the headroom a live call needs (`web.spend.conversion_headroom_usd`), so a copy of the server with a $0.01 cap still converts. Conversions and review-screen re-reads are both recorded. Ignored with `FAKE_MODELS`; refused in production. Keep the file outside the repository |
 | `RETENTION_HOURS`, `OPT_IN_RETENTION_DAYS` | When a job is deleted: 24 h after the last activity, 7 days if the user keeps it, 30 days from upload if they also let ReadableSTEM look at the results (`web/retention.py`) |
-| `RUN_WORKER`, `WORKER_POLL_S` | Run the two worker threads in this process; queue poll interval (an upload or a new part wakes them at once, so this is only the wait between looks at an idle queue) |
+| `RUN_WORKER`, `WORKER_POLL_S`, `CONVERSIONS_AT_ONCE` | Run the worker threads in this process; queue poll interval (an upload or a new part wakes them at once, so this is only the wait between looks at an idle queue); how many documents convert at once: 2, or 1 to go back to one after the other with a restart |
 | `SOURCE_URL`, `CONTACT_EMAIL` | Footer "Source code" link (the AGPL source offer; the license sentence is on /terms, ADR 0003 addendum); contact on the 403, privacy and terms pages |
 
 ## Routes
@@ -1951,7 +1951,7 @@ conservative. A model call now costs one more INSERT to hold and a SELECT and a 
 
 ## Worker (`web/worker.py`)
 
-Two threads (`Workers`, `fair_queue.CONVERSIONS_AT_ONCE`) started and stopped with the app's lifespan
+Two threads (`Workers`; one with `CONVERSIONS_AT_ONCE=1`) started and stopped with the app's lifespan
 when `RUN_WORKER=true` (the default), each converting one job at a time: a conversion mostly waits for
 the model. Several workers on one database are safe: claims are made one at a time, a job is claimed by
 one conditional UPDATE (`WHERE status = 'queued'`, after `SELECT ... FOR UPDATE SKIP LOCKED` on
@@ -1971,9 +1971,9 @@ out, whichever worker notices first.
   lock on SQLite), so what it read of the running jobs and today's money still holds when it takes
   one, and it asks for no second connection meanwhile. Jobs of people no longer on the allowlist are not claimed; removing
   someone also fails their queued and running jobs with `access_removed`.
-- **Beside a running job.** A queued job starts beside a running one under three conditions
-  (`fair_queue.beside`, `spend.DbSpendGuard.short_of`); with nothing running the rule above is the whole
-  rule. *Length:* at most one long document (over 20 pages) at a time, so the other place is there for
+- **Beside a running job.** A queued job starts beside a running one under four conditions
+  (`fair_queue.beside`, `spend.DbSpendGuard.short_of`, `free_memory.free_bytes`); with nothing
+  running the rule above is the whole rule. *Length:* at most one long document (over 20 pages) at a time, so the other place is there for
   short ones; a short one may pass a second long one, which is first in line when the first ends.
   *Not a LaTeX file* (nor a Word file read from the file itself): one converts alone, and no job passes
   it. The limit on its sandbox's tasks counts the service's threads (docs/security.md), so a second
@@ -1984,8 +1984,11 @@ out, whichever worker notices first.
   the calls the other may have in flight, never more than their own caps. Nothing is reserved by
   that: the caps bind each call as before. A job that does not fit stays queued and its need stays set aside, so a job
   behind it starts only if there is money for it too. So when little is left of a day documents go one
-  at a time, and two documents of one new account ($1 a day) nearly always do. The job page works out
-  no money: when a document that could start beside the running one still waits after 6 s
+  at a time, and two documents of one new account ($1 a day) nearly always do.
+  *Memory:* 5 GB must be free, room for both at their peak and for the uploads meanwhile
+  (deploy-railway.md, "Memory, CPU and request size"). With less, or when it cannot be read, nobody
+  starts beside the running one; every poll looks again. The job page works out neither money nor
+  memory: when a document that could start beside the running one still waits after 6 s
   (`fair_queue.HELD_BACK_AFTER`), the places and the waits it gives are those of one at a time.
 - **Idle polls.** Every `WORKER_POLL_S` (2 s) the loop does one read: is a job queued
   (the claimable kind) or has a running job's lease run out (`Worker.pending`). With

@@ -69,7 +69,8 @@
   pages it opens in about a third of the time.
 - Two documents convert at once, at most one of them over 20 pages, so a short file no longer waits for a
   long one, and a model service that asks for a slower pace is waited out for up to a minute. No spending
-  limit changed: the second starts only when the money both may need is free.
+  limit changed: the second starts only when the money both may need is free, and only while 5 GB of memory
+  is. `CONVERSIONS_AT_ONCE=1` goes back to one at a time with a restart; the waiting out stays.
 - Many people opening drafts, or waiting for a document, at the same moment no longer stop the site. Twenty
   drafts at once made every page wait half a minute and refused some; a request now uses one database
   connection, not two.
