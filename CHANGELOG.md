@@ -92,7 +92,7 @@
   as it did for Microsoft, not that something went wrong here.
 - A course page no longer reads its five latest documents in full at every view: with five of 100 pages it takes
   about 50 ms of server time, not 1,400, and the first view 420. The Symbols page of a long handwritten
-  document comes in a third of the time.
+  document comes in less than half the time.
 
 ## Pipeline 0.5.42, render 19 (2026-12-27): the whole site redrawn and reworded, and review asks only what matters
 
