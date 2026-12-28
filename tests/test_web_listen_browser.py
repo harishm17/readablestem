@@ -235,7 +235,9 @@ def test_the_pages_pass_axe(site, browser, job, axe_source, where, viewport):
         "review": f"/jobs/{job}/review?item=p1-e3",
         "landing": "/",
     }[where]
-    context = browser.new_context(bypass_csp=True, viewport=viewport)
+    # Nothing fades or glides: "Play" scrolls the page to what is read, and while it glides,
+    # controls pass under the player bar, which axe would measure.
+    context = browser.new_context(bypass_csp=True, viewport=viewport, reduced_motion="reduce")
     context.add_init_script(STUB)
     page = context.new_page()
     if where in {"job", "review"}:
@@ -244,7 +246,6 @@ def test_the_pages_pass_axe(site, browser, job, axe_source, where, viewport):
     page.wait_for_load_state("networkidle")
     if where in {"job", "demo"}:
         page.locator("[data-listen=play]").click()  # the highlighted state too
-    page.emulate_media(reduced_motion="reduce")  # ends a colour fade, which axe would measure
     page.add_script_tag(content=axe_source)
     results = page.evaluate(
         "async (tags) => await axe.run(document, "

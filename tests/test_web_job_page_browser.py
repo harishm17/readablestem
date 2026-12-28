@@ -221,6 +221,8 @@ def test_a_job_that_finishes_while_its_page_is_open_becomes_the_finished_page(
     site.converter.output = card_output()
     finish(site, job_id)
     page.get_by_role("link", name="Answer 3 questions").wait_for(timeout=15000)
+    # The title and the focus change together, once the swapped body has settled.
+    expect(page).to_have_title("Needs review: SECRET-HEADING Kinematics | ReadableSTEM")
     assert page.get_by_role("button", name="Cancel").count() == 0
     assert page.locator("h1").inner_text() == "SECRET-HEADING Kinematics"
     assert page.evaluate(focused) == expected

@@ -68,10 +68,15 @@ def finish(env, *, filename: str = "notes.pdf", title: str | None = "Kinematics"
 
 
 def test_the_list_is_the_owners_only(web):
-    finish(web, filename="mine.pdf", title="Mine")
+    job_id = finish(web)
     bob = web.client()
     login(bob, BOB)
-    assert "Mine" not in bob.get("/app").text and "Mine" not in bob.get("/app/documents").text
+    # The page, and the list alone as htmx asks for it. (The id is in the row's link; a short
+    # name could turn up by chance in a token of Bob's page.)
+    for path, headers in (("/app", {}), ("/app/documents", {"HX-Request": "true"})):
+        assert job_id in web.browser.get(path, headers=headers).text
+        his = bob.get(path, headers=headers)
+        assert his.status_code == 200 and job_id not in his.text
     assert web.client().get("/app/documents").status_code == 303  # signed out: sign in
 
 
