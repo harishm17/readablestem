@@ -166,9 +166,6 @@ def test_fetch_set_still_refuses_a_book_that_is_not_cc_by(tmp_path):
     assert not (tmp_path / "gold").exists()
 
 
-# ----------------------------------------------------------------------- the content hash
-
-
 # ---------------------------------------------------------------------------- verifying
 
 

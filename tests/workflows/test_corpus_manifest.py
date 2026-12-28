@@ -1,7 +1,6 @@
 """The test corpus is what its manifest says: every file has a source, a license and a hash.
 
-Covers the manifest's rules, the hash-checked fetch, the gold labels of files that need no
-network, and the fixture builders, which must give their recorded bytes on every run.
+Covers the manifest's rules, the hash-checked fetch and the gold labels.
 """
 
 from __future__ import annotations

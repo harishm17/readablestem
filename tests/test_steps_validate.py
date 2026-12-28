@@ -63,7 +63,9 @@ def test_unbalanced_environments(latex):
     assert "unbalanced_env" in failed_codes(check_latex(latex))
 
 
-@pytest.mark.parametrize("latex", [r"\def\x{y} \x", r"\href{https://example.org}{x}"])
+@pytest.mark.parametrize(
+    "latex", [r"\input{/etc/passwd}", r"\def\x{y} \x", r"\href{https://example.org}{x}"]
+)
 def test_forbidden_commands(latex):
     codes = failed_codes(check_latex(latex))
     assert "forbidden_command" in codes
@@ -174,8 +176,9 @@ def test_markup_in_any_text_command_is_refused(command):
     assert "markup_in_text" in failed_codes(checks) and has_errors(checks)
 
 
-def test_markup_in_text_breakouts_are_refused():
-    assert "markup_in_text" in failed_codes(check_latex(BREAKOUTS[0]))
+@pytest.mark.parametrize("latex", BREAKOUTS)
+def test_markup_in_text_breakouts_are_refused(latex):
+    assert "markup_in_text" in failed_codes(check_latex(latex))
 
 
 # ------------------------------------------------------------- safe_latex_to_mathml
@@ -264,7 +267,9 @@ def _assert_allowlisted(mathml: str) -> None:
 
 
 INJECTIONS = [
-    BREAKOUTS[0],
+    *BREAKOUTS,
+    r"\text{<script>alert(document.cookie)</script>}",
+    r"\text{<annotation-xml encoding='text/html'><mi>x</mi></annotation-xml>}",
     r"\href{javascript:alert(1)}{x}",
     r"\style{color:red}{x}",
 ]
@@ -308,12 +313,28 @@ def test_safe_latex_to_mathml_output_is_always_allowlisted(latex):
         (f"<math {NS}><mi>\\foo</mi></math>", "unconverted_command"),
         (f"<math {NS}><mtext><mi>y</mi></mtext></math>", "markup_in_token"),
         (f"<math {NS}><mrow><math><mi>x</mi></math></mrow></math>", "nested_math"),
+        (f'<math {NS}><mn intent="seven">5</mn></math>', "unsafe_attribute"),
     ],
 )
 def test_mathml_failures(mathml, code):
     checks = check_mathml(mathml)
     assert code in failed_codes(checks)
     assert has_errors(checks)
+
+
+@pytest.mark.parametrize(
+    ("markup", "code"),
+    [
+        (f"<math {NS}><mtext><script>alert(1)</script></mtext></math>", "unknown_element"),
+        (f"<mrow {NS}><mi>x</mi></mrow>", "wrong_root"),
+        (f"<math {NS}>" + "<mrow>" * 250 + "</mrow>" * 250 + "</math>", "too_deep"),
+    ],
+)
+def test_serialize_mathml_refuses_unsafe_trees(markup, code):
+    """The public serialiser is the last step before MathML reaches HTML."""
+    with pytest.raises(validate.UnsafeMathMLError) as exc:
+        validate.serialize_mathml(DET.fromstring(markup))
+    assert str(exc.value) == code
 
 
 def test_too_deep_and_too_large():
@@ -328,8 +349,9 @@ def test_too_deep_and_too_large():
 # -------------------------------------------------------------------------- check_alt
 
 
-def test_url_or_markup():
-    checks = check_alt('<img src="x.png">', decorative=False)
+@pytest.mark.parametrize("alt", ["See https://example.org/chart", '<img src="x.png">'])
+def test_url_or_markup(alt):
+    checks = check_alt(alt, decorative=False)
     assert "url_or_markup" in failed_codes(checks) and has_errors(checks)
 
 

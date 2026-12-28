@@ -55,6 +55,7 @@ def forged_attempts(env, path: str):
     bobs_token = csrf_from(env.bob.get("/app").text)
     fields = {"email": "mallory@example.org", "name": "x", "action": "reject", "confirm": "yes"}
     yield "no token", alice.post(path, data=fields)
+    yield "empty token", alice.post(path, data=fields | {"csrf_token": ""})
     yield "another session's token", alice.post(path, data=fields | {"csrf_token": bobs_token})
 
 

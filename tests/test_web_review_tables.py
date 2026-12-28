@@ -251,6 +251,7 @@ def result_with(grid: TableGrid, local: TableGrid | None = None) -> DocumentResu
     ("rows", "spans", "form", "problem"),
     [
         ([["Only", "row"]], {}, {"header_row": "on"}, "headers_cover_table"),
+        ([["One"], ["column"]], {}, {"header_col": "on"}, "headers_cover_table"),
         ([["Tall", "a"], ["", "b"]], {(0, 0): 2}, {"header_row": "on"}, "header_span_into_body"),
     ],
 )

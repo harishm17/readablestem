@@ -62,9 +62,6 @@ def units(y: int, height: int = 70) -> tuple[int, int, int, int]:
 LINES = [260, 470, 680, 890, 1100]  # a header line and four display lines, pixel rows
 
 
-# --------------------------------------------------------------------- the check itself
-
-
 # ----------------------------------------------------------------------- inside build()
 
 

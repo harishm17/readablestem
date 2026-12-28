@@ -84,7 +84,7 @@ def test_a_figure_called_decorative_and_described_is_written_with_its_descriptio
     assert not fix.figure.decorative and fix.status == Status.ACCEPTED
 
 
-@pytest.mark.parametrize("figure_type", ["chart", "text_image"])
+@pytest.mark.parametrize("figure_type", ["chart", "diagram", "table_image", "text_image"])
 def test_decorative_informative_figure_type_is_never_accepted(figure_type):
     """Decorative hides the figure from screen-reader users; a chart, diagram or table
     marked decorative was ACCEPTED on confidence alone."""

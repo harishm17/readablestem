@@ -1,6 +1,6 @@
 """The Canvas download on the job page, in a real browser (Playwright Chromium): a field with
-a name, used from the keyboard, and the zip it downloads. (axe-core on this page, at 1280 and
-320 CSS px, is run by test_web_ux_browser.py: `/jobs/{ready}` is one of its pages.)
+a name, used from the keyboard, and the zip it downloads. (axe-core on this page is run by
+test_web_job_page_browser.py: "ready" is one of its states.)
 
 Run with: uv run pytest -m browser tests/test_web_canvas_browser.py
 """

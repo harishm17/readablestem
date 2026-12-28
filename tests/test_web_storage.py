@@ -174,8 +174,9 @@ def test_an_upload_that_cannot_fit_is_refused_before_a_byte_of_it_is_read(web, m
 # --------------------------------------------------------------------------- the service
 
 
-def test_uploads_are_turned_away_while_the_service_holds_too_much(web):
-    fill_service(web, uploads=False)  # over STORAGE_GLOBAL_MAX_MB (5)
+@pytest.mark.parametrize("uploads", [True, False])
+def test_uploads_are_turned_away_while_the_service_holds_too_much(web, uploads):
+    fill_service(web, uploads)  # over STORAGE_GLOBAL_MAX_MB (5)
     response = post(web.alice, make_pdf(1))
     assert response.status_code == 503
     text = flat(response.text)

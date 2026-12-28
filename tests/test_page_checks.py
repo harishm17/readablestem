@@ -129,7 +129,9 @@ def test_a_word_the_reader_dropped_comes_back_from_the_pages_own_text(shaded: bo
     assert [n.code for n in notices.from_layer_notes(built.elements)] == ["layer_words_noted"]
 
 
-@pytest.mark.parametrize(("printed", "read"), [("-5.2 kg", "5.2 kg"), ("5.2 kg", "5.2 g")])
+@pytest.mark.parametrize(
+    ("printed", "read"), [("5.2 kg", "5.3 kg"), ("-5.2 kg", "5.2 kg"), ("5.2 kg", "5.2 g")]
+)
 def test_a_wrong_digit_sign_or_unit_in_a_sentence_is_noted_and_not_changed(
     printed: str, read: str
 ) -> None:

@@ -155,6 +155,9 @@ def test_privacy_and_terms_describe_real_behaviour(pages):
     for path in ("/privacy", "/terms"):
         assert "help@example.org" in pages[path]
     privacy = " ".join(pages["/privacy"].split())
+    # How long an upload is kept: the promise, not the sentence around it.
+    for kept in ("24 hours", "7 days", "30 days"):
+        assert f"<strong>{kept}</strong>" in privacy, kept
     assert "does not keep it longer" in privacy  # sharing does not extend the owner clock
     assert "We do not use your uploads to train models, sell them or share them" in privacy
     assert "built and maintained by Harish Manoharan" in privacy

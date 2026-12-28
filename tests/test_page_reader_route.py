@@ -830,6 +830,7 @@ def test_what_a_table_says_is_what_its_page_prints():
     "place",
     [
         "<p>{}</p>",
+        "<ul><li>{}</li></ul>",
         "<table><tr><th>Where</th></tr><tr><td>{}</td></tr></table>",
         "<table><caption>{}</caption><tr><th>Where</th></tr><tr><td>here</td></tr></table>",
     ],
@@ -1302,8 +1303,9 @@ def test_a_typed_maths_page_is_the_readers_when_it_is_on_and_stays_layouts_other
     lines += ["v = d / t", *(f"Then cart {n} slows on rough ground." for n in range(4))]
     whole = [f'<p data-src="L{n}">{text}</p>' for n, text in enumerate(lines, 1)]
 
-    def added(page: list[str]) -> list[str]:
-        answer = f"<page_html>{''.join(page)}</page_html><page_report>{{}}</page_report>"
+    def added(page: list[str], left_out: list[dict[str, Any]] | None = None) -> list[str]:
+        report = json.dumps({"left_out": left_out or []})
+        answer = f"<page_html>{''.join(page)}</page_html><page_report>{report}</page_report>"
         result, _ = convert_maths(answer, feature_page_reader=True)
         back = {f.element_id for f in result.fixes if "text.lines_added" in triage.tier_reasons(f)}
         return [e.text or "" for e in result.elements if e.id in back]
@@ -1312,7 +1314,10 @@ def test_a_typed_maths_page_is_the_readers_when_it_is_on_and_stays_layouts_other
     misread = '<p data-src="L3">Kart nomber 2 rans olong tha trock.</p>'
     assert added([*whole[:2], cell, *whole[3:]]) == []
     assert added([*whole[:2], misread, *whole[3:]]) == []
-    # It is put back when a table that cites it lacks it.
+    assert added([*whole[:2], *whole[3:]]) == [lines[2]]
+    # ... and also when the reader names it as left out, or a table that cites it lacks it.
+    named = [{"where": "L3", "what": "a sentence", "why": "not needed"}]
+    assert added([*whole[:2], *whole[3:]], named) == [lines[2]]
     short = cell.replace(lines[2], "B").replace("<table", '<table data-src="L3"')
     assert added([*whole[:2], short, *whole[3:]]) == [lines[2]]
 

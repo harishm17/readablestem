@@ -176,9 +176,6 @@ def test_download_all_is_offered_when_nothing_is_waiting_and_gives_this_batches_
         assert archive.read(f"records/a-{ids['a.pdf']}.csv").decode().count("section") == 1
 
 
-# --------------------------------------------------------------------------- who may open it
-
-
 # --------------------------------------------------------------------------- one state table
 
 

@@ -302,7 +302,7 @@ def test_it_ends_inside_its_time_and_memory(
 
 
 @pytest.mark.parametrize(("case", "backend"), QUEUED)
-def test_the_next_person_gets_their_file_soon_after(
+def test_the_next_person_still_gets_their_file(
     run: Callable[[Case, str], Run], request: pytest.FixtureRequest, case: Case, backend: str
 ) -> None:
     known(request, case, "next")

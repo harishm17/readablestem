@@ -188,6 +188,11 @@ def test_the_upload_form_refuses_a_wrong_file_before_sending_it(site, browser):
     page.goto(f"{site.base}/app")
     chooser = page.locator("#pdf")
     check = page.locator("#pdf-check")
+    chooser.set_input_files(
+        files=[{"name": "slides.pptx", "mimeType": "application/zip", "buffer": b"PK.."}]
+    )
+    assert "slides.pptx is not a PDF file." in check.inner_text()
+
     big = make_pdf(1) + b"%" + b"x" * (1024 * 1024)  # max_upload_mb=1 in tests
     chooser.set_input_files(
         files=[{"name": "big.pdf", "mimeType": "application/pdf", "buffer": big}]

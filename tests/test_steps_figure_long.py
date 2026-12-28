@@ -39,7 +39,7 @@ LONG = (
 )
 HEADER = ["Time (s)", "Position (m)"]
 ROWS = [["0", "400"], ["0.50", "525"], ["6.40", "2000"]]
-MINUS, EN, THIN, SUP3, ZWSP = chr(0x2212), chr(0x2013), chr(0x2009), chr(0xB3), chr(0x200B)
+MINUS, THIN, SUP3, ZWSP = chr(0x2212), chr(0x2009), chr(0xB3), chr(0x200B)
 # The labels layout found in the figure region (Element.text of a figure).
 LABELS = "Position, d (m) 2400 2000 1600 1200 800 525 0 1 2 3 4 5 6 7 8 0.50 6.40 d0 = 400"
 
@@ -316,6 +316,7 @@ ALKALI = [
 BLANK_NUMBER = [["x (m)", "y (m)"], ["1.0", "2.0"], ["", "3.0"], ["2.0", "4.0"]]
 # the values of a chart with maths in them: marked formulas, a command
 MATHS_VALUES = [["t (s)", "rate"], [r"\(\frac{1}{2}\)", r"\(10^3\)"], ["2", r"\alpha"]]
+STRAY_CLOSER = [[f"term {c}" for c in range(61)], ["x\\)" for _ in range(61)]]
 SMALL = [["Month", "Colour"], ["May", "red"]]
 NAME_VALUE = [["Name", "Value"], ["mass", "2 kg"]]
 GAP = [[f"term {c}" for c in range(61)], ["", *[f"x{c}" for c in range(1, 61)]]]
@@ -363,15 +364,19 @@ def tags(page: str, name: str) -> dict[str, str]:
         ("table_image", note_cell(r"C:\temp"), 1, TITLE, r"C:\temp", False, False),
         ("table_image", note_cell(r"A \foo B"), 1, TITLE, "", True, False),  # no command
         ("table_image", note_cell("[unclear] kg"), 1, TITLE, "", True, False),
+        ("text_image", None, None, "Solve it: [unclear] x = 4 for the speed.",
+         "", True, False),  # a marker in a transcription
         ("chart", None, None, f"{LONG} The label is [unclear].", "", True, False),
         ("chart", [HEADER, ["0.50", "[unclear]"]], 1, LONG, "", True, True),
         ("chart", VALUES, 0, LONG, "0.50; 525", False, True),  # not one header row
         ("table_image", note_cell(r"\(\frac{1}{2}"), 1, TITLE, "", True, False),  # open
+        ("table_image", STRAY_CLOSER, 1, TITLE, "", True, False),
         ("table_image", None, None, NOTES, "", True, False),  # notes are no table
         ("table_image", [["word " * 20] * 61] * 30, 1, "", "", True, False),  # too big
         ("text_image", VALUES, 1, TITLE, "525", False, False),  # a table in text
         ("diagram", VALUES, 1, LONG, "525", False, True),  # a diagram's values
         ("chart", MATHS_VALUES, 1, LONG, "<math", False, True),  # maths in values
+        ("chart", VALUES, 1, LONG, "", False, False),  # read off the drawing
     ],
     ids=[
         "grid", "too-wide", "headers-cover", "no-headers", "dollar-maths",
@@ -380,11 +385,11 @@ def tags(page: str, name: str) -> dict[str, str]:
         "empty-value", "awkward-cell", "marked-escape",
         "digit-group", "price-range", "maths-fails", "unmarked-as-given",
         "command", "end-space", "path", "backslash",
-        "unclear-in-a-cell", "unclear-in-a-chart-description",
+        "unclear-in-a-cell", "unclear-in-a-transcription", "unclear-in-a-chart-description",
         "unclear-in-a-chart-cell",
         "chart-table-without-one-header-row", "unclosed-formula",
-        "title-and-notes", "big",
-        "text-image-table", "diagram-values", "chart-values-maths",
+        "stray-closer", "title-and-notes", "big",
+        "text-image-table", "diagram-values", "chart-values-maths", "chart-values-estimated",
     ],
 )  # fmt: skip
 def test_a_table_in_a_picture_is_delivered_as_its_table_or_read_out_or_a_decision(

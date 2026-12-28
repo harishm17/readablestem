@@ -2,9 +2,8 @@
 font stack of the Canvas export (pipeline/export_canvas.py).
 
 `check_cartridge` is this repository's check of the CC 1.3 structure rules that apply to
-web content (the official schemas are not available offline). Its own tests below break one
-rule at a time to show each is noticed; then every document the Canvas export is tested on
-must make a cartridge with no problems.
+web content (the official schemas are not available offline): every document the Canvas
+export is tested on must make a cartridge with no problems.
 """
 
 from __future__ import annotations
@@ -57,6 +56,3 @@ def test_every_document_the_canvas_export_is_tested_on_makes_a_valid_cartridge(m
     assert problems == []
     page = parts(cc.build_cartridge(export))[f"web_resources/{FOLDER}/index.html"].decode()
     assert page == with_medium(export.index_html, "Common Cartridge")
-
-
-# --------------------------------------------------------------------------- the check

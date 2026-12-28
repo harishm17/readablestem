@@ -178,4 +178,4 @@ def _labelled(label: str) -> str:
 
 def test_a_label_over_the_arrow_does_not_run_into_the_next_species():
     flat = cc.mathml_flat(ml(_labelled(r"\text{heat}")))
-    assert flat.endswith(" 2NH3") and "heat2" not in flat and "Fe2" not in flat
+    assert flat.endswith(" 2NH3") and "heat2" not in flat

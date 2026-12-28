@@ -1,8 +1,7 @@
 """Review screen: one fix at a time (display, accept / edit / reject, validation,
 re-render) and the MathML sanitizer.
 
-Grouping, that there is no bulk accept, and where the reviewer lands after a
-decision are in test_web_review_bulk.py; the code -> sentence table in
+Many accepts at once are in test_web_review_bulk_accept.py; the code -> sentence table in
 test_web_review_messages.py; axe in a real browser in test_web_review_browser.py.
 
 `pipeline.validate`, `pipeline.speech` and `pipeline.assemble` belong to other work
@@ -178,7 +177,7 @@ def card(page: str, element_id: str) -> str:
 
 def rich_output() -> ConversionOutput:
     """Three pages with every status in every group, listed in scrambled order so the
-    review screen's sort is exercised. See test_web_review_bulk.py for the expectations.
+    review screen's sort is exercised.
 
     Equations: p1-e1 NR 0.82, p2-e1 FAILED, p2-e2 NR 0.65 (style warning), p2-e3 ACCEPTED,
     p3-e0 NR 0.90 but an error-level check failed, p3-e4 EDITED.
@@ -427,6 +426,7 @@ def test_sanitizer_rebuilds_mathml_from_an_allowlist():
     "bad",
     [
         "<math><script>alert(1)</script></math>",
+        "<math><mi>x</mi><foreignObject/></math>",
         "<svg><mi>x</mi></svg>",
         "<math><mi>unclosed</math>",
         '<!DOCTYPE m [<!ENTITY a "aaaa">]><math><mi>&a;</mi></math>',

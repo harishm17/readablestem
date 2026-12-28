@@ -166,6 +166,12 @@ def test_an_empty_row_left_out_is_asked_about_when_its_lines_are_drawn():
     assert codes(fix) == {"grid_size_differs"}
 
 
+def test_numbers_swapped_between_rows_are_a_row_mismatch():
+    swapped = free_fall(**{"2_1": "19.6", "3_1": "9.8"})
+    fix = run(by_model(main=swapped))
+    assert fix.status is Status.NEEDS_REVIEW and codes(fix) == {"row_mismatch"}
+
+
 def test_spacing_only_is_a_note():
     pdf = [["Mass (kg)", "Count"], ["12 345", "Red- dish"], ["7", "8"]]
     model = answer(with_header_row([["Mass (kg)", "Count"], ["12345", "Reddish"], ["7", "8"]]))

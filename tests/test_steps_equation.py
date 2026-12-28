@@ -111,9 +111,10 @@ def test_bare_percent_never_truncates_the_equation():
     assert fix.status == Status.ACCEPTED  # complete now, so acceptable
 
 
-def test_markup_in_text_fails_without_a_proposal():
+@pytest.mark.parametrize("latex", [r"\text{<script>alert(1)</script>}", r"x \text{<mi>y</mi>}"])
+def test_markup_in_text_fails_without_a_proposal(latex):
     """Prompt injection through \\text{}: latex2mathml copies the argument out raw."""
-    client = by_model(main=out(r"x \text{<mi>y</mi>}", 0.99))
+    client = by_model(main=out(latex, 0.99))
     fix = run(client, equation_element(display="inline"))
     assert models(client) == [MAIN_MODEL]  # the main model read it, once
     assert fix.status == Status.FAILED and fix.reason == "invalid_latex"
@@ -237,8 +238,14 @@ def test_a_formula_written_in_text_is_a_reading(latex):
 
 # Review of the triage (2026-10-08): any difference in letters, digits or Greek letters
 # needs a decision, not only a Dice similarity below 0.5.
-def test_any_symbol_difference_needs_a_decision():
-    text_layer, latex = ("\U0001d454= 9.80m/s2", r"g = 9.30\ \text{m/s}^2")  # a wrong digit
+@pytest.mark.parametrize(
+    ("text_layer", "latex"),
+    [
+        pytest.param("\U0001d454= 9.80m/s2", r"g = 9.30\ \text{m/s}^2", id="wrong-digit"),
+        pytest.param("\U0001d465\u2208\u211d", r"x \in \mathbb{N}", id="reals-read-as-naturals"),
+    ],
+)
+def test_any_symbol_difference_needs_a_decision(text_layer, latex):
     fix = run(by_model(main=out(latex, 0.95)), equation_element(text=text_layer))
     assert codes(fix) == {"symbol_mismatch"}
     assert fix.status == Status.NEEDS_REVIEW and fix.review == "required"
@@ -264,8 +271,15 @@ def test_a_reading_the_file_has_nothing_to_hold_against_is_accepted_and_says_why
     assert [c.code for c in fix.checks if c.name == "equation.not_compared"] == [cause]
 
 
-def test_the_same_symbols_pass():
-    fix = run(by_model(main=out(r"\overline{v} = 2", 0.95)), equation_element(text="v = 2"))
+@pytest.mark.parametrize(
+    ("text_layer", "latex"),
+    [
+        ("\U0001d454= 9.80m/s2", r"g = 9.80\ \text{m/s}^2"),
+        ("v = 2", r"\overline{v} = 2"),
+    ],
+)
+def test_the_same_symbols_pass(text_layer, latex):
+    fix = run(by_model(main=out(latex, 0.95)), equation_element(text=text_layer))
     check = next(c for c in fix.checks if c.name == "equation.text_layer")
     assert check.passed and fix.status == Status.ACCEPTED and fix.review == "none"
 

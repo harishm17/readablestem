@@ -22,9 +22,6 @@ def exact(pred: str, gold: str) -> bool:
     return v2.score_stream(mml(pred), mml(gold)).exact
 
 
-# ------------------------------------------------------------- what it forgives
-
-
 # ----------------------------------------------------- what it must not forgive
 
 

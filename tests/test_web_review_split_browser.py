@@ -8,8 +8,8 @@ group (3), an optional note.
 - no sideways scrolling of the page at 320 CSS px in any state; the page image scrolls
   inside its own named region instead;
 - every mark on the page image is a link at least 24 x 24 CSS px;
-- the whole review can be completed without JavaScript, and after each decision focus is
-  on the next decision's heading (with and without JavaScript);
+- the whole review can be completed without JavaScript, and after a decision focus is on the
+  next decision's heading (with JavaScript: test_web_keyboard_browser.py);
 - keyboard shortcuts are on until turned off, list their keys in view, never act while typing,
   and say so when a key has nothing to act on;
 - in forced-colors mode the marks keep colours that show on the (white) page image.
@@ -256,20 +256,6 @@ def test_every_mark_is_a_link_of_at_least_24_css_px(site, browser, job):
     # The two marks of page 2 (a heading and an equation, apart on the page) do not overlap.
     (a, b) = found[2]
     assert a[4] + a[2] <= b[4] or b[4] + b[2] <= a[4] or a[5] + a[3] <= b[5] or b[5] + b[3] <= a[5]
-
-
-def test_focus_moves_to_the_next_decisions_heading_after_each_decision(site, browser, job):
-    context, page = open_page(browser, site)
-    url = f"{site.base}/jobs/{job}/review"
-    page.goto(url)
-    page.get_by_role("button", name="Keep plain ω (equation 1)").click()
-    page.wait_for_url(f"{url}?item=p1-e6")
-    _wait_focus(page, "decision-title")
-    status = page.get_by_role("status")
-    assert "Saved: plain ω." in status.inner_text()
-    described = page.locator("#decision-title").get_attribute("aria-describedby")
-    assert described == "decision-notice question-step"
-    context.close()
 
 
 def _wait_focus(page, element_id: str, timeout_s: float = 5.0) -> None:

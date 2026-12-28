@@ -374,6 +374,9 @@ def test_mathml_attributes_outside_the_allowlist_are_dropped():
     "text",
     [
         "<script>alert(1)</script>",
+        '"><img src=x onerror=alert(1)>',
+        "a & b < c > d",
+        "<math><mi>x</mi></math>",
         "\x00\x08control",
     ],
 )

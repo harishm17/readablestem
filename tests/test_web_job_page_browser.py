@@ -167,11 +167,13 @@ def strict_axe(page, axe_source: str) -> list[dict]:
 
 
 PAGES = [
+    ("ready", "/jobs/{id}"),
     ("decisions", "/jobs/{id}"),
     ("decisions", "/jobs/{id}/draft"),
     ("running", "/jobs/{id}"),
 ]
 AXE_PAGES = [
+    ("ready", "/jobs/{id}"),
     ("decisions", "/jobs/{id}/draft"),
     ("running", "/jobs/{id}"),
 ]

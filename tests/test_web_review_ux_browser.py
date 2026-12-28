@@ -11,7 +11,6 @@ the real-shaped document of fixtures.web.review_doc (decision 1 the bold omega r
 - the keyboard flow (BW11): the decision in five Tab stops or fewer from the top, focus on
   the next decision after one, Undo one Shift+Tab away and focus back after it;
 - the edit checked while typing: debounced, said in the field's live region;
-- the stale guard, Undo and "Use my edit anyway" without JavaScript;
 - what was typed survives the session ending, sign-in comes back to the decision, and the
   draft is forgotten once saved or on Sign out.
 

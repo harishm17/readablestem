@@ -68,6 +68,9 @@ FLIPS = [
         (signs.LESS, signs.LESS_EQUAL),
         id="le-read-as-lt",
     ),
+    pytest.param(
+        f"{IT['a']}±{IT['b']}", r"a + b", (signs.PLUS, signs.PLUS_MINUS), id="pm-read-as-plus"
+    ),
     # A plain-text page (no maths font): an ASCII hyphen-minus standing alone is a minus.
     pytest.param("a = -9.8 m/s2", r"a = 9.8\ \text{m/s}^2", (signs.MINUS,), id="ascii-minus"),
     # A dot product read as a cross product (bold vectors on both sides of the sign).

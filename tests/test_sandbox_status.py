@@ -125,8 +125,9 @@ def job_names(env) -> list[str]:
         return sorted(j.filename for j in session.scalars(select(Job)))
 
 
-def test_a_tex_file_is_unavailable_unless_the_probe_passed(source_env):
-    source_env.ctx.sandbox.set("not_run")
+@pytest.mark.parametrize("state", ["not_run", "fail"])
+def test_a_tex_file_is_unavailable_unless_the_probe_passed(source_env, state):
+    source_env.ctx.sandbox.set(state)
     response = send(source_env, ARTICLE.encode(), "a.tex")
     assert response.status_code == 503 and response.headers["retry-after"] == "3600"
     assert job_names(source_env) == []

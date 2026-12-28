@@ -1,8 +1,5 @@
-"""T3-5, T3-11, T3-16 with T3-4, T3-6 and the exports: every new edit is on the review record
-(who, when, what), marks the HTML file out of date, and every way out of the app that gives
-the file (download, view, Canvas zip, Common Cartridge, "download all", the record's own
-checks) makes it again first.
-"""
+"""T3-5, T3-11, T3-16 with T3-4 and T3-6: every new edit is on the review record (who, when,
+what)."""
 
 from __future__ import annotations
 
@@ -143,8 +140,3 @@ def test_clean_tables_accepted_together_and_a_cell_read_by_the_model_are_marked(
     assert decisions.count(bulk) == 2
     assert "Table cell read automatically at the person's request, then saved" in decisions
     assert all(r["by"] == ALICE for r in rows)
-
-
-# --------------------------------------------------------------------------- html_stale
-
-# --------------------------------------------------------------------------- the file, fresh

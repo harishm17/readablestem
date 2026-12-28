@@ -126,6 +126,3 @@ def test_a_passage_language_is_a_language_tag(lang):
 def test_anything_else_is_not_a_language(lang):
     with pytest.raises(ValidationError):
         Element(id="p1-e0", kind=Kind.PARAGRAPH, page=0, bbox=(0, 0, 1, 1), order=0, lang=lang)
-
-
-# --------------------------------------------------------------------------- notices, facts

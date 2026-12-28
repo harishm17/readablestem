@@ -1,11 +1,10 @@
 """The focus indicator of the web app, read from its stylesheet (offline, no browser).
 
-WCAG 2.4.7 (focus visible), 1.4.11 (non-text contrast) and 2.4.13 (focus appearance, AAA, the
-sizes used as a guide): the ring is at least 2 CSS px thick, it is not removed on `:focus-visible`
-anywhere, and its colour has at least 3:1 against every page and panel background it can sit on,
-and the halo beside it has at least 3:1 against the ring, so the ring shows on dark and light
-areas alike. The browser walk (tests/test_web_keyboard_browser.py) checks that every control a
-Tab reaches shows a ring; this checks the colours behind it.
+WCAG 1.4.11 (non-text contrast) and 2.4.13 (focus appearance, AAA, used as a guide): the ring's
+colour has at least 3:1 against every page and panel background it can sit on, and the halo beside
+it has at least 3:1 against the ring, so the ring shows on dark and light areas alike. The browser
+walk (tests/test_web_keyboard_browser.py) checks that every control a Tab reaches shows a ring;
+this checks the colours behind it.
 """
 
 from __future__ import annotations

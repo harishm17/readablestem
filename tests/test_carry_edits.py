@@ -209,11 +209,6 @@ def test_a_paragraph_split_into_parts_is_split_again_at_the_same_lines_on_the_sa
     assert done.items == [(carry_edits.BLOCK_SPLIT, "p2-e90")]
 
 
-# --------------------------------------------------------------------------- headings
-
-
-# --------------------------------------------------------------------------- added items
-
 # --------------------------------------------------------------------------- pages left out
 
 
@@ -248,6 +243,3 @@ def test_a_page_that_looks_different_is_not_left_out():
     assert done.items == [] and done.dropped == 1
     assert done.not_applied == [(carry_edits.PAGE_LEFT_OUT, 2)]
     assert new.omitted_pages == [] and [e for e in new.elements if e.page == 1]
-
-
-# --------------------------------------------------------------------------- described images
