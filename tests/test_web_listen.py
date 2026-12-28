@@ -57,7 +57,8 @@ def test_page_title_landmarks_headings_paragraphs_and_lists():
     assert "Words are separated by .\u2019s" in spoken
     assert "List, 3 items" in spoken
     assert "List, 1 item, nested" in spoken
-    assert spoken.index("one") < spoken.index("two") < spoken.index("inner") < spoken.index("three")
+    assert spoken.index("one") < spoken.index("two") < spoken.index("inner")
+    assert spoken[spoken.index("inner") + 1 :][:2] == ["End of nested list", "three"]
     assert "Footer, About this version" in spoken
     # the style sheet is never read
     assert not any("color" in s for s in spoken)

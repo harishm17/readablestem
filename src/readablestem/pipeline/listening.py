@@ -265,6 +265,7 @@ _SPACE = re.compile(r"\s+")
 
 
 _BEFORE_PUNCT = re.compile(r" ([,;:!?.)])(?=[\s,;:!?)\]]|[\"'”\u2019](?!\w)|$)")  # (not " .'s")
+NESTED_END = "End of nested list"
 BREAK = "\ue000"  # a <br> inside text: a pause, said as a comma unless punctuation is there
 _BREAKS = re.compile(rf"(?:\s*{BREAK})+\s*")
 # The start and end of a formula inside text: two with only a space between them stand apart on
@@ -490,6 +491,12 @@ class _Transcript:
     ) -> None:
         if self.full:
             return
+        if self._left and self._lists:  # the outer list goes on: is this still the inner one?
+            self._left = False
+            word = LISTEN_LABELS["list"]
+            self.add(word, NESTED_END, "list", say=NESTED_END)
+            if self._marker_at == len(self.items) - 1:
+                self._marker_at += 1
         if len(self.items) >= self._most:
             self.full = True
             note = "The transcript stops here; the file goes on."
@@ -798,6 +805,7 @@ class _Transcript:
     _algorithm = False  # inside an algorithm's steps (`assemble.ALGORITHM_CLASS`)
     _most = MAX_ITEMS
     _lists = 0  # lists open around this point
+    _left = False  # a list inside a list has just ended
 
     def _plain(self, node: Node) -> str:
         """The words of a piece of code as they stand, its maths as it is spoken."""
@@ -903,16 +911,17 @@ class _Transcript:
         for k, (entry, marker) in enumerate(zip(entries, markers, strict=True), 1):
             self._anchor = entry.get("id") or self._anchor
             label = self._label = f"{_LIST_ITEM} {k} of {n}"
-            first = self._marker_at = len(self.items)
+            self._marker_at = len(self.items)
             self._marker = marker
             self.walk(entry, depth)
             if self._marker and not self.full and len(self.items) < self._most:
                 # The item starts with something that is not words (an equation, a table, a
                 # list of its own): its number is said by itself, before it.
                 self.add(label, marker, "list-item", say=marker)
-                self.items.insert(first, self.items.pop())
+                self.items.insert(self._marker_at, self.items.pop())
             self._label, self._marker = None, ""
         self._lists -= 1
+        self._left = self._lists > 0
         self._label, self._marker, self._marker_at = outer
         for child in node.children:  # stray content between items is read, not lost
             if isinstance(child, Node) and child.tag not in ("li",):

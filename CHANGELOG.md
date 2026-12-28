@@ -8,6 +8,7 @@
   letter that has a subscript is a label too, and the 5 in the atomic term 5²S₁⸝₂ is not squared.
 - ΔG° and ΔH° are “standard”, and every pair of arrows between the two sides of a reaction is an “equilibrium
   arrow”.
+- Listen says where a list inside a list ends when the outer list goes on.
 - The box after a displayed formula that ends a proof is “end of proof”, not “square”.
 
 ## Pipeline 0.5.44, render 20, speech 11 (2026-12-28): problems to move between, and physics said aloud
