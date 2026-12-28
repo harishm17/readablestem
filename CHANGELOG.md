@@ -15,8 +15,8 @@
   not powers. “min” after a quantity's unit is minutes, not “minimum”, and ½ is “one half”.
 - The columns of an aligned equation are read with a pause between them, and a minimum or maximum of values
   set in braces is “of the values, row 1: …”, not a matrix or a system.
-- In Listen, the box that closes a proof is “end of proof”. A box to fill in, also at the end of a list item
-  that holds no proof, is still a square.
+- In Listen, the box that closes a proof is “end of proof”. A box to fill in, or to tick beside a statement
+  in a list, is still a square.
 - Chemistry is read aloud more as a chemist would say it. The lines of a formula are bonds, all of them in
   one formula: R–C≡C–H is “R single bond C triple bond C single bond H”, and –CH₃ opens with a “single bond”,
   not a “minus”. So are R–OH and –OH. A line between two whole molecules or two metals is a “hyphen”.
