@@ -429,7 +429,7 @@ large documents the saving is small beside what the pages themselves take. Libre
 peak: it has ended before the child reaches it (measured
 with Word files; PowerPoint is not measured). An upload is held once while it is read and twice more by
 the database driver when it is stored, so one of 100 MB adds about 300 MB, and
-`MAX_CONCURRENT_UPLOADS=3` of them 900 MB. The probe that checks an upload before layout has its own
+`MAX_CONCURRENT_UPLOADS=3` of them 900 MB, with 25 MB more for small ones that arrive meanwhile. The probe that checks an upload before layout has its own
 address-space cap of 768 MB, and 8 times the file more until it loads a page. It uses less (50 to
 220 MB measured for ordinary files, the most for one of 95 MB, and 483 MB for the heaviest altered test file). At most three run at once in the
 process (`MAX_CONCURRENT_UPLOADS`), files checked before their turn included; the checked bytes of those

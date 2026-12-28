@@ -5,8 +5,11 @@ from __future__ import annotations
 import asyncio
 import re
 import secrets
+import time
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 
+import anyio
 import httpx
 import pymupdf
 import pytest
@@ -31,6 +34,7 @@ from readablestem.web.database import as_utc, utc_today
 from readablestem.web.db import Blob, Job, QuotaDay, SpendDay, User, session_scope, upload_of
 from readablestem.web.security import VIEW_CSP
 from readablestem.web.uploads import (
+    UploadGate,
     UploadRejected,
     read_upload_form,
 )
@@ -246,6 +250,9 @@ def test_uploads_in_progress_are_bounded_in_total_and_per_user(web, monkeypatch)
         gate.leave(other)
     for other in others:
         assert gate.enter(other) is None  # as large as an upload may be
+    assert upload(web.browser, make_pdf(1)).status_code == 303  # small files have room beside them
+    others.append("someone-else")
+    assert gate.enter("someone-else", gate.largest // 4) is None  # ... until that is used up too
     monkeypatch.setattr("readablestem.web.uploads.ROOM_WAIT_S", 0.1)
     try:
         response = upload(web.browser, make_pdf(1))
@@ -253,7 +260,7 @@ def test_uploads_in_progress_are_bounded_in_total_and_per_user(web, monkeypatch)
     finally:
         for other in others:
             gate.leave(other)
-    assert count(web, Job) == 1
+    assert count(web, Job) == 2
 
     # The place is free again after a success and after a rejection: no 429 follows either.
     assert upload(web.browser, make_pdf(1)).status_code == 303
@@ -304,12 +311,44 @@ def test_an_upload_that_stops_arriving_keeps_nobody_out(web, monkeypatch):
             assert [gate.enter(f"someone-{i}") for i in range(gate.limit - 1)] == [None, None]
             lost = lose_one("/jobs")
             await asyncio.sleep(0.2)
+            assert gate.enter("someone-small", gate.largest // 4) is None  # the small files' room
             assert (await send(bobs, bob_csrf, "/jobs")).status_code == 303
             assert (await lost).status_code == 400
 
     alice_csrf, bob_csrf = token(web.browser), token(bob)
     asyncio.run(asyncio.wait_for(run(), 30))
     assert count(web, Job) == 2
+
+
+def test_an_upload_is_ended_for_its_pace_only_when_it_will_not_be_whole_in_time(monkeypatch):
+    """A 100 MB upload that began slowly was ended after 5.7 s for somebody else's, although it
+    would have been whole after 24 s."""
+    ahead = 0.0
+    clock = SimpleNamespace(monotonic=lambda: time.monotonic() + ahead)
+    monkeypatch.setattr("readablestem.web.uploads.time", clock)
+    gate = UploadGate(limit=3)
+    assert [gate.enter(f"someone-{i}") for i in range(3)] == [None, None, None]
+    late, percent = gate.bodies["someone-0"], gate.largest // 100
+
+    def ended_at(second: float, percent_since: int = 0) -> bool:
+        nonlocal ahead
+        ahead = second
+        if percent_since:
+            late.arrived(percent_since * percent)
+        with anyio.CancelScope() as late.waiting:
+            assert gate.enter("the next person") == "busy"
+        return late.waiting.cancel_called
+
+    async def run():
+        assert not ended_at(8)  # too early to know
+        assert not ended_at(12, 19)  # it made up for its start
+        nonlocal ahead
+        ahead = 100
+        late.arrived(percent)
+        assert not ended_at(112, 8)  # 29 % after 112 of 300 s, but fast enough lately
+        assert ended_at(160)
+
+    asyncio.run(run())
 
 
 def test_daily_page_quota_returns_429_and_changes_nothing(web):
