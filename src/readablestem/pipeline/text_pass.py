@@ -1912,8 +1912,8 @@ def apply(
     is the language layout reported (`Layout.lang`: the PDF's /Lang, else "en"), `chosen_lang` the
     language the person chose at upload (`ConversionOptions.language`). Never raises: a PDF
     that cannot be read again gives no links or colours (the cross-references and the language
-    still come from the text), and a failure of the pass itself leaves the elements as they were, with the language layout
-    reported.
+    still come from the text), and a failure of the pass itself leaves the elements as they
+    were, with the language layout reported.
     """
     try:
         pdf = read_pdf(pdf_bytes, pages)

@@ -271,7 +271,9 @@ _MATH, _END_MATH = "\ue005", "\ue006"
 _APART = re.compile(rf"{_END_MATH}\s+{_MATH}|\u2003")  # (an em space is a wide gap in a line)
 _MATH_MARK = re.compile(f"[{_MATH}{_END_MATH}]")
 # A box alone in a formula, after a paragraph's last sentence, is the sign that a proof is done
-# (after a question, or a number alone, it is a box to fill in; so is one in a list item).
+# (after a question, or a number alone, it is a box to fill in; so is one in a list item with no
+# paragraph that opens a proof).
+_PROOF_OPENS = re.compile(r"(?:\W|\d)*Proof\b")
 _LAST_BOX = re.compile(rf"{_MATH}(?:filled )?square{_END_MATH}\s*$")
 _SENTENCE_END = re.compile(rf"[.!][^\w{_MATH}]*$")
 _PAUSE = re.compile(rf"([.,;:!?])?{BREAK}")
@@ -504,7 +506,10 @@ class _Transcript:
 
     def paragraph(self, text: str, kind: str = "paragraph", role: str = _PARAGRAPH) -> None:
         # (a mark that ends the formula printed above these words is not one of them)
-        text = spoken_words(text if self._lists else _proof_done(text))
+        if (done := _proof_done(text)) != text:
+            item = (text, *(i.text for i in self.items[self._marker_at :]))
+            text = done if not self._lists or any(map(_PROOF_OPENS.match, item)) else text
+        text = spoken_words(text)
         if not (self._algorithm and text == ";"):  # (";" alone is a step that does nothing)
             text = _LEFT_MARK.sub("", text)
         held = self._held
