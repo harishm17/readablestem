@@ -13,7 +13,6 @@ from readablestem.pipeline import listening
 from readablestem.pipeline.image_page import READER_READING_CODE
 from readablestem.pipeline.listening import (
     KIND_LABELS,
-    MAX_TABLE_ROWS,
     Item,
     speakable,
     spoken_words,
@@ -34,14 +33,12 @@ def build_transcript(
     html: str,
     speeches: Mapping[str, str] | None = None,
     *,
-    max_rows: int = MAX_TABLE_ROWS,
     picture_url: Callable[[str, str], str] | None = None,
 ) -> list[Item]:
     """`listening.build_transcript`, with its equations drawn through the app's allowlist."""
     return listening.build_transcript(
         html,
         speeches,
-        max_rows=max_rows,
         picture_url=picture_url,
         draw_math=lambda mathml: str(try_sanitize_mathml(mathml) or ""),
     )

@@ -156,7 +156,8 @@ log = logging.getLogger(__name__)
 # original; a picture they described is no longer listed as unreadable.
 # 20: struck, handwritten, bold, italic and highlighted words keep the formula they hold, also in a
 # table; a place for an answer in a table is an "answer blank"; the printed choice in bold is said.
-RENDER_VERSION = 20
+# 21: questions with an answer under each are one list; "Handwritten:", "Printed:".
+RENDER_VERSION = 21
 RENDER_META = "readablestem-render"
 _RENDER_LINE = re.compile(
     r'<meta name="' + re.escape(RENDER_META) + r'" content="(\d{1,9})">', re.ASCII
@@ -2524,13 +2525,13 @@ def _contact_sentence(contact: str | None, title: str = "") -> str:
 CODE_WIDE_CHARS = figure_details.CODE_WIDE_CHARS
 
 # Where the medium of the page's content changes in reading order (`Element.medium`), as a
-# sighted student sees print turn to handwriting: one sentence in the tool's own words, before
+# sighted student sees print turn to handwriting: a word or two of the tool's own, before
 # the first block of the new medium (None: set in print again). Said once at the top of each page
 # that is all handwritten, since each page starts from print.
 MEDIUM_WORDS: dict[str | None, str] = {
-    "handwritten": "Handwritten text follows.",
-    "image": "Text read from a picture follows.",
-    None: "Printed text follows.",
+    "handwritten": "Handwritten:",
+    "image": "Text read from a picture:",
+    None: "Printed:",
 }
 MEDIUM_CLASS = "medium-note"
 # What a step of an algorithm may open with, after its indent: a number ("3", "3:", "12.") or a

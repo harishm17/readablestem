@@ -114,7 +114,7 @@ from readablestem.pipeline import (
 from readablestem.pipeline.image_page import Block, Built, _Builder
 from readablestem.pipeline.maths_marks import formulas
 from readablestem.pipeline.page_reader import VOCABULARY, LayerLine, ReaderPage
-from readablestem.pipeline.page_reader_answer import Answer, Node, Report
+from readablestem.pipeline.page_reader_answer import INLINE, Answer, Node, Report
 from readablestem.pipeline.page_reader_figures import Look
 from readablestem.pipeline.validate import check_alt, clean_alt, has_errors, without_picture_lead
 
@@ -160,7 +160,6 @@ _FLOW_HOLDERS = frozenset({"#root", "div", "details", "summary", "thead", "tbody
     "dd",
     "dt",
 }
-_INLINE = frozenset({"em", "strong", "span", "mark", "del", "code", "br"})
 # The term of a glossary entry among the entry's words (`_Walker.definitions`): no tag of the
 # reader's.
 _TERM = "#term"
@@ -1299,7 +1298,7 @@ class _Walker:
         # (flat words have no runs: struck and handwritten ones are said as a page's are)
         if node.tag == "del" and words.strip():
             words = f" {inline_text.DELETED_BEFORE}{words.strip()}{inline_text.DELETED_AFTER} "
-        by_hand = node.tag in _INLINE and node.attrs.get("data-medium") == "handwritten"
+        by_hand = node.tag in INLINE and node.attrs.get("data-medium") == "handwritten"
         if by_hand and self._medium != "handwritten" and words.strip():
             before, after = inline_text.HANDWRITTEN_BEFORE, inline_text.HANDWRITTEN_AFTER
             words = f" {before}{words.strip()}{after} "
@@ -1453,7 +1452,7 @@ class _Walker:
         carried: list[Node] = []  # (labels standing alone between blocks: `_loose`)
         placed = self._attach_captions(children)
         for child in children:
-            if isinstance(child, str) or child.tag in _INLINE:
+            if isinstance(child, str) or child.tag in INLINE:
                 pending.append(child)
                 continue
             carried += self._loose(pending, ctx)
@@ -2897,7 +2896,7 @@ def _item_split(node: Node) -> tuple[Node, list[Node | str], list[Node | str]]:
         first, words, rest = lead, list(lead.children), children[1:]
     else:
         stop = next(
-            (i for i, c in enumerate(children) if isinstance(c, Node) and c.tag not in _INLINE),
+            (i for i, c in enumerate(children) if isinstance(c, Node) and c.tag not in INLINE),
             len(children),
         )
         first, words, rest = node, children[:stop], children[stop:]
@@ -3243,7 +3242,7 @@ def _language_of(node: Node) -> str | None:
         return tag
     inside = [c for c in node.children if isinstance(c, Node) or c.strip()]
     only = inside[0] if len(inside) == 1 else None
-    return _language_of(only) if isinstance(only, Node) and only.tag in _INLINE else None
+    return _language_of(only) if isinstance(only, Node) and only.tag in INLINE else None
 
 
 def _printed_in(node: Node) -> bool:

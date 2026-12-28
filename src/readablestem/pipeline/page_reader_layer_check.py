@@ -15,6 +15,8 @@ every page the reader built (`run`, after the pass and before the steps).
   layer does not store, with one required decision for the page (`LINES_MISSING_REASON`). So is a
   short line nothing cites, and a cell of a table that is missing whole. What the
   reader says it left out is no excuse, except for a line that repeats or stands in the margin.
+  A garbled line is not put back on a scanned page with handwriting: it is what an OCR program
+  made of the handwriting (`_garbled`). A note says which words were left out.
 - A word dropped inside a line (`_restorable`) is put back when the words on both sides agree, in
   one plain text that cites the line. The restored words are the layer's own characters.
 - A changed number, sign or unit in a sentence (`_changed_numbers`), and a table whose numbers are
@@ -61,7 +63,12 @@ from readablestem.pipeline.image_page import (
     is_original,
 )
 from readablestem.pipeline.layout import access
-from readablestem.pipeline.layout.furniture import MARGIN_BAND, box_zone, is_page_digits
+from readablestem.pipeline.layout.furniture import (
+    MARGIN_BAND,
+    box_zone,
+    is_page_digits,
+    page_is_picture,
+)
 from readablestem.pipeline.layout.ownership import PageLedger
 from readablestem.pipeline.maths_marks import formulas
 from readablestem.pipeline.notices import LINES_MISSING_REASON
@@ -722,6 +729,10 @@ def _restored_note(words: str) -> str:
     return f"Restored from the page's own text, which the reading had left out: {_printed(words)}"
 
 
+def _garbled_note(words: str) -> str:
+    return f"Left out here as misread handwriting, from the page's own text: “{words}”."
+
+
 def _noted(element: Element, text: str, at: int | None = None) -> Element:
     note = Note(at=len(element.text or "") if at is None else at, text=text, kind="layer")
     return element.model_copy(update={"notes": [*element.notes, note]})
@@ -1006,6 +1017,13 @@ class _Lost:
     unsure: bool = False  # its words in a row may not be what the page shows
 
 
+def _garbled(lost: _Lost) -> bool:
+    """Are few of its words words ("r_;, Kq+ +o graph 7' s")? On a scanned page with handwriting
+    such a line is what an OCR program made of it."""
+    words = lost.text.split()
+    return sum(w.strip(".,;:!?()\"'").isalpha() and len(w) > 2 for w in words) * 3 < len(words)
+
+
 def _joined(before: str, after: str) -> str:
     """Two printed lines as one text: a word cut at a hyphen is one word, and keeps the hyphen
     only when it is a compound's."""
@@ -1248,6 +1266,14 @@ def check_pages(
             for stretch in _stretches(layer, lines, missing, excused | labels)
             for lost in _paragraphs(layer, stretch, cited)
         ]
+        if any(e.medium == "handwritten" for e in page.elements):
+            guessed = [lost for lost in losses if _garbled(lost)]
+            if guessed and page_is_picture(pdf_bytes, number):
+                counts[number]["layer_garbled"] += len(guessed)
+                for lost in guessed:
+                    at = max(_place(page.elements, lost) - 1, 0)
+                    page.elements[at] = _noted(page.elements[at], _garbled_note(lost.text))
+                losses = [lost for lost in losses if lost not in guessed]
         if losses:
             _put_back(page, losses)
             counts[number]["layer_lost"] += len(losses)

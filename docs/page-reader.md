@@ -32,8 +32,8 @@ raised.
 What a list item or a definition holds beside its words (paragraphs, display maths, tables,
 figures) stays inside it (`Element.item_level`).
 Problems the page sets as plain paragraphs ("9.17. ...", "**24** ...", "(b) ...") are the items of a
-list when two or more numbers of one form count up in one place, with the printed number as the
-marker and the answers, tables and parts between two of them inside the first
+list when two or more numbers of one form count up in one place (so are lists of one item that
+count on, which the answer under each question had cut), with the printed number as the marker and the answers, tables and parts between two of them inside the first
 (`page_reader_numbered.py`). A title with a number in it ("**2.1 Example:**") is not one.
 The last one ends at the next problem or title, and holds no more blocks than the others do.
 A note keeps its formulas as formulas, and does not name the text lines the reader was sent.
@@ -242,7 +242,10 @@ the student's page too, and is said to be approximate. The marks it makes where 
   align are not compared (`layer_skipped_<reason>`); a page with 5% or more undecoded characters is
   compared on the words that do decode, and does not count as held against its layer
   (`layer_unclean`). Four things can follow:
-  - **Lost lines are put back** (`layer_lost`). The words of a sentence are the file's own, so each
+  - **Lost lines are put back** (`layer_lost`), except a garbled line on a scanned page with
+    handwriting (`layer_garbled`): it is an OCR program's guess at the writing, and an optional
+    note says so.
+    The words of a sentence are the file's own, so each
     has an optional note (`text.lines_added`). Where the words in a row may not be what the page
     shows, there is one required decision for the page (reason `text.lines_missing`, notice
     `lines_missing`): a line with maths, with letters or digits at two heights that the layer does

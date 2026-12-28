@@ -47,7 +47,7 @@ def say(latex: str) -> str:
         ),
         # an empty line of an aligned environment, or of a one-column array that is not fenced,
         # is spacing; in a vector it is an entry
-        (r"\begin{gathered} a \\ \\ b \end{gathered}", "row 1: a; row 2: b"),
+        (r"\begin{gathered} a \\ \\ b \end{gathered}", "line 1: a; line 2: b"),
         (
             r"\left(\begin{array}{r} 1 \\ \\ 3 \end{array}\right)",
             "the 3 by 1 column matrix; row 1: 1; row 2: blank; row 3: 3; end matrix",

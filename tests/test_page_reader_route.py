@@ -704,12 +704,18 @@ def test_the_structure_the_reader_writes_is_the_structure_the_page_has():
 
 def test_problems_written_as_paragraphs_are_a_list_with_their_parts_and_answers_inside():
     """Paragraphs whose printed numbers count up, a number of the book's left out, are items that
-    keep their numbers; a title with a number, and words about them all, are not."""
+    keep their numbers; a title with a number, and words about them all, are not. Lists of one item
+    that count on, with an answer under each, are one list."""
     result, _ = convert(
         "<page_html><p><b>2.1 Example:</b> A block slides.</p>"
         r"<p>9.17. Find \(v\).</p><p>(a) At the start.</p><p>It is 3.</p><p>(b) At the end.</p>"
         "<p>9.18. Show it.</p><p>9.21. (a) Draw it.</p><p>(b) Name it.</p><h2>Notes</h2>"
-        "<p>4 pts each.</p></page_html><page_report>{}</page_report>"
+        "<p>4 pts each.</p><h2>Quiz</h2><ol><li>Name it.</li></ol>"
+        '<ol class="options"><li>Neon</li><li>Iron</li></ol>'
+        '<ol start="2" data-medium="handwritten"><li>Weigh it.<table><tr><td>cup</td><td>2 g</td>'
+        "</tr></table></li></ol><p>Two grams.</p>"
+        '<ol start="3"><li>Heat it.</li><li>Cool it.</li></ol></page_html>'
+        "<page_report>{}</page_report>"
     )
     heard = [i.say for i in listen.build_transcript(result.html)]
     first = heard.index("2.1 Example: A block slides.")
@@ -720,6 +726,7 @@ def test_problems_written_as_paragraphs_are_a_list_with_their_parts_and_answers_
         "(a) At the start.",
         "It is 3.",
         "(b) At the end.",
+        "End of nested list",
         "9.18. Show it.",
         "9.21.",
         "List, 2 items, nested",
@@ -727,6 +734,12 @@ def test_problems_written_as_paragraphs_are_a_list_with_their_parts_and_answers_
         "(b) Name it.",
         "Heading level 2: Notes",
     ]
+    quiz = heard.index("Heading level 2: Quiz") + 1
+    assert [h for h in heard[quiz:] if not h.startswith("Row")][:13] == [
+        "List, 4 items", "1. Name it.", "List, 2 items, nested", "Neon", "Iron",
+        "End of nested list", "2. Handwritten:", "Weigh it.", "Table, 1 row, 2 columns",
+        "Printed:", "Two grams.", "3. Heat it.", "4. Cool it.",
+    ]  # fmt: skip
 
 
 def test_what_stands_after_or_inside_a_numbered_problem_keeps_its_own_place_and_marks():
@@ -2013,8 +2026,8 @@ READER = {
     "notes": [said("Transcriber's note: margin note end note", "cell look end note")],
     "doubts": [said("five"), raised_doubt],
     "medium": [
-        said("Handwritten text follows.", "Pencil words.", "Printed text follows."),
-        {"listen": ("Handwritten text follows. Pencil item",)},
+        said("Handwritten:", "Pencil words.", "Printed:"),
+        {"listen": ("Handwritten: Pencil item",)},
     ],
     "styles": [STYLES],
     "struck": [said("deleted: struck end deleted")],

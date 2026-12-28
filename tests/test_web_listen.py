@@ -29,8 +29,8 @@ def test_page_title_landmarks_headings_paragraphs_and_lists():
             '<ul><li><a href="#a">Intro</a></li></ul></details></nav>'
             "<main><h1>Motion</h1><h2>Kinematics</h2><p>Speed is <em>distance</em> over time.</p>"
             "<p>Set it to <em>.95</em> here.</p>"
-            "<p>Type cd .. or ls ./notes to move .</p>"
-            "<ul><li>one</li><li>two<ul><li>inner</li></ul></li><li>three</li></ul></main>"
+            "<p>Type cd .. or ls ./notes to move .</p><p>Words are separated by .\u2019s</p>"
+            "<ul><li>one</li><li>two<ul><li>inner<ol><li>most</li></ol></li></ul></li><li>three</li></ul></main>"
             '<footer aria-label="About this version"><p>Tell your instructor.</p></footer>'
         )
     )
@@ -54,9 +54,11 @@ def test_page_title_landmarks_headings_paragraphs_and_lists():
     assert "Speed is distance over time." in spoken
     assert "Set it to .95 here." in spoken  # a decimal with no zero keeps the space before it
     assert "Type cd .. or ls ./notes to move." in spoken  # and so does a path
+    assert "Words are separated by .\u2019s" in spoken
     assert "List, 3 items" in spoken
     assert "List, 1 item, nested" in spoken
-    assert spoken.index("one") < spoken.index("two") < spoken.index("inner") < spoken.index("three")
+    assert spoken.index("one") < spoken.index("two") < spoken.index("inner")
+    assert spoken[spoken.index("inner") + 3 :][:2] == ["End of 2 nested lists", "three"]
     assert "Footer, About this version" in spoken
     # the style sheet is never read
     assert not any("color" in s for s in spoken)
@@ -132,6 +134,9 @@ def test_a_box_after_the_last_sentence_ends_the_proof(words, spoken):
         spoken == "end of proof"
     )
     assert spoken in text
+    for before, last in (("Proof. By", "end of proof"), ("By a proof,", "square")):
+        alone = f"<main><p>{before} {box} = 4,</p><p>{box}</p></main>"  # (a displayed formula)
+        assert said(listen.build_transcript(doc(alone)))[-1:] == [last]
 
 
 def test_a_wide_formula_stays_in_the_sentence_of_its_list_item():
@@ -217,9 +222,7 @@ def test_table_is_announced_with_size_headers_and_rows_with_their_headers():
         "Table, Table 1 Speeds, 12 rows, 3 columns. Column headers: Time (s), Distance (m)"
     )
     assert "Row 1 of 12: Run 1; Time (s): 1; Distance (m): 10" in spoken
-    assert "Row 8 of 12: Run 8; Time (s): 8; Distance (m): 80" in spoken
-    assert not any(s.startswith("Row 9 of") for s in spoken)
-    assert "…4 more rows" in spoken
+    assert "Row 12 of 12: Run 12; Time (s): 12; Distance (m): 120" in spoken
     # an empty cell under a header is said, or the row sounds complete
     gap = said(listen.build_transcript(doc(TABLE.replace("<td>10</td>", "<td></td>"))))
     assert "Row 1 of 12: Run 1; Time (s): 1; Distance (m): blank" in gap
