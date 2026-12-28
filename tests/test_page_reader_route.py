@@ -737,7 +737,8 @@ def test_problems_written_as_paragraphs_are_a_list_with_their_parts_and_answers_
     ]
     quiz = heard.index("Heading level 2: Quiz") + 1
     assert heard[quiz : quiz + 9] == [
-        "List, 4 items", "1. Name it.", "Neon.", "2. Handwritten:", "Weigh it.", "Printed:", "Two grams.", "3. Heat it.", "4. Cool it.",
+        "List, 4 items", "1. Name it.", "Neon.", "2. Handwritten:", "Weigh it.", "Printed:",
+        "Two grams.", "3. Heat it.", "4. Cool it.",
     ]  # fmt: skip
 
 
