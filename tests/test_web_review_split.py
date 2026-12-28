@@ -190,6 +190,16 @@ def test_results_stored_before_page_sizes_and_tiers_still_load(split):
     assert "#box-p1-e2{left:" in section(page, "<style>", "</style>")
 
 
+def test_a_page_of_size_zero_loses_its_marks_and_not_the_screen(split):
+    """A PDF can state a page unit of 0: its size is then stored as 0 x 0."""
+    with session_scope(split.ctx.factory) as session:
+        job = session.get(Job, split.job_id)
+        assert job is not None and job.result_json is not None
+        sizes = job.result_json["page_sizes"]
+        job.result_json = dict(job.result_json) | {"page_sizes": sizes | {"0": [0.0, 0.0]}}
+    assert "#box-" not in mark_rules(split.browser.get(f"/jobs/{split.job_id}/review?item=p1-e2"))
+
+
 def mark_rules(response) -> str:
     """The rules in the screen's own `<style>`, after checking that the policy of this answer
     allows exactly them: the app's policy with their hash and nothing else added."""

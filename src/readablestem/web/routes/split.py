@@ -2179,9 +2179,15 @@ def page_marks(
 ) -> PageMarks:
     """What the rules of page `index` (0-based) are made from: that page's elements, the
     fixes on them and the notices about them. The ids stand in the rules, and a result comes from
-    the process that read an uploaded file: one that is not a plain id gets no rule."""
+    the process that read an uploaded file: one that is not a plain id gets no rule, a page
+    without a width or height gets no marks, and content far off the page counts as at its edge."""
+    size = sizes.get(index)
+    if size is not None and min(size) <= 0:
+        size = None
     on_page = {e.id: e for e in result.elements if e.page == index and ELEMENT_ID.fullmatch(e.id)}
     left, right = content_edges(result.elements, index)
+    if size is not None:
+        left, right = (min(max(at, 0.0), size[0]) for at in (left, right))
     fixes: dict[str, marks.BBox] = {}
     equations: list[Element] = []
     first_fix: dict[str, Fix] = {}
@@ -2204,7 +2210,7 @@ def page_marks(
     )
     asked = frozenset(f.element_id for f in result.fixes if f.review == "required")
     return PageMarks(
-        size=sizes.get(index),
+        size=size,
         fixes=fixes,
         inline=inline,
         text=(left, right) if on_page else None,
