@@ -27,6 +27,8 @@
 - E° reads the same with the degree sign as with a raised circle. A charge written outside the braces of a
   formula is read as its charge. One shell after a noble-gas core has an electron count, not a square.
 - Gene symbols set apart by spaces are read apart: “v g, b, p r”. Two pauses in a row are one.
+- The demo opens at once, also for the first visitors after an update. Its pictures are made with each release
+  and not while a visitor waits, and its pages are prepared once for everybody.
 - A long document opened to read shows its words first and its pictures as they arrive. On a slow connection
   the words of 100 pages are there after 3 to 4 seconds, not 49. The downloaded file is unchanged.
 - The site has a new layout and shorter words. Review asks one question at a time, with its answers in rows
@@ -140,6 +142,9 @@
   document comes in less than half the time.
 - The page chooser no longer reads a large file at every view. Opened again within 10 minutes, one of 300 to 500
   pages takes about 10 ms of server time, not 600 to 950.
+- The site stays quick while scanners ask it for thousands of addresses that do not exist. Beside 300 such
+  requests a second the landing page took 1.6 seconds; it now takes 7 milliseconds. The page for a wrong address
+  is the same.
 
 ## Pipeline 0.5.42, render 19 (2026-12-27): the whole site redrawn and reworded, and review asks only what matters
 

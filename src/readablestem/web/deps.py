@@ -11,6 +11,7 @@ import hmac
 import logging
 import re
 import secrets
+import threading
 from dataclasses import dataclass, field
 from typing import Annotated, Any, Literal
 
@@ -66,6 +67,15 @@ ELEMENT_ID = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 
 
 @dataclass
+class FixedPages:
+    """Pages that are the same for every signed-out visitor until the server restarts, made by the
+    first request for each and kept (`/demo`, and `pages.public_page` with `fixed`)."""
+
+    pages: dict[str, bytes] = field(default_factory=dict)
+    lock: threading.Lock = field(default_factory=threading.Lock)
+
+
+@dataclass
 class AppContext:
     settings: Settings
     engine: Engine
@@ -88,6 +98,7 @@ class AppContext:
     limiter: RateLimiter = field(default_factory=RateLimiter)
     # The last sandbox probe of this process (`web.sandbox_status`): LaTeX source needs a PASS.
     sandbox: SandboxStatus = field(default_factory=SandboxStatus)
+    fixed_pages: FixedPages = field(default_factory=FixedPages)
 
     def provider_health(self) -> ProviderHealth:
         """The model provider as the worker's recent requests saw it (this process's own

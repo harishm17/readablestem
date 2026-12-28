@@ -3222,11 +3222,18 @@ document and the landing page's table of what a screen reader says all come from
 `/demo/compare` shows the parts named at the top of `routes/demo_compare.py`: `PAGES` (pages of the
 PDF). "What a screen reader says" takes every numbered equation and every figure of the result, and the
 landing page's heading, so nothing is chosen for it. The page's text says nothing about the document that is not
-read from the result. The parts of the page and its pictures are made by the first request for each and kept
-in memory, once however many ask at the same moment (`web/once.py`); only the
-pictures the page shows have an address. The converted side is the demo's own HTML under the demo's own
+read from the result. Its pictures (2.4 MB) are drawn while the image is built (`readablestem ops demo-pictures`
+in the Dockerfile) by the code and the MuPDF of that image, and are never committed, so they cannot be out of
+date. The build fails when one cannot be drawn. A picture that is not there, as in a checkout, is drawn by the
+first request for it. The parts of the page are made by the first request and kept in memory, once however many
+ask at the same moment (`web/once.py`); only the pictures the page shows have an address. The converted side is the demo's own HTML under the demo's own
 stylesheet, held to its box. A page the result no longer has makes
 `tests/test_demo_compare.py` fail.
+
+`/demo` and `/demo/compare` are the same for every signed-out visitor until the server restarts, so each is
+made once and kept (`AppContext.fixed_pages`; `fixed` of `public_page`). A new demo file, or a changed
+stylesheet on `/demo/compare`, shows after a restart.
+The other public pages are not kept: some depend on what the sandbox probe finds after the start.
 
 After converting the demo again (`readablestem demo build`, [eval.md](eval.md) "Public demo"):
 
@@ -3295,11 +3302,21 @@ from `public_page` in `routes/pages.py`) and a 304 with no body for a matching
 `no-store` render. `/favicon.ico`, `/apple-touch-icon.png` and `/demo/source.pdf` answer 304 from the file's own
 validators (`fixed_file`).
 
+**Addresses that do not exist.** Scanners ask for thousands of them, up to 2,000 a minute. A signed-out
+visitor's error page is the same for everybody, so it is drawn once for each kind of address (the
+status, the section of the site, the part whose page says something of its own) and kept in memory
+(`_on_http_error` in `web/app.py`); what is kept does not grow with the addresses asked for. An
+address whose first part no route has (`/wp-login.php`) is answered before the router looks for it
+(`UnknownAddressMiddleware`). Someone signed in, or with a notice waiting, gets a page drawn for
+them. Nobody is slowed down or turned away.
+
 **Compression** (`CompressionMiddleware`, outermost): gzip for text types (HTML, CSS, JS, JSON,
 XML, SVG) between 1 KB and 8 MiB with a known length, when the browser sends
 `Accept-Encoding: gzip`; the answer carries `Vary: Accept-Encoding`, and an `ETag` becomes weak
 (`W/`). Fonts, images, PDFs, downloads and streamed answers are left alone. A page's CSRF token is
-masked anew for each answer (BREACH, in [security.md](security.md)). On the landing page: 19,195 to
+masked anew for each answer (BREACH, in [security.md](security.md)). An answer with `Cache-Control: public`
+(the demo, the public pages, the stylesheets and scripts) is compressed once and its copy kept, found by the
+hash of its bytes; the copies hold 4 MB at most. On the landing page: 19,195 to
 5,408 bytes; `app.css` 108,117 to 23,542.
 
 **Image sizes.** A stored crop is drawn with `width` and `height` made from the PNG header

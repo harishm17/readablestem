@@ -6,6 +6,7 @@ from __future__ import annotations
 import html
 import json
 import re
+from contextlib import nullcontext
 from functools import cache
 from pathlib import Path
 from typing import Any
@@ -64,19 +65,32 @@ def _features(request: Request) -> dict[str, object]:
     }
 
 
-def public_page(request: Request, template: str, context: dict[str, object]) -> Response:
+def public_page(
+    request: Request, template: str, context: dict[str, object], *, fixed: bool = False
+) -> Response:
     """A public page that is the same for every signed-out visitor: an `ETag` and
     `Cache-Control: no-cache`, so a repeat visit is a 304 with no body (`cached_html`).
 
     Not cached, and `no-store` like every other page: a signed-in visitor's page (their
     menu, the sign-out form), a page that shows a notice once (a flash is
-    the visitor's own), and any page that carries the CSRF token."""
-    session = request.session
-    own = current_user(request) is not None or session.get(SESSION_FLASH)
-    page = render(request, template, context)
-    if own or hasattr(request.state, PRINTED_CSRF):
-        return page
-    return cached_html(request, bytes(page.body).decode("utf-8"), max_age=0, revalidate=True)
+    the visitor's own), and any page that carries the CSRF token.
+
+    `fixed`: nothing on the page changes while the server runs (not the date, the database, the
+    address asked for or what the sandbox probe found), so what every signed-out visitor gets is
+    rendered once and kept."""
+    if current_user(request) is not None or request.session.get(SESSION_FLASH):
+        return render(request, template, context)
+    kept = get_ctx(request).fixed_pages
+    with kept.lock if fixed else nullcontext():
+        body = kept.pages.get(template) if fixed else None
+        if body is None:
+            page = render(request, template, context)
+            if hasattr(request.state, PRINTED_CSRF):
+                return page
+            body = bytes(page.body)
+            if fixed:
+                kept.pages[template] = body
+    return cached_html(request, body, max_age=0, revalidate=True)
 
 
 @router.get("/")
@@ -106,10 +120,16 @@ def demo(request: Request) -> Response:
     the same sandboxed policy as /jobs/{id}/view.
     """
     if DEMO_PAGE.is_file():
-        site = get_ctx(request).settings.base_url.rstrip("/")
+        ctx = get_ctx(request)
+        kept = ctx.fixed_pages
+        with kept.lock:  # a new demo file shows after a restart, as on /demo/compare
+            if (body := kept.pages.get("/demo")) is None:
+                site = ctx.settings.base_url.rstrip("/")
+                page = _with_preview_tags(DEMO_PAGE.read_text(encoding="utf-8"), site)
+                body = kept.pages["/demo"] = page.encode("utf-8")
         return cached_html(
             request,
-            _with_preview_tags(DEMO_PAGE.read_text(encoding="utf-8"), site),
+            body,
             max_age=DEMO_MAX_AGE,
             headers={"Content-Security-Policy": VIEW_CSP},
         )
