@@ -203,5 +203,5 @@ def _room_for_the_tests_beside_this_one(request, monkeypatch):
     one user: what another test started in the meantime made pandoc or LaTeXML fail as "busy".
     In the app a source converts alone (`fair_queue.beside`). The sandbox's own tests keep the
     real limit."""
-    if not request.path.name.startswith("test_sandbox"):
+    if "sandbox" not in request.path.name:
         monkeypatch.setattr(sandbox, "LANDLOCK_NPROC_SLACK", 200)
