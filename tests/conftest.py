@@ -14,6 +14,7 @@ import structlog
 
 import _routes
 import _sharding
+from readablestem.core import sandbox
 from readablestem.models import base
 from readablestem.ops import launch
 from readablestem.web import provider_health
@@ -194,3 +195,13 @@ class _Recorder:
                     }
                 )
             )
+
+
+@pytest.fixture(autouse=True)
+def _room_for_the_tests_beside_this_one(request, monkeypatch):
+    """The Landlock sandbox limits the tasks of the whole user, and the tests run side by side as
+    one user: what another test started in the meantime made pandoc or LaTeXML fail as "busy".
+    In the app a source converts alone (`fair_queue.beside`). The sandbox's own tests keep the
+    real limit."""
+    if not request.path.name.startswith("test_sandbox"):
+        monkeypatch.setattr(sandbox, "LANDLOCK_NPROC_SLACK", 200)
