@@ -457,7 +457,8 @@ def test_the_address_of_a_picture_ends_with_the_right_it_was_made_for(ready_site
     right, name = of[OWNER].split("/")[-2:]
     other = job_id_from(upload(site.who[OWNER], make_pdf(1)))
     assert not opens(f"/jobs/{other}/view/{right}/{name}")
-    assert not opens(of[OWNER].replace(right, right[:-1] + ("A" if right[-1] != "A" else "B")))
+    signed = right.rsplit(".", 1)[1]  # changed at its start: the last character has unused bits
+    assert not opens(of[OWNER].replace(signed, ("B" if signed[0] == "A" else "A") + signed[1:]))
     assert not opens(of[OWNER][:-1] + ("0" if name[-1] != "0" else "1"))
 
     remove(site, CAROL)
