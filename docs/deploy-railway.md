@@ -437,7 +437,8 @@ the database driver when it is stored, so one of 100 MB adds about 300 MB, and
 address-space cap of 768 MB, and 8 times the file more until it loads a page. It uses less (50 to
 220 MB measured for ordinary files, the most for one of 95 MB, and 483 MB for the heaviest altered test file). At most three run at once in the
 process (`MAX_CONCURRENT_UPLOADS`), files checked before their turn included; the checked bytes of those
-(at most 100 MB each) wait in the web process. If hostile files filled every cap, that is 4.7 GB of address space.
+(at most 100 MB each) wait in the web process. One child more waits for the next file all the time
+(`web/probe_child.py`): about 70 MB resident, 34 MB of it its own. If hostile files filled every cap, that is 4.7 GB of address space.
 
 A document of photographed pages is the other large case,
 because each page is kept as a picture of 4 to 8 MB: for 100 pages with 383 MB of pictures the web process

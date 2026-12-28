@@ -42,6 +42,7 @@ import json
 import os
 import re
 import resource
+import select
 import signal
 import struct
 import sys
@@ -364,6 +365,23 @@ def kill_descendants() -> None:
             return
 
 
+LOOK_MS = 50  # the supervisor looks at its caller and its program's tasks at least this often
+
+
+def end_of(child: int) -> select.poll | None:
+    """A poll that wakes when `child` ends, so that the caller, which waits for this process, does
+    not wait for its next look. None where the kernel or a filter refuses a pidfd: a launcher
+    started inside a confined child (the LaTeX program of a conversion) is under that child's
+    filter (`seccomp`, `_OTHER_PROCESSES`), and there it looks every `LOOK_MS`."""
+    try:
+        pidfd = os.pidfd_open(child)
+    except (AttributeError, OSError):
+        return None
+    ended = select.poll()
+    ended.register(pidfd, select.POLLIN)
+    return ended
+
+
 def main() -> None:
     """The supervisor. It stays to see the program's whole tree end: when the caller dies (or
     kills this process's group) everything below it dies with it, and when the program exits
@@ -438,6 +456,7 @@ def main() -> None:
         confine_and_exec(libc, spec, tasks, supervisor)
         fail("launcher_exception")
     os.close(report_write)
+    ended = end_of(child)
     status = 0
     while True:
         try:
@@ -467,7 +486,10 @@ def main() -> None:
             # (+1: the question's own child counts, the program's fork would not.)
             if not fork_fits(tasks + 1) and program_tasks(os.getpid()) < allowance:
                 starved = True
-        time.sleep(0.05)
+        if ended is not None:
+            ended.poll(LOOK_MS)
+        else:
+            time.sleep(LOOK_MS / 1000)
     if subreaper:
         kill_descendants()
     else:
