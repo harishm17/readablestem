@@ -8,13 +8,13 @@ from datetime import date
 from types import SimpleNamespace
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import event, select
 
 from fixtures.web.support import fetch, job_id_from, statement_values, upload
 from readablestem.core.types import DocumentResult
 from readablestem.ops import retention
 from readablestem.pipeline import assemble, figure_images
-from readablestem.web import drafts, finished_page, page_images
+from readablestem.web import drafts, finished_page, page_cut, page_images
 from readablestem.web.db import Blob, Job, session_scope
 from readablestem.web.worker import Worker
 from test_assemble_figures import png
@@ -176,6 +176,51 @@ def test_a_draft_is_made_once_for_each_version_and_goes_with_its_document(site, 
     assert site.browser.get(f"{job}/view").status_code == 404
     assert kept.size() == equations.size() == (0, 0)
     assert "Named later" not in statement_values(site.ctx)
+
+
+@pytest.mark.parametrize("finished", [False, True])
+def test_the_pages_of_a_version_are_looked_for_once(site, monkeypatch, finished):
+    """A page turned reads neither the document nor its result again; a write is in the next one."""
+    if finished:
+        while waiting := decisions(site):
+            review(site, waiting[0], action="reject")
+    parsed, read = [], []
+
+    class Cutter(page_cut._Cutter):
+        def __init__(self, document: str, *args) -> None:
+            parsed.append(document)
+            super().__init__(document, *args)
+
+    monkeypatch.setattr(page_cut, "_Cutter", Cutter)
+    kept = page_images.RenderCache(drafts.CACHE_BYTES)  # holds this test's pages only
+    monkeypatch.setattr(drafts, "CACHE", kept)
+    engine = site.ctx.engine
+    event.listen(engine, "before_cursor_execute", lambda *args: read.append(args[2]))
+    job = f"/jobs/{site.job_id}"
+
+    def turned(page: int) -> str:
+        response = site.browser.get(f"{job}/preview?page={page}")
+        assert response.status_code == 200
+        return response.text
+
+    pages = [turned(page) for page in (1, 99)]
+    assert "Nothing on this page" in pages[1] and "Nothing on this page" not in pages[0]
+    read.clear()
+    assert [turned(page) for page in (1, 99)] == pages
+    assert len(parsed) == 1
+    assert not [sql for sql in read if "jobs.html " in sql or "jobs.result_json " in sql]
+
+    token = csrf_from(site.browser.get(job).text)
+    site.browser.post(f"{job}/title", data={"csrf_token": token, "title": "Much, much longer é"})
+    titled = turned(1)
+    assert "<title>Much, much longer é</title>" in titled
+    kept.drop_job(site.job_id)
+    assert turned(1) == titled
+
+    with session_scope(site.ctx.factory) as session:
+        retention.delete_jobs(session, [site.job_id])
+    assert site.browser.get(f"{job}/preview?page=1").status_code == 404
+    assert kept.size() == (0, 0)
 
 
 def test_a_draft_is_kept_while_it_is_looked_at_and_not_for_long_after(site, monkeypatch):
