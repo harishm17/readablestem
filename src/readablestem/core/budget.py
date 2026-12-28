@@ -32,8 +32,9 @@ SETTLE_WAIT_S = 120.0
 # at most this many `SETTLE_WAIT_S` in all. One wait covers every call that was in flight when it
 # began (each ends within the provider's timeout); the extra rounds cover calls that start and
 # hold again while it waits. The total is the longest a reservation can stand still: the loop
-# also ends the moment no hold of the job is open, so it can never wait on nothing. It is also
-# the longest a reservation queued behind a waiting one stands still (`JobBudget.reserve`).
+# also ends at the first refusal with no hold of the job open and none settled during it, so it can
+# never wait on nothing. It is also the longest a reservation queued behind a waiting one stands
+# still (`JobBudget.reserve`).
 SETTLE_WAIT_ROUNDS = 3
 _SETTLING_HELPS = frozenset({"job_usd", "daily"})
 
@@ -126,8 +127,9 @@ class JobBudget:
         A dollar cap is never smaller than what is spent plus what the calls in flight hold,
         and a call refused for a dollar cap while others of this job are in flight is not
         yet over it: their holds are usually far above their cost. One rule for every such
-        refusal: it is final only when none of the job's other holds is open. While some are, it
-        waits for one of them to settle and asks again, until the hold fits, no hold is open, or
+        refusal: it is final only when none of the job's other holds is open and none settled while
+        it was being refused. Otherwise it waits for a settlement (one that came during the refusal
+        counts) and asks again, until the hold fits, the refusal is final, or
         `SETTLE_WAIT_ROUNDS` x `SETTLE_WAIT_S` have passed (a hold that never settles cannot
         stop a job from ending).
 
@@ -160,7 +162,8 @@ class JobBudget:
                         raise
                     with self._lock:
                         left = deadline - time.monotonic()
-                        if not self._open or left <= 0:
+                        may_fit = self._open or self._settled > settled_before
+                        if not may_fit or left <= 0:
                             raise
                         self._lock.wait_for(
                             lambda before=settled_before: self._settled > before,
