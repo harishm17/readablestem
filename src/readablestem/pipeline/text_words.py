@@ -10,11 +10,10 @@ from __future__ import annotations
 import re
 import unicodedata
 from collections import Counter
-from difflib import SequenceMatcher
 from functools import cache
 from typing import Any
 
-from readablestem.core import inline
+from readablestem.core import alignment, inline
 from readablestem.core.types import Element
 from readablestem.pipeline import validate
 
@@ -37,7 +36,7 @@ def clean_text(typed: str, *, preformatted: bool) -> str:
 def _char_map(old: str, new: str) -> list[int | None]:
     """For each character of `old`, where it is in `new` when the two texts agree there."""
     mapping: list[int | None] = [None] * len(old)
-    for tag, i1, i2, j1, _ in SequenceMatcher(None, old, new, autojunk=False).get_opcodes():
+    for tag, i1, i2, j1, _ in alignment.steps(old, new, pairs=alignment.PAIRS_OF_CHARACTERS):
         if tag == "equal":
             for n in range(i2 - i1):
                 mapping[i1 + n] = j1 + n
@@ -62,7 +61,6 @@ def remap_spans(old: str, new: str, element: Element) -> tuple[dict[str, Any], C
     transcriber's notes: `core.inline`) and glossary term, moved to where their words are in the
     new text. A span whose words were changed is dropped (it would cover other words). Returns
     (fields to update, how many spans were dropped, by kind: "link", "deleted", ...)."""
-    # (made for the first span: a text without one is not compared)
     mapping = cache(lambda: _char_map(old, new))
     update, dropped = inline.moved(
         element, lambda start, end: _moved(mapping(), start, end), length=len(new)

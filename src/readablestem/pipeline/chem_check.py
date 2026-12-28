@@ -46,11 +46,11 @@ import unicodedata
 from collections import Counter
 from collections.abc import Iterator
 from dataclasses import dataclass
-from difflib import SequenceMatcher
 from typing import Any, Literal
 
 import defusedxml.ElementTree as DET
 
+from readablestem.core import alignment
 from readablestem.pipeline.speech_nuclides import ELEMENTS
 
 Kind = Literal[
@@ -585,8 +585,8 @@ def _same(a: Token, b: Token) -> bool:
 
 
 def _pairs(a: list[Token], b: list[Token]) -> Iterator[tuple[str, list[Token], list[Token]]]:
-    matcher = SequenceMatcher(None, [_key(t) for t in a], [_key(t) for t in b], autojunk=False)
-    yield from ((op, a[i1:i2], b[j1:j2]) for op, i1, i2, j1, j2 in matcher.get_opcodes())
+    steps = alignment.steps([_key(t) for t in a], [_key(t) for t in b])
+    yield from ((op, a[i1:i2], b[j1:j2]) for op, i1, i2, j1, j2 in steps)
 
 
 def _key(token: Token) -> tuple[str, ...]:

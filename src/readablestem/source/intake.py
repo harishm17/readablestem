@@ -154,12 +154,13 @@ def _included(text: str) -> Iterator[str]:
     """The files a text reads in: the argument of `\\input` and its kind, or the second one where
     the first is a folder (`\\subimport{folder}{file}`)."""
     braces = lint.Marks(text, "}")
+    ink = lint.once(lint.after_spaces, text)
     at = 0
     while found := _INCLUDE.search(text, at):
         at = found.end()
         name = None
         if text.startswith("{", at) and (end := braces.after(at)) >= 0:
-            name = _NAME.match(text, lint.after_spaces(text, end + 1))
+            name = _NAME.match(text, ink(end + 1))
         name = name or _NAME.match(text, at)
         if name is not None:
             yield name.group(1)

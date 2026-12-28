@@ -21,13 +21,13 @@ to ship, which is why the source of the options is left to the caller.
 
 from __future__ import annotations
 
-import difflib
 import re
 import unicodedata
 from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Literal
 
+from readablestem.core import alignment
 from readablestem.core.types import (
     MAX_DOUBTS_PER_READING,
     MAX_OPTIONS_PER_DOUBT,
@@ -215,10 +215,8 @@ def from_reading(latex: str, other: str, display: Display = "inline") -> Reading
     theirs = [t for t in _tokens(other) if t[0] not in _SPACING]
     if not ours or not theirs:
         return None
-    matcher = difflib.SequenceMatcher(
-        None, [t[0] for t in ours], [t[0] for t in theirs], autojunk=False
-    )
-    regions = [op for op in matcher.get_opcodes() if op[0] != "equal"]
+    steps = alignment.steps([t[0] for t in ours], [t[0] for t in theirs])
+    regions = [op for op in steps if op[0] != "equal"]
     if not regions or len(regions) > MAX_DOUBTS_PER_READING:
         return None
     found: list[tuple[int, int, DoubtKind, Sequence[str]]] = []

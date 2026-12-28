@@ -19,7 +19,7 @@ from __future__ import annotations
 import re
 from array import array
 from bisect import bisect_left
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import PurePosixPath
 
 # Commands whose argument is a file name. `\input file` and `\input{file}` are both read.
@@ -80,6 +80,18 @@ class Marks:
         return self._places[i] if i < len(self._places) else -1
 
 
+def once[T](read: Callable[[str, int], T], text: str) -> Callable[[int], T]:
+    """`read` of `text` at a place, kept for as long as the same place is asked for."""
+    kept: list[tuple[int, T]] = []
+
+    def at_place(at: int) -> T:
+        if not kept or kept[0][0] != at:
+            kept[:] = [(at, read(text, at))]
+        return kept[0][1]
+
+    return at_place
+
+
 def after_spaces(text: str, at: int) -> int:
     """The first place from `at` on that is no space (the end of the text when all are)."""
     found = _INK.search(text, at)
@@ -90,11 +102,12 @@ def braced(command: re.Pattern[str], text: str) -> Iterator[str]:
     """What stands in braces after each `command` (which takes the blanks after it), with one
     `[option]` before the braces or none."""
     brackets, braces = Marks(text, "]"), Marks(text, "}")
+    ink = once(after_spaces, text)
     at = 0
     while found := command.search(text, at):
         at = place = found.end()
         if text.startswith("[", place) and (end := brackets.after(place)) >= 0:
-            place = after_spaces(text, end + 1)
+            place = ink(end + 1)
         if text.startswith("{", place) and (end := braces.after(place)) >= 0:
             yield text[place + 1 : end]
             at = end + 1
@@ -104,13 +117,14 @@ def _file_arguments(text: str) -> Iterator[tuple[str, str]]:
     """Each command that names a file, with its argument (in braces, or the word after it)
     behind any number of `[options]`."""
     brackets = Marks(text, "]")
+    ink, argument_at = once(after_spaces, text), once(_ARGUMENT.match, text)
     at = 0
     while found := _FILE_COMMAND.search(text, at):
         at = place = option = found.end()
         while text.startswith("[", place) and (end := brackets.after(place)) >= 0:
-            option, place = place, after_spaces(text, end + 1)
+            option, place = place, ink(end + 1)
         # With nothing after the options, the last one is read as the word.
-        argument = _ARGUMENT.match(text, place) or _ARGUMENT.match(text, option)
+        argument = argument_at(place) or _ARGUMENT.match(text, option)
         if argument is not None:
             yield found["cmd"], argument["braced"] or argument["bare"] or ""
             at = argument.end()
