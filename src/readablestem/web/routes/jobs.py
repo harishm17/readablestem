@@ -2117,6 +2117,7 @@ def load_job_status(request: Request, job_id: str, user: CurrentUser) -> JobView
             with_page=True,
             role=shares.role_of(session, job, user) or VIEW,
             context=states.Context(budget_closed=closed, settings=ctx.settings),
+            at_once=ctx.settings.conversions_at_once,
         )
 
     with session_scope(ctx.factory) as session:
@@ -2249,7 +2250,8 @@ def job_progress(request: Request, job_id: str, user: UserDep, v: str = "") -> R
     ctx = get_ctx(request)
     with session_scope(ctx.factory) as session:
         row = job_access(session, job_id, user, VIEW)
-        job = job_view(session, row, role=shares.role_of(session, row, user) or VIEW)
+        role = shares.role_of(session, row, user) or VIEW
+        job = job_view(session, row, role=role, at_once=ctx.settings.conversions_at_once)
     if redirect := poll.fragment_or_redirect(request, f"/jobs/{job.id}"):  # the stored id
         return redirect
     if v and v == job.progress_version:

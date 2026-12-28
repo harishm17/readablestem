@@ -338,6 +338,7 @@ class WebEnv:
             set_allowed(session, email, allowed=True, admin=admin)
 
     def worker(self, **kwargs: Any) -> Worker:
+        kwargs.setdefault("free_memory", lambda: 10**12)  # whatever this machine has left
         return Worker(
             self.settings,
             self.ctx.factory,

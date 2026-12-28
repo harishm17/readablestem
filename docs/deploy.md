@@ -280,8 +280,9 @@ What follows from it:
   Pages stay responsive meanwhile: a job page answered in 10 ms (median) and 155 ms (worst)
   while a 30-page conversion ran on the single CPU.
 - **Database connections**: each instance pools up to 10 (5 plus 5 overflow).
-- **Worker**: two jobs at a time per instance (`web.fair_queue.CONVERSIONS_AT_ONCE`), at most one
-  of them over 20 pages (docs/web.md, "Worker"); the model steps inside each run 8 at once
+- **Worker**: two jobs at a time per instance, at most one of them over 20 pages, and the second only
+  while 5 GB of memory is free (docs/web.md, "Worker"; `CONVERSIONS_AT_ONCE=1` makes it one);
+  the model steps inside each run 8 at once
   (`MODEL_CONCURRENCY`, "Concurrency" above; fewer when the job's caps could not hold that many
   reservations; the CPU is not the limit).
   `WORKER_POLL_S=2`. The job time limit is 180 s plus 30 s a page, and 230 s more with the second look on (18 minutes for 30

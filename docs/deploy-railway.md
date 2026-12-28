@@ -422,14 +422,16 @@ runs in a child process"), and what the document holds sets the child's peak, no
 figures and tables). The web process starts near 0.2 GB beside it and grows with what people open: about
 0.5 GB after five people review a 100-page document with a thousand open decisions, and about 1.2 GB after
 pages of 7 and 29 MB are opened. What it keeps for the next request is bounded: 64 MB of figure
-images, 32 MB of page pictures, 64 MB of drafts and of finished files being compared, 16 MB of their equations and 16 MB of listening transcripts. The image sets `MALLOC_ARENA_MAX=2`: glibc otherwise adds a memory arena
+images, 32 MB of page pictures, 64 MB of drafts and of finished files being compared, 16 MB of their equations,
+16 MB of listening transcripts and
+256 KB of the page numbers where chapters of waiting large files start. The image sets `MALLOC_ARENA_MAX=2`: glibc otherwise adds a memory arena
 for nearly every new thread, and the process keeps them. After 5,200 small requests with two bursts it held
 about 215 MiB with the setting and 295 MiB without (2026-12-26, a 16-core machine, five runs each); for
 large documents the saving is small beside what the pages themselves take. LibreOffice adds nothing to the
 peak: it has ended before the child reaches it (measured
 with Word files; PowerPoint is not measured). An upload is held once while it is read and twice more by
 the database driver when it is stored, so one of 100 MB adds about 300 MB, and
-`MAX_CONCURRENT_UPLOADS=3` of them 900 MB. The probe that checks an upload before layout has its own
+`MAX_CONCURRENT_UPLOADS=3` of them 900 MB, with 25 MB more for small ones that arrive meanwhile. The probe that checks an upload before layout has its own
 address-space cap of 768 MB, and 8 times the file more until it loads a page. It uses less (50 to
 220 MB measured for ordinary files, the most for one of 95 MB, and 483 MB for the heaviest altered test file). At most three run at once in the
 process (`MAX_CONCURRENT_UPLOADS`), files checked before their turn included; the checked bytes of those
@@ -446,13 +448,28 @@ a short one. Measured 2026-12-27 in a scope limited to 8 GB with no swap: those 
 peaked at 2.4 GB; beside 20-page photographed files (77 MB of pictures each), with both finished pages made at
 the same moment and files of 81 MB uploaded meanwhile, at 3.6 GB.
 
+The second starts only while **5 GB** is free (`web.free_memory`): the two at that peak, and every place for
+uploads taken by the largest and heaviest files measured (2.4 GB). Free is what is left under the container's
+limit, or on the machine when the container has none; cached files do not count as used. With less, or when
+the numbers cannot be read, the second waits its turn and is looked at again at every poll; the first never
+waits. With 8 GB that leaves 3 GB for what is in use when the second starts. `free_mb` in the log lines
+`worker_started` and `job_claimed` is what was read. A number far above the plan's 8 GB there means the
+container does not show its limit (cgroup v1, or `/sys/fs/cgroup` not mounted), so this check does not hold:
+set `CONVERSIONS_AT_ONCE=1`, or accept what the next paragraphs say.
+
+**One at a time again.** `CONVERSIONS_AT_ONCE=1` on `web` (Railway restarts the service, with the same
+version). It is for a service short of memory, and for a model so fast that pages get slow while two convert.
+Waiting out a model service that asks for a slower pace stays as it is: that does not depend on it.
+
 `.railway/railway.ts` sets no memory limit for `web` (nor CPU). Leave it unset: Railway bills memory by
 use, not by what is allowed. The service then has the plan's 8 GB (`railway metrics --memory`, 2026-12-27;
 the most used in the week before was 0.64 GB), which holds the two documents at their peak (3.6 GB, uploads in it) and 0.9 GB for what else the web
-process does. It does not hold hostile uploads that fill every cap (4.7 GB) at that same moment: with one
-document it just did. The kernel then ends the process it picks, first of all a conversion. That is the sum
+process does. It does not hold hostile uploads that fill every cap (4.7 GB) at that same moment, if they come
+after the second document started: with one document it just did. The kernel then ends the process it picks,
+first of all a conversion, which is run once more. That is the sum
 for honest conversions: one whose process a hostile file took over may use all of its own cap (3 GB and twice
-the file). If you set a limit (Settings > Resource limits, **confirm**), **5 GB** is the least.
+the file). If you set a limit (Settings > Resource limits, **confirm**), **5 GB** is the least,
+and below about 5.5 GB documents convert one at a time.
 
 **CPU.** One vCPU is enough for one document, and two at once share it (deploy.md: about 20 CPU-seconds for a 30-page document, about 25 for 100 pages and 35 for 100 pages with 51 MB of pictures, measured 2026-11-03 on one CPU with fake models: 31 s and 44 s of wall time). The service may use the plan's 8 vCPU (`railway metrics --cpu`, 2026-12-27), so timings taken on one CPU are the worst case. Replicas: 1.
 

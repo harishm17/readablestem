@@ -557,16 +557,16 @@ def _first_open_by_kind(result: DocumentResult) -> dict[str, str]:
     return first
 
 
-def queue_ahead(session: Session, job: Job) -> int:
+def queue_ahead(session: Session, job: Job, at_once: int = fair_queue.CONVERSIONS_AT_ONCE) -> int:
     """Queued jobs that start before this one."""
-    return len(_starts(session, job)) - 1
+    return len(_starts(session, job, at_once)) - 1
 
 
-def _starts(session: Session, job: Job) -> list[tuple[fair_queue.Queued, int]]:
+def _starts(session: Session, job: Job, at_once: int) -> list[tuple[fair_queue.Queued, int]]:
     """The queued jobs that start before this one, then itself, each with the time until it is
     done, in pages (`fair_queue.replay`, beside what is converting now): the same order as
     `Worker.claim` (fewest attempts, people taking turns, then oldest, a short one passing a long
-    one that cannot start yet, one at a time while the money holds the next back), and like it only
+    one that cannot start yet, one at a time while the next one is held back), and like it only
     jobs whose owner is still allowed."""
     rows = session.execute(
         select(
@@ -606,7 +606,7 @@ def _starts(session: Session, job: Job) -> list[tuple[fair_queue.Queued, int]]:
             queued[item.id] = item
     served = fair_queue.last_started(session, {q.user_id for q in queued.values()})
     order = fair_queue.queue_order(list(queued.values()), served)
-    starts = fair_queue.replay(converting, order, utcnow())
+    starts = fair_queue.replay(converting, order, utcnow(), at_once)
     return starts[: [q.id for q, _ in starts].index(job.id) + 1]
 
 
@@ -639,10 +639,12 @@ def seconds_per_page(session: Session) -> float:
     return seconds / pages if pages else DEFAULT_SECONDS_PER_PAGE
 
 
-def queue_wait(session: Session, job: Job) -> tuple[int, float]:
+def queue_wait(
+    session: Session, job: Job, at_once: int = fair_queue.CONVERSIONS_AT_ONCE
+) -> tuple[int, float]:
     """(jobs ahead that are this user's, estimated seconds until this one is done) for a
     queued job: the pages until then (`_starts`), at the recent pace."""
-    *ahead, (_, pages) = _starts(session, job)
+    *ahead, (_, pages) = _starts(session, job, at_once)
     yours = sum(1 for q, _ in ahead if q.user_id == job.user_id)
     return yours, pages * seconds_per_page(session)
 
@@ -690,18 +692,18 @@ def job_view(
     with_page: bool = False,
     role: str = "owner",
     context: states.Context | None = None,
+    at_once: int = fair_queue.CONVERSIONS_AT_ONCE,
 ) -> JobView:
     """The job's view model. `with_page`: also the counts from its result, the job page's
     own data (`job_page.PageData`), the queue estimate and the live progress. `role` is what
     the person looking is to the document (`web.shares`); someone it was shared with sees none
     of the owner's other parts and is told who shared it. `context` is what the state reads
     beyond the job (today's budget, the deployment's options); with `with_page` the state is
-    worked out."""
+    worked out. `at_once`: how many documents this service converts at once."""
     owner = role == "owner"
-    ahead = queue_ahead(session, job) if job.status == JobStatus.QUEUED else 0
-    yours, wait_s = (
-        queue_wait(session, job) if with_page and job.status == JobStatus.QUEUED else (0, None)
-    )
+    queued = job.status == JobStatus.QUEUED
+    ahead = queue_ahead(session, job, at_once) if queued else 0
+    yours, wait_s = queue_wait(session, job, at_once) if with_page and queued else (0, None)
     since = None
     slow_s = 0.0
     if with_page and job.status == JobStatus.QUEUED:

@@ -29,7 +29,8 @@
 - The PDFs of one upload are checked two at once while nobody else uploads, each in its own process.
   Ten course files take about half the time again. One place stays free, so the next person's upload does not
   wait for them. The checks of one upload may take three minutes together, not two.
-- A few people on slow connections no longer close uploading for everybody. An upload whose connection was lost
+- A few people on slow connections no longer close uploading for everybody: uploads of up to 25 MB have
+  room of their own, and one that begins slowly has ten seconds to catch up. An upload whose connection was lost
   is ended after 30 seconds, so the same person can upload again; it took up to five minutes.
 - A server that cannot start another thread no longer leaves the process of an upload's check running.
 - My documents and the page chooser stay quick while a large file waits for its pages to be chosen: the file
@@ -69,7 +70,8 @@
   pages it opens in about a third of the time.
 - Two documents convert at once, at most one of them over 20 pages, so a short file no longer waits for a
   long one, and a model service that asks for a slower pace is waited out for up to a minute. No spending
-  limit changed: the second starts only when the money both may need is free.
+  limit changed: the second starts only when the money both may need is free, and only while 5 GB of memory
+  is. `CONVERSIONS_AT_ONCE=1` goes back to one at a time with a restart; the waiting out stays.
 - Many people opening drafts, or waiting for a document, at the same moment no longer stop the site. Twenty
   drafts at once made every page wait half a minute and refused some; a request now uses one database
   connection, not two.
@@ -90,6 +92,10 @@
 - Turning a page while comparing a document with its PDF takes about 10 ms of server time at any length, not 340 for
   100 pages. The whole document is read once for each version, not at every page. The small picture of the student
   page on a document's own page is cut sooner too.
+- When Google does not answer as somebody signs in, the page says so and asks to try again in a few minutes,
+  as it did for Microsoft, not that something went wrong here.
+- The page chooser no longer reads a large file at every view. Opened again within 10 minutes, one of 300 to 500
+  pages takes about 10 ms of server time, not 600 to 950.
 
 ## Pipeline 0.5.42, render 19 (2026-12-27): the whole site redrawn and reworded, and review asks only what matters
 

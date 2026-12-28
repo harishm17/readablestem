@@ -253,6 +253,9 @@ class Settings(BaseSettings):
     # Run the background worker thread inside the web process (one web service).
     run_worker: bool = True
     worker_poll_s: float = Field(default=2.0, gt=0)
+    # Documents converted at the same time. 1: one after the other, for a machine or a model that
+    # two are too much for; it needs a restart, not a new version.
+    conversions_at_once: int = Field(default=2, ge=1, le=2)
     # Load the table detector and the structure model when the worker starts (production
     # only), while it waits for its first job, instead of inside that job: 4-5 s off the
     # first conversion after every start. Only for a conversion run in the web process: the
