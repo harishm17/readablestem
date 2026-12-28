@@ -113,6 +113,7 @@ import copy
 import re
 import unicodedata
 import xml.etree.ElementTree as ET
+from collections.abc import Iterable
 
 from readablestem.core.mathchars import (
     FUNCTION_APPLICATION,
@@ -532,7 +533,7 @@ def _is_element_name(node: ET.Element) -> bool:
     return (_name_base(node).text or "") in ELEMENTS
 
 
-def _reads_as_element(name: ET.Element, row: list[ET.Element]) -> bool:
+def _reads_as_element(name: ET.Element, row: list[ET.Element], known: dict[str, bool]) -> bool:
     """Is `name`, a name that is also an element symbol (`Re`, `Pr`), an element in `row`?
     The one rule: it is only where the row is chemistry on evidence other than element names
     (`chem_mathml.has_evidence`): a second species, a charge, a formula with a count
@@ -542,10 +543,19 @@ def _reads_as_element(name: ET.Element, row: list[ET.Element]) -> bool:
     so, and a state symbol after it (`(s)`) is the argument of one.
 
     Speech reads the answer from the page's marker (`mark_function_names`), so there is no
-    second decision to keep in step with this one."""
+    second decision to keep in step with this one. The answer is one for every place the name
+    has in the row: `known` holds those already given for it."""
     if not _is_element_name(name):
         return False
-    text = _name_base(name).text
+    text = _name_base(name).text or ""
+    if text not in known:
+        known[text] = _is_chemistry_without(text, row)
+    return known[text]
+
+
+def _is_chemistry_without(text: str, row: list[ET.Element]) -> bool:
+    """Does `row` read as chemistry on evidence other than the name `text` and the element names
+    the markup writes as operators?"""
     math = ET.Element("math")
     for node in row:
         node = copy.deepcopy(node)
@@ -557,11 +567,10 @@ def _reads_as_element(name: ET.Element, row: list[ET.Element]) -> bool:
     return has_evidence(list(math))
 
 
-def applies_to_argument(
-    name: ET.Element, before: list[ET.Element], following: list[ET.Element]
-) -> bool:
-    """The one decision of function, unit or element: is `name` (a token, or a script on one) a
-    function name applied to what `following` holds, given what stands `before` it in its row?
+def applies_to_argument(row: list[ET.Element], index: int, known: dict[str, bool]) -> bool:
+    """The one decision of function, unit or element: is `row[index]` (a token, or a script on
+    one) a function name applied to what follows it, given what stands before it in its row?
+    `known`: the answers of `_reads_as_element` for this row.
 
     - A name the markup writes as an operator (`\\min`, `\\operatorname{rank}`) is a function when
       anything it can be applied to follows, a group or an operand (`2\\min x`). Spacing is
@@ -579,20 +588,23 @@ def applies_to_argument(
     `mark_function_names`), and the speech runs the normal form on the MathML it is given
     (`speech._parse`), so a reading made from stored MathML, a table's, Listen's or a book's
     says what the page says."""
-    nodes = [node for node in following if _local(node) != "mspace"]
-    if not nodes or _is_application(nodes[0]):
+    name = row[index]
+    operator = _written_as_operator(name)
+    if not operator and _spelled_name(name) is None:  # (before a look along the row)
         return False
-    first = nodes[0]
-    if _written_as_operator(name):
+    at = next((i for i in range(index + 1, len(row)) if _local(row[i]) != "mspace"), None)
+    if at is None or _is_application(row[at]):
+        return False
+    first = row[at]
+    if operator:
         applied = _opens_group(first) if _local(first) == "mo" else _local(first) != "mtext"
     else:
         applied = (
-            _spelled_name(name) is not None
-            and _opens_group(first)
-            and not any(_is_space(node) for node in following[: following.index(first)])
-            and not _in_measurement(before)
+            _opens_group(first)
+            and not any(_is_space(node) for node in row[index + 1 : at])
+            and not _in_measurement(row[max(0, index - 2) : index])
         )
-    return applied and not _reads_as_element(name, [*before, name, *following])
+    return applied and not _reads_as_element(name, row, known)
 
 
 def _mark_function_names(parent: ET.Element) -> None:
@@ -603,12 +615,12 @@ def _mark_function_names(parent: ET.Element) -> None:
         return
     kids = list(parent)
     out: list[ET.Element] = []
+    known: dict[str, bool] = {}
     for index, kid in enumerate(kids):
-        before, after = kids[:index], kids[index + 1 :]
-        if _is_application(kid) and before and _reads_as_element(before[-1], kids):
+        if _is_application(kid) and index and _reads_as_element(kids[index - 1], kids, known):
             continue
         out.append(kid)
-        if applies_to_argument(kid, before, after):
+        if applies_to_argument(kids, index, known):
             out.append(_application_like(kid))
     if len(out) != len(kids):
         parent[:] = out
@@ -732,22 +744,35 @@ def _is_unit_text(token: ET.Element) -> bool:
     return letters is not None and is_unit_symbol(letters[0], after_number=True)
 
 
-def _in_units(before: list[ET.Element], measured: bool) -> bool:
-    """Does `before` leave off where a unit goes on: a number, then only units and what parts
-    them? A row inside a unit (`measured`: the parts of a fraction of units) needs no number."""
-    index = len(before) - 1
-    while index >= 0 and (
-        _is_gap(before[index])
-        or (before[index].text or "").strip() in _UNIT_SIGNS
-        or (_quantity_word(before[index]) and _is_unit_text(_leading_token(before[index])))
-    ):
-        index -= 1
-    if index < 0:
-        return measured
-    after = next((node for node in before[index + 1 :] if not _is_gap(node)), None)
-    return _is_number(before[index]) and (
-        after is None or (after.text or "").strip() not in _UNIT_SIGNS
-    )
+class _Quantity:
+    """A row as it is written, read for one question (`goes_on`): does it leave off where a unit
+    goes on: a number, then only units and what parts them? A row inside a unit (`measured`: the
+    parts of a fraction of units) needs no number."""
+
+    def __init__(self, measured: bool, row: Iterable[ET.Element] = ()) -> None:
+        self._measured = measured
+        self._base: ET.Element | None = None  # the last that is no unit and parts none
+        self._after: ET.Element | None = None  # the first after it that is no space
+        for node in row:
+            self.add(node)
+
+    def add(self, node: ET.Element) -> None:
+        if _is_gap(node):
+            return
+        if (node.text or "").strip() in _UNIT_SIGNS or (
+            _quantity_word(node) and _is_unit_text(_leading_token(node))
+        ):
+            self._after = node if self._after is None else self._after
+        else:
+            self._base, self._after = node, None
+
+    def goes_on(self) -> bool:
+        if self._base is None:
+            return self._measured
+        after = self._after
+        return _is_number(self._base) and (
+            after is None or (after.text or "").strip() not in _UNIT_SIGNS
+        )
 
 
 def _joined_unit(prefix: ET.Element, rest: ET.Element, *, spaced: bool) -> str | None:
@@ -817,9 +842,11 @@ def _unit_pieces(node: ET.Element) -> list[ET.Element]:
 def _split_unit_texts(parent: ET.Element, measured: bool = False) -> None:
     """Normal form rule 9 in one row, and in the fractions and groups of units inside it."""
     out: list[ET.Element] = []
+    quantity = _Quantity(measured)
     for kid in list(parent):
-        if not _in_units(out, measured):
+        if not quantity.goes_on():
             out.append(kid)
+            quantity.add(kid)
             continue
         rows = [kid]
         if _local(kid) == "mfrac":
@@ -831,7 +858,9 @@ def _split_unit_texts(parent: ET.Element, measured: bool = False) -> None:
         for row in rows:
             if _local(row) in _WRAPPERS:
                 _split_unit_texts(row, measured=True)
-        out += _unit_pieces(kid)
+        for piece in _unit_pieces(kid):
+            out.append(piece)
+            quantity.add(piece)
     if len(out) != len(parent):
         parent[:] = out
 
@@ -840,12 +869,14 @@ def _join_greek_units(parent: ET.Element, measured: bool = False) -> None:
     """Normal form rule 8 in one row, and in the fractions and groups of units inside it."""
     kids = list(parent)
     out: list[ET.Element] = []
+    quantity = _Quantity(measured)
     for index, kid in enumerate(kids):
         following = kids[index + 1] if index + 1 < len(kids) else None
-        if not _in_units(out, measured):
-            if _local(kid) == "mfrac" and len(kid) == 2 and _in_units(list(kid[0]), False):
+        if not quantity.goes_on():
+            if _local(kid) == "mfrac" and len(kid) == 2 and _Quantity(False, kid[0]).goes_on():
                 _join_greek_units(kid[1], measured=True)  # `\\frac{5\\,\\text{g}}{\\mu\\text{L}}`
             out.append(kid)
+            quantity.add(kid)
             continue
         spaced = not out or not _is_number(out[-1])
         joined = _joined_unit(kid, following, spaced=spaced) if following is not None else None
@@ -864,6 +895,7 @@ def _join_greek_units(parent: ET.Element, measured: bool = False) -> None:
         for row in kid if _local(kid) == "mfrac" else [kid] if _local(kid) in _WRAPPERS else []:
             _join_greek_units(row, measured=True)
         out.append(kid)
+        quantity.add(kid)
     if len(out) != len(kids):
         parent[:] = out
 
@@ -929,12 +961,13 @@ def _measures_an_angle(before: list[ET.Element]) -> bool:
 
 def _holds_an_angle(kids: list[ET.Element]) -> bool:
     """Does the row hold a number of degrees on no temperature scale?"""
+    last: ET.Element | None = None  # the last that is no space
     for at, kid in enumerate(kids):
+        before, last = last, last if _is_gap(kid) else kid
         base = _degree_base(kid)
         typed = _local(kid) in {"mi", "mo"} and (kid.text or "").strip() == DEGREE
         if _scale_letter(kids[at + 1] if at + 1 < len(kids) else None):
             continue
-        before = next((k for k in reversed(kids[:at]) if not _is_gap(k)), None)
         after_number = before is not None and _is_number(before)
         if (base is not None and _is_number(base)) or (
             (typed or base is not None) and after_number

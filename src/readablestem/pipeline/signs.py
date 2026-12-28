@@ -220,8 +220,8 @@ _SHAFT = re.escape("\N{MINUS SIGN}\N{HORIZONTAL LINE EXTENSION}" + "".join(sorte
 _RIGHT_HEADS = "→⇒↦"
 _LEFT_HEADS = "←⇐"
 _GLUED = re.compile(
-    f"[{_SHAFT}]+(?=[{_RIGHT_HEADS}])|(?<=[{_LEFT_HEADS}])[{_SHAFT}]+"
-    f"|=+(?=[{_RIGHT_HEADS}])|(?<=[{_LEFT_HEADS}])=+"
+    f"(?<![{_SHAFT}])[{_SHAFT}]+(?=[{_RIGHT_HEADS}])|(?<=[{_LEFT_HEADS}])[{_SHAFT}]+"
+    f"|(?<!=)=+(?=[{_RIGHT_HEADS}])|(?<=[{_LEFT_HEADS}])=+"
 )
 # Relations TeX stacks from two glyphs, which the text layer gives one after the other:
 # two arrow heads joined by a shaft ("⇐⇒" for \iff, "←→"), \cong as ∼ over = ("∼="), and

@@ -22,12 +22,13 @@ stored or logged: it is worked out when the screen is shown, for its owner.
 
 from __future__ import annotations
 
-import difflib
 import logging
 import re
 import unicodedata
 from dataclasses import dataclass, field
 from xml.etree import ElementTree as ET
+
+from readablestem.core import alignment
 
 logger = logging.getLogger(__name__)
 
@@ -133,15 +134,12 @@ def compare_readings(said: str, pdf_said: str) -> SpokenDiff:
     left, right = tokens(said), tokens(pdf_said)
     left_symbols = [i for i, (_, symbol) in enumerate(left) if symbol]
     right_symbols = [i for i, (_, symbol) in enumerate(right) if symbol]
-    matcher = difflib.SequenceMatcher(
-        None,
-        [_key(left[i][0]) for i in left_symbols],
-        [_key(right[i][0]) for i in right_symbols],
-        autojunk=False,
+    steps = alignment.steps(
+        [_key(left[i][0]) for i in left_symbols], [_key(right[i][0]) for i in right_symbols]
     )
     marked_left: set[int] = set()
     marked_right: set[int] = set()
-    for tag, a0, a1, b0, b1 in matcher.get_opcodes():
+    for tag, a0, a1, b0, b1 in steps:
         if tag == "equal":
             continue
         pairs = zip(left_symbols[a0:a1], right_symbols[b0:b1], strict=False)
