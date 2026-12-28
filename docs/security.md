@@ -336,7 +336,9 @@ are gzip-compressed when the browser asks, and the hosting edge compresses what 
 plain. The size of a compressed page can give away a secret that stands next to text an attacker
 can influence, so the CSRF token a page prints is the session's secret under a random mask, made
 anew for each answer (`deps.csrf_token`). Downloads (`Content-Disposition: attachment`),
-streamed answers (no `Content-Length`) and answers over 8 MiB are passed through unchanged.
+streamed answers (no `Content-Length`) and answers over 8 MiB are passed through unchanged. Only the
+compressed copy of an answer marked `Cache-Control: public` is kept for the next visitor; no page of a
+signed-in person, with a notice or with the token is marked so (`routes.pages.public_page`).
 
 The rate limit is on by default and production refuses to start with `RATE_LIMITS_ENABLED=false`. It is in memory, per instance: with two instances the allowance is doubled, and a
 restart forgets it. It is a seatbelt for a few people, not a flood defence. The address is the

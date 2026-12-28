@@ -16,7 +16,8 @@ inside it, logs only the exception type and code location, and answers with a pl
 page.
 
 Compression: `CompressionMiddleware` gzips text answers. The CSRF token on a page is masked
-anew for each answer (`deps.csrf_token`), so its size gives nothing away.
+anew for each answer (`deps.csrf_token`), so its size gives nothing away. The compressed copy is
+kept for the next visitor only of an answer marked `public`, which is never one person's.
 """
 
 from __future__ import annotations
@@ -25,6 +26,7 @@ import base64
 import gzip
 import hashlib
 import logging
+import threading
 from collections.abc import Callable
 
 from starlette.concurrency import run_in_threadpool
@@ -238,16 +240,41 @@ COMPRESSED_TYPES = frozenset(
 COMPRESS_MIN_BYTES = 1024
 # Held in memory while it is compressed; a bigger answer (by its `Content-Length`) is sent as it is.
 COMPRESS_MAX_BYTES = 8 * 1024 * 1024
+# What the kept copies may hold together. The demo, the public pages, the stylesheets and the
+# scripts are under 1 MB.
+KEPT_COPIES_BYTES = 4 * 1024 * 1024
 
 
 class CompressionMiddleware:
     """gzip for text answers of 1 KB or more, when the browser asks for it.
 
     Left alone: a download (`Content-Disposition: attachment`), a file type that is already
-    compressed, a streamed answer (no `Content-Length`), a partial answer and a 304."""
+    compressed, a streamed answer (no `Content-Length`), a partial answer and a 304.
+
+    An answer with `Cache-Control: public` is the same for everyone until a deploy or a setting
+    changes it, so it is compressed once, however many ask at the same moment. Its copy is found
+    by the hash of the bytes to send: a changed page is another copy, never an old one."""
 
     def __init__(self, app: ASGIApp) -> None:
         self.app = app
+        self._kept: dict[bytes, bytes] = {}
+        self._making = threading.Lock()
+
+    def _compressed(self, body: bytes, public: bool) -> bytes:
+        if not public:
+            return gzip.compress(body, 6, mtime=0)
+        name = hashlib.sha256(body).digest()
+        if (packed := self._kept.get(name)) is not None:
+            return packed
+        with self._making:
+            if (packed := self._kept.get(name)) is None:
+                packed = gzip.compress(body, 6, mtime=0)
+                held = sum(map(len, self._kept.values())) + len(packed)
+                while self._kept and held > KEPT_COPIES_BYTES:
+                    held -= len(self._kept.pop(next(iter(self._kept))))  # the oldest
+                if held <= KEPT_COPIES_BYTES:
+                    self._kept[name] = packed
+        return packed
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http" or scope.get("method") == "HEAD":
@@ -279,9 +306,10 @@ class CompressionMiddleware:
             if message.get("more_body", False):  # a file comes in 64 KB pieces
                 return
             start, held = held, None
-            packed = await run_in_threadpool(gzip.compress, bytes(body), 6, mtime=0)
+            headers = MutableHeaders(scope=start)
+            public = "public" in headers.get("cache-control", "")
+            packed = await run_in_threadpool(self._compressed, bytes(body), public)
             if len(packed) < len(body):
-                headers = MutableHeaders(scope=start)
                 headers["Content-Encoding"] = "gzip"
                 headers["Content-Length"] = str(len(packed))
                 tag = headers.get("etag")

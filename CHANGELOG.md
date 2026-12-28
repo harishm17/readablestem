@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The demo opens at once, also for the first visitors after an update. Its pictures are made with each release
+  and not while a visitor waits, and its pages are prepared once for everybody.
 - A long document opened to read shows its words first and its pictures as they arrive. On a slow connection
   the words of 100 pages are there after 3 to 4 seconds, not 49. The downloaded file is unchanged.
 - The site has a new layout and shorter words. Review asks one question at a time, with its answers in rows
