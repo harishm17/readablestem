@@ -291,7 +291,9 @@ heading's level, a lost block, how a formula is spoken), which no check of the r
 - **What a finding does.** It changes nothing on the page. The block it is about becomes a required
   decision (`second_look`) whose card shows what the file says, what the page shows and why it
   matters (`Element.findings`); the student never sees it. The block is the one whose line holds
-  most of the words the finding quotes.
+  most of the words the finding quotes. A finding the check calls only likely, and that is about the
+  spoken words alone, is an optional note (`second_look_noted`): the picture settles what the page
+  has, not how it is best said.
 - **When there is no answer.** A failed call, an answer that is not the JSON asked for, or a
   spending cap leaves the page as it was built, with an optional note that it was not looked at
   twice.

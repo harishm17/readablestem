@@ -20,7 +20,8 @@ from sqlalchemy import select
 from fixtures.web.review_doc import GROUP, review_output, review_pdf
 from fixtures.web.support import ALICE, WebEnv, job_id_from, login, token, upload
 from readablestem.core import triage
-from readablestem.core.types import DocumentResult, Fix, Kind, Status
+from readablestem.core.types import Check, DocumentResult, Fix, Kind, ReaderDoubt, Status
+from readablestem.pipeline.reading_alternatives import Doubt, resolve_doubts
 from readablestem.web import listen
 from readablestem.web.db import Job, ReviewEdit, session_scope
 from readablestem.web.review import FIGURE_KEEP_ACK
@@ -364,3 +365,52 @@ def test_places_of_a_page_with_one_doubt_are_one_card_that_shows_each_of_them(pl
     undone = places.browser.post(f"/jobs/{places.job_id}/undo", data=data | {"version": version[1]})
     assert undone.headers["location"].endswith("/review?item=sg-p1-e0")
     assert statuses(places)["p1-e0"] == statuses(places)["p1-e1"] == "needs_review"
+
+
+def test_formulas_unsure_of_one_symbol_are_one_question_with_both_answers(split):
+    """One handwritten page asked "ω or w?" nine times, once for each formula. A formula with
+    another doubt stays a question of its own, and Undo takes the one answer back."""
+    output = review_output()
+    result = output.result
+    doubted = {"p3-e0": "w", "p3-e1": "w", "p3-e2": "w", "p3-e3": r"\varpi"}
+    check = Check(name="page_reader.doubt", passed=False, severity="warning", code="reader_doubt")
+    for element in (e for e in result.elements if e.id in doubted):
+        fix = next(f for f in result.fixes if f.element_id == element.id)
+        assert fix.equation is not None
+        fix.equation.latex = rf"\omega_{element.id[-1]} = 1"
+        fix.status, fix.review, fix.checks = Status.NEEDS_REVIEW, "required", [check]
+        other, element.text = doubted[element.id], ""  # handwriting: no words in the PDF
+        element.doubts = [ReaderDoubt(reading=r"\omega", alt=other)]
+        element.alternatives = resolve_doubts(
+            fix.equation.latex, [Doubt(r"\omega", 1, [other])], "block"
+        )
+    triage.join_places(result.fixes, result.elements)
+    split.converter.output = output
+    split.job_id = job_id_from(upload(split.browser, review_pdf()))
+    split.run_worker()
+
+    def readings() -> dict[str, tuple[str, str]]:
+        fixes = {f.element_id: f for f in stored(split).fixes}
+        return {
+            i: (f.equation.latex.split("_")[0], f.status.value)
+            for i in doubted
+            if (f := fixes[i]).equation is not None
+        }
+
+    asked = readings()
+    card = text_of(panel(screen(split, "?item=sg-p3-e0")))
+    assert "Greek omega" in card and "the letter w" in card and "in all 3" in card
+    done = post(split, "sg-p3-e0", action="other_reading")
+    assert done.status_code == 303
+    assert readings() == {i: ("w", "edited") for i in list(doubted)[:3]} | {
+        "p3-e3": (r"\omega", "needs_review")
+    }
+    version = re.search(r'name="version" value="(\d+)"', screen(split))
+    assert version is not None
+    data = {
+        "csrf_token": token(split.browser, f"/jobs/{split.job_id}/review"), "version": version[1]
+    }  # fmt: skip
+    split.browser.post(f"/jobs/{split.job_id}/undo", data=data)
+    assert readings() == asked
+    # A group whose doubt is about something else has no other reading to give.
+    assert post(split, GROUP, action="other_reading").status_code == 422

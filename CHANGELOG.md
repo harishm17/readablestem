@@ -4,6 +4,10 @@
 
 - The site has a new layout and shorter words. Review asks one question at a time, with its answers in rows
   of equal weight; a document that is ready says to compare it with the PDF first, then to download it.
+- Formulas on a page that are unsure of the same symbol, such as “Greek omega” or “the letter w”, are one
+  question with one answer for all of them. On 795 test pages that leaves 20 questions, not 28.
+- The final check asks a question only about what the page has. A doubt about how something is best read
+  aloud, when the check is not certain, is a note.
 - While a long document converts, one step is always shown as in progress: “Putting the pages together” after
   the last page and “Building the HTML file” after the last item. The page looked stuck in both places.
 - A long typed PDF is checked about three times faster at upload, so a dense 500-page file is no longer

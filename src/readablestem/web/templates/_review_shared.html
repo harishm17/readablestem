@@ -147,7 +147,7 @@
    (the review screen has it beside the card). #}
 {% macro same_places(sg, own, hidden, page=False) %}
 {% set n = sg.members|length %}
-<p class="group-question">{% if n %}The same question for {{ "this place" if n == 1 else "these " ~ n ~ " places" }}. Compare {{ "it" if n == 1 else "each one" }} with the page{% if n > 1 %}, then answer for all of them, or open one to answer it alone{% endif %}.{% else %}Each place is decided. Open one to change it.{% endif %}</p>
+<p class="group-question">{% if n and sg.doubt and page %}{{ sg.question }} {% endif %}{% if n %}The same question for {{ "this place" if n == 1 else "these " ~ n ~ " places" }}. Compare {{ "it" if n == 1 else "each one" }} with the page{% if n > 1 %}, then answer for all of them, or open one to answer it alone{% endif %}.{% else %}Each place is decided. Open one to change it.{% endif %}</p>
 {% if page and sg.needs_page %}{{ region_image("/jobs/" ~ job.id ~ "/pages/" ~ sg.page ~ ".png", "Page " ~ sg.page ~ " of the PDF.", sg.page_size, "page " ~ sg.page, lazy=true) }}{% endif %}
 <ul class="member-list">
   {% for p in sg.places %}
@@ -164,8 +164,13 @@
   {{ hidden }}
   <ol class="answers" id="group-actions-{{ sg.key }}" tabindex="-1" aria-label="One answer for all of them">
     {% call answer("As they are now" if n > 1 else "As it is now") %}
-    <div class="answer-do"><button type="submit" name="action" value="accept" class="button-secondary" data-role="accept">{% if sg.accepts == n %}{{ "It looks right" if n == 1 else ("Both look right" if n == 2 else "All " ~ n ~ " look right") }}{% else %}{{ sg.accepts }} of the {{ n }} {{ "looks" if sg.accepts == 1 else "look" }} right{% endif %}</button></div>
+    <div class="answer-do"><button type="submit" name="action" value="accept" class="button-secondary" data-role="accept">{% if sg.doubt %}Keep {{ sg.doubt.read }}{% if n > 1 %} in all {{ n }}{% endif %}{% elif sg.accepts == n %}{{ "It looks right" if n == 1 else ("Both look right" if n == 2 else "All " ~ n ~ " look right") }}{% else %}{{ sg.accepts }} of the {{ n }} {{ "looks" if sg.accepts == 1 else "look" }} right{% endif %}</button></div>
     {% endcall %}
+    {% if sg.doubt %}
+    {% call answer("The other reading") %}
+    <div class="answer-do"><button type="submit" name="action" value="other_reading" class="button-secondary" data-role="other">Use {{ sg.doubt.other }}{% if n > 1 %} in all {{ n }}{% endif %}</button></div>
+    {% endcall %}
+    {% endif %}
   </ol>
 {% endcall %}
 {% endif %}

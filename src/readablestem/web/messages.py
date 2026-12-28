@@ -266,6 +266,9 @@ CHECK_MESSAGES: dict[tuple[str, str], str] = {
         "A second check of this page found a possible error here. If it is right, correct this "
         "item."
     ),
+    ("page.second_look", "second_look_noted"): (
+        "This may be read aloud in a way that is easy to misunderstand. The doubt is listed below."
+    ),
     ("page_reader.omitted_words", "words_omitted"): (
         "Some words on this page may be missing. This is about the whole page, not only this "
         "item: compare the page with your PDF and add what is missing."

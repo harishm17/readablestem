@@ -26,10 +26,12 @@ decision is open and for the proposal the other reading was made against.
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass
 
 from markupsafe import Markup
 
+from readablestem.core import triage
 from readablestem.core.types import (
     Element,
     FigureFix,
@@ -40,6 +42,7 @@ from readablestem.core.types import (
     SymbolAlternative,
 )
 from readablestem.pipeline import reading_alternatives
+from readablestem.pipeline.checked_words import join_words
 from readablestem.pipeline.speech import CAP, in_full_words
 from readablestem.pipeline.validate import has_errors
 from readablestem.web.mathml import try_sanitize_mathml
@@ -338,6 +341,40 @@ def doubts_of(
             stands = _stands(reading, texts)
         found.append(DoubtNote(reading, alt, stands and not again, again))
     return list(dict.fromkeys(found))
+
+
+@dataclass(frozen=True)
+class SharedDoubt:
+    """The symbols that several places of a page are all unsure of, named for one question."""
+
+    read: str  # "“Greek omega”", as the student page has them
+    other: str  # "“the letter w”"
+    many: bool  # more than one symbol
+
+
+def shared_doubt(
+    places: Iterable[tuple[Fix, Element | None]],
+) -> SharedDoubt | None:
+    """What the waiting `places` of one group ask (`triage.join_places`), or None when one of them
+    asks about anything else."""
+    pairs: list[tuple[str, str]] = []
+    for fix, element in places:
+        symbols = triage.doubted_symbols(fix, element)
+        if symbols is None:
+            return None
+        pairs += sorted(symbols - set(pairs))
+    if not pairs:
+        return None
+    read, other = [], []
+    for symbol, option in pairs:
+        named = reading_alternatives.symbol_of(symbol, option)
+        read.append(f"“{_name(named, symbol)}”")
+        other.append(f"“{_name(named, option)}”")
+    return SharedDoubt(
+        join_words(list(dict.fromkeys(read))),
+        join_words(list(dict.fromkeys(other))),
+        len(pairs) > 1,
+    )
 
 
 ASKED_CHARS = 40  # a longer reading is not put into the question

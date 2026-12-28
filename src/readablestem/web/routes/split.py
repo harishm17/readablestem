@@ -1216,8 +1216,8 @@ class SplitBuilder:
         why = why_asked(lead) if decision.open else None
         same = same_group_view(self.result, decision.key, self.items, self.elements, why)
         panel.same = same
-        panel.why = why
-        panel.question = "Do these places match the PDF?"
+        panel.why = None if same.doubt else why  # (the question says it)
+        panel.question = same.question
         panel.show_on_page = self.url(
             item=decision.key, page=same.page, anchor=f"box-{lead.element_id}"
         )

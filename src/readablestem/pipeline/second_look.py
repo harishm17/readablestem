@@ -4,9 +4,10 @@ the student will get it (`feature_second_look`; docs/page-reader.md, "The second
 The page reader reads the picture and writes the page; nothing after it sees both. So once the
 whole document is built, one call for each such page gets the page's picture and the finished page
 as two numbered lists (`page_listing`: what is shown, what a screen reader says) and names
-only what would mislead a student. Each finding is a required decision on the element its line was
-made from: the review card says what the version says, what the page shows and why it matters. The
-check changes no word of the page.
+only what would mislead a student. Each finding is on the element its line was made from, and the
+review card says what the version says, what the page shows and why it matters. It is a required
+decision, or a note where the check is unsure and only of how the page is said
+(`PageFinding.asks`). The check changes no word of the page.
 
 The answer is untrusted text: it is parsed into `PageFinding`, its lengths are capped, and it is
 shown to the reviewer only. Nothing of it is logged. An answer that cannot be read, a model error
@@ -65,6 +66,7 @@ TIMEOUT_S: Final = 150.0
 
 SOURCE: Final = "second_look"  # `triage.SOURCES`
 CODE: Final = "second_look"  # `triage.REASONS`
+NOTED_CODE: Final = "second_look_noted"  # ... and the note
 _CHECK: Final = "page.second_look"
 
 # Kept of one page's answer: more findings than this say the page as a whole is wrong, and the
@@ -297,10 +299,10 @@ def raise_findings(
     fixes: Mapping[str, Fix],
 ) -> list[Fix]:
     """Put each finding on its element (`Element.findings`, in place in `elements`) and give the
-    fixes that ask for the decision on them. An element with no fix gets one, as for words the
-    page lost (`notices.not_on_page_decisions`); an accepted fix becomes the decision, keeping
-    what it holds; one that already waits for a person, or was kept as it was, keeps its own
-    decision, and the findings are shown on its card."""
+    fixes that ask for the decision on them, or hold the note. An element with no fix gets one, as
+    for words the page lost (`notices.not_on_page_decisions`); an accepted fix becomes the
+    decision, keeping what it holds; one that already waits for a person, or was kept as it was,
+    keeps its own decision, and the findings are shown on its card."""
     known = {element.id: element for element in elements}
     found: dict[str, list[PageFinding]] = {}
     for look in looks:
@@ -313,8 +315,11 @@ def raise_findings(
         if element.id not in found:
             continue
         elements[i] = element.model_copy(update={"findings": found[element.id]})
-        check = Check(name=_CHECK, passed=False, severity="warning", code=CODE)
         own = fixes.get(element.id)
+        if not any(finding.asks for finding in found[element.id]):
+            asked.append(_noted(element, own))
+            continue
+        check = Check(name=_CHECK, passed=False, severity="warning", code=CODE)
         if own is None:
             asked.append(
                 Fix(
@@ -336,6 +341,15 @@ def raise_findings(
             decision.review = "required"  # (a doubt of the reader's waits with a lower tier)
         asked.append(decision)
     return asked
+
+
+def _noted(element: Element, own: Fix | None) -> Fix:
+    """The element's fix with the note on it: an optional item, unless it is a decision already."""
+    note = Check(name=_CHECK, passed=False, severity="warning", code=NOTED_CODE)
+    if own is None:
+        own = Fix(element_id=element.id, kind=element.kind, status=Status.ACCEPTED)
+    tier = "optional" if own.review == "none" else own.review
+    return own.model_copy(update={"checks": [*own.checks, note], "review": tier})
 
 
 def summary_of(looks: Sequence[Look]) -> SecondLookSummary:

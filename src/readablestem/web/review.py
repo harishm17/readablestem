@@ -128,6 +128,7 @@ DESCRIBE = "describe"
 # structural writes of the decision route (`routes.edits.read_again`, `not_an_equation`),
 # undone as one entry.
 REREAD = "reread"
+OTHER_READING = "other_reading"  # the other reading of a symbol, in every place of a group
 NOT_EQUATION = "not_equation"
 # The `ReviewEdit.action` of those two writes: Undo of one lands on the item, not on the page tools.
 ITEM_WRITES = frozenset({"read_again", NOT_EQUATION})
@@ -662,9 +663,12 @@ def offered_latex(
     if reading is None or fix.equation is None or fix.equation.latex != reading.latex:
         return set()
     return {
-        reading.apply(i, j)
-        for i, symbol in enumerate(reading.symbols)
-        for j in range(len(symbol.options))
+        reading.apply_all(),  # (one answer for every place of a page: `apply_to_waiting`)
+        *(
+            reading.apply(i, j)
+            for i, symbol in enumerate(reading.symbols)
+            for j in range(len(symbol.options))
+        ),
     }
 
 
@@ -1632,15 +1636,41 @@ def is_kept_image(fix: Fix) -> bool:
     return fix.kind is Kind.FIGURE and fix.reason in KEPT_IMAGE_REASONS
 
 
-def apply_to_waiting(result: DocumentResult, group_key: str) -> GroupOutcome:
+def doubt_shared(result: DocumentResult, group_key: str) -> reading_chips.SharedDoubt | None:
+    """The symbols the waiting places of a group are all unsure of; None for any other group."""
+    elements = {e.id: e for e in result.elements}
+    waiting = [f for f in group_members(result, group_key) if f.pending]
+    return reading_chips.shared_doubt((f, elements.get(f.element_id)) for f in waiting)
+
+
+def _use_other(result: DocumentResult, fix: Fix) -> list[ReviewChange]:
+    """The place with the other reading of each doubted symbol, as an ordinary edit; nothing when
+    the edit is refused, so the place is still asked about on its own."""
+    element = next((e for e in result.elements if e.id == fix.element_id), None)
+    if element is None or element.alternatives is None:
+        return []
+    form = {"latex": element.alternatives.apply_all(), "origin": CHOICE_ORIGIN}
+    try:
+        return apply_review(result, fix.element_id, "edit", form).every
+    except ReviewInvalid:
+        return []
+
+
+def apply_to_waiting(
+    result: DocumentResult, group_key: str, *, other: bool = False
+) -> GroupOutcome:
     """The one answer of a group for every place of it still waiting: kept images are kept as
     they are, marked "Not converted" (each one's "Keep as picture"), and places with the same
-    doubt and the same answer are accepted. One that cannot be accepted as it is (`can_accept`)
-    is left waiting. Raises LookupError for an unknown group."""
+    doubt are accepted, or with `other` get the other reading of the symbols they are all unsure
+    of (`doubt_shared`). One that cannot be answered so is left waiting. Raises LookupError for an
+    unknown group."""
     members = group_members(result, group_key)
     if not members:
         raise LookupError(group_key)
     waiting = [f for f in members if f.pending]
+    if other:
+        changes = [change for f in waiting for change in _use_other(result, f)]
+        return GroupOutcome(changes, [f for f in waiting if f.pending])
     if is_page_group_key(group_key):
         taken, action = waiting, "reject"
     else:

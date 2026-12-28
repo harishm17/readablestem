@@ -261,7 +261,7 @@
   {% for n in sg.notices %}{{ notice_box(n.kind, body=n.message, role="status") }}{% endfor %}
   <article class="fix-card heading-group" aria-labelledby="{{ sg.anchor }}-title">
     <h4 id="{{ sg.anchor }}-title">{{ sg.kind|capitalize }} <span class="meta">on page {{ sg.page }}</span></h4>
-    {% if sg.why %}<p class="why">{{ sg.why }}</p>{% endif %}
+    {% if sg.why and not sg.doubt %}<p class="why">{{ sg.why }}</p>{% endif %}
     {{ same_places(sg, own_place, hidden_fields(), page=true) }}
     {{ member_cards(sg, "Answer them one by one (" ~ sg.members|length ~ ")") }}
     {{ report_link(job.id, sg.key, sg.kind) }}

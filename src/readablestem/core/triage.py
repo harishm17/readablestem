@@ -378,6 +378,8 @@ REASONS: tuple[Reason, ...] = (
     *_rows(NOTE, _ALL, "doubt_noted"),
     # a second model call that saw the finished page beside its picture says a part is wrong
     *_rows(READERS, _ALL, "second_look"),
+    # ... or is unsure how a part is said, which no picture settles (`PageFinding.asks`)
+    *_rows(NOTE, _ALL, "second_look_noted"),
     # the page reader said a figure's description cannot give what the task needs
     *_rows(NOTHING_MADE, _F, "description_not_enough"),
     *_rows(LAYOUT, _P, "text.rtl_order", "text.option_labels"),
@@ -682,21 +684,50 @@ def _answer(fix: Fix, element: Element) -> tuple[object, ...] | None:
     return None
 
 
+def doubted_symbols(fix: Fix, element: Element | None) -> frozenset[tuple[str, str]] | None:
+    """The (reading, other reading) pairs an equation is asked about, when they are all it is
+    asked about and each has one other reading that can be put in its place; else None."""
+    choices = element.alternatives if element is not None else None
+    if element is None or choices is None or element.findings or fix.equation is None:
+        return None
+    if fix.equation.other_latex or fix.equation.latex != choices.latex:
+        return None
+    if tier_reasons(fix) != ["reader_doubt"] or len(choices.symbols) != len(element.doubts):
+        return None
+    if any(len(s.options) != 1 for s in choices.symbols):
+        return None
+    if any(d.aside or not d.alt for d in element.doubts):
+        return None
+    return frozenset((d.reading, d.alt) for d in element.doubts)
+
+
 def join_places(fixes: Iterable[Fix], elements: Iterable[Element]) -> None:
-    """One cause, one card: the waiting decisions of one page with the same doubt and the same
-    answer share a `Fix.group_key`. A page, because the card shows every place and one look has
-    to take them in. Each place keeps its own fix, so it can still be answered alone."""
+    """One cause, one card: the waiting decisions of one page with the same doubt share a
+    `Fix.group_key`: places with the same answer, and formulas unsure of the same symbol
+    ("ω or w" in nine of them; a formula with two such symbols links the two). A page, because the
+    card shows every place and one look has to take them in. Each place keeps its own fix, so it
+    can still be answered alone."""
     by_id = {element.id: element for element in elements}
     places: dict[tuple[object, ...], list[Fix]] = {}
+    linked: list[tuple[int, set[tuple[str, str]], list[Fix]]] = []  # page, symbols, places
     for fix in fixes:
         element = by_id.get(fix.element_id)
         if element is None or fix.group_key or not fix.pending or tier_for(fix) != "required":
+            continue
+        symbols = doubted_symbols(fix, element)
+        if symbols is not None:
+            joined, members = set(symbols), [fix]
+            for other in [g for g in linked if g[0] == element.page and g[1] & symbols]:
+                linked.remove(other)
+                joined |= other[1]
+                members = [*other[2], *members]
+            linked.append((element.page, joined, members))
             continue
         answer = _answer(fix, element)
         if answer is not None:
             question = (element.page, tuple(tier_reasons(fix)), *answer)
             places.setdefault(question, []).append(fix)
-    for members in places.values():
+    for members in [*places.values(), *(group[2] for group in linked)]:
         if len(members) > 1:
             for fix in members:
                 fix.group_key = SAME_GROUP_PREFIX + members[0].element_id

@@ -452,7 +452,8 @@ def _tex(node: Node) -> str:
     match node.tag:
         case "mfrac":
             bare = re.fullmatch(r"0(\.0*)?[a-z]*", node.get("linethickness"))
-            return f"\\{'binom' if bare else 'frac'}{{{a}}}{{{b}}}"
+            # (`\\binom` would print brackets of its own beside the ones the formula has)
+            return f"{{{a} \\atop {b}}}" if bare else f"\\frac{{{a}}}{{{b}}}"
         case "menclose":
             inner, notation = " ".join(made), node.get("notation")
             if "strike" in notation:
