@@ -3231,7 +3231,8 @@ stylesheet, held to its box. A page the result no longer has makes
 `tests/test_demo_compare.py` fail.
 
 `/demo` and `/demo/compare` are the same for every signed-out visitor until the server restarts, so each is
-made once and kept (`AppContext.fixed_pages`; `fixed` of `public_page`). A new demo file shows after a restart.
+made once and kept (`AppContext.fixed_pages`; `fixed` of `public_page`). A new demo file, or a changed
+stylesheet on `/demo/compare`, shows after a restart.
 The other public pages are not kept: some depend on what the sandbox probe finds after the start.
 
 After converting the demo again (`readablestem demo build`, [eval.md](eval.md) "Public demo"):

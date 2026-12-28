@@ -386,15 +386,23 @@ def _file(shown: Comparison, name: str) -> Path:
 
 
 def write_pictures() -> int:
-    """Draw every picture of the page into `PICTURES_DIR`, for the image build; how many. Raises
-    RenderFailed: one that cannot be drawn there could not be drawn for a visitor either."""
+    """Draw every picture of the page into `PICTURES_DIR`, for the image build; how many. One that
+    fails is drawn once more, then an error names it: it could not be drawn for a visitor
+    either."""
     shown = comparison()
     if shown is None:
         return 0
     for name in shown.pictures:
         file = _file(shown, name)
         file.parent.mkdir(parents=True, exist_ok=True)
-        file.write_bytes(_draw(shown, name))
+        try:
+            png = _draw(shown, name)
+        except page_images.RenderFailed:  # a busy builder, perhaps: one bad moment stops no release
+            try:
+                png = _draw(shown, name)
+            except page_images.RenderFailed as exc:
+                raise RuntimeError(f"the demo's picture {name} was not drawn: {exc}") from exc
+        file.write_bytes(png)
     return len(shown.pictures)
 
 
