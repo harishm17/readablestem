@@ -140,8 +140,12 @@ def _is_title(node: Node | str) -> bool:
 
 
 def _is_block(node: Node | str) -> bool:
-    """No list, which stands inside the item before it wherever it is."""
-    return node.tag not in {"ol", "ul"} if isinstance(node, Node) else bool(node.strip())
+    """Does it stand on its own? Not a list, a formula on its own line or the rest of a sentence
+    after one, which belong to the item before them wherever it is."""
+    if isinstance(node, Node) and node.tag != "p":
+        return node.tag not in {"ol", "ul"}
+    text = (node.text() if isinstance(node, Node) else node).strip()
+    return bool(text) and not _is_display(node) and not text[0].islower()
 
 
 def _tail(nodes: Sequence[Node | str], labels: _Labels, run: list[int], stop: int) -> int:

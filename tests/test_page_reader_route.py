@@ -742,14 +742,15 @@ def test_what_stands_after_or_inside_a_numbered_problem_keeps_its_own_place_and_
         "<p>Solution. B.</p><p><b>Problem 2.</b> Stop.</p><h2>Words</h2>"
         '<p lang="es">1. Tengo hambre.</p><p>I am hungry.</p><p lang="es">2. Tengo sed.</p>'
         "<p>I am thirsty.</p><p>Hand it in.</p><h2>Sums</h2>"
-        r"<p>(a) \[x+y=1\]</p><p>(b) \[x-y=2\]</p></page_html><page_report>{}</page_report>"
+        r"<p>(a) \[x+y=1\]</p><p>(b) \[x-y=2\]</p><p>and so on.</p><p>The end.</p>"
+        "</page_html><page_report>{}</page_report>"
     )
     by_text = {e.text: e for e in result.elements if e.text}
-    assert by_text["Solution. B."].item_level == 1
+    assert by_text["Solution. B."].item_level == by_text["and so on."].item_level == 1
     assert by_text["I am hungry."].item_level == by_text["I am thirsty."].item_level == 1
     assert by_text["Tengo hambre."].lang == "es"
     assert by_text["I am hungry."].lang is None
-    for flat in ("Problem 2. Stop.", "Hand it in."):
+    for flat in ("Problem 2. Stop.", "Hand it in.", "The end."):
         assert by_text[flat].kind is Kind.PARAGRAPH
         assert by_text[flat].item_level is None
     doubted = next(e for e in result.elements if e.kind is Kind.PARAGRAPH and e.text)
