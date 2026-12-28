@@ -370,7 +370,7 @@ def test_every_gold_equation_has_speech():
         (r"\neg\bot", "not bottom"),
         (
             r"\frac{\bot}{x} + E_{1\bot}",
-            "the fraction bottom over x end fraction plus cap E sub 1 perp end sub",
+            "the inference from bottom, infer x end inference plus cap E sub 1 perp end sub",
         ),
         (r"W^{\bot\bot}", "cap W superscript perp perp"),
         (r"0.\overline{36} + .\dot{3}", "0 point 36 bar plus point 3 dot"),
@@ -397,6 +397,42 @@ def test_every_gold_equation_has_speech():
         (
             r"\gamma^1 \gamma^{2\dagger}",
             "gamma superscript 1 end superscript gamma superscript 2 dagger end superscript",
+        ),
+        # genotypes, alleles, minutes and fraction signs
+        (
+            r"\mathrm{BB} + \mathrm{Bb} + \mathrm{mM} + \mathrm{AB}",
+            "cap B cap B plus cap B b plus m M plus A B",
+        ),
+        (r"X^N X^n", "cap X superscript cap N end superscript cap X superscript n"),
+        (
+            r"\mathrm{\mu M\ min^{-1}} + x_{\min}",
+            "mu cap M min to the power minus 1 end power plus x sub minimum",
+        ),
+        (r"½ V", "one half cap V"),
+        # columns of an aligned row, and a function of values set one below the other
+        (
+            r"\begin{aligned} x &+ 2y &- z &= 3, & w &= 1 & (1) \end{aligned}",
+            "x plus 2 y minus z equals 3 comma w equals 1, open parenthesis 1 close parenthesis",
+        ),
+        (
+            r"\min \begin{cases} a + 1 \\ b \end{cases}",
+            "minimum of the values, row 1: a plus 1; row 2: b; end values",
+        ),
+        (
+            r"\left\{ \begin{array}{l} x = 1 \\ y = 2 \end{array} \right.",
+            "system: row 1: x equals 1; row 2: y equals 2; end system",
+        ),
+        # a rule of inference is no quotient, and its label no power
+        (
+            r"\frac{\dfrac{[\varphi \wedge \psi]^1}{\varphi} \quad \varphi \to \chi}{\chi}",
+            "the inference from the inference from open bracket phi and psi close bracket"
+            " superscript 1 end superscript, infer phi end inference, phi right arrow chi, infer"
+            " chi end inference",
+        ),
+        (
+            r"\frac{P(\neg A)}{[a + b]^2}",
+            "the fraction cap P open parenthesis not cap A close parenthesis over open bracket a"
+            " plus b close bracket squared end fraction",
         ),
     ],
 )

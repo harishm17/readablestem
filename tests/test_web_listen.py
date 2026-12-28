@@ -4,6 +4,8 @@ a slide deck, languages), and that LaTeX never reaches it."""
 
 from __future__ import annotations
 
+import pytest
+
 from readablestem.pipeline import listening
 from readablestem.web import listen
 
@@ -112,6 +114,26 @@ def test_block_equation_is_spoken_with_its_label_never_as_latex():
     eq = next(i for i in items if i.kind == "equation")
     assert eq.say == "Equation 2.4: v equals d over t"
     assert eq.role == "Equation 2.4"
+
+
+@pytest.mark.parametrize(
+    "words, spoken",
+    [
+        ("Hence n is even. BOX", "end of proof"),
+        ("By Lemma 3, it is closed. BOX", "end of proof"),
+        ("Fill in 3 + 4 = BOX", "square"),
+        ("The symbol BOX is a square.", "square"),
+        ("Is 7 a prime number? BOX", "square"),
+        ("1. BOX", "square"),
+    ],
+)
+def test_a_box_after_the_last_sentence_ends_the_proof(words, spoken):
+    box = "<math><mi>□</mi></math>"
+    [text] = said(listen.build_transcript(doc(f"<main><p>{words.replace('BOX', box)}</p></main>")))[
+        -1:
+    ]
+    assert ("end of proof" in text) == (spoken == "end of proof")
+    assert spoken in text
 
 
 def test_unreadable_math_is_said_honestly_not_skipped():
