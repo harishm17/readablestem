@@ -10,7 +10,8 @@ itself, once, in the background, when it starts and LaTeXML is in the image
 - the switch for everything that would run LaTeXML: `FEATURE_LATEX_SOURCE`
   takes effect only while
   `SandboxStatus.allows_source()` is true, that is, only when the last probe PASSED with
-  `--require-latexml` semantics. Until it has finished, after a FAIL, or after a timeout, such an
+  `--require-latexml` semantics. An upload that comes while it runs waits for its answer
+  (`SandboxStatus.answered`). After a FAIL, a timeout or too long a wait, such an
   upload gets the existing 503 `source_unavailable` answer. A flag switched on by mistake can
   therefore never run LaTeXML unsandboxed or under a failed probe.
 
@@ -25,6 +26,8 @@ import threading
 from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
+
+import anyio
 
 from readablestem.web.logsafe import log_event
 
@@ -71,6 +74,18 @@ class SandboxStatus:
     def allows_source(self) -> bool:
         """Whether LaTeX source may be taken and converted: the last probe passed."""
         return self.state == "pass"
+
+    def offers_source(self) -> bool:
+        """Whether the pages offer LaTeX source: it is taken, or it will be if the probe that
+        still runs passes (an upload sent meanwhile waits: `answered`)."""
+        return self.state in ("pass", "running")
+
+    async def answered(self, timeout_s: float) -> None:
+        """Wait until the probe is not running any more, at most `timeout_s`. On the event loop,
+        so that no thread is held."""
+        with anyio.move_on_after(timeout_s):
+            while self.state == "running":
+                await anyio.sleep(0.05)
 
     def public(self) -> dict[str, object]:
         """What `/healthz/ops` shows: the state, the checks (names and one-word answers), the

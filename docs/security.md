@@ -381,7 +381,7 @@ killer are what is left behind it. The caller kills the group at a wall-clock li
 fallback (a plain child of the web process shares its user, so it could read the web process's
 files). Whether the platform allows it is checked on the deployed
 image by `readablestem ops sandbox-probe` (docs/operations.md, "Sandbox probe"; the web process also runs it at start-up and LaTeX source is
-refused with a 503 unless it passed, `web/sandbox_status.py`); a FAIL there means
+refused with a 503 unless it passed; an upload that comes while it runs waits for it first, `web/sandbox_status.py`); a FAIL there means
 LaTeX upload must stay off. In production (2026-11-04) the probe passes on the Landlock backend, so `FEATURE_LATEX_SOURCE`
 is on. `FEATURE_WORD_SOURCE` (off) puts pandoc on an uploaded Word file: it is given a rebuilt working copy and never the upload (`source/docx_package.py`), runs under the same sandbox and lock, with `--sandbox` and limits of its own, and each of a zip bomb, a member name that leaves the package, an outside reference in a relationship, a macro part, an embedded object and an XML entity is refused or made inert before pandoc sees the file (`tests/workflows/test_wf49_hostile_input.py`). The residual risks below, and under "Residual risks, accepted for the beta", still hold.
 

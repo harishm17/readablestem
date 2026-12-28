@@ -58,8 +58,8 @@ def _features(request: Request) -> dict[str, object]:
         # Which Office kinds become a PDF, named only when converted (ux-instructor row 21).
         **office_convert.office_context(office_convert.input_kinds(settings), ctx.word_source_on),
         "word_export": export_docx.available(),  # Word downloads need pandoc on the server
-        # .tex and project zips: off by default, and only once the sandbox probe has passed
-        "latex_source": settings.feature_latex_source and ctx.sandbox.allows_source(),
+        # .tex and project zips: off by default, and not where the sandbox probe failed
+        "latex_source": ctx.latex_source_on,
         # A .docx read from the file itself and kept as uploaded (FEATURE_WORD_SOURCE)
         "word_source": ctx.word_source_on,
     }
