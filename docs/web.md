@@ -3251,7 +3251,8 @@ The other public pages are not kept: some depend on what the sandbox probe finds
 the first person on each kind of page does not wait for that. The templates are compiled while the image is
 built (`readablestem ops page-templates` in the Dockerfile), which fails when one does not compile. Loading
 them takes about 0.2 s of the start, logged as `pages_warm`. Compiled code that is missing, damaged or of another text is not used:
-the template is compiled again (`compiled_template_unreadable` when it is damaged). A template that cannot be
+the template is compiled again (some damage is logged as
+`compiled_template_unreadable`). A template that cannot be
 compiled at the start is logged (`template_broken`), and only its own pages fail. A checkout has no compiled
 templates and compiles each at first use.
 
