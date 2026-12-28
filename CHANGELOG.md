@@ -87,6 +87,9 @@
   mostly the model's, so it hardly changes.
 - A page with thousands of notes or marks no longer holds up a conversion: one with 4,000 takes 10 seconds of
   work, not 53.
+- Turning a page while comparing a document with its PDF takes about 10 ms of server time at any length, not 340 for
+  100 pages. The whole document is read once for each version, not at every page. The small picture of the student
+  page on a document's own page is cut sooner too.
 
 ## Pipeline 0.5.42, render 19 (2026-12-27): the whole site redrawn and reworded, and review asks only what matters
 

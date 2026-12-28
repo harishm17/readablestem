@@ -865,8 +865,8 @@ only by comparing the result with the pages. It reaches no other document or acc
   answers 404 immediately, and the hourly purge (cron, with the worker as a backstop) deletes
   the job, its blobs and review edits. `test_web_jobs.py` checks the deadline each choice gives
   and that a document past it is not served, `test_ops_retention.py` what the purge deletes.
-  "Delete this document" removes the same rows at once. What the web process keeps of a draft and
-  its equations in memory (`web/drafts.py`) goes with it, or 5 minutes after it was last asked for where another process
+  "Delete this document" removes the same rows at once. What the web process keeps of a draft, its
+  equations, or a finished file being compared page by page in memory (`web/drafts.py`) goes with it, or 5 minutes after it was last asked for where another process
   deleted the document; no request reaches it once the row is gone.
 - The same clock covers what is made from a document: a large file kept while its pages are
   chosen (`pending_uploads`, `RETENTION_HOURS` after it was made), the answer page of a
