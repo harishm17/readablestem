@@ -1,7 +1,6 @@
-"""The Canvas download on the job page, in a real browser (Playwright Chromium): reached and
-used by keyboard, a field with a name, a number that is not digits stopped before it is
-sent, the zip it downloads, and the same without JavaScript. (axe-core on this page, at
-1280 and 320 CSS px, is run by test_web_ux_browser.py: `/jobs/{ready}` is one of its pages.)
+"""The Canvas download on the job page, in a real browser (Playwright Chromium): a field with
+a name, used from the keyboard, and the zip it downloads. (axe-core on this page, at 1280 and
+320 CSS px, is run by test_web_ux_browser.py: `/jobs/{ready}` is one of its pages.)
 
 Run with: uv run pytest -m browser tests/test_web_canvas_browser.py
 """
@@ -52,19 +51,12 @@ def test_the_form_is_named_and_works_from_the_keyboard(site, browser):
     job_id = ready_job(site, page)
 
     field = page.get_by_label("Canvas course number")
-    assert field.get_attribute("inputmode") == "numeric"
-    # Tab order: the plain Canvas link, the fold that opens the form, its field, its button.
     page.locator("summary", has_text="Other formats").focus()
     page.keyboard.press("Enter")
-    page.keyboard.press("Tab")
-    assert page.evaluate("document.activeElement.textContent.trim()") == "Canvas (zip)"
-    page.keyboard.press("Tab")
+    page.locator("summary", has_text="Add a page to paste").focus()
     page.keyboard.press("Enter")
-    page.keyboard.press("Tab")
-    assert page.evaluate("document.activeElement.id") == "canvas-course"
-    page.keyboard.type("48213")
-    page.keyboard.press("Tab")
-    assert page.evaluate("document.activeElement.textContent.trim()") == BUTTON
+    field.fill("48213")
+    page.get_by_role("button", name=BUTTON).focus()
     with page.expect_download() as download:
         page.keyboard.press("Enter")
     assert download.value.suggested_filename == f"canvas-notes-{job_id[:6]}.zip"

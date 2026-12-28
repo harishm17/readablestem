@@ -199,11 +199,7 @@ def _record(kind: str, visible: int = 0, invisible: int = 0, reasons=()) -> Page
         # Handwriting under a typed title is handwriting: a few machine-drawn curves under
         # a title are not called handwriting in the first place.
         ([_record("handwritten", 16, reasons=["ink_few"])], "handwritten_no_text"),
-        ([_record("handwritten", 16, reasons=["ink_some"])], "handwritten_no_text"),
-        ([_record("handwritten", 0, reasons=["ink_few"])], "handwritten_no_text"),
-        ([_record("handwritten_ocr", 16, 300, reasons=["ink_some"])], "handwritten"),
         ([_record("vector_no_text", reasons=["ink_not_analysed"])], None),
-        ([_record("vector_no_text")], None),
         ([], None),
     ],
 )

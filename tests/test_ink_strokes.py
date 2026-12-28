@@ -170,9 +170,9 @@ def draw_ink(
                     shape.finish(fill=colour, color=None)
             if packed:
                 shape.finish(fill=colour, color=None)
-        elif style.startswith("outline"):
+        elif style == "outline":
             shape.draw_polyline(_ribbon(stroke, width))
-            shape.finish(fill=colour, color=None, closePath=True)  # packed: one path each too
+            shape.finish(fill=colour, color=None, closePath=True)
         else:
             raise AssertionError(style)
     shape.commit()
@@ -199,7 +199,6 @@ STYLES = [
     ("samples", 0.3, 1.5),
     ("samples_packed", 0.3, 1.5),
     ("outline", 0.9, 1.7),
-    ("outline_packed", 0.9, 1.7),
 ]
 
 

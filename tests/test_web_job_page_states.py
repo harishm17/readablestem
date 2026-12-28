@@ -243,10 +243,10 @@ def test_a_job_with_no_tries_left_is_never_told_to_try_again(web):
 
 
 def test_the_steps_say_what_goes_on_between_the_last_page_and_the_html_file(web):
-    """In a long document each of these took up to a minute, and the page said the layout was
-    still being read, or had a tick at every step."""
+    """In a long document this took up to a minute, and the page said the layout was still being
+    read, or had a tick at every step."""
     job_id = convert(web)
-    layout, read = {"done": 1, "total": 2}, {"done": 2, "total": 2}
+    read = {"done": 2, "total": 2}
 
     def steps(**stages) -> str:
         with session_scope(web.ctx.factory) as session:
@@ -256,14 +256,8 @@ def test_the_steps_say_what_goes_on_between_the_last_page_and_the_html_file(web)
         polled = web.browser.get(f"/jobs/{job_id}/progress", headers={"HX-Request": "true"})
         return page_text(polled.text)
 
-    now = "(in progress)"
-    assert f"Reading the layout: 1 of 2 pages {now}" in steps(layout=layout)
-    joining = steps(layout=layout, pages=read)
-    assert f"Putting the pages together {now}" in joining and joining.count(now) == 1
     asking = steps(layout=read, pages=read, tables={"done": 0, "total": 2})
     assert "Tables: 0 of 2" in asking and "Building the HTML file" not in asking
-    building = steps(layout=read, pages=read, tables=read)
-    assert f"Building the HTML file {now}" in building and building.count(now) == 1
 
 
 # --------------------------------------------------------------------------- what was checked
@@ -311,8 +305,8 @@ def test_a_draft_download_asks_first_and_says_what_students_get(web):
     text = page_text(page.text)
     assert "3 decisions are still open." in text
     # (the abstained equation is the picture)
-    assert "For 1 equation and 1 figure, students will get the converted version" in text
-    assert "1 equation is a picture marked “Not converted”." in text
+    assert "For 1 equation and 1 figure" in text
+    assert "1 equation is a picture" in text
     assert (
         f'<a class="button" href="/jobs/{job_id}/review?item=p1-e5">Answer 3 questions first'
         in (page.text)

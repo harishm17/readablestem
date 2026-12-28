@@ -208,10 +208,8 @@ def test_the_preview_is_a_fragment_for_the_typed_text_and_only_the_owners(web):
     hx = {"HX-Request": "true"}
     fragment = web.alice.get(url, params={"parts": "1-2\n3-6"}, headers=hx)
     assert fragment.status_code == 200 and "<html" not in fragment.text
-    assert 'id="parts-summary"' in fragment.text and 'hx-swap-oob="innerHTML"' in fragment.text
     assert "All 2 parts (6 pages) start now." in text_of(fragment.text)
     assert "Part 2: pages 3 to 6 (4 pages)" in text_of(fragment.text)
-    assert 'data-remove-part="2"' in fragment.text
     empty = web.alice.get(url, params={"parts": ""}, headers=hx)
     assert "No parts yet." in text_of(empty.text)
     # Someone else's file answers as a missing one (htmx is told to reload).

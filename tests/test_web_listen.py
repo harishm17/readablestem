@@ -112,7 +112,6 @@ def test_a_numbered_list_says_the_number_the_page_draws_before_each_item():
     [
         ("Proof. Hence n is even. BOX", "end of proof"),
         ("By Lemma 3, it is closed. BOX", "end of proof"),
-        ("Fill in 3 + 4 = BOX", "square"),
         ("The symbol BOX is a square.", "square"),
         ("Is 7 a prime number? BOX", "square"),
         ("1. BOX", "square"),

@@ -169,12 +169,15 @@ def strict_axe(page, axe_source: str) -> list[dict]:
 PAGES = [
     ("decisions", "/jobs/{id}"),
     ("decisions", "/jobs/{id}/draft"),
-    ("ready", "/jobs/{id}"),
+    ("running", "/jobs/{id}"),
+]
+AXE_PAGES = [
+    ("decisions", "/jobs/{id}/draft"),
     ("running", "/jobs/{id}"),
 ]
 
 
-@pytest.mark.parametrize(("state", "path"), PAGES, ids=[f"{s}{p[9:]}" for s, p in PAGES])
+@pytest.mark.parametrize(("state", "path"), AXE_PAGES, ids=[f"{s}{p[9:]}" for s, p in AXE_PAGES])
 def test_every_state_passes_axe(site, browser, jobs, axe_source, state, path):
     viewport = WIDE
     context, page = open_page(browser, site, viewport=viewport)

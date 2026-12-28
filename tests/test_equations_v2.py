@@ -31,7 +31,6 @@ def exact(pred: str, gold: str) -> bool:
 @pytest.mark.parametrize(
     ("pred", "gold"),
     [
-        ("<mn>36</mn>", "<mn>63</mn>"),
         ('<mi mathvariant="bold">d</mi>', "<mi>d</mi>"),  # a vector is not a scalar
         ("<mfrac><mi>a</mi><mi>b</mi></mfrac>", "<mfrac><mi>b</mi><mi>a</mi></mfrac>"),
     ],

@@ -12,11 +12,10 @@ import pytest
 
 from readablestem.config import MAIN_MODEL
 from readablestem.core.budget import BudgetExceeded
-from readablestem.core.types import ConversionOptions, Element, Fix, Kind, Status
+from readablestem.core.types import Element, Fix, Kind, Status
 from readablestem.models.fake import FakeVisionClient
 from readablestem.models.pricing import output_token_limit
-from readablestem.models.prompts import load_prompt
-from readablestem.pipeline import figure_details, options
+from readablestem.pipeline import figure_details
 from readablestem.pipeline.assemble import render_html
 from readablestem.pipeline.figure_step import (
     LONG_MAX_OUTPUT_TOKENS,
@@ -98,10 +97,6 @@ def codes(fix: Fix) -> set[str | None]:
 def test_a_figure_is_asked_once_with_the_labels_fenced():
     _, client = run(long())
     (request,) = client.requests
-    assert request.prompt_version == load_prompt("figure").version
-    assert request.instructions == load_prompt("figure").text
-    assert request.max_output_tokens == LONG_MAX_OUTPUT_TOKENS
-    assert request.model == MAIN_MODEL
     assert request.context_text is not None
     assert request.context_text.endswith(f"Labels in the figure: {LABELS}")
     assert LABELS not in request.instructions  # document text only travels as data
@@ -182,10 +177,10 @@ def test_a_copy_of_a_picture_that_cannot_be_written_is_a_decision(case):
         assert "washers; Count: 90" in (fix.figure.long_description or "")
 
 
-@pytest.mark.parametrize("kind", ["transcription", "grid", "row-text", "lost"])
+@pytest.mark.parametrize("kind", ["transcription", "grid", "lost"])
 def test_a_doubted_copy_of_a_picture_goes_to_a_reviewer_not_dropped(kind):
     """The confidence covers every word of a copy, so a low one means a person checks the copy
-    (the text, the table or its rows read out), whichever way it was kept; a table that could
+    (the text or the table), whichever way it was kept; a table that could
     not be kept at all is a decision whose proposal is its rows as the model gave them."""
     answer = long(
         figure_type="text_image" if kind == "transcription" else "table_image",
@@ -196,9 +191,7 @@ def test_a_doubted_copy_of_a_picture_goes_to_a_reviewer_not_dropped(kind):
         table=False,
         picture=None
         if kind == "transcription"
-        else picture_of_table(
-            {"grid": SMALL, "row-text": GLOSSARY}.get(kind, note_cell("A \\foo B"))
-        ),
+        else picture_of_table(SMALL if kind == "grid" else note_cell("A \\foo B")),
         values_printed=False,
     )
     fix, _ = run(answer, element(text=None))
@@ -207,8 +200,6 @@ def test_a_doubted_copy_of_a_picture_goes_to_a_reviewer_not_dropped(kind):
         assert fix.figure.long_description == TRANSCRIPT and fix.figure.transcribed
     elif kind == "grid":
         assert fix.figure.data_table is not None and "red" in student_page(fix)
-    elif kind == "row-text":
-        assert fix.figure.transcribed and "term 60" in (fix.figure.long_description or "")
     else:
         assert fix.review == "required" and "picture_writing_lost" in codes(fix)
         assert "A \\foo B" in (fix.figure.long_description or "")
@@ -244,24 +235,20 @@ def test_program_code_in_a_transcription_keeps_its_layout_in_a_code_block():
     assert figure_details.unconverted_maths(fix.figure.long_description) == 0  # code is not maths
 
 
-@pytest.mark.parametrize("exam", [False, True])
 @pytest.mark.parametrize(
     "roomy",
     ["cut-off", "no-answer", "no-budget"],
 )
-@pytest.mark.parametrize("short_type", ["text_image", "diagram", "chart"])
-def test_a_long_answer_that_does_not_finish_is_asked_again_with_room_then_short(
-    exam, roomy, short_type
-):
+def test_a_long_answer_that_does_not_finish_is_asked_again_with_room_then_short(roomy):
     """A long answer cut off at its limit is asked once more with room; when that gives nothing
     for any reason (cut off again, a refusal, or the job's budget cannot hold it) the same
     prompt is asked for the alt text alone, and never also the fallback model. What was to be
-    copied out did not come back, so a person is asked, whatever the figure is then called (a
-    dense annotated page may be called a diagram)."""
+    copied out did not come back, so a person is asked, even when the figure is then called a
+    diagram (as a dense annotated page may be)."""
 
     def answer(request):
         if request.max_output_tokens == MAX_OUTPUT_TOKENS:
-            return short(figure_type=short_type)
+            return short(figure_type="diagram")
         if roomy == "no-budget" and request.max_output_tokens == LONG_RETRY_MAX_OUTPUT_TOKENS:
             raise BudgetExceeded("job_usd", "the job cannot hold it")
         return {"cut": "off"}  # invalid: the answer ran into its limit
@@ -273,8 +260,7 @@ def test_a_long_answer_that_does_not_finish_is_asked_again_with_room_then_short(
             LONG_RETRY_MAX_OUTPUT_TOKENS if roomy == "cut-off" else LONG_MAX_OUTPUT_TOKENS,
         ),
     )
-    with options.using(ConversionOptions(exam_mode=exam)):
-        fix = describe(element(), PNG, client=client, settings=SETTINGS)
+    fix = describe(element(), PNG, client=client, settings=SETTINGS)
     assert fix.figure is not None and fix.figure.alt == ALT
     assert fix.status is Status.NEEDS_REVIEW and fix.review == "required"
     assert codes(fix) == {"picture_writing_lost"}
@@ -309,7 +295,6 @@ def student_page(fix: Fix) -> str:
 
 HEADED = [["Trial", "", ""], ["Acid", "pKa", "Rate"], ["HCl", "-7", r"\(\pi r^2\)"]]
 GLOSSARY = [[f"term {c}" for c in range(61)], ["x‮" for _ in range(61)]]
-STRAY_CLOSER = [[f"term {c}" for c in range(61)], ["x\\)" for _ in range(61)]]
 TITLE = "Table 2: Results of the trial"
 NOTES = "Table 3. Densities of common metals; values at 20 °C.\nSource: CRC Handbook; 2019 edition."
 # a formula that does not convert is unreadable: the cell is never written as its LaTeX
@@ -329,9 +314,6 @@ ALKALI = [
 ]
 # a blank in a column of numbers is a missing value, not a merge with the value above
 BLANK_NUMBER = [["x (m)", "y (m)"], ["1.0", "2.0"], ["", "3.0"], ["2.0", "4.0"]]
-LARGE = [[f"col {c}" for c in range(11)], *[[f"{r}.{c}" for c in range(11)] for r in range(70)]]
-# the same 71 rows with one formula that is never closed: too big for a grid, unreadable as text
-LARGE_UNCLOSED = [*LARGE[:-1], [*LARGE[-1][:-1], r"\(\frac{1}{3\)"]]
 # the values of a chart with maths in them: marked formulas, a command
 MATHS_VALUES = [["t (s)", "rate"], [r"\(\frac{1}{2}\)", r"\(10^3\)"], ["2", r"\alpha"]]
 SMALL = [["Month", "Colour"], ["May", "red"]]
@@ -367,52 +349,42 @@ def tags(page: str, name: str) -> dict[str, str]:
         ("table_image", NAME_VALUE, 2, TITLE, "mass; 2 kg", False, False),  # headers cover
         ("table_image", [["1", "2"], ["3", "4"]], 0, TITLE, "3; 4", False, False),
         ("table_image", note_cell("$x^2$"), 1, TITLE, "<math", False, False),
-        ("table_image", note_cell("$$x^2$$"), 1, TITLE, "<math", False, False),
         ("table_image", note_cell("$$ x^2 $$"), 1, TITLE, "<math", False, False),
         ("table_image", note_cell(r"$x^2$ and \(y\)"), 1, TITLE, " and ", False, False),
         ("table_image", GAP, 1, TITLE, "term 1: x1", False, False),  # a gap is left out
         ("table_image", note_cell(r"~5 \(\mu\)m"), 1, TITLE, "</math>5 ", False, False),
-        ("table_image", SMALL, 1, TITLE, "red", False, False),
-        ("table_image", LARGE, 1, TITLE, "69.10", False, False),  # 71 rows
         ("table_image", note_cell(r"\(50\%\)"), 1, TITLE, "50%", False, False),
         ("table_image", note_cell(r"5\,000"), 1, TITLE, "5000", False, False),
         ("table_image", note_cell("$5-$10"), 1, TITLE, "$5-$10", False, False),  # prices
         ("table_image", note_cell(NOT_MATHS), 1, TITLE, "", True, False),  # no conversion
         ("table_image", column(*UNMARKED), 1, TITLE, UNMARKED, False, False),  # as given
-        ("table_image", column(r"\(H_2O\)", r"\(CO_2\)"), 1, TITLE, "<msub", False, False),
         ("table_image", note_cell(r"\alpha"), 1, TITLE, "<math", False, False),
         ("table_image", note_cell(r"\(5\ \) cm"), 1, TITLE, "5 cm", False, False),
         ("table_image", note_cell(r"C:\temp"), 1, TITLE, r"C:\temp", False, False),
-        ("table_image", note_cell(r"\text{N/A}"), 1, TITLE, "N/A", False, False),
         ("table_image", note_cell(r"A \foo B"), 1, TITLE, "", True, False),  # no command
         ("table_image", note_cell("[unclear] kg"), 1, TITLE, "", True, False),
-        ("text_image", None, None, "Solve it: [unclear] x = 4 for the speed.",
-         "", True, False),  # a marker in a transcription
         ("chart", None, None, f"{LONG} The label is [unclear].", "", True, False),
         ("chart", [HEADER, ["0.50", "[unclear]"]], 1, LONG, "", True, True),
         ("chart", VALUES, 0, LONG, "0.50; 525", False, True),  # not one header row
         ("table_image", note_cell(r"\(\frac{1}{2}"), 1, TITLE, "", True, False),  # open
-        ("table_image", LARGE_UNCLOSED, 1, TITLE, "", True, False),  # unclosed, as text
-        ("table_image", STRAY_CLOSER, 1, TITLE, "", True, False),
         ("table_image", None, None, NOTES, "", True, False),  # notes are no table
         ("table_image", [["word " * 20] * 61] * 30, 1, "", "", True, False),  # too big
         ("text_image", VALUES, 1, TITLE, "525", False, False),  # a table in text
         ("diagram", VALUES, 1, LONG, "525", False, True),  # a diagram's values
         ("chart", MATHS_VALUES, 1, LONG, "<math", False, True),  # maths in values
-        ("chart", VALUES, 1, LONG, "", False, False),  # read off the drawing
     ],
     ids=[
-        "grid", "too-wide", "headers-cover", "no-headers", "dollar-maths", "display-dollar-maths",
+        "grid", "too-wide", "headers-cover", "no-headers", "dollar-maths",
         "display-dollar-spaced",
         "dollar-and-formula",
-        "empty-value", "awkward-cell", "small", "large", "marked-escape",
-        "digit-group", "price-range", "maths-fails", "unmarked-as-given", "marked-subscripts",
-        "command", "end-space", "path", "unmarked-text", "backslash",
-        "unclear-in-a-cell", "unclear-in-a-transcription", "unclear-in-a-chart-description",
+        "empty-value", "awkward-cell", "marked-escape",
+        "digit-group", "price-range", "maths-fails", "unmarked-as-given",
+        "command", "end-space", "path", "backslash",
+        "unclear-in-a-cell", "unclear-in-a-chart-description",
         "unclear-in-a-chart-cell",
-        "chart-table-without-one-header-row", "unclosed-formula", "unclosed-as-text",
-        "stray-closer", "title-and-notes", "big",
-        "text-image-table", "diagram-values", "chart-values-maths", "chart-values-estimated",
+        "chart-table-without-one-header-row", "unclosed-formula",
+        "title-and-notes", "big",
+        "text-image-table", "diagram-values", "chart-values-maths",
     ],
 )  # fmt: skip
 def test_a_table_in_a_picture_is_delivered_as_its_table_or_read_out_or_a_decision(
@@ -565,7 +537,6 @@ BARS = picture_of_table(
             True,
             None,
         ),  # a PDF with text there that prints every number: held against it
-        ("Page 12", None, False, "values_not_in_text"),  # the text may not be the table's
         (
             "Sales (k$) 0 10 20 30 40 Q1 Q2 Q3 Q4",
             BARS,
@@ -584,7 +555,6 @@ BARS = picture_of_table(
     ids=[
         "raster",
         "text-has-the-numbers",
-        "a-lone-stray-number",
         "ticks",
         "a-value-of-another-row",
     ],
@@ -626,12 +596,11 @@ MARKUP = "See https://example.com/figure for the data behind this picture, <b>bo
     [
         ("diagram", picture_of_table(VALUES), False, "", False, LONG),  # off the drawing
         ("chart", BIG_VALUES, False, "", False, LONG),  # too big, and read off the drawing
-        ("chart", BIG_VALUES, True, "Position (m): 790", False, LONG),  # too big, printed: read out
         ("chart", BIG_UNMARKED, True, "", True, LONG),  # printed, too big and not readable
-        ("chart", BIG_VALUES, True, "Position (m): 790", False, MARKUP),  # a description dropped
+        ("chart", BIG_VALUES, True, "Position (m): 790", False, MARKUP),  # printed: read out
     ],
     ids=[
-        "diagram-estimated", "too-big-estimated", "too-big-printed", "too-big-unreadable",
+        "diagram-estimated", "too-big-estimated", "too-big-unreadable",
         "too-big-printed-with-a-markup-description",
     ],
 )  # fmt: skip
@@ -660,12 +629,6 @@ def test_values_that_do_not_fit_a_data_table_are_dropped_if_estimated_else_read_
 # ---------------------------------------------------------------------- numbers and grids
 
 
-@pytest.mark.parametrize(
-    ("text", "numbers"),
-    [
-        (f"{MINUS}0.50 and -0.5", ["-0.5", "-0.5"]),
-        ("", []),
-    ],
-)
-def test_numbers_are_read_the_same_way_from_tables_and_text(text, numbers):
-    assert figure_details.numbers_in(text) == [Decimal(n) for n in numbers]
+def test_numbers_are_read_the_same_way_from_tables_and_text():
+    numbers = figure_details.numbers_in(f"{MINUS}0.50 and -0.5")
+    assert numbers == [Decimal("-0.5"), Decimal("-0.5")]

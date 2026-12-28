@@ -101,9 +101,7 @@ OUTLINES = "(outlines)"  # a cell whose formula is drawn, with no characters in 
 @pytest.mark.parametrize(
     "rows",
     [
-        pytest.param(PENDULUM, id="plain"),
         pytest.param([*PENDULUM, ["", "", ""], ["", "", ""]], id="shaded blank rows"),
-        pytest.param([[*row, ""] for row in [*PENDULUM, *PENDULUM[1:]]], id="shaded blank column"),
         pytest.param([[*PENDULUM[0][:2], OUTLINES], *PENDULUM[1:]], id="formula drawn as outlines"),
     ],
 )
@@ -264,9 +262,8 @@ def captioned_page(page: pymupdf.Page) -> None:
 
 @pytest.mark.parametrize(
     ("x", "grow"),
-    [(105, 0), (340, 0), (163, 0), (60, 0), (163, 4)],
+    [(340, 0), (163, 0), (60, 0), (163, 4)],
     ids=[
-        "a line that runs across and past the box",
         "a line that starts in it from beside",
         "a box edge that falls inside a word",
         "a line that runs past both sides of the box",

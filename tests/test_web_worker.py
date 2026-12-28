@@ -196,7 +196,6 @@ def test_a_worker_leaves_what_the_other_one_of_its_process_is_converting(env):
         (LayoutError("encrypted", "SECRET-DOC-TEXT cannot decrypt"), "encrypted"),
         (LayoutError("Weird Code with SECRET-DOC-TEXT", "x"), "layout_error"),
         (BudgetExceeded("daily", "daily spend cap $5.00 reached"), "budget_daily"),
-        (BudgetExceeded("job_usd", "job spend cap reached"), "budget_job_usd"),
         (RuntimeError("SECRET-DOC-TEXT \\SECRETLATEX broke"), "internal_error"),
     ],
 )

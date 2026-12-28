@@ -87,8 +87,8 @@ def settled(elements: list[Element], readings: dict[int, tuple]):
         (["x = 2p", "+ 3q"], [(WHOLE, OK), (WHOLE, OK)], 0, ["p1-e1"]),
         # boxes with no characters in the PDF (a handwritten page): nothing to compare with
         (["", ""], [("+", OK), ("+", OK)], 0, None),
-        # five boxes: longer than any real repeat, not looked at
-        (["x", "= 2", "p +", "3", "q"], [(WHOLE, OK)] * 5, 0, None),
+        # the file says something else: both stay
+        (["x = 2p", "+ 4q"], [(WHOLE, OK), (WHOLE, OK)], 0, None),
     ],
 )
 def test_a_formula_cut_into_boxes_on_one_line_is_written_once(boxes, readings, decisions, kept):

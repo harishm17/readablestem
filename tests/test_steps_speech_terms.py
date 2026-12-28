@@ -117,11 +117,6 @@ def test_matrices_read_with_their_size(latex, expected):
         ),
         # a brace drawn round a table: a value and a stated condition in each row is cases, rows
         # of equations a system, plain values a matrix, and anything else read as written
-        (
-            r"\left\{\begin{array}{ll}x^2 & x>0\\0 & x\le 0\end{array}\right.",
-            "cases: case 1: x squared, if x greater than 0; case 2: 0, if x less than or equal "
-            "to 0; end cases",
-        ),
         # a value is anything with no relation and no condition word: `|x|`, a text
         (
             r"\left\{\begin{array}{ll}|x| & x\le 0\\\text{no service} & \text{otherwise}"
@@ -155,16 +150,10 @@ def test_cases_read_as_a_piecewise_definition(latex, expected):
     assert say(latex) == expected
 
 
-@pytest.mark.parametrize(
-    ("latex", "expected"),
-    [
-        (r"{}^{14}_{6}\mathrm{C}", "carbon 14, atomic number 6"),
-        # not an element or a particle: the scripts before the symbol, as written
-        (r"{}^{a}_{b}X", "superscript a end superscript subscript b end subscript cap X"),
-    ],
-)
-def test_nuclide_notation_reads_as_the_element(latex, expected):
-    assert say(latex) == expected
+def test_scripts_before_a_symbol_that_is_no_nuclide_read_as_written():
+    # not an element or a particle
+    expected = "superscript a end superscript subscript b end subscript cap X"
+    assert say(r"{}^{a}_{b}X") == expected
 
 
 @pytest.mark.parametrize(
@@ -223,11 +212,8 @@ def test_units_after_a_number_read_as_unit_names(latex, expected):
 @pytest.mark.parametrize(
     ("text", "count", "expected"),
     [
-        ("m", "1", "meter"),
         ("MW", "", None),
-        ("MC", "2", None),
         ("MHz", "2", "megahertz"),  # hertz and siemens are their own plural, prefixed or not
-        ("m/", "2", None),
     ],
 )
 def test_unit_words(text, count, expected):

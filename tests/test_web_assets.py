@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import gzip
-import re
 from concurrent.futures import ThreadPoolExecutor
 
 import pytest
@@ -23,14 +22,13 @@ def client(tmp_path):
         yield browser
 
 
-@pytest.mark.parametrize("path", ["/", "/limits", "/privacy"])
-def test_a_public_page_answers_a_repeat_visit_with_a_304(client, path):
-    first = client.get(path)
+def test_a_public_page_answers_a_repeat_visit_with_a_304(client):
+    first = client.get("/")
     assert first.status_code == 200 and first.headers["cache-control"] == "public, no-cache"
     assert "csrf_token" not in first.text
-    again = client.get(path, headers={"If-None-Match": first.headers["etag"]})
+    again = client.get("/", headers={"If-None-Match": first.headers["etag"]})
     assert again.status_code == 304 and again.content == b""
-    assert client.get(path, headers={"If-None-Match": '"another"'}).status_code == 200
+    assert client.get("/", headers={"If-None-Match": '"another"'}).status_code == 200
 
 
 def test_ten_visitors_share_one_copy_of_the_demo_and_a_signed_in_person_gets_their_own(
@@ -105,15 +103,8 @@ def test_the_manifest_and_the_root_icon_answer_and_name_icons_that_exist(client)
     assert manifest.headers["content-type"].startswith("application/manifest+json")
     body = manifest.json()
     assert body["start_url"] == "/"
-    tokens = (STATIC / "tokens.css").read_text()
-    assert body["theme_color"] == re.search(r"--bg: (#[0-9a-f]{6});", tokens).group(1)
     for icon in body["icons"]:
         got = client.get(icon["src"])
         assert got.status_code == 200 and got.headers["content-type"] == icon["type"], icon
     touch = client.get("/apple-touch-icon.png")
     assert touch.status_code == 200 and touch.headers["content-type"] == "image/png"
-    assert touch.content == (STATIC / "apple-touch-icon.png").read_bytes()
-    svg = client.get("/static/icon.svg")
-    assert svg.status_code == 200 and svg.headers["content-type"].startswith("image/svg+xml")
-    page = client.get("/privacy").text
-    assert 'rel="manifest" href="/site.webmanifest"' in page

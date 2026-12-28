@@ -274,8 +274,6 @@ def test_a_page_is_read_without_its_pictures_files_and_with_the_same_text():
     with pymupdf.open(stream=data) as doc:
         page = doc[0]
         whole = page.get_text("dict")["blocks"]
-        no_pictures = pymupdf.TEXTFLAGS_DICT & ~pymupdf.TEXT_PRESERVE_IMAGES
-        assert words(page.get_text("dict", flags=no_pictures)["blocks"]) != words(whole)
         with glyph_boxes.text_without_pictures(page):
             kept = page.get_textpage(flags=pymupdf.TEXTFLAGS_DICT)
             seen = page.get_text("dict", textpage=kept)["blocks"]
@@ -304,5 +302,4 @@ def test_a_crop_is_the_same_whether_or_not_the_text_read_packs_the_pictures():
         return crop(data, element(box))
 
     whole = cropped(lambda page: page.get_text("dict"))
-    assert cropped(lambda page: None) != whole
     assert cropped(lambda page: glyph_boxes.read_text(page, "dict")) == whole

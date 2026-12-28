@@ -267,22 +267,22 @@ LANDLOCK_DENIED = [
 
 
 @pytest.mark.parametrize(
-    ("backend", "name"),
+    ("backend", "denied"),
     [
-        *(
-            pytest.param("bwrap", name, marks=[needs_sandbox, needs_filter])
-            for name in BWRAP_DENIED
-        ),
-        *(pytest.param("landlock", name, marks=needs_landlock) for name in LANDLOCK_DENIED),
+        pytest.param("bwrap", BWRAP_DENIED, marks=[needs_sandbox, needs_filter], id="bwrap"),
+        pytest.param("landlock", LANDLOCK_DENIED, marks=needs_landlock, id="landlock"),
     ],
 )
-def test_the_denied_calls_answer_eperm_inside_the_sandbox(backend, name, tmp_path):
+def test_the_denied_calls_answer_eperm_inside_the_sandbox(backend, denied, tmp_path):
+    calls = ", ".join(f"['{name}', {seccomp.number(name)}]" for name in denied)
     code = (
-        f"my $r = syscall({seccomp.number(name)}, 0, 0, 0, 0, 0); use Errno qw(EPERM);"
-        'print(($r < 0 && $! == EPERM) ? "denied" : "allowed:$r:".($!+0));'
+        f"use Errno qw(EPERM); for ({calls}) {{ my ($name, $number) = @$_;"
+        "my $r = syscall($number, 0, 0, 0, 0, 0);"
+        'print "$name allowed:$r:".($!+0)."\\n" unless $r < 0 && $! == EPERM; }'
+        'print "done";'
     )
     outcome, text = run_perl(backend, code, tmp_path)
-    assert outcome.ok and text == "denied", text
+    assert outcome.ok and text == "done", text
 
 
 @pytest.mark.parametrize("backend", BACKENDS)

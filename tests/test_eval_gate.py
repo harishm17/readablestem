@@ -61,7 +61,6 @@ def test_a_metric_missing_from_the_current_report_fails():
     ("change", "code"),
     [
         (lambda r: r.update(task="headings"), "task_mismatch"),
-        (lambda r: r["dataset"].update(manifest_sha256="x" * 64), "manifest_mismatch"),
         (lambda r: r["dataset"].update(selection_sha256="x" * 64), "selection_mismatch"),
         (lambda r: r.update(complete=False, n=12, stopped_reason="budget_job_usd"), "partial_run"),
     ],

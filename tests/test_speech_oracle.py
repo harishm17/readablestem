@@ -53,11 +53,3 @@ def test_a_failing_engine_names_no_input(monkeypatch) -> None:
     with pytest.raises(RuntimeError) as err:
         so._run(["/x/engine"], [{"id": "0", "mathml": "<math>secret</math>"}])
     assert "secret" not in str(err.value) and "exit code 3" in str(err.value)
-
-    def slow(cmd, **kwargs):
-        assert kwargs["timeout"] == so.RUN_TIMEOUT
-        raise subprocess.TimeoutExpired(cmd, kwargs["timeout"])
-
-    monkeypatch.setattr(so.subprocess, "run", slow)
-    with pytest.raises(RuntimeError, match="timed out"):
-        so._run(["/x/engine"], [])

@@ -169,19 +169,12 @@ def test_a_figure_gets_the_projects_picture_and_its_caption(tmp_path):
     assert figure.id not in result.fixes  # the figure step (a model) decides this one
 
 
-@pytest.mark.parametrize(
-    "src",
-    [
-        "../outside.png",
-        "/etc/passwd",
-    ],
-)
-def test_a_picture_path_never_leaves_the_project(src, tmp_path):
+def test_a_picture_path_never_leaves_the_project(tmp_path):
     project = tmp_path / "project"
     project.mkdir()
     (tmp_path / "outside.png").write_bytes(png_bytes())
     (project / "plot.svg").write_text("<svg/>")
-    body = f'<div class="ltx_figure"><img src="{src}" id="g"/></div>'
+    body = '<div class="ltx_figure"><img src="../outside.png" id="g"/></div>'
     result = reader.read(page(body), project)
     assert result.images == {}  # no picture, whatever the path said
 

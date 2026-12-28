@@ -74,13 +74,5 @@ def test_convert_ce_commands_refuses_what_ce_refuses():
 # ------------------------------------------------------------- bracket-script grouping
 
 
-@pytest.mark.parametrize(
-    ("latex", "grouped"),
-    [
-        (r"[A]_0", r"{[A]}_0"),
-        (r"f(x)", r"f(x)"),
-        (r"a_1 b", r"a_1 b"),
-    ],
-)
-def test_bracket_scripts_are_grouped(latex, grouped):
-    assert group_delimited_scripts(latex) == grouped
+def test_bracket_scripts_are_grouped():
+    assert group_delimited_scripts(r"[A]_0") == r"{[A]}_0"

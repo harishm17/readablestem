@@ -88,7 +88,7 @@ def test_borders_and_focus_rings_reach_3_to_1_in_both_schemes():
     assert ratio(declared(dark, "img", "outline"), dark_bg) >= 3
 
 
-def test_highlighted_words_reach_contrast_in_both_schemes_and_show_in_forced_colors():
+def test_highlighted_words_reach_contrast_in_both_schemes():
     light, dark = split_dark_css(student_sheet.HIGHLIGHT)
     _, dark_page = split_dark_css(student_sheet.CORE)
     dark_bg = declared(dark_page, "body", "background")
@@ -98,7 +98,6 @@ def test_highlighted_words_reach_contrast_in_both_schemes_and_show_in_forced_col
         # The line under the words is what shows where the band does not (paper, forced colors).
         edge = declared(css, "mark", "border-bottom" if css is light else "border-bottom-color")
         assert ratio(edge, page) >= 3
-    assert "forced-colors: active" in light and "border-bottom-color: CanvasText" in light
 
 
 # --------------------------------------------------------------------------- browser

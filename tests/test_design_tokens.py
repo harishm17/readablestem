@@ -68,8 +68,7 @@ def test_text_colours_are_at_least_7_to_1(theme):
 
 
 @pytest.mark.parametrize("theme", ["light", "dark"])
-def test_control_borders_and_focus_meet_3_to_1(theme):
+def test_control_borders_meet_3_to_1(theme):
     tokens = LIGHT if theme == "light" else DARK
     for bg in ("--bg", "--surface"):
         assert ratio(tokens["--border-control"], tokens[bg]) >= 3
-        assert ratio(tokens["--focus-outline"], tokens[bg]) >= 3

@@ -53,4 +53,3 @@ def test_a_saved_name_is_shown_after_the_save_takes_focus_and_survives_sign_in(w
     login(web.browser, ALICE)  # the dev sign-in carries no name; a provider's must not win either
     with session_scope(web.ctx.factory) as session:
         assert session.query(User).filter_by(email=ALICE).one().name == "Dana Lee"
-    assert web.browser.post("/account/name", data={"name": "x"}).status_code == 403

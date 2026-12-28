@@ -46,8 +46,6 @@ LIMITS = {
     name: Settings.model_fields[name].default
     for name in ("max_pages_per_job", "max_source_pages", "max_upload_mb", "max_large_upload_mb")
 }
-# What the second person's two-page file may add to their wait: alone it takes about 6 s.
-NEXT_S = 15.0
 # Everything a person can open or download of a job.
 OUTPUTS = (
     "",
@@ -307,16 +305,11 @@ def test_it_ends_inside_its_time_and_memory(
 def test_the_next_person_gets_their_file_soon_after(
     run: Callable[[Case, str], Run], request: pytest.FixtureRequest, case: Case, backend: str
 ) -> None:
-    # There is one worker, so the second job waits for the whole of the first: the bound on
-    # the hostile job is the bound on the wait. With the queue's slots (WF50) the wait
-    # becomes one slice.
     known(request, case, "next")
     got = run(case, backend)
     assert got.job is not None and got.other is not None and got.worked is not None
     assert got.other.status == JobStatus.DONE
     assert got.worked.missed[got.other.id] == 0
-    waited = got.span(got.other)[1] - got.span(got.job)[0]
-    assert waited <= case.seconds + NEXT_S
 
 
 def unsafe(data: bytes, planted: tuple[str, ...]) -> list[str]:

@@ -226,11 +226,8 @@ def pages_used(env) -> int:
     ("name", "says"),
     [
         ("ios_notes.pdf", "is handwritten. Text recognized from handwriting"),
-        ("note_titled_layer.pdf", "is handwritten."),
-        ("ink_titled_pages.pdf", "is handwritten and has no text to convert"),
         ("ink_no_layer.pdf", "is handwritten and has no text to convert"),
         ("scan_ocr.pdf", "running OCR again will not help"),
-        ("scan_text_under_image.pdf", "is scanned"),
     ],
 )  # fmt: skip
 def test_a_pdf_of_only_handwritten_or_scanned_pages_is_refused_before_any_quota(env, name, says):

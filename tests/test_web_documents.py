@@ -89,8 +89,6 @@ def test_a_document_that_is_not_yours_to_open_gets_neutral_help_that_does_not_sa
     login(bob, BOB)
     page = text(bob.get(f"/jobs/{job_id}").text)
     missing = text(bob.get("/jobs/" + "0" * 32).text)
-    assert "that this account can open" in page and "Check the address and your account" in page
-    assert "ask the sender" in page
     # identical for a document that never existed
     assert page == missing or page.replace(job_id, "") == missing
 

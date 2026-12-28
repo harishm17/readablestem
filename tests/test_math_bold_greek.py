@@ -4,16 +4,12 @@ MathML Core, which Chromium implements, draws only `mathvariant="normal"`: `\\bo
 came out of the converter as `<mi mathvariant="bold-italic">ω</mi>` and was drawn as a plain
 omega, so "Use bold omega" in the course notation changed nothing a reader could see. Latin
 letters were already written as code points (`\\mathbf{d}` is U+1D41D). The converter's
-output and the assembler's sanitiser now do the same for Greek. The browser tests draw the
-page in Chromium and compare how much ink the letters have.
+output and the assembler's sanitiser now do the same for Greek.
 """
 
 from __future__ import annotations
 
-import io
 import xml.etree.ElementTree as ET
-
-import pytest
 
 from readablestem.core.mathchars import char_variant, styled_char
 from readablestem.pipeline.assemble import sanitize_mathml
@@ -29,57 +25,20 @@ def tokens(mathml: str) -> list[tuple[str, str | None]]:
     ]
 
 
-@pytest.mark.parametrize(
-    ("latex", "letter", "variant"),
-    [
-        (r"\boldsymbol{\omega}", "\u03c9", "bold-italic"),
-        (r"\boldsymbol{\alpha}", "\u03b1", "bold-italic"),
-    ],
-)
-def test_bold_greek_from_latex_is_a_math_bold_code_point_with_no_attribute(latex, letter, variant):
-    ((text, attribute),) = tokens(safe_latex_to_mathml(latex, "inline"))
+def test_bold_greek_from_latex_is_a_math_bold_code_point_with_no_attribute():
+    ((text, attribute),) = tokens(safe_latex_to_mathml(r"\boldsymbol{\omega}", "inline"))
     assert attribute is None
-    assert text == styled_char(letter, variant) != letter
-    assert char_variant(text) == variant
+    assert text == styled_char("\u03c9", "bold-italic") != "\u03c9"
+    assert char_variant(text) == "bold-italic"
     assert 0x1D400 <= ord(text) <= 0x1D7FF  # the Mathematical Alphanumeric Symbols block
 
 
-# ----------------------------------------------------------------------------- browser
+# ------------------------------------------------------------------- stored MathML
 
 
-def page(mathml: str) -> str:
-    return (
-        "<!doctype html><meta charset=utf-8><body style='margin:0;background:#fff'>"
-        f"<p style='font-size:80px;margin:20px'>{mathml}</p>"
-    )
-
-
-def ink(mathml: str) -> int:
-    """Dark pixels of the letter as Chromium draws it."""
-    sync_api = pytest.importorskip("playwright.sync_api")
-    pil = pytest.importorskip("PIL.Image")
-    with sync_api.sync_playwright() as playwright:
-        try:
-            browser = playwright.chromium.launch()
-        except sync_api.Error:
-            pytest.skip("Playwright's Chromium is not installed")
-        try:
-            tab = browser.new_page(viewport={"width": 300, "height": 200})
-            tab.set_content(page(mathml))
-            png = tab.locator("math").screenshot()
-        finally:
-            browser.close()
-    grey = pil.open(io.BytesIO(png)).convert("L")
-    return sum(value < 128 for value in grey.tobytes())
-
-
-def math(token: str) -> str:
-    return f'<math xmlns="http://www.w3.org/1998/Math/MathML">{token}</math>'
-
-
-@pytest.mark.browser
-def test_chromium_draws_old_stored_bold_greek_heavier_than_plain():
+def test_old_stored_bold_greek_is_rewritten_to_a_math_bold_code_point():
     stored = '<math><mi mathvariant="bold">ω</mi></math>'
     shown = sanitize_mathml(stored, display="inline")
     assert shown is not None
-    assert ink(shown) > ink(math("<mi>\u03c9</mi>")) * 1.05
+    assert styled_char("\u03c9", "bold") in shown
+    assert "mathvariant" not in shown

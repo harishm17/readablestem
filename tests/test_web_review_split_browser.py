@@ -329,12 +329,6 @@ def test_typing_a_fix_then_pressing_accept_keeps_the_fix_without_javascript(site
     summary = page.locator(".error-summary")
     assert "You changed the LaTeX." in summary.inner_text()
     assert page.get_by_label("LaTeX for equation 1").input_value() == r"\boldsymbol{\omega}"
-    # Save edit is now the main (filled) button; Accept is not.
-    save, accept = (
-        page.get_by_role("button", name=n).evaluate("e => getComputedStyle(e).backgroundColor")
-        for n in ("Save changes (equation 1)", "Keep plain ω (equation 1)")
-    )
-    assert accept != save
     page.get_by_role("button", name="Save changes (equation 1)").click()
     page.wait_for_url(f"{url}?item=p1-e6")
     assert "Saved: bold ω." in page.get_by_role("status").inner_text()

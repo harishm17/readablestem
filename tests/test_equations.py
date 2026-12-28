@@ -53,18 +53,9 @@ def test_equivalent_markup_normalises_identically(a, b):
     assert canonical(a) == canonical(b)
 
 
-@pytest.mark.parametrize(
-    ("a", "b"),
-    [
-        (
-            "<math><msup><mi>x</mi><mn>2</mn></msup></math>",
-            "<math><msup><mi>x</mi><mn>3</mn></msup></math>",
-        ),
-        ('<math><mi mathvariant="bold">v</mi></math>', "<math><mi>v</mi></math>"),
-    ],
-)
-def test_different_maths_stays_different(a, b):
-    assert canonical(a) != canonical(b)
+def test_different_maths_stays_different():
+    bold = '<math><mi mathvariant="bold">v</mi></math>'
+    assert canonical(bold) != canonical("<math><mi>v</mi></math>")
 
 
 # ----------------------------------------------------------- lenient punctuation

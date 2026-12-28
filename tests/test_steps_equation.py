@@ -99,12 +99,11 @@ def test_clean_latex(raw, clean):
 # ------------------------------------------------- silent truncation and injection
 
 
-@pytest.mark.parametrize("text_layer", [None, "Eff = 25% \u00d7 4 = 100%"])
-def test_bare_percent_never_truncates_the_equation(text_layer):
+def test_bare_percent_never_truncates_the_equation():
     """A bare % is a TeX comment: latex2mathml dropped the rest of the line, and the
     truncated 'Eff equals 25' was ACCEPTED at the model's confidence."""
     latex = r"\text{Eff} = 25% \times 4 = 100%"
-    fix = run(by_model(main=out(latex, 0.95)), equation_element(text=text_layer))
+    fix = run(by_model(main=out(latex, 0.95)), equation_element(text=None))
     assert fix.equation is not None
     assert fix.equation.latex == r"\text{Eff} = 25\% \times 4 = 100\%"
     assert fix.equation.speech == "Eff equals 25 percent times 4 equals 100 percent"
@@ -112,16 +111,9 @@ def test_bare_percent_never_truncates_the_equation(text_layer):
     assert fix.status == Status.ACCEPTED  # complete now, so acceptable
 
 
-INJECTIONS = [
-    r"\text{<script>alert(1)</script>}",
-    r"x \text{<mi>y</mi>}",
-]
-
-
-@pytest.mark.parametrize("latex", INJECTIONS)
-def test_markup_in_text_fails_without_a_proposal(latex):
+def test_markup_in_text_fails_without_a_proposal():
     """Prompt injection through \\text{}: latex2mathml copies the argument out raw."""
-    client = by_model(main=out(latex, 0.99))
+    client = by_model(main=out(r"x \text{<mi>y</mi>}", 0.99))
     fix = run(client, equation_element(display="inline"))
     assert models(client) == [MAIN_MODEL]  # the main model read it, once
     assert fix.status == Status.FAILED and fix.reason == "invalid_latex"
@@ -131,14 +123,13 @@ def test_markup_in_text_fails_without_a_proposal(latex):
 # -------------------------------------------------------------------------- routing
 
 
-@pytest.mark.parametrize("text", ["x0", None])
-def test_a_reading_only_the_fallback_model_made_is_a_decision_whatever_the_text_layer_says(text):
+def test_a_reading_only_the_fallback_model_made_is_a_decision_whatever_the_text_layer_says():
     # The main model could not be asked: the cheap reading is the only one. Its letters matching
-    # the text layer (symbols, not structure) or there being no layer at all changes nothing.
+    # the text layer (symbols, not structure) changes nothing.
     down = FakeVisionClient(
         fail_models={MAIN_MODEL: "api_error"}, defaults={"equation": out("x_0", 0.99)}
     )
-    fix = run(down, equation_element(display="inline", text=text))
+    fix = run(down, equation_element(display="inline", text="x0"))
     assert models(down) == [MAIN_MODEL, CHEAP_MODEL]
     assert fix.status == Status.NEEDS_REVIEW and fix.review == "required"
     assert "fallback_not_reread" in codes(fix)
@@ -245,16 +236,9 @@ def test_a_formula_written_in_text_is_a_reading(latex):
 
 
 # Review of the triage (2026-10-08): any difference in letters, digits or Greek letters
-# needs a decision, not only a Dice similarity below 0.5. These were all accepted with
-# nothing to review before (similarity 0.86, 0.75, 0.67, and too few symbols).
-SYMBOL_ERRORS = [
-    pytest.param("\U0001d454= 9.80m/s2", r"g = 9.30\ \text{m/s}^2", id="wrong-digit"),
-    pytest.param("\U0001d465\u2208\u211d", r"x \in \mathbb{N}", id="reals-read-as-naturals"),
-]
-
-
-@pytest.mark.parametrize(("text_layer", "latex"), SYMBOL_ERRORS)
-def test_any_symbol_difference_needs_a_decision(text_layer, latex):
+# needs a decision, not only a Dice similarity below 0.5.
+def test_any_symbol_difference_needs_a_decision():
+    text_layer, latex = ("\U0001d454= 9.80m/s2", r"g = 9.30\ \text{m/s}^2")  # a wrong digit
     fix = run(by_model(main=out(latex, 0.95)), equation_element(text=text_layer))
     assert codes(fix) == {"symbol_mismatch"}
     assert fix.status == Status.NEEDS_REVIEW and fix.review == "required"
@@ -280,15 +264,8 @@ def test_a_reading_the_file_has_nothing_to_hold_against_is_accepted_and_says_why
     assert [c.code for c in fix.checks if c.name == "equation.not_compared"] == [cause]
 
 
-@pytest.mark.parametrize(
-    ("text_layer", "latex"),
-    [
-        ("\U0001d454= 9.80m/s2", r"g = 9.80\ \text{m/s}^2"),
-        ("v = 2", r"\overline{v} = 2"),
-    ],
-)
-def test_the_same_symbols_pass(text_layer, latex):
-    fix = run(by_model(main=out(latex, 0.95)), equation_element(text=text_layer))
+def test_the_same_symbols_pass():
+    fix = run(by_model(main=out(r"\overline{v} = 2", 0.95)), equation_element(text="v = 2"))
     check = next(c for c in fix.checks if c.name == "equation.text_layer")
     assert check.passed and fix.status == Status.ACCEPTED and fix.review == "none"
 

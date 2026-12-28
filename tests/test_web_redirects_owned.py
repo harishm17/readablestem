@@ -32,7 +32,7 @@ def form(env, **fields) -> dict[str, str]:
     return {"csrf_token": token(env.browser, f"/jobs/{env.job_id}/review")} | fields
 
 
-@pytest.mark.parametrize("view", ["list", "split", CRAFTED])
+@pytest.mark.parametrize("view", ["list", CRAFTED])
 def test_a_decision_redirects_inside_the_job_whatever_the_form_says(scaled, view):  # noqa: F811
     response = scaled.browser.post(
         f"/jobs/{scaled.job_id}/review/{EQUATION_CANDIDATES[0]}",

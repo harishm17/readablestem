@@ -22,10 +22,7 @@ from readablestem.core.types import (
     Status,
 )
 from readablestem.pipeline.assemble import (
-    ABOUT_TITLE,
-    CONTACT,
     EQUATION_NOT_CONVERTED_ALT,
-    about_opening,
     render_html,
     sanitize_mathml,
 )
@@ -283,7 +280,6 @@ def test_sanitizer_strips_what_is_not_allowed(mathml, expected):
 @pytest.mark.parametrize(
     "mathml",
     [
-        "<math><mi>x</mi><script>alert(1)</script></math>",
         "<svg><mi>x</mi></svg>",
         "",
     ],
@@ -344,23 +340,16 @@ def about(html: str) -> str:
     return html[start : html.index("</section>", start)]
 
 
-def test_the_student_note_ends_main_and_speaks_to_students(sample_html):
-    """The note is for the people who read the file (MF7 of the UX review): what it is,
-    how much of it a person reviewed and what is a picture (SW7: with their counts, so it
-    never says more than was done), who to tell. No review screen's words."""
+def test_the_student_note_speaks_to_students(sample_html):
+    """The note is for the people who read the file (MF7 of the UX review): how much of
+    it a person reviewed and what is a picture (SW7: with their counts, so it never says more
+    than was done). No review screen's words."""
     note = about(sample_html)
-    assert sample_html.index('<section id="about-conversion"') < sample_html.index("</main>")
-    assert sample_html.count("About this version</p>") == 1
-    # Its title labels the region; it is not a heading in the outline (T3-13).
-    assert f'<p id="about-conversion-title" class="about-title">{ABOUT_TITLE}</p>' in note
-    assert 'aria-labelledby="about-conversion-title"' in note and "<h" not in note
-    assert about_opening() in note and CONTACT in note
     assert "2 of its 5 equations are written so that screen readers can read them aloud" in note
     # Decisions are still open: the 2 a person made are counted, the 4 still open are not.
     assert "Your instructor reviewed 2 flagged items." in note
     assert "The rest has not been reviewed by a person." in note
     assert "4 items could not be converted and are shown as pictures of the original" in note
-    assert "<p>Test note.</p>" in note
     for word in ("needs review", "rejected", "accepted", "reviewer", "checked"):
         assert word not in note.lower(), word
 

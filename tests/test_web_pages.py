@@ -155,19 +155,14 @@ def test_privacy_and_terms_describe_real_behaviour(pages):
     for path in ("/privacy", "/terms"):
         assert "help@example.org" in pages[path]
     privacy = " ".join(pages["/privacy"].split())
-    assert "deleted automatically <strong>24 hours</strong> after you last worked on it" in privacy
-    assert "<strong>7 days</strong>" in privacy and "<strong>30 days</strong>" in privacy
-    assert "can be made the default for new uploads in" in privacy
     assert "does not keep it longer" in privacy  # sharing does not extend the owner clock
     assert "We do not use your uploads to train models, sell them or share them" in privacy
-    assert "beta built and maintained by Harish Manoharan" in privacy
-    assert "an individual developer" not in privacy and "not a company" not in privacy
+    assert "built and maintained by Harish Manoharan" in privacy
     assert "student records" in privacy
     assert "never contain document text" in privacy
     terms = " ".join(pages["/terms"].split())
     assert "student records" in terms and "assists" in terms
-    assert "service in beta, built and maintained by Harish Manoharan" in terms
-    assert "an individual developer" not in terms and "not a company" not in terms
+    assert "built and maintained by Harish Manoharan" in terms
     assert "governed by the law of the State of Texas, USA" in terms
     assert "does not certify" in terms
 

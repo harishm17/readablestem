@@ -70,18 +70,25 @@ def test_a_letter_at_the_edge_of_a_formula_is_told_from_an_article_and_a_unit(pi
     assert [unicodedata.normalize("NFKC", text) for text in read] == formulas
 
 
-def _row(text: str):
-    from readablestem.pipeline.layout import _Char
-
-    return [_Char(c, k * 5.0, 0, k * 5.0 + 5, 10, 8, 10, "CMR10", 0) for k, c in enumerate(text)]
-
-
 def test_the_signature_of_a_map_is_one_formula():
-    from readablestem.pipeline.layout import _join_signatures
+    def fill(page):
+        # Helvetica has no arrow: the CJK font draws it.
+        page.insert_font(fontname="arrows", fontbuffer=pymupdf.Font("cjk").buffer)
+        x = 72.0
+        for text, name, font in (
+            ("The map ", "helv", "helv"),
+            ("H", "heit", "heit"),
+            (" : ", "helv", "helv"),
+            ("R", "heit", "heit"),
+            (" \u2192 ", "arrows", "cjk"),
+            ("S", "heit", "heit"),
+            (" is smooth on the whole domain.", "helv", "helv"),
+        ):
+            page.insert_text((x, 100), text, fontsize=BODY, fontname=name)
+            x += pymupdf.Font(font).text_length(text, fontsize=BODY)
 
-    chars = _row("H : R \u2192 S")
-    runs = [(0, 1, ["a"]), (4, 7, ["b"])]
-    assert _join_signatures(chars, runs) == [(0, 7, ["a", "b"])]
+    elements: list[Element] = analyze(one_page(fill)).elements
+    assert [e.text for e in elements if e.kind == Kind.EQUATION] == ["H : R \u2192 S"]
 
 
 def typeset(sentence: str, producer: str) -> list[str]:

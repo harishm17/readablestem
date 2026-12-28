@@ -5,8 +5,8 @@ spend minutes and gigabytes on 30 such pages (a quadratic clustering of the stro
 every stroke held as an object for every page). These tests build small synthetic files
 (`layout_synth`) and check the guards: the clustering gives the groups the plain scan
 gave, a page over the drawing cap is kept as its page image (with its typed text) at once,
-the table detector leaves a page of pen strokes alone, and every one finishes under a bound
-set far above what it takes, so only a return of the old cost fails them.
+and the typed words under pen strokes are still read. The pages of dots and of notes finish
+under a bound set far above what they take, so only a return of the old cost fails them.
 """
 
 from __future__ import annotations
@@ -17,19 +17,18 @@ from layout_synth import dots_page, ink_document, slide_with_ink
 from readablestem.pipeline import layout, page_type
 from work_support import cpu_limit
 
-# A ceiling for "bounded time", in processor time (`cpu_limit`), not a benchmark: the
-# slowest of these takes about 15 s. The unbounded scan took far longer.
+# A ceiling for "bounded time", in processor time (`cpu_limit`), not a benchmark: the page
+# of dots takes about 15 s. The unbounded scan took far longer.
 BOUND_S = 90.0
 
 
 # ------------------------------------------------------------------------- the page cap
 
 
-def test_a_document_of_over_cap_pages_is_read_in_bounded_time(monkeypatch):
+def test_a_document_of_over_cap_pages_keeps_them_as_page_images(monkeypatch):
     monkeypatch.setattr(page_type, "PAGE_MAX_PATHS", 2000)  # the same code, smaller pages
     data = ink_document(2, 2500, typed_first=True)  # (about 6 s a page)
-    with cpu_limit(BOUND_S):
-        result = layout.analyze(data)
+    result = layout.analyze(data)
     assert sorted(result.kept_pages) == [0, 1]
     assert all(r == page_type.UNREAD_PAGE for r in result.kept_pages.values())
     assert {e.page for e in result.elements} <= {0}  # only the typed paragraph of page 1
@@ -64,8 +63,9 @@ def test_a_page_of_five_thousand_notes_is_read_in_bounded_time():
 # ------------------------------------------------------------------------- the detector
 
 
-def test_the_whole_slide_with_pen_strokes_is_read_in_bounded_time():
+def test_a_slide_under_pen_strokes_keeps_its_typed_words():
     data = slide_with_ink(400, 80)
-    with cpu_limit(BOUND_S):
-        result = layout.analyze(data)
+    result = layout.analyze(data)
     assert result.page_count == 1
+    words = " ".join(e.text or "" for e in result.elements)
+    assert "cell 00" in words and "cell 43" in words

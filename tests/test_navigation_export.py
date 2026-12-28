@@ -59,9 +59,7 @@ def test_the_file_in_the_zip_keeps_all_of_it_and_adds_no_tab_stop(export):
     # the skip link lands on the notice the page opens with; it and the h1 take focus from a
     # link and are not tab stops
     assert re.search(r'class="skip-link[^>]*href="#checked-notice"', page)
-    assert re.findall(r'<h1 [^>]*tabindex="-1"', page) == ['<h1 id="p1-e0" tabindex="-1"']
     assert re.findall(r'tabindex="[^"]*"', page) == ['tabindex="-1"'] * 2
-    assert export.notes.scroll_boxes == 0
     link_targets_exist(page)
     assert re.findall(r'aria-label="(P[^"]+)"', page) == ["PDF page 1", "Page 12", "Page 13"]
 

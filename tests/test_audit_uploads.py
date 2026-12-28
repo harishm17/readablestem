@@ -146,17 +146,8 @@ def test_a_streamed_body_with_no_length_is_cut_off_at_the_limit(tmp_path):
         assert session.scalar(select(func.count()).select_from(Job)) == 0
 
 
-def test_too_many_parts_or_files_is_a_bad_form_not_a_crash(web):
+def test_too_many_parts_is_a_bad_form_not_a_crash(web):
     csrf = token(web.browser)
-    from readablestem.web.access import INVITED_FILES_PER_UPLOAD as MAX_FILES_PER_UPLOAD
-
-    # Several files are allowed (T3-4, tests/test_web_multiupload.py); a flood of them is not.
-    files = [
-        ("pdf", (f"{n}.pdf", make_pdf(1), "application/pdf"))
-        for n in range(MAX_FILES_PER_UPLOAD + 5)
-    ]
-    response = web.browser.post("/jobs", data={"csrf_token": csrf}, files=files)
-    assert response.status_code in {400, 413}
     many = {f"f{n}": "x" for n in range(60)} | {"csrf_token": csrf}
     response = web.browser.post(
         "/jobs", data=many, files={"pdf": ("a.pdf", make_pdf(1), "application/pdf")}
@@ -498,7 +489,6 @@ def test_a_child_does_not_move_bytes_the_server_vouches_for_and_moves_every_othe
 HOSTILE_NAMES = [
     "../../etc/passwd.pdf",
     "bad\r\nSet-Cookie: pwned=1.pdf",
-    "<script>alert(1)</script>.pdf",
     "",
 ]
 

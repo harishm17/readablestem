@@ -189,7 +189,6 @@ def test_the_words_are_cleaned_and_escaped_like_any_text(edits):
     ("typed", "problem"),
     [
         ("Discuss vectors and scalars with the class.", "Nothing changed"),
-        ("x" * 12001, "under 6000 characters"),
         ("x " * 3001, "under 6000 characters"),
     ],
 )

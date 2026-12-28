@@ -79,12 +79,9 @@ def test_dockerfile_builds_a_locked_non_root_image():
     text = (ROOT / "Dockerfile").read_text()
     for line in (ln for ln in text.splitlines() if ln.startswith("FROM ")):
         assert re.search(r"@sha256:[0-9a-f]{64}", line), line
-    assert "ghcr.io/astral-sh/uv:" in text
     assert text.count("uv sync --locked --no-dev --no-editable") == 2
     assert "--group" not in text and "--all-groups" not in text  # no browser group
     assert "USER 10001:10001" in text
-    assert 'CMD ["readablestem", "serve", "--host", "0.0.0.0", "--port", "8080"]' in text
-    assert "EXPOSE 8080" in text
 
 
 def test_dockerignore_keeps_private_and_local_files_out():

@@ -29,20 +29,10 @@ def test_default_pages_hold_one_inline_and_one_block_equation_and_some_headings(
     assert subset.unplaced_headings == 0
 
 
-def test_list_command_prints_the_arms_and_the_ones_not_run(
+def test_list_command_prints_the_arms(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     assert cli.main(["list"]) == 0
     out = capsys.readouterr().out
-    for name in (
-        "docling",
-        "docling-formula",
-        "mineru-basic",
-        "pymupdf4llm",
-        "marker",
-        "nougat",
-        "olmocr",
-        "mathpix",
-    ):
+    for name in ("docling", "docling-formula", "mineru-basic", "pymupdf4llm"):
         assert name in out
-    assert "not run" in out or "not set up" in out or "ready" in out

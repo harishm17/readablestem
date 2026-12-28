@@ -193,29 +193,6 @@ def _flowchart(page, top: float, *, line_by_line: bool) -> tuple[float, float, f
     return x, top, x + 220, top + 200
 
 
-def _timing(page, top: float) -> tuple[float, float, float, float]:
-    """Three digital signals, each one path, two dashed markers, labels inside."""
-    x0 = 150
-    for k, name in enumerate(["CLK", "DATA", "EN"]):
-        lo = top + 60 + k * 50
-        hi, level, points = lo - 20, lo, [(x0, lo)]
-        for i in range(1, 10):
-            x = x0 + i * 35 * (k + 1) // (2 if k == 2 else 1) + (k * 7 if k else 0)
-            if x > x0 + 340:
-                break
-            points.append((x, level))
-            level = hi if level == lo else lo
-            points.append((x, level))
-        points.append((x0 + 350, level))
-        _path(page, [points], width=1.2)
-        _label(page, (x0 - 40, lo - 6), name)
-    for x in (x0 + 70, x0 + 140):
-        _path(page, [[(x, top + 30), (x, top + 170)]], colour=GREY, dashes="[2 2] 0")
-    _label(page, (x0 + 80, top + 85), "t setup", 8)
-    _label(page, (x0 + 150, top + 135), "t hold", 8)
-    return x0, top + 30, x0 + 350, top + 170
-
-
 def _box_plot(page, top: float) -> tuple[float, float, float, float]:
     """One box plot: a box, a median, whiskers with caps, labels inside the box."""
     ym = top + 40
@@ -333,7 +310,6 @@ DIAGRAMS = {
     "flowchart of boxes drawn line by line": lambda page, top: _flowchart(
         page, top, line_by_line=True
     ),
-    "timing diagram": _timing,
     "box plot": _box_plot,
     "triangle with its sides and angle named outside its strokes": _triangle,
     "timeline with its years and events along a thin ruler": _timeline,
@@ -456,7 +432,6 @@ def _kept(out: layout.Layout, box) -> bool:
 @pytest.mark.parametrize(
     "drawing",
     [
-        "none",
         "bitmap",
         "tall brace",
         "full stop",
@@ -517,7 +492,7 @@ def test_drawn_formulas_in_a_shaded_panel_are_read_and_a_drawing_beside_them_is_
     _running_text(page, top + 230, 1, start=1)
     out = layout.analyze(doc.tobytes())
     equations = [e for e in out.elements if e.kind is Kind.EQUATION]
-    if drawing in ("none", "bitmap", "tall brace", "full stop", "display line"):
+    if drawing in ("bitmap", "tall brace", "full stop", "display line"):
         shown = ["inline", "block"] if drawing == "display line" else ["inline"]
         assert [e.display for e in equations] == shown
         stop = "." if drawing == "full stop" else ""

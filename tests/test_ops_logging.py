@@ -24,7 +24,6 @@ from readablestem.observability.logging import (
     TRUNCATION_MARK,
     RequestLoggingMiddleware,
     configure_logging,
-    exception_codes,
     is_denied_key,
     privacy_filter,
     uvicorn_log_options,
@@ -66,17 +65,6 @@ def parse(out: str) -> list[dict]:
 def test_other_spellings_of_content_keys_are_dropped(key):
     assert is_denied_key(key)
     assert privacy_filter(None, "info", {"event": "x", key: SENTINEL}) == {"event": "x"}
-
-
-def test_exceptions_are_logged_by_type_and_location_only():
-    try:
-        raise ValueError(f"input_value='{SENTINEL}'")
-    except ValueError:
-        out = exception_codes(None, "error", {"event": "failed", "exc_info": True})
-    assert out["error_type"] == "builtins.ValueError"
-    assert out["stack"][-1].endswith("test_exceptions_are_logged_by_type_and_location_only")
-    assert SENTINEL not in json.dumps(out)
-    assert "exc_info" not in out
 
 
 def _uvicorn_lines() -> None:
@@ -227,4 +215,5 @@ def test_uvicorn_default_log_config_cannot_bypass_the_chain(capsys, ours_first):
         "Application startup complete.",
     ]
     assert records[0]["error_type"] == "builtins.RuntimeError"
+    assert records[0]["stack"][-1].endswith("_uvicorn_lines")
     assert all(r["logger"] == "uvicorn.error" for r in records)

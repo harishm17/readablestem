@@ -29,9 +29,6 @@ def test_plan_rule_one_makes_upright_words_text_and_closes_up_spaced_letters() -
     assert eqs.normalise_plan(r"\mathsf { d i s t a n c e }") == r"\text{distance}"
     assert eqs.normalise_plan(r"v_{\mathrm{avg}}") == r"v_{\text{avg}}"
     assert eqs.normalise_plan(r"\operatorname{sin} x") == r"\text{sin} x"
-
-
-def test_plan_rule_one_leaves_a_single_letter_alone() -> None:
     assert eqs.normalise_plan(r"\mathrm{s}") == r"\mathrm{s}"
 
 

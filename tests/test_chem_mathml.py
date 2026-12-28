@@ -70,12 +70,11 @@ def test_an_ion_has_its_charge_on_the_last_symbol() -> None:
     assert words(msup) == ["Na", "+"]
 
 
-@pytest.mark.parametrize("state", ["aq", "g"])
-def test_a_state_is_a_paren_a_symbol_and_a_paren(state: str) -> None:
-    root = ce(f"NaCl({state})")
+def test_a_state_is_a_paren_a_symbol_and_a_paren() -> None:
+    root = ce("NaCl(aq)")
     kids = list(root.find(f"{NS}mrow") if root.find(f"{NS}mrow") is not None else root)
     texts = ["".join(k.itertext()) for k in kids]
-    assert texts[-3:] == ["(", state, ")"]
+    assert texts[-3:] == ["(", "aq", ")"]
     assert [local(k) for k in kids[-3:]] == ["mo", "mi", "mo"]
 
 

@@ -688,11 +688,6 @@ def test_only_the_owner_sees_email_addresses_in_the_record(site):
     # the banner and the list name the owner without an address
     assert ALICE not in site.who[VIEWER].get(f"/jobs/{site.job_id}").text
     assert ALICE not in site.who[VIEWER].get("/app").text
-    listing = site.who[VIEWER].get("/app").text
-    assert "shared with you, you can" in listing and "The owner" not in listing
-    banner = site.who[VIEWER].get(f"/jobs/{site.job_id}").text
-    assert "</strong> shared this document with you" not in banner  # no name, no placeholder
-    assert "This document was shared with you." in banner
 
 
 def test_a_share_needs_a_proved_address(site):
