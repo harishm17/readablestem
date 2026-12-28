@@ -503,7 +503,11 @@ slots a cell above spans into; a span is cut at the last row; slots no cell cove
 empty cells (models often leave empty cells out). Whitespace in a cell is collapsed.
 LaTeX is kept only for real math: `5.2\ \text{m/s}` is plain text, `10^{-11}` is math,
 converted to inline MathML through `validate.check_latex`, `safe_latex_to_mathml` and
-`check_mathml`; a cell whose LaTeX fails keeps its text. An answer with no rows, more than
+`check_mathml`; a cell whose LaTeX fails keeps its text, with the formula in it as `[LaTeX]`, as a
+sentence does. A footnote's mark at the end of a cell is no part of its LaTeX (a power would be read:
+"x² a" as x to the 2a): it stands after it, raised, and links to the note
+(`TableCell.script_runs`, `marks_at`). A blank to fill in is "answer blank" in a cell, where an empty
+cell is "blank". An answer with no rows, more than
 60 columns, more than 300 rows or 5,000 cells is unusable.
 
 ### Header policy (`table_step._header_policy`)
@@ -530,6 +534,11 @@ row headers. Both are valid; the rules are:
 - **Label/value tables** ("Mass | 2 kg") therefore get row headers and no `<thead>`.
 - **Sections:** a header cell across the full width of the body is a section heading
   (`scope="rowgroup"`, its own `<tbody>`).
+- **More header rows (a table of the page reader's, `page_reader_build._parts_of_table`):** a row of
+  only header cells right under the header rows is one of them, also with no `<thead>`; further down
+  it starts a second set of column headers, and the table is written as one table for each set, so no
+  value is read out under a name that is not above it. A row whose cells after the first are numbers
+  (a "Total" row set in bold) is a row of values.
 - **Caption:** the "Table N" caption layout found beside the table (`Element.caption`),
   never the model's: a caption is never invented. No caption, no `<caption>`.
 

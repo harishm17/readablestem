@@ -1337,17 +1337,28 @@ A text edit that changes struck words takes the run off, and the edit's message 
 ("1 struck-text mark was taken off because its words changed"); the notice goes with the
 last run.
 
-A strike on a table or a display equation cannot be kept (a cell and an equation read by a
-model have no runs): that table or equation gets the optional notice `struck_not_kept`, and
-the words read as plain text.
+A strike on a table or a display equation that a model step reads cannot be kept (such a cell or
+equation has no runs): that table or equation gets the optional notice `struck_not_kept`, and
+the words read as plain text. The page reader's tables keep it: a cell's struck, handwritten, bold,
+italic and highlighted words are marked as in a paragraph, a formula among them included
+(`TableCell.runs`; for a cell that holds maths, `TableCell.parts`, its LaTeX cut where a mark
+begins or ends). A caption is flat text: it says "deleted:" and "handwritten:" and keeps no bold,
+italic or highlight.
 
 ### Bold, italic and fixed-pitch words (F-510)
 
-One use of bold carries meaning by itself: several printed choices side by side ("T F", "Yes / No",
-"A B C D") of which one alone is bold or highlighted, as in an answer key. That one is said, with
-hidden words before and after as for struck text: "marked: T end marked F"
-(`inline_text.CHOICES_RE`). The choices must stand on one line of one paragraph, item or cell: a
-bold choice in a list of options or a column of its own is not said as marked.
+One use of bold carries meaning by itself: several printed choices of which one alone is bold or
+highlighted, as in an answer key. That one is said, with hidden words before and after as for
+struck text: "marked: T end marked F". What counts as choices:
+
+- on one line of a paragraph, item or cell: words divided by slashes ("increase / **no change** /
+  decrease"), or the letters and words a form prints side by side ("T F", "Yes No", "A B C D";
+  `inline_text._picked`). A truth-table row, a fraction or a unit is neither;
+- on a page the page reader reads, also the options of one question, and choices with no slash that
+  stand on two lines of the page, or in two cells of a column, with a different one bold
+  (`Run.picked`, `page_reader_build._pick_repeated`).
+
+A choice with no such company ("Capacity Conflict **N/A**", once) stays bold and nothing is said.
 
 Words a PDF sets in bold, in italic or in a fixed-pitch face inside a paragraph or list item
 are runs of kind `strong`, `emphasis` and `code`, written as `<strong>`, `<em>` and `<code>`:
@@ -1363,8 +1374,9 @@ the same words. Nesting, outermost first: link, struck, color, `<mark>`, `<stron
 or lowered. The text is cut at every edge of every run and each piece is wrapped in the tags of
 the runs that cover it, so any mix of links, color, struck text, raised text and bold and
 italic nests: a run that crosses a link's edge is two tags, one in the link and one outside. Bold
-and italic may overlap each other and code. An inline equation or a blank is never inside a
-style tag (a run that reaches one is written in two pieces round it). Headings get no style
+and italic may overlap each other and code. A run that covers an inline
+equation holds it (`<strong>F = <math>…</math></strong>`); one that reaches a blank is written in two
+pieces round it, and `<code>` is never put round an equation. Headings get no style
 runs (a heading is bold as a whole), nor does program code (`<pre>`) or a glossary entry.
 A document with fixed-pitch words gets one rule, added only then (`code`, 0.9 em, a
 fixed-pitch stack). Word keeps bold, italic and a "Verbatim Char" style for code; EPUB, Canvas

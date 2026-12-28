@@ -32,8 +32,8 @@ Follows the W3C WAI tables tutorial (https://www.w3.org/WAI/tutorials/tables/):
   left, left to right).
 
 A blank or a printed checkbox in a cell or the caption (`inline_text.token_runs_in`, three
-underscores or a ballot box) is written as in a page's text: "blank" said, the printed marks
-hidden from a screen reader.
+underscores or a ballot box) is written as in a page's text, the printed marks hidden from a screen
+reader; in a cell the words are "answer blank", since an empty cell is read as "blank".
 
 Untrusted content: cell text and the caption are escaped (`safe_html.escape_text`) and
 never read as markup; a maths cell's MathML is written only after `safe_html
