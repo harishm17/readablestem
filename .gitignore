@@ -44,3 +44,5 @@ handwriting-private/
 
 # Written by `readablestem ops image-facts --write` (the image build); never committed.
 src/readablestem/source/tex_distribution_names.txt
+# Written by `readablestem ops demo-pictures` (the image build); never committed.
+src/readablestem/web/demo/pictures/

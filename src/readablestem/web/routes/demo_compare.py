@@ -11,11 +11,13 @@ are shown. After the demo is converted again a page may no longer be in it: it i
   file's own stylesheet held to that box (`document_css`), so it looks as it does at `/demo`.
   Two things differ: headings are written at a lower level, so this page keeps one outline
   (they look as they do in the document), and a link to a part that is not shown goes to `/demo`.
-- **Pictures** are drawn once for the process and kept (`_draw`). Only the pictures the page
-  itself shows have an address, so a visitor cannot make the server draw anything else, or
-  the same thing twice.
-- **The first visitors after a start** wait while the page's parts and its pictures are made,
-  once for all of them (`web.once`).
+- **Pictures** are drawn while the image is built (`write_pictures`), with the same code and
+  MuPDF that would draw them here, so they cannot be older than either. One that is not there is
+  drawn by the first request for it and kept (`_picture_bytes`). Only the pictures the page
+  itself shows have an address, so a visitor cannot make the server draw anything else, or the
+  same thing twice.
+- **The first visitors after a start** wait while the page's parts are made, once for all of
+  them (`web.once`). The page is then kept for everyone who is signed out (`public_page`).
 """
 
 from __future__ import annotations
@@ -25,6 +27,7 @@ import json
 import re
 import threading
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request
@@ -55,6 +58,8 @@ PICTURES = "/demo/compare/pictures/"
 CACHE_CONTROL = "public, max-age=86400"
 # A picture of part of a page is shown at this many CSS pixels to the PDF's point.
 SHOWN_PX_PER_PT = 1.6
+# Written by the image build (`readablestem ops demo-pictures`), never committed.
+PICTURES_DIR = DEMO_DIR / "pictures"
 ROW_PX = 288  # a picture in the table is at most this wide
 HEADING_BASE = 4  # the converted headings start here: the page has h1, h2 and h3 above them
 
@@ -350,25 +355,47 @@ _LOCKS: dict[str, threading.Lock] = {}
 _ONE_AT_A_TIME = threading.Lock()
 
 
-def _draw(shown: Comparison, name: str) -> bytes:
-    """The picture, drawn by the first request for it and kept for the process. A finished one
-    is handed out at once. The others are drawn one at a time, and requests for the same one
-    wait for the one that draws it."""
+def _picture_bytes(shown: Comparison, name: str) -> bytes:
+    """The picture, read or drawn by the first request for it and kept for the process. A
+    finished one is handed out at once. Those the image build did not write are drawn one at a
+    time, and requests for the same one wait for the one that draws it."""
     key = f"{shown.version}/{name}"
     if (png := _DRAWN.get(key)) is not None:
         return png
     with _LOCKS.setdefault(key, threading.Lock()):
         if key not in _DRAWN:
-            page, element_id = shown.pictures[name]
-            fix = shown.result.fix_for(element_id) if element_id else None
-            with _ONE_AT_A_TIME, page_images.render_slot("demo-compare"):
-                if fix is None:
-                    _DRAWN[key] = page_images.render_page(shown.pdf, page)
-                else:
-                    element = next(e for e in shown.result.elements if e.id == element_id)
-                    size = shown.result.page_sizes.get(page)
-                    _DRAWN[key] = render_item_region(shown.pdf, element, fix, size)
+            try:
+                _DRAWN[key] = _file(shown, name).read_bytes()
+            except OSError:
+                _DRAWN[key] = _draw(shown, name)
         return _DRAWN[key]
+
+
+def _draw(shown: Comparison, name: str) -> bytes:
+    page, element_id = shown.pictures[name]
+    fix = shown.result.fix_for(element_id) if element_id else None
+    with _ONE_AT_A_TIME, page_images.render_slot("demo-compare"):
+        if fix is None:
+            return page_images.render_page(shown.pdf, page)
+        element = next(e for e in shown.result.elements if e.id == element_id)
+        return render_item_region(shown.pdf, element, fix, shown.result.page_sizes.get(page))
+
+
+def _file(shown: Comparison, name: str) -> Path:
+    return PICTURES_DIR / shown.version / f"{name}.png"
+
+
+def write_pictures() -> int:
+    """Draw every picture of the page into `PICTURES_DIR`, for the image build; how many. Raises
+    RenderFailed: one that cannot be drawn there could not be drawn for a visitor either."""
+    shown = comparison()
+    if shown is None:
+        return 0
+    for name in shown.pictures:
+        file = _file(shown, name)
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_bytes(_draw(shown, name))
+    return len(shown.pictures)
 
 
 # --------------------------------------------------------------------------- routes
@@ -379,7 +406,7 @@ def demo_compare(request: Request) -> Response:
     shown = comparison()
     if shown is None:
         return render(request, "demo_pending.html")
-    return public_page(request, "demo_compare.html", {"shown": shown})
+    return public_page(request, "demo_compare.html", {"shown": shown}, fixed=True)
 
 
 @router.get("/demo/compare/document.css")
@@ -397,7 +424,7 @@ def demo_compare_picture(name: str) -> Response:
     if shown is None or name not in shown.pictures:
         raise HTTPException(status_code=404)
     try:
-        png = _draw(shown, name)
+        png = _picture_bytes(shown, name)
     except page_images.RenderFailed:
         raise HTTPException(status_code=503) from None
     return Response(png, media_type="image/png", headers={"Cache-Control": CACHE_CONTROL})

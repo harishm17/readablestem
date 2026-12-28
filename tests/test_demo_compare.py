@@ -9,12 +9,14 @@ from concurrent.futures import ThreadPoolExecutor
 import pytest
 
 from fixtures.web.support import WebEnv
+from readablestem.cli.main import main
 from readablestem.web import page_images
 from readablestem.web.routes import demo_compare
 
 
 @pytest.fixture
-def env(tmp_path):
+def env(tmp_path, monkeypatch):
+    monkeypatch.setattr(demo_compare, "PICTURES_DIR", tmp_path / "pictures")  # not made yet
     return WebEnv(tmp_path)
 
 
@@ -56,6 +58,31 @@ def test_a_picture_is_drawn_once_and_only_when_the_page_shows_it(env, monkeypatc
         for other in ("page-1000", "p1-e0", "page-4%2F..", "report"):
             assert client.get(f"/demo/compare/pictures/{other}.png").status_code == 404
     assert len(drawn) == len(urls)
+
+
+def test_a_picture_of_the_image_build_is_not_drawn_again_and_a_missing_one_is(
+    env, monkeypatch, tmp_path
+):
+    drawn = []
+
+    def child(args, pdf, timeout_s):
+        drawn.append(args)
+        return page_images.PNG_MAGIC + str(len(drawn)).encode()
+
+    monkeypatch.setattr(page_images, "_child", child)
+    monkeypatch.setattr(demo_compare, "_DRAWN", {})
+    assert main(["ops", "demo-pictures"]) == 0
+    made = {file.stem: file.read_bytes() for file in tmp_path.glob("pictures/*/*.png")}
+    assert len(made) == len(drawn) >= len(demo_compare.PAGES)
+    with env.running() as client:
+        for name, png in made.items():
+            assert client.get(f"/demo/compare/pictures/{name}.png").content == png
+        assert len(drawn) == len(made)
+        next(tmp_path.glob("pictures/*/page-3.png")).unlink()
+        monkeypatch.setattr(demo_compare, "_DRAWN", {})  # another start
+        assert client.get("/demo/compare/pictures/page-3.png").status_code == 200
+        assert client.get("/demo/compare/pictures/page-8.png").content == made["page-8"]
+    assert len(drawn) == len(made) + 1
 
 
 def test_a_finished_picture_does_not_wait_for_one_being_drawn(env, monkeypatch):
