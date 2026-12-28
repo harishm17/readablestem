@@ -807,13 +807,6 @@ class PageFinding(BaseModel):
     view: Literal["text", "listen", "both"] = "both"  # wrong in braille, in what is said, or both
     sure: bool = True
 
-    @property
-    def asks(self) -> bool:
-        """Is it a question for a person? The picture settles what the page has, so a doubt about
-        that asks. It does not settle how something is best said, so a doubt about the spoken
-        words alone is a note."""
-        return self.sure or self.view != "listen"
-
 
 class HeadingFix(BaseModel):
     level: int = Field(ge=1, le=6)

@@ -444,4 +444,9 @@ def test_a_page_that_would_wait_behind_too_many_is_refused_at_once(site, monkeyp
         with pytest.raises(drawing.NoTurn):
             drawing.wait_for(session, drawn_by_another)
         drawing.wait_for(session, free)
+        # Those behind long documents take no place of a short one's.
+        with pytest.raises(drawing.NoTurn) as waited:
+            session.info[drawing._WAIT_LEFT] = 0.01
+            drawing.wait_for(session, drawn_by_another, short=True)
     assert free.locked()
+    assert session.info[drawing._WAIT_LEFT] < 0.01, waited

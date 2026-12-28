@@ -2751,6 +2751,8 @@ def _one_answer_action(
                 restart_owner_clock(job, user, get_ctx(request).settings, request)
                 _decision_events(request, session, user, job, result, "group", outcome.changes)
                 session.add_all(_review_edit(job.id, user, c, written) for c in outcome.changes)
+            elif other:  # refused for every place: each is a question of its own now
+                store_change(request, job, result, [])
     except LookupError:
         raise PageError(404, *NOT_FOUND) from None
     except ReviewStale as exc:
@@ -2770,7 +2772,7 @@ def _one_answer_action(
         kept = "Kept as a picture" if n == 1 else f"Kept {n} as pictures"
         message = f"{kept}, marked “Not converted”."
     elif outcome.left:
-        message = "Nothing changed: open each place to answer it on its own."
+        message = "Nothing changed: answer each place on its own."
     else:
         message = "Nothing changed: none of these were waiting for an answer."
     flash(
@@ -2780,6 +2782,11 @@ def _one_answer_action(
         kind="success" if n else "info",
     )
     if view != LIST_VIEW:
+        if other and outcome.left:  # they come next
+            from readablestem.web.routes.split import review_url
+
+            item = outcome.left[0].element_id
+            return RedirectResponse(review_url(owned_id, item=item), status_code=303)
         return _split_redirect(owned_id, result, group_key)
     landing = next_to_review(result, outcome.changes[-1].fix.element_id) if n else None
     anchor = review_anchor(result, landing) if landing else "review-progress"

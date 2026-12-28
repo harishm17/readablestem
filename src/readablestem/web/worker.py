@@ -104,7 +104,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any, Protocol
 
-from sqlalchemy import ColumnElement, Row, case, delete, func, select, update
+from sqlalchemy import ColumnElement, Row, case, delete, func, or_, select, update
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -713,9 +713,12 @@ class Worker:
 
     def _one_claim_at_a_time(self, session: Session, now: datetime) -> Sequence[Row[Any]]:
         """Wait for any other claim on this database to end, until this transaction does, then
-        the jobs that are running (their lease has not run out)."""
+        the jobs that are running: their lease has not run out, or this process converts them."""
         running = select(*_CLAIM_COLUMNS).join(User, User.id == Job.user_id)
-        running = running.where(Job.status == JobStatus.RUNNING, Job.lease_until >= now)
+        running = running.where(
+            Job.status == JobStatus.RUNNING,
+            or_(Job.lease_until >= now, Job.id.in_(self.converting.copy())),
+        )
         if session.get_bind().dialect.name == "postgresql":
             session.execute(select(func.pg_advisory_xact_lock(CLAIM_LOCK)))
         else:  # SQLite: a read that asks for the lock takes the write lock (`db.make_engine`)

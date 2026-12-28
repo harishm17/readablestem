@@ -24,7 +24,7 @@ from readablestem.core.types import Check, DocumentResult, Fix, Kind, ReaderDoub
 from readablestem.pipeline.reading_alternatives import Doubt, resolve_doubts
 from readablestem.web import listen
 from readablestem.web.db import Job, ReviewEdit, session_scope
-from readablestem.web.review import FIGURE_KEEP_ACK
+from readablestem.web.review import FIGURE_KEEP_ACK, apply_to_waiting
 
 
 @pytest.fixture
@@ -367,6 +367,38 @@ def test_places_of_a_page_with_one_doubt_are_one_card_that_shows_each_of_them(pl
     assert statuses(places)["p1-e0"] == statuses(places)["p1-e1"] == "needs_review"
 
 
+@pytest.mark.parametrize(
+    ("latex", "doubts", "joined"),
+    [
+        (r"\omega = 1", [(r"\omega", 1, "w")], True),
+        (r"\omega^2 + \omega = 1", [(r"\omega", 1, "w"), (r"\omega", 2, "w")], True),
+        (r"\omega^2 + \omega = 1", [(r"\omega", 2, "w")], False),  # sure of the first
+        (r"\omega + r = 1", [(r"\omega", 1, "w"), ("r", 1, "v")], False),
+        ("x = 1", [("1", 1, "7")], False),  # a digit here says nothing about one elsewhere
+        ("x + y", [("+", 1, "t")], False),
+    ],
+)
+def test_one_answer_is_asked_only_where_it_answers_every_place(latex, doubts, joined):
+    """The answer is about a letter of one hand, wherever it stands in the formulas."""
+    result = review_output().result
+    pair = [e for e in result.elements if e.id in ("p3-e0", "p3-e1")]
+    beside = (rf"{latex} + z", doubts) if "omega" not in latex else (r"\omega = 2", doubts[:1])
+    beside = (beside[0], [(symbol, 1, other) for symbol, _, other in beside[1]])
+    check = Check(name="page_reader.doubt", passed=False, severity="warning", code="reader_doubt")
+    for element, (text, named) in zip(pair, [(latex, doubts), beside], strict=True):
+        fix = next(f for f in result.fixes if f.element_id == element.id)
+        assert fix.equation is not None
+        fix.equation.latex, element.text = text, ""
+        fix.status, fix.review, fix.checks = Status.NEEDS_REVIEW, "required", [check]
+        element.doubts = [ReaderDoubt(reading=r, alt=other) for r, _, other in named]
+        element.alternatives = resolve_doubts(
+            text, [Doubt(r, at, [other]) for r, at, other in named], "block"
+        )
+    triage.join_places(result.fixes, result.elements)
+    fixes = [f for f in result.fixes if f.element_id in ("p3-e0", "p3-e1")]
+    assert [bool(f.group_key) for f in fixes] == [joined, joined]
+
+
 def test_formulas_unsure_of_one_symbol_are_one_question_with_both_answers(split):
     """One handwritten page asked "ω or w?" nine times, once for each formula. A formula with
     another doubt stays a question of its own, and Undo takes the one answer back."""
@@ -412,5 +444,10 @@ def test_formulas_unsure_of_one_symbol_are_one_question_with_both_answers(split)
     }  # fmt: skip
     split.browser.post(f"/jobs/{split.job_id}/undo", data=data)
     assert readings() == asked
+    # A place that refuses the other reading (the PDF's own text has another) is asked alone.
+    result = stored(split)
+    next(e for e in result.elements if e.id == "p3-e1").text = "a1 = 1"
+    outcome = apply_to_waiting(result, "sg-p3-e0", other=True)
+    assert [(f.element_id, f.group_key) for f in outcome.left] == [("p3-e1", None)]
     # A group whose doubt is about something else has no other reading to give.
     assert post(split, GROUP, action="other_reading").status_code == 422

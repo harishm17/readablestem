@@ -310,7 +310,9 @@ def found_since(old: DocumentResult, element: Element, told: Iterable[Element] =
 
     # The parts of a split block both hold its error, and only one of them asks.
     unanswered = said(e for e in old.elements if e.id in waiting)
-    now = {(f.version_says, f.page_shows) for f in element.findings if f.asks}
+    now = {
+        (f.version_says, f.page_shows) for f in element.findings if triage.finding_asks(f, element)
+    }
     return not now <= said([*old.elements, *told]) - unanswered
 
 

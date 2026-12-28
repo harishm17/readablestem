@@ -7,7 +7,7 @@ as two numbered lists (`page_listing`: what is shown, what a screen reader says)
 only what would mislead a student. Each finding is on the element its line was made from, and the
 review card says what the version says, what the page shows and why it matters. It is a required
 decision, or a note where the check is unsure and only of how the page is said
-(`PageFinding.asks`). The check changes no word of the page.
+(`triage.finding_asks`). The check changes no word of the page.
 
 The answer is untrusted text: it is parsed into `PageFinding`, its lengths are capped, and it is
 shown to the reviewer only. Nothing of it is logged. An answer that cannot be read, a model error
@@ -88,14 +88,14 @@ class _Said(BaseModel):
     version_says: str = ""
     page_shows: str = ""
     why: str = ""
-    sure: Literal["certain", "likely"] = "likely"
+    sure: Literal["certain", "likely"] = "certain"
 
     @field_validator("view", "sure", mode="before")
     @classmethod
     def _word(cls, value: object, info: ValidationInfo) -> str:
         word = str(value).strip().casefold()
         if info.field_name == "sure":
-            return "certain" if word == "certain" else "likely"
+            return "likely" if word == "likely" else "certain"
         return word if word in ("text", "listen") else "both"
 
     @field_validator("line", mode="before")
@@ -316,7 +316,7 @@ def raise_findings(
             continue
         elements[i] = element.model_copy(update={"findings": found[element.id]})
         own = fixes.get(element.id)
-        if not any(finding.asks for finding in found[element.id]):
+        if not any(triage.finding_asks(finding, element) for finding in found[element.id]):
             asked.append(_noted(element, own))
             continue
         check = Check(name=_CHECK, passed=False, severity="warning", code=CODE)

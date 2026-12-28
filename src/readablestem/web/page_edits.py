@@ -46,7 +46,7 @@ from readablestem.core.types import (
 )
 from readablestem.pipeline import not_equation
 from readablestem.pipeline.layout.lists import marker_readings
-from readablestem.pipeline.notices import OPTION_LABELS, RTL_TEXT, about_words
+from readablestem.pipeline.notices import OPTION_LABELS, RTL_TEXT, about_words, notes_words
 from readablestem.pipeline.text_words import CONTROL, clean_text, remap_spans
 from readablestem.web.review import (
     STRUCTURE_KEY,
@@ -544,8 +544,9 @@ def edit_text(result: DocumentResult, element_id: str, typed: str) -> StructureC
 
 
 def _answered(fix: Fix | None) -> None:
-    """The change just made to a block is the answer to an open decision about its words."""
-    if fix is not None and fix.pending and about_words(fix):
+    """The change just made to a block is the answer to an open decision or note about its
+    words."""
+    if fix is not None and ((fix.pending and about_words(fix)) or notes_words(fix)):
         fix.status, fix.reviewed = Status.EDITED, True
 
 

@@ -330,6 +330,10 @@ def _has_words(node: Node) -> bool:
     return False
 
 
+# What LaTeXML writes for a picture whose author gave it no words.
+_LATEXML_ALT = frozenset({"[Uncaptioned image]", "Refer to caption"})
+
+
 def _picture_link_label(link: Node) -> str | None:
     """For a link that holds only a picture: the words to give it, which are the picture's
     alt text, else the address it goes to (a person who hears the link read has nothing else
@@ -338,7 +342,10 @@ def _picture_link_label(link: Node) -> str | None:
     pictures = [n for n in link.iter() if _is_picture(n)]
     if not pictures or _has_words(link):
         return None
-    if alt := next((a for p in pictures if (a := _squash(p.get("alt") or ""))), ""):
+    from readablestem.pipeline.tagged import usable_alt
+
+    words = [_squash(p.get("alt") or "") for p in pictures]
+    if alt := next((a for w in words if w not in _LATEXML_ALT and (a := usable_alt(w))), ""):
         return alt
     href = link.get("href") or ""
     if href.startswith(("http://", "https://")):

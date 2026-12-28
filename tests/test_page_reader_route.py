@@ -2098,10 +2098,16 @@ def test_a_page_its_model_refuses_is_asked_once_of_another_and_recorded_under_it
 
 @pytest.mark.parametrize(
     ("view", "sure", "asks"),
-    [("listen", "likely", False), ("listen", "certain", True), ("text", "likely", True)],
+    [
+        ("listen", "likely", False),
+        ("listen", "certain", True),
+        ("listen", "Very certain.", True),
+        ("text", "likely", True),
+    ],
 )
 def test_an_unsure_finding_about_the_spoken_words_alone_is_a_note(view, sure, asks):
-    """The picture settles what a page has, not how it is best said."""
+    """The picture settles what a page has, not how it is best said. A person who corrects the
+    words has answered the note."""
     named = {
         "view": view,
         "line": 1,
@@ -2114,3 +2120,11 @@ def test_an_unsure_finding_about_the_spoken_words_alone_is_a_note(view, sure, as
     (noted,) = (e for e in out.result.elements if e.findings)
     fix = next(f for f in out.result.fixes if f.element_id == noted.id)
     assert triage.tier_for(fix) == ("required" if asks else "optional")
+    # A sign or the header of a value can be wrong in the spoken words alone: that is no wording.
+    (finding,) = noted.findings
+    for kind in (Kind.EQUATION, Kind.TABLE):
+        assert triage.finding_asks(finding, noted.model_copy(update={"kind": kind}))
+    formula = noted.model_copy(update={"text": f"So {inline_marker('p1-e9')} holds."})
+    assert triage.finding_asks(finding, formula)
+    page_edits.edit_text(out.result, noted.id, (noted.text or "").replace("part", "chapter"))
+    assert (fix.status, fix.reviewed) == (Status.EDITED, True)

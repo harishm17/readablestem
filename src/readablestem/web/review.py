@@ -1670,7 +1670,10 @@ def apply_to_waiting(
     waiting = [f for f in members if f.pending]
     if other:
         changes = [change for f in waiting for change in _use_other(result, f)]
-        return GroupOutcome(changes, [f for f in waiting if f.pending])
+        left = [f for f in waiting if f.pending]
+        for fix in left:  # the one answer cannot be given here: a question of its own
+            fix.group_key = None
+        return GroupOutcome(changes, left)
     if is_page_group_key(group_key):
         taken, action = waiting, "reject"
     else:

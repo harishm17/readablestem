@@ -43,8 +43,11 @@ SHORT_PICTURES = 4 * 1024 * 1024
 # (Starlette's default), and nearly every page needs one, the health checks too: with no limit,
 # sixty large documents opened together stopped them all for half a minute.
 WAIT_S = 60.0
-MAX_WAITING = 24
+# Those that wait for a short document's turn have places of their own, as the turns are.
+MAX_WAITING = 16
+SHORT_MAX_WAITING = 8
 _waiting = threading.BoundedSemaphore(MAX_WAITING)
+_short_waiting = threading.BoundedSemaphore(SHORT_MAX_WAITING)
 
 # `session.info` keys: the session locked its document's row and keeps it to the end; and how
 # long its request may still wait.
@@ -64,19 +67,23 @@ def give_back(session: Session) -> None:
         session.commit()
 
 
-def wait_for(session: Session, lock: threading.Lock | threading.Semaphore) -> None:
-    """Take `lock`, waited for with no connection, for what is left of the request's `WAIT_S`."""
+def wait_for(
+    session: Session, lock: threading.Lock | threading.Semaphore, *, short: bool = False
+) -> None:
+    """Take `lock`, waited for with no connection, for what is left of the request's `WAIT_S`.
+    `short`: it is the turn of a short document."""
     give_back(session)
     if lock.acquire(blocking=False):
         return
-    if not _waiting.acquire(blocking=False):
+    places = _short_waiting if short else _waiting
+    if not places.acquire(blocking=False):
         raise NoTurn
     left = session.info.get(_WAIT_LEFT, WAIT_S)
     began = time.monotonic()
     try:
         taken = lock.acquire(timeout=max(left, 0.0))
     finally:
-        _waiting.release()
+        places.release()
     session.info[_WAIT_LEFT] = left - (time.monotonic() - began)
     if not taken:
         raise NoTurn
@@ -99,7 +106,7 @@ def turn(session: Session, *, short: bool = False) -> Generator[None]:
         yield
         return
     turns = _short_turns if short else _turns
-    wait_for(session, turns)
+    wait_for(session, turns, short=short)
     try:
         yield
     finally:

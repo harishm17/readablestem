@@ -198,11 +198,15 @@ def test_a_worker_leaves_what_the_other_one_of_its_process_is_converting(env):
     def meanwhile(pdf, **kwargs):
         late = utcnow() + timedelta(hours=1)
         seen.extend([workers[1].pending(late), workers[1].requeue_expired(late)])
+        # ... and it still counts as running: with no memory for two, the next one waits.
+        queue_job(env)
+        workers[1].free_memory = lambda: 1_000_000
+        seen.append(workers[1].claim(late))
         return convert(pdf, **kwargs)
 
     workers[0].converter = meanwhile
     assert workers[0].run_once() == job_id
-    assert seen == [(False, False), (0, 0)]
+    assert seen == [(False, False), (0, 0), None]
     assert env.job(job_id).status == "done" and env.job(job_id).attempts == 1
 
 
