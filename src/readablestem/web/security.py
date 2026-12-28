@@ -120,6 +120,29 @@ class SecurityHeadersMiddleware:
         await self.app(scope, receive, send_with_headers)
 
 
+class OneProtocolMiddleware:
+    """An answer to a request that asks to switch protocols (`Upgrade`, `CONNECT`) ends its
+    connection: the site has no second protocol. Goes around every other layer, so that it
+    covers every answer."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http" or not (
+            scope["method"] == "CONNECT" or "upgrade" in Headers(scope=scope)
+        ):
+            await self.app(scope, receive, send)
+            return
+
+        async def last_send(message: Message) -> None:
+            if message["type"] == "http.response.start":
+                MutableHeaders(scope=message)["Connection"] = "close"
+            await send(message)
+
+        await self.app(scope, receive, last_send)
+
+
 # Every form in the app except the upload is a few kilobytes.
 DEFAULT_MAX_BODY_BYTES = 1024 * 1024
 
