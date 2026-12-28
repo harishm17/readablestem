@@ -60,12 +60,16 @@ def result_of(*pairs, paragraphs=()) -> DocumentResult:
 
 
 def test_styled_letters_accents_and_operators_in_equations_are_found():
-    result = result_of(
+    first = result_of(
         equation("p1-e1", 0, r"\mathbf{F} = m \mathbf{a}"),
         equation("p1-e2", 0, r"\vec{v} = \hat{x} + \boldsymbol{\omega}"),
         equation("p2-e3", 1, r"x \in \mathbb{R}, \quad \nabla \cdot \mathbf{F} = 0"),
+        equation("p2-e4", 1, r"\mathcal{L}", status=Status.REJECTED),  # not in the file
+        paragraphs=["the set \u211d of the reals, and \u211d again"],  # styled in the PDF's text
     )
-    found = {s.canonical: s for s in ns.suggest([result])}
+    second = result_of(equation("p1-e1", 0, r"\mathbf{a} = 0"))
+    documents = [ns.used_in(result.model_dump_json()) for result in (first, second)]
+    found = {s.canonical: s for s in ns.suggest(documents)}
     for text in (
         r"\mathbf{F}",
         r"\mathbf{a}",
@@ -78,5 +82,7 @@ def test_styled_letters_accents_and_operators_in_equations_are_found():
         assert canonical_symbol(text) in found, text
     bold_f = found[canonical_symbol(r"\mathbf{F}")]
     assert bold_f.count == 2 and bold_f.page == 1  # two equations; the first is on page 1
-    assert found[canonical_symbol(r"\mathbb{R}")].page == 2
-    assert found[canonical_symbol(r"\mathbf{a}")].count == 1
+    reals = found[canonical_symbol(r"\mathbb{R}")]
+    assert reals.count == 2 and reals.page == 1  # an equation on page 2, and a paragraph
+    assert found[canonical_symbol(r"\mathbf{a}")].count == 2  # one in each document
+    assert canonical_symbol(r"\mathcal{L}") not in found

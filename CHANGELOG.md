@@ -97,6 +97,11 @@
   as it did for Microsoft, not that something went wrong here.
 - In a Word or LaTeX table, a cell that holds only a picture, or a picture beside a formula, says “(picture
   below)” instead of reading as empty. In a very large Word table each picture follows its row, once.
+- A course page no longer reads its five latest documents in full at every view: with five of 100 pages it takes
+  about 50 ms of server time, not 1,400, and the first view 420. The Symbols page of a long handwritten
+  document comes in less than half the time.
+- The page chooser no longer reads a large file at every view. Opened again within 10 minutes, one of 300 to 500
+  pages takes about 10 ms of server time, not 600 to 950.
 
 ## Pipeline 0.5.42, render 19 (2026-12-27): the whole site redrawn and reworded, and review asks only what matters
 

@@ -1194,7 +1194,8 @@ person is sent to `/uploads/{id}`:
 - **The page** suggests parts (`ranges.suggest_parts(total, limit, taken, left=, chapters=)`): as few as fit and
   of nearly equal size; the first sized to the pages left today, so one is never suggested that today's pages
   can't start; and where the PDF has top-level bookmarks (`pdf_probe outline`, read in the child process; none
-  or a failure means even cuts) a part ends before the latest chapter start that leaves it at least half the
+  or a failure means even cuts; read the first time the page is opened, then kept in memory, `pending.OUTLINES`,
+  until 10 minutes after it was last asked for or the file is deleted) a part ends before the latest chapter start that leaves it at least half the
   limit. The summary says from one count (`ranges.schedule`) which parts start now and which can start after the
   reset. The page does not start the later ones: the file stays, and they are sent again.
 - **One field.** The text box `#parts` is the form's one field: one part on each line, ranges with a hyphen,
@@ -1630,6 +1631,11 @@ Every form is a plain POST with the CSRF token and an error summary linked to th
   letters in the PDF's text), up to 40, each with a guessed meaning. Nothing is added until the
   instructor checks symbols and posts them (`/courses/{id}/suggestions`); the offer is worked out again
   on the server, so only symbols the documents use are taken. They are saved with source "document".
+  Of a stored result only the few fields that say it are read (`notation_suggest.used_in`), and the
+  web process keeps the symbols of each document in memory (`notation.USED`: at most 1 MB, 10
+  minutes after they were last asked for) by the document's attempt, `result_version`,
+  `output_version`, `html_stale` and `html_version`, so any change of the result is read again. They
+  are looked up only for a course the request may see, and leave with the document as drafts do.
   Macros in a LaTeX source are not seen, because the PDF holds the expanded symbols.
 - **Worker.** `notation.conversion_options` loads the course's symbols when the job runs, so a symbol
   added while it waits is used.

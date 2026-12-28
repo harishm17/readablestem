@@ -40,7 +40,7 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from typing import Any, cast
 
-from sqlalchemy import delete, select
+from sqlalchemy import ColumnElement, delete, select
 from sqlalchemy.engine import CursorResult
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -149,7 +149,15 @@ def purge_expired(
 def purge_pending(session: Session, now: datetime) -> int:
     """Delete the large files kept for choosing their pages that are past their deletion
     time (`web.pending`), in the caller's transaction. Returns how many."""
-    return _deleted(session.execute(delete(PendingUpload).where(PendingUpload.retain_until < now)))
+    return _delete_pending(session, PendingUpload.retain_until < now)
+
+
+def _delete_pending(session: Session, which: ColumnElement[bool]) -> int:
+    from readablestem.web import pending
+
+    ids = list(session.scalars(delete(PendingUpload).where(which).returning(PendingUpload.id)))
+    pending.forget(ids)  # what this process keeps of them in memory
+    return len(ids)
 
 
 def purge_upload_results(session: Session, now: datetime) -> int:
@@ -305,12 +313,13 @@ def delete_jobs(
     # The student-file images made from the figures are kept in memory for a while
     # (`pipeline.figure_images`); a deleted document's go with it.
     from readablestem.pipeline import figure_images
-    from readablestem.web import drafts, listen, page_images
+    from readablestem.web import drafts, listen, notation, page_images
 
     figure_images.clear_cache()
     page_images.forget_job(ids)  # and the review screen's page pictures (this process's memory)
     drafts.forget_job(ids)  # and the last draft of each
     listen.forget_job(ids)  # and what "Listen as a student" says of each
+    notation.forget_job(ids)  # and the symbols each uses
     return PurgeStats(jobs_deleted=jobs, blobs_deleted=blobs, unaggregated_deleted=unaggregated)
 
 
@@ -356,7 +365,7 @@ def erase_user(
         session.execute(
             delete(CourseGrant).where(CourseGrant.email == person_email.strip().lower())
         )
-    session.execute(delete(PendingUpload).where(PendingUpload.user_id == user_id))
+    _delete_pending(session, PendingUpload.user_id == user_id)
     session.execute(delete(UploadResult).where(UploadResult.user_id == user_id))
     session.execute(delete(CourseNotation).where(CourseNotation.course_id.in_(courses)))
     session.execute(delete(CourseGrant).where(CourseGrant.course_id.in_(courses)))

@@ -846,10 +846,12 @@ def extract_part_isolated(
 OUTLINE_TIMEOUT_S = 15.0
 
 
-def outline_starts_isolated(data: bytes, *, timeout_s: float = OUTLINE_TIMEOUT_S) -> list[int]:
+def outline_starts_isolated(
+    data: bytes, *, timeout_s: float = OUTLINE_TIMEOUT_S
+) -> list[int] | None:
     """The 0-based pages where the PDF's top-level bookmarks point, read in a child process
-    like the probe; empty when it has none or anything goes wrong (the suggestion then cuts
-    evenly). Call it from a worker thread, not the event loop."""
+    like the probe; empty when it has none, None when anything goes wrong (the suggestion then
+    cuts evenly in both cases). Call it from a worker thread, not the event loop."""
     command = [sys.executable, "-m", "readablestem.web.pdf_probe", "outline"]
     try:
         env = child_env(moved=isinstance(data, structure_move.Moved))
@@ -857,12 +859,12 @@ def outline_starts_isolated(data: bytes, *, timeout_s: float = OUTLINE_TIMEOUT_S
             command, env, data, timeout_s, max_output=sandbox.MAX_JSON_OUTPUT
         )
         if completed.returncode != 0:
-            return []
+            return None
         answer = json.loads(completed.stdout.decode("utf-8").strip().splitlines()[-1])
         starts = answer["starts"]
-        return [p for p in starts if isinstance(p, int)] if isinstance(starts, list) else []
+        return [p for p in starts if isinstance(p, int)] if isinstance(starts, list) else None
     except (subprocess.TimeoutExpired, OSError, ValueError, KeyError, IndexError):
-        return []
+        return None
 
 
 # --------------------------------------------------------------------------- Word and PowerPoint
