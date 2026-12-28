@@ -156,7 +156,8 @@ log = logging.getLogger(__name__)
 # original; a picture they described is no longer listed as unreadable.
 # 20: struck, handwritten, bold, italic and highlighted words keep the formula they hold, also in a
 # table; a place for an answer in a table is an "answer blank"; the printed choice in bold is said.
-RENDER_VERSION = 20
+# 21: questions with an answer under each are one list; "Handwritten:", "Printed:".
+RENDER_VERSION = 21
 RENDER_META = "readablestem-render"
 _RENDER_LINE = re.compile(
     r'<meta name="' + re.escape(RENDER_META) + r'" content="(\d{1,9})">', re.ASCII

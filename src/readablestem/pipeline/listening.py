@@ -276,7 +276,7 @@ _MATH_MARK = re.compile(f"[{_MATH}{_END_MATH}]")
 # (after a question, or a number alone, it is a box to fill in; after words with no formula in a
 # document without a proof, or after the only words of a list item, one to tick).
 _PROOF_OPENS = re.compile(r"\W*Proof\b")
-_PROVES = re.compile(r"\b(?:Proof|Theorem|Lemma)\b")
+_PROVES = re.compile(r"\b(?:[Pp]roofs?|[Pp]rov(?:e|es|ed|en|ing)|Theorem|Lemma|[Ss]how that)\b")
 _LAST_BOX = re.compile(rf"{_MATH}(?:filled )?square{_END_MATH}\s*$")
 _SENTENCE_END = re.compile(rf"[.!][^\w{_MATH}]*$")
 _PAUSE = re.compile(rf"([.,;:!?])?{BREAK}")

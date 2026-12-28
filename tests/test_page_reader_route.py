@@ -714,7 +714,8 @@ def test_problems_written_as_paragraphs_are_a_list_with_their_parts_and_answers_
         r"<p>9.17. Find \(v\).</p><p>(a) At the start.</p><p>It is 3.</p><p>(b) At the end.</p>"
         "<p>9.18. Show it.</p><p>9.21. (a) Draw it.</p><p>(b) Name it.</p><h2>Notes</h2>"
         "<p>4 pts each.</p><h2>Quiz</h2><ol><li>Name it.</li></ol><p>Neon.</p>"
-        '<ol start="2"><li>Weigh it.</li></ol><p>Two grams.</p></page_html><page_report>{}</page_report>'
+        '<ol start="2"><li>Weigh it.</li></ol><p>Two grams.</p></page_html>'
+        "<page_report>{}</page_report>"
     )
     heard = [i.say for i in listen.build_transcript(result.html)]
     first = heard.index("2.1 Example: A block slides.")

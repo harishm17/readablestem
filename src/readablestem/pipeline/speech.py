@@ -199,7 +199,7 @@ SYMBOLS = {
     "*": "star", "÷": "divided by", "/": "slash", "∘": "composed with",
     "√": "square root", "!": "factorial", "!=": "not equal to", "%": "percent", "′": "prime",
     "″": "double prime",
-    "⊏": "square subset of", "⊐": "square superset of",
+    "↯": "contradiction", "⊏": "square subset of", "⊐": "square superset of",
     "⊑": "square subset of or equal to", "⊒": "square superset of or equal to",
     "‴": "triple prime", "°": "degrees", "∠": "angle", "∂": "partial", "∇": "nabla",
     "∞": "infinity", "ℏ": "h bar", "ℓ": "script l", "∅": "the empty set",
