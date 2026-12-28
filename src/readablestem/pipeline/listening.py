@@ -33,6 +33,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from html import escape
 from html.parser import HTMLParser
+from itertools import pairwise
 
 from readablestem.core.types import Kind
 from readablestem.pipeline import script_marks
@@ -284,6 +285,12 @@ _SCRIPT_ENDS_TEXT = re.compile(r"[\ue002\ue004](?=[\s.,;:!?)\]\ue001\ue003]|$)")
 _SCRIPT_END_MARK = re.compile("[\ue002\ue004]")
 
 
+# In code a space before a mark is the author's ("git add .", "S -> a . B"): the mark after it is
+# kept from the rule for a sentence (`_BEFORE_PUNCT`) until the words are written (`_Builder.add`).
+_KEPT = "\ue007"
+_CODE_PUNCT = re.compile(r"(?:^|(?<=\s))(?=[,;:!?.)])")
+
+
 def _script_words(text: str) -> str:
     """The words for the raised and lowered runs of `text`: none for the ending of an ordinal
     ("10th"), "superscript" or "subscript" before the run, and "end superscript" or "end
@@ -463,7 +470,8 @@ class _Transcript:
                 Item(role, note, note, ("note",), self.lang, ref, anchor=self._anchor)
             )
             return
-        text = spoken_words(text)
+        text = spoken_words(text).replace(_KEPT, "")
+        say = say.replace(_KEPT, "") if say is not None else None
         if say is None:
             say = f"{role}: {text}" if text else role
         kinds = (kind, *(k for k in dict.fromkeys(sorted(held)) if k != kind))
@@ -482,7 +490,9 @@ class _Transcript:
 
     def paragraph(self, text: str, kind: str = "paragraph", role: str = _PARAGRAPH) -> None:
         # (a mark that ends the formula printed above these words is not one of them)
-        text = _LEFT_MARK.sub("", spoken_words(text))
+        text = spoken_words(text)
+        if not (self._algorithm and len(text) == 1):  # (";" alone is a step that does nothing)
+            text = _LEFT_MARK.sub("", text)
         held = self._held
         self._held = set()
         if not text:
@@ -518,7 +528,7 @@ class _Transcript:
 
     def inline(self, node: Node | str, depth: int = 0) -> str:
         if isinstance(node, str):
-            return node
+            return re.sub(r"(?<=\s)(?=[,;:!?.)])", _KEPT, node) if self._algorithm else node
         if self._hidden(node) or node.tag in SKIPPED:
             return ""
         tag = node.tag
@@ -532,6 +542,8 @@ class _Transcript:
         if tag == "hr":
             return ""
         inner = self._children_text(node, depth)
+        if tag == "code":
+            return self._with_language(node, _CODE_PUNCT.sub(_KEPT, inner))
         # A raised link is a footnote's mark: "link 1" is its whole name, as before.
         marks_a_note = any(not isinstance(c, str) and c.tag == "a" for c in node.children)
         if tag in ("sup", "sub") and not marks_a_note:
@@ -730,7 +742,8 @@ class _Transcript:
         name = self.name_of(node) if landmark else ""
         if landmark:
             self.add(landmark, name, "landmark", say=f"{landmark}, {name}" if name else landmark)
-        was_label, sectioned = self._label, self._sectioned
+        was_label, sectioned, algorithm = self._label, self._sectioned, self._algorithm
+        self._algorithm = algorithm or node.has_class("algorithm")
         with self.speaking(node):
             self._label = None if node.tag in ("ul", "ol") else was_label
             self._sectioned = sectioned or node.tag in (
@@ -739,8 +752,10 @@ class _Transcript:
             self.walk(node, 0)
             self._sectioned = sectioned
             self._label = was_label
+        self._algorithm = algorithm
 
     _sectioned = False
+    _algorithm = False  # inside an algorithm's steps (`assemble.ALGORITHM_CLASS`)
     _most = MAX_ITEMS
     _lists = 0  # lists open around this point
 
@@ -758,15 +773,19 @@ class _Transcript:
 
     def code(self, text: str) -> None:
         """A program is heard line by line, as a screen reader reads it: a comma said at a line's
-        end is taken for one of the program's own."""
+        end is taken for one of the program's own. Where the indentation alone says what is
+        inside what, the level is said where it changes (`_code_levels`)."""
         lines = [line for line in text.split("\n") if line.strip()]
+        levels = _code_levels(lines)
         role, n = LISTEN_LABELS["code"], len(lines)
         self._most += max(0, n - 1)  # (one block of the file, however many lines)
         for i, line in enumerate(lines, 1):
             place = f"{role} line {i} of {n}" if n > 1 else role
-            opening = f"{role}, {n} lines: " if n > 1 else f"{role}: "
-            said = f"{opening}{spoken_words(line)}" if i == 1 else spoken_words(line)
-            self.add(place, line, "code", say=said)
+            opening = f"{role}, {n} lines: " if n > 1 and i == 1 else f"{role}: " if i == 1 else ""
+            words = spoken_words(_CODE_PUNCT.sub(_KEPT, line.strip()))
+            if i > 1 and levels[i - 1] != levels[i - 2]:
+                words = f"level {levels[i - 1]}: {words}"
+            self.add(place, words, "code", say=f"{opening}{words}")
 
     def footnote(self, node: Node, depth: int) -> None:
         """A footnote says what it is and its mark ("Footnote 12: ..."), or the mark is heard as
@@ -993,7 +1012,8 @@ class _Transcript:
         # as the column headers.
         size = f"{_plural(len(body) or len(grid.rows), 'row')}, {_plural(columns, 'column')}"
         heads = [h for c in range(columns) if (h := self.column_name(grid, c))]
-        said = f"{caption}, {size}" if caption else size
+        titles = (spoken_words(self.inline(c.node)) for c in grid.titles())
+        said = ", ".join(dict.fromkeys(t for t in (caption, *titles, size) if t))
         if heads:
             said += ". Column headers: " + ", ".join(heads)
         self.add(
@@ -1009,8 +1029,14 @@ class _Transcript:
             self.add(_TABLE, more, "table", say=more)
 
     def column_name(self, grid: _Grid, col: int) -> str:
-        """The column's header cells, top to bottom, each said once."""
-        texts = (spoken_words(self.inline(h.node)) for h in grid.column_header_cells(col))
+        """The column's header cells, top to bottom, each said once; a title across the whole
+        table is no name of a column (`table` says it)."""
+        titles = grid.titles()
+        texts = (
+            spoken_words(self.inline(h.node))
+            for h in grid.column_header_cells(col)
+            if h not in titles
+        )
         return " ".join(dict.fromkeys(t for t in texts if t))
 
     def columns_name(self, grid: _Grid, cell: _Cell) -> str:
@@ -1025,20 +1051,26 @@ class _Transcript:
         return f"{names[0]} {'and' if len(names) == 2 else 'to'} {names[-1]}"
 
     def row_words(self, grid: _Grid, r: int) -> str:
-        parts: list[tuple[str, bool]] = []  # (words, those of a header), in the row's order
-        filled = False
+        """The cells of a row, each with the columns it stands under. An empty one is "blank"; where
+        most of the row is empty, or all of it but the names it starts with, the blanks are
+        counted after the rest."""
+        parts: list[tuple[str, bool, bool]] = []  # (words, a header's, a blank's) as printed
         for cell in grid.cells_over_row(r):
             words = spoken_words(self.inline(cell.node))
             if cell.row_header:
-                filled = filled or (bool(words) and len(parts) > 0 and not parts[-1][1])
-                parts += [(words, True)] if words else []
+                parts += [(words, True, False)] if words else []
                 continue
             names = self.columns_name(grid, cell)
-            filled = filled or bool(words)
-            parts.append((f"{names}: {words or BLANK}" if names else words or BLANK, False))
-        # (a label and its one empty cell: a line of a form to fill in)
-        filled = filled or [header for _, header in parts] == [True, False]
-        return "; ".join(words for words, header in parts if header or filled) or "empty row"
+            said = f"{names}: {words or BLANK}" if names else words or BLANK
+            parts.append((said, False, not words))
+        blanks = sum(blank for _, _, blank in parts)
+        rest = [words for words, _, blank in parts if not blank]
+        # (a form: each name stands beside its own place to fill in)
+        form = any(not a[1] and b[1] for a, b in pairwise(parts))
+        nothing = blanks > 1 and all(header or blank for _, header, blank in parts)
+        if form or not (nothing or 2 < blanks >= len(rest)):
+            return "; ".join(words for words, _, _ in parts) or "empty row"
+        return "; ".join([*rest, f"{'' if nothing else 'the other '}{blanks} {BLANK}"])
 
 
 # ----------------------------------------------------------------- the thing itself (F-465)
@@ -1115,6 +1147,41 @@ class _Cell:
         return self.header and not self.row_header
 
 
+# A string of a line of code, or the comment that ends the line.
+_STRING_OR_COMMENT = re.compile(r"""("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')|#.*""")
+
+
+def _code_levels(lines: list[str]) -> list[int]:
+    """How deep each line of a program stands (1 is the outermost), when the indentation is all
+    that says it: each deeper line follows one that ends in ":" (Python), and it is no list of
+    labels (assembly's `.L2:`). Else every line is 1: braces, or words such as `end`, are read out,
+    and in other code (SQL, a listing) the indentation means nothing."""
+    flat = [1] * len(lines)
+    levels: list[int] = []
+    stack: list[int] = []  # the indents open here
+    opener = ""  # the line above, when it ends in ":"
+    nests = False
+    brackets = 0
+    for line in lines:
+        code = _STRING_OR_COMMENT.sub(r"\1", line.expandtabs()).rstrip()
+        indent = len(line.expandtabs()) - len(line.expandtabs().lstrip())
+        if not (brackets and levels):  # (a line inside open brackets goes on from the one above)
+            if not stack or (indent > stack[-1] and opener):
+                nests = nests or len(stack) > 1 or bool(re.match(r"\s*\w+ ", opener))
+                stack.append(indent)
+            elif indent > stack[-1]:
+                return flat
+            while len(stack) > 1 and indent < stack[-1]:
+                stack.pop()
+            if indent != stack[-1]:
+                return flat
+        levels.append(len(stack))
+        bare = re.sub(r""""[^"]*"|'[^']*'""", "", code)
+        brackets = max(0, brackets + sum((c in "([{") - (c in ")]}") for c in bare))
+        opener = code if code.endswith(":") else ""
+    return levels if nests else flat
+
+
 class _Grid:
     def __init__(self) -> None:
         self.cells: list[_Cell] = []
@@ -1127,6 +1194,11 @@ class _Grid:
             c for c in self.cells
             if c.column_header and c.col <= col < c.col + c.cols and c.row < self.header_rows
         ]  # fmt: skip
+
+    def titles(self) -> list[_Cell]:
+        """The header cells that lie across the whole table."""
+        across = (c for c in self.cells if c.column_header and c.row < self.header_rows)
+        return [c for c in across if 1 < self.columns <= c.cols]
 
     def cells_in_row(self, r: int) -> list[_Cell]:
         return sorted((c for c in self.cells if c.row == r), key=lambda c: c.col)
