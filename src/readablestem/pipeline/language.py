@@ -74,7 +74,15 @@ KANA_SHARE = 0.05
 MAX_SAMPLE_LETTERS = 20_000  # from the start of the document
 
 # The detector's labels that name no voice, and the tag a voice exists for.
-VOICE_TAGS = {"ary": "ar", "arz": "ar", "grc": "el", "hbo": "he", "nn": "no"}
+VOICE_TAGS = {
+    "ary": "ar",
+    "arz": "ar",
+    "grc": "el",
+    "hbo": "he",
+    "nn": "no",
+    "nb": "no",
+    "fil": "tl",
+}
 
 # A word: two or more letters, with inner apostrophes or hyphens ("l'arithmétique",
 # "free-body"). Digits, underscores and symbols make a token maths or code, not a word.
@@ -342,6 +350,23 @@ def passage_language(text: str, document_lang: str) -> str | None:
     document's, else None."""
     found = _block_language(_block(text), document_lang)
     return None if found is None or same_language(found, document_lang) else found
+
+
+def reads_as_english(text: str, document_lang: str) -> bool:
+    """Is `text` English rather than the document's language? For words written about a page
+    (a note, a picture's description), which are in one of the two, so the likelier one. A
+    language the detector does not know is not told from English."""
+    if same_language(document_lang, "en"):
+        return True
+    block = _block(text)
+    if block.main != "latin":
+        return False
+    own = VOICE_TAGS.get(primary(document_lang), primary(document_lang))
+    shares: dict[str, float] = {}
+    for label, probability in _classifier().rank(" ".join(block.words["latin"])):
+        tag = VOICE_TAGS.get(str(label), str(label))
+        shares[tag] = shares.get(tag, 0.0) + float(probability)
+    return own in shares and shares.get("en", 0.0) > shares[own]
 
 
 # --------------------------------------------------------------------------- document

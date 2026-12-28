@@ -155,7 +155,8 @@ def _parts(
         below = before[before.index(tail) + 1 :] if tail in before else before
         if any(e.kind not in (*_TEXT, *_FLOATS) for e in below):
             return None
-    if tail.kind is Kind.LIST_ITEM and not unmarked and (at is None or not at.goes_on):
+    # (a scan has no layout to ask: there the reports of both pages and the words say it)
+    if tail.kind is Kind.LIST_ITEM and at is not None and not (unmarked or at.goes_on):
         return None
     alike = (tail.medium, tail.role, tail.preformatted) == (head.medium, head.role, False)
     if head.lang != tail.lang:

@@ -73,8 +73,8 @@ def test_every_gold_equation_has_speech():
         (r"\sqrt{x^2 + y^2}", "the square root of x squared plus y squared end root"),
         (r"\sqrt[n]{x}", "the root of index n of x"),
         # a value with its uncertainty is no subscript and power; indices and limits are not one
-        (r"36^{+5}_{-4}\,\text{km}", "36, plus 5, minus 4, kilometers"),
-        (r"6.9^{+0.5}_{-0.4}", "6.9, plus 0.5, minus 0.4"),
+        (r"36^{+5}_{-4}\,\text{km}", "36, within plus 5 and minus 4, kilometers"),
+        (r"6.9^{+0.5}_{-0.4}", "6.9, within plus 0.5 and minus 0.4"),
         (r"T^{+1}_{-1}", "cap T sub minus 1 end sub to the power plus 1"),
         (r"[x]_{-1}^{+1}", "open bracket x close bracket sub minus 1 end sub to the power plus 1"),
         # the circled dot below a letter is the sun, between two terms the operator
@@ -185,7 +185,7 @@ def test_every_gold_equation_has_speech():
         # the numbers over one letter, added up, are its powers
         (
             r"x^0 + x^1 + x^2",
-            "x to the power 0 end power plus x superscript 1 end superscript plus x squared",
+            "x to the power 0 end power plus x to the power 1 end power plus x squared",
         ),
         # a number says its style once, with its thousands and its percent sign
         (r"\mathbf{12{,}345.6} + \mathbf{25\%}", "bold 12,345.6 plus bold 25 percent"),
@@ -212,7 +212,23 @@ def test_every_gold_equation_has_speech():
         (r"P\{A | B\}", "cap P open brace cap A given cap B close brace"),
         (
             r"\sqrt{n}|m\rangle",
-            "the square root of n end root vertical bar m close angle bracket",
+            "the square root of n end root ket m",
+        ),
+        # states: a bra, a ket, an operator between them, and the size of the number they make
+        (r"\langle m|X|n+1\rangle", "bra m, cap X ket n plus 1 end ket"),
+        (
+            r"|\langle f|i\rangle|^2 = 1",
+            "the absolute value of bra f ket i end absolute value squared equals 1",
+        ),
+        (r"|n\rangle\langle n|, |m\rangle", "ket n bra n comma ket m"),
+        # but no group's relations, and no size after a comma
+        (
+            r"\langle a \mid a^n \rangle",
+            "open angle bracket a vertical bar a to the power n close angle bracket",
+        ),
+        (
+            r"\langle x, |y| \rangle",
+            "open angle bracket x comma the absolute value of y close angle bracket",
         ),
         # bars round a set or a mean may be its size: said as the bars they are
         (
@@ -303,8 +319,8 @@ def test_every_gold_equation_has_speech():
         # a script is a power where it can be nothing else, on a name it is a superscript
         (
             r"F^{\mu\nu} = L^p(X) + f^{-1}(V)",
-            "cap F superscript mu nu equals cap L superscript p end superscript open parenthesis"
-            " cap X close parenthesis plus f superscript minus 1 end superscript"
+            "cap F superscript mu nu end superscript equals cap L superscript p end superscript"
+            " open parenthesis cap X close parenthesis plus f superscript minus 1 end superscript"
             " open parenthesis cap V close parenthesis",
         ),
         (
@@ -313,7 +329,7 @@ def test_every_gold_equation_has_speech():
             " plus lambda to the power n",
         ),
         (r"x'^2 + G^{\circ\prime}", "x prime squared plus cap G superscript circle prime"),
-        (r"f^* g", "f superscript star g"),
+        (r"f^* g", "f superscript star end superscript g"),
         # a dot between letters is a dot, between amounts a product; a slash is a slash
         (r"u \times v \cdot w", "u cross v dot w"),
         (r"2 \cdot x + y \cdot z", "2 times x plus y times z"),
@@ -338,7 +354,7 @@ def test_every_gold_equation_has_speech():
         (r"5\ \text{kN (C)}", "5 kN (C)"),
         (r"34^\circ\,\text{N}", "34 degrees cap N"),
         # what the rest of the expression shows a script or a sign to be
-        (r"1s^2\,2p^6", "1 s superscript 2 end superscript 2 p superscript 6"),
+        (r"1s^2\,2p^6", "1 s 2, 2 p 6"),
         (
             r"dx^\alpha + \mathbf{h}^1 + \mathbf{W}^2 + v_f^2",
             "d x superscript alpha end superscript plus bold h superscript 1 end superscript"
@@ -414,7 +430,7 @@ def test_every_gold_equation_has_speech():
         (r"X^N X^n", "cap X superscript cap N end superscript cap X superscript n"),
         (
             r"\mathrm{\mu M\ min^{-1}} + x_{\min}",
-            "mu cap M min to the power minus 1 end power plus x sub minimum",
+            "micromolar per minute plus x sub minimum",
         ),
         (r"½ V", "one half cap V"),
         # columns of an aligned row, and a function of values set one below the other
@@ -450,6 +466,44 @@ def test_every_gold_equation_has_speech():
         (r"\frac{y}{h \to 0}", "the fraction y over h right arrow 0 end fraction"),
         ("A° + E° = 90°", "cap A degrees plus cap E degrees equals 90 degrees"),
         (r"G^\circ = 45^\circ", "cap G degrees equals 45 degrees"),
+        # words that a listener would take for something else
+        (r"\dot{x}\hat{\imath}", "x dot times i hat"),
+        (r"\omega\hat{k} \times -r\hat{\imath}", "omega k hat cross minus r i hat"),
+        (r"\Box\Gamma \Rightarrow \Box\varphi", "box cap gamma double right arrow box phi"),
+        (r"3 + \square = 5", "3 plus square equals 5"),
+        (r"R \simeq 350\ \text{km}", "cap R approximately equals 350 kilometers"),
+        (
+            r"\Delta S = -,\ \Delta H = +",
+            "cap delta cap S equals negative comma cap delta cap H equals positive",
+        ),
+        (r"[j_*/N, x]", "open bracket j sub star end sub slash cap N comma x close bracket"),
+        (r"\langle a|\phi^b\rangle - E", "bra a ket phi superscript b end ket minus cap E"),
+        (
+            r"(368\ \text{atm}\text{X}760)",
+            "open parenthesis 368 atmospheres times 760 close parenthesis",
+        ),
+        (
+            r"S^{-1}x = S^{-1}(a + b)",
+            "cap S to the power minus 1 end power x equals cap S to the power minus 1 end power"
+            " open parenthesis a plus b close parenthesis",
+        ),
+        (r"2s^3 + 3s^2 + 4s", "2 s cubed plus 3 s squared plus 4 s"),
+        (
+            r"0.45\ \text{m}^3\,\text{m}^{-3}",
+            "0.45 meters cubed per meter cubed",
+        ),
+        (r"M L T^{-2}", "cap M cap L cap T to the power minus 2"),
+        (
+            r"\text{M T}^{-2}\,\text{K}^{-1}",
+            "M T to the power minus 2 end power cap K to the power minus 1",
+        ),
+        (r"\langle\phi \mid \psi\rangle", "bra phi ket psi"),
+        (r"1s^2, 2s^2", "1 s 2 comma 2 s 2"),
+        (
+            r"\langle S \mid R\rangle",
+            "open angle bracket cap S vertical bar cap R close angle bracket",
+        ),
+        (r"\Box\Box p", "box box p"),
     ],
 )
 def test_speech_rules(latex, expected):

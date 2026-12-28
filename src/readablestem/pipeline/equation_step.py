@@ -287,14 +287,55 @@ def read_latex(latex: str) -> str:
     return clean_latex(expand_ce(latex))
 
 
+_LETTER_RUN = re.compile(r"\\(text|mathrm|textrm)\{([^{}\\\s_^]+)\}")
+_BRACKET = re.compile(r"([()\[\]])")
+
+
+def _brackets_out(latex: str) -> str:
+    r"""`\text{C(CH}_3)_3` as `\text{C}(\text{CH}_3)_3`: the bracket is the formula's, a sign like
+    the one that closes it, not a letter of the run. Only runs with no space are read (a run of
+    words keeps its brackets), from the first with letters that opens a bracket it does not
+    close; a run that is balanced (`\text{Cr(CO)}`) stays."""
+    opened = False
+
+    def written(match: re.Match[str]) -> str:
+        nonlocal opened
+        parts = _BRACKET.split(match[2])
+        waiting: list[int] = []
+        alone: set[int] = set()
+        for i, part in enumerate(parts):
+            if part and part in "([":
+                waiting.append(i)
+            elif part and part in ")]":
+                if waiting:
+                    waiting.pop()
+                else:
+                    alone.add(i)
+        opened = opened or bool(waiting and any(c.isalpha() for c in match[2]))
+        alone.update(waiting)
+        if not opened or not alone:
+            return match[0]
+        out = run = ""
+        for i, part in enumerate(parts):
+            if i in alone:
+                out += (f"\\{match[1]}{{{run}}}" if run else "") + part
+                run = ""
+            else:
+                run += part
+        return out + (f"\\{match[1]}{{{run}}}" if run else "")
+
+    return _LETTER_RUN.sub(written, latex)
+
+
 def clean_latex(latex: str) -> str:
     r"""Remove wrappers the prompt forbids but models still add ($...$, \[...\],
     equation environments, a Markdown code fence), write what the converter does not take as
     what it does (`latex_spellings`: a size, a color, `\tag`, `\cancelto`), escape bare `%`
-    signs, and give a script that has nothing before it an empty base (`^{14}_{6}C` ->
-    `{}^{14}_{6}C`, `+ ^{4}_{2}He` -> `+ {}^{4}_{2}He`). Never changes the mathematics: a bare
-    `%` in one transcribed equation is a percent sign, but the converter would treat it as a
-    comment and silently drop the rest of the line; a script with no base belongs to no symbol,
+    signs, give a script that has nothing before it an empty base (`^{14}_{6}C` ->
+    `{}^{14}_{6}C`, `+ ^{4}_{2}He` -> `+ {}^{4}_{2}He`), and take a bracket that closes outside
+    the letters it was typed with out of them (`_brackets_out`). Never changes the mathematics:
+    a bare `%` in one transcribed equation is a percent sign, but the converter would treat it as
+    a comment and silently drop the rest of the line; a script with no base belongs to no symbol,
     and the converter would give it to the sign before it."""
     text = latex.strip()
     for pattern in _WRAPPERS:
@@ -304,7 +345,7 @@ def clean_latex(latex: str) -> str:
     text = written_out(text).strip()
     text = without_end_space(text.removesuffix("\\\\").strip())
     text = _BARE_SCRIPT.sub(lambda m: m.group(1) + "{}", text)
-    return escape_percent_signs(text)
+    return escape_percent_signs(_brackets_out(text))
 
 
 _OPEN_PAREN = r"(?:\\left\s*\(|\()"

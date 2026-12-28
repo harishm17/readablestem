@@ -705,6 +705,81 @@ def test_the_structure_the_reader_writes_is_the_structure_the_page_has():
     assert "1. of the item before" not in heard
 
 
+def test_problems_written_as_paragraphs_are_a_list_with_their_parts_and_answers_inside():
+    """Paragraphs whose printed numbers count up, a number of the book's left out, are items that
+    keep their numbers; a title with a number, and words about them all, are not."""
+    result, _ = convert(
+        "<page_html><p><b>2.1 Example:</b> A block slides.</p>"
+        r"<p>9.17. Find \(v\).</p><p>(a) At the start.</p><p>It is 3.</p><p>(b) At the end.</p>"
+        "<p>9.18. Show it.</p><p>9.21. (a) Draw it.</p><p>(b) Name it.</p><h2>Notes</h2>"
+        "<p>4 pts each.</p></page_html><page_report>{}</page_report>"
+    )
+    heard = [i.say for i in listen.build_transcript(result.html)]
+    first = heard.index("2.1 Example: A block slides.")
+    assert heard[first + 1 : heard.index("4 pts each.")] == [
+        "List, 3 items",
+        "9.17. Find v.",
+        "List, 2 items, nested",
+        "(a) At the start.",
+        "It is 3.",
+        "(b) At the end.",
+        "9.18. Show it.",
+        "9.21.",
+        "List, 2 items, nested",
+        "(a) Draw it.",
+        "(b) Name it.",
+        "Heading level 2: Notes",
+    ]
+
+
+def test_what_stands_after_or_inside_a_numbered_problem_keeps_its_own_place_and_marks():
+    """The next problem and the closing words are not in the last part, a translation is not in
+    the language of the sentence before it, a doubted number still asks, and a part that is only
+    a formula is an equation."""
+    result, _ = convert(
+        '<page_html><p><strong>1<mark class="unsure" data-alt="7">1</mark>.</strong> Find.</p>'
+        "<p><b>Problem 1.</b> Go.</p><p>(a) One.</p><p>Solution. A.</p><p>(b) Two.</p>"
+        "<p>Solution. B.</p><p><b>Problem 2</b> Stop.</p><h2>Words</h2>"
+        '<p lang="es">1. Tengo hambre.</p><p>I am hungry.</p><p lang="es">2. Tengo sed.</p>'
+        "<p>I am thirsty.</p><p>Hand it in.</p><h2>Sums</h2>"
+        r"<p>(a) \[x+y=1\]</p><p>(b) \[x-y=2\]</p><p>and so on.</p><p>The end.</p>"
+        "<h2>Points</h2><p>1. (a) Up.</p><p>(b) Down.</p><p>2. (a) Left.</p><p>(b) Right.</p>"
+        "</page_html><page_report>{}</page_report>"
+    )
+    by_text = {e.text: e for e in result.elements if e.text}
+    assert by_text["Solution. B."].item_level == by_text["and so on."].item_level == 1
+    assert by_text["I am hungry."].item_level == by_text["I am thirsty."].item_level == 1
+    assert by_text["Down."].list_level == by_text["Right."].list_level == 2
+    assert by_text["Tengo hambre."].lang == "es"
+    assert by_text["I am hungry."].lang is None
+    for flat in ("Problem 2 Stop.", "Hand it in.", "The end."):
+        assert by_text[flat].kind is Kind.PARAGRAPH
+        assert by_text[flat].item_level is None
+    doubted = next(e for e in result.elements if e.kind is Kind.PARAGRAPH and e.text)
+    assert doubted.doubts
+    equations = [e for e in result.elements if e.kind is Kind.EQUATION]
+    assert [(e.display, e.item_level) for e in equations] == [("block", 1)] * 2
+
+
+@pytest.mark.parametrize(
+    ("printed", "said"),
+    [
+        ("the source", "The value in line 1 is hard to read."),
+        ("L_{1} = 4 mH", "The value in L1 is hard to read."),  # (an inductor of the page's own)
+        (None, "The value in L1 is hard to read."),  # (a scan was sent without lines)
+    ],
+)
+def test_a_note_to_the_reviewer_names_our_line_only_when_it_can_be_ours(printed, said):
+    answer = parse_answer(
+        "<page_html><p>Find it.</p></page_html>"
+        '<page_report>{"reviewer_notes": ["The value in L1 is hard to read."]}</page_report>'
+    )
+    layer = () if printed is None else (LayerLine(1, printed, (0.0, 0.0, 9.0, 9.0)),)
+    request: Any = ReaderPage(None, (9, 9), len(layer), layer)  # type: ignore[arg-type]
+    report = page_reader_build.report_of(page_reader_build.Piece(answer, request))
+    assert report.reviewer_notes == [said]
+
+
 def test_what_a_table_says_is_what_its_page_prints():
     """A footnote's mark is no power of the formula before it, a sign beside a formula and a
     formula that does not convert are kept, a place for an answer is not an empty cell, and the

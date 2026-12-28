@@ -152,6 +152,15 @@ def test_a_box_after_the_last_sentence_ends_the_proof(words, spoken):
     assert spoken in text
 
 
+def test_a_wide_formula_stays_in_the_sentence_of_its_list_item():
+    wide = '<span class="equation-scroll" role="group" aria-label="Equation">{}</span>'.format
+    math = "<math><mi>a</mi><mo>=</mo><mi>b</mi></math>"
+    items = listen.build_transcript(
+        doc(f"<main><ul><li>Show that {wide(math)} is a field.</li></ul></main>")
+    )
+    assert said(items)[-1].endswith("Show that a equals b is a field.")
+
+
 def test_unreadable_math_is_said_honestly_not_skipped():
     items = listen.build_transcript(doc("<main><math display='block'><mfoo/></math></main>"))
     eq = next(i for i in items if i.kind == "equation")

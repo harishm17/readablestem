@@ -493,4 +493,7 @@ marks and footnote links in a table's cell with maths and loses them when it wri
 document has to be converted again afterwards. It reads a stored formula aloud as 0.5.43 wrote it. The migration (`jobs.pictures`) only adds a
 column and can stay; `alembic downgrade d9e4a7c2b158` drops it.
 
+From 0.5.44, roll back to 0.5.43 freely. A document converted since shows the formulas in its notes as LaTeX
+until the newer release is back or it is converted again. There is no migration.
+
 If data has to come back, restore a backup: operations.md, "Restoring for real".
