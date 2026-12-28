@@ -345,18 +345,16 @@ def _mark_case_rows(rows: list[_Row]) -> None:
         if i in used:
             continue
         group = [i]
+        bottom = first.y1
         for j in range(i + 1, len(glyphs)):
             c = glyphs[j][1]
-            last = max((glyphs[k][1] for k in group), key=lambda g: g.y1)
-            if (
-                j not in used
-                and abs(c.x0 - first.x0) <= 0.6 * first.size
-                and -0.5 * first.size <= c.y0 - last.y1 <= 0.1 * first.size
-            ):
+            if c.x0 - first.x0 > 0.6 * first.size:
+                break  # the glyphs are in the order of x: no later one stands over this one
+            if j not in used and -0.5 * first.size <= c.y0 - bottom <= 0.1 * first.size:
                 group.append(j)
+                bottom = max(bottom, c.y1)
         used.update(group)
         top = min(glyphs[k][1].y0 for k in group)
-        bottom = max(glyphs[k][1].y1 for k in group)
         right = max(glyphs[k][1].x1 for k in group)
         size = first.size
         if bottom - top < 2.0 * size:

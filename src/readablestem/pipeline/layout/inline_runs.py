@@ -1301,10 +1301,14 @@ def _in_ellipsis(chars: list[_Char], i: int) -> bool:
         lo > 1 and chars[lo - 1].blank and chars[lo - 2].c in ".\u00b7"
     ):
         lo -= 1
+        if i - lo > 6:
+            return False  # four dots already (at most one blank stands between two of them)
     while (hi + 1 < len(chars) and chars[hi + 1].c in ".\u00b7") or (
         hi + 2 < len(chars) and chars[hi + 1].blank and chars[hi + 2].c in ".\u00b7"
     ):
         hi += 1
+        if hi - lo > 6:
+            return False
     group = [c for c in chars[lo : hi + 1] if not c.blank]
     if len(group) != 3:
         return False
