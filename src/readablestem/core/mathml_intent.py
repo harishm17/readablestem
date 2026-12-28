@@ -35,6 +35,11 @@ ALIGNED_ROWS = "data-aligned-rows"
 # cases from what the cells say.
 CASES = "data-cases"
 
+# Whether the stroke of a `menclose` is a slash that is notation (Feynman's `\slashed{p}`,
+# `\not p`), "true", and not work struck out (`\cancel`): the two print alike and are said
+# differently.
+SLASHED = "data-slashed"
+
 # Private-use characters the converter puts in a `\text{}` of the LaTeX to carry what
 # latex2mathml cannot: the first cell of a rewritten alignment environment, the first cell of a
 # `cases` environment, and the width of a `\multicolumn` cell. They are taken out of the MathML

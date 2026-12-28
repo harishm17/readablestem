@@ -152,5 +152,7 @@ def test_the_one_choice_that_is_bold_is_said_as_marked():
         ("T F: Circle one.", "T F"),
         ("Yes, no trouble.", "Yes"),
         ("L. A law", "L."),
+        ("F T F F T", "T"),  # a row of a truth table
+        ("hablar / to speak", "hablar"),
     ):
         assert said(text, bold) == text

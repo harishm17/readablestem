@@ -174,10 +174,21 @@ empty base with its numbers.
 | CaCO₃(s) →(Δ) CaO(s) + CO₂(g) | C a C O 3 solid, reacts, with heat, to form C a O solid, plus C O 2 gas |
 | [H₃O⁺] = [OH⁻] | open bracket H 3 O plus close bracket equals open bracket O H minus close bracket |
 | Zn²⁺(aq, 0.10 M) | Z n charge 2 plus aqueous, 0.10 molar |
-| E°(Cu²⁺/Cu) | cap E degrees open parenthesis C u charge 2 plus slash C u close parenthesis |
+| E°(Cu²⁺/Cu) | cap E superscript circle open parenthesis C u charge 2 plus slash C u close parenthesis |
 | ⁶⁰₂₈Ni* → ⁶⁰₂₈Ni + γ | nickel 60, atomic number 28, excited state reacts to form nickel 60, atomic number 28 plus gamma |
 | [Cu(NH₃)₄]²⁺ | open bracket C u open parenthesis N H 3 close parenthesis 4 close bracket charge 2 plus |
 | ¹⁴₆C | carbon 14, atomic number 6 |
+| R–C≡C–H, –CH₃ | R single bond C triple bond C single bond H; single bond C H 3 |
+| α with CO₂–CH₄ below it | alpha sub C O 2 hyphen C H 4 end sub |
+| δ¹⁸O, H₂¹⁸O | delta oxygen 18; H 2 oxygen 18 |
+
+What a line between symbols is (`-`, `=`, `\equiv`) is one rule, asked once for a row
+(`speech_chem.line_words`) and counted from valences (`chem_valence`). It is a bond where what stands
+beside it has a bond to give: between two parts of a molecule, and at the open end of one (`-CH_3`,
+`C(=O)`). Between two whole molecules, two metals or two nuclides it joins two names, "hyphen".
+In one formula every line is said the same way, and `R`, `Ph`, `Me`, `Et` and `Ar` stand for the rest
+of a molecule. What the page cannot settle stays a sign: `B-V`, `PC = PB`, `P \equiv Q`, `-H_2O` and a
+bare `-OH` with nothing else in the row. A colon that carries a charge (`C{:}^{\ominus}`) is a "lone pair".
 
 Element symbols are spelled ("N a", not "Na"), counts are numbers with no "sub" (a coefficient and
 a count are told apart by a pause: a comma follows the coefficient, "2, H 2 O", as a teacher says "two, H two O"), a charge is
@@ -202,6 +213,10 @@ From listening to what the review screen said (`tests/test_speech_chem_fixes.py`
   the arrow between the species ("reacts to form"), not "right arrow" in a cell alone.
 - `↑` after a species in a reaction reads "gas given off" and `↓` "precipitate" (elsewhere "up
   arrow", "down arrow").
+- The salt bridge of a cell (`||`, `\parallel`) reads "double vertical bar".
+- An arrow with a label above and one below reads the upper one first.
+- A power after a noble-gas core is an electron count (`[Ne]3s²`: "3 s superscript 2"), with one shell too.
+- A whole number before an upright `H` is no quantity in henrys (`9 H` in a list of NMR signals): "9 cap H".
 - An asterisk after a nuclide (`⁶⁰₂₈Ni*`) reads ", excited state". An asterisk after another
   species is not guessed at.
 - In a chemistry row, a unit after a decimal number reads as a unit (`0.0592 V`: V is also
@@ -246,6 +261,7 @@ chemistry shape:
 | an element symbol | one `mi` per symbol (`<mi>Na</mi>`); `NaCl` is two. Beside other math a one-letter symbol keeps `mathvariant="normal"` | MathCAT marks an element `mi` or `mtext`; one token per symbol is what its own repairs aim for. With `intent` on the root no style is needed, and Speech Rule Engine reads an explicit one aloud ("normal H") |
 | a count or a charge | on the last symbol of the species (`msub`, `msup`, `msubsup`); `SO4^2-` is `S` then `msubsup(O, 4, 2−)` | the shape MathCAT writes itself for sulfate |
 | a state `(aq)` `(s)` `(l)` `(g)` after a species | `mo (`, `mi aq`, `mo )` | an `mtext` of four characters is not taken apart (`(aq)` read "(aq)"), one of three is |
+| a mass number or a charge typed after a sign, a bracket, a delta or another element (`-^{18}\mathrm{O}`, `\mathrm{H_2^{18}O}`) | on the element after it, as `{}^{18}\mathrm{O}` (`mathml_shape.free_scripts`) | TeX hangs a script on what is typed before it, so the minus was "to the power 18" |
 | a nuclide of an element, or the electron | `mmultiscripts(C, mprescripts, 6, 14)` | an empty-based `msubsup` is read "C with 2 prescripts"; MathCAT checks the numbers against the element. A neutron, proton, positron, alpha, beta or gamma, and an excited nuclide (`Ni^*`), keep the converter's shape: MathCAT has no rule for them (it reads the star "super times" and then no longer takes the nuclide as one) |
 | an arrow | `mo`; a labeled arrow is the `mo` and its label in a `mover` | the `mstyle` and `mpadded` around `\xrightarrow` made MathCAT fail with "Pattern match/replacement failure" and say nothing, once the symbols are `mi` |
 | a formula or reaction on its own | `intent=":chemical-formula"` or `":chemical-equation"` on the `math` element | MathCAT reads `intent` only there; a small reaction (`H2 -> O2`) is under its own likelihood threshold without it |
@@ -364,7 +380,7 @@ in git ([history.md](history.md)).
 - **Formulas that the PDF set at one size** and **formulas in a table cell** (the cell text is
   flat; docs/tables.md).
 - **Three-part arrow labels** and `<=>>`: refused, the picture stays with a decision. A two-part label is read aloud as "right arrow
-  with 600 degrees Celsius below and electrolysis above", not as "reacts, with ..., to form".
+  with electrolysis above and 600 degrees Celsius below", not as "reacts, with ..., to form".
 - **The primary and symbols scorers reward the spelling of the gold**, so a change that is right
   for a reader (the group a bracket's script belongs to, an arrow as an operator) can lower them
   on gold made by the older converter. `eval/equations_chem.py` is the score for chemistry that

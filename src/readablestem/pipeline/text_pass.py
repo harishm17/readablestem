@@ -70,7 +70,7 @@ import contextlib
 import logging
 import re
 from collections import Counter, defaultdict
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from difflib import SequenceMatcher
 from typing import Literal, get_args
@@ -1780,6 +1780,7 @@ def annotate(
     elements: list[Element],
     pdf: PdfText,
     *,
+    pictured: Collection[int] = (),
     layout_lang: str = "en",
     chosen_lang: str | None = None,
 ) -> TextPassResult:
@@ -1821,8 +1822,15 @@ def annotate(
         strikes = pdf.strikes.get(element.page)
         if not strikes or element.kind not in LINK_KINDS or not element.text:
             continue
-        if found_struck := deleted_runs(element, aligner, strikes, inline_equations):
+        stated = [s for s in strikes if s.annotation or element.page not in pictured]
+        if found_struck := deleted_runs(element, aligner, stated, inline_equations):
             struck[element.id] = found_struck
+        elif (
+            len(stated) < len(strikes)
+            and all(run.kind != "deleted" for run in element.runs)
+            and deleted_runs(element, aligner, strikes, inline_equations)
+        ):
+            notices.append(make("struck_not_kept", page=element.page, element_id=element.id))
     styled: dict[str, list[Run]] = {}
     bold_markers: set[str] = set()
     marks = {page: highlight_marks(found_marks) for page, found_marks in pdf.highlights.items()}
@@ -1900,17 +1908,21 @@ def apply(
     elements: list[Element],
     *,
     pages: Iterable[int],
+    pictured: Collection[int] = (),
     layout_lang: str = "en",
     chosen_lang: str | None = None,
 ) -> TextPassResult:
     """The text pass for one conversion (the module docstring says what it adds).
 
-    `pages` are the analysed pages (0-based), `layout_lang` the language layout reported
-    (`Layout.lang`: the PDF's /Lang, else "en"), `chosen_lang` the language the person chose at
-    upload (`ConversionOptions.language`). Never raises: a PDF that cannot be read again gives
-    no links or colours (the cross-references and the language still come from the text), and a
-    failure of the pass itself leaves the elements as they were, with the language layout
-    reported.
+    `pages` are the analysed pages (0-based). `pictured` are those a model read as a picture: it
+    saw which lines strike words and which underline them, so on them a line drawn in the file
+    marks no words as deleted. Where the model marked none either, a notice says to look (a
+    StrikeOut annotation still marks them: the file says what it is). `layout_lang`
+    is the language layout reported (`Layout.lang`: the PDF's /Lang, else "en"), `chosen_lang` the
+    language the person chose at upload (`ConversionOptions.language`). Never raises: a PDF
+    that cannot be read again gives no links or colours (the cross-references and the language
+    still come from the text), and a failure of the pass itself leaves the elements as they
+    were, with the language layout reported.
     """
     try:
         pdf = read_pdf(pdf_bytes, pages)
@@ -1921,6 +1933,7 @@ def apply(
         return annotate(
             elements,
             pdf,
+            pictured=pictured,
             layout_lang=layout_lang,
             chosen_lang=chosen_lang,
         )

@@ -4,6 +4,8 @@ a slide deck, languages), and that LaTeX never reaches it."""
 
 from __future__ import annotations
 
+import pytest
+
 from readablestem.pipeline import listening
 from readablestem.web import listen
 
@@ -66,6 +68,10 @@ def test_a_footnote_is_announced_and_code_is_read_line_by_line():
     items = listen.build_transcript(
         doc(
             "<main><pre><code>for i in x:\n    print(i)</code></pre>"
+            # (braces and labels are read out: the indentation adds nothing)
+            "<pre><code>main:\n    push a\n.L2:\n    ret</code></pre>"
+            "<p>Run <code>git add .</code> , then <code>S -&gt; a . B</code></p>"
+            '<div class="algorithm"><ul><li>skip ;</li><li>;</li></ul></div>'
             '<div role="doc-footnote" lang="fr"><p>12 Voir la note. <a role="doc-backlink" '
             'href="#r">Back</a></p></div><div role="doc-footnote"><p>100 mL is used.</p></div>'
             "</main>"
@@ -74,7 +80,11 @@ def test_a_footnote_is_announced_and_code_is_read_line_by_line():
     spoken = said(items)
     note = next(i for i in items if i.say.startswith("Footnote 12: Voir la note."))
     assert note.lang == "fr" and "Footnote: 100 mL is used." in spoken
-    assert spoken.index("Code, 2 lines: for i in x:") + 1 == spoken.index("print(i)")
+    assert spoken.index("Code, 2 lines: for i in x:") + 1 == spoken.index("level 2: print(i)")
+    assert "push a" in spoken and "ret" in spoken
+    # a space before a mark is the author's in code, and only there
+    assert "Run git add ., then S -> a . B" in spoken
+    assert "skip ;" in spoken and ";" in spoken
 
 
 def test_a_numbered_list_says_the_number_the_page_draws_before_each_item():
@@ -112,6 +122,34 @@ def test_block_equation_is_spoken_with_its_label_never_as_latex():
     eq = next(i for i in items if i.kind == "equation")
     assert eq.say == "Equation 2.4: v equals d over t"
     assert eq.role == "Equation 2.4"
+
+
+@pytest.mark.parametrize(
+    "words, spoken",
+    [
+        ("Proof. Hence n is even. BOX", "end of proof"),
+        ("By Lemma 3, it is closed. BOX", "end of proof"),
+        ("Fill in 3 + 4 = BOX", "square"),
+        ("The symbol BOX is a square.", "square"),
+        ("Is 7 a prime number? BOX", "square"),
+        ("1. BOX", "square"),
+        ("I agree to the terms. BOX", "square"),  # (a box to tick)
+    ],
+)
+def test_a_box_after_the_last_sentence_ends_the_proof(words, spoken):
+    box = "<math><mi>□</mi></math>"
+    [text] = said(listen.build_transcript(doc(f"<main><p>{words.replace('BOX', box)}</p></main>")))[
+        -1:
+    ]
+    assert ("end of proof" in text) == (spoken == "end of proof")
+    item = f"<main><ul><li>{words.replace('BOX', box)}</li></ul></main>"  # (one to tick too)
+    ends = "end of proof" in said(listen.build_transcript(doc(item)))[-1]
+    assert ends == words.startswith("Proof")
+    proof = item.replace("<li>", "<li><p>Let n be 2k.</p><p>").replace("</li>", "</p></li>")
+    assert ("end of proof" in said(listen.build_transcript(doc(proof)))[-1]) == (
+        spoken == "end of proof"
+    )
+    assert spoken in text
 
 
 def test_unreadable_math_is_said_honestly_not_skipped():
@@ -209,6 +247,25 @@ def test_table_is_announced_with_size_headers_and_rows_with_their_headers():
     assert "Row 1 of 1: Name; blank; Phone; 5" in said(listen.build_transcript(doc(form)))
     unfilled = form.replace("<td>5</td>", "<td></td>")
     assert "Row 1 of 1: Name; blank; Phone; blank" in said(listen.build_transcript(doc(unfilled)))
+
+
+def test_a_row_mostly_empty_counts_its_blanks_and_a_title_is_said_once():
+    head = "<tr><th colspan='6'>Disk trace</th></tr>"
+    head += "<tr><th>op</th>" + "".join(f"<th>b{n}</th>" for n in range(1, 6)) + "</tr>"
+    empty = "<td></td>"
+    rows = [
+        f"<th scope='row'>read</th><td>r</td>{empty * 4}",
+        f"<th scope='row'>data</th>{empty * 5}",
+        empty * 6,
+    ]
+    table = f"<thead>{head}</thead>" + "".join(f"<tr>{row}</tr>" for row in rows)
+    spoken = said(listen.build_transcript(doc(f"<main><table>{table}</table></main>")))
+    assert spoken[-4:] == [
+        "Table, Disk trace, 3 rows, 6 columns. Column headers: op, b1, b2, b3, b4, b5",
+        "Row 1 of 3: read; b1: r; the other 4 blank",
+        "Row 2 of 3: data; 5 blank",
+        "Row 3 of 3: 6 blank",
+    ]
 
 
 def test_every_item_has_an_id_from_its_element_that_is_stable_and_unique():

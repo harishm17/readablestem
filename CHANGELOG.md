@@ -1,9 +1,58 @@
 # Changelog
 
-## Unreleased
+## Pipeline 0.5.43, render 20, speech 10 (2026-12-28): every subject read closer to its page
 
+- Formulas are read aloud closer to what is printed. A limit superior reads “as n approaches infinity”, a limit
+  under an arrow alone names the arrow, an integral with a bar over or under it is the upper or the lower
+  integral, `|x|²` is “the absolute value of x end absolute value squared”, a matrix ruled into blocks says its
+  lines, ⊥ in logic is “bottom” everywhere, and 0.36 with a bar is “0 point 36 bar”. A diagram with arrows set
+  in a larger size is converted, not refused.
+- A rule of inference is read as “the inference from …, infer …”, not as a fraction, and the number on a
+  discharged assumption is no longer a power. A fraction of amounts, such as P(¬A)/P(B), is still a fraction.
+- The product of two vectors written with unit vectors is a cross product. Feynman's slash is “slashed p”, no
+  longer “crossed out p”, and a number raised beside a dagger is not a power.
+- Genotypes say their capitals (“cap B b” for Bb), and letters raised on one letter as both N and n are labels,
+  not powers. “min” after a quantity's unit is minutes, not “minimum”, and ½ is “one half”.
+- The columns of an aligned equation are read with a pause between them, and a minimum or maximum of values
+  set in braces is “of the values, row 1: …”, not a matrix or a system.
+- In Listen, the box that closes a proof is “end of proof”. A box to fill in, or to tick beside a statement,
+  is still a square.
+- Chemistry is read aloud more as a chemist would say it. The lines of a formula are bonds, all of them in
+  one formula: R–C≡C–H is “R single bond C triple bond C single bond H”, and –CH₃ opens with a “single bond”,
+  not a “minus”. So are R–OH and –OH. A line between two whole molecules or two metals is a “hyphen”.
+- An isotope's mass number belongs to its element wherever it is typed: “delta oxygen 18”, “H 2 oxygen 18”,
+  “oxygen 15 open parenthesis alpha comma gamma close parenthesis neon 19”. The formula in the file is mended too.
+- “9 H” in a list of signals is nine hydrogens, no longer 9 henrys (“L = 5 H” still is 5 henrys), and
+  J/mol K ends in “kelvin”.
+- The label over a reaction arrow is read before the one under it, and formulas in it are spelled. The double
+  bar of a cell is “double vertical bar”.
+- E° reads the same with the degree sign as with a raised circle. A charge written outside the braces of a
+  formula is read as its charge. One shell after a noble-gas core has an electron count, not a square.
+- Gene symbols set apart by spaces are read apart: “v g, b, p r”. Two pauses in a row are one.
 - The demo opens at once, also for the first visitors after an update. Its pictures are made with each release
   and not while a visitor waits, and its pages are prepared once for everybody.
+- In a table, a footnote's mark after a formula is no longer read as a power of it, a “<” or “>” beside a
+  formula is no longer lost, and a formula that cannot be read is shown as it was written, in brackets.
+- A table with a second row of column headers, or with a new set of headers further down, names each value
+  by the headers above it. A row of data in bold is not taken for headers. A place for an answer in a table says “answer blank”; an empty cell says “blank”.
+- Listen counts the empty cells of a row that is mostly empty, says how deep a line of Python stands when that
+  changes, and keeps the punctuation of code.
+- A page that starts with a tall table keeps all of it: its top rows were taken for the running head. A line
+  that is the running head of the document's other pages is no longer reported as lost.
+- A word divided at a line end by Word for Mac no longer keeps two hyphens.
+- Handwritten, struck-out, bold, italic and highlighted words keep the formula they hold, also in tables.
+  “Handwritten” and “deleted” used to stop at the formula or were lost.
+- The printed choice an answer key sets in bold is said as marked whatever its words are, not only for T and F
+  or yes and no, when the page shows that they are choices. Two words with a slash in a sentence are not.
+- On a page read from its picture, a line under words in the file no longer marks them as deleted. Where the
+  file has a line through words and the reading marked none, an optional note says to look.
+- In bold, “×” before a number is “times” and not “cross”.
+- Editing the formula of a table cell keeps the struck and handwritten marks beside it, or says which came off.
+- The line after a concentration with an index ([HA]₀ − [H⁺]) is a “minus”, not a bond. A raised circle on a
+  letter is “degrees” in a row with an angle. “(2 H)(3 A)” is 2 henrys times 3 amperes.
+- Bold words and blanks in the steps of an algorithm are kept.
+- Code in a figure or a table cell keeps its lines, and a figure that is only code or text is read as that text.
+- A numbered list that starts at another number than 1 keeps its numbers.
 - A long document opened to read shows its words first and its pictures as they arrive. On a slow connection
   the words of 100 pages are there after 3 to 4 seconds, not 49. The downloaded file is unchanged.
 - The site has a new layout and shorter words. Review asks one question at a time, with its answers in rows

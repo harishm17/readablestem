@@ -105,11 +105,11 @@ def test_a_rebuilt_table_is_a_table_in_a_scroll_box():
     assert '<th scope="col">Time (s)</th>' in html
     assert all(c.passed for c in static_checks(html)), static_checks(html)
     assert "could not be converted" not in html  # the student note: nothing is a picture
-    # A blank in a cell is said "blank" and its underscores are not read, as in a paragraph.
+    # A blank in a cell is an "answer blank" (an empty cell is "blank"); no underscore is read.
     cells = [*grid().cells[:3], TableCell(row=1, col=1, text="1. ____ Decomposer")]
     blank = grid().model_copy(update={"cells": cells})
     html = render([table_element()], [table_fix(table=TableFix(grid=blank))])
-    assert heard(html).count("1. blank Decomposer") == 1
+    assert heard(html).count("1. answer blank Decomposer") == 1
 
 
 # --------------------------------------------------------------------------- kept as an image

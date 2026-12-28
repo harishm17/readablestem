@@ -45,7 +45,7 @@ from readablestem.models.base import TextClient, VisionRequest
 from readablestem.models.pricing import IMAGE_MAX_EDGE_PX, IMAGE_TOKEN_CAP, UnknownModelError
 from readablestem.models.prompts import load_prompt
 from readablestem.models.router import FallbackBudgetExceeded, ask_text
-from readablestem.pipeline import page_type
+from readablestem.pipeline import hyphens, page_type
 from readablestem.pipeline.layout import access
 
 log = logging.getLogger(__name__)
@@ -180,7 +180,8 @@ class LayerLine:
     @property
     def stored(self) -> str:
         """The line as the PDF stores it, without the marks `text` has for the prompt."""
-        return " ".join("".join(char for _, char in self.glyphs).split())
+        stored = hyphens.STORED_THRICE.sub("-", "".join(char for _, char in self.glyphs))
+        return " ".join(stored.split())
 
 
 LEVEL = 0.1  # x the size of a line's letters: what stands higher or lower is raised or lowered
@@ -491,6 +492,10 @@ VOCABULARY: Final = Vocabulary(
         # how many rows or columns a table cell covers (read as a whole number from 1 up)
         "rowspan": (None, frozenset({"td", "th"})),
         "colspan": (None, frozenset({"td", "th"})),
+        # the number a list starts at, or an item has, in HTML's own way (whole numbers). The prompt
+        # asks for `data-label`; an answer that wrote these still says what the page prints
+        "start": (None, frozenset({"ol"})),
+        "value": (None, frozenset({"li"})),
         "data-alt": (None, frozenset({"mark"})),  # the other reading; "" is "unclear"
         "data-kind": (
             # on pre: program | algorithm; on a facts li: label | entity | relation | value;

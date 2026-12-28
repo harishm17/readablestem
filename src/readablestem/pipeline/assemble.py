@@ -46,7 +46,7 @@ from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from itertools import accumulate, groupby, pairwise
-from typing import Literal
+from typing import Final, Literal
 from urllib.parse import quote
 from xml.etree.ElementTree import Element as XmlElement
 from xml.etree.ElementTree import ParseError
@@ -150,7 +150,9 @@ AUTHORED_CLASS = table_html.AUTHORED_CLASS
 # wide figure keeps its size in a narrow window; no space between a formula and the comma after it.
 # 19: what a person checked is said without "4 of 11", with the day they read it against the
 # original; a picture they described is no longer listed as unreadable.
-RENDER_VERSION = 19
+# 20: struck, handwritten, bold, italic and highlighted words keep the formula they hold, also in a
+# table; a place for an answer in a table is an "answer blank"; the printed choice in bold is said.
+RENDER_VERSION = 20
 RENDER_META = "readablestem-render"
 _RENDER_LINE = re.compile(
     r'<meta name="' + re.escape(RENDER_META) + r'" content="(\d{1,9})">', re.ASCII
@@ -1732,8 +1734,8 @@ class _Renderer:
         self.add_style(ALGORITHM_CLASS, student_sheet.ALGORITHM)
         pairs = code_steps(body)
         steps = [
-            (level, self.rich(line) if INLINE_MARKER_RE.search(line) else _escape(line))
-            for level, line in pairs
+            (level, self.rich(step.text or "", step))
+            for (level, _), step in zip(pairs, _step_holders(element, pairs), strict=True)
         ]
         wide = max((len(line) for _, line in pairs), default=0) > CODE_WIDE_CHARS
         stop = ' tabindex="0" role="group" aria-label="Algorithm"' if wide else ""
@@ -2133,6 +2135,9 @@ _LABELS_IN_ALT = {
 _PICTURE_ALT = re.compile(r'<img\b[^>]*?\salt="([^"]*)"')
 
 
+_NO_SPANS: Final = {"links": [], "script_runs": [], "runs": [], "notes": [], "later_parts": []}
+
+
 def code_steps(body: str) -> list[tuple[int, str]]:
     """The (level, line) pairs of an algorithm's text, one per line, blank lines left out. Each
     line is read on its own: its indent, an optional step marker (a number, or a letter, then
@@ -2180,6 +2185,29 @@ def code_steps(body: str) -> list[tuple[int, str]]:
             parts.append((starts.get(line, marker.start("marker")), words))
     ranks = {width: rank for rank, width in enumerate(sorted({w for w, _ in parts}))}
     return [(ranks[width], words) for width, words in parts]
+
+
+def _step_holders(element: Element, steps: Sequence[tuple[int, str]]) -> list[Element]:
+    """An element for each step of an algorithm (`code_steps`), with the part of each link and run
+    of the block that is in it. A step has the characters of its lines in their order, spaced in
+    its own way: they are found by counting those that are not spaces."""
+    text = element.text or ""
+    printed = [i for i, c in enumerate(text) if not c.isspace()]
+    if [text[i] for i in printed] != [c for _, line in steps for c in line if not c.isspace()]:
+        return [element.model_copy(update={"text": line, **_NO_SPANS}) for _, line in steps]
+    holders = []
+    for _, line in steps:
+        own = [at for at, c in enumerate(line) if not c.isspace()]
+        where = dict(zip(printed[: len(own)], own, strict=True))
+        printed = printed[len(own) :]
+
+        def move(start: int, end: int, where: dict[int, int] = where) -> tuple[int, int] | None:
+            inside = [new for old, new in where.items() if start <= old < end]
+            return (inside[0], inside[-1] + 1) if inside else None
+
+        spans, _ = inline.moved(element, move)
+        holders.append(element.model_copy(update={**spans, "text": line, "notes": []}))
+    return holders
 
 
 def _after_gutter(numbered: list[re.Match[str]]) -> dict[str, int]:

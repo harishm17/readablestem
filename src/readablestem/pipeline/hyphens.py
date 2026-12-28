@@ -56,6 +56,9 @@ HYPHENS = "-\u2010"
 # so the hyphen stays and no space follows. Not here: the en dash, the figure dash and the
 # minus sign, which are punctuation or an operator when a line ends with them.
 FIXED_HYPHENS = "\u2011\ufe63\uff0d"
+# One printed hyphen that a PDF from Word for Mac stores as three characters on one spot: a
+# hyphen, a soft hyphen and U+2010.
+STORED_THRICE = re.compile("-\u00ad?\u2010")
 MIN_PIECE = 2  # the word list holds words of two letters or more
 # What follows, after a space, a hyphen that is the word before's own: "pre- and post-test",
 # "x- or y-intercepts" (a suspended hyphen).

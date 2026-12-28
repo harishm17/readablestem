@@ -85,7 +85,6 @@ _WRITTEN: dict[str, tuple[int, Callable[..., str | None]]] = {
     "prescript": (3, lambda up, low, body: f"{{}}^{{{up}}}_{{{low}}}{{{body}}}"),
     "AA": (0, lambda: r"\text{Å}"),
     **dict.fromkeys(["permil", "textperthousand"], (0, lambda: r"\text{‰}")),
-    "slashed": _one(r"\cancel{#}"),
     "i": (0, lambda: r"\imath "),
     "centernot": (0, lambda: r"\not"),
     **dict.fromkeys(["mathrel", "mathbin", "mathord"], _one("{#}")),
@@ -135,7 +134,7 @@ _LETTERS |= {"textperthousand": "‰", "permil": "‰"}
 _LETTERS_IN_TEXT = re.compile(
     rf"(\\(?:text|textrm|textbf|textit|mbox)\{{[^{{}}\\]*)\\({'|'.join(_LETTERS)})(?![A-Za-z])\s?"
 )
-_NOT_CLOSER = re.compile(r"\\(?:center)?not\s*(?:\\!\s*)+")
+_NOT_CLOSER = re.compile(r"\\(?:center)?not\s*(?:\\!\s*)+(?:(?=([A-Za-z]))|)")
 
 
 def _letter(match: re.Match[str]) -> str:
@@ -145,7 +144,8 @@ def _letter(match: re.Match[str]) -> str:
 def written_out(latex: str) -> str:
     r"""`latex` with each command and environment of the table written as the converter takes it.
     A command inside a text argument stays what the writer wrote (`text_spans`)."""
-    latex = _NOT_CLOSER.sub(r"\\not", _LETTERS_IN_TEXT.sub(_letter, latex))
+    latex = _LETTERS_IN_TEXT.sub(_letter, latex)
+    latex = _NOT_CLOSER.sub(lambda m: r"\not" + (" " if m[1] else ""), latex)
     spans = text_spans(latex)
     out, pos, search = "", 0, 0
     while (match := _COMMAND.search(latex, search)) is not None:

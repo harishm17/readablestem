@@ -255,6 +255,30 @@ def _said(built: Built) -> list[str]:
         ),
         # a formula in a sentence keeps its signs
         ("<p>Then \\(x-1<0\\) holds.</p>", ["formula: x-1<0"]),
+        # signs typed in the words of a formula are signs
+        ("<p>\\(\\text{if x >= 3}\\)</p>", ["formula: \\text{if x } \\ge \\text{ 3}"]),
+        # code in a figure is code of the page, and the figure keeps its description
+        (
+            '<figure data-role="diagram"><p class="summary">Two boxes.</p>'
+            "<pre>if x:\n    y()</pre></figure>",
+            ["figure: Two boxes.", "paragraph: if x:\n    y()"],
+        ),
+        # a diagram nobody described stays a diagram beside its code
+        (
+            '<figure data-role="diagram"><figcaption>Figure 2: memory</figcaption>'
+            "<pre>a = 1</pre></figure>",
+            ["figure: Figure 2: memory", "paragraph: a = 1"],
+        ),
+        # a picture of writing is that writing, with its caption
+        (
+            '<figure data-role="text-image"><figcaption>Figure 3: a loop</figcaption>'
+            "<p>Add two numbers.</p><pre>a = 1\nb = 2</pre></figure>",
+            [
+                "paragraph: Figure 3: a loop",
+                "paragraph: Add two numbers.",
+                "paragraph: a = 1\nb = 2",
+            ],
+        ),
     ],
     ids=[
         "root",
@@ -272,6 +296,10 @@ def _said(built: Built) -> list[str]:
         "blank",
         "td-displays",
         "inline-sign",
+        "typed-sign",
+        "figure-code",
+        "figure-undescribed",
+        "figure-writing",
     ],
 )
 def test_no_word_of_the_answer_is_lost_wherever_the_reader_puts_it(html: str, kept: list[str]):
@@ -292,6 +320,7 @@ def test_a_running_head_and_foot_are_put_back_with_every_line_the_page_does_not_
     the same letters; the page's number stays out of both."""
     lines = {20: "Algebra", 40: "Due 3/2018, Paper P1", 60: "Sheet 1", 740: "Name ____ Score ____"}
     lines |= {750: "Dr. Andr´e Roy, Room 1", 760: "Page 1 / 2"}  # noqa: RUF001
+    lines |= {140: "Checked by A. Lee", 200: "Algebra, in due course."}  # (below the band)
     layer = tuple(
         LayerLine(n, words, (72, y, 200, y + 10), tuple(("F", c) for c in words))
         for n, (y, words) in enumerate(lines.items(), 1)
@@ -299,7 +328,7 @@ def test_a_running_head_and_foot_are_put_back_with_every_line_the_page_does_not_
     answer = parse_answer(
         "<page_html><h1>Sheet 1</h1><p>Algebra, in due course.</p></page_html><page_report>"
         '{"page_label": "1", "left_out": ['
-        '{"what": "running head", "where": "L1-L3", "why": ""},'
+        '{"what": "running head", "where": "L1-L3, L7", "why": ""},'
         '{"what": "Footer: Name, Score", "where": "L4", "why": ""},'
         '{"what": "Footer (Dr. André Roy, Room 1, Page 1 / 2)", "where": "L5-L6", "why": ""}'
         "]}</page_report>"
@@ -308,7 +337,7 @@ def test_a_running_head_and_foot_are_put_back_with_every_line_the_page_does_not_
     piece = page_reader_build.Piece(answer, request)
     page_reader_build.keep_head(piece, (0.0, 0.0, 612.0, 792.0))
     assert [n.children for n in piece.answer.nodes[:2]] == [  # type: ignore[union-attr]
-        ["Due 3/2018, Paper P1"],
+        ["Due 3/2018, Paper P1, Checked by A. Lee"],
         ["Name ____ Score ____, Dr. André Roy, Room 1"],
     ]
 
@@ -649,9 +678,9 @@ def test_what_the_reader_marks_on_a_page_reaches_the_student():
 
 def test_the_structure_the_reader_writes_is_the_structure_the_page_has():
     """Two lists are two lists, options with no printed letters get none, the lines of a cell with
-    maths stay lines, the first of a series of headings is no title, a body row of only headers
-    has one header, a table printed without headers has none, which is no question, and a
-    blank is a word of its own."""
+    maths or code stay lines, a list starts at the number the reader gave it, the first of a
+    series of headings is no title, a body row of only headers has one header, a table printed
+    without headers has none, which is no question, and a blank is a word of its own."""
     result, _ = convert(
         "<page_html><h1>Problem 1.</h1><ol><li>First step</li><li>Second step</li></ol>"
         "<ol><li>Another start</li></ol>"
@@ -659,18 +688,126 @@ def test_the_structure_the_reader_writes_is_the_structure_the_page_has():
         '<ol class="options"><li>Yes</li><li>No</li></ol>'
         "<table><tr><th>Shape</th><th>Area</th></tr>"
         r"<tr><th>Disc</th><th>\(\pi r^2\)<br>in metres</th></tr></table>"
-        "<table><tr><td>red</td><td>4</td></tr><tr><td>blue</td><td>7</td></tr></table>"
+        "<table><tr><td>red</td><td>4</td></tr><tr><td>blue</td><td><pre>a = 1\nb = 2</pre></td>"
+        '</tr></table><p>More.</p><ol start="6"><li>Sixth step</li></ol>'
         "<h1>Problem 2.</h1><p>Score____ of 5</p></page_html><page_report>{}</page_report>"
     )
     page = result.html
     assert result.stats.required_decisions == 0
-    assert len(re.findall(r"<ol\b", page)) == 3
+    assert len(re.findall(r"<ol\b", page)) == 4
     assert re.search(r"<ul\b[^>]*>\s*<li[^>]*>\s*(<span[^>]*>\s*)?Yes", page)
     assert re.search(r"</math>[^<]*(</span>)?\s*<br\s*/?>\s*in metres", page)
+    assert re.search(r"a = 1(</\w+>)*\s*<br\s*/?>\s*(<\w+>)*b = 2", page)
     assert len(re.findall(r"<th\b", page)) == 3
     assert not re.search(r"<h1[^>]*>\s*Problem 1", page)
     heard = " ".join(i.say for i in listen.build_transcript(page))
-    assert "Score blank of 5" in heard and "1. of the item before" not in heard
+    assert "Score blank of 5" in heard and "6. Sixth step" in heard
+    assert "1. of the item before" not in heard
+
+
+def test_what_a_table_says_is_what_its_page_prints():
+    """A footnote's mark is no power of the formula before it, a sign beside a formula and a
+    formula that does not convert are kept, a place for an answer is not an empty cell, and the
+    values stand under the column headers printed above them, which a row in bold is not."""
+    mark = '<span class="noteref">{}</span>'
+    result, _ = convert(
+        "<page_html><table><tr><th>Name</th><th>Value</th></tr>"
+        rf"<tr><td>A</td><td>\(x^2\){mark.format('a')}</td></tr>"
+        rf"<tr><td>B</td><td>\(5.2\){mark.format('a,b')}</td></tr>"
+        rf"<tr><td>C</td><td>\(\beta_1\){mark.format('14')}</td></tr>"
+        r"<tr><td>D</td><td>\(E_\gamma\) &gt; 14 MeV</td></tr>"
+        rf"<tr><td>E</td><td>\(\lambdabar\){mark.format('b')}</td></tr>"
+        '<tr><td>F</td><td><span class="blank"></span></td></tr><tr><td>G</td><td></td></tr>'
+        "</table>"
+        # two rows of headers with no thead, and a second set of headers further down
+        "<table><tr><th>DF</th><th colspan='2'>a</th></tr>"
+        "<tr><th>v</th><th>P=0.99</th><th>0.95</th></tr><tr><td>1</td><td>16</td><td>39</td></tr>"
+        "<tr><th>Total</th><th>45</th><th>100</th></tr>"
+        "<tr><th colspan='3'>Spring</th></tr><tr><th>DF</th><th>Low</th><th>High</th></tr>"
+        "<tr><td>w</td><td>3</td><td>4</td></tr></table>"
+        "<table><tr><th>City</th><th>2017</th></tr><tr><th colspan='2'>Use</th></tr>"
+        "<tr><th>Best for</th><th>files</th></tr>"
+        "<tr><td>Rome</td><td>5</td></tr><tr><th>Controls</th><th>Yes</th></tr>"
+        "<tr><td>Oslo</td><td>6</td></tr><tr><th>City</th><th>2019</th></tr>"
+        "<tr><td>Bern</td><td>7</td></tr></table>"
+        '<p class="footnote" data-label="a">First.</p><p class="footnote" data-label="b">Next.</p>'
+        "</page_html><page_report>{}</page_report>"
+    )
+    heard = [i.say.split(": ", 1)[-1] for i in listen.build_transcript(result.html)]
+    for row in (
+        "Name: A; Value: x squared link a",
+        "Name: B; Value: 5.2 link a, link b",
+        "Name: C; Value: beta sub 1 superscript 14",
+        "Name: D; Value: cap E sub gamma, greater than 14 MeV",
+        "Name: E; Value: [\\lambdabar] link b",
+        "Name: F; Value: answer blank",
+        "Name: G; Value: blank",
+        "DF v: 1; a P=0.99: 16; a 0.95: 39",
+        "Total; a P=0.99: 45; a 0.95: 100",
+        "DF: w; Low: 3; High: 4",
+        "Best for; 2017: files",
+        "City: Rome; 2017: 5",
+        "City: Oslo; 2017: 6",
+        "City: Bern; 2019: 7",
+    ):
+        assert row in heard
+    assert result.stats.required_decisions == 1  # (the formula that did not convert)
+
+
+@pytest.mark.parametrize(
+    "place",
+    [
+        "<p>{}</p>",
+        "<ul><li>{}</li></ul>",
+        "<table><tr><th>Where</th></tr><tr><td>{}</td></tr></table>",
+        "<table><caption>{}</caption><tr><th>Where</th></tr><tr><td>here</td></tr></table>",
+    ],
+)
+def test_a_mark_round_a_formula_holds_the_formula(place: str):
+    """Handwritten and struck formulas are said as such with the words beside them, wherever they
+    stand; bold ones are bold where the place holds bold words."""
+    words = (
+        r"""at <span data-medium="handwritten">Sew \(6'\)</span> was """
+        r"<del>\(x^2\)</del>, now <strong>\(F = 0\)</strong>"
+    )
+    result, _ = convert(
+        f"<page_html>{place.format(words)}</page_html><page_report>{{}}</page_report>"
+    )
+    heard = " ".join(i.say for i in listen.build_transcript(result.html))
+    assert (
+        "at handwritten: Sew 6 prime end handwritten was "
+        "deleted: x squared end deleted, now cap F equals 0"
+    ) in heard
+    assert "<caption>" in place or re.search(r"<strong><math.*?</math></strong>", result.html, re.S)
+
+
+def test_the_choice_the_page_sets_apart_is_said_as_marked():
+    """The bold one of a list of options, of words that come again with another one bold, and of
+    a row with slashes that is a question's or comes again; not of a title, a pair of words, a
+    path, a unit in a column's header or a sentence."""
+    result, _ = convert(
+        "<page_html><p><strong>CS 6363</strong> / Fall / Homework 3</p>"
+        "<p><strong>colour</strong> / color and /usr/<strong>local</strong>/bin at 5 m/s</p>"
+        "<p><strong>Force</strong> is mass times acceleration.</p>"
+        "<p>Force is <strong>mass</strong> times acceleration.</p>"
+        "<p>From 4 to 2: increase / <strong>no change</strong> / decrease</p>"
+        "<p>From 1 to 4: increase / <strong>no change</strong> / decrease</p>"
+        "<p>Which is odd? <strong>the first</strong> / the second</p>"
+        "<p>The rate will rise / <strong>fall</strong> / stay</p>"
+        "<p>The mass will <strong>rise</strong> / fall / stay</p>"
+        "<p><strong>comer</strong> / to eat / to dine</p>"
+        "<p><strong>comer</strong> / to eat / to dine</p>"
+        '<ol class="options"><li>Programmer</li><li><strong>Compiler</strong></li></ol>'
+        "<ul><li>Read this</li><li><strong>Then this</strong></li></ul>"
+        "<table><tr><th>Access</th><th><strong>Force</strong> / N</th></tr>"
+        "<tr><td><strong>Hit</strong> Miss</td><td>T <strong>F</strong> F T</td></tr>"
+        "<tr><td>Hit <strong>Miss</strong></td><td>F <strong>F</strong> T T</td></tr></table>"
+        "</page_html><page_report>{}</page_report>"
+    )
+    heard = " ".join(i.say for i in listen.build_transcript(result.html))
+    assert re.findall(r"marked: (.*?) end marked", heard) == [
+        *("no change", "no change", "the first", "fall", "rise", "Compiler", "Hit", "Miss")
+    ]
 
 
 def figure_html(name: str, box: str = "box:40,60,300,260", role: str = "diagram") -> str:
@@ -889,7 +1026,7 @@ def test_every_doubt_the_reader_writes_is_counted_once_and_asks_on_the_block_tha
     """A doubt in a heading, a paragraph, a list item, a cell, a figure's summary or fact, a
     note or a formula is one entry on its block, which asks for a decision, but for a figure: its
     description stands for a label nobody could read. A cell keeps its struck words and blank as
-    runs."""
+    runs. Of a table cut where its headers change, the part with the doubtful cell asks."""
     answer = parse_answer(
         "<page_html>"
         '<h1>Motion <mark class="unsure">fast</mark></h1>'
@@ -897,6 +1034,9 @@ def test_every_doubt_the_reader_writes_is_counted_once_and_asks_on_the_block_tha
         '<ul><li>Item <mark class="unsure">one</mark></li></ul>'
         '<table><tbody><tr><td><del>9</del> 4 <span class="blank"></span></td>'
         '<td><mark class="unsure" data-alt="7">1</mark></td></tr></tbody></table>'
+        "<table><tr><th>A</th><th>B</th></tr><tr><td>2</td><td>2</td></tr><tr><th>A</th>"
+        '<th>D</th></tr><tr><td>2</td><td><mark class="unsure" data-alt="8">6</mark></td></tr>'
+        "</table>"
         '<figure data-role="diagram"><p class="summary">A box <mark class="unsure">big</mark>.</p>'
         '<ul class="facts"><li>edge <mark class="unsure" data-alt="2">3</mark></li></ul></figure>'
         '<p>Note <span class="tn">a <mark class="unsure">slip</mark></span> here.</p>'
@@ -912,7 +1052,7 @@ def test_every_doubt_the_reader_writes_is_counted_once_and_asks_on_the_block_tha
     assert built is not None
     reader = built.record.reader
     held = sum(len(e.doubts) for e in built.elements)
-    assert reader["doubts"] == reader["doubts_raised"] == held == 8
+    assert reader["doubts"] == reader["doubts_raised"] == held == 9
     for element in built.elements:
         if not element.doubts:
             continue
@@ -923,7 +1063,9 @@ def test_every_doubt_the_reader_writes_is_counted_once_and_asks_on_the_block_tha
             assert any(c.name == "page_reader.doubt" for c in fix.checks), element.kind
             asks = "optional" if element.kind is Kind.FIGURE else "required"
             assert fix.review == asks, element.kind  # (also once somebody has answered)
-    table = next(f.table for f in built.fixes.values() if f.table is not None)
+    table, whole, part = (f.table for f in built.fixes.values() if f.table is not None)
+    asking = [bool(e.doubts) for e in built.elements if e.kind is Kind.TABLE]
+    assert asking == [True, False, True] and whole.grid.cells != part.grid.cells
     first = next(c for c in table.grid.cells if (c.row, c.col) == (0, 0))
     assert {r.kind for r in first.runs} == {"deleted", "blank"}
 

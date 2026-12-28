@@ -100,6 +100,20 @@ def test_excited_nuclide(latex: str, speech: str) -> None:
             r"k = 5.75 \times 10^4\ \text{mol}^{-1}\ \text{L}\ \text{s}^{-1}",
             "k equals 5.75 times 10 to the power 4 end power liters per mole second",
         ),
+        (r"8.314\ \mathrm{J/mol\ K}", "8.314 joules per mole kelvin"),
+        (r"9\ \mathrm{H}", "9 cap H"),  # hydrogens in a count, no henrys
+        (r"0.5\ \mathrm{H}", "0.5 henrys"),
+        (r"L = 2\ \mathrm{H} + 3\ \mathrm{H}", "cap L equals 2 henrys plus 3 henrys"),
+        (
+            r"(2\,\mathrm{H})(3\,\mathrm{A})",
+            "open parenthesis 2 henrys close parenthesis open parenthesis 3 amperes close"
+            " parenthesis",
+        ),
+        (  # what a bracketed concentration loses, no bond
+            r"[\mathrm{NH_3}]_0 - [\mathrm{OH^-}]",
+            "open bracket N H 3 close bracket sub 0 end sub minus open bracket O H minus close"
+            " bracket",
+        ),
     ],
 )
 def test_rate_and_molar_units(latex: str, speech: str) -> None:
@@ -114,4 +128,35 @@ def test_rate_and_molar_units(latex: str, speech: str) -> None:
     ],
 )
 def test_gas_and_precipitate_marks(latex: str, speech: str) -> None:
+    assert say(latex) == speech
+
+
+@pytest.mark.parametrize(
+    ("latex", "speech"),
+    [
+        # one shell after a noble-gas core
+        (r"[\mathrm{Ne}]3s^2", "open bracket N e close bracket 3 s superscript 2"),
+        # the label over an arrow comes before the one under it
+        (
+            r"\mathrm{C_2H_4} \xrightarrow[\text{heat}]{\mathrm{H_2}} \mathrm{C_2H_6}",
+            "C 2 H 4 right arrow with H 2 above and heat below, C 2 H 6",
+        ),
+        # one pause between two cells, whatever the first ends with
+        (
+            r"\begin{array}{ll} \mathrm{NaCl(s)} \qquad & \mathrm{H_2O(l)} \end{array}",
+            "N a C l solid, H 2 O liquid",
+        ),
+        # a mass number typed after a sign, a delta or a bracket is the next symbol's
+        (r"\delta^{18}\mathrm{O}", "delta oxygen 18"),
+        (
+            r"{}^{14}\mathrm{N}(\alpha, p)^{17}\mathrm{O}",
+            "nitrogen 14 open parenthesis alpha comma p close parenthesis oxygen 17",
+        ),
+        (r"\mathrm{H_2}^{18}\mathrm{O}", "H 2 oxygen 18"),
+        (r"(x+1)^2 C", "open parenthesis x plus 1 close parenthesis squared cap C"),
+        # names of several letters set apart by spaces
+        (r"\mathit{vg}\ b\ \mathit{pr}", "v g, b, p r"),
+    ],
+)
+def test_what_belongs_together_is_said_together(latex: str, speech: str) -> None:
     assert say(latex) == speech

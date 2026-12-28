@@ -176,6 +176,22 @@ def _times_before_groups(mathml: str) -> list[str]:
                 " angle cap A equals 30 degrees comma carbon 12"
             ),
         ),
+        # a mass number typed after a sign is the next symbol's, and a degree on a letter its script
+        (
+            "a script on what it does not belong to",
+            r"\delta^{18}\mathrm{O} = ^{16}\mathrm{O} -^{18}\mathrm{O},\ x =^{2} y",
+            lambda m: (
+                mathml_to_speech(m).startswith(
+                    "delta oxygen 18 equals oxygen 16 hyphen oxygen 18 comma"
+                )
+                and len(_nodes(m, "mmultiscripts")) == 3
+            ),
+        ),
+        (
+            "a degree on a letter is its script",
+            r"E°_{\mathrm{cell}}",
+            lambda m: m.replace("°", "∘") == convert(r"E^\circ_{\mathrm{cell}}").replace("°", "∘"),
+        ),
         # a unit or species of a quantity is multiplied by the group after it, not applied to
         # it; a letter with no quantity before it is left to the reader
         (

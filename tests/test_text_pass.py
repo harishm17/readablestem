@@ -520,6 +520,15 @@ def test_struck_text_is_marked_deleted_and_underlines_and_blanks_are_not():
     notices = [n for n in result.notices if n.code == "struck_text"]
     assert sum(n.count for n in notices) == 3
     assert all(n.review == "optional" and n.page == 0 for n in notices)
+    # A model that read the page as a picture saw which drawn lines strike words, and marked them
+    # itself: only the word the file has a strike-out annotation on is left to this pass, and a
+    # notice says where the model marked nothing on a drawn line.
+    pictured = text_pass.apply(pdf, elements, pages=[0], pictured=[0])
+    left = [(e.text, r) for e in pictured.elements for r in e.runs if r.kind == "deleted"]
+    assert [text[r.start : r.end] for text, r in left] == ["cancelled"]
+    unsure = {n.element_id for n in pictured.notices if n.code == "struck_not_kept"}
+    date = next(e.id for e in pictured.elements if "October 3" in (e.text or ""))
+    assert date in unsure
     # The struck date in the table's cell cannot be a run: the table says so instead.
     table = next(e for e in result.elements if e.kind.value == "table")
     assert [(n.element_id, n.review) for n in result.notices if n.code == "struck_not_kept"] == [

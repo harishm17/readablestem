@@ -329,7 +329,7 @@ def test_every_gold_equation_has_speech():
         (
             r"\text{Zn}|\text{Zn}^{2+}||\text{Cu}^{2+}|\text{Cu}",
             "Z n vertical bar Z n charge 2 plus"
-            " vertical bar vertical bar C u charge 2 plus vertical bar C u",
+            " double vertical bar C u charge 2 plus vertical bar C u",
         ),
         (
             r"{}^2P_{3/2} \to {}^2S",
@@ -357,6 +357,99 @@ def test_every_gold_equation_has_speech():
             r"\text{mg}\,\text{kg}^{-1}\,\text{d}^{-1}",
             "mg kg to the power minus 1 end power d to the power minus 1",
         ),
+        # an operator with its limits, and a line over or under it
+        (
+            r"A \big\downarrow \lim_{\to I} D",
+            "cap A down arrow the limit over right arrow cap I of cap D",
+        ),
+        (r"\limsup_{n \to \infty} a_n", "the limit superior as n approaches infinity of a sub n"),
+        (r"\max_{f : X \to Y} g", "the maximum over f colon cap X right arrow cap Y of g"),
+        (r"\underline{\int_a^b} f", "the lower integral from a to b of f"),
+        (r"\overline{\int}_a^b f", "the upper integral from a to b of f"),
+        # what a sign is where an operand is missing
+        (r"\neg\bot", "not bottom"),
+        (
+            r"\frac{\bot}{x} + E_{1\bot}",
+            "the inference from bottom, infer x end inference plus cap E sub 1 perp end sub",
+        ),
+        (r"W^{\bot\bot}", "cap W superscript perp perp"),
+        (r"0.\overline{36} + .\dot{3}", "0 point 36 bar plus point 3 dot"),
+        (
+            r"\left(\begin{array}{c|c} A & B \\ \hline 0 & D \end{array}\right)",
+            "the 2 by 2 matrix; row 1: cap A, vertical line, cap B; horizontal line; row 2: 0,"
+            " vertical line, cap D; end matrix",
+        ),
+        (
+            r"\sum_k |a_k|^2 r",
+            "the sum over k of the absolute value of a sub k end sub end absolute value squared r",
+        ),
+        # vectors, and a slash that is notation
+        (
+            r"(2\hat{\imath} + \hat{k}) \times 3\hat{\jmath}",
+            "open parenthesis 2 i hat plus k hat close parenthesis cross 3 j hat",
+        ),
+        (r"5 \times 10^3 \hat{x}", "5 times 10 cubed x hat"),
+        (  # all of it in bold, its numbers too: no vectors
+            r"\mathbf{N \times 2p}",
+            "bold cap N times bold 2 bold p",
+        ),
+        (
+            r"\mathbf{A \times B} = \mathbf{3k}",
+            "bold cap A cross bold cap B equals bold 3 bold k",
+        ),
+        (
+            r"\overleftarrow{\slashed{\partial}} + \not p^2 + \cancel{x}",
+            "slashed partial with left arrow above plus slashed p squared plus crossed out x end"
+            " enclosure",
+        ),
+        (
+            r"\gamma^1 \gamma^{2\dagger}",
+            "gamma superscript 1 end superscript gamma superscript 2 dagger end superscript",
+        ),
+        # genotypes, alleles, minutes and fraction signs
+        (
+            r"\mathrm{BB} + \mathrm{Bb} + \mathrm{mM} + \mathrm{AB}",
+            "cap B cap B plus cap B b plus m M plus A B",
+        ),
+        (r"X^N X^n", "cap X superscript cap N end superscript cap X superscript n"),
+        (
+            r"\mathrm{\mu M\ min^{-1}} + x_{\min}",
+            "mu cap M min to the power minus 1 end power plus x sub minimum",
+        ),
+        (r"½ V", "one half cap V"),
+        # columns of an aligned row, and a function of values set one below the other
+        (
+            r"\begin{aligned} x &+ 2y &- z &= 3, & w &= 1 & (1) \end{aligned}",
+            "x plus 2 y minus z equals 3 comma w equals 1, open parenthesis 1 close parenthesis",
+        ),
+        (
+            r"\min \begin{cases} a + 1 \\ b \end{cases}",
+            "minimum of the values, row 1: a plus 1; row 2: b; end values",
+        ),
+        (
+            r"\left\{ \begin{array}{l} x = 1 \\ y = 2 \end{array} \right.",
+            "system: row 1: x equals 1; row 2: y equals 2; end system",
+        ),
+        # a rule of inference is no quotient, and its label no power
+        (
+            r"\frac{\dfrac{[\varphi \wedge \psi]^1}{\varphi} \quad \varphi \to \chi}{\chi}",
+            "the inference from the inference from open bracket phi and psi close bracket"
+            " superscript 1 end superscript, infer phi end inference, phi right arrow chi, infer"
+            " chi end inference",
+        ),
+        (
+            r"\frac{P(\neg A)}{[a + b]^2}",
+            "the fraction cap P open parenthesis not cap A close parenthesis over open bracket a"
+            " plus b close bracket squared end fraction",
+        ),
+        (
+            r"\frac{|\neg D|}{|T|}",
+            "the fraction vertical bar not cap D vertical bar over vertical bar cap T vertical bar"
+            " end fraction",
+        ),
+        (r"\frac{y}{h \to 0}", "the fraction y over h right arrow 0 end fraction"),
+        ("A° + E° = 90°", "cap A degrees plus cap E degrees equals 90 degrees"),
+        (r"G^\circ = 45^\circ", "cap G degrees equals 45 degrees"),
     ],
 )
 def test_speech_rules(latex, expected):

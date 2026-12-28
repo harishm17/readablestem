@@ -55,7 +55,7 @@ import xml.etree.ElementTree as ET
 from dataclasses import asdict, dataclass
 
 from readablestem.core.mathchars import FUNCTION_APPLICATION, is_name_text, is_positive_width
-from readablestem.core.mathml_intent import ALIGNED_ROWS, CASES, TYPED_EMPTY_CELL
+from readablestem.core.mathml_intent import ALIGNED_ROWS, CASES, SLASHED, TYPED_EMPTY_CELL
 from readablestem.eval.ted import Node, tree_edit_distance
 
 MATHML_NS = "http://www.w3.org/1998/Math/MathML"
@@ -91,6 +91,12 @@ SOURCE = "data-source-token"
 # Kept, under `for_speech`, on a node of a row the shaping found to be chemistry
 # (`pipeline.chem_mathml`, the one place that decides it): the speech reads the answer.
 CHEMISTRY = "data-chemistry"
+# Kept, under `for_speech`, on a text the speech found to be a word (`In ` before `NH_3`): the
+# space that says so is not kept, and without it the letters are an element's symbol.
+WORD = "data-word"
+# Kept, under `for_speech`, on a sign that was alone in braces (`{=}`): a line set close to what
+# it stands between, and no relation or sum.
+TIGHT = "data-tight"
 ZERO_WIDTH = dict.fromkeys(map(ord, "\u200b\u200c\u200d\ufeff"), None)
 MO_ASCII_MAP = {"-": "\u2212", "'": "\u2032"}  # minus sign, prime
 TRAILING_PUNCT = {".", ",", ";"}
@@ -352,14 +358,19 @@ def _normalize_node(
         attrs[SOURCE] = elem.get(SOURCE, "")  # where the token stood (`SOURCE`)
     if for_speech and elem.get(CHEMISTRY):
         attrs[CHEMISTRY] = "true"
+    if for_speech:
+        attrs |= {mark: "true" for mark in (WORD, TIGHT) if elem.get(mark)}
     if for_speech and tag == "mtd" and elem.get(TYPED_EMPTY_CELL):
         attrs[TYPED_EMPTY_CELL] = "true"  # an entry the writer left empty, not spacing
     if for_speech and tag == "mtable" and elem.get(ALIGNED_ROWS):
         attrs[ALIGNED_ROWS] = elem.get(ALIGNED_ROWS, "")  # the converter's record, or the guess
     if for_speech and tag == "mtable" and elem.get(CASES):
         attrs[CASES] = elem.get(CASES, "")  # the converter's record of a `cases` environment
-    if for_speech and tag == "mtable" and elem.get("columnlines"):
-        attrs["columnlines"] = " ".join(elem.get("columnlines", "").split())  # an augmented bar
+    if for_speech and tag == "menclose" and elem.get(SLASHED):
+        attrs[SLASHED] = "true"  # a slash that is notation, not work struck out
+    for lines in ("columnlines", "rowlines"):  # an augmented bar, the rules between blocks
+        if for_speech and tag == "mtable" and elem.get(lines):
+            attrs[lines] = " ".join(elem.get(lines, "").split())
 
     if tag in TOKEN_TAGS:
         out = ET.Element(tag, attrs)
