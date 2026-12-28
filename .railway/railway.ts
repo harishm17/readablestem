@@ -118,7 +118,9 @@ const appVariables = [
   "OPEN_TIER_DAILY_REREADS",
   "OPEN_TIER_DAILY_SPEND_CAP_USD",
   "OPEN_TIER_USER_DAILY_SPEND_CAP_USD",
+  "OPT_IN_RETENTION_DAYS",
   "PER_USER_DAILY_PAGE_QUOTA",
+  "RETENTION_HOURS",
   "SESSION_SECRET",
   "SIGNUP_MODE",
   "TRUSTED_PROXY_HOPS",
@@ -134,33 +136,77 @@ const appVariables = [
 // set in the dashboard is not deleted by the next apply. The production value of each
 // behaviour setting named here is in src/readablestem/ops/production.profile.toml, not here.
 const webOnlyVariables = [
+  "CONVERSIONS_AT_ONCE",
   "FEATURE_COURSE_GRANTS",
   "FEATURE_IMAGE_PAGES",
   "FEATURE_LATEX_SOURCE",
   "FEATURE_PAGE_READER",
   "FEATURE_SECOND_LOOK",
   "FEATURE_WORD_SOURCE",
+  "FEEDBACK_URL",
   "INSTALL_LATEXML",
+  "INSTALL_LIBREOFFICE",
   "IMAGE_PAGES_VECTOR_CHECKS",
   "PAGE_READER_SCANS",
   "PAGE_READER_TYPED_PAGES",
   "STORAGE_GLOBAL_MAX_MB",
   "STORAGE_OPEN_TIER_MB",
   "STORAGE_PER_USER_MB",
+  "MAX_CONCURRENT_UPLOADS",
+  "MAX_LARGE_UPLOAD_MB",
+  "MAX_PAGES_PER_JOB",
+  "MAX_SOURCE_PAGES",
+  "MAX_UPLOAD_MB",
   "MAX_USD_PER_JOB",
   "MAX_USD_PER_PAGE",
   "MS_ALLOWED_TENANTS",
   "MS_CLIENT_ID",
   "MS_CLIENT_SECRET",
   "PORT",
+  "SESSION_SECRET_PREVIOUS",
+  "SOURCE_URL",
+];
+
+// Every other setting of the app (src/readablestem/config.py), those with no value here too, for
+// the same reason: whoever sets one in the dashboard finds it there after the next apply.
+// tests/test_profile.py fails when a setting is named in none of the lists here.
+const otherVariables = [
+  "ANTHROPIC_WORKSPACE_ID",
+  "CONVERSION_MEMORY_MB",
+  "DEV_LOGIN_ENABLED",
+  "EVENTS_ENABLED",
+  "FAKE_MODELS",
+  "FEEDBACK_QUESTIONS_ENABLED",
+  "IMAGE_PAGES_MAX_USD_PER_JOB",
+  "IMAGE_PAGES_TIMEOUT_S",
+  "IMAGE_PAGES_USD_PER_PAGE",
+  "LOG_LEVEL",
+  "MAX_MODEL_CALLS_PER_JOB",
+  "MAX_MODEL_CALLS_PER_PAGE",
+  "MODEL_ANSWERS_FILE",
+  "MODEL_ANSWERS_LIVE_USD",
+  "MODEL_ANSWERS_OFFLINE",
+  "MODEL_CONCURRENCY",
+  "MODEL_MAX_RETRIES",
+  "MODEL_TIMEOUT_S",
+  "OFFICE_TIMEOUT_S",
+  "OPENAI_API_KEY",
+  "PRELOAD_TABLE_MODELS",
+  "RATE_LIMITS_ENABLED",
+  "RUN_WORKER",
+  "SANDBOX_PROBE_AT_STARTUP",
+  "SANDBOX_PROBE_TIMEOUT_S",
+  "SOFFICE_PATH",
+  "SOURCE_SANDBOX_MAX_TOTAL_MB",
+  "TABLE_SEARCH_UNLIMITED",
+  "WORKER_POLL_S",
 ];
 
 // The rest of the behaviour settings of the production profile
 // (src/readablestem/ops/production.profile.toml, which holds their production values and where
 // each came from; this file holds names only). Declared on web, where conversions run, so that a
 // value set in the dashboard is kept by the next apply and not deleted. Naming a variable that
-// has no value in Railway changes nothing in the plan. tests/test_profile.py fails when a
-// profile setting is named in none of the lists here.
+// has no value in Railway changes nothing in the plan.
 const profileVariables = [
   "ABSTAIN_CONFIDENCE",
   "ANTHROPIC_CHEAP_MODEL",
@@ -210,7 +256,12 @@ export default defineRailway(() => {
     preDeploy: "readablestem db upgrade",
     replicas: { iad: 1 },
     domains: ["readablestem.com", "www.readablestem.com"],
-    env: preserved(...appVariables, ...webOnlyVariables, ...profileVariables),
+    env: preserved(
+      ...appVariables,
+      ...webOnlyVariables,
+      ...otherVariables,
+      ...profileVariables,
+    ),
   });
 
   // Hourly at minute 7: aggregate finished jobs, then purge past retention. No pre-deploy

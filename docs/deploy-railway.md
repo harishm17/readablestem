@@ -136,7 +136,7 @@ production if a required one is missing, and logs the reason):
 | `SOURCE_URL` | The footer's link to the source (AGPL). The default is the public repository, `https://github.com/harishm17/readablestem`, which has to exist before the first sign-in. | Leave unset, or set it to the deployed commit's URL. |
 | `MAX_USD_PER_JOB`, `MAX_USD_PER_PAGE` | Per-conversion dollar caps. | Leave unset: the defaults for Claude are $6.00 and $1.00 (with every typed page read a page costs about $0.057 on average, so a 100-page document is about $5.70, and a dearer one stops part way with the text it has), and the start-up check refuses numbers that cannot work. A value set earlier (a job cap of $3.00 or $4.70) is too low for 100-page documents: unset it. |
 | `FEEDBACK_URL` | The footer's Feedback link. | Leave unset: it becomes an email to `CONTACT_EMAIL`. A form service is a new data processor to name on the privacy page. |
-| `RETENTION_HOURS`, `OPT_IN_RETENTION_DAYS` | Defaults 24 hours after the last activity, and 30 days for a document whose owner also lets the developer look at the results; "Keep for 7 days" is a per-upload choice with a fixed length (`web/retention.py`). Neither is named in `railway.ts`, so production uses the defaults. | Leave unset. If you set them, the cron service needs the same values (reference the web service's). |
+| `RETENTION_HOURS`, `OPT_IN_RETENTION_DAYS` | Defaults 24 hours after the last activity, and 30 days for a document whose owner also lets the developer look at the results; "Keep for 7 days" is a per-upload choice with a fixed length (`web/retention.py`). Production uses the defaults; both are named in `railway.ts`, so a value set later is kept. | Leave unset. If you set them, the cron service needs the same values (reference the web service's). |
 | `INSTALL_LIBREOFFICE` | Build argument, see decision 4. | Unset. |
 | `FEATURE_LATEX_SOURCE` | Takes `.tex` files and zips of a LaTeX project (docs/web.md, "LaTeX source"; ADR 0008). Declared on `web` in `railway.ts`. | Production's value is in the production profile (it was turned on 2026-11-04 13:53 UTC, once the start-up sandbox probe passed on Railway, see "LaTeXML" below). Turn it on only after the image has LaTeXML (`INSTALL_LATEXML`) and `railway ssh -s web -- readablestem ops sandbox-probe --require-latexml` prints PASS. |
 | `FEATURE_WORD_SOURCE` | Reads a `.docx` from the file itself (pandoc in the sandbox, `source/docx_reader.py`) instead of from a LibreOffice PDF; needs pandoc, a passing sandbox probe, and takes only files the reader's gate accepts, the rest go the PDF route (docs/web.md, "Word files read from the file"). Declared on `web` in `railway.ts`. | Production's value is in the production profile; off until real Word files have been read both ways. |
@@ -178,7 +178,8 @@ models and their effort, the thresholds) is in the production profile,
 `src/readablestem/ops/production.profile.toml`, with the place each value was taken from. This page
 does not repeat them; `railway.ts` names every one of them on `web` with `preserve()`, and the
 defaults are in `src/readablestem/config.py`. Settings that are not about behavior (secrets,
-addresses, accounts, spend and size limits) are named in the profile's `operations` list only.
+addresses, accounts, spend and size limits) are only named in the profile, in its `operations` list;
+`railway.ts` names them too, so that a value set in the dashboard survives the next apply.
 
 The first profile was written from what the repository states, not from the dashboard, so it says
 `confirmed = false`. While it does, a deploy whose settings differ from it starts, logs
