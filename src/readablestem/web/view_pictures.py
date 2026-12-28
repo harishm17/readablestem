@@ -221,8 +221,12 @@ def page_of(
     session: Session, job_id: str, what: str, made_from: str, html: Callable[[], str], key: bytes
 ) -> bytes | str:
     """The document's page cut (for `words`), or as `html` gives it when it is better answered
-    whole: its pictures are small, or there is no room to keep them."""
-    cut, whole = _made(session, job_id, what, made_from, html, key)
+    whole: its pictures are small, there is no room to keep them, or as many requests as may wait
+    already do, when a class opens it at one moment. Reading it whole needs no turn."""
+    try:
+        cut, whole = _made(session, job_id, what, made_from, html, key)
+    except drawing.NoTurn:
+        return html()
     return whole if cut is None or whole else cut
 
 
