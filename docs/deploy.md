@@ -488,7 +488,8 @@ From 0.5.42, roll back to 0.5.41 freely. It ignores the day a person recorded th
 converted version against the original (`read_through_on`) and loses it when it writes a result
 again. There is no migration.
 
-From the release after 0.5.42, roll back to 0.5.42 freely. The migration (`jobs.pictures`) only adds a
+From 0.5.43, roll back to 0.5.42 freely. It ignores the marks and footnote links in a table's cell with
+maths, and reads a stored formula aloud as 0.5.43 wrote it. The migration (`jobs.pictures`) only adds a
 column and can stay; `alembic downgrade d9e4a7c2b158` drops it.
 
 If data has to come back, restore a backup: operations.md, "Restoring for real".

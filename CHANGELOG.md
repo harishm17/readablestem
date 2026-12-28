@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## Pipeline 0.5.43, render 20, speech 10 (2026-12-28): every subject read closer to its page
 
 - Formulas are read aloud closer to what is printed. A limit superior reads “as n approaches infinity”, a limit
   under an arrow alone names the arrow, an integral with a bar over or under it is the upper or the lower
@@ -21,7 +21,8 @@
   not a “minus”. A line between two whole molecules or two metals is a “hyphen”.
 - An isotope's mass number belongs to its element wherever it is typed: “delta oxygen 18”, “H 2 oxygen 18”,
   “oxygen 15 open parenthesis alpha comma gamma close parenthesis neon 19”. The formula in the file is mended too.
-- “9 H” in a list of signals is nine hydrogens, no longer 9 henrys, and J/mol K ends in “kelvin”.
+- “9 H” in a list of signals is nine hydrogens, no longer 9 henrys (“L = 5 H” still is 5 henrys), and
+  J/mol K ends in “kelvin”.
 - The label over a reaction arrow is read before the one under it, and formulas in it are spelled. The double
   bar of a cell is “double vertical bar”.
 - E° reads the same with the degree sign as with a raised circle. A charge written outside the braces of a
@@ -35,6 +36,9 @@
   by the headers above it. A place for an answer in a table says “answer blank”; an empty cell says “blank”.
 - Listen counts the empty cells of a row that is mostly empty, says how deep a line of Python stands when that
   changes, and keeps the punctuation of code.
+- A page that starts with a tall table keeps all of it: its top rows were taken for the running head. A line
+  that is the running head of the document's other pages is no longer reported as lost.
+- A word divided at a line end by Word for Mac no longer keeps two hyphens.
 - Handwritten, struck-out, bold, italic and highlighted words keep the formula they hold, also in tables.
   “Handwritten” and “deleted” used to stop at the formula or were lost.
 - The printed choice an answer key sets in bold is said as marked whatever its words are, not only for T and F
