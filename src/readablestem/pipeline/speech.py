@@ -1265,14 +1265,54 @@ def _mark_suns(sub: ET.Element) -> bool:
     return len(row) == 1 and row[0].get(_MARK) == _SUN
 
 
-def _limit_words(node: ET.Element) -> list[str]:
-    """Speech for a limit expression: an arrow reads as "approaches"."""
-    words = _speak(node)
-    return ["approaches" if w == "right arrow" else w for w in words]
+_TOWARD = frozenset("→⟶↦↑↓↗↘⇒")
+
+
+def _limit_words(node: ET.Element, name: str) -> list[str]:
+    r"""What stands below `lim`, `max` and the like. A limit is taken "as x approaches 0" where an
+    arrow takes something somewhere. Any other is "over" what is printed: a set, a map
+    (`\max_{f : X \to Y}`), an arrow with nothing before it (`\lim_{\to I}`, a direct limit)."""
+    tends = any(_mo_text(kid) in _TOWARD for row in node.iter() for kid in row[1:])
+    if not tends or ("limit" not in name and "∞" not in _text_of(node)):
+        return ["over", *_speak(node)]
+    return ["as", *("approaches" if w == "right arrow" else w for w in _speak(node))]
+
+
+# A line over or under the operator itself: the integrals of Darboux, a limit superior.
+_LINES = frozenset("_―‾¯")
+_LINED = {
+    ("integral", "munder"): "lower integral",
+    ("integral", "mover"): "upper integral",
+    ("limit", "munder"): "limit inferior",
+    ("limit", "mover"): "limit superior",
+}
+
+
+def _is_line(script: ET.Element | None) -> bool:
+    return script is not None and script.tag == "mo" and _text_of(script) in _LINES
+
+
+def _lined_operator(node: ET.Element) -> list[str] | None:
+    r"""An operator with a line over or under it (`\overline{\int}`), or over it and its limits
+    (`\overline{\int_a^b}`)."""
+    base = node[0]
+    if not _is_line(node[1]):
+        return None
+    if len(base) < 2 or base.tag not in _SCRIPTS | _OVER_UNDER:
+        return _with_limits(node, None, None)
+    lined = ET.Element(node.tag)
+    lined.extend([base[0], node[1]])
+    lower = None if base.tag in {"msup", "mover"} else base[1]
+    upper = None if base.tag in {"msub", "munder"} else base[-1]
+    return _with_limits(lined, lower, upper)
 
 
 def _operator_kind(base: ET.Element) -> tuple[str, str] | None:
     """("large", "sum") / ("limit", "limit") when `base` takes limits, else None."""
+    if base.tag in {"munder", "mover"} and len(base) == 2 and _is_line(base[1]):
+        family, name = _operator_kind(base[0]) or ("", "")
+        lined = _LINED.get((name, base.tag))
+        return (family, lined) if lined else None
     text = base.get(_ARG) or _text_of(base)
     if base.tag not in {"mo", "mi"}:
         return None
@@ -1289,7 +1329,7 @@ def _with_limits(
     base: ET.Element, lower: ET.Element | None, upper: ET.Element | None
 ) -> list[str] | None:
     kind = _operator_kind(base)
-    if kind is None:
+    if kind is None or _is_line(lower) or _is_line(upper):
         return None
     family, name = kind
     if family == "limit":
@@ -1297,7 +1337,7 @@ def _with_limits(
         if upper is not None:  # `\max^2 f`, `\sup^{*} f`: a script on the name is said, not lost
             words += _power_words(upper, None, followed=True)
         if lower is not None:
-            words += ["as" if name == "limit" else "over", *_limit_words(lower)]
+            words += _limit_words(lower, name)
         return [*words, "of"]
     words = [f"the {name}"]
     if lower is not None and upper is not None:
@@ -1569,7 +1609,7 @@ def _speak_munder(node: ET.Element) -> list[str]:
     if len(node) != 2:
         return _speak_children(node)
     base, under = node[0], node[1]
-    limits = _with_limits(base, under, None)
+    limits = _lined_operator(node) or _with_limits(base, under, None)
     if limits is not None:
         return limits
     template = UNDER_ACCENTS.get(_text_of(under)) if under.tag == "mo" else None
@@ -1582,7 +1622,7 @@ def _speak_mover(node: ET.Element) -> list[str]:
     if len(node) != 2:
         return _speak_children(node)
     base, over = node[0], node[1]
-    limits = _with_limits(base, None, over)
+    limits = _lined_operator(node) or _with_limits(base, None, over)
     if limits is not None:
         return limits
     if _only_space(over):  # an arrow with nothing written on it
@@ -1735,12 +1775,11 @@ def _column_starts(table: ET.Element) -> dict[int, tuple[int, int]]:
     return where
 
 
-def _bars(table: ET.Element) -> set[int]:
-    """The gaps (after column 0, 1, ...) that carry a drawn line (`array{cc|c}`)."""
+def _bars(table: ET.Element, lines: str = "columnlines") -> set[int]:
+    """The gaps (after column 0, 1, ...) that carry a drawn line (`array{cc|c}`), or with
+    "rowlines" the gaps between rows."""
     return {
-        gap
-        for gap, line in enumerate(table.get("columnlines", "").split())
-        if line in {"solid", "dashed"}
+        gap for gap, line in enumerate(table.get(lines, "").split()) if line in {"solid", "dashed"}
     }
 
 
@@ -1796,9 +1835,10 @@ def _mo_text(node: ET.Element) -> str | None:
 def _speak_matrix(table: ET.Element, fence: str) -> list[str] | None:
     """ "the 2 by 2 matrix; row 1: a, b; row 2: c, d; end matrix" for a fenced table, or
     None when it is not a matrix (an aligned equation, or a single cell). An augmented matrix
-    says its bar where the column changes; a determinant is square, so a column of book spacing
-    that was dropped is counted back. A typed cell is never guessed away: a trailing `&` is read
-    as the blank it typed, and bars round a table that is not square make a matrix."""
+    says its bar where the column changes, and one ruled between its rows too is a matrix of
+    blocks, which says both; a determinant is square, so a column of book spacing that was dropped
+    is counted back. A typed cell is never guessed away: a trailing `&` is read as the blank it
+    typed, and bars round a table that is not square make a matrix."""
     cells_by_row = _table_cells(table)
     if not cells_by_row or _aligned(table):
         return None
@@ -1817,6 +1857,7 @@ def _speak_matrix(table: ET.Element, fence: str) -> list[str] | None:
         for k in range(1, len(r))
         for g in range(where[id(r[k - 1])][1], where[id(r[k])][0])
     )
+    ruled = {gap for gap in _bars(table, "rowlines") if gap < rows - 1 and fence not in _BARS}
     # A determinant is square; a pair of bars round a table that is not is a matrix.
     kind = "determinant" if fence in _BARS and rows == columns else "matrix"
     braces = " in braces" if fence == "{" else ""
@@ -1824,12 +1865,15 @@ def _speak_matrix(table: ET.Element, fence: str) -> list[str] | None:
         kind = "column matrix"
     elif kind == "matrix" and rows == 1:
         kind = "row matrix"
-    elif lined:
+    elif lined and not ruled:
         kind = "augmented matrix"
     spoken = [
         ", ".join(p for p in _lined_row_words(cells, bars, where) if p) for cells in every_cell
     ]
-    body = "; ".join(f"row {i}: {text}" for i, text in enumerate(spoken, 1))
+    body = "; ".join(
+        f"row {i + 1}: {text}{'; horizontal line' if i in ruled else ''}"
+        for i, text in enumerate(spoken)
+    )
     end = "end determinant" if kind == "determinant" else "end matrix"
     # `a_1 … a_n` stands for as many columns as n says.
     dotted = any(_text_of(cell) in {"…", "⋯", "⋮", "⋱"} for cells in every_cell for cell in cells)
@@ -2630,7 +2674,11 @@ _SET_SIGNS = frozenset("∪∩∖⧵:∶")
 
 
 def _bar_operand(node: ET.Element) -> bool:
-    """Can a bar after this node close what it ends (a letter, a number, a closing bracket)?"""
+    """Can a bar after this node close what it ends (a letter, a number, a closing bracket)? An
+    operator with its limits (`\\sum_k`) ends nothing."""
+    base = node[0] if node.tag in _SCRIPTED | _OVER_UNDER and len(node) else node
+    if _operator_kind(base) is not None or _text_of(node) == "¬":
+        return False
     text = _mo_text(node)
     return node.tag != "mo" or text in _CLOSERS or text in _POSTFIX
 
@@ -2673,10 +2721,13 @@ def _size_or_determinant(inside: list[ET.Element]) -> bool:
 
 
 def _bar_of(node: ET.Element) -> ET.Element:
-    """The bar a double bar with a script is made of (`\\|A\\|_F` writes its second bar as a
-    subscript of the bar); any other node is itself."""
-    if node.tag in _SCRIPTED and len(node) and _mo_text(node[0]) == "‖":
-        return node[0]
+    """The bar a closing bar with a script is made of: a double bar with any (`\\|A\\|_F` writes its
+    second bar as the base of the subscript), a single one with a power (`|x|^2`; below it a
+    value may stand, `f|_0`); any other node is itself."""
+    if node.tag in _SCRIPTED and len(node):
+        bar = _mo_text(node[0])
+        if bar == "‖" or (bar == "|" and node.tag == "msup"):
+            return node[0]
     return node
 
 
@@ -2750,6 +2801,11 @@ def _no_operand_before(kids: list[ET.Element], i: int) -> bool:
     return i == 0 or not _bar_operand(kids[i - 1])
 
 
+def _repeats(node: ET.Element) -> bool:
+    r"""Digits under a line or a dot, the block of a decimal that repeats (`0.\overline{36}`)."""
+    return node.tag == "mover" and len(node) == 2 and _text_of(node[0]).isdigit()
+
+
 def _no_operand_after(kids: list[ET.Element], i: int) -> bool:
     after = _mo_text(kids[i + 1]) if i + 1 < len(kids) else None
     return i + 1 == len(kids) or after in _CLOSERS or after in {",", ";"}
@@ -2770,11 +2826,10 @@ def _arg_of(kids: list[ET.Element], i: int) -> ET.Element | None:
 def _mark_signs(kids: list[ET.Element]) -> None:
     r"""Signs read for what they are in their row rather than as the operator they also are: `!`
     after "there exists" is "unique", and with nothing before it "not" (`!=` grouped as one sign,
-    `x != y`, is "not equal to"); `\bot` with nothing before it is "bottom", not "is perpendicular
-    to"; a centered dot with an operand missing is a placeholder, "dot" (`f(\cdot)`); `\arg\max`
-    is one name, "the arg max over x of". `Re` and `Im` before braces, or both in one row before
-    any bracket, are the parts of a complex number (`Re(4000)` is a Reynolds number, `Im(T)` an
-    image)."""
+    `x != y`, is "not equal to"); a centered dot with an operand missing is a placeholder, "dot"
+    (`f(\cdot)`); `\arg\max` is one name, "the arg max over x of". `Re` and `Im` before braces, or
+    both in one row before any bracket, are the parts of a complex number (`Re(4000)` is a Reynolds
+    number, `Im(T)` an image)."""
     parts = {_text_of(kid) for kid in kids if kid.tag in {"mi", "mtext"}} & set(_PARTS)
     for i, kid in enumerate(kids):
         text = _mo_text(kid)
@@ -2798,7 +2853,7 @@ def _mark_signs(kids: list[ET.Element]) -> None:
             kid.set(_MARK, " ")
         elif text in {"→", "⟶"} and i + 1 < len(kids) and _to_infinity(kids, i + 1):
             kid.set(_MARK, "to" if i > 0 and _number_like(kids[i - 1]) else "approaches")
-        elif after in {"⊥", "⟂"} and (text or "")[:1] == after:
+        elif after in {"⊥", "⟂"} and (text or "")[:1] == after and not kid.get(_IN_SCRIPT):
             kid.set(_MARK, "is independent of" if text == after else "is not independent of")
             kids[i + 1].set(_MARK, " ")
         elif text == "∀" and (after is not None or i + 1 == len(kids) > 1):
@@ -2824,8 +2879,9 @@ def _mark_signs(kids: list[ET.Element]) -> None:
                 kid.set(_BEFORE, "bracket")
             elif _text_of(kid[0]) in set("δΔε") and _text_of(_base_of(kids[i + 1])) in ELEMENTS:
                 kid.set(_BEFORE, "element")
-        elif text == "⊥" and _no_operand_before(kids, i) and not kid.get(_MARK):
-            kid.set(_MARK, "bottom")
+        elif text == "." and i + 1 < len(kids) and _repeats(kids[i + 1]):
+            if _no_operand_before(kids, i) or _text_of(kids[i - 1]).isdigit():
+                kid.set(_MARK, "point")
         elif text in _DOTS and (_no_operand_before(kids, i) or _no_operand_after(kids, i)):
             kid.set(_MARK, "dot")
         elif text == "∋" and any(_mo_text(k) in _STATES for k in kids[i + 1 :]):
@@ -3022,6 +3078,7 @@ def _mark_rows(root: ET.Element) -> None:
     _mark_by_kin(rows)
     _mark_indices(root, rows)
     _mark_transposes(root, rows)
+    _mark_bottoms(root, rows)
     for kids in rows:
         _mark_limits(kids)
     for node in root.iter():  # a sign with a script or a label is not the word its plain form is
@@ -3032,6 +3089,25 @@ def _mark_rows(root: ET.Element) -> None:
             node[0].set(_MARK, _LABELLED[sign])
             if sign in _DOTS:
                 node.set(_BEFORE, "index")
+
+
+def _mark_bottoms(root: ET.Element, rows: list[list[ET.Element]]) -> None:
+    r"""`\bot` that relates nothing, for want of an operand on one side, is "bottom": alone (above
+    a line too), after a sign (`\neg\bot`), under a script of its own (`\bot_I`). In a script it is
+    a direction, "perp" (`E_{1\bot}`), unless a relation is before it (`x \ne \bot`)."""
+    scripts = [part for n in root.iter() if n.tag in _SCRIPTS for part in list(n)[1:]]
+    scripted = {id(node) for part in scripts for node in part.iter()}
+    lone = [[part] for n in root.iter("mfrac") for part in n if part.tag == "mo"]
+    for kids in [*rows, *lone]:
+        for i, kid in enumerate(kids):
+            sign = kid[0] if kid.tag in _SCRIPTS and len(kid) else kid
+            if _mo_text(sign) != "⊥" or sign.get(_MARK):
+                continue
+            before = _mo_text(kids[i - 1]) if i > 0 else None
+            stated = is_relation(before or "") and before != "⊥"
+            missing = _no_operand_before(kids, i) or _no_operand_after(kids, i)
+            if stated or (missing and id(kid) not in scripted):
+                sign.set(_MARK, "bottom")
 
 
 _LABELLED = {

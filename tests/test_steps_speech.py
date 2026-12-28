@@ -357,6 +357,32 @@ def test_every_gold_equation_has_speech():
             r"\text{mg}\,\text{kg}^{-1}\,\text{d}^{-1}",
             "mg kg to the power minus 1 end power d to the power minus 1",
         ),
+        # an operator with its limits, and a line over or under it
+        (
+            r"A \big\downarrow \lim_{\to I} D",
+            "cap A down arrow the limit over right arrow cap I of cap D",
+        ),
+        (r"\limsup_{n \to \infty} a_n", "the limit superior as n approaches infinity of a sub n"),
+        (r"\max_{f : X \to Y} g", "the maximum over f colon cap X right arrow cap Y of g"),
+        (r"\underline{\int_a^b} f", "the lower integral from a to b of f"),
+        (r"\overline{\int}_a^b f", "the upper integral from a to b of f"),
+        # what a sign is where an operand is missing
+        (r"\neg\bot", "not bottom"),
+        (
+            r"\frac{\bot}{x} + E_{1\bot}",
+            "the fraction bottom over x end fraction plus cap E sub 1 perp end sub",
+        ),
+        (r"W^{\bot\bot}", "cap W superscript perp perp"),
+        (r"0.\overline{36} + .\dot{3}", "0 point 36 bar plus point 3 dot"),
+        (
+            r"\left(\begin{array}{c|c} A & B \\ \hline 0 & D \end{array}\right)",
+            "the 2 by 2 matrix; row 1: cap A, vertical line, cap B; horizontal line; row 2: 0,"
+            " vertical line, cap D; end matrix",
+        ),
+        (
+            r"\sum_k |a_k|^2 r",
+            "the sum over k of the absolute value of a sub k end sub end absolute value squared r",
+        ),
     ],
 )
 def test_speech_rules(latex, expected):

@@ -358,8 +358,9 @@ def _normalize_node(
         attrs[ALIGNED_ROWS] = elem.get(ALIGNED_ROWS, "")  # the converter's record, or the guess
     if for_speech and tag == "mtable" and elem.get(CASES):
         attrs[CASES] = elem.get(CASES, "")  # the converter's record of a `cases` environment
-    if for_speech and tag == "mtable" and elem.get("columnlines"):
-        attrs["columnlines"] = " ".join(elem.get("columnlines", "").split())  # an augmented bar
+    for lines in ("columnlines", "rowlines"):  # an augmented bar, the rules between blocks
+        if for_speech and tag == "mtable" and elem.get(lines):
+            attrs[lines] = " ".join(elem.get(lines, "").split())
 
     if tag in TOKEN_TAGS:
         out = ET.Element(tag, attrs)

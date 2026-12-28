@@ -871,14 +871,18 @@ _ROW_SPACE = re.compile(
 _SIZED_DELIMITER = re.compile(
     r"(?<!\\)((?:\\\\)*)(\\(?:big|Big|bigg|Bigg)[lr]?)\s*\\"
     r"(\{|\}|\||(?:lbrace|rbrace|langle|rangle|lvert|rvert|lVert|rVert|vert|Vert"
-    r"|lfloor|rfloor|lceil|rceil|lbrack|rbrack)(?![A-Za-z]))"
+    r"|lfloor|rfloor|lceil|rceil|lbrack|rbrack|backslash"
+    r"|uparrow|downarrow|updownarrow|Uparrow|Downarrow|Updownarrow)(?![A-Za-z]))"
 )
 _DELIMITER_CHARACTER: Final = {
     "|": "‖", "langle": "⟨", "rangle": "⟩", "lvert": "|", "rvert": "|",
     "vert": "|", "lVert": "‖", "rVert": "‖", "Vert": "‖", "lfloor": "⌊",
     "rfloor": "⌋", "lceil": "⌈", "rceil": "⌉", "lbrack": "[", "rbrack": "]",
+    "uparrow": "↑", "downarrow": "↓", "updownarrow": "↕",
+    "Uparrow": "⇑", "Downarrow": "⇓", "Updownarrow": "⇕",
 }  # fmt: skip
 _BRACE: Final = {"{": r"\{", "}": r"\}", "lbrace": r"\{", "rbrace": r"\}"}
+_BRACE |= {"backslash": r"\backslash "}  # (as a character it would start a command)
 
 
 def _rewrite_sized_delimiters(latex: str) -> str:
