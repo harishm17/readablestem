@@ -513,13 +513,16 @@ the first sign-in makes an account and how to delete it (`ops/launch.py`).
 1b. stored bytes (`web/storage.py`): while the database holds `STORAGE_GLOBAL_MAX_MB` (`storage.database_bytes`) a plain 503 page ("Uploads are paused while storage catches up", `Retry-After` an hour) is answered before the body is read; and per file, in the job's transaction with the person's row locked, an upload that would take the person over `STORAGE_PER_USER_MB` (`STORAGE_OPEN_TIER_MB` for open-tier accounts) is refused with 413 and says how much they store and to delete documents (`storage_user`); a body whose Content-Length is already more than they may still store (less 64 KB for the form's fields) is refused the same way before any of it is read (`routes.jobs._storage_refusal`, which cannot name the file); a large file kept for its pages and the parts cut from it are held to the same cap, and the parts page keeps the file when a part is refused;
 2. uploads in progress: one per user, and the bytes they declare (the largest body for one that
    declares none) at most three of the largest together, 300 MB, counted until each is answered
-   (`uploads.UploadGate`). So people on slow lines keep nobody out until that is used up. When it is,
-   bodies that would take more than 5 minutes at their pace so far (Railway ends them then) are ended if
-   that makes the room (`stalled`, 400), and the next uploads wait up to 6 s for it, the smallest first. A body that brings
+   (`uploads.UploadGate`). Uploads of up to a quarter of the largest have that much room more, 25 MB together,
+   so a few people with the largest files do not keep the ordinary ones out. When the room is used up,
+   bodies that will not be whole within 5 minutes (Railway ends them then), by their pace since they began
+   and by their pace in the last 10 to 20 s, are ended if that makes the room (`stalled`, 400). None is judged
+   in its first 10 s, and the next uploads wait up to 12 s for the room, the smallest first. A browser shows
+   such an answer only once it has sent the whole file (Chromium, HTTP/1.1 and HTTP/2, 2026-12-27). A body that brings
    nothing for 30 s is ended in any case, so a person whose line was lost can try again. A whole body then waits up
    to 60 s for one of `MAX_CONCURRENT_UPLOADS` (3) places to be checked and stored in. An upload costs
    its size while it arrives and about three times that while it is stored, so uploads keep to at most
-   about 900 MB (near 100 MB for ordinary files) however many
+   about 925 MB (near 100 MB for ordinary files) however many
    requests arrive at once (docs/deploy-railway.md, "Memory, CPU and request size"). A place that
    is free may be lent to a file of an upload in progress (`UploadGate.lend`), but one
    place stays free: at most one file in the process is checked before its turn, so the next person's
@@ -1191,7 +1194,8 @@ person is sent to `/uploads/{id}`:
 - **The page** suggests parts (`ranges.suggest_parts(total, limit, taken, left=, chapters=)`): as few as fit and
   of nearly equal size; the first sized to the pages left today, so one is never suggested that today's pages
   can't start; and where the PDF has top-level bookmarks (`pdf_probe outline`, read in the child process; none
-  or a failure means even cuts) a part ends before the latest chapter start that leaves it at least half the
+  or a failure means even cuts; read the first time the page is opened, then kept in memory, `pending.OUTLINES`,
+  until 10 minutes after it was last asked for or the file is deleted) a part ends before the latest chapter start that leaves it at least half the
   limit. The summary says from one count (`ranges.schedule`) which parts start now and which can start after the
   reset. The page does not start the later ones: the file stays, and they are sent again.
 - **One field.** The text box `#parts` is the form's one field: one part on each line, ranges with a hyphen,

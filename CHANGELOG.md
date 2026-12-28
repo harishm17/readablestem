@@ -29,7 +29,8 @@
 - The PDFs of one upload are checked two at once while nobody else uploads, each in its own process.
   Ten course files take about half the time again. One place stays free, so the next person's upload does not
   wait for them. The checks of one upload may take three minutes together, not two.
-- A few people on slow connections no longer close uploading for everybody. An upload whose connection was lost
+- A few people on slow connections no longer close uploading for everybody: uploads of up to 25 MB have
+  room of their own, and one that begins slowly has ten seconds to catch up. An upload whose connection was lost
   is ended after 30 seconds, so the same person can upload again; it took up to five minutes.
 - A server that cannot start another thread no longer leaves the process of an upload's check running.
 - My documents and the page chooser stay quick while a large file waits for its pages to be chosen: the file
@@ -93,6 +94,8 @@
 - A course page no longer reads its five latest documents in full at every view: with five of 100 pages it takes
   about 50 ms of server time, not 1,400, and the first view 420. The Symbols page of a long handwritten
   document comes in less than half the time.
+- The page chooser no longer reads a large file at every view. Opened again within 10 minutes, one of 300 to 500
+  pages takes about 10 ms of server time, not 600 to 950.
 
 ## Pipeline 0.5.42, render 19 (2026-12-27): the whole site redrawn and reworded, and review asks only what matters
 

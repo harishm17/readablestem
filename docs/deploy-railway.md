@@ -422,15 +422,16 @@ runs in a child process"), and what the document holds sets the child's peak, no
 figures and tables). The web process starts near 0.2 GB beside it and grows with what people open: about
 0.5 GB after five people review a 100-page document with a thousand open decisions, and about 1.2 GB after
 pages of 7 and 29 MB are opened. What it keeps for the next request is bounded: 64 MB of figure
-images, 32 MB of page pictures, 64 MB of drafts, 16 MB of their equations, 16 MB of listening transcripts and
-1 MB of the symbols that documents of a course use. The image sets `MALLOC_ARENA_MAX=2`: glibc otherwise adds a memory arena
+images, 32 MB of page pictures, 64 MB of drafts, 16 MB of their equations, 16 MB of listening transcripts,
+1 MB of the symbols that documents of a course use, and 256 KB of the page numbers where chapters of waiting
+large files start. The image sets `MALLOC_ARENA_MAX=2`: glibc otherwise adds a memory arena
 for nearly every new thread, and the process keeps them. After 5,200 small requests with two bursts it held
 about 215 MiB with the setting and 295 MiB without (2026-12-26, a 16-core machine, five runs each); for
 large documents the saving is small beside what the pages themselves take. LibreOffice adds nothing to the
 peak: it has ended before the child reaches it (measured
 with Word files; PowerPoint is not measured). An upload is held once while it is read and twice more by
 the database driver when it is stored, so one of 100 MB adds about 300 MB, and
-`MAX_CONCURRENT_UPLOADS=3` of them 900 MB. The probe that checks an upload before layout has its own
+`MAX_CONCURRENT_UPLOADS=3` of them 900 MB, with 25 MB more for small ones that arrive meanwhile. The probe that checks an upload before layout has its own
 address-space cap of 768 MB, and 8 times the file more until it loads a page. It uses less (50 to
 220 MB measured for ordinary files, the most for one of 95 MB, and 483 MB for the heaviest altered test file). At most three run at once in the
 process (`MAX_CONCURRENT_UPLOADS`), files checked before their turn included; the checked bytes of those
