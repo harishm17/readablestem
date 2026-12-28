@@ -135,8 +135,9 @@ of a scan that could go on in the later part too: a footnote written as a paragr
 under the sentence that does, and nothing on a scan tells them apart. The joined element stands on
 the page it starts on, `Element.last_page` says where it ends and `Element.later_parts` where each
 further page's words begin, and a hyphen at the break is handled as layout handles one. A list item takes the unmarked words of the
-next page only when layout's test says they are its rest: the reader gives every item a marker, so
-an item at the top of a page is a new one. On the recorded answers of the repository's own files,
+next page only when layout's test says they are its rest, or on a scan, which has no layout, when both
+reports and the words themselves say so: the reader gives every item a marker, so an item at the top
+of a page is a new one. On the recorded answers of the repository's own files,
 10 of 24 breaks between two reader pages have both flags, 13 have neither and 1 has one of them;
 8 of the 10 are joined and all 8 are right. Of the other two, one is a new list item and one a list
 item whose rest layout's test does not vouch for.

@@ -134,6 +134,7 @@ def say(latex: str) -> str:
         ),
         # an open bond at the end of a group, and a lone pair above its atom
         (r"\text{H}_3\text{C}{-}", "H 3 C single bond"),
+        (r"\mathrm{H_2PO_4-}", "H 2 P O 4 minus"),
         (r"\mathrm{CH_3\ddot{O}H}", "C H 3 O, lone pair, H"),
     ],
 )

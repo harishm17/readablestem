@@ -494,6 +494,12 @@ def test_every_gold_equation_has_speech():
         ),
         (r"M L T^{-2}", "cap M cap L cap T to the power minus 2"),
         (
+            r"\text{M T}^{-2}\,\text{K}^{-1}",
+            "M T to the power minus 2 end power cap K to the power minus 1",
+        ),
+        (r"\langle\phi \mid \psi\rangle", "bra phi ket psi"),
+        (r"1s^2, 2s^2", "1 s 2 comma 2 s 2"),
+        (
             r"\langle S \mid R\rangle",
             "open angle bracket cap S vertical bar cap R close angle bracket",
         ),

@@ -39,6 +39,7 @@ before.
 from __future__ import annotations
 
 import base64
+import logging
 import math
 import re
 import secrets
@@ -102,6 +103,7 @@ from readablestem.pipeline.safe_html import split_tag as _split_tag
 
 # Class on every element whose text this module wrote (notes, labels, the about section).
 AUTHORED_CLASS = table_html.AUTHORED_CLASS
+log = logging.getLogger(__name__)
 
 # The version of the student file's making: raise it with any change to the sheet, the
 # markup, the student words or the speech rules. The page carries it in its head
@@ -2598,7 +2600,11 @@ def _in_own_language(part: str, lang: str) -> str:
     """`part` with each thing the page reader wrote in the language it is written in."""
 
     def english(html: str) -> bool:
-        return language.reads_as_english(unescape(re.sub(r"<[^<>]*>", " ", html)), lang)
+        try:
+            return language.reads_as_english(unescape(re.sub(r"<[^<>]*>", " ", html)), lang)
+        except Exception as exc:  # the detector failing to load: the words stay unmarked
+            log.warning("language detection failed: %s", type(exc).__name__)
+            return False
 
     def ours(words: str) -> str:
         return f'<span class="{AUTHORED_CLASS}" lang="en">{words}</span>'

@@ -2567,7 +2567,8 @@ def _bare_unit(kids: list[ET.Element], i: int) -> tuple[list[str], int] | None:
     written = [_text_of(_base_of(kid)) for kid in run]
     named = any(len(text) > 1 for text in written)
     names = " ".join(written).split()
-    if set(names) <= {"M", "L", "T"}:
+    three = {"M", "L", "T"} & set(names)  # dimensions, beside K or A too
+    if set(names) == three or (len(three) > 1 and all(len(name) == 1 for name in names)):
         return None
     groups = len(list(groupby(names)))
     signs = [node.tag == "msup" and (_number_text(node[1]) or "")[:1] in {"-", "−"} for node in run]
@@ -2715,7 +2716,8 @@ def _mark_bras(kids: list[ET.Element], kets: Mapping[int, int]) -> None:
     (`\langle n|`), with a ket (`\langle m|n\rangle`), and with an operator between them
     (`\langle m|X|n\rangle`). A group given by generators and relations
     (`\langle a, b \mid a^2 = e\rangle`) is none: it states an equation, or a power of a letter
-    that stands before the bar, or the bar is a separator (`\mid`), stands between two capitals
+    that stands before the bar, or the bar is a separator (`\mid`) with more than one symbol
+    beside it (`\langle\phi\mid\psi\rangle` is a state), stands between two capitals
     (`\langle S|R\rangle`) or has a bracket after it (`\langle a, b|[a, b]\rangle`). Nor is a bar
     after a comma or a sign, which opens a size (`\langle x, |y|z\rangle`)."""
     for i, kid in enumerate(kids):
@@ -2741,7 +2743,8 @@ def _mark_bras(kids: list[ET.Element], kets: Mapping[int, int]) -> None:
             left = {_text_of(k) for k in kids[i + 1 : bars[0]] if k.tag == "mi"}
             powers = {_text_of(k[0]) for k in kids[bars[0] : end] if k.tag == "msup"}
             sides = kids[i + 1], kids[bars[0] + 1]
-            group = _mo_text(kids[bars[0]]) == "∣" or _text_of(sides[1]) in {"[", "∅"}
+            separates = _mo_text(kids[bars[0]]) == "∣" and end != i + 4
+            group = separates or _text_of(sides[1]) in {"[", "∅"}
             capitals = {_text_of(side) for side in sides if _is_capital(side)}
             group = group or (end == i + 4 and len(capitals) == 2 and "".join(capitals).isascii())
             if len(bars) == 1 and (left & powers or group):
@@ -3639,8 +3642,9 @@ _SHELLS = {"s": (1, 2), "p": (2, 6), "d": (3, 10), "f": (4, 14)}  # the first n;
 
 def _shells(rows: list[list[ET.Element]]) -> list[tuple[ET.Element, ET.Element | None]]:
     r"""The shells of an electron configuration, each with what follows it. One shell stands right
-    beside the next (`1s^2 2s^2`) or behind a noble gas (`[Ar] 3d^5`): the terms of a polynomial
-    in s or p have a sign between them (`2s^3 + 3s^2`)."""
+    beside the next (`1s^2 2s^2`), after a comma (`1s^2, 2s^2`) or behind a noble gas
+    (`[Ar] 3d^5`): the terms of a polynomial in s or p have a sign between them
+    (`2s^3 + 3s^2`)."""
     found, known = [], False
     for row in rows:
         last = -2
@@ -3658,7 +3662,8 @@ def _shells(rows: list[list[ET.Element]]) -> list[tuple[ET.Element, ET.Element |
             found.append((node, row[i + 1] if i + 1 < len(row) else None))
             core = [_text_of(kid) for kid in row[max(i - 4, 0) : i - 1]]
             core = len(core) == 3 and core[0] + core[2] == "[]" and core[1] in _NOBLE_GASES
-            known = known or core or last == i - 2
+            listed = last == i - 3 and _mo_text(row[i - 2]) == ","
+            known = known or core or listed or last == i - 2
             last = i
     return found if known else []
 

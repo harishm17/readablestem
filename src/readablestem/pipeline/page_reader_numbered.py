@@ -17,8 +17,8 @@ from dataclasses import dataclass
 from readablestem.pipeline.page_reader_answer import Node
 
 _NUMBER = re.compile(r"\s*(\(?[A-Z]?(?:\d{1,3}\.)*)(\d{1,3}|[a-z])([.):]{0,2})(?:(?<=\))|(?=\s|$))")
-# "Problem 2.", "Question 2 (10 points)", "Exercise 1.2.", "Part II:"
-_NAMED = re.compile(r"\s*[^\W\d_]+\s+(?:\d+(?:\.\d+)*|[IVX]+)\s*[.:(]")
+# "Problem 2.", "Question 2 (10 points)", "Exercise #1.2:", "Part II:"; in bold also "Problem 2"
+_NAMED = re.compile(r"\s*[^\W\d_]+\s+#?(?:\d+(?:\.\d+)*|[IVX]+)\s*([.:(]|$)")
 _MONTH = re.compile(
     r"\s*(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.?(?:,?\s+\d|\s*$)"
 )
@@ -131,12 +131,17 @@ def _first_word(node: Node | str) -> str:
 
 
 def _is_title(node: Node | str) -> bool:
-    """A paragraph that names what follows: "Problem 2. A block ...", or one wholly in bold."""
+    """A paragraph that names what follows: "Problem 2. A block ...", the same in bold with no
+    sign after it, or one wholly in bold."""
     if not isinstance(node, Node) or node.tag != "p":
         return False
     said = [c for c in node.children if isinstance(c, Node) or c.strip()]
     bold = bool(said) and all(isinstance(c, Node) and c.tag in {"b", "strong"} for c in said)
-    return bold or _NAMED.match(node.text()) is not None
+    named = _NAMED.match(node.text()) is not None
+    first = said[0] if said and isinstance(said[0], Node) else None
+    if first is not None and first.tag in {"b", "strong"}:
+        named = named or _NAMED.match(first.text()) is not None
+    return bold or named
 
 
 def _is_block(node: Node | str) -> bool:
@@ -167,8 +172,12 @@ def _tail(nodes: Sequence[Node | str], labels: _Labels, run: list[int], stop: in
         held = 0 if at in labels else held + _is_block(nodes[at])
         most = max(most, held)
     end, held = run[-1] + 1, 0
+    inner = _label(Node("p", children=labels[run[-1]].words))  # ("2. (a) Find z.")
     while end < stop:
         part = labels.get(end)
+        if part is not None and inner is not None and inner.lettered and part.follows(inner):
+            inner, end, held = part, end + 1, 0
+            continue
         if part is not None and part.lettered and part.value <= 2 and not lettered:
             parts = {at: label for at, label in labels.items() if end <= at < stop}
             last = next((r[-1] for r in _runs(parts, lettered=True) if r[0] == end), None)

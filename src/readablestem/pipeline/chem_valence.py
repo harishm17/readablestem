@@ -104,6 +104,7 @@ def dotted_symbol(node: ET.Element) -> tuple[str, list[str]] | None:
         node = node[0]
     symbol = _text(node)
     upright = node.get("mathvariant") == "normal" or len(symbol) > 1
+    upright = upright or node.tag.rpartition("}")[2] == "mtext"
     if not over or over[-1] not in _PAIR or symbol not in _PAIRED or not upright:
         return None
     if any(mark not in _CIRCLED for mark in over[:-1]):

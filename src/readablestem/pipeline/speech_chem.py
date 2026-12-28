@@ -803,13 +803,14 @@ def _opens(kids: list[ET.Element], start: int, pieces: list[Piece | None]) -> bo
 def _closes(line: ET.Element, pieces: list[Piece | None]) -> bool:
     """Is the line a run ends with a bond with nothing at its other end (`H_3C-`, `CH_3CH_2-`)? A
     sign there is a charge as often (`OH-`), so it is one where it is set as a line (`{-}`), and
-    after a chain of carbon and hydrogen or a group turned to its bond, which has its hydrogens
-    first."""
+    after a chain of carbon and hydrogen or a group turned to its bond: the hydrogens of one
+    carbon or nitrogen before it (`H_2N-`; `H_2PO_4-` is an acid's ion)."""
     last = pieces[-2]
     if last is None or not all(piece is not None for piece in pieces[1:-1]):
         return False
     chain = {symbol for symbol, _ in last.atoms} == {"C", "H"}
     turned = len(last.atoms) > 1 and last.atoms[0][0] == "H" and last.atoms[0][1] > 1
+    turned = turned and last.atoms[1] in {("C", 1), ("N", 1)}
     return bool(line.get(TIGHT)) or (not last.charge and (chain or turned))
 
 

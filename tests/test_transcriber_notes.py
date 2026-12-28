@@ -77,6 +77,9 @@ def test_a_note_in_the_pages_language_is_not_read_out_as_english():
         element("p", Kind.PARAGRAPH, 0, text=words, notes=[note("Das Wort ist durchgestrichen.")]),
         element("q", Kind.PARAGRAPH, 1, text=words, notes=[note("The word is crossed out.")]),
     ]
+    ball = element("n", Kind.PARAGRAPH, 0, text=words, notes=[note("En ball faller fra et tårn.")])
+    norwegian = render_html(title="Ark", lang="nb-NO", elements=[ball], fixes=[], crops={})
+    assert not re.search(r'lang="en"[^>]*>[^<]*En ball', norwegian)
     html = render_html(title="Blatt", lang="de", elements=elements, fixes=[], crops={})
     spoken = re.findall(r'lang="en"[^>]*>([^<]*(?:word is|Wort ist)[^<]*)', html)
     assert spoken == ["Transcriber's note: The word is crossed out. end note"]
