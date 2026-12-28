@@ -39,6 +39,11 @@ RUN /app/.venv/bin/python -m readablestem.pipeline.table_model --dir /app/models
 # either.
 RUN /app/.venv/bin/readablestem ops demo-pictures
 
+# The sample document (4 MB), made by the same code, so the first person to open it after a start
+# does not wait three seconds for it (src/readablestem/web/sample.py). The build fails if it cannot
+# be made.
+RUN /app/.venv/bin/readablestem ops demo-sample
+
 # The templates of the pages (2 MB compiled), so that a start loads them before the port opens
 # and the first visitors do not wait for them (src/readablestem/web/warm.py). One that does not
 # compile fails the build.

@@ -1369,8 +1369,12 @@ Someone with no documents is offered a sample (`#sample`) beside the upload form
 limited) puts a finished **recorded conversion** in the person's list and sends them to its page; opening it again
 returns the same one. It is OpenStax *Physics* 2.3 (CC BY 4.0, 13 pages, the committed `web/demo/report.json` and
 `source.pdf`: a real run with the models), with the pictures cut from its pages as a conversion cuts them
-(`pipeline.run.recrop`) and the file written by today's assembler, once for each process: the sample shows the
-current output, not the output of the day it was recorded.
+(`pipeline.run.recrop`) and the file written by today's assembler: the sample shows the current output, not the
+output of the day it was recorded. That takes about three seconds, so the image build does it (`readablestem ops demo-sample`
+in the Dockerfile writes `web/demo/sample.zip`, 4 MB, never committed) and the app reads the file, once for each
+process. The file says what it was made from: a hash of the demo's files, the package's code and MuPDF's version. When it
+is missing, as in a checkout, or damaged, or made from anything else, the first person to open the sample waits while
+the app makes it. The sample's page reads only its title, authors and license, from `report.json`.
 
 - **No model call for anyone**, no pages (no `quota_days` row) and no spend (cost 0), and it takes no place from
   the documents waiting or kept (`Job.is_sample`, `intake.live_job_count`).
@@ -2327,8 +2331,8 @@ is `convert_isolated`, which has `convert_pdf`'s signature.
   a PDF or a drawn page (`sandbox.MAX_CONFINED_OUTPUT`; a server whose `MAX_LARGE_UPLOAD_MB` is set above that needs it raised
   too), 4 MB of an answer in JSON (`sandbox.MAX_JSON_OUTPUT`), and of the upload check the size of the file it
   was allowed and two lines of 4 KB. A child that writes more is ended, and the step fails as for one that crashed.
-- *Still in the web process.* Not conversions: the sample document's crops (`web/sample.py`,
-  once per process, from a file shipped in the repository) and what the review screen cuts
+- *Still in the web process.* Not conversions: the sample document's crops when the
+  image has none (`web/sample.py`, once per process, from a file shipped in the repository) and what the review screen cuts
   through `web/page_images.py`, which already uses the probe's child.
 
 `Worker.run_once()` processes one job synchronously, for tests and scripts.

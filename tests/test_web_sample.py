@@ -8,7 +8,7 @@ numbers; everything else about it is an ordinary finished document of its owner.
 from __future__ import annotations
 
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 
 from fixtures.web.support import (
     ALICE,
@@ -19,8 +19,12 @@ from fixtures.web.support import (
     token,
     upload,
 )
+from readablestem.cli.main import main
+from readablestem.pipeline import run
+from readablestem.web import sample
 from readablestem.web.db import (
     LARGE_COLUMNS,
+    Blob,
     Job,
     QuotaDay,
     SpendDay,
@@ -71,6 +75,43 @@ def test_opening_it_twice_gives_the_same_document_and_each_person_has_their_own(
     # Nobody else can open yours.
     assert web.bob.get(f"/jobs/{first}").status_code == 404
     assert web.bob.get(f"/jobs/{first}/review").status_code == 404
+
+
+def test_the_sample_of_the_image_build_is_the_one_made_here_and_a_damaged_one_is_not_used(
+    web, monkeypatch, tmp_path
+):
+    cut, recrop = [], run.recrop
+    monkeypatch.setattr(run, "recrop", lambda *args: cut.append(1) or recrop(*args))
+    monkeypatch.setattr(sample, "MADE_FILE", tmp_path / "sample.zip")
+
+    def opened_after_a_start(client):
+        """What is stored for a person, and whether the sample had to be made for them."""
+        monkeypatch.setattr(sample, "_CACHE", [])
+        cut.clear()
+        job_id = open_sample(client)
+        with session_scope(web.ctx.factory) as session:
+            job = session.get(Job, job_id)
+            stored = [job.result_json, job.html, job.pictures]
+            stored += [job.open_decisions, job.result_title, job.html_version, job.page_count]
+            stored += session.execute(
+                select(Blob.kind, Blob.element_id, Blob.media_type, Blob.content)
+                .where(Blob.job_id == job_id)
+                .order_by(Blob.element_id)
+            ).all()
+        page = client.get(f"/jobs/{job_id}").text  # (which may write the file again, with its id)
+        assert "OpenStax" in page
+        with session_scope(web.ctx.factory) as session:
+            session.execute(delete(Job).where(Job.id == job_id))
+        return stored, bool(cut)
+
+    made_here = opened_after_a_start(web.alice)
+    assert made_here[1]
+    assert main(["ops", "demo-sample"]) == 0
+    assert opened_after_a_start(web.bob) == (made_here[0], False)
+
+    whole = sample.MADE_FILE.read_bytes()
+    sample.MADE_FILE.write_bytes(whole[: len(whole) // 2])
+    assert opened_after_a_start(web.alice) == made_here
 
 
 def test_it_uses_no_pages_no_spend_and_takes_no_place_from_the_caps(web):
