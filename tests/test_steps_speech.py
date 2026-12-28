@@ -329,7 +329,7 @@ def test_every_gold_equation_has_speech():
         (
             r"\text{Zn}|\text{Zn}^{2+}||\text{Cu}^{2+}|\text{Cu}",
             "Z n vertical bar Z n charge 2 plus"
-            " vertical bar vertical bar C u charge 2 plus vertical bar C u",
+            " double vertical bar C u charge 2 plus vertical bar C u",
         ),
         (
             r"{}^2P_{3/2} \to {}^2S",
