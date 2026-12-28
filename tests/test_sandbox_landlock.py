@@ -133,10 +133,12 @@ def test_limits_hold(tmp_path):
     assert outcome.over_quota
     outcome, text = run_perl(
         "my $n = 0; for (1..200) { my $p = fork(); last unless defined $p;"
-        " if ($p == 0) { sleep 3; exit 0 } $n++ } print $n;",
+        " if ($p == 0) { sleep 3; exit 0 } $n++ } sleep 1; print $n;",
         tmp_path, limits=sandbox.Limits(wall_s=20, pids=8),
     )  # fmt: skip
-    assert text.isdigit() and int(text) <= 8 + sandbox.LANDLOCK_NPROC_SLACK
+    # Tasks of other tests that end meanwhile leave room for more: then the supervisor stops it.
+    held = text.isdigit() and int(text) <= 8 + sandbox.LANDLOCK_NPROC_SLACK
+    assert held or outcome.over_tasks, (outcome, text)
     outcome, text = run_perl(
         'my $n = 0; for (1..600) { open(my $f, "<", "/usr/bin/perl") or last; push @h, $f; $n++ }'
         " print $n;",
