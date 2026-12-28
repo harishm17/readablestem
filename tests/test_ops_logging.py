@@ -16,11 +16,11 @@ from readablestem.observability.logging import (
     DENYLIST,
     MAX_STRING,
     TRUNCATION_MARK,
+    RequestLoggingMiddleware,
     configure_logging,
     exception_codes,
     is_denied_key,
     privacy_filter,
-    request_logging_middleware,
 )
 
 SENTINEL = "quokka"
@@ -96,7 +96,7 @@ def _uvicorn_lines() -> None:
 
 def make_app() -> FastAPI:
     app = FastAPI()
-    app.middleware("http")(request_logging_middleware)
+    app.add_middleware(RequestLoggingMiddleware)
 
     @app.get("/jobs/{job_id}")
     def job(job_id: str) -> dict:

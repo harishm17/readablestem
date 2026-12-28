@@ -449,7 +449,7 @@ Logs are about the system, not the documents. The chain in
 - Below WARNING, only `readablestem.*`, `uvicorn.error` and alembic's migration logger are
   written. Libraries that log URLs with query strings or request bodies at INFO or DEBUG
   (the OpenAI SDK's `httpx2`, `httpx`, SQLAlchemy) stay quiet even with `LOG_LEVEL=DEBUG`.
-- Uvicorn's access log is off; `request_logging_middleware` logs the route template
+- Uvicorn's access log is off; `RequestLoggingMiddleware` logs the route template
   (`/jobs/{job_id}`), never the path, query string or headers.
 
 Wiring it into the web app: call `configure_logging(settings)` in `create_app`, and

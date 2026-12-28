@@ -43,7 +43,7 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 from readablestem.config import ConfigError, Settings, get_settings
 from readablestem.core import sandbox
 from readablestem.core.types import DocumentResult
-from readablestem.observability.logging import configure_logging, request_logging_middleware
+from readablestem.observability.logging import RequestLoggingMiddleware, configure_logging
 from readablestem.ops.launch import launch_blockers
 from readablestem.pipeline import checked_words, language
 from readablestem.web import (
@@ -661,7 +661,7 @@ def create_app(
     app.add_middleware(SecurityHeadersMiddleware, hsts=settings.env == "prod")
     app.add_middleware(CompressionMiddleware)
     # Outermost: logs method, route template, status and latency only (no query, headers).
-    app.middleware("http")(request_logging_middleware)
+    app.add_middleware(RequestLoggingMiddleware)
 
     app.add_exception_handler(PageError, _on_page_error)
     app.add_exception_handler(ValidationError, _on_unreadable)
