@@ -250,11 +250,17 @@ jobs:
           exit 1
       # The hostile-input workflow runs LaTeX sources in the real sandbox: with
       # READABLESTEM_REQUIRE_SANDBOX_TESTS a missing LaTeXML or bubblewrap fails it.
-      - name: Install LaTeXML and bubblewrap, allow user namespaces
+      - name: Install LaTeXML and bubblewrap
+        uses: ./.github/actions/system-packages
+        with:
+          name: latexml
+          install: |
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends latexml bubblewrap
+      - name: Allow user namespaces
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends latexml bubblewrap
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+          bwrap --version
           latexml --VERSION | head -n 1
       - name: Pytest (workflow-marked tests only)
         # Exit code 5 (no tests collected) fails the job.
@@ -294,11 +300,17 @@ jobs:
       - name: Install (locked)
         run: uv sync --locked
       # With READABLESTEM_REQUIRE_SANDBOX_TESTS a missing LaTeXML or bubblewrap fails the tests.
-      - name: Install LaTeXML and bubblewrap, allow user namespaces
+      - name: Install LaTeXML and bubblewrap
+        uses: ./.github/actions/system-packages
+        with:
+          name: latexml
+          install: |
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends latexml bubblewrap
+      - name: Allow user namespaces
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends latexml bubblewrap
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+          bwrap --version
           latexml --VERSION | head -n 1
       - name: Sandbox probe (what the deployed image is asked)
         run: uv run readablestem ops sandbox-probe --require-latexml
@@ -372,12 +384,15 @@ jobs:
       # (postgres:18, as the backup image in .railway/railway.ts). Ubuntu 24.04 packages 16,
       # so the 18 client comes from the PostgreSQL project's apt repository.
       - name: Install the Postgres 18 client tools (pg_dump, pg_restore)
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends postgresql-common
-          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
-          sudo apt-get install -y --no-install-recommends postgresql-client-18
-          pg_dump --version
+        uses: ./.github/actions/system-packages
+        with:
+          name: postgres-client
+          install: |
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends postgresql-common
+            sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+            sudo apt-get install -y --no-install-recommends postgresql-client-18
+            pg_dump --version
       # The service DB is brought to head with the real migrations, then compared with the
       # models: `alembic check` fails when a model change has no migration. Alembic runs
       # `compare_type=True` (migrations/env.py), so a changed column type counts as drift.
@@ -412,7 +427,7 @@ jobs:
       - name: Install (locked, with the browser group)
         run: uv sync --locked --all-groups
       # Chromium's download is cached by Playwright version (the lock pins it). On a hit
-      # `playwright install` finds the browser and only installs the system libraries.
+      # `playwright install` finds the browser and does nothing.
       - name: Cache the Playwright browsers
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -425,13 +440,19 @@ jobs:
         with:
           path: .cache/axe-core
           key: axe-core-${{ hashFiles('tests/test_web_browser.py') }}
-      - name: Install Chromium and its system libraries
-        run: uv run playwright install --with-deps chromium
-      # The fonts the eval renderer and the browser tests name (eval/render.py: Noto Sans
-      # Math, Liberation Serif). Without them Chromium falls back to other fonts and the
+      # The fonts are the ones the eval renderer and the browser tests name (eval/render.py: Noto
+      # Sans Math, Liberation Serif). Without them Chromium falls back to other fonts and the
       # printed PDFs differ from the ones the tests were written against.
-      - name: Install the fonts the printed test pages use
-        run: sudo apt-get install -y --no-install-recommends fonts-noto-core fonts-liberation
+      - name: Install Chromium's system libraries and the fonts the printed test pages use
+        uses: ./.github/actions/system-packages
+        with:
+          name: chromium
+          version: ${{ hashFiles('uv.lock') }}
+          install: |
+            uv run playwright install-deps chromium
+            sudo apt-get install -y --no-install-recommends fonts-noto-core fonts-liberation
+      - name: Install Chromium
+        run: uv run playwright install chromium
       # pandoc for the Word button: the version production runs, as in the pytest job.
       - name: Install pandoc (the Word button)
         uses: ./.github/actions/pandoc
