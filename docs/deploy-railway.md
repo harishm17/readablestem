@@ -605,7 +605,8 @@ backwards: an older version starts against a newer schema (it logs `schema_ahead
 works while migrations are additive. A release whose migration removed or renamed something needs a
 forward fix or a backup restore (deploy.md "Roll back" explains this and the stored-results limit).
 A newer release can store a value the older code refuses to load: a rollback across such a release
-is safe only until the first document is converted by the new release, and after that the older code
+is safe only until the first document is converted, or its file made again (which an idle worker does for every
+document from ten minutes after the start when `RENDER_VERSION` was raised), by the new release, and after that the older code
 answers 500 for each such document, so fix forward.
 Then fix on a branch and ship forward.
 
