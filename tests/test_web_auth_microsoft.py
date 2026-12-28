@@ -345,3 +345,16 @@ def test_a_share_applies_only_to_an_address_the_directory_verified(ms):
     assert told.status_code == 403 and "Sign in again to open this document" in told.text
     assert "Shared with you" not in other.get("/app").text
     other.close()
+
+
+@pytest.mark.parametrize(
+    "provider, path", [("google", "/login"), ("microsoft", "/login/microsoft")]
+)
+def test_a_provider_that_does_not_answer_is_a_page_to_try_again(ms, monkeypatch, provider, path):
+    async def no_answer(redirect_uri=None, **kwargs):
+        raise TimeoutError
+
+    monkeypatch.setattr(ms.ctx.sign_in_client(provider), "create_authorization_url", no_answer)
+    csrf = csrf_from(ms.browser.get("/login").text)
+    response = ms.browser.post(path, data={"csrf_token": csrf}, follow_redirects=False)
+    assert response.status_code == 503 and "try again in a few minutes" in response.text
