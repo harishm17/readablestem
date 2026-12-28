@@ -161,9 +161,9 @@ MAX_DEPTH = 64
 #    (`_is_label`, `_mark_rows`): otherwise both are said as printed.
 # 9: a procedure's name in capitals (`\\text{PUSH}(S, x)`) is a word, also when its letters could be
 #    element symbols.
-# 10: the lines of a chemical formula are bonds, a rule of inference is not a fraction, two bars round
-#    a value are its absolute value, the columns of an aligned equation are parted by a pause, and a
-#    genotype says its capitals.
+# 10: the lines of a chemical formula are bonds, a rule of inference is not a fraction, two
+#    bars round a value are its absolute value, the columns of an aligned equation are parted by a
+#    pause, and a genotype says its capitals.
 SPEECH_VERSION = 10
 
 

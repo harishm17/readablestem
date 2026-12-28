@@ -1910,9 +1910,9 @@ def apply(
     saw which lines strike words and which underline them, so on them a line drawn in the file
     strikes nothing (a StrikeOut annotation still does: the file says what it is). `layout_lang`
     is the language layout reported (`Layout.lang`: the PDF's /Lang, else "en"), `chosen_lang` the
-    language the person chose at upload (`ConversionOptions.language`). Never raises: a PDF that cannot be read again gives
-    no links or colours (the cross-references and the language still come from the text), and a
-    failure of the pass itself leaves the elements as they were, with the language layout
+    language the person chose at upload (`ConversionOptions.language`). Never raises: a PDF
+    that cannot be read again gives no links or colours (the cross-references and the language
+    still come from the text), and a failure of the pass itself leaves the elements as they were, with the language layout
     reported.
     """
     try:
