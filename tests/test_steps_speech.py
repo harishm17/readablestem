@@ -73,8 +73,8 @@ def test_every_gold_equation_has_speech():
         (r"\sqrt{x^2 + y^2}", "the square root of x squared plus y squared end root"),
         (r"\sqrt[n]{x}", "the root of index n of x"),
         # a value with its uncertainty is no subscript and power; indices and limits are not one
-        (r"36^{+5}_{-4}\,\text{km}", "36, plus 5, minus 4, kilometers"),
-        (r"6.9^{+0.5}_{-0.4}", "6.9, plus 0.5, minus 0.4"),
+        (r"36^{+5}_{-4}\,\text{km}", "36, within plus 5 and minus 4, kilometers"),
+        (r"6.9^{+0.5}_{-0.4}", "6.9, within plus 0.5 and minus 0.4"),
         (r"T^{+1}_{-1}", "cap T sub minus 1 end sub to the power plus 1"),
         (r"[x]_{-1}^{+1}", "open bracket x close bracket sub minus 1 end sub to the power plus 1"),
         # the circled dot below a letter is the sun, between two terms the operator
@@ -185,7 +185,7 @@ def test_every_gold_equation_has_speech():
         # the numbers over one letter, added up, are its powers
         (
             r"x^0 + x^1 + x^2",
-            "x to the power 0 end power plus x superscript 1 end superscript plus x squared",
+            "x to the power 0 end power plus x to the power 1 end power plus x squared",
         ),
         # a number says its style once, with its thousands and its percent sign
         (r"\mathbf{12{,}345.6} + \mathbf{25\%}", "bold 12,345.6 plus bold 25 percent"),
@@ -329,7 +329,7 @@ def test_every_gold_equation_has_speech():
             " plus lambda to the power n",
         ),
         (r"x'^2 + G^{\circ\prime}", "x prime squared plus cap G superscript circle prime"),
-        (r"f^* g", "f superscript star g"),
+        (r"f^* g", "f superscript star end superscript g"),
         # a dot between letters is a dot, between amounts a product; a slash is a slash
         (r"u \times v \cdot w", "u cross v dot w"),
         (r"2 \cdot x + y \cdot z", "2 times x plus y times z"),
@@ -466,6 +466,27 @@ def test_every_gold_equation_has_speech():
         (r"\frac{y}{h \to 0}", "the fraction y over h right arrow 0 end fraction"),
         ("A° + E° = 90°", "cap A degrees plus cap E degrees equals 90 degrees"),
         (r"G^\circ = 45^\circ", "cap G degrees equals 45 degrees"),
+        # words that a listener would take for something else
+        (r"\dot{x}\hat{\imath}", "x dot times i hat"),
+        (r"\omega\hat{k} \times -r\hat{\imath}", "omega k hat cross minus r i hat"),
+        (r"\Box\Gamma \Rightarrow \Box\varphi", "box cap gamma double right arrow box phi"),
+        (r"3 + \square = 5", "3 plus square equals 5"),
+        (r"R \simeq 350\ \text{km}", "cap R approximately equals 350 kilometers"),
+        (
+            r"\Delta S = -,\ \Delta H = +",
+            "cap delta cap S equals negative comma cap delta cap H equals positive",
+        ),
+        (r"[j_*/N, x]", "open bracket j sub star end sub slash cap N comma x close bracket"),
+        (r"\langle a|\phi^b\rangle - E", "bra a ket phi superscript b end ket minus cap E"),
+        (
+            r"(368\ \text{atm}\text{X}760)",
+            "open parenthesis 368 atmospheres times 760 close parenthesis",
+        ),
+        (
+            r"S^{-1}x = S^{-1}(a + b)",
+            "cap S to the power minus 1 end power x equals cap S to the power minus 1 end power"
+            " open parenthesis a plus b close parenthesis",
+        ),
     ],
 )
 def test_speech_rules(latex, expected):

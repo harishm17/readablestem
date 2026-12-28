@@ -1136,7 +1136,7 @@ only. Input is parsed with defusedxml (depth-capped) and normalised with the sco
 | A negated relation | "is not an element of", "is neither less than nor equal to", "not equal to", "is not a subset of", ...; a relation with no word of its own "with stroke" |
 | Distribution and sets | `\sim` before a distribution "is distributed as", between triangles "is similar to", else "tilde sign"; `\setminus` "set minus"; `\mathit{diff}` is the word "diff" (a plain `diff` is still d, i, f, f) |
 | Charges | "S O 4 charge 2 minus", "F e charge 3 plus", "N a plus" (docs/chemistry.md); on letters that are not upright, "cap F e to the power 3 plus" |
-| Uncertainties | `36^{+5}_{-4}` "36, plus 5, minus 4" |
+| Uncertainties | `36^{+5}_{-4}` "36, within plus 5 and minus 4" |
 | Scripts before a symbol (a nuclide) | "superscript 14 subscript 6 C", "superscript 235 U" |
 | Roots | "the square root of x", "... end root" when compound or when something follows (`\sqrt{a}+b` "the square root of a end root plus b" against `\sqrt{a+b}` "the square root of a plus b end root"), "the cube root of", "the root of index n of" |
 | Large operators | "the sum from i equals 1 to n of", "the integral from 0 to 1 of", "the product over k of" |

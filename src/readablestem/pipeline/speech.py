@@ -207,8 +207,9 @@ SYMBOLS = {
     "<": "less than", ">": "greater than", "≤": "less than or equal to",
     "≥": "greater than or equal to", "⩽": "less than or equal to",
     "⩾": "greater than or equal to", "≠": "not equal to", "≈": "approximately equals",
-    "≃": "tilde with a line below", "≅": "equals with a tilde above", "∼": "tilde sign",
+    "≃": "similar or equal to", "≅": "equals with a tilde above", "∼": "tilde sign",
     "≍": "is asymptotic to",
+    "≲": "less than or approximately equal to", "≳": "greater than or approximately equal to",
     "≐": "equals with a dot above",
     "≡": "is equivalent to", "∝": "proportional to", "≪": "much less than",
     "≫": "much greater than", "∈": "is an element of", "∉": "is not an element of",
@@ -220,6 +221,7 @@ SYMBOLS = {
     "~": "tilde sign", "†": "dagger", "‡": "double dagger", "⊤": "top", "⊢": "turnstile",
     "∁": "the complement of", "§": "section", "℧": "mhos",
     "⊨": "double turnstile", "⊧": "double turnstile",
+    "⇀": "right harpoon", "↪": "right arrow with a hook", "↠": "double-headed right arrow",
     "≺": "precedes", "≻": "succeeds", "≼": "precedes or equals",
     "≽": "succeeds or equals", "∤": "does not divide", "∄": "there does not exist",
     "⊇": "is a superset of or equal to", "∋": "contains the member", "⟂": "perp",
@@ -1155,6 +1157,8 @@ def _is_label(
         return True
     if before == "index" or first.tag in _OVER_UNDER:
         return True
+    if before == "power":
+        return False
     if {kid.tag for kid in row} == {"mi", "mover"}:  # `u^{i\bar{j}}`, not `\theta^{n\bar{x}}`
         return {_text_of(_base_of(kid)) for kid in row} <= _INDICES
     if base.get(_SPACE) and _is_capital(base):  # what something is an element of is no amount
@@ -1259,7 +1263,9 @@ def _power_words(
     if mark is not None:  # ("A dot" is the letter with a dot above it)
         # `f^* g` and `f * g` are not said alike.
         raised = mark == "dot" or (mark == "star" and followed and base is not None)
-        return ["superscript", mark] if raised else [mark]
+        ends = raised and mark == "star" and multiplied and base is not None
+        ends = ends and (base.tag != "mo" or _ends_bracket(base))
+        return ["superscript", mark, *(["end superscript"] if ends else [])] if raised else [mark]
     if sup.tag == "mrow" and text and set(text) <= {"*", "∗"}:
         return ["star"] * len(text)  # the second dual `X^{**}`
     if sup.tag in {"mo", "mi"} and text in {"†", "‡"}:
@@ -1301,7 +1307,7 @@ def _sub_words(sub: ET.Element, *, followed: bool = False) -> list[str]:
     `x_{i+1}` are not said alike); a long subscript always ends."""
     mark = _SUN if _mark_suns(sub) else _script_mark(sub)
     if mark is not None:
-        return ["sub", mark]
+        return ["sub", mark, *(["end sub"] if followed and mark != _SUN else [])]
     ends = followed or not (_is_simple(sub) or _is_signed_token(sub))
     said = _speak(sub)
     if said and said[0].startswith("script"):  # "sub script cap A" is heard as "subscript cap A"
@@ -1418,6 +1424,8 @@ def _pre_script(word: str, script: ET.Element, *, followed: bool = False) -> lis
     if _text_of(script) in _DEGREE_SIGNS:  # a standard state, `\Delta H_{vap}{}^\circ`
         return ["degrees"] if followed else [word, "circle"]  # (`{}^\\circ C^{-1}`)
     mark = _text_of(script)
+    if mark in _PRIMES:
+        return [SYMBOLS[mark]]
     upright = mark == "T" and script.get("mathvariant") in {"normal", "sans-serif"}
     top = mark in {"⊤", "⊺"} and script.tag in {"mi", "mo"}
     if word == "superscript" and (upright or top):
@@ -1463,6 +1471,7 @@ def _speak_msup(node: ET.Element) -> list[str]:
 def _upper_words(node: ET.Element, sup: ET.Element, base: ET.Element) -> list[str]:
     """The upper script of `node`, read with what comes after `node`."""
     followed, multiplied = id(node) in _CONTINUED.get(), id(node) in _FOLLOWED.get()
+    multiplied = multiplied and node.get(SPACED) != WIDE
     after = {"followed": followed, "multiplied": multiplied, "before": node.get(_BEFORE)}
     return _power_words(sup, base, subscripted=len(node) == 3, **after)
 
@@ -1500,8 +1509,8 @@ def _can_have_uncertainty(base: ET.Element, sub: ET.Element, sup: ET.Element) ->
 
 
 def _uncertainty_words(node: ET.Element) -> list[str] | None:
-    """A value with the amounts it may be over and under by, `36^{+5}_{-4}`: "36, plus 5, minus
-    4", the pauses keeping it apart from the sum 36 + 5 - 4. The amounts are signed and their
+    """A value with the amounts it may be over and under by, `36^{+5}_{-4}`: "36, within plus 5
+    and minus 4", which is no sum. The amounts are signed and their
     signs are opposite. On an empty base (`36\\,^{+5}_{-4}`) they are those of what stands before.
     None when the scripts are something else."""
     base = node[0] if len(node) == 3 and not _no_base(node[0]) else None
@@ -1515,7 +1524,8 @@ def _uncertainty_words(node: ET.Element) -> list[str] | None:
         return None
     else:
         _hint(node, UNCERTAINTY_INTENT)
-    words = [*(_speak(base) if base is not None else []), ",", *over, ",", *under]
+    amounts = [",", "within", *over, "and", *under]
+    words = [*(_speak(base) if base is not None else []), *amounts]
     return [*words, *([","] if id(node) in _CONTINUED.get() else [])]
 
 
@@ -2646,10 +2656,14 @@ def _ends_a_bra(kids: list[ET.Element], i: int) -> bool:
 
 
 def _say_state(kids: list[ET.Element], start: int, end: int, name: str) -> None:
-    """The signs of a ket or a bra say its name, and its end where it holds more than one thing."""
+    """The signs of a ket or a bra say its name, and its end where it holds more than one thing or
+    a script that what follows could belong to (`|\\phi^a\\rangle - E`)."""
     kids[start].set(_MARK, name)
     closing = _base_of(kids[end])
-    closing.set(_MARK, " " if end - start == 2 else f"end {name}")
+    after = kids[end + 1] if end + 1 < len(kids) else None
+    runs_on = kids[start + 1].tag in _SCRIPTS and after is not None
+    runs_on = runs_on and (after.tag != "mo" or _mo_text(after) in {"+", "−", "-", *_OPENERS})
+    closing.set(_MARK, " " if end - start == 2 and not runs_on else f"end {name}")
     for sign, role in ((kids[start], "open"), (closing, "close")):
         if _mo_text(sign) in {"|", "∣"}:
             sign.set(_BAR_ROLE, role)
@@ -2846,10 +2860,14 @@ _HATS = frozenset({"^", "ˆ", "\u0302"})
 
 def _unit_vector(node: ET.Element) -> bool:
     r"""A hat on the letter of an axis (`\hat{\imath}`, `\hat{x}`, `\hat{\theta}`)."""
+    return _under_a_hat(node) in _AXES
+
+
+def _under_a_hat(node: ET.Element) -> str:
     while node.tag in _SCRIPTS and len(node):
         node = node[0]
     hatted = node.tag == "mover" and len(node) == 2 and _text_of(node[1]) in _HATS
-    return hatted and _text_of(node[0]) in _AXES
+    return _text_of(node[0]) if hatted else ""
 
 
 def _vector_beside(kids: list[ET.Element], i: int, step: int) -> bool:
@@ -2890,13 +2908,15 @@ def _mark_products(kids: list[ET.Element]) -> None:
         if left is None or right is None:
             continue
         if text == "×":
-            factors = [*_factors(kids, i, -1), *_factors(kids, i, 1)]
+            signed = i + 2 < len(kids) and _mo_text(kids[i + 1]) in {"−", "-"}
+            behind = i + 1 if signed else i  # (`\\hat{k} \\times -r\\hat{\\imath}`)
+            factors = [*_factors(kids, i, -1), *_factors(kids, behind, 1)]
             drawn = any(node.tag == "mover" for factor in factors for node in factor.iter())
             if _bold_number(right) and not drawn:
                 continue
             vectors = any(map(_vector_like, factors))
             meant = vectors and not (_number_like(left) or _number_like(right))
-            meant = meant or (_vector_beside(kids, i, -1) and _vector_beside(kids, i, 1))
+            meant = meant or (_vector_beside(kids, i, -1) and _vector_beside(kids, behind, 1))
         else:
             meant = _is_nabla(left) or _is_nabla(right)
             meant = meant or (_vector_like(left) and _vector_like(right))
@@ -3147,7 +3167,7 @@ def _mark_signs(kids: list[ET.Element]) -> None:
             fences = (_mo_text(kids[i - 1]) if i > 0 else None, after)
             kid.set(_MARK, "choose" if fences == ("(", ")") else "above")
         elif kid.tag in {"msup", "msubsup"} and i + 1 < len(kids):
-            if kid.get(_BEFORE) in {"index", "transpose"}:
+            if kid.get(_BEFORE) in {"index", "transpose", "power"}:
                 continue
             if _text_of(kid[-1]) in _DEGREE_SIGNS and _per_degree(kid[0], kids[i + 1]):
                 kid.set(_BEFORE, "unit")
@@ -3164,6 +3184,14 @@ def _mark_signs(kids: list[ET.Element]) -> None:
                 kid.set(_MARK, "point")
         elif text in _DOTS and (_no_operand_before(kids, i) or _no_operand_after(kids, i)):
             kid.set(_MARK, "dot")
+        elif text in _AMOUNT_SIGNS and _alone_after_relation(kids, i):
+            kid.set(_MARK, "positive" if text == "+" else "negative")
+        elif _text_of(kid) in {"□", "◻"} and _boxes(kids, i):
+            kid.set(_MARK, "box")
+        elif text == "≃" and any(
+            kid.tag == "mn" for kid in (*kids[max(i - 1, 0) : i], *kids[i + 1 : i + 2])
+        ):
+            kid.set(_MARK, "approximately equals")
         elif text == "∋" and any(_mo_text(k) in _STATES for k in kids[i + 1 :]):
             kid.set(_MARK, "such that")  # `\\{x \\ni f(x) = 0\\}`
         elif (
@@ -3172,6 +3200,24 @@ def _mark_signs(kids: list[ET.Element]) -> None:
             and not any(_text_of(k) == "⌞" for k in kids[:i])  # (nor the end of a pair)
         ):
             kid.set(_MARK, "interior product")
+
+
+def _alone_after_relation(kids: list[ET.Element], i: int) -> bool:
+    r"""A sign that is all a quantity is said to be (`\Delta S = -,\ \Delta H = +`)."""
+    before = _mo_text(kids[i - 1]) if i > 1 else None
+    after = kids[i + 1] if i + 1 < len(kids) else None
+    return before in {"=", ">", "<"} and (after is None or _mo_text(after) in {",", ";", ")", "."})
+
+
+def _boxes(kids: list[ET.Element], i: int) -> bool:
+    r"""Is the square at kids[i] the operator before a statement or a field (`\Box\varphi`), not a
+    blank to fill in (`3 + \square = 5`) or a figure's sign (`\square ABCD`)?"""
+    after = kids[i + 1] if i + 1 < len(kids) else None
+    if after is None or not _no_operand_before(kids, i):
+        return False
+    corners = [_is_capital(kid) for kid in kids[i + 1 : i + 4]]
+    operand = after.tag in {"mi", *_SCRIPTS, *_OVER_UNDER} or _mo_text(after) in {"(", "¬"}
+    return operand and not (len(corners) == 3 and all(corners))
 
 
 def _mark_dots(root: ET.Element, rows: list[list[ET.Element]]) -> None:
@@ -3334,11 +3380,24 @@ def _mark_row(kids: list[ET.Element]) -> None:
 
 def _mark_typed_times(kids: list[ET.Element]) -> None:
     r"""An x typed for the times sign (`4.350\text{X}10^{-5}`): it stands between two numbers,
-    where algebra writes no letter."""
-    for before, kid, after in zip(kids, kids[1:], kids[2:], strict=False):
+    where algebra writes no letter. An upright one stands after a unit or between brackets that
+    hold numbers too (`368\ \text{atm}\text{X}760`)."""
+    typed = False
+    upright: list[ET.Element] = []
+    for i, (before, kid, after) in enumerate(zip(kids, kids[1:], kids[2:], strict=False)):
+        if _text_of(kid) not in {"x", "X"}:
+            continue
         number = after[0] if after.tag == "msup" and len(after) else after
-        if _text_of(kid) in {"x", "X"} and before.tag == number.tag == "mn":
+        if before.tag == number.tag == "mn":
             kid.set(_MARK, "times")
+        elif kid.tag == "mtext" or _upright(kid):
+            measured = before.tag == "mtext" and i > 0 and _number_like(kids[i - 1])
+            held = _mo_text(after) == "(" and i + 3 < len(kids) and kids[i + 3].tag == "mn"
+            left = measured or _mo_text(before) == ")"
+            typed = typed or (left and (held or number.tag == "mn"))
+            upright.append(kid)
+    for kid in upright if typed else []:
+        kid.set(_MARK, "times")
 
 
 def _mark_conversions(kids: list[ET.Element]) -> None:
@@ -3598,8 +3657,29 @@ def _mark_indices(root: ET.Element, rows: list[list[ET.Element]]) -> None:
         number = text.rstrip("†")  # (`\gamma^{2\dagger}` beside `\gamma^{1\dagger}`)
         numbered = "1" in said and number.isdigit() and not series
         allele = text == "n" and _text_of(node[0]) in named
-        if ({text, text[:1]} & said and not text[:1].isupper()) or numbered or allele:
+        if series and number.isdigit():
+            node.set(_BEFORE, "power")
+        elif ({text, text[:1]} & said and not text[:1].isupper()) or numbered or allele:
             node.set(_BEFORE, "index")
+    _agree_on_inverses(raised, beside)
+
+
+def _agree_on_inverses(raised: list[ET.Element], beside: Mapping[int, ET.Element]) -> None:
+    r"""One symbol's inverse is said one way in an expression, before a bracket or not: a power
+    where it multiplies a symbol (`\Sigma^{-1} x` beside `\Sigma^{-1}(x + y)`), else as printed,
+    which a function's inverse is too."""
+    said: dict[str, list[tuple[ET.Element, bool]]] = {}
+    for node in raised:
+        if _text_of(node[-1]).replace("-", "−") == "−1":
+            subscripted, before = len(node) == 3, node.get(_BEFORE)
+            label = _is_label(node[-1], node[0], subscripted=subscripted, before=before)
+            said.setdefault(_text_of(node[0]), []).append((node, label))
+    for nodes in said.values():
+        if len({label for _, label in nodes}) > 1:
+            factors = [beside.get(id(node)) for node, _ in nodes]
+            multiplies = any(kid is not None and kid.tag != "mo" for kid in factors)
+            for node, _ in nodes:
+                node.set(_BEFORE, "power" if multiplies else "index")
 
 
 def _mark_transposes(root: ET.Element, rows: list[list[ET.Element]]) -> None:
@@ -3743,12 +3823,18 @@ def _speak_children(node: ET.Element) -> list[str]:
             words.append("and")
         if said == ["dot"] and words and words[-1].endswith("dot"):
             words.append(",")  # `\\dot{r} \\cdot v`: a dot above, then the product's
+        if i > 0 and _dotted(kids[i - 1]) and (_vector_like(kids[i]) or _under_a_hat(kids[i])):
+            words.append("times")  # `\\dot{x}\\hat{\\imath}` is no dot product
         words += said
         i += count
         apart = i < len(kids) and (kids[i - 1].get(SPACED) == WIDE or i in names)
         if apart and _pause_between(kids, i):
             words.append(",")
     return words
+
+
+def _dotted(node: ET.Element) -> bool:
+    return node.tag == "mover" and _text_of(node[-1]) in {"˙", "̇"}
 
 
 def _listed_names(kids: list[ET.Element]) -> set[int]:

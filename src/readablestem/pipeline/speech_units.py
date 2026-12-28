@@ -29,7 +29,7 @@ UNITS = {
     "amu": "atomic mass unit", "ml": "milliliter", "µl": "microliter", "μl": "microliter",
     "dL": "deciliter", "mM": "millimolar", "µM": "micromolar", "μM": "micromolar",
     "nM": "nanomolar", "Da": "dalton", "kDa": "kilodalton", "pc": "parsec", "kpc": "kiloparsec",
-    "Mpc": "megaparsec", "Gpc": "gigaparsec",
+    "Mpc": "megaparsec", "Gpc": "gigaparsec", "slug": "slug", "M": "molar",
 }  # fmt: skip
 PLURAL_SAME = {"hertz", "siemens", "lux", "kelvin", "molar"}
 PLURAL_OF = {
@@ -61,7 +61,7 @@ _COURSE_UNITS = frozenset({"MW", "GW", "TW", "MJ", "GJ", "MV", "MN", "MΩ", "GΩ
 
 # Concentrations, whose letters are alleles as often (`mM`): units after a number, and in a unit
 # with a power below zero.
-_MOLARS = frozenset({"mM", "µM", "μM", "nM"})
+_MOLARS = frozenset({"M", "mM", "µM", "μM", "nM"})
 _TEMPERATURES = frozenset({"kelvin", "degree Celsius"})
 
 

@@ -28,11 +28,15 @@ def say(latex: str) -> str:
         (r"\mathrm{NaHCO_3}", "N a H C O 3"),  # letters that are symbols all the way through
         # ions: the charge is a sign, with its number first
         (r"\ce{Na+}", "N a plus"),
-        (r"\ce{CH3CO2-}", "C H 3 C O 2 minus"),
+        (r"\ce{CH3CO2-}", "C H 3 C O 2 charge minus"),
         # a numbered charge says so, however its formula is grouped
         (r"\text{Al}^{3+}", "A l charge 3 plus"),
         (r"\mathrm{SO_4}^{2-}", "S O 4 charge 2 minus"),
-        (r"{\text{NH}_4}^+", "N H 4 plus"),
+        (
+            r"[\text{CoI}(\text{NH}_3)_5]",
+            "open bracket cobalt iodine open parenthesis N H 3 close parenthesis 5 close bracket",
+        ),
+        (r"{\text{NH}_4}^+", "N H 4 charge plus"),
         (r"\ce{CO2(g)}", "C O 2 gas"),
         (r"\mathrm{NO}(aq)", "N O aqueous"),  # the state typed as maths
         (r"\ce{Na+ + Cl- -> NaCl}", "N a plus, plus C l minus reacts to form N a C l"),
@@ -241,7 +245,7 @@ def test_openstax_shaped_mathml_is_read_the_same_way(body, speech):
             "C F sub 0 end sub plus C F sub 1 end sub plus C F sub 2",
         ),
         # an author's space ends a formula: the letter before it is not part of `HCl`
-        (r"0.1\,\mathrm{M}\ \mathrm{HCl}", "0.1 cap M H C l"),
+        (r"0.1\,\mathrm{M}\ \mathrm{HCl}", "0.1 molar H C l"),
         # a mass number before a letter with a script is no nuclide, a count no formula
         (
             r"{}^{2}\mathrm{B}_{2}[(xy)]\rightarrow{}^{2}\mathrm{E}[(xz,yz)]",

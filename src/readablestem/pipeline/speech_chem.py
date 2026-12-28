@@ -517,6 +517,9 @@ def _letters(text: str) -> str:
 
 
 _NONMETALS = frozenset("BCFHINOPS")
+_NAMED = frozenset(
+    name for sign, name in ELEMENTS.items() if len(sign) == 2 and set(sign.upper()) <= _NONMETALS
+)
 STARS = {"*", "∗", "⋆"}
 
 
@@ -596,8 +599,9 @@ def scripted_words(node: ET.Element, speak: Speak, *, in_row: bool = False) -> l
     words = _base_words(node[0], speak)
     if sub is not None:
         words += speak(sub)
-    if charge and len(charge) == 1 and words[-1].startswith("close "):
-        charge = ["charge", *charge]  # after a bracket a sign alone is heard as a sum
+    if charge and len(charge) == 1 and (words[-1].startswith("close ") or words[-1].isdigit()):
+        # After a bracket a sign alone is heard as a sum, after a count with it ("O 2 minus").
+        charge = ["charge", *charge]
     return [*words, *(charge or [])]
 
 
@@ -1097,6 +1101,8 @@ def read_at(kids: list[ET.Element], i: int, speak: Speak) -> tuple[list[str], in
         if node.tag in {"msup", "msubsup"} and _pause_after_charge(kids, i):
             scripted[-1] += ","  # "N a plus, plus C l minus": a charge, then the sign
         return scripted, 1
+    if _text(node) == "I" and i > 0 and ELEMENTS.get(_text(kids[i - 1])) in _NAMED:
+        return [ELEMENTS["I"]], 1  # "cobalt I" is an oxidation state
     if _is_species_token(node):
         return _species_words(node), 1
     arrow = _over_arrow(node, speak) or _arrow_words(node)
