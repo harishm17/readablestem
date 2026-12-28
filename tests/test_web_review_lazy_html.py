@@ -5,6 +5,7 @@ for a run of clicks. The real pipeline and the offline client, as test_web_pipel
 from __future__ import annotations
 
 import threading
+import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import date
 from types import SimpleNamespace
@@ -493,3 +494,25 @@ def test_people_who_open_a_document_together_all_get_it_and_the_work_is_done_onc
     if "release" in work:
         assert len(times) == 1
         assert sum(answer.text == current.text for answer in later) == 3
+
+
+def test_a_title_set_while_many_wait_for_the_file_costs_one_more_render(site, monkeypatch):
+    from readablestem.web import output
+    from readablestem.web import review as review_rules
+
+    store(site, decided(site.job(site.job_id).result_json))
+
+    def titled(job):
+        time.sleep(0.5)  # the others have asked too
+        job.title_override = "Second"
+        output.output_changed(job, output.TITLE)
+
+    written_during_renders(site, monkeypatch).append(titled)
+    render, renders = review_rules.rerender_job_html, []
+    monkeypatch.setattr(
+        review_rules, "rerender_job_html", lambda *a, **k: renders.append(1) or render(*a, **k)
+    )
+    with ThreadPoolExecutor(6) as people:
+        answers = list(people.map(site.browser.get, [f"/jobs/{site.job_id}/view"] * 6))
+    assert all(a.status_code == 200 and "Second" in a.text for a in answers)
+    assert len(renders) == 2

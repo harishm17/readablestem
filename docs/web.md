@@ -3490,11 +3490,11 @@ test fails when a table with a user id is added without it.
   the same page as one that finds no connection. At most 16 requests wait at once, and 8 more for a
   short document's turn. Of several that find a file out of date one makes it and the others take
   the stored one after it (`jobs._remade`). One that finds no place to wait is refused, except for a
-  file that only an older renderer made, which is served as it is stored, and for a page whose
-  pictures another request is cutting out, which is served whole. After the drawing the document,
-  the right to it and its state are asked for again (`current_file`). Only a request that locked its
-  document's row keeps the connection: a new title, contact or language, and the third try of
-  `current_file`.
+  file that only an older renderer made, which is served as it is stored (one page of it, for the
+  review screen, is refused), and for a page whose pictures another request is cutting out, which is
+  served whole. After the drawing the document, the right to it and its state are asked for again
+  (`current_file`). Only a request that locked its document's row keeps the connection: a new title,
+  contact or language, and the third try of `current_file`.
 - SQLite has no row locks. A read that asks for one (`with_for_update`) begins its
   transaction with `BEGIN IMMEDIATE`, which takes the database's write lock, so two writers
   that read a row before changing it run one after the other, as on Postgres; two review

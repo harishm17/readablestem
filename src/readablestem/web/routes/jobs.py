@@ -651,24 +651,28 @@ def _drawn(
     return html, result
 
 
-def _remade(ctx: AppContext, session: Session, job: Job) -> bool:
+def _remade(
+    ctx: AppContext,
+    session: Session,
+    job: Job,
+    asked: Callable[[], tuple[Job, output.ExportState]],
+) -> bool:
     """Make `job`'s HTML file again (`_made_again`), unless another request has just done so. False
     when the caller is to read the job again.
 
-    One request at a time makes a document's file; the others find it stored when their wait ends.
-    After a release with a newer renderer, thirty people who opened the same 100 pages together
-    each made them. When too many wait already, such a page is served as it is stored: only a
-    file that a review write left out of date is refused. Who keeps the row does not wait: the
-    request it would wait for may need the row to store the file."""
+    One request at a time makes a document's file. After its wait each reads the row again
+    (`asked`), and finds the file made, or makes it of what is stored by then. After a release with
+    a newer renderer, thirty people who opened the same 100 pages together each made them. When too
+    many wait already, such a page is served as it is stored: only a file that a review write left
+    out of date is refused. Who keeps the row does not wait: the request it would wait for may need
+    the row to store the file."""
     if session.info.get(drawing.KEEPS_ROW):
         return _made_again(ctx, session, job)
     try:
         with drafts.alone(session, job.id):
-            now = session.execute(
-                select(Job.html_stale, Job.html_version).where(Job.id == job.id)
-            ).first()
-            if now != (job.html_stale, job.html_version):
-                return False
+            job, _ = asked()
+            if job.status != JobStatus.DONE or not _out_of_date(job):
+                return True
             made = _made_again(ctx, session, job)
             session.commit()  # before the next one looks
             return made
@@ -787,14 +791,17 @@ def current_file[T](
     def allowed(job: Job) -> output.ExportState:
         return allow(job, role_of(session, job, user))
 
+    def asked(*, lock: bool = False) -> tuple[Job, output.ExportState]:
+        job = job_access(session, job_id, user, VIEW, lock=lock, again=True)
+        return job, allowed(job)
+
     for tries_left in range(RENDER_TRIES, 0, -1):
         last = tries_left == 1
         session.info[drawing.KEEPS_ROW] = last
-        job = job_access(session, job_id, user, VIEW, lock=last, again=True)
-        state = allowed(job)
+        job, state = asked(lock=last)
         try:
             if job.status == JobStatus.DONE and _out_of_date(job):
-                if not _remade(ctx, session, job):
+                if not _remade(ctx, session, job, asked):
                     continue
                 state = allowed(job)
             taken = read(job, state)
