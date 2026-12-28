@@ -43,6 +43,8 @@ workers or instances:
   another child, and stored as current if nothing it says changed meanwhile, so the first
   person to open the document does not wait for it. A small document's is made in this process,
   which takes less time than starting the child (`finished_page.quick`).
+- When nothing waits and nothing converts, files that an older renderer made are made again
+  (`remake_older`), so after a release the first person to open a document does not wait either.
 - Every job has a time limit (`job_time_limit_s`). Past it the worker stops extending
   the lease, cancels the conversion (which kills the child within a fraction of a second),
   fails the job with "timeout" and moves on to the next job, so one hung document cannot
@@ -124,6 +126,7 @@ from readablestem.observability.logging import job_log_context
 from readablestem.ops import limits
 from readablestem.pipeline import page_reader, page_reader_figures, second_look
 from readablestem.pipeline import step_facts as pipeline_step_facts
+from readablestem.pipeline.assemble import RENDER_VERSION
 from readablestem.web import (
     access,
     carry_edits,
@@ -147,6 +150,7 @@ from readablestem.web.db import (
     User,
     db_safe,
     session_scope,
+    stored_crops,
     upload_of,
     utcnow,
 )
@@ -562,6 +566,11 @@ class Worker:
         # start-up checks (`start`).
         self._first = purge
         self._next_purge = time.monotonic() + PURGE_FIRST_S if purge else float("inf")
+        # Files that an older renderer made may be left (`remake_older`). Only the first worker
+        # makes them again, so there are never two at once.
+        self._older_left = purge
+        # Those it looked at and could not store: left for whoever opens them.
+        self._older_passed: set[str] = set()
         # When the loop (or a running conversion's heartbeat) last showed life; /readyz.
         self._seen_at = time.monotonic()
         self._shutdown_thread: threading.Thread | None = None
@@ -1631,6 +1640,87 @@ class Worker:
             checked_on=utcnow().date() if carried else last_decision(session, job),
         )
 
+    def remake_older(self) -> bool:
+        """Make one file that an older renderer made (`assemble.RENDER_VERSION`) again, as its
+        first view would, if there is nothing else to do. True when it took one up: the caller
+        looks for a job before the next.
+
+        The document last opened or finished comes first. Each is tried once: one that fails, that
+        changes meanwhile, or whose state in the list the new file would change, is left as it is
+        for the person who opens it (`routes.jobs.current_file`). One cut short by a job is taken up
+        again. When none is left nothing is read any more until the next start: this process
+        makes no older files."""
+        if not self._older_left or self.converting:
+            return False
+        free = self.free_memory()
+        if free is None or free < ROOM_BESIDE_BYTES:  # a conversion that starts now has room too
+            return False
+        with session_scope(self.factory) as session:
+            at_work = Job.status.in_((JobStatus.QUEUED, JobStatus.RUNNING))
+            if session.scalar(select(Job.id).where(at_work).limit(1)) is not None:
+                return False
+            job_id = session.scalar(
+                select(Job.id)
+                .where(*self._older_file(), Job.id.not_in(self._older_passed))
+                .order_by(func.coalesce(Job.opened_at, Job.finished_at).desc().nulls_last())
+                .limit(1)
+            )
+        if job_id is None:
+            self._older_left = False
+            return False
+        began, stored = time.monotonic(), False
+        try:
+            stored = self._remake(job_id)
+        except JobCancelled:
+            return True
+        except Exception as exc:
+            log_exception(logger, "older_page_not_remade", exc, job_id=job_id)
+        if stored:
+            seconds = round(time.monotonic() - began, 2)
+            log_event(logger, "older_page_remade", job_id=job_id, seconds=seconds)
+        else:
+            self._older_passed.add(job_id)
+        return True
+
+    def _older_file(self) -> tuple[ColumnElement[bool], ...]:
+        """The finished documents whose file only an older renderer made. One that a review write
+        left out of date is not among them: somebody is at work on it."""
+        return (
+            Job.status == JobStatus.DONE,
+            Job.html_stale.is_(False),
+            Job.html_version < RENDER_VERSION,
+            Job.retain_until > self.clock(),
+        )
+
+    def _remake(self, job_id: str) -> bool:
+        """Make the file of `job_id` again and store it (`output.store_file`). False when it is not
+        stored. Raises `JobCancelled` as soon as a job is queued, or this worker is to stop.
+
+        Always in a child, a small one too: nobody waits for it, and in this process it would
+        hold up the pages that people do wait for."""
+        from readablestem.web import notation
+        from readablestem.web import output as output_rules  # imports the app's deps
+
+        def waiting() -> None:
+            self._seen_at = time.monotonic()
+            if self._wake.is_set() or self._stop.is_set() or self.converting:
+                raise JobCancelled()
+
+        with session_scope(self.factory) as session:
+            job = session.scalar(select(Job).where(Job.id == job_id, *self._older_file()))
+            if job is None:
+                return False
+            made_from = output_rules.moves(job)  # before what the file is made from is read
+            inputs = self._page_inputs(session, job, dict(stored_crops(session, job_id)))
+            options = notation.conversion_options(self.factory, self.settings, job_id, session)
+            session.commit()  # no connection is held while it is drawn
+            page = self._make_page(
+                inputs, options, memory_mb=self.settings.conversion_memory_mb, waiting=waiting
+            )
+            return output_rules.store_file(
+                session, job, made_from, page.html, page.pictures, page.result, unasked=True
+            )
+
     # ------------------------------------------------------------------ earlier decisions
 
     def _earlier_version(
@@ -1910,17 +2000,19 @@ class Worker:
         return stats.jobs_deleted
 
     def _loop(self) -> None:
-        while not self._stop.is_set():
+        while True:
+            self._wake.clear()  # before the look: a job queued from here on ends the wait
+            if self._stop.is_set():
+                return
             self._seen_at = time.monotonic()
             self.purge_backstop()
             try:
-                ran = self.run_once()
+                worked = self.run_once() is not None or self.remake_older()
             except Exception as exc:  # e.g. database briefly unreachable
                 log_exception(logger, "worker_loop_error", exc)
-                ran = None
-            if ran is None:
+                worked = False
+            if not worked:
                 self._wake.wait(self.settings.worker_poll_s)
-                self._wake.clear()
 
     def start(self) -> None:
         if self._thread is not None and self._thread.is_alive():
