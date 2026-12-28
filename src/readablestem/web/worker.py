@@ -174,6 +174,9 @@ MAX_ATTEMPTS = 3
 # as a lost attempt after that), so a job that gets its worker stopped every time cannot be
 # given back for ever.
 GIVE_BACKS_PER_TRY = 3
+# How long the second stop of a process waits for the first one's write (`Worker._give_back`): the
+# host kills the process 10 seconds after the signal.
+GIVE_BACK_WAIT_S = 1.0
 DEFAULT_LEASE_S = 120.0
 # Time limit for one conversion: a base (layout, assembly, a slow start) plus a share per
 # page for the model calls, with retries and fallback. Generous for real documents; it is
@@ -1998,8 +2001,7 @@ class Worker:
         if attempt is not None:
             self._cancel(attempt, "shutdown")
             try:
-                with attempt.giving_back:
-                    self._give_back(attempt)
+                self._give_back(attempt)
             except Exception as exc:  # the lease still runs out on its own
                 log_exception(logger, "lease_release_failed", exc, job_id=attempt.claim.job_id)
         if self._thread is not None:
@@ -2016,22 +2018,29 @@ class Worker:
         and `_owned` never matches a stopped worker's late write. A crash never gets here and
         still counts.
 
-        One stop of the process calls `stop` twice (SIGTERM, then the app's end): the second
-        ends the lease again but gives nothing more back."""
-        values: dict[str, Any] = {"lease_until": self.clock()}
-        if not attempt.given_back:
-            values["attempts_at_retry"] = Job.attempts_at_retry + case(
-                (Job.given_back < GIVE_BACKS_PER_TRY, 1), else_=0
-            )
-            values["given_back"] = Job.given_back + 1
-        with session_scope(self.factory) as session:
-            session.execute(
-                update(Job)
-                .where(*self._owned(attempt.claim))
-                .values(**values)
-                .execution_options(synchronize_session=False)
-            )
-        attempt.given_back = True
+        One stop of the process calls `stop` twice (SIGTERM, then the app's end). Both end the
+        lease; the attempt is given back once. When the first one's write hangs, the second
+        still ends the lease and leaves the count to it."""
+        alone = attempt.giving_back.acquire(timeout=GIVE_BACK_WAIT_S)
+        try:
+            values: dict[str, Any] = {"lease_until": self.clock()}
+            if alone and not attempt.given_back:
+                values["attempts_at_retry"] = Job.attempts_at_retry + case(
+                    (Job.given_back < GIVE_BACKS_PER_TRY, 1), else_=0
+                )
+                values["given_back"] = Job.given_back + 1
+            with session_scope(self.factory) as session:
+                session.execute(
+                    update(Job)
+                    .where(*self._owned(attempt.claim))
+                    .values(**values)
+                    .execution_options(synchronize_session=False)
+                )
+            if alone:
+                attempt.given_back = True
+        finally:
+            if alone:
+                attempt.giving_back.release()
 
 
 class Workers:

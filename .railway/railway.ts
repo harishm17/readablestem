@@ -133,9 +133,7 @@ const appVariables = [
 // app treats an unset variable as "Microsoft sign-in off", and a half-set group refuses to
 // start. Only web serves sign-in, so cron does not hold them. INSTALL_LATEXML is the image's
 // build argument for LaTeXML (docs/deploy-railway.md, "LaTeXML"): declared so that the variable
-// set in the dashboard is not deleted by the next apply. So is every other setting that
-// docs/deploy-railway.md names, whether it has a value or not (tests/test_profile.py). The
-// production value of each
+// set in the dashboard is not deleted by the next apply. The production value of each
 // behaviour setting named here is in src/readablestem/ops/production.profile.toml, not here.
 const webOnlyVariables = [
   "CONVERSIONS_AT_ONCE",
@@ -169,12 +167,46 @@ const webOnlyVariables = [
   "SOURCE_URL",
 ];
 
+// Every other setting of the app (src/readablestem/config.py), those with no value here too, for
+// the same reason: whoever sets one in the dashboard finds it there after the next apply.
+// tests/test_profile.py fails when a setting is named in none of the lists here.
+const otherVariables = [
+  "ANTHROPIC_WORKSPACE_ID",
+  "CONVERSION_MEMORY_MB",
+  "DEV_LOGIN_ENABLED",
+  "EVENTS_ENABLED",
+  "FAKE_MODELS",
+  "FEEDBACK_QUESTIONS_ENABLED",
+  "IMAGE_PAGES_MAX_USD_PER_JOB",
+  "IMAGE_PAGES_TIMEOUT_S",
+  "IMAGE_PAGES_USD_PER_PAGE",
+  "LOG_LEVEL",
+  "MAX_MODEL_CALLS_PER_JOB",
+  "MAX_MODEL_CALLS_PER_PAGE",
+  "MODEL_ANSWERS_FILE",
+  "MODEL_ANSWERS_LIVE_USD",
+  "MODEL_ANSWERS_OFFLINE",
+  "MODEL_CONCURRENCY",
+  "MODEL_MAX_RETRIES",
+  "MODEL_TIMEOUT_S",
+  "OFFICE_TIMEOUT_S",
+  "OPENAI_API_KEY",
+  "PRELOAD_TABLE_MODELS",
+  "RATE_LIMITS_ENABLED",
+  "RUN_WORKER",
+  "SANDBOX_PROBE_AT_STARTUP",
+  "SANDBOX_PROBE_TIMEOUT_S",
+  "SOFFICE_PATH",
+  "SOURCE_SANDBOX_MAX_TOTAL_MB",
+  "TABLE_SEARCH_UNLIMITED",
+  "WORKER_POLL_S",
+];
+
 // The rest of the behaviour settings of the production profile
 // (src/readablestem/ops/production.profile.toml, which holds their production values and where
 // each came from; this file holds names only). Declared on web, where conversions run, so that a
 // value set in the dashboard is kept by the next apply and not deleted. Naming a variable that
-// has no value in Railway changes nothing in the plan. tests/test_profile.py fails when a
-// profile setting is named in none of the lists here.
+// has no value in Railway changes nothing in the plan.
 const profileVariables = [
   "ABSTAIN_CONFIDENCE",
   "ANTHROPIC_CHEAP_MODEL",
@@ -224,7 +256,12 @@ export default defineRailway(() => {
     preDeploy: "readablestem db upgrade",
     replicas: { iad: 1 },
     domains: ["readablestem.com", "www.readablestem.com"],
-    env: preserved(...appVariables, ...webOnlyVariables, ...profileVariables),
+    env: preserved(
+      ...appVariables,
+      ...webOnlyVariables,
+      ...otherVariables,
+      ...profileVariables,
+    ),
   });
 
   // Hourly at minute 7: aggregate finished jobs, then purge past retention. No pre-deploy

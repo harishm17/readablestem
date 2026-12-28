@@ -178,7 +178,8 @@ models and their effort, the thresholds) is in the production profile,
 `src/readablestem/ops/production.profile.toml`, with the place each value was taken from. This page
 does not repeat them; `railway.ts` names every one of them on `web` with `preserve()`, and the
 defaults are in `src/readablestem/config.py`. Settings that are not about behavior (secrets,
-addresses, accounts, spend and size limits) are named in the profile's `operations` list only.
+addresses, accounts, spend and size limits) are only named in the profile, in its `operations` list;
+`railway.ts` names them too, so that a value set in the dashboard survives the next apply.
 
 The first profile was written from what the repository states, not from the dashboard, so it says
 `confirmed = false`. While it does, a deploy whose settings differ from it starts, logs
