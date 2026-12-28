@@ -17,10 +17,12 @@ from sqlalchemy import select
 
 from fixtures.web.support import ALICE, BOB, FakeConverter, WebEnv, make_pdf
 from readablestem.web.db import Blob, Job, User, session_scope, utcnow
+from readablestem.web.free_memory import free_bytes
 from readablestem.web.views import DEFAULT_SECONDS_PER_PAGE, queue_ahead, queue_wait
 from readablestem.web.worker import Workers
 
 CAROL = "carol@example.org"
+GB = 10**9
 
 
 @pytest.fixture
@@ -118,7 +120,7 @@ def test_a_short_document_starts_while_a_long_one_converts(tmp_path):
         with session_scope(env.ctx.factory) as session:
             ahead = [queue_ahead(session, session.get(Job, job)) for job in (first, short, second)]
         assert ahead == [0, 1, 2]
-        workers = Workers(lambda one: env.worker(purge=one))
+        workers = Workers(lambda one: env.worker(purge=one), env.settings.conversions_at_once)
         workers.start()
         try:
             until = time.monotonic() + 60
@@ -130,8 +132,16 @@ def test_a_short_document_starts_while_a_long_one_converts(tmp_path):
         assert order == [1, 30, 25]
 
 
-def test_the_job_page_counts_one_at_a_time_while_the_money_holds_a_document_back(tmp_path):
-    env = WebEnv(tmp_path, max_pages_per_job=30, daily_spend_cap_usd=5.0)
+@pytest.mark.parametrize(
+    "day_usd, free",
+    [
+        pytest.param(5.0, 8 * GB, id="the day's $5 cannot hold what both may need"),
+        pytest.param(50.0, 4 * GB, id="too little memory for two"),
+        pytest.param(50.0, None, id="the memory cannot be read"),
+    ],
+)
+def test_a_document_held_back_waits_its_turn_and_its_page_says_so(tmp_path, day_usd, free):
+    env = WebEnv(tmp_path, max_pages_per_job=30, daily_spend_cap_usd=day_usd)
     with env.running():
         for email in (ALICE, BOB, CAROL):
             env.allow(email)
@@ -139,16 +149,49 @@ def test_the_job_page_counts_one_at_a_time_while_the_money_holds_a_document_back
             queue(env, email, first_age_s=age, pages=pages)[0]
             for email, age, pages in ((ALICE, 90, 30), (BOB, 60, 25), (CAROL, 30, 1))
         )
-        worker = env.worker()
+        worker = env.worker(free_memory=lambda: free)
         claim = worker.claim()
-        assert claim is not None and claim.job_id == first
-        assert env.worker().claim() is None  # the day's $5 cannot hold what both may need
+        assert claim is not None and claim.job_id == first  # the first never waits
+        assert worker.claim() is None
         with session_scope(env.ctx.factory) as session:
             waiting = session.get(Job, short)
             assert waiting is not None and queue_ahead(session, waiting) == 1
             assert queue_wait(session, waiting)[1] == (30 + 25 + 1) * DEFAULT_SECONDS_PER_PAGE
         env.finish(first)
-        assert claims(env, 1, drained=False) == [second]
+        claim = worker.claim()
+        assert claim is not None and claim.job_id == second
+
+
+def test_a_document_held_back_by_the_memory_starts_when_it_is_free_again(env):
+    first, second = queue(env, ALICE)[0], queue(env, BOB)[0]
+    free = 4 * GB
+    worker = env.worker(free_memory=lambda: free)
+    assert worker.claim().job_id == first
+    assert worker.claim() is None
+    free = 8 * GB
+    assert worker.claim().job_id == second
+
+
+def test_the_free_memory_is_the_containers_and_the_machines_without_cached_files(tmp_path):
+    machine, outer, group = tmp_path / "meminfo", tmp_path / "outer", tmp_path / "outer" / "group"
+    group.mkdir(parents=True)
+    machine.write_text("MemTotal: 32000000 kB\nMemAvailable:   16000000 kB\n")
+    assert free_bytes(group, machine) == 16_000_000 * 1024  # no limit: the machine's
+
+    def limit(folder, most: str, used: int, cached: int) -> None:
+        (folder / "memory.max").write_text(f"{most}\n")
+        (folder / "memory.current").write_text(f"{used}\n")
+        stat = f"anon 1\nactive_file {cached // 2}\ninactive_file {cached // 2}\n"
+        stat += "slab_reclaimable 0\n"
+        (folder / "memory.stat").write_text(stat)
+
+    limit(group, "max", 3 * GB, 0)
+    limit(outer, str(8 * GB), 7 * GB, 4 * GB)
+    assert free_bytes(group, machine) == 5 * GB  # the limit of the group around it
+    machine.write_text("MemAvailable: 1000 kB\n")
+    assert free_bytes(group, machine) == 1000 * 1024
+    (outer / "memory.stat").unlink()
+    assert free_bytes(group, machine) is None
 
 
 def test_a_latex_file_converts_alone_and_nobody_passes_it(env):
@@ -165,3 +208,14 @@ def test_a_latex_file_converts_alone_and_nobody_passes_it(env):
         assert claim is not None and claim.job_id == job_id
         assert env.worker().claim() is None
         env.finish(job_id)
+    # On a service that converts one at a time, the pages behind it add up (nothing shows it: the
+    # next one is not held back, it could not start beside the LaTeX file anyway).
+    queue(env, ALICE, first_age_s=90, media_type="application/x-readablestem-tex")
+    queue(env, BOB, first_age_s=60, pages=5)
+    last = queue(env, CAROL, first_age_s=30, pages=5)[0]
+    assert worker.claim() is not None
+    with session_scope(env.ctx.factory) as session:
+        waiting = session.get(Job, last)
+        assert waiting is not None
+        waits = [queue_wait(session, waiting, at_once)[1] for at_once in (1, 2)]
+        assert waits[0] - waits[1] == 5 * DEFAULT_SECONDS_PER_PAGE

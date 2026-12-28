@@ -1,6 +1,6 @@
 """Background worker: claims queued jobs from the database and converts them.
 
-Two worker threads (`Workers`: `fair_queue.CONVERSIONS_AT_ONCE`) run inside the web process (one
+Two worker threads (`Workers`: `Settings.conversions_at_once`) run inside the web process (one
 replica in production), each converting one job at a time, but the queue is safe with several
 workers or instances:
 
@@ -11,7 +11,7 @@ workers or instances:
 - While another job is running, one starts beside it only if the money both may still need is
   free under every limit they share, and only one of them is long; a LaTeX source converts alone
   (`fair_queue.beside`, `DbSpendGuard.short_of`): neither is cut short by what the other
-  spends or holds.
+  spends or holds. And only while there is memory for both (`web.free_memory`).
 - Fresh jobs go before retried ones (fewest
   attempts first); within that people take turns (the owner served least recently first,
   then oldest: `web.fair_queue`), so one person's ten documents never keep another
@@ -150,7 +150,8 @@ from readablestem.web.db import (
     upload_of,
     utcnow,
 )
-from readablestem.web.fair_queue import CONVERSIONS_AT_ONCE, beside, claim_order_by, from_source
+from readablestem.web.fair_queue import beside, claim_order_by, from_source
+from readablestem.web.free_memory import ROOM_BESIDE_BYTES, free_bytes
 from readablestem.web.isolated_convert import ConversionFailed, convert_isolated, self_check
 from readablestem.web.logsafe import log_event, log_exception
 from readablestem.web.pdf_probe import IMAGE_PAGE_REFUSALS
@@ -513,8 +514,11 @@ class Worker:
         timeout_grace_s: float = TIMEOUT_GRACE_S,
         headroom_usd: float | None = None,
         purge: bool = True,
+        free_memory: Callable[[], int | None] = free_bytes,
     ) -> None:
         self.settings = settings
+        self.free_memory = free_memory
+        self._short_of_memory = False  # logged when it changes, not at every poll
         self.factory = factory
         self.converter = converter
         # Where the finished file is made (`_page_ahead`): where the conversion runs.
@@ -647,8 +651,11 @@ class Worker:
                 .limit(1)
                 .with_for_update(skip_locked=True, of=Job)
             )
+            free_mb = None
             if running:
                 if (may_start := self._beside(session, running)) is None:
+                    return None
+                if (free_mb := self._memory_for_two()) is None:
                     return None
                 chosen = chosen.where(Job.id == may_start)
             job_id = session.scalar(chosen)
@@ -672,8 +679,28 @@ class Worker:
             if won != 1:
                 return None
             attempt = session.scalar(select(Job.attempts).where(Job.id == job_id))
-        log_event(logger, "job_claimed", job_id=job_id, attempt=attempt, beside=len(running))
+        log_event(
+            logger,
+            "job_claimed",
+            job_id=job_id,
+            attempt=attempt,
+            beside=len(running),
+            free_mb=free_mb,
+        )
         return Claim(job_id=job_id, attempt=int(attempt or 1), began=began)
+
+    def _memory_for_two(self) -> int | None:
+        """The free memory in MB when it is enough for a document beside the one converting, or
+        None. None too when it cannot be read: waiting for a turn is only slow, and a machine
+        out of memory can end the site."""
+        free = self.free_memory()
+        free_mb = None if free is None else free // 1_000_000
+        short = free is None or free < ROOM_BESIDE_BYTES
+        if short != self._short_of_memory:
+            self._short_of_memory = short
+            event = "second_conversion_waits" if short else "second_conversion_resumes"
+            log_event(logger, event, reason="memory", free_mb=free_mb)
+        return None if short else free_mb
 
     def _one_claim_at_a_time(self, session: Session, now: datetime) -> Sequence[Row[Any]]:
         """Wait for any other claim on this database to end, until this transaction does, then
@@ -1877,7 +1904,8 @@ class Worker:
         self._stop.clear()
         self._thread = threading.Thread(target=self._loop, name="readablestem-worker", daemon=True)
         self._thread.start()
-        log_event(logger, "worker_started")
+        free = self.free_memory()
+        log_event(logger, "worker_started", free_mb=None if free is None else free // 1_000_000)
         if self.settings.env == "prod":
             threading.Thread(target=self._watch, name="readablestem-watchdog", daemon=True).start()
         if not self._first:
@@ -1995,12 +2023,12 @@ class Worker:
 
 
 class Workers:
-    """The workers of one process: `CONVERSIONS_AT_ONCE` of them, started, woken and stopped
-    together, asked after as one (`web.health`)."""
+    """The workers of one process: `count` of them (`Settings.conversions_at_once`), started,
+    woken and stopped together, asked after as one (`web.health`)."""
 
-    def __init__(self, make: Callable[[bool], Worker]) -> None:
+    def __init__(self, make: Callable[[bool], Worker], count: int) -> None:
         """`make(first)`: a worker; the first one also does what a process needs once."""
-        self._all = [make(number == 0) for number in range(CONVERSIONS_AT_ONCE)]
+        self._all = [make(number == 0) for number in range(count)]
 
     def start(self) -> None:
         for worker in self._all:
