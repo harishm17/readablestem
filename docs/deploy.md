@@ -428,8 +428,9 @@ on all but the download). Which of the two each release does is written in this 
 `PIPELINE_VERSION` is raised.
 
 So the rule for a rollback is: roll back across a release that adds such a value only before the
-first document has been converted, or converted again, by the newer release. After that, fix
-forward. A rollback across releases that add only values the older code ignores or reads
+first document has been converted, or converted again, or its file made again, by the newer release
+(when `RENDER_VERSION` was raised an idle worker makes every document's file again, from ten minutes
+after the start). After that, fix forward. A rollback across releases that add only values the older code ignores or reads
 safely is safe at any time; what a reviewer loses is the words of the newest check lines until
 the newer release is back. Before you roll back, read the changelog entries of the releases
 in between.
