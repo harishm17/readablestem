@@ -71,9 +71,11 @@ from typing import Final, Literal
 
 from readablestem.core import triage
 from readablestem.core.types import (
+    CELL_PART_MARKS,
     INLINE_MARKER_RE,
     TYPE_OF_ROLE,
     BBox,
+    CellPart,
     Check,
     CropRead,
     Element,
@@ -796,16 +798,15 @@ class _Text:
     # end, `_note_key`
     unconverted: int = 0
     raw: bool = False  # code: whitespace is kept as printed
-    # A table cell keeps its formulas as LaTeX, not as elements: (offset in `text`, LaTeX).
-    maths: list[tuple[int, str]] | None = None
+    # A table cell keeps its formulas as LaTeX, not as elements: a marker stands in `text` for
+    # each, in order.
+    maths: list[str] | None = None
     term_end: int | None = None  # where the term of a glossary entry ends (`_TERM`)
 
     def add(self, piece: str) -> None:
         if not piece:
             return
-        # (a cell's formula is not in the words: the space after it stands beside the one before)
-        beside = bool(self.maths) and self.maths[-1][0] == len(self.text)
-        spaced = not beside and (not self.text or self.text[-1].isspace())
+        spaced = not self.text or self.text[-1].isspace()
         self.text += piece.lstrip() if spaced and not self.raw else piece
 
     def gap(self) -> None:
@@ -822,8 +823,7 @@ class _Text:
 
 def _break(out: _Text) -> None:
     """A line break in `out` (as a `br` is), unless its words are empty or end in a space."""
-    after_maths = bool(out.maths) and out.maths[-1][0] == len(out.text)
-    if after_maths or (out.text and not out.text[-1].isspace()):
+    if out.text and not out.text[-1].isspace():
         start = len(out.text)
         out.add(" ")
         out.run("break", start)
@@ -898,6 +898,7 @@ class _Walker:
         self.labelled: set[str] = set()  # (the ids of the items with a printed label)
         self.note_refs: list[_NoteRef] = []
         self._note_mark = ""  # (of the footnote whose first words come next)
+        self._medium: str | None = None  # (of the block being read, for its flat words: `plain`)
 
     # -- printed labels ---------------------------------------------------------------
 
@@ -1022,7 +1023,9 @@ class _Walker:
     def _formula(self, latex: str, parent_id: str, box: BBox, out: _Text) -> None:
         clean, doubts = strip_unsure(_signs_out(latex))
         if out.maths is not None:  # a table cell: the formula stays LaTeX, its doubts the table's
-            out.maths.append((len(out.text), clean))
+            if clean.strip():
+                out.add(inline_marker(str(len(out.maths))))
+                out.maths.append(clean.strip())
             for doubt in doubts:
                 self._doubt(doubt.symbol, doubt.alt)
             return
@@ -1076,8 +1079,7 @@ class _Walker:
         if tag == "span" and "noteref" in node.classes:  # (parted from the word it follows, as
             # layout parts it: it is a link of its own)
             if shown := _note_key(image_page._clean_literal(_source_text(node))):
-                beside = bool(out.maths) and out.maths[-1][0] == len(out.text)
-                if beside or (out.text and not out.text[-1].isspace()):
+                if out.text and not out.text[-1].isspace():
                     out.add(" ")
                 start = len(out.text)
                 out.add(shown)
@@ -1232,8 +1234,13 @@ class _Walker:
             block = isinstance(child, Node) and child.tag in _BLOCK_LEVEL
             parts.append(f" {said} " if block and said else said)
         words = "".join(parts)
-        if node.tag == "del" and words.strip():  # flat words have no runs: said as struck text is
-            return f"{lead} {inline_text.DELETED_BEFORE}{words.strip()}{inline_text.DELETED_AFTER} "
+        # (flat words have no runs: struck and handwritten ones are said as a page's are)
+        if node.tag == "del" and words.strip():
+            words = f" {inline_text.DELETED_BEFORE}{words.strip()}{inline_text.DELETED_AFTER} "
+        by_hand = node.tag in _INLINE and node.attrs.get("data-medium") == "handwritten"
+        if by_hand and self._medium != "handwritten" and words.strip():
+            before, after = inline_text.HANDWRITTEN_BEFORE, inline_text.HANDWRITTEN_AFTER
+            words = f" {before}{words.strip()}{after} "
         if node.tag == "mark" and "unsure" in node.classes:
             self._doubt(words, node.attrs.get("data-alt", ""))
         return f"{lead}{words}"
@@ -1448,6 +1455,7 @@ class _Walker:
 
     def block(self, node: Node, ctx: _Ctx) -> None:
         inner = ctx.of(node)
+        self._medium = inner.medium
         tag = node.tag
         holder = tag == "aside" or tag in _FLOW_HOLDERS
         if "footnote" in node.classes:
@@ -1544,7 +1552,7 @@ class _Walker:
         with self._holding(out.doubts):
             self.inline(node.children if children is None else children, element_id, box, out)
         out.text = out.text.rstrip()
-        out.runs = [r for r in out.runs if r.end <= len(out.text)]
+        out.runs = _runs_to(out.runs, len(out.text))
         self._where_printed(out, node.attrs.get("data-src"), box)
         if not empty and not re.sub(r"\s", "", re.sub(r"⟦[^⟧]*⟧", "x", out.text)):
             self.builder.next_index -= 1 + len(out.equations)
@@ -1999,9 +2007,9 @@ class _Walker:
         """A cell's text, LaTeX and marks, read as a block's words are (`_inline_node`:
         struck, bold, italic and handwritten words, blanks, boxes, doubts and notes, each
         anchored in the text as the words before it make it). Words alone are text, one formula
-        alone is LaTeX, words and maths together are one LaTeX line with the words in `\\text{}`,
-        struck words in `\\cancel{}` (the only mark a line of LaTeX can carry; the cell's other
-        runs are for text, so a cell with maths has none). The footnote marks at its end are no
+        alone is LaTeX, words and maths together are one LaTeX line with the words in `\\text{}`.
+        What struck, handwritten, bold, italic and highlight cover in it is in its parts
+        (`TableCell.parts`); its other runs are for text. The footnote marks at its end are no
         part of the line: they stay in the text (`TableCell.marks_at`). Where the line does not
         convert, the text holds its formulas as a paragraph does, their LaTeX in brackets. Its
         doubts are the table's. `lead`: the printed labels of its row (and row group) when it is
@@ -2009,105 +2017,38 @@ class _Walker:
         out = _Text(context=medium, maths=[], doubts=self._sink)  # (its doubts: the host's)
         out.add(f"{lead}{self._lead(cell)}")
         self.inline(cell.children, "", self.builder.box, out)
-        # (the space before a formula that ends the cell stands between the two)
-        last = out.maths[-1][0] if out.maths else 0
-        text = out.text[:last] + out.text[last:].rstrip()
-        if cell.attrs.get("data-medium") == "handwritten" and medium != "handwritten" and text:
+        text = out.text.rstrip()
+        if cell.attrs.get("data-medium") == "handwritten" and medium != "handwritten":
             out.run("handwritten", 0)
-        runs = [r for r in out.runs if r.end <= len(text)]
+        runs = _runs_to(out.runs, len(text))
         notes = [n.model_copy(update={"at": min(n.at, len(text))}) for n in out.notes]
-        maths = [
-            (min(at, len(text)), latex.strip()) for at, latex in out.maths or [] if latex.strip()
-        ]
         refs = [r for r in out.refs if r[1] <= len(text)]
+        maths = out.maths or []
         if not maths:
             return text, "", _CellMarks(notes, runs, refs)
-        if not any(table_step.is_maths(latex) for _, latex in maths):
+        if not any(table_step.is_maths(latex) for latex in maths):
             # (letters and numbers alone, as the unit in "Velocity (c)": words where they stand)
-            plain = [(at, table_step.plain_text(latex)) for at, latex in maths]
-            words, marks = self._cell_words(text, plain, notes, runs, refs)
+            plain = [table_step.plain_text(latex) for latex in maths]
+            words, marks = _cell_words(text, plain, _CellMarks(notes, runs, refs))
             return words, "", marks
-        full, marks_at = text, None
+        last = [*_MARKER.finditer(text)][-1].end()
+        marks_at = None
         for start, end, _ in reversed(refs):
-            if text[end:marks_at].strip(" ,") or maths[-1][0] > start:
+            if text[end:marks_at].strip(" ,") or start < last:
                 break
             marks_at = start
-        text = text[: maths[-1][0]] + text[maths[-1][0] : marks_at].rstrip()
-        alone = len(maths) == 1 and not text.strip()
-        latex = maths[0][1] if alone else _signs_out(self._cell_line(text, maths, runs))
+        parts = _cell_parts(text[:marks_at].rstrip(), maths, runs)
+        latex = " ".join(p.latex for p in parts)
+        marks = _CellMarks(notes, runs, refs, at=marks_at)
         if table_step.to_mathml(equation_step.read_latex(latex)) is None:
-            literal = [(at, f"[{image_page._clean_literal(formula)}]") for at, formula in maths]
-            words, marks = self._cell_words(full, literal, notes, runs, refs)
-            if marks_at is not None:
-                marks.at = marks.refs[-sum(r[0] >= marks_at for r in refs)][0]
+            literal = [f"[{image_page._clean_literal(formula)}]" for formula in maths]
+            words, marks = _cell_words(text, literal, marks)
             return words, latex, marks
-        if marks_at is None:
-            return text, latex, _CellMarks(notes, [])
-        text = " ".join(text.split())
-        moved = len(text) + bool(text) - marks_at
-        after = [(a + moved, b + moved, key) for a, b, key in refs if a >= marks_at]
-        text = f"{text} {full[marks_at:]}".strip()
-        return text, latex, _CellMarks(notes, [], after, at=marks_at + moved)
-
-    @staticmethod
-    def _cell_line(text: str, maths: Sequence[tuple[int, str]], runs: Sequence[Run]) -> str:
-        r"""A cell of words and maths as one line of LaTeX: its words in `\text{}`, struck ones
-        in `\cancel{}`, a kept line end as one."""
-        struck = [r for r in runs if r.kind == "deleted"]
-        ends = {i for r in runs if r.kind == "break" for i in range(r.start, r.end)}
-        line = "".join("\n" if i in ends else c for i, c in enumerate(text))
-        bounds = sorted(
-            {0, len(text), *(at for at, _ in maths), *(x for r in struck for x in (r.start, r.end))}
-        )
-        parts: list[str] = []
-        waiting = list(maths)
-        for at, end in pairwise(bounds):
-            while waiting and waiting[0][0] <= at:
-                parts.append(waiting.pop(0)[1])
-            if not text[at:end].strip():
-                if parts and waiting and "\n" in line[at:end]:
-                    parts.append("\\text{\n}")
-                elif text[at:end] and parts and waiting:
-                    parts.append("\\quad" if _GAP in text[at:end] else "\\ ")
-                continue
-            escaped = re.sub(r"([%#&_$])", r"\\\1", re.sub(r"[\\{}^~]", " ", _lines(line[at:end])))
-            before = " " if text[at].isspace() and parts else ""
-            after = " " if text[end - 1].isspace() else ""
-            body = f"\\text{{{before}{escaped}{after}}}"
-            crossed = any(r.start <= at and end <= r.end for r in struck)
-            parts.append(f"\\cancel{{{body}}}" if crossed else body)
-        parts.extend(latex for _, latex in waiting)
-        return " ".join(parts)
-
-    @staticmethod
-    def _cell_words(
-        text: str,
-        plain: Sequence[tuple[int, str]],
-        notes: Sequence[Note],
-        runs: Sequence[Run],
-        refs: Sequence[tuple[int, int, str]],
-    ) -> tuple[str, _CellMarks]:
-        """A cell's words with each formula's characters (`plain`: where it stands, what is
-        written) in them; its marks move with the words."""
-
-        def moved(offset: int, *, end: bool = False) -> int:
-            return offset + sum(
-                len(piece) for at, piece in plain if at < offset or (at == offset and not end)
-            )
-
-        words, last = "", 0
-        for at, piece in plain:
-            words += text[last:at] + piece
-            last = at
-        marks = _CellMarks(
-            [n.model_copy(update={"at": moved(n.at)}) for n in notes],
-            [
-                r.model_copy(update={"start": moved(r.start), "end": moved(r.end, end=True)})
-                for r in runs
-            ],
-            [(moved(a), moved(b, end=True), key) for a, b, key in refs],
-        )
-        return (words + text[last:]).rstrip(), marks
+        marks.runs = []
+        marks.refs = [r for r in refs if marks_at is not None and r[0] >= marks_at]
+        marks.parts = parts if any(p.marks for p in parts) else []
+        words, marks = _cell_words(text, [""] * len(maths), marks)
+        return words, latex, marks
 
     def _rows(
         self,
@@ -2193,7 +2134,7 @@ class _Walker:
                             for rr in range(r, r + row_span)
                             for cc in range(col, col + col_span)
                         )
-                        if marks.notes or marks.runs or marks.refs:
+                        if marks.notes or marks.runs or marks.refs or marks.parts:
                             cell_notes[(r, col)] = marks
                         col += col_span
                         cells.append(
@@ -2319,6 +2260,8 @@ class _Walker:
             if target is not None:
                 target.runs = marks.runs
                 target.marks_at = marks.at
+                if target.mathml is not None:
+                    target.parts = marks.parts
                 if owner is not None:
                     self.note_refs.extend(_NoteRef(owner, *ref, target) for ref in marks.refs)
         return lost
@@ -2916,6 +2859,87 @@ class _CellMarks:
     runs: list[Run]
     refs: list[tuple[int, int, str]] = field(default_factory=list)
     at: int | None = None
+    parts: list[CellPart] = field(default_factory=list)  # (`TableCell.parts`)
+
+
+def _runs_to(runs: Sequence[Run], length: int) -> list[Run]:
+    """The runs of words whose end was cut to `length`: a space at the end of a run goes with it."""
+    cut = [r.model_copy(update={"end": min(r.end, length)}) for r in runs]
+    return [r for r in cut if r.end > r.start]
+
+
+def _cell_words(text: str, pieces: Sequence[str], marks: _CellMarks) -> tuple[str, _CellMarks]:
+    """A cell's words with `pieces` in place of the formulas in them (a marker for each), their
+    spaces single; its marks move with the words."""
+    words = ""
+    moved: list[int] = []  # (where each character of `text` went)
+    last = 0
+    for found, piece in zip([*_MARKER.finditer(text), None], [*pieces, ""], strict=True):
+        for ch in text[last : found.start() if found else len(text)]:
+            moved.append(len(words))
+            words += "" if ch.isspace() and (not words or words[-1].isspace()) else ch
+        if found:
+            moved += [len(words)] * len(found[0])
+            words += piece
+            last = found.end()
+    words = words.rstrip()
+    moved = [min(at, len(words)) for at in (*moved, len(words))]
+    runs = [
+        r.model_copy(update={"start": moved[r.start], "end": moved[r.end]})
+        for r in marks.runs
+        if moved[r.start] < moved[r.end]
+    ]
+    return words, _CellMarks(
+        [n.model_copy(update={"at": moved[n.at]}) for n in marks.notes],
+        runs,
+        [(moved[a], moved[b], key) for a, b, key in marks.refs],
+        None if marks.at is None else moved[marks.at],
+        marks.parts,
+    )
+
+
+def _cell_parts(text: str, maths: Sequence[str], runs: Sequence[Run]) -> list[CellPart]:
+    r"""A cell of words and maths (a marker in `text` for each formula) as LaTeX: its words in
+    `\text{}`, a kept line end as one, in the parts its marks cut it into (one, with no marks)."""
+    marking = [r for r in runs if r.kind in CELL_PART_MARKS]
+    ends = {i for r in runs if r.kind == "break" for i in range(r.start, r.end)}
+    line = "".join("\n" if i in ends else c for i, c in enumerate(text))
+    held = {
+        m.start(): (m.end(), latex) for m, latex in zip(_MARKER.finditer(text), maths, strict=True)
+    }
+    edges = {0, len(text), *(x for start, (end, _) in held.items() for x in (start, end))}
+    edges |= {min(x, len(text)) for r in marking for x in (r.start, r.end)}
+    parts: list[CellPart] = []
+    worded = False  # (the piece before is words)
+    for at, end in pairwise(sorted(edges)):
+        words, rest = text[at:end], text[end:].strip()
+        beside = worded or (rest and end not in held)
+        worded = at not in held and bool(words.strip())
+        if at in held:
+            piece = held[at][1]
+        elif worded:
+            escaped = re.sub(r"([%#&_$])", r"\\\1", re.sub(r"[\\{}^~]", " ", _lines(line[at:end])))
+            before = " " if words[0].isspace() and parts else ""
+            after = " " if words[-1].isspace() else ""
+            piece = _signs_out(f"\\text{{{before}{escaped}{after}}}")
+        elif not parts or not rest:
+            continue
+        elif "\n" in line[at:end]:
+            piece = "\\text{\n}"
+        elif beside:  # (a space the edge of a mark cut from the words it belongs to)
+            piece = "\\text{ }"
+        else:
+            piece = "\\quad" if _GAP in words else "\\ "
+        marks = [
+            kind
+            for kind in CELL_PART_MARKS
+            if any(r.kind == kind and r.start <= at and end <= r.end for r in marking)
+        ]
+        if parts and parts[-1].marks == marks:
+            parts[-1].latex += f" {piece}"
+        else:
+            parts.append(CellPart(latex=piece, marks=marks))
+    return parts
 
 
 @dataclass

@@ -153,6 +153,9 @@ def _is_maths(value: str) -> bool:
 _ENDS_IN_SPACE = re.compile(r"(?<!\\)(?:\\\\)*\\$")
 
 
+_SPACES = re.compile(r"\\(?:q?quad(?![A-Za-z])|[ ,;:])|\s")
+
+
 def cell_pieces(latex: str | None) -> list[Piece] | None:
     """The cell's words and formulas in order, or None when the cell is not words with maths in
     them (no `\\text{}` run, only words, or a run the cell cannot be cut at)."""
@@ -197,6 +200,18 @@ def cell_pieces(latex: str | None) -> list[Piece] | None:
     if not any(p.kind == "math" for p in out):
         return None
     return out
+
+
+def part_pieces(latex: str) -> list[Piece]:
+    """The words and formulas of a part of a cell (`TableCell.parts`): cut as a cell is, or all
+    words, or one formula."""
+    if (pieces := cell_pieces(latex)) is not None:
+        return pieces
+    split = _split(latex)
+    if split is not None and all(p.kind == "text" for p in split):
+        return [Piece("text", "".join(p.value for p in split))]
+    spaces = not _SPACES.sub("", latex)
+    return [Piece("text", " ") if spaces else Piece("math", latex)]
 
 
 def words_only(latex: str | None) -> str | None:

@@ -51,12 +51,21 @@ from __future__ import annotations
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass, field
+from html import unescape
 
-from readablestem.core.types import EquationFix, Link, Run, ScriptRun, TableCell, TableGrid
+from readablestem.core.types import (
+    EquationFix,
+    Link,
+    Run,
+    ScriptRun,
+    TableCell,
+    TableGrid,
+    inline_marker,
+)
 from readablestem.pipeline.equation_step import read_latex
 from readablestem.pipeline.safe_html import Display, escape_text, sanitize_mathml
 from readablestem.pipeline.speech import reading_for
-from readablestem.pipeline.table_cells import cell_pieces
+from readablestem.pipeline.table_cells import cell_pieces, part_pieces
 from readablestem.pipeline.validate import (
     LatexConversionError,
     check_latex,
@@ -69,6 +78,7 @@ from readablestem.pipeline.validate import (
 AUTHORED_CLASS = "readablestem"
 # An id prefix must itself be a plain id, so every id made from it is one too.
 _ID_PREFIX = re.compile(r"[A-Za-z][A-Za-z0-9_.:\-]{0,63}")
+_TAG = re.compile(r"<[^>]*>")
 
 
 @dataclass
@@ -330,7 +340,9 @@ class _Writer:
             # column's or a row's header by its name as they move through the cells. The
             # name is the cell's reading; the MathML itself stays exposed (a braille display
             # needs it).
-            name = self.reading(placed.cell.mathml or "")
+            name = self.marked_parts(placed.cell, said=True) or self.reading(
+                placed.cell.mathml or ""
+            )
             if name:
                 attrs += f' aria-label="{escape_text(name)}"'
         return f"<{tag}{attrs}>{content}</{tag}>"
@@ -398,7 +410,47 @@ class _Writer:
         of whose formulas does not convert, is written whole."""
         from readablestem.pipeline import inline_text  # it imports us
 
+        if (marked := self.marked_parts(cell)) is not None:
+            return marked
         return self.words_and_maths_of(cell.latex, blank=inline_text.CELL_BLANK_WORDS)
+
+    def marked_parts(self, cell: TableCell, *, said: bool = False) -> str | None:
+        """A maths cell of which something is struck, handwritten, bold, italic or highlighted
+        (`TableCell.parts`), written as a paragraph with formulas in it is; None for any other,
+        or when a formula in it does not convert. `said`: as plain words, its formulas read."""
+        from readablestem.pipeline import inline_text  # it imports us
+
+        if not cell.parts or read_latex(" ".join(p.latex for p in cell.parts)) != cell.latex:
+            return None
+        text = ""
+        runs: list[Run] = []
+        maths: dict[str, str] = {}
+        for part in cell.parts:
+            start = len(text)
+            for piece in part_pieces(part.latex):
+                if piece.kind == "text":
+                    text += piece.value
+                    continue
+                if (mathml := self.formula(piece.value)) is None:
+                    return None
+                name = f"m{len(maths)}"
+                maths[name] = escape_text(self.reading(mathml)) if said else mathml
+                text += inline_marker(name)
+            runs += [Run(kind=mark, start=start, end=len(text)) for mark in part.marks]
+        runs += [Run(kind="break", start=i, end=i + 1) for i, c in enumerate(text) if c == "\n"]
+        holder = inline_text.words_holder(text, (), runs, blank=inline_text.CELL_BLANK_WORDS)
+        written = inline_text.render_inline_text(text, element=holder, equation=maths.get)
+        return " ".join(unescape(_TAG.sub("", written)).split()) if said else written
+
+    def formula(self, latex: str) -> str | None:
+        """One formula of a cell as `<math>`, or None when it does not convert."""
+        latex = read_latex(latex)
+        if has_errors(check_latex(latex)):
+            return None  # e.g. a `\\ce` outside the subset: never a half-read formula
+        try:
+            return self.math(safe_latex_to_mathml(latex, "inline"))
+        except LatexConversionError:
+            return None
 
     def words_and_maths_of(
         self, latex: str | None, said: str = "", links: Sequence[Link] = (), *, blank: str = ""
@@ -428,14 +480,7 @@ class _Writer:
                 placed += len(here)
                 parts.append(inline_text.render_words(piece.value, here, blank=blank))
                 continue
-            latex = read_latex(piece.value)
-            if has_errors(check_latex(latex)):
-                return None  # e.g. a `\\ce` outside the subset: never a half-read formula
-            try:
-                mathml = self.math(safe_latex_to_mathml(latex, "inline"))
-            except LatexConversionError:
-                return None
-            if mathml is None:
+            if (mathml := self.formula(piece.value)) is None:
                 return None
             parts.append(mathml)
         return "".join(parts) if placed == len(links) else None

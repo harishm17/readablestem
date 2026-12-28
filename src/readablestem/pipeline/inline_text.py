@@ -29,9 +29,9 @@ cross-references", "Language"):
   struck text and outside raised and lowered text, so every combination nests: the text is cut at
   each edge of each run, and a piece is wrapped in the tags of the runs that cover it. The
   kinds may overlap each other (bold and italic on the same words); two runs of one kind
-  that overlap are one run, the earliest. An inline equation is never inside one (a run
-  that reaches a marker is written in two pieces around it), and neither is a blank or a
-  checkbox.
+  that overlap are one run, the earliest. An inline equation a run covers is inside its tag,
+  as it is inside struck and handwritten words, except in `<code>`; a blank or a checkbox is
+  never inside one (the run is written in pieces around it).
   A kept line end (`Element.runs`, kind "break": a poem's line, an address line) is the one
   space it covers, written as `<br>` in its place, inside whatever else covers it.
 - `passage_attrs`: ` lang="..."` on the element's own block (`<p>`, `<li>`, `<h2>`...)
@@ -456,15 +456,13 @@ def _segments(
             ),
             None,
         )
-        # Maths and blanks are written as they are: no style tag goes round them.
-        styles = (
-            ()
-            if maths is not None or token is not None
-            else tuple(
-                kind
-                for kind in STYLE_TAGS
-                if any(r.start <= start and end <= r.end for r in styled.get(kind, ()))
-            )
+        # A blank is written as it is: no style tag goes round it. (Nor `<code>` round maths.)
+        styles = tuple(
+            kind
+            for kind in STYLE_TAGS
+            if token is None
+            and (maths is None or kind != "code")
+            and any(r.start <= start and end <= r.end for r in styled.get(kind, ()))
         )
         line_end = maths is None and any(r.start <= start and end <= r.end for r in line_ends)
         written = any(r.start <= start and end <= r.end for r in hand)

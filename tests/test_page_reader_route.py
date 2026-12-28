@@ -713,6 +713,33 @@ def test_what_a_table_says_is_what_its_page_prints():
     assert result.stats.required_decisions == 1  # (the formula that did not convert)
 
 
+@pytest.mark.parametrize(
+    "place",
+    [
+        "<p>{}</p>",
+        "<ul><li>{}</li></ul>",
+        "<table><tr><th>Where</th></tr><tr><td>{}</td></tr></table>",
+        "<table><caption>{}</caption><tr><th>Where</th></tr><tr><td>here</td></tr></table>",
+    ],
+)
+def test_a_mark_round_a_formula_holds_the_formula(place: str):
+    """Handwritten and struck formulas are said as such with the words beside them, wherever they
+    stand; bold ones are bold where the place holds bold words."""
+    words = (
+        r"""at <span data-medium="handwritten">Sew \(6'\)</span> was """
+        r"<del>\(x^2\)</del>, now <strong>\(F = 0\)</strong>"
+    )
+    result, _ = convert(
+        f"<page_html>{place.format(words)}</page_html><page_report>{{}}</page_report>"
+    )
+    heard = " ".join(i.say for i in listen.build_transcript(result.html))
+    assert (
+        "at handwritten: Sew 6 prime end handwritten was "
+        "deleted: x squared end deleted, now cap F equals 0"
+    ) in heard
+    assert "<caption>" in place or re.search(r"<strong><math.*?</math></strong>", result.html, re.S)
+
+
 def figure_html(name: str, box: str = "box:40,60,300,260", role: str = "diagram") -> str:
     # alpha's reader says a description is not enough, and doubts a word, and notes a slip
     more = (
