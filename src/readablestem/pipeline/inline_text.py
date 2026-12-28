@@ -342,9 +342,16 @@ def note_inline(note: Note, text: str, at: int) -> str:
     return f"{lead}{note_span(note)}{trail}"
 
 
+def _note_html(note: Note) -> str:
+    """A note's words, with each formula in it as maths."""
+    from readablestem.pipeline.figure_details import rich_text  # it imports us
+
+    return rich_text(note.text)
+
+
 def note_span(note: Note) -> str:
     return (
-        f'<span class="{NOTE_CLASS} {AUTHORED_CLASS}">{NOTE_BEFORE}{escape_text(note.text)}'
+        f'<span class="{NOTE_CLASS} {AUTHORED_CLASS}">{NOTE_BEFORE}{_note_html(note)}'
         f"{NOTE_AFTER}</span>"
     )
 
@@ -352,8 +359,7 @@ def note_span(note: Note) -> str:
 def note_block(note: Note) -> str:
     """One note written after a block, a paragraph of its own."""
     return (
-        f'<p class="{NOTE_CLASS} {AUTHORED_CLASS}">{NOTE_BEFORE}{escape_text(note.text)}'
-        f"{NOTE_AFTER}</p>"
+        f'<p class="{NOTE_CLASS} {AUTHORED_CLASS}">{NOTE_BEFORE}{_note_html(note)}{NOTE_AFTER}</p>'
     )
 
 

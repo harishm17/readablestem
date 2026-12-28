@@ -442,6 +442,7 @@ class _Transcript:
         self.draw_math = draw_math
         self.items: list[Item] = []
         self.lang = ""
+        self.told = ""  # the language the listener takes the words to be in
         self.full = False
         self._label: str | None = None  # the role the next paragraph takes ("List item 2 of 5")
         self._marker = ""  # the number a numbered list draws before that item ("9.")
@@ -588,11 +589,22 @@ class _Transcript:
             return ""
         return "".join(self.inline(c, depth + 1) for c in node.children)
 
-    def _with_language(self, node: Node, text: str) -> str:
+    def _changes_language(self, node: Node) -> bool:
+        """Is `node` in another language than the words around it? The program's own words
+        ("answer blank", the contents list) are not said to be: they are English, as "List"
+        and "graphic" are."""
         lang = node.get("lang")
-        if not lang or not spoken_words(text) or _primary(lang) == _primary(self.lang or lang):
+        return (
+            bool(lang)
+            and _primary(lang) != _primary(self.told or lang)
+            and not (node.has_class("readablestem") or node.has_class("toc"))
+        )
+
+    def _with_language(self, node: Node, text: str) -> str:
+        if not spoken_words(text) or not self._changes_language(node):
             return text
-        name, back = _language_name(lang), _language_name(self.lang) if self.lang else "the page"
+        lang = node.get("lang")
+        name, back = _language_name(lang), _language_name(self.told) if self.told else "the page"
         return (
             f" Language changes to {name}: {spoken_words(text)}. Language changes back to {back}. "
         )
@@ -672,9 +684,7 @@ class _Transcript:
         and only display maths stands as its own equation."""
         if node.tag == "math":
             return node.get("display") == "block"
-        return any(isinstance(c, Node) and c.tag not in INLINE for c in node.children) or (
-            node.tag == "span" and node.has_class("equation-scroll")
-        )
+        return any(isinstance(c, Node) and c.tag not in INLINE for c in node.children)
 
     def block(self, node: Node, depth: int) -> None:
         if node.get("id"):
@@ -740,18 +750,19 @@ class _Transcript:
     def speaking(self, node: Node) -> Generator[None]:
         """What is added inside is in the language of `node`, and a change to another one and
         back is said."""
-        was, lang = self.lang, node.get("lang")
-        changed = bool(lang) and _primary(lang) != _primary(self.lang or lang)
+        was, told, lang = self.lang, self.told, node.get("lang")
+        changed = self._changes_language(node)
+        self.lang = lang or was
         label = LISTEN_LABELS["language-change"]
         if changed:
             name = _language_name(lang)
             self.add(label, name, "language", say=f"Language changes to {name}")
-        self.lang = lang or was
+            self.told = lang
         yield
         if changed:
-            back = _language_name(was) if was else "the page language"
+            back = _language_name(told) if told else "the page language"
             self.add(label, back, "language", say=f"Language changes back to {back}")
-        self.lang = was
+        self.lang, self.told = was, told
 
     def container(self, node: Node) -> None:
         landmark = _ROLE_LANDMARKS.get(node.get("role")) or _LANDMARKS.get(node.tag)
@@ -846,12 +857,10 @@ class _Transcript:
             return
         if node.has_class("original-text"):
             return self.paragraph(text, "not-converted", LISTEN_LABELS["not-converted"])
-        lang = node.get("lang")
-        if lang and _primary(lang) != _primary(self.lang or lang):
-            self.add(
-                LISTEN_LABELS["language-change"], _language_name(lang), "language",
-                say=f"Language changes to {_language_name(lang)}",
-            )  # fmt: skip
+        if self._changes_language(node):
+            name = _language_name(node.get("lang"))
+            label = LISTEN_LABELS["language-change"]
+            self.add(label, name, "language", say=f"Language changes to {name}")
         self.paragraph(text)
 
     def definitions(self, node: Node, depth: int) -> None:
@@ -1318,7 +1327,7 @@ def build_transcript(
     transcript = _Transcript(builder, speeches, max_rows, picture_url, draw_math)
     root = _document(builder)
     lang = root.get("lang")
-    transcript.lang = lang
+    transcript.lang = transcript.told = lang
     title = spoken_words(builder.title)
     if title:
         transcript.add(LISTEN_LABELS["page-title"], title, "title")
@@ -1341,7 +1350,7 @@ def said_of(builder: _Builder, part: Node, speeches: Mapping[str, str] | None = 
     """What is said for the children of `part`, a piece of the document `builder` parsed: every
     row of its tables, and nothing of what comes before the lesson."""
     transcript = _Transcript(builder, speeches, max_rows=10**6)
-    transcript.lang = _document(builder).get("lang")
+    transcript.lang = transcript.told = _document(builder).get("lang")
     transcript.walk(part, 0)
     return transcript.items
 

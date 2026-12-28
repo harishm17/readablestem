@@ -199,6 +199,13 @@ def test_nuclide_notation_reads_as_the_element(latex, expected):
         # a space between two units is a product
         (r"2\,\mathrm{kg\,m/s^2}", "2 kilogram meters per second squared"),
         (r"3\ \text{apples}", "3 apples"),
+        # powers below zero side by side, after a number or as a heading; two matrices are none
+        (r"70\,\mathrm{km\,s^{-1}\,Mpc^{-1}}", "70 kilometers per second megaparsec"),
+        (r"5\,\mathrm{M^{-1}\,s^{-1}}", "5 per molar second"),
+        (r"\text{J mol}^{-1}\,\text{K}^{-1}", "joules per mole kelvin"),
+        (r"\mathrm{A}^{-1}\mathrm{C}", "cap A to the power minus 1 end power cap C"),
+        (r"1\text{N/m}^{2}", "1 newton per meter squared"),
+        (r"144\ \text{in}^2", "144 inches squared"),
         # a Greek letter of a unit is typed in maths, outside the text group of the rest
         (r"5\ \mu\text{m}", "5 micrometers"),
         (r"3.2\,\mu\text{g/mL}", "3.2 micrograms per milliliter"),

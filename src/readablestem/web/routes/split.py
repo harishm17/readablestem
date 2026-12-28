@@ -442,7 +442,7 @@ class Panel:
     other: OtherReading | None = None
     # What the reader said it was unsure how to write about this block, which the student's
     # page does not carry (`web.reading_chips.slip_notes`).
-    slips: list[str] = field(default_factory=list)
+    slips: list[Markup] = field(default_factory=list)
     # What the check against the page's own text noted on the block, which the student's page
     # does not carry (`web.reading_chips.layer_notes`).
     layers: list[str] = field(default_factory=list)

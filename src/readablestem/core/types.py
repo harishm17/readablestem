@@ -792,7 +792,8 @@ NoteKind = Literal["slip", "look", "layer"]
 class Note(BaseModel):
     """A transcriber's note: words the transcriber adds about the page, kept outside the page's
     own words (the braille transcribers' form). It is a point in `text`, not a stretch of it:
-    `at` is the offset it stands at (0 to `len(text)`), and `text` is the note. `Element.text`
+    `at` is the offset it stands at (0 to `len(text)`), and `text` is the note, a formula in it
+    as `\\(LaTeX\\)` (as in a figure's description). `Element.text`
     never holds a note's words, so every check that compares an element with its source reads
     the page's words only, and a reviewer's edit over the anchor moves the note
     (`core.inline`) instead of dropping words. On a heading, code, display maths, a glossary

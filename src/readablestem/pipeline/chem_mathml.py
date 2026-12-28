@@ -39,6 +39,7 @@ import xml.etree.ElementTree as ET
 from readablestem.core.mathml_intent import ALLOWED_INTENTS, EQUATION_INTENT, FORMULA_INTENT
 from readablestem.eval.equations import CHEMISTRY
 from readablestem.pipeline.chem import ARROW_HEADS, STATE_SYMBOLS
+from readablestem.pipeline.chem_valence import dotted_symbol
 from readablestem.pipeline.speech_nuclides import ELEMENTS
 
 INVISIBLE_SEPARATOR = chr(0x2063)
@@ -224,6 +225,8 @@ def _is_species_node(node: ET.Element, marked: _Marked) -> bool:
         return True
     if _local(node) in _SCRIPTS and len(node) and id(node[0]) in marked:
         return True
+    if dotted_symbol(node) is not None:
+        return True
     return _species(node, marked) is not None
 
 
@@ -256,9 +259,11 @@ def _counted(node: ET.Element) -> bool:
 
 def _strong(kids: list[ET.Element], i: int, marked: _Marked) -> bool:
     """Is kids[i] a species that only chemistry writes that way: a symbol with a count or a
-    charge, a formula word, a nuclide or a group already shaped, or a species with a number in
-    front of it (a coefficient)?"""
+    charge, a formula word, a nuclide or a group already shaped, an atom with its lone pair above
+    it, or a species with a number in front of it (a coefficient)?"""
     node = kids[i]
+    if dotted_symbol(node) is not None:
+        return True
     found = _species(node, marked)
     if found is not None:
         token, wrapper = found

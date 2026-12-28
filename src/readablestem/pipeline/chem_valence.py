@@ -83,6 +83,35 @@ class Piece:
         return max((_VALENCES.get(symbol, 4) for symbol, _ in self.atoms), default=0)
 
 
+_PAIRED = frozenset("CNOPSF") | {"Cl", "Br", "I"}  # the atoms drawn with their lone pairs
+_PAIR = frozenset({"¨", "̈", "..", LONE_PAIR})
+_CIRCLED = {"⊖": "circled minus", "⊕": "circled plus"}
+
+
+def dotted_symbol(node: ET.Element) -> tuple[str, list[str]] | None:
+    r"""An atom with its lone pair above it (`\ddot{O}`), with a charge over that or none
+    (`\overset{\ominus}{\ddot{C}}`): its symbol and what the marks say. None for anything else;
+    an italic letter with two dots is a second derivative."""
+    over: list[str] = []
+    while len(node):
+        if len(node) == 2 and all(kid.get("mathvariant") == "normal" for kid in node):
+            break  # (`\ddot{Cl}` in upright letters)
+        tag = node.tag.rpartition("}")[2]
+        if tag == "mover" and len(node) == 2:
+            over.append(_text(node[1]))
+        elif tag != "mrow" or len(node) != 1:
+            return None
+        node = node[0]
+    symbol = _text(node)
+    upright = node.get("mathvariant") == "normal" or len(symbol) > 1
+    upright = upright or node.tag.rpartition("}")[2] == "mtext"
+    if not over or over[-1] not in _PAIR or symbol not in _PAIRED or not upright:
+        return None
+    if any(mark not in _CIRCLED for mark in over[:-1]):
+        return None
+    return symbol, ["lone pair", *(_CIRCLED[mark] for mark in reversed(over[:-1]))]
+
+
 def _text(node: ET.Element) -> str:
     return "".join(node.itertext()).strip()
 

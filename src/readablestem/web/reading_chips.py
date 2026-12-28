@@ -41,7 +41,7 @@ from readablestem.core.types import (
     ReadingAlternatives,
     SymbolAlternative,
 )
-from readablestem.pipeline import reading_alternatives
+from readablestem.pipeline import figure_details, reading_alternatives
 from readablestem.pipeline.checked_words import join_words
 from readablestem.pipeline.speech import CAP, in_full_words
 from readablestem.pipeline.validate import has_errors
@@ -407,15 +407,16 @@ def one_doubt(chips: Chips | None, doubts: list[DoubtNote]) -> tuple[str, str] |
     return question, f"Keep “{read}”"
 
 
-def slip_notes(element: Element | None, fix: Fix | None) -> list[str]:
+def slip_notes(element: Element | None, fix: Fix | None) -> list[Markup]:
     """The reader's notes of kind "slip" on a block and on the cells of its table, which the
     student's page does not show (`inline_text.STUDENT_NOTE_KINDS`): the reviewer reads them
     beside the block's picture and decides whether any of them is something to write. `fix` is
-    the block's fix, if it has one (a block with none has no cells to look in)."""
+    the block's fix, if it has one (a block with none has no cells to look in). Each as HTML: a
+    formula in it is maths."""
     notes = list(element.notes) if element is not None else []
     if fix is not None and fix.table is not None:
         notes += [n for cell in fix.table.grid.cells for n in cell.notes]
-    return [n.text for n in notes if n.kind == "slip"]
+    return [Markup(figure_details.rich_text(n.text)) for n in notes if n.kind == "slip"]
 
 
 def layer_notes(element: Element | None) -> list[str]:
