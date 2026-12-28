@@ -160,7 +160,7 @@ MATERIALS: tuple[Material, ...] = (
         what="A picture of each whole page, with its lines of text as a numbered list, so a "
         "model can say which lines belong together and in what order to read them.",
         stored="Only the grouping and the order that come back are used; the text of your "
-        "document stays the text of your file, and what is kept is counts.",
+        "document stays the text of your file.",
         label="Pictures of whole pages, with their lines of text, to group and order the text",
         # Stated in public as a coming change on 2026-11-27, a day before the switch goes on in
         # production (privacy.html, "Changes to this notice": before it takes effect).
@@ -215,7 +215,7 @@ MATERIALS: tuple[Material, ...] = (
                     "picture again, with the page's lines of text as a numbered list, so a model "
                     "can say which lines belong together and in what order to read them.",
                     "stored": "Only the grouping and the order that come back are used; the text "
-                    "of such a page stays the text of your file, and what is kept is counts.",
+                    "of such a page stays the text of your file.",
                 },
             ),
             (

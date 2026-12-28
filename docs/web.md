@@ -2137,7 +2137,7 @@ is offered once for each version. It is never offered where "Try again" or "Conv
 items" is, nor on a sample. The model's answers about whole pages stay with a document that finishes on or after
 2027-01-04 (`step_cache.ANSWERS_KEPT_FROM`, the day the privacy page gives), so
 the re-run asks only for a page whose question changed (its picture, its text, the prompt, the
-model or the answer format), and "Read the pages kept as pictures" asks only for the pages not read
+model or the answer format), and "Convert the remaining pages" asks only for the pages not read
 before. Its element steps are not kept (`forget_steps`) and are asked again. A reading that came out
 badly comes back the same while its question is the same: uploading the file as a new document
 reads it afresh.
