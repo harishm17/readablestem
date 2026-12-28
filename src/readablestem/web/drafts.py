@@ -52,9 +52,10 @@ _LOCKS_GUARD = threading.Lock()
 
 
 @contextlib.contextmanager
-def _alone(session: Session, job_id: str) -> Generator[None]:
-    """One request at a time for this document's page. The others wait for it with no connection,
-    no longer than for a turn (`drawing.wait_for`)."""
+def alone(session: Session, job_id: str) -> Generator[None]:
+    """One request at a time for this document's page, a draft or the file that is stored
+    (`routes.jobs._remade`). The others wait for it with no connection, no longer than for a turn
+    (`drawing.wait_for`)."""
     with _LOCKS_GUARD:
         lock = _LOCKS.setdefault(job_id, threading.Lock())
     drawing.wait_for(session, lock)
@@ -66,7 +67,7 @@ def _alone(session: Session, job_id: str) -> Generator[None]:
 
 def _page(job_id: str, made_from: Hashable, make: Callable[[], str]) -> tuple[bytes, str | None]:
     """The page kept for `made_from`, or the one `make` returns, which is then kept: as UTF-8,
-    and as `make` returned it if it did. Called inside `_alone`."""
+    and as `make` returned it if it did. Called inside `alone`."""
     kept = CACHE.get(job_id, made_from, "page")
     if kept is not None:
         EQUATIONS.get(job_id, None, "equations")  # looked at, so the next answer finds them
@@ -81,7 +82,7 @@ def _page(job_id: str, made_from: Hashable, make: Callable[[], str]) -> tuple[by
 def page_of(session: Session, job_id: str, made_from: Hashable, make: Callable[[], str]) -> str:
     """The page kept for `made_from`, or the one `make` returns, which is then kept. When
     `make` raises, so does this, and nothing is kept."""
-    with _alone(session, job_id):
+    with alone(session, job_id):
         page, made = _page(job_id, made_from, make)
     return page.decode("utf-8") if made is None else made
 
@@ -94,7 +95,7 @@ def page_and_places(
     find: Callable[[str], bytes],
 ) -> tuple[bytes, bytes]:
     """`page_of` as UTF-8, and what `find` returns for it (`page_cut.places`), looked for once."""
-    with _alone(session, job_id):
+    with alone(session, job_id):
         page, made = _page(job_id, made_from, make)
         places = CACHE.get(job_id, made_from, "places")
         if places is None:
