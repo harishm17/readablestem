@@ -285,8 +285,12 @@ def _check_limits(report: Report, tmp: Path) -> None:
     )
     # Memory of the group together: three processes that each hold 100 MB under a group cap of
     # 150 MB are killed (the poll in `sandbox.run`, which bounds the sum where no cgroup does).
+    # The program waits for room to make them: on the Landlock backend the web app's other tasks
+    # can take it for a moment, and with one process less there is nothing over the cap to kill.
     outcome, text = _perl(
-        "$| = 1; my $n = 0; for (1..3) { my $p = fork(); next unless defined $p; $n++;"
+        "$| = 1; my $n = 0; for (1..3) { my $p;"
+        " for (1..50) { $p = fork(); last if defined $p; select(undef, undef, undef, 0.1) }"
+        " next unless defined $p; $n++;"
         ' if ($p == 0) { my $x = "a" x 100_000_000; sleep 20; exit 0 } }'
         ' print "forked:$n\\n"; sleep 20;',
         tmp=tmp,

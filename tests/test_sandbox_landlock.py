@@ -16,6 +16,8 @@ from pathlib import Path
 import pytest
 
 from readablestem.core import sandbox, seccomp
+from readablestem.source import latexml
+from source_support import fixture, needs_latexml
 
 pytestmark = pytest.mark.skipif(
     not (
@@ -217,6 +219,39 @@ def test_a_program_that_waits_for_room_to_appear_is_killed_for_having_too_many_t
     assert made < 2000
 
 
+@needs_latexml
+def test_a_latex_file_converts_while_the_site_uses_every_task_the_limit_allows(
+    tmp_path, monkeypatch
+):
+    """The limit counts the web app's own threads. Perl waits five seconds for each process it is
+    refused, so a LaTeX file stood still while other people used the site, to its time limit."""
+    real = sandbox._landlock_spec
+
+    def full(*args, **kwargs):
+        spec = real(*args, **kwargs)
+        # over the limit by 30 tasks, of the 60 threads started below
+        spec["limits"]["nproc_adjust"] = -kwargs["limits"].task_bound("landlock") - 30
+        return spec
+
+    project = tmp_path / "project"
+    project.mkdir()
+    (project / "main.tex").write_text(fixture("rich.tex"))
+    monkeypatch.setenv(sandbox.BACKEND_ENV, "landlock")
+    monkeypatch.setattr(sandbox, "_landlock_spec", full)
+    monkeypatch.setattr(latexml, "LIMITS", sandbox.Limits(wall_s=20, memory_bytes=512_000_000))
+    sandbox.backend.cache_clear()
+    release = threading.Event()
+    for _ in range(60):
+        threading.Thread(target=release.wait, daemon=True).start()
+    try:
+        outcome = latexml.convert(project, "main.tex", tmp_path / "out")
+    finally:
+        release.set()
+        monkeypatch.undo()
+        sandbox.backend.cache_clear()
+    assert outcome.ok and "<math" in (tmp_path / "out" / latexml.DOC_PATH).read_text(), outcome
+
+
 def test_a_kernel_below_the_needed_abi_is_refused_not_bypassed(monkeypatch):
     monkeypatch.setattr(sandbox, "landlock_abi", lambda: sandbox.LANDLOCK_MIN_ABI - 1)
     with pytest.raises(sandbox.SandboxUnavailable):
@@ -231,7 +266,7 @@ def test_the_launcher_refuses_to_run_half_confined(tmp_path):
 
     spec = sandbox._landlock_spec(
         ["/usr/bin/touch", str(out / "ran")], ro=(), rw=((out, "/out"),), tools=(), env=None,
-        cwd="/", limits=sandbox.Limits(), hide=(), scratch=out, stubs=out, program=None,
+        cwd="/", limits=sandbox.Limits(), scratch=out, program=None,
     )  # fmt: skip
     spec["min_abi"] = 99
     done = subprocess.run(

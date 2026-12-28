@@ -338,7 +338,7 @@ ENOSYS; x86-64 and arm64 only) and `prlimit` caps. **What is capped, exactly:** 
 limits **per process**. The sandbox joins its cgroup before it starts bubblewrap, so when the
 container delegates a cgroup v2 (the probe says `sandbox_cgroup=ok`) the memory limit (512 MB) and
 the pids limit hold for the whole tree. Without one, the total is bounded by arithmetic: at most 4
-tasks (LaTeXML needs 3, measured: the sandbox's init, `prlimit` becoming perl, perl; counted inside
+tasks (LaTeXML is one, perl, and starts no process; the sandbox's init is another; counted inside
 the sandbox's own user namespace on kernels from 5.14, else as this user's tasks now plus 4) times
 512 MB of address space each (a 29-page equation-heavy document needs between 256 and 384 MB), and
 one source conversion runs at a time on the machine (`sandbox.exclusive`, a file lock), so the
@@ -428,21 +428,28 @@ What the two layers cover:
 - **A busy machine.** The supervisor (not the program) watches the user's task count: when it
   is at the `RLIMIT_NPROC` limit while the program has not used its own allowance, what filled
   the room is not the program, and if the program then ends in failure the supervisor makes a
-  marker file in a folder no grant covers; the conversion fails as `source_busy` ("The server is
-  busy ... Try again"), not as a bad document. The marker says that the machine was full, not that
-  this ended the program, so a cause LaTeXML names itself comes first: its memory cap, a missing
-  file, a loop. Nothing the program prints can make a failure `source_busy`: a document that
-  prints "Resource temporarily unavailable", or a program that hits its own task limit, is an
+  marker file in a folder no grant covers. The marker says that the machine was full, not that this
+  ended the program. A Word file then fails as `source_busy` ("The service is busy ... Upload it
+  again"), not as a bad document. A LaTeX file does so only when LaTeXML could not be started: once
+  it runs it starts nothing, so its failure is its own, and the file's cause is named. Nothing the
+  program prints can make a failure `source_busy`: a document that prints "Resource temporarily unavailable", or a program that hits its own task limit, is an
   ordinary failure.
 - **Limits.** `RLIMIT_AS` 512 MB per task, CPU, file size, no core, 256 files, and `RLIMIT_NPROC`
   set to the user's tasks at that moment (**as the kernel counts them**: the launcher finds the
   count by asking `fork_fits`, a search for the smallest limit under which a throwaway child's
   fork works, because the kernel counts every task of the user in the user namespace, including
   ones this container's `/proc` does not show; reading `/proc` undercounted on Railway and made
-  every fork fail, see docs/deploy-railway.md) plus 2 (what LaTeXML needs: one task, the program,
-  measured on every fixture: peak 2 with the supervisor) plus 2 of slack, because the web app's
-  own threads come and go meanwhile and the limit counts them. (Twelve threads more, once LaTeXML
-  runs, and it can start nothing: so no other document converts beside it, docs/web.md, "Worker".) One LaTeX conversion at a time (the
+  every fork fail, see docs/deploy-railway.md) plus 2 (LaTeXML is one task, the program) plus 2 of
+  slack, because the web app's own threads come and go meanwhile and the limit counts them.
+  **LaTeXML starts no process**, so nothing that runs beside it can hold it up, however full the
+  limit is: it is told to look for a `kpsewhich` that does not exist and asks the kernel, not
+  `/bin/pwd`, for its folder (`source/latexml.py`), and it converts no pictures. (It asks ImageMagick
+  for a picture's size, which would start Ghostscript for a PDF or an EPS; the image's ImageMagick
+  policy refuses those formats, `source/imagemagick-policy.xml`.) When it did start
+  processes, Perl waited five seconds for each one it was refused, and a page picture drawn meanwhile
+  (about four tasks) made a LaTeX file stand still for 5 to 25 s. pandoc needs its threads
+  (`source/pandoc.py`), so a Word file read from the file itself must still convert with no other
+  document beside it (docs/web.md, "Worker"). One LaTeX conversion at a time (the
   `flock`); the caller kills the whole group at the wall-clock limit, the output budget or the
   entry cap.
 - **The program's own task count is bounded by the supervisor, not by the limit.** `RLIMIT_NPROC`

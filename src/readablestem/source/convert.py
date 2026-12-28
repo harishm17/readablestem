@@ -182,11 +182,12 @@ def run_latexml(project: Path, main: str, out: Path) -> bytes:
     # The log cannot tell that from a very large source, so both end here.
     if outcome.timed_out or outcome.over_memory:
         raise SourceFailed("source_timeout")
-    # Perl's own stop at the memory cap. Asked before `busy`, which says only that the machine was
-    # full at some moment of a run that failed: this cap is the program's own, whoever else runs.
+    # Perl's own stop at the memory cap.
     if not outcome.ok and latexml.ran_out_of_memory(out):
         raise SourceFailed("source_timeout")
-    if outcome.busy:
+    # Only when the machine had no room to start LaTeXML (`step`: the launcher's own). Once it runs
+    # it starts nothing, so a full machine is never why it failed: the file is.
+    if outcome.busy and outcome.step:
         raise SourceFailed("source_busy")
     document = out / latexml.DOC_PATH
     if not outcome.ok or not document.is_file():
@@ -341,12 +342,6 @@ def _convert(
         except SourceFailed as failed:  # what LaTeXML said names the cause, when it can
             if failed.code == "source_failed":
                 _stop_if_lost(source_report.parse(out, project=project, loaded=loaded))
-            if failed.code == "source_busy":
-                # Only a cause that would stop a finished run too: a failed run has no marks, and
-                # without them a command in a formula that converts looks like a lost one.
-                found = source_report.stop(source_report.parse(out, project=project, loaded=loaded))
-                if found is not None and found[0] in ("source_missing_file", "source_loop"):
-                    raise SourceFailed(*found) from None
             raise
         # LaTeXML's messages, read now: the folder holding them goes with this block.
         report = source_report.parse(out, project=project, loaded=loaded)
