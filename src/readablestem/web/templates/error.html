@@ -2,7 +2,9 @@
 {# No page address on error pages: a 404 for someone else's job must match the 404 for a
    made-up id byte for byte, so it says nothing about what exists. The recovery below is
    chosen from the part of the address that names the kind of page (/jobs, /courses,
-   /uploads, /app/batch), never from the rest of it. #}
+   /uploads, /app/batch), never from the rest of it. A signed-out visitor's page is drawn once for
+   each of those parts and kept: what this file or base.html reads of the address must be in
+   `_shared_page_key` (web/app.py). #}
 {% set hide_page_url = true %}
 {% set path = request.url.path %}
 {% set area = "course" if path.startswith("/courses") else "job" if path.startswith("/jobs") else "upload" if (path.startswith("/uploads") or path.startswith("/app/batch")) else "" %}
