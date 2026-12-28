@@ -96,11 +96,21 @@ from readablestem.core.tex_functions import (
     TEX_LIMIT_FUNCTIONS,
 )
 from readablestem.core.types import EquationFix
-from readablestem.eval.equations import APPLIED, SOURCE, SPACED, TIMES, WIDE, normalize
+from readablestem.eval.equations import (
+    APPLIED,
+    CHEMISTRY,
+    SOURCE,
+    SPACED,
+    TIGHT,
+    TIMES,
+    WIDE,
+    WORD,
+    normalize,
+)
 from readablestem.pipeline import speech_chem
 from readablestem.pipeline.chem_mathml import shape_chemistry
 from readablestem.pipeline.hyphens import words
-from readablestem.pipeline.mathml_shape import normal_form
+from readablestem.pipeline.mathml_shape import free_scripts, normal_form
 from readablestem.pipeline.speech_nuclides import ELEMENTS, nuclide_words
 from readablestem.pipeline.speech_units import is_unit_symbol, unit_words
 
@@ -333,7 +343,9 @@ def _prepare(root: ET.Element) -> ET.Element:
         stack.extend((child, depth + 1) for child in elem)
     _restore_upright_symbols(root)
     _retag_operator_glyphs(root)
+    free_scripts(root)
     for row in list(root.iter()):
+        _mark_words(row)
         _part_from_signs(row)
         _join_thousands(row)
     # The reading is made from the normal form the page has (words joined into one token, a
@@ -346,6 +358,7 @@ def _prepare(root: ET.Element) -> ET.Element:
     normalized = normalize(root, for_speech=True)
     # "The concentration of" is decided once for the whole expression, not bracket by bracket.
     speech_chem.mark_concentrations(normalized)
+    speech_chem.mark_arrow_labels(normalized)
     for row in filter(_is_row, normalized.iter()):
         _join_dots(row)
         _join_slanted_fractions(row)
@@ -380,20 +393,29 @@ def _mark_of(node: ET.Element) -> str | None:
     return _text_of(node) if _local_name(node) == "mo" else None
 
 
+def _mark_words(row: ET.Element) -> None:
+    r"""`\text{In }\mathrm{NH_3}`: an English word and a space before a formula, and no element."""
+    for text, after in pairwise(row):
+        word = text.text or ""
+        if (
+            _local_name(text) == "mtext"
+            and word[-1:].isspace()
+            and word.strip() in ELEMENTS
+            and word.strip().lower() in words()
+            and "".join(after.itertext()).strip()[:1].isalnum()
+        ):
+            text.set(WORD, "true")
+
+
 def _part_from_signs(row: ET.Element) -> None:
-    r"""What TeX groups by its place and not by its meaning: a script typed after a slash or an
-    opening bracket belongs to what follows it (`/^{238}\text{U}`), a sign alone in braces is the
-    sign, and `<t>` as a whole script is in angle brackets."""
+    """What TeX groups by its place and not by its meaning: a sign alone in braces is the sign,
+    and `<t>` as a whole script is in angle brackets."""
     for i, kid in reversed(list(enumerate(row))):  # (before the names lose their namespace)
         name = _local_name(kid)
         _name_minutes(row, i)
         signs = [_mark_of(part) for part in kid]
-        if name in _SCRIPTS and signs and signs[0] in {"/", "(", "[", ","}:
-            sign = kid[0]
-            kid.remove(sign)
-            kid.insert(0, ET.Element(kid.tag.replace(name, "mrow")))
-            row.insert(i, sign)
-        elif name == "mrow" and len(kid) == 1 and signs[0] in {"=", "≡", "−", "-"}:
+        if name == "mrow" and len(kid) == 1 and signs[0] in {"=", "≡", "−", "-"}:
+            kid[0].set(TIGHT, "true")
             row.remove(kid)
             row.insert(i, kid[0])
         elif i and _local_name(row) in _SCRIPTS and (signs[:1], signs[1:][-1:]) == (["<"], [">"]):
@@ -1677,6 +1699,9 @@ def _speak_munderover(node: ET.Element) -> list[str]:
             return _speak(base)
         return [*_accent_base(base), "with", *_speak(under), _label_end(node, "below")]
     above = [*_speak(over), _label_end(node, "above")]
+    if _text_of(base) in _REACTS:  # as printed, and as an arrow with one label over the other
+        below = [*_speak(under), _label_end(node, "below")]
+        return [*_accent_base(base), "with", *_speak(over), "above and", *below]
     return [*_accent_base(base), "with", *_speak(under), "below and", *above]
 
 
@@ -2172,12 +2197,16 @@ def _nuclide(kids: list[ET.Element], i: int) -> tuple[list[str], int] | None:
         excited = bool(siblings) and _is_excited(siblings[-1])
         if excited:  # the star hangs on the last letters: `Ni^*`, `H` then `e^*`
             siblings = [*siblings[:-1], siblings[-1][0]]
+        lowered = siblings[-1] if used == 1 and siblings and siblings[-1].tag == "msub" else None
+        if lowered is not None and len(numbers[0] or "") > 1:  # (`{}^3H_4` is an atom's state)
+            siblings = [lowered[0]]
         parts = [_letters(k) for k in siblings]
         if len(parts) < used or any(p is None for p in parts):
             continue
         words = nuclide_words("".join(p for p in parts if p), *numbers, excited=excited)
         if words is not None:
-            return [words], used + 1
+            sub = _sub_words(lowered[1], followed=len(kids) > i + 2) if lowered is not None else []
+            return [words, *sub], used + 1
     return None
 
 
@@ -2267,8 +2296,13 @@ def _starts_element_after_space(before: str, piece: str) -> bool:
     was written. The compound units that read across a space (`N m`, `Pa s`, `kW h`, `V A`,
     `A h`, `W s`, `N s`) all end in a letter that is not an element symbol, so none of them
     stops here. Inside the parentheses of a quotient (`J/(mol K)`, `L atm/(mol K)`) it does
-    not stop: the product of the two is what the parentheses say (`_unit_run`)."""
-    return before.endswith(" ") and len(piece.strip()) == 1 and piece.strip() in ELEMENTS
+    not stop: the product of the two is what the parentheses say (`_unit_run`). Nor does the
+    kelvin of a quotient written without them (`J/mol K`), but `mg/L K` is potassium: an amount
+    of substance over something is an amount of a substance."""
+    if not (before.endswith(" ") and len(piece.strip()) == 1 and piece.strip() in ELEMENTS):
+        return False
+    above = before.partition("/")[0].strip()
+    return not (piece.strip() == "K" and "/" in before and not above.endswith(("g", "mol")))
 
 
 # A unit and the substance it is of, typed as one text ("mol K", "g C").
@@ -2292,7 +2326,7 @@ def _unit_run(kids: list[ET.Element], i: int, count: str) -> tuple[list[str], in
         piece = _unit_string(node, first=k == 0)
         inside = "".join(pieces).count("(") > "".join(pieces).count(")")  # `J/(mol K)`
         if piece is None or (
-            pieces and not inside and _starts_element_after_space(pieces[-1], piece)
+            pieces and not inside and _starts_element_after_space("".join(pieces), piece)
         ):
             break
         pieces.append(piece)
@@ -2448,6 +2482,8 @@ def _measured_unit(kids: list[ET.Element], i: int) -> tuple[list[str], int] | No
     if not speech_chem.is_element(kids[i]):
         return found
     if "." not in count:
+        if found[1] == 1 and _text_of(kids[i]) == "H" and kids[i - 1].tag == "mn":
+            return None  # hydrogens of a spectrum's peak look the same: the letter is both
         apart = bool(kids[i - 1].get(SPACED)) or _text_of(kids[i]) not in _COUNTED
         rest = kids[:i] + kids[i + found[1] :]
         return found if apart and not speech_chem.is_chem_row(rest) else None
@@ -2976,7 +3012,10 @@ def _mark_signs(kids: list[ET.Element]) -> None:
                 continue
             if after in {"(", "[", "{"}:
                 kid.set(_BEFORE, "bracket")
-            elif _text_of(kid[0]) in set("δΔε") and _text_of(_base_of(kids[i + 1])) in ELEMENTS:
+            elif (
+                _text_of(kid[0]) in set("δΔε")  # (or a symbol: `\mathrm{C^{18}O}`)
+                or (kid.get(CHEMISTRY) and _text_of(kid[0]) in ELEMENTS)
+            ) and _text_of(_base_of(kids[i + 1])) in ELEMENTS:
                 kid.set(_BEFORE, "element")
         elif text == "." and i + 1 < len(kids) and _repeats(kids[i + 1]):
             if _no_operand_before(kids, i) or _text_of(kids[i - 1]).isdigit():
@@ -3374,6 +3413,9 @@ _LABELLED = {
 }
 
 
+_NOBLE_GASES = frozenset({"He", "Ne", "Ar", "Kr", "Xe", "Rn"})
+
+
 def _mark_indices(root: ET.Element, rows: list[list[ET.Element]]) -> None:
     r"""Mark each superscript the rest of the expression shows to be an index: i, j or a Greek
     letter that is lowered elsewhere (`v^i v_i`, `g^{\alpha\beta} g_{\beta\gamma}`), stands on
@@ -3409,7 +3451,12 @@ def _mark_indices(root: ET.Element, rows: list[list[ET.Element]]) -> None:
         and a.tag == "mn"
         and _text_of(a) in set("1234567")
     ]
-    for node in shells if len(shells) > 1 else []:
+    after_core = any(
+        [_text_of(a), _text_of(c)] == ["[", "]"] and _text_of(b) in _NOBLE_GASES
+        for row in rows
+        for a, b, c in zip(row, row[1:], row[2:], strict=False)
+    )
+    for node in shells if after_core or len(shells) > 1 else []:
         node.set(_BEFORE, "index")
     for node in raised:
         letters = [_text_of(leaf) for leaf in node[-1].iter() if leaf.tag in _TOKENS]
@@ -3568,7 +3615,8 @@ def _speak_children(node: ET.Element) -> list[str]:
     kids = list(node)
     _mark_row(kids)
     chemistry = speech_chem.is_chem_row(kids)
-    bonds = None if chemistry else speech_chem.lone_bonds(kids)
+    lines = speech_chem.line_words(kids, chemistry=chemistry)
+    names = _listed_names(kids)
     i = 0
     while i < len(kids):
         if i == len(kids) - 1 and _ends_a_proof(kids):
@@ -3582,10 +3630,12 @@ def _speak_children(node: ET.Element) -> list[str]:
                 _note_units(kids[i : i + found[1]], " ".join(found[0]))
         if found is None and chemistry and i + 1 < len(kids) and _measured_unit(kids, i + 1):
             found = _speak(kids[i]), 1  # the number of a measurement is not a coefficient
-        if found is None and chemistry:
+        if found is None and i in lines:
+            found = [lines[i]], 1
+        elif found is None and chemistry:
             found = speech_chem.read_at(kids, i, _speak)
         elif found is None:
-            found = speech_chem.capital_run_words(kids, i) or (([bonds[i]], 1) if bonds else None)
+            found = speech_chem.capital_run_words(kids, i)
         said, count = found or (_speak(kids[i]), 1)
         if i > 0 and _mixed_number(kids[i - 1], kids[i]):
             words.append("and")
@@ -3593,9 +3643,32 @@ def _speak_children(node: ET.Element) -> list[str]:
             words.append(",")  # `\\dot{r} \\cdot v`: a dot above, then the product's
         words += said
         i += count
-        if i < len(kids) and kids[i - 1].get(SPACED) == WIDE and _pause_between(kids, i):
+        apart = i < len(kids) and (kids[i - 1].get(SPACED) == WIDE or i in names)
+        if apart and _pause_between(kids, i):
             words.append(",")
     return words
+
+
+def _listed_names(kids: list[ET.Element]) -> set[int]:
+    r"""The places after the spaces that part a list of names, one of them spelled by its letters
+    (`\mathit{vg}\ b\ \mathit{pr}`, three genes). Said without a pause they are one run of
+    letters."""
+    names = [kid[0] if kid.tag in _SCRIPTS and len(kid) else kid for kid in kids]
+    listed: set[int] = set()
+    start = 0
+    for end in range(1, len(kids) + 1):
+        together = end < len(kids) and kids[end - 1].get(SPACED)
+        if together and names[end - 1].tag == names[end].tag == "mi":
+            continue
+        if end - start > 1 and any(
+            name.get("mathvariant") == "italic"
+            and len(_text_of(name)) > 1
+            and not _is_known_word(name, _text_of(name))
+            for name in names[start:end]
+        ):
+            listed.update(range(start + 1, end))
+        start = end
+    return listed
 
 
 def _ends_a_proof(kids: list[ET.Element]) -> bool:
@@ -3644,6 +3717,7 @@ def _speak(node: ET.Element) -> list[str]:
 
 
 _SPACE_BEFORE_PUNCT = re.compile(r"\s+([;:,])")
+_REPEATED_PAUSE = re.compile(r",(?:\s*,)+")
 
 
 def _restore_upright_symbols(root: ET.Element) -> None:
@@ -3804,9 +3878,5 @@ def _say(root: ET.Element, readings: Mapping[str, str] | None) -> str:
         _CONTINUED.reset(after_any)
         _FOLLOWED.reset(followed)
         _READINGS.reset(token)
-    said: list[str] = []
-    for word in words:
-        if word and not (word == "," and said and said[-1].endswith(",")):  # one pause, not two
-            said.append(word)
-    text = " ".join(said)
-    return _SPACE_BEFORE_PUNCT.sub(r"\1", " ".join(text.split()))
+    text = _SPACE_BEFORE_PUNCT.sub(r"\1", " ".join(" ".join(words).split()))
+    return _REPEATED_PAUSE.sub(",", text)  # one pause, not two

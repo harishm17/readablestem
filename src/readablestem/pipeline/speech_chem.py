@@ -48,8 +48,16 @@ import re
 import xml.etree.ElementTree as ET
 from collections.abc import Callable
 
-from readablestem.eval.equations import APPLIED, CHEMISTRY, SPACED
+from readablestem.eval.equations import APPLIED, CHEMISTRY, SPACED, TIGHT, WIDE, WORD
 from readablestem.pipeline.chem_mathml import has_evidence
+from readablestem.pipeline.chem_valence import (
+    LONE_PAIR,
+    REST_GROUPS,
+    Piece,
+    is_nonmetal,
+    never_bonds,
+    piece,
+)
 from readablestem.pipeline.hyphens import words
 from readablestem.pipeline.speech_nuclides import ELEMENTS, element_symbols, nuclide_words
 from readablestem.pipeline.speech_units import unit_words
@@ -66,6 +74,7 @@ _ELECTRON = re.compile(r"^(\d*)e$")
 _SIGNS = {"+": "plus", "−": "minus", "–": "minus", "-": "minus"}
 _SCRIPTS = {"msub", "msup", "msubsup"}
 CONCENTRATION = "data-concentration"
+ARROW_LABEL = "data-arrow-label"
 Speak = Callable[[ET.Element], list[str]]
 
 
@@ -83,7 +92,7 @@ def is_element(node: ET.Element) -> bool:
     carries a charge or a count, `group_element_symbols`), or an `mtext` that does. Italic
     letters are variables. A name the markup applied to an argument is a function, not a symbol
     (`2\\Pr_x f`: `Pr` is also praseodymium); the mark is on the name under a script too."""
-    if node.get(APPLIED):
+    if node.get(APPLIED) or node.get(WORD):
         return False
     if node.get(CONCENTRATION):
         return True
@@ -101,7 +110,7 @@ def is_element(node: ET.Element) -> bool:
 def _formula_text(node: ET.Element) -> list[str] | None:
     """The element symbols of an `mtext` that holds a formula the way OpenStax writes one
     ("2H", "NaCl", "HSO"), or None."""
-    if node.tag != "mtext":
+    if node.tag != "mtext" or node.get(WORD):
         return None
     match = _MTEXT_FORMULA.match(_text(node))
     if not match:
@@ -264,6 +273,21 @@ def _bracket(kids: list[ET.Element], i: int) -> list[ET.Element]:
 def _base(node: ET.Element) -> ET.Element:
     """The token a script hangs on, or `node`."""
     while len(node) and (node.tag in _SCRIPTS or (node.tag == "mrow" and len(node) == 1)):
+        node = node[0]
+    return node
+
+
+def mark_arrow_labels(root: ET.Element) -> None:
+    """Mark what is written over and under an arrow: `-H_2O` there is what the reaction loses."""
+    for node in root.iter():
+        if node.tag in {"mover", "munder", "munderover"} and _arrow_words(_base_under(node)):
+            for label in node[1:]:
+                for part in label.iter():
+                    part.set(ARROW_LABEL, "true")
+
+
+def _base_under(node: ET.Element) -> ET.Element:
+    while node.tag in {"mover", "munder", "munderover"} and len(node):
         node = node[0]
     return node
 
@@ -638,49 +662,233 @@ _BONDS = {"−": "single bond", "–": "single bond", "-": "single bond", "—":
 _BONDS |= {"=": "double bond", "≡": "triple bond"}
 
 
-def _bond(kids: list[ET.Element], i: int) -> str | None:
-    """A line between two uncharged species of a formula (`CH_3-CH_2-OH`) is a bond, not a
-    minus sign; so is one beside the R that stands for the rest of a molecule, or before a
-    species with its mass number (`R'-{}^{16}O-P`), or the one a group in brackets hangs on
-    (`(-OH)`, `(=O)`). Two or three lines are a bond beside carbon in a row that is one formula,
-    with no sum, count or arrow in it (`H_2C=CH_2`, never `NO_2 = N_2O_4`)."""
-    bond = _BONDS.get(_text(kids[i])) if kids[i].tag == "mo" else None
-    if bond is None or not 0 < i < len(kids) - 1:
+def _bond(kids: list[ET.Element], i: int, groups: dict[int, int], *, sums: bool) -> str | None:
+    """The bond a line in a row of chemistry is, by what touches it: a species or the R that stands
+    for the rest of a molecule on both sides, or a species with its mass number after it
+    (`R'-{}^{16}O-P`); a group in brackets hangs on the symbol before it (`C(CH_3)=CH_2`). Two
+    lines are one beside carbon in a row that is one formula, with no sum or count in it
+    (`H_2C=CH_2`, never `NO_2 = N_2O_4`)."""
+    if not 0 < i < len(kids) - 1 or kids[i - 1].get(SPACED) == WIDE:
         return None
-    before, after = kids[i - 1], kids[i + 1]
-    hangs = _text(before) == "(" and i + 2 < len(kids) and _text(kids[-1]) == ")"
-    if not (hangs or _bonded(before)) or not (_bonded(after) or _mass_number(kids, i + 1)):
+    before, after = kids[max(groups.get(i - 1, i) - 1, 0)], kids[i + 1]
+    if not _bonded(before) or not (_bonded(after) or _mass_number(kids, i + 1)):
         return None
-    if bond == "single bond" or hangs:
+    bond = _BONDS[_text(kids[i])]
+    if bond != "double bond":
         return bond
-    if bond == "triple bond":
-        return bond
-    arrow = any(map(_is_arrow, kids))  # beside it a `=` is no reaction sign
-    sums = not arrow and any(_text(kid) == "+" or _is_count(kid) for kid in kids)
     carbon = any("C" in (element_symbols(_letters(_text(kid))) or []) for kid in (before, after))
     return bond if carbon and not sums else None
 
 
-def lone_bonds(kids: list[ET.Element]) -> list[str] | None:
-    r"""`\text{C}-\text{C}`, `\mathrm{Co-Cl}`: nothing in the formula but upright symbols and the
-    lines between them, one of them carbon or of two letters (`\mathrm{B}-\mathrm{V}` can be a
-    difference), is a bond; its symbols are said as in any formula. What each of `kids` is said
-    as, or None for any other row: asked once for a row, never for each of its children."""
-    symbols, lines = kids[::2], kids[1::2]
-    if len(kids) < 3 or len(symbols) == len(lines):
-        return None
-    if len(kids) == 3 and _text(kids[1]) == "≡" and all(map(_is_species_token, symbols)):
-        bonds = ["triple bond"]  # (N≡N)
+def _groups(kids: list[ET.Element]) -> dict[int, int]:
+    """Where each closing bracket of a row was opened."""
+    opened: list[int] = []
+    groups: dict[int, int] = {}
+    for i, kid in enumerate(kids):
+        if kid.tag == "mo" and _text(kid) == "(":
+            opened.append(i)
+        elif kid.tag == "mo" and _text(kid) == ")" and opened:
+            groups[i] = opened.pop()
+    return groups
+
+
+def _chains(kids: list[ET.Element]) -> list[tuple[int, int]]:
+    """The runs of a row (first sibling, one past the last) that signs, brackets and wide spaces
+    do not part: a formula with the lines in it. What a pair of brackets holds is a run of its
+    own too."""
+    runs: list[tuple[int, int]] = []
+    starts = [0]
+    for i, kid in enumerate(kids):
+        text = _text(kid) if kid.tag == "mo" else ""
+        if text in {"(", "["}:
+            starts.append(i + 1)
+        elif text in {")", "]"} and len(starts) > 1:
+            runs.append((starts.pop(), i))
+        elif text and text not in _BONDS:
+            runs.append((starts[-1], i))
+            starts[-1] = i + 1
+        if kid.get(SPACED) == WIDE and starts[-1] <= i:
+            runs.append((starts[-1], i + 1))
+            starts[-1] = i + 1
+    runs += [(start, len(kids)) for start in starts]
+    return [(start, end) for start, end in runs if start < end]
+
+
+def _parted_by_lines(
+    kids: list[ET.Element], start: int, end: int
+) -> tuple[list[int], list[list[ET.Element]]]:
+    """The lines of a run outside its brackets, and what stands before, between and after them."""
+    lines: list[int] = []
+    pieces: list[list[ET.Element]] = [[]]
+    depth = 0
+    for i in range(start, end):
+        text = _text(kids[i]) if kids[i].tag == "mo" else ""
+        depth += (text in {"(", "["}) - (text in {")", "]"})
+        if depth == 0 and text in _BONDS:
+            lines.append(i)
+            pieces.append([])
+        else:
+            pieces[-1].append(kids[i])
+    return lines, pieces
+
+
+_ORDERS = {"single bond": 1, "double bond": 2, "triple bond": 3}
+
+
+def _all_take(kids: list[ET.Element], lines: list[int], pieces: list[Piece | None]) -> bool:
+    """Has every piece the places free that the lines beside it need? The first and the last are
+    None where the run opens or ends with a line. A lone symbol stands for an atom of any
+    molecule, but not where a line opens the run: there every place is drawn."""
+    orders = [0, *(_ORDERS[_BONDS[_text(kids[i])]] for i in lines), 0]
+    return all(
+        piece is None
+        or (pieces[0] is not None and len(piece.atoms) == 1 == piece.atoms[0][1])
+        or piece.takes(a + b)
+        for piece, a, b in zip(pieces, orders, orders[1:], strict=False)
+    )
+
+
+def _is_pair(before: list[ET.Element], after: list[ET.Element]) -> bool:
+    """Two metals, or two nuclides (`{}^{87}\\mathrm{Rb}-{}^{87}\\mathrm{Sr}`): a line between them
+    names a pair at least as often as a bond."""
+    if len(before) == len(after) == 1:
+        return all(never_bonds(_text(side[0])) for side in (before, after))
+    return len(before) > 1 and len(after) > 1 and all(map(_on_nothing, (before[-2], after[0])))
+
+
+def _opens(kids: list[ET.Element], start: int, pieces: list[Piece | None]) -> bool:
+    """Is the line a run opens with the free place of a substituent (`-CH_3`, `(=O)`, `-CH_2-`)?
+    It opens the row, a bracket or an item of a list, what follows has that place free, and it
+    is not what a reaction loses, written over its arrow (`-H`)."""
+    first = pieces[1]
+    before = _text(kids[start - 1]) if start else ""
+    return (
+        first is not None
+        and before in {"", ",", "(", "["}
+        and not kids[start].get(ARROW_LABEL)
+        and all(piece is not None for piece in pieces[1:-1])
+        and first.atoms != (("H", 1),)
+    )
+
+
+def line_words(kids: list[ET.Element], *, chemistry: bool) -> dict[int, str]:
+    r"""What each line between symbols is (`-`, `=`, `\equiv`), by its place in the row; asked once
+    for a row, never for each of its children. A line is a bond where what stands beside it has a
+    bond to give (`chem_valence`): between two parts of a molecule (`CH_3-CH_2-OH`) and at the
+    open end of one (`-CH_3`). Between two whole molecules (`CO_2-CH_4`), two metals or two
+    nuclides it only joins two names, a hyphen. A row that is no chemistry says more, or its
+    lines stay signs (`_lone_lines`). A line that is not in the answer is the sign it prints."""
+    if not any(kid.tag == "mo" and _text(kid) in _BONDS for kid in kids):
+        return {}
+    if not chemistry:
+        return _lone_lines(kids)
+    arrow = any(map(_is_arrow, kids))  # beside it a `=` is no reaction sign
+    plus = any(_text(kid) == "+" or _is_count(kid) for kid in kids)
+    groups = _groups(kids)
+    said: dict[int, str] = {}
+    for start, end in _chains(kids):
+        lines, parts = _parted_by_lines(kids, start, end)
+        if not lines:
+            continue
+        counted = bool(parts[0]) and _is_count(parts[0][0])
+        pieces = [piece(part) for part in (parts[0][counted:], *parts[1:])]
+        fits = not plus and not arrow and _all_take(kids, lines, pieces)
+        first, last = pieces[0], pieces[-1]
+        names = first is not None and last is not None and first.whole and last.whole
+        opens = fits and lines[0] == start and _opens(kids, start, pieces)
+        found = len(said)
+        for i, before, after in zip(lines, parts, parts[1:], strict=False):
+            bond = _bond(kids, i, groups, sums=plus and not arrow)
+            if opens or (fits and before and after and all(pieces) and not names):
+                bond = _BONDS[_text(kids[i])]
+            if bond == "single bond" and (names or _is_pair(before, after)):
+                bond = "hyphen"
+            if bond is not None:
+                said[i] = bond
+        if len(said) == found or plus:
+            continue
+        for i, before, after in zip(lines, parts, parts[1:], strict=False):
+            # one formula, one kind of line: `C{\\equiv}C-C_a-N` has no minus in it
+            symbols = bool(before and after) and _is_symbol(before[0]) and _is_symbol(after[0])
+            if symbols and _BONDS[_text(kids[i])] == "single bond":
+                said.setdefault(i, "single bond")
+            if said.get(i, "hyphen") != "hyphen":  # the R of a bond is no "cap R"
+                rest = (j for j in (i - 1, i + 1) if 0 <= j < len(kids) and _is_rest(kids[j]))
+                said |= dict.fromkeys(rest, "R")
+    return said
+
+
+def _is_symbol(node: ET.Element) -> bool:
+    """An upright symbol, of an element or not (`Cb`, a carbon with its label)."""
+    token = node[0] if node.tag in _SCRIPTS and len(node) else node
+    variant = token.get("mathvariant")
+    named = token.tag == "mi" and len(_text(token)) > 1 and variant is None
+    return token.tag == "mtext" or variant == "normal" or named
+
+
+def _is_rest(node: ET.Element) -> bool:
+    return _upright_letter(node) and _text(node) == "R"
+
+
+def _lone_lines(kids: list[ET.Element]) -> dict[int, str]:
+    r"""`\text{C}-\text{C}`, `\mathrm{Co-Cl}`, `\mathrm{RC{\equiv}N}`: nothing in the row but
+    upright symbols and lines, which is no evidence of chemistry by itself: `\mathrm{B-V}` can be a
+    difference and `\mathrm{PC}=\mathrm{PB}` two lengths. The lines are bonds when each symbol
+    stands alone and one is carbon or of two letters; when one is a triple line, or a double one
+    in braces of its own (`{=}`, a line and no relation), between atoms that can have it; and when
+    one opens the row and is in such braces or stands before a halogen. Single lines in braces
+    are at least no minus. The symbols are said as in any formula."""
+    lines, parts = _parted_by_lines(kids, 0, len(kids))
+    pieces = [piece(part) for part in parts]
+    if any(p is None for p in pieces[1:-1]) or any(
+        k.tag not in {"mi", "mo", "mtext"} and not _lone_pair_words(k) for k in kids
+    ):
+        return {}
+    if any(part and p is None for part, p in zip(parts, pieces, strict=True)) or pieces[-1] is None:
+        return {}
+    bonds = [_BONDS[_text(kids[i])] for i in lines]
+    symbols = [atom for p in pieces if p for atom, _ in p.atoms]
+    opened = pieces[0] is None
+    alone = not opened and all(p is not None and len(p.atoms) == 1 for p in pieces)
+    if alone and all(symbol in ELEMENTS for symbol in symbols):
+        sure = "C" in symbols or (
+            set(bonds) == {"single bond"} and any(len(symbol) == 2 for symbol in symbols)
+        )
+        sure = sure or bonds == ["triple bond"]  # (N≡N)
     else:
-        if not all(map(is_element, symbols)):
-            return None
-        carbon = any(_text(kid) == "C" for kid in symbols)
-        if not carbon and not any(len(_text(kid)) == 2 for kid in symbols):
-            return None
-        bonds = [_BONDS.get(_text(kid), "") for kid in lines]
-        if "" in bonds or (set(bonds) != {"single bond"} and not carbon):
-            return None  # two or three lines are a bond beside carbon; `\text{B} = \text{V}` is not
-    return [bonds[i // 2] if i % 2 else _letters(_text(kid)) for i, kid in enumerate(kids)]
+        sure = False
+    if not sure and _all_take(kids, lines, pieces):
+        sure = any(
+            _can_hold(bond, before, after, tight=bool(kids[i].get(TIGHT)))
+            for i, bond, before, after in zip(lines, bonds, pieces, pieces[1:], strict=False)
+        )
+        first = pieces[1] if opened and pieces[1] and _opens(kids, 0, pieces) else None
+        halogen = first is not None and first.atoms in {(("Cl", 1),), (("Br", 1),)}
+        sure = (
+            sure
+            or halogen
+            or (first is not None and len(first.atoms) > 1 and bool(kids[0].get(TIGHT)))
+        )
+    if not sure:
+        if opened or not all(kids[i].get(TIGHT) for i in lines) or set(bonds) != {"single bond"}:
+            return {}
+        bonds = ["hyphen"] * len(lines)
+    said = {
+        i: " ".join(_lone_pair_words(kid) or [_letters(_text(kid))]) for i, kid in enumerate(kids)
+    }
+    for i, bond, before, after in zip(lines, bonds, parts, parts[1:], strict=False):
+        said[i] = "hyphen" if bond == "single bond" and _is_pair(before, after) else bond
+    return said
+
+
+def _can_hold(bond: str, before: Piece | None, after: Piece | None, *, tight: bool) -> bool:
+    """Is a line that is more than one bond between two atoms that make it?"""
+    if before is None or after is None or bond == "single bond":
+        return False
+    ends = before.atoms[-1][0], after.atoms[0][0]
+    if bond == "triple bond":
+        return all(symbol in {"C", "N", "O"} for symbol in ends)
+    return tight and all(map(is_nonmetal, ends))
 
 
 def _joins(kids: list[ET.Element], i: int) -> bool:
@@ -698,7 +906,7 @@ def _bonded(node: ET.Element) -> bool:
     if node.tag == "msub":
         return _scripted_species(node)
     rest = node[0] if node.tag == "msup" and _text(node[-1]) in {"′", "″"} else node
-    if rest.tag in {"mi", "mtext"} and _text(rest) in {"R", "Ph", "Nu", "Me", "Et", "Ar"}:
+    if rest.tag in {"mi", "mtext"} and _text(rest) in REST_GROUPS:
         return rest.tag == "mtext" or rest.get("mathvariant") == "normal"
     return _is_species_token(node) and not _is_electron(node)
 
@@ -710,7 +918,7 @@ def _mass_number(kids: list[ET.Element], i: int) -> bool:
     return raised and _text(node[1]).isdigit() and i + 1 < len(kids) and _bonded(kids[i + 1])
 
 
-def _over_arrow(node: ET.Element) -> list[str] | None:
+def _over_arrow(node: ET.Element, speak: Speak) -> list[str] | None:
     """An arrow with a label over it: "reacts, with heat, to form"."""
     if node.tag != "mover" or len(node) != 2:
         return None
@@ -718,7 +926,7 @@ def _over_arrow(node: ET.Element) -> list[str] | None:
     label = _text(node[1])
     if arrow is None or not label:
         return None
-    with_ = "with heat" if label in _HEAT else f"with {label}"
+    with_ = "with heat" if label in _HEAT else " ".join(["with", *speak(node[1])])
     if arrow == ["reacts to form"]:
         return ["reacts,", with_ + ", to form"]
     if arrow == ["is in equilibrium with"]:
@@ -766,9 +974,10 @@ def _holds_species(node: ET.Element) -> bool:
 def _read_row(kids: list[ET.Element], speak: Speak) -> list[str]:
     """The words of a row already known to be chemistry."""
     words: list[str] = []
+    lines = line_words(kids, chemistry=True)
     i = 0
     while i < len(kids):
-        found = read_at(kids, i, speak)
+        found = ([lines[i]], 1) if i in lines else read_at(kids, i, speak)
         if found is None:
             words += speak(kids[i])
             i += 1
@@ -786,7 +995,25 @@ def _pause_after_charge(kids: list[ET.Element], i: int) -> bool:
         return False
     following = kids[i + 1]
     sign = following.tag == "mo" and _text(following) == "+"
+    sign = sign or _is_charge_script(following)  # of what comes after it
     return sign or following.tag == "mmultiscripts" or starts_species(kids, i + 1)
+
+
+def _lone_pair_words(node: ET.Element) -> list[str] | None:
+    """`C{:}^{\\ominus}`: a colon carries no charge, so these dots are the electrons of the symbol
+    before them."""
+    if node.tag != "msup" or len(node) != 2 or _text(node[0]) != LONE_PAIR:
+        return None
+    circled = {"⊖": ["circled minus"], "⊕": ["circled plus"]}.get(_text(node[1]))
+    charge = circled or _charge_words(node[1])
+    return ["lone pair,", *charge] if charge else None
+
+
+def _takes_charge(node: ET.Element) -> bool:
+    """A species with no charge yet: one printed after an ion belongs to what follows it
+    (`\\mathrm{Na^+\\,^-NH_2}`)."""
+    charged = node.tag in {"msup", "msubsup"} and _charge_words(node[-1]) is not None
+    return _ends_species(node) and not charged
 
 
 def _is_coefficient(kids: list[ET.Element], i: int) -> bool:
@@ -814,10 +1041,13 @@ def read_at(kids: list[ET.Element], i: int, speak: Speak) -> tuple[list[str], in
         # two species and not a charge ("A g plus aqueous, plus C l minus aqueous").
         more = i + state[1] < len(kids)
         return [state[0] + ("," if more else "")], state[1]
+    pair = _lone_pair_words(node) if i > 0 and _is_symbol(kids[i - 1]) else None
+    if pair is not None:
+        return [*pair, *([","] if _pause_after_charge(kids, i) else [])], 1
     concentration = _concentration(kids, i, speak)
     if concentration is not None:
         return concentration
-    if i > 0 and _ends_species(kids[i - 1]) and _is_charge_script(node):
+    if i > 0 and _takes_charge(kids[i - 1]) and _is_charge_script(node):
         charge = _charge_words(node[1]) or []
         if _pause_after_charge(kids, i):
             charge[-1] += ","
@@ -829,16 +1059,17 @@ def read_at(kids: list[ET.Element], i: int, speak: Speak) -> tuple[list[str], in
         return scripted, 1
     if _is_species_token(node):
         return _species_words(node), 1
-    arrow = _over_arrow(node) or _arrow_words(node)
+    arrow = _over_arrow(node, speak) or _arrow_words(node)
     if arrow is not None and _reacts(kids, i):
         return arrow, 1
     if _couple(kids, i):
         return ["slash"], 1
-    bond = _bond(kids, i)
-    if bond is not None:
-        return [bond], 1
     if _joins(kids, i):
         return ["dot"], 1
+    if node.tag == "mo":  # the salt bridge of a cell; `AB \\parallel CD` is no chemistry
+        bars = 1 if _text(node) in {"∥", "‖"} else 2 * (_text(node) == "|")
+        if bars == 1 or (bars and i + 1 < len(kids) and _text(kids[i + 1]) == "|"):
+            return ["double vertical bar"], bars
     mark = _PRODUCT_MARKS.get(_text(node)) if node.tag in {"mo", "mi"} else None
     if mark and i > 0 and (_ends_species(kids[i - 1]) or _ends_with_state(kids, i - 1)):
         return [mark], 1
@@ -846,7 +1077,8 @@ def read_at(kids: list[ET.Element], i: int, speak: Speak) -> tuple[list[str], in
 
 
 def _is_arrow(node: ET.Element) -> bool:
-    return _arrow_words(node) is not None or _over_arrow(node) is not None
+    base = node[0] if node.tag == "mover" and len(node) == 2 and _text(node[1]) else node
+    return _arrow_words(base) is not None
 
 
 def _cell_parts(cell: ET.Element) -> list[ET.Element]:

@@ -478,6 +478,25 @@ def _indexed(root: ET.Element) -> set[int]:
     return {id(node) for node, letters in scripted if letters in indexed}
 
 
+def _ion_out_of_braces(node: ET.Element) -> list[ET.Element]:
+    """`\\mathrm{SO_4}^{2-}`, an ion with its charge on the braces round its formula, as
+    `\\mathrm{SO_4^{2-}}`: the charge on the last symbol, beside its count."""
+    if _local(node) != "msup" or len(node) != 2 or not _charge(node[1]):
+        return [node]
+    held = node[0]
+    while _local(held) == "mrow" and len(held) == 1:
+        held = held[0]
+    parts = list(held) if _local(held) == "mrow" else [held]
+    symbols = [part[0] if _local(part) == "msub" and len(part) == 2 else part for part in parts]
+    if not parts or symbols[-1] is parts[-1] or not all(_symbols(_bare(s)) for s in symbols):
+        return [node]
+    if not all(_count(_bare(p[1])) for p, s in zip(parts, symbols, strict=True) if p is not s):
+        return [node]
+    ion = _like(node, "msubsup")
+    ion.extend([*parts[-1], node[1]])
+    return [*parts[:-1], ion]
+
+
 def _ungrouped(node: ET.Element, indexed: set[int]) -> ET.Element:
     """A row member with the groups braces add taken off, so that every spelling of a symbol
     reads the same: `\\mathrm{H}_{2}\\mathrm{O}` (written `{\\mathrm H}_{2}{\\mathrm O}`, an
@@ -533,7 +552,7 @@ def _split_ion(letter: ET.Element, script: ET.Element) -> ET.Element | None:
 def _merge_letter_pairs(kids: list[ET.Element], indexed: set[int]) -> list[ET.Element]:
     """`N` `a` (two upright letters in a row, as `\\mathrm{NaCl}` is written) as one `Na`,
     after the groups of braces are taken off (`_ungrouped`)."""
-    kids = [_ungrouped(k, indexed) for k in kids]
+    kids = [_ungrouped(part, indexed) for k in kids for part in _ion_out_of_braces(k)]
     if len(kids) > 1:  # a token on its own may be the base of a script, which then parts it
         kids = [part for k in kids for part in _parted(k)]
     kids = _whole_words(kids)

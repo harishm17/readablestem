@@ -73,7 +73,8 @@ way. It is idempotent and changes no stored record.
    which MathCAT (NVDA, JAWS) reads "25 cap c pre super degrees": a degree sign on an empty
    base before C or F is one upright token with the letter (`<mi>°C</mi>`, "degrees
    celsius"), and one after a number (and a space) is the number's superscript, as
-   `30^\\circ` writes it ("30 degrees") (`_fold_degrees`). Kelvin takes no degree sign, and a
+   `30^\\circ` writes it ("30 degrees") (`_fold_degrees`); one typed after a letter (`E°`) is
+   raised on it, as `E^\\circ` is. Kelvin takes no degree sign, and a
    nuclide's numbers on an empty base (`{}^{12}\\mathrm{C}`) stay: both engines read them.
 7. Nothing in a quantity is a function. A unit or species written upright or as text, with a
    number and a space before it (`4.7\\,\\mathrm{g}\\,\\mathrm{K}`, `28.35 g glycine`), and a
@@ -93,6 +94,12 @@ way. It is idempotent and changes no stored record.
 9. A compound unit typed as one text in a measurement (`3\\,\\text{m/s}^2`) is one text for each
    unit and an operator for each sign, with a power on the last unit (`_split_unit_texts`).
    MathCAT names one unit to a token, and spells the whole ("m/ss").
+10. A script stands on what it belongs to. TeX hangs `^{18}` on whatever is typed before it: the
+   minus of `^{16}\\mathrm{O}-^{18}\\mathrm{O}`, the delta of `\\delta^{18}\\mathrm{O}`, the bracket
+   of `(\\alpha,\\gamma)^{19}\\mathrm{Ne}`. One that belongs to the element after it gets the empty
+   base `{}^{18}` writes (`free_scripts`), so both spellings are one formula in the page, the
+   exports and the speech. It runs before the chemistry too (`shape_general`), which makes the
+   nuclide of it.
 
 What was checked and needs no change: `mtable` rows and columns (pmatrix, bmatrix, vmatrix,
 cases, aligned) are spoken as matrices, determinants, cases and lines by both engines, and
@@ -125,8 +132,8 @@ from readablestem.core.mathml_intent import (
     TYPED_EMPTY_CELL,
 )
 from readablestem.core.tex_functions import FUNCTION_NAMES
-from readablestem.pipeline.chem_mathml import has_evidence
-from readablestem.pipeline.speech_nuclides import ELEMENTS, element_symbols
+from readablestem.pipeline.chem_mathml import ARROW_HEADS, has_evidence
+from readablestem.pipeline.speech_nuclides import ELEMENTS, element_symbols, nuclide_words
 from readablestem.pipeline.speech_units import is_unit_symbol, unit_words
 
 RING = "∘"
@@ -221,6 +228,7 @@ def _is_sized_null_delimiter(node: ET.Element) -> bool:
 
 def shape_general(root: ET.Element) -> None:
     """Apply the fixes above to a converted `math` tree, in place."""
+    free_scripts(root)
     for node in list(root.iter()):
         _join_struck_relations(node)
         _record_slash(node)
@@ -882,6 +890,29 @@ def _scale_letter(node: ET.Element | None) -> str | None:
     return letter if known else None
 
 
+def _typed_degree(
+    node: ET.Element, before: list[ET.Element], following: ET.Element | None
+) -> ET.Element | None:
+    """The degree sign typed after a letter (`E°`, `E°_{cell}`) raised on it, as `E^\\circ` writes
+    it, and the letter taken off `before`; None when it is not that."""
+    sign = node[0] if _local(node) == "msub" and len(node) == 2 else node
+    letter = before[-1] if before else None
+    if (
+        letter is None
+        or _local(sign) not in {"mi", "mo"}
+        or (sign.text or "").strip() != DEGREE
+        or _local(letter) not in {"mi", "mtext"}
+        or len((letter.text or "").strip()) != 1
+        or _scale_letter(following)
+    ):
+        return None
+    raised = ET.Element(_like_tag(node, "msup" if sign is node else "msubsup"))
+    mark = ET.Element(_as_operator(sign))
+    mark.text = DEGREE
+    raised.extend([before.pop(), *([] if sign is node else [node[1]]), mark])
+    return raised
+
+
 def _measures_an_angle(before: list[ET.Element]) -> bool:
     """Is a number of degrees after `before` an angle: a function's argument (`\\cos 30^\\circ F`)
     or one an angle sign names (`\\angle A = 90^\\circ C`)? The letter after it is a variable."""
@@ -900,7 +931,8 @@ def _fold_degrees(parent: ET.Element) -> None:
         kid = kids[index]
         base = _degree_base(kid)
         if base is None:
-            out.append(kid)
+            typed = _typed_degree(kid, out, kids[index + 1] if index + 1 < len(kids) else None)
+            out.append(kid if typed is None else typed)
             index += 1
             continue
         letter = _scale_letter(kids[index + 1] if index + 1 < len(kids) else None)
@@ -921,6 +953,145 @@ def _fold_degrees(parent: ET.Element) -> None:
         index += 1
     if len(out) != len(kids) or any(a is not b for a, b in zip(out, kids, strict=True)):
         parent[:] = out
+
+
+_JOINING_SIGNS = frozenset("+−-\u2013=≡·⋅•") | ARROW_HEADS
+_CHARGE = re.compile(r"\d*[+−-]")
+_DELTAS = frozenset("δΔεϵ")  # of an isotope ratio
+_LEAST_BY_LOOKS = 10  # a smaller number on a delta or a count is as well a power or a label
+
+
+def _sign(node: ET.Element) -> str:
+    """The operator `node` is, in braces or under a label too, else ""."""
+    while (_local(node) == "mrow" and len(node) == 1) or (
+        _local(node) in _OVER_UNDER and len(node)
+    ):
+        node = node[0]
+    return (node.text or "").strip() if _local(node) == "mo" else ""
+
+
+def _is_empty(node: ET.Element) -> bool:
+    return not len(node) and not (node.text or "").strip()
+
+
+def _symbols_after(row: list[ET.Element], index: int) -> list[str]:
+    """What the letters after `row[index]` may start with: `He` typed as two letters, `H`."""
+    rest = row[index + 1 :]
+    while rest and len(rest[0]) and _local(rest[0]) in _WRAPPERS | _SCRIPTS | {"mmultiscripts"}:
+        rest = [*list(rest[0])[: 1 if _local(rest[0]) not in _WRAPPERS else None], *rest[1:]]
+    if not rest or _local(rest[0]) not in {"mi", "mtext"}:
+        return []
+    text = (rest[0].text or "").strip()
+    after = _first_text(rest[1]).strip() if len(text) == 1 and len(rest) > 1 else ""
+    pair = [text + after] if len(after) == 1 and after.islower() else []
+    return [*pair, *(element_symbols(text) or [text])[:1]]
+
+
+def _follows_nuclide(row: list[ET.Element]) -> bool:
+    """Does `row` end with an element that has its mass number (`{}^{15}\\mathrm{O}`)?"""
+    while row and _local(row[-1]) in _WRAPPERS and len(row[-1]):
+        row = [*row[:-1], *row[-1]]
+    if row and _local(row[-1]) == "mmultiscripts":
+        return any(_local(kid) == "mprescripts" for kid in row[-1])
+    letters = 0
+    while letters < min(len(row), 2) and _local(row[-1 - letters]) in {"mi", "mtext"}:
+        letters += 1
+    before = row[-1 - letters] if 0 < letters < len(row) else None
+    return before is not None and _local(before) in _SCRIPTS and _is_empty(before[0])
+
+
+def _is_reaction(row: list[ET.Element], base: ET.Element) -> bool:
+    """Is `base`, or the bracket it closes, what went in and what came out of a nuclear reaction:
+    two things and a comma after a nuclide (`{}^{15}\\mathrm{O}(\\alpha,\\gamma)`)?"""
+    group = [*row, *base] if _local(base) == "mrow" else [*row, base]
+    depth = 0
+    for start in range(len(group) - 1, -1, -1):
+        sign = _sign(group[start])
+        depth += (sign == ")") - (sign == "(")
+        if depth <= 0:
+            break
+    else:
+        return False
+    signs = [_sign(kid) for kid in group[start:]]
+    if signs[0] != "(" or signs[-1] != ")" or signs.count(",") != 1:
+        return False
+    return _follows_nuclide(group[:start])
+
+
+def _is_count(node: ET.Element) -> bool:
+    """Is the lower script of `node` the count of an element (`\\mathrm{H_2^{18}O}`)?"""
+    if _local(node) not in {"msub", "msubsup"} or not "".join(node[1].itertext()).strip().isdigit():
+        return False
+    symbol = _only_child(node[0])
+    return _is_upright(symbol) and element_symbols((symbol.text or "").strip()) is not None
+
+
+def _belongs_after(row: list[ET.Element], index: int) -> bool:
+    """Do the scripts of `row[index]` belong to what follows it?"""
+    node = row[index]
+    base, sign = node[0], _sign(node[0])
+    if sign in _GROUP_OPENERS | {"/", ","}:
+        return True  # nothing is ever raised on these
+    if _local(node) == "msub" or index + 1 == len(row):
+        return False
+    mass = "".join(node[-1].itertext()).strip()
+    if _local(base) == "mspace" and _CHARGE.fullmatch(mass):  # `\\mathrm{Na^+\\,^-NH_2}`
+        return any(name in ELEMENTS for name in _symbols_after(row, index))
+    number = "".join(node[1].itertext()).strip() if _local(node) == "msubsup" else None
+    names = [
+        name
+        for name in _symbols_after(row, index)
+        if (name in ELEMENTS or number is not None or (name in {"n", "p"} and mass == "1"))
+        and mass.removesuffix("m").isdigit()
+        and nuclide_words(name, mass, number)
+    ]
+    if not names:
+        return False
+    if sign in _JOINING_SIGNS or _local(base) == "mspace":
+        return True
+    if sign == ")" or (_local(base) == "mrow" and len(base) and _sign(base[-1]) == ")"):
+        return _is_reaction(row[:index], base)
+    if number is None and _follows_nuclide([*row[:index], base]):
+        return True  # `{}^{12}\\mathrm{C}^{16}\\mathrm{O}`: the first has its own
+    if names[0] not in ELEMENTS or int(mass.removesuffix("m")) < _LEAST_BY_LOOKS:
+        return False
+    if number is None:
+        while _local(base) == "mrow" and len(base):
+            base = base[-1]
+        return (base.text or "").strip() in _DELTAS or _is_count(base)
+    return _is_count(node)  # `\\mathrm{H_2^{18}O}`: a charge has a sign
+
+
+def _like_tag(node: ET.Element, name: str) -> str:
+    return node.tag[: len(node.tag) - len(_local(node))] + name
+
+
+def free_scripts(root: ET.Element) -> None:
+    """Normal form rule 10, in place: the scripts that belong to what follows them, on an empty
+    base of their own."""
+    for parent in list(root.iter()):
+        if _local(parent) not in _ROW_PARENTS:
+            continue
+        index = 0
+        while index < len(parent):
+            node = parent[index]
+            if (
+                _local(node) in _SCRIPTS
+                and len(node) == (3 if _local(node) == "msubsup" else 2)
+                and (_local(node[0]) == "mspace" or not _is_empty(node[0]))
+                and _belongs_after(list(parent), index)
+            ):
+                base = node[0]
+                counted = _is_count(node)
+                node[0] = ET.Element(_like_tag(node, "mrow"))
+                if counted:
+                    below, count = ET.Element(_like_tag(node, "msub")), node[1]
+                    below.extend([base, count])
+                    node.remove(count)
+                    node.tag, base = _like_tag(node, "msup"), below
+                parent.insert(index, base)
+                index += 1
+            index += 1
 
 
 def _is_application(node: ET.Element) -> bool:
@@ -1089,6 +1260,7 @@ def mark_typed_empty_cells(root: ET.Element) -> None:
 
 def normal_form(root: ET.Element) -> None:
     """Write a `math` tree in the normal form (module docstring), in place."""
+    free_scripts(root)
     _bake_styles(root)
     words = root.get("intent") not in ALLOWED_INTENTS  # a formula keeps one `mi` per symbol
     for node in list(root.iter()):

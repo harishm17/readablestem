@@ -91,6 +91,12 @@ SOURCE = "data-source-token"
 # Kept, under `for_speech`, on a node of a row the shaping found to be chemistry
 # (`pipeline.chem_mathml`, the one place that decides it): the speech reads the answer.
 CHEMISTRY = "data-chemistry"
+# Kept, under `for_speech`, on a text the speech found to be a word (`In ` before `NH_3`): the
+# space that says so is not kept, and without it the letters are an element's symbol.
+WORD = "data-word"
+# Kept, under `for_speech`, on a sign that was alone in braces (`{=}`): a line set close to what
+# it stands between, and no relation or sum.
+TIGHT = "data-tight"
 ZERO_WIDTH = dict.fromkeys(map(ord, "\u200b\u200c\u200d\ufeff"), None)
 MO_ASCII_MAP = {"-": "\u2212", "'": "\u2032"}  # minus sign, prime
 TRAILING_PUNCT = {".", ",", ";"}
@@ -352,6 +358,8 @@ def _normalize_node(
         attrs[SOURCE] = elem.get(SOURCE, "")  # where the token stood (`SOURCE`)
     if for_speech and elem.get(CHEMISTRY):
         attrs[CHEMISTRY] = "true"
+    if for_speech:
+        attrs |= {mark: "true" for mark in (WORD, TIGHT) if elem.get(mark)}
     if for_speech and tag == "mtd" and elem.get(TYPED_EMPTY_CELL):
         attrs[TYPED_EMPTY_CELL] = "true"  # an entry the writer left empty, not spacing
     if for_speech and tag == "mtable" and elem.get(ALIGNED_ROWS):

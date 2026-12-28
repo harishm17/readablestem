@@ -146,7 +146,7 @@ def test_a_formula_or_a_reaction_on_its_own_carries_the_intent(source: str, inte
             r"\text{H}_2\text{O}",
         ),
         (r"\mathrm{Na^+}", r"\mathrm{Na}^{+}"),
-        (r"\mathrm{SO_4^{2-}}", r"\mathrm{SO}_4^{2-}"),
+        (r"\mathrm{SO_4^{2-}}", r"\mathrm{SO}_4^{2-}", r"\mathrm{SO_4}^{2-}"),
         (r"\mathrm{CO_2}", r"\mathrm{CO}_2", r"\mathrm{CO}_{2}"),
         (r"{}^{4}_{2}\text{He}", r"{}^{4}_{2}\mathrm{He}"),
         (

@@ -93,6 +93,29 @@ def say(latex: str) -> str:
             r"\ce{^{14}_{6}C -> ^{14}_{7}N + e-}",
             "carbon 14, atomic number 6 reacts to form nitrogen 14, atomic number 7 plus e minus",
         ),
+        # a line is a bond where what stands beside it has one to give, in one formula all of them
+        (r"\mathrm{RC \equiv N}", "R C triple bond N"),
+        (r"\mathrm{O{=}CH{-}CH_3}", "O double bond C H single bond C H 3"),
+        (
+            r"\mathrm{Ph{-}C({=}O){-}CH_3}",
+            "P h single bond C open parenthesis double bond O close parenthesis single bond C H 3",
+        ),
+        (
+            r"\mathrm{R{-}C{\equiv}C{:}^{\ominus}} \qquad \mathrm{R{-}CH_2{-}CH_3}",
+            "R single bond C triple bond C lone pair, circled minus,"
+            " R single bond C H 2 single bond C H 3",
+        ),
+        (r"-\mathrm{OH}, -\mathrm{CH_3}", "single bond O H comma single bond C H 3"),
+        # between whole molecules, metals or nuclides it joins two names
+        (r"\alpha_{\mathrm{CO_2-CH_4}}", "alpha sub C O 2 hyphen C H 4 end sub"),
+        (r"\mathrm{K-Ar}", "K hyphen A r"),
+        # a charge typed before its formula, after another ion
+        (r"\mathrm{Na^+\,^-NH_2}", "N a plus, superscript minus N H 2"),
+        # a word that is a symbol too
+        (
+            r"\mathrm{A} \xrightarrow{\text{In }\mathrm{NH_3}} \mathrm{B}",
+            "cap A right arrow with In N H 3 above, cap B",
+        ),
     ],
 )
 def test_chemistry_is_read_as_a_teacher_says_it(latex, speech):
@@ -171,6 +194,13 @@ def test_openstax_shaped_mathml_is_read_the_same_way(body, speech):
         (r"\mathrm{GET}_1(x)", "GET sub 1 end sub open parenthesis x close parenthesis"),
         (r"\mathrm{POP}(s)", "POP open parenthesis s close parenthesis"),
         (r"[\mathrm{A}]", "open bracket cap A close bracket"),  # no species in a bracket
+        # a line that is a minus, a relation or a ratio
+        (r"\mathrm{B-V}", "cap B minus cap V"),
+        (r"\mathrm{PC = PB}", "P C equals P B"),
+        (r"\mathrm{P \equiv Q}", "cap P is equivalent to cap Q"),
+        (r"-\mathrm{H_2O}", "minus H 2 O"),
+        (r"-\mathrm{Ca^{2+}}", "minus C a charge 2 plus"),
+        (r"\mathrm{NO_2 = N_2O_4}", "N O 2 equals N 2 O 4"),
         # one upright capital with a script, and an upright e with a power, are not formulas
         (r"\mathrm{B}_0", "cap B sub 0"),
         (

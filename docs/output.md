@@ -1666,6 +1666,10 @@ LaTeXML source MathML at ingest:
   said "cap c pre super degrees": the converter writes the degree as a script on an empty base
   or a space). A degree on an empty base with no scale after it goes onto the number before it
   (`30\,^\circ` is "30 degrees"); an isotope's empty base (`{}^{12}\mathrm{C}`) is not touched.
+  A degree sign typed on a letter (`E°`, `\Delta G°`) is its script, the same MathML as `E^\circ`.
+- A script stands on what it belongs to: the mass number of `-^{18}\mathrm{O}`, `\delta^{18}\mathrm{O}` or
+  `(\alpha,\gamma)^{19}\mathrm{Ne}` moves from the sign or bracket before it onto the element after it
+  (`free_scripts`). A power that no element follows (`(x+1)^2`, `x =^{2} y`) stays where it is.
 - Nothing in a quantity is a function: after a number, a space and unit or species words, an
   upright token before a bracket gets an invisible times U+2062 (`<mo>&#x2062;</mo>`), so
   `4.7\,\mathrm{g}\,\mathrm{K}\left(\frac{1\,\mathrm{mol}}{39.10\,\mathrm{g}}\right)` is "cap k
