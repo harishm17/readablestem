@@ -12,7 +12,6 @@ from pathlib import Path
 import pymupdf
 
 from readablestem.core.types import Kind
-from readablestem.eval import tables as eval_tables
 from readablestem.pipeline.layout import analyze
 from test_tables_detect import PENDULUM, grid_table, no_model, pdf, view_of, write  # noqa: F401
 
@@ -35,13 +34,12 @@ def one_page(directory: Path, file: str, page: int) -> bytes:
         return one.tobytes()
 
 
-def scored(directory: Path, file: str, page: int) -> dict:
-    labels = {
-        d["file"]: d for d in json.loads((directory / "labels.json").read_text())["documents"]
-    }
-    labelled = [(page, t["bbox"]) for t in labels[file]["tables"] if t["page"] == page]
-    found = [(page, e.bbox) for e in data_tables(one_page(directory, file, page))]
-    return eval_tables.score_real_document(found, labelled)
+def labelled_table(directory: Path, file: str, page: int) -> pymupdf.Rect:
+    """The one table a person marked on the page."""
+    documents = json.loads((directory / "labels.json").read_text())["documents"]
+    tables = next(d for d in documents if d["file"] == file)["tables"]
+    (box,) = [t["bbox"] for t in tables if t["page"] == page]
+    return pymupdf.Rect(box)
 
 
 # ----------------------------------------------------------- bar charts of a few bars
@@ -52,9 +50,10 @@ def test_a_bar_chart_of_a_few_bars_is_not_a_table():
     # and six bars; the file's pages 0 and 1): the layout model took their axes and tick
     # labels for a ruled grid. Page 1 also holds a table, which must stay.
     assert data_tables(one_page(HELD, "2312.15334.pdf", 0)) == []
-    result = scored(HELD, "2312.15334.pdf", 1)
-    assert result["full"] == result["labelled"] == 1, result
-    assert result["true"] == result["predicted"], result
+    (found,) = data_tables(one_page(HELD, "2312.15334.pdf", 1))
+    marked = labelled_table(HELD, "2312.15334.pdf", 1)
+    shared = (pymupdf.Rect(found.bbox) & marked).get_area()
+    assert shared >= 0.9 * marked.get_area()
 
 
 def bars(page, heights, *, x0=120.0, base=300.0, width=22.0, gap=10.0, lying=False):

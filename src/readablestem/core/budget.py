@@ -120,7 +120,7 @@ class JobBudget:
     _line: deque[object] = field(default_factory=deque, repr=False)
     _lock: threading.Condition = field(default_factory=threading.Condition, repr=False)
 
-    def reserve(self, amount_usd: float, *, wait: bool = True) -> Reservation:
+    def reserve(self, amount_usd: float) -> Reservation:
         """Hold `amount_usd` against the job's and the daily dollar caps, and one of the
         job's model calls. Raises BudgetExceeded.
 
@@ -138,11 +138,8 @@ class JobBudget:
         starved by the small ones that keep coming. A queued reservation waits at most until the
         one ahead is served or gives up, and never past the same total bound; the waiting one
         holds nothing while it waits, so a call that settles its hold before it asks again can
-        never be waited on by the line. A caller that keeps holds while it asks for more would
-        wait on its own holds: it passes `wait=False` (`models.anthropic_batch`, the eval CLI's
-        batch), which makes one plain attempt, with no line and no wait."""
-        if not wait:
-            return self._reserve(amount_usd)
+        never be waited on by the line. (So a caller must not keep holds while it
+        asks for more: it would wait on its own.)"""
         deadline = time.monotonic() + SETTLE_WAIT_ROUNDS * SETTLE_WAIT_S
         place = object()
         with self._lock:

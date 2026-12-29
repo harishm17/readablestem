@@ -47,7 +47,7 @@ __all__ = [
 # rather than passing as a real answer: an equation's confidence is under its bar, and a figure
 # is marked unsure. A table has no confidence: its one placeholder cell is not
 # the PDF's words, so the table step's checks make it a decision too. Steps without an
-# entry (e.g. "judge") come back "refused".
+# entry come back "refused".
 OFFLINE_DEFAULTS: dict[str, dict | None] = {  # same shape as FakeVisionClient.defaults
     "equation": {"is_equation": True, "latex": "x", "confidence": 0.5},
     "figure": {

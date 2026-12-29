@@ -171,7 +171,6 @@ class Check(BaseModel):
 Step = Literal[
     "equation",
     "figure",
-    "judge",
     "table",
     "check",
     "page_order",

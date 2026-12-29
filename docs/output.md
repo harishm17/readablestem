@@ -1791,8 +1791,8 @@ LaTeXML source MathML at ingest:
 
 The stored speech of a document made before this is not rewritten; the page's MathML is.
 
-Both engines are run offline by `scripts/screenreader_speech.py` (`docs/eval.md`, "Speech under
-screen-reader engines"). That is not a listening test: VoiceOver is not covered, and the
+Both engines are run offline by `scripts/screenreader_speech.py` (`docs/development.md`,
+"Speech oracles"). That is not a listening test: VoiceOver is not covered, and the
 engines' settings are the defaults. The test with a person is D5 of
 [device-checks.md](device-checks.md).
 

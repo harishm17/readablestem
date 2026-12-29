@@ -2,7 +2,7 @@
 
 The version is the file stem plus the first 8 hex digits of the SHA-256 of the text, so
 any edit to a prompt changes its version. Versions are recorded on every `ModelCall` and
-in `DocumentResult.prompt_versions`, and the CI eval gate keys its baseline on them.
+in `DocumentResult.prompt_versions`.
 """
 
 from __future__ import annotations

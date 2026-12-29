@@ -102,7 +102,7 @@ class Settings(BaseSettings):
     anthropic_effort_image_pages: Effort | None = None
     # The fixed untrusted-text notice rides in the cached system block instead of in every
     # request's user message (T3-23). Claude only. On by default: the same answers on the
-    # development sets, 6-10% less per call once the cache is warm (docs/eval.md "Model cost").
+    # development sets, 6-10% less per call once the cache is warm (docs/history.md).
     anthropic_notice_in_system: bool = True
     # The table search without its time limit (pipeline.tables.DetectorBudget), for evals and
     # replays only (eval.measure.replay_settings): a score must not depend on how busy the

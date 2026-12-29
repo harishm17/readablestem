@@ -45,8 +45,7 @@ is.
 - **Wording.** The tool assists. Do not claim conformance with a standard, a guarantee
   that output is accessible, or a checked result, in code, docs or the interface.
 - **Numbers carry their sample size and an interval,** and say what they do not show.
-  Changing a prompt or a model means re-running the relevant eval task and committing the
-  new report (`docs/eval.md`, "How to rerun"); CI's replay of the corpus fails
+  CI's replay of the corpus fails
   when a page says something the committed record does not have, and the eval guard fails a pull request that changes a model constant or a prompt without its
   `latest-*` report (opt-out for refactors: `docs/eval.md`, "Eval guard").
 - **`--max-usd` caps reservations, not spend.** Each model call reserves its worst case

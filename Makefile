@@ -1,30 +1,14 @@
 # Common tasks. Everything runs through uv; no global installs needed.
-.PHONY: test test-fast test-network lint fmt check ci-local gold gold-licenses eval-latex-check \
-	table-model fuzz-tables proof proof-check proof-sources proof-live reproduce
-
-# Sample gold set: 3 numbered sections of chapter 2 of OpenStax Physics (CC BY 4.0).
-# Harish picks the real gold-set pages; override with e.g. make gold GOLD_CHAPTER=5.
-GOLD_BOOK ?= physics
-GOLD_PAGES ?= 3
-GOLD_CHAPTER ?= 2
-SAMPLE_PREDICTIONS = tests/fixtures/sample_latex_predictions.jsonl
-
-# One command for a reader: gold files against their manifests, committed reports against
-# the gold they were scored on, the scorer's ceiling, then the committed numbers. No API
-# key, no network, no browser; a few seconds (eval/reproduce.py, docs/eval.md).
-reproduce:
-	uv run python -m readablestem.eval.reproduce
+.PHONY: test test-fast lint fmt check ci-local \
+	table-model fuzz-tables proof proof-check proof-sources proof-live
 
 test:
 	uv run pytest
 
-# Unit tests only, in parallel (pytest-xdist): no Postgres, browser, network, live-model or
-# slow tests. Much faster than `make test`; CI still runs everything.
+# Unit tests only, in parallel (pytest-xdist): no Postgres, browser, live-model or slow
+# tests. Much faster than `make test`; CI still runs everything.
 test-fast:
-	uv run pytest -n auto -m 'not postgres and not browser and not network and not live_model and not slow'
-
-test-network:  ## live OpenStax API check (skipped by default)
-	uv run pytest -m network
+	uv run pytest -n auto -m 'not postgres and not browser and not live_model and not slow'
 
 # The SLANet-plus table-structure model (7.5 MB), SHA-256 checked, into
 # ~/.cache/readablestem/models (or TABLE_MODEL_DIR). Without it tables use PyMuPDF's grid.
@@ -62,29 +46,6 @@ ci-local:
 	$(CI_314) uv sync --locked --group browser --python 3.14
 	$(CI_314) uv run --python 3.14 ty check src
 	$(CI_314) uv run --python 3.14 python -m compileall -q src tests migrations scripts
-
-gold:
-	uv run readablestem gold fetch --book $(GOLD_BOOK) --pages $(GOLD_PAGES) $(if $(GOLD_CHAPTER),--chapter $(GOLD_CHAPTER))
-
-gold-licenses:
-	uv run readablestem gold licenses --csv data/openstax-licenses.csv
-
-# Scorer check: known-correct LaTeX for every sample equation must match leniently
-# (known gaps are strict xfails). Then prints the summary for the same predictions.
-eval-latex-check:
-	uv run pytest -q tests/test_gold_sample.py
-	uv run readablestem eval equations --gold data/gold --pred $(SAMPLE_PREDICTIONS)
-
-# The pre-registered held-out set (docs/eval.md "Held-out set"). Its files go to
-# ~/.cache/readablestem/heldout, never into the repository. heldout-gold rebuilds the
-# registered gold byte for byte from OpenStax's pinned archive (retired first editions,
-# hence --allow-retired: ADR 0001 question 2) and checks it; no model is called.
-.PHONY: heldout-gold heldout-verify
-heldout-gold:
-	uv run readablestem gold fetch --set heldout --allow-retired --date 2026-10-13
-
-heldout-verify:
-	uv run readablestem gold verify --set heldout
 
 # The public proof (docs/proof.md). The recorded run was made with the pipeline as it was at
 # PROOF_TAG, and only that pipeline replays it: the commands PROOF.md names run at the tag, and

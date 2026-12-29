@@ -61,7 +61,7 @@ Drafted from what the repository shows; the author confirms or edits.
   confidence intervals for this reason). Document images and the text around them are
   sent to that provider, which the privacy page has to say.
 - **When to revisit.** A price change, a model being retired, or a drop in the eval
-  gate's numbers after a model or prompt change (`readablestem eval gate`).
+  gate's numbers after a model or prompt change (`readablestem eval gate`, removed in December 2026).
 
 **Update (2026-12-22, the 5.6 models).** The owner's decision: the app uses only the 5.6 models.
 `claude-opus-5-6` is the main model; `claude-sonnet-5-6` is the page reader and the cheap role

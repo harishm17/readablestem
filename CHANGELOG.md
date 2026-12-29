@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- `readablestem eval` keeps one command, `eval burden`: the replay of the test corpus that CI holds a pull request
+  to. The evals of single steps (`eval pipeline`, `gate`, `equations` and the others), the `gold` commands and
+  `make reproduce` are gone. The tag `evals-component-2026-12` is the last commit that has them.
+
 ## Pipeline 0.5.45, render 21, speech 12 (2026-12-28): whole files read from start to end
 
 - The lines of one worked equation are “line 1, line 2”, no longer “row 1, row 2”, so a derivation does not

@@ -87,7 +87,7 @@ of them cost $0.058 with ReadableSTEM and $0.049 with the chatbot. Report:
 | [First registered held-out run](docs/results.md#first-registered-held-out-result-2026-10-14), 15 OpenStax sections, replayed byte for byte by `make proof` at its tag ([PROOF.md](PROOF.md)) | 2026-10-14, pipeline 0.4.0 | Equations exactly right end to end 0.504; heading F1 0.961 with every matched heading's level right; 0.971 of figure descriptions passed a model judge; 1.76 required decisions per page. The comparison with the chatbot recipe and three open parsers is in the report |
 | [The same sections, measured again](docs/results.md#re-measurement-on-the-same-sections-2026-10-21-not-a-blind-result) | 2026-10-21, pipeline 0.5.0 and later | Equations 0.596. Not a blind result: the sections had been examined since the registered run |
 | [Scanned and handwritten pages](docs/results.md#scanned-and-handwritten-pages-converted-on-request-2026-10-21) | 2026-10-21 and later | 0.66 of equations exactly right on 9 real papers as scans; 0.566 on 24 held-out pages of real handwriting |
-| [Development sample](docs/results.md#development-sample-pipeline-040-2026-10-12) | 2026-10-12 | The numbers `eval gate`, run by hand, compares against. The rules were tuned on these pages, so they flatter the system |
+| [Development sample](docs/results.md#development-sample-pipeline-040-2026-10-12) | 2026-10-12 | The rules were tuned on these pages, so they flatter the system |
 
 There are two kinds of number, and they must not be mixed: numbers measured on documents the system
 had never been run on, with the protocol written down before the run, and numbers from the sample the
@@ -170,14 +170,12 @@ build the `Dockerfile` and give it a Postgres database and those settings.
 |---|---|---|
 | `make check` | ruff and the offline test suite | nothing |
 | `make ci-local` | what CI's static and pytest jobs run (static on 3.12 and 3.14) | nothing |
-| `make reproduce` | checks every answer-key file against its manifest, checks that each committed report was scored against that data, shows the scorer's ceiling, and prints the committed numbers (read from file, not re-run) | a few seconds; no key, no network |
 | `make proof`, at the tag `proof-heldout-2026-10` | replays the recorded held-out run, the chatbot and parser arms included, and writes `PROOF.md` byte for byte | about ten minutes; no key, no network after a 7.5 MB model download ([docs/proof.md](docs/proof.md)) |
 
-The model numbers cost money to make and differ a little on every run, so `make reproduce` does
-not repeat them; it prints the commands with their spend caps. CI also runs the Postgres tests,
+CI also runs the Postgres tests,
 the browser tests with axe-core, a Docker build, a secret scan over the full history, and an
 eval replay: recorded conversions are run again, and it fails when a page says something else or
-asks for other decisions than the committed record ([docs/eval.md](docs/eval.md), "How to rerun").
+asks for other decisions than the committed record ([docs/eval.md](docs/eval.md)).
 That holds what was measured in place; it does not measure accuracy again.
 
 ## Repository layout
@@ -188,7 +186,7 @@ That holds what was measured in place; it does not measure accuracy again.
 | [`src/readablestem/source/`](src/readablestem/source/) | The Word and LaTeX source readers and the LaTeXML sandbox |
 | [`src/readablestem/models/`](src/readablestem/models/) | Model clients, routing between the cheap and the main model, prices and spend caps |
 | [`src/readablestem/web/`](src/readablestem/web/) | The FastAPI app: routes, templates, the review screen, the public pages and the stored demo |
-| [`src/readablestem/eval/`](src/readablestem/eval/), [`gold/`](src/readablestem/gold/), [`proof/`](src/readablestem/proof/) | The measurement code: scorers, answer keys, the recorded proof run |
+| [`src/readablestem/eval/`](src/readablestem/eval/), [`proof/`](src/readablestem/proof/) | The replay of the test corpus from recorded answers, and the check of the recorded proof run |
 | [`src/readablestem/cli/`](src/readablestem/cli/), [`ops/`](src/readablestem/ops/) | The `readablestem` command, and what runs on a schedule or before a deploy (retention, backups, the launch check) |
 | [`tests/`](tests/) | The offline suite; [`tests/workflows/`](tests/workflows/) runs whole documents end to end |
 | [`docs/`](docs/) | One document per stage, the evaluation reports and the [decision records](docs/decisions/); start at [docs/README.md](docs/README.md) |

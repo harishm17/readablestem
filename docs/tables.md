@@ -11,7 +11,7 @@ How a data table in a PDF becomes an accessible HTML table. Two parts:
   inside `pipeline/assemble_tables.py`.
 
 The review card is in [web.md](web.md) ("The table card") and the evaluation in
-[eval.md](eval.md) ("Tables"). Flags and review tiers are in [web.md](web.md).
+[history.md](history.md). Flags and review tiers are in [web.md](web.md).
 
 ## Detection (`pipeline/tables.py`)
 
@@ -408,7 +408,7 @@ boxes kept in order, bounded span parsing).
 repo's own fixtures (MIT, no instructor content) go through `layout.analyze` in a child
 process each, as a job would; a child that the probe let in and that then dies or hangs
 fails the check. `TABLE_FUZZ_MUTANTS` (default 300) and `TABLE_FUZZ_JOBS` set the size.
-Run it, with the tables task (docs/eval.md, "Tables"), the extraction tests and the thread-pin test,
+Run it, with the extraction tests and the thread-pin test,
 before any bump of `pymupdf`, `pymupdf-layout` or `onnxruntime`. With a bump of
 `pymupdf` or `pymupdf-layout` (the fault below is MuPDF's, the flags are the add-on's): read the flags the add-on's
 `extract_base_elements` passes to `get_textpage` again and set `access.HUNT_FLAGS` to them
@@ -797,7 +797,7 @@ The first held-out set, run once on 2026-10-21, had missed both floors: precisio
 35) and recall 0.744 (29 of 39). The second set is mostly surveys and research articles. It has
 no lecture notes, no biology and no mathematics, and one person checked its labels.
 
-To repeat (free):
+To repeat (free), at the tag `evals-component-2026-12`:
 
 ```
 uv run readablestem eval pipeline --task tables --mode local --real-dir data/real-tables --out dev.json

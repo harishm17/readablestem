@@ -1,7 +1,6 @@
 """The Anthropic provider as a whole: settings, the factory and routing.
 
-The client itself is in test_models_anthropic_client.py; the CLI part is in
-test_eval_cli.py.
+The client itself is in test_models_anthropic_client.py.
 """
 
 from __future__ import annotations

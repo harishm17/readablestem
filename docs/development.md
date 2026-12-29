@@ -6,8 +6,8 @@ the index to everything else.
 ## Setup and commands
 
 Requires [uv](https://docs.astral.sh/uv/). Python 3.12+ (`.python-version` pins 3.12 locally;
-CI also runs 3.14). The browser tests and the eval renderer print pages with the fonts
-`eval/render.py` names: install `fonts-noto-core` (Noto Sans Math) and `fonts-liberation`
+CI also runs 3.14). The browser tests and `demo build` print pages with the fonts
+`cli/demo_page.py` names: install `fonts-noto-core` (Noto Sans Math) and `fonts-liberation`
 on Debian or Ubuntu, as CI does. Without them Chromium falls back to other fonts and some
 printed pages read differently.
 
@@ -21,28 +21,14 @@ function: octet_length" (`web/storage.py`). Postgres is not affected.
 | `make test` | `uv run pytest` (offline) |
 | Word export | `tests/test_export_docx.py` and `tests/test_web_exports.py` need pandoc (`apt install pandoc`; the tests pass with 3.1.3, 3.1.11.1 and 3.7) and skip, saying so, without it. They open the file with python-docx (dev group); LibreOffice, when installed, must open it too. CI installs pandoc 3.1.11.1, the version production runs, from pandoc's release by exact version and checksum (`.github/actions/pandoc`) |
 | EPUB validators | `tests/test_export_epub_validators.py` skips unless EPUBCheck and DAISY Ace are installed: set `EPUBCHECK_JAR` (needs Java; `JAVA` if not on PATH) and `ACE` (for example `npx -y @daisy/ace`). CI runs them in `epub.yml` |
-| `make test-fast` | Unit tests in parallel (`pytest -n auto`, pytest-xdist), without the Postgres, browser, network, live-model and slow markers |
-| `make test-network` | Live OpenStax API test (`pytest -m network`) |
+| `make test-fast` | Unit tests in parallel (`pytest -n auto`, pytest-xdist), without the Postgres, browser, live-model and slow markers |
 | Workflow suite | `uv run pytest -m workflow -n auto --dist loadgroup -rs`: the corpus's files through the real app, from recorded model answers, at no cost (docs/eval.md, "Recording and replay"). Needs `make table-model` and `uv run python -m readablestem.eval.corpus check --fetch` once |
 | `make lint` | `ruff check` + `ruff format --check` + `scripts/dead_code.py` (a function, class, method or property of the package that nothing in `src` or `scripts` calls; tests do not count) |
 | `make fmt` | Format and auto-fix |
 | `make ci-local` | What CI's `static` and `pytest` jobs run (ruff, ty, the unused-code check, pytest), on 3.12 and again on 3.14 (`.local/venv-3.14`). Run it before pushing |
 | `make table-model` | Download the SLANet-plus table-structure model (7.5 MB, SHA-256 checked) into `~/.cache/readablestem/models` (or `TABLE_MODEL_DIR`); without it tables use PyMuPDF's grid |
 | `make fuzz-tables` | Upgrade check before any PyMuPDF bump: byte mutants of the repository's fixtures through the probe and the table detector (`pytest -m slow`; a few minutes; docs/tables.md) |
-| `make gold` | Fetch the sample gold set (3 sections of `physics`, chapter 2) into `data/gold/` |
-| `make gold-licenses` | Write every OpenStax book's license to `data/openstax-licenses.csv` |
-| `make reproduce` | Offline reproduction: gold files against their manifests, committed eval reports against the gold they were scored on, the scorer's ceiling, then the committed numbers. No key, no network, no browser |
-| `make eval-latex-check` | Scorer check: known-correct LaTeX for every sample equation (`tests/fixtures/sample_latex_predictions.jsonl`) must match leniently; also runs in CI via `pytest` |
 | `make proof-check` | Check the pins and the hashes of the recorded run in `proof/bundles/`; runs nothing. `make proof`, the replay, runs at the tag: see docs/proof.md |
-
-The course-style stratum of the fifth real-world split fetches and compiles other people's LaTeX
-(`scripts/fresh5_select.py course-draw`). Downloaded TeX is untrusted: archives are unpacked and documents
-compiled only through `src/readablestem/gold/safe_tex.py`, which needs [bubblewrap](https://github.com/containers/bubblewrap)
-(`bwrap`; there is no unsandboxed fallback), a user-level TeX Live (`install-tl` with scheme-full into
-`~/.local/texlive/<year>`, no root; `latexmk` is found there or on `PATH`) and, as the last engine,
-[Tectonic](https://tectonic-typesetting.github.io/) (the official release binary in `~/.local/bin`, run from its package
-cache). A compile has no network, no rc file, no shell escape and sees only the TeX Live tree, the source as a discarded
-overlay and an output folder. Nothing else needs any of this; the compile tests in `tests/test_safe_tex.py` skip without it.
 
 LaTeX source tests (`tests/test_source_*.py`, `tests/test_web_source.py`, `tests/test_sandbox.py`) run the
 real LaTeXML in the real bubblewrap sandbox, with no mocks, and skip where either is missing (CI's `docker` job
@@ -58,22 +44,11 @@ Running the web app on recorded answers (`MODEL_ANSWERS_FILE` with `MODEL_ANSWER
 needs no spend headroom: uploads and the worker ignore the room one live model call would need under
 `DAILY_SPEND_CAP_USD`, so a server with a $0.01 cap converts what the file can answer. Serve it on a fresh database; there is no need to copy a recorder's.
 
-CLI:
+The command line: `readablestem --help` lists the subcommands. They are covered where they belong:
+docs/operations.md and docs/deploy-railway.md the hosted ones, docs/eval.md `eval` and `demo`.
 
-```
-readablestem gold fetch --book SLUG --pages N [--chapter C] [--page SLUG ...] [--out DIR] [--date YYYY-MM-DD] [--no-cache] [--allow-retired]
-readablestem gold licenses [--cc-by-only] [--csv PATH]
-readablestem gold fetch --set heldout --allow-retired [--date 2026-10-13] [--heldout-dir DIR]   # the pre-registered held-out set (docs/eval.md)
-readablestem gold verify --set heldout [--gold DIR] [--heldout-dir DIR]
-readablestem eval equations --gold PATH --pred PRED.jsonl [--display all|block|inline] [--report OUT.json]
-readablestem proof --check [--set ID] [--bundle DIR]
-```
-
-The other subcommands (`convert`, `export`, `demo`, `serve`, `users`, `db`, `ops`) are covered where they belong: `readablestem --help` lists them, docs/operations.md and docs/deploy-railway.md the hosted ones.
-
-Default paths (`data/gold`, `.cache/openstax`) resolve against the project root (the
-nearest parent directory whose `pyproject.toml` names `readablestem`), so commands work from
-any subdirectory. Outside a checkout they fall back to the working directory. Bad input
+Paths are resolved against the project root (the nearest parent directory whose `pyproject.toml` names
+`readablestem`), so commands work from any subdirectory. Bad input
 (missing file, page out of range, malformed JSONL) prints `error: ...` and exits 2.
 
 ## CI
@@ -118,8 +93,7 @@ proof.yml`) checks out the tag's own code and lockfile, so a branch cannot chang
 it runs weekly and by hand. CodeQL (`codeql.yml`) scans on `main` and
 weekly. The slow-machine replay of the whole corpus (`tests/test_determinism.py`, about 17
 minutes) is a `slow` test, run by hand before a release. The EPUB validators (`epub.yml`)
-run on a pull request that changes the export, and by hand. No workflow calls a paid model: the live measurements of
-`docs/eval.md` are run by hand.
+run on a pull request that changes the export, and by hand. No workflow calls a paid model.
 
 **Shards.** `pytest --shard 2/6` runs the second of six shards (`tests/_sharding.py`,
 hooks in `tests/conftest.py`). Test files are dealt to shards longest first, by the durations
@@ -143,7 +117,7 @@ that gets its answer. `uv run pytest --route-coverage` judges a whole local run 
 Refresh the durations now and then so the shards stay level:
 
 ```
-uv run pytest -n 4 --dist loadfile -m "not network and not live_model and not slow" \
+uv run pytest -n 4 --dist loadfile -m "not live_model and not slow" \
   --shard-record tests/shard_durations.json
 ```
 
@@ -172,9 +146,10 @@ runs are never cancelled.
 
 `scripts/speech_oracles/build.sh` builds MathCAT (NVDA, JAWS) and installs Speech Rule Engine
 (MathJax, ChromeVox) under `.local/speech-oracles/`, with rustup into `~/.cargo` and no sudo (pinned toolchain, pinned and checksummed rustup-init).
-`scripts/screenreader_speech.py` and `eval pipeline --speech` use them to compare how our MathML
-and the gold's are spoken (`docs/eval.md`, "Speech under screen-reader engines"). The tests in
-`tests/test_speech_oracle.py` that speak MathML skip when the build is absent; CI does not build it.
+`scripts/screenreader_speech.py '<math>...</math>'` prints what each engine says for an expression:
+MathCAT with NVDA's defaults (ClearSpeak and SimpleSpeak, medium verbosity) and SRE's `clearspeak`
+and `mathspeak`. VoiceOver is not covered, and a screen reader's own settings change what is said.
+The tests that speak MathML skip when the build is absent; CI does not build it.
 
 ## Checking a layout change
 
@@ -187,71 +162,24 @@ snapshot before the change (from a worktree of the old commit) and one after.
 
 | Path | Contents |
 |---|---|
-| `src/readablestem/gold/openstax.py` | OpenStax fetcher: book lookup, CC BY gate, page selection, extraction, JSONL + manifest |
-| `src/readablestem/gold/heldout.py` | the pre-registered held-out set: 15 sections, registered hashes, pinned fetch, `verify_gold` (see docs/eval.md) |
 | `src/readablestem/eval/split.py` | development and held-out by document, and `eval bar`: only a held-out score under the production profile meets a bar |
 | `src/readablestem/eval/measure.py` | a measured replay of the test corpus under the production profile: each upload converted as a job is, in its own process (page kinds, step facts, dollars, seconds, memory) |
 | `src/readablestem/eval/cost.py` | `eval cost`: dollars a page by page kind and by step, the steps not built yet with their estimates, the open pool's reach |
 | `src/readablestem/eval/speed.py` | `eval speed`: seconds a page by page kind and by stage, start-up, memory, and the bar against an earlier record |
 | `src/readablestem/pipeline/formula_tree.py`, `formula_symbols.py` | Compare two formulas: the normalised MathML tree, the stream of symbols |
-| `src/readablestem/eval/equations.py` | Exact match (strict/lenient) and TEDS |
-| `src/readablestem/eval/ted.py` | Zhang-Shasha tree edit distance |
-| `src/readablestem/eval/gold_scoring.py` | Scores a predictions JSONL against the gold set |
 | `src/readablestem/pipeline/parse.py` | `equation_score` and the maths character sets, which the layout step reads |
 | `src/readablestem/pipeline/` | the conversion pipeline (layout, steps, assemble, run); see docs/layout.md, docs/steps.md, docs/tables.md, docs/output.md |
 | `src/readablestem/web/`, `src/readablestem/ops/` | the hosted app and its cron, retention and reports; see docs/web.md, docs/operations.md |
 | `src/readablestem/cli/main.py` | `readablestem` command |
 | `src/readablestem/proof/`, `proof/` | the public proof: the check of its pins, the proof sets, the recorded runs; see docs/proof.md |
-| `data/gold/` | Committed sample gold set, `manifest.json`, `ATTRIBUTION.md` |
+| `data/gold/` | A sample answer key of OpenStax pages, `manifest.json`, `ATTRIBUTION.md`: some tests and a proof set read it |
 | `docs/decisions/` | Architecture decision records |
 | `private-inputs/` | **Git-ignored.** Your own course PDFs and any outputs from them |
-
-## Gold set format
-
-One JSONL file per page: `data/gold/openstax/<book>/<page>.jsonl`, plus `_book.json`
-(book metadata and license) per book. `manifest.json` lists every file with its SHA-256 and
-counts; it is rebuilt after each fetch.
-
-Fields on every record: `id`, `kind` (`equation` | `figure` | `table`), `book_slug`,
-`book_title`, `book_uuid`, `book_version`, `archive_version`, `page_slug`, `page_title`,
-`page_uuid`, `source_url` (public page, with `#element-id` when there is one),
-`content_url` (archive JSON), `license_name`, `license_url`, `book_state` (OpenStax CMS
-state, normally `live`), `retrieved_at`,
-`index_on_page`, `element_id`, `context` (enclosing note/example class, e.g.
-`worked-example`, or null).
-
-| Kind | Extra fields |
-|---|---|
-| equation | `display` (block/inline), `mathml` (as published, including `semantics` and Content MathML annotations) |
-| figure | `figure_number`, `caption`, `caption_has_math`, `images[]` with `url`, `media_type`, `alt`, `alt_is_empty`, `width`, `height` |
-| table | `table_number`, `caption`, `summary`, `role`, `is_layout`, `has_thead`, `header_cells[]` (`row`, `col`, `scope`, `text`), `n_rows`, `n_cols`, `html` |
-
-Images are not downloaded; `images[].url` points at the OpenStax archive.
-
-## Prediction format for `eval equations`
-
-JSON lines with the gold `id` and either `latex` or `mathml`:
-
-```
-{"id": "openstax/physics/2-2-speed-and-velocity/eq-001", "latex": "\\Delta t = t_f - t_0"}
-```
-
-Missing predictions count as failures. Output: `exact_strict`, `exact_lenient`,
-`mean_teds`, `errors`, plus `unknown_ids` / `unknown_ids_first` (prediction ids that match
-no gold record, e.g. typos). See the `equations.py` docstring for what each normalisation
-does.
 
 ## Rules that the code and repo enforce
 
 - `private-inputs/`, `.env` and `.cache/` are git-ignored. Course PDFs never leave the machine.
-- `gold fetch` refuses any book unless both the archive and the CMS license are plain CC BY
-  (a missing license in either place is refused).
-- `gold fetch` refuses books whose OpenStax state is not `live` (retired, deprecated,
-  unlisted) unless you pass `--allow-retired`. Open decision: ADR 0001, question 2.
-- The held-out set (`--set heldout`, docs/eval.md "Held-out set") is never written inside
-  the repository: its gold, caches and reports go to `~/.cache/readablestem/heldout`, and a
-  `--set heldout` command refuses a path inside the repository, `--fake`, and gold that
-  is not the registered gold.
+- `demo build` refuses a book whose license is not plain CC BY in both the archive and the CMS.
 - No secrets in the repo; `.env.example` holds placeholder names only. CI runs gitleaks.
 - Every dependency has a row in docs/dependencies.md, which `scripts/dependency_record.py
   --write` makes from `uv.lock`, the `Dockerfile`, each package's own metadata and

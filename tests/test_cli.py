@@ -2,54 +2,8 @@
 
 from __future__ import annotations
 
-import json
 import subprocess
 import sys
-from pathlib import Path
-
-from readablestem.cli.main import main
-
-GOLD_LINE = {
-    "id": "openstax/physics/x/eq-000",
-    "kind": "equation",
-    "display": "block",
-    "mathml": "<math><mi>v</mi><mo>=</mo><mfrac><mi>d</mi><mi>t</mi></mfrac></math>",
-    "retrieved_at": "2026-10-06",
-}
-
-
-def test_eval_equations_with_latex_predictions(tmp_path: Path, capsys):
-    gold = tmp_path / "gold.jsonl"
-    gold.write_text(json.dumps(GOLD_LINE) + "\n", encoding="utf-8")
-    pred = tmp_path / "pred.jsonl"
-    pred.write_text(json.dumps({"id": GOLD_LINE["id"], "latex": r"v = \frac{d}{t}"}) + "\n")
-    report = tmp_path / "report.json"
-    code = main(
-        ["eval", "equations", "--gold", str(gold), "--pred", str(pred), "--report", str(report)]
-    )
-    assert code == 0
-    summary = json.loads(report.read_text())["summary"]
-    secondary = summary.pop("secondary_stream_v2")  # the labelled secondary scorer (T2-12)
-    assert (secondary["n"], secondary["exact"]) == (1, 1.0) and "secondary" in secondary["label"]
-    assert summary == {
-        "n": 1,
-        "exact_strict": 1.0,
-        "exact_lenient": 1.0,
-        "mean_teds": 1.0,
-        "errors": 0,
-        "unknown_ids": 0,
-        "unknown_ids_first": [],
-    }
-
-
-def test_eval_equations_malformed_predictions_report_file_and_line(tmp_path: Path, capsys):
-    gold = tmp_path / "gold.jsonl"
-    gold.write_text(json.dumps(GOLD_LINE) + "\n", encoding="utf-8")
-    pred = tmp_path / "pred.jsonl"
-    pred.write_text(json.dumps({"id": GOLD_LINE["id"], "latex": "v"}) + "\n{not json\n")
-    assert main(["eval", "equations", "--gold", str(gold), "--pred", str(pred)]) == 2
-    err = capsys.readouterr().err
-    assert err.startswith("error: ") and f"{pred}:2" in err
 
 
 def test_help_loads_none_of_the_program():
