@@ -157,7 +157,8 @@ log = logging.getLogger(__name__)
 # 20: struck, handwritten, bold, italic and highlighted words keep the formula they hold, also in a
 # table; a place for an answer in a table is an "answer blank"; the printed choice in bold is said.
 # 21: questions with an answer under each are one list; "Handwritten:", "Printed:".
-RENDER_VERSION = 21
+# 22: a wide figure fits a narrow window whole, and is full size while it has focus.
+RENDER_VERSION = 22
 RENDER_META = "readablestem-render"
 _RENDER_LINE = re.compile(
     r'<meta name="' + re.escape(RENDER_META) + r'" content="(\d{1,9})">', re.ASCII

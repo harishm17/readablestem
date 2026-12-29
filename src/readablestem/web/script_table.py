@@ -44,7 +44,7 @@ def points_note(table: TableGrid) -> str:
     rows = [[cell.text or "" for cell in table.cells if cell.row == r] for r in range(table.rows)]
     units = [found[1] if (found := re.search(r"\((.+)\)", name)) else "" for name in rows[0]]
     first, second, *_, last = [
-        ", ".join(f"{value} {unit}".strip() for value, unit in zip(row, units, strict=True))
+        ", ".join(f"{value}\u00a0{unit}".strip() for value, unit in zip(row, units, strict=True))
         for row in rows[1:]
     ]
     return f"Then its points as a table: {first}; {second}; up to {last}."

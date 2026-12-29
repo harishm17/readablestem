@@ -94,6 +94,12 @@
   decisions they left in older documents stay and are answered as before. A conversion no longer keeps the glyphs
   beside an equation either: the page's own check compares it with the file's text. A `table` entry in `ANTHROPIC_STEP_MODELS` does
   nothing and can be removed.
+## Unreleased, render 22: figures on a phone
+
+- On a phone a figure wider than the screen is shown whole. Tapping it, or reaching it with the Tab key, shows it full
+  size, and it scrolls sideways as before.
+- A finished document names the table with no headers above the download and links to it. A table whose page shows
+  none is told apart from one whose headers were not marked.
 
 ## Pipeline 0.5.45, render 21, speech 12 (2026-12-28): whole files read from start to end
 

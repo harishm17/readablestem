@@ -328,7 +328,8 @@ Production is deployed from a checkout; no service is connected to GitHub.
    ```
 
    If the upload fails because the checkout is too large, export the commit
-   (`git archive <commit> | tar -x -C <folder>`) and run `railway up <folder> --service web`.
+   (`git archive <commit> | tar -x -C <folder>`) and run
+   `railway up <folder> --path-as-root --service web`.
 5. Look at `/readyz`, at `/admin` for settings that differ, and at the log for `launch_blockers`.
 
 For a new project, set the repository variable `LIVE_URL` to the site's address after the first `cron` and

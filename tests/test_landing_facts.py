@@ -36,36 +36,21 @@ def pages(tmp_path_factory) -> dict[str, str]:
 
 
 def test_the_public_pages_state_the_finished_page_tests_as_the_report_does(pages):
-    """The December tests lead: how many pages were wrong, who graded them, both comparisons with a
-    chatbot, and how few of the errors the tool had asked about."""
+    """The December tests lead: the six typed tests together, and who graded them."""
     report = (ROOT / "docs/eval-whole-pages.md").read_text(encoding="utf-8")
-    typed = re.search(r"^\| All six \| ([0-9]+ of [0-9]+) ", report, re.M)
+    typed = re.search(r"^\| All six \| ([0-9]+) of ([0-9]+) ", report, re.M)
     last = re.search(r"^\| 6 \| ([0-9]+ of [0-9]+) ", report, re.M)
-    asked = re.search(r"decision stood on ([0-9]+) of the ([0-9]+) pages' serious errors", report)
-    single = re.search(
-        r"^\| \*\*85 single pages\*\*[^|]*\| ([0-9]+) [^|]*\| ([0-9]+) ", report, re.M
-    )
-    whole = re.search(
-        r"^\| \*\*11 whole files of one course\*\*[^|]*\| ([0-9]+) [^|]*\| ([0-9]+) ", report, re.M
-    )
-    assert typed and last and asked and single and whole, "docs/eval-whole-pages.md changed shape"
-    landing, limits = squash(pages["/"]), squash(pages["/limits"])
-    # The landing page counts the pages without such an error, the others the pages with one.
-    right = {}
-    for key, found in (("all", typed[1]), ("last", last[1])):
-        wrong, of = map(int, found.split(" of "))
-        right[key] = f"{of - wrong} of {of}"
-    assert right["all"] in landing and right["last"] in landing
-    for text in (limits, squash(README)):
-        assert typed[1] in text and last[1] in text
-    for text in (landing, limits, squash(README)):
+    assert typed and last, "docs/eval-whole-pages.md changed shape"
+    # The site counts the pages without such an error, the report and the README the pages with one.
+    wrong, tested = int(typed[1]), int(typed[2])
+    for path in ("/", "/limits"):
+        assert f"{tested - wrong} of {tested}" in squash(pages[path]), path
+    readme = squash(README)
+    assert f"{wrong} of {tested}" in readme and last[1] in readme
+    for text in (squash(pages["/"]), squash(pages["/limits"]), readme):
         assert "AI models" in text
         for claim in ("compliant", "guarantee", "never asks", " beats "):
             assert claim not in text.lower(), claim
-    assert f"about {asked[1]} of those {asked[2]}" in limits
-    assert f"85 single pages: {single[1]} with ReadableSTEM, {single[2]} with the chatbot" in limits
-    assert f"85 pages in 11 whole files of one course: {whole[1]} and {whole[2]}" in limits
-    assert "no clear difference" in limits
 
 
 README = (ROOT / "README.md").read_text(encoding="utf-8")

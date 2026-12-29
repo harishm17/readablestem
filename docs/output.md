@@ -62,6 +62,10 @@ Wide equations, tables and code scroll in a box of their own, so the page never 
 content is estimated to be too wide; otherwise every equation would be one. On paper there is no scrolling: equations are made
 smaller, down to 70%, and a note is printed when one is still cut off.
 
+A figure's picture fits the column first. The `<figure>` is a tab stop named by its caption, and while it has focus the picture is at its
+printed size and the figure scrolls sideways. On a narrow window a line under a large picture says so; the stylesheet draws it, so it is
+not read aloud.
+
 ### Figure images
 
 `figure_images.py` makes pictures at most 1,600 pixels wide. Photos are JPEG unless the PNG is smaller; charts and diagrams

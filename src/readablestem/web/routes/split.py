@@ -889,7 +889,7 @@ class SplitBuilder:
         return ReadyView(
             sentence="" if state.key == "ready" else state.message,
             students=checked_words.review_sentence(summary),
-            changes="Answer an optional item below to change that." if look else "",
+            changes="Answer an optional item to change that." if look else "",
             differs=[
                 self._line(f, "", self.url(item=f.element_id, anchor="decision-title"))
                 for f in differs
