@@ -21,6 +21,10 @@ A real run checks its setup before converting anything: no API key for the provi
 without a price is `error: ...` and exit 2. (WP1's client only reads the key on its first
 request; without this check, every equation and figure would just come back flagged.)
 
+The model's answers are kept for 7 days (`cli.kept_answers`), so the same file again, a file with
+one page changed or a run that was stopped asks only for what is missing. `--fresh` asks for
+everything again; `--fake` neither keeps nor reads any.
+
 Output on the terminal is content-free: counts, cost, time and check codes, plus the
 paths given and written. Document text (title, paragraphs, alt text, LaTeX) is never
 printed; it is only in the HTML and the optional JSON report.
@@ -35,15 +39,12 @@ from collections import Counter
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from readablestem import models
-from readablestem.config import ConfigError, Settings, get_settings
-from readablestem.core import triage
-from readablestem.core.budget import InMemorySpendGuard, JobBudget
-from readablestem.core.types import Check, ConversionOutput, Fix, Kind, Status
-from readablestem.models.base import VisionClient
-from readablestem.models.pricing import UnknownModelError, price_for
-
 if TYPE_CHECKING:
+    from readablestem.cli.kept_answers import KeptAnswers
+    from readablestem.config import Settings
+    from readablestem.core.budget import JobBudget
+    from readablestem.core.types import Check, ConversionOutput, Fix
+    from readablestem.models.base import VisionClient
     from readablestem.web import office_convert
 
 # Shown at the top of the HTML from a --fake run: the offline client's answers are
@@ -120,6 +121,11 @@ def register(
         "can hold); each reserves its worst-case cost from --max-usd until it settles, so a "
         "small cap fills sooner with more",
     )
+    convert.add_argument(
+        "--fresh",
+        action="store_true",
+        help="ask the model for everything again, also what it answered in the last 7 days",
+    )
     convert.add_argument("--report", type=Path, help="also write the full result as JSON")
     convert.add_argument(
         "--axe", action="store_true", help="also run axe-core in headless Chromium"
@@ -161,6 +167,9 @@ def _check_model_setup(settings: Settings) -> None:
     The real client reads the API key lazily and prices each request as it goes, so
     neither problem would surface until the steps run, one element at a time.
     """
+    from readablestem.config import ConfigError
+    from readablestem.models.pricing import UnknownModelError, price_for
+
     try:
         settings.require_provider_key()  # the key itself is not kept or printed
         for model in dict.fromkeys([settings.main_model, settings.cheap_model]):
@@ -171,6 +180,10 @@ def _check_model_setup(settings: Settings) -> None:
 
 def _make_client(settings: Settings, budget: JobBudget, *, fake: bool) -> VisionClient:
     """`models.make_vision_client`, with a setup problem as this command's message."""
+    from readablestem import models
+    from readablestem.config import ConfigError
+    from readablestem.models.pricing import UnknownModelError
+
     try:
         return models.make_vision_client(settings, budget, fake=fake)
     except (ConfigError, UnknownModelError) as exc:
@@ -217,6 +230,8 @@ def _axe_summary(checks: list[Check]) -> str:
 
 
 def _fix_table(output: ConversionOutput) -> list[str]:
+    from readablestem.core.types import Kind, Status
+
     fixes = output.result.fixes
     statuses = [s for s in Status if any(f.status is s for f in fixes)]
     if not statuses:
@@ -235,6 +250,8 @@ def _fix_table(output: ConversionOutput) -> list[str]:
 def _review_summary(fixes: list[Fix]) -> str:
     """'3 decisions needed (1 equation, 2 headings), 18 optional items': what the
     review screen will ask for (a group of repeated headings is one decision)."""
+    from readablestem.core import triage
+
     load = triage.review_load(fixes)
     kinds = ", ".join(
         f"{n} {kind}{'' if n == 1 else 's'}" for kind, n in sorted(load.required_by_kind.items())
@@ -252,9 +269,14 @@ def _print_summary(
     axe: list[Check] | None,
     *,
     fake: bool,
+    paid_usd: float,
+    kept: KeptAnswers,
     cap_usd: float,
     concurrency: int,
 ) -> None:
+    from readablestem.cli.kept_answers import KEPT_DAYS
+    from readablestem.core.types import Kind
+
     result, stats = output.result, output.result.stats
     kinds = {k: sum(1 for e in result.elements if e.kind is k) for k in Kind}
     print(f"Pages:       {stats.pages}")
@@ -273,8 +295,18 @@ def _print_summary(
         print("Notices:     " + ", ".join(f"{code} {n}" for code, n in sorted(counts.items())))
     print(f"Language:    {result.lang} ({result.lang_source})")
     note = "fake client, nothing billed" if fake else f"cap ${cap_usd:.2f}"
-    print(f"Model calls: {stats.model_calls}")
-    print(f"Cost:        ${stats.cost_usd:.4f} ({note})")
+    print(f"Model calls: {stats.model_calls - kept.reused_calls}")
+    print(f"Cost:        ${paid_usd:.4f} ({note})")
+    if kept.reused:
+        print(
+            f"Kept:        {kept.reused} answer{'' if kept.reused == 1 else 's'} of earlier runs "
+            f"used again, which had cost ${kept.reused_usd:.4f} (--fresh asks again)"
+        )
+    if kept.written:
+        print(
+            f"Answers:     {kept.written} new, kept in {kept.folder} (they hold the document's "
+            f"text; a convert after {KEPT_DAYS} days deletes them)"
+        )
     print(f"Time:        {stats.latency_ms / 1000:.1f} s")
     reasons = [f.reason or "" for f in result.fixes]
     budget = sorted({r for r in reasons if r.startswith("budget_")})
@@ -343,6 +375,10 @@ def _cmd_convert(args: argparse.Namespace) -> int:
 
 
 def _convert(args: argparse.Namespace) -> int:
+    from readablestem.cli.kept_answers import KeptAnswers, StoppableGuard, ends_on_ctrl_c
+    from readablestem.config import get_settings
+    from readablestem.core import triage
+    from readablestem.core.budget import JobBudget
     from readablestem.pipeline.assemble import draft_banner, mark_draft
     from readablestem.pipeline.html_checks import axe_checks
     from readablestem.pipeline.layout import LayoutError
@@ -386,24 +422,28 @@ def _convert(args: argparse.Namespace) -> int:
             settings, min(cap_usd, settings.max_usd_per_job), concurrency
         ):
             raise _CliError(f"--max-usd: {problem}")
+    guard = StoppableGuard(cap_usd=cap_usd)
     budget = JobBudget(
-        guard=InMemorySpendGuard(cap_usd=cap_usd),
+        guard=guard,
         max_usd=settings.max_usd_per_job,
         max_calls=settings.max_model_calls_per_job,
     )
     if not args.fake:
         _check_model_setup(settings)
     client = _make_client(settings, budget, fake=args.fake)
+    kept = KeptAnswers(fresh=args.fresh)
     try:
-        output = convert_pdf(
-            pdf_bytes,
-            settings=settings,
-            client=client,
-            pages=pages,
-            progress=_progress,
-            concurrency=concurrency,
-            notice=FAKE_NOTICE if args.fake else None,
-        )
+        with ends_on_ctrl_c(guard, kept):
+            output = convert_pdf(
+                pdf_bytes,
+                settings=settings,
+                client=client,
+                pages=pages,
+                progress=_progress,
+                concurrency=concurrency,
+                notice=FAKE_NOTICE if args.fake else None,
+                step_cache=None if args.fake else kept,
+            )
     except FATAL_ERRORS as exc:  # the client's own setup failed on its first request
         raise _CliError(_setup_message(exc)) from None
     except LayoutError as exc:
@@ -458,6 +498,8 @@ def _convert(args: argparse.Namespace) -> int:
         checks,
         axe,
         fake=args.fake,
+        paid_usd=output.result.stats.cost_usd if args.fake else guard.spent_usd(),
+        kept=kept,
         cap_usd=min(cap_usd, settings.max_usd_per_job),
         concurrency=concurrency,
     )
