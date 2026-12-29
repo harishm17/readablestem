@@ -34,6 +34,10 @@
 - From 4 January 2027, pages that are the same as in another document you still have here are not read again, so a
   corrected version is read only on the pages that changed. The very same file, uploaded again
   while the first is still here, is read afresh.
+- On the site, a document that was converting while the site was updated costs what its pages cost. What was set aside
+  for the pages being read at that moment used to stay on the document as spent, and those pages were read and
+  paid for twice, so a long document could reach its limit before its last pages. An answer that takes more than
+  25 seconds from the update is still asked for again.
 - On the site, a document of many large phone photographs no longer loses pages. Where a page was saved at one point a
   pixel, some were kept only as pictures (“could not be read this time”), because several were drawn at once and memory
   ran out. On the command line, `convert` needs much less memory for such a file.
