@@ -1685,7 +1685,8 @@ document. The log line `steps_reused` counts such answers in `from_other_documen
 **The same file again is read afresh.** When one of the person's kept documents, finished or still
 converting, was made from exactly the bytes that were uploaded now, no other document is looked in for the whole conversion
 (`DbStepCache._same_file_kept`: the stored uploads are compared in the database, once a conversion).
-A person who got a bad reading can so ask for another one by uploading the file again. A Word or
+A person who got a bad reading can so ask for another one by uploading the file again while its
+document is still here: without it, a corrected version's own readings are used like any other document's. A Word or
 PowerPoint file is stored as the PDF made from it, which differs each time, so it counts
 as a corrected file; so do other pages cut from the same large file.
 
@@ -2179,7 +2180,7 @@ the re-run asks only for a page whose question changed (its picture, its text, t
 model or the answer format), and "Convert the remaining pages" asks only for the pages not read
 before. Its element steps are not kept (`forget_steps`) and are asked again. A reading that came out
 badly comes back the same while its question is the same, also in a corrected version: uploading the
-very same file as a new document reads it afresh ("Revised versions").
+very same file as a new document, while the first is still here, reads it afresh ("Revised versions").
 
 **A new run that does not finish.** A finished document that is converted again ("Convert it
 again", "Convert the remaining pages", "Convert the missing items") keeps its result, crops,
