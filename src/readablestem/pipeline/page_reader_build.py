@@ -116,6 +116,7 @@ from readablestem.pipeline.maths_marks import formulas
 from readablestem.pipeline.page_reader import VOCABULARY, LayerLine, ReaderPage
 from readablestem.pipeline.page_reader_answer import INLINE, Answer, Node, Report
 from readablestem.pipeline.page_reader_figures import Look
+from readablestem.pipeline.table_cells import TYPED_SIGN, TYPED_SIGNS, words_latex
 from readablestem.pipeline.validate import check_alt, clean_alt, has_errors, without_picture_lead
 
 DOUBT_REASON = "page_reader_doubt"
@@ -679,16 +680,6 @@ def split_tags(latex: str) -> tuple[str, list[str]]:
     return _TAG.sub("", latex).strip(), [label for label in labels if label.strip("()")]
 
 
-# A sign typed in letters inside words, and what it is.
-_TYPED_SIGNS: Final = {
-    "<->": "\\leftrightarrow",
-    "->": "\\rightarrow",
-    "<-": "\\leftarrow",
-    "=>": "\\Rightarrow",
-    "<=": "\\le",
-    ">=": "\\ge",
-}
-_TYPED_SIGN: Final = re.compile(r"(<->|[-=]>|[<>]=|<-(?![\d.])|[<>])")
 _SIGN_IN_WORDS: Final = re.compile(
     r"\\(text(?:rm|bf|it|sf|tt|normal|up)?|mbox)\s*\{([^{}]*[<>][^{}]*)\}"
 )
@@ -701,8 +692,8 @@ def _signs_out(latex: str) -> str:
 
     def cut(found: re.Match[str]) -> str:
         return " ".join(
-            _TYPED_SIGNS.get(piece, piece) if at % 2 else f"\\{found[1]}{{{piece}}}"
-            for at, piece in enumerate(_TYPED_SIGN.split(found[2]))
+            TYPED_SIGNS.get(piece, piece) if at % 2 else f"\\{found[1]}{{{piece}}}"
+            for at, piece in enumerate(TYPED_SIGN.split(found[2]))
             if piece
         )
 
@@ -1389,10 +1380,7 @@ class _Walker:
             if at % 2:
                 parts.append(found[int(piece)] or "")
             elif piece.strip():
-                words = table_html.text_latex(piece)
-                if words is None:
-                    return None  # (printed words `\text{}` cannot carry: the speech keeps them)
-                parts.append(words)
+                parts.append(table_html.text_latex(piece))
         return " ".join(parts)
 
     def _labelled(
@@ -1400,8 +1388,7 @@ class _Walker:
     ) -> tuple[str, str | None]:
         """A caption (and its LaTeX line) that starts with printed labels (`_lead`)."""
         if caption_latex is not None:
-            words = table_html.text_latex(labels)
-            caption_latex = None if words is None else f"{words} {caption_latex}"
+            caption_latex = f"{table_html.text_latex(labels)} {caption_latex}"
         return (f"{labels}{caption}" if caption else labels.strip()), caption_latex
 
     def _marked_caption(
@@ -3100,10 +3087,9 @@ def _cell_parts(text: str, maths: Sequence[str], runs: Sequence[Run]) -> list[Ce
         if at in held:
             piece = held[at][1]
         elif worded:
-            escaped = re.sub(r"([%#&_$])", r"\\\1", re.sub(r"[\\{}^~]", " ", _lines(line[at:end])))
             before = " " if words[0].isspace() and parts else ""
             after = " " if words[-1].isspace() else ""
-            piece = _signs_out(f"\\text{{{before}{escaped}{after}}}")
+            piece = words_latex(f"{before}{_lines(line[at:end])}{after}")
         elif not parts or not rest:
             continue
         elif "\n" in line[at:end]:

@@ -47,8 +47,8 @@ What each part of the file becomes (WS18.15; "exact" means the file says it, no 
   objects are counted from the package. The language is a proposal: the language most letters are
   written in, else Word's default, else English.
 
-After reading, the words the file holds (`Facts.words`) are set against the words in the tree:
-each one the tree does not carry is counted (`Reading.unread_words`), and any is the required
+After reading, the words the file holds (`Facts.words`) are set against the words that were read:
+each one the reading does not carry is counted (`Reading.unread_words`), and any is the required
 notice `source_unread`. Nothing is dropped without a number.
 
 Nothing here runs a program, opens a file, or asks a model.
@@ -58,6 +58,7 @@ from __future__ import annotations
 
 import re
 from collections import Counter
+from collections.abc import Iterator
 from typing import Any, Literal
 
 from readablestem.core import triage
@@ -81,6 +82,7 @@ from readablestem.core.types import (
     inline_marker,
     is_safe_href,
 )
+from readablestem.pipeline.table_cells import words_latex
 from readablestem.source import docx_package, figures
 from readablestem.source.ltx_reader import (
     BOX,
@@ -138,6 +140,8 @@ class _Reader:
         # id of a caption paragraph -> its inlines and the spans of its words
         self.captions: dict[str, tuple[list[Any], list[Span]]] = {}
         self.title_set = False
+        # The nodes of the tree whose words are in the reading (`_tree_words`), by `id`.
+        self.read: set[int] = set()
         # table node -> its place among the tables of the tree (pandoc 3.1 gives no style id back)
         self.table_place: dict[int, int] = {}
         # A bookmark's name (a heading's id, or a span's) -> the element it is in, and the
@@ -203,6 +207,7 @@ class _Reader:
         elif kind == "Figure":
             self._figure(content, depth)
         elif kind == "CodeBlock":
+            self.read.add(id(block))
             text = str(content[1]).strip("\n")
             if text.strip():
                 element = self._new(Kind.PARAGRAPH, text=text)
@@ -218,9 +223,10 @@ class _Reader:
     def _div(self, attr: list[Any], blocks: list[Any], depth: int) -> None:
         style = dict(attr[2]).get("custom-style", "")
         name = style.lower()
-        if _TOC.match(name):
+        if _TOC.match(name):  # the headings say it: its words count as read
+            self.read.update(id(node) for node in _nodes(blocks))
             return
-        if name == "title" and self._title(_first_inlines(blocks)):
+        if name == "title" and self._title(_joined_inlines(blocks)):
             return
         if name == _CAPTION:
             self._caption(blocks)
@@ -359,6 +365,7 @@ class _Reader:
                 raise ReadError("too deep")
             for item in items:
                 kind, content = item.get("t"), item.get("c")
+                self.read.add(id(item))
                 if kind == "Str":
                     emit(content)
                 elif kind in ("Space", "SoftBreak", "LineBreak"):
@@ -379,13 +386,13 @@ class _Reader:
                         emit(PICTURE_MARK)  # where it stood, so its absence is said
                 elif kind == "Note":
                     note, note_spans = self._inline_text(
-                        _note_inlines(content), owner=owner, depth=level + 1, tex=tex
+                        _joined_inlines(content), owner=owner, depth=level + 1, tex=tex
                     )
                     if note:
                         emit(" (note: ")
                         spans.extend((k, length + a, length + b, x) for k, a, b, x in note_spans)
                         emit(f"{note})")
-                elif kind == "Code":
+                elif kind in ("Code", "CodeBlock"):
                     start = length
                     emit(content[1])
                     if length > start:
@@ -523,7 +530,7 @@ class _Reader:
     # ------------------------------------------------------------------ tables
 
     def _table(self, content: list[Any]) -> None:
-        attr, caption, _, head, bodies, foot = content
+        attr, caption, _, head, _, _ = content
         style = dict(attr[2]).get("custom-style", "")
         count = style.removeprefix(docx_package.HEADER_STYLE)
         if style.startswith(docx_package.HEADER_STYLE) and count.isdecimal():
@@ -534,12 +541,7 @@ class _Reader:
             marked = (
                 marks[place] if place is not None and len(marks) == len(self.table_place) else 0
             )
-        head_rows = list(head[1])
-        rows = [*head_rows]
-        for body in bodies:
-            rows.extend(body[2])
-            rows.extend(body[3])
-        rows.extend(foot[1])
+        rows = _table_rows(content)
         element = self._new(Kind.TABLE, text=None)
         failed_before = self.math_failed
         waiting = len(self.loose)
@@ -549,14 +551,14 @@ class _Reader:
             del self.loose[waiting:]
             self.math_failed = failed_before
             self._drop(element)
-            self._paragraph(_first_inlines(caption[1]))
+            self._paragraph(_joined_inlines(caption[1]))
             self._flatten(rows)
             return
         self.cell_refs += [(element.id, *ref) for ref in self.staged]
         proposal = False
         if marked:
             header_rows = min(marked, grid.rows - 1)
-        elif head_rows:
+        elif head[1]:
             header_rows, proposal = (1 if grid.rows > 1 else 0), True
         else:
             header_rows = 0
@@ -571,7 +573,7 @@ class _Reader:
         else:
             grid = grid.model_copy(update={"header_source": "none"})
         element.table = grid
-        words = self._inline_text(_first_inlines(caption[1]), owner=None)
+        words = self._inline_text(_joined_inlines(caption[1]), owner=None)
         table_caption(element, *words, self.caption_refs)
         fix = Fix(
             element_id=element.id,
@@ -662,10 +664,10 @@ class _Reader:
         `refs`: its links to a bookmark (start, end, name), made once every element exists. A
         cell that holds maths is also written as LaTeX with its words in `\\text{}`, when that
         converts, and has no runs or links."""
+        from readablestem.pipeline.table_step import to_mathml
+
         words: list[str] = []
-        pieces: list[str] = []
         styled: list[Span] = []
-        has_math = False
         shown = 0
         for inlines in _paragraph_inlines(blocks):
             text, spans = self._inline_text(inlines, owner=None, tex=True)
@@ -674,11 +676,9 @@ class _Reader:
                 styled += [(k, a + shift, b + shift, e) for k, a, b, e in spans]
                 shown = shift + len(text)
             words.append(text)
-            for item in _flat(inlines):
-                if item.get("t") == "Math":
-                    has_math = True
         text = " ".join(w for w in words if w)
-        if not has_math:
+        formulas = [(a, b, str(latex)) for kind, a, b, latex in styled if kind == "maths"]
+        if not formulas:
             links: list[Link] = []
             refs: list[tuple[int, int, str]] = []
             for kind, a, b, extra in styled:
@@ -690,14 +690,20 @@ class _Reader:
                     except ValueError:
                         continue
             return text, None, None, style_runs(text, styled), links, refs
-        for inlines in _paragraph_inlines(blocks):
-            pieces.append(_latex_of(inlines))
-        latex = " ".join(p for p in pieces if p).strip()
-        cleaned, mathml, failed = self._convert(latex, "inline")
-        if failed or not mathml:
+        line: list[str] = []
+        at = 0
+        unread = False
+        for start, end, latex in formulas:
+            cleaned, _, failed = self._convert(latex, "inline")
+            unread = unread or failed
+            line += [words_latex(text[at:start]), cleaned]
+            at = end
+        whole = " ".join(piece for piece in (*line, words_latex(text[at:])) if piece)
+        mathml = None if unread else to_mathml(whole)
+        if mathml is None:
             self.math_failed += 1
             return text, None, None, [], [], []
-        return text, cleaned, mathml, [], [], []
+        return text, whole, mathml, [], [], []
 
     def _flatten(self, rows: list[Any]) -> None:
         """A table too large for a grid: one list item per row, its cells joined by " | ". A
@@ -735,7 +741,7 @@ class _Reader:
         it made (or a paragraph when it made none)."""
         before = len(self.out.elements)
         self.blocks(content[2], depth + 1)
-        inlines = _first_inlines(content[1][1])
+        inlines = _joined_inlines(content[1][1])
         pictured = [e for e in self.out.elements[before:] if e.kind is Kind.FIGURE]
         if pictured and not pictured[-1].caption:
             words = self._inline_text(inlines, owner=pictured[-1])
@@ -780,7 +786,7 @@ class _Reader:
         self.chars += CHARS_PER_PAGE // 3
 
     def _caption(self, blocks: list[Any]) -> None:
-        inlines = _first_inlines(blocks)
+        inlines = _joined_inlines(blocks)
         element = self._new(Kind.PARAGRAPH, text="")
         words, spans = self._inline_text(inlines, owner=element)
         if words:
@@ -851,21 +857,17 @@ def _lead_of(blocks: list[Any]) -> tuple[list[Any], list[Any]]:
     return [], blocks
 
 
-def _tables_of(tree: dict[str, Any]) -> list[Any]:
-    """The `Table` nodes' contents of the tree, in the order of the file (a table inside a cell
-    after the cell's table)."""
-    found: list[Any] = []
-    stack: list[Any] = [tree.get("blocks", [])]
+def _nodes(value: Any) -> Iterator[dict[str, Any]]:
+    """Every node of the tree in `value`, in the order of the file (a table inside a cell after
+    the cell's table)."""
+    stack: list[Any] = [value]
     while stack:
         node = stack.pop()
         if isinstance(node, list):
             stack.extend(reversed(node))
         elif isinstance(node, dict):
-            if node.get("t") == "Table":
-                found.append(node["c"])
-            if "c" in node:
-                stack.append(node["c"])
-    return found
+            yield node
+            stack.append(node.get("c"))
 
 
 def _meta_blocks(value: dict[str, Any]) -> list[Any]:
@@ -884,45 +886,57 @@ def _meta_blocks(value: dict[str, Any]) -> list[Any]:
 
 def _meta_inlines(value: dict[str, Any]) -> list[Any]:
     blocks = _meta_blocks(value)
-    return _first_inlines(blocks) if blocks else []
+    return _joined_inlines(blocks) if blocks else []
 
 
 def _is_display(item: dict[str, Any]) -> bool:
     return item.get("t") == "Math" and item["c"][0].get("t") == "DisplayMath"
 
 
-def _first_inlines(blocks: list[Any]) -> list[Any]:
-    """The inlines of the first paragraph-like block of `blocks` (a Div wraps them)."""
-    for block in blocks:
-        if block.get("t") in ("Para", "Plain"):
-            return block["c"]
-        if block.get("t") == "Div":
-            found = _first_inlines(block["c"][1])
-            if found:
-                return found
-    return []
-
-
 def _paragraph_inlines(blocks: list[Any]) -> list[list[Any]]:
+    """The words of `blocks` where only words can stand (a cell, a note, a caption), as the
+    inlines of each paragraph, whatever block they are in."""
     out: list[list[Any]] = []
     for block in blocks:
-        kind = block.get("t")
+        kind, content = block.get("t"), block.get("c")
         if kind in ("Para", "Plain"):
-            out.append(block["c"])
+            out.append(content)
+        elif kind == "Header":
+            out.append(content[2])
+        elif kind == "LineBlock":
+            out.extend(content)
+        elif kind == "CodeBlock":
+            out.append([block])
         elif kind == "Div":
-            out.extend(_paragraph_inlines(block["c"][1]))
+            out.extend(_paragraph_inlines(content[1]))
+        elif kind == "BlockQuote":
+            out.extend(_paragraph_inlines(content))
         elif kind in ("BulletList", "OrderedList"):
-            lists = block["c"][1] if kind == "OrderedList" else block["c"]
-            for item in lists:
+            for item in content[1] if kind == "OrderedList" else content:
                 out.extend(_paragraph_inlines(item))
+        elif kind == "DefinitionList":
+            for term, definitions in content:
+                out.append(term)
+                for definition in definitions:
+                    out.extend(_paragraph_inlines(definition))
+        elif kind == "Figure":
+            out.extend(_paragraph_inlines([*content[2], *content[1][1]]))
         elif kind == "Table":
-            for row in [*block["c"][3][1], *(r for b in block["c"][4] for r in (*b[2], *b[3]))]:
+            out.extend(_paragraph_inlines(content[1][1]))
+            for row in _table_rows(content):
                 for cell in row[1]:
                     out.extend(_paragraph_inlines(cell[4]))
     return out
 
 
-def _note_inlines(blocks: list[Any]) -> list[Any]:
+def _table_rows(content: list[Any]) -> list[Any]:
+    """The rows of a `Table`: its head, its bodies (their own head rows first), its foot."""
+    _, _, _, head, bodies, foot = content
+    return [*head[1], *(row for body in bodies for row in (*body[2], *body[3])), *foot[1]]
+
+
+def _joined_inlines(blocks: list[Any]) -> list[Any]:
+    """The words of `blocks` as one line."""
     out: list[Any] = []
     for inlines in _paragraph_inlines(blocks):
         if out:
@@ -932,7 +946,7 @@ def _note_inlines(blocks: list[Any]) -> list[Any]:
 
 
 def _flat(inlines: list[Any]) -> list[dict[str, Any]]:
-    """Every inline of `inlines`, nested ones included (not the inside of a note)."""
+    """Every inline of `inlines`, nested ones and a note's included."""
     found: list[dict[str, Any]] = []
     stack = list(reversed(inlines))
     while stack:
@@ -950,8 +964,10 @@ def _flat(inlines: list[Any]) -> list[dict[str, Any]]:
             "Subscript",
         ):
             stack.extend(reversed(content))
-        elif kind in ("Link", "Span") or kind == "Quoted":
+        elif kind in ("Link", "Span", "Quoted", "Cite"):
             stack.extend(reversed(content[1]))
+        elif kind == "Note":
+            stack.extend(reversed(_joined_inlines(content)))
     return found
 
 
@@ -963,36 +979,9 @@ def _plain(inlines: list[Any]) -> str:
             out.append(item["c"])
         elif kind in ("Space", "SoftBreak", "LineBreak"):
             out.append(" ")
-        elif kind == "Math" or kind == "Code":
+        elif kind in ("Math", "Code", "CodeBlock"):
             out.append(item["c"][1])
     return re.sub(r"\s+", " ", "".join(out)).strip()
-
-
-def _latex_of(inlines: list[Any]) -> str:
-    """A paragraph of a table cell as one LaTeX formula: its words in `\\text{}`, its formulas as
-    they are."""
-    out: list[str] = []
-    word: list[str] = []
-
-    def flush() -> None:
-        text = re.sub(r"\s+", " ", "".join(word)).strip()
-        word.clear()
-        if text:
-            out.append(r"\text{" + re.sub(r"([\\{}$&#%_^~])", " ", text) + "}")
-
-    for item in _flat(inlines):
-        kind = item.get("t")
-        if kind == "Str":
-            word.append(item["c"])
-        elif kind in ("Space", "SoftBreak", "LineBreak"):
-            word.append(" ")
-        elif kind == "Image":
-            word.append(PICTURE_MARK)
-        elif kind == "Math":
-            flush()
-            out.append(item["c"][1])
-    flush()
-    return " ".join(out)
 
 
 def _offsets(raw: str) -> list[int]:
@@ -1047,9 +1036,10 @@ def _roman(number: int) -> str:
     return out or "i"
 
 
-def _tree_words(tree: dict[str, Any]) -> Counter[str]:
-    """The words of pandoc's tree the way the file's own pass counts the file's (`Facts.words`):
-    text and breaks, no formulas, no alt text; a block's end is a space."""
+def _tree_words(tree: dict[str, Any], read: set[int]) -> Counter[str]:
+    """The words of pandoc's tree that are in the reading (`read`: `_Reader.read`), the way the
+    file's own pass counts the file's (`Facts.words`): text and breaks, no formulas, no alt text;
+    a block's end is a space."""
     out: list[str] = []
     stack: list[Any] = [tree.get("blocks", [])]
     meta = tree.get("meta", {})
@@ -1062,7 +1052,9 @@ def _tree_words(tree: dict[str, Any]) -> Counter[str]:
             stack.extend(reversed(node))
         elif isinstance(node, dict):
             kind = node.get("t")
-            if kind in ("Str", "MetaString"):
+            if kind in ("Str", "Code", "CodeBlock") and id(node) not in read:
+                out.append(" ")
+            elif kind in ("Str", "MetaString"):
                 out.append(str(node["c"]))
             elif kind in ("Space", "SoftBreak", "LineBreak"):
                 out.append(" ")
@@ -1072,6 +1064,8 @@ def _tree_words(tree: dict[str, Any]) -> Counter[str]:
                 out.extend((node["c"][1], " "))
             elif kind in ("Math", "Image", "RawInline", "RawBlock"):
                 continue
+            elif kind == "DefinitionList":  # a term is no block: a space ends it
+                stack.append([[term, {"t": "Space"}, said] for term, said in node["c"]])
             else:
                 if kind == "Note":  # the note's words are apart from the words around the mark
                     out.append(" ")
@@ -1099,7 +1093,8 @@ def read(prepared: docx_package.Prepared, tree: dict[str, Any]) -> Reading:
     that is too large or too deep."""
     reader = _Reader(prepared)
     facts = prepared.facts
-    reader.table_place = {id(table): n for n, table in enumerate(_tables_of(tree))}
+    tables = (node["c"] for node in _nodes(tree.get("blocks", [])) if node.get("t") == "Table")
+    reader.table_place = {id(table): n for n, table in enumerate(tables)}
     reader.meta(tree.get("meta", {}))
     reader.blocks(tree.get("blocks", []))
     reader.attach_captions()
@@ -1109,8 +1104,8 @@ def read(prepared: docx_package.Prepared, tree: dict[str, Any]) -> Reading:
     )  # fmt: skip
     out = reader.out
     out.lang = _language(facts)
-    # the coverage rule: every word of the file is in the tree or counted here
-    out.unread_words = sum((facts.words - _tree_words(tree)).values())
+    # the coverage rule: every word of the file is in the reading or counted here
+    out.unread_words = sum((facts.words - _tree_words(tree, reader.read)).values())
     census = prepared.census
     changes = census.tracked_insertions + census.tracked_deletions
     if changes:

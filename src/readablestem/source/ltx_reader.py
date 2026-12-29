@@ -88,6 +88,7 @@ from readablestem.core.types import (
     TableGrid,
     inline_marker,
 )
+from readablestem.pipeline.table_cells import words_latex
 from readablestem.source import figures
 from readablestem.source.intake import CHARS_PER_PAGE
 from readablestem.source.report import clean
@@ -1671,10 +1672,10 @@ def table_caption(
     at = 0
     maths = [span for span in spans if span[0] == "maths"]
     for _, start, end, latex in maths:
-        line += [_text_in_latex(words[at:start]), str(latex)]
+        line += [words_latex(words[at:start]), str(latex)]
         at = end
     if maths:
-        line.append(_text_in_latex(words[at:]))
+        line.append(words_latex(words[at:]))
         grid.caption_latex = " ".join(piece for piece in line if piece)
     _caption_links(element.id, grid.caption_links, spans, refs)
 
@@ -1781,16 +1782,6 @@ def _cell_text(cell: Node) -> tuple[str, list[Span]]:
     return "".join(parts), spans
 
 
-_LATEX_TEXT = {
-    "\\": "\\textbackslash{}", "{": "\\{", "}": "\\}", "%": "\\%", "$": "\\$", "&": "\\&",
-    "#": "\\#", "_": "\\_", "^": "\\^{}", "~": "\\~{}",
-}  # fmt: skip
-
-
-def _text_in_latex(words: str) -> str:
-    return "\\text{" + "".join(_LATEX_TEXT.get(c, c) for c in words) + "}" if words else ""
-
-
 def _mixed_cell(cell: Node) -> tuple[str | None, str | None]:
     """A cell of words and formulas as one formula (SW18.3): the cell in LaTeX, the words in
     `\\text{}`, and the MathML of it, LaTeXML's own for each formula and `<mtext>` for the words,
@@ -1833,7 +1824,7 @@ def _mixed_cell(cell: Node) -> tuple[str | None, str | None]:
             if index == len(parts) - 1:
                 words = words.rstrip(" ")
             if words:
-                latex.append(_text_in_latex(words))
+                latex.append(words_latex(words))
                 inner.append(f"<mtext>{escape(words.replace(' ', chr(160)), quote=False)}</mtext>")
             continue
         _drop_empty_tokens(part)

@@ -23,12 +23,16 @@ Rules, all on the LaTeX of the cell (no model, no text layer):
   `\\text{Momenta } (p_{T}) \\text{ of}` is "Momenta (", p_T, ") of";
 - a cut that would leave a formula with unbalanced brackets (`g\\ (\\text{m/s}^2)` gives `g\\ (`
   and `^2)`) is not made: the cell is left whole.
+
+`words_latex` is the other way round, for every reader that writes such a line itself: words as
+LaTeX, no character of them lost.
 """
 
 from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from typing import Final
 
 # A run of words: the command and its braced argument (no braces inside it but the escapes).
 _TEXT_COMMANDS = ("text", "textrm", "mbox", "textnormal")
@@ -36,6 +40,48 @@ _ESCAPES = {r"\%": "%", r"\&": "&", r"\_": "_", r"\#": "#", r"\$": "$", r"\ ": "
 _ESCAPE = re.compile(r"\\[%&_#$ ]|~")
 _COMMAND = re.compile(r"\\[A-Za-z]+")
 _PLAIN_MATHS = re.compile(r"^[\s\d.,;:+\-−()\[\]/]*$")
+
+# A sign typed in letters inside words, and what it is.
+TYPED_SIGNS: Final = {
+    "<->": "\\leftrightarrow",
+    "->": "\\rightarrow",
+    "<-": "\\leftarrow",
+    "=>": "\\Rightarrow",
+    "<=": "\\le",
+    ">=": "\\ge",
+}
+_SIGN = r"<->|[-=]>|[<>]=|<-(?![\d.])|[<>]"
+TYPED_SIGN: Final = re.compile(f"({_SIGN})")
+# The characters `\text{}` cannot hold (the converter ends it at the first brace) or takes
+# for a space, as the signs they are beside it. `cell_pieces` gives them back as words.
+_BESIDE: Final = {"{": "\\{", "}": "\\}", "\\": "\\backslash", "~": "\\sim"}
+_BESIDE_WORDS: Final = {latex: sign for sign, latex in _BESIDE.items()}
+_RUN_OR_SIGN = re.compile(
+    r"\s*(?:\\text\{([^{}]*)\}|(\\[{}]|\\backslash(?![A-Za-z])|\\sim(?![A-Za-z])))\s*"
+)
+_NOT_IN_TEXT = re.compile(_SIGN.join(("(", r"|[\\{}~])")))
+
+
+def words_latex(words: str) -> str:
+    """Printed words as LaTeX: in `\\text{}`, with the escapes it takes, and the signs it cannot
+    hold between two of them."""
+    return " ".join(
+        TYPED_SIGNS.get(piece) or _BESIDE.get(piece, piece)
+        if at % 2
+        else "\\text{" + re.sub(r"([%#&_$])", r"\\\1", piece) + "}"
+        for at, piece in enumerate(_NOT_IN_TEXT.split(words))
+        if piece
+    )
+
+
+def _signs_in_words(latex: str) -> str | None:
+    r"""The words of `\{ \text{a} \}`: one or more of the signs `words_latex` writes beside
+    `\text{}`, with nothing but words between them; else None."""
+    found = _RUN_OR_SIGN.findall(latex)
+    if not any(sign for _, sign in found) or _RUN_OR_SIGN.sub("", latex):
+        return None
+    words = [_BESIDE_WORDS[sign] if sign else _text_of(run) for run, sign in found]
+    return None if None in words else "".join(w or "" for w in words)
 
 
 @dataclass(frozen=True)
@@ -209,6 +255,8 @@ def cell_pieces(latex: str | None) -> list[Piece] | None:
     for piece in pieces:
         if piece.kind == "text":
             add("text", piece.value)
+        elif (words := _signs_in_words(piece.value)) is not None:
+            add("text", words)
         elif not _is_maths(piece.value):
             words = " ".join(piece.value.split())
             lead = " " if piece.value[:1].isspace() else ""

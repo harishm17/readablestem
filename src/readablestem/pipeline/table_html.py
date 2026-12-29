@@ -65,7 +65,7 @@ from readablestem.core.types import (
 from readablestem.pipeline.equation_step import read_latex
 from readablestem.pipeline.safe_html import Display, escape_text, sanitize_mathml
 from readablestem.pipeline.speech import reading_for
-from readablestem.pipeline.table_cells import cell_pieces, part_pieces
+from readablestem.pipeline.table_cells import cell_pieces, part_pieces, words_latex
 from readablestem.pipeline.validate import (
     LatexConversionError,
     check_latex,
@@ -247,15 +247,9 @@ def render_table(
     return "".join(parts)
 
 
-def text_latex(piece: str) -> str | None:
-    """Words of a caption as LaTeX (`\\text{}`), or None when they print a character
-    `\\text{}` cannot carry (`~ { } ^ \\`)."""
-    if re.search(r"[\\{}^~]", piece):
-        return None
-    words = re.sub(r"([%#&_$])", r"\\\1", " ".join(piece.split()))
-    lead = " " if piece[:1].isspace() else ""
-    trail = " " if piece[-1:].isspace() else ""
-    return f"\\text{{{lead}{words}{trail}}}"
+def text_latex(piece: str) -> str:
+    """Words of a caption as LaTeX (`table_cells.words_latex`), their spaces made single."""
+    return words_latex(re.sub(r"\s+", " ", piece))
 
 
 def caption_has_maths(grid: TableGrid) -> bool:
