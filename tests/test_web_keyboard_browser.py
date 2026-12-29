@@ -292,14 +292,14 @@ def test_the_whole_review_is_decided_and_undone_by_keyboard_with_focus_on_the_ne
     lands_on_heading("Does this describe the figure?")
     tab_to(page, "^Looks right")
     activate(page)
-    lands_on_heading("Is “Teacher Support” a heading?")
+    lands_on_heading("Is this line a heading?")
     tab_to(page, "^Make bold text")
     activate(page)
     lands_on_heading("Every question is answered.")
     # Undo is a button in the notice; focus goes back to the decision it reopened.
     tab_to(page, "^Undo")
     activate(page)
-    lands_on_heading("Is “Teacher Support” a heading?")
+    lands_on_heading("Is this line a heading?")
     # The decision before it is one Shift+Tab away from its heading.
     context.close()
 
