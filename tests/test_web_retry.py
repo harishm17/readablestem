@@ -578,12 +578,15 @@ def test_pages_the_service_did_not_answer_for_are_said_offered_and_sent_alone(
     assert after.cost_usd == whole.cost_usd
 
 
-@pytest.mark.parametrize("case", ["same person", "another person", "before the stated day"])
+@pytest.mark.parametrize(
+    "case", ["same person", "the same file again", "another person", "before the stated day"]
+)
 @pytest.mark.parametrize("site", [READER], indirect=True)
 def test_a_corrected_file_asks_only_for_the_page_that_changed(site, monkeypatch, case):
     """The same person uploads their file again with one page corrected: the pages that did not
     change are taken from the finished document, and the new one and the day pay for one page.
-    Another person's file never answers, and nobody's does before the day the privacy page gives."""
+    The very same file is read afresh: that is how a person asks for another reading. Another
+    person's file never answers, and nobody's does before the day the privacy page gives."""
     today = datetime.now(UTC).date()
     late = case == "before the stated day"
     monkeypatch.setattr(step_cache, "ANSWERS_KEPT_FROM", today)
@@ -604,7 +607,7 @@ def test_a_corrected_file_asks_only_for_the_page_that_changed(site, monkeypatch,
 
     with pymupdf.open(stream=first) as doc:
         doc[1].insert_text((72, 200), "One line more")
-        corrected = doc.tobytes()
+        corrected = first if case == "the same file again" else doc.tobytes()
     if late:
         monkeypatch.setattr(step_cache, "ANSWERS_KEPT_FROM", today + timedelta(days=1))
     site.state["asked"] = []

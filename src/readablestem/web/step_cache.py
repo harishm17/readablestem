@@ -25,7 +25,9 @@ job finishes (`forget`), from the day the privacy page gives for it (`ANSWERS_KE
 From that day a conversion (`DbStepCache(other_documents=True)`, the worker's) also looks for a
 question in the person's other finished documents (`_in_other_documents`), so a corrected file
 uploaded again asks only for the pages that changed. The answer is copied to the new job, where it
-costs nothing (`ModelCall.given_again`), and leaves with it like any other.
+costs nothing (`ModelCall.given_again`), and leaves with it like any other. The very file they
+already have here is read afresh (`_same_file_kept`): uploading it again is how a person asks for
+another reading.
 
 The cache never fails a conversion: a read or write that raises is logged by type and
 counts as a miss. Nothing here is logged with content. Records are document-derived and
@@ -39,11 +41,11 @@ import threading
 from datetime import UTC, date, datetime
 
 from pydantic import ValidationError
-from sqlalchemy import delete, select
+from sqlalchemy import ColumnElement, delete, func, select
 from sqlalchemy.orm import Session, aliased, sessionmaker
 
 from readablestem.core.types import Element, Fix, ModelCall
-from readablestem.web.db import Job, JobStatus, StepRecord, db_safe, session_scope, utcnow
+from readablestem.web.db import Blob, Job, JobStatus, StepRecord, db_safe, session_scope, utcnow
 from readablestem.web.logsafe import log_event, log_exception
 
 logger = logging.getLogger(__name__)
@@ -67,6 +69,17 @@ def _slot(key: str) -> str:
     return ANSWER_SLOT + key[:62]
 
 
+def _finished_and_kept(other: type[Job], this: type[Job]) -> tuple[ColumnElement[bool], ...]:
+    """`other` is another document of `this` job's owner: finished, still kept, not the sample."""
+    return (
+        other.user_id == this.user_id,
+        other.id != this.id,
+        other.status == JobStatus.DONE,
+        other.is_sample.is_(False),
+        other.retain_until > utcnow(),
+    )
+
+
 class DbStepCache:
     """`StepCache` over `step_records` for one job.
 
@@ -75,7 +88,7 @@ class DbStepCache:
     first run: the worker takes them off the new result's totals, since that spend is
     already on the job. An answer another document paid for adds nothing to either.
     `other_documents`: a page-level question this job has no record of is looked for in the
-    other documents of the same person.
+    other documents of the same person, unless one of them is this very file.
     """
 
     def __init__(
@@ -84,6 +97,8 @@ class DbStepCache:
         self._factory = factory
         self._job_id = job_id
         self._other_documents = other_documents
+        self._others_lock = threading.Lock()
+        self._same_file: bool | None = None  # not looked at yet
         self._lock = threading.Lock()
         self._loaded: dict[str, tuple[str, dict]] | None = None
         self.reused = 0
@@ -171,8 +186,9 @@ class DbStepCache:
 
     def _in_other_documents(self, key: str) -> dict | None:
         """The newest record of this question among the other documents of this job's owner:
-        finished, still kept, not the sample. None before `ANSWERS_KEPT_FROM`."""
-        if not self._other_documents or not answers_kept():
+        finished, still kept, not the sample. None before `ANSWERS_KEPT_FROM`, and where one of
+        them is the same file."""
+        if not self._other_documents or not answers_kept() or self._same_file_kept():
             return None
         this, other = aliased(Job), aliased(Job)
         try:
@@ -180,13 +196,9 @@ class DbStepCache:
                 return session.scalar(
                     select(StepRecord.fix_json)
                     .join(other, other.id == StepRecord.job_id)
-                    .join(this, this.user_id == other.user_id)
+                    .join(this, this.id == self._job_id)
                     .where(
-                        this.id == self._job_id,
-                        other.id != this.id,
-                        other.status == JobStatus.DONE,
-                        other.is_sample.is_(False),
-                        other.retain_until > utcnow(),
+                        *_finished_and_kept(other, this),
                         StepRecord.element_id == _slot(key),
                         StepRecord.input_key == key,
                     )
@@ -196,6 +208,36 @@ class DbStepCache:
         except Exception as exc:  # the question is asked
             log_exception(logger, "step_cache_read_failed", exc, job_id=self._job_id)
             return None
+
+    def _same_file_kept(self) -> bool:
+        """Whether one of those documents was made from the bytes this job was: looked at once a
+        conversion, and compared in the database, where only a file of the same length is read."""
+        with self._others_lock:
+            if self._same_file is None:
+                this, other, theirs = aliased(Job), aliased(Job), aliased(Blob)
+                mine = (Blob.job_id == self._job_id, Blob.kind == "upload")
+                # (This job's file is a value here, not a join: Postgres may join on `content` by
+                # hashing it, which reads every stored upload.)
+                length = select(func.length(Blob.content)).where(*mine).scalar_subquery()
+                content = select(Blob.content).where(*mine).scalar_subquery()
+                query = (
+                    select(other.id)
+                    .join(this, this.id == self._job_id)
+                    .join(theirs, (theirs.job_id == other.id) & (theirs.kind == "upload"))
+                    .where(
+                        *_finished_and_kept(other, this),
+                        func.length(theirs.content) == length,
+                        theirs.content == content,
+                    )
+                    .limit(1)
+                )
+                try:
+                    with session_scope(self._factory) as session:
+                        self._same_file = session.scalar(query) is not None
+                except Exception as exc:  # not known: every question is asked
+                    log_exception(logger, "step_cache_read_failed", exc, job_id=self._job_id)
+                    self._same_file = True
+            return self._same_file
 
     def keep(self, key: str, row: dict) -> None:
         # (Not added to what `answer` reads: a request this run repeats is asked again. Except
