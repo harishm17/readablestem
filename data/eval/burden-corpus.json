@@ -7,7 +7,7 @@
  },
  "profile": {
   "name": "development settings",
-  "sha256": "778ee9373f7b06413c48215f80252ffa432a7e0a8f59622be0abc99048d2f728",
+  "sha256": "3e93ec9592dd44b25a720f9aa2c31929c0fabcfac8a594bc79c36520032e4625",
   "confirmed": false,
   "differs": [
    "FEATURE_SECOND_LOOK"
@@ -17,23 +17,19 @@
    "OFFICE_INPUT_ENABLED"
   ]
  },
- "pipeline_version": "0.5.45",
- "commit": "bb943978a99a1cee43f5125ee01a4eb4dea19edf",
+ "pipeline_version": "0.5.46",
+ "commit": "85c0b34ee1ee3ddfd5c7ab855245677ce70e070a",
  "provenance": {
-  "commit": "bb943978a99a1cee43f5125ee01a4eb4dea19edf",
+  "commit": "85c0b34ee1ee3ddfd5c7ab855245677ce70e070a",
   "clean": true,
-  "pipeline_version": "0.5.45",
-  "render_version": 21,
+  "pipeline_version": "0.5.46",
+  "render_version": 22,
   "tools": {
    "pandoc": "pandoc 3.7.0.2",
    "latexml": "latexml (LaTeXML version 0.8.8)",
    "pymupdf": "1.28.2",
    "fonts": "fonts-liberation=1:2.1.5-3build1 fonts-noto-core=20201225-2build1"
   }
- },
- "machine": {
-  "cpu": "AMD Ryzen 7 5800H with Radeon Graphics",
-  "cores": 16
  },
  "not_finished": [],
  "metrics": {
@@ -59,15 +55,15 @@
     "w_handwritten_6006+image_pages": 8,
     "w_lecture_5111": 16,
     "w_lecture_560": 10,
-    "w_mixed_slides+image_pages": 24,
+    "w_mixed_slides+image_pages": 25,
     "w_notes_6042_ch2": 28,
     "w_pset_801": 16,
-    "w_scan_slides+image_pages": 12,
+    "w_scan_slides+image_pages": 13,
     "w_slides_60001_lec1": 70,
     "w_slides_60001_lec10": 78,
     "w_solutions_1802": 28
    },
-   "not_recorded": 442,
+   "not_recorded": 444,
    "not_measured": [],
    "failed": []
   },
@@ -101,14 +97,14 @@
     }
    },
    "figure": {
-    "pages": 22,
+    "pages": 21,
     "documents": 10,
     "decisions": 3,
-    "per_page": 0.1364,
+    "per_page": 0.1429,
     "page": {
      "p50": 0,
      "p95": 0,
-     "mean": 0.1364,
+     "mean": 0.1429,
      "max": 3
     }
    },
@@ -137,7 +133,7 @@
     }
    },
    "typical": {
-    "pages": 51,
+    "pages": 52,
     "documents": 30,
     "decisions": 0,
     "per_page": 0.0,
@@ -201,9 +197,7 @@
     "decisions": 0,
     "per_page": 0.0,
     "asked": [],
-    "optional": [
-     "p2-e3"
-    ]
+    "optional": []
    },
    {
     "upload": "a3b_sideways_270",
@@ -211,9 +205,7 @@
     "decisions": 0,
     "per_page": 0.0,
     "asked": [],
-    "optional": [
-     "p2-e3"
-    ]
+    "optional": []
    },
    {
     "upload": "a6_two_up",
@@ -245,9 +237,7 @@
     "decisions": 0,
     "per_page": 0.0,
     "asked": [],
-    "optional": [
-     "p2-e3"
-    ]
+    "optional": []
    },
    {
     "upload": "ar4_sideways270",
@@ -255,9 +245,7 @@
     "decisions": 0,
     "per_page": 0.0,
     "asked": [],
-    "optional": [
-     "p2-e3"
-    ]
+    "optional": []
    },
    {
     "upload": "b3_stamp",
@@ -345,13 +333,7 @@
     "decisions": 0,
     "per_page": 0.0,
     "asked": [],
-    "optional": [
-     "p1-e13",
-     "p1-e17",
-     "p1-e20",
-     "p1-e4",
-     "p1-e6"
-    ]
+    "optional": []
    },
    {
     "upload": "f2_figures",
@@ -375,13 +357,7 @@
     "decisions": 0,
     "per_page": 0.0,
     "asked": [],
-    "optional": [
-     "p1-e11",
-     "p1-e3",
-     "p1-e5",
-     "p1-e7",
-     "p1-e9"
-    ]
+    "optional": []
    },
    {
     "upload": "r15_openstax_chem_ch3",
@@ -389,14 +365,7 @@
     "decisions": 0,
     "per_page": 0.0,
     "asked": [],
-    "optional": [
-     "p10-e13",
-     "p8-e19",
-     "p8-e5",
-     "p9-e12",
-     "p9-e4",
-     "p9-e8"
-    ]
+    "optional": []
    },
    {
     "upload": "r16_openstax_physics_ch4_end",
@@ -404,18 +373,7 @@
     "decisions": 0,
     "per_page": 0.0,
     "asked": [],
-    "optional": [
-     "p2-e10",
-     "p2-e20",
-     "p2-e25",
-     "p2-e28",
-     "p2-e3",
-     "p2-e37",
-     "p2-e5",
-     "p6-e16",
-     "p8-e1",
-     "p8-e4"
-    ]
+    "optional": []
    },
    {
     "upload": "r17_arxiv_ligo",
@@ -424,7 +382,7 @@
     "per_page": 0.0,
     "asked": [],
     "optional": [
-     "p3-e7"
+     "p6-e21"
     ]
    },
    {
@@ -573,9 +531,7 @@
     "decisions": 0,
     "per_page": 0.0,
     "asked": [],
-    "optional": [
-     "p1-e11"
-    ]
+    "optional": []
    },
    {
     "upload": "s14_toc_outline",
@@ -632,10 +588,6 @@
     {
      "page": "Page 2",
      "lines": [
-      "note: Note",
-      "paragraph: Note: This page was read from a picture of the original, so small errors are possible.",
-      "expandable: Collapsed section: Show the original page 2",
-      "figure: Image: Original of page 2.",
       "heading: Heading level 2: Schedule set sideways",
       "paragraph: This landscape page holds the course schedule. Its first sentence must be read upright.",
       "table: Table, 8 rows, 4 columns. Column headers: Week, Topic, Due, Weight",
@@ -670,10 +622,6 @@
     {
      "page": "Page 2",
      "lines": [
-      "note: Note",
-      "paragraph: Note: This page was read from a picture of the original, so small errors are possible.",
-      "expandable: Collapsed section: Show the original page 2",
-      "figure: Image: Original of page 2.",
       "heading: Heading level 2: Schedule set sideways the other way",
       "paragraph: This landscape page holds the course schedule. Its first sentence must be read upright.",
       "table: Table, 8 rows, 4 columns. Column headers: Week, Topic, Due, Weight",
@@ -817,10 +765,6 @@
     {
      "page": "Page 2",
      "lines": [
-      "note: Note",
-      "paragraph: Note: This page was read from a picture of the original, so small errors are possible.",
-      "expandable: Collapsed section: Show the original page 2",
-      "figure: Image: Original of page 2.",
       "heading: Heading level 2: Schedule (ar3_sideways90)",
       "paragraph: This landscape page holds the course schedule. Its first sentence must be read upright. Read the notes under the table before the first lab.",
       "table: Table, 8 rows, 4 columns. Column headers: Week, Topic, Due, Weight",
@@ -858,10 +802,6 @@
     {
      "page": "Page 2",
      "lines": [
-      "note: Note",
-      "paragraph: Note: This page was read from a picture of the original, so small errors are possible.",
-      "expandable: Collapsed section: Show the original page 2",
-      "figure: Image: Original of page 2.",
       "heading: Heading level 2: Schedule (ar4_sideways270)",
       "paragraph: This landscape page holds the course schedule. Its first sentence must be read upright. Read the notes under the table before the first lab.",
       "table: Table, 8 rows, 4 columns. Column headers: Week, Topic, Due, Weight",
@@ -1624,15 +1564,15 @@
     },
     {
      "page": "Page 1",
-     "sha256": "733ec03a5021b357edbf4ead22b964750a962f2809100d974dd19b366aee9d52",
-     "count": 2,
-     "words": 18
+     "sha256": "63b1cf3653d0e4eb5bc354316f235401e5741934ff37afaaf64fb36355ee2ad3",
+     "count": 4,
+     "words": 49
     },
     {
      "page": "Page 2",
-     "sha256": "1080429b8bdfe370f59ecd0d64a85d2d3dc6b5b48cd094098c37113f52e6e702",
-     "count": 2,
-     "words": 18
+     "sha256": "f8a4ccf1693b49a65d0334b1eabaa0cf3255294d9a39d7890ccfb9627e9dbc73",
+     "count": 4,
+     "words": 49
     },
     {
      "page": "PDF page 3",
@@ -2016,10 +1956,6 @@
     {
      "page": "Page 137",
      "lines": [
-      "note: Note",
-      "paragraph: Note: This page was read from a picture of the original, so small errors are possible.",
-      "expandable: Collapsed section: Show the original page 137",
-      "figure: Image: Original of page 137.",
       "heading: Heading level 3: Example 3.5",
       "heading: Heading level 4: Deriving Number of Atoms from Mass for an Element",
       "paragraph: Copper is commonly used to fabricate electrical wire ( link Figure 3.8 ). How many copper atoms are in 5.00 g of copper wire?",
@@ -2382,10 +2318,6 @@
     {
      "page": "Page 186",
      "lines": [
-      "note: Note",
-      "paragraph: Note: This page was read from a picture of the original, so small errors are possible.",
-      "expandable: Collapsed section: Show the original page 186",
-      "figure: Image: Original of page 186.",
       "heading: Heading level 3: 4.5 Normal, Tension, and Other Examples of Forces",
       "list: List, 6 items",
       "list-item: 17. Two teams of nine members each engage in a tug of war. Each of the first team\u2019s members has an average mass of 68 kg and exerts an average force of 1350 N horizontally. Each of the second team\u2019s members has an average mass of 73 kg and exerts an average force of 1365 N horizontally. (a) What is magnitude of the acceleration of the two teams? (b) What is the tension in the section of rope between the teams?",
@@ -2471,10 +2403,6 @@
     {
      "page": "Page 188",
      "lines": [
-      "note: Note",
-      "paragraph: Note: This page was read from a picture of the original, so small errors are possible.",
-      "expandable: Collapsed section: Show the original page 188",
-      "figure: Image: Original of page 188.",
       "figure: Figure: A dental arch with a braces wire around the outside of the teeth, and tension forces T pulling from the wire at the front tooth, one to the left and one to the right, each 15 degrees below the horizontal.",
       "caption: Figure 4.37 Braces are used to apply forces to teeth to realign them. Shown in this figure are the tensions applied by the wire to the protruding tooth. The total force applied to the tooth by the wire, bold cap F sub app, points straight toward the back of the mouth.",
       "expandable: Collapsed section: Description of Figure 4.37",
@@ -2574,10 +2502,6 @@
     {
      "page": "Page 1",
      "lines": [
-      "note: Note",
-      "paragraph: Note: This page was read from a picture of the original, so small errors are possible.",
-      "expandable: Collapsed section: Show the original page 1",
-      "figure: Image: Original of page 1.",
       "paragraph: PRL 116, 061102 (2016), R E V I E W, L E T T E R S, week ending, 12 FEBRUARY 2016",
       "paragraph: Selected for a Viewpoint in Physics",
       "heading: Heading level 1: Observation of Gravitational Waves from a Binary Black Hole Merger",
