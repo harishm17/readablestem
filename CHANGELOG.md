@@ -2,6 +2,8 @@
 
 ## After pipeline 0.5.46
 
+- “Next document that needs you” at the end of a review also leads to documents shared with the person to review, after
+  their own. A colleague who reviews a whole course goes from one document to the next without going back to the list.
 - Back to My documents from a document names the chosen file again, not an upload that is over.
 - “Convert it again” and “Try again” keep a person's corrections of equations inside a line, and the words they changed
   in a paragraph with such an equation. On pages that are read whole these were lost, and nothing said so. The same

@@ -72,6 +72,7 @@ from readablestem.web import (
     page_edits,
     page_images,
     queue,
+    shares,
     strings,
 )
 from readablestem.web.answers import Answer, equation_answers
@@ -1701,13 +1702,16 @@ def _shorten(text: str) -> str:
 
 def _next_document(
     request: Request, user: CurrentUser, job_id: str
-) -> documents.DocumentRow | None:
-    """The first document with questions waiting on My documents, this one aside."""
+) -> documents.DocumentRow | shares.SharedDocument | None:
+    """The first document with questions waiting on My documents, this one aside: the person's
+    own first, then those shared with them to review."""
     ctx = get_ctx(request)
     closed = conversions_closed(ctx, user)
     with session_scope(ctx.factory) as session:
-        listing = documents.documents(session, user.id, now=utcnow(), budget_closed=closed)
-        return listing.next_to_review(besides=job_id)
+        now = utcnow()
+        listing = documents.documents(session, user.id, now=now, budget_closed=closed)
+        own = listing.next_to_review(besides=job_id)
+        return own or shares.next_to_review(session, user, now, besides=job_id)
 
 
 # The checks an item has when the only thing to settle in it is a doubt of the reader.
@@ -1880,7 +1884,7 @@ def split_page(
             shown.append(home.page + 1)
     mark_rules = "".join(page_marks(builder.result, builder.sizes, n - 1).css() for n in shown)
     open_count = sum(d.open for d in builder.queue)
-    # Done here: the next document of this person's with decisions waiting ("Review next").
+    # Done here: the next document with decisions waiting for this person.
     next_document = _next_document(request, user, builder.job_id) if panel.mode == "done" else None
     only = number if page_mode else None
     optional = builder.optional_lines(only) + builder.notice_lines(only)
