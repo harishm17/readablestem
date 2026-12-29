@@ -23,6 +23,8 @@
   100-page file opens in 0.2 seconds, not 2.5.
 - A page with a heat map or another drawing of thousands of filled shapes is laid out in about a second, not in
   sixteen (10,000 shapes).
+- A page that is one large table with a border round each cell, as a printed spreadsheet has, converts two to six
+  times faster, and a drawing of thousands of shapes over each other is laid out in seconds.
 - Several PDFs in one upload, or two people uploading at once, are checked about twice as fast, and each
   conversion takes about a second less: the image now carries Python's own library compiled.
 - A page whose reading holds nothing is asked again, and no longer stops the whole document.
