@@ -286,7 +286,7 @@ asked about it. It reaches no other document or account.
 | Railway (the web service, Postgres, the backup volume) | The upload, the results, sessions, logs without content | Until the deletion time; in backups about a week more |
 | Anthropic, the model provider | What `sent_material` in `web/recipients.py` lists for the settings (below) | Per its published policy, deleted within 30 days; longer for what its safety systems flag |
 
-Always sent: pictures of equations, figures and tables with a little nearby text, the course's notation, and
+Always sent: pictures of equations and figures with a little nearby text, the course's notation, and
 what a reviewer asks to be read. `FEATURE_IMAGE_PAGES` sends a picture of each scanned or handwritten page.
 `FEATURE_PAGE_READER` sends a picture of whole pages with their text, and a close-up of figures that need
 one; `PAGE_READER_SCANS` and `PAGE_READER_TYPED_PAGES` name the scanned and the typed pages among them.

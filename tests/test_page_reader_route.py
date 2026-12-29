@@ -678,7 +678,8 @@ def test_a_part_the_reader_could_not_read_is_a_decision_at_its_place():
 
 
 def test_a_spend_limit_keeps_the_pages_read_before_it():
-    budget = JobBudget(guard=InMemorySpendGuard(cap_usd=5.0), max_usd=5.0, max_calls=1)
+    # one call asks which way up the scans lie, one reads a page
+    budget = JobBudget(guard=InMemorySpendGuard(cap_usd=5.0), max_usd=5.0, max_calls=2)
     fake = FakeVisionClient(budget=budget, text_responders={"page_reader": lambda request: CLEAN})
     result = run.convert_pdf(scan_pdf(3), settings=settings(), client=fake).result
     assert result.stopped_by == "budget_job_calls"

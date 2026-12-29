@@ -146,8 +146,8 @@ def queue_numbers(ctx: AppContext) -> dict[str, int]:
 
 
 def ops_freshness(ctx: AppContext) -> tuple[bool, list[str]]:
-    """(fresh, stale names): the backup ran in the last 26 hours and the cron in the last 2
-    (`ops.heartbeat`); "queue" and "failures" when `queue_numbers` passes its bounds;
+    """(fresh, stale names): the backup and the cron ran lately enough
+    (`ops.heartbeat.MAX_AGE`); "queue" and "failures" when `queue_numbers` passes its bounds;
     "model_service" while it does not answer or refuses the key or the account. Names only. A
     database that does not answer is reported as "database", so the outside check cannot pass on a
     failed read."""

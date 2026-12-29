@@ -713,7 +713,7 @@ kept are what the model saw): a reading that goes past the box is compared with 
 equation with no glyph under its box (a picture), have none. Display equations keep their own glyphs only.
 The context also says whether the PDF is TeX-made with every non-ASCII
 glyph of the span in a TeX font (`tex`), the equation numbers printed at an edge of the box (`labels`) and
-the capitals drawn in an RSFS or EUSM face (`scr`): `docs/steps.md`, "Corrections from the glyphs".
+the capitals drawn in an RSFS or EUSM face (`scr`): `pipeline/glyph_reconcile.py`.
 
 ### Lists
 

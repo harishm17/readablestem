@@ -1,5 +1,5 @@
-"""One file from the parts of a long source (T3-3 converts a long PDF in parts of at most 30
-pages, each its own document).
+"""One file from the parts of a long source (a PDF over the page limit is converted in
+parts, each its own document).
 
 `combine` takes the finished parts, in any order, with each part's elements, decisions and
 pictures and the pages of the source it holds, and writes one HTML file with the same

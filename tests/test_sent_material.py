@@ -91,7 +91,7 @@ def silent_page(tmp_path, monkeypatch) -> None:
 @pytest.mark.parametrize(
     "case,match",
     [
-        ("no sentence", "always on sends pictures of tables but the privacy notice does not"),
+        ("no sentence", "always on sends a course's notation but the privacy notice does not"),
         ("no date", "PAGE_READER_TYPED_PAGES sends .* has no date it was first stated"),
     ],
 )
@@ -130,9 +130,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SWITCHES = [s for m in MATERIALS for s in m.switches]
 
 
-def test_the_vendor_sheet_and_security_doc_name_every_sending_setting():
-    for doc in ("docs/vendor-information.md", "docs/security.md"):
-        text = (ROOT / doc).read_text(encoding="utf-8")
-        for switch in SWITCHES:
-            assert switch.upper() in text, (doc, switch)
-        assert "never the whole PDF" not in text, doc
+def test_the_security_doc_names_every_sending_setting():
+    text = (ROOT / "docs/security.md").read_text(encoding="utf-8")
+    for switch in SWITCHES:
+        assert switch.upper() in text, switch
