@@ -37,9 +37,9 @@ import re
 import xml.etree.ElementTree as ET
 
 from readablestem.core.mathml_intent import ALLOWED_INTENTS, EQUATION_INTENT, FORMULA_INTENT
-from readablestem.eval.equations import CHEMISTRY
 from readablestem.pipeline.chem import ARROW_HEADS, STATE_SYMBOLS
 from readablestem.pipeline.chem_valence import dotted_symbol
+from readablestem.pipeline.formula_tree import CHEMISTRY
 from readablestem.pipeline.speech_nuclides import ELEMENTS
 
 INVISIBLE_SEPARATOR = chr(0x2063)

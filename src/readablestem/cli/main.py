@@ -15,7 +15,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from readablestem.cli import convert, eval_cli, ops, serve
+from readablestem.cli import convert, demo, eval_cli, ops, serve
 from readablestem.cli import devset as devset_cli_reg
 from readablestem.cli import export as export_cli
 from readablestem.cli import heldout as heldout_cli
@@ -342,7 +342,8 @@ def build_parser() -> argparse.ArgumentParser:
     eq.add_argument("--report", type=Path, help="write per-item scores as JSON")
     heldout_cli.add_set_arguments(eq)
     eq.set_defaults(func=_cmd_eval_equations)
-    eval_cli.register(evaluate, top=sub)
+    eval_cli.register(evaluate)
+    demo.register(sub)
 
     convert.register(sub)
     serve.register(sub)

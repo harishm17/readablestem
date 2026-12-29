@@ -4,7 +4,7 @@ Used on the review screen and in the report so a reviewer can read what a screen
 would roughly say. The output HTML keeps MathML only (screen readers voice it natively);
 speech is never injected as aria-label, which would hide the maths structure.
 
-The input goes through the scorer's normaliser (`eval.equations.normalize`) first, so
+The input goes through the normaliser (`pipeline.formula_tree.normalize`) first, so
 OpenStax-style and latex2mathml-style markup read the same: `mstyle` bold becomes a bold
 token, math alphanumerics (U+1D41D) become a letter plus `mathvariant`, `mfenced` becomes
 explicit fences, and spacing elements disappear. The rules then follow ClearSpeak-style
@@ -97,7 +97,9 @@ from readablestem.core.tex_functions import (
     TEX_LIMIT_FUNCTIONS,
 )
 from readablestem.core.types import EquationFix
-from readablestem.eval.equations import (
+from readablestem.pipeline import speech_chem
+from readablestem.pipeline.chem_mathml import shape_chemistry
+from readablestem.pipeline.formula_tree import (
     APPLIED,
     CHEMISTRY,
     SOURCE,
@@ -108,8 +110,6 @@ from readablestem.eval.equations import (
     WORD,
     normalize,
 )
-from readablestem.pipeline import speech_chem
-from readablestem.pipeline.chem_mathml import shape_chemistry
 from readablestem.pipeline.hyphens import words
 from readablestem.pipeline.mathml_shape import free_scripts, normal_form
 from readablestem.pipeline.speech_nuclides import ELEMENTS, nuclide_words

@@ -66,7 +66,7 @@ OPEN_SIGNUP_NOTICE = (
     ("Delete my account", "how to delete the account"),
 )
 # Written into a demo built with the offline client (`readablestem demo build --fake`);
-# the same string as eval.render.PLACEHOLDER_ATTR (kept here so this module stays light).
+# the same string as cli.demo.PLACEHOLDER_ATTR (kept here so this module stays light).
 FAKE_DEMO_MARKER = 'data-readablestem-demo="placeholder"'
 
 

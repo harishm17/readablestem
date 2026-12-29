@@ -1660,8 +1660,8 @@ LaTeXML source MathML at ingest:
   chemistry evidence other than the name itself and its own brackets
   (`\mathrm{Pr}(\mathrm{NO}_3)_3`: the element, no function application on the page;
   `\mathrm{Pr}(s)` and `\Pr(A)+\Pr(B)`: the function), and a name the markup writes as letters
-  with no group after it is spelled (`\mathrm{Re}` alone is "R e"). The speech never reads a marked name as a unit. The scorers drop the
-  marker with the other invisible operators (`eval.equations.normalize`, which keeps it only
+  with no group after it is spelled (`\mathrm{Re}` alone is "R e"). The speech never reads a marked name as a unit. A comparison of two formulas drops the
+  marker with the other invisible operators (`pipeline.formula_tree.normalize`, which keeps it only
   with `for_speech=True`). Speech Rule Engine reads it as a function application: ClearSpeak says
   "of" between the name and its group (`rank A` is "rank of A"), MathSpeak says nothing for it.
 - A unit written upright after a quantity is a unit, whole: the token is the unit when it is one

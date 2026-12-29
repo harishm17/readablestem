@@ -1,4 +1,3 @@
-# ruff: noqa: RUF001
 # (look-alike dashes, quotes, slashes and signs are what this module unifies)
 r"""Scorer v2: equations compared as a stream of symbols (backlog T2-12).
 
@@ -59,7 +58,14 @@ from collections.abc import Sequence
 from dataclasses import asdict, dataclass
 from typing import Literal
 
-from readablestem.eval.equations import MathMLError, latex_to_mathml, normalize
+from readablestem.pipeline.formula_symbols import (
+    _ATOM,
+    _DEGREE,
+    _PRIMES,
+    _join_decimals,
+    _leaf,
+)
+from readablestem.pipeline.formula_tree import MathMLError, latex_to_mathml, normalize
 
 LABEL = "stream v2 (secondary; the primary scorer is exact_lenient)"
 SCORER = "stream-v2"
@@ -68,59 +74,6 @@ SCORER = "stream-v2"
 # fixed-arity slot structure (mfrac, msub, mroot, mtable, ...).
 _ROW_TAGS = {"math", "mrow", "msqrt", "mtd", "menclose"}
 
-_ATOM = re.compile(
-    r"(?:\d{1,3}(?:,\d{3})+(?:\.\d+)?)"  # 1,000 or 1,000.5
-    r"|(?:\d+(?:\.\d+)?)"  # 36, 9.81
-    r"|(?:\.\d+)"  # .5
-    r"|(?:[^\W\d_])"  # one letter (Latin, Greek, ...): a word is its letters
-    r"|\S"  # any other single character
-)
-_NUMBER = re.compile(r"\d+(?:\.\d+)?|\.\d+")
-
-# Look-alike characters, mapped to one representative.
-_MINUS = "−"
-_MAP: dict[str, str] = {
-    # dashes and minus signs
-    **dict.fromkeys(
-        "-‐‑‒–—―﹘﹣－➖", _MINUS
-    ),  # hyphen..horizontal bar, small hyphen-minus, fullwidth hyphen-minus
-    # micro sign -> Greek small letter mu
-    "µ": "μ",
-    # primes: apostrophes, right single quote, modifier prime, acute accent
-    **dict.fromkeys("'’ʹ´ʹ", "′"),
-    # degrees: degree sign, ring operator, ring above, masculine ordinal
-    **dict.fromkeys("°∘˚º", "°"),
-    # middle dots
-    **dict.fromkeys("·⋅∙‧", "⋅"),
-    # division slash, fraction slash
-    "∕": "/",
-    "⁄": "/",
-    # asterisk operator
-    "*": "∗",
-    "∗": "∗",
-    # relation glyph variants
-    "⩽": "≤",
-    "⩾": "≥",
-    "∶": ":",
-    "⟶": "→",
-    "⟵": "←",
-    # ellipses
-    "⋯": "…",
-    # Greek letter glyph variants (\epsilon/\varepsilon, \phi/\varphi, \theta/\vartheta)
-    "ϵ": "ε",
-    "ϕ": "φ",
-    "ϑ": "θ",
-    # fullwidth forms of the signs maths uses
-    "＋": "+",
-    "＝": "=",
-    "（": "(",
-    "）": ")",
-    "，": ",",
-}
-_PRIMES = {"′"}
-_MULTI_PRIME = {"″": 2, "‴": 3, "⁗": 4}
-_DEGREE = "°"
-_DECIMAL_POINT = "."
 # Raised and lowered characters of a text token, and the characters they stand for.
 _RAISED = dict(zip("⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁼⁽⁾ⁿⁱ", "0123456789+-=()ni", strict=True))
 _LOWERED = dict(zip("₀₁₂₃₄₅₆₇₈₉₊₋₌₍₎ₐₑₒₓₕₖₗₘₙₚₛₜ", "0123456789+-=()aeoxhklmnpst", strict=True))
@@ -129,32 +82,6 @@ ScriptKind = Literal["sup", "sub"]
 ScriptSpan = tuple[int, int, ScriptKind]  # (start, end, kind) in the plain text
 # Atoms that separate equations when several are put together (`credit_*`).
 SEPARATORS = frozenset({",", ";", ".", "and", "or"})
-
-
-def _atoms(text: str) -> list[str]:
-    """Split one token's text into atoms (module docstring, step 2) and unify look-alikes."""
-    text = text.replace("...", "…")
-    out: list[str] = []
-    for match in _ATOM.finditer(text):
-        atom = match.group()
-        if atom in _MULTI_PRIME:
-            out.extend(["′"] * _MULTI_PRIME[atom])
-        else:
-            out.append(_MAP.get(atom, atom))
-    return out
-
-
-def _is_word(atom: str) -> bool:
-    return any(ch.isalnum() for ch in atom)
-
-
-def _leaf(elem: ET.Element) -> list[str]:
-    """Atoms of one token leaf; letters and digits carry the leaf's `mathvariant`."""
-    variant = elem.get("mathvariant")
-    atoms = _atoms(elem.text or "")
-    if variant:
-        return [f"{variant}:{a}" if _is_word(a) else a for a in atoms]
-    return atoms
 
 
 def read_scripts(text: str) -> tuple[str, list[ScriptSpan]]:
@@ -277,28 +204,6 @@ def _linearise(elem: ET.Element, *, slot: bool = False) -> list[str]:
     for part in slots:
         out += part
     out.append(f"</{elem.tag}>")
-    return out
-
-
-def _join_decimals(stream: list[str]) -> list[str]:
-    """`3`, `.`, `5` -> `3.5` when the point stands alone between two plain numbers."""
-    out: list[str] = []
-    i = 0
-    while i < len(stream):
-        atom = stream[i]
-        if (
-            atom == _DECIMAL_POINT
-            and out
-            and i + 1 < len(stream)
-            and _NUMBER.fullmatch(out[-1])
-            and "." not in out[-1]
-            and re.fullmatch(r"\d+", stream[i + 1])
-        ):
-            out[-1] = f"{out[-1]}.{stream[i + 1]}"
-            i += 2
-            continue
-        out.append(atom)
-        i += 1
     return out
 
 

@@ -1041,13 +1041,9 @@ and fails `lost_row` when the MathML has fewer. Every caller that has the LaTeX 
 (`equation_step`, `table_step`, `notation_memory`, `web/compare`,
 `web/edit_check`).
 
-**Identity.** The identity of a stored fix does cover the `eval/` modules that conversion and
-speech import (`pipeline.run._CONVERSION_MODULES`: `equations`, `equations_symbols`,
-`equations_v2`, `ted`), and not the scorers beside them. The same modules are the converter
-of the page-agreement path (`math_canonical.latex_stream` and `mathml_stream`, which
-`equation_step._agrees` compares and `_lift` acts on), so a change to them can change which
-readings agree with the page; `scripts/eval_guard.py` asks for the replay record when they
-change (docs/eval.md, "Eval guard"). The MathML of a LaTeXML or Word source
+**Identity.** The identity of a stored fix covers every file of `core`, `models`, `pipeline` and
+`source` (`pipeline.run.code_identity`), the formula comparison (`formula_tree`,
+`formula_symbols`) with them. The MathML of a LaTeXML or Word source
 (`web.mathml.sanitize_mathml(normal=True)`) is made again on every conversion and is not a
 stored fix, so `web/mathml.py` is not in the identity.
 
@@ -1116,8 +1112,8 @@ alt text.
 ## Speech (`mathml_to_speech`)
 
 Deterministic English for the review screen and report; the output HTML keeps MathML
-only. Input is parsed with defusedxml (depth-capped) and normalised with the scorer's
-`eval.equations.normalize`, so OpenStax markup and latex2mathml markup read the same.
+only. Input is parsed with defusedxml (depth-capped) and normalised with
+`pipeline.formula_tree.normalize`, so OpenStax markup and latex2mathml markup read the same.
 
 | Construct | Reading |
 |---|---|
@@ -1314,11 +1310,11 @@ a change that would leave a paragraph empty is not made. No model call, request 
 
 `pipeline/math_canonical.py` decides whether two readings of one formula (each LaTeX or MathML)
 are the same formula, and says in which sense. `compare(a, b)` returns the kinds that hold, strongest
-first: `tree` (the primary scorer's normalised MathML tree, `exact_lenient`); `notation` (equal once
+first: `tree` (the normalised MathML tree of `pipeline.formula_tree`, lenient); `notation` (equal once
 notation that does not change what is said is written alike: `\mathrm`, `\textrm`, `\operatorname`
 and `{\rm}` as `\text`, `\bm` as `\boldsymbol`, `\left(` and `\bigl(` as `(`, spacing commands,
 braces around one symbol, `x^b_a` as `x_a^b`); `spoken` (`speech.mathml_to_speech` says the same words);
-`symbols` (the symbol stream of `eval.equations_symbols`, letter styles included); `symbols_unstyled`
+`symbols` (the symbol stream of `pipeline.formula_symbols`, letter styles included); `symbols_unstyled`
 (the same with styles ignored, the comparison the page-agreement path makes). The kinds are not strictly nested, so
 `holds` lists every one that is true. When none holds, `reason` is a code (`empty_a`, `empty_b`,
 `unreadable_a`, `unreadable_b`, `order`, `symbols`) and `detail` points at the first differing

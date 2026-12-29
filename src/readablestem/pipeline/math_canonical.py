@@ -3,8 +3,7 @@ r"""Are two readings of a formula the same formula? One answer for the product a
 A reading is LaTeX or MathML (`is_mathml` tells them apart). `compare(a, b)` says which
 kinds of sameness hold, strongest first:
 
-- `TREE`: the normalised MathML trees are equal, the primary scorer's `exact_lenient`
-  (`eval.equations`, ADR 0001).
+- `TREE`: the normalised MathML trees are equal (`pipeline.formula_tree`, lenient).
 - `NOTATION`: the same once notation that does not change what is said is written alike
   (`canonical_latex`): `\mathrm{in}`, `\textrm{in}` and `\operatorname{in}` as `\text{in}`;
   `\bm` as `\boldsymbol`; `\left(` as `(` (and `\bigl`, `\Bigr`...); spacing commands and
@@ -13,7 +12,7 @@ kinds of sameness hold, strongest first:
 - `SPOKEN`: ReadableSTEM's speech (`pipeline.speech.mathml_to_speech`) says both in the same
   words, so a listener hears one formula (`\mathbf{x}` and `\boldsymbol{x}`: "bold x").
 - `SYMBOLS`: the same symbol stream, in the same order, with the same fractions, roots and
-  scripts (`eval.equations_symbols`, tables flattened), letter styles included.
+  scripts (`pipeline.formula_symbols`, tables flattened), letter styles included.
 - `SYMBOLS_UNSTYLED`: the same stream with the style of letters ignored (the comparison
   the equation step makes between the page reader's reading of a span and its own).
 
@@ -41,8 +40,8 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 
 from readablestem.core.tex_functions import TEX_FUNCTIONS
-from readablestem.eval import equations as eq
-from readablestem.eval import equations_symbols as sym
+from readablestem.pipeline import formula_symbols as sym
+from readablestem.pipeline import formula_tree as eq
 from readablestem.pipeline.speech import mathml_to_speech
 from readablestem.pipeline.validate import rewrite_author_fonts, safe_latex_to_mathml
 
@@ -59,9 +58,8 @@ def _unstyled(stream: list[str]) -> list[str]:
 
 
 def latex_stream(latex: str) -> list[str] | None:
-    """The normalised symbol stream of a LaTeX reading (`eval.equations_symbols`, the
-    stream the eval's secondary scorer compares) without letter styles; None if it does not
-    convert."""
+    """The normalised symbol stream of a LaTeX reading (`pipeline.formula_symbols`)
+    without letter styles; None if it does not convert."""
     try:
         return _unstyled(sym.symbols_of_latex(latex))
     except (eq.MathMLError, ValueError, RecursionError):
