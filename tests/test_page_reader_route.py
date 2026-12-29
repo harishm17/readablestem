@@ -1815,6 +1815,56 @@ def test_a_list_item_over_a_break_is_joined_unless_the_page_prints_a_marker_for_
     assert cart.kind is Kind.LIST_ITEM
 
 
+@pytest.mark.parametrize(
+    ("caption", "rows", "headers"),
+    [
+        ("", [["S3", "4.1", "9.0"], ["S4", "5.2", "9.9"]], 6),
+        ("", [["Sample", "Mass (g)", "Volume (mL)"], ["S3", "4.1", "9.0"]], 6),  # printed again
+        ("", [["S3", "4.1"], ["S4", "5.2"]], 3),  # other columns
+        ("Table 2: Densities", [["S3", "4.1", "9.0"], ["S4", "5.2", "9.9"]], 3),  # another table
+    ],
+)
+def test_a_table_over_a_page_break_keeps_its_column_headers_and_another_table_does_not_get_them(
+    caption: str, rows: list[list[str]], headers: int
+):
+    head = ["Sample", "Mass (g)", "Volume (mL)"]
+    pages = [
+        ("Table 1: Measured samples", [head, ["S1", "2.1", "7.0"], ["S2", "3.4", "8.1"]]),
+        (caption, rows),
+    ]
+    doc = pymupdf.open()
+    answers = []
+    for number, (title, lines) in enumerate(pages):
+        page = doc.new_page(width=612, height=792)
+        page.insert_text((72, 80), title, fontsize=11)
+        for r, line in enumerate(lines):
+            for c, word in enumerate(line):
+                page.insert_text((72 + 120 * c, 100 + 20 * r), word, fontsize=11)
+        html = f"<caption>{title}</caption>" if title else ""
+        for line in lines:
+            tag = "th" if line == head else "td"
+            html += "<tr>" + "".join(f"<{tag}>{word}</{tag}>" for word in line) + "</tr>"
+        says = {"continues_to_next": number == 0, "continues_from_previous": number == 1}
+        answers.append(
+            f"<page_html><table>{html}</table></page_html>"
+            f"<page_report>{json.dumps(says)}</page_report>"
+        )
+    asked = iter(answers)
+    budget = JobBudget(guard=InMemorySpendGuard(cap_usd=5.0), max_usd=5.0, max_calls=100)
+    html = run.convert_pdf(
+        doc.tobytes(),
+        settings=settings(feature_page_reader=True, page_reader_typed_pages=True),
+        client=FakeVisionClient(
+            budget=budget, text_responders={"page_reader": lambda request: next(asked)}
+        ),
+        options=None,
+        concurrency=1,
+    ).result.html
+    assert html.count("<table") == 2
+    assert html.count('<th scope="col">') == headers
+    assert ("Table 1: Measured samples, continued" in html) is (headers == 6)
+
+
 def test_a_maths_page_of_another_size_is_built_in_its_own_frame():
     doc = pymupdf.open()  # a slide: 960 x 540, not US letter
     page = doc.new_page(width=960, height=540)

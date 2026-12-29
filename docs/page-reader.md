@@ -136,7 +136,9 @@ deeper or one in another language. A heading or a display equation between the t
 nobody read, a decision about either part, or a later part with a doubt or a note the first part
 does not have (it would be shown beside the wrong page) leaves both as they are. So does a second block at the foot
 of a scan that could go on in the later part too: a footnote written as a paragraph may stand
-under the sentence that does, and nothing on a scan tells them apart. The joined element stands on
+under the sentence that does, and nothing on a scan tells them apart. A table is not joined: a part that opens the
+next page is marked as the rest of the one before and is written with its column headers (docs/tables.md,
+"The header of a continued table"). The joined element stands on
 the page it starts on, `Element.last_page` says where it ends and `Element.later_parts` where each
 further page's words begin, and a hyphen at the break is handled as layout handles one. A list item takes the unmarked words of the
 next page only when layout's test says they are its rest, or on a scan, which has no layout, when both

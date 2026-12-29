@@ -1061,6 +1061,9 @@ def _small_capitals(chars: Sequence[_Char]) -> bool:
     )
 
 
+# On a table: it goes on from the last table of the page before (`page_joins` says so).
+REASON_CONTINUED = "continued from previous page"
+
 MAX_TERM_WORDS = 6  # a term is a few words; more is a sentence, and stays a paragraph
 
 

@@ -21,6 +21,7 @@ from _table_models import reset_models
 from readablestem.core.types import Kind, TableCell, TableGrid
 from readablestem.pipeline import layout, table_model, tables
 from readablestem.pipeline.layout import analyze, release
+from readablestem.pipeline.layout.shared import REASON_CONTINUED
 from readablestem.pipeline.tables import Proposal
 
 BODY = 11.0
@@ -364,8 +365,8 @@ def test_a_table_at_the_top_of_the_next_page_with_the_same_columns_is_marked_con
     result = analyze(pdf(first, second))
     found = [e for e in result.elements if e.kind == Kind.TABLE]
     assert [e.page for e in found] == [0, 1]
-    assert tables.REASON_CONTINUED not in found[0].reasons
-    assert tables.REASON_CONTINUED in found[1].reasons
+    assert REASON_CONTINUED not in found[0].reasons
+    assert REASON_CONTINUED in found[1].reasons
 
 
 def test_a_table_on_a_rotated_page_is_found_in_display_space():

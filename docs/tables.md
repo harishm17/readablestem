@@ -279,6 +279,12 @@ what is drawn on the page, not on its tables:
    caption is a new "Table N". The page is only analyzed when a line of it holds the first header
    cell, and the work counts against the document's detector budget. (The one row left under a
    repeated header is too few lines for the aligned-text test.)
+   On pages the page reader reads, the part is marked once both pages are read
+   (`page_joins._table_goes_on`): the report of the first page says that it goes on and that of
+   the second that it began before, the last block of the one and the first of the other are tables
+   with the same number of columns, and the second has no header row, or the first one's again. A
+   caption of its own ("Table 2 ...") makes it another table, unless it repeats the first one's
+   label or starts with "continued". A caption with no label is another table's too.
    **The header of a continued table.** A part that goes on from the page before is written
    with the header rows of the part before it when it has none of its own and the table
    step's grid has the same number of columns (`assemble_tables.carry_headers`, at the time
