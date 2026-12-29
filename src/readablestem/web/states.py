@@ -364,7 +364,7 @@ class Context:
 
 @dataclass(frozen=True)
 class Counts:
-    """The open required decisions of a finished job (a group of repeated headings counted
+    """The open required decisions of a finished job (a group counted
     once), and what the statement of what was converted, checked and reviewed
     (`pipeline.checked.CheckedSummary`) says of it: `whole`, whether nothing is left
     to say of it (the state `ready`), and `remains`, what stands between it and

@@ -129,7 +129,7 @@
     <p><strong>Not run on this file:</strong> {{ checked_words.DID_NOT_RUN }}</p>
   </div>
   {# Decisions are the one unit (MF6, T1-3, T1-11): the same count here, on the review screen and
-     in My documents. A group of repeated headings is one decision. #}
+     in My documents. A group is one decision. #}
   <h3 id="counts-heading">Counts</h3>
   <dl class="summary-list" id="counts-detail">
     {% if s.by_kind.get("page") %}<div><dt>Pages kept as pictures</dt><dd>{{ s.by_kind["page"] }}</dd></div>{% endif %}

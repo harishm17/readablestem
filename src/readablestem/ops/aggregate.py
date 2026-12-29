@@ -16,10 +16,10 @@ Rows are (day, step, category, count). `step` is the fix kind ("equation", "figu
     equation  call:escalated                            fixes re-asked on another model
     equation  tier:required | tier:optional | tier:none  fixes by review tier (Fix.review)
     equation  tier:required:style_mismatch              why: each failed check code,
-    heading   tier:optional:heading.weak_evidence       Fix.reason, heading.repeated_label
-                                                        or below_accept (core.triage)
-    heading   decisions:required                        required decisions: a group of
-                                                        repeated headings counts once
+    heading   tier:optional:heading.weak_evidence       Fix.reason or below_accept
+                                                        (core.triage)
+    heading   decisions:required                        required decisions: a group
+                                                        counts once
     job       status:done | status:failed               jobs
     job       error:encrypted                           Job.error_code (also outcome codes
                                                         of done jobs, e.g. budget_daily)

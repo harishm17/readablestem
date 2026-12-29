@@ -12,10 +12,8 @@ The list view:
 Layout (see `web.review` for the rules), in three sections:
 
 1. "Needs your decision (N)": equations, then figures, then tables, then headings, each
-   listing the fixes still waiting (page and reading order). Repeated headings that share a
-   `Fix.group_key` are one card with one decision for all of them ("Apply to all 11",
-   "Make all 11 bold text", or one level for all); their own cards are folded inside it.
-   Places of a page with the same doubt and the same answer are one card too
+   listing the fixes still waiting (page and reading order).
+   Places of a page with the same doubt and the same answer are one card
    (`SameGroupView`): it shows each place, one accept takes the ones still waiting.
    N counts decisions, so such a group counts once. There is no bulk accept: every
    decision asked for is meaning-level, so each is opened (`web.review`).
@@ -33,7 +31,7 @@ fails nothing changes. Every form carries the version its page was drawn at (`ve
 one drawn before the last write (a tab left open while the document was changed in
 another) is refused with a 409 and the decision as it is now. Without JavaScript
 each button is a normal form POST that redirects to the next decision still waiting
-(`#item-<id>`, or `#group-card-<key>` for a heading group), where a notice links back to
+(`#item-<id>`, or `#group-card-<key>` for a group), where a notice links back to
 the one just changed.
 """
 
@@ -65,14 +63,13 @@ from readablestem.core.types import (
     Status,
 )
 from readablestem.pipeline import checked_words, page_type, table_math
-from readablestem.pipeline.layout import CROP_PAD, REASON_LARGER_FONT
+from readablestem.pipeline.layout import CROP_PAD
 from readablestem.pipeline.notices import TEXT_DECISION_KINDS, TEXT_NOTICE_OF
 from readablestem.pipeline.speech import refresh_readings
 from readablestem.pipeline.validate import ALT_MAX_CHARS
 from readablestem.web import (
     events,
     evidence,
-    heading_groups,
     listen,
     notation,
     notice_places,
@@ -80,7 +77,6 @@ from readablestem.web import (
     outcomes,
     output,
     page_edits,
-    page_images,
     queue,
     shares,
     strings,
@@ -88,7 +84,6 @@ from readablestem.web import (
 from readablestem.web.compare import (
     compare_equation,
     is_omitted_writing,
-    region_pixels,
     suggest_fix,
 )
 from readablestem.web.db import Blob, Job, ReviewEdit, session_scope
@@ -141,12 +136,10 @@ from readablestem.web.review import (
     WRITE_KEY,
     FieldError,
     FixGroup,
-    GroupOutcome,
     HeadingPlace,
     ReviewChange,
     ReviewInvalid,
     ReviewStale,
-    apply_group,
     apply_review,
     apply_to_waiting,
     can_accept,
@@ -157,9 +150,7 @@ from readablestem.web.review import (
     group_fixes,
     group_members,
     has_proposal,
-    heading_level_written,
     heading_places,
-    is_group_key,
     is_kept_image,
     is_page_group_key,
     is_same_group_key,
@@ -423,7 +414,7 @@ def done_message(change: ReviewChange, element: Element | None, origin: str = "p
 # A flash whose target starts with this belongs to a group (a bulk action), not to one fix.
 GROUP_FLASH = "group:"
 # ... and this one to the card of a group of fixes (`Fix.group_key`): a group decision.
-HEADING_GROUP_FLASH = "heading-group:"
+CARD_FLASH = "card:"
 # The list view's own section for pages and handwriting kept as pictures
 # (`web.review.kept_images_apart`): figures in the data, not in words.
 KEPT_IMAGE_NOUNS = {
@@ -658,68 +649,6 @@ class ReviewItem:
     def notes(self) -> str:
         """The optional notes as one line of plain English (for a folded summary)."""
         return " ".join(c.text for c in self.checks)
-
-
-def times_phrase(n: int) -> str:
-    """ "once", "twice", "3 times": how often a heading repeats. A group can be left with
-    one when the page of its others was left out (T3-16)."""
-    return "once" if n == 1 else "twice" if n == 2 else f"{n} times"
-
-
-@dataclass
-class HeadingGroupView:
-    """One decision for repeated headings with the same label and style."""
-
-    key: str
-    anchor: str
-    text: str  # the label, as the first heading has it
-    level: int | None  # the level proposed for them (the same for all: heading_step)
-    level_max: int  # levels 1 to this keep their place for the first one waiting
-    style: str  # how they look in the PDF, in words
-    size: int  # how many headings the pipeline found
-    members: list[ReviewItem]  # the ones still waiting, reading order
-    pages: list[int]
-    keep: int  # how many "Apply to all" would keep at their level
-    values: dict[str, str] = field(default_factory=dict)
-    error: str | None = None
-    notices: list[Notice] = field(default_factory=list)
-    members_open: bool = False  # one of them was just decided on its own
-    # The advice (`web.heading_groups`, T1-18): the answer to suggest ("bold" or "keep"),
-    # the fact that decides it, and up to three copies to look at.
-    suggest: str = "keep"
-    fact: str = ""
-    crops: list[heading_groups.Crop] = field(default_factory=list)
-    # The size in pixels of the region picture of each copy shown (crops and members), by
-    # element, so the page keeps their places while they load.
-    region_sizes: dict[str, tuple[int, int] | None] = field(default_factory=dict)
-
-    @property
-    def times(self) -> str:
-        return times_phrase(self.size)
-
-    @property
-    def bold_first(self) -> bool:
-        """The suggested answer is the main button: bold text when that is the advice, or
-        the only direct choice (keeping them would move their level)."""
-        return self.suggest == "bold" or not self.keep
-
-    @property
-    def waiting(self) -> int:
-        return len(self.members)
-
-    @property
-    def open(self) -> bool:
-        """The folded cards of its headings are unfolded when the reviewer is working
-        through them one by one, or one has an error to correct (its error summary link
-        must reach the field)."""
-        return self.members_open or any(m.errors for m in self.members)
-
-    @property
-    def pages_text(self) -> str:
-        pages = sorted(set(self.pages))
-        if len(pages) == 1:
-            return f"page {pages[0]}"
-        return "pages " + ", ".join(str(p) for p in pages[:-1]) + f" and {pages[-1]}"
 
 
 @dataclass
@@ -1089,21 +1018,20 @@ def same_group_view(
 @dataclass
 class UnitView:
     """One decision in the "Needs your decision" list: a fix, the places of a page with the
-    same doubt and the same answer, a heading group, or the pages kept as pictures for one
+    same doubt and the same answer, or the pages kept as pictures for one
     reason."""
 
     item: ReviewItem | None = None
     same: SameGroupView | None = None
-    group: HeadingGroupView | None = None
     pages: PageGroupView | None = None
 
     @property
     def card(self) -> GroupCard | None:
         """The card of a group; None for one fix."""
-        return self.same or self.group or self.pages
+        return self.same or self.pages
 
 
-GroupCard = SameGroupView | HeadingGroupView | PageGroupView
+GroupCard = SameGroupView | PageGroupView
 
 
 @dataclass
@@ -1453,64 +1381,6 @@ def why_asked(fix: Fix, scans_offered: bool = False, not_read: bool = False) -> 
     return None
 
 
-def _style_words(element: Element | None) -> str:
-    """How a group's headings look in the PDF, without any of their text."""
-    if element is None:
-        return "with the same style"
-    if REASON_LARGER_FONT in element.reasons:
-        return "in a larger font"
-    if element.bold:
-        return "as a bold line in the body text size"
-    return "as a line on its own"
-
-
-def _heading_group(
-    result: DocumentResult,
-    unit: list[Fix],
-    items: dict[str, ReviewItem],
-    elements: dict[str, Element],
-    places: dict[str, HeadingPlace],
-) -> HeadingGroupView:
-    first = unit[0]
-    key = first.group_key or ""
-    level = first.heading.level if first.heading is not None else None
-    place = places.get(first.element_id)
-    keep = sum(
-        1
-        for f in unit
-        if can_accept(f)
-        and f.heading is not None
-        and heading_level_written(result, f.element_id, f.heading.level) == f.heading.level
-    )
-    members = [items[f.element_id] for f in unit]
-    return HeadingGroupView(
-        key=key,
-        anchor=group_anchor(key),
-        text=(first.heading.text if first.heading is not None else "") or "(no text)",
-        level=level,
-        level_max=place.highest if place is not None else 6,
-        style=_style_words(elements.get(first.element_id)),
-        size=len(group_members(result, key)) or first.group_size or len(unit),
-        members=members,
-        pages=[m.page for m in members if m.page],
-        keep=keep,
-        values={"level": str(level or 1)},
-        suggest=(advised := heading_groups.advice(result, unit)).suggest,
-        fact=advised.fact,
-        crops=(shown := heading_groups.crops(unit, elements)),
-        region_sizes={
-            element_id: region_pixels(
-                elements[element_id],
-                Kind.HEADING,
-                result.page_sizes.get(elements[element_id].page),
-                max_side_px=page_images.REGION_MAX_SIDE_PX,
-            )
-            for element_id in [c.element_id for c in shown] + [f.element_id for f in unit]
-            if element_id in elements
-        },
-    )
-
-
 def _group(
     result: DocumentResult,
     group: FixGroup,
@@ -1525,8 +1395,6 @@ def _group(
     units = [
         UnitView(same=same_group_view(result, key, items, elements, why_asked(unit[0])))
         if is_same_group_key(key := unit[0].group_key or "")
-        else UnitView(group=_heading_group(result, unit, items, elements, places))
-        if unit[0].group_key and unit[0].kind is Kind.HEADING
         else UnitView(pages=page_group_view(result, unit, items))
         if unit[0].group_key and is_kept_image(unit[0])
         else UnitView(item=items[unit[0].element_id])
@@ -1606,8 +1474,8 @@ def _place_flashes(
                 group.notices.append(Notice(message, kind=kind))
             top.append(Notice(message, kind=kind))
             continue
-        if target.startswith(HEADING_GROUP_FLASH):
-            card = cards.get(target.removeprefix(HEADING_GROUP_FLASH))
+        if target.startswith(CARD_FLASH):
+            card = cards.get(target.removeprefix(CARD_FLASH))
             if card is not None:
                 card.notices.append(Notice(message, kind=kind))
             top.append(Notice(message, kind=kind))
@@ -1698,8 +1566,6 @@ def _unit_pages(unit: UnitView) -> set[int]:
         return {unit.item.page}
     if unit.same is not None:
         return {unit.same.page}
-    if unit.group is not None:
-        return set(unit.group.pages)
     return set(unit.pages.pages) if unit.pages is not None else set()
 
 
@@ -1730,7 +1596,7 @@ def filter_decisions(deciding: list[GroupView], kind: str, page: str, pages: int
 
 # --------------------------------------------------------------------------- parts of the list
 
-# A view of the list holds about this many cards (a heading group counts as its copies: they
+# A view of the list holds about this many cards (a group counts as its places: they
 # are cards inside it), so the largest document in the tests stays under 300 KB and 5,000
 # DOM nodes a view (PF2). A line of the notes or of the page links is small: it counts a fifth.
 PART_CARDS = 25
@@ -2143,13 +2009,12 @@ def review_list(
     return response
 
 
-def _group_still_open(result: DocumentResult, element_id: str, stay: str) -> str | None:
-    """The key of the group `element_id` belongs to while a member of it still waits, to come
-    back to: always for the places of one page, and for a repeated heading when the form came
-    from that group's card (`stay` names it); else None."""
+def _group_still_open(result: DocumentResult, element_id: str) -> str | None:
+    """The key of the page's group of places `element_id` is one of while another still waits, to
+    come back to; else None."""
     fix = result.fix_for(element_id)
     key = (fix.group_key if fix is not None else None) or ""
-    if not is_same_group_key(key) and not (is_group_key(key) and stay == key):
+    if not is_same_group_key(key):
         return None
     return key if any(f.pending for f in group_members(result, key)) else None
 
@@ -2367,7 +2232,6 @@ def review_action(
     decorative: Annotated[str | None, Form()] = None,
     level: Annotated[str | None, Form()] = None,
     view: Annotated[str, Form()] = "",
-    scope: Annotated[str, Form()] = "",
     change: Annotated[str | None, Form()] = None,
     row: Annotated[str | None, Form()] = None,
     col: Annotated[str | None, Form()] = None,
@@ -2381,16 +2245,12 @@ def review_action(
     description: Annotated[str | None, Form()] = None,
     origin: Annotated[str | None, Form()] = None,
     acknowledge: Annotated[str | None, Form()] = None,  # "Keep without a description"
-    stay: Annotated[str, Form()] = "",  # a heading of a group decided on its own: stay on the group
     version: Annotated[str, Form()] = "",
     flt: Annotated[str, Form()] = "",
 ) -> Response:
     """One decision on one fix; when it is a group's key, one decision for every member of
     that group still waiting: the places of a page with the same doubt and the same answer
-    ("sg-p1-e4"), the pages kept as pictures ("pg-p2-e0"), or a stored result's repeated
-    headings ("hg-p1-e7"; with `scope=all`, for every heading of the group: a decided group
-    decided again). The previewed bulk
-    actions are `POST /jobs/{id}/accept/{kind}` (`routes/bulk.py`).
+    ("sg-p1-e4") or the pages kept as pictures ("pg-p2-e0").
 
     Element ids look like "p3-e12", so a group key cannot be one.
     Sharing the route keeps a single CSRF-checked, ownership-checked way to change a
@@ -2408,14 +2268,6 @@ def review_action(
     if kind_for_slug(element_id) is not None:
         # No bulk accept: every decision asked for is meaning-level, decided one by one.
         raise PageError(404, *NOT_FOUND)
-    if is_group_key(element_id):
-        every = scope == "all"
-        return keep_filter(
-            _group_action(
-                request, job_id, element_id, user, action, level or "", view, every, version
-            ),
-            flt,
-        )
     if is_page_group_key(element_id) or is_same_group_key(element_id):
         return keep_filter(
             _one_answer_action(request, job_id, element_id, user, action, view, version), flt
@@ -2528,17 +2380,14 @@ def review_action(
 
             item = change_made.fix.element_id  # the stored fix's id, not the path's
             return RedirectResponse(review_url(owned_id, item=item), status_code=303)
-        group = _group_still_open(result, element_id, stay)
+        group = _group_still_open(result, element_id)
         if group is not None:
             # One member of a group, decided on its own from the review screen: stay on
             # the group while some of it still waits.
             from readablestem.web.routes.split import review_url
 
-            anchor = "group-members" if is_group_key(group) else None
-            return RedirectResponse(
-                review_url(owned_id, item=group, anchor=anchor), status_code=303
-            )
-        return _split_redirect(owned_id, result, stay or element_id)
+            return RedirectResponse(review_url(owned_id, item=group), status_code=303)
+        return _split_redirect(owned_id, result, element_id)
     response = RedirectResponse(_landing(owned_id, result, element_id), status_code=303)
     return keep_filter(response, flt)
 
@@ -2602,80 +2451,6 @@ def _landing(owned_id: str, result: DocumentResult, element_id: str) -> str:
     landing = next_to_review(result, element_id)
     anchor = review_anchor(result, landing) if landing else "review-progress"
     return list_url(owned_id, anchor)
-
-
-GROUP_DONE = {
-    "accept": "Kept {n} as they are.",
-    "edit": "Set {n} to level {level}.",
-    "reject": "Made {n} bold text instead of headings.",
-}
-
-
-def _group_action(
-    request: Request,
-    job_id: str,
-    group_key: str,
-    user: CurrentUser,
-    action: str,
-    level: str,
-    view: str,
-    every: bool = False,
-    version: str = "",
-) -> Response:
-    try:
-        with session_scope(get_ctx(request).factory) as session:
-            job = job_access(session, job_id, user, REVIEW, lock=True)
-            owned_id = job.id  # redirects are built from the owned row, not the request
-            require_done(job)
-            result = DocumentResult.model_validate(job.result_json or {})
-            members = [m.element_id for m in group_members(result, group_key)]
-            refuse_stale(session, job, version, members)
-            outcome = apply_group(result, group_key, action, {"level": level}, every=every)
-            if outcome.changes:  # nothing left to decide: no write, no re-render
-                output.output_changed(job, output.DECISION)  # the file is made again when asked for
-                written = store_change(request, job, result, outcome.changes)
-                restart_owner_clock(job, user, get_ctx(request).settings, request)
-                _decision_events(request, session, user, job, result, "group", outcome.changes)
-                session.add_all(_review_edit(job.id, user, c, written) for c in outcome.changes)
-    except LookupError:
-        raise PageError(404, *NOT_FOUND) from None
-    except ReviewStale as exc:
-        return _stale_page(request, job_id, user, view, group_key, changed=exc.changed)
-    except ReviewInvalid as exc:
-        logged_action = action if action in STATUS_FOR_ACTION else "unknown"
-        log_event(logger, "review_invalid", job_id=job_id, action=f"group_{logged_action}")
-        return _invalid_page(request, job_id, user, view, group_key, exc)
-    log_event(
-        logger,
-        "review_group",
-        job_id=job_id,
-        group=group_key,
-        action=action,
-        changed=len(outcome.changes),
-        left=len(outcome.left),
-    )
-    message = _group_message(action, level, outcome, every=every)
-    flash(request, message, element_id=HEADING_GROUP_FLASH + group_key, kind="success")
-    if view != LIST_VIEW:
-        if outcome.left:
-            # Headings left waiting (the output would move their level) keep the group
-            # open: the reviewer stays on it to choose a level for them.
-            from readablestem.web.routes.split import review_url
-
-            # The group's key as the stored fixes carry it, not the path's.
-            kept_key = outcome.left[0].group_key
-            return RedirectResponse(review_url(owned_id, item=kept_key), status_code=303)
-        return _split_redirect(owned_id, result, group_key)
-    landing = None
-    if not outcome.left and outcome.changes:
-        landing = next_to_review(result, outcome.changes[-1].fix.element_id)
-    if outcome.left or not outcome.changes:
-        anchor = (
-            group_anchor(outcome.left[0].group_key or "") if outcome.left else "review-progress"
-        )
-    else:
-        anchor = review_anchor(result, landing) if landing else "review-progress"
-    return RedirectResponse(list_url(owned_id, anchor), status_code=303)
 
 
 def _one_answer_action(
@@ -2749,7 +2524,7 @@ def _one_answer_action(
     flash(
         request,
         message,
-        element_id=HEADING_GROUP_FLASH + group_key,
+        element_id=CARD_FLASH + group_key,
         kind="success" if n else "info",
     )
     if view != LIST_VIEW:
@@ -2762,39 +2537,6 @@ def _one_answer_action(
     landing = next_to_review(result, outcome.changes[-1].fix.element_id) if n else None
     anchor = review_anchor(result, landing) if landing else "review-progress"
     return RedirectResponse(list_url(owned_id, anchor), status_code=303)
-
-
-# A decided group decided again ("Change all 11" on the review screen).
-GROUP_REDONE = {
-    "accept": "Changed {n} back to headings.",
-    "edit": "Set {n} to level {level}.",
-    "reject": "Made {n} bold text instead of headings.",
-}
-
-
-def _group_message(action: str, level: str, outcome: GroupOutcome, *, every: bool = False) -> str:
-    n = len(outcome.changes)
-    if not n:
-        if every:
-            return "Nothing changed: these headings were already like that."
-        return "Nothing changed: none of these headings were waiting for an answer."
-    if every:  # after "Repeated heading “Teacher Support”: " (the notice's label)
-        message = GROUP_REDONE.get(action, "Done.").format(n=n, level=level)
-    else:
-        message = GROUP_DONE.get(action, "Done.").format(n=counted(n, Kind.HEADING), level=level)
-    if outcome.left and every:
-        left = counted(len(outcome.left), Kind.HEADING)
-        message += (
-            f" {left} {'was' if len(outcome.left) == 1 else 'were'} left as before: the "
-            "document would show them at another level."
-        )
-    elif outcome.left:
-        left = counted(len(outcome.left), Kind.HEADING)
-        message += (
-            f" {left} {'was' if len(outcome.left) == 1 else 'were'} left: the document "
-            "would show them at another level, so choose a level for them."
-        )
-    return message
 
 
 def _decision_events(
@@ -3022,7 +2764,7 @@ def undo(
         target, flashed = fixes[0].element_id, fixes[0].element_id
     elif len(keys) == 1 and None not in keys:
         target = str(next(iter(keys)))
-        flashed = HEADING_GROUP_FLASH + target
+        flashed = CARD_FLASH + target
     else:  # several items: a stored bulk accept (an action since removed)
         slug = GROUP_SLUGS.get(fixes[0].kind, "")
         target, flashed = slug, GROUP_FLASH + slug

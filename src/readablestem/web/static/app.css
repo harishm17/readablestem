@@ -776,10 +776,6 @@ p.draft-failed { border-color: var(--warn); background: var(--warn-tint); }
   .chip { border: 2px solid ButtonText; }
 }
 .unseen-line { color: var(--ink-muted); margin: 0 0 var(--space-3); font-size: var(--step-0); }
-/* Also the summary line of an upload option group (set after the review screen's own bold). */
-.group-state { display: block; font-weight: 400; color: var(--ink-muted); margin: var(--space-1) 0 0; max-width: var(--prose-max); }
-.redo-lead { margin: var(--space-4) 0 0; }
-.redo-lead + .decide-row { margin-top: var(--space-2); }
 .region-image { display: block; max-width: 100%; height: auto; margin: var(--space-2) 0 var(--space-3); border: 1px solid var(--border-subtle); border-radius: var(--radius-control); background: var(--paper); }
 @media (max-width: 40rem) {
   /* On a phone a region picture is shown whole in the box a crop is shown in
@@ -809,7 +805,7 @@ img.image-failed { width: 100%; min-width: 16rem; height: auto; padding: var(--s
 .group-pages { margin: 0 0 var(--space-4); }
 .aside-link { font-size: var(--step-0); }
 
-/* A heading group: each heading on its own. */
+/* The places of a page with one doubt: each on its own. */
 .member-list { list-style: none; margin: var(--space-2) 0 0; padding: 0; }
 .member { padding: var(--space-3) 0; border-top: 1px solid var(--border-subtle); }
 .member:first-child { border-top: 0; }
@@ -1130,13 +1126,6 @@ input[type="number"].input-short { width: 6rem; }
 .student-fields { display: grid; gap: var(--space-5); grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); margin-top: var(--space-3); }
 .student-setting { margin: 0; max-width: 40rem; }
 .student-setting input[type="text"] { width: 100%; max-width: 40rem; }
-.group-fact { margin: var(--space-2) 0; }
-.group-crops { list-style: none; padding: 0; margin: var(--space-3) 0; display: grid; gap: var(--space-3);
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); }
-.group-crops figure { margin: 0; }
-.group-crops img { display: block; height: auto; border: 1px solid var(--border-subtle); }
-@media (min-width: 40.0625rem) { .group-crops img { width: 100%; } }
-.group-crops figcaption { color: var(--ink-muted); font-size: var(--step-0); margin-top: var(--space-1); }
 
 /* "Other formats" (_job_formats.html): the link, then what it is for, one ruled row each. */
 .format-list { list-style: none; margin: 0 0 var(--space-4); padding: 0; }

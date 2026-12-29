@@ -90,7 +90,7 @@ def test_remove_the_data_table_without_javascript(site, browser, job):
     page.locator("summary", has_text="Change the description").click()
     page.get_by_label("Remove the data table (keep the descriptions)").check()
     page.get_by_role("button", name="Save changes (figure 1)").click()
-    page.wait_for_url(f"{url}?item=hg-p1-e3")
+    page.wait_for_url(f"{url}?item=p1-e3")
     context.close()
     result = site.job(job).result_json
     fix = next(f for f in result["fixes"] if f["element_id"] == "p1-e6")

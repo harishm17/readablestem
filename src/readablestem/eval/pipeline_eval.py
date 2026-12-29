@@ -32,7 +32,7 @@ prompt versions, model ids, the gold manifest hash and a hash of the selected it
 Dates come from the caller (`EvalConfig.date`); nothing here reads the wall clock.
 
 Review load (equations, headings, document): how many decisions the pipeline asks a
-person for (`Fix.review == "required"`; a group of repeated headings is one decision),
+person for (`Fix.review == "required"`; a group is one decision),
 how many optional notes it leaves, and how well the required ones point at real errors:
 flag precision (share of required decisions that are actually wrong against gold) and
 flag recall (share of actually wrong items that are required, i.e. real errors a person
@@ -599,7 +599,7 @@ def flag_metrics(units: Iterable[Sequence[Any]]) -> dict:
     """Flag precision and recall over decision units.
 
     Each unit is (required, wrong members[, ...]): one equation is (required, 0 or 1);
-    a group of repeated headings is one unit with the number of its headings that are
+    a group (`Fix.group_key`) is one unit with the number of its members that are
     wrong. Precision = required units with at least one wrong member / required units.
     Recall = wrong members inside required units / all wrong members (a real error a
     person is asked about counts as caught).
@@ -955,7 +955,7 @@ def predicted_headings(fixes: Sequence[Fix]) -> list[dict]:
 def heading_flags(item: dict, predicted: Sequence[dict]) -> dict:
     """Review flags of one page's predicted headings against its gold match (`item` from
     `heading_page_item`). Wrong = not a gold heading, or matched at the wrong relative
-    level. A group of repeated headings is one unit (one decision)."""
+    level. A group is one unit (one decision)."""
     matched = {i: pair for i, pair in zip(item["matched_pred"], item["pairs"], strict=True)}
     units: dict[str, list[bool]] = {}
     required: dict[str, bool] = {}
@@ -2113,7 +2113,7 @@ def stream_document_metrics(
 
 
 def document_review_load(items: Sequence[dict]) -> dict:
-    """Required decisions (every kind; a heading group counts once) and optional notes
+    """Required decisions (every kind; a group counts once) and optional notes
     per PDF page and per section, plus flag precision/recall for the equations matched
     to gold (wrong = not exact_lenient; also without the scorer's known gaps) and the
     headings (wrong = not a gold heading or wrong level). Figures and equations with no

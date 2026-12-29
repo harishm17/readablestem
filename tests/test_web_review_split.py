@@ -3,7 +3,7 @@
 Uses the real-shaped document of fixtures.web.review_doc (a PDF made with PyMuPDF and the
 result the pipeline would make of it) and the real validators, assembler and page
 renderer. Decisions: 1 the bold omega read plain (equation p1-e2), 2 the figure p1-e6,
-3 the "Teacher Support" heading group; one optional note (equation p1-e5).
+3 the "Teacher Support" heading; one optional note (equation p1-e5).
 
 The page image routes are in test_web_page_images.py; the list view (`/review/list`) in
 test_web_review*.py; axe, reflow and keyboard in test_web_review_split_browser.py.
@@ -20,7 +20,7 @@ from html import unescape
 import pytest
 from sqlalchemy import select
 
-from fixtures.web.review_doc import GROUP, review_output, review_pdf
+from fixtures.web.review_doc import review_output, review_pdf
 from fixtures.web.support import ALICE, WebEnv, job_id_from, login, token, upload
 from readablestem.core import triage
 from readablestem.core.types import Check, DocumentResult, Fix, Kind, ReaderDoubt, Status
@@ -159,8 +159,7 @@ def _make_old(env) -> None:
         data = dict(job.result_json)
         data.pop("page_sizes", None)
         data["fixes"] = [
-            {k: v for k, v in fix.items() if k not in {"review", "group_key", "group_size"}}
-            | {"verifications": [gone]}
+            {k: v for k, v in fix.items() if k != "review"} | {"verifications": [gone]}
             for fix in data["fixes"]
         ]
         if data.get("image_pages") is not None:
@@ -171,11 +170,35 @@ def _make_old(env) -> None:
 def test_results_stored_before_page_sizes_and_tiers_still_load(split):
     _make_old(split)
     page = screen(split)
-    # Without group keys each waiting heading is its own decision again.
-    assert "Question 1 of 5" in page
+    assert "Question 1 of 3" in page
     # Page sizes come from the PDF itself, so the marks are still placed.
     assert "The marks could not be placed" not in page
     assert "#box-p1-e2{left:" in section(page, "<style>", "</style>")
+
+
+def test_a_stored_group_of_repeated_headings_opens_with_its_headings_as_suggested(split):
+    """Until 2026-12-05 the headings that repeat were one question ("hg-" keys)."""
+    group = {"status": "needs_review", "review": "required", "group_size": 3}
+    with session_scope(split.ctx.factory) as session:
+        job = session.get(Job, split.job_id)
+        assert job is not None and job.result_json is not None
+        fixes = [
+            fix | group | {"group_key": "hg-p1-e3"}
+            if (fix["heading"] or {}).get("text") == "Teacher Support"
+            else fix
+            for fix in job.result_json["fixes"]
+        ]
+        job.result_json = dict(job.result_json) | {"fixes": fixes}
+    assert "Question 1 of 2" in screen(split, "?item=hg-p1-e3")
+    assert "Teacher Support" in screen(split, "?item=p1-e7")
+    assert post(split, "p1-e7", action="reject", view="split").status_code == 303
+    after = {f.element_id: (f.status, f.heading) for f in stored(split).fixes}
+    assert [after[e][0] for e in ("p1-e3", "p1-e7", "p2-e0")] == [
+        Status.ACCEPTED,
+        Status.REJECTED,
+        Status.ACCEPTED,
+    ]
+    assert after["p1-e3"][1].level == 2
 
 
 def test_a_page_of_size_zero_loses_its_marks_and_not_the_screen(split):
@@ -298,20 +321,6 @@ def test_an_optional_note_can_be_checked_and_the_reviewer_stays_on_its_page(spli
 def test_accept_with_a_changed_alt_text_is_refused(split):
     refused = post(split, "p1-e6", action="accept", alt="A different description.", view="split")
     assert refused.status_code == 422
-
-
-def test_a_repeated_heading_can_be_decided_one_by_one_on_the_review_screen(split):
-    body = screen(split, f"?item={GROUP}")
-    assert 'id="group-members"' in body
-    assert len(re.findall(rf'name="stay" value="{GROUP}"', body)) == 3
-    assert "Answer them one by one in the list view" not in body
-    first = post(split, "p1-e7", action="reject", stay=GROUP, view="split")
-    assert first.status_code == 303
-    assert first.headers["location"].endswith(f"?item={GROUP}#group-members")
-    assert stored(split).fix_for("p1-e7").status.value == "rejected"
-    assert stored(split).fix_for("p2-e0").status.value != "rejected"
-    # the group's own card now asks about the two that still wait
-    assert "Answer them one by one (2)" in text_of(screen(split, f"?item={GROUP}"))
 
 
 # --------------------------------------------------------------------------- one cause, one card
@@ -487,5 +496,3 @@ def test_formulas_unsure_of_one_symbol_are_one_question_with_both_answers(split)
     next(e for e in result.elements if e.id == "p3-e1").text = "a1 = 1"
     outcome = apply_to_waiting(result, "sg-p3-e0", other=True)
     assert [(f.element_id, f.group_key) for f in outcome.left] == [("p3-e1", None)]
-    # A group whose doubt is about something else has no other reading to give.
-    assert post(split, GROUP, action="other_reading").status_code == 422

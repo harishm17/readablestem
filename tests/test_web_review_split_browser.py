@@ -27,7 +27,7 @@ from typing import NamedTuple
 import pytest
 
 from fixtures.web.live import live_site, uploaded_job
-from fixtures.web.review_doc import GROUP, review_output, review_pdf
+from fixtures.web.review_doc import review_output, review_pdf
 from fixtures.web.support import ALICE, WebEnv
 from fixtures.web.table_doc import table_pdf
 from test_web_browser import WCAG_TAGS, describe, sign_in
@@ -112,9 +112,9 @@ def walk(page, site, job: str, check) -> None:
     check("decision 2: figure")
     page.reload()  # the description's fold closed again: the answers give way to it
     page.get_by_role("button", name="Looks right (figure 1)").click()
-    page.wait_for_url(f"{url}?item={GROUP}")
+    page.wait_for_url(f"{url}?item=p1-e3")
     wait_images(page)
-    check("decision 3: heading group")
+    check("decision 3: heading")
     page.get_by_role("button", name=re.compile("^Make bold text")).click()
     page.wait_for_url(url)
     check("all decided")
@@ -282,9 +282,9 @@ def test_the_whole_review_can_be_done_without_javascript(site, browser, job):
     page.get_by_text("Change the description").first.click()
     page.get_by_label("Alt text for figure 1").fill("A car drives along a road from a house.")
     page.get_by_role("button", name="Save changes (figure 1)").click()
-    page.wait_for_url(f"{url}?item={GROUP}")
-    # Decision 3: the group, one button for all three.
-    page.get_by_role("button", name=re.compile("^Keep as headings at level 2")).click()
+    page.wait_for_url(f"{url}?item=p1-e3")
+    # Decision 3: the heading.
+    page.get_by_role("button", name=re.compile("^Keep as a heading")).click()
     page.wait_for_url(url)
     assert page.locator("#decision-title").inner_text() == "Every question is answered."
     assert page.get_by_role("link", name="Download the HTML file").is_visible()
@@ -324,20 +324,6 @@ def test_typing_a_fix_then_pressing_accept_keeps_the_fix_without_javascript(site
     assert (fix["status"], fix["equation"]["latex"]) == ("edited", r"\boldsymbol{\omega}")
 
 
-@pytest.fixture
-def advised_bold_job(site, browser) -> str:
-    """A fresh finished job whose heading group is "Solution", a run-in label of a worked
-    example: the page advises bold text for it, so "Keep as headings" is the other choice."""
-    output = review_output()
-    for fix in output.result.fixes:
-        if fix.group_key == GROUP and fix.heading is not None:
-            fix.heading.text = "Solution"
-    site.converter.output = output
-    job_id = uploaded_job(site, browser, review_pdf(), name=LONG_NAME)
-    site.converter.output = review_output()
-    return job_id
-
-
 def test_the_keys_stay_off_for_the_visit_where_the_browser_keeps_nothing(site, browser, job):
     context, page = open_page(browser, site)
     context.add_init_script(
@@ -359,7 +345,7 @@ def test_the_keys_stay_off_for_the_visit_where_the_browser_keeps_nothing(site, b
 
 
 def test_keyboard_shortcuts_are_on_by_default_listed_in_view_and_never_fire_while_typing(
-    site, browser, job, advised_bold_job
+    site, browser, job
 ):
     context, page = open_page(browser, site)
     url = f"{site.base}/jobs/{job}/review"
@@ -408,19 +394,18 @@ def test_keyboard_shortcuts_are_on_by_default_listed_in_view_and_never_fire_whil
     page.keyboard.press("n")
     page.wait_for_timeout(300)
     assert "item=p1-e6" not in page.url
-    # A decides nothing: focus goes to the main answer, here the one the page advises, and the
+    # A decides nothing: focus goes to the main answer, and the
     # status line says how to choose it.
     page.goto(f"{url}/list")
     page.get_by_text("Keyboard shortcuts", exact=True).click()
     page.get_by_label("Use keyboard shortcuts").check()
-    group_url = f"{site.base}/jobs/{advised_bold_job}/review?item={GROUP}"
-    page.goto(group_url)
-    bold = page.get_by_role("button", name=re.compile("^Make bold text"))
+    page.goto(f"{url}?item=p1-e3")
+    keep = page.get_by_role("button", name=re.compile("^Keep as a heading"))
     page.locator("#decision-title").focus()
     page.keyboard.press("a")
     page.wait_for_function(
         "() => document.querySelector('#decision-notice').textContent.includes('Press Enter')"
     )
-    assert page.url == group_url
-    assert bold.evaluate("e => e === document.activeElement")
+    assert page.url == f"{url}?item=p1-e3"
+    assert keep.evaluate("e => e === document.activeElement")
     context.close()

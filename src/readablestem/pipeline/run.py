@@ -195,7 +195,7 @@ _MODEL_KINDS = (Kind.EQUATION, Kind.FIGURE, Kind.TABLE)
 # stop the run and propagate (see the module docstring).
 FATAL_ERRORS: tuple[type[Exception], ...] = (ConfigError, UnknownModelError)
 # `Fix.group_key` of the kept images with one reason: "pg-" + the first one's element id
-# (content-free, like a heading group's "hg-...").
+# (content-free).
 PAGE_GROUP_PREFIX = "pg-"
 LETTER_BOX: BBox = (0.0, 0.0, 612.0, 792.0)  # a page whose size could not be read
 # The live-progress stage of each kind that goes to a model step.

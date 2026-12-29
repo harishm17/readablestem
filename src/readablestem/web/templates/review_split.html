@@ -505,130 +505,6 @@
 
 {% macro own_place(place) %}/jobs/{{ job.id }}/review?item={{ place.element_id }}#decision-title{% endmacro %}
 
-{# The two direct answers for a group still waiting. The advice (web/heading_groups.py)
-   decides which goes first; the buttons have equal weight. #}
-{% macro group_keep(hg) %}
-{% call answer("As headings" ~ (", level " ~ hg.level if hg.level else ""), hg.text, strong=true) %}
-<p class="hint">Screen readers list headings, so students can jump to them.</p>
-{% call form("review.decide", "/jobs/" ~ job.id ~ "/review/" ~ hg.key, {"class": "answer-do"}) %}
-  {{ hidden_fields() }}
-  <button type="submit" name="action" value="accept" class="button-secondary" data-role="accept">Keep as headings{% if hg.level %} at level {{ hg.level }}{% endif %}<span class="visually-hidden"> (all {{ hg.keep }} “{{ hg.text }}”)</span></button>
-{% endcall %}
-{% endcall %}
-{% endmacro %}
-{% macro group_bold(hg) %}
-{% call answer("As bold text", hg.text, strong=true) %}
-<p class="hint">Bold text is not listed.</p>
-{% call form("review.decide", "/jobs/" ~ job.id ~ "/review/" ~ hg.key, {"class": "answer-do"}) %}
-  {{ hidden_fields() }}
-  <button type="submit" name="action" value="reject" class="button-secondary">Make bold text<span class="visually-hidden"> (all {{ hg.waiting }} “{{ hg.text }}”)</span></button>
-{% endcall %}
-{% endcall %}
-{% endmacro %}
-
-{# Up to three of the copies, each with the lines around it (the same region image as a
-   single heading's card), so the instructor sees what the repeat looks like. #}
-{% macro group_crops(hg) %}
-{% if hg.crops %}
-<ul class="group-crops" aria-label="Some of the copies in the PDF">
-  {% for c in hg.crops %}
-  <li><figure>
-    {{ region_image("/jobs/" ~ job.id ~ "/regions/" ~ c.element_id ~ ".png", "“" ~ hg.text ~ "” on page " ~ c.page ~ " of the PDF, with the lines around it.", hg.region_sizes.get(c.element_id), "the copy on page " ~ c.page, lazy=true) }}
-    <figcaption>Page {{ c.page }}</figcaption>
-  </figure></li>
-  {% endfor %}
-</ul>
-{% endif %}
-{% endmacro %}
-
-{% macro group_body(p) %}
-{% set hg = p.group %}
-{% set key = hg.key %}
-{% set n = hg.waiting %}
-<p class="group-question">“{{ hg.text }}” appears {{ hg.times }} {{ hg.style }}{% if n and n != hg.size %} ({{ n }} still waiting){% endif %}.</p>
-{% if n and hg.fact %}<p class="group-fact" id="group-fact-{{ key }}"><strong>{{ "Bold text fits better." if hg.suggest == "bold" else "Headings fit better." }}</strong> {{ hg.fact }}</p>{% endif %}
-{% if hg.crops %}{{ group_crops(hg) }}{% else %}{{ region(p) }}{% endif %}
-{# The pages in words only when the pictures above do not already name every one. #}
-{% if p.group_pages|length > hg.crops|length %}<p class="group-pages">On {{ "page" if p.group_pages|length == 1 else "pages" }} {% for pl in p.group_pages %}{% if not loop.first %}{{ " and " if loop.last else ", " }}{% endif %}<a href="{{ pl.href }}">{{ pl.number }}</a>{% endfor %}.</p>{% endif %}
-{% if n %}
-{% if not hg.keep %}<p class="hint">Level {{ hg.level }} would skip a level: choose another.</p>
-{% elif hg.keep < n %}<p class="hint">{{ n - hg.keep }} would show at another level: choose a level below.</p>{% endif %}
-{{ field_error("group-error-" ~ key, hg.error) }}
-<ol class="answers" id="group-actions-{{ key }}" tabindex="-1" aria-label="What students would get, one answer for all {{ n }}">
-  {% if hg.bold_first %}
-  {{ group_bold(hg) }}
-  {% if hg.keep %}{{ group_keep(hg) }}{% endif %}
-  {% else %}
-  {{ group_keep(hg) }}
-  {{ group_bold(hg) }}
-  {% endif %}
-</ol>
-<details class="edit-box"{% if hg.error or not hg.keep %} open{% endif %}>
-  <summary>Choose another level</summary>
-  {% call form("review.decide", "/jobs/" ~ job.id ~ "/review/" ~ key) %}
-    {{ hidden_fields() }}
-    <input type="hidden" name="action" value="edit">
-    <div class="{{ field_classes(hg.error, "field-inline") }}">
-      <label for="group-level-{{ key }}">Level for all {{ n }}</label>
-      <p class="hint" id="group-level-hint-{{ key }}">Level 1{% if hg.level_max > 1 %} to {{ hg.level_max }}{% endif %} fits.</p>
-      <div class="inline-controls">
-        <select id="group-level-{{ key }}" name="level"{{ field_aria("group-error-" ~ key, hg.error, "group-level-hint-" ~ key) }}>
-          {% for lv in range(1, 7) %}<option value="{{ lv }}"{% if hg.values.get("level") == lv|string %} selected{% endif %}>Level {{ lv }}</option>{% endfor %}
-        </select>
-        <button type="submit" class="button-secondary">Set the level for all {{ n }}<span class="visually-hidden"> “{{ hg.text }}”</span></button>
-      </div>
-    </div>
-  {% endcall %}
-</details>
-{# Each heading on its own, without leaving this screen: the copy, where it is, and its own two
-   choices. Deciding one brings you back here while others still wait (`stay`). #}
-{% if hg.members|length > 1 %}
-<details class="edit-box group-members-box" id="group-members"{% if hg.members_open %} open{% endif %}>
-  <summary>Answer them one by one ({{ n }})</summary>
-  <ul class="member-list">
-    {% for m in hg.members %}
-    <li class="member" id="member-{{ m.element_id }}">
-      <p class="member-where"><a href="/jobs/{{ job.id }}/review?item={{ m.element_id }}">{{ m.label }}</a>{% if m.page %}, page {{ m.page }}{% endif %}{% if m.heading_level %}, level {{ m.heading_level }}{% endif %}</p>
-      {{ region_image("/jobs/" ~ job.id ~ "/regions/" ~ m.element_id ~ ".png", "“" ~ hg.text ~ "”" ~ (" on page " ~ m.page if m.page else "") ~ " of the PDF, with the lines around it.", hg.region_sizes.get(m.element_id), m.label, lazy=true) }}
-      {{ error_line(m, "actions") }}
-      {% call form("review.decide", "/jobs/" ~ job.id ~ "/review/" ~ m.element_id, {"class": "inline-form member-form"}) %}
-        {{ hidden_fields() }}<input type="hidden" name="stay" value="{{ key }}">
-        <div class="decide-row">
-          {% if m.can_accept %}<button type="submit" name="action" value="accept" class="button-secondary" data-role="member-keep">Keep heading<span class="visually-hidden"> ({{ m.label|lower }}, “{{ hg.text }}”)</span></button>{% endif %}
-          <button type="submit" name="action" value="reject" class="button-secondary" data-role="member-bold">Make it bold<span class="visually-hidden"> ({{ m.label|lower }}, “{{ hg.text }}”)</span></button>
-        </div>
-      {% endcall %}
-    </li>
-    {% endfor %}
-  </ul>
-</details>
-{% endif %}
-{% else %}
-{# Decided: say what they are now, and offer the other choice again for all of them
-   (scope=all: the group decision acts on every heading of the group, not only on the
-   ones still waiting). #}
-{% set all = "both" if hg.size == 2 else "all " ~ hg.size %}
-<p class="group-state">{{ p.group_state }}</p>
-{{ field_error("group-error-" ~ key, hg.error) }}
-<p class="redo-lead" id="redo-{{ key }}">Change {{ all }}:</p>
-<div class="decide-row" id="group-actions-{{ key }}" role="group" aria-labelledby="redo-{{ key }}" tabindex="-1">
-  {% if p.redo_keep %}
-  {% call form("review.decide", "/jobs/" ~ job.id ~ "/review/" ~ key, {"class": "inline-form"}) %}
-    {{ hidden_fields() }}<input type="hidden" name="scope" value="all">
-    <button type="submit" name="action" value="accept" class="button-secondary">Keep as headings{% if hg.level %} at level {{ hg.level }}{% endif %}<span class="visually-hidden"> ({{ all }} “{{ hg.text }}”)</span></button>
-  {% endcall %}
-  {% endif %}
-  {% if p.redo_bold %}
-  {% call form("review.decide", "/jobs/" ~ job.id ~ "/review/" ~ key, {"class": "inline-form"}) %}
-    {{ hidden_fields() }}<input type="hidden" name="scope" value="all">
-    <button type="submit" name="action" value="reject" class="button-secondary">Make bold text<span class="visually-hidden"> ({{ all }} “{{ hg.text }}”)</span></button>
-  {% endcall %}
-  {% endif %}
-</div>
-<p class="aside-link">To change one of them, use <a href="{{ list_url }}?at=group-headings#group-headings">the list view</a>.</p>
-{% endif %}
-{% endmacro %}
-
 {# Pages (or handwriting) kept as pictures for one reason: one decision for all of them
    (routes/review.py `page_group_view`): keep them, marked "Not converted"; the hint says how
    to do better. Pages the job asked to be read that were not read this time say why, and
@@ -839,7 +715,6 @@
     {% if panel.mode == "item" and panel.status_class == "pill-optional" %}<p class="hint">Optional: it is already on the student page, and you can skip it.</p>{% endif %}
     {% if panel.notice %}{{ notice_body(panel) }}
     {% elif panel.same %}{{ same_places(panel.same, own_place, hidden_fields()) }}
-    {% elif panel.group %}{{ group_body(panel) }}
     {% elif panel.pages %}{{ page_group_body(panel) }}
     {% elif panel.item.kind == "equation" %}{{ equation_body(panel) }}
     {% elif panel.item.kind == "figure" %}{{ figure_body(panel) }}

@@ -582,7 +582,7 @@ def test_every_review_write_records_a_content_free_outcome(tmp_path):
             ("/review/p1-e2", {"action": "accept"}),  # one decision ...
             ("/undo", {}),  # ... taken back ...
             ("/review/p1-e2", {"action": "accept"}),  # ... and made again: counts once
-            ("/review/hg-p1-e3", {"action": "accept"}),  # a heading group, 3 headings
+            ("/review/p1-e3", {"action": "accept"}),
             ("/review/p1-e2", {"action": "edit_anyway", "latex": typed}),  # decided, edited
             ("/edit/p1-e4", {"action": "text", "text": f"{typed} words"}),  # page tools
             ("/edit/p1-e4", {"action": "heading", "level": "2"}),
@@ -598,7 +598,7 @@ def test_every_review_write_records_a_content_free_outcome(tmp_path):
             sample = session.get(Job, job)
             assert sample is not None
             sample.is_sample = True
-        send("/review/hg-p1-e3", action="reject", scope="all")  # the sample: no row
+        send("/review/p1-e3", action="reject")  # the sample: no row
         with session_scope(env.ctx.factory) as session:
             rows = list(session.scalars(select(Event)))
             key = (Event.kind, Event.reason, Event.outcome, Event.write_mode)
@@ -610,7 +610,7 @@ def test_every_review_write_records_a_content_free_outcome(tmp_path):
     standing = {(k, r, o, w): n for k, r, o, w, n in sums if n}
     assert standing == {
         ("equation", "below_accept", "kept", "single"): 1,
-        ("heading", "heading.repeated_label", "kept", "group"): 3,
+        ("heading", "below_accept", "kept", "single"): 1,
         ("equation", "none", "edited", "single"): 1,  # accepted before: nobody asked
         ("paragraph", "none", "edited", "structure"): 2,
         ("paragraph", "second_look", "edited", "structure"): 1,

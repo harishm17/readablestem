@@ -14,8 +14,8 @@ wording is tested in one place. Design notes:
   open decisions (`open_decisions_line`) and the progress words.
 - **Counts** (`breakdown`, MF6): one breakdown everywhere. Every item is in exactly one
   of "waiting for your answer", "accepted for you" and "decided by you", so the three
-  add up to the items; decisions are counted as on the review screen (a group of
-  repeated headings is one).
+  add up to the items; decisions are counted as on the review screen (a group
+  is one).
 - **Before/after card** (`before_after`): 5-7 rows "Can a screen-reader user ... | In
   your PDF | In the HTML" from `DocumentResult.source_facts` and the result, and up to
   four equations picked by the structure their text layer loses. The PDF side is
@@ -286,7 +286,7 @@ class Breakdown:
     """Every item (fix) in exactly one of three places.
 
     `waiting + accepted + decided == items`. `decisions` counts the waiting items the way
-    the review screen does (a group of repeated headings is one decision)."""
+    the review screen does (a group is one decision)."""
 
     items: int = 0
     waiting: int = 0  # items waiting for a decision

@@ -7,7 +7,7 @@ accessible HTML. `DocumentResult` is the whole thing, serialisable to JSON.
 
 Privacy rule for this module: `Check.code`, `Fix.reason`, `ModelCall.outcome`,
 `Fix.group_key`, `Notice`, `SourceFacts` and `ProgressEvent` are category
-codes, ids or numbers (e.g. "unknown_command", "hg-p3-e7"), never document text, so they
+codes, ids or numbers (e.g. "unknown_command", "sg-p3-e7"), never document text, so they
 can be logged and aggregated after the document itself is deleted.
 
 Every field added after the first release has a default, so results stored before it
@@ -1223,7 +1223,7 @@ class Fix(BaseModel):
     # Fixes decided together share this id and the group's size, and the review screen asks
     # once for all of them: "sg-" + the first one's element id for the places of one page with
     # the same doubt and the same answer (`triage.join_places`), "pg-" for the pages kept as
-    # images for one reason, "hg-" for a stored result's repeated headings. None when on its own.
+    # images for one reason. None when on its own.
     group_key: str | None = None
     group_size: int | None = None
     # The reviewer's description in words of an item kept as an image (an equation, a
@@ -1260,6 +1260,16 @@ class Fix(BaseModel):
         if isinstance(data, dict) and data.get("review") is None:
             return {**data, "review": default_review(data.get("status"))}
         return data
+
+    @model_validator(mode="after")
+    def _no_repeated_heading_group(self) -> Fix:
+        """Results stored before 2026-12-05 ask once for the headings that repeat ("hg-" keys).
+        Nothing asks that now: each is a heading on its own, as it was suggested or decided."""
+        if (self.group_key or "").startswith("hg-"):
+            self.group_key = self.group_size = None
+            if self.pending:
+                self.status, self.review, self.band = Status.ACCEPTED, "optional", None
+        return self
 
     @property
     def cost_usd(self) -> float:
@@ -1307,7 +1317,7 @@ class DocumentStats(BaseModel):
     by_kind: dict[str, int] = Field(default_factory=dict)  # fixes per Kind
     by_status: dict[str, int] = Field(default_factory=dict)  # fixes per Status
     # Fixes per review tier ("required", "optional", "none") as the pipeline left them,
-    # and the decisions the required ones make (a heading group counts once). Empty and
+    # and the decisions the required ones make (a group counts once). Empty and
     # None in results stored before tiers existed (`core.triage` recomputes them).
     by_review: dict[str, int] = Field(default_factory=dict)
     required_decisions: int | None = None

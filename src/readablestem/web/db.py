@@ -203,7 +203,7 @@ class Job(Base):
     is_sample: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     # What the documents list needs from `result_json`, kept beside it so the list (polled
     # every few seconds while anything converts) never loads a result's fixes: the decisions
-    # still open (a heading group is one) and the title. Both are set whenever `result_json`
+    # still open (a group is one) and the title. Both are set whenever `result_json`
     # is assigned (`_keep_list_facts`); NULL on a row from before they existed, which the
     # list fills in on first sight (`web.documents`). Document-derived: deleted with the job.
     open_decisions: Mapped[int | None] = mapped_column(Integer)

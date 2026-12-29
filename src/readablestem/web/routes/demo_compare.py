@@ -36,7 +36,7 @@ from markupsafe import Markup
 
 from readablestem.core.types import DocumentResult, Element, Fix, Kind
 from readablestem.pipeline.speech import refresh_readings
-from readablestem.web import heading_groups, listen, page_images, script_table
+from readablestem.web import listen, page_images, script_table
 from readablestem.web.compare import region_pixels
 from readablestem.web.deps import render
 from readablestem.web.mathml import try_sanitize_mathml
@@ -256,12 +256,9 @@ class _Builder:
             title = f"Is “{fix.heading.text}” a heading?"
             proposal = f"A heading at level {fix.heading.level}: “{fix.heading.text}”."
             accept = (
-                f"Keep as {'headings' if len(unit) > 1 else 'a heading'} at level "
-                f"{fix.heading.level}",
+                f"Keep as a heading at level {fix.heading.level}",
                 "A screen reader lists it with the other headings.",
             )
-            if len(unit) > 1:
-                why = f"{why} {heading_groups.advice(self.result, unit).fact}".strip()
         elif fix.figure is not None:
             proposal = f"Alt text: “{fix.figure.alt}”"
         elif fix.equation is not None and (said := listen.speakable(fix.equation.speech)):

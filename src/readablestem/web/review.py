@@ -22,8 +22,7 @@ The web route owns the transaction; this module owns the rules:
 - reject: the original stays in the document, flagged.
 
 Every decision the pipeline asks for is
-meaning-level ("Review tiers"), so each is opened and decided on its own; repeated
-headings are already one decision (`apply_group`).
+meaning-level ("Review tiers"), so each is opened and decided on its own.
 
 A table is edited one change at a time (`edit_table`, the "tables" section below): use
 the grid read from the PDF (`Element.table`), make the first row or column a header or
@@ -46,9 +45,8 @@ group the ones still waiting for a decision come first, in page and reading orde
 the ones accepted with an optional note (`Fix.review == "optional"`), then the ones
 already accepted or decided (both collapsed on the page).
 
-Decisions, not fixes, are what a reviewer makes: repeated headings that share a
-`Fix.group_key` (`pipeline.heading_step`) are one decision. `apply_group` keeps them all
-as headings, gives them all one level, or makes them all bold text, in one transaction.
+Decisions, not fixes, are what a reviewer makes: fixes that share a `Fix.group_key` are one
+decision, with one answer for every place still waiting (`apply_to_waiting`).
 
 Every review write counts itself on the job (`bump_result_version`, `jobs.result_version`),
 and every decision form carries the number its page was drawn at. A write that acts on one
@@ -1533,14 +1531,8 @@ def _edit_heading(
 
 # --------------------------------------------------------------------------- groups
 
-# The three kinds of `Fix.group_key` (element ids start with "p").
-GROUP_PREFIX = "hg-"  # repeated headings, in a stored result
+# The two kinds of `Fix.group_key` (element ids start with "p").
 PAGE_GROUP_PREFIX = "pg-"  # pipeline.run.PAGE_GROUP_PREFIX
-
-
-def is_group_key(target: str) -> bool:
-    """A group of repeated headings."""
-    return target.startswith(GROUP_PREFIX)
 
 
 def is_page_group_key(target: str) -> bool:
@@ -1554,7 +1546,7 @@ def is_same_group_key(target: str) -> bool:
 
 
 def names_group(target: str) -> bool:
-    return is_group_key(target) or is_page_group_key(target) or is_same_group_key(target)
+    return is_page_group_key(target) or is_same_group_key(target)
 
 
 def group_members(result: DocumentResult, group_key: str) -> list[Fix]:
@@ -1568,77 +1560,6 @@ def group_members(result: DocumentResult, group_key: str) -> list[Fix]:
 class GroupOutcome:
     changes: list[ReviewChange]
     left: list[Fix]  # members still waiting (each has to be decided on its own)
-
-
-def apply_group(
-    result: DocumentResult,
-    group_key: str,
-    action: str,
-    form: Mapping[str, str],
-    *,
-    every: bool = False,
-) -> GroupOutcome:
-    """One decision for every heading of a group still waiting, in reading order:
-
-    - accept: keep each as a heading at its proposed level (one the output would write
-      at another level is left waiting);
-    - edit: give each the level in `form["level"]`; refused as a whole (nothing saved) if
-      the output would move that level for any of them;
-    - reject: make each plain bold text (not a heading).
-
-    With `every`, the decision is made again for every heading of the group, decided or
-    not (the review screen's "Change all 11" on a decided group): a heading already in
-    that state is left as it is, and one the output would move is left as it was
-    (`left`).
-
-    Raises LookupError for an unknown group and ReviewInvalid for a bad level.
-    """
-    found = group_members(result, group_key)
-    if not found:
-        raise LookupError(group_key)
-    members = [f for f in found if every or f.pending]
-    fid = field_id("group-level", group_key)
-    if action not in ACTIONS:
-        raise ReviewInvalid([FieldError(field_id("group-actions", group_key), "Choose an action.")])
-    level = None
-    if action == "edit":
-        raw = form.get("level", "")
-        if not _LEVEL.fullmatch(raw):
-            raise ReviewInvalid([FieldError(fid, "Choose a heading level from 1 to 6.")])
-        level = int(raw)
-    changes: list[ReviewChange] = []
-    left: list[Fix] = []
-    for fix in members:
-        before = snapshot(fix)
-        if every and _already(fix, action, level):
-            continue
-        if action == "accept":
-            if not can_accept(fix) or fix.heading is None:
-                left.append(fix)
-                continue
-            if heading_level_written(result, fix.element_id, fix.heading.level) != (
-                fix.heading.level
-            ):
-                left.append(fix)
-                continue
-        elif action == "edit" and level is not None:
-            written = heading_level_written(result, fix.element_id, level)
-            if written != level:
-                highest = max(heading_levels_that_fit(result, fix.element_id))
-                message = (
-                    f"Level {level} would skip a level after the heading before one of "
-                    f"these, so the document would show it as level {written}. Choose a "
-                    f"level from 1 to {highest} for all of them, or answer them one by one."
-                )
-                raise ReviewInvalid([FieldError(fid, message)], {"level": raw})
-            text = fix.heading.text if fix.heading is not None else ""
-            fix.heading = HeadingFix(level=level, text=text)
-        fix.status = STATUS_FOR_ACTION[action]
-        fix.reviewed = True
-        changes.append(ReviewChange(fix=fix, action=action, before=before, after=snapshot(fix)))
-    if changes:
-        _recount(result)
-    return GroupOutcome(changes, left)
 
 
 # --------------------------------------------------------------------------- kept images
@@ -1731,19 +1652,6 @@ def apply_to_waiting(
         taken, action = [f for f in waiting if can_accept(f)], "accept"
     changes = [apply_review(result, f.element_id, action, {}) for f in taken]
     return GroupOutcome(changes, [f for f in waiting if f not in taken])
-
-
-def _already(fix: Fix, action: str, level: int | None) -> bool:
-    """The heading is already where this group decision would put it."""
-    if action == "reject":
-        return fix.status is Status.REJECTED
-    if action == "accept":
-        return fix.status in {Status.ACCEPTED, Status.EDITED}  # a heading, at a level
-    return (
-        fix.status in {Status.ACCEPTED, Status.EDITED}
-        and fix.heading is not None
-        and fix.heading.level == level
-    )
 
 
 # --------------------------------------------------------------------------- tables

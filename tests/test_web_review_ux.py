@@ -4,7 +4,7 @@ notes that name their item (MF15), where the speech differs (BW12), what a scree
 gets from the PDF, and getting back to a decision after the session ended (MF19).
 
 Uses the real-shaped document of fixtures.web.review_doc: decision 1 is the bold omega read
-plain (equation p1-e2), 2 the figure p1-e6, 3 the "Teacher Support" heading group; an
+plain (equation p1-e2), 2 the figure p1-e6, 3 the "Teacher Support" heading; an
 optional note on equation p1-e5. The browser side (axe, reflow, focus, no JavaScript,
 the live check and the kept draft) is in test_web_review_ux_browser.py.
 """
@@ -16,7 +16,7 @@ from __future__ import annotations
 import pytest
 from sqlalchemy import select
 
-from fixtures.web.review_doc import GROUP, review_output, review_pdf
+from fixtures.web.review_doc import review_output, review_pdf
 from fixtures.web.support import ALICE, WebEnv, job_id_from, login, token, upload
 from readablestem.core.types import DocumentResult
 from readablestem.web.db import Job, ReviewEdit, session_scope
@@ -91,23 +91,22 @@ def test_a_write_from_an_out_of_date_tab_is_refused(ux):
 
 
 def test_a_page_from_before_other_decisions_still_saves_the_items_they_did_not_touch(ux):
-    # Five decisions on five different items, every one sent from the page drawn at version 0
-    # (a second tab, or cards decided in quick succession): all five are stored.
-    members = [f.element_id for f in stored(ux).fixes if f.group_key == GROUP]
-    for target in ["p1-e2", "p1-e6", *members]:
+    # Three decisions on three different items, every one sent from the page drawn at version 0
+    # (a second tab, or cards decided in quick succession): all three are stored.
+    for target in ("p1-e2", "p1-e6", "p1-e3"):
         assert post(ux, target, action="accept", version="0").status_code == 303, target
     pending = [f.element_id for f in stored(ux).fixes if f.pending]
-    assert pending == [] and version_of(ux) == 5 and len(edits(ux)) == 5
+    assert pending == [] and version_of(ux) == 3 and len(edits(ux)) == 3
     # The item itself having changed since is what refuses a write, and only that one.
     assert post(ux, "p1-e2", action="reject", version="0").status_code == 409
     assert stored(ux).fix_for("p1-e2").status.value == "accepted"
     # A page left out moves other elements: it refuses every item's form drawn before it.
     omit = ux.browser.post(
         f"/jobs/{ux.job_id}/pages/2/omit",
-        data={"csrf_token": token(ux.browser, f"/jobs/{ux.job_id}/review"), "version": "5"},
+        data={"csrf_token": token(ux.browser, f"/jobs/{ux.job_id}/review"), "version": "3"},
     )
-    assert omit.status_code == 303 and version_of(ux) == 6
-    assert post(ux, "p1-e6", action="reject", version="5").status_code == 409
+    assert omit.status_code == 303 and version_of(ux) == 4
+    assert post(ux, "p1-e6", action="reject", version="3").status_code == 409
     # A write that left no record of what it touched (the tool's own) cannot be told apart.
     with session_scope(ux.ctx.factory) as session:
         job = session.get(Job, ux.job_id)

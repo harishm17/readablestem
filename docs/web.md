@@ -192,7 +192,7 @@ nothing, so those pages don't carry it.
 | GET `/jobs/{id}/review?item=&page=&accepted=1&cell=&note=&tools=1&change=` | review | "Review screen" below. `cell` (`r1c2`) opens that cell's form on a table; `note` (`link_text_unclear:p3-e4`) the panel of a notice about text; `tools=1` the page tools and `change=<element>` the text open in them; `mode=page` with `page=` shows a page's tools as the first panel, with no decision above; `add`, `left`, `top`, `right`, `bottom` describe a region to add |
 | GET `/jobs/{id}/review/list?kind=&page=&part=&at=` | review | Every fix as a list ("Review at scale"). `kind` and `page` narrow what needs a decision; `part` picks the view and `at` (an item, heading group or section id) the view that holds it |
 | GET, POST `/jobs/{id}/accept/{equations\|figures}?view=` | review | "Accept many": the list of what would be accepted, one page at a time, and the write that accepts the page (`ids`; 409 and nothing accepted when one of them changed since; one Undo). With nothing to accept it names the next step |
-| POST `/jobs/{id}/review/{element_id}` | review | One decision: `accept`, `edit`, `edit_anyway`, `save` or `reject` (a table's `change` is `cell`, `headers`, `use_local` or `not_a_table`; `describe` gives a kept picture its words; `reread` reads a waiting equation's picture again and replaces its proposal, and an empty read leaves the day's count as it was; `not_equation` gives a waiting equation's glyphs back to the text with the function the pipeline uses, `pipeline/not_equation.py`, refused for a table's cell or an equation with no text from the PDF). A heading group's key (`hg-p1-e7`) decides every heading of the group still waiting, with `scope=all` every one. A same-place group's key (`sg-p1-e7`) takes `accept`, and `other_reading` when its formulas are all unsure of the same symbols: each gets the other reading as an edit. `view` says which view to go back to, `version` the review version the page was drawn at ("Stale tabs") |
+| POST `/jobs/{id}/review/{element_id}` | review | One decision: `accept`, `edit`, `edit_anyway`, `save` or `reject` (a table's `change` is `cell`, `headers`, `use_local` or `not_a_table`; `describe` gives a kept picture its words; `reread` reads a waiting equation's picture again and replaces its proposal, and an empty read leaves the day's count as it was; `not_equation` gives a waiting equation's glyphs back to the text with the function the pipeline uses, `pipeline/not_equation.py`, refused for a table's cell or an equation with no text from the PDF). A same-place group's key (`sg-p1-e7`) takes `accept`, and `other_reading` when its formulas are all unsure of the same symbols: each gets the other reading as an edit. `view` says which view to go back to, `version` the review version the page was drawn at ("Stale tabs") |
 | POST `/jobs/{id}/review/{element_id}/check` | review | The checks a save would run, on the LaTeX being typed; nothing stored; 204 when signed out |
 | POST `/jobs/{id}/undo` | review | Undo the job's last review write, from the page that write drew |
 | GET `/jobs/{id}/pages/{n}.png`, `/regions/{element_id}.png`, `/pages/{n}/region.png` | review | A page, an item with the page round it, a region cut as it would be added ("Page images"); 404 for a region that is not one |
@@ -2528,8 +2528,7 @@ reader's before the page's tools (`#about-page-title`), the small ones after the
 (`.page-notes-area`, outside the sticky pane so it can't push the picture out of the window). A
 question whose page has any links to them ("Notes on page 4"). Up to 12 decisions
 (`MAX_STEPS`) are shown as numbered steps, more as a progress bar, and a single one as neither.
-A heading group, a page group and a same-place group each count as one decision, here and in
-every other count.
+A page group and a same-place group each count as one decision, here and in every other count.
 
 **One question for each decision.** `#decision-title` is the question. The evidence follows it,
 then the answers as rows (`.answers`), in the flow of the page, and the rest in a fold (`other_ways` in
@@ -2574,12 +2573,6 @@ the list view. By kind:
   field shows when there is one or a table, or when one was asked for and not made
   (`long_description_missing`, `picture_writing_not_transcribed`). A form without these fields (the
   list view) keeps both; marking a figure decorative drops both.
-- *Heading group.* One card for every place the same heading stands, with the first in its band of
-  the page (`compare.band_clip`, snapped to whole lines by `pdf_probe.snap_band`). What the page
-  itself suggests comes first (`hg.suggest`). The level choice opens by itself when the
-  proposed level would skip one. Deciding them one by one sends `stay=<group key>`, so the reviewer
-  returns to the group while any of it waits. Once decided, `scope=all` changes every heading of
-  the group again and leaves alone the ones already that way.
 - *Table*: "The table card" below.
 - *Places with the same doubt and the same answer* (`core.triage.join_places`, a shared `sg-` group
   key): one card that shows every place. Accepting it accepts only places the card shows. Each
@@ -2627,7 +2620,7 @@ the decisions must not move):
 2. what a student reads is or may be wrong (a failed check, a text doubt, an unproven decoration);
 3. order or structure of a page (no source raises it yet);
 4. confidence under the bar with no failed check;
-5. repeated headings and other weak structure.
+5. weak structure.
 
 The queue walks the bands in this order and, inside a band, in page and reading order; the list
 view keeps its sections by kind and orders each the same way. Once every decision of bands 1 to 3
@@ -3048,15 +3041,6 @@ the same while the list reorders. An equation carries the number printed beside 
 number, all keep their ordinals. Tables carry the number their captions print instead
 (`web.review.item_labels`) when every table has a "Table N" caption of its own; otherwise all keep
 their ordinals, so no two names clash. A page kept as a picture is named by its page.
-
-**Heading groups.** (Stored results only: since 2026-12-05 the heading step makes no group and no
-required decision, ADR 0012.) Repeated headings share a `Fix.group_key` and are one card: accept each at
-its proposed level, make them all bold text (reject: the output writes `<p><strong>`), or set one level
-for all. The members' own cards are folded inside it for the odd one out. Accepting all leaves out a
-heading whose level the output would move and says how many; one level for all is refused as a whole,
-with nothing saved, if the output would move it for any of them. Each changed heading gets its own
-`ReviewEdit` and the HTML is rendered once. A group decision posts to the same route as a single one,
-with the group key (`hg-` and the first member's element id) in place of the element id.
 
 **Pages kept as pictures** for one reason are one decision. It posts with its group key (`pg-` and the
 first page's element id), and only "reject" (keep) is accepted: `web.review.apply_review` refuses

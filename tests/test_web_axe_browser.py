@@ -19,13 +19,13 @@ from pathlib import Path
 import pytest
 
 from fixtures.web.live import live_site, uploaded_job
-from fixtures.web.review_doc import GROUP, review_output, review_pdf
+from fixtures.web.review_doc import review_output, review_pdf
 from fixtures.web.support import ALICE, WebEnv
 from test_web_browser import axe_source as axe_source  # fixture, re-exported for pytest
 from test_web_browser import axe_violations, describe, sign_in
 from test_web_browser import browser as browser  # fixture, re-exported for pytest
 from test_web_review_browser import sideways_overflow
-from test_web_review_split_browser import LONG_NAME, strict_axe, wait_images
+from test_web_review_split_browser import LONG_NAME, strict_axe
 
 pytestmark = pytest.mark.browser
 sync_api = pytest.importorskip("playwright.sync_api")
@@ -66,16 +66,6 @@ def exam_hint(page) -> None:
 def exam_job_page(page) -> None:
     page.wait_for_load_state("networkidle")
     expect(page.locator("#job-exam")).to_contain_text("Not an exam or quiz")
-
-
-def group_card(page) -> None:
-    wait_images(page)
-    images = page.locator(".group-crops img")
-    assert images.count() == 3
-    for i in range(3):
-        assert images.nth(i).evaluate("img => img.complete && img.naturalWidth > 0")
-    expect(page.locator(".group-fact")).to_contain_text("Headings fit better.")
-    no_overflow(page)
 
 
 @dataclass(frozen=True)
@@ -124,18 +114,6 @@ STATES = [
     pytest.param(
         State("/jobs/{job}", "review", signed_in=True, viewport=PHONE, ready=exam_job_page),
         id="job-page-of-a-normal-document-375",
-    ),
-    pytest.param(
-        State(
-            f"/jobs/{{job}}/review?item={GROUP}", "review", True, viewport=WIDE, ready=group_card
-        ),
-        id="group-card-1280",
-    ),
-    pytest.param(
-        State(
-            f"/jobs/{{job}}/review?item={GROUP}", "review", True, viewport=PHONE, ready=group_card
-        ),
-        id="group-card-375",
     ),
 ]
 

@@ -269,70 +269,6 @@
 </li>
 {% endmacro %}
 
-{# One card for repeated headings: one decision for all of the ones still waiting. #}
-{% macro heading_group_card(hg) %}
-{% set key = hg.key %}
-{% set n = hg.waiting %}
-<li id="{{ hg.anchor }}" class="review-item" tabindex="-1">
-  {% for n in hg.notices %}{{ notice_box(n.kind, body=n.message, role="status") }}{% endfor %}
-  <article class="fix-card heading-group" aria-labelledby="{{ hg.anchor }}-title">
-    <h4 id="{{ hg.anchor }}-title">Repeated heading: “{{ hg.text }}” <span class="meta">{{ counted(n, "heading", "headings") }}, {{ hg.pages_text }}</span></h4>
-    <p class="group-question">“{{ hg.text }}” appears {{ hg.times }} {{ hg.style }}{% if n != hg.size %} ({{ n }} still waiting){% endif %}.
-      Keep {{ "it" if n == 1 else "them" }} as {{ "a heading" if n == 1 else "headings" }}{% if hg.level %} at level {{ hg.level }}{% endif %}, or make {{ "it" if n == 1 else "them" }} bold text?</p>
-    {% if hg.fact %}<p class="group-fact" id="group-fact-{{ key }}"><strong>{{ "Bold text fits better." if hg.suggest == "bold" else "Headings fit better." }}</strong> {{ hg.fact }}</p>{% endif %}
-    {% if hg.crops %}
-    <ul class="group-crops" aria-label="Some of the copies in the PDF">
-      {% for c in hg.crops %}
-      <li><figure>
-        {{ region_image("/jobs/" ~ job.id ~ "/regions/" ~ c.element_id ~ ".png", "“" ~ hg.text ~ "” on page " ~ c.page ~ " of the PDF, with the lines around it.", hg.region_sizes.get(c.element_id), "the copy on page " ~ c.page, lazy=true) }}
-        <figcaption>Page {{ c.page }}</figcaption>
-      </figure></li>
-      {% endfor %}
-    </ul>
-    {% endif %}
-    {{ field_error("group-error-" ~ key, hg.error) }}
-    {% macro keep_all() %}
-      {% call form("review.decide", "/jobs/" ~ job.id ~ "/review/" ~ key, {"class": "inline-form"}) %}
-        {{ hidden_fields() }}
-        <button type="submit" name="action" value="accept" class="button-secondary">Keep {{ "it as a heading" if hg.keep == 1 else ("all " ~ hg.keep ~ " as headings" if hg.keep == n else hg.keep ~ " of " ~ n ~ " as headings") }}<span class="visually-hidden"> (“{{ hg.text }}”{% if hg.level %}, level {{ hg.level }}{% endif %})</span></button>
-      {% endcall %}
-    {% endmacro %}
-    {% macro bold_all() %}
-      {% call form("review.decide", "/jobs/" ~ job.id ~ "/review/" ~ key, {"class": "inline-form"}) %}
-        {{ hidden_fields() }}
-        <button type="submit" name="action" value="reject" class="button-secondary">Make all {{ n }} bold text<span class="visually-hidden"> instead of {{ "a heading" if n == 1 else "headings" }} “{{ hg.text }}”</span></button>
-      {% endcall %}
-    {% endmacro %}
-    <div class="button-row" id="group-actions-{{ key }}" tabindex="-1">
-      {% if hg.bold_first %}
-      {{ bold_all() }}
-      {% if hg.keep %}{{ keep_all() }}{% endif %}
-      {% else %}
-      {{ keep_all() }}
-      {{ bold_all() }}
-      {% endif %}
-    </div>
-    {% if hg.keep < n %}<p class="hint">{{ counted(n - hg.keep, "heading", "headings") }} would show at another level: choose a level below, or answer {{ "it" if n - hg.keep == 1 else "them" }} one by one.</p>{% endif %}
-    {% call form("review.decide", "/jobs/" ~ job.id ~ "/review/" ~ key, {"class": "review-form"}) %}
-      {{ hidden_fields() }}
-      <input type="hidden" name="action" value="edit">
-      <div class="{{ field_classes(hg.error) }}">
-        <label for="group-level-{{ key }}">Or choose one level for all {{ n }}</label>
-        <p class="hint" id="group-level-hint-{{ key }}">Level 1{% if hg.level_max > 1 %} to {{ hg.level_max }}{% endif %} fits.</p>
-        <select id="group-level-{{ key }}" name="level"{{ field_aria("group-error-" ~ key, hg.error, "group-level-hint-" ~ key) }}>
-          {% for lv in range(1, 7) %}
-          <option value="{{ lv }}"{% if hg.values.get("level") == lv|string %} selected{% endif %}>Level {{ lv }}</option>
-          {% endfor %}
-        </select>
-      </div>
-      <button type="submit" class="button-secondary">Set the level for all {{ n }}<span class="visually-hidden"> headings “{{ hg.text }}”</span></button>
-    {% endcall %}
-    {{ member_cards(hg, "Answer them one by one (" ~ counted(n, "heading", "headings") ~ ")") }}
-    {{ report_link(job.id, key, "repeated heading “" ~ hg.text ~ "”") }}
-  </article>
-</li>
-{% endmacro %}
-
 {# Pages (or handwriting) kept as pictures for one reason: one decision for all of them
    (routes/review.py `page_group_view`). Nothing on them was converted; the hidden text
    is shown as a count only. #}
@@ -516,8 +452,6 @@
       {% for unit in g.units %}
       {% if unit.same %}
       {{ same_group_card(unit.same) }}
-      {% elif unit.group %}
-      {{ heading_group_card(unit.group) }}
       {% elif unit.pages %}
       {{ page_group_card(unit.pages) }}
       {% else %}

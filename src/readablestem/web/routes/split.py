@@ -9,7 +9,7 @@ question first):
   hear if it is chosen (`web.answers`); for a figure its image and the alt text
   field; for a table its image and the table as the student would get it, with what can
   be changed (`web.table_card`, `templates/_table_card.html`; after a change to a table
-  the reviewer stays on it); for repeated headings, and for places of the page with the
+  the reviewer stays on it); for places of the page with the
   same doubt and the same answer, one card for the whole group. Accept,
   Save changes and Reject post to the same route as the list view (`routes/review.py`),
   which redirects to the next decision still open (`?item=<key>`), where the decision's
@@ -58,7 +58,6 @@ from readablestem.core.types import (
     Element,
     Fix,
     Kind,
-    Status,
 )
 from readablestem.pipeline import checked_words, table_math
 from readablestem.pipeline.notices import OPTION_LABELS_REASON
@@ -67,7 +66,6 @@ from readablestem.web import (
     ahead,
     documents,
     events,
-    heading_groups,
     marks,
     notation,
     notice_places,
@@ -151,16 +149,14 @@ from readablestem.web.review import (
 from readablestem.web.routes.edits import region_crop_pixels
 from readablestem.web.routes.jobs import NOT_FOUND, element_ref, job_access, require_done
 from readablestem.web.routes.review import (
+    CARD_FLASH,
     GROUP_FLASH,
-    HEADING_GROUP_FLASH,
     STYLE_SAVED,
     CheckView,
-    HeadingGroupView,
     Loaded,
     PageGroupView,
     ReviewItem,
     SameGroupView,
-    _heading_group,
     _item,
     _load_result,
     _load_versioned,
@@ -414,7 +410,6 @@ class Panel:
     status_class: str = ""
     item: ReviewItem | None = None
     same: SameGroupView | None = None  # places of a page with one doubt and one answer
-    group: HeadingGroupView | None = None
     pages: PageGroupView | None = None  # pages (or handwriting) kept as pictures
     why: str | None = None
     checks: list[CheckView] = field(default_factory=list)
@@ -471,11 +466,6 @@ class Panel:
     decision_key: str | None = None
     ready: ReadyView | None = None  # mode "done": the finish line
     group_pages: list[PageLink] = field(default_factory=list)
-    # A decided heading group: what was decided, and which of the two choices would
-    # change something if made again for all of them ("Change all 11").
-    group_state: str = ""
-    redo_keep: bool = False
-    redo_bold: bool = False
     back_href: str | None = None  # an item outside the queue: back to the decision at hand
     back_label: str = ""
     # A decided table (the reviewer stays on it after each change): the next decision
@@ -912,9 +902,6 @@ class SplitBuilder:
                 panel.prev_href = self.decision_url(before)
             if after is not None:
                 panel.next_href = self.decision_url(after)
-            if decision.is_group:
-                self._group_panel(panel, decision)
-                return panel
             if decision.is_page_group:
                 self._page_group_panel(panel, decision)
                 return panel
@@ -1167,39 +1154,6 @@ class SplitBuilder:
             return f"The picture also shows {name[:1].lower() + name[1:]}, a separate item."
         return "The picture also shows other items of this page. They are not part of this one."
 
-    def _group_panel(self, panel: Panel, decision: queue.Decision) -> None:
-        # The card asks about the headings still waiting; once none is, it only says so
-        # (the group's label and style come from all of them).
-        members = list(decision.waiting) or list(decision.fixes)
-        for fix in members:
-            self.item(fix)
-        group = _heading_group(self.result, members, self.items, self.elements, self.places)
-        if not decision.open:
-            group.members, group.keep = [], 0
-            kept = sum(f.status in KEPT for f in decision.fixes)
-            bold = sum(f.status is Status.REJECTED for f in decision.fixes)
-            panel.group_state = _group_state(kept, bold, len(decision.fixes))
-            panel.redo_keep = kept < len(decision.fixes)
-            panel.redo_bold = bold < len(decision.fixes)
-        panel.group = group
-        panel.question = f"Is “{group.text}” a heading?"
-        lead = decision.lead
-        page = self.page_of(lead)
-        panel.show_on_page = (
-            self.url(item=decision.key, page=page, anchor=f"box-{lead.element_id}")
-            if page
-            else None
-        )
-        if (lead_element := self.elements.get(lead.element_id)) is not None:
-            panel.region_url = f"/jobs/{self.job_id}/regions/{lead.element_id}.png"
-            panel.region_size = self.region_size(lead_element, lead.kind)
-            where = f" on page {page}" if page else ""
-            panel.region_alt = f"The first one{where}, with the lines around it."
-        pages = sorted({p for f in decision.fixes if (p := self.page_of(f))})
-        panel.group_pages = [
-            PageLink(p, self.url(item=decision.key, page=p, anchor="page-view")) for p in pages
-        ]
-
     def _same_group_panel(self, panel: Panel, decision: queue.Decision) -> None:
         """Places of one page with the same doubt and the same answer: one card that shows
         each of them."""
@@ -1307,17 +1261,9 @@ class SplitBuilder:
             href = self._item_href(number, fix, decision_of)
             if tier == "required" and decision is not None:
                 what = label
-                if decision.is_group:
-                    text = fix.heading.text if fix.heading else ""
-                    what = (
-                        f"{label}, “{text}”, repeated heading"
-                        if text
-                        else f"{label}, repeated heading"
-                    )
                 of = f"{decision.number} of {len(self.queue)}"
                 home = queue.page_of(decision.lead, self.elements)
-                grouped = decision.is_group or decision.is_page_group
-                if grouped and home is not None and home != index:
+                if decision.is_page_group and home is not None and home != index:
                     name = f"{what}, part of question {of} (first on page {home + 1})"
                 else:
                     name = f"{what}, question {of}"
@@ -1634,18 +1580,6 @@ class SplitBuilder:
         )
 
 
-KEPT = frozenset({Status.ACCEPTED, Status.EDITED})  # a heading written as a heading
-
-
-def _group_state(kept: int, bold: int, size: int) -> str:
-    """What a decided heading group's headings are now, in one sentence."""
-    if kept == size:
-        return f"{'Both' if size == 2 else f'All {size}'} are kept as headings."
-    if bold == size:
-        return f"{'Both' if size == 2 else f'All {size}'} were made bold text."
-    return f"{kept} kept as headings, {bold} made bold text."
-
-
 def _next_document(
     request: Request, user: CurrentUser, job_id: str
 ) -> documents.DocumentRow | None:
@@ -1735,16 +1669,13 @@ def _notice(
     target = entry.get("element_id")
     target = target if isinstance(target, str) else ""
     label = ""
-    if target.startswith(HEADING_GROUP_FLASH):
-        key = target.removeprefix(HEADING_GROUP_FLASH)
+    if target.startswith(CARD_FLASH):
+        key = target.removeprefix(CARD_FLASH)
         first = next((f for f in result.fixes if f.group_key == key), None)
         if is_same_group_key(key):
             label = ""  # "Accepted 5." says it
         elif first is not None and is_kept_image(first):
             label = page_group_view(result, [first], {}).title
-        else:
-            text = first.heading.text if first is not None and first.heading else ""
-            label = f"Repeated heading “{text}”" if text else "Repeated heading"
     elif target and not target.startswith(GROUP_FLASH):
         fix = result.fix_for(target)
         if fix is not None:
@@ -1917,7 +1848,7 @@ def _flash_target(flashes: list[dict[str, Any]]) -> str:
     if not flashes:
         return ""
     target = flashes[-1].get("element_id")
-    if not isinstance(target, str) or target.startswith((GROUP_FLASH, HEADING_GROUP_FLASH)):
+    if not isinstance(target, str) or target.startswith((GROUP_FLASH, CARD_FLASH)):
         return ""
     return target
 
@@ -1926,10 +1857,6 @@ def _apply_invalid(panel: Panel, invalid: tuple[str, ReviewInvalid]) -> None:
     target, exc = invalid
     if panel.same is not None and panel.same.key == target:
         panel.same.error = " ".join(e.message for e in exc.errors)
-        return
-    if panel.group is not None and panel.group.key == target:
-        panel.group.error = " ".join(e.message for e in exc.errors)
-        panel.group.values.update(exc.values)
         return
     if panel.pages is not None and panel.pages.key == target:
         panel.pages.error = " ".join(e.message for e in exc.errors)
@@ -2227,10 +2154,7 @@ def next_pictures(builder: SplitBuilder, decision: queue.Decision | None) -> lis
     if following is None or (lead := builder.elements.get(following.lead.element_id)) is None:
         return []
     request, job_id, user = builder.request, builder.job_id, builder.user
-    if following.is_group:
-        crops = heading_groups.crops(following.waiting, builder.elements)
-        regions = [c.element_id for c in crops]
-    elif following.is_page_group or following.is_same_group:
+    if following.is_page_group or following.is_same_group:
         regions = []  # stored crops
     elif following.kind is Kind.FIGURE and not is_omitted_writing(lead):
         regions = []
