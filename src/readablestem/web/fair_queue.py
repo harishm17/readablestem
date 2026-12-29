@@ -56,8 +56,10 @@ CONVERSIONS_AT_ONCE = 2
 # short ones, and a long photographed document needs 2 GB when it finishes.
 LONG_PAGES = 20
 # A LaTeX file of more pages converts alone. The pages are an estimate from the length of its text
-# (`source.intake.estimate_pages`), so they follow the work LaTeXML has.
-LATEX_BESIDE_PAGES = 10
+# (`source.intake.estimate_pages`), so they follow the work LaTeXML has. Beside a scan of 100 pages
+# on one processor, the slowest file of 5 pages (one `align` of 400 rows) takes 72 s of its 120, one
+# of 7 pages up to 107, and one of 10 pages runs out of time.
+LATEX_BESIDE_PAGES = 5
 # A document that may start does so at once, or at the next poll (`worker_poll_s`, 2 s). One still
 # waiting beside a free place after this is held back: by the money or by the memory.
 HELD_BACK_AFTER = timedelta(seconds=6)

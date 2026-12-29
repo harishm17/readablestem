@@ -2023,7 +2023,7 @@ out, whichever worker notices first.
   (`fair_queue.beside`, `spend.DbSpendGuard.short_of`, `free_memory.free_bytes`); with nothing
   running the rule above is the whole rule. *Length:* at most one long document (over 20 pages) at a time, so the other place is there for
   short ones; a short one may pass a second long one, which is first in line when the first ends.
-  *A LaTeX file* of at most 10 pages (`fair_queue.LATEX_BESIDE_PAGES`; the pages are estimated from the length of its
+  *A LaTeX file* of at most 5 pages (`fair_queue.LATEX_BESIDE_PAGES`; the pages are estimated from the length of its
   text) may convert beside a PDF. A longer one converts alone, and no job passes it: LaTeXML has two
   minutes by the clock, and on a machine with one processor a document beside it takes half of that or more.
   Two LaTeX files never convert together, because LaTeXML runs once at a time on the machine and the second would

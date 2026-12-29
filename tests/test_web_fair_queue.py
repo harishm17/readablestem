@@ -215,7 +215,7 @@ def test_a_short_latex_file_converts_beside_a_pdf_but_not_beside_another_latex_f
     assert started == order
 
 
-@pytest.mark.parametrize("kind, pages", [("docx", 1), ("tex", 11)])
+@pytest.mark.parametrize("kind, pages", [("docx", 1), ("tex", 6)])
 def test_a_word_file_or_a_longer_latex_file_converts_alone_and_nobody_passes_it(env, kind, pages):
     """A second document's threads leave pandoc none, and its work takes LaTeXML's time."""
     media_type = f"application/x-readablestem-{kind}"
