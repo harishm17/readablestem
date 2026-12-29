@@ -609,18 +609,26 @@ def test_an_idle_worker_makes_what_the_lists_read_current_after_a_release(site, 
 
     real = older_facts.renewed
 
-    def answered_meanwhile(*args, **kwargs):
-        made = real(*args, **kwargs)
+    def answered():
         store(site, ready)
         facts_made_by(site, "0.5.9/1")
-        answered.append(everything(site))
-        return made
 
-    answered: list[dict] = []
-    monkeypatch.setattr(older_facts, "renewed", answered_meanwhile)
-    facts_made_by(site, "0.5.9/1")
-    assert idle_worker(site).renew_older_facts()
-    assert answered == [everything(site)]
+    def file_made_by_the_release_before():  # still running: no version moves, nor its stamp
+        facts_made_by(site, "0.5.9/1", remains="Said by the file it made.")
+
+    for change in (answered, file_made_by_the_release_before):
+        after: list[dict] = []
+
+        def meanwhile(*args, change=change, after=after, **kwargs):
+            made = real(*args, **kwargs)
+            change()
+            after.append(everything(site))
+            return made
+
+        facts_made_by(site, "0.5.9/1")
+        monkeypatch.setattr(older_facts, "renewed", meanwhile)
+        assert idle_worker(site).renew_older_facts()
+        assert after == [everything(site)]
 
 
 def test_a_title_set_while_many_wait_for_the_file_costs_one_more_render(site, monkeypatch):

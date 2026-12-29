@@ -1772,13 +1772,15 @@ class Worker:
         with session_scope(self.factory) as session:
             # The result as it is stored, not parsed here, from the same moment as the row.
             row = session.execute(
-                select(Job, cast(Job.result_json, Text)).where(
-                    Job.id == job_id, Job.status == JobStatus.DONE, Job.open_decisions == 0
-                )
+                select(
+                    Job,
+                    cast(Job.result_json, Text),
+                    cast(Job.state_facts, Text).label("facts_text"),
+                ).where(Job.id == job_id, Job.status == JobStatus.DONE, Job.open_decisions == 0)
             ).first()
             if row is None:
                 return False
-            job, result = row
+            job, result, as_stored = row
             before, made_from = job.state_facts, output_rules.moves(job)
             title, filename = job.result_title, job.filename
         if not result or not isinstance(before, dict) or not states.facts_older(before.get("by")):
@@ -1789,9 +1791,8 @@ class Worker:
             memory_mb=self.settings.conversion_memory_mb,
             waiting=self._rest_ends,
         )
-        facts = made["state_facts"]
         if (made["open_decisions"], made["result_title"]) != (0, title) or (
-            not states.say_the_same(facts, before)
+            not states.say_the_same(made["state_facts"], before)
         ):
             return False
         with session_scope(self.factory) as session:
@@ -1799,9 +1800,10 @@ class Worker:
                 update(Job)
                 .where(
                     *output_rules.as_read(job_id, made_from),
-                    Job.state_facts["by"].as_string() == before["by"],
+                    # A file made again by the release before this one moves none of the above.
+                    cast(Job.state_facts, Text) == as_stored,
                 )
-                .values(state_facts=facts)
+                .values(state_facts={**before, "by": states.facts_stamp()})
                 .execution_options(synchronize_session=False)
             )
             return rowcount(done) == 1
