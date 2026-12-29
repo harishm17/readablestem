@@ -2,6 +2,7 @@
 
 ## After pipeline 0.5.46
 
+- Back to My documents from a document names the chosen file again, not an upload that is over.
 - “Convert it again” and “Try again” keep a person's corrections of equations inside a line, and the words they changed
   in a paragraph with such an equation. On pages that are read whole these were lost, and nothing said so. The same
   holds for the same file uploaded as a new version. Where the tool now reads another formula in that place it asks
