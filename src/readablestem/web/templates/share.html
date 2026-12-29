@@ -6,11 +6,11 @@
 {# Who can open one document (routes/sharing.py, web/shares.py). Owner only. Plain forms: no
    script is needed. Nothing is emailed; the owner copies the address and sends it. An error
    summary sits directly above the form it is about. #}
-{% block title %}{% if errors|default([]) %}Error: {% endif %}Share {{ doc_title }}{% endblock %}
+{% block title %}{% if errors|default([]) %}Error: {% endif %}Share “{{ doc_title }}”{% endblock %}
 {% block head %}<script src="{{ static_url('copy-link.js') }}" defer></script>{% endblock %}
 {% block content %}
 {{ back_link("/jobs/" ~ job_id, "Back to the document") }}
-<h1>Share {{ doc_title }}</h1>
+<h1>Share “{{ doc_title }}”</h1>
 <p class="lede">Add a person, then send them the link. ReadableSTEM does not email them.</p>
 {% include "_error_summary.html" %}
 
@@ -38,7 +38,7 @@
   {% else %}
   <p>No one yet.</p>
   {% endif %}
-  <p class="hint" id="share-count">{{ shares|length }} of {{ max_shares }} people.{% if shares|length >= max_shares %} To add someone else, remove a person first.{% endif %}</p>
+  {% if shares %}<p class="hint" id="share-count">{{ shares|length }} of {{ max_shares }} people.{% if shares|length >= max_shares %} To add someone else, remove a person first.{% endif %}</p>{% endif %}
   </div>
 </section>
 
@@ -70,7 +70,7 @@
   <p class="hint" id="address-hint">Opens only for the people above, after they sign in. There are no public links.</p>
   {% if retain_until %}
   <p id="share-expiry">The link stops working when the document is deleted, {{ retain_until|utc }}.
-    {%- if retention_mode != "dev" %} <a href="/jobs/{{ job_id }}#retention-line">Keep it longer</a>.{% endif %}</p>
+    {%- if retention_mode != "dev" %} <a href="/jobs/{{ job_id }}#retention-line">Keep&nbsp;it&nbsp;longer</a>.{% endif %}</p>
   {% endif %}
   </div>
 </section>

@@ -9,6 +9,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import re
+from html import unescape
 from html.parser import HTMLParser
 from pathlib import Path
 
@@ -154,7 +155,7 @@ def test_page_titles_are_unique(pages):
 def test_privacy_and_terms_describe_real_behaviour(pages):
     for path in ("/privacy", "/terms"):
         assert "help@example.org" in pages[path]
-    privacy = " ".join(pages["/privacy"].split())
+    privacy = " ".join(unescape(pages["/privacy"]).split())
     assert "deleted automatically <strong>24 hours</strong> after you last worked on it" in privacy
     assert "<strong>7 days</strong>" in privacy and "<strong>30 days</strong>" in privacy
     assert "can be made the default for new uploads in" in privacy
@@ -164,7 +165,7 @@ def test_privacy_and_terms_describe_real_behaviour(pages):
     assert "an individual developer" not in privacy and "not a company" not in privacy
     assert "student records" in privacy
     assert "never contain document text" in privacy
-    terms = " ".join(pages["/terms"].split())
+    terms = " ".join(unescape(pages["/terms"]).split())
     assert "student records" in terms and "assists" in terms
     assert "service in beta, built and maintained by Harish Manoharan" in terms
     assert "an individual developer" not in terms and "not a company" not in terms
