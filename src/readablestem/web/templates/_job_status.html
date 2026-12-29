@@ -2,7 +2,6 @@
 {% from "components/forms.html" import form with context %}
 {% from "components/status.html" import status_badge %}
 {% from "_icon.html" import icon %}
-{% from "_failed_checks.html" import failed_checks %}
 {# The status box, inside the page's polite live region (job.html): the job's state
    (web/states.py), said once. Its label, message and gap notes change per step, not per
    element, so a screen reader hears each step once. Polled by htmx (204 while unchanged). #}
@@ -32,7 +31,7 @@
   {% set level = "h2" if job.finished else "p" %}
   <{{ level }} class="status-line">{{ status_badge(state.badge, "Ready to compare" if compare and not job.page.finish.read_on and state.key in ("ready", "ready_remains", "not_checked") else "Waiting to start" if state.key == "waiting" else state.label) }}</{{ level }}>
   <p class="status-text{% if state.key == "converting" and job.stage_lines %} visually-hidden{% endif %}">{{ state.message }}{% if compare and not job.page.finish.read_on %} Compare it with the PDF before {{ "you post it" if job.is_owner else "it is posted" }}. Automatic checks can miss errors.{% elif state.key == "not_checked" and not compare %} Read it through before students get it.{% endif %}</p>
-  {% if state.download_in_status and next_step and job.summary and job.audience != "reader" and not job.is_sample %}{{ failed_checks(job.id, job.summary.failed_checks, job.can_review) }}{% endif %}
+  {% if state.download_in_status and next_step and job.summary and job.audience != "reader" and not job.is_sample %}{% from "_failed_checks.html" import failed_checks %}{{ failed_checks(job.id, job.summary.failed_checks, job.can_review) }}{% endif %}
   {% if compare and job.can_review %}{% from "_read_through.html" import compare_download with context %}{{ compare_download(job.id, job.page.finish.read_on) }}{% elif next_step %}<p class="next-steps"><a class="button" id="next-step" href="{{ next_step[0] }}">{% if next_step[1].startswith("Download") %}{{ icon("download") }}{% endif %}<span>{{ next_step[1] }}</span></a></p>{% endif %}
   {# A stopped source: every file or command that stopped it, from LaTeX's own report
      (web/views.py, `source_stop_names`). Names from the source, escaped. #}
