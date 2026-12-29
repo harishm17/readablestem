@@ -72,7 +72,6 @@ from readablestem.web import (
     page_edits,
     page_images,
     queue,
-    retention,
     strings,
 )
 from readablestem.web.answers import Answer, equation_answers
@@ -138,6 +137,7 @@ from readablestem.web.reading_chips import (
     other_reading_for,
     slip_notes,
 )
+from readablestem.web.retention import keep_offer, keep_words, review_line
 from readablestem.web.review import (
     GROUP_KINDS,
     MAX_LATEX_CHARS,
@@ -1982,8 +1982,8 @@ def split_page(
     # When the answers are deleted, under a question while some are open, for the owner.
     if at and open_count and builder.view.is_owner:
         mode, until = builder.view.retention_mode, builder.view.retain_until
-        context["retention_line"] = retention.review_line(get_ctx(request).settings, mode, until)
-        context |= retention.keep_words(retention.keep_offer(mode, until))
+        context["retention_line"] = review_line(get_ctx(request).settings, mode, until)
+        context |= keep_words(keep_offer(mode, until))
         context["keep_item"] = at
     response = render(request, "review_split.html", context, status_code=status_code)
     response.headers["Content-Security-Policy"] = csp_with_style(mark_rules)
