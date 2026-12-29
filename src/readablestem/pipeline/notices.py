@@ -31,8 +31,9 @@ written by the steps (the figure and table work only set their fix fields):
   one line for the document with the first page and how many: words the reading had left out
   were put back from the page's own text, or a number, sign or unit differs from it; noted for
   the reviewer, never for the student;
-- `reader_noted` and `reader_noted_exam` (optional): the pages the page reader left a note to the
-  reviewer on (`from_reader_notes`), the notes about the "Exam or quiz" choice apart;
+- `reader_noted`, `reader_noted_estimate` and `reader_noted_exam` (`from_reader_notes`): the
+  pages the page reader left a note to the reviewer on. Only the last two ask for a look: values
+  it estimated from a chart, and, in a file with a described figure, the "Exam or quiz" choice;
 - `colour_only` (optional): a figure with `FigureFix.colour_only`;
 - `long_description_missing` (optional): a chart or diagram without a long
   description, when long descriptions are on;
@@ -95,8 +96,11 @@ PICTURE_WRITING_NOT_TRANSCRIBED = "picture_writing_not_transcribed"
 STRUCK_TEXT = "struck_text"
 LAYER_WORDS_NOTED = "layer_words_noted"
 # The page reader's own notes to the reviewer (`DocumentResult.reader_notes`). Those that say the
-# "Exam or quiz" choice looks wrong (the prompt calls it "the exam option") have their own line.
+# "Exam or quiz" choice looks wrong (the prompt calls it "the exam option"), and those that say a
+# value is an estimate, have their own line.
 READER_NOTED, READER_NOTED_EXAM = "reader_noted", "reader_noted_exam"
+READER_NOTED_ESTIMATE = "reader_noted_estimate"
+_ESTIMATE = re.compile(r"\bestimated?\b", re.IGNORECASE)
 _EXAM_OPTION = re.compile(r"\bexam option\b[^.]*\boff\b", re.IGNORECASE)
 TABLE_HEADER_MISSING = "table_header_missing"
 TABLE_HEADER_CARRIED = "table_header_carried"
@@ -183,6 +187,7 @@ DERIVED_CODES = frozenset(
         STRUCK_TEXT,
         LAYER_WORDS_NOTED,
         READER_NOTED,
+        READER_NOTED_ESTIMATE,
         READER_NOTED_EXAM,
         TABLE_HEADER_MISSING,
         TABLE_HEADER_CARRIED,
@@ -351,7 +356,7 @@ def current(result: DocumentResult) -> list[Notice]:
         *from_fixes(result.elements, result.fixes),
         *from_runs(result.elements),
         *from_layer_notes(result.elements),
-        *from_reader_notes(result.reader_notes),
+        *from_reader_notes(result),
         *from_medium(result.elements),
         *from_reasons(result.elements, result.fixes),
     ]
@@ -402,24 +407,57 @@ def from_layer_notes(elements: Iterable[Element]) -> list[Notice]:
     return [make(LAYER_WORDS_NOTED, page=pages[0], count=len(pages))]
 
 
-def reader_notes_by_kind(notes: dict[int, list[str]]) -> dict[str, list[tuple[int, str]]]:
-    """The page reader's notes under the code of the line that lists them, the exam choice
-    first: (0-based page, text), in page order."""
-    kinds: dict[str, list[tuple[int, str]]] = {READER_NOTED_EXAM: [], READER_NOTED: []}
-    for page, texts in sorted(notes.items()):
+def has_described_figure(fixes: Iterable[Fix]) -> bool:
+    """Does a figure of the file have words in place of its picture, which could give an exam's
+    answer away?"""
+    return any(
+        f.kind is Kind.FIGURE
+        and f.status not in KEPT_ORIGINAL_STATUSES
+        and f.figure is not None
+        and not f.figure.decorative
+        and bool(f.figure.alt.strip())
+        for f in fixes
+    )
+
+
+def reader_notes(result: DocumentResult) -> dict[int, list[str]]:
+    """The page reader's notes by 0-based page. Those on the "Exam or quiz" choice are there only
+    where the choice changes something: in a file with a described figure."""
+    described = has_described_figure(result.fixes)
+    kept = {
+        page: [text for text in texts if described or not _EXAM_OPTION.search(text)]
+        for page, texts in sorted(result.reader_notes.items())
+    }
+    return {page: texts for page, texts in kept.items() if texts}
+
+
+def reader_notes_by_kind(result: DocumentResult) -> dict[str, list[tuple[int, str]]]:
+    """`reader_notes` under the code of the line that lists them, the exam choice first:
+    (0-based page, text), in page order."""
+    kinds: dict[str, list[tuple[int, str]]] = {
+        READER_NOTED_EXAM: [],
+        READER_NOTED_ESTIMATE: [],
+        READER_NOTED: [],
+    }
+    for page, texts in reader_notes(result).items():
         for text in texts:
-            kinds[READER_NOTED_EXAM if _EXAM_OPTION.search(text) else READER_NOTED].append(
-                (page, text)
+            code = (
+                READER_NOTED_EXAM
+                if _EXAM_OPTION.search(text)
+                else READER_NOTED_ESTIMATE
+                if _ESTIMATE.search(text)
+                else READER_NOTED
             )
+            kinds[code].append((page, text))
     return {code: found for code, found in kinds.items() if found}
 
 
-def from_reader_notes(notes: dict[int, list[str]]) -> list[Notice]:
+def from_reader_notes(result: DocumentResult) -> list[Notice]:
     """One line for the document per kind of note the page reader left (`reader_notes_by_kind`),
-    with the first page and how many notes: "Worth a look", never a decision."""
+    with the first page and how many notes: never a decision."""
     return [
         make(code, page=found[0][0], count=len(found))
-        for code, found in reader_notes_by_kind(notes).items()
+        for code, found in reader_notes_by_kind(result).items()
     ]
 
 

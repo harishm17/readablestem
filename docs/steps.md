@@ -115,7 +115,8 @@ main-model request was answered by the cheap model, so the fallback path changes
 result; it covers what production does during a main-model outage.
 
 Results stored before 2026-12-05 keep the note `equation.single_reading` / `single_reading` (read
-once, accepted); no new result gets it ([ADR 0012](decisions/0012-earned-marks.md)).
+once, accepted), and those before 2026-12-29 `reader_reading` / `single_reading_reader` on a display
+equation of a typed page; no new result gets them ([ADR 0012](decisions/0012-earned-marks.md)).
 
 ## Status rules
 

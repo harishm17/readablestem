@@ -36,7 +36,7 @@ LONG_NAME = "Physics_Unit_2_Vectors_and_Scalars_Teacher_Edition_With_Worked_Exam
 
 def card_output() -> ConversionOutput:
     """The fake result with what the job page shows from a real one: source facts, a
-    notice of each kind, an equation whose text layer loses its power, a detected
+    notice of each kind, an equation whose text layer loses its power, an assumed
     language."""
     output = fake_output()
     result = output.result
@@ -45,9 +45,9 @@ def card_output() -> ConversionOutput:
     result.source_facts = SourceFacts(
         tagged=False, images=1, equations=3, equations_flattened=1, bold_maths_letters=2, links=1
     )
-    result.lang_source = "detected"
+    result.lang_source = "default"
     result.notices = [
-        Notice(code="lang_detected"),
+        Notice(code="lang_assumed"),
         Notice(code="footnote", page=0, count=2, review="none"),
         Notice(code="colour_only", page=0, element_id="p1-e4"),
     ]

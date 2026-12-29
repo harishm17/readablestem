@@ -42,10 +42,8 @@ The pipeline is version 0.5.43 (`PIPELINE_VERSION`). Questions go to hello@reada
 - **Chemistry** formulas, ions and reactions are written as mhchem (`\ce{...}`), converted to
   MathML and read aloud as chemistry. It is the weakest area ([docs/chemistry.md](docs/chemistry.md)).
 - **Slides.** A Beamer deck is read frame by frame; each frame title is a heading.
-- **Scans and handwriting** are converted only on request (an upload option): a model reads each
-  page's picture, a person should compare each such page with the original, and the original
-  page stays in the file. Handwriting is often misread: an earlier version got 57% of the equations exactly
-  right on 24 test pages. Without the request those pages are kept as pictures and marked.
+- **Scans and handwriting** are read from a picture of each page. Nothing in the PDF can confirm what
+  was read, so compare each such page with the original, which stays in the file.
 - **LaTeX source.** A `.tex` file or a zip of a LaTeX project is read through LaTeXML in a
   sandbox (on at readablestem.com since 2026-11-04; the PDF stays the main path).
 - **Downloads and sharing.** One self-contained HTML file, the same document as Word (.docx)
@@ -203,14 +201,14 @@ The live limits are on the site's [Accuracy and limits](https://readablestem.com
 ones:
 
 - **A model is in the loop.** Pictures cut from a document and the text around them, and, with
-  the settings that send them, pictures of whole pages (scanned pages the instructor asks to
-  have converted, pages that hold math, or every page; the list is `sent_material` in
+  the settings that send them, pictures of whole pages (scanned and
+  handwritten pages, pages that hold math, or every page; the list is `sent_material` in
   `src/readablestem/web/recipients.py`, and the privacy page prints it), are sent to Anthropic's
   Claude API. Models are not deterministic, so two runs on the same file can differ.
 - **It seldom points out its own errors.** On typed pages it had asked about 2 of 23 serious ones. A
   symbol, sign or relation that differs from the PDF's text layer is sent to review, but an error that agrees with the text layer, or a PDF with no
   usable text layer, can still pass.
-- **Scans and handwriting** are converted only on request, and a model can misread handwriting
+- **Scans and handwriting**: a model can misread handwriting
   and small symbols. The accuracy is measured on synthetic scans, nine papers and 24 held-out
   handwritten pages ([docs/eval-image-pages.md](docs/eval-image-pages.md),
   [docs/eval-handwriting.md](docs/eval-handwriting.md)).

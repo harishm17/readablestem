@@ -6,7 +6,7 @@ person chooses: each part is cut out of the file in a child process (`web.pdf_pr
 extract`, which can also shrink heavy pictures), checked like any upload, and queued as a
 job of its own. Everything an upload is held to still holds:
 
-- the part is probed (`uploads.inspect_pdf_isolated`) and must fit the size limit;
+- the part is probed (`uploads.inspect_pdf_detail`) and must fit the size limit;
 - the pages of each part are counted against the daily quota, in the same transaction as its
   job (`intake.store_job`); a part that does not fit today is not started, and the file
   stays so the rest can be chosen tomorrow;
@@ -22,7 +22,6 @@ import json
 import logging
 from dataclasses import dataclass, field
 from datetime import datetime
-from functools import partial
 from typing import Any
 
 from fastapi import APIRouter, Depends, Request
@@ -66,7 +65,6 @@ from readablestem.web.uploads import (
     UploadRejected,
     extract_part_isolated,
     inspect_pdf_detail,
-    inspect_pdf_isolated,
     outline_starts_isolated,
     safe_filename,
 )
@@ -131,9 +129,6 @@ def chooser_context(
     (`pending.OUTLINES`): a repeat loads no bytes."""
     s = ctx.settings
     now = utcnow()
-    from readablestem.web.outcome import scan_page_limit
-    from readablestem.web.routes.jobs import IMAGE_PAGE_WHAT, Placed, scans_note
-
     with session_scope(ctx.factory) as session:
         row = owned_pending(session, upload_id, user)
         outline = None if fragment else pending.OUTLINES.get(row.id, None, "outline")
@@ -166,24 +161,7 @@ def chooser_context(
     heavy = row.size_bytes > s.max_upload_mb * 1024 * 1024
     shown_text = ranges.suggestion_text(suggested) if typed is None else typed
     rows = ranges.preview(shown_text, total=row.pages, limit=s.max_pages_per_job, taken=done)
-    # The scanned and handwritten pages the upload probe counted, said as everywhere else
-    # (`scans_note`). A file within the limits with most pages of that kind waits for a choice
-    # about them before anything is converted (WS7.8); a larger one says it beside its parts.
-    # A file of only such pages, sent without the box checked, is held too (ux-instructor row
-    # 7): its choice is one button, reading them (kept as pictures, nothing would be converted).
-    note = scans_note(s, Placed(row.filename, row.pages, scans=row.scans_json))
-    choice = bool(note and not done and pending.waits_for_scans(s, row.pages, row.scans_json))
-    only = pending.only_images(row.scans_json) if choice else None
     context: dict[str, Any] = {
-        "scans_note": note,
-        "scans_choice": choice,
-        "only_images": IMAGE_PAGE_WHAT.get(only or ""),
-        "heading": "Read the pages of this file?"
-        if only
-        else "Choose what happens to the scanned pages"
-        if choice
-        else "Choose which pages to convert",
-        "scan_limit": scan_page_limit(s, pending.image_count(row.scans_json).found or None),
         "preview_rows": rows,
         "preview_summary": preview_summary(rows, left, next_day_start(now), covered),
         "pending": row,
@@ -300,14 +278,8 @@ def _start_parts(
     text: str,
     shrink: bool,
     enforce_each,
-    *,
-    whole: bool = False,
-    images: bool | None = None,
 ) -> Outcome:
-    """Cut out, check and queue the parts typed in `text`, in order, until one cannot be.
-
-    `whole`: the choice about scanned and handwritten pages (WS7.8): the file as it is, one
-    document with its own name, and `images` says whether those pages are read."""
+    """Cut out, check and queue the parts typed in `text`, in order, until one cannot be."""
     s = ctx.settings
     out = Outcome()
     with session_scope(ctx.factory) as session:
@@ -316,11 +288,7 @@ def _start_parts(
         done = {p for p in (row.done_pages or []) if isinstance(p, int)}
         course, exam, mode = row.course_id, bool(row.exam_mode), row.retention_mode
         chosen_language = row.language
-        asked_images = s.image_pages_for(row.image_pages)
         office = dict(row.office_json) if row.office_json else None
-    if whole:
-        text, shrink = f"1-{total}", False
-        asked_images = s.image_pages_for(bool(images))
     try:
         parts = ranges.parse_parts(text, total=total, limit=s.max_pages_per_job, taken=done)
     except ranges.PartsError as exc:
@@ -332,7 +300,7 @@ def _start_parts(
     for number, part in enumerate(parts, start=1):
         named = f"Part {number} (pages {part.label})" if len(parts) > 1 else f"Pages {part.label}"
         try:
-            cut = data if whole else extract_part_isolated(data, list(part.pages), shrink=shrink)
+            cut = extract_part_isolated(data, list(part.pages), shrink=shrink)
             if len(cut) > limit_bytes:
                 out.error = (
                     f"{named} is {pending.size_text(len(cut))}, over the {s.max_upload_mb} MB "
@@ -341,28 +309,23 @@ def _start_parts(
                 )
                 out.status = 413
                 break
-            if asked_images:  # the choice made with the upload, for the parts that have such pages
-                pages, found = inspect_pdf_detail(
-                    cut, max_pages=s.max_pages_per_job, allow_image_pages=True
-                )
-                may_have = found.possible
-            else:
-                pages, may_have = inspect_pdf_isolated(cut, max_pages=s.max_pages_per_job), False
-            filename = name if whole else part_filename(name, part.label)
+            pages, found = inspect_pdf_detail(
+                cut, max_pages=s.max_pages_per_job, allow_image_pages=s.feature_image_pages
+            )
             job_id = store_job(
                 ctx.factory,
                 s,
                 user.id,
-                filename,
+                part_filename(name, part.label),
                 cut,
                 pages,
                 mode,
                 course_id=course,
                 exam=exam,
                 language=chosen_language,
-                image_pages=asked_images and may_have,
-                part_group=None if whole else upload_id,
-                part_label=None if whole else part.label,
+                image_pages=found.possible,
+                part_group=upload_id,
+                part_label=part.label,
                 office=office,
             )
         except ExtractFailed:
@@ -461,8 +424,6 @@ async def convert_parts(request: Request, upload_id: str, user: UserDep) -> Resp
     form = await request.form()
     text = str(form.get("parts") or "")
     shrink = form.get("shrink") == "on"
-    whole = form.get("whole") == "1"  # the choice about scanned pages: the file as it is
-    images = form.get("images") == "read"
     if (closed := await run_in_threadpool(conversions_closed, ctx, user)) is not None:
         from readablestem.web.routes.jobs import CLOSED_CODES, conversions_paused
 
@@ -496,11 +457,8 @@ async def convert_parts(request: Request, upload_id: str, user: UserDep) -> Resp
                 counted[0] += 1
 
         outcome = await run_in_threadpool(
-            partial(
-                _start_parts, ctx, user, upload_id, text, shrink, enforce_each,
-                whole=whole, images=images,
-            )
-        )  # fmt: skip
+            _start_parts, ctx, user, upload_id, text, shrink, enforce_each
+        )
     finally:
         ctx.uploads.leave(user.id)
         # The per-person rule counts accepted parts only: a part not started gives its count back.

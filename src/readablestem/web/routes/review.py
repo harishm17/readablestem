@@ -194,7 +194,7 @@ from readablestem.web.routes.jobs import (
     restart_owner_clock,
 )
 from readablestem.web.shares import REVIEW
-from readablestem.web.states import READ_AGAIN, Facts, read_pages_step
+from readablestem.web.states import READ_AGAIN
 from readablestem.web.table_card import TableCard, table_card
 from readablestem.web.views import (
     DECISION_NOUNS,
@@ -757,8 +757,6 @@ class PageGroupView:
     # The job asked for them to be read, and reading them again may work (ux-instructor row 6):
     # the card offers the try that sends those pages again: its label (`states.READ_AGAIN`).
     read_again: str = ""
-    # Whole pages that "Convert the remaining pages" would read (`JobView.read_pages`).
-    readable: bool = False
     values: dict[str, str] = field(default_factory=dict)
     error: str | None = None
     notices: list[Notice] = field(default_factory=list)
@@ -875,7 +873,7 @@ PAGE_GROUP_WORDS: dict[str, dict[str, tuple[str, str]]] = {
 }
 # Pages the job asked to be read from a picture and that were tried but stayed pictures
 # (`outcome.tried_pages`, ux-instructor row 6): whatever reason they were kept for, they could
-# not be read this time. A job that did not ask is offered it (`JobView.read_pages`).
+# not be read this time.
 PAGE_GROUP_NOT_READ = {
     "title": ("Page not read this time", "Pages not read this time"),
     "lead": ("{pages} could not be read this time.", "{pages} could not be read this time."),
@@ -927,9 +925,9 @@ READING_FAILED_OTHER = "this time"
 
 
 def reading_note(result: DocumentResult, pages: list[int]) -> str:
-    """When "Convert scanned or handwritten pages" was on and these pages were tried and
-    stayed pictures, say so and why (1-based `pages`); "" when the option was off or a page
-    was not tried. Content-free: a code from `READING_FAILED` per page."""
+    """When these pages were read from a picture and stayed pictures, say so and why
+    (1-based `pages`); "" when a page was not tried. Content-free: a code from
+    `READING_FAILED` per page."""
     summary = result.image_pages
     if summary is None:
         return ""
@@ -1014,7 +1012,6 @@ def page_group_view(
         hidden=hidden,
         reading="" if region or by_reader else reading_note(result, pages),
         read_again=READ_AGAIN[many] if read_again else "",
-        readable=reason in ("handwritten_page", "scanned_page", "unread_page"),
         button=button,
         members=waiting,
         pages=pages,
@@ -1186,7 +1183,6 @@ def _item(
     source_note: str = "",
     origin: str = "pdf",
     tied: frozenset[str] | None = None,
-    scans_offered: bool = False,
     not_read: frozenset[int] = frozenset(),
 ) -> ReviewItem:
     """`label`: the item's name (`web.review.item_labels`), else kind and `number`;
@@ -1234,7 +1230,6 @@ def _item(
         checks=list({v.text: v for v in views}.values()),
         reason=explain_reason(
             reason,
-            scans_offered=scans_offered,
             not_read=element is not None and element.page in not_read,
         )
         if reason
@@ -1301,7 +1296,6 @@ def _item(
             else "",
             mathml=fix.equation.mathml if fix.equation else None,
             source=checked_words.source_noun(origin),
-            text_unknown=listen.text_layer_unknown(element, fix),
         ),
         kept_image=is_kept_image(fix),
         source_note=source_note,
@@ -1454,10 +1448,10 @@ def _unread(fix: Fix) -> bool:
     return fix.kind is not Kind.FIGURE and any(c.code == "illegible" for c in fix.failed_checks)
 
 
-def why_asked(fix: Fix, scans_offered: bool = False, not_read: bool = False) -> str | None:
+def why_asked(fix: Fix, not_read: bool = False) -> str | None:
     """The one sentence that says what to look at. `not_read`: as in `explain_reason`."""
     if fix.reason:
-        return explain_reason(fix.reason, scans_offered=scans_offered, not_read=not_read).text
+        return explain_reason(fix.reason, not_read=not_read).text
     for check in sorted(fix.failed_checks, key=lambda c: c.code != "illegible"):
         return explain_check(check, fix=fix).text
     if fix.pending and fix.confidence is not None and fix.kind is not Kind.FIGURE:
@@ -1582,8 +1576,6 @@ def _load_versioned(request: Request, job_id: str, user: CurrentUser) -> Loaded:
         # No summary: the review screens count from the result they just read, and only the
         # job page shows the counts `job_view(with_page=True)` makes (a second pass over it).
         view = job_view(session, job, role=role)
-        if view.is_owner:
-            view.read_pages = read_pages_step(Facts.of(job), get_ctx(request).settings)
         result = DocumentResult.model_validate(job.result_json or {})
         refresh_readings(result)  # "Read aloud roughly as" says what the rules in force say
         crops = crop_sizes(session, job.id)
@@ -1986,7 +1978,6 @@ def _page(
     places = heading_places(result)
     notes = source_item_notes(result)
     tied = table_math.tied_ids(result.elements)
-    scans_offered = get_ctx(request).settings.feature_image_pages
     not_read = outcome.not_read_pages(result)
     items = {
         f.element_id: _item(
@@ -2000,7 +1991,6 @@ def _page(
             source_note=notes.get(f.element_id, ""),
             origin=result.origin,
             tied=tied,
-            scans_offered=scans_offered,
             not_read=not_read,
         )
         for g in fix_groups

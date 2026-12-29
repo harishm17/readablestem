@@ -330,10 +330,14 @@ def post_language(web, job_id: str, lang: str, client=None):
 
 def test_the_language_can_be_confirmed_or_changed(web, caplog):
     caplog.set_level(logging.INFO)
-    job_id = convert(web, lang_source="detected", notices=[Notice(code="lang_detected")])
+    # Detected from the text, it is stated and can be changed; one the text did not settle is asked.
+    sure = convert(web, lang_source="detected", notices=[Notice(code="lang_detected")])
+    html = web.browser.get(f"/jobs/{sure}").text
+    assert "Language: English (detected; your PDF did not say)." in page_text(html)
+    assert "Confirm this language" not in html and 'id="worth-checking-heading"' not in html
+    job_id = convert(web, lang_source="default", notices=[Notice(code="lang_assumed")])
     html = web.browser.get(f"/jobs/{job_id}").text
     language = section(html, "language-heading")
-    assert "Language: English (detected; your PDF did not say)." in page_text(language)
     assert '<label for="document-language">Language of this document</label>' in language
     assert "Confirm this language" in language
     before = web.job(job_id).result_version

@@ -95,10 +95,11 @@ class PoolExhausted(BudgetExceeded):
 
 class PersonExhausted(BudgetExceeded):
     """This new account has used its own share of the pool for today (the pool and the day's
-    cap have room). Scope "daily", like `PoolExhausted`."""
+    cap have room). A scope of its own, so what a stopped document says names the account's limit
+    and not the service's."""
 
     def __init__(self, cap_usd: float) -> None:
-        super().__init__("daily", f"daily spend cap ${cap_usd:.2f} of a new account reached")
+        super().__init__("daily_share", f"daily spend cap ${cap_usd:.2f} of a new account reached")
 
 
 @dataclass(frozen=True)

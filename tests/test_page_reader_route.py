@@ -483,8 +483,18 @@ def test_a_typed_pages_display_ships_the_readers_latex_and_a_scans_waits_for_its
         '<p data-src="box:100,100,500,160">So \\[a=b+1\\] holds.</p>'
         '<p data-src="box:100,300,500,360">\\[\\frac{a\\] broken</p>'
         '<p data-src="L2-L4" data-label="(2.5)">\\[c=d\\]</p>'
+        '<ol><li data-src="L5,L6">Show that the sum is \\[x+y=2\\] for every pair.</li></ol>'
         "</page_html><page_report>{}</page_report>"
     )
+
+    printed = [
+        "So a=b+1 holds.",
+        "c",
+        "=d",
+        "(2.5)",
+        "1. Show that the sum is",
+        "x+y=2 for every pair.",
+    ]
 
     def build(layer_lines: int):
         reader_page = ReaderPage(
@@ -497,8 +507,9 @@ def test_a_typed_pages_display_ships_the_readers_latex_and_a_scans_waits_for_its
                     f"⟨{text}⟩",  # (as the prompt marks a run in a maths font)
                     (100.0, 100.0 + 20 * n, 300.0, 115.0 + 20 * n),
                     tuple(("F", char) for char in text),
+                    across=tuple((100.0 + 5 * k, 105.0 + 5 * k) for k in range(len(text))),
                 )
-                for n, text in enumerate(["So a=b+1 holds.", "c", "=d", "(2.5)"][:layer_lines], 1)
+                for n, text in enumerate(printed[:layer_lines], 1)
             ),
         )
         built = page_reader_build.build_page(
@@ -516,13 +527,16 @@ def test_a_typed_pages_display_ships_the_readers_latex_and_a_scans_waits_for_its
     assert [fixes[e.id].equation.latex for e in shipped if fixes[e.id].equation] == [
         "a=b+1",
         "c=d",
+        "x+y=2",
     ]
-    assert fixes[shipped[0].id].review == "optional" and not fixes[shipped[0].id].calls
-    assert len(equations) == 3 and len(shipped) == 2  # (the broken one waits for its crop)
-    assert [e.text for e in shipped] == [None, "c =d"]
-    assert [listen.text_layer_unknown(e, fixes[e.id]) for e in shipped] == [True, False]
+    assert fixes[shipped[0].id].review == "none" and not fixes[shipped[0].id].calls
+    assert len(equations) == 4 and len(shipped) == 3  # (the broken one waits for its crop)
+    # In a sentence or a list item: its own characters or none, never the words around it, which an
+    # edit of the formula would be held to keep.
+    assert [e.text for e in shipped] == [None, "c =d", "x+y=2"]
     scan_equations, scan_fixes = build(0)
-    assert len(scan_equations) == 3 and not any(e.id in scan_fixes for e in scan_equations[:2])
+    assert len(scan_equations) == 4 and not any(e.text for e in scan_equations)
+    assert not any(e.id in scan_fixes for e in scan_equations[:2])
     # Two displays of one line: neither is said to hold the other's characters. A fraction the
     # PDF has as a row of characters, or two rows run into one, is never given out as the formula.
     html = (

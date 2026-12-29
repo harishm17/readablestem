@@ -263,8 +263,8 @@ def spend_findings(settings: Settings) -> list[Finding]:
     ):
         warning(
             f"IMAGE_PAGES_MAX_USD_PER_JOB ${settings.image_pages_max_usd_per_job:.2f} is below "
-            f"MAX_USD_PER_JOB ${settings.max_usd_per_job:.2f}: a document that asked for its "
-            f"scanned pages would be allowed less than one that did not"
+            f"MAX_USD_PER_JOB ${settings.max_usd_per_job:.2f}: a document with "
+            f"scanned pages would be allowed less than one without"
         )
     if settings.signup_open:
         _open_signup_findings(settings, largest, warning)

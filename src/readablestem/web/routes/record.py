@@ -118,7 +118,6 @@ def record_of(ctx: AppContext, session: Session, job: Job, user: CurrentUser) ->
         ),
         summary=summary,
         state=state,
-        scans_offered=ctx.settings.feature_image_pages,
     )
     name = download_filename(job.filename, title, job.id).removesuffix(".html")
     return Recorded(made, f"review-record-{name}")

@@ -661,11 +661,9 @@ def _link_row(facts: SourceFacts, result: DocumentResult, yes: str) -> Row | Non
     return Row("follow the links", "Yes.", html, href, "See the notes")
 
 
-def _title_row(facts: SourceFacts, result: DocumentResult) -> Row:
+def _title_row(facts: SourceFacts, title: str) -> Row:
     pdf = "Yes: the PDF has a title." if facts.has_title else "No title: the file name is read."
-    title = (result.title or "").strip()
-    html = f"Yes: “{title}”." if title else "Yes, a general one: “Converted document”."
-    return Row("know which document is open", pdf, html)
+    return Row("know which document is open", pdf, f"Yes: “{title}”.")
 
 
 def _language_row(facts: SourceFacts, result: DocumentResult) -> Row:
@@ -674,7 +672,7 @@ def _language_row(facts: SourceFacts, result: DocumentResult) -> Row:
         if facts.has_lang
         else "No: the PDF does not say, so the screen reader guesses."
     )
-    # A detected or assumed language is a guess, so the HTML side does not say "Yes".
+    # An assumed language is a guess, so the HTML side does not say "Yes".
     if language_needs_check(result):
         html = f"{language_line(result)}: look at it under Language below."
     else:
@@ -686,8 +684,10 @@ def before_after(
     result: DocumentResult,
     summary: CheckedSummary | None = None,
     crop_sizes: dict[str, tuple[int, int] | None] | None = None,
+    title: str = "",
 ) -> Card | None:
-    """The card, or None for results measured before source facts existed. Its equation
+    """The card, or None for results measured before source facts existed. `title`: the one the
+    HTML file has (`documents.document_title`; without it, the suggested one). Its equation
     row and the start of its structure rows ("Yes", or "In the converted parts" when a part
     is a picture or a page is left out) are the summary's (`pipeline.checked_words`)."""
     facts = result.source_facts
@@ -717,7 +717,7 @@ def before_after(
         _link_row(facts, result, yes),
     ]
     # Past seven rows the last ones go: a language to check comes before the title.
-    tail = [_title_row(facts, result), _language_row(facts, result)]
+    tail = [_title_row(facts, title or suggested_title(result)), _language_row(facts, result)]
     rows += tail[::-1] if language_needs_check(result) else tail
     kept = [row for row in rows if row is not None][:MAX_ROWS]
     return Card(kept, _examples(result, crop_sizes), tagged=bool(facts.tagged))
@@ -832,7 +832,7 @@ def notice_lists(result: DocumentResult) -> NoticeLists:
     not_read = outcome.not_read_pages(result)
     lists = NoticeLists()
     current = notice_rules.current(result)
-    reader_notes = notice_rules.reader_notes_by_kind(result.reader_notes)
+    reader_notes = notice_rules.reader_notes_by_kind(result)
     for notice in current:
         if notice_rules.section(notice) == "handled":
             continue
@@ -1036,9 +1036,9 @@ def language_line(result: DocumentResult) -> str:
 
 
 def language_needs_check(result: DocumentResult) -> bool:
-    """The language was not stated by the file or the person: worth confirming. When the
-    notice that holds the job (`notices.LANGUAGE_CODES`) is there, confirming is required."""
-    return language_source(result) in ("detected", "default") or any(
+    """Nobody and nothing says the language (it is assumed), or no one language makes up most of
+    the text (`notices.LANGUAGE_CODES`). One the detector was sure of is stated, not asked."""
+    return language_source(result) == "default" or any(
         n.code in notice_rules.LANGUAGE_CODES for n in result.notices
     )
 
@@ -1120,7 +1120,7 @@ class PageData:
     notices: NoticeLists
     language: str  # "English (detected; your PDF did not say)"
     lang: str
-    language_check: bool  # detected or assumed: worth confirming
+    language_check: bool  # assumed, or no one language: to be confirmed
     # The empty last pages (1-based) of a PDF that looks cut off, while the owner has not
     # answered (`pipeline.notices.continue_cut_off`).
     cut_off_open: tuple[int, ...]
@@ -1133,6 +1133,7 @@ class PageData:
     title_source: str = ""  # where it comes from, in words (`TITLE_SOURCE_WORDS`)
     # The pages can be opened one by one on the review screen: not a LaTeX source (WS19.6).
     has_pages: bool = True
+    described_figure: bool = False  # words stand for a figure: the exam choice matters
 
 
 def suggested_plan(result: DocumentResult, filename: str = ""):
@@ -1177,6 +1178,7 @@ def page_data(
     last_decision: date | None,
     filename: str = "",
     crop_sizes: dict[str, tuple[int, int] | None] | None = None,
+    title: str = "",
 ) -> PageData:
     from readablestem.web import queue
 
@@ -1189,7 +1191,7 @@ def page_data(
         counts=counts,
         checked=summary,
         found=found_sentence(result),
-        card=before_after(result, summary, crop_sizes),
+        card=before_after(result, summary, crop_sizes, title or plan.text),
         notices=notices,
         language=language_line(result),
         lang=result.lang,
@@ -1204,4 +1206,5 @@ def page_data(
         title_suggested=plan.text,
         title_source=TITLE_SOURCE_WORDS[plan.source].format(source=source_noun(result.origin)),
         has_pages=result.origin == "pdf",
+        described_figure=notice_rules.has_described_figure(result.fixes),
     )

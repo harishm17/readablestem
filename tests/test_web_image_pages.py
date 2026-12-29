@@ -74,7 +74,7 @@ def web(tmp_path):
         login(client, ALICE)
         env.browser = client
         env.pdf = pdf
-        env.job_id = job_id_from(upload(client, pdf, image_pages=True))
+        env.job_id = job_id_from(upload(client, pdf))
         env.run_worker()
         yield env
 
@@ -135,7 +135,7 @@ def web_left_out(tmp_path):
         login(client, ALICE)
         env.browser = client
         env.pdf = pdf
-        env.job_id = job_id_from(upload(client, pdf, image_pages=True))
+        env.job_id = job_id_from(upload(client, pdf))
         env.run_worker()
         yield env
 

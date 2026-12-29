@@ -192,7 +192,7 @@ def test_a_scans_display_is_the_readers_and_the_crops_reading_is_the_other_one_t
         env.allow(ALICE)
         login(client, ALICE)
         env.browser = client
-        env.job_id = job_id_from(upload(client, scan_pdf(), image_pages=True))
+        env.job_id = job_id_from(upload(client, scan_pdf()))
         env.run_worker()
         student = fetch(client, f"/jobs/{env.job_id}/download").text
         assert "<menclose" in student  # the reader's struck term, which the crop's reading lacks

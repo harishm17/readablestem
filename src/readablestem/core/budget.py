@@ -36,11 +36,12 @@ SETTLE_WAIT_S = 120.0
 # never wait on nothing. It is also the longest a reservation queued behind a waiting one stands
 # still (`JobBudget.reserve`).
 SETTLE_WAIT_ROUNDS = 3
-_SETTLING_HELPS = frozenset({"job_usd", "daily"})
+_SETTLING_HELPS = frozenset({"job_usd", "daily", "daily_share"})
 
 
 class BudgetExceeded(RuntimeError):
-    """A cap would be exceeded. `scope` is "daily", "job_usd" or "job_calls"."""
+    """A cap would be exceeded. `scope` is "daily", "daily_share" (the web app's share of the day
+    for one new account), "job_usd" or "job_calls"."""
 
     def __init__(self, scope: str, message: str) -> None:
         super().__init__(message)

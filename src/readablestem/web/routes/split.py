@@ -61,6 +61,7 @@ from readablestem.core.types import (
     Status,
 )
 from readablestem.pipeline import checked_words, table_math
+from readablestem.pipeline import notices as notice_rules
 from readablestem.pipeline.notices import OPTION_LABELS_REASON
 from readablestem.pipeline.validate import ALT_MAX_CHARS
 from readablestem.web import (
@@ -647,13 +648,11 @@ def _first_lower(words: str) -> str:
     return words[:1].lower() + words[1:]
 
 
-def _why(
-    fix: Fix, compare: EquationCompare | None, scans_offered: bool = False, not_read: bool = False
-) -> str | None:
+def _why(fix: Fix, compare: EquationCompare | None, not_read: bool = False) -> str | None:
     """The one sentence that says what to look at: the difference found, else `why_asked`."""
     if compare is not None and compare.summary:
         return compare.summary
-    return why_asked(fix, scans_offered, not_read)
+    return why_asked(fix, not_read)
 
 
 class SplitBuilder:
@@ -685,7 +684,6 @@ class SplitBuilder:
         self.queue = queue.decisions(self.result)
         self.sizes = resolve_page_sizes(request, job_id, user, self.result)
         settings = get_ctx(request).settings
-        self.scans_offered = settings.feature_image_pages
         self.abstain_confidence = settings.abstain_confidence
         self.not_read = outcome.not_read_pages(self.result)
         self.page_count = _page_count(self.view.page_count, self.result)
@@ -883,7 +881,7 @@ class SplitBuilder:
                 self._line(f, "", self.url(item=f.element_id, anchor="decision-title"))
                 for f in differs
             ],
-            shareable=state.shareable,
+            shareable=state.shareable or facts.is_sample,
         )
 
     def panel(self, decision: queue.Decision | None, fix: Fix | None) -> Panel:
@@ -1073,11 +1071,9 @@ class SplitBuilder:
             if fix.pending and proposed:
                 panel.why = PROPOSED_TABLE
             elif (fix.reason and not rebuilt) or not (fix.reason or listed):
-                panel.why = _why(fix, None, self.scans_offered, self._not_read(element))
+                panel.why = _why(fix, None, self._not_read(element))
         if fix.kind is not Kind.TABLE:
-            panel.why = _why(
-                fix, None if aside else panel.compare, self.scans_offered, self._not_read(element)
-            )
+            panel.why = _why(fix, None if aside else panel.compare, self._not_read(element))
         self._ask_the_doubt(panel, fix, doubts)
         if fix.kind is Kind.EQUATION and element is not None:
             self._answers(panel, fix, element)
@@ -1389,7 +1385,7 @@ class SplitBuilder:
                 anchor="page-view",
             ),
             omitted=index in self.omitted,
-            reader_notes=list(self.result.reader_notes.get(index, [])),
+            reader_notes=notice_rules.reader_notes(self.result).get(index, []),
             slips=self._page_slips(number, decision_of),
             layers=self._page_slips(number, decision_of, layer=True),
         )
@@ -1656,7 +1652,7 @@ def _next_document(
 ) -> documents.DocumentRow | None:
     """The first document with questions waiting on My documents, this one aside."""
     ctx = get_ctx(request)
-    closed = conversions_closed(ctx, user) is not None
+    closed = conversions_closed(ctx, user)
     with session_scope(ctx.factory) as session:
         listing = documents.documents(session, user.id, now=utcnow(), budget_closed=closed)
         return listing.next_to_review(besides=job_id)

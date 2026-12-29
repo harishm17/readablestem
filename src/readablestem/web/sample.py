@@ -1,7 +1,7 @@
 """A sample document to practise on before risking a real file (T3-9).
 
-An instructor deciding whether to upload a course PDF wants to see the review screen first:
-what the tool proposes, what it asks, what a decision looks like. The sample is a real
+An instructor deciding whether to upload a course PDF wants to see a result first: the student
+page beside its PDF, and the files to download. The sample is a real
 conversion made once, ahead of time (`web/demo/`: OpenStax *Physics* 2.3 "Position vs.
 Time Graphs", CC BY 4.0, its source PDF and its stored result, 13 pages, converted with
 the real models), put in the person's list as a finished document of their own.

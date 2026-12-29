@@ -655,7 +655,6 @@ def build(
     summary: CheckedSummary,
     downloaded_formats: list[str] | None = None,
     state: Any = None,
-    scans_offered: bool = False,
 ) -> Record:
     """The record from a finished job's parts. `edits` are its `ReviewEdit` rows (any
     order); `who` maps a user id to the name shown for them; `summary` is the
@@ -718,9 +717,7 @@ def build(
             item=labels.get(p.element_id)
             or KIND_LABELS.get(elements[p.element_id].kind, p.kind.title()),
             page=p.page if summary.origin == "pdf" else None,  # a source has no pages
-            why=explain_reason(
-                fix.reason, scans_offered=scans_offered, not_read=p.page - 1 in not_read
-            ).text
+            why=explain_reason(fix.reason, not_read=p.page - 1 in not_read).text
             if (fix := fixes.get(p.element_id)) is not None and fix.reason
             else "",
             ref=ref(

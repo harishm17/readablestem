@@ -147,7 +147,7 @@ def _ready_documents(request: Request, user: CurrentUser) -> int:
     """How many of the person's documents "Download all" would put in a zip now (finished, no
     decision open), so the confirmation offers the download only when there is one."""
     with session_scope(get_ctx(request).factory) as session:
-        listing = documents.documents(session, user.id, now=utcnow(), budget_closed=False)
+        listing = documents.documents(session, user.id, now=utcnow(), budget_closed=None)
     return len(listing.group("ready").rows)
 
 

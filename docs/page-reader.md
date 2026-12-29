@@ -51,7 +51,7 @@ the decision on the result (`page_routes`):
   page, a scan with one typed line, vector ink, a page with more drawings than the cap, a typed
   page with handwriting regions or something painted that nothing was read from, text turned
   into outlines under a recognition layer, a page whose reading failed. R1 pages are read only
-  with `PAGE_READER_SCANS=true` and when the job asked to convert scanned or handwritten pages.
+  with `PAGE_READER_SCANS=true` and `FEATURE_IMAGE_PAGES=true`.
   With `PAGE_READER_SCANS` off, the reader never reads an R1 page: the
   image-page pass reads it, or leaves it as layout did, exactly as with the reader off. An
   typed page with an R1 reason (handwriting or a picture beside typed text, outlined text) that
@@ -367,7 +367,7 @@ table row. Requests carry no file name and no email, and the PDF itself is not s
 
 ## The flag
 
-`FEATURE_PAGE_READER=true`, with `FEATURE_IMAGE_PAGES` as the job's choice for R1 pages.
+`FEATURE_PAGE_READER=true`, with `FEATURE_IMAGE_PAGES` for R1 pages.
 `FEATURE_PAGE_READER` is on in production since 2026-12-12 00:22 UTC.
 `PAGE_READER_SCANS` lets the reader take R1 pages too. It was kept off at first
 because a blind-graded test showed the reader is much better than the image-page path on typed

@@ -39,7 +39,7 @@ from readablestem.pipeline.layout import analyze
 from readablestem.web import page_images, pdf_probe, uploads
 from readablestem.web.app import create_app
 from readablestem.web.db import Blob, Job, QuotaDay, session_scope
-from readablestem.web.uploads import UploadRejected, inspect_pdf_isolated, safe_filename
+from readablestem.web.uploads import UploadRejected, inspect_pdf_detail, safe_filename
 from tagged_support import no_pages_until_loaded
 from work_support import cpu_limit
 
@@ -69,7 +69,7 @@ def pages_used(env) -> int:
 
 def test_an_oversized_body_is_refused_before_the_pdf_is_opened(web, monkeypatch):
     opened = []
-    monkeypatch.setattr(uploads, "_probe", lambda *a, **k: opened.append(1))  # the child
+    monkeypatch.setattr(uploads, "_run_child", lambda *a, **k: opened.append(1))  # the child
     monkeypatch.setattr(
         "readablestem.web.routes.jobs.inspect_upload", lambda *a, **k: opened.append(1)
     )
@@ -252,7 +252,7 @@ def test_a_hostile_pdf_through_the_form_is_a_page_not_a_500(web):
 
 def _accepted(body: bytes) -> bool:
     try:
-        inspect_pdf_isolated(body, max_pages=5, timeout_s=20)
+        inspect_pdf_detail(body, max_pages=5, timeout_s=20)
     except UploadRejected:
         return False
     return True
@@ -280,7 +280,7 @@ def test_a_decompression_bomb_costs_a_child_process_for_a_bounded_time():
         b"<< /Length %d /Filter /FlateDecode >>\nstream\n" % len(stream) + stream + b"\nendstream",
     )
     with cpu_limit(5), pytest.raises(UploadRejected) as rejected:
-        inspect_pdf_isolated(bomb, max_pages=5)
+        inspect_pdf_detail(bomb, max_pages=5)
     assert rejected.value.code == "content_too_large"
 
 
@@ -299,7 +299,7 @@ def test_the_probe_child_gets_no_secrets_from_the_environment(monkeypatch):
         return real(argv, *args, **kwargs)
 
     monkeypatch.setattr(uploads.subprocess, "Popen", spy)
-    assert inspect_pdf_isolated(make_pdf(1), max_pages=5) == 1
+    assert inspect_pdf_detail(make_pdf(1), max_pages=5)[0] == 1
     assert seen and "INHERITED" not in seen, "the child inherited the whole environment"
     assert "not-a-real-value" not in seen.values()
 
@@ -495,11 +495,11 @@ def test_a_file_is_read_by_the_child_that_waited_or_a_new_one_if_that_died(monke
     monkeypatch.setattr(uploads.subprocess, "Popen", child)
     with TestClient(create_app(make_settings(tmp_path), child_waits=True)):
         one_waits(1)
-        assert inspect_pdf_isolated(make_pdf(2), max_pages=5) == 2
+        assert inspect_pdf_detail(make_pdf(2), max_pages=5)[0] == 2
         assert (len(others), waiters[0].poll()) == (0, 0)
         one_waits(2)
         waiters[1].kill()
-        assert inspect_pdf_isolated(make_pdf(3), max_pages=5) == 3
+        assert inspect_pdf_detail(make_pdf(3), max_pages=5)[0] == 3
         assert len(others) == 1
         one_waits(3)
     assert None not in [one.poll() for one in waiters + others]

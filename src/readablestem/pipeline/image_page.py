@@ -1022,10 +1022,6 @@ def lone_formula(block: Block) -> Block | None:
     )
 
 
-READER_READING_CODE = "reader_reading"
-SINGLE_READING_READER_CODE = "single_reading_reader"
-
-
 EquationMode = Literal["legacy", "typed", "untyped"]
 
 
@@ -1039,8 +1035,9 @@ def _add_equation(
       only checks it. Without a usable box the page reader's reading is the proposal.
     - "typed" (the page reader's build, a page with a text layer, which the reader quoted from):
       the reader's LaTeX is the equation's reading, made now, with no crop call and no judge of a
-      crop; a LaTeX that does not validate or convert keeps the fallback, the crop read by the
-      equation step.
+      crop, like a formula in a sentence (the second look compares the page, and a page it did not
+      get to says so: `second_look_missing`); a LaTeX that does not validate or convert keeps the
+      fallback, the crop read by the equation step.
     - "untyped" (the page reader's build, a page without a text layer): the reader's LaTeX is the
       proposal and the crop is read as the check. The element carries `READER_PROPOSAL_REASON`,
       which the equation step reads (`equation_step._serve_reader_reading`). Without a usable box,
@@ -1079,22 +1076,8 @@ def _add_equation(
     # No box, no crop to read: the page reader's own reading is the proposal, to be checked.
     if reading and mathml is not None:
         speech, speech_check = equation_step._speech(mathml)
-        if reader_reading:  # a typed page has its text layer: the one reading is the reader's
-            notes = [
-                Check(
-                    name="equation.reader_reading",
-                    passed=False,
-                    severity="warning",
-                    code=READER_READING_CODE,
-                ),
-                Check(
-                    name="image_page.single_reading",
-                    passed=False,
-                    severity="warning",
-                    code=SINGLE_READING_READER_CODE,
-                ),
-            ]
-        else:
+        notes = []
+        if not reader_reading:  # a scan: nothing to hold the one reading against
             notes = [
                 Check(
                     name="equation.no_text_layer",
@@ -1109,6 +1092,7 @@ def _add_equation(
                     code="single_reading_no_box",
                 ),
             ]
+        checks = [*checks, speech_check, *notes]
         # (a reading with no speech asks: the student would hear nothing where the formula is)
         asks = triage.asks_check(Kind.EQUATION, speech_check, element_id=element_id)
         fix = Fix(
@@ -1127,8 +1111,8 @@ def _add_equation(
                 speech_version=SPEECH_VERSION,
                 display="block",
             ),
-            checks=[*checks, speech_check, *notes],
-            review="required" if asks else "optional",
+            checks=checks,
+            review="required" if asks else "none" if all(c.passed for c in checks) else "optional",
         )
     else:
         fix = Fix(

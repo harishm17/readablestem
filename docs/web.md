@@ -77,7 +77,7 @@ value and where that value came from. This page does not repeat those values.
 | `FEATURE_LATEX_SOURCE` | Takes `.tex` files and zips of a LaTeX project ("LaTeX source" below, ADR 0008). Off by default (production's value: the production profile; the start-up sandbox probe passes on Railway with the Landlock backend); needs the image built with `INSTALL_LATEXML` and a PASS from `readablestem ops sandbox-probe` |
 | `MAX_USD_PER_JOB` ($6.00), `MAX_MODEL_CALLS_PER_JOB` (1200) | Per-job budget given to the model client (all attempts together). |
 | `MAX_USD_PER_PAGE`, `MAX_MODEL_CALLS_PER_PAGE` | Lower the per-job caps for short documents: a job may use at most this much per page of its upload (code defaults $1.00 and 80), so one dense page cannot use a long document's allowance |
-| `FEATURE_IMAGE_PAGES`, `IMAGE_PAGES_MODEL`, `IMAGE_PAGES_USD_PER_PAGE` ($0.25), `IMAGE_PAGES_MAX_USD_PER_JOB` ($7.50), `ANTHROPIC_EFFORT_IMAGE_PAGES`, `IMAGE_PAGES_TIMEOUT_S`, `IMAGE_PAGES_DPI`, `IMAGE_PAGES_OMISSION_CHECK` (default on), `IMAGE_PAGES_RECOVER_OMISSIONS` (default on), `IMAGE_PAGES_VECTOR_CHECKS` (default on: on handwriting stored as vector strokes, ink no block accounts for is looked for in the strokes, docs/layout.md) | Scanned and handwritten pages read from an image of the page (ADR 0007, "Scanned and handwritten pages on request" below); the omission check makes writing the reading left out a required decision, and the recovery reads such a stretch from a picture of just that part so it is converted instead; a second reading of each `medium` block with a formula from a picture of its line was tried and removed (docs/eval-handwriting.md, "Root causes and fixes"). The flag only offers the upload option; the model is the main one unless `IMAGE_PAGES_MODEL` says otherwise; a job that asked may spend `IMAGE_PAGES_USD_PER_PAGE` a page, at most `IMAGE_PAGES_MAX_USD_PER_JOB`, when that is more than `MAX_USD_PER_JOB` and `MAX_USD_PER_PAGE` allow |
+| `FEATURE_IMAGE_PAGES`, `IMAGE_PAGES_MODEL`, `IMAGE_PAGES_USD_PER_PAGE` ($0.25), `IMAGE_PAGES_MAX_USD_PER_JOB` ($7.50), `ANTHROPIC_EFFORT_IMAGE_PAGES`, `IMAGE_PAGES_TIMEOUT_S`, `IMAGE_PAGES_DPI`, `IMAGE_PAGES_OMISSION_CHECK` (default on), `IMAGE_PAGES_RECOVER_OMISSIONS` (default on), `IMAGE_PAGES_VECTOR_CHECKS` (default on: on handwriting stored as vector strokes, ink no block accounts for is looked for in the strokes, docs/layout.md) | Scanned and handwritten pages read from an image of the page (ADR 0007, "Scanned and handwritten pages" below); the omission check makes writing the reading left out a required decision, and the recovery reads such a stretch from a picture of just that part so it is converted instead; a second reading of each `medium` block with a formula from a picture of its line was tried and removed (docs/eval-handwriting.md, "Root causes and fixes"). With the flag on every such page is read; the model is the main one unless `IMAGE_PAGES_MODEL` says otherwise; a job whose upload check found such pages may spend `IMAGE_PAGES_USD_PER_PAGE` a page, at most `IMAGE_PAGES_MAX_USD_PER_JOB`, when that is more than `MAX_USD_PER_JOB` and `MAX_USD_PER_PAGE` allow |
 | `ANTHROPIC_API_KEY`, `ANTHROPIC_MAIN_MODEL`, `ANTHROPIC_CHEAP_MODEL`, `ANTHROPIC_WORKSPACE_ID`, `ANTHROPIC_EFFORT_MAIN`, `ANTHROPIC_EFFORT_CHEAP` | The key (required in production), the models per role (defaults in `config.py`), the workspace id an organization-level key needs, and how hard the models think. docs/deploy.md, "Using Claude" |
 | `FAKE_MODELS` | Dev and test only: every model request is answered by the offline client (placeholder output), so the app runs end to end without a key. Refused in production |
 | `MODEL_ANSWERS_FILE`, `MODEL_ANSWERS_OFFLINE`, `MODEL_ANSWERS_LIVE_USD` | Dev and test only: the real client sits behind a JSON-lines file of recorded answers (`eval/answers.py`). A recorded request is answered from the file at no cost; any other is asked and appended, so a walkthrough or browser test pays for each answer once. With `MODEL_ANSWERS_OFFLINE=true` a missing answer is refused instead of asked, so a replay spends nothing. `MODEL_ANSWERS_LIVE_USD` is the most one process may pay for answers the file lacks: once that is spent a missing answer is refused in the same way, and replayed answers do not count. A replay also needs no room under `DAILY_SPEND_CAP_USD`: uploads and the worker are not held back by the headroom a live call needs (`web.spend.conversion_headroom_usd`), so a copy of the server with a $0.01 cap still converts. Conversions and review-screen re-reads are both recorded. Ignored with `FAKE_MODELS`; refused in production. Keep the file outside the repository |
@@ -590,23 +590,22 @@ says the rest once: why, that no pages were taken, and what to upload instead
 (`routes/jobs.py upload_error_summary`).
 Every message names the file and the numbers it is about ("chapter2.pdf has 59 pages;
 the limit is 100 per upload"); the file name is shown to its owner only, never logged.
-With JavaScript, `app.js` checks the chosen file's size and type as soon as it is chosen
-(the same field error, in a polite live region) and refuses to send a wrong one; while a
-good one is sent it says "Uploading notes.pdf. Keep this tab open." and a second click
-does nothing. The server checks everything again.
+With JavaScript, `app.js` checks each chosen file's size and type as soon as it is chosen
+(in a polite live region). It refuses to send only when no chosen file can be used or they are too
+large together; a wrong file among good ones is named, the others are sent, and the server's answer
+gives the reason again. While files are sent it says "Uploading notes.pdf. Keep this tab open." and a second
+click does nothing. The server checks everything again.
 
-### Scanned and handwritten pages on request (ADR 0007, `FEATURE_IMAGE_PAGES`)
+### Scanned and handwritten pages (ADR 0007, `FEATURE_IMAGE_PAGES`)
 
-With the flag on, the upload form has a checkbox, "Convert scanned or handwritten pages", beside the
-exam box. It is the owner's
-choice for that upload (`Job.image_pages`, and `PendingUpload.image_pages` for a large file, applied
-to each of its parts that has such pages); the flag only offers it.
+With the flag on, which production is, every scanned or handwritten page is read, like a typed one:
+nobody is asked, and no page is kept back for a question. With it off such pages stay pictures, and
+a PDF of nothing else is refused.
 
-- **The probe.** With the flag on, every upload is counted (`pdf_probe MAX_PAGES count`, or
-  `image_pages` when the box is checked, which also lets a PDF of scans or handwriting through):
+- **The probe.** With the flag on, the check of every upload also counts them (`pdf_probe`):
   `page_type.probe_pages` makes one pass over the pages for the refusal and the count, by kind
   (`page_type.ImagePageCount`: scanned, handwritten, unread pages of ink or drawings, and
-  `unanalysed` pages whose ink the guard did not analyze, which makes the count "at least").
+  `unanalysed` pages whose ink the guard did not analyze).
   The ink analysis is bounded by work, not by a clock: the whole document has an allowance of
   50,000 path items (`page_type.PROBE_MAX_ITEMS`, spent through `InkBudget.take`; a page of dense
   handwriting has about 35,000), and a clock of 20 s (`PROBE_GUARD_S`) only guards against a hang,
@@ -627,54 +626,22 @@ to each of its parts that has such pages); the flag only offers it.
   analysis (a page whose text covers little of it, under 12 %, pays too, as a watermark or a page
   number can lie over vector handwriting); the text pass over typed pages of a long file costs
   about 26 ms a page. The count is an estimate: a page whose picture is the template's background
-  is counted by the probe and found typed by layout. A file with none is not refused and not
-  changed: the request does not apply, and the job is made as if the box were not checked. Without
-  the box a PDF of only scans or handwriting is held, as a large file is (`web.pending`,
-  `routes/jobs._hold_only_images`: the probe is run again accepting such pages, for their count
-  and the bytes stored, with the count and the probe's refusal code in `scans_json`), and its page
-  (`/uploads/<id>`) offers one button that converts the file with those pages read: the file is
-  never asked for again, and nothing is converted or counted until the button (its pages count
-  then, as for any upload). Where it cannot be held (a revised version, over the limits for one
-  document, the room for waiting files full), it is refused as before, and the message
-  (`upload_error_message`) says to upload it again with the box checked.
-- **Said at upload.** A file with such pages and the box not checked is queued with them kept as
-  pictures, and the answer says how many pages are scans or handwriting, that they stay pictures
-  marked "Not converted" unless asked for, and what reading them would cost
-  (`outcome.image_pages_offer`: pages times `IMAGE_PAGES_USD_PER_PAGE`, at most
-  `IMAGE_PAGES_MAX_USD_PER_JOB`, `Settings.image_pages_estimate`, the same figure the job's cap
-  uses). The cost is worded once, by `outcome.image_pages_cost`, as "up to" (both settings are
-  spend limits, not prices: a job that reaches the per-job one stops reading and keeps the rest as
-  pictures), and the same sentence is in the checkbox's hint (`aria-describedby`), the refusal of
-  a PDF of only scans, the stopped job's message, the offer above and `/limits`. With the count
-  of such pages in the file it is the estimate for the file; without it, the per-page and
-  per-document limits. A file whose count is "at least" gets the limits, not an estimate. A single file's answer is a notice on its job page; a batch's is a line under the
-  document's row (`Placed.scans`, kept with the answer in `upload_result`). The finished job's
-  "pages kept as pictures" note says the same from the stored page records
-  (`outcome.image_pages_in`, the same count function) to its owner, with one button, "Convert the remaining pages" (`states.read_pages_step`,
-  `POST /jobs/<id>/read-pages`, `retry.read_pages`): the same job, with the
-  file it was uploaded with, goes back in the queue with the box checked, as "Convert it again"
-  does. It counts none of the day's pages: pages are counted when a file is uploaded, and the file
-  is not uploaded again (the rule "Try again" and "Convert it again" follow, `web.quota`). Its spend
-  is bounded as a re-run's: the caps count from what the job had spent (`Job.cap_base_usd`), with
-  the larger cap of a job that reads such pages, and the daily cap and open pool hold. The
-  decisions made are kept (the job inherits from its own result), and once asked the job has the
-  box checked, so the offer is gone. The same step, there called "Read the pages", is offered for a
-  document that stopped because every page is scanned or handwritten (one whose probe could not
-  tell within its allowance, `states.stopped_for_scans`), in place of "Upload it again with the box
-  checked"; such a job gave its pages back when it stopped, so they count again, as "Convert it"
-  after a cancel does. A review card's reason for a page kept as a picture names the button where
-  the box is offered (`messages.READ_PAGES_ROUTE`). A large file kept for choosing its pages says
-  nothing at upload; each part's job page does when it is done.
+  is counted by the probe and found typed by layout. The count decides one thing, the job's
+  spend cap (below; `Job.image_pages`).
+- **What is said.** The student page keeps its note that a page was read from a picture, with the
+  original beside it, and the job page says which pages to compare. A page that could not be read
+  stays a picture, and "Convert the missing items" asks for it again.
+- **Files waiting from before 2026-12-29**, when a PDF of only scans was held for a question, open the
+  ordinary page chooser (`/uploads/<id>`) until they expire.
 - **Quota.** Pages count against the daily quota as for any document (`intake.store_job`),
   open-tier accounts included.
-- **Spend.** A job that asked has the dollar cap `max(MAX_USD_PER_JOB limited by MAX_USD_PER_PAGE,
+- **Spend.** A job with such pages has the dollar cap `max(MAX_USD_PER_JOB limited by MAX_USD_PER_PAGE,
   min(IMAGE_PAGES_MAX_USD_PER_JOB, pages x IMAGE_PAGES_USD_PER_PAGE))` (`worker.job_caps`, also
   used for re-reads), since the main model reads a page for $0.10 to $0.13 against $0.02 for a typed
   one. Every call still reserves its worst case against the daily cap and, for an open-tier account,
   the open pool (`OPEN_TIER_DAILY_SPEND_CAP_USD`), so the pool bounds the cost whatever the job's cap;
-  `ops.limits.largest_reservation_usd` counts a page read when the feature is offered.
-- **The run.** `notation.conversion_options` gives the converter `image_pages` from the job, never
-  from the flag: a job that did not ask never has its scans read, whatever the server offers.
+  `ops.limits.largest_reservation_usd` counts a page read when the flag is on.
+- **The run.** `notation.conversion_options` gives the converter `image_pages` from the flag.
 
 ### Word and PowerPoint files (`web/office_convert.py`, T3-30)
 
@@ -692,8 +659,7 @@ called `notes.docx` is a PDF.
 `office_convert` (`_NEXT_STEPS`) gives the step for each extension the installation does not
 take: a `.doc`, `.rtf` or `.odt` is saved from Word as a `.docx` (where Word files are taken) or
 a PDF; slides (`.ppt`, `.pptx`, `.odp`) are saved from PowerPoint as a `.pptx` (where taken) or a
-PDF; plain text is printed to a PDF; pictures are put in one PDF, and where scanned pages are
-read on request the step says to check "Convert scanned or handwritten pages". The server's
+PDF; plain text is printed to a PDF; pictures are put in one PDF. The server's
 refusal (`AcceptedTypes.step_for`) and the upload field's own check (`static/app.js`, from the
 field's `data-next-steps`) read the same table; any other file gets the general note.
 
@@ -820,10 +786,10 @@ uploads open again (the next midnight UTC, shown in the reader's time), instead 
 that would send the whole file to be refused (UX review MF20). The same goes for a
 person's daily page limit once no page is left ("You have converted all the pages you can
 today. Uploads open again at ..."); before that, the hint under the file field says how
-many pages are left and when the count starts again. A new account is told first about how many
-pages what is left of its own share of today's money pays for (`deps.pages_covered`), since that
-runs out long before its page limit: under the file field, on the page chooser and on the Account
-page. When it covers fewer pages than a document, a batch or the chosen parts have left to read,
+many pages are left and when the count starts again. That is one number (`quota.pages_today`): for a
+new account, about how many pages what is left of its own share of today's money pays for
+(`deps.pages_covered`), since that runs out long before its page limit; for anybody else the page
+limit. It stands with the upload options, on the page chooser and on the Account page. When it covers fewer pages than a document, a batch or the chosen parts have left to read,
 the job, batch or chooser page says so before it runs out (`quota.part_read_today`).
 
 ### Word files read from the file (`FEATURE_WORD_SOURCE`, WS18.14 and WS18.15)
@@ -1225,13 +1191,6 @@ person is sent to `/uploads/{id}`:
   joined into one file (`web/combine.py`, docs/output.md "Combining the parts of a long source"). The combine page
   says once when a part's language is assumed or mixed and unconfirmed, or the parts share no majority language
   (`CombineView.language`); each part keeps its own language in the file.
-- **Scanned and handwritten pages.** With the offer on and the box not checked, the upload probe's count
-  (`page_type.ImagePageCount`) is kept on the row (`pending_uploads.scans_json`) and said in the words of every
-  other place (`routes.jobs.scans_note`). A file within the limits of which more than half the pages are such
-  pages (`ImagePageCount.mostly`) is kept the same way: its page asks whether to keep those pages as pictures or
-  read them (only to read them when every page is one), nothing is converted or counted before the answer, and
-  the answer (`POST /uploads/{id}` with `whole=1` and `images=pictures|read`) makes one document. When no room
-  for a waiting file is left, it is converted at once.
 - **Two sizes, each named once.** "One document" is up to `MAX_PAGES_PER_JOB` pages and `MAX_UPLOAD_MB`; "one file"
   is up to `MAX_SOURCE_PAGES` pages and `upload_limit_mb`. The words are `uploads.one_document`, `uploads.one_file`
   and `uploads.zip_limits` (the template globals `one_document`, `one_file`, `project_zip`); no template or
@@ -1409,7 +1368,7 @@ record, the retry route's offer and the admin queue. `components/status.html` dr
 | `restarting` | Restarting | running past its lease, put back after a lost attempt, or given back by a stopped worker (`jobs.given_back` above 0) | working | none |
 | `stopping` | Stopping | running, the owner canceled it (`jobs.cancel_requested_at`) | working | none |
 | `canceled` | Canceled | failed with the code `canceled` | needs | convert it |
-| `stopped_file` | Stopped: this file cannot be converted as it is | failed by the file (encrypted, unreadable, scanned, no content, ...) | needs | upload it again, or read its scanned pages |
+| `stopped_file` | Stopped: this file cannot be converted as it is | failed by the file (encrypted, unreadable, scanned, no content, ...) | needs | upload it again |
 | `stopped_service` | Stopped: not caused by your file | failed by the service, a try left | needs | try again |
 | `stopped_no_tries` | Stopped | failed by the service with no try left, or a stop a try can't help | needs | upload it again as a new document |
 | `stopped_limit` | Stopped: too large for one conversion | the job's own caps, out of memory | needs | upload it again |
@@ -1602,7 +1561,7 @@ change should look for:
   (`strings.KEEP_AS_IMAGE`, a name kept from before).
 
 Words that already have one home stay there: `web/states.py`, `web/signin_words.py`, `web/exam.py`,
-`web/messages.py`, `web/quota.py` (`allowance_phrase`, `PAGES_RULE`) and `web/dates.py`. The wording is
+`web/messages.py`, `web/quota.py` (`allowance_phrase`, `pages_today`, `PAGES_RULE`) and `web/dates.py`. The wording is
 not tested; the route tests look for what each control does.
 
 ## Times
@@ -1967,7 +1926,8 @@ can never pass the cap. Settling releases and counts in both pairs of columns, a
 reservation remembers its day and pool, so a call that straddles midnight, or is settled
 through another view, still releases the right numbers. A refusal for the pool is
 `PoolExhausted`, a `BudgetExceeded("daily")` to everything that handles one (a job stopped
-by it has the code `budget_daily` and "Try again" works the next day); it is raised when the
+by it has the code `budget_daily`, and one stopped by the account's own share `budget_daily_share`;
+"Try again" works the next day); it is raised when the
 daily cap alone would have allowed the hold. The "no row yet" rule above is unchanged and
 holds for pool reservations too (`tests/test_web_open_spend.py` pins the statement sequence
 and the first-row race that "Spend guard: never refuse a hold because of a cached 'day row
@@ -2162,6 +2122,7 @@ out, whichever worker notices first.
   | Code | Cause | What the user is told |
   |---|---|---|
   | `budget_daily` | The daily cap ran out part way | Note "Stopped early": N of M equations and figures not converted, originals kept; "Convert the missing items" after 00:00 UTC |
+  | `budget_daily_share` | The account's own share of the day's money ran out part way | The same note, which says it was the account's limit |
   | `budget_job_usd`, `budget_job_calls` | The job's own cap ran out | Note "Stopped early": split the PDF |
   | `model_unanswered` | The model service failed for some pages or items, however few | Note "Service outage": which pages the model did not read; "Convert the missing items" asks again for those only |
   | `pages_not_converted` | Pages kept as pictures, not converted (handwritten, scanned, or with drawings or writing nothing could be read from), or handwriting on typed pages kept as pictures | Note "Pages kept as pictures": which pages are handwritten, scanned or unread, or have handwriting on typed text; that the HTML keeps it (or each one) as a picture marked “Not converted”; that hidden text guessed from them was not used. No OCR advice |
@@ -2192,23 +2153,22 @@ is offered once for each version. It is never offered where "Try again" or "Conv
 items" is, nor on a sample. The model's answers stay with a document that finishes on or after
 2027-01-04 (`step_cache.ANSWERS_KEPT_FROM`, the day the privacy page gives), so
 the re-run asks only what changed about a page, an equation, a figure or a table (its picture, its
-text, the prompt, the model or the answer format), and "Convert the remaining pages" asks only for
-the pages not read before. A reading that came out
+text, the prompt, the model or the answer format). A reading that came out
 badly comes back the same while its question is the same, also in a corrected version: uploading the
 very same file as a new document, while the first is still here, reads it afresh ("Revised versions").
 
 **A new run that does not finish.** A finished document that is converted again ("Convert it
-again", "Convert the remaining pages", "Convert the missing items") keeps its result, crops,
+again", "Convert the missing items") keeps its result, crops,
 file and decisions on the job until the new run stores its own, in one transaction
 (`worker.Worker._write_result`). `jobs.before_run` holds what else the row said (the outcome
-code, the finish time, the scanned pages box). A run that ends without a result goes through one
+code, the finish time). A run that ends without a result goes through one
 function, `retry.stop`, whatever ended it: a failure, the time limit, 3 lost leases, a cancel, or
 access removed. It puts the job back to finished as it was, so every page and download works
 again, and stores why and when in `jobs.unfinished_code` and `jobs.unfinished_at`. The owner's
 status box then says that the new conversion did not finish and that the file is the one from
 before it (`State.unfinished`), and the same button is offered. What was spent and the pages
-counted stay. Asking again after a failure uses a try (after a cancel it does not), and a re-run
-or a reading of the scanned pages counts its spend cap from the first unfinished run's start, so
+counted stay. Asking again after a failure uses a try (after a cancel, or once the day's money ran out, it does
+not: `states.uses_no_try`), and a re-run counts its spend cap from the first unfinished run's start, so
 the offer cannot be repeated without bound. While the new run waits or converts, the job shows as
 waiting or converting and its old file is not served. A document's first conversion that fails is
 stopped, as before.
@@ -2219,7 +2179,7 @@ a dead end:
 | The document | The button | Why |
 |---|---|---|
 | Failed with `timeout`, `lease_expired`, `conversion_unavailable`, `conversion_interrupted`, `store_failed`, `internal_error`, `budget_daily` or `model_not_configured` ("Stopped: not caused by your file"), or with a code this version does not know ("Stopped", which names the step it stopped in) | "Try again (N left)" | Stopped by something that is not about the file, or not known to be. The file's own stops (a handwritten or scanned file, `no_content`), the limits (`budget_job_*`, `conversion_oom`, `result_too_large`) and a removed account are not offered a retry: it would stop the same way. With no tries left the state is "Stopped", says how many times it was tried, and offers only "Upload it again as a new document" |
-| Finished with `budget_daily`, or converted while the model was not answering | "Convert the missing items" | Only the items that were not converted are sent again |
+| Finished with `budget_daily` or `budget_daily_share`, or converted while the model was not answering | "Convert the missing items" | Only the items that were not converted are sent again. After a stop for the day's money it is offered every day until the document is done, and the time until the document is deleted starts again each time more of it is converted (`retention.restart_clock`) |
 
 `POST /jobs/{id}/retry` (owner only, CSRF, rate limits `retry` per address and `retry_user`
 per person) puts the **same job** back in the queue: `queued`, `jobs.retries` plus one,
@@ -3025,9 +2985,10 @@ reviewer's: the review screen shows them (`web.reading_chips.layer_notes`, `Page
 they are never written in the student's file (`inline_text.STUDENT_NOTE_KINDS` is the `look` kind
 only). The job page says how many pages have one (notice `layer_words_noted`, optional, never a
 decision, derived from the stored result by `notices.from_layer_notes`). The page reader's own notes to
-the reviewer (`DocumentResult.reader_notes`) are on the job page the same way
-(`notices.from_reader_notes`: `reader_noted`, and `reader_noted_exam` for notes that say a test was not
-converted as one). A note prints powers and subscripts as plain `x^2`, never as LaTeX.
+the reviewer (`DocumentResult.reader_notes`) stand beside their page on the review screen, and the job
+page's "Conversion details" counts them (`notices.from_reader_notes`, `reader_noted`). Two kinds are
+listed as worth a look: values estimated from a chart (`reader_noted_estimate`), and, in a file with a
+described figure, that a test was not converted as one (`reader_noted_exam`). A note prints powers and subscripts as plain `x^2`, never as LaTeX.
 
 ### The list view (`/jobs/{id}/review/list`)
 

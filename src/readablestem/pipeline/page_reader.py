@@ -184,8 +184,12 @@ class LayerLine:
     @property
     def stored(self) -> str:
         """The line as the PDF stores it, without the marks `text` has for the prompt."""
-        stored = hyphens.STORED_THRICE.sub("-", "".join(char for _, char in self.glyphs))
-        return " ".join(stored.split())
+        return self.stored_part(0, len(self.glyphs))
+
+    def stored_part(self, start: int, end: int) -> str:
+        """The same of its characters `start` to `end`."""
+        chars = "".join(char for _, char in self.glyphs[start:end])
+        return " ".join(hyphens.STORED_THRICE.sub("-", chars).split())
 
 
 LEVEL = 0.1  # x the size of a line's letters: what stands higher or lower is raised or lowered

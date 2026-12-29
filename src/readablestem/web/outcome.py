@@ -21,13 +21,12 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Literal
 
-from readablestem.core.types import PENDING_STATUSES, PageType, Status
+from readablestem.core.types import PENDING_STATUSES, Status
 from readablestem.pipeline import page_type
 from readablestem.pipeline.checked_words import source_noun
 from readablestem.web import strings
 
 if TYPE_CHECKING:
-    from readablestem.config import Settings
     from readablestem.core.types import DocumentResult
 
 # How many page numbers to list before "and N more".
@@ -313,6 +312,11 @@ FAILURES: dict[str, Failure] = {
         "The service reached its daily limit before this document was finished.",
         hint="After 00:00 UTC, use “Try again”. What was already converted is kept.",
     ),
+    "budget_daily_share": Failure(
+        "service",
+        "Your account reached its limit for today before this document was finished.",
+        hint="After 00:00 UTC, use “Try again”. What was already converted is kept.",
+    ),
     "encrypted": Failure(
         "file", "The PDF is password-protected. Save a copy without the password and upload that."
     ),
@@ -474,39 +478,6 @@ FAILURES: dict[str, Failure] = {
 }
 
 
-# The refusals of a PDF that is only scans or handwriting, and what each says the PDF is. When
-# the deployment offers "Convert scanned or handwritten pages" (ADR 0007, FEATURE_IMAGE_PAGES)
-# the message does not say the tool cannot convert it: it says such pages are read only when
-# asked for, and offers that route.
-IMAGE_PAGE_FAILS = {
-    "scanned": "Every page of this PDF is a scanned image",
-    "scanned_ocr": "Every page of this PDF is a scanned image",
-    "handwritten": "This PDF is handwritten",
-    "handwritten_no_text": "This PDF is handwritten",
-}
-OPT_IN_ROUTE = (
-    "Upload it again with “Convert scanned or handwritten pages” checked, or export a PDF from "
-    "the original."
-)
-READ_PAGES_ROUTE = (
-    "“Read the pages” converts it from the file you uploaded, or export a PDF from the original."
-)
-
-
-def scans_message(code: str, *, read_pages: bool = False) -> str | None:
-    """What a PDF of only scans or handwriting is told where the deployment offers to convert
-    such pages: it was not converted because nobody asked. None for any other code. `read_pages`:
-    the viewer has the button that reads them from the file uploaded (`states.read_pages_step`,
-    ux-instructor row 8), the way to ask in place of a new upload."""
-    if code not in IMAGE_PAGE_FAILS:
-        return None
-    lead = (
-        f"{IMAGE_PAGE_FAILS[code]}. Scanned and handwritten pages are converted only when you "
-        "choose it."
-    )
-    return f"{lead} {READ_PAGES_ROUTE if read_pages else OPT_IN_ROUTE}"
-
-
 # The worker is stuck or stopped (`health.worker_paused`): said on `/status` and on the page
 # of a document that is waiting or converting.
 CONVERSIONS_PAUSED = (
@@ -514,10 +485,15 @@ CONVERSIONS_PAUSED = (
     "and start automatically when service resumes."
 )
 
-# A queued job held back because today's budget is spent (the worker claims nothing then).
-WAITING_BUDGET = (
-    "The service has reached its daily limit. Your document will start automatically after 00:00 "
-    "UTC. You can close this page."
+# A queued job held back because today's money is spent (the worker does not claim it), by whose
+# limit it was (`deps.conversions_closed`).
+WAITING_BUDGET = {
+    "daily": "The service has reached its daily limit.",
+    "open": "New accounts have reached today's limit.",
+    "person": "Your account has reached its limit for today.",
+}
+STARTS_AFTER_RESET = (
+    "Your document will start automatically after 00:00 UTC. You can close this page."
 )
 
 # A finished document nobody has opened (`states`, "not_checked"). What to do about it stands
@@ -564,6 +540,13 @@ def outage_message(result_json: dict[str, Any] | None, *, offered: bool = True) 
     return " ".join(said)
 
 
+# The stops for the day's money, by whose limit it was: the service's, or a new account's own share.
+DAILY_STOPS = {
+    "budget_daily": "The service reached its daily limit",
+    "budget_daily_share": "Your account reached its limit for today",
+}
+
+
 def budget_message(result_json: dict[str, Any] | None, code: str, *, offered: bool = True) -> str:
     """The gap note of a finished job a spend cap stopped part way, or "" when nothing was
     left unconverted by it (F-319: never "0 of N were not converted"). Pages the page reader did
@@ -578,8 +561,8 @@ def budget_message(result_json: dict[str, Any] | None, code: str, *, offered: bo
         said = f"{cause}." if none_left else f"{_count_sentence(counts, cause)} {KEPT}"
         return f"{said} {_were_not_read(pages)}" if pages else said
 
-    if code == "budget_daily":
-        text = left("The service reached its daily limit part way through")
+    if code in DAILY_STOPS:
+        text = left(f"{DAILY_STOPS[code]} part way through")
         if offered:
             text += (
                 f" After 00:00 UTC, use “{strings.CONVERT_MISSING_ITEMS}”. It converts only what "
@@ -681,90 +664,10 @@ def _kept_and_final(result_json: dict[str, Any] | None) -> tuple[dict[str, list[
     return final, handwriting
 
 
-# The kinds `page_type.ImagePageCount` counts, in the words of `PAGE_WORDS` (the job page's
-# terms): "2 scanned images, 1 handwritten".
-_KIND_COUNT_WORDS = (
-    ("scanned", "scanned image", "scanned images"),
-    ("handwritten", "handwritten", "handwritten"),
-    (
-        "unread",
-        "with drawings or writing that could not be read",
-        "with drawings or writing that could not be read",
-    ),
-)
-
-
-def image_pages_in(result_json: dict[str, Any] | None) -> page_type.ImagePageCount:
-    """The pages of a stored result that the image page pass would read, by kind: the one
-    count (`page_type.count_image_pages`) over its page records. A result stored before page
-    records has the pages its fixes keep, by reason."""
-    data = result_json or {}
-    records = [
-        PageType.model_validate(p) for p in data.get("page_types") or [] if isinstance(p, dict)
-    ]
-    count = page_type.count_image_pages(records)
-    if count.found or records:
-        return count
-    by_reason, _, _ = _kept(result_json)
-    return page_type.ImagePageCount(
-        scanned=len(by_reason.get("scanned_page", ())),
-        handwritten=len(by_reason.get("handwritten_page", ())),
-        unread=len(by_reason.get("unread_page", ())),
-    )
-
-
-def _count_parts(count: page_type.ImagePageCount) -> str:
-    parts = []
-    for key, one, many in _KIND_COUNT_WORDS:
-        n = getattr(count, key)
-        if n:
-            parts.append(f"{n} {_plural(n, one, many)}")
-    return ", ".join(parts)
-
-
-def scan_page_limit(settings: Settings, pages: int | None = None) -> str:
-    """How many scanned and handwritten pages one document may have converted, in the one wording
-    every place that offers the option uses: the per-document setting over the per-page one, so
-    it says "up to about". With `pages` (such pages in this file), "" when they are within it."""
-    most = int(settings.image_pages_max_usd_per_job // settings.image_pages_usd_per_page)
-    if pages is not None and pages <= most:
-        return ""
-    return (
-        f"Up to about {most} scanned or handwritten {_plural(most, 'page is', 'pages are')} "
-        "converted in one document. The rest stay pictures."
-    )
-
-
-def image_pages_offer(
-    count: page_type.ImagePageCount, settings: Settings, *, listed: bool = False
-) -> str:
-    """What is said of scanned and handwritten pages the box was not checked for: how many,
-    that they are kept as pictures unless the reader asks, and the limit when they are over it.
-    `listed`: the page already names the pages and says they are kept (the job page's gap note),
-    so only the limit is added.
-    "" when there is no such page and none could not be told."""
-    if not count.possible:
-        return ""
-    pages = count.found
-    many = pages != 1 or count.at_least
-    sentences = []
-    if not listed:
-        what = f"{count.words} {'pages are' if many else 'page is'} scanned or handwritten"
-        if (parts := _count_parts(count)) and count.found:
-            what += f" ({parts})"
-        sentences.append(
-            f"{what}. {'They are kept as pictures' if many else 'It is kept as a picture'}, "
-            f"marked “Not converted”, unless you ask for {'them' if many else 'it'} to be read."
-        )
-    # With the count unsure ("at least") the pages counted are not all there are.
-    sentences.append(scan_page_limit(settings, None if count.at_least else pages))
-    return " ".join(filter(None, sentences))
-
-
-# A page the image page pass was asked to read and kept as a picture: the job asked for its
-# scanned and handwritten pages (ux-instructor row 6). Its fix keeps the reason the page was
-# kept for ("scanned_page", ...), as for a page never sent, so what is said of it comes from
-# the pass's record of it (`ImagePageRecord.outcome`): it "could not be read this time".
+# A scanned or handwritten page the image page pass tried and kept as a picture. Its fix keeps
+# the reason the page was kept for ("scanned_page", ...), as for a page never sent, so what is
+# said of it comes from the pass's record of it (`ImagePageRecord.outcome`): it "could not be
+# read this time".
 # A try asks again for every answer that was not kept
 # (`pipeline.run._CachedClient` keeps an answer it could read, nothing else), so a page with one
 # of these outcomes may be read on another try; "empty" (an answer with nothing usable, kept),
@@ -779,7 +682,7 @@ def tried_pages(records: Iterable[tuple[int, str]]) -> dict[int, str]:
 
 
 def tried_in(result_json: dict[str, Any] | None) -> dict[int, str]:
-    """`tried_pages` of a stored result; {} when the pass did not run (the job did not ask)."""
+    """`tried_pages` of a stored result; {} when the pass did not run."""
     summary = (result_json or {}).get("image_pages")
     if not isinstance(summary, dict):
         return {}
@@ -791,7 +694,7 @@ def tried_in(result_json: dict[str, Any] | None) -> dict[int, str]:
 
 
 def not_read_pages(result: DocumentResult) -> frozenset[int]:
-    """`tried_pages` of a loaded result, as 0-based pages (empty when the job did not ask)."""
+    """`tried_pages` of a loaded result, as 0-based pages (empty when the pass did not run)."""
     if result.image_pages is None:
         return frozenset()
     return frozenset(tried_pages((r.page, r.outcome) for r in result.image_pages.per_page))
@@ -808,8 +711,7 @@ def read_again_pages(result_json: dict[str, Any] | None) -> list[int]:
 
 def _pages_message(result_json: dict[str, Any] | None) -> str:
     """ "Pages 2 and 5 are handwritten, so they were not converted. ..." from the result. A
-    page the job asked to be read and that was tried is said apart: it could not be read this
-    time (`tried_in`)."""
+    page that was tried is said apart: it could not be read this time (`tried_in`)."""
     by_reason, handwriting = _kept_and_final(result_json)
     hidden = _kept(result_json)[2]
     tried = tried_in(result_json)

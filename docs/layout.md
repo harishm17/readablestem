@@ -2693,10 +2693,8 @@ over visible text. Read as content, a real 4-page set of iPad lecture notes beca
 headings and 72 paragraphs of garbage, titled with a 35 pt scrawl, with no math, no
 model call and 0 decisions: "Finished. The accessible HTML is ready." OCR'd scans fell
 into the same hole, and the app's own advice for scans ("run OCR and upload again")
-produced exactly those files. There is **no handwriting or scan conversion by default**
-(decided 2026-10-09): such pages are kept as page images, marked "Not converted", with a
-decision. On request, per upload (the box "Convert scanned or handwritten pages", offered by
-`FEATURE_IMAGE_PAGES`, default off in code, production's value in `src/readablestem/ops/production.profile.toml`; [ADR 0007](decisions/0007-image-pages.md), measured in
+produced exactly those files. Without `FEATURE_IMAGE_PAGES` such pages are kept as page images, marked "Not converted", with a
+decision. With it (default off in code, production's value in `src/readablestem/ops/production.profile.toml`; [ADR 0007](decisions/0007-image-pages.md), measured in
 [eval-image-pages.md](eval-image-pages.md)) a page the types below call
 `scan_no_text`, `scan_ocr`, `handwritten` or `handwritten_ocr` (kept reasons `scanned_page` and
 `handwritten_page`, and a picture under a text layer that does not cover it, `unread_page`
@@ -2995,10 +2993,10 @@ that may be a row of machine-drawn curves, see below) and a page whose ink was n
 analyzed never refuse: the conversion keeps them as images with a decision. The worker
 fails a result with the same rule (`worker.result_outcome`).
 
-### Pages read from an image (on request, ADR 0007)
+### Pages read from an image (ADR 0007)
 
-For a conversion that has the option on (a job whose owner checked the box; `ConversionOptions.image_pages`,
-or the whole run for the CLI and the eval with `FEATURE_IMAGE_PAGES`), the kept pages with the reasons `scanned_page` and `handwritten_page` (not
+For a conversion that has the option on (`ConversionOptions.image_pages`: `FEATURE_IMAGE_PAGES`, which
+`readablestem convert` turns on unless it is set), the kept pages with the reasons `scanned_page` and `handwritten_page` (not
 `unread_page`, not handwriting on a typed page) are read by `pipeline/image_page.py`: one vision
 call per page, the page at 200 dpi, long side at most 2,576 px (`IMAGE_PAGES_DPI`), the main model
 unless `IMAGE_PAGES_MODEL` says otherwise, effort `ANTHROPIC_EFFORT_IMAGE_PAGES` (default low), up
@@ -3339,7 +3337,8 @@ The document's language (`DocumentResult.lang`, `lang_source`):
 No language holding 60 % of the letters adds `lang_mixed`. `lang_assumed` and
 `lang_mixed` are required checks (`web.states`): the job says it is a thing to look at until the
 owner confirms or changes the language on the job page
-(`text_pass.set_document_language`, source "user"). `lang_detected` stays optional.
+(`text_pass.set_document_language`, source "user"). `lang_detected` asks nothing: the job page
+names the language and where it came from.
 
 Detection (`pipeline/language.py`) counts letters by script (Chinese, Japanese and Korean
 count like any other text) and classifies words only: inline equations, numbers,

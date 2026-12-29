@@ -233,6 +233,7 @@ CHECK_MESSAGES: dict[tuple[str, str], str] = {
         "This equation could not be checked automatically. Compare it with your PDF symbol by "
         "symbol."
     ),
+    # (the next two: stored results only)
     ("equation.reader_reading", "reader_reading"): (
         "This equation could not be checked automatically. Compare it with your PDF symbol by "
         "symbol."
@@ -665,6 +666,8 @@ REASON_MESSAGES: dict[str, str] = {
     "yourself.",
     # f"budget_{scope}" for every BudgetExceeded scope (core.budget, web.worker)
     "budget_daily": "The service reached its daily limit before this item was converted.",
+    "budget_daily_share": "Your account reached its limit for today before this item was "
+    "converted.",
     "budget_job_usd": "The limit for one conversion was reached before this item was converted.",
     "budget_job_calls": "The limit for one conversion was reached before this item was converted.",
     "budget_cancelled": "The conversion was stopped before this item was converted.",
@@ -777,7 +780,10 @@ NOTICE_MESSAGES: dict[str, str] = {
         "Pages where the reading and the PDF's own text differ in a word, number or sign: "
         "{count}. Missing words were put back. Each place is listed on its page, for you only."
     ),
-    "reader_noted": "Notes for you on this page: {count}. Students do not see them.",
+    "reader_noted": "Notes on the original: {count}, beside the page when you compare. Students "
+    "do not see them.",
+    "reader_noted_estimate": "Some values were estimated from a chart. Check them if students "
+    "need exact values.",
     "reader_noted_exam": (
         "This looks like an exam or quiz but was not converted as one, so a figure description "
         "may give an answer away. If students will be tested with it, change the exam or quiz "
@@ -823,7 +829,7 @@ NOTICE_MESSAGES: dict[str, str] = {
     ),
     "link_scheme_dropped": "A link in the PDF was not kept: it is not a web or email address.",
     "link_text_unclear": "This link's text does not say where it goes (for example, “click here”).",
-    "lang_detected": "The language was detected from the text. Check that it is right.",
+    "lang_detected": "The language was detected from the text.",
     "lang_assumed": (
         "The PDF does not say which language it is in, so English is assumed. Confirm it before "
         "you post: screen readers read the whole page in that voice."
@@ -928,6 +934,11 @@ HANDLED_MESSAGES: dict[str, tuple[str, str, str]] = {
         "block of program code",
         "blocks of program code",
         "kept as code, with line breaks and indentation, without highlighting.",
+    ),
+    "reader_noted": (
+        "note on the original",
+        "notes on the original",
+        "beside the page it is about when you compare. Students do not see them.",
     ),
     "page_turned": (
         "page",
@@ -1043,9 +1054,9 @@ def source_item_notes(result: DocumentResult) -> dict[str, str]:
     return notes
 
 
-# A page kept as a picture that its job asked to be read and that was tried
+# A page kept as a picture that was sent to be read
 # (`outcome.not_read_pages`, ux-instructor row 6): whatever it was kept for, it could not be
-# read this time. "Upload again with the box checked" is for a page that was never sent.
+# read this time.
 NOT_READ_CODES = frozenset({"scanned_page", "handwritten_page", "unread_page"})
 NOT_READ_REASON = (
     "This page was sent to be read from a picture, but it could not be read this time, so it is "
@@ -1056,24 +1067,12 @@ NOT_READ_NOTICE = (
 )
 
 
-# The two reasons that point to the scan option, where it is offered: the way to ask is the
-# document's button (`states.read_pages_step`), not a new upload. A page its
-# job asked to be read is `NOT_READ_REASON` instead.
-SCAN_OPTION_REASONS = ("handwritten_page", "scanned_page")
-READ_PAGES_ROUTE = "“Convert the remaining pages” on the document's page reads it."
-
-
-def explain_reason(
-    reason: str, *, scans_offered: bool = False, not_read: bool = False
-) -> Explained:
-    """The sentence for a stored reason. `scans_offered`: this deployment reads scanned and
-    handwritten pages when asked, so their reasons say how to ask.
-    `not_read`: the item's page was sent to be read and was not (`NOT_READ_CODES`)."""
+def explain_reason(reason: str, *, not_read: bool = False) -> Explained:
+    """The sentence for a stored reason. `not_read`: the item's page was sent to be read and
+    was not (`NOT_READ_CODES`)."""
     if not_read and reason in NOT_READ_CODES:
         return Explained(NOT_READ_REASON, reason, known=True)
     text = REASON_MESSAGES.get(reason)
-    if text is not None and scans_offered and reason in SCAN_OPTION_REASONS:
-        text = f"{text} {READ_PAGES_ROUTE}"
     return Explained(text or UNKNOWN_REASON_MESSAGE, reason, known=text is not None)
 
 
