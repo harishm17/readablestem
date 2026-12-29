@@ -768,6 +768,8 @@ NOTICE_MESSAGES: dict[str, str] = {
         "Pages where the reading and the PDF's own text differ in a word, number or sign: "
         "{count}. Missing words were put back. Each place is listed on its page, for you only."
     ),
+    "reader_noted": "Notes on the original: {count}, beside the page when you compare. Students "
+    "do not see them.",
     "reader_noted_estimate": "Some values were estimated from a chart. Check them if students "
     "need exact values.",
     "reader_noted_exam": (
