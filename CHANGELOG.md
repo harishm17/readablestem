@@ -12,6 +12,10 @@
   blocks. Before, the next conversion after that could drop changed words, headings and quotations without saying so,
   the review record named the wrong items, and Undo could change another item. A document that was already renumbered
   this way before this version can still lose such a change once more.
+- A paragraph or list item whose words the page reader was unsure of is not asked about again once it is answered: not
+  after “Convert it again”, not for the same file, and in a new version not where no equation stands inside its
+  lines. Before, each of these answers was lost and nothing said so. Another doubt, other words or a changed picture
+  ask again, and the document page says so.
 - When the database goes away while a document converted again is stored, the second try starts from the conversion as
   it was made. It could call changes lost that were kept.
 

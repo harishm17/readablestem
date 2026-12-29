@@ -31,6 +31,9 @@ when, and only when, the item is the same item:
   can propose another reading of the same picture; an accept of the old proposal says
   nothing about the new one. An edit (the instructor's own text) or a rejection (keep the
   original) belongs to the picture and is carried either way.
+- An answer about words read from the picture of a page (the reader's doubt, words it could not
+  read) is carried only where the picture of the paragraph or list item is the same too, and
+  every doubt there is one the person was shown (`_asked_anew`).
 - A heading level is carried only if the output would still write that level there.
 - An image the instructor described in words (T3-16) is a rejection that holds the
   description: it is carried with the decision, onto the same picture only.
@@ -46,7 +49,7 @@ changes are returned as `web.review.ReviewChange`-like records so the caller can
 from __future__ import annotations
 
 import hashlib
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
@@ -346,13 +349,49 @@ def _same_proposal(old: Fix, new: Fix) -> bool:
 
 def _carried(fix: Fix) -> bool:
     """A fix of a kind a person decides on the review screen: the four kinds, and a paragraph
-    or list item only for a decision about its words (`pipeline.notices.about_words`), not for
-    the fix of a paragraph on a scanned page."""
-    return fix.kind in CARRIED_KINDS or about_words(fix)
+    or list item only for a decision about its words (`pipeline.notices.about_words`) or about
+    how they were read, not for the note every paragraph of a scanned page has."""
+    return fix.kind in CARRIED_KINDS or about_words(fix) or bool(_reading_asks(fix))
+
+
+def _reading_asks(fix: Fix) -> set[str]:
+    """What the reading of a paragraph or list item asks a person (`reader_doubt`, ...). What the
+    second look found has a rule of its own (`found_since`)."""
+    if fix.kind not in TEXT_DECISION_KINDS:
+        return set()
+    asking = (c for c in fix.checks if triage.asks_check(fix.kind, c, element_id=fix.element_id))
+    return {c.code or c.name for c in asking} - {"second_look"}
+
+
+def _doubts(element: Element) -> Counter[tuple[str, str | int]]:
+    """The reader's doubts about a block, and their places in its words (without the ids of the
+    equations before them, which may move)."""
+    at = {r.start: r.alt for r in element.runs if r.kind == "unsure"}
+    words = {n: INLINE_MARKER_RE.sub("", (element.text or "")[:n]) for n in at}
+    said = [(d.reading, d.alt) for d in element.doubts if not d.aside]
+    return Counter([*said, *((alt, len(words[n])) for n, alt in at.items())])
+
+
+def _asked_anew(old_fix: Fix, old: Element, fix: Fix, new: Element, *, same_look: bool) -> bool:
+    """Does the reading of this paragraph or list item ask something the person was not shown on
+    the earlier one: another picture, another question or another doubt?"""
+    asks = _reading_asks(fix)
+    seen = same_look and asks <= _reading_asks(old_fix) and _doubts(new) <= _doubts(old)
+    return bool(asks) and not seen
+
+
+def _look(element_id: str, crops: Mapping[str, Crop]) -> str | None:
+    """The digest of an item's picture, None when it has none."""
+    png = crops.get(element_id)
+    return crop_digest(png) if isinstance(png, bytes) else png
 
 
 def _wants_decision(fix: Fix) -> bool:
     return fix.status in PENDING_STATUSES
+
+
+def _silent(fix: Fix) -> bool:
+    return fix.kind in TEXT_DECISION_KINDS and not _wants_decision(fix)
 
 
 def _table_onto(table: TableFix, element: Element, new: Fix, *, edited: bool) -> TableFix:
@@ -464,7 +503,8 @@ def carry_decisions(
             old_fixes.setdefault(fix.element_id, fix)
     new_fixes: dict[str, Fix] = {}
     for fix in new.fixes:
-        if _carried(fix) and fix.element_id in new_elements:
+        # A paragraph that asks nothing now is still the one that was asked about before.
+        if (_carried(fix) or fix.kind in TEXT_DECISION_KINDS) and fix.element_id in new_elements:
             new_fixes.setdefault(fix.element_id, fix)
 
     # Fingerprints of both sides, by kind.
@@ -479,17 +519,25 @@ def carry_decisions(
             new_print[element_id] = print_
             new_by_print[print_].append(element_id)
 
-    # One earlier item to one new item with the same fingerprint, the nearest pairs first.
+    # One earlier item to one new item with the same fingerprint, the nearest pairs first (of
+    # paragraphs with the same words, those with the same picture before them). Words kept as a
+    # picture have none to keep where nothing is asked: that decision is listed as not used.
     matched: dict[str, str] = {}  # new id -> old id
     for print_, new_ids in new_by_print.items():
         old_ids = old_by_print.get(print_, [])
         pairs = sorted(
-            (_distance(old, old_elements[o], new, new_elements[n]), n, o)
+            (
+                _look(o, old_crops) != _look(n, new_crops),
+                _distance(old, old_elements[o], new, new_elements[n]),
+                n,
+                o,
+            )
             for n in new_ids
             for o in old_ids
+            if not (old_fixes[o].status is Status.REJECTED and _silent(new_fixes[n]))
         )
         used_old: set[str] = set()
-        for _, n, o in pairs:
+        for *_, n, o in pairs:
             if n in matched or o in used_old:
                 continue
             matched[n] = o
@@ -520,13 +568,17 @@ def carry_decisions(
             new_crops,
         )
         decided = _onto(old_fix, old_element, fix, element, names, reworded=old_id in reworded)
+        look = _look(new_id, new_crops)
+        same_look = look is not None and look == _look(old_id, old_crops)
         ask = found_since(old, element) or waited
+        ask = ask or _asked_anew(old_fix, old_element, fix, element, same_look=same_look)
         if (
             decided is None
             or (accepted and not _same_proposal(decided, fix))
             or (ask and decided.status is not Status.EDITED)
         ):
-            _list_once(report.suggestion_changed, new_id)
+            text = fix.kind in TEXT_DECISION_KINDS  # said on the document page in every case
+            _list_once(report.changed if text else report.suggestion_changed, new_id)
             continue
         before = review.snapshot(fix)
         _put_decision(fix, decided)
