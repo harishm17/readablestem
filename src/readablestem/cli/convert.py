@@ -28,9 +28,13 @@ printed; it is only in the HTML and the optional JSON report.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
+import math
 import sys
+import threading
 from collections import Counter
+from collections.abc import Generator
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -52,6 +56,8 @@ FAKE_NOTICE = (
 
 # The most `--concurrency` takes; the default is `Settings.model_concurrency`.
 MAX_CONCURRENCY = 16
+# The model service has answered nothing for this long when the terminal says so.
+WAIT_SAID_AFTER_S = 15.0
 
 
 class _CliError(Exception):
@@ -193,6 +199,33 @@ _BUDGET_LIMITS = {
 
 def _progress(done: int, total: int) -> None:
     print(f"page {done}/{total} done", file=sys.stderr, flush=True)
+
+
+@contextlib.contextmanager
+def _says_why_it_waits() -> Generator[None]:
+    """Within the block, a line on stderr when the model service does not answer and the requests
+    wait for it (`models.base.next_send`), and one when the run goes on."""
+    from readablestem.models.base import LONG_OUTAGE_S, rate_gate  # (slow to load)
+
+    ended = threading.Event()
+
+    def watch() -> None:
+        waiting = False
+        while not ended.wait(1.0):
+            if not waiting and rate_gate().failing_for() >= WAIT_SAID_AFTER_S:
+                waiting = True
+                minutes = round(LONG_OUTAGE_S / 60)
+                text = f"The model service does not answer. Waiting up to {minutes} minutes for it."
+                print(f"{text} Ctrl+C stops.", file=sys.stderr, flush=True)
+            elif waiting and not rate_gate().failing_for():
+                waiting = False
+                print("Going on.", file=sys.stderr, flush=True)
+
+    threading.Thread(target=watch, name="says-why-it-waits", daemon=True).start()
+    try:
+        yield
+    finally:
+        ended.set()
 
 
 def _check_summary(checks: list[Check]) -> str:
@@ -408,6 +441,8 @@ def _convert(args: argparse.Namespace) -> int:
         guard=guard,
         max_usd=settings.max_usd_per_job,
         max_calls=settings.max_model_calls_per_job,
+        wait_until=math.inf,
+        stopped=lambda: guard.stopping,
     )
     if not args.fake:
         _check_model_setup(settings)
@@ -415,7 +450,7 @@ def _convert(args: argparse.Namespace) -> int:
     kept = KeptAnswers(fresh=args.fresh)
     limit_arenas()
     try:
-        with ends_on_ctrl_c(guard, kept):
+        with ends_on_ctrl_c(guard, kept), _says_why_it_waits():
             output = convert_pdf(
                 pdf_bytes,
                 settings=settings,

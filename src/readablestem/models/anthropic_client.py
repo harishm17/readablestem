@@ -106,6 +106,7 @@ from readablestem.models.base import (
     RETRYABLE_STATUSES,
     WORKSPACE_HEADER,
     SendReply,
+    Sends,
     T,
     VisionRequest,
     never_connected,
@@ -115,6 +116,7 @@ from readablestem.models.base import (
     send_timeout_s,
     sent_context,
     sent_system,
+    sleep_unless,
 )
 from readablestem.models.pricing import (
     cost_usd,
@@ -372,13 +374,18 @@ class AnthropicVisionClient:
         """`_run` once the cache gate let the request go. `first`: what lets the requests
         waiting behind this one go, called as its first reply begins."""
         started = time.perf_counter()
-        gate = rate_gate()
-        gate.wait()  # refused or failing anywhere in this process: wait out the pause
+        sends = Sends(rate_gate(), self._budget.wait_until, request.model)
+        # Refused or failing anywhere in this process: wait out the pause. The small question
+        # whether the service is back (`web.provider_health.ask`), sent once only, does not: while
+        # many requests wait, each begins the pause again and it might never end.
+        if self._settings.model_max_retries:
+            sends.gate.wait(self._budget.over)
         reservation = self._budget.reserve(estimate)  # BudgetExceeded: nothing was sent
         replies: list[_Reply] = []
         charged = 0.0
         unseen = 0.0  # the part of `charged` that is the reservation, not a cost
         while True:
+            sends.sent()
             reply, charge = self._send(
                 sdk, request, schema, content, reservation, estimate, first=first
             )
@@ -390,9 +397,8 @@ class AnthropicVisionClient:
             if reply.billed_unseen:
                 unseen += charge
             delay = next_send(
-                gate,
+                sends,
                 reply,
-                sends=len(replies),
                 delay_s=_retry_delay_s(len(replies), reply.retry_after_s),
                 max_retries=self._settings.model_max_retries,
             )
@@ -401,6 +407,10 @@ class AnthropicVisionClient:
                 delay = _retry_delay_s(len(replies), None) if once else None
             if delay is None:
                 break
+            _log_retry(request, reply, sends=len(replies), delay_s=delay)
+            # The money is asked for after the wait: a long one must not keep it from others, and a
+            # job that was stopped meanwhile gets none, so nothing more is sent for it.
+            _sleep(delay, self._budget.over)
             try:
                 reservation = self._budget.reserve(estimate)
             except BudgetExceeded as exc:
@@ -413,12 +423,6 @@ class AnthropicVisionClient:
                     budget_scope=exc.scope,
                 )
                 break
-            _log_retry(request, reply, sends=len(replies), delay_s=delay)
-            try:
-                _sleep(delay)
-            except BaseException:
-                self._budget.settle(reservation, 0.0)
-                raise
         last = replies[-1]
         usage = _total(r.usage for r in replies)
         call = ModelCall(
@@ -498,6 +502,9 @@ class AnthropicVisionClient:
     ) -> tuple[_Reply, float]:
         """One HTTP exchange under `reservation`, settled before returning (with the charge).
         `first`: called with True as a streamed answer's first event arrives (`_CacheGate`)."""
+        if self._budget.over():
+            self._budget.settle(reservation, 0.0, not_served=True)
+            return _Reply("timeout", error="NoTimeLeft"), 0.0
         try:
             reply = self._exchange(sdk, request, schema, content, first=first)
         except BaseException:
@@ -505,7 +512,9 @@ class AnthropicVisionClient:
             self._budget.settle(reservation, 0.0)
             raise
         charge = _charge(request.model, reply, estimate)
-        self._budget.settle(reservation, charge)
+        # An overload inside an answer that had begun (a 200) may have done some of the work.
+        free = reply.not_served and not charge and reply.status != 200
+        self._budget.settle(reservation, charge, not_served=free)
         if charge > estimate:
             # The reservation is meant to be an upper bound; if it is not, the estimate in
             # models/pricing.py needs widening.
@@ -538,10 +547,11 @@ class AnthropicVisionClient:
             self._settings.model_timeout_s,
             params["max_tokens"],
             own_s=request.timeout_s,
+            left_s=self._budget.call_time_s(),
         )
         if schema is None:  # a free-text request sets its own timeout (`_exchange_text`)
             return self._exchange_text(sdk, request, params, first=first)
-        if timeout_s > self._settings.model_timeout_s:
+        if timeout_s != self._settings.model_timeout_s:
             sdk = sdk.with_options(timeout=_timeouts(timeout_s), max_retries=0)
         try:
             raw = sdk.messages.with_raw_response.create(**params)
@@ -588,6 +598,7 @@ class AnthropicVisionClient:
             self._settings.model_timeout_s,
             params["max_tokens"],
             own_s=request.timeout_s,
+            left_s=self._budget.call_time_s(),
         )
         # The SDK's timeout is per read, so it stops a stream that goes quiet. The same number is
         # also the whole answer's limit, for a stream that keeps sending without coming to an end.
@@ -839,9 +850,9 @@ def _retry_delay_s(sends: int, retry_after: float | None) -> float:
     return backoff * (1 - 0.25 * random.random())
 
 
-def _sleep(seconds: float) -> None:
+def _sleep(seconds: float, stopped: Callable[[], bool]) -> None:
     """The backoff wait. A module function so tests can skip the waiting."""
-    time.sleep(seconds)
+    sleep_unless(stopped, seconds)
 
 
 def _user_content(request: VisionRequest, context: str | None) -> list[dict[str, Any]]:

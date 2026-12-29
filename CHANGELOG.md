@@ -9,6 +9,9 @@
   takes about four minutes.
 - The check of every finished page against its picture costs 1.2 cents a page, not 1.8, and finds as much: 27 of 35
   known faults, and nothing on 36 pages without one. When it finds more than it can list, a note says so.
+- When the AI service is away for minutes, a document waits for it, up to about ten minutes and never past its own
+  time limit, and its page says that the service is slow. It lost pages after one minute. No other document is started
+  meanwhile. `convert` waits too and says so on the terminal.
 - “Try again” and “Convert it again” ask the model only what it has not answered for the document yet, also after a new
   version of the site.
 - **One review screen.** The list view is gone, and what only it did is on the screen: “All items” lists every item and

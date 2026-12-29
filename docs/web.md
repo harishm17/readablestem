@@ -347,10 +347,18 @@ queued jobs wait for midnight, and a job that is being converted stops, keeps wh
 
 ### When the model service does not answer
 
-An overloaded service is waited for inside the job. When the last five requests to one model within
-ten minutes all failed, or the service refused the account, `web/provider_health.py` stops claiming
-jobs and asks one tiny question a minute until it is answered. Waiting documents say that they wait
-and lose nothing.
+A failure costs time, not pages. A 5xx, an overload, a refusal for the rate or a connection that
+could not be made pauses every request of the process, and the request is sent again for about a
+minute (`models/base.py`, `next_send`). While the service answers nobody, a request that did not
+cause the failure itself goes on asking every 30 seconds, for up to ten minutes and never past the
+job's own time: `web/worker.py` keeps three minutes and ten seconds a page to finish the file. Such
+sends cost nothing and are not counted as calls. A stop of the server, a cancel or "Delete now" ends
+the wait. After 15 seconds the document's page says that the service is slow. "Read it again" waits
+one minute only, since somebody is watching.
+
+When the last five requests to one model within ten minutes all failed, when requests have waited 90
+seconds, or when the service refused the account, `web/provider_health.py` stops claiming jobs and
+asks one tiny question a minute until it is answered. Waiting documents say that they wait.
 
 ### How a conversion ends
 

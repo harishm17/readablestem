@@ -11,6 +11,7 @@ import pymupdf
 import pytest
 
 from readablestem.config import Settings
+from readablestem.core.budget import InMemorySpendGuard, JobBudget
 from readablestem.models.base import VisionRequest
 from readablestem.models.pricing import (
     IMAGE_TOKEN_MARGIN,
@@ -79,9 +80,9 @@ def test_the_client_reserves_for_the_image_it_sends():
         def with_options(self, **_: object):
             return self
 
-    class Spy:
-        def reserve(self, amount: float, **_: object):
-            reserved.append(amount)
+    class Spy(JobBudget):
+        def reserve(self, amount_usd: float):
+            reserved.append(amount_usd)
             raise RuntimeError("stop before sending")
 
     request = VisionRequest(
@@ -95,7 +96,8 @@ def test_the_client_reserves_for_the_image_it_sends():
     from readablestem.models.anthropic_client import AnthropicVisionClient
 
     settings = Settings(_env_file=None, model_provider="anthropic", anthropic_api_key="sk-a")  # type: ignore[call-arg]
-    client = AnthropicVisionClient(settings, Spy(), client=Sdk())  # type: ignore[arg-type]
+    budget = Spy(guard=InMemorySpendGuard(cap_usd=1.0), max_usd=1.0, max_calls=1)
+    client = AnthropicVisionClient(settings, budget, client=Sdk())  # type: ignore[arg-type]
     with pytest.raises(RuntimeError, match="stop before sending"):
         client.run(request, equation_step.EquationOutput)
     flat = estimate_max_cost_usd(OPUS, n_images=1, text_chars=0, max_output_tokens=1024)
