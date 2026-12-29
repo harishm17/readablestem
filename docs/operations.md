@@ -135,7 +135,7 @@ for "how full is the volume" and the per-document figures for "what does one doc
 **What a document stores** (measured 2026-11-19 on fourteen documents of up to 100 pages): 24 KB to 1.4 MB a
 page, the most for scanned pages, and 140 MB for the largest document (100 scanned pages). From 2027-01-04 (`step_cache.ANSWERS_KEPT_FROM`, the day the privacy page gives) a finished job
 keeps the model's answers about its pages in `step_records` until the document is deleted, so that converting it
-again does not pay for them twice: 1.5 to 2.8 KB a page (measured 2026-12-26 on three corpus documents of 1, 2 and 6
+again, or converting another document with the same page, does not pay for them twice: 1.5 to 2.8 KB a page (measured 2026-12-26 on three corpus documents of 1, 2 and 6
 pages). Its other step records are deleted when it finishes (`forget_steps`) unless a Try again could improve it. The
 per-person cap does not count step records; the whole-service cap does.
 
@@ -288,7 +288,8 @@ There are two kinds of seconds, and they do not add up to each other:
   the ones the recording was made with, and the stage seconds are those of the replay.
 
 The rows are the calls of the conversion that was stored. An answer reused from an earlier
-try of the same job (`step_records`) keeps the figures of the request that made it. Money
+try of the same job (`step_records`) keeps the figures of the request that made it; one taken from
+another document of the same person has no row. Money
 spent by a try that did not finish and whose answers were not reused is on `jobs.cost_usd`
 only, so the settled dollars can be more than the steps' dollars, and the report prints
 the difference.

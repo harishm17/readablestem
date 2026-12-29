@@ -22,6 +22,13 @@ try runs. Only what was stored before this try began is given back. These answer
 job finishes (`forget`), from the day the privacy page gives for it (`ANSWERS_KEPT_FROM`):
 "Convert it again" on a finished document asks only the questions that changed.
 
+From that day a conversion (`DbStepCache(other_documents=True)`, the worker's) also looks for a
+question in the person's other finished documents (`_in_other_documents`), so a corrected file
+uploaded again asks only for the pages that changed. The answer is copied to the new job, where it
+costs nothing (`ModelCall.given_again`), and leaves with it like any other. The very file they
+already have here is read afresh (`_same_file_kept`): uploading it again is how a person asks for
+another reading.
+
 The cache never fails a conversion: a read or write that raises is logged by type and
 counts as a miss. Nothing here is logged with content. Records are document-derived and
 leave with the job.
@@ -34,11 +41,11 @@ import threading
 from datetime import UTC, date, datetime
 
 from pydantic import ValidationError
-from sqlalchemy import delete, select
-from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy import ColumnElement, delete, func, select
+from sqlalchemy.orm import Session, aliased, sessionmaker
 
 from readablestem.core.types import Element, Fix, ModelCall
-from readablestem.web.db import StepRecord, db_safe, session_scope
+from readablestem.web.db import Blob, Job, JobStatus, StepRecord, db_safe, session_scope, utcnow
 from readablestem.web.logsafe import log_event, log_exception
 
 logger = logging.getLogger(__name__)
@@ -51,6 +58,8 @@ ANSWER_SLOT = "q:"
 # it was first stated there, and the first day (UTC) a finished document keeps its page answers.
 ANSWERS_KEPT_STATED = date(2026, 12, 28)
 ANSWERS_KEPT_FROM = date(2027, 1, 4)
+# The day the page first said that another document with the same page takes a copy from then on.
+ANSWERS_COPIED_STATED = date(2026, 12, 29)
 
 
 def answers_kept() -> bool:
@@ -62,21 +71,39 @@ def _slot(key: str) -> str:
     return ANSWER_SLOT + key[:62]
 
 
+def _another_kept(other: type[Job], this: type[Job]) -> tuple[ColumnElement[bool], ...]:
+    """`other` is another document of `this` job's owner: still kept, not the sample."""
+    return (
+        other.user_id == this.user_id,
+        other.id != this.id,
+        other.is_sample.is_(False),
+        other.retain_until > utcnow(),
+    )
+
+
 class DbStepCache:
     """`StepCache` over `step_records` for one job.
 
     The job's records are read once, on first use. `store` replaces the element's record.
     `reused_usd` and `reused_calls` are what the steps given back cost when they were
     first run: the worker takes them off the new result's totals, since that spend is
-    already on the job.
+    already on the job. An answer another document paid for adds nothing to either.
+    `other_documents`: a page-level question this job has no record of is looked for in the
+    other documents of the same person, unless one of them is this very file.
     """
 
-    def __init__(self, factory: sessionmaker[Session], job_id: str) -> None:
+    def __init__(
+        self, factory: sessionmaker[Session], job_id: str, *, other_documents: bool = False
+    ) -> None:
         self._factory = factory
         self._job_id = job_id
+        self._other_documents = other_documents
+        self._others_lock = threading.Lock()
+        self._same_file: bool | None = None  # not looked at yet
         self._lock = threading.Lock()
         self._loaded: dict[str, tuple[str, dict]] | None = None
         self.reused = 0
+        self.from_others = 0  # of them, answers of the person's other documents
         self.reused_usd = 0.0
         self.reused_calls = 0
 
@@ -138,22 +165,93 @@ class DbStepCache:
     def answer(self, key: str) -> dict | None:
         with self._lock:
             found = self._records().get(_slot(key))
-        if found is None or found[0] != key:
-            return None
-        row = found[1]
+        own = found is not None and found[0] == key
+        # (An own record that is no answer, `{}`, ends the search: the question is asked.)
+        row = found[1] if found is not None and own else self._in_other_documents(key)
         try:
-            call = ModelCall.model_validate(row["call"])
+            call = ModelCall.model_validate(row["call"]) if row else None
         except (KeyError, TypeError, ValidationError):  # written by another release
+            call = None
+        if row is None or call is None:
             return None
+        if not own:
+            call = call.given_again()
+            row = {"payload": row.get("payload"), "call": call.model_dump(mode="json")}
+            self.keep(key, row)
         with self._lock:
             self.reused += 1
+            self.from_others += not own
             self.reused_usd += call.cost_usd
-            self.reused_calls += 1
+            self.reused_calls += not call.shared
         return row
 
+    def _in_other_documents(self, key: str) -> dict | None:
+        """The newest record of this question among the other documents of this job's owner:
+        finished, still kept, not the sample. A copy is not copied again: an answer goes with the
+        document that asked for it and those that took it from there. None before
+        `ANSWERS_KEPT_FROM`, and where one of the documents is the same file."""
+        if not self._other_documents or not answers_kept() or self._same_file_kept():
+            return None
+        this, other = aliased(Job), aliased(Job)
+        try:
+            with session_scope(self._factory) as session:
+                return session.scalar(
+                    select(StepRecord.fix_json)
+                    .join(other, other.id == StepRecord.job_id)
+                    .join(this, this.id == self._job_id)
+                    .where(
+                        *_another_kept(other, this),
+                        other.status == JobStatus.DONE,
+                        StepRecord.element_id == _slot(key),
+                        StepRecord.input_key == key,
+                        StepRecord.fix_json["call"]["shared"].as_boolean().is_not(True),
+                    )
+                    .order_by(StepRecord.created_at.desc())
+                    .limit(1)
+                )
+        except Exception as exc:  # the question is asked
+            log_exception(logger, "step_cache_read_failed", exc, job_id=self._job_id)
+            return None
+
+    def _same_file_kept(self) -> bool:
+        """Whether another kept document, finished or not, was made from the bytes this job was:
+        looked at once a conversion, and compared in the database, where only a file of the same
+        length is read."""
+        with self._others_lock:
+            if self._same_file is None:
+                this, other, theirs = aliased(Job), aliased(Job), aliased(Blob)
+                mine = (Blob.job_id == self._job_id, Blob.kind == "upload")
+                # (This job's file is a value here, not a join: Postgres may join on `content` by
+                # hashing it, which reads every stored upload.)
+                length = select(func.length(Blob.content)).where(*mine).scalar_subquery()
+                content = select(Blob.content).where(*mine).scalar_subquery()
+                query = (
+                    select(other.id)
+                    .join(this, this.id == self._job_id)
+                    .join(theirs, (theirs.job_id == other.id) & (theirs.kind == "upload"))
+                    .where(
+                        *_another_kept(other, this),
+                        other.status != JobStatus.FAILED,
+                        func.length(theirs.content) == length,
+                        theirs.content == content,
+                    )
+                    .limit(1)
+                )
+                try:
+                    with session_scope(self._factory) as session:
+                        self._same_file = session.scalar(query) is not None
+                except Exception as exc:  # not known: every question is asked
+                    log_exception(logger, "step_cache_read_failed", exc, job_id=self._job_id)
+                    self._same_file = True
+            return self._same_file
+
     def keep(self, key: str, row: dict) -> None:
-        # (Not added to what `answer` reads: a request this run repeats is asked again.)
+        # (Not added to what `answer` reads: a request this run repeats is asked again. Except
+        # that an answer nothing could be made of is not given twice in one run.)
         slot = _slot(key)
+        if not row:
+            with self._lock:
+                self._records()[slot] = (key, row)
         try:
             with session_scope(self._factory) as session:
                 session.execute(
@@ -179,6 +277,7 @@ class DbStepCache:
                 "steps_reused",
                 job_id=self._job_id,
                 steps=self.reused,
+                from_other_documents=self.from_others,
                 saved_usd=round(self.reused_usd, 6),
             )
 
@@ -186,7 +285,8 @@ class DbStepCache:
 def forget(session: Session, job_id: str) -> None:
     """Delete the element steps of a job that finished with nothing left to try again. Its
     page-level answers stay until the document is deleted (`ops.retention.delete_jobs`): they are
-    paid for, and good for any later conversion of the document that asks the same question. (A
+    paid for, and good for any later conversion that asks the same question, of this document or
+    of another of the same person. (A
     step's `Fix` is good for this release's code only.) Before `ANSWERS_KEPT_FROM` they go too."""
     records = delete(StepRecord).where(StepRecord.job_id == job_id)
     if answers_kept():
