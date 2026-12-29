@@ -1958,7 +1958,10 @@ class Worker:
             or retain <= self.clock()
         ):
             return snapshot
-        return carry_snapshot.read(session, source, own=own) or snapshot
+        live = carry_snapshot.read(session, source, own=own)
+        if live is not None and snapshot is not None and snapshot.same_file:
+            live.same_file = self._upload_of(session, source.id) == self._upload_of(session, job.id)
+        return live or snapshot
 
     def _upload_of(self, session: Session, job_id: str) -> bytes | None:
         return upload_of(session, job_id)
@@ -2049,12 +2052,13 @@ class Worker:
         (`carry.carry_decisions`, `carry_edits`). For a
         revised upload, also record a `ReviewEdit` per carried decision and edit and keep
         the report on the job; for a job tried again the decisions already are its own review
-        edits, so nothing is recorded. Never fails the conversion: a problem here leaves the
-        result as the pipeline made it, with every decision to be made again.
+        edits, so only a report that something was not kept is recorded. Never fails the
+        conversion: a problem here leaves the result as the pipeline made it, with every decision
+        to be made again.
 
         A result that cannot be made into a file is such a problem. The file made ahead of the
         store proves that it can (`_page_ahead`); without one it is made here, to see."""
-        from readablestem.web import carry
+        from readablestem.web import carry, carry_places
         from readablestem.web.review import rerender_job_html
 
         backup = result.model_copy(deep=True)
@@ -2074,24 +2078,31 @@ class Worker:
                     self._unchanged(session, job, earlier, [(page, box)], attempt.turned_pdf)
                 )
 
+            seen = carry_places.Matched(earlier.crops, dict(crops))
+            if earlier.own or earlier.same_file:
+                seen = carry_places.match(
+                    old, earlier.crops, earlier.edits, earlier.readings, result, crops
+                )
             edits = carry_edits.carry_structure(
                 old,
-                earlier.crops,
+                seen.old,
                 result,
-                crops,
+                seen.new,
                 earlier.edits,
                 unchanged,
                 job_pages=job.page_count or 0,
             )
             crops.update(edits.crops)
+            seen.new.update(edits.crops)
             report, changes = carry.carry_decisions(
                 old,
-                earlier.crops,
+                seen.old,
                 result,
-                crops,
+                seen.new,
                 reworded=edits.reworded,
                 made=edits.made,
                 asked=edits.asked,
+                replaced=seen.replaced,
             )
             edits.extend(
                 carry_edits.carry_omitted(old, result, unchanged, job_pages=job.page_count or 0)
@@ -2099,7 +2110,7 @@ class Worker:
             report.edits = edits.ids
             report.edits_dropped = edits.dropped
             report.edits_not_applied = edits.not_applied
-            if (changes or edits.items) and attempt.page is None and not ahead:
+            if (changes or edits.items or report.changed) and attempt.page is None and not ahead:
                 from readablestem.web import notation
 
                 with notation.in_force(self.factory, self.settings, job.id, session):
@@ -2149,6 +2160,9 @@ class Worker:
                     )
                 )
             job.carried_json = report.to_json() | {"from_name": earlier.name}
+        elif edits.lost_work or report.changed or report.removed or carry.told_again(job):
+            # Converted again, and something a person did was not kept: the job page says so.
+            job.carried_json = report.to_json() | {"from_name": earlier.name, "again": True}
         if ahead:
             return
         log_event(

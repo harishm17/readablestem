@@ -397,6 +397,12 @@ The rule is strict: a decision moves only to an item that is the same as the one
 what it shows and in what was proposed. Anything else is asked again and counted on the document
 page. A decision on the wrong equation is worse than one more question.
 
+The same is done when a document is converted again. An equation inside a line has no picture of its
+own on a page that is read whole, so in the same file it is known by its place, the words around it,
+its number among the equations of the block and the LaTeX that was read (`web/carry_places.py`). Two
+that cannot be told apart are not matched. Where another formula was read in the same place, it asks
+again. The document page says what was not kept, also after "Convert the missing items".
+
 What this needs of the earlier version is copied at upload (`web/carry_snapshot.py`), because the
 earlier document may be deleted while the new one waits. The copy goes as soon as it has been used.
 

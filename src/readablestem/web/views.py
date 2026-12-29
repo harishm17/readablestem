@@ -445,6 +445,7 @@ class CarryView:
     from_name: str
     summary: carry_rules.CarrySummary
     first_waiting: str | None = None  # review link target: the first changed or new item
+    again: bool = False  # the same document converted again, and not a revised one
 
 
 DECISION_NOUNS = {
@@ -798,9 +799,10 @@ def _owner_name(session: Session, job: Job) -> str:
 
 
 def carry_view(job: Job, result: DocumentResult) -> CarryView | None:
-    """The carry-over card's data for a revised document, or None (it revises nothing, or
-    nothing was recorded: the earlier version was gone when this one finished)."""
-    if not job.revises_job_id:
+    """The carry-over card's data for a revised document, and for one converted again that did not
+    keep everything a person did; else None."""
+    again = carry_rules.told_again(job)
+    if not job.revises_job_id and not again:
         return None
     data = job.carried_json
     name = data.get("from_name") if isinstance(data, dict) else None
@@ -812,7 +814,7 @@ def carry_view(job: Job, result: DocumentResult) -> CarryView | None:
     waiting = [
         i for i in [*summary.changed_ids, *summary.new_ids] if i in fixes and fixes[i].pending
     ]
-    return CarryView(name, summary, waiting[0] if waiting else None)
+    return CarryView(name, summary, waiting[0] if waiting else None, again)
 
 
 def _carried_ids(job: Job) -> frozenset[str]:

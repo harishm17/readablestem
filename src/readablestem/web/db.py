@@ -233,7 +233,8 @@ class Job(Base):
     # carried over (`web.carry`), not a foreign key (the earlier version may be deleted
     # first), and what happened to them: element ids and counts, never text
     # (`carry.CarryReport.to_json`, with "from_name", the earlier file's name, shown to the
-    # owner only). Both document-derived: deleted with the job.
+    # owner only). A job converted again that did not keep every decision has one too, with
+    # "again". Both document-derived: deleted with the job.
     revises_job_id: Mapped[str | None] = mapped_column(String(32))
     carried_json: Mapped[dict | None] = mapped_column(JSON)
     # "Try again" (T3-1, `web.retry`): how many times the person asked for a stopped or
