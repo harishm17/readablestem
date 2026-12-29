@@ -25,6 +25,8 @@
   sixteen (10,000 shapes).
 - A page that is one large table with a border round each cell, as a printed spreadsheet has, converts two to six
   times faster, and a drawing of thousands of shapes over each other is laid out in seconds.
+- Several PDFs in one upload, or two people uploading at once, are checked about twice as fast, and each
+  conversion takes about a second less: the image now carries Python's own library compiled.
 - A page whose reading holds nothing is asked again, and no longer stops the whole document.
 - From 4 January 2027, pages that are the same as in another document you still have here are not read again, so a
   corrected version is read only on the pages that changed. The very same file, uploaded again
