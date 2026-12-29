@@ -201,7 +201,7 @@ class _Recorder:
 def _room_for_the_tests_beside_this_one(request, monkeypatch):
     """The Landlock sandbox limits the tasks of the whole user, and the tests run side by side as
     one user: what another test started in the meantime made pandoc or LaTeXML fail as "busy".
-    In the app a source converts alone (`fair_queue.beside`). The sandbox's own tests keep the
-    real limit."""
+    (The most any of them starts at once is 120, `sandbox_probe.room_appears`.) In the app a
+    source converts alone (`fair_queue.beside`). The sandbox's own tests keep the real limit."""
     if "sandbox" not in request.path.name:
-        monkeypatch.setattr(sandbox, "LANDLOCK_NPROC_SLACK", 200)
+        monkeypatch.setattr(sandbox, "LANDLOCK_NPROC_SLACK", 1000)

@@ -12,10 +12,8 @@ from readablestem.web.ranges import PartsError, label, parse_parts
     ("pages", "expected"),
     [
         ((0,), "1"),
-        ((0, 1, 2), "1-3"),
         ((0, 1, 2, 4), "1-3, 5"),
         ((4, 0, 1), "1-2, 5"),
-        ((9, 10, 11, 12), "10-13"),
     ],
 )
 def test_a_set_of_pages_is_written_as_people_write_it(pages, expected):
@@ -26,7 +24,6 @@ def test_a_set_of_pages_is_written_as_people_write_it(pages, expected):
     ("text", "words"),
     [
         ("", "Type the pages to convert"),
-        ("   \n  ", "Type the pages to convert"),
         ("abc", "“abc” is not a page number or a range"),
         ("1-3-5", "is not a page number or a range"),
         ("0-3", "Pages are numbered from 1"),

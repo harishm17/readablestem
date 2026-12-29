@@ -13,7 +13,6 @@ from readablestem.core.types import ModelCall, Outcome
 from readablestem.models.base import VisionRequest
 from readablestem.models.fake import FakeVisionClient
 from readablestem.models.router import (
-    RETRYABLE,
     FallbackBudgetExceeded,
     call_with_fallback,
     calls_made,
@@ -49,13 +48,12 @@ def summary(calls: list[ModelCall]) -> list[tuple[str, str, bool, int]]:
     return [(c.model, c.outcome, c.is_fallback, c.attempt) for c in calls]
 
 
-@pytest.mark.parametrize("outcome", sorted(RETRYABLE))
-def test_retryable_failure_falls_back_once(outcome: Outcome):
-    client = fake({MAIN_MODEL: outcome})
+def test_retryable_failure_falls_back_once():
+    client = fake({MAIN_MODEL: "timeout"})
     request = make_request()
     parsed, calls = call_with_fallback(client, request, Out, settings=SETTINGS)
     assert parsed == Out.model_validate(ANSWER)
-    assert summary(calls) == [(MAIN_MODEL, outcome, False, 1), (CHEAP_MODEL, "ok", True, 2)]
+    assert summary(calls) == [(MAIN_MODEL, "timeout", False, 1), (CHEAP_MODEL, "ok", True, 2)]
     # The fallback request is the same request with only the model swapped.
     assert client.requests[1] == dataclasses.replace(request, model=CHEAP_MODEL)
 

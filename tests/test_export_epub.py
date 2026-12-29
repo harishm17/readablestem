@@ -19,7 +19,7 @@ from defusedxml import ElementTree
 import readablestem.cli.main as cli
 from readablestem.pipeline import export_epub as ee
 from readablestem.pipeline.export_canvas import CanvasExportError, _parse
-from test_export_canvas import DATA_URI, source_html, source_ids
+from test_export_canvas import DATA_URI, source_html
 
 XHTML = "{http://www.w3.org/1999/xhtml}"
 OPF = "{http://www.idpf.org/2007/opf}"
@@ -76,9 +76,9 @@ PAGE = (
 # --------------------------------------------------------------------- every document
 
 
-@pytest.fixture(params=source_ids())
+@pytest.fixture
 def made(request):
-    html = source_html(request.param)
+    html = source_html(getattr(request, "param", "demo"))
     export, parts = make(html)
     return html, export, parts
 
@@ -123,6 +123,7 @@ def test_links_ids_and_images_resolve(made):
     assert b"data:" not in parts[ee.CONTENT]
 
 
+@pytest.mark.parametrize("made", ["demo", "golden/flags_off_problem_set"], indirect=True)
 def test_maths_images_and_headings_are_kept(made):
     html, export, parts = made
     source = _parse(html)

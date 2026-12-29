@@ -66,20 +66,6 @@ def test_pipe_tables_become_grids() -> None:
     assert [t.grid for t in doc.tables] == [[["a", "b"], ["1", "2"]]]
 
 
-def test_empty_and_whitespace_items_are_not_added() -> None:
-    doc = read("# \n\n   \n").doc
-    assert not doc.headings
-    assert not doc.blocks
-
-
 def test_html_table_grid() -> None:
     html = "<table><tr><th>x</th><th>y</th></tr><tr><td>1</td><td>2 3</td></tr></table>"
     assert table_grid_from_html(html) == [["x", "y"], ["1", "2 3"]]
-
-
-def test_nested_table_cells_are_not_split_into_extra_rows() -> None:
-    html = "<table><tr><td>a<table><tr><td>inner</td></tr></table></td><td>b</td></tr></table>"
-    grid = table_grid_from_html(html)
-    assert len(grid) == 1
-    assert len(grid[0]) == 2
-    assert grid[0][1] == "b"

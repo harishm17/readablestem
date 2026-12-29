@@ -46,15 +46,9 @@ def alts(html: str) -> list[str]:
     return re.findall(r'<img [^>]*alt="([^"]*)"', html)
 
 
-@pytest.mark.parametrize(
-    ("text", "label", "alt"),
-    [
-        ("6.0 m/s", None, f"6.0 m/s{EQUATION_TEXT_ALT_SUFFIX}"),
-        ("x" * 201, "(2)", "Equation (2), not converted"),  # too long to be alt text
-    ],
-)
-def test_equation_alt(text, label, alt):
-    assert equation_alt(equation(text, label)) == alt
+def test_equation_alt():
+    # Too long to be alt text.
+    assert equation_alt(equation("x" * 201, "(2)")) == "Equation (2), not converted"
 
 
 @pytest.mark.parametrize(

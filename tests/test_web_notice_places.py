@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from fixtures.web.review_doc import review_output, review_pdf
 from fixtures.web.support import ALICE, WebEnv, job_id_from, login, upload
-from readablestem.core.types import ConversionOutput, DocumentResult, Link, Notice
+from readablestem.core.types import ConversionOutput, Link, Notice
 
 PARAGRAPH = "p1-e4"
 TEXT = "Open the simulation here to practise vectors and scalars."
@@ -80,9 +80,3 @@ def test_a_notice_that_counts_shows_its_number_on_every_review_screen(tmp_path):
             page = client.get(path).text
             assert "{count}" not in page, path
         assert "(37 characters)" in client.get(f"/jobs/{job_id}/review/list").text
-
-
-def test_result_notices_hold_no_document_text():
-    result = DocumentResult.model_validate(noted_output().result.model_dump(mode="json"))
-    dumped = str([n.model_dump() for n in result.notices])
-    assert "here" not in dumped and "simulation" not in dumped

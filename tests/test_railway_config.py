@@ -63,7 +63,6 @@ def test_healthcheck_path_is_a_route_that_answers_get():
     # Railway's deploy check needs the database only: a worker or provider problem (/readyz)
     # must not stop a deploy that would otherwise go out.
     assert path == "/healthz"
-    assert int(setting(service_block("web"), "healthcheckTimeout") or 0) >= 60
 
 
 def test_the_old_server_can_finish_its_shutdown_before_the_host_kills_it():

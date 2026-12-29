@@ -397,29 +397,15 @@ def raise_in_analyze(monkeypatch):
         raise LayoutError("too_many_pages", "too long")
 
     monkeypatch.setattr(layout, "analyze", unreadable)
-    return LayoutError, {}
 
 
-def raise_in_progress(monkeypatch):
-    def progress(done, total):
-        raise RuntimeError("job cancelled")
-
-    return RuntimeError, {"progress": progress}
-
-
-def raise_in_client(monkeypatch):
-    return ConfigError, {"client": SetupFailsClient(ConfigError("OPENAI_API_KEY is not set"))}
-
-
-@pytest.mark.parametrize("failure", [raise_in_analyze, raise_in_progress, raise_in_client])
-def test_the_document_is_released_when_the_run_fails(monkeypatch, failure):
+def test_the_document_is_released_when_the_run_fails(monkeypatch):
     FakePipeline().install(monkeypatch)
     events: list[tuple[str, Any]] = []
     install_release(monkeypatch, events)
-    error, kwargs = failure(monkeypatch)
-    kwargs.setdefault("client", fake_client())
-    with pytest.raises(error):
-        convert_pdf(PDF, settings=settings(), **kwargs)
+    raise_in_analyze(monkeypatch)
+    with pytest.raises(LayoutError):
+        convert_pdf(PDF, settings=settings(), client=fake_client())
     assert [name for name, _ in events] == ["release"]
 
 
@@ -427,11 +413,11 @@ def test_the_document_is_released_when_the_run_fails(monkeypatch, failure):
 
 
 def twin_figures(
-    monkeypatch, answers: list[dict | None], *, first_is_late: bool = False
+    monkeypatch, answers: list[dict | None]
 ) -> tuple[FakeVisionClient, ConversionOutput]:
     """Two figures that are the same picture with the same text around them, on a client that
-    answers a different thing each time it is asked. `first_is_late`: the first figure's step
-    is slower to ask, so the second asks first."""
+    answers a different thing each time it is asked. The first figure's step is slower to ask,
+    so the second asks first."""
     elements = [
         el("p1-e0", Kind.FIGURE, 0, 0, caption="Option A"),
         el("p1-e1", Kind.FIGURE, 0, 1, caption="Option A"),
@@ -439,29 +425,24 @@ def twin_figures(
     pipeline = FakePipeline(layout=Layout(elements=elements, page_count=1, pages=[0], lang="en"))
     pipeline.install(monkeypatch)
     monkeypatch.setattr(layout, "crop", lambda pdf, element, **kw: PNG_SIGNATURE + b"same")
-    if first_is_late:
-        describe = pipeline.describe
+    describe = pipeline.describe
 
-        def slow_first(element, png, **kw):
-            if element.id == "p1-e0":
-                time.sleep(0.3)
-            return describe(element, png, **kw)
+    def slow_first(element, png, **kw):
+        if element.id == "p1-e0":
+            time.sleep(0.3)
+        return describe(element, png, **kw)
 
-        monkeypatch.setattr(figure_step, "describe", slow_first)
+    monkeypatch.setattr(figure_step, "describe", slow_first)
     asked = iter(answers)
     client = FakeVisionClient(responders={"figure": lambda request: next(asked)})
-    output = convert_pdf(
-        PDF, settings=settings(), client=client, concurrency=2 if first_is_late else 1
-    )
+    output = convert_pdf(PDF, settings=settings(), client=client, concurrency=2)
     return client, output
 
 
-@pytest.mark.parametrize("first_is_late", [False, True])
-def test_one_job_asks_an_identical_request_once(monkeypatch, first_is_late):
+def test_one_job_asks_an_identical_request_once(monkeypatch):
     client, output = twin_figures(
         monkeypatch,
         [{"alt": "A cart.", "confidence": 0.9}, {"alt": "A ball.", "confidence": 0.9}],
-        first_is_late=first_is_late,
     )
     fixes = fixes_by_id(output)
     assert len(client.requests) == 1

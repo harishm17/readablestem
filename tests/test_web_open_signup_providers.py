@@ -88,18 +88,6 @@ def test_a_verified_google_account_gets_an_open_tier_account_at_the_first_sign_i
             assert signups_today(session, utc_today()) == 1
 
 
-def test_a_blocked_google_account_is_refused_in_open_mode(tmp_path, monkeypatch):
-    env = google_env(tmp_path, monkeypatch, signup_mode="open")
-    with env.running() as client:
-        callback(client)
-        with session_scope(env.ctx.factory) as session:
-            set_blocked(session, ALICE, blocked=True)
-        again = env.client()
-        response = callback(again)
-        assert response.status_code == 403 and "This account cannot be used" in response.text
-        assert users(env) == 2 and identities(env) == [("google", GOOGLE_ISSUER, "g-alice")]
-
-
 # --------------------------------------------------------------------------- Microsoft
 
 

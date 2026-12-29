@@ -6,10 +6,9 @@ where the case came from. Nothing here copies a real course file: every page is 
 text written for the test.
 
 Most builders give the same bytes on every run, and `recorded.json` holds the SHA-256 of
-each. `tests/workflows/test_corpus_manifest.py` builds every file twice, once in this process
-and once in a new one, and compares both to the record. The hashes are those of the locked
-environment (PyMuPDF from `uv.lock`); a PyMuPDF upgrade that changes them re-records them in
-the same change (`uv run python tests/workflows/builders/record.py`).
+each. The hashes are those of the locked environment (PyMuPDF from `uv.lock`); a PyMuPDF
+upgrade that changes them re-records them in the same change
+(`uv run python tests/workflows/builders/record.py record`).
 
 A few files cannot be byte-stable: an encrypted PDF carries a fresh random key each time.
 Those say why in `unstable` and give a `check` that reads the bytes and raises when the
@@ -46,7 +45,7 @@ class Fixture:
     shows: str  # what the file is for, in one line
     unstable: str = ""  # why two runs differ, when they do
     check: Callable[[bytes], None] | None = None  # for an unstable file: raises when wrong
-    slow: bool = False  # takes seconds: built only under the `slow` marker
+    slow: bool = False  # takes seconds: `record.py hashes` leaves it out without `--slow`
 
 
 FIXTURES: dict[str, Fixture] = {}

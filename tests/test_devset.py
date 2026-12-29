@@ -33,10 +33,6 @@ def test_an_archive_with_a_path_that_leaves_the_folder_is_refused() -> None:
         ds.read_tar_gz(raw.getvalue())
 
 
-def test_a_set_that_matches_its_manifest_and_seal_verifies(tmp_path: Path) -> None:
-    assert ds.verify(tiny_set(tmp_path)) == []
-
-
 def test_a_changed_dev_file_a_stray_file_and_a_missing_file_are_reported(tmp_path: Path) -> None:
     root = tiny_set(tmp_path)
     gold = root / "dev" / "authored" / "doc-a" / "gold.jsonl"

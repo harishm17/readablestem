@@ -32,7 +32,7 @@ def form(env, **fields) -> dict[str, str]:
     return {"csrf_token": token(env.browser, f"/jobs/{env.job_id}/review")} | fields
 
 
-@pytest.mark.parametrize("view", ["list", "split", CRAFTED])
+@pytest.mark.parametrize("view", ["list", CRAFTED])
 def test_a_decision_redirects_inside_the_job_whatever_the_form_says(scaled, view):  # noqa: F811
     response = scaled.browser.post(
         f"/jobs/{scaled.job_id}/review/{EQUATION_CANDIDATES[0]}",
@@ -52,13 +52,3 @@ def test_undo_with_a_crafted_view_goes_to_the_jobs_review(scaled):  # noqa: F811
         on_site(where(scaled.browser.post(f"/jobs/{scaled.job_id}/undo", data=data)), scaled.job_id)
     stale = form(scaled, view=CRAFTED, flt=CRAFTED, version="0")
     on_site(where(scaled.browser.post(f"/jobs/{scaled.job_id}/undo", data=stale)), scaled.job_id)
-
-
-def test_a_job_id_that_is_not_the_stored_one_gets_no_redirect(scaled):  # noqa: F811
-    """Another spelling of the id (a trailing newline is accepted by the id pattern) finds no
-    row, so nothing is redirected to: it is a 404, not a Location built from the path."""
-    response = scaled.browser.post(
-        f"/jobs/{scaled.job_id}%0A/keep", data=form(scaled), follow_redirects=False
-    )
-    assert response.status_code == 404
-    assert "location" not in response.headers

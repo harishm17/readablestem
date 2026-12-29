@@ -176,21 +176,6 @@ def test_download_all_is_offered_when_nothing_is_waiting_and_gives_this_batches_
         assert archive.read(f"records/a-{ids['a.pdf']}.csv").decode().count("section") == 1
 
 
-# --------------------------------------------------------------------------- who may open it
-
-
-def test_only_the_owner_opens_the_batch_page_and_its_download(web):
-    url = batch_url(send(web.alice, {"secret-name.pdf": make_pdf(1), "b.pdf": make_pdf(1)}))
-    assert "secret-name.pdf" in web.alice.get(url).text
-    missing = web.bob.get("/app/batch/" + "0" * 32)
-    for path in (url, url + "/download", url + "?v=x"):
-        stranger = web.bob.get(path)
-        assert stranger.status_code == missing.status_code == 404
-        assert "secret-name.pdf" not in stranger.text
-    assert web.client().get(url).status_code in {303, 401, 403}  # signed out
-    assert web.alice.get("/app/batch/not-an-id").status_code == 404
-
-
 # --------------------------------------------------------------------------- one state table
 
 

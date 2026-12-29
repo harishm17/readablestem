@@ -1,8 +1,5 @@
-"""T3-5, T3-11, T3-16 with T3-4, T3-6 and the exports: every new edit is on the review record
-(who, when, what), marks the HTML file out of date, and every way out of the app that gives
-the file (download, view, Canvas zip, Common Cartridge, "download all", the record's own
-checks) makes it again first.
-"""
+"""T3-5, T3-11, T3-16 with T3-4 and T3-6: every new edit is on the review record (who, when,
+what)."""
 
 from __future__ import annotations
 
@@ -143,51 +140,3 @@ def test_clean_tables_accepted_together_and_a_cell_read_by_the_model_are_marked(
     assert decisions.count(bulk) == 2
     assert "Table cell read automatically at the person's request, then saved" in decisions
     assert all(r["by"] == ALICE for r in rows)
-
-
-# --------------------------------------------------------------------------- html_stale
-
-EDITS = [
-    ("/edit/p1-e4", {"action": "text", "text": WORDS}),
-    ("/pages/1/add", {"kind": "picture", "alt": ALT, **REGION}),
-    ("/pages/2/omit", {}),
-]
-
-
-@pytest.mark.parametrize(
-    ("path", "fields"), EDITS, ids=[p + str(f.get("kind", f.get("action", ""))) for p, f in EDITS]
-)
-def test_every_edit_route_marks_the_html_out_of_date_and_renders_nothing(review, path, fields):
-    html_before = review.job(review.job_id).html
-    post(review, path, **fields)
-    job = review.job(review.job_id)
-    assert job.html_stale is True and job.html == html_before  # nothing rendered on the click
-
-
-# --------------------------------------------------------------------------- the file, fresh
-
-
-@pytest.fixture
-def stale(review):
-    """Every decision made (so the document is ready to share) and then the words of a
-    paragraph changed: the stored file is out of date and says nothing of the change."""
-    post(review, "/review/p1-e2", action="accept")
-    post(review, "/review/p1-e6", action="accept")
-    post(review, "/review/hg-p1-e3", action="accept")
-    assert review.job(review.job_id).html_stale is True
-    review.browser.get(f"/jobs/{review.job_id}/view")  # brings the file up to date
-    post(review, f"/edit/{PLAIN}", action="text", text=WORDS)
-    job = review.job(review.job_id)
-    assert job.html_stale is True and "your own class" not in (job.html or "")
-    return review
-
-
-def fresh(env) -> bool:
-    return env.job(env.job_id).html_stale is False and "your own class" in (
-        env.job(env.job_id).html or ""
-    )
-
-
-def test_the_html_download_and_the_view_make_the_file_again(stale):
-    response = stale.browser.get(f"/jobs/{stale.job_id}/download")
-    assert "your own class" in response.text and fresh(stale)

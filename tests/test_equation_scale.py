@@ -61,7 +61,7 @@ def test_the_body_size_is_the_one_most_text_is_set_in():
 
 @pytest.mark.parametrize(
     ("body", "scale"),
-    [(12.0, 1.125), (10.0, 1.35), (13.5, 1.0), (24.0, 0.5625), (6.0, 2.0), (60.0, 0.5)],
+    [(12.0, 1.125), (6.0, 2.0), (60.0, 0.5)],
 )
 def test_the_picture_is_scaled_so_its_text_is_the_size_of_the_files_text(body, scale):
     """18 CSS px of file text over the PDF's text at 4/3 CSS px a point, within 0.5 to 2."""

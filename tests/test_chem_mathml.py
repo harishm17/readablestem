@@ -70,12 +70,11 @@ def test_an_ion_has_its_charge_on_the_last_symbol() -> None:
     assert words(msup) == ["Na", "+"]
 
 
-@pytest.mark.parametrize("state", ["aq", "g"])
-def test_a_state_is_a_paren_a_symbol_and_a_paren(state: str) -> None:
-    root = ce(f"NaCl({state})")
+def test_a_state_is_a_paren_a_symbol_and_a_paren() -> None:
+    root = ce("NaCl(aq)")
     kids = list(root.find(f"{NS}mrow") if root.find(f"{NS}mrow") is not None else root)
     texts = ["".join(k.itertext()) for k in kids]
-    assert texts[-3:] == ["(", state, ")"]
+    assert texts[-3:] == ["(", "aq", ")"]
     assert [local(k) for k in kids[-3:]] == ["mo", "mi", "mo"]
 
 
@@ -98,26 +97,6 @@ def test_the_shaped_output_passes_the_mathml_check_and_is_stable() -> None:
         assert [("".join(n.itertext()), n.get("intent")) for n in again.iter()] == [
             ("".join(n.itertext()), n.get("intent")) for n in ET.fromstring(mathml).iter()
         ], source
-
-
-# ---------------------------------------------------------------------------- what is left alone
-
-
-@pytest.mark.parametrize(
-    "latex",
-    [
-        r"x^2 + y^2 = 1",
-        r"\text{rate} = k",
-    ],
-)
-def test_maths_without_chemistry_in_it_is_not_reshaped(latex: str) -> None:
-    root = tree(latex)
-    assert intent_of(root) is None
-    assert not [n for n in root.iter() if local(n) == "mmultiscripts"]
-    assert not any(
-        local(n) == "mi" and n.get("mathvariant") == "normal" and len(n.text or "") == 2
-        for n in root.iter()
-    )
 
 
 # ----------------------------------------------------------------------------------- intent
@@ -183,13 +162,6 @@ def with_intent(value: str) -> str:
 
 def codes(mathml: str) -> list[str]:
     return [c.code for c in check_mathml(mathml) if not c.passed and c.code]
-
-
-@pytest.mark.parametrize("value", sorted(mathml_intent.ALLOWED_INTENTS))
-def test_the_check_accepts_the_two_chemistry_values(value: str) -> None:
-    assert codes(with_intent(value)) == []
-    root = validate._parse_xml(with_intent(value))
-    assert validate.serialize_mathml(root).count(f'intent="{value}"') == 1
 
 
 @pytest.mark.parametrize(

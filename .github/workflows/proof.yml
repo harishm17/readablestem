@@ -1,7 +1,7 @@
 name: Proof
 
-# The public proof (docs/proof.md), pinned to the tag proof-heldout-2026-10 (Makefile PROOF_TAG;
-# tests/test_proof_pin.py keeps the names equal). `make proof` at the tag replays the recorded run
+# The public proof (docs/proof.md), pinned to the tag proof-heldout-2026-10 (the Makefile's
+# PROOF_TAG names it too: change both together). `make proof` at the tag replays the recorded run
 # and must write the committed PROOF.md. The job checks out the tag's own code and lockfile, so no
 # change on a branch can alter its result; only drift outside the repository can (a runner image, a
 # package index, the table model's download). So it runs weekly and by hand, never on a pull

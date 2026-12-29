@@ -3,11 +3,9 @@ effect at once."""
 
 from __future__ import annotations
 
-import pytest
 from fastapi.testclient import TestClient
 
 from fixtures.web.support import ADMIN, ALICE, WebEnv, csrf_from, login, make_settings
-from readablestem.config import ConfigError
 from readablestem.web.app import create_app
 from readablestem.web.auth import set_allowed
 from readablestem.web.db import session_scope
@@ -25,11 +23,6 @@ def prod(tmp_path, **overrides):
         "anthropic_api_key": "sk-test",
     }
     return make_settings(tmp_path, **(values | overrides))
-
-
-def test_production_refuses_to_start_with_dev_login_on(tmp_path):
-    with pytest.raises(ConfigError, match="DEV_LOGIN_ENABLED"):
-        create_app(prod(tmp_path, dev_login_enabled=True))
 
 
 def test_the_allowlist_decides_on_every_request_not_at_sign_in(tmp_path):

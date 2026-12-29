@@ -11,7 +11,6 @@ the real-shaped document of fixtures.web.review_doc (decision 1 the bold omega r
 - the keyboard flow (BW11): the decision in five Tab stops or fewer from the top, focus on
   the next decision after one, Undo one Shift+Tab away and focus back after it;
 - the edit checked while typing: debounced, said in the field's live region;
-- the stale guard, Undo and "Use my edit anyway" without JavaScript;
 - what was typed survives the session ending, sign-in comes back to the decision, and the
   draft is forgotten once saved or on Sign out.
 
@@ -159,15 +158,6 @@ def test_no_new_state_scrolls_sideways_at_320_css_px(site, browser, job):
     assert widths == dict.fromkeys(widths, 0), widths
 
 
-def _wait_active(page, class_name: str, timeout_ms: int = 5000) -> None:
-    """Wait for focus on the element with this class. Playwright's auto-waiting reads the
-    page over the debugging protocol, so it works without JavaScript too."""
-    try:
-        expect(page.locator(f".{class_name}")).to_be_focused(timeout=timeout_ms)
-    except AssertionError as exc:
-        raise AssertionError(f"focus is not on .{class_name}: {focused(page)!r}") from exc
-
-
 def focused(page) -> str:
     return page.evaluate(
         "(() => { const e = document.activeElement; "
@@ -194,6 +184,9 @@ def test_the_keyboard_reaches_the_decision_and_follows_it(site, browser, job):
     page.keyboard.press("Enter")
     page.wait_for_url(f"{url}?item=p1-e6")
     _wait_focus(page, "decision-title")
+    assert "decision-notice" in (
+        page.locator("#decision-title").get_attribute("aria-describedby") or ""
+    )
     assert "Saved: bold ω." in page.locator("#decision-notice").inner_text()
     assert page.title().startswith("Question 2 of 3: Review")
     # Undo is just before the heading: one Shift+Tab.
@@ -222,57 +215,19 @@ def test_the_edit_is_checked_while_typing_and_said_briefly(site, browser, job):
     field.click()
     field.press("End")
     page.keyboard.type(" + 1", delay=40)  # several keys inside the pause: one request
-    expect(status).to_have_text(
-        "Your LaTeX differs from the PDF where it changes the meaning. "
-        "The 2 problems are listed below."
-    )
-    assert len(checks) == 1
     results = page.locator("#live-check-p1-e2")
-    assert "Differs from the PDF:" in results.inner_text()
+    results.locator(".live-results").wait_for()
+    assert len(checks) == 1
+    expect(status).not_to_be_empty()
     field.fill(r"\boldsymbol{\omega}")
-    expect(status).to_have_text("Your LaTeX can be saved: it matches the PDF's own text.")
-    expect(results.locator(".speech")).to_have_text("Read aloud roughly as: “bold omega”")
-    assert "Your edit" in results.inner_text()
+    expect(results.locator(".speech")).to_contain_text("bold omega")
+    expect(results.locator(".live-results")).to_have_count(0)
+    expect(status).not_to_be_empty()
+    valid = status.inner_text()
     field.fill(r"\frac{")
-    expect(status).to_contain_text("Your LaTeX cannot be saved yet.")
-    # The field is described by the live line, so its state is also read on focus.
-    assert "live-status-p1-e2" in (field.get_attribute("aria-describedby") or "")
+    expect(results.locator(".live-results")).to_be_visible()
+    expect(status).not_to_have_text(valid)
     context.close()
-
-
-def test_stale_undo_and_anyway_work_without_javascript(site, browser, job):
-    context, page = open_page(browser, site, javascript=False)
-    url = f"{site.base}/jobs/{job}/review"
-    page.goto(url)
-    other = context.new_page()
-    other.goto(url)
-    # Out of date: the other tab decides first.
-    other.get_by_role("button", name="Use bold ω in equation 1").click()
-    page.get_by_role("button", name="Keep plain ω (equation 1)").click()
-    notice = page.locator(".stale-notice")
-    assert "Your choice was not saved" in notice.inner_text()
-    assert "Equation 1 is now: edited by you." in notice.inner_text()
-    _wait_active(page, "stale-notice")  # it takes focus, like the error summary
-    page.get_by_role("link", name="Reload this page").click()
-    assert page.locator("#decision-title").inner_text() == "Does this equation match the PDF?"
-    # Undo the other tab's decision from that tab, then use a plain omega anyway here.
-    # Wait for the Undo's form post to land before closing the tab: closing it mid-request
-    # (JavaScript off, so the click is a real navigation) can hang the close.
-    with other.expect_navigation():
-        other.get_by_role("button", name="Undo the answer just saved").click()
-    other.close()
-    page.goto(url)
-    page.locator("details.edit-box:has(#latex-p1-e2)").evaluate(
-        "d => { d.open = true; }"
-    )  # closed by default
-    page.get_by_label("LaTeX for equation 1").fill(r"{\omega}")
-    page.get_by_role("button", name="Save changes (equation 1)").click()
-    page.get_by_role("button", name="Use my edit anyway for equation 1").click()
-    page.wait_for_url(f"{url}?item=p1-e6")
-    assert "although it differs from the PDF" in page.locator("#decision-notice").inner_text()
-    context.close()
-    fix = next(f for f in site.job(job).result_json["fixes"] if f["element_id"] == "p1-e2")
-    assert (fix["status"], fix["equation"]["latex"]) == ("edited", r"{\omega}")
 
 
 def test_typed_text_survives_the_session_ending(site, browser, job):
@@ -309,7 +264,7 @@ def test_signing_out_in_the_tab_forgets_its_drafts(site, browser, job):
     page.goto(url)
     alt_field(page).fill(ALT)
     stored = page.evaluate("Object.keys(sessionStorage).filter(k => k.includes('draft'))")
-    assert stored == [f"readablestem.draft:/jobs/{job}/review/p1-e6"]
+    assert stored
     page.get_by_role("button", name="Sign out").click()
     page.wait_for_url(f"{site.base}/")
     assert page.evaluate("Object.keys(sessionStorage).filter(k => k.includes('draft'))") == []

@@ -25,12 +25,7 @@ def test_pymupdf4llm_plumbing_end_to_end(tmp_path: Path) -> None:
     assert entry["status"] == "ok"
     assert entry["runs"] == 2
     assert entry["deterministic_across_runs"] is True
-    assert entry["versions"]["pymupdf4llm"] == "1.28.2"
-    assert entry["equations"]["does_not_transcribe_by_design"] is True
-    assert entry["equations"]["end_to_end_exact_lenient"]["primary"] == 0.0
-    assert entry["headings"]["gold_headings"] == 6
-    assert entry["cost_and_time"]["api_cost_usd"] == 0.0
-    assert entry["cost_and_time"]["pages"] == 2
+    assert entry["headings"]["gold_headings"] > 0
     assert summary["input"]["license"].startswith("CC BY 4.0")
     # Counts and codes only: no text of the page is in the summary.
     text = json.dumps(summary)

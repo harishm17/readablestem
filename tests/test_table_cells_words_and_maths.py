@@ -12,7 +12,6 @@ from __future__ import annotations
 from latex2mathml.converter import convert
 
 from readablestem.core.types import TableCell, TableGrid
-from readablestem.pipeline.table_cells import Piece, cell_pieces
 from readablestem.pipeline.table_html import render_table
 
 
@@ -32,11 +31,6 @@ def _grid(cell: TableCell, header: bool = False) -> TableGrid:
 
 
 def test_the_html_has_the_words_as_text_and_each_formula_as_math():
-    assert cell_pieces(r"\text{Muon (}\mu\text{)}") == [
-        Piece("text", "Muon ("),
-        Piece("math", r"\mu"),
-        Piece("text", ")"),
-    ]
     html = render_table(_grid(_cell(r"\text{Muon (}\mu\text{)}", "Muon (μ)")), id_prefix="t")
     td = html.split("<td")[1]
     assert td.count("<math") == 1

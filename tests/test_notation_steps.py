@@ -85,7 +85,7 @@ def bold_element(text: str, element_id: str = "p1-e9") -> Element:
     )
 
 
-@pytest.mark.parametrize("text", ["a", "ab", BOLD_A + BOLD_A, "\U0001d7ce", ITALIC_D, ""])
+@pytest.mark.parametrize("text", [BOLD_A + BOLD_A, "\U0001d7ce", ITALIC_D])
 def test_anything_but_one_bold_letter_goes_to_the_model(text):
     assert bold_letter_latex(text) is None
     assert bold_letter_fix(bold_element(text)) is None

@@ -33,7 +33,7 @@ from readablestem.pipeline import export_epub as ee
 from readablestem.pipeline.assemble import ABOUT_TITLE, CONTACT
 from readablestem.pipeline.export_canvas import _parse, export_canvas
 from readablestem.web import listen
-from test_export_canvas import DATA_URI, source_html, source_ids
+from test_export_canvas import DATA_URI, source_html
 
 pytestmark = pytest.mark.skipif(not ed.available(), reason="pandoc is not installed")
 
@@ -94,13 +94,14 @@ def page():
 # --------------------------------------------------------------------- every document
 
 
-@pytest.fixture(params=source_ids())
+@pytest.fixture
 def made(request):
-    html = source_html(request.param)
+    html = source_html(getattr(request, "param", "demo"))
     export = ed.export_docx(html)
     return html, export, open_docx(export.data)
 
 
+@pytest.mark.parametrize("made", ["demo", "latex/calculus_notes.pdf"], indirect=True)
 def test_every_equation_is_a_native_equation(made):
     html, export, document = made
     equations = list(document.element.body.iter(f"{M}oMath"))

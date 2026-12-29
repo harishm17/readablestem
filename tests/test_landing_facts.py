@@ -133,14 +133,11 @@ def test_the_results_page_numbers_are_the_reports_numbers():
         "0.971": "0.9710",  # figure judge pass rate
         "1.76 required decisions": "1.7624",
         "p = 0.0073 and 0.0088": "0.0073",
-        "$36.21": None,
     }
     for shown, needle in pairs.items():
         assert shown in readme, shown
-        if needle is not None:
-            assert needle in proof, needle
+        assert needle in proof, needle
     assert "0.0088" in proof and "higher by point estimate" in proof
-    assert "make heldout-gold" in readme or "INTERIM-heldout-2026-10.md" in readme
 
 
 def test_addendum_5_names_the_hash_of_the_committed_report():

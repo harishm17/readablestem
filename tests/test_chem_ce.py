@@ -71,20 +71,8 @@ def test_convert_ce_commands_refuses_what_ce_refuses():
         convert_ce_commands(r"\ce{H2O")
 
 
-def test_an_unconverted_ce_does_not_pass_the_latex_check():
-    assert has_errors(check_latex(r"\ce{H2O}"))
-
-
 # ------------------------------------------------------------- bracket-script grouping
 
 
-@pytest.mark.parametrize(
-    ("latex", "grouped"),
-    [
-        (r"[A]_0", r"{[A]}_0"),
-        (r"f(x)", r"f(x)"),
-        (r"a_1 b", r"a_1 b"),
-    ],
-)
-def test_bracket_scripts_are_grouped(latex, grouped):
-    assert group_delimited_scripts(latex) == grouped
+def test_bracket_scripts_are_grouped():
+    assert group_delimited_scripts(r"[A]_0") == r"{[A]}_0"

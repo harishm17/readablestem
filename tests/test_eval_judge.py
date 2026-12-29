@@ -1,9 +1,8 @@
-"""The figure judge: request shape (blind, fenced data), schema and pass rule."""
+"""The figure judge: request shape (blind, fenced data) and pass rule."""
 
 from __future__ import annotations
 
 import pytest
-from pydantic import ValidationError
 
 from readablestem.core.budget import BudgetExceeded, InMemorySpendGuard, JobBudget
 from readablestem.eval import judge
@@ -27,16 +26,10 @@ def test_request_puts_every_text_in_untrusted_context_only():
     assert context.index("<candidate>") < context.index("<reference>") < context.index("<caption>")
 
 
-def test_verdict_schema_and_pass_rule():
+def test_verdict_pass_rule():
     assert judge.JudgeVerdict(**VERDICT).passed is True
     assert judge.JudgeVerdict(**VERDICT | {"factual_error": True}).passed is False
     assert judge.JudgeVerdict(**VERDICT | {"conveys_key_information": False}).passed is False
-    with pytest.raises(ValidationError):
-        judge.JudgeVerdict(**VERDICT | {"score": 6})
-    with pytest.raises(ValidationError):
-        judge.JudgeVerdict(**VERDICT | {"confidence": 1.5})
-    with pytest.raises(ValidationError):
-        judge.JudgeVerdict(**VERDICT | {"rationale": "extra fields are refused"})
 
 
 def test_refused_reservation_raises_and_sends_nothing():

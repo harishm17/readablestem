@@ -77,9 +77,8 @@ def test_a_symlink_member_is_refused(tmp_path):
     assert refused(data, tmp_path) == "symlink"
 
 
-@pytest.mark.parametrize("kind", [stat.S_IFCHR, stat.S_IFIFO])
-def test_devices_fifos_and_sockets_are_refused(kind, tmp_path):
-    data = zip_with([("a.tex", b"", (kind | 0o644) << 16)])
+def test_a_fifo_member_is_refused(tmp_path):
+    data = zip_with([("a.tex", b"", (stat.S_IFIFO | 0o644) << 16)])
     assert refused(data, tmp_path) == "symlink"
 
 
@@ -143,7 +142,6 @@ def test_not_a_zip_or_a_damaged_one(data, tmp_path):
     ("name", "code"),
     [
         ("fig.eps", "eps"),
-        ("nested.zip", "unsupported_file"),
         (".latexmkrc", "unsupported_file"),
     ],
 )

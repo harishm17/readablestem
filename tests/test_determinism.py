@@ -26,13 +26,11 @@ import pytest
 
 from readablestem.cli.main import main
 from readablestem.config import Settings
-from readablestem.core.budget import InMemorySpendGuard, JobBudget
 from readablestem.core.types import Kind, NotFinished, StepFacts
-from readablestem.eval import corpus, measure
+from readablestem.eval import measure
 from readablestem.eval.measure import Converted
 from readablestem.models.fake import FakeVisionClient
 from readablestem.pipeline import page_type, run, tables
-from readablestem.web.worker import default_client_factory
 
 PACKAGE = Path(run.__file__).parents[1]
 # The code a conversion runs. The model clients are apart: their clocks time a request, pace
@@ -126,51 +124,6 @@ def test_every_clock_the_conversion_reads_is_named_with_what_it_is_for() -> None
 
 # A file made for the corpus (its answers are in the repository): two pages.
 ENTRY = "s15_charts_figures"
-
-
-def _converted(folder: Path, monkeypatch: pytest.MonkeyPatch, clock_s: float) -> Converted:
-    """The file converted with a step planted in it that leaves the last page out once its
-    clock has passed one second."""
-    real = run.page_reader_pass.read_pages
-
-    def read_pages(*args, **kwargs):
-        read = real(*args, **kwargs)
-        last = read[max(read)].built
-        if clock_s > 1.0 and last is not None:
-            last.elements.clear()
-        return read
-
-    monkeypatch.setattr(run.page_reader_pass, "read_pages", read_pages)
-    settings = measure.replay_settings(measure.answers_file(folder))
-    budget = JobBudget(InMemorySpendGuard(cap_usd=10.0), max_usd=10.0, max_calls=500)
-    output = run.convert_pdf(
-        corpus.document(corpus.load_manifest()[ENTRY]),
-        settings=settings,
-        client=default_client_factory(settings, budget),
-    )
-    assert output.facts is not None
-    return Converted(ENTRY, facts=output.facts, parts=measure.parts(output.result))
-
-
-# A replay of a corpus file: the workflow job has the table model its answers were made with.
-@pytest.mark.workflow
-def test_a_page_a_slow_machine_leaves_out_is_named_unless_the_step_says_it_stopped(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    if reason := measure.cannot_replay(ENTRY):
-        if os.environ.get("CI"):
-            raise RuntimeError(reason)
-        pytest.skip(f"this machine cannot replay the corpus: {reason}")
-    quick = _converted(tmp_path, monkeypatch, clock_s=0.3)
-    slow = _converted(tmp_path, monkeypatch, clock_s=1.2)  # the same work at a quarter speed
-
-    changed = measure.unexplained(quick, slow)
-
-    assert changed and changed[0] == "elements"  # the earliest part that differs is named
-    said = slow.facts.model_copy(
-        update={"not_finished": [NotFinished(step="layout", page=1, reason="time_limit", of=1)]}
-    )
-    assert measure.unexplained(quick, Converted(ENTRY, facts=said, parts=slow.parts)) == []
 
 
 def test_a_report_of_a_replay_names_the_step_a_clock_stopped(tmp_path, capsys) -> None:

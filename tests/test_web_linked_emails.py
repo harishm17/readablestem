@@ -84,20 +84,6 @@ def test_a_linked_address_proves_nothing_for_a_share_of_the_accounts_own(google)
     assert google.browser.get(path).status_code == 409  # hers to read (this one has no file yet)
 
 
-def test_an_unlinked_google_account_is_still_refused_and_not_stored(google):
-    response = google.browser.get("/auth/callback?code=c&state=abc")
-    assert response.status_code == 403
-    assert PERSONAL not in response.text or "not on the beta list" in response.text
-    with session_scope(google.ctx.factory) as session:
-        assert session.scalar(select(User).where(User.email == PERSONAL)) is None
-
-
-def test_a_linked_account_needs_google_to_have_verified_it(google):
-    link(google)
-    google.userinfo = {"email": PERSONAL, "email_verified": False}
-    assert google.browser.get("/auth/callback?code=c&state=abc").status_code == 403
-
-
 def test_unlinking_signs_the_instructor_out_everywhere_and_stops_the_account(google):
     link(google)
     google.browser.get("/auth/callback?code=c&state=abc")

@@ -22,7 +22,7 @@ from readablestem.models.pricing import (
 from readablestem.pipeline import equation_step
 from readablestem.web.worker import job_caps
 
-OPUS, SONNET = "claude-opus-5-6", "claude-sonnet-5-6"
+OPUS = "claude-opus-5-6"
 
 # Measured with the free token-counting endpoint on claude-opus-5-5, 2026-10-14: the tokens
 # one grey PNG of this size adds to a prompt.
@@ -85,7 +85,7 @@ def test_the_client_reserves_for_the_image_it_sends():
             raise RuntimeError("stop before sending")
 
     request = VisionRequest(
-        step="equation",
+        step="page_order",
         model=OPUS,
         prompt_version="p",
         instructions="read it",

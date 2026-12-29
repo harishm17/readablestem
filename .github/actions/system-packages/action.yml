@@ -1,0 +1,73 @@
+name: Install system packages, or restore them
+description: >
+  Runs `install`, and keeps every file it added to the system in the Actions cache, so that later
+  jobs unpack them in seconds instead of fetching the package lists, unpacking and running the
+  packages' triggers (LaTeXML: 45 s in each of three jobs, a third of it TeX building formats). The
+  key holds the commands, the runner's system and the ISO week: the weekly run on main, on Monday,
+  makes the new week's copy, so security updates are at most a week late. A missing copy only means
+  that the packages are installed as before.
+inputs:
+  name:
+    description: A short name for the set, for the cache key.
+    required: true
+  install:
+    description: The commands that install the packages. They run under `bash -euo pipefail`.
+    required: true
+  version:
+    description: Anything else the packages depend on, such as the hash of a lock file.
+    default: ""
+runs:
+  using: composite
+  steps:
+    - name: Name the copy
+      id: name
+      shell: bash
+      env:
+        NAME: ${{ inputs.name }}
+        INSTALL: ${{ inputs.install }}
+        VERSION: ${{ inputs.version }}
+      run: |
+        set -euo pipefail
+        hash="$(printf '%s\n%s' "$INSTALL" "$VERSION" | sha256sum | cut -c1-16)"
+        echo "key=system-$NAME-$ImageOS-$RUNNER_ARCH-$hash-$(date -u +%G-W%V)" >> "$GITHUB_OUTPUT"
+        echo "tar=$HOME/.cache/system-packages/$NAME.tar" >> "$GITHUB_OUTPUT"
+    - name: Restore the installed files
+      id: cache
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.name.outputs.tar }}
+        key: ${{ steps.name.outputs.key }}
+    - name: Unpack the installed files
+      if: steps.cache.outputs.cache-hit == 'true'
+      shell: bash
+      env:
+        TAR: ${{ steps.name.outputs.tar }}
+      run: |
+        set -euo pipefail
+        sudo tar --extract --file "$TAR" --directory / --preserve-permissions
+        sudo ldconfig
+    - name: Install the packages and keep what they added
+      if: steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      env:
+        INSTALL: ${{ inputs.install }}
+        TAR: ${{ steps.name.outputs.tar }}
+      run: |
+        set -euo pipefail
+        # A mirror that refused one request (403, a dropped connection) has failed a whole run.
+        echo 'Acquire::Retries "5";' | sudo tee /etc/apt/apt.conf.d/80-retries > /dev/null
+        before="$(mktemp)"
+        sleep 0.1
+        bash -euo pipefail -c "$INSTALL"
+        # What changed since `before`, by inode time: packages keep the file times of their build.
+        # Folders are listed too, without their contents, for their times (fontconfig reads them).
+        mkdir -p "$(dirname "$TAR")"
+        added="$(mktemp)"
+        folders=()
+        for folder in /usr /etc /opt /var/lib/texmf /var/cache/fontconfig; do
+          if [ -d "$folder" ]; then folders+=("$folder"); fi
+        done
+        sudo find "${folders[@]}" -xdev -cnewer "$before" \( -type f -o -type l -o -type d \) -print0 > "$added"
+        sudo tar --create --absolute-names --file "$TAR" --no-recursion --null --files-from "$added"
+        sudo chown "$USER" "$TAR"
+        ls -lh "$TAR"

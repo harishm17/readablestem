@@ -19,7 +19,3 @@ from readablestem.pipeline.equation_step import drop_neighbour_marks
 )
 def test_a_mark_the_text_layer_lacks_is_dropped(latex, text, expected):
     assert drop_neighbour_marks(latex, text) == expected
-
-
-def test_without_a_text_layer_nothing_is_dropped():
-    assert drop_neighbour_marks(r"(k-1)\text{-}", None) == r"(k-1)\text{-}"

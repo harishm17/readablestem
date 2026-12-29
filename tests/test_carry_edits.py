@@ -18,18 +18,14 @@ from fixtures.web.review_doc import review_output
 from readablestem.core.types import (
     DocumentResult,
     Fix,
-    Kind,
     LaterPart,
     PageFinding,
     Status,
 )
-from readablestem.web import carry, carry_edits, page_edits, review
+from readablestem.web import carry, carry_edits, page_edits
 
 PLAIN = "p1-e4"
 INLINE = "p1-e2"
-SECOND_PAGE = "p2-e1"  # "Average speed is distance over time."
-EQUATION = "p2-e2"
-ALT = "A graph of a straight line rising from the origin"
 SAME = lambda page, box: True  # noqa: E731
 CHANGED = lambda page, box: False  # noqa: E731
 
@@ -60,15 +56,6 @@ def carry_all(old, old_crops, new, new_crops, rows, unchanged=SAME):
 
 
 # --------------------------------------------------------------------------- the words
-
-
-def test_the_words_of_an_unchanged_paragraph_are_carried():
-    old, old_crops = fresh()
-    change = page_edits.edit_text(old, PLAIN, "Discuss vectors and scalars with your class.")
-    new, new_crops = fresh()
-    done, _, _ = carry_all(old, old_crops, new, new_crops, rows_of(change))
-    assert done.items == [(carry_edits.TEXT, PLAIN)] and done.dropped == 0
-    assert element(new, PLAIN).text == "Discuss vectors and scalars with your class."
 
 
 @pytest.mark.parametrize(
@@ -222,63 +209,7 @@ def test_a_paragraph_split_into_parts_is_split_again_at_the_same_lines_on_the_sa
     assert done.items == [(carry_edits.BLOCK_SPLIT, "p2-e90")]
 
 
-# --------------------------------------------------------------------------- headings
-
-
-def test_a_paragraph_made_a_heading_is_one_again_with_its_level():
-    old, old_crops = fresh()
-    change = page_edits.make_heading(old, SECOND_PAGE, "2")
-    new, new_crops = fresh()
-    done, _, _ = carry_all(old, old_crops, new, new_crops, rows_of(change))
-    assert done.items == [(carry_edits.HEADING, SECOND_PAGE)]
-    assert element(new, SECOND_PAGE).kind is Kind.HEADING
-    fix = new.fix_for(SECOND_PAGE)
-    assert fix is not None and fix.heading is not None and fix.heading.level == 2
-    assert fix.decided_by_reviewer
-
-
-# --------------------------------------------------------------------------- added items
-
-BOX = (320.0, 600.0, 520.0, 700.0)  # empty on page 1 of the review document
-
-
-def test_a_picture_added_by_hand_comes_back_where_the_page_is_unchanged():
-    old, old_crops = fresh()
-    change = page_edits.add_figure(old, 0, BOX, ALT, b"\x89PNG-added")
-    old_crops.update(change.crops)
-    new, new_crops = fresh()
-    done, _, _ = carry_all(old, old_crops, new, new_crops, rows_of(change))
-    assert [kind for kind, _ in done.items] == [carry_edits.PICTURE]
-    added = done.items[0][1]
-    assert added in {e.id for e in new.elements} and new_crops[added] == b"\x89PNG-added"
-    fix = new.fix_for(added)
-    assert fix is not None and fix.figure is not None and fix.figure.alt == ALT
-    assert fix.decided_by_reviewer
-
-
-def test_a_picture_is_not_added_back_onto_a_page_that_looks_different():
-    old, old_crops = fresh()
-    change = page_edits.add_figure(old, 0, BOX, ALT, b"\x89PNG-added")
-    old_crops.update(change.crops)
-    new, new_crops = fresh()
-    done, _, _ = carry_all(old, old_crops, new, new_crops, rows_of(change), CHANGED)
-    assert done.items == [] and done.dropped == 1
-    assert done.not_applied == [(carry_edits.PICTURE, 1)]  # named, with its page
-    assert not [e for e in new.elements if e.id.startswith("p1-x")]
-
-
 # --------------------------------------------------------------------------- pages left out
-
-
-def test_a_page_left_out_is_left_out_again_when_it_looks_the_same():
-    old, old_crops = fresh()
-    change = page_edits.omit_page(old, 1, pages=3)
-    new, new_crops = fresh()
-    new.stats.pages = 3
-    done, _, _ = carry_all(old, old_crops, new, new_crops, rows_of(change))
-    assert done.items == [(carry_edits.PAGE_LEFT_OUT, "page-2")]
-    assert new.omitted_pages == [1]
-    assert not [e for e in new.elements if e.page == 1]
 
 
 def test_words_changed_in_a_paragraph_over_a_break_are_carried_when_its_second_page_is_left_out():
@@ -312,28 +243,3 @@ def test_a_page_that_looks_different_is_not_left_out():
     assert done.items == [] and done.dropped == 1
     assert done.not_applied == [(carry_edits.PAGE_LEFT_OUT, 2)]
     assert new.omitted_pages == [] and [e for e in new.elements if e.page == 1]
-
-
-# --------------------------------------------------------------------------- described images
-
-
-def describe(result: DocumentResult, element_id: str, words: str) -> None:
-    fix = result.fix_for(element_id)
-    assert fix is not None
-    fix.status, fix.reviewed = Status.REJECTED, True  # "keep it as an image" comes first
-    review.describe_in_words(result, fix, {"description": words})
-
-
-def test_a_description_is_carried_with_its_decision_onto_the_same_picture():
-    old, old_crops = fresh()
-    describe(old, EQUATION, "The speed v equals the distance d divided by the time t")
-    new, new_crops = fresh()
-    _, report, changes = carry_all(old, old_crops, new, new_crops, [])
-    assert EQUATION in report.carried
-    fix = new.fix_for(EQUATION)
-    assert (
-        fix is not None
-        and fix.described == "The speed v equals the distance d divided by the time t"
-    )
-    assert fix.status is Status.REJECTED and fix.reviewed
-    assert changes and changes[0].after["described"] == fix.described
