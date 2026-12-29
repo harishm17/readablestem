@@ -1,6 +1,7 @@
 {# Audiences: owner #}
 {# T3-2: what became of the earlier version's decisions (web/carry.py, views.CarryView).
-   Shown on a document uploaded as a revised version. Counts are decisions, as everywhere
+   Shown on a document uploaded as a revised version, and on one converted again that did not
+   keep everything. Counts are decisions, as everywhere
    on the job page; the file name is the owner's. #}
 {% set c = job.carry %}
 <section aria-labelledby="carry-heading" id="carry">
@@ -10,8 +11,8 @@
     before this one finished converting, so no decisions could be copied. Every decision
     here is a new one.</p>
   {% else %}
-  <p>You uploaded this as a new version of <strong>{{ c.from_name }}</strong>. A decision is
-    copied only to an item that is exactly the same as before: the same picture on the page.
+  <p>{% if c.again %}This document was converted again.{% else %}You uploaded this as a new version of <strong>{{ c.from_name }}</strong>.{% endif %} A decision is
+    copied only to an item that is exactly the same as before.
     Anything that changed asks you again.</p>
   {% set s = c.summary %}
   <ul>

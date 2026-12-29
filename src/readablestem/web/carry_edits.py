@@ -11,8 +11,8 @@ here, and only onto an item that is the same as the one they were made on:
   from the earlier version's `ReviewEdit` rows, checked against the result as it stands),
   its kind, size and weight, and by position when several say the same. Changed words are put
   back, and a paragraph left out again, only where the words were exactly the same before the
-  edit, case included, with the same pictures of equations in the same order
-  (`carry.same_words`).
+  edit, case included, with the same equations in the same order (`carry.same_words`: the
+  same pictures, or matched by `web.carry_places` where they have none).
 - **Pictures and equations added by hand** are put back only where the page, drawn in the
   region, looks exactly as it did (the caller compares the two PDFs: `Unchanged`), the
   same page, and where the tool has found nothing in that place this time. A picture the
@@ -323,7 +323,7 @@ def _carry_words(
     old: DocumentResult,
     old_crops: Mapping[str, carry.Crop],
     new: DocumentResult,
-    new_crops: dict[str, bytes],
+    new_crops: Mapping[str, carry.Crop],
     rows: list[EditRow],
 ) -> EditsCarried:
     out = EditsCarried()
@@ -394,7 +394,7 @@ def _apply_words(
     origin: Origin,
     old_fix: Fix | None,
     new: DocumentResult,
-    new_crops: dict[str, bytes],
+    new_crops: Mapping[str, carry.Crop],
     new_id: str,
     *,
     set_role: bool = False,
@@ -493,7 +493,7 @@ def _carry_split(
     old: DocumentResult,
     old_crops: Mapping[str, carry.Crop],
     new: DocumentResult,
-    new_crops: dict[str, bytes],
+    new_crops: Mapping[str, carry.Crop],
     rows: list[EditRow],
 ) -> EditsCarried:
     """A paragraph or list item split into parts (`page_edits.split_block`) is split again at
@@ -646,7 +646,7 @@ def _carry_not_equation(
     old: DocumentResult,
     old_crops: Mapping[str, carry.Crop],
     new: DocumentResult,
-    new_crops: dict[str, bytes],
+    new_crops: Mapping[str, carry.Crop],
     rows: list[EditRow],
 ) -> EditsCarried:
     """Give the equations back to the text again, but not one where an error was found since
@@ -732,7 +732,7 @@ def carry_structure(
     old: DocumentResult,
     old_crops: Mapping[str, carry.Crop],
     new: DocumentResult,
-    new_crops: dict[str, bytes],
+    new_crops: Mapping[str, carry.Crop],
     rows: list[EditRow],
     unchanged: Unchanged,
     *,

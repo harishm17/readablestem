@@ -221,6 +221,46 @@ def test_edits_by_hand_survive_trying_a_document_again(web, turned):
     assert carried_rows(web, web.first) == {}
 
 
+def test_an_equation_in_a_line_has_no_picture_and_keeps_its_correction(web):
+    """A page read whole has no crop for the equations in its lines. Converted again, the
+    correction of one and the changed words around it are kept, as often as it is done. Where the
+    tool now reads another formula, nothing is put on it: it asks, and the job page says so."""
+
+    def read_whole(latex=r"\omega"):
+        output = review_output()
+        del output.crops["p1-e2"]
+        element(output.result, "p1-e2").text = None
+        fix = output.result.fix_for("p1-e2")
+        fix.status, fix.review = Status.ACCEPTED, "none"
+        fix.equation = fix.equation.model_copy(update={"latex": latex})
+        return output
+
+    def convert_again(output):
+        with session_scope(web.ctx.factory) as session:
+            job = session.get(Job, web.first)
+            job.result_json = {**job.result_json, "pipeline_version": "0.0.1"}
+            job.rerun_version = None  # a newer converter each time
+        try_again(web, web.first, output)
+        result = stored(web, web.first)
+        return result.fix_for("p1-e2"), element(result, "p1-e1").text
+
+    convert_again(read_whole())
+    decide(web, web.first, "p1-e2", action="edit", latex=r"\Omega")
+    words = "A body that turns with angular velocity [equation 1] moves a point."
+    edit(web, web.first, "p1-e1", action="text", text=words)
+    for _ in range(2):
+        fix, text = convert_again(read_whole())
+        assert (fix.status, fix.equation.latex) == (Status.EDITED, r"\Omega")
+        assert text.startswith("A body that turns")
+        assert "Compared with the earlier version" not in web.browser.get(f"/jobs/{web.first}").text
+    fix, text = convert_again(read_whole(r"\alpha"))
+    assert (fix.status, fix.equation.latex) == (Status.NEEDS_REVIEW, r"\alpha")
+    assert text.startswith("A rigid body")
+    page = text_of(web.browser.get(f"/jobs/{web.first}").text)
+    assert "1 item changed since the earlier version" in page
+    assert "Page 1: words you changed" in page
+
+
 def test_a_revision_lists_each_change_it_could_not_make_again_by_name_and_page(web):
     """A page left out and a paragraph edited come back; a picture added where the page
     now looks different does not, and the job page names it with its page."""

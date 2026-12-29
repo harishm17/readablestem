@@ -10,7 +10,8 @@ writes out what carry-over reads of the earlier version and stores it with the n
 - for each picture, equation and table, the SHA-256 of its crop, not the crop: a fingerprint is
   all `carry.fingerprint` uses of one. Only the pictures and equations the reviewer added by
   hand keep their bytes, because carry-over copies those onto the new file;
-- the structural review edits (`STRUCTURE_ACTIONS`), oldest first;
+- the structural review edits (`STRUCTURE_ACTIONS`), oldest first, and what the tool had read for
+  each decided equation that has no picture (`web.carry_places`);
 - how the regions carry-over compares looked in the earlier PDF (a digest of each drawing), and
   whether the new PDF is the very same file, so "this page looks the same" can be answered
   without the earlier PDF (`unchanged_after`);
@@ -38,7 +39,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from readablestem.core.types import DocumentResult, DocumentStats
-from readablestem.web import carry, carry_edits
+from readablestem.web import carry, carry_edits, carry_places
 from readablestem.web.database import as_utc
 from readablestem.web.db import (
     Blob,
@@ -103,6 +104,8 @@ class Earlier:
     edits: list[carry_edits.EditRow] = field(default_factory=list)
     looks: dict[str, str] | None = None
     same_file: bool = False
+    # What the tool had read for each equation a person decided that has no picture.
+    readings: dict[str, str | None] = field(default_factory=dict)
 
 
 def read(session: Session, source: Job, *, own: bool) -> Earlier | None:
@@ -129,7 +132,17 @@ def read(session: Session, source: Job, *, own: bool) -> Earlier | None:
         for r in rows
         if (row := carry_edits.edit_row(r.element_id, r.action, r.before, r.after)) is not None
     ]
-    return Earlier(result, crops, source.filename, own, source.id, edits)
+    decided = carry_places.decided_without_picture(result, crops)
+    changes = session.execute(
+        select(ReviewEdit.element_id, ReviewEdit.before, ReviewEdit.after)
+        .where(
+            ReviewEdit.job_id == source.id,
+            ReviewEdit.element_id.in_([f.element_id for f in decided]),
+        )
+        .order_by(ReviewEdit.created_at.desc(), ReviewEdit.id.desc())
+    )
+    readings = carry_places.tool_readings(decided, (tuple(row) for row in changes))
+    return Earlier(result, crops, source.filename, own, source.id, edits, readings=readings)
 
 
 # --------------------------------------------------------------------------- at the upload
@@ -221,6 +234,7 @@ def _dump(earlier: Earlier) -> bytes:
         "edits": [[e.element_id, e.action, e.before, e.after] for e in earlier.edits],
         "looks": earlier.looks or {},
         "same_file": earlier.same_file,
+        "readings": earlier.readings,
     }
     return zlib.compress(json.dumps(document, separators=(",", ":")).encode("utf-8"), 6)
 
@@ -268,6 +282,7 @@ def _load(document: dict[str, Any]) -> Earlier | None:
         edits=edits,
         looks=dict(document["looks"]),
         same_file=bool(document["same_file"]),
+        readings=dict(document.get("readings", {})),
     )
 
 
