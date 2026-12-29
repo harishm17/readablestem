@@ -31,7 +31,8 @@ workers or instances:
   out and the next worker requeues the job; after `MAX_ATTEMPTS` claims it is failed
   with "lease_expired" instead of retried forever. `Worker.stop` (process shutdown)
   cancels the running attempt, gives its attempt back and ends its lease at once, so another
-  instance can requeue the job without waiting for the lease to run out.
+  instance can requeue the job without waiting for the lease to run out. `Workers.stop` then
+  waits a while for the answers to the model requests already sent.
 - The converter is `web.isolated_convert.convert_isolated`: the conversion runs in a child
   process that this thread's converter call kills when the attempt is cancelled (so a crash,
   an out of memory or a hang in MuPDF fails the job, never the web process; a crash fails it
@@ -65,9 +66,9 @@ workers or instances:
   enforced on the job's row: every spend reservation is one conditional UPDATE that adds
   the hold to `jobs.cost_usd` and `jobs.model_calls` only if this attempt still owns the
   job and the totals stay under the caps; settling replaces the hold with the actual
-  cost. An attempt that dies mid-call leaves its holds counted (erring on the side of
-  spending less, like the daily cap), so a retry never gets more than what is left and
-  the job's totals are always current.
+  cost, also when another attempt has the job by then. An attempt that dies mid-call leaves
+  its holds counted (erring on the side of spending less, like the daily cap), so a retry
+  never gets more than what is left and the job's totals are always current.
 - Retention backstop: once an hour the worker loop runs the purge itself
   (`ops.retention.purge_expired`, logged as `purge_done source=worker`). The hourly
   cron (the Railway `cron` service) stays the primary path; this keeps the 24-hour deletion
@@ -172,7 +173,12 @@ from readablestem.web.db import (
 )
 from readablestem.web.fair_queue import beside, claim_order_by, from_source
 from readablestem.web.free_memory import ROOM_BESIDE_BYTES, free_bytes
-from readablestem.web.isolated_convert import ConversionFailed, convert_isolated, self_check
+from readablestem.web.isolated_convert import (
+    ConversionFailed,
+    convert_isolated,
+    self_check,
+    wait_for_answers,
+)
 from readablestem.web.logsafe import log_event, log_exception
 from readablestem.web.pdf_probe import IMAGE_PAGE_REFUSALS
 from readablestem.web.provider_health import HEALTH
@@ -220,6 +226,9 @@ TIMEOUT_GRACE_S = 30.0
 # One retry of the result write after a transient database error (connection lost,
 # database locked) before the job is failed with "store_failed".
 STORE_RETRY_DELAY_S = 1.0
+# How long after a SIGTERM this process waits for the answers to the model requests it had sent
+# (`Workers.stop`). Railway gives it `drainingSeconds` (.railway/railway.ts).
+ANSWERS_WAIT_S = 25.0
 # Crops are written to the database this much at a time: given all at once, the driver holds a
 # copy of every one until the last is sent.
 CROPS_WRITE_BYTES = 16 * 1024 * 1024
@@ -498,7 +507,7 @@ class _Attempt:
     cancellation."""
 
     claim: Claim
-    prior_usd: float
+    left_usd: float  # of the cap as it began, less all the attempts before may still hold
     prior_calls: int
     max_usd: float  # the whole job's caps (every attempt), see `job_caps`
     max_calls: int
@@ -958,8 +967,9 @@ class Worker:
         self, attempt: _Attempt, cost_delta: float, calls_delta: int, held_delta: float = 0.0
     ) -> None:
         """Change the job's totals by a delta (a released hold or a settled call), whoever
-        owns the job now: the hold was added to this row. `held_delta` is what leaves the
-        row's held part (never below 0: a hold that was already given back). Never raises."""
+        owns the job now: the hold was added to this row, and leaves it here and nowhere else.
+        `held_delta` is what leaves the row's held part (never below 0), as long as that is this
+        attempt's: the next one sets it to 0 and holds its own there (`process`). Never raises."""
         if not cost_delta and not calls_delta and not held_delta:
             return
         try:
@@ -970,7 +980,9 @@ class Worker:
                     .values(
                         cost_usd=Job.cost_usd + cost_delta,
                         held_usd=case(
-                            (Job.held_usd + held_delta < 0, 0.0), else_=Job.held_usd + held_delta
+                            (Job.attempts != attempt.claim.attempt, Job.held_usd),
+                            (Job.held_usd + held_delta < 0, 0.0),
+                            else_=Job.held_usd + held_delta,
                         ),
                         model_calls=Job.model_calls + calls_delta,
                     )
@@ -1033,6 +1045,7 @@ class Worker:
         user_id: str | None = None,
         base_usd: float = 0.0,
         base_calls: int = 0,
+        prior_held_usd: float = 0.0,
     ) -> _Attempt:
         # The caps count from `base_*`: what the job had spent when a re-run after a new
         # version began (`Job.cap_base_usd`, `web.retry.start`); 0 for any other run.
@@ -1040,16 +1053,19 @@ class Worker:
         max_usd, max_calls = max_usd + base_usd, max_calls + base_calls
         attempt = _Attempt(
             claim=claim,
-            prior_usd=prior_usd,
+            left_usd=max(0.0, max_usd - prior_usd),
             prior_calls=prior_calls,
             max_usd=max_usd,
             max_calls=max_calls,
             pool=pool,
             user_id=user_id,
         )
+        # What the attempt before still held may yet come off the row, for its real price
+        # (`_adjust_job`), so this limit leaves it out. The row counts it until then, and the cap
+        # is kept there: the row is asked first (`_hold_on_job`).
         attempt.budget = _AttemptBudget(
             guard=self._guard_for(pool, claim.job_id, user_id, claim.attempt),
-            max_usd=max(0.0, max_usd - prior_usd),
+            max_usd=max(0.0, max_usd - (prior_usd - prior_held_usd)),
             max_calls=max(0, max_calls - prior_calls),
             hold_on_job=lambda amount: self._hold_on_job(attempt, amount),
             release_on_job=lambda amount: self._adjust_job(attempt, -amount, -1, -amount),
@@ -1182,7 +1198,7 @@ class Worker:
                 log_exception(logger, "concurrency_snapshot_failed", exc)
         return affordable_concurrency(
             self.settings,
-            budget_usd=attempt.budget.max_usd,
+            budget_usd=attempt.left_usd,
             daily_left_usd=daily_left,
             largest_usd=self._largest_usd,
         )
@@ -1308,6 +1324,7 @@ class Worker:
                 select(
                     Job.page_count,
                     Job.cost_usd,
+                    Job.held_usd,
                     Job.model_calls,
                     Job.user_id,
                     Job.image_pages,
@@ -1332,6 +1349,7 @@ class Worker:
             job.user_id,
             float(job.cap_base_usd or 0.0),
             int(job.cap_base_calls or 0),
+            float(job.held_usd or 0.0),
         )
         if pdf is None:
             return self._finish_failed(attempt, "upload_missing")
@@ -1340,8 +1358,9 @@ class Worker:
             log_event(logger, "job_failed", job_id=claim.job_id, error_code=code)
             return self._finish_failed(attempt, code)
         with session_scope(self.factory) as session:
-            # What a dead attempt of this job still held stays in `cost_usd` (it may have been
-            # billed) as spend: it is not in flight any more.
+            # What the attempt before still held stays in `cost_usd` (it may have been billed)
+            # until its process settles it (`_adjust_job`); one that was killed never does. None
+            # of it is this attempt's.
             session.execute(
                 update(Job)
                 .where(Job.id == claim.job_id, Job.held_usd > 0)
@@ -1547,17 +1566,17 @@ class Worker:
             # the stored result on first use, with the pictures the page holds.
             job.html = db_safe(result.html if page is None else page.html)
             job.pictures = None if page is None else page.pictures
-            # The row already counts every reservation (`_hold_on_job`). A converter that
-            # reports more than went through the budget (a test fake) is counted as well.
-            # The steps given back by the cache cost this much when they were first run: it
-            # is already on the row, and in the result's totals again.
+            # The row already counts every reservation (`_hold_on_job`) and is not set to a total
+            # worked out here: the attempt before may have settled on it since this one began.
+            # What a converter reports beyond what went through the budget (a test fake) is
+            # added. The steps given back by the cache cost this much when they were first run:
+            # it is already on the row, and in the result's totals again.
             cache = attempt.step_cache
             reused_usd = cache.reused_usd if cache is not None else 0.0
             reused_calls = cache.reused_calls if cache is not None else 0
-            job.cost_usd = max(
-                float(job.cost_usd or 0.0),
-                round(attempt.prior_usd + result.stats.cost_usd - reused_usd, 8),
-            )
+            unseen = round(result.stats.cost_usd - reused_usd - attempt.budget.spent_usd, 8)
+            if unseen > 0:
+                job.cost_usd = float(job.cost_usd or 0.0) + unseen
             job.held_usd = 0.0
             job.model_calls = max(
                 int(job.model_calls or 0),
@@ -2336,6 +2355,7 @@ class Workers:
         self._all = [make(number == 0) for number in range(count)]
         for worker in self._all:
             worker.converting = self._all[0].converting
+        self._stopping_since: float | None = None
 
     def start(self) -> None:
         for worker in self._all:
@@ -2358,11 +2378,16 @@ class Workers:
         return max(worker.seconds_since_seen() for worker in self._all)
 
     def begin_shutdown(self) -> None:
+        self._stopping_since = self._stopping_since or time.monotonic()
         for worker in self._all:
             worker.begin_shutdown()
 
     def stop(self, timeout: float) -> None:
-        """Stop them side by side: `timeout` is for all of them."""
+        """Stop them side by side: `timeout` is for all of them. Then, after a SIGTERM
+        (`begin_shutdown`), wait for the model requests already sent, until `ANSWERS_WAIT_S` after
+        it: each is paid for, so its answer is kept for the job and its price replaces what was
+        held for it. The job was given back at once: another process may be converting it by now.
+        Not after a Ctrl+C: a person at the keyboard waits for that one."""
         threads = [
             threading.Thread(target=worker.stop, args=(timeout,), daemon=True)
             for worker in self._all
@@ -2371,3 +2396,5 @@ class Workers:
             thread.start()
         for thread in threads:
             thread.join()
+        if self._stopping_since is not None:
+            wait_for_answers(self._stopping_since + ANSWERS_WAIT_S)
