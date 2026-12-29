@@ -579,13 +579,21 @@ def test_pages_the_service_did_not_answer_for_are_said_offered_and_sent_alone(
 
 
 @pytest.mark.parametrize(
-    "case", ["same person", "the same file again", "another person", "before the stated day"]
+    "case",
+    [
+        "same person",
+        "the same file again",
+        "the same file, only its correction kept",
+        "another person",
+        "before the stated day",
+    ],
 )
 @pytest.mark.parametrize("site", [READER], indirect=True)
 def test_a_corrected_file_asks_only_for_the_page_that_changed(site, monkeypatch, case):
     """The same person uploads their file again with one page corrected: the pages that did not
     change are taken from the finished document, and the new one and the day pay for one page.
-    The very same file is read afresh: that is how a person asks for another reading. Another
+    The very same file is read afresh, also from a corrected version's copies: that is how a person
+    asks for another reading. Another
     person's file never answers, and nobody's does before the day the privacy page gives."""
     today = datetime.now(UTC).date()
     late = case == "before the stated day"
@@ -603,11 +611,19 @@ def test_a_corrected_file_asks_only_for_the_page_that_changed(site, monkeypatch,
     earlier = job_id_from(upload(site.browser, first, filename="notes.pdf"))
     assert site.run_worker() == earlier
     assert site.state["asked"].count("page_reader") == 4
-    paid, pages = spent(), site.pages_used()
+    each = spent() / 4
 
     with pymupdf.open(stream=first) as doc:
         doc[1].insert_text((72, 200), "One line more")
-        corrected = first if case == "the same file again" else doc.tobytes()
+        corrected = doc.tobytes()
+    if case == "the same file, only its correction kept":
+        later = job_id_from(upload(site.browser, corrected, filename="notes.pdf"))
+        assert site.run_worker() == later
+        form = {"csrf_token": csrf_from(site.browser.get("/app").text), "confirm": "yes"}
+        assert site.browser.post(f"/jobs/{earlier}/delete", data=form).status_code == 303
+    if case.startswith("the same file"):
+        corrected = first
+    paid, pages = spent(), site.pages_used()
     if late:
         monkeypatch.setattr(step_cache, "ANSWERS_KEPT_FROM", today + timedelta(days=1))
     site.state["asked"] = []
@@ -617,7 +633,7 @@ def test_a_corrected_file_asks_only_for_the_page_that_changed(site, monkeypatch,
     job, asked = site.job(job_id), site.state["asked"].count("page_reader")
     assert (job.status, job.error_code) == ("done", None)
     assert asked == (1 if case == "same person" else 4)
-    assert job.cost_usd == pytest.approx(paid * asked / 4)
+    assert job.cost_usd == pytest.approx(each * asked)
     assert site.result(job_id).stats.cost_usd == pytest.approx(job.cost_usd)
     assert job.model_calls == asked and spent() - paid == pytest.approx(job.cost_usd)
     assert site.pages_used() == pages + 4

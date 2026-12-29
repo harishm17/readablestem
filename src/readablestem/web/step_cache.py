@@ -58,6 +58,8 @@ ANSWER_SLOT = "q:"
 # it was first stated there, and the first day (UTC) a finished document keeps its page answers.
 ANSWERS_KEPT_STATED = date(2026, 12, 28)
 ANSWERS_KEPT_FROM = date(2027, 1, 4)
+# The day the page first said that a corrected version takes copies of them, from the same day on.
+ANSWERS_COPIED_STATED = date(2026, 12, 29)
 
 
 def answers_kept() -> bool:
@@ -69,12 +71,11 @@ def _slot(key: str) -> str:
     return ANSWER_SLOT + key[:62]
 
 
-def _finished_and_kept(other: type[Job], this: type[Job]) -> tuple[ColumnElement[bool], ...]:
-    """`other` is another document of `this` job's owner: finished, still kept, not the sample."""
+def _another_kept(other: type[Job], this: type[Job]) -> tuple[ColumnElement[bool], ...]:
+    """`other` is another document of `this` job's owner: still kept, not the sample."""
     return (
         other.user_id == this.user_id,
         other.id != this.id,
-        other.status == JobStatus.DONE,
         other.is_sample.is_(False),
         other.retain_until > utcnow(),
     )
@@ -186,8 +187,9 @@ class DbStepCache:
 
     def _in_other_documents(self, key: str) -> dict | None:
         """The newest record of this question among the other documents of this job's owner:
-        finished, still kept, not the sample. None before `ANSWERS_KEPT_FROM`, and where one of
-        them is the same file."""
+        finished, still kept, not the sample. A copy is not copied again: an answer goes with the
+        document that asked for it and those that took it from there. None before
+        `ANSWERS_KEPT_FROM`, and where one of the documents is the same file."""
         if not self._other_documents or not answers_kept() or self._same_file_kept():
             return None
         this, other = aliased(Job), aliased(Job)
@@ -198,9 +200,11 @@ class DbStepCache:
                     .join(other, other.id == StepRecord.job_id)
                     .join(this, this.id == self._job_id)
                     .where(
-                        *_finished_and_kept(other, this),
+                        *_another_kept(other, this),
+                        other.status == JobStatus.DONE,
                         StepRecord.element_id == _slot(key),
                         StepRecord.input_key == key,
+                        StepRecord.fix_json["call"]["shared"].as_boolean().is_not(True),
                     )
                     .order_by(StepRecord.created_at.desc())
                     .limit(1)
@@ -210,8 +214,9 @@ class DbStepCache:
             return None
 
     def _same_file_kept(self) -> bool:
-        """Whether one of those documents was made from the bytes this job was: looked at once a
-        conversion, and compared in the database, where only a file of the same length is read."""
+        """Whether another kept document, finished or not, was made from the bytes this job was:
+        looked at once a conversion, and compared in the database, where only a file of the same
+        length is read."""
         with self._others_lock:
             if self._same_file is None:
                 this, other, theirs = aliased(Job), aliased(Job), aliased(Blob)
@@ -225,7 +230,8 @@ class DbStepCache:
                     .join(this, this.id == self._job_id)
                     .join(theirs, (theirs.job_id == other.id) & (theirs.kind == "upload"))
                     .where(
-                        *_finished_and_kept(other, this),
+                        *_another_kept(other, this),
+                        other.status != JobStatus.FAILED,
                         func.length(theirs.content) == length,
                         theirs.content == content,
                     )

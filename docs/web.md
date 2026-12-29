@@ -1676,17 +1676,18 @@ upload changes: its pages count against the daily quota like any other conversio
 not the upload says that it is a new version. A page question the new job has no answer to is looked
 for in the same person's other documents that are finished, still kept and not the sample
 (`DbStepCache._in_other_documents`; the newest answer wins; never another person's, nor a shared
-document's). The question is the page's picture and text with everything else that is sent, so a
+document's, and never a copy: only the document that asked gives its answer on). The question is the page's picture and text with everything else that is sent, so a
 page that looks different in any way, a new printed page number included, is asked. An answer found is
 copied to the new job and leaves with it. It costs the job, the person's day and the service's day
 nothing, and is not in the job's call count or its `job_calls`. "Read again" looks only in its own
 document. The log line `steps_reused` counts such answers in `from_other_documents`.
 
-**The same file again is read afresh.** When one of those documents was made from exactly the bytes
-that were uploaded now, no other document is looked in for the whole conversion
+**The same file again is read afresh.** When one of the person's kept documents, finished or still
+converting, was made from exactly the bytes that were uploaded now, no other document is looked in for the whole conversion
 (`DbStepCache._same_file_kept`: the stored uploads are compared in the database, once a conversion).
 A person who got a bad reading can so ask for another one by uploading the file again. A Word or
-PowerPoint file is stored as the PDF made from it, which differs each time, so it counts as a corrected file.
+PowerPoint file is stored as the PDF made from it, which differs each time, so it counts
+as a corrected file; so do other pages cut from the same large file.
 
 When the new job has been converted, the worker (`Worker._carry_decisions`, in the same
 transaction that stores the result) reads the earlier version's result and crops, if it is

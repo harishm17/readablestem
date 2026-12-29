@@ -45,7 +45,9 @@
   any files attached inside the PDF), the model's answers for the steps a conversion has
   finished (kept with the document so that “Try again” asks only for what is missing{% if answers_kept %}; the
   answers about its pages, which hold the pages' text, stay until the document is deleted, so that
-  converting it again, or uploading a corrected version of it, does not ask for them twice{% endif %}), the
+  converting it again does not ask for them twice; when you upload a corrected version of a document you
+  still have here, the answers about its unchanged pages are copied to the new document and stay until
+  that one is deleted, also when the first one is deleted sooner{% endif %}), the
   converted HTML, a count of the changes made to it and the time of the last one (they make the
   version id its file shows), and your review decisions.</p>
 <p>The review record of a document lists what was converted, who made each review decision and when,
@@ -75,7 +77,8 @@
   <li>Only your own work restarts these times: a review decision, a download, or a change of the
     document's language, title or contact. A person you share with does not keep it longer.</li>
   <li>You can delete a document and everything made from it at any time with
-    “Delete this document”. It asks you to confirm, then removes it from the database straight away.</li>
+    “Delete this document”. It asks you to confirm, then removes it from the database straight away.{% if answers_kept %}
+    Answers copied to a corrected version stay with that version.{% endif %}</li>
   <li>A file that is too large to convert at once (a PDF{% if office_on %}, or for a {{ office_files }} file the PDF made from it{% endif %}) is kept, as stored, while you choose which
     pages to convert. It is deleted <strong>{{ retention_hours }} hours</strong> after you
     uploaded it, when you discard it, or once every page has been sent to be converted.
@@ -285,9 +288,12 @@
   {% endfor %}
   {% if not answers_kept %}
   <li>From {{ answers_kept_from }} (UTC): when a document finishes converting, the model's answers about its
-    pages, which hold the pages' text, stay until the document is deleted, so that converting it again, or
-    uploading a corrected version of it, does not ask for them twice. Until then they are deleted when it finishes, unless “Try again” could use them.
+    pages, which hold the pages' text, stay until the document is deleted, so that converting it again does
+    not ask for them twice. Until then they are deleted when it finishes, unless “Try again” could use them.
     Stated here on {{ answers_kept_stated }} (UTC).</li>
+  <li>From {{ answers_kept_from }} (UTC): when you upload a corrected version of a document you still have here,
+    the answers about its unchanged pages are copied to the new document. The copies stay until the new
+    document is deleted, also when the first one is deleted sooner. Stated here on {{ answers_copied_stated }} (UTC).</li>
   {% endif %}
 </ul>
 {% endif %}
