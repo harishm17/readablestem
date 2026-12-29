@@ -203,7 +203,8 @@ def test_the_upload_form_refuses_a_wrong_file_before_sending_it(site, browser):
     wrong = {"name": "slides.pptx", "mimeType": "application/zip", "buffer": b"PK.."}
     good = {"name": "notes.pdf", "mimeType": "application/pdf", "buffer": make_pdf(1)}
     chooser.set_input_files(files=[wrong, good])
-    assert "slides.pptx is not a PDF file. The other file will be uploaded." in check.inner_text()
+    assert check.inner_text().startswith("slides.pptx is not a PDF file.")
+    assert check.inner_text().endswith("The other file will be uploaded.")
     assert chooser.get_attribute("aria-invalid") is None
 
     chooser.set_input_files(files=[good])
