@@ -9,7 +9,7 @@ when, and only when, the item is the same item:
   figure or a table that is the SHA-256 of its crop (the picture cut from the page), plus
   the display mode of an equation and the caption of a figure, which the figure's alt text
   is written for. For a heading it is its words, size and weight. For a paragraph or list item
-  with a decision (`pipeline.notices.text_decisions`) it is its words. A crop that differs by a
+  with a decision it is its words. A crop that differs by a
   single pixel is a different fingerprint: a changed item never inherits a decision.
 - **The same item is not the same words.** The fingerprint is the one stable ids are made from:
   it folds case ("Dose in mg", "Dose in Mg") and counts an inline equation without saying which

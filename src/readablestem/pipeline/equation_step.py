@@ -59,8 +59,7 @@ are not compared (`COMPARED_ACCENTS` says why). Meaning-level, so the fix needs 
 A picture of an equation (`equation_images`, `Element.reasons`) has no text layer, so
 nothing can confirm the reading: it gets the note `equation.no_text_layer`, which asks nobody
 (`core.triage.REASONS`) unless the model's confidence is under the line (below). The model may
-still answer that the picture is not an equation (rule 2); the main model's verdict then sends
-the box to the figure step. Because the note asks nobody,
+still answer that the picture is not an equation (rule 2). Because the note asks nobody,
 and the text-layer comparison checks symbols, not structure, a reading that only the cheap model
 made (the main model failed; no page-reader reading made by another model agrees with
 it) is owed the main model's reading (`_owes_main_reading`): it cannot be made, so the answer
@@ -77,10 +76,9 @@ into the LaTeX) fails as empty (`convert_reading`), and a reading with no speech
 
 Status rules, in order:
 1. no parsed output from any attempt -> FAILED, reason "model_<outcome>";
-2. the model says it is not an equation -> ABSTAINED "not_equation" (a cheap fallback model's
-   verdict asks; the main model's verdict is no decision, `pipeline.not_equation`
-   puts the box back as words or gives it to the figure step; one the main model could not
-   confirm has the check `not_equation_unconfirmed`, which asks);
+2. the model says it is not an equation -> ABSTAINED "not_equation" (one the main model could
+   not confirm has the check `not_equation_unconfirmed`); on a page the reader read, the reader's
+   LaTeX stands in for it (`image_page.rescued`);
 3. an empty transcription below the abstain threshold -> ABSTAINED "low_confidence"
    (the model abstained, as the prompt asks, rather than producing invalid LaTeX);
 4. LaTeX that fails an error-level check -> FAILED "invalid_latex";
@@ -1390,7 +1388,7 @@ def _needs_escalation(candidate: _Candidate, settings: Settings) -> bool:
     if _served(candidate) == settings.model_for("equation"):
         return False
     if not candidate.output.is_equation:
-        return True  # "not an equation" counts only from the main model (`pipeline.not_equation`)
+        return True  # "not an equation" counts only from the main model
     disagrees = any(
         not c.passed and c.code not in SPEECH_CODES and c.code not in glyph_reconcile.CODES
         for c in candidate.checks
@@ -1602,9 +1600,7 @@ def _fix(
         outcome = calls[-1].outcome if calls else "skipped"
         return make(Status.FAILED, f"model_{outcome}")
     if not output.is_equation:
-        # The verdict counts when the main model gave it: the box goes back to what the PDF has
-        # there (`pipeline.not_equation`). A cheap model's alone (the main one could not be
-        # asked again) is a decision.
+        # A cheap model's verdict alone (the main one could not be asked again) says so.
         if _served(candidate) != settings.model_for("equation"):
             candidate.checks.append(
                 Check(

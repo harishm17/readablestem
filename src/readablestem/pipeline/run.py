@@ -128,13 +128,11 @@ from readablestem.pipeline import (
     decoration,
     equation_scale,
     equation_step,
-    equation_twice,
     figure_step,
     heading_step,
     html_checks,
     image_page,
     layout,
-    not_equation,
     output_audit,
     page_joins,
     page_labels,
@@ -148,7 +146,6 @@ from readablestem.pipeline import (
     second_look,
     slides,
     step_facts,
-    table_math,
     table_step,
     tagged,
     text_pass,
@@ -604,13 +601,10 @@ class _Task:
     context_text: str | None
     # An inline equation's line with its span boxed (`layout.crop_line`).
     line_png: bytes | None = None
-    # The equation is a table's cell (`table_math.tied_ids`): it is never made a picture.
-    tied: bool = False
 
 
 @dataclass(frozen=True)
 class _Done:
-    element: Element
     fix: Fix
     elapsed_ms: int
 
@@ -648,7 +642,7 @@ def _run_step(
     """
     element = task.element
     if stop.fatal is not None:  # the run is failing; this result is never used
-        return _Done(element, _failed(element, "internal_error"), 0)
+        return _Done(_failed(element, "internal_error"), 0)
     step_name, step = _step_for(element.kind)
     recorder = _StepClient(client)
     started = time.perf_counter()
@@ -662,22 +656,6 @@ def _run_step(
             context_text=task.context_text,
             **extra,
         )
-        if (
-            element.kind is Kind.EQUATION
-            and isinstance(fix, Fix)
-            and not_equation.to_figure(fix, element, tied=task.tied)
-        ):
-            # The main model says there is no equation and what the PDF has there is not
-            # prose (no characters, or a drawing's labels): it is a picture, and the figure
-            # step describes it as any other, with its characters in reach.
-            element = not_equation.as_figure(element)
-            fix = figure_step.describe(
-                element,
-                task.png,
-                client=recorder,
-                settings=settings,
-                context_text=task.context_text,
-            )
     except BudgetExceeded as exc:
         stop.trip(exc.scope)
         fix = _failed(element, f"budget_{exc.scope}", recorder.calls)
@@ -694,7 +672,7 @@ def _run_step(
         if (scope := _budget_scope(fix)) is not None:
             stop.trip(scope)
     elapsed_ms = round((time.perf_counter() - started) * 1000)
-    return _Done(element, fix, elapsed_ms)
+    return _Done(fix, elapsed_ms)
 
 
 def _text_pass(
@@ -886,10 +864,6 @@ class _Run:
     eq_scale: Callable[[Element], float] = field(default_factory=lambda: _unit_scale)
     # The paragraph (or list item, figure) each inline equation sits in, by id.
     parents: dict[str, Element] = field(default_factory=dict)
-    # The equations that are a table's cells, and the boxes the main model said are no equation
-    # that became a figure (`not_equation.to_figure`), by id.
-    tied: frozenset[str] = frozenset()
-    became: dict[str, Element] = field(default_factory=dict)
     # The time of each page's crops (`PageTrace`).
     trace: step_facts.PageTrace = field(default_factory=lambda: step_facts.PageTrace(enabled=False))
 
@@ -898,7 +872,6 @@ class _Run:
         scanned page) as done."""
         self.eq_scale = equation_scale.scaler(elements)
         self.parents = {e.id: e for e in elements if e.kind is not Kind.EQUATION}
-        self.tied = table_math.tied_ids(elements)
         for kind, stage in _STAGE_OF.items():
             # (a converted page's own picture is cropped, not sent anywhere)
             members = [e.id for e in elements if e.kind is kind and not image_page.is_original(e)]
@@ -1020,7 +993,6 @@ class _Run:
                 png,
                 self.contexts.get(element.id),
                 line_png,
-                tied=element.id in self.tied,
             ),
             client=self.client,
             settings=self.settings,
@@ -1032,16 +1004,6 @@ class _Run:
         future: Future[_Done] = self.pool.submit(lambda: context.run(work))
         self.futures[future] = element
         self.pages.add(element.page)
-
-    def cut_again(self, element: Element) -> None:
-        """The stored picture of an element whose box changed after its step: cut from the
-        page as the first one was, with no model call. A cut that fails leaves the old one."""
-        try:
-            png = layout.crop(self.pdf_bytes, element)
-        except Exception as exc:
-            log.warning("crop failed: %s", type(exc).__name__)
-            return
-        self.crops[element.id] = self.sharp_equation(element) or self.clear_crop(element) or png
 
     def collect(self, *, block: bool) -> None:
         """Record finished tasks. (Once the budget is gone the queue still runs: what has a
@@ -1065,8 +1027,6 @@ class _Run:
         done = future.result()  # re-raises a FATAL_ERRORS from the worker
         self.fixes[element.id] = done.fix
         self.page_ms[element.page] += done.elapsed_ms
-        if done.element.kind is not element.kind:
-            self.became[element.id] = done.element  # a box that was not an equation
         self.pages.finished(element.page)
         self.step_done(element)
 
@@ -1694,34 +1654,14 @@ def _convert(
     watch.stage("assemble")
     # Every formula is read: the characters the file's fonts store wrongly are known now.
     elements, run.fixes, misnamed = equation_step.believe_fonts(elements, run.fixes, settings)
-    elements, run.fixes = table_math.settle(elements, run.fixes)
-    # A box the main model says is no equation goes back to what the PDF has there: words
-    # (typed characters) or a figure (a picture, described in its step); nobody decides it.
-    elements = [run.became.get(e.id, e) for e in elements]
-    elements, run.fixes, said = not_equation.settle(elements, run.fixes)
-    # One formula that layout cut into two boxes, read twice, is written once.
-    # The copy that stays holds the whole formula's box: its picture is cut again.
-    elements, run.fixes, repeated, whole = equation_twice.settle(elements, run.fixes)
-    repeated = [*said, *repeated]  # (both took a fix out that was paid for)
-    for _, fix in repeated:
-        run.crops.pop(fix.element_id, None)
-    for element in whole:
-        run.cut_again(element)
-    if whole:  # (the cut opened the document again after its release)
-        _CachedDocument(pdf_bytes).release()
     # No empty alt text on content (WS6.4): decoration only with evidence, after every step.
     decoration.settle(elements, run.fixes, run.crops, kept=assemble.KEPT_IMAGE_WORDS)
-    # A paragraph or list item layout doubts (`option_labels`, `rtl_text`) gets its decision.
-    for fix in notice_rules.text_decisions(elements, run.fixes):
-        run.fixes[fix.element_id] = fix
     triage.stamp(run.fixes.values())  # the risk band each decision was asked at
     ordered = _ordered_fixes(elements, run.fixes)
     shared_answers.settle(ordered)
     page_of = {e.id: e.page for e in elements}
     for fix in ordered:
         measured.extend(step_facts.of_fix(fix, page_of.get(fix.element_id)))
-    for page, fix in repeated:  # (their requests were made and paid for)
-        measured.extend(step_facts.of_fix(fix, page))
     labels = _page_labels(
         pdf_bytes,
         page_list,
@@ -1850,21 +1790,6 @@ def _convert(
     )
     wall_ms = round((time.perf_counter() - started) * 1000)
     stats = _stats(page_list, elements, ordered, run.page_ms, wall_ms)
-    if repeated:  # a fix taken out (a formula read twice, a verdict) was paid for
-        spent: dict[int, float] = {}
-        for page, fix in repeated:
-            spent[page] = spent.get(page, 0.0) + fix.cost_usd
-        stats = stats.model_copy(
-            update={
-                "cost_usd": round(stats.cost_usd + sum(spent.values()), 8),
-                "model_calls": stats.model_calls
-                + sum(1 for _, f in repeated for c in f.calls if not c.shared),
-                "per_page": [
-                    p.model_copy(update={"cost_usd": round(p.cost_usd + spent.get(p.page, 0.0), 8)})
-                    for p in stats.per_page
-                ],
-            }
-        )
     if image_summary is not None:
         costs = {r.page: r.cost_usd for r in image_summary.per_page}
         stats = _with_costs(stats, costs, image_summary.calls, total=image_summary.cost_usd)

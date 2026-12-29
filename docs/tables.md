@@ -757,23 +757,18 @@ table of a TeX paper has a second reader for the cells whose glyphs say they are
    operand beside it) is one formula (its marks must equal the cell's text; a bullet of the plain Symbol face and the Dingbats
    fonts are not math, and nothing outside a table is taken this way). The cell becomes an inline equation
    element of the table (`parent_id` = the table, reason `table cell maths`) with its crop; `TableCell.equation_id` names
-   it. Layout does not read the tables flag: `run.py` drops these elements (`table_math.without_cell_equations`) when
-   tables are off, because the table stays a picture and nothing would write them.
+   it. Only stored results have such cells: the page reader writes a cell's maths into the cell.
 2. **The equation step** reads the cell's crop like any inline equation (its glyph checks, its flags, its place in the
    review). The line shown around the cell and the glyphs beside it are cut to the cell's own column
    (`layout.line_across`). Nothing is guessed in layout: a cell is only marked.
 3. **One source per cell** (`pipeline/table_math.py`). A glyph belongs to one cell (the cell boxes of a detected grid overlap
    by a few points: the one it overlaps most), and a cell becomes an equation only when the letters and digits of the glyphs
-   equal the cell's own text. After the steps, `settle` (called by `run.py`) drops the equation of a table that is not written
-   as a table (kept as a picture, abstained, a grid of another size: no review item for something nothing shows) and, where
-   the table step's LaTeX for a cell differs from the equation's reading (canonical comparison), makes the equation a required
-   decision with a failed check `table.cell_reading`, so neither reading is kept silently. When the page is written
+   equal the cell's own text. When the page is written
    (`assemble.render_html` and every re-render of the review screen) the cell shows its equation's current LaTeX and MathML,
    also when the equation is flagged for review (it has its own decision, as an inline formula of a paragraph has), so a
    reviewer's edit or accept of the equation is the cell's in the HTML, Word, EPUB, Canvas and the record, which are made
    from it. A failed, abstained or rejected equation leaves the cell as the table step wrote it; the cell's text, header and
-   span never change, and the equation elements of cells are not written on their own. After the steps the stored grid
-   holds each equation's reading (`table_math.adopt`), so the table card, an edit and the page start from the same cell.
+   span never change, and the equation elements of cells are not written on their own.
    **A cell and its equation are edited as one**: LaTeX typed into the cell on the table card is written to the equation
    with the same checks (`web.review._written_through`), and an edit of the equation is written to the cell; each is its own
    recorded change of the same write, so Undo takes both back, and the page, every re-render of the review screen and the

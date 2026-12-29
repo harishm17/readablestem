@@ -705,7 +705,7 @@ _QUESTIONS = {
 def _held(result: Mapping[str, Any] | None, owner: bool = True) -> list[str]:
     """The codes of every line of a stored result that holds it (`core.page_checks`, `holds`), the
     questions first. A question is for the owner only. A text notice whose element has the
-    decision (`pipeline.notices.text_decisions`) does not hold: that decision is in the
+    decision (`pipeline.notices.TEXT_REASONS`) does not hold: that decision is in the
     summary's count, open or made."""
     data = result or {}
     decided = {

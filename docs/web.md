@@ -2398,9 +2398,9 @@ fixes as they are now, plus the stored ones of other codes).
   handled lines, and what the file does not contain is not listed.
 - A notice never adds a decision: a table kept as a picture is counted once, as its fix, and pages
   kept as pictures for one reason once, as their group.
-- A paragraph or list item flagged `rtl_text` or `option_labels`, and an element whose words the
-  finished page lacks, has a decision of its own (`notices.text_decisions`,
-  `notices.not_on_page_decisions`). Its notice is derived from that decision while it waits and is gone
+- An element whose words the finished page lacks has a decision of its own
+  (`notices.not_on_page_decisions`), and so has a paragraph or list item of an older result that is
+  flagged `rtl_text` or `option_labels`. Its notice is derived from that decision while it waits and is gone
   once it is made. A result stored before has the bare notice, which holds the job
   (`page_checks`, `holds`). Such a decision carries over to a revised upload (`carry.CARRIED_KINDS`).
 

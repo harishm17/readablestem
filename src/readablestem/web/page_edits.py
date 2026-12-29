@@ -1302,12 +1302,11 @@ def read_again(
 
 def not_an_equation(result: DocumentResult, element_id: str) -> StructureChange:
     """ "Not an equation": the glyphs the PDF has under the box go back to the text as words
-    (`pipeline.not_equation.to_text`, the function the pipeline uses for the main model's
-    verdict). A display equation becomes a paragraph where it stands (its printed number, if it
-    has one, is written after it); one inside a line is put back into the paragraph it was cut
-    from, in the place of its mark. The equation's fix goes (nobody has to decide it), the item
-    keeps its id and its crop, and Undo puts back the element, the paragraph and the fix as they
-    were.
+    (`pipeline.not_equation.to_text`). A display equation becomes a paragraph where it stands (its
+    printed number, if it has one, is written after it); one inside a line is put back into the
+    paragraph it was cut from, in the place of its mark. The equation's fix goes (nobody has to
+    decide it), the item keeps its id and its crop, and Undo puts back the element, the paragraph
+    and the fix as they were.
     Refused, with nothing changed, for an item that does not wait, one with no text from the
     PDF, a table's cell or text that is not there any more. Raises ReviewInvalid and
     LookupError."""

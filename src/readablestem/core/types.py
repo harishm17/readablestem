@@ -330,10 +330,8 @@ class TableCell(BaseModel):
     mathml: str | None = None
     header: Literal["col", "row"] | None = None
     bbox: BBox | None = None
-    # Layout found maths in this cell from its glyphs (`pipeline.layout._cell_maths`) and made it
-    # an inline equation element of the table: its id. The equation step reads the cell's crop
-    # like any inline equation, and the page writes what it read into the cell
-    # (`pipeline.table_math`).
+    # Stored results only: this cell is an inline equation element of the table, with its own fix:
+    # its id. The page writes the equation's reading into the cell (`pipeline.table_math`).
     equation_id: str | None = Field(default=None, exclude_if=lambda v: v is None)
     # Words of `text` the source sets in bold, italic or a fixed-pitch face (a Word or LaTeX
     # table; `strong`, `emphasis`, `code`, `highlight` runs, offsets into `text`), or that a page
@@ -1084,9 +1082,8 @@ class Element(BaseModel):
     # checks of a reading against the PDF (`GlyphContext`). None when nobody read them.
     glyphs: GlyphContext | None = Field(default=None, exclude_if=lambda v: v is None)
     # Equations: drawing ink lies in or against the box (a drawn shape layout reads as part of a
-    # diagram, or a figure's box), recorded by layout for the decision on a box the model says
-    # is no equation (`pipeline.not_equation`): characters set in a drawing are its labels, not
-    # running text. False: none (and every element made before this field).
+    # diagram, or a figure's box), recorded by layout. Nothing reads it now; stored results
+    # carry it.
     ink_near: bool = Field(default=False, exclude_if=lambda v: not v)
     # Equations, only on a page the page reader built: its LaTeX reading of this span (a second
     # reading, never output text), and "span" when it has one. ("layout" was written by the

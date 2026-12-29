@@ -1,8 +1,8 @@
 """Words as they are stored: typed or read text cleaned the way the PDF's own text is, and a
 span (a link, a colour, a raised run) moved to where its words are after the text changed.
 
-One place for the review's text edits (`web.page_edits`) and for the pipeline's own change of
-a box to words (`pipeline.not_equation`).
+One place for the review's text edits (`web.page_edits`) and its change of an equation back to
+words (`pipeline.not_equation`).
 """
 
 from __future__ import annotations

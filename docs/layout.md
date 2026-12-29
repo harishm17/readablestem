@@ -1526,8 +1526,8 @@ it stays in the picture.
 ### Answer options and right-to-left text
 
 Two things layout does not get right are never left silent: both set a reason on the
-paragraph or list item (`Element.reasons`). The run turns each into a decision on that
-element (`notices.text_decisions`): the element's own `Fix` with
+paragraph or list item (`Element.reasons`). A stored result has a decision on that
+element (no conversion makes one now): the element's own `Fix` with
 `status=NEEDS_REVIEW`, `review="required"` and the reason `text.rtl_order` or
 `text.option_labels`, the same fix shape a scanned page's paragraph has. Its proposal is the
 element's own words; the person says "Looks right", changes the words, or uses the page

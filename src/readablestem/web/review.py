@@ -147,7 +147,7 @@ GROUP_KINDS = (
     Kind.TABLE,
     Kind.HEADING,
     # Text with a decision of its own: read from a picture of a scanned or handwritten page
-    # (ADR 0007), or a paragraph or list item layout doubts (`pipeline.notices.text_decisions`).
+    # (ADR 0007), or a paragraph or list item with a doubt (`pipeline.notices.TEXT_REASONS`).
     # Accept it; a scanned page's text can also be kept as the picture. Its words are
     # changed on its page (`web.page_edits.edit_text`).
     Kind.PARAGRAPH,

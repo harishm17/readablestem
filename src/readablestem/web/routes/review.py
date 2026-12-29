@@ -483,7 +483,7 @@ class ReviewItem:
     reject: RejectWords = OTHER_WORDS
     by_you: bool = False  # accepted, edited or rejected by the reviewer
     # The words of a paragraph or list item fix, as read from a picture of a scanned or
-    # handwritten page or as the text layer gave them (`pipeline.notices.text_decisions`): an
+    # handwritten page or as the text layer gave them (`pipeline.notices.TEXT_REASONS`): an
     # inline equation shown as "[equation]". Document content, owner only. `read_label` names
     # them, `read_lang` is the passage's language (written as `lang`, with `dir="auto"`, so
     # right-to-left words are drawn as they are read).

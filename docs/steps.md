@@ -135,7 +135,7 @@ answer is read again (2026-12-05, ADR 0012).
 | # | Condition | Status | `reason` |
 |---|---|---|---|
 | 1 | No parsed output from any attempt | FAILED | `model_<outcome>` (`model_api_error`, `model_timeout`, `model_refused`, `model_invalid_output`, ...) |
-| 2 | `is_equation` is false | ABSTAINED | `not_equation` (a verdict only the fallback model gave gets the check `not_equation_unconfirmed`, which asks. The main model's verdict is not a decision: see "Not an equation" below) |
+| 2 | `is_equation` is false | ABSTAINED | `not_equation` (a verdict only the fallback model gave gets the check `not_equation_unconfirmed`, see "Not an equation" below) |
 | 3 | Empty LaTeX and confidence < abstain threshold | ABSTAINED | `low_confidence` |
 | 4 | LaTeX fails an error-level check or does not convert, or prints nothing or only words (`latex.not_empty`, code `empty`) | FAILED | `invalid_latex` |
 | 5 | A failed check that asks (`triage.asks_check`), or an equation no check can hold under `abstain_confidence` (`triage.unchecked_under_line`) | NEEDS_REVIEW | |
@@ -157,18 +157,13 @@ text layer, `no_characters` and the like, and no agreeing page reading) is all t
 confidence the model states under `abstain_confidence` asks (`below_accept`), as a figure's does.
 An equation with a text layer to compare, or a page reading that agrees, is unaffected.
 
-**Not an equation** (`pipeline/not_equation.py`). Only the main model's "not an equation" counts, and it
-is the trigger; the PDF's characters under the box then decide the route by one rule
-(`not_equation.is_prose`: no drawing ink within one text height of the box, the font size of
-its characters and 30 pt at most, `Element.ink_near`, which layout records; not two or more single
-characters; lines of ordinary length; not mostly symbols). Prose puts the box back as words (a display equation a paragraph where it stands, one
-inside a line the words of its line, in the place of its mark). No characters, or characters that are
-not prose (a drawing's labels: ink at the box), send a display box to the figure step as a picture, described by the
-main model with the characters in reach as the labels printed in it. Nobody decides either. The words are made by
-`not_equation.to_text`, the one function the review's "Not an equation" action
-(`web.page_edits.not_an_equation`) calls too (a person chose it: no prose rule). A box that
-cannot be either (a table's cell, an inline box that has no prose, a mark gone from its line), a
-block of an image page and a verdict only a cheap model gave stay decisions.
+**Not an equation.** Where the page reader has a LaTeX for the box, that reading stands and the
+disagreement is a required decision (`image_page.rescued`). Otherwise the box is kept as its picture
+and asks. A person who agrees that it is no equation uses "Not an equation" on the card
+(`web.page_edits.not_an_equation`): `pipeline/not_equation.to_text` puts the characters the PDF has
+under the box back as words, a display equation as a paragraph where it stands, one inside a line in
+the place of its mark. It refuses, and says why, a box with no characters, a table's cell and a mark
+that is gone from its line.
 
 Rule 3 exists because the prompt asks the model to abstain with low confidence when it
 cannot read the image; an empty answer in that case is an abstention, not invalid LaTeX.
@@ -1095,9 +1090,7 @@ gets the failed warning check `equation.no_text_layer` (code `no_text_layer`) ad
 the model's answers, not before: it is no reason to ask for another reading (a picture is read by the main
 model first, like any equation), and rule 6 cannot accept
 it, so the status is NEEDS_REVIEW (review `required`) whatever the confidence. A picture the
-model says is not an equation is ABSTAINED `not_equation` (rule 2) as for any crop, and when the
-main model says it the box goes to the figure step ("Not an equation", above) and is a picture with
-alt text.
+model says is not an equation is ABSTAINED `not_equation` (rule 2) as for any crop.
 
 ## Speech (`mathml_to_speech`)
 
@@ -1213,88 +1206,6 @@ full description is in [tables.md](tables.md). In short:
   non-numeric, distinct labels the model marked (leading ones, or a second label column
   after data cells, written with headers/id); the caption only from layout's "Table N"
   caption.
-
-## One formula in two boxes (`pipeline/equation_twice.py`)
-
-Layout sometimes cuts one formula into two to four equation boxes (a blank in a text font between
-math glyphs, a radical that is no glyph of the line). Each box
-is read with its line and the reading goes on past the box, so more than one box comes back as the
-whole formula and the page wrote it twice. `equation_twice.settle` runs once, in `run.py` right
-after `table_math.settle`, where the readings are put into the document, and writes the formula
-once. The evidence is the file's own characters in the order they stand (the letters, digits and
-Greek letters of a text, `text_layer_compare.symbol_seq`; a reading's MathML in document order,
-`mathml_seq`), never a bag of letters: a bag cannot tell a repeat from a second formula that has
-the same letters.
-
-The rule is a run of boxes on one line. Take the inline equations of one paragraph whose markers
-follow each other on one line (the boxes share a line, and a marker that is no reading ends the
-run), and a window of two or more of them. A member's reading K says the whole window when the
-letters of K's reading, in order, are the window's characters one for one and in order (each
-member's box, and the paragraph's text between two members in its place), every sign, bracket or
-comma of the text between two members stands in K's reading at that place (what K does not say
-would be lost with the text: "x ≤ y" read as `xy` stays as it is), and every other member's
-reading is a run inside K's, symbols and operators both (`|v|` is not said by `v`). The window is
-written once: K's marker stands where the window began, and the other markers and the text between
-the first and the last go. A closing bracket right after the window (a space may stand before
-it) goes too when the window's own
-characters opened it and K's reading closes it after its last letter (the first box holds "log(C"
-and the paragraph holds the bracket that closes it); a bracket the sentence opened stays. K is an
-accepted one before an asked one, then the one with fewer failed checks, then one whose box has
-characters, then the first. A window has at most four members (`MAX_BOXES`; real repeats are two
-to four boxes, and a line of hundreds of boxes costs no more than a short one); longer windows
-are taken first and no member is in two. Another member whose box holds no letter or digit is held
-to the same as the text between two members: its signs must stand in K's reading at its place (an
-"=" that layout boxed alone and that K does not say there is a sign the paper prints, and the
-window stays as it is). K's own box is not placed, since K's reading was made of it (a public
-course file prints `|v|` with both bars in one box and the letter in the next: the file stores
-the bars first, and the bars' reading says the whole). The signs placed are the ones the text
-between two members gives: a box that holds only a modifier-letter accent (`ˆ` U+02C6, `ˇ` U+02C7,
-`ˉ` U+02C9, which is how a text layer usually stores a TeX hat) gives none and is not held to
-this, so when the letter's reading and the accent's reading both miss the accent, the window is
-written once without it and the accent's question goes with its copy (made by hand only; the one
-accent boxed apart on the development papers is not merged, see below). A sign the file and the
-reading write with two characters that `_SAME_SIGN` does not hold as one (`∣` and `|`, `⩽` and
-`≤`) keeps a real repeat on the page twice, which is the safe side. A member with no characters
-at all in its
-box is fine; a window with no box that has characters has nothing to compare with and is left alone
-(a handwritten page). When two members say the whole in two ways (`x_{t+1}` and `x^{t+1}`: the
-same letters, built differently) and the one that would stay was accepted, the window is left as
-it is, since nobody would see the other reading; when the one that stays is asked, a person
-decides it with the whole formula in front of them.
-
-K then stands for the whole formula, so its element takes the whole window: the box that holds
-every member's box (with room for a closing bracket that went with it), and their text with the
-text between them. `run._convert` cuts its picture again from the page (`cut_again`, no request).
-A reviewer who compares the reading with the picture, or keeps the original, has the whole formula:
-the picture and the PDF's words for it are the whole, not K's part. A decision made on an earlier
-upload about the part's picture is not carried onto it (`web/carry.py` matches pictures). The
-glyphs kept with K were read under its own box and are dropped from the element. K's fix is not
-checked again: its checks, its confidence and the reason a reviewer is given were made against
-K's own box. A kept copy that was asked because its reading has letters its part lacks is
-still asked for that reason, while the review table, which compares the reading with the whole
-text, may show no difference (the three kept copies on the development papers are so). The
-question stands; its reason is the part's.
-
-A symbol printed twice (each box says the whole reading), two formulas with the same letters, a
-window whose letters are K's in another order (a fraction, a matrix or a determinant that the file
-stores in another order) and a reading that goes past the window (it also covers words of the
-sentence before or after the last box) are all left as they are: the repeat stays, which is the safe
-side. An accent that layout boxed apart from its letter is not built: the one on the development
-papers (arXiv 2305.06353 page 3) has two boxes that lie on each other by 48% and 51% of their areas, and no
-corpus upload has one. An inline box inside a display's box is not built: where layout puts a block box over an
-inline one, the inline formula belongs to its sentence, and taking it out left the sentence without
-it; those repeats (on the development papers 4, each a fragment paragraph of a display: "for i = j",
-"dR_α" twice, "with σ_t = σ"; on one corpus upload 26 pairs, most of them a block box over an inline
-formula in a sentence) are a fault of layout that this step does not mend.
-
-The kept marker stands in the window's place, so the spacing around it is what the paragraph had
-(a word never touches a formula it did not touch). The paragraph's
-links, colors and scripts move with the text (`core.inline.moved`). The dropped box leaves with
-its marker, its fix and its crop, and with its question: a person is asked once at most, about the
-copy that stays, whenever that copy was not accepted (an accepted copy that said only its part goes
-with the window when the only reading of the whole was asked). The dropped fix's spend is added back to the
-document's cost and calls, and its step facts are still measured. A block box is never dropped, and
-a change that would leave a paragraph empty is not made. No model call, request or setting is new.
 
 ## Comparing two readings
 
