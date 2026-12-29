@@ -11,8 +11,8 @@ asked and nothing changes.
   picture-only page, handwriting, vector ink, a page over the drawings cap, a page layout raised
   on, which is read like a typed page when it has typed text: `is_typed`), a scan with one typed
   line (a title slide on a photo is one: `image_kind` does not read it, the reader does), a typed
-  page that has handwriting regions or something painted that nothing was read from (mixed pages),
-  and text turned into outlines under a recognition layer.
+  page the page type finds handwriting on (`page_type.ink_regions`: a mixed page), and text turned
+  into outlines under a recognition layer.
 - **R2, typed maths the equation step would read:** a typed page with an equation element that
   today's path sends to the equation model step (`equation_step.transcribe`: every equation
   element, inline or display, except a bold letter in running text, which `bold_letter_fix` settles
@@ -142,7 +142,6 @@ class Takes:
 class PageFacts:
     """What the decision reads of a page beyond its type, from the elements layout made."""
 
-    handwriting_regions: bool = False  # figure elements cut out of a typed page as handwriting
     equations: int = 0  # equation elements the equation step would read
     maths_characters: bool = False  # one of them holds a character of the maths class
     figures: int = 0  # figure elements that are not a region or a page image
@@ -171,9 +170,7 @@ def facts_of(elements: Iterable[Element]) -> dict[int, PageFacts]:
         if e.kind is Kind.TABLE:
             seen = replace(seen, tables=seen.tables + 1)
         elif e.kind is Kind.FIGURE:
-            if page_type.HANDWRITING_REGION in e.reasons:
-                seen = replace(seen, handwriting_regions=True)
-            else:
+            if page_type.HANDWRITING_REGION not in e.reasons:
                 seen = replace(seen, figures=seen.figures + 1)
         elif goes_to_equation_step(e):
             symbols = seen.maths_characters or notation_memory.EVIDENCE_MATHS_CHARACTER in e.reasons
@@ -240,10 +237,10 @@ def reasons_for(
         if typed_pages and first == OVER_CAP and not page_type.reads_image(result):
             return [first, *typed]  # a typed page with one dense drawing, not a page of ink
         return [first]
-    if facts.handwriting_regions:
+    if page_type.ink_regions(result):
         return [MIXED_HANDWRITING, *typed]
     if kept == page_type.UNREAD_PAGE:  # the safety net: painted, and nothing read from it
-        return [MIXED_UNEXPLAINED, *typed]
+        return typed or [MIXED_UNEXPLAINED]
     if kept is not None:
         return []
     if result.kind == "vector_no_text" and "invisible_without_image" in result.reasons:

@@ -2082,14 +2082,16 @@ def _convert(
                 for number, found in layer_counts.items():
                     omitted_notes.setdefault(number, Counter()).update(found)
                 # A typed page the reader took whose words were held against its own text
-                # layer was not read from a picture (`image_page.held_against_layer`).
+                # layer, and on which it marked nothing as handwritten, was not read from a
+                # picture (`image_page.held_against_layer`).
                 typed_pages = {r.page for r in routes if reader_route.is_typed(r)}
                 for number, found in layer_counts.items():
                     checked = found["layer_letters"] > 0 and not (
                         found["layer_unclean"] or any(k.startswith("layer_skipped_") for k in found)
                     )
-                    if number in typed_pages and checked:
-                        image_page.held_against_layer(image_built[number])
+                    page_built = image_built[number]
+                    if number in typed_pages and checked and not image_page.by_hand(page_built):
+                        image_page.held_against_layer(page_built)
             replaced = [e for e in elements if e.page in settled]
             elements = sorted(
                 [

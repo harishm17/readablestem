@@ -1513,7 +1513,6 @@ FIGURE = an_element(Kind.FIGURE)
 TABLE = an_element(Kind.TABLE, "a b")
 GAP = an_element(Kind.PARAGRAPH, f"a {output_chars.GAP} b")  # a glyph the text layer cannot name
 EQUATION = an_element(Kind.EQUATION, "x + y")
-REGION = an_element(Kind.FIGURE, reasons=[page_type.HANDWRITING_REGION])
 
 
 @pytest.mark.parametrize(
@@ -1522,8 +1521,9 @@ REGION = an_element(Kind.FIGURE, reasons=[page_type.HANDWRITING_REGION])
         ([], None, [], False),  # nothing on it: a blank page, or a page number alone
         ([GAP, TABLE, FIGURE], None, ["typed_figure", "typed_table", "text_layer_gaps"], True),
         ([EQUATION, TABLE, FIGURE, GAP], None, ["typed_maths_expression"], True),  # maths wins
-        ([REGION], None, ["mixed_handwriting"], False),
-        ([REGION, PLAIN], None, ["mixed_handwriting", "typed_text"], True),
+        # typed text with something beside it that nothing was read from is still typed text
+        ([PLAIN], page_type.UNREAD_PAGE, ["typed_text"], True),
+        ([PLAIN], "ink", ["mixed_handwriting", "typed_text"], True),
         # a scan is the person's own choice, whatever layout made of its text layer
         ([TABLE], page_type.SCANNED_PAGE, ["scanned_page"], False),
     ],
@@ -1532,7 +1532,13 @@ def test_every_typed_page_with_something_on_it_is_the_readers_with_scans_off(
     elements: list[Element], kept: str | None, reasons: list[str], scans_off_takes: bool
 ):
     page = typed_page()
-    if kept is not None:
+    if kept == "ink":  # (handwriting among the type, which the page type finds)
+        strokes = [(10.0 * i, 10.0, 10.0 * i + 8, 20.0) for i in range(20)]
+        page = dataclasses.replace(
+            page, kind="mixed_ink", ink=page_type.InkStats(stroke_boxes=strokes)
+        )
+        kept = None
+    if kept == page_type.SCANNED_PAGE:
         page = page_type.PageTypeResult(
             kind="scan_no_text",
             trust="none",

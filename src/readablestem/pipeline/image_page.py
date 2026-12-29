@@ -1624,9 +1624,22 @@ NO_TEXT_LAYER_CHECKS = frozenset(
 )
 
 
+def by_hand(built: Built) -> bool:
+    """Did the page reader mark anything on the page as written by hand: a block, a figure, words
+    inside a block, or words in a table's cell? No text layer holds those."""
+    if any(e.medium == "handwritten" for e in built.elements):
+        return True
+    cells = [c for f in built.fixes.values() if f.table is not None for c in f.table.grid.cells]
+    kinds = {r.kind for e in built.elements for r in e.runs} | {
+        r.kind for c in cells for r in c.runs
+    }
+    return "handwritten" in kinds or any("handwritten" in p.marks for c in cells for p in c.parts)
+
+
 def held_against_layer(built: Built) -> None:
     """A typed page the reader built whose words were held against its own text layer
-    (`page_reader_layer_check`) was not read from a picture, in place: it loses the page's
+    (`page_reader_layer_check`), with nothing `by_hand`, was not read from a picture, in place: it
+    loses the page's
     original (and with it the student's "read from a picture" note, the about sentence and the
     `image_page_converted` notice) and the no-text-layer checks; an optional fix with no failed
     check left asks nobody, as a block of the same page built by layout would."""
