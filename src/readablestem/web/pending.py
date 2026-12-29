@@ -36,6 +36,7 @@ from readablestem.web import storage
 from readablestem.web.database import as_utc
 from readablestem.web.db import PendingUpload, utcnow
 from readablestem.web.page_images import RenderCache
+from readablestem.web.uploads import UploadRejected
 
 # A large file is up to `MAX_LARGE_UPLOAD_MB`, so only a few wait at once per person.
 MAX_PENDING_PER_USER = 2
@@ -45,10 +46,6 @@ OUTLINES = RenderCache(256 * 1024, keep_s=10 * 60, from_use=True)  # page number
 def forget(upload_ids: Iterable[str]) -> None:
     """Drop what is kept in memory of these files (they were deleted)."""
     OUTLINES.forget_job(upload_ids)
-
-
-class TooManyPending(Exception):
-    """The person already has `MAX_PENDING_PER_USER` large files waiting."""
 
 
 def size_text(size_bytes: int) -> str:
@@ -91,8 +88,8 @@ def create(
     office: dict | None = None,
     now: datetime | None = None,
 ) -> PendingUpload:
-    """Keep a large file for the person to choose its pages. Raises `TooManyPending`, or
-    `storage.StorageRefused` / `storage.StorageFull` (`web.storage`)."""
+    """Keep a large file for the person to choose its pages. Raises
+    `UploadRejected` ("too_many_pending", or what `storage.check_room` says)."""
     moment = now or utcnow()
     waiting = session.scalar(
         select(func.count())
@@ -100,7 +97,7 @@ def create(
         .where(PendingUpload.user_id == user_id, PendingUpload.retain_until > moment)
     )
     if int(waiting or 0) >= MAX_PENDING_PER_USER:
-        raise TooManyPending
+        raise UploadRejected("too_many_pending", pages)
     storage.check_room(session, settings, user_id, len(data), moment)
     row = PendingUpload(
         user_id=user_id,

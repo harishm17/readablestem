@@ -19,7 +19,7 @@ import logging
 import re
 import time
 import unicodedata
-from collections.abc import Callable, Hashable, Iterator, Mapping
+from collections.abc import Callable, Hashable, Mapping
 from dataclasses import asdict, dataclass, replace
 from datetime import date, datetime
 from functools import partial
@@ -56,7 +56,6 @@ from readablestem.source import envelope as source_envelope
 from readablestem.source import intake as source_intake
 from readablestem.source import latexml
 from readablestem.source import pandoc as pandoc_step
-from readablestem.source.support import SUPPORT
 from readablestem.web import (
     access,
     bundle,
@@ -70,6 +69,7 @@ from readablestem.web import (
     output,
     pending,
     poll,
+    refusals,
     retention,
     sample,
     shares,
@@ -120,17 +120,9 @@ from readablestem.web.deps import (
 )
 from readablestem.web.forms import submit_once
 from readablestem.web.health import worker_paused
-from readablestem.web.intake import (  # noqa: F401  (re-exported: the caps are documented here)
-    MAX_LIVE_JOBS_PER_USER,
-    QuotaRefused,
-    TooManyJobs,
-    live_job_count,
-    store_job,
-)
+from readablestem.web.intake import store_job
 from readablestem.web.logsafe import log_event, log_exception
 from readablestem.web.page_cut import one_page, opening, places
-from readablestem.web.pdf_probe import MAX_PAGE_SIDE_PT
-from readablestem.web.pending import MAX_PENDING_PER_USER
 from readablestem.web.quota import (
     give_back_pages,
     next_day_start,
@@ -139,6 +131,7 @@ from readablestem.web.quota import (
     retry_after,
     try_consume_pages,
 )
+from readablestem.web.refusals import Placed
 from readablestem.web.security import PREVIEW_HEADERS, VIEW_CSP, view_csp
 from readablestem.web.seo import is_head
 from readablestem.web.shares import OWNER, VIEW
@@ -148,6 +141,7 @@ from readablestem.web.uploads import (
     Checked,
     ChecksAhead,
     UploadedFile,
+    UploadForm,
     UploadRejected,
     check_word_isolated,
     convert_office_isolated,
@@ -155,9 +149,7 @@ from readablestem.web.uploads import (
     is_office_upload,
     looks_like_pdf,
     max_upload_bytes,
-    one_file,
     read_upload_form,
-    zip_limits,
 )
 from readablestem.web.views import JobView, combine_view, job_view, last_decision
 
@@ -190,257 +182,8 @@ DELETED = ("This document has been deleted", "This document has been deleted.")
 # Opt-in reload interval for the job page without JavaScript: long enough to hear the
 # status before the page starts over.
 AUTO_RELOAD_S = 15
-# How to save a fresh copy of a PDF: the advice for files that are damaged or cut short.
-FRESH_COPY = (
-    "If it opens on your computer, save a fresh copy (File > Save As, or Print to PDF) "
-    "and upload that."
-)
-# Uploads are turned away while the service holds as much as it will (`web.storage`).
-STORAGE_FULL_TITLE = "Uploads are paused while storage catches up"
-STORAGE_FULL_MESSAGE = (
-    "The service holds as much uploaded material as it can for now. Documents are deleted "
-    "{hours} hours after their owners last work on them, so room frees up through the day. "
-    "Try again {wait}. Nothing was uploaded."
-)
-# What a busy conversion and a busy gate ask a person to wait: said and sent as one number
-# (`quota.retry_after`; a full store's is `storage.FULL_WAIT_S`).
-OFFICE_BUSY_WAIT_S = 60
+# What a busy upload gate asks a person to wait.
 UPLOAD_BUSY_WAIT_S = 10
-# A refused upload costs nothing: the probe runs before the daily page count.
-PDF_ADVICE = " Save a copy as a PDF first."
-NOTHING_TAKEN = "Nothing was converted or counted."
-# A document made from a source file (LaTeX, Word) has no revised version yet: what carries a
-# decision over to a new version is the picture of the item, and a source item has none.
-SOURCE_REVISE_REFUSED = (
-    "A document made from a LaTeX or Word file cannot be replaced with a new version yet. "
-    "Upload the new file as a new document. " + NOTHING_TAKEN
-)
-
-
-def upload_error_message(
-    code: str,
-    ctx: AppContext,
-    filename: str = "",
-    pages: int | None = None,
-    left: int | None = None,
-    *,
-    office: bool = False,
-    estimated: bool = False,
-    tier: str = access.INVITED,
-) -> str:
-    """What went wrong with an upload, naming the file (and its pages) when known. The
-    file name is shown to its owner only, never logged. `left`: pages left today, for
-    "page_quota", which counts against `tier`'s daily pages (`web.access`). `office`: the file
-    was a Word or PowerPoint file, made into a PDF first (T3-30), so the advice about pages
-    is about the document and not about a PDF. `estimated`: `pages` is what a Word file read
-    from the file itself, a LaTeX file or a project zip counts as, not a printed count."""
-    s = ctx.settings
-    name = filename or "This file"
-    limit = s.source_page_limit
-    too_many = f"{name} has {pages} pages" if pages else f"{name} has more than {limit} pages"
-    side = MAX_PAGE_SIDE_PT / 72 * 0.0254  # the longest side a page may have, in meters
-    if code == "page_quota":
-        return _quota_message(
-            name,
-            pages,
-            left,
-            access.page_quota(s, tier),
-            new_account=access.is_open(tier),
-            estimated=estimated,
-        )
-    # One statement of what is taken, for the page and for this message (T3-30, D-009).
-    accepted = ctx.accepted_types()
-    # What to do instead, by the file's kind (ux-instructor row 20: one table for every type).
-    step = accepted.step_for(filename)
-    not_accepted = f"{name} is not {accepted.what}." + (f" {step}" if step else "")
-    advice = "" if step else PDF_ADVICE  # a kind with no step: say how to go on
-    return {
-        "missing_file": f"Choose {accepted.what} to upload.",
-        "bad_form": "The upload did not arrive complete. Please try again.",
-        "stalled": "The file stopped arriving, or came too slowly while others were waiting, so "
-        "the upload was ended. Nothing was uploaded. Check your connection and choose it again.",
-        "empty": f"{name} is empty. Choose a file that has content.",
-        "not_pdf": not_accepted,
-        "too_large": f"{name} is larger than {s.upload_limit_mb} MB, the most one file can be. "
-        "Split it into smaller files and upload each one.",
-        "duplicate_file": f"{name} is the same file as one before it in this upload, so it is "
-        "converted once.",
-        "too_many_files": f"You chose more than {access.files_per_upload(tier)} files. Upload "
-        f"{access.files_per_upload(tier)} or fewer at a time.",
-        "revise_one_file": "A revised version replaces one document: choose one file. To "
-        "upload several documents, use “Convert a document” on My documents.",
-        "revision_too_large": f"{name} has more pages or is larger than one conversion takes, "
-        "so it cannot be a revised version. Upload it as a new document and choose which "
-        "pages to convert.",
-        "too_many_pending": f"You already have {MAX_PENDING_PER_USER} large files waiting for "
-        f"you to choose their pages. Choose or discard one, then upload {name} again. Nothing "
-        "was uploaded.",
-        # No Office kind at all: `not_accepted` already says to save a PDF. Only one missing
-        # (Word but no Impress): say it here.
-        "office_unavailable": f"{not_accepted}{advice} {NOTHING_TAKEN}",
-        "office_unsupported": not_accepted,
-        "office_old_or_locked": f"{name} is in an older Word or PowerPoint format (.doc or "
-        ".ppt), or it is protected with a password. "
-        # .doc or .ppt: its row says what this installation takes instead; a locked .docx or
-        # .pptx (a kind it takes, so no row): a copy without the password.
-        + (step or "Save a copy without a password, or save it as a PDF, and upload that."),
-        "office_unsafe": f"{name} has content that cannot be opened safely: macros, content "
-        "linked from another file or web address, or far more data inside it than a "
-        "document needs. Save a copy without them (put pictures in the file instead of "
-        "linking them), or save it as a PDF, and upload that.",
-        "office_failed": f"{name} could not be turned into a PDF. It may be damaged or too "
-        "complicated. Open it in Word or PowerPoint, save it as a PDF, and upload that.",
-        "office_slow": f"{name} was not converted: turning it into a PDF took too long. Open it "
-        "in Word or PowerPoint, save it as a PDF, and upload that.",
-        "office_busy": "Another Word or PowerPoint file is being converted at the moment. "
-        f"Try again {retry_after(OFFICE_BUSY_WAIT_S).words}: upload {name} again. Nothing was "
-        "uploaded.",
-        "office_budget": f"{name} was not converted: Word and PowerPoint files take a while, "
-        "and this upload had used up its time. Upload it again on its own. Nothing was "
-        "uploaded.",
-        "encrypted": f"{name} is password-protected. Save a copy without a password (for "
-        "example with Print to PDF) and upload that.",
-        "unreadable": f"{name} could not be opened. It may be damaged. {FRESH_COPY}",
-        "too_slow": f"{name} was not converted: checking it took too long. It may be "
-        "very long or detailed, or the site may be busy. Upload it again on its own, or split it "
-        "into smaller files.",
-        "damaged": f"{name} looks damaged or incomplete: it may not have finished "
-        f"downloading. {FRESH_COPY}",
-        "no_pages": f"{name} has no pages. Check that you chose the right file.",
-        "too_many_pages": f"{too_many} once it is made into a PDF (the count can differ from "
-        f"Word's or PowerPoint's); one file is up to {one_file(s)}. Split it into parts of "
-        f"up to {s.max_pages_per_job} pages and upload each part."
-        if office
-        else f"{too_many}; one file is up to {one_file(s)}. Split it into parts "
-        f"of up to {s.max_pages_per_job} pages (in Acrobat: Organize Pages, then Split) and "
-        "upload each part.",
-        "page_too_large": f"{name} has a page larger than {side:.2f} meters on a side, which "
-        "is too large to convert. Course documents are usually Letter or A4 size.",
-        "image_too_large": f"{name} has a picture that is too large to read. Export the PDF "
-        "again with its pictures at a normal size (300 dpi is plenty) and upload that.",
-        "content_too_large": f"{name} is too large to read: a page of it, or the file as a "
-        "whole, holds far more drawing instructions than a course document does. Save it as a "
-        "PDF again (Print to PDF makes a simpler file), or split it into parts, and upload that.",
-        "too_many_links": f"{name} has far more link annotations than a course document "
-        "does, too many to read safely. Save it as a PDF again (Print to PDF makes a simpler "
-        "file), or split it into parts, and upload that.",
-        # Every page handwritten or scanned (pipeline.page_type.refusal_code). Never "run
-        # OCR first": that makes exactly the files refused here. One sentence for what
-        # happened (the error summary's link), then why and what to do (the field's
-        # message, `upload_error_summary`).
-        "scanned": f"{name} is scanned and has no text to convert. "
-        f"{NOTHING_TAKEN} If you have the original file (LaTeX, Word or "
-        "PowerPoint), export a PDF from it and upload that instead.",
-        "scanned_ocr": f"{name} is scanned. Text added by OCR is often wrong in math, so it "
-        f"is not used, and running OCR again will not help. {NOTHING_TAKEN} If "
-        "you have the original file (LaTeX, Word or PowerPoint), export a PDF from it and "
-        "upload that instead.",
-        "handwritten": f"{name} is handwritten. Text recognized from handwriting is "
-        f"often wrong in math, so it is not used. {NOTHING_TAKEN} If you have a typed version "
-        "(LaTeX, Word or PowerPoint), export a PDF from it and upload that instead.",
-        "handwritten_no_text": f"{name} is handwritten and has no text to convert. "
-        f"{NOTHING_TAKEN} If you have a typed version "
-        "(LaTeX, Word or PowerPoint), export a PDF from it and upload that instead.",
-        "no_content": f"Every page of {filename or 'this file'} is blank. Check that you "
-        "chose the right file.",
-        "unknown_revision": "The document you wanted to replace with a new version was not "
-        f"found. It may have been deleted. Upload {name} as a new document, or choose "
-        "another document to revise.",
-        "revise_source": SOURCE_REVISE_REFUSED,
-        "too_many_active": f"You already have {access.files_per_upload(tier)} documents waiting or "
-        f"still being converted. Wait for one to finish, then upload {name} again. Nothing was "
-        "uploaded.",
-        **source_messages(name, s.max_pages_per_job),
-        "too_many_stored": f"You are keeping {MAX_LIVE_JOBS_PER_USER} documents, the most "
-        f"allowed. Delete one you no longer need, then upload {name} again. Nothing was "
-        "uploaded.",
-        # `pages` is the megabytes used and `left` the person's limit (see `Placed`).
-        "storage_user": f"You are storing {pages or 0} MB of the {left or 0} MB you can keep, "
-        f"and {name} would go over it. Delete documents you no longer need (My documents, "
-        f"then Delete), then upload {name} again. Nothing was uploaded.",
-        "storage_full": STORAGE_FULL_MESSAGE.format(
-            hours=s.retention_hours, wait=retry_after(stored_bytes.FULL_WAIT_S).words
-        ),
-    }.get(code, f"{name} cannot be converted.")
-
-
-def source_messages(name: str, max_pages: int) -> dict[str, str]:
-    """What went wrong with a LaTeX source upload (`source.intake`, `_place_source`). Every
-    refusal says what to do next, and nothing was converted or counted."""
-    pdf = "upload the PDF instead."
-    return {
-        "source_unavailable": f"LaTeX source is not available on this server right now, so {name} "
-        f"was not converted. Compile it to a PDF and choose that here instead. {NOTHING_TAKEN}",
-        "source_revises": "A revised version takes a PDF. Upload the LaTeX source as a new "
-        "document.",
-        "source_bad_zip": f"{name} could not be opened as a zip file. It may be damaged or "
-        f"protected with a password. Zip the project again without a password, or {pdf}",
-        "source_zip_limits": f"{name} is too big or has too many files. A project zip may be up "
-        f"to {zip_limits()}. Remove what the document "
-        f"does not use, or {pdf}",
-        "source_unsafe_zip": f"{name} has a file with an unsafe path or link. "
-        f"Zip the project again with plain files only, or {pdf}",
-        "source_unsupported_file": f"{name} has an unsupported kind of file (such as "
-        "an .eps picture or another zip). Convert pictures to PNG, JPEG or PDF and zip the "
-        f"project again, or {pdf}",
-        "source_unsafe": f"{name} uses something that is not allowed: a command that starts "
-        "a program or writes a file, or a path that leaves the project. Remove it, or "
-        f"{pdf}",
-        "source_no_main": f"No main file was found in {name}. It needs a .tex file with a "
-        f"document class and a document body. Check the project, or {pdf}",
-        "source_many_mains": f"{name} has more than one main file. Type the name of the one to "
-        "convert in “Main file” and upload it again.",
-        "source_beamer": f"{name} is a Beamer slide deck, which cannot be converted from "
-        "source yet. Upload the compiled PDF.",
-        # Refused by name (`source.support`): the list is named, so the sentence stays true
-        # as it grows.
-        "source_unsupported_class": f"{name} uses a document class that is not supported "
-        f"yet ({', '.join(sorted(SUPPORT.classes.refused))}). Compile the version "
-        f"students should see to a PDF and upload that. {NOTHING_TAKEN}",
-        "source_unsupported_package": f"{name} loads a package that is not supported yet "
-        f"({', '.join(sorted(SUPPORT.packages.refused))}). Compile it to a PDF and upload "
-        f"that. {NOTHING_TAKEN}",
-        "source_too_many_pages": f"{name} is longer than one conversion takes (about "
-        f"{max_pages} pages). Split the project into parts, or {pdf}",
-    }
-
-
-def upload_error_summary(message: str) -> str:
-    """The error summary's link for an upload error: its first sentence, when the message
-    has more (the whole message is shown under the file field)."""
-    first, dot, rest = message.partition(". ")
-    return first + "." if dot and rest else message
-
-
-def _quota_message(
-    name: str,
-    pages: int | None,
-    left: int | None,
-    quota: int | None,
-    *,
-    new_account: bool = False,
-    estimated: bool = False,
-) -> str:
-    """The daily page limit refused an upload (UX review MF20, MF21): the file, its
-    pages, what is left, and when the count starts again (the page under it says when
-    in the reader's own time). A new account (open tier) is told the number is the limit
-    for new accounts, not a fault."""
-    has = (
-        f"{name} {'counts as' if estimated else 'has'} {pages} {'page' if pages == 1 else 'pages'}"
-    )
-    whose = "a new account can convert" if new_account else "you can convert"
-    again = retry_after().words  # the same time the refusal's `Retry-After` counts down to
-    if not left:
-        return (
-            f"{has}, and you have used all {quota} pages {whose} today. Upload it "
-            f"again after the count starts again {again}. Nothing was uploaded."
-        )
-    limit = f"the {quota} pages {whose} today" if new_account else f"today's {quota} pages"
-    return (
-        f"{has}, but you have {left} of {limit} left. Upload a part of up "
-        f"to {left} {'page' if left == 1 else 'pages'} now, or the whole file after the "
-        f"count starts again {again}. Nothing was uploaded."
-    )
 
 
 def job_access(
@@ -949,7 +692,9 @@ def app_context(ctx: AppContext, user: CurrentUser) -> dict[str, Any]:
 def app_home(request: Request, user: UserDep, revises: str = "") -> Response:
     ctx = get_ctx(request)
     if revises and _users_revision(ctx, user, revises) and _is_source_job(ctx, revises):
-        return _upload_error_page(request, user, "revise_source", 400)
+        return _upload_error_page(
+            request, user, refusals.refused("", UploadRejected("revise_source"))
+        )
     context = app_context(ctx, user)
     if revises:
         context |= revision_context(ctx, user, revises)
@@ -1025,48 +770,37 @@ def app_documents(request: Request, user: UserDep, v: str = "", course: str = ""
 
 
 def _upload_error_page(
-    request: Request,
-    user: CurrentUser,
-    code: str,
-    status: int,
-    filename: str = "",
-    pages: int | None = None,
-    left: int | None = None,
-    headers: dict[str, str] | None = None,
-    course: str = "",
-    revises: str = "",
-    office: bool = False,
-    estimated: bool = False,
-    fields: Mapping[str, str] | None = None,
+    request: Request, user: CurrentUser, item: Placed, fields: Mapping[str, str] | None = None
 ) -> Response:
+    """The upload form again with why the upload was refused. Everything the person set
+    (`fields`) stays set: only the file has to be chosen again, because a browser cannot keep a
+    chosen file across a refused form."""
     ctx = get_ctx(request)
-    log_event(logger, "upload_rejected", code=code, office=office)
-    message = upload_error_message(
-        code, ctx, filename, pages, left, office=office, estimated=estimated, tier=user.access_tier
-    )
+    log_event(logger, "upload_rejected", code=item.code, office=item.office)
+    message = refusals.message(item, ctx, user.access_tier)
     context = app_context(ctx, user)
-    # The course chosen stays chosen (the form marks it only among the user's courses),
-    # so the file chosen again is read with the course's notation.
-    context["chosen_course"] = course
-    # Everything else the person set stays set too: only the file has to be chosen again
-    # (a browser cannot keep a chosen file across a refused form).
+    of_course = item.code == "unknown_course"
     if fields is not None:
         context["form_values"] = form_values(fields)
-    if revises:  # the form stays the revised version's
-        context |= revision_context(ctx, user, revises) | {"chosen_course": course}
+        context["chosen_course"] = course = fields.get("course") or ""
+        revises = fields.get("revises")
+        if revises and item.code != "revise_source" and not of_course:
+            # the form stays the revised version's
+            context |= revision_context(ctx, user, revises) | {"chosen_course": course}
     # With no pages left the form is replaced by a notice (app.html): the summary's link
     # goes there instead of to a file field that is not on the page.
-    field_id = "upload-closed" if context["pages_left"] == 0 else "pdf"
+    field_id = "course" if of_course else "upload-closed" if context["pages_left"] == 0 else "pdf"
     # The summary links to the field with a short line; the field says all of it.
-    summary = message if field_id == "upload-closed" else upload_error_summary(message)
-    errors = [{"field_id": field_id, "message": summary}]
+    summary = refusals.summary(message) if field_id == "pdf" else message
     # A refused LaTeX upload links to the page that says what each of its messages means.
-    help_link = "/help/latex" if code.startswith("source_") else ""
+    help_link = "/help/latex" if item.code.startswith("source_") else ""
+    error = {"field_id": field_id, "message": message, "help": help_link}
     context |= {
-        "errors": errors,
-        "field_errors": {"pdf": {"field_id": field_id, "message": message, "help": help_link}},
+        "errors": [{"field_id": field_id, "message": summary}],
+        "field_errors": {"course" if of_course else "pdf": error},
     }
-    return render(request, "app.html", context, status_code=status, headers=headers)
+    headers = {"Retry-After": item.retry_after} if item.retry_after else None
+    return render(request, "app.html", context, status_code=item.status, headers=headers)
 
 
 def chosen_language(fields: Mapping[str, str]) -> str:
@@ -1096,12 +830,12 @@ async def create_job(request: Request, user: UserDep) -> Response:
         raise conversions_paused(closed, kept=False)
     if await run_in_threadpool(_storage_full, ctx):  # before the body is read
         log_event(logger, "upload_rejected", code="storage_full")
-        wait = retry_after(stored_bytes.FULL_WAIT_S)
+        full = refusals.refused("", stored_bytes.StorageFull())
         raise PageError(
-            503,
-            STORAGE_FULL_TITLE,
-            STORAGE_FULL_MESSAGE.format(hours=ctx.settings.retention_hours, wait=wait.words),
-            headers={"Retry-After": wait.header},
+            full.status,
+            "Uploads are paused while storage catches up",
+            refusals.message(full, ctx, user.access_tier),
+            headers={"Retry-After": full.retry_after},
         )
     declared = request.headers.get("content-length", "")
     size = int(declared) if declared.isdecimal() else None
@@ -1188,46 +922,6 @@ def upload_busy(refused: str) -> PageError:
     )
 
 
-@dataclass
-class Placed:
-    """What became of one file of an upload: queued as a job (`job_id`), kept for the
-    person to choose its pages (`pending_id`), or refused (`code`, with the `status` and
-    the page counts its message needs)."""
-
-    filename: str
-    pages: int = 0
-    job_id: str = ""
-    pending_id: str = ""
-    code: str = ""
-    status: int = 0
-    # For "page_quota": the pages left today. For "storage_user": `pages` is the megabytes the
-    # person stores and `left` their limit in MB (both saved with the answer, `upload_result`).
-    left: int | None = None
-    retry_after: str = ""
-    office: bool = False  # the file was Word or PowerPoint, made into a PDF first (T3-30)
-    estimated: bool = False  # `pages` is what the file counts as (a source), not a page count
-
-
-def _storage_placed(
-    filename: str, exc: stored_bytes.StorageRefused | stored_bytes.StorageFull, office: bool = False
-) -> Placed:
-    """The answer for a file that did not fit what the person (or the service) may store,
-    whatever kind of file it is: PDF, Word, PowerPoint or LaTeX source."""
-    if isinstance(exc, stored_bytes.StorageFull):
-        log_event(logger, "upload_rejected", code="storage_full")
-        return Placed(
-            filename,
-            code="storage_full",
-            status=503,
-            retry_after=retry_after(stored_bytes.FULL_WAIT_S).header,
-            office=office,
-        )
-    log_event(logger, "upload_rejected", code="storage_user")
-    return Placed(
-        filename, exc.used_mb, code="storage_user", status=413, left=exc.limit_mb, office=office
-    )
-
-
 # How long the probes of one upload may take in all: each file has its own 30 s, but ten
 # files that hang must not hold the person's upload slot for five minutes, after which Railway
 # closes a request that sends nothing (docs/deploy-railway.md, "Request size"). Long enough for
@@ -1243,17 +937,58 @@ OFFICE_BUDGET_S = 180.0
 PROBE_WAIT_S = 30.0
 
 
+@dataclass(frozen=True)
+class UploadOptions:
+    """What the files of one upload were sent with: the form's choices, checked."""
+
+    mode: str  # how long the documents are kept (`retention.mode_for_upload`)
+    course_id: str | None  # one of the person's own courses (its notation is read with the file)
+    exam: bool  # "Exam or quiz": figures are described without giving answers
+    language: str | None
+    revises: str | None  # the document this is a new version of: its decisions are carried over
+    main_file: str | None  # of a LaTeX project
+    files: int
+
+
+def _upload_options(ctx: AppContext, user: CurrentUser, form: UploadForm) -> UploadOptions:
+    """The form's choices; `UploadRejected` for one that cannot be taken, before any file is
+    opened."""
+    fields = form.fields
+    course_id, revises = fields.get("course") or None, fields.get("revises") or None
+    if revises is not None:
+        if not _users_revision(ctx, user, revises):
+            raise UploadRejected("unknown_revision")
+        if _is_source_job(ctx, revises):
+            raise UploadRejected("revise_source")
+        if len(form.files) > 1:
+            raise UploadRejected("revise_one_file")
+    if not form.files:
+        raise UploadRejected("missing_file")
+    if course_id is not None and not _users_course(ctx, user, course_id):
+        raise UploadRejected("unknown_course")  # deleted meanwhile, or a changed form
+    chosen = form_values(fields)
+    return UploadOptions(
+        mode=retention.mode_for_upload(keep=chosen["keep"], share=chosen["share"]),
+        course_id=course_id,
+        exam=chosen["exam"],
+        language=chosen["language"] or None,
+        revises=revises,
+        main_file=chosen["main_file"] or None,
+        files=len(form.files),
+    )
+
+
 async def _take_upload(request: Request, ctx: AppContext, user: CurrentUser) -> Response:
     """Read, check and store an upload of one or several files (inside the upload gate)."""
     s = ctx.settings
-    declared = request.headers.get("content-length", "")
-    if declared.isdecimal():  # a body that cannot fit what the person may still store is not read
-        refused = await run_in_threadpool(
-            _storage_refusal, request, ctx, user, int(declared) - FORM_OVERHEAD_BYTES
-        )
-        if refused is not None:
-            return refused
+    filename, fields = "", None
     try:
+        declared = request.headers.get("content-length", "")
+        if declared.isdecimal():
+            # A body that cannot fit what the person may still store is not read. What its length
+            # leaves for the files once the form's own fields are taken off, so a file that would
+            # have fitted is never turned away.
+            await run_in_threadpool(_check_room, ctx, user, int(declared) - FORM_OVERHEAD_BYTES)
         form = await read_upload_form(
             request,
             max_bytes=s.upload_limit_bytes,
@@ -1261,120 +996,47 @@ async def _take_upload(request: Request, ctx: AppContext, user: CurrentUser) -> 
             max_files=access.files_per_upload(user.access_tier),
             body=ctx.uploads.bodies[user.id],
         )
+        if not csrf_valid(request, form.fields.get(CSRF_FIELD)):
+            raise CsrfFailed()
+        filename, fields = form.filename, form.fields
+        options = await run_in_threadpool(_upload_options, ctx, user, form)
     except UploadRejected as exc:
-        return await run_in_threadpool(_upload_error_page, request, user, exc.code, exc.status_code)
-    if not csrf_valid(request, form.fields.get(CSRF_FIELD)):
-        raise CsrfFailed()
-    # Course choice (notation memory): one of the user's own courses, or none.
-    course_id = form.fields.get("course") or None
-    chosen = course_id or ""
-    # A revised version of one of the person's documents (T3-2): its decisions are carried
-    # over when this one has been converted. Checked now, before the file is opened.
-    revises = form.fields.get("revises") or None
-
-    def refuse(code: str, status: int = 400, filename: str = "") -> Any:
-        return run_in_threadpool(
-            partial(
-                _upload_error_page,
-                request,
-                user,
-                code,
-                status,
-                filename,
-                course=chosen,
-                revises="" if code == "revise_source" else revises or "",  # no revise form
-                fields=form.fields,
-            )
-        )
-
-    if revises is not None and not await run_in_threadpool(_users_revision, ctx, user, revises):
-        return await refuse("unknown_revision", 400, form.filename)
-    if revises is not None and await run_in_threadpool(_is_source_job, ctx, revises):
-        return await refuse("revise_source", 400, form.filename)
-    if revises is not None and len(form.files) > 1:
-        return await refuse("revise_one_file")
-    if not form.files:
-        return await refuse("missing_file")
-    if course_id is not None and not await run_in_threadpool(_users_course, ctx, user, course_id):
-        return await run_in_threadpool(_course_error_page, request, user, form.fields)
+        item = refusals.refused(filename, exc)
+        return await run_in_threadpool(_upload_error_page, request, user, item, fields)
     for _ in form.files[1:]:  # every file after the first is an upload for the rate limits
         enforce(request, "upload_user", user.id, limit=access.uploads_per_window(user.access_tier))
         request.state.upload_counted += 1
-    mode = retention.mode_for_upload(
-        keep=form.fields.get("keep") == "on", share=form.fields.get("share") == "on"
-    )
-    # "Exam or quiz": figures are described without giving answers (T1-14).
-    exam = form.fields.get("exam") == "on"
-    language = chosen_language(form.fields) or None
-    main_file = (form.fields.get("main_file") or "").strip()[:200] or None
     # Before it takes a place: those that wait here keep nobody else's file from being checked.
-    if revises is None and any(_needs_sandbox(s, file) for file in form.files):
+    if options.revises is None and any(_needs_sandbox(s, file) for file in form.files):
         await ctx.sandbox.answered(PROBE_WAIT_S)
     if not await ctx.uploads.place(user.id):
         log_event(logger, "upload_rejected", code="upload_busy")
         raise upload_busy("busy")
-    placed = await run_in_threadpool(
-        _place_files,
-        ctx,
-        user,
-        form.files,
-        mode,
-        course_id,
-        exam,
-        revises,
-        main_file,
-        language,
-    )
-    request.state.upload_accepted = sum(1 for item in placed if item.job_id or item.pending_id)
-    if len(placed) == 1:
-        return await _answer_one(request, user, placed[0], chosen, revises or "", form.fields)
-    return await run_in_threadpool(_results_redirect, ctx, user, placed)
+    placed = await run_in_threadpool(_place_files, ctx, user, form.files, options)
+    request.state.upload_accepted = sum(1 for item in placed if not item.code)
+    if len(placed) > 1:
+        return await run_in_threadpool(_results_redirect, ctx, user, placed)
+    item = placed[0]
+    if item.code:
+        return await run_in_threadpool(_upload_error_page, request, user, item, fields)
+    page = f"/jobs/{item.job_id}" if item.job_id else f"/uploads/{item.pending_id}"
+    return RedirectResponse(page, status_code=303)
 
 
 def _needs_sandbox(s: Settings, file: UploadedFile) -> bool:
-    """Whether `_place_source` or `_place_word` would take the file once the sandbox has passed."""
+    """Whether `_Placing` would read the file from its source once the sandbox has passed."""
     if s.feature_latex_source and source_intake.kind_of(file.filename, file.data):
         return True
     return s.feature_word_source and file.data.startswith(b"PK\x03\x04")
 
 
-def _storage_refusal(
-    request: Request, ctx: AppContext, user: CurrentUser, incoming: int
-) -> Response | None:
-    """The page for an upload whose body is more than the person may still store (their limit,
-    or the service's: `storage.check_room`), or None. `incoming` is what the body's declared
-    length leaves for the files once the form's own fields are taken off, so a file that would
-    have fitted is never turned away; the words are those of a file refused after being read."""
-    try:
-        with session_scope(ctx.factory) as session:
-            stored_bytes.check_room(session, ctx.settings, user.id, max(incoming, 0))
-    except stored_bytes.StorageRefused as exc:
-        log_event(logger, "upload_rejected", code="storage_user")
-        return _upload_error_page(
-            request, user, "storage_user", 413, pages=exc.used_mb or None, left=exc.limit_mb
-        )
-    except stored_bytes.StorageFull:
-        log_event(logger, "upload_rejected", code="storage_full")
-        return _upload_error_page(
-            request,
-            user,
-            "storage_full",
-            503,
-            headers={"Retry-After": retry_after(stored_bytes.FULL_WAIT_S).header},
-        )
-    return None
+def _check_room(ctx: AppContext, user: CurrentUser, incoming: int) -> None:
+    with session_scope(ctx.factory) as session:
+        stored_bytes.check_room(session, ctx.settings, user.id, max(incoming, 0))
 
 
 def _place_files(
-    ctx: AppContext,
-    user: CurrentUser,
-    files: list[UploadedFile],
-    mode: str,
-    course_id: str | None,
-    exam: bool,
-    revises: str | None,
-    main_file: str | None = None,
-    language: str | None = None,
+    ctx: AppContext, user: CurrentUser, files: list[UploadedFile], options: UploadOptions
 ) -> list[Placed]:
     """Check each file and queue it, or keep it for choosing its pages, or say why not.
     A refusal of one file does not stop the others: each is its own document. The files are
@@ -1396,409 +1058,204 @@ def _place_files(
     # the check; checks beside those would take their time, so such an upload has none.
     pdfs = [file.data for file in files if looks_like_pdf(file.data)]
     with ChecksAhead(ctx.uploads, pdfs if len(pdfs) == len(files) else [], check) as checks:
-        return _place_each(
-            ctx,
-            user,
-            files,
-            mode,
-            course_id,
-            exam,
-            revises,
-            main_file,
-            language,
-            checks,
+        placing = _Placing(ctx, user, options, checks)
+        return [placing.place(file) for file in files]
+
+
+@dataclass(frozen=True)
+class _Ready:
+    """A file that passed its checks, as it will be stored."""
+
+    data: bytes
+    pages: int
+    source: str = ""  # the kind of a file that is read itself ("tex", "zip", "docx"), else a PDF
+    image_pages: bool = False
+    large: bool = False  # over one document's size: kept until its pages are chosen
+    office: dict | None = None  # the census of a Word or PowerPoint file
+
+
+class _Placing:
+    """The files of one upload being placed, one after the other: what they share is the
+    options, the clocks and the files already seen."""
+
+    def __init__(
+        self, ctx: AppContext, user: CurrentUser, options: UploadOptions, checks: ChecksAhead
+    ) -> None:
+        self.ctx, self.user, self.options, self.checks = ctx, user, options, checks
+        self.deadline = time.monotonic() + INSPECT_BUDGET_S
+        self.office_left = OFFICE_BUDGET_S
+        self.seen: set[bytes] = set()
+
+    def place(self, file: UploadedFile) -> Placed:
+        s = self.ctx.settings
+        latex = s.feature_latex_source and source_intake.kind_of(file.filename, file.data)
+        office = not latex and is_office_upload(file.data) and bool(office_convert.input_kinds(s))
+        ready = None
+        try:
+            # A file sent twice in one upload is converted once, so its pages are not counted again.
+            digest = hashlib.sha256(file.data).digest()
+            if digest in self.seen:
+                raise UploadRejected("duplicate_file")
+            self.seen.add(digest)
+            if latex:
+                ready = self._read_latex(file)
+            elif s.feature_word_source:
+                ready = self._read_word(file)
+            ready = ready or self._read_pdf(file, office)
+            return self._store(file, ready, office)
+        except UploadRejected as exc:
+            of_source = ready.source if ready else ""
+            item = refusals.refused(file.filename, exc, office=office, estimated=bool(of_source))
+            if of_source == "docx" and exc.code == "page_quota":
+                item.retry_after = "3600"  # an hour, though its sentence says when the day ends
+            return item
+
+    def _read_latex(self, file: UploadedFile) -> _Ready:
+        """A `.tex` file or a zip of a project: converted by LaTeXML in a sandbox
+        (`readablestem.source`), never a PDF. Its pages are an estimate from the source."""
+        if self.options.revises is not None:
+            raise UploadRejected("source_revises")
+        if not (latexml.installed() and self._sandboxed()):
+            raise UploadRejected("source_unavailable")
+        try:
+            info = source_intake.inspect(
+                file.filename,
+                file.data,
+                main=self.options.main_file,
+                max_pages=self.ctx.settings.max_pages_per_job,
+            )
+        except source_intake.SourceRefused as exc:
+            raise UploadRejected(exc.code) from None
+        blob = source_envelope.wrap(info.kind, file.filename, info.main, file.data)
+        return _Ready(blob, info.pages, info.kind)
+
+    def _read_word(self, file: UploadedFile) -> _Ready | None:
+        """A `.docx` the Word reader takes (`source.docx_reader`), or None: the file goes the PDF
+        route instead (a revision, a file that is not a Word file, no sandbox or pandoc here, one
+        the reader's gate cannot read, or one longer than a job takes, which only the PDF route can
+        split; that route has its own gate and says why when it refuses too). Pages are counted
+        from the file's characters and pictures (`docx_package.Facts.pages`)."""
+        if (
+            self.options.revises is not None
+            or not file.data.startswith(b"PK\x03\x04")
+            or not (pandoc_step.installed() and self._sandboxed())
+        ):
+            return None
+        try:
+            census, pages = check_word_isolated(file.data)
+        except UploadRejected as exc:
+            if exc.code == "office_unsafe":  # unsafe for the reader is unsafe for LibreOffice too
+                raise
+            return None
+        if census.kind != "docx" or pages > self.ctx.settings.max_pages_per_job:
+            return None
+        blob = source_envelope.wrap("docx", file.filename, None, file.data)
+        return _Ready(blob, pages, "docx", office=replace(census, read_from_file=True).to_json())
+
+    def _sandboxed(self) -> bool:
+        return sandbox.available() and self.ctx.sandbox.allows_source()
+
+    def _read_pdf(self, file: UploadedFile, office: bool) -> _Ready:
+        """A PDF, or the tagged PDF a Word or PowerPoint file is made into first: that is what is
+        checked, stored, split into parts and converted from here on."""
+        s = self.ctx.settings
+        data, census = file.data, None
+        if office:
+            if self.office_left < 5.0:
+                raise UploadRejected("office_budget")
+            started = time.monotonic()
+            try:
+                data, census = convert_office_isolated(
+                    data,
+                    soffice=office_convert.soffice_command(s.soffice_path),
+                    timeout_s=min(s.office_timeout_s, self.office_left),
+                )
+            finally:
+                spent = time.monotonic() - started
+                self.office_left -= spent
+                self.deadline += spent  # the checks keep their own time
+        remaining = self.deadline + self.checks.lost_s - time.monotonic()
+        if remaining < 1.0:
+            raise UploadRejected("too_slow")  # the files before it took the upload's time
+        # The size the limits are judged by is that of the PDF before it is moved (the bytes
+        # stored are about as large, and at most `structure_move.moved_cap`).
+        size = len(data)
+        if size > s.upload_limit_bytes:  # the PDF made from a Word file can be big
+            raise UploadRejected("too_large")
+        # The PDF is moved first (`core.structure_move`: its structure tree to a private key, so
+        # MuPDF never runs a page of it with a tree to walk) and the moved bytes are what is stored.
+        pages, found, data = self.checks.take(data, min(INSPECT_TIMEOUT_S, remaining))
+        return _Ready(
+            data,
+            pages,
+            image_pages=found.possible,
+            large=pages > s.max_pages_per_job or size > max_upload_bytes(s.max_upload_mb),
+            office=census.to_json() if census else None,
         )
 
-
-def _place_each(
-    ctx: AppContext,
-    user: CurrentUser,
-    files: list[UploadedFile],
-    mode: str,
-    course_id: str | None,
-    exam: bool,
-    revises: str | None,
-    main_file: str | None,
-    language: str | None,
-    checks: ChecksAhead,
-) -> list[Placed]:
-    """`_place_files`, one file after the other, each with its answer from `checks`."""
-    s = ctx.settings
-    deadline = time.monotonic() + INSPECT_BUDGET_S
-    office_left = OFFICE_BUDGET_S
-    placed: list[Placed] = []
-    for file in _without_repeats(files, placed):
-        # A LaTeX source (a .tex file or a zip of a project) is converted by LaTeXML in a
-        # sandbox (`readablestem.source`); it has its own checks and never becomes a PDF.
-        if s.feature_latex_source and source_intake.kind_of(file.filename, file.data):
-            placed.append(
-                _place_source(
-                    ctx, user, file, mode, course_id, exam, revises, main_file, len(files), language
-                )
-            )
-            continue
-        # A Word file the reader takes (`FEATURE_WORD_SOURCE`) is read from the file itself:
-        # no PDF is made. Anything it will not take goes on as below.
-        if s.feature_word_source:
-            word = _place_word(
-                ctx, user, file, mode, course_id, exam, revises, len(files), language
-            )
-            if word is not None:
-                placed.append(word)
-                continue
-        # A Word or PowerPoint file is made into a tagged PDF first (T3-30); from here on the
-        # PDF is what is probed, stored, split into parts and converted, as for any upload.
-        data, office, census = file.data, False, None
-        try:
-            if is_office_upload(file.data) and office_convert.input_kinds(s):
-                office = True
-                if office_left < 5.0:
-                    raise UploadRejected("office_budget")
-                started = time.monotonic()
-                try:
-                    data, census = _office_to_pdf(
-                        ctx, file.data, timeout_s=min(s.office_timeout_s, office_left)
-                    )
-                finally:
-                    spent = time.monotonic() - started
-                    office_left -= spent
-                    deadline += spent  # the probes keep their own time
-            remaining = deadline + checks.lost_s - time.monotonic()
-            if remaining < 1.0:
-                raise UploadRejected("too_slow")  # the files before it took the upload's time
-            limit_s = min(INSPECT_TIMEOUT_S, remaining)
-            # what was sent: the size the person's limit is judged by (the moved bytes that are
-            # stored are about as large, and at most `structure_move.moved_cap`)
-            uploaded_size = len(data)
-            if uploaded_size > s.upload_limit_bytes:  # the PDF made from a Word file can be big
-                raise UploadRejected("too_large")
-            # The PDF is moved first (`core.structure_move`: its structure tree to a private key,
-            # so MuPDF never runs a page of it with a tree to walk) and the moved bytes are what
-            # is stored.
-            pages, found, data = checks.take(data, limit_s)
-        except UploadRejected as exc:
-            placed.append(
-                Placed(
-                    file.filename,
-                    exc.pages or 0,
-                    code=exc.code,
-                    status=exc.status_code,
-                    retry_after=retry_after(OFFICE_BUSY_WAIT_S).header
-                    if exc.code == "office_busy"
-                    else "",
-                    office=office,
-                )
-            )
-            continue
-        too_big = uploaded_size > max_upload_bytes(s.max_upload_mb)
-        if pages > s.max_pages_per_job or too_big:
-            placed.append(
-                _keep_for_parts(
-                    ctx,
-                    user,
-                    UploadedFile(file.filename, data),
-                    pages,
-                    mode,
-                    course_id,
-                    exam,
-                    revises,
-                    office=census.to_json() if census else None,
-                    language=language,
-                )
-            )
-            placed[-1].office = office
-            continue
-        try:
-            job_id = store_job(
-                ctx.factory,
-                s,
-                user.id,
-                file.filename,
-                data,
-                pages,
-                mode,
-                course_id=course_id,
-                exam=exam,
-                language=language,
-                image_pages=found.possible,
-                revises=revises,
-                now=utcnow(),
-                office=census.to_json() if census else None,
-                moved=True,  # `data` is what `inspect_upload` gave: the move's bytes
-            )
-        except TooManyJobs as exc:
-            placed.append(
-                Placed(file.filename, code=exc.code, status=429, retry_after="60", office=office)
-            )
-            continue
-        except (stored_bytes.StorageRefused, stored_bytes.StorageFull) as exc:
-            placed.append(_storage_placed(file.filename, exc, office))
-            continue
-        except QuotaRefused as exc:
-            placed.append(
-                Placed(
-                    file.filename,
-                    exc.pages,
-                    code="page_quota",
-                    status=429,
-                    left=exc.left,
-                    retry_after=retry_after().header,
-                    office=office,
-                )
-            )
-            continue
+    def _store(self, file: UploadedFile, ready: _Ready, office: bool) -> Placed:
+        """Queue the file as a job; one over a document's size is kept for the person to choose
+        its pages (`web.pending`), and nothing of it is converted or counted until they do."""
+        ctx, options, pages = self.ctx, self.options, ready.pages
+        if ready.large:
+            if options.revises is not None:
+                raise UploadRejected("revision_too_large", pages)
+            with session_scope(ctx.factory) as session:
+                pending_id = pending.create(
+                    session,
+                    ctx.settings,
+                    user_id=self.user.id,
+                    filename=file.filename,
+                    data=ready.data,
+                    pages=pages,
+                    mode=options.mode,
+                    course_id=options.course_id,
+                    exam=options.exam,
+                    language=options.language,
+                    office=ready.office,
+                ).id
+            log_event(logger, "upload_kept_for_parts", pending_id=pending_id, pages=pages)
+            return Placed(file.filename, pages, pending_id=pending_id, office=office)
+        source: dict[str, Any] = {"source": ready.source} if ready.source else {}
+        job_id = store_job(
+            ctx.factory,
+            ctx.settings,
+            self.user.id,
+            file.filename,
+            ready.data,
+            pages,
+            options.mode,
+            course_id=options.course_id,
+            exam=options.exam,
+            language=options.language,
+            image_pages=ready.image_pages,
+            revises=options.revises,
+            now=utcnow(),
+            media_type=SOURCE_MEDIA_PREFIX + ready.source if source else "application/pdf",
+            office=ready.office,
+            moved=not ready.source,  # what `inspect_upload` gave is the move's bytes
+        )
         ctx.wake_worker()
         log_event(
             logger,
             "job_created",
             job_id=job_id,
             pages=pages,
-            opt_in=mode == "dev",
-            retention=mode,
-            files=len(files),
+            opt_in=options.mode == "dev",
+            retention=options.mode,
+            files=options.files,
+            **source,
         )
-        events.record_upload(
-            ctx.factory, s, user_id=user.id, job_id=job_id, data=file.data, pages=pages
-        )
-        placed.append(Placed(file.filename, pages, job_id=job_id, office=office))
-    return placed
-
-
-def _without_repeats(files: list[UploadedFile], placed: list[Placed]) -> Iterator[UploadedFile]:
-    """The files in order. A file whose bytes are those of one before it in the same upload is
-    converted once: the repeat is a refusal, so its pages are not counted again."""
-    seen: set[bytes] = set()
-    for file in files:
-        digest = hashlib.sha256(file.data).digest()
-        if digest in seen:
-            placed.append(Placed(file.filename, code="duplicate_file", status=400))
-            continue
-        seen.add(digest)
-        yield file
-
-
-# The upload route's status for each refusal of a LaTeX source (`source.intake`).
-SOURCE_STATUS = {"source_zip_limits": 413, "source_unavailable": 503}
-
-
-def _place_source(
-    ctx: AppContext,
-    user: CurrentUser,
-    file: UploadedFile,
-    mode: str,
-    course_id: str | None,
-    exam: bool,
-    revises: str | None,
-    main_file: str | None,
-    files: int,
-    language: str | None = None,
-) -> Placed:
-    """Check a `.tex` or `.zip` and queue it as a job, or say why not. The pages counted
-    against the day's quota are an estimate made from the source (`source.intake`)."""
-    s = ctx.settings
-    if revises is not None:
-        return Placed(file.filename, code="source_revises", status=400)
-    if not (latexml.installed() and sandbox.available() and ctx.sandbox.allows_source()):
-        return Placed(file.filename, code="source_unavailable", status=503, retry_after="3600")
-    try:
-        info = source_intake.inspect(
-            file.filename,
-            file.data,
-            main=main_file,
-            max_pages=s.max_pages_per_job,
-        )
-    except source_intake.SourceRefused as exc:
-        return Placed(file.filename, code=exc.code, status=SOURCE_STATUS.get(exc.code, 422))
-    blob = source_envelope.wrap(info.kind, file.filename, info.main, file.data)
-    try:
-        job_id = store_job(
-            ctx.factory,
-            s,
-            user.id,
-            file.filename,
-            blob,
-            info.pages,
-            mode,
-            course_id=course_id,
-            exam=exam,
-            language=language,
-            now=utcnow(),
-            media_type=SOURCE_MEDIA_TYPES[info.kind],
-        )
-    except TooManyJobs as exc:
-        return Placed(file.filename, code=exc.code, status=429, retry_after="60")
-    except (stored_bytes.StorageRefused, stored_bytes.StorageFull) as exc:
-        return _storage_placed(file.filename, exc)
-    except QuotaRefused as exc:
-        return Placed(
-            file.filename, exc.pages, code="page_quota", status=429, left=exc.left,
-            retry_after=retry_after().header, estimated=True,
-        )  # fmt: skip
-    ctx.wake_worker()
-    log_event(
-        logger, "job_created", job_id=job_id, pages=info.pages, source=info.kind,
-        opt_in=mode == "dev", retention=mode, files=files,
-    )  # fmt: skip
-    return Placed(file.filename, info.pages, job_id=job_id)
-
-
-def _place_word(
-    ctx: AppContext,
-    user: CurrentUser,
-    file: UploadedFile,
-    mode: str,
-    course_id: str | None,
-    exam: bool,
-    revises: str | None,
-    files: int,
-    language: str | None = None,
-) -> Placed | None:
-    """A `.docx` the Word reader takes, queued as a source job (`source.docx_reader`), or None:
-    the file goes the PDF route instead (a revision, a file that is not a Word file, no sandbox
-    or pandoc here, one the reader's gate cannot read, or one longer than a job takes; the PDF route
-    has its own gate and says why when it refuses too). A file the gate calls unsafe is refused
-    here and does not go on to LibreOffice. Pages are counted from the file's
-    characters and pictures (`docx_package.Facts.pages`)."""
-    s = ctx.settings
-    if (
-        revises is not None
-        or not file.data.startswith(b"PK\x03\x04")
-        or not (pandoc_step.installed() and sandbox.available() and ctx.sandbox.allows_source())
-    ):
-        return None
-    try:
-        census, pages = check_word_isolated(file.data)
-    except UploadRejected as exc:
-        if exc.code == "office_unsafe":  # unsafe for the reader is unsafe for LibreOffice too
-            return Placed(file.filename, code=exc.code, status=exc.status_code, office=True)
-        return None
-    if census.kind != "docx" or pages > s.max_pages_per_job:
-        return None  # a long file is split into parts by pages, which only the PDF route can do
-    blob = source_envelope.wrap("docx", file.filename, None, file.data)
-    try:
-        job_id = store_job(
-            ctx.factory,
-            s,
-            user.id,
-            file.filename,
-            blob,
-            pages,
-            mode,
-            course_id=course_id,
-            exam=exam,
-            language=language,
-            now=utcnow(),
-            media_type=SOURCE_MEDIA_TYPES["docx"],
-            office=replace(census, read_from_file=True).to_json(),
-        )
-    except TooManyJobs as exc:
-        return Placed(file.filename, code=exc.code, status=429, retry_after="60")
-    except (stored_bytes.StorageRefused, stored_bytes.StorageFull) as exc:
-        return _storage_placed(file.filename, exc)
-    except QuotaRefused as exc:
-        return Placed(
-            file.filename, exc.pages, code="page_quota", status=429, left=exc.left,
-            retry_after="3600", estimated=True,
-        )  # fmt: skip
-    ctx.wake_worker()
-    log_event(
-        logger, "job_created", job_id=job_id, pages=pages, source="docx",
-        opt_in=mode == "dev", retention=mode, files=files,
-    )  # fmt: skip
-    return Placed(file.filename, pages, job_id=job_id)
-
-
-SOURCE_MEDIA_TYPES = {
-    "tex": SOURCE_MEDIA_PREFIX + "tex",
-    "zip": SOURCE_MEDIA_PREFIX + "zip",
-    "docx": SOURCE_MEDIA_PREFIX + "docx",
-}
-
-
-def _keep_for_parts(
-    ctx: AppContext,
-    user: CurrentUser,
-    file: UploadedFile,
-    pages: int,
-    mode: str,
-    course_id: str | None,
-    exam: bool,
-    revises: str | None,
-    office: dict | None = None,
-    language: str | None = None,
-) -> Placed:
-    """A file over the page or size limit is kept for the person to choose its pages
-    (T3-3, `web.pending`); nothing is converted or counted until they do."""
-    if revises is not None:
-        return Placed(file.filename, pages, code="revision_too_large", status=422)
-    try:
-        with session_scope(ctx.factory) as session:
-            row = pending.create(
-                session,
+        if not ready.source:
+            events.record_upload(
+                ctx.factory,
                 ctx.settings,
-                user_id=user.id,
-                filename=file.filename,
+                user_id=self.user.id,
+                job_id=job_id,
                 data=file.data,
                 pages=pages,
-                mode=mode,
-                course_id=course_id,
-                exam=exam,
-                language=language,
-                office=office,
             )
-            pending_id = row.id
-    except pending.TooManyPending:
-        return Placed(file.filename, pages, code="too_many_pending", status=429, retry_after="60")
-    except stored_bytes.StorageRefused as exc:
-        log_event(logger, "upload_rejected", code="storage_user")
-        return Placed(
-            file.filename, exc.used_mb, code="storage_user", status=413, left=exc.limit_mb
-        )
-    except stored_bytes.StorageFull:
-        log_event(logger, "upload_rejected", code="storage_full")
-        return Placed(
-            file.filename,
-            code="storage_full",
-            status=503,
-            retry_after=retry_after(stored_bytes.FULL_WAIT_S).header,
-        )
-    log_event(logger, "upload_kept_for_parts", pending_id=pending_id, pages=pages)
-    return Placed(file.filename, pages, pending_id=pending_id)
-
-
-async def _answer_one(
-    request: Request,
-    user: CurrentUser,
-    item: Placed,
-    chosen: str,
-    revises: str,
-    fields: Mapping[str, str] | None = None,
-) -> Response:
-    """The answer to an upload of one file: its job page, the page for choosing its pages,
-    or the upload form again with the reason."""
-    if item.job_id:
-        return RedirectResponse(f"/jobs/{item.job_id}", status_code=303)
-    if item.pending_id:
-        return RedirectResponse(f"/uploads/{item.pending_id}", status_code=303)
-    headers = {"Retry-After": item.retry_after} if item.retry_after else None
-    return await run_in_threadpool(
-        partial(
-            _upload_error_page,
-            request,
-            user,
-            item.code,
-            item.status,
-            item.filename,
-            item.pages or None,
-            left=item.left,
-            headers=headers,
-            course=chosen,
-            revises=revises,
-            office=item.office,
-            estimated=item.estimated,
-            fields=fields,
-        )
-    )
+        return Placed(file.filename, pages, job_id=job_id, office=office)
 
 
 def _results_redirect(ctx: AppContext, user: CurrentUser, placed: list[Placed]) -> Response:
@@ -1817,20 +1274,6 @@ UPLOAD_RESULT_GONE = (
     "This answer is no longer kept",
     "The answer to an upload is kept for an hour. Your documents are on My documents.",
 )
-
-
-def _office_to_pdf(
-    ctx: AppContext, data: bytes, *, timeout_s: float | None = None
-) -> tuple[bytes, office_convert.Census]:
-    """A Word or PowerPoint upload as PDF bytes with its census (`web.office_convert`);
-    `UploadRejected` when this server cannot take it."""
-    s = ctx.settings
-    soffice = office_convert.soffice_command(s.soffice_path)
-    if not office_convert.input_kinds(s):
-        raise UploadRejected("office_unavailable")
-    return convert_office_isolated(
-        data, soffice=soffice, timeout_s=s.office_timeout_s if timeout_s is None else timeout_s
-    )
 
 
 def _job_course(
@@ -1903,21 +1346,6 @@ def _users_revision(ctx: AppContext, user: CurrentUser, job_id: str) -> bool:
             and job.status == JobStatus.DONE
             and not job.is_sample
         )
-
-
-def _course_error_page(
-    request: Request, user: CurrentUser, fields: Mapping[str, str] | None = None
-) -> Response:
-    """The upload form again when its course is not one of the user's (deleted meanwhile
-    in another tab, or a changed form). Nothing was uploaded."""
-    ctx = get_ctx(request)
-    log_event(logger, "upload_rejected", code="unknown_course")
-    message = "That course was not found. Choose one of your courses, or \u201cNo course\u201d."
-    errors = [{"field_id": "course", "message": message}]
-    context = app_context(ctx, user) | {"errors": errors, "field_errors": {"course": errors[0]}}
-    if fields is not None:
-        context["form_values"] = form_values(fields)
-    return render(request, "app.html", context, status_code=400)
 
 
 # --------------------------------------------------------------------------- status

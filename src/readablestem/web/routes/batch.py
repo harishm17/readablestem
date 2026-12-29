@@ -48,12 +48,9 @@ from readablestem.web.deps import (
 from readablestem.web.documents import plural
 from readablestem.web.job_page import elapsed_words
 from readablestem.web.quota import next_day_start, part_read_today
+from readablestem.web.refusals import Placed, message
 from readablestem.web.routes.bundle import _zip_response
-from readablestem.web.routes.jobs import (
-    UPLOAD_RESULT_GONE,
-    Placed,
-    upload_error_message,
-)
+from readablestem.web.routes.jobs import UPLOAD_RESULT_GONE
 
 router = APIRouter()
 
@@ -216,22 +213,7 @@ def _context(request: Request, result_id: str, user) -> dict[str, Any] | None:
             }
         )
     choose = [i for i in placed if i.pending_id]
-    refused = [
-        {
-            "message": upload_error_message(
-                i.code,
-                ctx,
-                i.filename,
-                i.pages or None,
-                i.left,
-                office=i.office,
-                estimated=i.estimated,
-                tier=user.access_tier,
-            )
-        }
-        for i in placed
-        if i.code
-    ]
+    refused = [{"message": message(i, ctx, user.access_tier)} for i in placed if i.code]
     unfinished = any(r["state"] in {"waiting", "converting"} for r in rows)
     ready = sum(r["state"] == "ready" for r in rows)
     # (of a document read before, or being read, some pages cost nothing more)
