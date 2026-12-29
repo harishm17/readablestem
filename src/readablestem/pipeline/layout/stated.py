@@ -1089,13 +1089,6 @@ def _run_marks(page: pymupdf.Page, tree: _Tree, *, emit: bool) -> _Marks:
     return marks
 
 
-def _scan(page: pymupdf.Page, tree: _Tree) -> _Run:
-    """Run the page, once through MuPDF's content-stream processor and once through its device.
-    Raises `_Failed(LIMIT)` where either takes more than a page may."""
-    marks = _run_marks(page, tree, emit=True)
-    return _Run(_paint(page, tree), marks, _Nodes(tree))
-
-
 def _paint(page: pymupdf.Page, tree: _Tree) -> _Device:
     """Run the page through MuPDF's device: the painting calls it makes, charged to the
     document's work. Raises `_Failed(LIMIT)` where that takes more than a page may."""

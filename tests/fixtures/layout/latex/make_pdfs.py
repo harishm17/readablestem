@@ -16,8 +16,8 @@ The first run downloads the TeX files it needs into Tectonic's cache.
 Builds are deterministic (`-Z deterministic-mode`, fixed SOURCE_DATE_EPOCH), so a
 rebuild with the same Tectonic version gives byte-identical PDFs. The .tex files are the
 source of truth; the PDFs are committed so the test run needs no TeX. Commit rebuilt PDFs
-only after `uv run pytest tests/test_layout_latex.py` passes on them, and keep each under
-300 KB (the build fails otherwise).
+only after the tests that read them pass, and keep each under 300 KB (the build fails
+otherwise).
 """
 
 from __future__ import annotations

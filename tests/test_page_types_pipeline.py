@@ -1,6 +1,6 @@
-"""Hidden text and kept pages through layout, the pipeline, the student file and the app.
+"""Hidden text and kept pages through the pipeline, the student file and the app.
 
-The real layout and pipeline with the offline model client, on the synthetic fixtures of
+The real pipeline with the offline model client, on the synthetic fixtures of
 tests/fixtures/handwriting (no real handwriting, scan or OCR output). What must hold:
 hidden text never becomes content; a handwritten or scanned page is kept as its page
 image, marked "Not converted", with one required decision per reason for the whole
@@ -22,12 +22,11 @@ from fixtures.web.support import ALICE, WebEnv, job_id_from, login, upload
 from readablestem.config import Settings
 from readablestem.core.types import Kind, Status
 from readablestem.models import make_vision_client
-from readablestem.pipeline import layout
 from readablestem.pipeline.run import convert_pdf
 from readablestem.web import states
 from readablestem.web.db import Job, User, session_scope
 from readablestem.web.worker import Worker, result_outcome
-from steps_support import offline_client
+from steps_support import converted, offline_client
 
 HANDWRITING = Path(__file__).parent / "fixtures" / "handwriting"
 TEXT_KINDS = (Kind.PARAGRAPH, Kind.HEADING, Kind.LIST_ITEM, Kind.EQUATION, Kind.TABLE)
@@ -50,19 +49,9 @@ def text_of(html: str) -> str:
     return re.sub(r"\s+", " ", unescape(re.sub(r"<[^>]+>", " ", html)))
 
 
-# --------------------------------------------------------------------------- layout
-
-
-def test_layout_reads_no_hidden_text_and_keeps_the_clip_mode_title():
-    doc = layout.analyze(data("typed_hidden.pdf"))
-    text = " ".join(e.text or "" for e in doc.elements)
-    assert not any(phrase in text for phrase in HIDDEN)
-    assert "Momentum and energy" in text  # render mode 7 over bands: visible, kept
-    assert "Displacement is the change in position" in text
-    assert [(n.code, n.page, n.count, n.review) for n in doc.notices] == [
-        ("hidden_text_ignored", 0, 112, "optional")
-    ]
-    assert doc.kept_pages == {}
+def hidden_notices(result) -> list[tuple]:
+    notices = [n for n in result.notices if n.code.startswith("hidden_text")]
+    return [(n.code, n.page, n.count, n.review) for n in notices]
 
 
 def test_text_in_the_colour_of_its_background_or_too_small_to_see_is_left_out_and_counted():
@@ -88,55 +77,26 @@ def test_text_in_the_colour_of_its_background_or_too_small_to_see_is_left_out_an
             page.draw_rect(pymupdf.Rect(60, y - 14, 540, y + 5), color=None, fill=box)
         page.insert_text((72, y), text, fontsize=size, color=colour)
 
-    out = layout.analyze(doc.tobytes())
+    out = converted(doc.tobytes())
     assert [e.text for e in out.elements] == [t for t, *_ in lines if t.startswith("Visible")]
     hidden = sum(len(t.replace(" ", "")) for t, *_ in lines if t.startswith("Hidden"))
-    assert [(n.code, n.page, n.count, n.review) for n in out.notices] == [
-        ("hidden_text_ignored", 0, hidden, "optional")
-    ]
+    assert hidden_notices(out) == [("hidden_text_ignored", 0, hidden, "optional")]
 
     # A paragraph or more of it is one to check: the page may say its words only there.
     page = doc.new_page()
     page.insert_text((72, 100), "Visible black line about circuits", fontsize=12)
     page.insert_text((72, 140), "word " * 100, fontsize=1)
-    out = layout.analyze(doc.tobytes())
-    assert [(n.code, n.page, n.count, n.review) for n in out.notices] == [
+    assert hidden_notices(converted(doc.tobytes())) == [
         ("hidden_text_ignored", 0, hidden, "optional"),
         ("hidden_text_check", 1, 400, "required"),
     ]
 
 
-def test_handwriting_on_a_typed_page_is_cut_out_and_the_text_stays():
-    doc = layout.analyze(data("typed_with_ink.pdf"))
-    ink = [e for e in doc.elements if "handwriting" in e.reasons]
-    assert len(ink) == 1 and ink[0].kind is Kind.FIGURE and ink[0].text is None
-    paragraphs = [e for e in doc.elements if e.kind is Kind.PARAGRAPH]
-    assert len(paragraphs) == 3
-    assert all(p.bbox[3] <= ink[0].bbox[1] + 1 for p in paragraphs)  # the ink is below
-    assert doc.kept_pages == {}
-
-
-def test_drawings_that_fill_the_page_are_figures():
-    doc = layout.analyze(data("big_drawings.pdf"))
-    assert doc.kept_pages == {}
-    figures = [e for e in doc.elements if e.kind is Kind.FIGURE]
-    assert [f.page for f in figures] == [0, 1, 2]
-    # Page 1: a plot inside a drawn page border; the border is not part of it.
-    border, plot = (24, 24, 588, 768), figures[0].bbox
-    assert plot[2] - plot[0] < 0.5 * (border[2] - border[0])
-    assert figures[0].caption == "Figure 1: height of the ball against time."
-    assert "Problem 3." in " ".join(e.text or "" for e in doc.elements if e.page == 0)
-    # Pages 2 and 3: a full-page plot with its caption, a slide's chart under its title.
-    assert figures[1].caption == "Figure 2: displacement against time (s)."
-    assert [e.kind for e in doc.elements if e.page == 2] == [Kind.HEADING, Kind.FIGURE]
-
-
 def test_a_picture_of_a_page_keeps_its_typed_text_and_its_image():
     # A scan cropped to its picture with a typed header, and a title slide on a photo:
     # pictures of the whole page with a little visible text and nothing hidden.
-    doc = layout.analyze(data("cropped_scan.pdf"))
-    assert doc.kept_pages == {0: "unread_page"}
-    assert [e.text for e in doc.elements] == ["PHYS 101 Week 3 reading"]
+    scan = convert("cropped_scan.pdf")[0].result
+    assert [e.text for e in scan.elements] == ["PHYS 101 Week 3 reading", None]
     result = convert("title_slide.pdf")[0].result
     assert [e.text for e in result.elements] == ["Lecture 3: Kinematics", None]  # and its picture
     assert "Lecture 3: Kinematics" in text_of(result.html)
@@ -178,7 +138,10 @@ def test_hidden_text_never_reaches_the_student_file_nor_a_model():
     output, sent = convert("typed_hidden.pdf")
     for said in (output.result.html, sent):
         assert not any(phrase in said for phrase in HIDDEN)
-        assert "Momentum and energy" in said
+        assert "Momentum and energy" in said  # render mode 7 over bands: visible, kept
+        assert "Displacement is the change in position" in said
+    assert hidden_notices(output.result) == [("hidden_text_ignored", 0, 112, "optional")]
+    assert output.result.image_only_pages == []
 
 
 SECRET_WORDS = ("Student 2291", "Jane Roe", "accommodation")

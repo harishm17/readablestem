@@ -730,7 +730,7 @@ class ScriptRun(_Span):
 # What a run of an element's text is marked as (`Run`). "deleted": text the page shows struck
 # through (a cancelled date), written as `<del>` with the words "deleted:" and "end deleted"
 # around it (`pipeline.inline_text`). "blank": a gap to fill in, written in text as underscores
-# (typed, or drawn under a gap: `layout._mark_blanks`), and "checkbox": a printed box
+# (typed, or read by the page reader from a rule under a gap), and "checkbox": a printed box
 # (U+2610 and its checked forms); both are written with words that say what they are.
 # "strong", "emphasis" and "code": words the page sets in bold, in italic or in a fixed-pitch
 # face inside a paragraph or list item (`<strong>`, `<em>`, `<code>`; `text_pass.style_runs`).
@@ -1000,10 +1000,10 @@ GLYPH_REASONS = (
     "figure_text",  # text that is part of a drawing (a figure's own, not read as a label)
     "deck_furniture",  # a slide's headline, a bar or a slide number the deck step takes off
     "deck_step",  # an earlier step of a slide frame: the frame's last page has all of it
-    "image_page",  # read by the image page pass in place of what layout read (`pipeline.run`)
+    "image_page",  # read by the image page pass in place of the file's own text (`pipeline.run`)
     "page_kept",  # the page is kept whole as its picture: nothing on it is read
     "page_failed",  # the page could not be read (a step raised on it)
-    "furniture",  # a running head or foot, a page number, a watermark (`furniture._MarginFilter`)
+    "furniture",  # a running head or foot, a page number, a watermark
     "repeated_header",  # a continued table's header rows (and caption) printed again, unsaid
 )
 

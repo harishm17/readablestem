@@ -5,7 +5,6 @@ from __future__ import annotations
 from readablestem.core.types import Element, Kind, Status
 from readablestem.pipeline.heading_step import heading_fixes
 from readablestem.pipeline.layout import (
-    REASON_BOLD_BODY,
     REASON_IMAGE_HEADING,
     REASON_LARGER_FONT,
     REASON_NUMBERED,
@@ -35,7 +34,7 @@ def large(order: int, text: str, size: float, *extra: str) -> Element:
 
 
 def test_a_heading_with_weak_evidence_has_one_note_and_a_sure_one_none():
-    bold = (REASON_BOLD_BODY,)
+    bold = ("bold body-size line",)
     fixes = heading_fixes(
         [
             large(0, "UNIT 2", 22.0),  # all capitals, larger font
@@ -56,9 +55,9 @@ def test_heading_levels_cluster_sizes_and_put_bold_lines_below():
         large(1, "2.1 Position", 16.0),
         large(2, "2.2 Velocity", 16.5),  # within 5 % of 16: same level
         large(3, "Units", 13.0),
-        heading(4, "Worked example", 11.0, REASON_BOLD_BODY),
-        heading(5, "2.2.1 Average speed", 11.0, REASON_BOLD_BODY, REASON_NUMBERED),
-        heading(6, "2.2.1.1 Sign of velocity", 11.0, REASON_BOLD_BODY, REASON_NUMBERED),
+        heading(4, "Worked example", 11.0, "bold body-size line"),
+        heading(5, "2.2.1 Average speed", 11.0, "bold body-size line", REASON_NUMBERED),
+        heading(6, "2.2.1.1 Sign of velocity", 11.0, "bold body-size line", REASON_NUMBERED),
         heading(7, "Not a heading", 30.0, REASON_LARGER_FONT, kind=Kind.PARAGRAPH),
     ]
     assert heading_levels(elements) == {

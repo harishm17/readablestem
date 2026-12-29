@@ -5,21 +5,9 @@ The real-world development set has 62 equations in three papers (CMMIB fonts) wh
 
 from __future__ import annotations
 
-from readablestem.core.mathchars import char_variant
 from readablestem.pipeline.equation_step import restyle_bold_italic
-from readablestem.pipeline.layout import _Char
 
-BI_X = "\U0001d499"  # MATHEMATICAL BOLD ITALIC SMALL X
 B_Y = "\U0001d432"  # MATHEMATICAL BOLD SMALL Y
-
-
-def glyph(c: str, font: str, flags: int = 0) -> _Char:
-    return _Char(c, 0, 0, 5, 10, 8, 10, font, flags)
-
-
-def test_a_cmmib_letter_is_a_bold_italic_code_point_in_the_text_layer():
-    styled = glyph("x", "ABCDEF+CMMIB10").styled
-    assert styled == BI_X and char_variant(styled) == "bold-italic"
 
 
 def test_mathbf_stays_for_an_upright_bold_letter_or_without_evidence():

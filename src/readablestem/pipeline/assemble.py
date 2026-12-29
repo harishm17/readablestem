@@ -2146,11 +2146,11 @@ _NO_SPANS: Final = {"links": [], "script_runs": [], "runs": [], "notes": [], "la
 def code_steps(body: str) -> list[tuple[int, str]]:
     """The (level, line) pairs of an algorithm's text, one per line, blank lines left out. Each
     line is read on its own: its indent, an optional step marker (a number, or a letter, then
-    ":" "." or ")") and its words, which are never cut. Three producers write the text: layout
-    (`_Row.algo_level` as spaces after a right-aligned gutter of step numbers), the page reader
-    (the printed indentation, numbers usually left-aligned, sub-steps "a.") and a person editing
-    the block in review (anything). A line's level is the rank of its position among the
-    distinct positions of the block, so the nesting is the page's own and not a count of
+    ":" "." or ")") and its words, which are never cut. Three producers wrote the text: stored
+    results of the older layout pass (spaces after a right-aligned gutter of step numbers), the
+    page reader (the printed indentation, numbers usually left-aligned, sub-steps "a.") and a
+    person editing the block in review (anything). A line's level is the rank of its position
+    among the distinct positions of the block, so the nesting is the page's own and not a count of
     spaces. Numbers that rise down the block, on at least half of its lines, and stand in one
     column (all end in it, or all start in it) are a gutter: the position is where the words
     start (`_after_gutter`), and a line without a number is the rest of the line above it

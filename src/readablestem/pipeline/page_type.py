@@ -280,7 +280,6 @@ ROUTE = {
     "vector_no_text": "vision_page",
     "blank": "nothing",
 }
-KINDS = tuple(ROUTE)
 
 # Fix reasons (and notice codes) of the pages and regions kept as images.
 SCANNED_PAGE = "scanned_page"
@@ -288,10 +287,10 @@ HANDWRITTEN_PAGE = "handwritten_page"
 HANDWRITING_ON_PAGE = "handwriting_on_page"
 UNREAD_PAGE = "unread_page"  # painted, but nothing could be read from it
 # Layout raised while reading the page (a bug, not a property of the page): kept as its image,
-# the other pages are read. Set by `layout._analyze_document`, never by `kept_reason`.
+# the other pages are read. Set by `layout.page_facts`, never by `kept_reason`.
 PAGE_READ_FAILED = "page_read_failed"
 # The page could not be drawn in the probe's child process (it crashed or ran out of time or
-# memory there): not read at all, no picture of it either. Set by `layout.analyze`.
+# memory there): not read at all, no picture of it either. Set by `layout.page_facts`.
 PAGE_NOT_RENDERED = "page_not_rendered"
 # The page reader took the page and did not build it, so it is not converted yet: its picture,
 # with the text lines the PDF stores (`page_reader_pass`). One code for each cause.
@@ -306,8 +305,6 @@ KEPT_PAGE_REASONS = (
     | UNREAD_BY_READER
 )
 KEPT_IMAGE_REASONS = KEPT_PAGE_REASONS | {HANDWRITING_ON_PAGE}
-# Element reason of a handwriting region layout cuts out of a typed page.
-HANDWRITING_REGION = "handwriting"
 
 
 # ---------------------------------------------------------------------------- visibility
@@ -568,7 +565,6 @@ class InkStats:
     rows: int = 0  # bands of writing
     size_twins: float = 0.0  # share of strokes with a same-size twin
     stroke_boxes: list[BBox] = field(default_factory=list)  # display space
-    ink_drawings: set[int] = field(default_factory=set)  # indices into the drawings list
 
     @property
     def repeat_share(self) -> float:
@@ -1662,7 +1658,6 @@ class _Candidate:
     stroke: bool  # passes the complexity, turning and ribbon tests
     filled: bool
     ribbon: float  # filled: mean width 2A/P; stroked: line width
-    sources: tuple[int, ...]  # the drawings it was made from
     colour: tuple = ()
     machine: bool = False  # rejected on evidence of machine drawing (blob, jagged)
     complex: bool = True  # enough points to compare shapes; simple shapes collide by chance
@@ -1675,19 +1670,15 @@ def _candidate(
     closed: bool,
     filled: bool,
     width: float,
-    display: _Display | None,
-    sources: tuple[int, ...],
+    display: _Display,
     colour: tuple = (),
-    max_side: float = STROKE_MAX_SIDE,
 ) -> _Candidate | None:
-    """None for anything that cannot be a pen stroke (too small, too big, rectilinear).
-    `display` None leaves the box in the drawing's own frame; `max_side` is raised only by
-    `pen_line`."""
+    """None for anything that cannot be a pen stroke (too small, too big, rectilinear)."""
     if len(pts) < 2:
         return None
     x0, y0, x1, y1 = _box(pts)
     side = max(x1 - x0, y1 - y0)
-    if side < STROKE_MIN_SIDE or side > max_side:
+    if side < STROKE_MIN_SIDE or side > STROKE_MAX_SIDE:
         return None
     oblique = 0
     perimeter = 0.0
@@ -1722,7 +1713,7 @@ def _candidate(
         prev = (dx, dy)
     if curves == 0 and oblique < OBLIQUE_MIN:
         return None  # rectangles, rules, ticks, table grids, step lines
-    box = display.box((x0, y0, x1, y1)) if display else (x0, y0, x1, y1)
+    box = display.box((x0, y0, x1, y1))
     if closed:
         ax, ay = pts[-1]
         bx, by = pts[0]
@@ -1738,33 +1729,14 @@ def _candidate(
     ribbon = (abs(area2) / perimeter if perimeter else 0.0) if (filled and closed) else width
     zig = zigzags / turns if turns else 0.0
     if n < (FILLED_MIN_POINTS if filled else STROKE_MIN_POINTS):
-        return _Candidate(box, sig, False, filled, ribbon, sources, colour, False, False)
+        return _Candidate(box, sig, False, filled, ribbon, colour, False, False)
     ok = turning >= (CLOSED_TURNING if closed else OPEN_TURNING)
     machine = False
     if ok and filled and closed and ribbon > RIBBON_MAX_RATIO * side:
         ok, machine = False, True  # a blob (disc, region, island), not a pen ribbon
     if ok and zig > ZIGZAG_MAX:
         ok, machine = False, True  # jagged: random-step decorations, random walks
-    return _Candidate(box, sig, ok, filled and closed, ribbon, sources, colour, machine)
-
-
-def pen_line(items: Sequence[Any], width: float) -> bool:
-    """One open stroked path that the pen tests take for a pen stroke at any length: its
-    subpaths run on end to end as one line, which has enough points, bends more than half
-    a circle and is not jagged (`_candidate`, with no
-    STROKE_MAX_SIDE). For layout's small drawings (`_leftover_drawings`): a signature or a
-    wavy underline runs past the size limit that keeps plot lines and frames out of the
-    page's own ink count, which this does not change."""
-    pts: list[tuple[float, float]] = []
-    curves = lines = 0
-    for sub in _subpaths(items):
-        flat, c, n = _flatten(sub)
-        if not flat or (pts and math.dist(flat[0], pts[-1]) >= 0.3):
-            return False  # a rectangle, or a second stroke
-        pts.extend(flat[1:] if pts else flat)
-        curves, lines = curves + c, lines + n
-    found = _candidate(pts, curves, lines, False, False, width, None, (), max_side=math.inf)
-    return found is not None and found.stroke
+    return _Candidate(box, sig, ok, filled and closed, ribbon, colour, machine)
 
 
 def _size_twin_share(boxes: Sequence[BBox]) -> float:
@@ -1921,7 +1893,6 @@ def _ink_candidates(
     counts = [0, 0]
     chain_colour: tuple = ()
     chain_width = 0.0
-    chain_sources: list[int] = []
     # Per-sample ink (one small filled shape per pen sample): the short filled shapes in
     # paint order, None where another kind of subpath was painted, and the candidate made
     # from each. `ink_strokes` decides which runs of them are pen strokes.
@@ -1935,13 +1906,12 @@ def _ink_candidates(
             owners.append(None)
 
     def flush() -> None:
-        nonlocal chain, chain_sources
+        nonlocal chain
         if chain:
-            c = _candidate(chain, counts[0], counts[1], False, False, chain_width, display,
-                           tuple(dict.fromkeys(chain_sources)))  # fmt: skip
+            c = _candidate(chain, counts[0], counts[1], False, False, chain_width, display)
             if c:
                 cands.append(c)
-        chain, chain_sources = [], []
+        chain = []
         counts[0] = counts[1] = 0
 
     if seen is None:
@@ -1999,7 +1969,6 @@ def _ink_candidates(
                     flush()
                     chain = list(pts)
                     chain_colour, chain_width = colour, width
-                chain_sources.append(index)
                 counts[0] += curves
                 counts[1] += lines
                 other()
@@ -2011,7 +1980,7 @@ def _ink_candidates(
                 continue
             paint = d.get("fill") if filled else d.get("color")
             colour = tuple(round(v, 2) for v in paint or ())
-            c = _candidate(pts, curves, lines, True, filled, width, display, (index,), colour)
+            c = _candidate(pts, curves, lines, True, filled, width, display, colour)
             if c:
                 cands.append(c)
             prim = _sample_prim(pts, d, index, page, tones) if filled else None
@@ -2092,7 +2061,7 @@ def _with_sample_strokes(
                 width = statistics.median(p.width for p in run)
                 runs.append(
                     _Candidate(display.box((x0, y0, x1, y1)), sig, True, True, width,
-                               (run[0].drawing,), tones[run[0].colour])
+                               tones[run[0].colour])
                 )  # fmt: skip
         i = max(j, i + 1)
     return [c for c in cands if id(c) not in gone] + runs
@@ -2128,16 +2097,6 @@ def _summarise(stats: InkStats, cands: list[_Candidate]) -> InkStats:
     ]
     stats.rows = _rows(shapes)
     stats.stroke_boxes = boxes
-    # A drawing is ink when most of the shapes taken from it are pen strokes (an iOS path
-    # object holds about 120 strokes; a ruled template's lines are never candidates).
-    votes: Counter[int] = Counter()
-    seen: Counter[int] = Counter()
-    for c in cands:
-        stroke = c.stroke and counts[c.sig] == 1
-        for s in c.sources:
-            seen[s] += 1
-            votes[s] += stroke
-    stats.ink_drawings = {s for s, n in seen.items() if votes[s] * 2 >= n}
     return stats
 
 

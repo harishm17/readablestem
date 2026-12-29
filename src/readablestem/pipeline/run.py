@@ -497,10 +497,6 @@ def _cached(client: VisionClient, cache: StepCache | None, settings: Settings) -
     return client if cache is None else _CachedClient(client, cache, settings)
 
 
-# The check code of a reading only the fallback model made, which nobody read again.
-FALLBACK_NOT_REREAD = "fallback_not_reread"
-
-
 def _budget_scope(fix: Fix) -> str | None:
     """Scope if a step reported a refused reservation itself instead of raising."""
     reason = fix.reason or ""

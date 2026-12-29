@@ -27,7 +27,7 @@ function: octet_length" (`web/storage.py`). Postgres is not affected.
 | `make fmt` | Format and auto-fix |
 | `make ci-local` | What CI's `static` and `pytest` jobs run (ruff, ty, the unused-code check, pytest), on 3.12 and again on 3.14 (`.local/venv-3.14`). Run it before pushing |
 | `make table-model` | Download the SLANet-plus table-structure model (7.5 MB, SHA-256 checked) into `~/.cache/readablestem/models` (or `TABLE_MODEL_DIR`); without it tables use PyMuPDF's grid |
-| `make fuzz-tables` | Upgrade check before any PyMuPDF bump: byte mutants of the repository's fixtures through the probe and the table detector (`pytest -m slow`; a few minutes; docs/tables.md) |
+| `make fuzz-pdf` | Upgrade check before any PyMuPDF bump: byte mutants of the repository's fixtures through the probe and the reading of a page's facts (`pytest -m slow`; a few minutes) |
 | `make proof-check` | Check the pins and the hashes of the recorded run in `proof/bundles/`; runs nothing. `make proof`, the replay, runs at the tag: see docs/proof.md |
 
 LaTeX source tests (`tests/test_source_*.py`, `tests/test_web_source.py`, `tests/test_sandbox.py`) run the

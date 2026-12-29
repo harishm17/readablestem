@@ -34,7 +34,6 @@ LaTeX and MathML go through the validators.
 
 from __future__ import annotations
 
-import logging
 import unicodedata
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
@@ -70,8 +69,6 @@ from readablestem.pipeline import (
 from readablestem.pipeline.maths_marks import formulas
 from readablestem.pipeline.speech import SPEECH_VERSION
 from readablestem.pipeline.validate import has_errors
-
-log = logging.getLogger(__name__)
 
 # `Element.reasons` of everything made from an image page, of the page's own picture, and of
 # an equation whose box could not be used (so it has no second reading).

@@ -33,7 +33,7 @@ import threading
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any, Final, get_args
+from typing import TYPE_CHECKING, Any, Final
 
 from PIL import Image
 
@@ -83,7 +83,6 @@ _SRC: Final = re.compile(r'data-src="([^"]*)"')
 _BOX: Final = re.compile(
     r"box:\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)"
 )
-OUTCOMES: Final = frozenset(get_args(CropOutcome))
 
 
 @dataclass

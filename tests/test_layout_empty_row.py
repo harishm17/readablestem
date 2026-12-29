@@ -1,11 +1,5 @@
-"""One row with no characters, or one page that raises, does not stop the document.
-
-A list marker ("1 .") whose equation number is cut off the end of the row left a row of
-the marker alone; reading it raised on the font size of nothing and the whole job failed
-(arXiv 2403.06509). Now that row is a line of text, and a page whose reading raises for any
-reason is kept as its picture while the other pages are read. That holds for every step that
-works on one page at a time, not only the one that builds the page's blocks.
-"""
+"""One page that raises, or that cannot be drawn, does not stop the document: it is read all the
+same or kept as its picture, and the other pages are read."""
 
 from __future__ import annotations
 
@@ -18,37 +12,23 @@ import pytest
 
 from readablestem.config import Settings
 from readablestem.core import uid
-from readablestem.pipeline import layout
-from readablestem.pipeline.layout import LayoutError, access, document, lists, page_facts
+from readablestem.pipeline.layout import LayoutError, access, page_facts
 from readablestem.pipeline.run import convert_pdf
 from steps_support import offline_client
 
 SENTENCE = "Ordinary running text of the paragraph that sits above the equation."
 
 
-def _document(pages: int = 3, *, marker_row_on: int | None = None) -> bytes:
-    """A generated document of text pages. On page `marker_row_on` a row reads "1 ." with an
-    equation number at the right ("." in the Symbol font is maths, "1" is a small digit),
-    which layout takes for a list marker and then cuts the number off."""
+def _document(pages: int = 3) -> bytes:
     doc = pymupdf.open()
     for number in range(pages):
         page = doc.new_page(width=595, height=842)
         page.insert_text((72, 40), "Unit review", fontsize=9)  # a running header on every page
         for i in range(12):
             page.insert_text((72, 100 + i * 14), f"{SENTENCE} Page {number + 1}.", fontsize=10.9)
-        if number == marker_row_on:
-            page.insert_text((437, 330), "1", fontsize=6)
-            page.insert_text((484, 330), ".", fontsize=10.9, fontname="symb")
-            page.insert_text((517, 330), "(2.2)", fontsize=10.9)
     data = doc.tobytes()
     doc.close()
     return data
-
-
-def test_a_row_that_is_only_a_marker_is_read_not_raised():
-    result = layout.analyze(_document(1, marker_row_on=0))
-    assert [e.page for e in result.elements] == [0] * len(result.elements) and result.elements
-    assert not result.kept_pages
 
 
 def _on_page(args) -> int | None:
@@ -56,21 +36,11 @@ def _on_page(args) -> int | None:
     return next((a.number for a in args if isinstance(a, pymupdf.Page)), None)
 
 
-def _on_row(args) -> int | None:
-    """The page of a text row, by the page number its text ends with (see `_document`)."""
-    return (
-        int(args[0].clean.split("Page ")[-1].rstrip(".")) - 1 if "Page " in args[0].clean else None
-    )
-
-
 # Steps that work on one page at a time: the function (in its module) that is made to raise, and
 # how it tells which page a call is for.
 STAGES = {
     "facts": (page_facts, "_read_page", _on_page),  # what a conversion asks of a page
     "shown": (page_facts, "_shown", _on_page),
-    "rows": (document, "_prepare_rows", _on_page),  # `layout.analyze`
-    "list_markers": (lists, "_marker_candidate", _on_row),
-    "blocks": (document, "_page_blocks", _on_page),
 }
 
 
@@ -132,14 +102,14 @@ def test_a_page_that_raises_is_still_read_or_is_its_picture_and_a_notice(
     assert "page 2" in caplog.text and "KeyError" in caplog.text and SENTENCE not in caplog.text
 
 
-def test_a_document_in_which_every_page_raises_still_fails_whichever_steps_they_raise_in(
-    monkeypatch,
-):
-    """Counted over the document: no step has lost every page, but no page could be read."""
-    for page, stage in enumerate(("rows", "list_markers", "blocks")):
-        _make_raise(monkeypatch, stage, KeyError("x"), page)
+def test_a_document_in_which_every_page_raises_still_fails(monkeypatch):
+    def broken(*_):
+        raise KeyError("x")
+
+    monkeypatch.setattr(page_facts, "_read_page", broken)
+    monkeypatch.setattr(page_facts, "_typed_text_on", broken)
     with pytest.raises(KeyError):
-        layout.analyze(_document(3))
+        page_facts.read(_document(3))
 
 
 # ---- a page the probe's child cannot draw (docs/layout.md "A page that cannot be drawn")
@@ -220,5 +190,5 @@ def test_a_document_in_which_no_page_can_be_drawn_still_fails(monkeypatch):
     # (a child that dies by SIGKILL is the kernel's memory killer, "too_complex": a crash is not)
     monkeypatch.setattr(access, "_PROBE_SCRIPT", "import os; os._exit(7)")
     with pytest.raises(LayoutError) as exc:
-        layout.analyze(_document(3))
+        page_facts.read(_document(3))
     assert exc.value.code == "unreadable"

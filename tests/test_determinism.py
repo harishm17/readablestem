@@ -58,10 +58,6 @@ CLOCKS = {
     ("pipeline/step_facts.py", "PageTrace"): TIMING,
     ("pipeline/layout/access.py", "_DocumentCache"): CACHE,
     ("pipeline/layout/access.py", "_halve"): ENDS_JOB,
-    # The children that try the table detector's reading: a page not tried in time is not
-    # searched and writes the table search's fact. Evals and replays run without the limit.
-    ("pipeline/layout/access.py", "hunt_failures"): SAYS_SO,
-    ("pipeline/layout/access.py", "_hunt_pages"): SAYS_SO,  # a page over HUNT_PAGE_S
     ("pipeline/figure_images.py", "student_image"): CACHE,
     ("pipeline/figure_images.py", "_keep"): CACHE,
     ("pipeline/figure_images.py", "_on_time"): CACHE,

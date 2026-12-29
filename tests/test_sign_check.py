@@ -7,7 +7,7 @@ operator differences are meaning-level and need a decision (`sign_mismatch`, rev
 "required"); multiplication style (× vs · vs juxtaposition) stays out of it except for a
 dot product read as a cross product; a lone bold digit stays a cosmetic style note.
 
-Text layers here are what layout really reads: Chromium writes math-italic letters and
+Text layers here are what a PDF really holds: Chromium writes math-italic letters and
 U+2212 for a minus, TeX's CMSY minus is U+2212 too, and Chromium prints a vector accent
 as a standalone arrow and \\overline as U+2015.
 """
@@ -15,25 +15,19 @@ as a standalone arrow and \\overline as U+2015.
 from __future__ import annotations
 
 import unicodedata
-from functools import cache
-from pathlib import Path
 
 import pytest
 
 from readablestem.config import ANTHROPIC_CHEAP_MODEL as CHEAP_MODEL
 from readablestem.config import ANTHROPIC_MAIN_MODEL as MAIN_MODEL
 from readablestem.core.triage import tier_reasons
-from readablestem.core.types import Element, Kind, Status
+from readablestem.core.types import Element, Status
 from readablestem.models.fake import FakeVisionClient
 from readablestem.pipeline import equation_step, signs
 from readablestem.pipeline.equation_step import transcribe
-from readablestem.pipeline.layout import Layout, analyze
 from readablestem.pipeline.signs import compare_signs
 from readablestem.pipeline.validate import safe_latex_to_mathml
 from steps_support import equation_element, make_settings
-
-FIXTURES = Path(__file__).parent / "fixtures" / "layout"
-LATEX = FIXTURES / "latex"
 
 PNG = b"\x89PNG equation crop"
 SETTINGS = make_settings()
@@ -120,7 +114,7 @@ def test_the_same_signs_do_not_flag(text_layer, latex):
 # Review 2026-10-08: TeX draws long and extensible arrows as a shaft of minus glyphs glued
 # to a head, and a real minus can touch the same head. Deleting every minus glued to an
 # arrow deleted real ones, so a correct answer needed a decision. Text layers below are
-# what layout reads from Tectonic (Computer Modern), Chromium and KaTeX printouts.
+# what is read from Tectonic (Computer Modern), Chromium and KaTeX printouts.
 
 
 # ------------------------------------------------------------------ the equation step
@@ -162,44 +156,3 @@ def test_no_sign_check_against_a_text_layer_that_is_a_different_equation():
     fix = run(by_model(main=out(r"E = -mc^2")), equation_element(text="F = ma"))
     assert codes(fix) == {"text_layer_mismatch"}
     assert all(c.name != "equation.text_layer_signs" for c in fix.checks)
-
-
-# ------------------------------------------------------------------ PDF level: LaTeX
-
-
-@cache
-def layout_of(path: Path) -> Layout:
-    return analyze(path.read_bytes())
-
-
-def equation(layout: Layout, text: str) -> Element:
-    """The equation whose text layer is `text` (spaces ignored)."""
-    squeeze = "".join(text.split())
-    found = [
-        e
-        for e in layout.elements
-        if e.kind == Kind.EQUATION and "".join((e.text or "").split()) == squeeze
-    ]
-    assert len(found) == 1, (text, [e.text for e in layout.elements if e.kind == Kind.EQUATION])
-    return found[0]
-
-
-def test_latex_pdfs_cmsy_signs():
-    element = equation(layout_of(LATEX / "calculus_notes.pdf"), "f(a + h) −f(a) f′(a) = lim h→0 h")
-    right = r"f'(a) = \lim_{h \to 0} \frac{f(a + h) - f(a)}{h}"
-    wrong = r"f'(a) = \lim_{h \to 0} \frac{f(a + h) + f(a)}{h}"
-    # The text layer is trustworthy: the right answer has the same letters and digits.
-    assert equation_step.text_layer_symbols_differ(element.text, mathml(right)) is False
-    assert differs(element.text, right) == ()
-    wrong_signs = differs(element.text, wrong)
-    assert wrong_signs, wrong
-
-
-# ------------------------------------------------------------------ PDF level: Chromium
-
-
-def test_chromium_printed_pdfs():
-    element = equation(layout_of(FIXTURES / "worked_example.pdf"), "𝑣𝑓= 𝑣0 + 𝑎𝑡 = 0 + 2 × 3 = 6")
-    right = r"v_f = v_0 + at = 0 + 2 \cdot 3 = 6"  # \cdot for ×: cosmetic, no flag
-    assert differs(element.text, right) == ()
-    assert differs(element.text, r"v_f = v_0 - at = 0 + 2 \times 3 = 6")

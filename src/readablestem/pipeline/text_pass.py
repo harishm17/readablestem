@@ -102,9 +102,9 @@ from readablestem.pipeline import (
     layout,
     page_links,
     page_type,
+    strike_rule,
 )
 from readablestem.pipeline import notices as notice_rules
-from readablestem.pipeline.baseline_rules import Ink, classify
 from readablestem.pipeline.layout import FormField, Glyph, Highlight, Strike
 from readablestem.pipeline.layout.elements import heading_number
 from readablestem.pipeline.layout.glyphs import clean_text
@@ -360,7 +360,7 @@ def read_pdf(pdf_bytes: bytes, pages: Iterable[int]) -> PdfText:
 
     Glyphs are read on every page: they carry the colour, weight, slant and pitch of each
     character (`style_runs`, `colour_runs`), where links and strikes need them too.
-    `layout.analyze` has already rendered these pages in its crash probe, so reading them in
+    `layout.page_facts.read` has already rendered these pages in its crash probe, so reading them in
     this process is safe; PyMuPDF is not thread-safe, so this holds layout's lock like every
     other PyMuPDF call. Raises whatever PyMuPDF raises.
     """
@@ -1403,7 +1403,7 @@ class _ByHeight:
     many glyphs."""
 
     def __init__(self, glyphs: Sequence[Glyph]) -> None:
-        self._ink = [Ink(g.bbox, g.size, g.baseline) for g in glyphs]
+        self._ink = [strike_rule.Ink(g.bbox, g.size) for g in glyphs]
         middles = [(g.bbox[1] + g.bbox[3]) / 2 for g in glyphs]
         self._order = sorted(range(len(glyphs)), key=middles.__getitem__)
         self._middles = [middles[i] for i in self._order]
@@ -1423,8 +1423,7 @@ class _ByHeight:
         """The glyphs the drawn `rule` strikes. A glyph it touches, and one of that glyph's row,
         has its middle no further from the rule than the tallest glyph is high."""
         near = self._between(rule[1] - self._tallest, rule[3] + self._tallest)
-        verdict = classify(rule, [self._ink[i] for i in near])
-        return [near[k] for k in verdict.ink] if verdict.kind == "strike" else []
+        return [near[k] for k in strike_rule.struck(rule, [self._ink[i] for i in near])]
 
     def meets(self, box: BBox) -> bool:
         """`box` overlaps a glyph."""
@@ -1437,7 +1436,7 @@ def struck_glyphs(glyphs: Sequence[Glyph], strikes: Iterable[Strike]) -> set[int
     """Indexes into `glyphs` of the glyphs struck through.
 
     A StrikeOut annotation strikes every glyph whose middle is inside it. A drawn line
-    strikes what `baseline_rules.classify` says it strikes: the glyphs of one row it
+    strikes what `strike_rule.struck` says it strikes: the glyphs of one row it
     crosses through the middle. An underline, a rule under blanks, an overline, a table rule
     between rows and a highlight behind text cross no glyph so, and strike nothing."""
     index = _ByHeight(glyphs)

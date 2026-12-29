@@ -14,7 +14,6 @@ from readablestem.pipeline.equation_step import (
 )
 from readablestem.pipeline.notation_memory import (
     BOLD_LETTER_REASON,
-    EVIDENCE_DOCUMENT,
     bold_letter_fix,
     bold_letter_latex,
     notation_context,
@@ -77,7 +76,7 @@ def bold_element(text: str, element_id: str = "p1-e9") -> Element:
         text=text,
         display="inline",
         parent_id="p1-e8",
-        reasons=[BOLD_LETTER_REASON, EVIDENCE_DOCUMENT],
+        reasons=[BOLD_LETTER_REASON],
     )
 
 

@@ -183,18 +183,6 @@ def recover(page: pymupdf.Page, blocks: list[dict[str, Any]]) -> None:
             char["c"] = text
 
 
-def stroke_glyphs(page: pymupdf.Page, blocks: list[dict[str, Any]]) -> set[int]:
-    """`id` of each undecoded character of `blocks` that `recover` reads as a stroke over the l or
-    L beside it: the file names its glyph `suppress` (`_STROKE`) and the font's table does not
-    read it otherwise. Nothing is changed; the plain text layer shows what layout does with them."""
-    missing = _missing(blocks)
-    return {
-        id(char)
-        for (span, char), found in zip(missing, _names_of(page, missing), strict=True)
-        if found == {_STROKE} and font_codes.named(_base(span["font"]), char["c"], found) is None
-    }
-
-
 def mark_gaps(blocks: list[dict[str, Any]]) -> None:
     """The last step: a glyph still undecoded becomes `output_chars.GAP`."""
     for _span, char in _missing(blocks):

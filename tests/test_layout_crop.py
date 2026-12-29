@@ -3,22 +3,20 @@ the child-process probe that keeps a crashing PDF from taking the process down."
 
 from __future__ import annotations
 
-import itertools
 import time
 from collections import OrderedDict
-from pathlib import Path
 
 import pymupdf
 import pytest
 
 from readablestem.core.types import Element, Kind
-from readablestem.pipeline import glyph_boxes, tables
+from readablestem.pipeline import glyph_boxes
 from readablestem.pipeline.layout import (
     LayoutError,
     access,
-    analyze,
     clear_region,
     crop,
+    page_facts,
     release,
 )
 
@@ -43,7 +41,7 @@ def block_pdf(label: str = "") -> bytes:
     return doc.tobytes()
 
 
-def test_crop_reports_unreadable_and_encrypted_pdfs_like_analyze():
+def test_crop_reports_unreadable_and_encrypted_pdfs_like_the_conversion():
     with pytest.raises(LayoutError) as exc:
         crop(b"not a pdf", element((0, 0, 10, 10)))
     assert exc.value.code == "unreadable"
@@ -56,8 +54,6 @@ def test_crop_reports_unreadable_and_encrypted_pdfs_like_analyze():
 
 
 # ---------------------------------------------------------------- crash isolation
-
-TABLE_SLIDES = Path(__file__).parents[1] / "data" / "authored" / "tables" / "slides" / "slides.pdf"
 
 
 @pytest.fixture
@@ -73,7 +69,7 @@ def test_a_pdf_that_kills_the_renderer_is_unreadable_not_fatal(monkeypatch, unpr
     )
     data = block_pdf()
     with pytest.raises(LayoutError) as exc:
-        analyze(data)
+        page_facts.read(data)
     assert exc.value.code == "unreadable"
     with pytest.raises(LayoutError) as exc:
         crop(data, element((100, 100, 200, 150)))
@@ -84,7 +80,7 @@ def test_a_pdf_that_kills_the_renderer_is_unreadable_not_fatal(monkeypatch, unpr
         access, "_PROBE_SCRIPT", "import os, signal; os.kill(os.getpid(), signal.SIGKILL)"
     )
     with pytest.raises(LayoutError) as exc:
-        analyze(data)
+        page_facts.read(data)
     assert exc.value.code == "too_complex"
 
 
@@ -93,120 +89,8 @@ def test_a_pdf_that_hangs_the_renderer_is_too_complex_not_a_hang(monkeypatch, un
     monkeypatch.setattr(access, "PROBE_TIMEOUT_S", 0.5)
     started = time.monotonic()
     with pytest.raises(LayoutError) as exc:
-        analyze(block_pdf())
+        page_facts.read(block_pdf())
     assert exc.value.code == "too_complex" and time.monotonic() - started < 10
-
-
-_FAULT = "os.kill(os.getpid(), signal.SIGSEGV)"  # how MuPDF ended the child on the real page
-
-
-_OPEN = "print('open', flush=True)"  # what the child writes once it has the document open
-
-
-@pytest.mark.parametrize(
-    ("child", "limited", "detector_reads", "not_searched", "read"),
-    [
-        (f"{_OPEN}\n{_FAULT}", True, "nothing", [0], [0]),
-        (f"{_OPEN}\nos.kill(os.getpid(), signal.SIGKILL)", True, "nothing", [0], [0]),
-        (f"{_OPEN}\ntime.sleep(60)", True, "nothing", [0], [0]),
-        (f"{_OPEN}\ntime.sleep(2)", False, "the page", [], [0]),
-        (f"{_OPEN}\nsys.exit(3)", True, "the page", [], [0]),
-        (_FAULT, True, "the page", [], [0]),
-        (
-            f"{_OPEN}\nif sys.argv[1].startswith('0,'): time.sleep(60)",
-            True,
-            "the page",
-            [0],
-            [0, 1],
-        ),
-    ],
-    ids=[
-        "the page faults",
-        "the kernel kills it for memory",
-        "no time left",
-        "an eval has no time limit",
-        "the child itself fails",
-        "the child faults before the file is open",
-        "a slow page leaves the next its time",
-    ],
-)
-def test_a_page_whose_reading_kills_the_table_detector_is_read_another_way(
-    monkeypatch, child, limited, detector_reads, not_searched, read
-):
-    # arXiv 2501.02633, page 22: MuPDF ended the process inside the text extraction the
-    # detector asks for (with the document's structure tree, which no page run has now). A page
-    # the detector may not read at all is listed as not searched, which the conversion says. A
-    # child that fails by itself has said nothing of the page: it is read as before; one the
-    # kernel killed (SIGKILL not sent here) ran out of memory on the page, which the worker must
-    # not read again. The clock is the machine's, so an eval waits for the child.
-    monkeypatch.setattr(access, "_HUNTED", OrderedDict())
-    # A slow page (over HUNT_PAGE_S) is not searched, and a new child goes on from the next.
-    monkeypatch.setattr(access, "HUNT_TIMEOUT_S", 1.0)
-    monkeypatch.setattr(access, "HUNT_PAGE_S", 0.5)
-    script = f"import os, signal, sys, time\n{child}\nprint(*sys.argv[1].split(','), sep='\\n')"
-    monkeypatch.setattr(access, "_HUNT_SCRIPT", script)
-    read_in = []  # the page count of each document the detector read a page of, in process
-    find_tables = pymupdf.Page.find_tables
-
-    def watched(page: pymupdf.Page, *args, **kwargs):
-        read_in.append(page.parent.page_count)
-        return find_tables(page, *args, **kwargs)
-
-    monkeypatch.setattr(pymupdf.Page, "find_tables", watched)
-    slides = TABLE_SLIDES.read_bytes()
-    pages = pymupdf.open(stream=slides).page_count
-    assert pages > 1
-    result = analyze(slides, pages=read, table_search_limited=limited)
-    assert result.elements
-    assert result.tables_not_searched == not_searched
-    assert set(read_in) == {"the page": {pages}, "nothing": set()}[detector_reads]
-    if detector_reads != "nothing":
-        assert any(e.kind is Kind.TABLE for e in result.elements)
-
-
-def _raises(*_args, **_kwargs):
-    raise RuntimeError("the search failed")
-
-
-@pytest.mark.parametrize(
-    ("fault", "value"),
-    [
-        (("load_detector",), lambda: False),
-        (("MAX_DETECTOR_ITEMS",), lambda: 0),
-        ((pymupdf.Page, "find_tables"), lambda: _raises),
-        (("_proposal",), lambda: _raises),
-    ],
-    ids=["no detector", "too many drawn items", "the search raises", "a grid cannot be read"],
-)
-def test_a_table_search_that_cannot_be_made_is_said_like_one_the_time_refused(
-    monkeypatch, fault, value
-):
-    # Every table search not made is said (`tables_not_searched`), not only the ones the
-    # document's time refused: a table there may be read as plain text. No time limit stopped
-    # these, so the page is not listed and no "not finished" fact follows.
-    target, name = (tables, fault[0]) if len(fault) == 1 else fault
-    monkeypatch.setattr(target, name, value())
-    slides = TABLE_SLIDES.read_bytes()
-    result = analyze(slides, pages=[0], table_search_limited=False)
-    assert result.tables_not_searched == []
-    assert any(n.code == "tables_not_searched" and n.page == 0 for n in result.notices)
-
-
-def test_a_page_that_is_only_a_drawing_does_not_say_its_table_search_was_not_made(monkeypatch):
-    # The notice warns that a table may be read as plain text. A page layout reads no text on
-    # (here axes and a staircase, kept as a figure) has no text a table could be lost in.
-    monkeypatch.setattr(tables, "MAX_DETECTOR_ITEMS", 0)
-    doc = pymupdf.open()
-    shape = doc.new_page().new_shape()
-    points = [(150, 211), (150, 371), (400, 371)]
-    points += [(150 + 40 * (i + j), 366 - 25 * i) for i in range(6) for j in (0, 1)]
-    for start, end in itertools.pairwise(points):
-        shape.draw_line(start, end)
-        shape.finish(color=(0, 0, 0.6), width=1)
-    shape.commit()
-    result = analyze(doc.tobytes(), table_search_limited=False)
-    assert [e.kind for e in result.elements] == [Kind.FIGURE]
-    assert not [n for n in result.notices if n.code == "tables_not_searched"]
 
 
 def test_a_figures_picture_is_cut_clear_of_the_text_beside_it():
@@ -257,8 +141,7 @@ def test_a_figures_picture_is_cut_clear_of_the_text_beside_it():
 
 
 def test_a_page_is_read_without_its_pictures_files_and_with_the_same_text():
-    """The words on both sides of an icon in a line stay two blocks, as with the picture read. The
-    table detector's own reads carry no picture either, and find its box in place afterwards."""
+    """The words on both sides of an icon in a line stay two blocks, as with the picture read."""
     pixmap = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 40, 40), False)
     pixmap.clear_with(90)
     with pymupdf.open() as doc:
@@ -274,12 +157,8 @@ def test_a_page_is_read_without_its_pictures_files_and_with_the_same_text():
     with pymupdf.open(stream=data) as doc:
         page = doc[0]
         whole = page.get_text("dict")["blocks"]
-        with glyph_boxes.text_without_pictures(page):
-            kept = page.get_textpage(flags=pymupdf.TEXTFLAGS_DICT)
-            seen = page.get_text("dict", textpage=kept)["blocks"]
-        assert page.get_text("dict", textpage=kept)["blocks"] == whole
-    for read in (access.page_blocks(data, 0), seen):
-        assert words(read) == words(whole) and not any("image" in block for block in read)
+    read = access.page_blocks(data, 0)
+    assert words(read) == words(whole) and not any("image" in block for block in read)
 
 
 def test_a_crop_is_the_same_whether_or_not_the_text_read_packs_the_pictures():

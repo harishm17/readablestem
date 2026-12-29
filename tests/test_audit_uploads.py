@@ -35,7 +35,7 @@ from fixtures.web.support import (
 )
 from readablestem.core import sandbox, structure_move
 from readablestem.core.childenv import child_env
-from readablestem.pipeline.layout import analyze
+from readablestem.pipeline.layout import page_facts
 from readablestem.web import page_images, pdf_probe, uploads
 from readablestem.web.app import create_app
 from readablestem.web.db import Blob, Job, QuotaDay, session_scope
@@ -354,7 +354,7 @@ def test_a_file_that_grows_past_its_size_when_moved_is_refused_as_too_large(monk
     # The conversion's own move of such a file is an allocation failure too (the conversion child
     # ends "conversion_oom"), not an unreadable file.
     with pytest.raises(MemoryError):
-        analyze(packed)
+        page_facts.read(packed)
     monkeypatch.undo()
     # A file the probe's own open has no room for is too large, not unreadable.
     moved = structure_move.for_pages(packed)

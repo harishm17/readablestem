@@ -60,7 +60,6 @@ _NAME = re.compile(r"(?=[A-Za-z0-9-]*[A-Za-z])[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*")
 # Letters the tokenizer accepts and nothing else writes: the prefix, then the index in letters.
 _PREFIX = "qzxjkvwq"
 _PLACEHOLDER = re.compile(f"{_PREFIX}([a-z]+)")
-_MARKED = re.compile(r"\\operatorname\*?\{" + _PREFIX + r"([a-z]+)\}")
 
 
 class NamesLostError(ValueError):

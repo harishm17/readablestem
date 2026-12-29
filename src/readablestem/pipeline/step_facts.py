@@ -49,7 +49,6 @@ from readablestem.core.types import (
 # The two steps the ink analysis's budget can stop: typing a page, and reading the strokes
 # of a handwritten page for its pictures.
 PAGE_TYPE = "page_type"
-INK_STROKES = "ink_strokes"
 # The table search, which the document's CPU time for it can stop (tables.DetectorBudget).
 TABLE_SEARCH = "table_search"
 # The stage a caller adds for what its call of the conversion took outside the conversion's

@@ -70,7 +70,6 @@ from readablestem.pipeline.layout.furniture import (
     is_page_digits,
     page_is_picture,
 )
-from readablestem.pipeline.layout.ownership import PageLedger
 from readablestem.pipeline.maths_marks import formulas
 from readablestem.pipeline.notices import LINES_MISSING_REASON
 from readablestem.pipeline.output_chars import NOT_TEXT
@@ -201,19 +200,14 @@ def cited_lines(hint: str | None) -> set[int]:
 PAGE_NUMBER_BAND: Final = 0.15  # a page number alone on its line this near the edge is furniture
 
 
-def _furniture_boxes(check: layout.CheckPage, furniture: Collection[int]) -> list[tuple]:
-    """The boxes of the page's rows that layout let go of as furniture (a running head or foot,
-    a page number, a watermark: `layout.furniture._MarginFilter`, the ledger's "furniture"
-    glyphs), and of a page number alone in the head or foot band."""
-    boxes = []
-    for row in check.rows:
-        ink = [c for c in row.chars if not c.blank and c.gid >= 0]
-        number = is_page_digits("".join(c.c for c in row.chars).strip()) and bool(
-            box_zone(row.bbox, check.height, PAGE_NUMBER_BAND)
-        )
-        if number or (ink and all(c.gid in furniture for c in ink)):
-            boxes.append(row.bbox)
-    return boxes
+def _furniture_boxes(check: layout.CheckPage) -> list[tuple]:
+    """The boxes of the page numbers alone on their line in the head or foot band."""
+    return [
+        row.bbox
+        for row in check.rows
+        if is_page_digits("".join(c.c for c in row.chars).strip())
+        and box_zone(row.bbox, check.height, PAGE_NUMBER_BAND)
+    ]
 
 
 def stored_wrongly(pdf_bytes: bytes, built: Mapping[int, Built]) -> frozenset[Stored]:
@@ -253,11 +247,9 @@ def _inside(box: BBox, boxes: Iterable[BBox | tuple]) -> bool:
 def _layer(
     pdf_bytes: bytes,
     page: int,
-    furniture: Collection[int],
     wrong: Collection[Stored],
 ) -> _Layer:
-    """The compared words of a page's text layer, or why it is not compared. `furniture`: the
-    page's glyph ids that layout let go of as furniture (`PageLedger.lost["furniture"]`).
+    """The compared words of a page's text layer, or why it is not compared.
     `wrong`: the characters a font stores for another glyph, which have no name here (nor has a
     letter that stands for a bullet in a font of pictures); the rest of their lines is compared
     as ever."""
@@ -273,7 +265,7 @@ def _layer(
         return skipped("no_page")
     shown = access.displayed(pdf_bytes, page, [line.bbox for line in lines])
     lines = [replace(line, bbox=box) for line, box in zip(lines, shown, strict=True)]
-    furnished = _furniture_boxes(check, furniture)
+    furnished = _furniture_boxes(check)
     total = sum(len(line.text) for line in lines)
     undecoded = sum(len(NOT_TEXT.findall(line.text)) for line in lines)
     rules = cache(lambda: layout.page_rules(pdf_bytes, page))
@@ -1248,13 +1240,11 @@ def check_pages(
     pdf_bytes: bytes,
     built: Mapping[int, Built],
     laid: Sequence[Element],
-    ledgers: Mapping[int, PageLedger] | None = None,
 ) -> dict[int, Counter[str]]:
     """Compare every page the reader built with its text layer, and put back or note what it
     finds, in place. `laid`: what layout read of the whole document: its elements on the pages the
     reader did not build are, with the other built pages' own text, "elsewhere" for the moved
-    rule. `ledgers`: what layout let go of on each page (`PageLedger`), whose furniture the check
-    leaves out. Returns the counts by page, for `record_counts`."""
+    rule. Returns the counts by page, for `record_counts`."""
     rest = letters(e for e in laid if e.page not in built)
     streams = {n: letters(b.elements) for n, b in built.items()}
     wrong = stored_wrongly(pdf_bytes, built)
@@ -1272,9 +1262,7 @@ def check_pages(
         counts[number]["layer_ms"] += int((time.perf_counter() - started) * 1000)
 
     def compare(number: int) -> None:
-        ledger = (ledgers or {}).get(number)
-        furniture = ledger.lost.get("furniture", ()) if ledger is not None else ()
-        layer = _layer(pdf_bytes, number, furniture, wrong)
+        layer = _layer(pdf_bytes, number, wrong)
         skipped = layer.skipped
         if not skipped and max(len(layer.words), len(_output(built[number]))) > MAX_TOKENS:
             skipped = "too_long"

@@ -3,10 +3,12 @@
 
 from __future__ import annotations
 
+import xml.etree.ElementTree as ET
+
 import pytest
 
 from readablestem.pipeline.formula_symbols import symbols_of
-from readablestem.pipeline.formula_tree import canonical, latex_to_mathml
+from readablestem.pipeline.formula_tree import latex_to_mathml, normalize
 
 # Shape copied from OpenStax archive output (Physics 2.2, a scalar equation): semantics
 # wrapper, nested mrows, a MathML-Content annotation, whitespace between tags, mtext
@@ -27,6 +29,13 @@ OPENSTAX_DELTA_T = """
 </mrow><annotation-xml encoding="MathML-Content"><mrow>
   <mi>Δ</mi><mi>t</mi></mrow></annotation-xml></semantics></math>
 """
+
+
+def canonical(source: str, *, lenient: bool = False) -> tuple:
+    def of(node: ET.Element) -> tuple:
+        return node.tag, sorted(node.attrib.items()), node.text or "", [of(c) for c in node]
+
+    return of(normalize(source, lenient=lenient))
 
 
 @pytest.mark.parametrize(

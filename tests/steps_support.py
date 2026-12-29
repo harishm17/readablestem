@@ -12,10 +12,10 @@ import pytest
 
 from readablestem.config import Settings
 from readablestem.core.budget import InMemorySpendGuard, JobBudget
-from readablestem.core.types import Element, ImagePageRecord, Kind, PageRoute
+from readablestem.core.types import DocumentResult, Element, ImagePageRecord, Kind, PageRoute
 from readablestem.models import make_vision_client
 from readablestem.models.fake import FakeVisionClient
-from readablestem.pipeline import page_reader_pass
+from readablestem.pipeline import page_reader_pass, run
 from readablestem.pipeline.image_page import Built
 from readablestem.pipeline.layout import page_facts
 
@@ -41,6 +41,12 @@ def offline_client() -> FakeVisionClient:
     client = make_vision_client(Settings(_env_file=None), budget, fake=True)  # type: ignore[call-arg]
     assert isinstance(client, FakeVisionClient)
     return client
+
+
+def converted(pdf: bytes) -> DocumentResult:
+    """The conversion of `pdf` with that client: its typed lines as paragraphs, with what the file
+    itself says of them."""
+    return run.convert_pdf(pdf, settings=make_settings(), client=offline_client()).result
 
 
 def reader_client(*pages: str, **kw) -> FakeVisionClient:

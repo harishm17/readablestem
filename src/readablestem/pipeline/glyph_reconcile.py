@@ -53,25 +53,6 @@ NOTES = {
     NUMBER_CODE: Check(name=CHECK_NAME, passed=False, severity="warning", code=NUMBER_CODE),
 }
 
-# TeX's own maths and text fonts (Computer Modern and its relatives): the glyph names in them are
-# exact. A font outside this list (a Word export's Cambria Math, an OCR layer) is not trusted.
-TEX_FONT = re.compile(
-    r"^(?:cm[a-z]+\d|lmroman|lmmath|lmmi|lmsy|lmex|lmsans|latinmodern|txmi|txsy|txex|txr|"
-    r"pxmi|pxsy|pxex|pxr|newtx|stixmath|stix-?math|msam|msbm|eus[mb]|eu[fr][mb]|rsfs|"
-    r"sfrm|sfti|sfbx|sfss|mnsy|mnr)",
-    re.IGNORECASE,
-)
-# A script face the text layer cannot tell from CMSY's: RSFS and EUSM draw `\mathscr`.
-SCRIPT_FONT = re.compile(r"^(?:eusm\d|eusb\d|rsfs)", re.IGNORECASE)
-
-
-def tex_font(font: str) -> bool:
-    return bool(TEX_FONT.match(font.split("+", 1)[-1]))
-
-
-def script_font(font: str) -> bool:
-    return bool(SCRIPT_FONT.match(font.split("+", 1)[-1]))
-
 
 def _unnamed(text: str) -> bool:
     """A glyph the PDF cannot name: the replacement character, the text layer's gap mark,
@@ -434,61 +415,6 @@ def without_own_label(latex: str, label: str) -> str | None:
     if leading is not None and leading["tail"].strip():
         return latex[leading.end() :].strip() or None
     return None
-
-
-class Item(NamedTuple):
-    """One glyph of the box with its place: character, left and right edge, middle of its height,
-    font size."""
-
-    c: str
-    x0: float
-    x1: float
-    cy: float
-    size: float
-
-
-_LABEL_TEXT = re.compile(r"^\(\d+(?:\.\d+)?\)$")
-CLUSTER_GAP = 0.5  # x font size: glyphs closer than this are one run (the digits of "(5.5)")
-LABEL_GAP = 0.5  # x font size: a label stands this far from the formula on its row (real ones: 0.7)
-ROW_TOLERANCE = 0.5  # x font size: glyphs this close in height share a row
-
-
-def edge_labels(items: Sequence[Item]) -> tuple[str, ...]:
-    """The equation numbers `(N)` or `(N.M)` printed at the left or right edge of a box, a gap
-    of at least `LABEL_GAP` (half an em) of the font size from the rest of their row (or alone on
-    it).
-    rightmost and the leftmost run of the row each of those glyphs sits on."""
-    ink = [i for i in items if i.c.strip()]
-    if not ink:
-        return ()
-    found: list[str] = []
-    for edge, reverse in (
-        (max(ink, key=lambda i: i.x1), True),
-        (min(ink, key=lambda i: i.x0), False),
-    ):
-        row = sorted(
-            (i for i in ink if abs(i.cy - edge.cy) <= ROW_TOLERANCE * max(i.size, edge.size)),
-            key=lambda i: i.x0,
-            reverse=reverse,
-        )
-        run = [row[0]]
-        for item in row[1:]:
-            left, right = (item, run[-1]) if reverse else (run[-1], item)
-            if right.x0 - left.x1 >= CLUSTER_GAP * max(left.size, right.size):
-                break
-            run.append(item)
-        rest = row[len(run) :]
-        text = "".join(i.c for i in (reversed(run) if reverse else run))
-        if not _LABEL_TEXT.match(text):
-            continue
-        if rest:
-            nearest = run[-1]
-            other = rest[0]
-            gap = (nearest.x0 - other.x1) if reverse else (other.x0 - nearest.x1)
-            if gap < LABEL_GAP * max(nearest.size, other.size):
-                continue
-        found.append(text)
-    return tuple(dict.fromkeys(found))
 
 
 # --------------------------------------------------------------------------------- F7: script

@@ -1,15 +1,7 @@
-"""The maths of a table cell: layout finds it, the equation step reads it, the page writes it.
-
-`layout._cell_maths` makes a cell that is one formula (by the glyphs, TeX-made PDFs only) an
-inline equation of its table; `pipeline.table_math` puts what the equation step read into the
-table step's cells that have no maths of their own when the page is written
-(docs/tables.md, "Math cells from glyphs"). Everything here is offline: small PDFs built in the
-test, grids and fixes written by hand.
-"""
+"""The maths of a table cell (`pipeline.table_math`): what an equation of the document says is put
+into the cell it belongs to when the page is written."""
 
 from __future__ import annotations
-
-import pymupdf
 
 from readablestem.core.types import (
     Element,
@@ -22,98 +14,6 @@ from readablestem.core.types import (
     TableGrid,
 )
 from readablestem.pipeline import table_math
-from readablestem.pipeline.layout import (
-    analyze,
-)
-
-# ------------------------------------------------------------------ the layout side
-
-
-def cell_page(producer: str, *, italic_font: str = "heit") -> bytes:
-    """A ruled table of three rows and two columns: words, a variable and a formula."""
-    doc = pymupdf.open()
-    doc.set_metadata({"producer": producer})
-    page = doc.new_page(width=612, height=792)
-    x = [100, 220, 340]
-    y = [100, 130, 160, 190]
-    for k in x:
-        page.draw_line((k, y[0]), (k, y[-1]))
-    for k in y:
-        page.draw_line((x[0], k), (x[-1], k))
-    rows = [("Quantity", "Symbol"), ("Mass", None), ("Period", None)]
-    for r, (left, right) in enumerate(rows):
-        page.insert_text((106, y[r] + 19), left, fontsize=11, fontname="helv")
-        if right:
-            page.insert_text((226, y[r] + 19), right, fontsize=11, fontname="helv")
-    page.insert_text((226, y[1] + 19), "m", fontsize=11, fontname=italic_font)
-    x0 = 226
-    for text, font in (("T", "heit"), (" = 2", "helv"), ("p", "heit"), ("/", "helv")):
-        page.insert_text((x0, y[2] + 19), text, fontsize=11, fontname=font)
-        x0 += pymupdf.get_text_length(text, fontname=font, fontsize=11)
-    page.insert_text((x0, y[2] + 19), "w", fontsize=11, fontname="heit")
-    return doc.tobytes()
-
-
-def tables_of(data: bytes):
-    layout = analyze(data)
-    return layout, [e for e in layout.elements if e.kind == Kind.TABLE and e.table]
-
-
-def test_a_table_cell_that_is_a_formula_is_an_equation_of_the_table():
-    layout, found = tables_of(cell_page("pdfTeX-1.40.25"))
-    assert len(found) == 1
-    table = found[0]
-    by_id = {e.id: e for e in layout.elements}
-    cells = {c.text: c for c in table.table.cells}
-    ids = {text: c.equation_id for text, c in cells.items() if c.equation_id}
-    assert set(ids) == {"m", "T = 2p/w"}  # the variable and the formula; words are not maths
-    for equation_id in ids.values():
-        child = by_id[equation_id]
-        assert child.kind == Kind.EQUATION and child.display == "inline"
-        assert child.parent_id == table.id
-        assert child.owned_glyphs  # the formula's glyphs are the equation's...
-        held = {(p, g) for p, a, z in child.owned_glyphs for g in range(a, z)}
-        assert not held & {(p, g) for p, a, z in table.owned_glyphs for g in range(a, z)}  # ...only
-
-
-def symbol_page(producer: str, marks: list[tuple[str, str]]) -> bytes:
-    """A ruled table, a word column and a column of one glyph each: `marks` are (text, font)."""
-    doc = pymupdf.open()
-    doc.set_metadata({"producer": producer})
-    page = doc.new_page(width=612, height=792)
-    x = [100, 220, 340]
-    y = [100 + 30 * k for k in range(len(marks) + 2)]
-    for k in x:
-        page.draw_line((k, y[0]), (k, y[-1]))
-    for k in y:
-        page.draw_line((x[0], k), (x[-1], k))
-    page.insert_text((106, y[0] + 19), "Method", fontsize=11, fontname="helv")
-    page.insert_text((226, y[0] + 19), "Seen", fontsize=11, fontname="helv")
-    for r, (text, font) in enumerate(marks, start=1):
-        page.insert_text((106, y[r] + 19), f"Row {r}", fontsize=11, fontname="helv")
-        page.insert_text((226, y[r] + 19), text, fontsize=11, fontname=font)
-    page.insert_text((106, y[-2] + 19), "Last", fontsize=11, fontname="helv")
-    return doc.tobytes()
-
-
-def cell_equation_texts(data: bytes) -> list[str]:
-    layout, found = tables_of(data)
-    by_id = {e.id: e for e in layout.elements}
-    return [
-        by_id[c.equation_id].text for t in found for c in t.table.cells if c.equation_id is not None
-    ]
-
-
-def test_a_cell_of_only_a_maths_symbol_glyph_is_an_equation():
-    """A lone `\\checkmark` or `\\times` (a maths symbol font) has no run of its own: the cell
-    is the formula. "Symbol" is the PDF base-14 maths symbol face."""
-    texts = cell_equation_texts(
-        symbol_page("pdfTeX-1.40.25", [("\N{MULTIPLICATION SIGN}", "symb"), ("±", "symb")])
-    )
-    assert sorted(texts) == ["±", "\N{MULTIPLICATION SIGN}"]
-
-
-# ------------------------------------------------------------------ the page side
 
 MATHML = '<math xmlns="http://www.w3.org/1998/Math/MathML" display="inline"><mi>m</mi></math>'
 

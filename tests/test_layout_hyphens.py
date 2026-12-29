@@ -33,7 +33,7 @@ def test_a_break_inside_an_address_the_file_links_on_both_lines_joins_without_a_
     two lines ("Smith" / "Jones", "Khan" / "Academy.", "Dr." / "Smith") keeps its space."""
     import pymupdf
 
-    from readablestem.pipeline import layout
+    from readablestem.pipeline.layout import page_facts
 
     address = "https://doi.org/10.1103/PhysRevLett.123.4567"
     lines = [
@@ -64,7 +64,7 @@ def test_a_break_inside_an_address_the_file_links_on_both_lines_joins_without_a_
         (10, "Smith", "https://example.org/dr.smith"),
     ]
 
-    def converted(linked: bool) -> str:
+    def joined(linked: bool) -> str:
         doc = pymupdf.open()
         page = doc.new_page(width=612, height=792)
         for i, line in enumerate(lines):
@@ -78,10 +78,15 @@ def test_a_break_inside_an_address_the_file_links_on_both_lines_joins_without_a_
             page.insert_link({"kind": pymupdf.LINK_URI, "from": rect, "uri": uri})
         data = doc.tobytes()
         doc.close()
-        return " ".join(e.text or "" for e in layout.analyze(data).elements)
+        line_break = page_facts.read(data).line_break
+        text = lines[0]
+        for line in lines[1:]:
+            before, space = line_break(text, line)
+            text = before + space + line
+        return text
 
-    assert "PhysRevLett.1 23.4567" in converted(linked=False)
-    text = converted(linked=True)
+    assert "PhysRevLett.1 23.4567" in joined(linked=False)
+    text = joined(linked=True)
     assert "PhysRevLett.123.4567 for anyone" in text
     assert "Smith Jones" in text
     assert text.count("Khan Academy") == 3  # also where the link covers the full stop

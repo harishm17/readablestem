@@ -53,8 +53,6 @@ import xml.etree.ElementTree as ET
 from readablestem.core.mathchars import FUNCTION_APPLICATION, is_name_text, is_positive_width
 from readablestem.core.mathml_intent import ALIGNED_ROWS, CASES, SLASHED, TYPED_EMPTY_CELL
 
-MATHML_NS = "http://www.w3.org/1998/Math/MathML"
-
 TOKEN_TAGS = {"mi", "mn", "mo", "mtext", "ms"}
 # Elements whose children form an implicit row (any number of children).
 INFERRED_MROW_TAGS = {"math", "mrow", "msqrt", "mtd", "menclose"}
@@ -502,21 +500,3 @@ def normalize(
     if lenient:
         _apply_lenient(root)
     return root
-
-
-def canonical(source: str | ET.Element, *, lenient: bool = False) -> str:
-    """Canonical string: normalised tree, sorted attributes, no whitespace between tags."""
-    return _serialize(normalize(source, lenient=lenient))
-
-
-def _escape(text: str) -> str:
-    return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-
-
-def _serialize(elem: ET.Element) -> str:
-    attrs = "".join(
-        f' {key}="{_escape(value).replace(chr(34), "&quot;")}"'
-        for key, value in sorted(elem.attrib.items())
-    )
-    inner = _escape(elem.text or "") if len(elem) == 0 else "".join(_serialize(c) for c in elem)
-    return f"<{elem.tag}{attrs}>{inner}</{elem.tag}>"

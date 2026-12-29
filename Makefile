@@ -1,6 +1,6 @@
 # Common tasks. Everything runs through uv; no global installs needed.
 .PHONY: test test-fast lint fmt check ci-local \
-	table-model fuzz-tables proof proof-check proof-sources proof-live
+	table-model fuzz-pdf proof proof-check proof-sources proof-live
 
 test:
 	uv run pytest
@@ -18,8 +18,8 @@ table-model:
 # Upgrade check before any PyMuPDF bump: byte mutants of the repo's own fixtures through
 # the probe and the table detector; fails if a file passes the probe and then kills the
 # table step (docs/tables.md "Upgrade check"). Takes a few minutes.
-fuzz-tables:
-	uv run pytest -q -s -m slow tests/test_tables_fuzz.py
+fuzz-pdf:
+	uv run pytest -q -s -m slow tests/test_pdf_fuzz.py
 
 lint:
 	uv run ruff check .

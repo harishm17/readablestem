@@ -105,7 +105,7 @@ class RenderContext(Protocol):
         ...
 
 
-# Spacing accents a text layer may give for maths accents (as tables._ACCENTS).
+# Spacing accents a text layer may give for maths accents.
 _SPACING_ACCENTS = frozenset("\u02c6\u02dc\u00af\u02d9\u00a8\u02c7\u02d8")
 # A superscript character with a baseline digit right after it: the numerator of a
 # stacked fraction, raised, before its denominator (K = ¹2mv² for K = ½mv²).
@@ -167,7 +167,7 @@ def text_grid(fix: Fix | None) -> TableGrid | None:
 
 
 # A cell of a grid written as text is a term (a list item) when it is this many words or
-# fewer (as `tables.TERM_GRID_WORDS`).
+# fewer.
 TERM_WORDS = 4
 
 
