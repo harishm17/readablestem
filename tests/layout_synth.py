@@ -78,6 +78,32 @@ def dots_page(dots: int, seed: int = 3, side: float = 2.4) -> bytes:
     return data
 
 
+def bordered_table_page(rows: int, cols: int = 14) -> bytes:
+    """A page that is one table of numbers with a border drawn round each cell, as a printed
+    spreadsheet has, and a line through the number in its first cell."""
+    height = 12 * rows + 80
+    ops = ["0.4 w"]
+    for row in range(rows):
+        for col in range(cols):
+            x, y = 40 + 40 * col, height - 40 - 12 * (row + 1)
+            for x0, y0, x1, y1 in (
+                (x, y, x + 40, y),
+                (x, y + 12, x + 40, y + 12),
+                (x, y, x, y + 12),
+                (x + 40, y, x + 40, y + 12),
+            ):
+                ops.append(f"{x0} {y0} m {x1} {y1} l S")
+            ops.append(f"BT /helv 9 Tf {x + 4} {y + 2.5} Td ({row % 90 + 10}.{col + 10}) Tj ET")
+    ops.append(f"44 {height - 46.5} m 66.5 {height - 46.5} l S")
+    doc = pymupdf.open()
+    page = doc.new_page(width=80 + 40 * cols, height=height)
+    page.insert_font(fontname="helv")
+    _append(doc, page, "\n".join(ops).encode())
+    data = doc.tobytes()
+    doc.close()
+    return data
+
+
 def slide_with_ink(paths: int = 400, items: int = 80) -> bytes:
     """A landscape slide with a small grid of words (the table detector's prefilter lets
     it through) and `paths` long pen strokes of `items` segments each over it: about

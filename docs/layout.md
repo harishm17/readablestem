@@ -2887,7 +2887,8 @@ The decisions in the rules, with the measured values next to each threshold in t
   the detector is the slowest step on the pen-stroke pages these are.
 - **Clustering** (`layout._cluster`, the groups of drawings that make a figure) sweeps
   the drawings from left to right and looks only at earlier boxes still in reach and in
-  the horizontal bands the box touches, instead of every earlier box in its column.
+  the horizontal bands the box touches, instead of every earlier box in its column. In each
+  band it keeps, of joined boxes over each other, only those that reach furthest.
 
 **A page that raises** does not stop the document. If any step that works on one page at a
 time raises on a page (a bug), that page is kept as its image with the reason `page_read_failed`

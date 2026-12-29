@@ -66,6 +66,7 @@ Privacy: notices are codes, pages and element ids; the log gets exception types 
 
 from __future__ import annotations
 
+import bisect
 import contextlib
 import logging
 import re
@@ -103,7 +104,7 @@ from readablestem.pipeline import (
     page_type,
 )
 from readablestem.pipeline import notices as notice_rules
-from readablestem.pipeline.baseline_rules import STRIKE_X_SLACK, Ink, classify
+from readablestem.pipeline.baseline_rules import Ink, classify
 from readablestem.pipeline.layout import FormField, Glyph, Highlight, Strike
 from readablestem.pipeline.layout.elements import heading_number
 from readablestem.pipeline.layout.glyphs import clean_text
@@ -1396,6 +1397,42 @@ def comment_notes(
 # ============================================================================ struck text
 
 
+class _ByHeight:
+    """Glyphs in the order of their height on the page, so that a mark is held only against
+    those it can meet: a table with a border round each cell has thousands of marks, and as
+    many glyphs."""
+
+    def __init__(self, glyphs: Sequence[Glyph]) -> None:
+        self._ink = [Ink(g.bbox, g.size, g.baseline) for g in glyphs]
+        middles = [(g.bbox[1] + g.bbox[3]) / 2 for g in glyphs]
+        self._order = sorted(range(len(glyphs)), key=middles.__getitem__)
+        self._middles = [middles[i] for i in self._order]
+        self._tallest = max((g.bbox[3] - g.bbox[1] for g in glyphs), default=0.0)
+
+    def _between(self, top: float, foot: float) -> list[int]:
+        """The glyphs whose middle is at a height from `top` to `foot`."""
+        return self._order[
+            bisect.bisect_left(self._middles, top) : bisect.bisect_right(self._middles, foot)
+        ]
+
+    def inside(self, box: BBox) -> list[int]:
+        """The glyphs whose middle is in `box`."""
+        return [i for i in self._between(box[1], box[3]) if _centre_in(self._ink[i].bbox, box, 0.0)]
+
+    def struck(self, rule: BBox) -> list[int]:
+        """The glyphs the drawn `rule` strikes. A glyph it touches, and one of that glyph's row,
+        has its middle no further from the rule than the tallest glyph is high."""
+        near = self._between(rule[1] - self._tallest, rule[3] + self._tallest)
+        verdict = classify(rule, [self._ink[i] for i in near])
+        return [near[k] for k in verdict.ink] if verdict.kind == "strike" else []
+
+    def meets(self, box: BBox) -> bool:
+        """`box` overlaps a glyph."""
+        x0, y0, x1, y1 = box
+        near = (self._ink[i].bbox for i in self._between(y0 - self._tallest, y1 + self._tallest))
+        return any(g[0] < x1 and g[2] > x0 and g[1] < y1 and g[3] > y0 for g in near)
+
+
 def struck_glyphs(glyphs: Sequence[Glyph], strikes: Iterable[Strike]) -> set[int]:
     """Indexes into `glyphs` of the glyphs struck through.
 
@@ -1403,23 +1440,10 @@ def struck_glyphs(glyphs: Sequence[Glyph], strikes: Iterable[Strike]) -> set[int
     strikes what `baseline_rules.classify` says it strikes: the glyphs of one row it
     crosses through the middle. An underline, a rule under blanks, an overline, a table rule
     between rows and a highlight behind text cross no glyph so, and strike nothing."""
+    index = _ByHeight(glyphs)
     struck: set[int] = set()
-    ink: list[Ink] | None = None
     for strike in strikes:
-        if strike.annotation:
-            x0, x1 = strike.bbox[0], strike.bbox[2]
-            struck.update(
-                i
-                for i, g in enumerate(glyphs)
-                if x0 - STRIKE_X_SLACK <= (g.bbox[0] + g.bbox[2]) / 2 <= x1 + STRIKE_X_SLACK
-                and _centre_in(g.bbox, strike.bbox, 0.0)
-            )
-            continue
-        if ink is None:
-            ink = [Ink(g.bbox, g.size, g.baseline) for g in glyphs]
-        verdict = classify(strike.bbox, ink)
-        if verdict.kind == "strike":
-            struck.update(verdict.ink)
+        struck.update(index.inside(strike.bbox) if strike.annotation else index.struck(strike.bbox))
     return struck
 
 
@@ -1439,23 +1463,15 @@ def drawn_strikes(
     show. Only those marks are rendered (a thin strip along each): the others strike nothing,
     so whether they show does not matter. A render that fails keeps the mark. The caller holds
     `_LOCK`."""
-    ink: list[Ink] | None = None
-    kept = []
-    for strike in strikes:
-        if strike.annotation:
-            kept.append(strike)
-            continue
-        x0, y0, x1, y1 = strike.bbox
-        if not any(
-            g.bbox[0] < x1 and g.bbox[2] > x0 and g.bbox[1] < y1 and g.bbox[3] > y0 for g in glyphs
-        ):
-            kept.append(strike)  # crosses no glyph: strikes nothing, never rendered
-            continue
-        if ink is None:
-            ink = [Ink(g.bbox, g.size, g.baseline) for g in glyphs]
-        if classify(strike.bbox, ink).kind != "strike" or _shows(page, strike.bbox):
-            kept.append(strike)
-    return kept
+    index = _ByHeight(glyphs)
+    return [
+        strike
+        for strike in strikes
+        if strike.annotation
+        or not index.meets(strike.bbox)
+        or not index.struck(strike.bbox)
+        or _shows(page, strike.bbox)
+    ]
 
 
 def _shows(page: pymupdf.Page, box: BBox) -> bool:
@@ -1591,8 +1607,8 @@ def struck_not_kept(
         if not near:
             continue
         glyphs = aligner.glyphs_in(element)
-        struck = struck_glyphs(glyphs, near)
         if element.kind is Kind.EQUATION:
+            struck = struck_glyphs(glyphs, near)
             kept = bool(struck) and len(struck) * 2 > len(glyphs)
         else:
             kept = _struck_cell_words(element, glyphs, near)

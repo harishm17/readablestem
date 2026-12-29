@@ -413,8 +413,9 @@ def _cluster(boxes: list[BBox], gap: float) -> list[list[int]]:
     box, only at the earlier boxes still in reach on the x axis and in the horizontal
     bands its extent (grown by `gap`) touches, so a page of tens of thousands of small
     pen strokes costs a few comparisons per box, not a pass over every box in its column.
-    Of two joined boxes where one reaches at least as far as the other to the right, up and
-    down, only that one is kept for the boxes to come: whatever meets the other meets it.
+    Of two joined boxes where, inside a band, one reaches at least as far as the other to the
+    right, up and down, only that one is kept in the band for the boxes to come: whatever meets
+    the other there meets it.
     """
     if not all(math.isfinite(v) for box in boxes for v in box):
         return _cluster_scan(boxes, gap)  # no bands for a box with no place
@@ -427,20 +428,25 @@ def _cluster(boxes: list[BBox], gap: float) -> list[list[int]]:
         return i
 
     band = max(gap, CLUSTER_BAND_PT)
+    # An upside-down box can meet another outside the bands they share: judge whole boxes then.
+    upright = all(y0 <= y1 for _, y0, _, y1 in boxes)
     order = sorted(range(len(boxes)), key=lambda i: boxes[i][0])
-    bands: dict[int, list[int]] = {}  # band number -> earlier boxes touching it
-    tall: list[int] = []  # earlier boxes spanning more than CLUSTER_MAX_BANDS bands
+    bands: dict[int | None, list[int]] = {}  # band number -> earlier boxes touching it
+    tall = bands.setdefault(None, [])  # earlier boxes spanning more than CLUSTER_MAX_BANDS bands
     for b in order:
         bx0, by0, bx1, by1 = boxes[b]
-        covered = False  # an earlier box, joined to this one, reaches as far
+        covered = set()  # the bands where an earlier box, joined to this one, reaches as far
         low, high = min(by0, by1), max(by0, by1)
         first, last = math.floor((low - gap) / band), math.floor((high + gap) / band)
         if last - first + 1 > CLUSTER_MAX_BANDS:
-            lists = [*bands.values(), tall]
+            look = list(bands)
         else:
-            lists = [tall]
-            lists += [bands[n] for n in range(first, last + 1) if n in bands]
-        for held in lists:
+            look = [None, *(n for n in range(first, last + 1) if n in bands)]
+        for n in look:
+            held = bands[n]
+            in_band = upright and n is not None
+            top, foot = (n * band, (n + 1) * band) if in_band else (-math.inf, math.inf)
+            b_top, b_foot = max(by0, top), min(by1, foot)
             kept = 0
             for a in held:
                 _, ay0, ax1, ay1 = boxes[a]
@@ -450,21 +456,23 @@ def _cluster(boxes: list[BBox], gap: float) -> list[list[int]]:
                     root = find(a)
                     if root != b:  # `b` is a root here: no box has joined it yet
                         parent[root] = b
-                    if ay0 <= by0 <= by1 <= ay1 and bx1 <= ax1:
-                        covered = True
-                    elif by0 <= ay0 <= ay1 <= by1 and ax1 <= bx1:
+                    a_top, a_foot = max(ay0, top), min(ay1, foot)
+                    if bx1 <= ax1 and a_top <= b_top and b_foot <= a_foot:
+                        covered.add(n)
+                    elif ax1 <= bx1 and b_top <= a_top and a_foot <= b_foot:
                         continue
                 held[kept] = a
                 kept += 1
             del held[kept:]
-        if covered:
+        if None in covered:
             continue
         own_first, own_last = math.floor(low / band), math.floor(high / band)
         if own_last - own_first + 1 > CLUSTER_MAX_BANDS:
             tall.append(b)
         else:
             for n in range(own_first, own_last + 1):
-                bands.setdefault(n, []).append(b)
+                if n not in covered:
+                    bands.setdefault(n, []).append(b)
     groups: dict[int, list[int]] = {}
     for i in range(len(boxes)):
         groups.setdefault(find(i), []).append(i)
