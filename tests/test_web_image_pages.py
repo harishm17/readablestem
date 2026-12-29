@@ -27,6 +27,7 @@ from image_page_support import NOTES_PAGE, scan_pdf
 from readablestem.config import Settings
 from readablestem.core.budget import JobBudget
 from readablestem.core.types import DocumentResult, Kind, Status
+from readablestem.models.base import VisionRequest
 from readablestem.models.fake import FakeVisionClient
 from readablestem.pipeline import run
 from readablestem.pipeline.assemble import CHECKER, IMAGE_PAGE_NOTE, say
@@ -192,15 +193,23 @@ def marked_where(png: bytes) -> tuple[bool, bool]:
 def turning_client(tops: list[str] | None, budget: JobBudget | None = None) -> FakeVisionClient:
     """The reader sees a figure where the square of an upright page is. `tops`: which way is up on
     each page (None: that question is refused)."""
-    x0, y0, x1, y1 = MARK
-    box = f"{x0 / 0.612:.0f},{y0 / 0.792:.0f},{x1 / 0.612:.0f},{y1 / 0.792:.0f}"
-    page = (
-        f'<p>Some words.</p><figure data-role="diagram" data-box="{box}">'
-        '<p class="summary">A black square.</p></figure>'
-    )
+
+    def read(request: VisionRequest) -> str:
+        width, height = Image.open(io.BytesIO(request.images[0])).size
+        x, y = width / UPRIGHT[0], height / UPRIGHT[1]
+        box = ",".join(f"{side * by:.0f}" for side, by in zip(MARK, (x, y, x, y), strict=True))
+        return (
+            f'<page_html><p>Some words.</p><figure data-role="diagram" data-src="box:{box}">'
+            '<p class="summary">A black square.</p></figure></page_html>'
+            "<page_report>{}</page_report>"
+        )
+
     said = None if tops is None else [{"picture": n, "top": t} for n, t in enumerate(tops, 1)]
-    answer = None if said is None else {"pages": said}
-    return reader_client(page, defaults={"page_turn": answer}, budget=budget)
+    return FakeVisionClient(
+        defaults={"page_turn": None if said is None else {"pages": said}},
+        text_responders={"page_reader": read},
+        budget=budget,
+    )
 
 
 def test_scanned_pages_that_lie_wrong_are_turned_for_the_reader_the_crops_and_the_review(tmp_path):
@@ -232,10 +241,10 @@ def test_scanned_pages_that_lie_wrong_are_turned_for_the_reader_the_crops_and_th
         assert [marked_where(r.images[0]) for r in read] == [(True, True)] * 4
         stored = DocumentResult.model_validate(job.result_json)
         assert set(stored.page_sizes.values()) == {(612.0, 792.0)}
-        figures = [e for e in stored.elements if e.kind is Kind.FIGURE]
-        assert [e.page for e in figures] == [0, 1, 2, 3]
+        figures = [f.element_id for f in stored.fixes if f.figure is not None]
+        assert len(figures) == 4
         for figure in figures:
-            crop = browser.get(f"/jobs/{job_id}/crops/{figure.id}.png").content
+            crop = browser.get(f"/jobs/{job_id}/crops/{figure}.png").content
             shades = Image.open(io.BytesIO(crop)).convert("L")
             assert sum(shades.histogram()[:60]) > 0.5 * shades.width * shades.height
         for number in range(1, 5):
