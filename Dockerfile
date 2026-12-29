@@ -119,6 +119,13 @@ RUN if [ "$INSTALL_LATEXML" = "true" ]; then \
         && latexmlpost --VERSION | head -n 1; \
     fi
 
+# The official image carries Python's own library as source only, and the app user cannot write the
+# compiled files, so each process compiled what it imports again: a server start, and every child
+# that reads a file. unchecked-hash: used whatever times a builder gives the files (nothing changes
+# them after this step). -f: also the files this step itself has just imported.
+RUN python -m compileall -f -q --invalidation-mode unchecked-hash \
+        "$(python -c 'import sysconfig; print(sysconfig.get_path("stdlib"))')"
+
 WORKDIR /app
 # Owned by root and read-only to the app user: the process cannot rewrite its own code.
 COPY --from=build /app /app
