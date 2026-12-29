@@ -1325,6 +1325,7 @@ main.job-page :is(.doc-main, #job-status-region) { max-width: var(--column-max);
 .guide-list li { margin: 0; padding: var(--space-4) 0; border-bottom: 1px solid var(--border-subtle); max-width: none; }
 .guide-list p { margin: 0; text-wrap: balance; }
 .guide-list h2 { margin: 0 0 var(--space-1); }
+.guide-list h2 a { display: inline-flex; align-items: center; min-height: 2.75rem; }
 /* The way back, above the title (templates/_back_link.html). */
 .back-link { margin: var(--space-5) 0 0; }
 .back-link .act { margin-left: -0.2rem; }
@@ -1469,7 +1470,9 @@ main.job-page :is(.doc-main, #job-status-region) { max-width: var(--column-max);
   .compare-topic > summary { padding: var(--space-3) 0; }
   .compare-topic-name { font-weight: 700; font-size: var(--step-1); }
   .compare-lead { display: block; margin-top: var(--space-1); font-weight: 400; color: var(--ink-muted); overflow-wrap: anywhere; }
-  .compare-topic[open] .compare-lead { display: none; }
+  .compare-lead strong { color: var(--ink); }
+  .compare-more { display: inline-block; margin-top: var(--space-1); color: var(--accent); font-weight: 400; text-decoration: underline; text-underline-offset: 0.15em; }
+  .compare-topic[open] :is(.compare-lead, .compare-more) { display: none; }
   .compare-topic dl { margin: 0; padding: 0 0 var(--space-4); }
   .compare-topic dt { margin: var(--space-3) 0 var(--space-1); font-weight: 700; }
   .compare-topic dt:first-child { margin-top: 0; }
@@ -1685,13 +1688,24 @@ main.job-page :is(.doc-main, #job-status-region) { max-width: var(--column-max);
 .compare-facts dd { margin: 0 0 var(--space-3); }
 .compare-facts ul { margin: 0; }
 
-/* "On this page" (templates/_contents.html): a short ruled list after the opening paragraph, and
-   from 66rem a column of its own beside the text, which stays in view while the page scrolls. */
-.toc { margin: var(--space-5) 0 var(--space-6); padding: var(--space-3) 0; border-block: 1px solid var(--border-subtle); font-size: var(--step-0); }
-.toc-label { margin: 0 0 var(--space-1); font-weight: 700; }
+/* "On this page" (templates/_contents.html): on a phone one closed row that opens the list, with
+   finger-sized links; from 40rem the list itself, ruled, after the opening paragraph; and from
+   66rem a column of its own beside the text, which stays in view while the page scrolls. */
+.toc { margin: var(--space-5) 0 var(--space-6); border-block: 1px solid var(--border-subtle); font-size: var(--step-0); }
+.toc-label { display: none; margin: 0 0 var(--space-1); font-weight: 700; }
+.toc-fold > summary { padding-block: var(--space-3); font-weight: 700; }
 .toc ul { list-style: none; margin: 0; padding: 0; columns: 2 16rem; column-gap: var(--space-5); }
 .toc li { break-inside: avoid; }
-.toc a { display: inline-flex; align-items: center; min-height: 2rem; line-height: 1.3; }
+.toc a { display: inline-flex; align-items: center; min-height: 2.75rem; line-height: 1.3; }
+@media (min-width: 40.01rem) {
+  .toc a { min-height: 2rem; }
+  @supports selector(::details-content) {
+    .toc { padding: var(--space-3) 0; }
+    .toc-label { display: block; }
+    .toc-fold > summary { display: none; }
+    .toc-fold::details-content { content-visibility: visible; display: contents; }
+  }
+}
 @media (min-width: 66rem) {
   main:has(> .toc-rail) { position: relative; padding-inline-end: calc(clamp(1.25rem, 4vw, 2.5rem) + 19rem); }
   .toc-rail { position: absolute; inset-block: var(--space-7) 0; inset-inline-end: clamp(1.25rem, 4vw, 2.5rem); width: 15rem; }
@@ -1701,7 +1715,6 @@ main.job-page :is(.doc-main, #job-status-region) { max-width: var(--column-max);
   .toc a:hover, .toc a:focus-visible { color: var(--accent-hover); text-decoration-color: currentcolor; }
 }
 @media (forced-colors: active) { .toc { border-color: CanvasText; } }
-.retention-table { min-width: 34rem; }
 /* Where a document goes (templates/offices.html): the people and services in order, side by side
    when they fit, with an arrow on the rule from each to the next. */
 .data-path { list-style: none; margin: var(--space-4) 0 var(--space-6); padding: 0; display: grid; gap: var(--space-5); }
@@ -1782,11 +1795,11 @@ section + .rows > section:first-child { border-top: 1px solid var(--border-subtl
 .starter-row input[type="checkbox"] { width: 1.5rem; height: 1.5rem; margin: 0; }
 .starter-row input[type="text"], .starter-row select { width: 100%; min-height: 2.75rem; }
 @media (max-width: 37.5rem) {
-  .course-table thead { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-  .course-table, .course-table tbody, .course-table tr, .course-table th, .course-table td { display: block; }
-  .course-table tr { padding: var(--space-2) 0; border-bottom: 1px solid var(--border-subtle); }
-  .course-table th, .course-table td { border: 0; padding: var(--space-1) 0; }
-  .course-table td[data-label]::before { content: attr(data-label) ": "; content: attr(data-label) ": " / ""; color: var(--ink-muted); }
+  :is(.course-table, .retention-table) thead { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .course-table, .retention-table, :is(.course-table, .retention-table) tbody, :is(.course-table, .retention-table) tr, :is(.course-table, .retention-table) th, :is(.course-table, .retention-table) td { display: block; }
+  :is(.course-table, .retention-table) tr { padding: var(--space-2) 0; border-bottom: 1px solid var(--border-subtle); }
+  :is(.course-table, .retention-table) th, :is(.course-table, .retention-table) td { border: 0; padding: var(--space-1) 0; }
+  :is(.course-table, .retention-table) td[data-label]::before { content: attr(data-label) ": "; content: attr(data-label) ": " / ""; color: var(--ink-muted); }
 }
 .attach-documents { margin: var(--space-4) 0 0; max-width: var(--prose-max); }
 

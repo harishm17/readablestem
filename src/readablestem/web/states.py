@@ -169,7 +169,7 @@ RETRYABLE_STOPS = frozenset({"budget_daily"})
 LIMIT_STOPS = frozenset({"budget_job_usd", "budget_job_calls"})
 
 # The words of a stop that can be tried again, said only while it can (F-315).
-TRY_AGAIN = "“Try again” keeps what was already converted."
+TRY_AGAIN = "“Try again” keeps what is already converted."
 # The step a conversion stopped in, from its last progress record (F-317).
 STEP_WORDS = {
     "layout": "reading the layout of your PDF",
@@ -183,7 +183,6 @@ STEP_WORDS = {
     "checks": "running the structure checks on the HTML file",
     "finish": "making the final version of the HTML file",
 }
-UNKNOWN_CAUSE = "The cause may be your file or the service."
 
 # --------------------------------------------------------------------------- the answer
 
@@ -603,14 +602,13 @@ def _stopped(job: Facts, left: int, viewer: str, ctx: Context) -> State:
         message = message or source_stop_message(code, job.error_detail)
         steps = (read, _upload()) if read else (_upload(),) if owner else ()
         return _make("stopped_file", message, steps)
-    # An unknown or missing code: say the step it stopped in, and that the cause is not known.
+    # An unknown or missing code: what trying again keeps, then the step it stopped in.
     stage = job_page.current_stage(dict(job.progress or {}))
     parts = [job_error_message(None)]
     if stage in STEP_WORDS:
         parts.append(f"It stopped while {STEP_WORDS[stage]}.")
-    parts.append(UNKNOWN_CAUSE)
     if left:
-        parts.append(TRY_AGAIN)
+        parts.insert(0, TRY_AGAIN)
         steps = (_retry_step(job, left), _upload()) if owner else ()
         return _make("stopped_unknown", " ".join(parts), steps, tries=left)
     return _make("stopped_unknown", " ".join(parts), (_upload(),) if owner else ())

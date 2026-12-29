@@ -166,15 +166,15 @@
 {% endif %}
 
 {% if owns %}
-<details id="settings"><summary><h2 id="settings-heading">Storage, sharing and new versions</h2></summary>
+<details id="settings"><summary><h2 id="settings-heading">Sharing, storage and new versions</h2></summary>
   <div>
+  <h3 id="sharing-heading">Share with a colleague</h3>
+  <p>Let someone read or review the document with you. You send them the link.</p>
+  <p><a class="act" href="/jobs/{{ job.id }}/share">Share this document</a></p>
   {% if state.keeps and not retention_soon|default(false) %}
   <h3>Storage</h3>
   {% include "_job_retention.html" %}
   {% endif %}
-  <h3 id="sharing-heading">Share with a colleague</h3>
-  <p>Invite someone to read or review the document with you.</p>
-  <p><a class="act" href="/jobs/{{ job.id }}/share">Share this document</a></p>
   {% if from_pdf %}{# a source file has no revised version yet (WS18.8) #}
   <h3 id="revise-heading">If you change the PDF</h3>
   <p>Upload the new version here and your decisions carry over to everything that stayed the same.</p>

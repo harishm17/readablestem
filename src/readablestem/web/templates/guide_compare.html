@@ -140,12 +140,14 @@
 </div>
 <div class="compare-stack">
   {% for topic, cell in topics %}
-  {# Closed: the topic and ReadableSTEM's answer as plain text (no links inside a summary;
-     its source note is in the list). Open: every tool, each with its source and date. Native, no script. #}
+  {# Closed: the topic, ReadableSTEM's answer as plain text (no links inside a summary; its
+     source note is in the list) and what opening it shows. Open: every tool, each with its
+     source and date. Native, no script. #}
   <details class="compare-topic">
     <summary>
       <span class="compare-topic-name">{{ topic }}</span>
-      <span class="compare-lead">{{ (cell(0)|string).split('<span class="source-note">')[0]|striptags }}</span>
+      <span class="compare-lead"><strong>{{ tools[0] }}:</strong> {{ (cell(0)|string).split('<span class="source-note">')[0]|striptags }}</span>
+      <span class="compare-more">Compare all four<span class="visually-hidden"> tools</span></span>
     </summary>
     <dl>
       {% for n in range(4) %}

@@ -19,7 +19,7 @@
 <p class="lede">Pages of <a href="{{ shown.credit.page_url }}">{{ shown.credit.page_title }}</a>, from the OpenStax
   textbook <cite>{{ shown.credit.book_title }}</cite>.</p>
 <ul class="actions">
-  <li><a href="#pages">See the pages side by side</a></li>
+  {% if shown.pages %}<li><a href="#page-{{ shown.pages[0].number }}">See the first PDF page and its web page</a></li>{% endif %}
   <li><a href="/demo">Read the whole web page</a></li>
   <li><a href="/demo/listen">Listen to it</a></li>
 </ul>

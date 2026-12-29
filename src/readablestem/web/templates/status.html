@@ -14,7 +14,7 @@
   <div><dt>Service</dt><dd>{% if database_ok %}<span class="state" aria-hidden="true">✓</span>Up{% else %}<span class="state" aria-hidden="true">⚠</span>Having problems: the database is not answering. Please try again later.{% endif %}</dd></div>
   {% if database_ok %}
   <div><dt>Conversions</dt><dd>{% if conversions_paused %}<span class="state" aria-hidden="true">⚠</span>Paused{% else %}<span class="state" aria-hidden="true">✓</span>Running{% endif %}</dd></div>
-  <div><dt>Conversions today</dt><dd>{% if conversions_open %}<span class="state" aria-hidden="true">✓</span>Open{% else %}<span class="state" aria-hidden="true">⚠</span>Paused: today's capacity is used up. They start again at {{ next_reset|utc }}.{% endif %}</dd></div>
+  <div><dt>Today’s capacity</dt><dd>{% if conversions_open %}<span class="state" aria-hidden="true">✓</span>Available{% else %}<span class="state" aria-hidden="true">⚠</span>Used up. Conversions start again at {{ next_reset|utc }}.{% endif %}</dd></div>
   <div><dt>AI service</dt><dd>{% if provider_down_since %}<span class="state" aria-hidden="true">⚠</span>Unavailable since {{ provider_down_since|utc }}. Waiting documents start when it is back. If a conversion stopped early, open the document and choose “Try again” or “Convert the missing items”.{% elif not provider_requests %}<span class="state" aria-hidden="true">–</span>No recent activity{% elif provider_failed %}<span class="state" aria-hidden="true">⚠</span>Some requests are failing{% else %}<span class="state" aria-hidden="true">✓</span>Working{% endif %}</dd></div>
   <div><dt>Documents waiting</dt><dd>{{ waiting }}</dd></div>
   <div><dt>Documents converting</dt><dd>{{ converting }}</dd></div>

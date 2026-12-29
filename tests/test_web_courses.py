@@ -80,7 +80,7 @@ def upload_for(client, course_id: str | None, pdf: bytes | None = None):
 
 def test_a_course_is_created_listed_renamed_and_deleted(web):
     page = web.browser.get("/courses").text
-    assert "<h1>Your courses</h1>" in page and "Add your first course" in page
+    assert "<h1>Your courses</h1>" in page and 'id="add-heading"' in page
     course_id = new_course(web.browser, "Physics 1")
     (course,) = rows(web, Course)
     assert course.id == course_id and course.name == "Physics 1"

@@ -11,7 +11,7 @@
 {% block content %}
 {{ back_link("/jobs/" ~ job_id, "Back to the document") }}
 <h1>Share “{{ doc_title }}”</h1>
-<p class="lede">Add a person, then send them the link. ReadableSTEM does not email them.</p>
+<p class="lede">Add a person, then send them the link yourself. ReadableSTEM sends no email.</p>
 {% include "_error_summary.html" %}
 
 <div class="rows">
@@ -25,7 +25,7 @@
              value="{{ typed }}"{{ aria }}>
     {% endcall %}
     {{ role_choice("share-role", roles, typed_role, role_error) }}
-    <button type="submit" class="button">Share</button>
+    <button type="submit" class="button">Give access</button>
   {% endcall %}
   </div>
 </section>

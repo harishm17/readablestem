@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_contents.html" import contents %}
 {% block body_class %}mode-read{% endblock %}
 {% block title %}Terms of use{% endblock %}
 {% block description %}Terms of use for ReadableSTEM, a free, open-source service in beta: who can use it, the daily limits and what you may upload.{% endblock %}
@@ -16,8 +17,21 @@
 </ul>
 <p>This is a summary; the terms below apply. The <a href="/privacy">privacy notice</a> covers how your files
   are handled.</p>
+{{ contents([
+  ("service", "The service"),
+  ("what-it-does", "What it does"),
+  ("materials", "Your materials"),
+  ("fair-use", "Fair use"),
+  ("open-source", "Open source"),
+  ("accounts", "Accounts"),
+  ("institution", "Your institution"),
+  ("changes", "Changes to these terms"),
+  ("law", "Governing law"),
+  ("warranty", "No warranty"),
+  ("contact", "Contact")
+]) }}
 
-<h2>The service</h2>
+<h2 id="service">The service</h2>
 <p>ReadableSTEM is a free service in beta, built and maintained by Harish&nbsp;Manoharan.
   <a href="/for-accessibility-offices#continuity">Support and continuity</a>.
   {% if signup_open %}It is open to anyone who signs in with {{ sign_in_words or "Google" }}{% if microsoft_on %} (a Microsoft school
@@ -27,14 +41,14 @@
   {% if signup_open %}New accounts have lower daily limits than invited ones and their own share of
   that capacity, so conversions for new accounts can pause while others go on.{% endif %}</p>
 
-<h2>What it does, and what it does not</h2>
+<h2 id="what-it-does">What it does, and what it does not</h2>
 <p>ReadableSTEM assists you in making course materials more accessible. It proposes MathML for
   equations, a heading outline and descriptions of figures, and asks you about some of them. Results can
   contain errors, also where no question is asked. Review the output before you post it for students.
   ReadableSTEM does not certify that a document meets any
   accessibility standard or law, and it does not replace an accessibility review.</p>
 
-<h2>Your materials</h2>
+<h2 id="materials">Your materials</h2>
 <ul>
   <li>Upload only materials you wrote or have the right to adapt.</li>
   <li>Never upload student records, graded work or anything with students' personal
@@ -44,7 +58,7 @@
     described in the <a href="/privacy">privacy notice</a>.</li>
 </ul>
 
-<h2>Fair use</h2>
+<h2 id="fair-use">Fair use</h2>
 <p>Do not circumvent the limits, sign-in or security of the service, or use it to
   process material you are not allowed to share. Access can be removed if the service is
   misused.</p>
@@ -54,7 +68,7 @@
   offered under AGPL-3.0 terms and its complete source code is published at
   <a href="{{ source_url }}">{{ source_url }}</a>.</p>
 
-<h2>Accounts</h2>
+<h2 id="accounts">Accounts</h2>
 {% if signup_open %}
 <p>Anyone can make an account by signing in with their own {{ sign_in_words or "Google" }} account. Do not share your session or let others use
   your account. You can delete your account yourself at any time, from the Account page;
@@ -65,21 +79,21 @@
   share your session or let others use your access. Access can be removed at any time.</p>
 {% endif %}
 
-<h2>Your institution</h2>
+<h2 id="institution">Your institution</h2>
 <p>ReadableSTEM is not run or endorsed by your institution. Follow your institution's own rules for course materials and for
   student information.</p>
 
-<h2>Changes to these terms</h2>
+<h2 id="changes">Changes to these terms</h2>
 <p>If these terms change in a way that matters to you, the new version will be shown here
   with its date before it applies{% if not signup_open %}, and the people on the beta list will be told{% endif %}.</p>
-<h2>Governing law</h2>
+<h2 id="law">Governing law</h2>
 <p>These terms are governed by the law of the State of Texas, USA.</p>
 
-<h2>No warranty</h2>
+<h2 id="warranty">No warranty</h2>
 <p>The service is provided as it is, without any warranty. To the extent the law allows,
   the people who run it are not liable for losses that come from using it.</p>
 
-<h2>Contact</h2>
+<h2 id="contact">Contact</h2>
 <p>For takedown requests, rights concerns or questions{% if contact_email %}, email
   <a href="mailto:{{ contact_email }}">{{ contact_email }}</a>{% else %}, use the contact
   address of this service{% endif %}.</p>
