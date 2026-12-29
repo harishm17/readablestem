@@ -356,6 +356,11 @@ def sideways_turn(page: pymupdf.Page) -> int:
     text votes (`span_hidden`)."""
     if page.rotation % 360:
         return 0
+    # Glyph by glyph (below) costs ten times this look, which settles nearly every page.
+    plain = glyph_boxes.read_text(page, "dict", flags=0)["blocks"]
+    lines = [line for block in plain for line in block.get("lines", ())]
+    if lines and not any(abs(line["dir"][0]) < 0.02 for line in lines):
+        return 0
     up = down = total = 0
     for block in glyph_boxes.dict_blocks(page, flags=0):
         for line in block.get("lines", ()):
@@ -789,6 +794,7 @@ def text_stats(
     The paint order is read only when a visible span lies inside an image or an opaque
     filled shape (`_maybe_covered`), so a page with neither costs nothing more."""
     stats = TextStats()
+    tall = page.cropbox.height
     spans: list[BBox] = []
     glyphs: list[BBox] = []  # what the visible text covers, for the shares
     clips: list[tuple[BBox, list[tuple[int, int]], int]] = []
@@ -813,9 +819,9 @@ def text_stats(
                 stats.visible_chars += n
                 b = span["bbox"]
                 spans.append((b[0], b[1], b[2], b[3]))
-                if not _furniture(span, line.get("dir"), b, page.cropbox.height):
+                if not _furniture(span, line.get("dir"), b, tall):
                     stats.body_chars += n
-                if not _furniture(span, line.get("dir"), b, page.cropbox.height, short=n):
+                if not _furniture(span, line.get("dir"), b, tall, short=n):
                     stats.typed_chars += n
                 if _axis_aligned(line.get("dir")):
                     glyphs.append((b[0], b[1], b[2], b[3]))

@@ -257,8 +257,9 @@ def render_box_at(
 
 def without_covered(blocks: list[dict[str, Any]], sheet: pymupdf.Page) -> list[dict[str, Any]]:
     """A raw text dictionary's blocks, changed in place: without the characters nobody sees
-    although their span looks visible (`page_type.Unseen`), each span with its `text`."""
-    covered = page_type.unseen(sheet).covered
+    although their span looks visible (`page_type.Unseen`), each span with its `text`. `sheet` is
+    a page of the document cache."""
+    covered = _CACHE.unseen(sheet).covered
     for block in blocks:
         for line in block.get("lines", ()):
             for span in line["spans"]:
@@ -281,7 +282,7 @@ def page_blocks(pdf_bytes: bytes, page: int) -> list[dict[str, Any]]:
     with _cached_page(pdf_bytes, page) as sheet:
         if sheet is None:
             return []
-        covered = page_type.unseen(sheet).covered
+        covered = _CACHE.unseen(sheet).covered
         plain = glyph_boxes.read_text(sheet, "dict")["blocks"]
         lines = (line for block in plain for line in block.get("lines", ()))
         small = any(span["size"] < page_type.TINY_PT for line in lines for span in line["spans"])
@@ -414,8 +415,7 @@ class _DocumentCache:
 
     def unseen(self, page: pymupdf.Page) -> page_type.Unseen:
         """`page_type.unseen` of a page `page` gave, found once: nothing changes such a page after
-        it was turned upright. For `_draw_fresh` only, which empties MuPDF's caches next: finding
-        it reads the page and may draw it, and a crop cut later can depend on that."""
+        it was turned upright."""
         doc, number = page.parent, page.number
         assert doc is not None and number is not None
         entry = next(e for e in self.entries.values() if e.doc._graft_id == doc._graft_id)
