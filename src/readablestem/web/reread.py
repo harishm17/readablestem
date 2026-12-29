@@ -25,7 +25,7 @@ Spending is controlled exactly as in the worker, because the money is the same m
 - a question the model has already answered for this document is answered from the record
   (F-093): the answer is kept in the job's step records under `models.question.question_key`
   (the crop, the prompt version, the model, the text sent with it: the same record the
-  conversion's page-level passes use, `web.step_cache`), and a read that finds it makes no
+  conversion uses, `web.step_cache`), and a read that finds it makes no
   call, reserves nothing, is charged nothing and counts nothing. The count is therefore made
   at the first call that is really sent, not before the lookup. The keys and what is logged
   are hashes and counts, never the crop or its text; the records go with the job
@@ -270,7 +270,7 @@ def _count_against_allowance(request: Request, user_id: str) -> None:
 
 
 class _CountsWhenSent:
-    """The client of a read, behind the record of answers (`_PageAnswers`): the first request
+    """The client of a read, behind the record of answers (`_CachedClient`): the first request
     that is really sent counts the read against the owner's day, before the model is asked.
     A request the record answers never gets here, so it counts nothing. The request itself
     passes on as it is."""
@@ -361,7 +361,7 @@ def read_equation(
     read again, whose other reading is the reader's. Each is read with
     `IMAGE_PAGE_READER_REREAD_REASON` in place of the proposal reason."""
     from readablestem.pipeline import equation_step
-    from readablestem.pipeline.run import _PageAnswers
+    from readablestem.pipeline.run import _CachedClient
 
     ctx = get_ctx(request)
     job_id = job.id
@@ -393,7 +393,7 @@ def read_equation(
             ctx.record_provider_call,
         )
         # A question this document's model has already answered is answered from the record.
-        client = _PageAnswers(sending, DbStepCache(ctx.factory, job_id), ctx.settings)
+        client = _CachedClient(sending, DbStepCache(ctx.factory, job_id), ctx.settings)
         try:
             with notation.in_force(ctx.factory, ctx.settings, job_id):
                 fix = equation_step.transcribe(

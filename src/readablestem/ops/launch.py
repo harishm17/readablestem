@@ -230,8 +230,7 @@ def privacy_claim_problems(settings: Settings) -> list[str]:
             "FEATURE_WORD_SOURCE (source.pandoc: a temporary folder removed when the read ends)",
         ),
         # What the model's answers leave behind: the conversion result, kept with the document
-        # (`Job.result_json`), and the answers about whole pages that "Try again" and "Convert
-        # it again" reuse
+        # (`Job.result_json`), and the answers that "Try again" and "Convert it again" reuse
         # (`web.step_cache`: `StepRecord`, deleted with the document by `ops.retention`).
         (
             True,

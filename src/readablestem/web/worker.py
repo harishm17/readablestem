@@ -502,7 +502,7 @@ class _Attempt:
     # Whether a stop has given this attempt back (`Worker.stop`), and the lock it is done under.
     given_back: bool = False
     giving_back: threading.Lock = field(default_factory=threading.Lock)
-    # The finished steps kept for this job (T3-1); None for a converter that takes none.
+    # The model's answers kept for this job (T3-1); None for a converter that takes none.
     step_cache: DbStepCache | None = None
     # When the attempt began and when its conversion ended (`time.monotonic`), and the
     # step facts stored with its result (`Worker._facts`).
@@ -1115,8 +1115,8 @@ class Worker:
         if _accepts(self.converter, "stage_progress"):
             kwargs["stage_progress"] = attempt.stage_progress
 
-        # step_cache: the job's finished model steps (T3-1). A try-again asks the model only
-        # for what the earlier tries did not finish, and for the pages no other document of the
+        # step_cache: the model's answers this job has (T3-1). A try-again asks the model only
+        # for what the earlier tries did not get, and what no other document of the
         # same person has the answer to.
         if _accepts(self.converter, "step_cache"):
             attempt.step_cache = DbStepCache(
@@ -1533,7 +1533,7 @@ class Worker:
             job.pictures = None if page is None else page.pictures
             # The row already counts every reservation (`_hold_on_job`). A converter that
             # reports more than went through the budget (a test fake) is counted as well.
-            # The steps given back by the cache cost this much when they were first run: it
+            # The answers given back by the cache cost this much when they were first asked for: it
             # is already on the row, and in the result's totals again.
             cache = attempt.step_cache
             reused_usd = cache.reused_usd if cache is not None else 0.0
@@ -1556,8 +1556,8 @@ class Worker:
                 step_facts.keep(session, job.id, attempt.facts)
             job.finished_at = self.clock()
             job.lease_until = None
-            # Finished steps are only kept for a result that "Try again" can still improve; page
-            # answers stay for "Convert it again" too (`step_cache.forget`).
+            # The answers stay for a result that "Try again" can still improve, and from their
+            # day for "Convert it again" too (`step_cache.forget`).
             if not retry_rules.offer(
                 status=JobStatus.DONE,
                 error_code=code,

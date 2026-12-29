@@ -376,12 +376,11 @@ def privacy_context(settings: Settings) -> dict[str, Any]:
         # LaTeX source).
         "word_source": settings.feature_word_source,
         "week_days": WEEK_DAYS,
-        # A finished document keeps the model's answers about its pages from this day on
+        # A finished document keeps the model's answers from this day on
         # (`step_cache.forget`); until then the page lists it as a coming change.
         "answers_kept": step_cache.answers_kept(),
         "answers_kept_from": format_day(step_cache.ANSWERS_KEPT_FROM),
-        "answers_kept_stated": format_day(step_cache.ANSWERS_KEPT_STATED),
-        "answers_copied_stated": format_day(step_cache.ANSWERS_COPIED_STATED),
+        "answers_stated": format_day(step_cache.ANSWERS_STATED),
         # What the notice says of the sign-in cookie and the form tokens (`app.SESSION_MAX_AGE_S`)
         # and of Listen's places kept in the browser. The backups' days stay typed in the notice:
         # they are the host's schedule, checked against `offices.BACKUP_DAYS`.

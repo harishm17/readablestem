@@ -229,7 +229,7 @@ class PaidClient:
         self.asked += 1
         self.while_out()
         self.budget.settle(reservation, 0.01)
-        return None, ModelCall(
+        return schema(name="read", passed=True), ModelCall(
             step=request.step,
             model=request.model,
             prompt_version=request.prompt_version,

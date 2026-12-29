@@ -128,15 +128,15 @@ def test_equation_eval_scores_rendered_inputs(monkeypatch, equation_gold):
 
 def test_dollar_cap_stops_before_overspending(monkeypatch, equation_gold):
     monkeypatch.setattr(equation_step, "transcribe", fake_transcribe)
-    # Each main-model call reserves $0.046 and settles at about a tenth of it, so
-    # a $0.050 cap fits the first equation and the cheap call, not the escalation.
-    spend = budget(cap=0.050)
+    # Each main-model call reserves $0.111 and settles at a small part of it, so
+    # a $0.115 cap fits the first equation and the cheap call, not the escalation.
+    spend = budget(cap=0.115)
     report = pe.run_pipeline_eval(
         config(equation_gold, "equations", equation_client(budget=spend))
     ).report
     assert not report["complete"] and report["stopped_reason"] == "budget_job_usd"
     assert report["n"] == 1
-    assert spend.spent_usd <= 0.050
+    assert spend.spent_usd <= 0.115
 
 
 class FailingMedia(FakeMedia):

@@ -674,8 +674,8 @@ So a compromised child can do what a conversion of that document could: ask for 
 the job's spend caps (only models the deployment is configured with, only the steps' own
 schemas, a bounded number of requests, bounded frames), and return a result; and it can read
 what the system trees, the interpreter's folders and the model folder hold (no keys are kept in
-files). From 2027-01-04 (`step_cache.ANSWERS_KEPT_FROM`) it can also leave a false answer for a page it
-can predict exactly, picture and text, and a later document of the same person that has that page would
+files). From 2027-01-04 (`step_cache.ANSWERS_KEPT_FROM`) it can also leave a false answer for a question it
+can predict exactly, picture and text, and a later document of the same person that asks it would
 take it. The exposure that remains is the model request itself (a compromised child could choose
 its text and images) and what is listed under "Residual risks, accepted for the beta".
 `test_audit_uploads.py` feeds it a decompression bomb, a page tree that points at itself, a

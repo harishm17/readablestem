@@ -766,7 +766,7 @@ def image_pages_offer(
 # kept for ("scanned_page", ...), as for a page never sent, so what is said of it comes from
 # the pass's record of it (`ImagePageRecord.outcome`): it "could not be read this time".
 # A try asks again for every answer that was not kept
-# (`pipeline.run._PageAnswers` keeps an answer it could read, nothing else), so a page with one
+# (`pipeline.run._CachedClient` keeps an answer it could read, nothing else), so a page with one
 # of these outcomes may be read on another try; "empty" (an answer with nothing usable, kept),
 # "no_image" and a spend cap's stop would not change.
 READ_AGAIN_OUTCOMES = frozenset({"refused", "invalid_output", "timeout", "api_error", "error"})

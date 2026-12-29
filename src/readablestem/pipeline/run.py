@@ -20,9 +20,9 @@ Design notes:
   every element the same way, so the first one stops the run and is re-raised. The
   caller reports one clear error instead of a document with everything flagged.
 - A `BudgetExceeded` from any step (or a step returning reason "budget_<scope>") stops
-  new model work: queued tasks are cancelled and every element not yet processed
-  becomes FAILED with reason "budget_<scope>". The document is still assembled, with
-  the originals kept and flagged.
+  new model work: nothing more is sent, and every element with no kept answer becomes
+  FAILED with reason "budget_<scope>". The document is still assembled, with the
+  originals kept and flagged.
 - Calls a step made before it raised were still billed, so each step gets a recording
   wrapper around the client and those calls are kept on the FAILED fix: cost and call
   counts stay true.
@@ -72,15 +72,13 @@ Design notes:
   element (the receiver decides how often to store them); "assemble" and "checks" as the
   HTML is written and checked, "compare" between them with the pages the second look has done.
   All on the calling thread, content-free.
-- Finished steps can be kept and reused (`StepCache`, T3-1): with a cache, every model
-  step's answer that is worth keeping (`reusable`: not a failure that a new try could
-  change) is stored under a key made from the element, its crop, its nearby text, the
-  options, the behaviour settings and the conversion code (`step_key`), and a later run of
-  the same document finds it there instead of calling the model again. The passes that ask
-  about a whole page (the page order step, pages read from a picture) keep each
-  answer under the key of its question (`models.question.question_key`) and ask only for
-  what a previous run did not get (`_PageAnswers`). The web app keeps both per job so that
-  "Try again" on a stopped conversion pays only for what was not finished.
+- The model's answers can be kept and given back (`StepCache`, T3-1): with a cache, every
+  answer a step could read is stored as it came, under the key of its question
+  (`models.question.question_key`), as soon as it is there, and a later run asks only what has
+  no answer yet (`_CachedClient`). What is made of an answer is made again by the code of the
+  run that uses it, so a new release pays only for the questions that changed. The web app
+  keeps them per job, so that "Try again" on a stopped conversion and "Convert it again" on a
+  finished one do not pay twice.
 - After the steps, `pipeline.notices` derives the notices that follow from the fixes
   (a table kept as an image, a scanned page, a colour-only figure, a chart without a
   long description) and `pipeline.source_facts` measures the PDF for the before/after
@@ -91,8 +89,6 @@ from __future__ import annotations
 
 import contextlib
 import contextvars
-import hashlib
-import json
 import logging
 import threading
 import time
@@ -101,8 +97,7 @@ from collections import Counter, defaultdict
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from dataclasses import dataclass, field
-from functools import cache, partial
-from pathlib import Path
+from functools import partial
 from typing import Any, Protocol
 
 from pydantic import BaseModel
@@ -209,41 +204,74 @@ _STAGE_OF: dict[Kind, Stage] = {
 # --------------------------------------------------------------------------- helpers
 
 
-class _RecordingClient:
-    """Passes requests to the real client and keeps every `ModelCall` it returns."""
+class _Sending:
+    """The client a conversion's requests go out by: `observer` hears how each one ended, and
+    once `stop` says that a cap was reached nothing more is sent."""
 
     def __init__(
         self,
         inner: VisionClient,
         observer: Callable[[ModelCall], None] | None = None,
+        stop: _Stop | None = None,
     ) -> None:
         self._inner = inner
         self._observer = observer
+        self._stop = stop
+
+    def run(
+        self, request: VisionRequest, schema: type[T], *, is_fallback: bool = False
+    ) -> tuple[T | None, ModelCall]:
+        return self._sent(lambda: self._inner.run(request, schema, is_fallback=is_fallback))
+
+    def run_text(
+        self, request: VisionRequest, *, is_fallback: bool = False
+    ) -> tuple[str | None, ModelCall]:
+        """A free-text request (`VisionRequest.free_text`), like any other."""
+        return self._sent(lambda: self._inner.run_text(request, is_fallback=is_fallback))
+
+    def _sent(self, send: Callable[[], tuple[Any, ModelCall]]) -> tuple[Any, ModelCall]:
+        if self._stop is not None and self._stop.scope is not None:
+            raise BudgetExceeded(self._stop.scope, "a cap was reached earlier in this run")
+        parsed, call = send()
+        if self._observer is not None:
+            self._observer(call)
+        return parsed, call
+
+    def __getattr__(self, name: str) -> Any:  # anything else a step may read
+        return getattr(self._inner, name)
+
+
+class _StepClient:
+    """What one step asks and gets: every `ModelCall`, for a step that raises after it paid,
+    and the requests, whose kept answers are dropped when the step breaks on one."""
+
+    def __init__(self, inner: VisionClient) -> None:
+        self._inner = inner
+        self._asked: list[tuple[VisionRequest, type[BaseModel] | None]] = []
         self.calls: list[ModelCall] = []
 
     def run(
         self, request: VisionRequest, schema: type[T], *, is_fallback: bool = False
     ) -> tuple[T | None, ModelCall]:
-        return self._recorded(
-            request, is_fallback, lambda: self._inner.run(request, schema, is_fallback=is_fallback)
-        )
+        self._asked.append((request, schema))
+        parsed, call = self._inner.run(request, schema, is_fallback=is_fallback)
+        self.calls.append(call)
+        return parsed, call
 
     def run_text(
         self, request: VisionRequest, *, is_fallback: bool = False
     ) -> tuple[str | None, ModelCall]:
-        """A free-text request (`VisionRequest.free_text`): recorded like any other."""
-        return self._recorded(
-            request, is_fallback, lambda: self._inner.run_text(request, is_fallback=is_fallback)
-        )
-
-    def _recorded(
-        self, request: VisionRequest, is_fallback: bool, send: Callable[[], tuple[Any, ModelCall]]
-    ) -> tuple[Any, ModelCall]:
-        parsed, call = send()
+        """A free-text request (`VisionRequest.free_text`), like any other."""
+        self._asked.append((request, None))
+        text, call = self._inner.run_text(request, is_fallback=is_fallback)
         self.calls.append(call)
-        if self._observer is not None and not call.shared:  # a shared answer was not sent
-            self._observer(call)
-        return parsed, call
+        return text, call
+
+    def forget(self) -> None:
+        """Give no later run the answers this step had."""
+        if (drop := getattr(self._inner, "forget", None)) is not None:
+            for request, schema in self._asked:
+                drop(request, schema)
 
     def __getattr__(self, name: str) -> Any:  # anything else a step may read
         return getattr(self._inner, name)
@@ -269,7 +297,7 @@ class _SharedAnswers:
     any other end (a refusal, a timeout, an unreadable reply, or the first caller raising)
     the waiting caller sends its own request, as it would without this, so a retry or a
     fallback never meets a stored failure. Two identical pictures therefore get one
-    description. Shared by every thread of the job; it sits above the recording client.
+    description. Shared by every thread of the job.
     """
 
     def __init__(self, inner: VisionClient, settings: Settings) -> None:
@@ -397,33 +425,27 @@ def _failed(element: Element, reason: str, calls: Iterable[ModelCall] = ()) -> F
 
 
 class StepCache(Protocol):
-    """Where finished steps are kept between runs of one document (module docstring).
+    """Where the model's answers are kept between runs of one document (module docstring).
 
-    `lookup` returns the stored fix for this element when `key` is what it was stored
-    under, else None; `store` keeps one. Both are called on the calling thread.
-
-    `answer` returns what an earlier run kept for a page-level question (`{"payload": the
-    model's answer, "call": its `ModelCall`}`), else None; `keep` keeps one, or `{}` for an
-    answer nothing could be made of, which is no answer. Both may be
-    called from several threads at once. `answer` gives back only what was kept before this
-    run began: a request this run sends twice is asked twice, as without a cache.
+    `answer` returns what an earlier run kept for a question (`{"payload": the model's answer,
+    "call": its `ModelCall`}`), else None; `keep` keeps one, or `{}` for an answer nothing could
+    be made of, which is no answer. Both may be called from several threads at once. `answer`
+    gives back only what was kept before this run began: a request this run sends twice is asked
+    twice, as without a cache.
 
     A cache must not raise: a failure to read or write is a miss, never a failed run."""
-
-    def lookup(self, element: Element, key: str) -> Fix | None: ...
-
-    def store(self, element: Element, key: str, fix: Fix) -> None: ...
 
     def answer(self, key: str) -> dict[str, Any] | None: ...
 
     def keep(self, key: str, row: dict[str, Any]) -> None: ...
 
 
-class _PageAnswers:
-    """The client of a page-level pass when finished steps are kept (`StepCache`): a
-    question the cache already has the answer to is not asked again,
-    and each new answer is kept. Only an answer the model gave and the step could read is
-    kept; a refusal, an outage or an unreadable reply is asked again next time."""
+class _CachedClient:
+    """The client of a run whose answers are kept (`StepCache`): a question the cache already
+    has the answer to is not asked again, and each new answer is kept. Only an answer the model
+    gave and the step could read is kept; a refusal, an outage or an unreadable reply is asked
+    again next time. An answer of the fallback model is one to its own question (the key names
+    the model), so the next run still asks the main model first."""
 
     def __init__(self, inner: VisionClient, cache: StepCache, settings: Settings) -> None:
         self._inner = inner
@@ -437,15 +459,11 @@ class _PageAnswers:
         kept = self._cache.answer(key)
         if kept is not None:
             try:
-                return schema.model_validate(kept["payload"]), ModelCall.model_validate(
-                    kept["call"]
-                )
+                return schema.model_validate(kept["payload"]), _call_of(kept, is_fallback)
             except (KeyError, TypeError, ValueError):
                 pass  # not readable by this release: ask
         parsed, call = self._inner.run(request, schema, is_fallback=is_fallback)
-        if parsed is not None and call.outcome == "ok" and not call.is_fallback:
-            # (an answer the fallback model gave to a request for another model is not kept:
-            # the next run asks the model it meant to ask, which may be back)
+        if parsed is not None and call.outcome == "ok":
             self._cache.keep(
                 key,
                 {"payload": parsed.model_dump(mode="json"), "call": call.model_dump(mode="json")},
@@ -467,155 +485,37 @@ class _PageAnswers:
         kept = self._cache.answer(key)
         if kept is not None:
             try:
-                text, call = kept["payload"]["text"], ModelCall.model_validate(kept["call"])
+                text, call = kept["payload"]["text"], _call_of(kept, is_fallback)
                 if usable(text, call):
                     return text, call
             except (KeyError, TypeError, ValueError):
                 pass  # not readable by this release: ask
         text, call = self._inner.run_text(request, is_fallback=is_fallback)
-        if usable(text, call) and not call.is_fallback:
+        if usable(text, call):
             self._cache.keep(key, {"payload": {"text": text}, "call": call.model_dump(mode="json")})
         return text, call
 
-    def forget(self, request: VisionRequest) -> None:
-        """Keep no answer to this free-text request: nothing could be made of the one it got."""
-        self._cache.keep(question.question_key(self._settings, request, None), {})
+    def forget(self, request: VisionRequest, schema: type[BaseModel] | None = None) -> None:
+        """Keep no answer to this request: nothing could be made of the one it got."""
+        self._cache.keep(question.question_key(self._settings, request, schema), {})
 
     def __getattr__(self, name: str) -> Any:  # anything else a pass may read
         return getattr(self._inner, name)
 
 
-# `Fix.reason` codes of a failure that trying again could change: the model did not answer
-# or answered something unusable, or the step itself broke. Everything else a step ends
-# with is its answer (a proposal, a refusal to propose, a check that failed).
-_TRANSIENT_REASONS = frozenset({"internal_error", "crop_error"})
-_TRANSIENT_PREFIXES = ("model_", "budget_")
+def _call_of(kept: Mapping[str, Any], is_fallback: bool) -> ModelCall:
+    """The call of a kept answer, as part of this ask: whether it is a fallback depends on who
+    asks now."""
+    call = ModelCall.model_validate(kept["call"])
+    return call.model_copy(update={"is_fallback": is_fallback})
+
+
+def _cached(client: VisionClient, cache: StepCache | None, settings: Settings) -> VisionClient:
+    return client if cache is None else _CachedClient(client, cache, settings)
 
 
 # The check code of a reading only the fallback model made, which nobody read again.
 FALLBACK_NOT_REREAD = "fallback_not_reread"
-
-
-def reusable(fix: Fix) -> bool:
-    """Whether a later run may use this fix as it is instead of asking again. Not a reading the
-    fallback model alone made (`fallback_not_reread`): the main model was out when it was asked,
-    and a resumed job asks it again."""
-    if any(c.code == FALLBACK_NOT_REREAD for c in fix.checks if not c.passed):
-        return False
-    if fix.status is not Status.FAILED:
-        return True
-    reason = fix.reason or ""
-    return reason not in _TRANSIENT_REASONS and not reason.startswith(_TRANSIENT_PREFIXES)
-
-
-# The settings a stored fix depends on whatever the profile lists (`_behaviour`).
-_KEY_SETTINGS = (
-    "model_provider",
-    "main_model",
-    "cheap_model",
-    "anthropic_step_models",
-)
-# The packages whose code and prompts make a fix out of a model's answer.
-_CONVERSION_PACKAGES = ("core", "models", "pipeline", "source")
-# The `eval/` modules those packages import (`pipeline/speech` reads every MathML through
-# `eval.equations.normalize`; `math_canonical` uses `equations_symbols`, which
-# uses `equations_v2`; `equations` uses `ted`). The scorers beside them (`pipeline_eval`,
-# `equations_printed`, `equations_chem`, ...) make no fix, so a change to them keeps every
-# stored fix. Add a module here when a conversion package starts to import it.
-_CONVERSION_MODULES = (
-    "eval/__init__.py",
-    "eval/equations.py",
-    "eval/equations_symbols.py",
-    "eval/equations_v2.py",
-    "eval/ted.py",
-)
-
-
-@cache
-def code_identity() -> str:
-    """A digest of the conversion code this process runs: every file of the packages that
-    turn a model's answer into a fix, prompts and data files included, and the `eval/`
-    modules those packages import (`_CONVERSION_MODULES`). A stored fix is the model's
-    answer after this code has checked and shaped it, so it is good for this code and no
-    other; hashing the files asks nobody to remember a version bump. Where the files cannot
-    be read it is the pipeline version."""
-    root = Path(__file__).resolve().parent.parent
-    digest = hashlib.sha256()
-    count = 0
-    try:
-        paths = [
-            path
-            for package in _CONVERSION_PACKAGES
-            for path in sorted((root / package).rglob("*"))
-            if path.is_file() and "__pycache__" not in path.parts
-        ]
-        paths += [root / module for module in _CONVERSION_MODULES]
-        for path in paths:
-            digest.update(path.relative_to(root).as_posix().encode())
-            digest.update(b"\x00")
-            digest.update(path.read_bytes())
-            count += 1
-    except OSError:
-        count = 0
-    return digest.hexdigest() if count else PIPELINE_VERSION
-
-
-def _behaviour(settings: Settings) -> str:
-    """The run's value of every setting that decides what a conversion gives: the ones the
-    production profile lists as behaviour (`ops.profile`), and the models and checks named
-    here in case the profile cannot be read."""
-    names: set[str] = set(_KEY_SETTINGS)
-    try:
-        from readablestem.ops import profile
-
-        names |= set(profile.load().settings)
-    except Exception as exc:  # the key is then built from the named settings alone
-        log.warning("step key: the profile was not read: %s", type(exc).__name__)
-    values = {name: str(getattr(settings, name, "")) for name in sorted(names)}
-    return json.dumps(values, separators=(",", ":"))
-
-
-# The conversion options each step reads (`pipeline.options.current()`), by the kind it
-# handles. A step's key holds these and no others, so a choice a step never reads (exam
-# mode, for an equation or a table) leaves its stored answers findable. A step that starts
-# to read another option names it here, or it would be given an answer made without it.
-_STEP_OPTIONS: dict[Kind, tuple[str, ...]] = {
-    Kind.EQUATION: ("notation",),  # `notation_memory.entries_in_force`
-    Kind.TABLE: (),
-    Kind.FIGURE: ("exam_mode",),  # `figure_step.describe`
-}
-
-
-def _options_read(kind: Kind, options: ConversionOptions) -> str:
-    names = _STEP_OPTIONS.get(kind)
-    if names is None:
-        return options.model_dump_json()
-    return json.dumps(options.model_dump(mode="json", include=set(names)), sort_keys=True)
-
-
-def step_key(
-    element: Element,
-    png: bytes,
-    context_text: str | None,
-    options: ConversionOptions,
-    settings: Settings,
-) -> str:
-    """What a step's stored fix depends on, as a digest: the element (its text layer is
-    checked against the answer), the picture, the nearby text sent with it, the conversion
-    options (notation, exam mode, feature flags), every behaviour setting (models, efforts,
-    switches) and the conversion code with its prompts (`code_identity`). Equal keys mean
-    the same question, asked and handled the same way. Of the options, the key holds those
-    the element's step reads (`_STEP_OPTIONS`). A recorded model answer is keyed by
-    its question alone (`models.question`); this key is for a finished fix."""
-    parts = [
-        code_identity(),
-        element.model_dump_json(exclude={"id", "order"}),
-        hashlib.sha256(png).hexdigest(),
-        context_text or "",
-        _options_read(element.kind, options),
-        _behaviour(settings),
-    ]
-    return hashlib.sha256("\x1f".join(parts).encode()).hexdigest()
 
 
 def _budget_scope(fix: Fix) -> str | None:
@@ -752,7 +652,6 @@ def _run_step(
     client: VisionClient,
     settings: Settings,
     stop: _Stop,
-    observer: Callable[[ModelCall], None] | None = None,
 ) -> _Done:
     """Worker body: one element through its step.
 
@@ -762,10 +661,8 @@ def _run_step(
     element = task.element
     if stop.fatal is not None:  # the run is failing; this result is never used
         return _Done(element, _failed(element, "internal_error"), 0)
-    if stop.scope is not None:  # budget gone while this task was queued
-        return _Done(element, _failed(element, stop.reason()), 0)
     step_name, step = _step_for(element.kind)
-    recorder = _RecordingClient(client, observer)
+    recorder = _StepClient(client)
     started = time.perf_counter()
     try:
         extra: dict[str, Any] = {"line_png": task.line_png} if task.line_png is not None else {}
@@ -803,6 +700,7 @@ def _run_step(
     except Exception as exc:  # isolate: one element never sinks the document
         log.warning("%s step failed: %s", step_name, type(exc).__name__)
         fix = _failed(element, "internal_error", recorder.calls)
+        recorder.forget()  # (it may break on the same answer again)
     else:
         fix = image_page.rescued(_validated(fix, element, recorder.calls), element)
         if (scope := _budget_scope(fix)) is not None:
@@ -983,7 +881,6 @@ class _Run:
 
     pdf_bytes: bytes
     settings: Settings
-    options: ConversionOptions
     stage_progress: StageProgressFn | None  # live progress by stage, for the job page
     client: VisionClient
     pages: _Pages
@@ -997,11 +894,6 @@ class _Run:
     # Per model kind: how many elements it has, and the ids that have their fix.
     stage_totals: dict[Kind, int] = field(default_factory=dict)
     stage_done: dict[Kind, set[str]] = field(default_factory=dict)
-    # Finished steps kept between runs (T3-1), and the key each element's step was asked under.
-    cache: StepCache | None = None
-    keys: dict[str, str] = field(default_factory=dict)
-    # Told how each model request ended (`ModelCall`), for the status line about the model provider.
-    observer: Callable[[ModelCall], None] | None = None
     # The scale an equation's picture is shown at in the student file (T3-15).
     eq_scale: Callable[[Element], float] = field(default_factory=lambda: _unit_scale)
     # The paragraph (or list item, figure) each inline equation sits in, by id.
@@ -1130,35 +1022,9 @@ class _Run:
         self.crops[element.id] = self.sharp_equation(element) or self.clear_crop(element) or png
         if element.id in self.fixes or image_page.is_original(element):
             return  # decided before any model work: a scanned page, a converted page's picture
-        if self.stop.scope is not None:  # still cropped: the output shows the original
-            self.fixes[element.id] = _failed(element, self.stop.reason())
-            self.step_done(element)
-            return
         self.raise_if_fatal()  # a step may have failed while this element was being cut
         line_png = self.line_crop(element)
         self.read_glyphs(element)
-        if self.cache is not None:
-            key = step_key(
-                element,
-                png + (line_png or b""),
-                self.contexts.get(element.id),
-                self.options,
-                self.settings,
-            )
-            kept = self.cache.lookup(element, key)
-            if kept is None and element.kind is Kind.EQUATION:
-                # a box the main model said is no equation that became a figure is kept as one
-                figure = not_equation.as_figure(element)
-                kept = self.cache.lookup(figure, key)
-                if kept is not None:
-                    self.became[element.id] = figure
-            if kept is not None and not not_equation.to_figure(
-                kept, element, tied=element.id in self.tied
-            ):
-                self.fixes[element.id] = kept  # finished in an earlier run: no model call
-                self.step_done(element)
-                return
-            self.keys[element.id] = key
         work = partial(
             _run_step,
             _Task(
@@ -1171,7 +1037,6 @@ class _Run:
             client=self.client,
             settings=self.settings,
             stop=self.stop,
-            observer=self.observer,
         )
         # Each task runs in a copy of this context, so the run's options
         # (`pipeline.options.using`) reach it on a pool thread.
@@ -1191,65 +1056,29 @@ class _Run:
         self.crops[element.id] = self.sharp_equation(element) or self.clear_crop(element) or png
 
     def collect(self, *, block: bool) -> None:
-        """Record finished tasks; cancel the queue once the budget is gone."""
+        """Record finished tasks. (Once the budget is gone the queue still runs: what has a
+        kept answer is finished with it, and nothing is sent, `_Sending`.)"""
         while self.futures:
             done, _ = wait(
                 list(self.futures), timeout=None if block else 0, return_when=FIRST_COMPLETED
             )
             if not done:
                 return
-            # (A failed step last: the others that finished with it are recorded first.)
-            try:
-                for future in sorted(
-                    done, key=lambda f: not f.cancelled() and f.exception() is not None
-                ):
-                    self.record(future, self.futures.pop(future))
-            except FATAL_ERRORS:
-                # The failed step's own error surfaces here, usually before the steps that
-                # were still running beside it were collected: keep those first.
-                self.keep_finished()
-                raise
+            for future in done:
+                self.record(future, self.futures.pop(future))
             self.raise_if_fatal()
-            if self.stop.scope is not None:
-                for future in self.futures:
-                    future.cancel()
 
     def raise_if_fatal(self) -> None:
         """Re-raise a worker's configuration error here (the pool is then shut down)."""
         if self.stop.fatal is not None:
-            self.keep_finished()
             raise self.stop.fatal
 
-    def keep_finished(self) -> None:
-        """Before an error or a stop ends the run: store the steps that did finish (the
-        ones running at that moment included; the pool waits for them anyway). They were paid
-        for, and "Try again" must not ask the model for them a second time."""
-        if self.cache is None:
-            return
-        for future in list(self.futures):
-            future.cancel()
-        for future, element in list(self.futures.items()):
-            if future.cancelled() or future.exception() is not None:
-                continue  # not run, or the failed step itself, or a worker that died
-            done = future.result()
-            key = self.keys.get(element.id)
-            if key and reusable(done.fix):
-                self.cache.store(done.element, key, done.fix)
-            self.futures.pop(future, None)
-
     def record(self, future: Future[_Done], element: Element) -> None:
-        if future.cancelled():
-            self.fixes[element.id] = _failed(element, self.stop.reason())
-        else:
-            done = future.result()  # re-raises a FATAL_ERRORS from the worker
-            self.fixes[element.id] = done.fix
-            self.page_ms[element.page] += done.elapsed_ms
-            if done.element.kind is not element.kind:
-                self.became[element.id] = done.element  # a box that was not an equation
-            if self.cache is not None and (key := self.keys.get(element.id)) and reusable(done.fix):
-                # (a figure that was a box the main model called no equation is kept as the
-                # figure it is: the next run finds it under the same key, `crop_and_submit`)
-                self.cache.store(done.element, key, done.fix)
+        done = future.result()  # re-raises a FATAL_ERRORS from the worker
+        self.fixes[element.id] = done.fix
+        self.page_ms[element.page] += done.elapsed_ms
+        if done.element.kind is not element.kind:
+            self.became[element.id] = done.element  # a box that was not an equation
         self.pages.finished(element.page)
         self.step_done(element)
 
@@ -1563,7 +1392,6 @@ def _process(
         run.collect(block=True)
     finally:
         run.pool.shutdown(wait=True, cancel_futures=True)
-        run.keep_finished()  # (stopped from outside: what the pool just waited for was paid for)
 
 
 def convert_pdf(
@@ -1603,7 +1431,7 @@ def convert_pdf(
     `ProgressEvent`s on the calling thread as each stage starts and moves on (see the
     module docstring); like `progress`, an exception from it aborts the run.
 
-    `step_cache` keeps the answers of finished model steps and gives them back to a later
+    `step_cache` keeps the model's answers and gives them back to a later
     run of the same document (module docstring); without one every step is asked.
     `call_observer` is told each model request's `ModelCall` when it ends (any thread).
     `tag_observer` is told what reading the file's tags left unsaid, once, as soon as the tags
@@ -1767,10 +1595,8 @@ def _image_pages_pass(
     client: VisionClient,
     settings: Settings,
     concurrency: int,
-    observer: Callable[[ModelCall], None] | None,
     measured: list[CallFact],
     pictures: dict[int, bytes],
-    step_cache: StepCache | None = None,
     stage_progress: StageProgressFn | None = None,
     exam: bool = False,
     by_reader: Sequence[int] = (),
@@ -1789,16 +1615,12 @@ def _image_pages_pass(
     step."""
     if not pages and not by_reader:
         return {}, {}, None
-    # (An answer kept by an earlier run is given back in front of the recording client: it
-    # is not a request, so it gets no span and the observer does not hear of it.)
-    sending = _RecordingClient(client, observer)
-    recording: Any = sending if step_cache is None else _PageAnswers(sending, step_cache, settings)
     total = len(pages) + len(by_reader)
     reader_outcomes: dict[int, page_reader_pass.ReaderOutcome] = {}
     if by_reader:
         _send(stage_progress, "pages", 0, total)  # (the first page can take most of a minute)
         reader_outcomes = page_reader_pass.read_pages(
-            recording,
+            client,
             settings,
             pdf_bytes,
             by_reader,
@@ -1826,7 +1648,7 @@ def _image_pages_pass(
         for number in pages
     }
     result = image_page.run(
-        recording,
+        client,
         settings,
         renders,
         concurrency=concurrency,
@@ -1862,7 +1684,7 @@ def _image_pages_pass(
         and settings.image_pages_recover_omissions
         and result.stopped is None
     ):
-        image_page.recover_omissions(recording, settings, result, concurrency=concurrency)
+        image_page.recover_omissions(client, settings, result, concurrency=concurrency)
     for number, read in sorted(result.reads.items()):
         if number in built or read.output is None:
             continue
@@ -1930,10 +1752,11 @@ def _convert(
     strokes_late: dict[int, str] = {}
     # Pages the table search's CPU time for the document refused (tables.DetectorBudget).
     tables_late: set[int] = set()
-    # The page-level passes ask through the job's kept answers when it has any.
-    page_client: VisionClient = (
-        client if step_cache is None else _PageAnswers(client, step_cache, settings)
-    )
+    # Every request of the conversion goes through the job's kept answers when it has any. (An
+    # answer that is given back was not sent now, so the observer does not hear of it.)
+    page_client = _cached(_Sending(client, call_observer), step_cache, settings)
+    steps_stop = _Stop()
+    step_client = _cached(_Sending(client, call_observer, steps_stop), step_cache, settings)
     cached = _CachedDocument(pdf_bytes)
     try:
         _send(stage_progress, "layout")
@@ -2034,11 +1857,9 @@ def _convert(
                 typed,
                 boxes,
                 vector_pages,
-                client=client,
+                client=page_client,
                 settings=settings,
                 concurrency=concurrency,
-                observer=call_observer,
-                step_cache=step_cache,
                 measured=measured,
                 pictures=pictures,
                 stage_progress=stage_progress,
@@ -2173,23 +1994,20 @@ def _convert(
                 tag_observer(unsaid)
         read = len(page_list)
         _send(stage_progress, "layout", read, read, _kind_counts(elements))
-        shared_answers = _SharedAnswers(client, settings)
+        shared_answers = _SharedAnswers(step_client, settings)
         run = _Run(
             pdf_bytes=pdf_bytes,
             settings=settings,
-            options=options,
             stage_progress=stage_progress,
             client=shared_answers,
             pages=_Pages(page_list, progress),
             contexts=context_texts(elements),
             pool=ThreadPoolExecutor(max_workers=max(1, concurrency), thread_name_prefix="step"),
-            stop=_Stop(),
+            stop=steps_stop,
             fixes=fixes,
             crops={},
             page_ms=Counter(),
             futures={},
-            cache=step_cache,
-            observer=call_observer,
             trace=crop_trace,
         )
         # The text pass adds links, runs and passage languages to the elements
@@ -2344,9 +2162,8 @@ def _convert(
             page: lines for page, lines in listed.items() if page in image_built and lines.text
         }
         unlisted = [second_look.Look(page) for page in image_built if page not in pages_as_read]
-        sending = _RecordingClient(client, call_observer)
         looks = second_look.look_at(
-            sending if step_cache is None else _PageAnswers(sending, step_cache, settings),
+            page_client,
             settings,
             pdf_bytes,
             pages_as_read,

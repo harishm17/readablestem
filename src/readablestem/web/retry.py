@@ -9,8 +9,8 @@ decisions they made, or pay for the pages a second time.
 
 - the upload is not read again by the quota: pages are counted when a file is uploaded, and
   this is not an upload;
-- the finished model steps are kept (`web.step_cache`), so the second run asks the model
-  only for what was not finished, and spends only on that;
+- the model's answers are kept (`web.step_cache`), so the second run asks the model only for
+  what has none, and spends only on that;
 - the decisions made on a partly converted result are kept (`worker.Worker._carry_decisions`
   puts them on the new result, item by item, as for a revised upload);
 - every limit still holds: the daily budget (a queued job waits for it), the job's own

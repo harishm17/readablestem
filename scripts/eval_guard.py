@@ -57,7 +57,7 @@ underscore included), every function and every method, private ones too, by pars
 helper such as a fallback's `_owes_main_reading` or a step's `transcribe` decides nothing by
 what it sets, but a change to it moves what is accepted. The orchestrator `pipeline/run.py`
 counts whole too: it passes the arguments that move a tier (an image page's `fallback`) and
-decides which earlier answers are used again (`reusable`, `_PageAnswers`), and none of that
+decides which earlier answers are used again (`_CachedClient`), and none of that
 sets a status. A module that decides without such a function also counts whole
 (`WATCHED_MODULES`): `pipeline/not_equation.py` (which box becomes words or a figure),
 `pipeline/validate.py` (the checks of a converted reading) and `pipeline/text_layer_compare.py`
@@ -70,9 +70,9 @@ a change.
 More modules decide, or are spoken, without a function that sets a `Status` (`watched_paths`;
 there every function and constant counts, by parsed value, as in `WATCHED_MODULES`):
 
-- the conversion identity: the `eval/` modules `pipeline/run.py` hashes into `code_identity`
-  (`_CONVERSION_MODULES`, read from that file, so a module added there is watched at once): the
-  converter's normal form, the scorers' symbols, the tree distance;
+- the `eval/` modules a conversion uses (`conversion_modules`: what the packages below import from
+  there, and what those import in turn): the converter's normal form, the scorers' symbols, the
+  tree distance;
 - the speech modules (`pipeline/speech*.py`): what is spoken;
 - the helpers the deciding modules import: a module of `core/` or `pipeline/` that a deciding
   module (above, or one of `WATCHED_MODULES`) imports, one step (what a helper itself imports is
@@ -80,7 +80,7 @@ there every function and constant counts, by parsed value, as in `WATCHED_MODULE
 
 A prompt can also live in Python, and the text a request is built from is found by what reaches
 the request, not by how long a string is (`model_texts`): in the modules of `core/`, `models/`,
-`pipeline/` and `source/` (the packages `code_identity` hashes), every function that makes a
+`pipeline/` and `source/` (the packages that make a conversion), every function that makes a
 request (`REQUEST_TYPES`: a `VisionRequest`, a `TextPart`, a `Question`, a `Choice`) and
 every constant or helper such a function names, all the way down: the strings in
 nested tuples and dicts, f-strings and text put together by
@@ -162,10 +162,9 @@ _TIER_CALLS = frozenset(
     {"asks", "asks_check", "tier_for", "ask_if_checked", "required", "add_source"}
 )
 # Text that lives in Python and is sent to a model (`model_texts`). The packages are the ones
-# `pipeline.run.code_identity` hashes; a function that makes one of these is a request builder.
+# that make a conversion; a function that makes one of these is a request builder.
 SRC = "src/readablestem/"
 MODELS_DIR = "src/readablestem/models/"
-RUN_MODULE = "src/readablestem/pipeline/run.py"
 SPEECH_MODULES = re.compile(r"src/readablestem/pipeline/speech\w*\.py")
 HELPER_DIRS = ("core", "pipeline")  # where a helper of a deciding module is looked for
 TEXT_DIRS = ("core", "models", "pipeline", "source")
@@ -745,21 +744,6 @@ def inline_prompt_reports(where_name: str) -> tuple[str, ...]:
     return (f"{UNMAPPED}MODULE_REPORTS",)
 
 
-def conversion_modules(run_source: str) -> list[str]:
-    """The `eval/` modules `pipeline/run.py` hashes into `code_identity` (`_CONVERSION_MODULES`),
-    as paths from the repository root."""
-    for node in ast.parse(run_source).body:
-        if isinstance(node, ast.Assign) and any(
-            isinstance(t, ast.Name) and t.id == "_CONVERSION_MODULES" for t in node.targets
-        ):
-            return [
-                SRC + element.value
-                for element in getattr(node.value, "elts", [])
-                if isinstance(element, ast.Constant) and isinstance(element.value, str)
-            ]
-    return []
-
-
 def _imported(
     path: str, source: str, files: Collection[str], dirs: Sequence[str] = HELPER_DIRS
 ) -> set[str]:
@@ -785,12 +769,24 @@ def _imported(
     return {f for f in found if f.startswith(tuple(f"{SRC}{d}/" for d in dirs))}
 
 
+def conversion_modules(files: Collection[str], read: Callable[[str], str]) -> set[str]:
+    """The `eval/` modules a module of `TEXT_DIRS` imports, and what those import from `eval/`."""
+    found: set[str] = set()
+    todo = {path for path in files if _in_text_dirs(path)}
+    while todo:
+        path = todo.pop()
+        new = _imported(path, read(path), files, ("eval",)) - found
+        found |= new
+        todo |= new
+    return found
+
+
 def watched_paths(files: Sequence[str], read: Callable[[str], str]) -> set[str]:
     """The modules whose every function and constant is a rule, beyond `WATCHED_MODULES`: the
-    conversion identity, the speech modules, and the helpers the deciding modules import (module
-    docstring). `files` lists the repository, `read` gives a file's text."""
+    `eval/` modules a conversion uses, the speech modules, and the helpers the deciding modules
+    import (module docstring). `files` lists the repository, `read` gives a file's text."""
     known = set(files)
-    watched = {f for f in conversion_modules(read(RUN_MODULE) if RUN_MODULE in known else "")}
+    watched = conversion_modules(known, read)
     watched |= {f for f in files if SPEECH_MODULES.fullmatch(f)}
     for path in sorted(known):
         if not (path.endswith(".py") and is_rule_module(path)):

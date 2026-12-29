@@ -19,8 +19,7 @@ Child to parent, part 0 is JSON and the rest are raw bytes (images, crops): the 
 the process that reads the hostile file, so the parent never unpickles anything it sends.
 
 Child to parent `op`s: "model" (a `VisionRequest`'s fields; the images are the blobs),
-"progress", "stage", "cache_lookup", "cache_store", "cache_answer", "cache_keep"
-(each answered, by `id`),
+"progress", "stage", "cache_answer", "cache_keep" (each answered, by `id`),
 "observe" (a finished model call; not answered), "reported" (a pair of kind and code the closed
 list of reasons does not make a decision of, with the element's id: the child has no log, so the
 parent logs it under the job; not answered), "tags" (what reading the file's tags left unsaid,
@@ -49,7 +48,7 @@ from typing import TYPE_CHECKING, Any
 from readablestem.core import sandbox
 
 if TYPE_CHECKING:
-    from readablestem.core.types import Element, Fix, Kind, ModelCall, ProgressEvent, TagFacts
+    from readablestem.core.types import Kind, ModelCall, ProgressEvent, TagFacts
     from readablestem.models.base import VisionRequest
 
 # The largest frame the parent reads from the child, and the most of its output that waits to be
@@ -371,25 +370,6 @@ class ProxyClient:
 class ProxyStepCache:
     def __init__(self, link: Link) -> None:
         self._link = link
-
-    def lookup(self, element: Element, key: str) -> Fix | None:
-        try:
-            return self._link.call(
-                {"op": "cache_lookup", "element": element.model_dump(mode="json"), "key": key}
-            )
-        except Exception:  # a miss, as the cache's own contract says
-            return None
-
-    def store(self, element: Element, key: str, fix: Fix) -> None:
-        with contextlib.suppress(Exception):
-            self._link.call(
-                {
-                    "op": "cache_store",
-                    "element": element.model_dump(mode="json"),
-                    "key": key,
-                    "fix": fix.model_dump(mode="json"),
-                }
-            )
 
     def answer(self, key: str) -> dict[str, Any] | None:
         try:

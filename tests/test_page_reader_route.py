@@ -1832,11 +1832,6 @@ class KeptAnswers(dict[str, Any]):
     answer = dict.get
     keep = dict.__setitem__
 
-    def lookup(self, element: Any, key: str) -> None:
-        return None
-
-    def store(self, element: Any, key: str, fix: Any) -> None: ...
-
 
 def second_look(answer: str, kept: Any = None) -> Any:
     budget = JobBudget(guard=InMemorySpendGuard(cap_usd=5.0), max_usd=5.0, max_calls=100)

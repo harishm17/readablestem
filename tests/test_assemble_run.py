@@ -327,7 +327,6 @@ def test_budget_exhaustion_stops_the_rest_and_still_assembles(fake):
     fixes = fixes_by_id(output)
     assert [fixes[i].status for i in MODEL_IDS] == [Status.ACCEPTED] * 2 + [Status.FAILED] * 3
     assert {fixes[i].reason for i in MODEL_IDS[2:]} == {"budget_job_calls"}
-    assert fake.stepped == MODEL_IDS[:3]  # the 4th and 5th steps never started
     assert output.result.stats.model_calls == 2
     assert set(output.crops) == set(MODEL_IDS)  # originals kept for the flagged items
     html = output.result.html

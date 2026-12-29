@@ -417,17 +417,17 @@ def _moved(repo: Path, files: dict[str, tuple[str, str]], capsys: pytest.Capture
     return code, capsys.readouterr().out
 
 
-def test_the_conversion_identity_and_the_speech_modules_are_watched(
+def test_the_eval_modules_a_conversion_uses_and_the_speech_modules_are_watched(
     repo: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """What `run._CONVERSION_MODULES` hashes (read from `run.py`, so a module added there is
-    watched at once) and the speech modules move what is spoken and accepted though they set no
-    `Status`: a changed function or constant needs the replay record; a comment does not."""
-    run = 'ANYTHING = 1\n_CONVERSION_MODULES = ("eval/equations.py",)\n'
+    """An `eval/` module the pipeline imports and the speech modules move what is spoken and
+    accepted though they set no `Status`: a changed function or constant needs the replay record;
+    a comment does not."""
+    canonical = "from readablestem.eval.equations import normalize\n"
     code, out = _moved(
         repo,
         {
-            "src/readablestem/pipeline/run.py": (run, run),
+            "src/readablestem/pipeline/math_canonical.py": (canonical, canonical),
             "src/readablestem/eval/equations.py": (
                 "def normalize(x):\n    return x\n",
                 "def normalize(x):\n    return x.strip()\n",
@@ -446,7 +446,7 @@ def test_the_conversion_identity_and_the_speech_modules_are_watched(
     assert code == 1
     assert "acceptance rule eval/equations.py: normalize()" in out
     assert "acceptance rule pipeline/speech_units.py: UNITS" in out
-    assert "judge.py" not in out  # a scorer the identity does not hash makes no fix
+    assert "judge.py" not in out  # a scorer the conversion does not import
     comment = (
         "def normalize(x):\n    return x.strip()\n",
         "# a note\ndef normalize(x):\n    '''Doc.'''\n    return x.strip()\n",

@@ -221,7 +221,7 @@ def stored_text(
 
 def forget(client: object, request: VisionRequest) -> None:
     """Give no later run the answer to this request, where answers are kept
-    (`run._PageAnswers`)."""
+    (`run._CachedClient`)."""
     if (drop := getattr(client, "forget", None)) is not None:
         drop(request)
 

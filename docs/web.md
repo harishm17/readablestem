@@ -1681,11 +1681,12 @@ still-kept document of the same person (else the form comes back with "was not f
 upload changes: its pages count against the daily quota like any other conversion.
 
 **Only the changed pages are asked for** (from 2027-01-04, `step_cache.ANSWERS_KEPT_FROM`), whether or
-not the upload says that it is a new version. A page question the new job has no answer to is looked
+not the upload says that it is a new version. A question the new job has no answer to is looked
 for in the same person's other documents that are finished, still kept and not the sample
 (`DbStepCache._in_other_documents`; the newest answer wins; never another person's, nor a shared
-document's, and never a copy: only the document that asked gives its answer on). The question is the page's picture and text with everything else that is sent, so a
-page that looks different in any way, a new printed page number included, is asked. An answer found is
+document's, and never a copy: only the document that asked gives its answer on). The question is the picture and the text with everything else that is sent, so a
+page that looks different in any way, a new printed page number included, is asked; an equation, a figure or
+a table on it that is the same, with the same text around it, is not. An answer found is
 copied to the new job and leaves with it. It costs the job, the person's day and the service's day
 nothing, and is not in the job's call count or its `job_calls`. "Read again" looks only in its own
 document. The log line `steps_reused` counts such answers in `from_other_documents`.
@@ -2183,11 +2184,11 @@ what the job had spent when the re-run began, and the caps (`worker.job_caps`, a
 read's budget in `web/reread.py`) count from there, so a document that used most of its cap the
 first time can be read again. `jobs.rerun_version` records the version it was started for, so it
 is offered once for each version. It is never offered where "Try again" or "Convert the missing
-items" is, nor on a sample. The model's answers about whole pages stay with a document that finishes on or after
+items" is, nor on a sample. The model's answers stay with a document that finishes on or after
 2027-01-04 (`step_cache.ANSWERS_KEPT_FROM`, the day the privacy page gives), so
-the re-run asks only for a page whose question changed (its picture, its text, the prompt, the
-model or the answer format), and "Convert the remaining pages" asks only for the pages not read
-before. Its element steps are not kept (`forget_steps`) and are asked again. A reading that came out
+the re-run asks only what changed about a page, an equation, a figure or a table (its picture, its
+text, the prompt, the model or the answer format), and "Convert the remaining pages" asks only for
+the pages not read before. A reading that came out
 badly comes back the same while its question is the same, also in a corrected version: uploading the
 very same file as a new document, while the first is still here, reads it afresh ("Revised versions").
 
@@ -2223,29 +2224,22 @@ and of 3 give-backs by a stopped worker count from there). What it does not do:
 - **Charge pages again.** Pages are counted when a file is uploaded (`quota_days`); this is
   not an upload, and nothing in the route touches the quota. The route restarts the
   deletion clock, as any activity does.
-- **Pay for finished steps again.** While a job converts, each model step whose answer is
-  worth keeping (`pipeline.run.reusable`: not `model_*`, `budget_*`, `internal_error` or
-  `crop_error` failures, which a new try could change) is stored in `step_records` under a
-  key made from the element, its picture, its nearby text, the conversion options its step
-  reads (equations: the course notation; tables: the tables switch; figures: exam mode and
-  long descriptions, `pipeline.run._STEP_OPTIONS`), every
-  behavior setting of the production profile and a digest of the conversion code and its
-  prompts (`pipeline.run.step_key`, `code_identity`). A later conversion of the same job
-  takes those answers instead of calling the model, so a retry spends only on what was
-  missing; the cost and calls of the steps given back are taken off the new result's totals
-  (`DbStepCache.reused_usd`), so `jobs.cost_usd` counts every step once. A changed key (a
-  new course notation (equations), exam mode (figures), another model, a changed setting, a deploy that changed
-  the conversion code) asks again: a stored fix is the model's answer after the code has
-  judged it, so it is good for that code only, and nobody has to remember a version bump.
-  The passes that ask about a whole page (a page read from
-  its picture) have no element to store a fix under. Each of their answers is stored as the
-  model gave it, under the key of its question (`models.question.question_key`, the key of
-  the answers file), and a retry gets it back for the same question and reads it with
-  whatever code it runs; only answers stored before the retry began are given back. When a
-  job finishes with nothing a retry could improve, its element steps are deleted at once; its
-  page answers stay for "Convert it again" and for another upload with the same page ("Revised versions"; from
-  2027-01-04 on) and go with the document (`ops.retention.delete_jobs`:
-  its owner deletes it, its keeping time ends, or the account is erased).
+- **Pay for an answer again.** Every answer of the model that a step could read is stored in
+  `step_records` as it comes, under the key of its question (`models.question.question_key`: the
+  step, the model, the prompt, the picture, the text sent with it, the effort and the answer
+  format; the key of the answers file), by the page passes and by the equation, figure and table
+  steps alike (`pipeline.run._CachedClient`). A later conversion of the same job gets it back for
+  the same question and reads it with whatever code it runs, so a deploy in between costs nothing
+  and a changed notation, model or prompt asks only what it changes. The cost and the calls of the
+  answers given back are taken off the new result's totals (`DbStepCache.reused_usd`), so
+  `jobs.cost_usd` counts every answer once.
+  Never kept, so asked again: a refusal, an outage, a reply that could not be read or was cut off,
+  and the answers of a step that broke on them. When the main model was out and the other one
+  answered, the main model is asked again first; if it is still out, the other one's answer is there.
+  When a job finishes with nothing a retry could improve, the answers stay for "Convert it again" and
+  for another upload with the same content ("Revised versions"; before 2027-01-04 they are deleted
+  then) and go with the document (`ops.retention.delete_jobs`: its owner deletes it, its keeping
+  time ends, or the account is erased).
 - **Lose decisions.** A partly converted result keeps what the person decided: the new
   result inherits the job's own earlier decisions item by item (`web/carry.py`, the same
   rules as for a revised upload), no `ReviewEdit` is added (they already are the job's) and

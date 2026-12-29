@@ -975,8 +975,7 @@ covered without a list to update.
 
 Some modules decide without any of these and are named in the script (`WATCHED_MODULES`):
 `pipeline/run.py`, the orchestrator, which passes the arguments that move a tier (an image
-page's `fallback`) and decides which earlier answers are used again (`reusable`,
-`_PageAnswers`); `pipeline/not_equation.py`, which says which box becomes words or a figure;
+page's `fallback`) and decides which earlier answers are used again (`_CachedClient`); `pipeline/not_equation.py`, which says which box becomes words or a figure;
 `pipeline/validate.py`, which checks a converted reading; and
 `pipeline/text_layer_compare.py`, which compares a reading with the page's text layer. The
 closed list itself, `core/triage.py`, counts as well (a row moved is a rule moved). In them
@@ -985,13 +984,13 @@ therefore ask for the replay record; it is a $0 re-make, or the `Eval-Unchanged`
 the edit moves nothing.
 
 Three more kinds of module are watched the same way (every function and constant is a rule,
-`watched_paths`): the `eval/` modules `pipeline/run.py` hashes into the identity of a stored fix
-(`_CONVERSION_MODULES`, read from that file: the converter's normal form, the scorers' symbols,
-the tree distance, which are also the page-agreement path); the speech modules
+`watched_paths`): the `eval/` modules a conversion uses (found by following the imports: the
+converter's normal form, the scorers' symbols, the tree distance, which are also the
+page-agreement path); the speech modules
 (`pipeline/speech*.py`); and the helpers the deciding modules import, one step (a module of
 `core/` or `pipeline/` that a module with a rule, above, imports: `mathml_shape`,
 `operator_names`, `core/mathchars`). What a helper itself imports is not followed. The rest of
-the packages `code_identity` hashes (`core`, `models`, `pipeline`, `source`) is not watched
+the packages that make a conversion (`core`, `models`, `pipeline`, `source`) is not watched
 as a rule: a module that is none of these and builds no request can change what a student is
 given without the guard asking.
 
