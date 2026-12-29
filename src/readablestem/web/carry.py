@@ -33,7 +33,8 @@ when, and only when, the item is the same item:
   original) belongs to the picture and is carried either way.
 - An answer about words read from the picture of a page (the reader's doubt, words it could not
   read) is carried only where the picture of the paragraph or list item is the same too, and
-  every doubt there is one the person was shown (`_asked_anew`).
+  every doubt there is one the person was shown (`_asked_anew`). Of the other kinds, an accept
+  is not carried where the reader has another doubt now.
 - A heading level is carried only if the output would still write that level there.
 - An image the instructor described in words (T3-16) is a rejection that holds the
   description: it is carried with the decision, onto the same picture only.
@@ -373,11 +374,16 @@ def _doubts(element: Element) -> Counter[tuple[str, str | int]]:
 
 
 def _asked_anew(old_fix: Fix, old: Element, fix: Fix, new: Element, *, same_look: bool) -> bool:
-    """Does the reading of this paragraph or list item ask something the person was not shown on
-    the earlier one: another picture, another question or another doubt?"""
+    """Does the reading of this item ask something the person was not shown on the earlier one:
+    for a paragraph or list item another picture, another question or another doubt, for any
+    other kind another doubt about what was accepted?"""
+    known = _doubts(new) <= _doubts(old)
+    if fix.kind not in TEXT_DECISION_KINDS:
+        return fix.pending and old_fix.status is Status.ACCEPTED and not known
+    if fix.pending and fix.reason not in (None, old_fix.reason):
+        return True  # a question without a check of its own, such as words not on the page
     asks = _reading_asks(fix)
-    seen = same_look and asks <= _reading_asks(old_fix) and _doubts(new) <= _doubts(old)
-    return bool(asks) and not seen
+    return bool(asks) and not (known and same_look and asks <= _reading_asks(old_fix))
 
 
 def _look(element_id: str, crops: Mapping[str, Crop]) -> str | None:
@@ -577,8 +583,11 @@ def carry_decisions(
             or (accepted and not _same_proposal(decided, fix))
             or (ask and decided.status is not Status.EDITED)
         ):
-            text = fix.kind in TEXT_DECISION_KINDS  # said on the document page in every case
-            _list_once(report.changed if text else report.suggestion_changed, new_id)
+            if fix.kind in TEXT_DECISION_KINDS:  # said on the document page in every case, once
+                report.suggestion_changed = [i for i in report.suggestion_changed if i != new_id]
+                report.changed.append(new_id)
+            else:
+                _list_once(report.suggestion_changed, new_id)
             continue
         before = review.snapshot(fix)
         _put_decision(fix, decided)
