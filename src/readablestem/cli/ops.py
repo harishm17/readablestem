@@ -23,12 +23,14 @@ import logging
 import sys
 from datetime import datetime
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-from sqlalchemy.exc import SQLAlchemyError
-from sqlalchemy.orm import Session, sessionmaker
+if TYPE_CHECKING:
+    from sqlalchemy.exc import SQLAlchemyError
+    from sqlalchemy.orm import Session, sessionmaker
 
-from readablestem.ops.retention import PurgeStats
-from readablestem.web import events
+    from readablestem.ops.retention import PurgeStats
+    from readablestem.web import events
 
 
 def register(
@@ -198,6 +200,8 @@ def _purge_line(stats: PurgeStats) -> str:
 
 
 def _cmd_aggregate(args: argparse.Namespace) -> int:
+    from sqlalchemy.exc import SQLAlchemyError
+
     from readablestem.ops.aggregate import aggregate_finished
 
     try:
@@ -209,6 +213,8 @@ def _cmd_aggregate(args: argparse.Namespace) -> int:
 
 
 def _cmd_purge(args: argparse.Namespace) -> int:
+    from sqlalchemy.exc import SQLAlchemyError
+
     from readablestem.ops.retention import purge_expired
 
     try:
@@ -221,6 +227,8 @@ def _cmd_purge(args: argparse.Namespace) -> int:
 
 def _cmd_cron(args: argparse.Namespace) -> int:
     """Exit 1 if either half failed, after the purge has had its chance to run."""
+    from sqlalchemy.exc import SQLAlchemyError
+
     from readablestem.ops.retention import aggregate_and_purge
 
     try:
@@ -266,6 +274,8 @@ def _read_ledger_csv(path: Path) -> list[tuple[str, datetime]]:
 def _cmd_replay_erasures(args: argparse.Namespace) -> int:
     """Erase again the accounts the ledger names that exist in this database (a restored
     backup brings back accounts erased after it was made). Counts only."""
+    from sqlalchemy.exc import SQLAlchemyError
+
     from readablestem.ops.retention import import_ledger, replay_erasures
     from readablestem.web.db import session_scope
 
@@ -370,6 +380,8 @@ def _cmd_launch_check(args: argparse.Namespace) -> int:
 
 def _cmd_backup_check(args: argparse.Namespace) -> int:
     """Exit 1 if the database could not run the app (ops.backup.DatabaseCheck.problems)."""
+    from sqlalchemy.exc import SQLAlchemyError
+
     from readablestem.config import get_settings
     from readablestem.ops.backup import check_database
     from readablestem.web.db import make_engine
@@ -387,6 +399,8 @@ def _cmd_backup_check(args: argparse.Namespace) -> int:
 
 
 def _cmd_restore_drill(args: argparse.Namespace) -> int:
+    from sqlalchemy.exc import SQLAlchemyError
+
     from readablestem.config import get_settings
     from readablestem.ops.backup import DrillError, restore_drill
 
@@ -411,6 +425,8 @@ def _cmd_storage_report(args: argparse.Namespace) -> int:
     and random ids only). The tables' total is set beside the database's own size figure:
     the rest is its catalogs and free pages."""
     import statistics
+
+    from sqlalchemy.exc import SQLAlchemyError
 
     from readablestem.web import storage
     from readablestem.web.db import session_scope
@@ -460,6 +476,8 @@ def _cmd_step_report(args: argparse.Namespace) -> int:
     import json
     from datetime import UTC, datetime, timedelta
 
+    from sqlalchemy.exc import SQLAlchemyError
+
     from readablestem.ops import step_report
     from readablestem.web import step_facts
     from readablestem.web.db import session_scope
@@ -483,6 +501,8 @@ def _cmd_lookup(args: argparse.Namespace) -> int:
     """One account for support (`ops.support`): exit 1 when nobody has that address."""
     from datetime import UTC, datetime
 
+    from sqlalchemy.exc import SQLAlchemyError
+
     from readablestem.ops import support
     from readablestem.web.db import session_scope
     from readablestem.web.logsafe import log_event
@@ -503,6 +523,8 @@ def _cmd_lookup(args: argparse.Namespace) -> int:
 
 def _cmd_forget_google(args: argparse.Namespace) -> int:
     """Exit 1 when nobody has that address (`identities.forget_google`)."""
+    from sqlalchemy.exc import SQLAlchemyError
+
     from readablestem.web import identities
     from readablestem.web.auth import normalise_email
     from readablestem.web.db import session_scope
@@ -527,6 +549,8 @@ def _plural(n: int, word: str) -> str:
 
 def _cell_lines(cell: events.OutcomeCell) -> list[str]:
     """One lane of one release in words. A withheld cell says so and gives no number."""
+    from readablestem.web import events
+
     name = "All lanes" if cell.lane == events.ALL_LANES else cell.lane
     if not cell.shown:
         more = (
@@ -569,6 +593,8 @@ def _cell_lines(cell: events.OutcomeCell) -> list[str]:
 def _cmd_accuracy(args: argparse.Namespace) -> int:
     """Review outcomes by release (`web.events.outcome_cells`): the same small-count rule as
     every other reader, whoever runs it. Counts only; no account and no document."""
+    from sqlalchemy.exc import SQLAlchemyError
+
     from readablestem.config import get_settings
     from readablestem.web import events
     from readablestem.web.db import session_scope
@@ -600,6 +626,8 @@ def _cmd_accuracy(args: argparse.Namespace) -> int:
 def _cmd_export(args: argparse.Namespace) -> int:
     """Opted-in jobs only; prints counts, never content (ops.export)."""
     from datetime import UTC, datetime
+
+    from sqlalchemy.exc import SQLAlchemyError
 
     from readablestem.ops.export import export_opted_in, prune_exports
     from readablestem.web.db import session_scope

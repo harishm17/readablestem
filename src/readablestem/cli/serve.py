@@ -91,6 +91,9 @@ def register(
 def _cmd_serve(args: argparse.Namespace) -> int:
     import uvicorn
 
+    # The app loads the converter only when a page needs it: what cannot be imported ends the
+    # start here, not somebody's first request.
+    import readablestem.pipeline.run  # noqa: F401
     from readablestem.observability.logging import uvicorn_log_options
 
     uvicorn.run(

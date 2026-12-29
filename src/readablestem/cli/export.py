@@ -11,10 +11,6 @@ import argparse
 import sys
 from pathlib import Path
 
-from readablestem.pipeline.export_canvas import CanvasExportError
-from readablestem.pipeline.export_docx import DocxExportError, export_docx
-from readablestem.pipeline.export_epub import build_epub, export_epub
-
 
 def register(group: argparse._SubParsersAction) -> None:
     """Add `export` to the top-level subcommands. Called by cli.main."""
@@ -33,6 +29,9 @@ def register(group: argparse._SubParsersAction) -> None:
 
 
 def _cmd_epub(args: argparse.Namespace) -> int:
+    from readablestem.pipeline.export_canvas import CanvasExportError
+    from readablestem.pipeline.export_epub import build_epub, export_epub
+
     try:
         html = args.html.read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError) as exc:
@@ -57,6 +56,8 @@ def _cmd_epub(args: argparse.Namespace) -> int:
 
 
 def _cmd_docx(args: argparse.Namespace) -> int:
+    from readablestem.pipeline.export_docx import DocxExportError, export_docx
+
     try:
         html = args.html.read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError) as exc:

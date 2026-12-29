@@ -128,7 +128,7 @@ def pipeline(monkeypatch) -> Pipeline:
     monkeypatch.setattr(heading_step, "heading_fixes", fake.heading_fixes)
     monkeypatch.setattr(equation_step, "transcribe", fake.transcribe)
     monkeypatch.setattr(figure_step, "describe", fake.transcribe)
-    monkeypatch.setattr(convert_cli, "get_settings", cli_settings)
+    monkeypatch.setattr("readablestem.config.get_settings", cli_settings)
     return fake
 
 
@@ -207,7 +207,7 @@ def test_a_run_cap_that_cannot_hold_its_steps_is_refused_and_a_stopped_run_is_a_
     # Items a limit stopped wait for a decision, and nothing is reviewed here: the file is a
     # draft and says so before anything else (SW21).
     one_call = cli_settings().model_copy(update={"max_model_calls_per_job": 1})
-    monkeypatch.setattr(convert_cli, "get_settings", lambda: one_call)
+    monkeypatch.setattr("readablestem.config.get_settings", lambda: one_call)
     assert run(pdf, "--out", out, "--max-usd", "0.10") == 0
     html = out.read_text(encoding="utf-8")
     assert '<meta name="readablestem-state" content="draft">' in html
@@ -233,7 +233,9 @@ def test_missing_api_key_is_an_error(pdf, tmp_path, pipeline, monkeypatch, capsy
         return clients[-1]
 
     monkeypatch.setattr(models, "make_vision_client", factory, raising=False)
-    monkeypatch.setattr(convert_cli, "get_settings", lambda: cli_settings(openai_api_key=None))
+    monkeypatch.setattr(
+        "readablestem.config.get_settings", lambda: cli_settings(openai_api_key=None)
+    )
     assert run(pdf, "--out", tmp_path / "o.html", "--max-usd", "1") == 2
     err = capsys.readouterr().err
     assert err.startswith("error: OPENAI_API_KEY is not set")
@@ -273,7 +275,9 @@ def test_unpriced_model_is_an_error_before_converting(pdf, tmp_path, pipeline, m
         lambda settings, budget, *, fake: FakeVisionClient(budget=budget),
         raising=False,
     )
-    monkeypatch.setattr(convert_cli, "get_settings", lambda: cli_settings(main_model="gpt-x"))
+    monkeypatch.setattr(
+        "readablestem.config.get_settings", lambda: cli_settings(main_model="gpt-x")
+    )
     assert run(pdf, "--out", tmp_path / "o.html", "--max-usd", "1") == 2
     assert capsys.readouterr().err.startswith("error: no price for model 'gpt-x'")
     assert pipeline.analyze_pages is None and not (tmp_path / "o.html").exists()
