@@ -135,12 +135,22 @@ def test_a_word_the_reader_dropped_comes_back_from_the_pages_own_text(shaded: bo
 
 
 @pytest.mark.parametrize(
-    ("printed", "read"), [("5.2 kg", "5.3 kg"), ("-5.2 kg", "5.2 kg"), ("5.2 kg", "5.2 g")]
+    ("printed", "read", "line"),
+    [
+        ("5.2 kg", "5.3 kg", "We found that a load of {} was moved by the crane on the first day."),
+        (
+            "-5.2 kg",
+            "5.2 kg",
+            "We found that a load of {} was moved by the crane on the first day.",
+        ),
+        ("5.2 kg", "5.2 g", "We found that a load of {} was moved by the crane on the first day."),
+        ("-5", "5", "{} is the minimum of the function on the closed interval"),  # a line's start
+        ("15", "16", "The graph for this part is explained in the text of problem {}"),  # its end
+    ],
 )
 def test_a_wrong_digit_sign_or_unit_in_a_sentence_is_noted_and_not_changed(
-    printed: str, read: str
+    printed: str, read: str, line: str
 ) -> None:
-    line = "We found that a load of {} was moved by the crane on the first day."
     doc = pymupdf.open()
     doc.new_page().insert_text((72, 200), line.format(printed), fontsize=11)
     built = _built(f"<page_html><p>{line.format(read)}</p></page_html>")

@@ -277,9 +277,11 @@ the student's page too, and is said to be approximate. The marks it makes where 
     as LaTeX.
   - **A wrong digit, sign or unit in a sentence** gets a "layer" note with both readings
     (`layer_numbers_noted`): one word that differs between two words that agree, and is a number or
-    stands beside one. The reading is not changed.
+    stands beside one. At the start or the end of the cited lines one word that agrees is enough
+    when the word is a number whose sign or value differs. The reading is not changed.
   - **A table whose numbers are not those of the lines it cites**, in any order, gets a "layer"
-    note that names them (`layer_tables_noted`). Cells and lines with maths are not asked for any.
+    note that names them (`layer_tables_noted`). A minus sign and a percent sign belong to the
+    number. Cells and lines with maths are not asked for any.
 
   The notes are the reviewer's: they are on the review screen ("Checked against the page's own
   text") and never in the student's file, and the job page counts the pages that have one
