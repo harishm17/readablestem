@@ -108,7 +108,7 @@ def test_the_phone_comparison_topics_are_keyboard_disclosures(site, browser, axe
     path = "/guides/readablestem-mathpix-latexml"
     context, page = open_as(browser, site, path, scheme=scheme, viewport=PHONE, signed_in=False)
     topics = page.locator("details.compare-topic")
-    assert topics.count() == 7
+    assert topics.count() == 6
     assert page.locator("details.compare-topic[open]").count() == 0  # collapsed by default
     first = topics.first
     summary = first.locator("summary")
@@ -122,7 +122,7 @@ def test_the_phone_comparison_topics_are_keyboard_disclosures(site, browser, axe
     summary.focus()
     page.keyboard.press("Enter")
     assert first.get_attribute("open") is not None
-    for tool in ("ReadableSTEM", "Mathpix", "Aelira", "Chatbots", "LaTeXML"):
+    for tool in ("ReadableSTEM", "Mathpix", "Aelira", "LaTeXML"):
         assert first.locator("dt", has_text=tool).is_visible()
     assert first.locator("dd a", has_text="Source").first.is_visible()
     assert not first.locator(".compare-lead").is_visible()

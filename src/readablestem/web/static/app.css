@@ -74,7 +74,7 @@ h4, h5, h6 { font-size: var(--step-0); margin: var(--space-4) 0 var(--space-2); 
 main.wide > .lede { max-width: none; }
 /* No scrap of a word or two on the last line. */
 main :is(p, li, dd, figcaption) { text-wrap: pretty; }
-main :is(.hint, .lede) { text-wrap: balance; }
+main .lede, body:not(.mode-read) main .hint { text-wrap: balance; }
 /* A plain list: one indent, one gap between its items. */
 main :is(ul:not([class]), ol:not([class]), .check-list, .steps-list):not(nav *, .compare-doc *, .long-proposal *) { padding-inline-start: var(--space-5); }
 main :is(ul:not([class]), ol:not([class]), .check-list, .steps-list):not(nav *, .compare-doc *, .long-proposal *) > li + li { margin-top: var(--space-2); }
