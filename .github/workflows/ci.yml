@@ -521,6 +521,8 @@ jobs:
           PY
           # And the sample document the build made: a server that cannot use it makes it again.
           docker run --rm readablestem:ci python -c "from readablestem.web import sample; assert sample._read_made()"
+          # And Python's own library: without its compiled files every process compiles it again.
+          docker run --rm readablestem:ci python -c "import argparse; assert open(argparse.__cached__, 'rb').read(8)[4] == 1"
           docker run --rm readablestem:ci latexml --VERSION
           docker run --rm readablestem:ci identify -list policy > "$RUNNER_TEMP/policy.txt"
           scripts/check_imagemagick_policy.sh "$RUNNER_TEMP/policy.txt" src/readablestem/source/imagemagick-policy.xml
