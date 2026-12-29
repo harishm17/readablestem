@@ -30,6 +30,8 @@
 - `readablestem eval` keeps one command, `eval burden`: the replay of the test corpus that CI holds a pull request
   to. The evals of single steps (`eval pipeline`, `gate`, `equations` and the others), the `gold` commands and
   `make reproduce` are gone. The tag `evals-component-2026-12` is the last commit that has them.
+- **For people who run the project:** an upload that did not fit what a person or the service may store is logged as
+  `upload_rejected` once, not twice.
 - **For people who run the project:** the OpenAI route is removed. `MODEL_PROVIDER=openai` refuses to
   start and says what to set; `anthropic` and no value work as before. It ran without the page reader,
   and nobody had measured how accurate it was. `OPENAI_API_KEY`, `MAIN_MODEL` and `CHEAP_MODEL` are no

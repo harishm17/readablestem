@@ -21,7 +21,7 @@ from sqlalchemy import select
 from fixtures import office
 from fixtures.web.support import ALICE, WebEnv, login, make_pdf, token
 from readablestem.web.db import Blob, Job, PendingUpload, session_scope
-from readablestem.web.routes import jobs as jobs_routes
+from readablestem.web.routes import uploads as uploads_routes
 
 DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 
@@ -145,7 +145,7 @@ def test_a_large_word_file_is_kept_for_choosing_its_pages_as_a_pdf(tmp_path):
 def test_the_conversions_of_one_upload_share_a_time_budget(web, monkeypatch):
     """Several slow Word files must not hold one request for minutes: once the time for them
     is used the rest are refused, naming the reason, and nothing about them is queued."""
-    monkeypatch.setattr(jobs_routes, "OFFICE_BUDGET_S", 4.0)  # under the 5 s a conversion needs
+    monkeypatch.setattr(uploads_routes, "OFFICE_BUDGET_S", 4.0)  # under the 5 s a conversion needs
     response = send(
         web.alice,
         # two different Word files: the same file twice in one upload is converted once

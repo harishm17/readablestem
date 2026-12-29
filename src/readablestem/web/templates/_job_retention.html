@@ -6,7 +6,7 @@
    (`retention_soon`, _job_body.html). `keep_until` is when "Keep for 7 days" would end it, or none
    when the button would change nothing. The time slides: it runs from the owner's last work
    on the document, not from the upload, and what people the document is shared with do never
-   moves it (routes/jobs.py `restart_owner_clock`). The opt-in 30 days run from upload and do
+   moves it (routes/job_access.py `restart_owner_clock`). The opt-in 30 days run from upload and do
    not move at all. #}
 {% if job.is_owner and not job.is_sample and retention_line|default("") %}
 <div class="retention-line" id="retention-line">

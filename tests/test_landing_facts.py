@@ -82,7 +82,7 @@ LICENCE_SENTENCE = (
 def test_the_result_on_scanned_and_handwritten_pages_matches_its_report(pages):
     assert "**Scanned, photographed and handwritten pages:** 4 of 40 (10%" in RESULTS
     assert "4 of 40 such pages had a serious error" in squash(pages[SUMMARY_PATH])
-    assert "4 of 40 (10%)" in squash(pages["/limits"])
+    assert "36 of 40 (90%)" in squash(pages["/limits"])
 
 
 def test_licence_is_worded_the_same_way_everywhere(pages):

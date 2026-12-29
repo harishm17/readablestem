@@ -142,7 +142,7 @@ def take(
     (the upload then behaves as it did before: carry-over reads the earlier row at finish).
 
     Taken only of the person's own finished, kept document, the same test the upload makes
-    (`routes.jobs._users_revision`), read in a transaction of its own that writes nothing: the
+    (`routes.uploads._users_revision`), read in a transaction of its own that writes nothing: the
     earlier document's deletion time is not touched."""
     try:
         with session_scope(factory) as session:

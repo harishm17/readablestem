@@ -4,7 +4,7 @@ An instructor who converted a whole unit has a dozen files to fetch one by one. 
 the student file of every document that is finished, with no decision still
 open (a document with decisions open is a draft, and the single download asks before giving
 one; the zip leaves such documents out and says how many). Each file is named as its own
-download is (`routes.jobs.download_filename`: the uploaded file's name and the start of the
+download is (`routes.files.download_filename`: the uploaded file's name and the start of the
 id, so two uploads called "notes.pdf" never overwrite each other), its review record is beside
 it in `records/` under the same name, and `contents.txt` says which uploaded file each one was
 made from.

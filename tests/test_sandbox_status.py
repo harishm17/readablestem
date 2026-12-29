@@ -28,7 +28,7 @@ from readablestem.core import sandbox
 from readablestem.observability.logging import FIELDS_ATTR
 from readablestem.source import latexml
 from readablestem.web.db import Job, JobStatus, session_scope
-from readablestem.web.routes import jobs
+from readablestem.web.routes import uploads
 from readablestem.web.sandbox_status import SandboxStatus, run_probe
 
 ARTICLE = "\\documentclass{article}\n\\begin{document}\nHello $x^2$.\n\\end{document}\n"
@@ -139,7 +139,7 @@ def job_names(env) -> list[str]:
 
 @pytest.mark.parametrize("state", ["not_run", "fail", "running"])
 def test_a_tex_file_is_unavailable_unless_the_probe_passed(source_env, state, monkeypatch):
-    monkeypatch.setattr(jobs, "PROBE_WAIT_S", 0.1)  # "running": the probe takes longer than that
+    monkeypatch.setattr(uploads, "PROBE_WAIT_S", 0.1)  # "running": the probe takes longer than that
     source_env.ctx.sandbox.set(state)
     response = send(source_env, ARTICLE.encode(), "a.tex")
     assert response.status_code == 503 and response.headers["retry-after"] == "3600"

@@ -112,7 +112,7 @@ def save_keep_default(
     request: Request, user: UserDep, keep_default: Annotated[str, Form()] = ""
 ) -> Response:
     """The "Keep new documents for 7 days by default" setting: remembered on the account, read
-    by the upload form (`routes/jobs.app_context`) as the starting state of its 7-day box.
+    by the upload form (`routes/uploads.app_context`) as the starting state of its 7-day box.
     It changes no document already uploaded."""
     on = keep_default == "on"
     with session_scope(get_ctx(request).factory) as session:

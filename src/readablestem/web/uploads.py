@@ -12,7 +12,7 @@ Uploads are untrusted bytes from the internet, so:
   the web server.
 
 - A body that says (Content-Length) it is more than the person may still store is refused
-  before any of it is read (`routes.jobs._storage_refusal`, with the words of a file refused
+  before any of it is read (`routes.uploads._check_room`, with the words of a file refused
   after being read).
 - At most `MAX_CONCURRENT_UPLOADS` uploads are checked and stored at once, and one per user
   is taken in (`UploadGate`). While they arrive, uploads are bounded by the bytes they declare,
@@ -80,10 +80,10 @@ BODY_WHOLE_S = 300.0
 PACE_KNOWN_S = 10.0  # how long a body arrives before its pace is judged
 ROOM_WAIT_S = 12.0  # what an upload waits for the room of such a body: longer than that
 # A whole body waits this long for a place to be checked in. With the time of the checks
-# (`routes.jobs.INSPECT_BUDGET_S`) it stays under the 5 idle minutes after which Railway hangs up,
-# except for Word and PowerPoint files that take all of their own time (`OFFICE_BUDGET_S`) too.
+# (`routes.uploads.INSPECT_BUDGET_S`) it stays under the 5 idle minutes after which Railway hangs
+# up, except for Word and PowerPoint files that take all of their own time (`OFFICE_BUDGET_S`) too.
 PLACE_WAIT_S = 60.0
-# Status code per rejection code.
+# Status code per rejection code. A checking child may say only these (`_answer`).
 REJECTION_STATUS = {
     "missing_file": 400,
     "bad_form": 400,
@@ -117,20 +117,37 @@ REJECTION_STATUS = {
     "office_busy": 503,
     "office_budget": 422,  # several Word files in one upload used up the time for them
 }
+# ... and of the codes only the server itself finds: 400 where neither table has it.
+SERVER_STATUS = {
+    "revision_too_large": 422,
+    "too_many_active": 429,
+    "too_many_stored": 429,
+    "too_many_pending": 429,
+    "page_quota": 429,
+    "storage_user": 413,
+    "storage_full": 503,
+    "source_revises": 400,
+    "source_zip_limits": 413,
+    "source_unavailable": 503,
+}
 
 
 class UploadRejected(Exception):
-    """The upload cannot be accepted. `code` is a category (see REJECTION_STATUS);
-    `pages` the page count when it is the reason ("too_many_pages")."""
+    """The upload cannot be accepted: the one refusal, raised where the cause is found. `code`
+    is a category (`web.refusals` has its sentence), safe to log. `pages` and `left` are the
+    numbers the sentence needs: the pages of the file and the pages left today, or for
+    "storage_user" the megabytes stored and the most allowed."""
 
-    def __init__(self, code: str, pages: int | None = None) -> None:
+    def __init__(self, code: str, pages: int | None = None, left: int | None = None) -> None:
         super().__init__(code)
         self.code = code
         self.pages = pages
+        self.left = left
 
     @property
     def status_code(self) -> int:
-        return REJECTION_STATUS.get(self.code, 400)
+        other = 422 if self.code.startswith("source_") else 400
+        return (REJECTION_STATUS | SERVER_STATUS).get(self.code, other)
 
 
 class CheckKilled(UploadRejected):

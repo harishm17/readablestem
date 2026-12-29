@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% from "_back_link.html" import back_link %}
 {# The parts of one file converted in parts, and what joining them needs (GET
-   /jobs/{id}/combine/parts, routes/jobs.py `_combine_page`, views.py `combine_view`). Always
+   /jobs/{id}/combine/parts, routes/files.py `_combine_page`, views.py `combine_view`). Always
    answers for the owner: a row per part with its state (web/states.py), its open decisions
    and a link to the first one, then either the button that joins the ready parts or what is
    still needed. The file itself is GET /jobs/{id}/combine (web/combine.py). #}

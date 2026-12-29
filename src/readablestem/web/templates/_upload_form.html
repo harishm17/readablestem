@@ -5,7 +5,7 @@
    file, one fold with everything most people never change (its line says the current settings),
    and the button. With documents on the page it is one row (`upload-row`): the button stands
    beside the file field. `form_values`: what the person had set when a refusal sent the form
-   back, so nothing but the file has to be chosen again (routes/jobs.py `_upload_error_page`).
+   back, so nothing but the file has to be chosen again (routes/uploads.py `_upload_error_page`).
    The error summary takes focus and links to the file chooser. The settings
    are written here for the first view and rewritten by static/app.js as boxes change. #}
 {% set fv = form_values|default(none) %}

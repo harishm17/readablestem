@@ -34,15 +34,14 @@ from readablestem.web.db import Job, JobStatus, User, session_scope, utcnow
 from readablestem.web.deps import JOB_ID, PageError, UserDep, enforce, get_ctx
 from readablestem.web.logsafe import log_event
 from readablestem.web.routes import exports
-from readablestem.web.routes.jobs import (
-    NOT_FOUND,
+from readablestem.web.routes.files import (
     content_disposition,
     current_file,
     download_filename,
     head_reply,
-    restart_clocks,
     slug,
 )
+from readablestem.web.routes.job_access import NOT_FOUND, restart_clocks
 from readablestem.web.routes.record import record_of
 from readablestem.web.security import VIEW_CSP
 from readablestem.web.seo import is_head
@@ -79,7 +78,7 @@ class _NotReady(Exception):
 
 
 def _ready_only(job: Job, _role: str) -> output.ExportState:
-    """The zip's gate for `jobs.current_file`: a draft stays out (SW21)."""
+    """The zip's gate for `files.current_file`: a draft stays out (SW21)."""
     state = output.export_state(job)
     if state.key != output.READY:
         raise _NotReady(state.key)

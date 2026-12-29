@@ -270,7 +270,7 @@ def test_the_steps_say_what_goes_on_between_the_last_page_and_the_html_file(web)
 # --------------------------------------------------------------------------- what was checked
 
 # A page stored before the statement existed: no render meta, so the app makes it again from
-# the result (`routes.jobs.current_file`) and every surface reads the same result.
+# the result (`routes.files.current_file`) and every surface reads the same result.
 OLD_PAGE = "<!doctype html><html lang='en'><head><title>T</title></head><body></body></html>"
 
 

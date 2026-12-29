@@ -209,20 +209,19 @@ def privacy_claim_problems(settings: Settings) -> list[str]:
         (
             True,
             "the Word export",
-            "web.routes.jobs (the Word download; export_docx makes and removes a folder)",
+            "web.routes.exports (the Word download; export_docx makes and removes a folder)",
         ),
-        # Word and PowerPoint: a file turned into a PDF is not kept, only the PDF
-        # (`routes.jobs._office_to_pdf`); a .docx the reader takes is kept as uploaded
-        # (`routes.jobs._place_word`).
+        # Word and PowerPoint: a file turned into a PDF is not kept, only the PDF; a .docx the
+        # reader takes is kept as uploaded (`routes.uploads._Placing`).
         (
             bool(office["office_on"]),
             f"the {office['office_files']} file itself is not kept",
-            "OFFICE_INPUT_ENABLED (routes.jobs: the stored upload is the PDF made from it)",
+            "OFFICE_INPUT_ENABLED (routes.uploads: the stored upload is the PDF made from it)",
         ),
         (
             settings.feature_word_source,
             "the Word .docx file",
-            "FEATURE_WORD_SOURCE (routes.jobs._place_word stores the file as uploaded)",
+            "FEATURE_WORD_SOURCE (routes.uploads._Placing stores the file as uploaded)",
         ),
         (
             settings.feature_word_source,

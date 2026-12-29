@@ -25,7 +25,7 @@ from readablestem.web import documents, listen, output
 from readablestem.web.db import session_scope
 from readablestem.web.deps import ELEMENT_ID, UserDep, get_ctx, render
 from readablestem.web.once import made_once
-from readablestem.web.routes.jobs import current_file
+from readablestem.web.routes.files import current_file
 from readablestem.web.routes.pages import DEMO_DIR, DEMO_MAX_AGE, DEMO_PAGE
 from readablestem.web.shares import VIEW, role_of
 from readablestem.web.views import audience_of

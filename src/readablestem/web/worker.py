@@ -1691,7 +1691,7 @@ class Worker:
         self, session: Session, job: Job, crops: dict[str, bytes], *, ahead: bool = False
     ) -> finished_page.PageInputs:
         """What the file of `job` is made from, once `_settle` has run on it: what
-        `routes.jobs._remade` would read of the stored row."""
+        `routes.files._remade` would read of the stored row."""
         from readablestem.web import output as output_rules
         from readablestem.web.views import last_decision
 
@@ -1832,8 +1832,8 @@ class Worker:
 
         The document last opened or finished comes first. Each is tried once: one that fails, that
         changes meanwhile, or whose state in the list the new file would change, is left as it is
-        for the person who opens it (`routes.jobs.current_file`). One cut short by a job is taken up
-        again. When none is left nothing is read any more until the next start: this process
+        for the person who opens it (`routes.files.current_file`). One cut short by a job is
+        taken up again. When none is left nothing is read any more until the next start: this process
         makes no older files."""
         if not self._older_left or not self._at_rest():
             return False

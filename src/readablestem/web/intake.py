@@ -33,6 +33,7 @@ from readablestem.web import access, carry_snapshot, retention, storage
 from readablestem.web.database import utc_today
 from readablestem.web.db import Blob, Job, JobStatus, session_scope, utcnow
 from readablestem.web.quota import pages_left, try_consume_pages
+from readablestem.web.uploads import UploadRejected
 
 # Per person, on top of the daily page count: documents kept (finished or not, until their
 # deletion time). Documents waiting or being converted are capped by `access.files_per_upload`.
@@ -63,23 +64,6 @@ def active_job_count(session: Session, user_id: str) -> int:
     return int(session.scalar(query) or 0)
 
 
-class TooManyJobs(Exception):
-    """The person already has as many documents as they may (`store_job`)."""
-
-    def __init__(self, code: str) -> None:
-        super().__init__(code)
-        self.code = code
-
-
-class QuotaRefused(Exception):
-    """The upload has more pages than are left today (`store_job`)."""
-
-    def __init__(self, pages: int, left: int) -> None:
-        super().__init__("page_quota")
-        self.pages = pages
-        self.left = left
-
-
 def store_job(
     factory: sessionmaker[Session],
     settings: Settings,
@@ -103,12 +87,11 @@ def store_job(
 ) -> str:
     """Count the pages against today's quota and queue the job, in one transaction.
 
-    Raises `TooManyJobs` ("too_many_active", "too_many_stored"), `QuotaRefused`,
-    `storage.StorageRefused` or `storage.StorageFull`; nothing
-    is changed then. `part_group` and `part_label` say that the file is one part of a larger
-    one converted in parts (`web.routes.parts`). `moved`: `data` is what `structure_move.move`
-    wrote (`uploads.inspect_upload`), and its digest is kept with the job: a child that opens the
-    stored bytes does not move them again (`db.upload_of`)."""
+    Raises `UploadRejected` ("too_many_active", "too_many_stored", "page_quota", or what
+    `storage.check_room` says); nothing is changed then. `part_group` and `part_label` say that
+    the file is one part of a larger one converted in parts (`web.routes.parts`). `moved`: `data`
+    is what `structure_move.move` wrote (`uploads.inspect_upload`), and its digest is kept with
+    the job: a child that opens the stored bytes does not move them again (`db.upload_of`)."""
     now = now or utcnow()  # the caller's clock (the upload route's; tests move it)
     # What carry-over will need of the earlier version if it is deleted before this one is
     # converted (`web.carry_snapshot`), read before the transaction below holds any lock.
@@ -117,16 +100,15 @@ def store_job(
         # Checked before the pages are counted: a refusal costs nothing.
         tier = access.tier_of(session, user_id)
         if active_job_count(session, user_id) >= access.files_per_upload(tier):
-            raise TooManyJobs("too_many_active")
+            raise UploadRejected("too_many_active")
         if live_job_count(session, user_id, now) >= MAX_LIVE_JOBS_PER_USER:
-            raise TooManyJobs("too_many_stored")
-        # Before the pages are counted too, in this transaction with the person's row locked:
-        # `StorageRefused` (their own cap) or `StorageFull` (the service's), `web.storage`.
+            raise UploadRejected("too_many_stored")
+        # Before the pages are counted too, in this transaction with the person's row locked.
         storage.check_room(session, settings, user_id, len(data), now)
         quota = access.page_quota(settings, tier)
         if not try_consume_pages(session, user_id, pages, quota=quota, day=utc_today(now)):
             left = pages_left(session, user_id, quota=quota, day=utc_today(now))
-            raise QuotaRefused(pages, left or 0)
+            raise UploadRejected("page_quota", pages, left or 0)
         job = Job(
             user_id=user_id,
             status=JobStatus.QUEUED,
