@@ -17,7 +17,6 @@ from sqlalchemy import event, func, select
 from fixtures.web.support import ADMIN, ALICE, BOB, WebEnv, csrf_from, job_id_from, login, upload
 from fixtures.web.support import make_pdf as pdf
 from readablestem import web as web_package
-from readablestem.web import ahead
 from readablestem.web import review as review_rules
 from readablestem.web.db import (
     Course,
@@ -191,7 +190,6 @@ ROUTES: dict[tuple[str, str], str] = {
     ("POST", "/uploads/{upload_id}/delete"): USER,  # asks first (confirm=yes)
     # T3-4: the answer to an upload of several files, a page of its own for an hour: the batch
     # page (live status, "Download all"); the old address redirects to it
-    ("GET", "/app/upload/{result_id}"): USER,
     ("GET", "/app/batch/{result_id}"): USER,
     ("GET", "/app/batch/{result_id}/download"): USER,
 }
@@ -255,10 +253,6 @@ def site(tmp_path):
         )
         assert several.status_code == 303 and "/app/batch/" in several.headers["location"]
         result_id = several.headers["location"].rsplit("/", 1)[-1]
-        # The old address of that page still leads its owner to it.
-        assert alice.get(f"/app/upload/{result_id}").headers["location"] == (
-            f"/app/batch/{result_id}"
-        )
         env.ids = {
             "upload_id": upload_id,
             "result_id": result_id,
@@ -421,8 +415,6 @@ def test_no_request_needs_a_second_database_connection_or_draws_with_one(site, m
 
     Nor does one that only reads keep its connection while it draws the document, seconds for a
     long one: ten of those would stop every other page too. A write that draws keeps its row."""
-    # The next pictures are drawn on a thread of their own, with its own connection.
-    monkeypatch.setattr(ahead, "want", lambda *_: None)
     pool = site.ctx.factory.kw["bind"].pool
     asking: list[object] = [""]
     needed_two = set()

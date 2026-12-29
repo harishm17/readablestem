@@ -49,7 +49,6 @@ from fastapi.responses import RedirectResponse, Response
 from markupsafe import Markup
 from pydantic import TypeAdapter
 from sqlalchemy import select
-from starlette.background import BackgroundTask
 
 from readablestem.core import triage, uid
 from readablestem.core.triage import asks_check, tier_reasons, unchecked_under_line
@@ -63,7 +62,6 @@ from readablestem.pipeline import checked_words, table_math
 from readablestem.pipeline.notices import OPTION_LABELS_REASON
 from readablestem.pipeline.validate import ALT_MAX_CHARS
 from readablestem.web import (
-    ahead,
     documents,
     events,
     marks,
@@ -1838,8 +1836,6 @@ def split_page(
     context["remember_item"] = panel.decision_key or shown
     response = render(request, "review_split.html", context, status_code=status_code)
     response.headers["Content-Security-Policy"] = csp_with_style(mark_rules)
-    # once this answer is sent
-    response.background = BackgroundTask(ahead.want, user.id, next_pictures(builder, decision))
     return response
 
 
@@ -2144,45 +2140,6 @@ def page_marks(
 
 def _png(png: bytes) -> Response:
     return Response(png, media_type="image/png", headers=IMAGE_HEADERS)
-
-
-def next_pictures(builder: SplitBuilder, decision: queue.Decision | None) -> list[ahead.Picture]:
-    """The pictures of the question an answer to `decision` leads to (`review._split_redirect`),
-    each drawn with the arguments and after the access check of its route below. None where the
-    screen shows no question, or the last one."""
-    following = queue.next_open(builder.queue, decision) if decision is not None else None
-    if following is None or (lead := builder.elements.get(following.lead.element_id)) is None:
-        return []
-    request, job_id, user = builder.request, builder.job_id, builder.user
-    if following.is_page_group or following.is_same_group:
-        regions = []  # stored crops
-    elif following.kind is Kind.FIGURE and not is_omitted_writing(lead):
-        regions = []
-    else:
-        regions = [lead.id]
-
-    def picture(what: str, draw: Callable[..., bytes]) -> ahead.Picture:
-        def allowed() -> None:
-            try:
-                pdf, kept = _lazy_upload(request, job_id, user)
-                draw(pdf, kept)
-            except PageError:
-                return  # deleted, or no longer this person's to review
-
-        return ahead.Picture(job_id, what, allowed)
-
-    def region(element_id: str) -> ahead.Picture | None:
-        element, fix = builder.elements[element_id], builder.result.fix_for(element_id)
-        if fix is None:
-            return None
-        size = builder.sizes.get(element.page)
-        return picture(
-            fix.kind.value, lambda pdf, kept: render_item_region(pdf, element, fix, size, kept)
-        )
-
-    page = lead.page
-    whole = picture("page", lambda pdf, kept: page_images.render_page(pdf, page, cache_as=kept))
-    return [*filter(None, map(region, regions)), whole]
 
 
 def _render_failed(job_id: str, exc: page_images.RenderFailed, what: str) -> Response:

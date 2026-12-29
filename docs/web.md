@@ -146,7 +146,7 @@ two downloads include it, so they can't name different data, companies or times.
 | GET `/app?revises=` | signed in | My documents, then the upload form; with `revises=<job id>` of the person's own finished document, the form for a revised version of it ("Revised versions" below) |
 | GET `/app/documents?v=&course=` | signed in | The list alone, polled by htmx (204 while unchanged); with `course=` only that course's documents |
 | POST `/jobs` | signed in | Upload of one file or several ("Uploads and limits"): 303 to `/jobs/{id}` for one file, to `/uploads/{id}` when it is kept for choosing its pages, to `/app/batch/{id}` for several |
-| GET `/app/batch/{id}`, `/app/batch/{id}/download` | owner | "The batch page" below. `/app/upload/{id}` is the old address and redirects |
+| GET `/app/batch/{id}`, `/app/batch/{id}/download` | owner | "The batch page" below. |
 | GET `/app/download`, `/courses/{id}/download` | owner | One zip of ready documents ("Several files, courses and download all") |
 | GET `/uploads/{id}`, `/uploads/{id}/preview?parts=`; POST `/uploads/{id}` | owner | "Large files in parts" below. The POST answers 400 for pages that can't be used, 413 for a part over the size limit, 429 for the quota or the caps |
 | POST `/uploads/{id}/delete` | owner | Only `confirm=yes` deletes it; any other POST shows the question |
@@ -2498,7 +2498,6 @@ under the field and the typed text kept. None of it is logged.
 | `web/compare.py`, `web/speech_diff.py` | what differs in an equation, crop geometry, where two readings differ |
 | `web/page_images.py`, `web/pdf_probe.py` | rendering in a child process |
 | `web/probe_child.py` | the child itself: started for a question, or the one that waits for it |
-| `web/ahead.py` | the next question's pictures, drawn while this one is read |
 | `web/drafts.py` | the last draft of each document, or the finished file whose pages are turned, kept in memory for the next request |
 | `web/view_pictures.py` | the student page cut into its words and its large pictures, for `/view` |
 | `web/routes/review.py`, `web/review.py` | the decision POST, Undo, the list view; the rules (order, eligibility, validation, table edits, the review version) |
@@ -2761,18 +2760,6 @@ check, and drops a job's when it is deleted (`forget_job`). Nothing is stored on
 (`private, no-store`), and a job past its retention time, deleted, or someone else's answers 404. A failed render answers 503 (logged as
 `page_image_failed` with a code, no content). `app.js` asks once more after 1.5 s and then says the
 picture could not be shown; the decision still works.
-
-*The next question's pictures* (`web/ahead.py`) are drawn while the person looks at this one. Once a
-review screen is sent, one thread draws the pictures of the question an answer or "Skip" leads to
-(`split.next_pictures`) into the same memory cache, one at a time, with the picture routes' own check that
-the document is this person's to review. A drawing takes no slot. It starts only while no request draws or
-waits to, and then runs to its end (20 s at most, as any drawing) beside the requests that come meanwhile,
-so three children can run at once. Only the last screen of each person counts, and a drawing starts within
-30 s of it or not at all. While more than three people have opened a review screen in the last 30 s
-(`ahead.MOST_PEOPLE`), nothing is drawn ahead. A picture asked for while it is being drawn waits for that
-drawing, 3 s at most, and is then drawn by its own request. Where the guess is wrong (an answer that takes
-the item out of the questions goes to the next note on the page) or nothing was drawn ahead, the picture is
-drawn when it is asked for.
 
 **The child that waits** (`web/probe_child.py`). Most of the time a small question to `pdf_probe` takes is
 the start of its child: the launcher, the interpreter, loading MuPDF. So `readablestem serve` keeps one that

@@ -24,9 +24,7 @@ burst of image requests cannot park threads each holding a copy of a large PDF:
   hundred requests does;
 - at most `MAX_CONCURRENT_RENDERS` children run at once per instance; a request waits
   at most `SLOT_WAIT_S` for one (`RenderBusy`, 503). With the per-user cap, one user can
-  keep at most four threads waiting;
-- the next question's pictures (`web.ahead`) take no slot: one is drawn at a time, started only
-  while no request draws or waits to (`RenderGate.idle`).
+  keep at most four threads waiting.
 
 A picture asked for while it is being drawn is not drawn twice: the second one waits for the first,
 `SLOT_WAIT_S` at most.
@@ -97,11 +95,6 @@ class RenderGate:
         self._slots = threading.BoundedSemaphore(total)
         self._users: dict[str, int] = {}
         self._lock = threading.Lock()
-
-    def idle(self) -> bool:
-        """No request is rendering, or waiting to."""
-        with self._lock:
-            return not self._users
 
     @contextmanager
     def slot(self, user_id: str) -> Generator[None]:

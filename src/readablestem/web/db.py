@@ -681,7 +681,7 @@ class PendingUpload(Base):
 class UploadResult(Base):
     """What became of each file of an upload of several files (T3-4), kept for a short time
     so the answer is a page that can be opened again (a redirect to
-    `GET /app/upload/{id}`) instead of a POST response a refresh would send again. Holds
+    `GET /app/batch/{id}`) instead of a POST response a refresh would send again. Holds
     file names, so it is document-derived: deleted at `retain_until`, with the person
     (`ops.retention`). `items` is a list of objects (`web.upload_result`)."""
 

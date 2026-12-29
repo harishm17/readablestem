@@ -47,7 +47,6 @@ from readablestem.observability.logging import RequestLoggingMiddleware, configu
 from readablestem.ops.launch import launch_blockers
 from readablestem.pipeline import checked_words, language
 from readablestem.web import (
-    ahead,
     dev_only,
     forms,
     output,
@@ -644,7 +643,6 @@ def create_app(
             yield
         finally:
             restore_sigterm()
-            ahead.forget()
             if ctx.worker is not None:
                 # The host kills the process soon after SIGTERM; uvicorn waits at most
                 # `GRACEFUL_SHUTDOWN_S` for connections first (cli.serve), so keep this short.

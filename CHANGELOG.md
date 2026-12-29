@@ -7,6 +7,8 @@
   before stay as they are, on the record too.
 - The card that asked once for a heading that repeats is gone; no conversion has made one since 5 December 2026. A
   document that still holds one opens with its headings as they were suggested.
+- The pictures of the next question are no longer drawn ahead; each is drawn when its question is opened.
+- The address `/app/upload/{id}`, which only led on to the batch page for an hour after an upload, is gone.
 
 ## Pipeline 0.5.45, render 21, speech 12 (2026-12-28): whole files read from start to end
 

@@ -1171,7 +1171,6 @@
 "tests/test_web_page_images.py::test_one_user_cannot_tie_up_the_renders_and_waits_hold_no_pdf": 2.15,
 "tests/test_web_page_images.py::test_page_and_region_images_are_rendered_for_the_owner_and_never_cached": 2.242,
 "tests/test_web_page_images.py::test_the_child_caps_the_image_size": 0.09,
-"tests/test_web_page_images.py::test_the_next_question_opens_with_its_pictures_drawn_and_no_request_waits_for_them": 6.854,
 "tests/test_web_pages.py::test_a_production_server_does_not_answer_builder_pages_or_serve_stored_data": 0.599,
 "tests/test_web_pages.py::test_every_form_control_has_a_label": 0.061,
 "tests/test_web_pages.py::test_every_page_has_the_shared_accessible_layout": 0.797,
