@@ -602,13 +602,14 @@ def _stopped(job: Facts, left: int, viewer: str, ctx: Context) -> State:
         message = message or source_stop_message(code, job.error_detail)
         steps = (read, _upload()) if read else (_upload(),) if owner else ()
         return _make("stopped_file", message, steps)
-    # An unknown or missing code: what trying again keeps, then the step it stopped in.
+    # An unknown or missing code: the step it stopped in, then what trying again keeps.
     stage = job_page.current_stage(dict(job.progress or {}))
     parts = [job_error_message(None)]
     if stage in STEP_WORDS:
         parts.append(f"It stopped while {STEP_WORDS[stage]}.")
     if left:
-        parts.insert(0, TRY_AGAIN)
+        if owner:
+            parts.append(TRY_AGAIN)
         steps = (_retry_step(job, left), _upload()) if owner else ()
         return _make("stopped_unknown", " ".join(parts), steps, tries=left)
     return _make("stopped_unknown", " ".join(parts), (_upload(),) if owner else ())

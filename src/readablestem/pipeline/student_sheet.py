@@ -153,7 +153,7 @@ NARROW = """\
   .flagged { overflow-x: auto; }
   .flagged > img { max-width: none; }
   figure[tabindex] { overflow-x: auto; }
-  figure[tabindex] > img { cursor: zoom-in; transition: max-width 0s 0.3s; }
+  figure[tabindex] > img { cursor: zoom-in; transition: max-width 0s 1.5s; }
   figure[tabindex]:focus > img { max-width: 500%; cursor: auto; transition-delay: 0s; }
   figure[tabindex] > figcaption { position: sticky; left: 0; }
 }
