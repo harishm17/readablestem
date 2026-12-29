@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | **Accepted 2026-12-05** |
+| Status | **Accepted 2026-12-05**; the route of point 4 (words or a figure by rule) is superseded 2026-12-29: the page reader's reading stands, or a person decides |
 | Date | 2026-12-05 |
 | Decider | the maintainer of the plan (product and build decisions handed over 2026-11-10) |
 | Follows | [0011](0011-flag-policy-withdrawn.md), [0007](0007-image-pages.md) point 12 |

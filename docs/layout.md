@@ -703,8 +703,8 @@ purpose: MSBM (double-struck), EUSM and RSFS (script), EUFM (fraktur), CMSY
 style and is not listed. On the two-column handout: `𝐯 ∈ Rn` gives `n` (R is MSBM), the
 bold omega gives nothing.
 
-**Glyph evidence** (`Element.glyphs`, `layout.line_glyphs`). For
-the checks of a reading against the PDF the glyphs under an equation's box are kept with it, each as its
+**Glyph evidence** (`Element.glyphs`, `layout.line_glyphs`). No conversion reads it since 2026-12-29;
+older jobs hold it. For the checks of a reading against the PDF the glyphs under an equation's box are kept with it, each as its
 character (as `Element.text` writes it) and the style its font gives a letter (`glyph_style`: italic,
 upright, bold, bold italic, script, double-struck, fraktur, or none). For an inline equation read with its
 line, the glyphs left and right of the box on its row (within half the box's height, 24 either side,
@@ -1526,8 +1526,8 @@ it stays in the picture.
 ### Answer options and right-to-left text
 
 Two things layout does not get right are never left silent: both set a reason on the
-paragraph or list item (`Element.reasons`). The run turns each into a decision on that
-element (`notices.text_decisions`): the element's own `Fix` with
+paragraph or list item (`Element.reasons`). A stored result has a decision on that
+element (no conversion makes one now): the element's own `Fix` with
 `status=NEEDS_REVIEW`, `review="required"` and the reason `text.rtl_order` or
 `text.option_labels`, the same fix shape a scanned page's paragraph has. Its proposal is the
 element's own words; the person says "Looks right", changes the words, or uses the page
@@ -2998,42 +2998,35 @@ fails a result with the same rule (`worker.result_outcome`).
 
 ### Pages read from an image (ADR 0007)
 
-For a conversion that has the option on (`ConversionOptions.image_pages`: `FEATURE_IMAGE_PAGES`, which
-`readablestem convert` turns on unless it is set), the kept pages with the reasons `scanned_page` and `handwritten_page` (not
-`unread_page`, not handwriting on a typed page) are read by `pipeline/image_page.py`: one vision
-call per page, the page at 200 dpi, long side at most 2,576 px (`IMAGE_PAGES_DPI`), the main model
-unless `IMAGE_PAGES_MODEL` says otherwise, effort `ANTHROPIC_EFFORT_IMAGE_PAGES` (default low), up
-to `IMAGE_PAGES_TIMEOUT_S` (180) per send, or the time its output room needs at 60 tokens a second when that is longer. The answer is a list of blocks in reading order
-(heading with a level, paragraph or list item as text and inline-math runs, display equation,
-figure with a short description, table as a grid), each with a box on a 0 to 1000 scale and a
-confidence, an unreadable word being the marker `[illegible]`. `image_page.build` makes elements
-of them (ids `p{page}-e{n}`, `Element.reasons` has "image page", `Element.image_confidence` the
-model's word), validates every LaTeX and table grid, trims each box to the ink in it, and
-decides each fix:
+A scanned or handwritten page is read like every other page, by the page reader
+([page-reader.md](page-reader.md)), where `FEATURE_IMAGE_PAGES` is on (`ConversionOptions.image_pages`;
+`readablestem convert` turns it on unless it is set). `page_reader_build` makes the page's elements
+through `pipeline/image_page.py` (ids `p{page}-e{n}`, `Element.reasons` has "image page"): it
+validates every LaTeX and table grid, trims each box to the ink in it, and decides each fix:
 
 | Block | What it becomes | Tier |
 |---|---|---|
-| display equation | an equation element with the picture-of-an-equation reason and the page reader's LaTeX in `page_latex`; the equation step reads the crop of its box and compares (ADR 0006's two readings) | **required** only where a check on the list asks (a crop that reads differently, a symbol the box does not show); `equation.no_text_layer` is a note (ADR 0012) |
-| table | a TABLE element, `TableFix` from the model's grid through the table step's constructor and checks | **required** only where a check asks (`no_text_layer` and the reader's confidence are notes) |
-| paragraph, list item | an element and a `PARAGRAPH` fix | none at `high` (the page's notice `image_page_converted` says once that its words were read from a picture); optional at `medium` or `low`; **required** with an `[illegible]` or with an inline formula that failed |
+| display equation | an equation element with the picture-of-an-equation reason and the reader's LaTeX in `page_latex`, which is the proposal; the equation step reads the crop of its box as the check | **required** only where a check on the list asks (a crop that reads differently, a symbol the box does not show); `equation.no_text_layer` is a note (ADR 0012) |
+| table | a TABLE element, `TableFix` from the reader's grid through the table step's constructor and checks | **required** only where a check asks (`no_text_layer` is a note) |
+| paragraph, list item | an element and a `PARAGRAPH` fix | none (the page's notice `image_page_converted` says once that its words were read from a picture); **required** with an `[illegible]` or with an inline formula that failed |
 | inline formula | an inline equation element validated like any LaTeX, accepted without a decision of its own (it rides with its paragraph) | none |
-| heading | a heading element with the page reader's level (`REASON_IMAGE_HEADING`); the heading step repairs the outline, then `tier_headings` | as for prose; required too when the heading step asks |
-| figure | a figure element, the description as its alt text | optional at `high`; required otherwise |
+| heading | a heading element with the reader's level (`REASON_IMAGE_HEADING`); the heading step repairs the outline, then `tier_headings` | as for prose; required too when the heading step asks |
+| figure | a figure element, the description as its alt text | optional; required where a check asks |
+| a part the reader could not read | a figure element of its region (`IMAGE_PAGE_OMISSION_REASON`, `image_page.omitted_region`) | **required** |
 
-A display equation whose crop cannot be read (box off the page, "not an equation") keeps the page
-reader's reading as the proposal, required (`image_page.rescued`, check
-`image_page.single_reading`). The page's own picture is one more figure element, first in the page,
-with no fix (`IMAGE_PAGE_ORIGINAL_REASON`). A page the model cannot read (refused, cut off,
-invalid, no usable block, a spend cap) stays in `kept_pages` and is kept as its image. Each page
-has a record in `DocumentResult.image_pages` (outcome, model, calls, tokens, dollars, blocks by
-kind, markers, decisions and notes), its cost is in `DocumentStats` and its notice
-`image_page_converted` (optional) on the job page. A scan's own text layer (an OCR program's, invisible or painted under the picture) is
-never sent to the model and never becomes text, and nothing checks the page read against it.
-When the box is checked the upload probe lets a
+A display equation whose crop cannot be read (box off the page, "not an equation") keeps the
+reader's reading as the proposal (`image_page.rescued`, check `image_page.single_reading`). The page's
+own picture is one more figure element, first in the page, with no fix (`IMAGE_PAGE_ORIGINAL_REASON`).
+A page the model cannot read (refused, cut off, no usable block, a spend cap) is kept as its image.
+Each page has a record in `DocumentResult.image_pages` (outcome, model, calls, tokens, dollars,
+blocks by kind, markers, decisions and notes), its cost is in `DocumentStats` and its notice
+`image_page_converted` (optional) on the job page. A scan's own text layer (an OCR program's,
+invisible or painted under the picture) never becomes text.
+Where the flag is on the upload probe lets a
 PDF of scans through and counts its scanned and handwritten pages (`pdf_probe MAX_PAGES
 image_pages`, `page_type.count_image_pages`), and `worker.result_outcome` does not fail the result for
 being only scans; the job's spend allowance is wider ([web.md](web.md), "Scanned and handwritten
-pages on request").
+pages").
 
 **What is not detected** (the text reaches the HTML, or the content is lost as before):
 
@@ -3133,9 +3126,7 @@ were given by the people who built the pages.
 
 A handwritten page that a notes app exported as vector paths still holds the pen's trace.
 `ink_strokes.extract_ink(page)` reads it into ordered strokes (pure PyMuPDF and numpy, no model
-call, no network). The image page pass uses it beside the page picture, for pictures drawn from
-the ink and for checks on the reading ("Strokes in the image page pass", below); `page_type`
-shares its rule for a stroke drawn as samples.
+call, no network). `page_type` shares its rule for a stroke drawn as samples.
 
 **What is extracted**, from `page.get_cdrawings()` in paint order and in display space (the page
 rotation applied):
@@ -3197,30 +3188,6 @@ GoodNotes, Notability, OneNote or Xournal++ export has been read yet.
 - Strokes wholly off the page are dropped (`off_page`), and a region's box is clipped to the page.
 - On the seeded outline writer (150 strokes, 7 pt writing), the center-line lies a median 0.4 pt
   (at most 1.4 pt) from the pen path; its ends can fall up to 2 pt short.
-
-### Strokes in the image page pass (`pipeline/image_page_vector.py`)
-
-A handwritten page whose ink `ink_strokes` can read is read from its picture as before (one
-vision call, ADR 0007); the strokes are used beside it, never instead of it. A page qualifies
-when `page_type` calls it `handwritten` (or `handwritten_ocr`) and `extract_ink` analyzed it
-within the page's ink budget with at least 3 strokes (`image_page_vector.analyse`, through
-`layout.page_ink`). A scan, a photo, a typed page and a page over the caps go through the pass
-exactly as before. A clean re-render of the ink does not make the reader read better than a scan
-(docs/eval-handwriting.md), so the strokes serve one check, not re-reading. It calls no model:
-
-- **Leftover ink.** Every glyph on the page must be near a block's box: within 1.2 glyph heights
-  of it (the reader's boxes sit off handwriting by up to a line). Leftover glyphs within 3 glyph
-  heights sideways and 1.5 vertically are one stretch; a stretch of 3 or more glyphs, outside the
-  strips (5% of the page) where a short header, footer or page number sits, becomes the same figure
-  element and required decision that the raster check makes (`image_page.omitted_region`), and
-  `recover_omissions` reads it from a picture of that part cut from the page picture. It replaces the raster
-  comparison on such a page, and sees pale ink, which the raster threshold does not. It is off with
-  `IMAGE_PAGES_OMISSION_CHECK`.
-
-Until pipeline 0.5.37 the strokes also checked the case of each letter and the raised and lowered
-marks of a display equation. Those checks found about half or fewer of the errors put in, and no
-real tablet ink had been tried, so they are gone; a stored result keeps their notes
-(`image_page.case_check`, `image_page.script_check`).
 
 ## The text pass (`pipeline/text_pass.py`, pipeline 0.4.0)
 

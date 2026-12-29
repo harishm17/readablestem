@@ -69,12 +69,11 @@ class Finding:
 
 def largest_reservation_usd(settings: Settings, *, optional_steps: bool = True) -> float:
     """Worst-case cost of the dearest single call the enabled steps can make: equations
-    and short figure answers always; long descriptions and tables when `optional_steps`
-    is True. The images are priced at their largest, a 2048 px crop (what
-    the pipeline's crops are cut to), and the neighbouring text at its largest."""
+    and short figure answers always; long descriptions when `optional_steps` is True. The
+    images are priced at their largest, a 2048 px crop (what the pipeline's crops are cut
+    to), and the neighbouring text at its largest."""
     from readablestem.models.base import fence_untrusted
     from readablestem.models.pricing import (
-        RESERVATION_OUTPUT_TOKENS,
         UnknownModelError,
         estimate_max_cost_usd,
         reservation_usd,
@@ -84,7 +83,7 @@ def largest_reservation_usd(settings: Settings, *, optional_steps: bool = True) 
     context = fence_untrusted("x" * (run.CONTEXT_CHARS + 64))
     largest = 0.0
     models = {settings.main_model, settings.cheap_model}
-    models |= {settings.model_for(step) for step in ("equation", "figure", "table")}
+    models |= {settings.model_for(step) for step in ("equation", "figure")}
     for model in models:
         try:
             limits = [
@@ -92,13 +91,11 @@ def largest_reservation_usd(settings: Settings, *, optional_steps: bool = True) 
                 ("figure", figure_step.MAX_OUTPUT_TOKENS),
             ]
             # The ordinary reservation of each step: the roomy second ask of a cut-off long
-            # answer (`figure_step.LONG_RETRY_MAX_OUTPUT_TOKENS`) and a table asked for more
-            # than its row was sized for each hold the row plus the extra output they ask for
-            # when they happen, and are skipped or refused when the budget cannot hold it, so
-            # they do not size how many calls of a job run at once.
+            # answer (`figure_step.LONG_RETRY_MAX_OUTPUT_TOKENS`) holds the row plus the extra
+            # output it asks for when it happens, and is skipped or refused when the budget
+            # cannot hold it, so it does not size how many calls of a job run at once.
             if optional_steps:
                 limits.append(("figure", figure_step.LONG_MAX_OUTPUT_TOKENS))
-                limits.append(("table", RESERVATION_OUTPUT_TOKENS["table"]))
             for step, tokens in limits:
                 worst = estimate_max_cost_usd(
                     model, n_images=1, text_chars=len(context), max_output_tokens=tokens
@@ -106,30 +103,9 @@ def largest_reservation_usd(settings: Settings, *, optional_steps: bool = True) 
                 largest = max(largest, reservation_usd(step, model, worst, tokens))
         except UnknownModelError:  # refused at the first call anyway
             continue
-    # The image page pass (ADR 0007), offered: one page picture and a page of output on the
-    # model that reads pages (the main model unless IMAGE_PAGES_MODEL says otherwise).
-    if settings.feature_image_pages:
-        from readablestem.pipeline import image_page
-
-        page_model = settings.image_pages_model or settings.main_model
-        with contextlib.suppress(UnknownModelError):  # refused at the first call anyway
-            largest = max(
-                largest,
-                reservation_usd(
-                    "image_page",
-                    page_model,
-                    estimate_max_cost_usd(
-                        page_model,
-                        n_images=1,
-                        text_chars=0,
-                        max_output_tokens=image_page.MAX_OUTPUT_TOKENS,
-                    ),
-                ),
-            )
     # The page reader (wave 16) reserves on its own model, not the main model: one whole-page
     # call (the picture, the page's text layer, `max_tokens` with thinking included) and the
-    # figure close-up (a 400 dpi picture, the reader's figure as the draft). The image-page
-    # entry above stays for the pages that pass goes on to read.
+    # figure close-up (a 400 dpi picture, the reader's figure as the draft).
     if settings.feature_page_reader:
         from readablestem.pipeline import page_reader, page_reader_figures, second_look
 

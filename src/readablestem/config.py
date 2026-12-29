@@ -30,7 +30,8 @@ PAGE_READER_MODEL = "claude-sonnet-5-6"
 # identity is verified, with smaller daily limits for those who were not invited.
 SignupMode = Literal["allowlist", "open"]
 Effort = Literal["low", "medium", "high", "xhigh", "max"]
-# The steps whose model can be set on its own (`Settings.anthropic_step_models`).
+# The steps whose model can be set on its own (`Settings.anthropic_step_models`). No step asks
+# for a "table" now: it stays a known name so that a setting that has it does not stop a start.
 ModelStep = Literal["equation", "figure", "table", "page_order", "page_reader", "second_look"]
 
 
@@ -74,8 +75,6 @@ class Settings(BaseSettings):
     # wanted: ANTHROPIC_STEP_MODELS={"figure": "claude-opus-5-6:high"}. A step it does not name
     # keeps its role's model (`model_for`). The main model is such a model's fallback.
     anthropic_step_models: dict[ModelStep, str] = Field(default_factory=dict)
-    # Effort of the image page pass (ADR 0007). Unset: `pipeline.image_page.DEFAULT_EFFORT`.
-    anthropic_effort_image_pages: Effort | None = None
     # The fixed untrusted-text notice rides in the cached system block instead of in every
     # request's user message (T3-23). Claude only. On by default: the same answers on the
     # development sets, 6-10% less per call once the cache is warm (docs/history.md).
@@ -89,7 +88,7 @@ class Settings(BaseSettings):
     figure_model_max_edge_px: int | None = Field(default=None, ge=256)
     # Seconds one model send may take, at least: a send that may write a long answer gets longer
     # (`models.base.send_timeout_s`: 30 s plus its output limit, thinking included, at 60 tokens a
-    # second; a table's 16,384 tokens get about 5 minutes).
+    # second; 16,384 tokens get about 5 minutes).
     model_timeout_s: float = Field(default=60.0, gt=0)
     model_max_retries: int = Field(default=2, ge=0, le=5)
     # How many equation, figure and table steps of one conversion run at once (model calls
@@ -264,13 +263,9 @@ class Settings(BaseSettings):
     events_enabled: bool = True
     # --- content features. Each is off by default in code until its eval says it helps (which
     # ones production turns on: ops/production.profile.toml). The page reader's three are no choice.
-    # Scanned and handwritten pages (`page_type`) can be read from an image of the page by one
-    # vision call each and put into the document as elements that are all review items (ADR 0007,
-    # pipeline/image_page.py). In the web app this flag only OFFERS the option: the upload form
-    # shows "Convert scanned or handwritten pages", a job converts them only when its owner ticked
-    # it (`Job.image_pages`), and a job without it keeps such pages as images marked "Not
-    # converted", as before. For the CLI and the eval it turns the pass on for the whole run.
-    # `image_pages_model` None: the main model.
+    # Pages with nothing typed on them (scanned, handwritten: `page_type.image_kind`) are sent to
+    # the page reader too (ADR 0007). Off: they are kept as images marked "Not converted".
+    # `Job.image_pages` records that the upload check found such pages in a document.
     feature_image_pages: bool = False
     # The page reader (`pipeline/page_reader*`): every page of a PDF with something on it is read by
     # one free-text call that gives the page as HTML in a closed vocabulary plus a page report. No
@@ -307,31 +302,12 @@ class Settings(BaseSettings):
     # even if one exists. Not to be turned on until the public pages say who can see a document
     # (docs/deploy-railway.md, "Before FEATURE_COURSE_GRANTS is turned on").
     feature_course_grants: bool = False
-    image_pages_model: str | None = None
-    # Seconds the model may take to write one page, at least (a dense page is a few thousand
-    # tokens; `model_timeout_s` is for a crop's short answer): a send whose output room needs
-    # longer at 60 tokens a second gets that (`models.base.send_timeout_s`).
-    image_pages_timeout_s: float = Field(default=180.0, gt=0)
-    # Resolution of the page picture the model reads (long side capped at 2,576 px, where
-    # Claude stops scaling a picture down).
-    image_pages_dpi: int = Field(default=200, ge=72, le=400)
-    # Compare each converted page's ink with the regions its blocks account for, and make
-    # a stretch the reading left out a required decision (`pipeline.image_page_omission`).
-    image_pages_omission_check: bool = True
-    # ... and read the stretch from a picture of just that part, so that what the first reading
-    # left out is converted (with its own decision) and not only flagged
-    # (`image_page.recover_omissions`). Costs a request only for a page the check flags.
-    image_pages_recover_omissions: bool = True
-    # On a handwritten page whose ink is vector (`page_type` says handwritten and `ink_strokes`
-    # read strokes from it), make that comparison with the strokes, which sees pale ink
-    # (`image_page_vector`).
-    image_pages_vector_checks: bool = True
-    # What a job that asked for its scanned and handwritten pages to be converted may spend, per
-    # PDF page of the document, and at most per job. Measured with the main model: $0.106 a page
-    # on the development pages, $0.136 on the real-world held-out papers (about $0.33 for the
-    # densest), so $0.25 leaves room for a dense document (docs/eval-image-pages.md). It replaces
-    # MAX_USD_PER_JOB and MAX_USD_PER_PAGE for such a job when it is larger; the daily caps and the
-    # open-tier pool bound it all the same (`web.worker.job_caps`).
+    # What a job with scanned or handwritten pages to read may spend, per PDF page of the document,
+    # and at most per job. Measured with the main model: $0.106 a page on the development pages,
+    # $0.136 on the real-world held-out papers (about $0.33 for the densest), so $0.25 leaves room
+    # for a dense document (docs/eval-image-pages.md). It replaces MAX_USD_PER_JOB and
+    # MAX_USD_PER_PAGE for such a job when it is larger; the daily caps and the open-tier pool
+    # bound it all the same (`web.worker.job_caps`).
     image_pages_usd_per_page: float = Field(default=0.25, gt=0)
     image_pages_max_usd_per_job: float = Field(default=7.5, gt=0)
 
@@ -383,7 +359,6 @@ class Settings(BaseSettings):
                 (f"ANTHROPIC_STEP_MODELS {step}", self._step_model(step)[0])
                 for step in self.anthropic_step_models
             ),
-            *([("IMAGE_PAGES_MODEL", self.image_pages_model)] if self.image_pages_model else []),
         )
         for step in self.anthropic_step_models:
             effort = self._step_model(step)[1]

@@ -638,8 +638,8 @@ narrow screen; a table that may be wider than a 320 px screen
 (else "Untitled table"), so keyboard users can scroll it, as wide equations are. A proposal without
 a caption gets the element's "Table N" caption (layout took it out of the text). Any table
 that was not rebuilt keeps its image, flagged. Table CSS is added only to documents with
-a rebuilt table, so other documents are byte-for-byte what 0.3.0 wrote. The table step,
-its checks and the width estimate's calibration: [tables.md](tables.md).
+a rebuilt table, so other documents are byte-for-byte what 0.3.0 wrote. The grid,
+its checks and the width estimate: [tables.md](tables.md).
 
 ## Long descriptions and chart data
 
@@ -987,7 +987,7 @@ A typed page (route R2 or R3) that the page reader built and whose words the tex
 (no note, no original, no `image_page_converted` notice, no no-text-layer checks;
 `image_page.held_against_layer`). Its blocks are tiered like those layout builds.
 
-A page `page_type` calls scanned or handwritten, with the flag on, is read by one vision call
+A page `page_type` calls scanned or handwritten, with the flag on, is read by the page reader
 and written as ordinary elements (`pipeline/image_page.py`); with the flag off, or when the
 read fails, it is a page kept as an image as before ("Flagged items"). What the output holds
 for such a page:

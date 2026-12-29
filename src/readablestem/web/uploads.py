@@ -464,7 +464,7 @@ def inspect_pdf_detail(
     """`(pages, image_pages)`, or UploadRejected, from `web.pdf_probe.inspect` in a child
     process; a crash is "unreadable", a check stopped at `timeout_s` "too_slow". With
     `allow_image_pages` (the deployment reads scanned and handwritten pages), `image_pages` is how
-    many pages the probe found the image page pass would read (`page_type.ImagePageCount`; none
+    many pages the probe found the page reader would read (`page_type.ImagePageCount`; none
     without).
 
     Cheap checks (empty, magic bytes) run here first so obvious junk never starts a child.

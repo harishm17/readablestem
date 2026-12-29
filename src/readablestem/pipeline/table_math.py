@@ -1,26 +1,18 @@
-"""The maths of a table cell, read by the equation step and written into the cell.
+"""The maths of a table cell that is an equation of its own.
 
-Layout finds a cell that is one formula from its glyphs (`layout._cell_maths`) and makes it an
-inline equation of the table, its id on `TableCell.equation_id`. The equation step reads that
-cell's crop like any inline equation, with its line context, its checks and its place in the
-review. The table step's model reads the whole table once and writes a cell's maths as LaTeX
-when it sees it; the cells it wrote as text (a lone plus-or-minus sign, a symbol, `p < 0.05`)
-were most of the maths of a table that the pipeline missed. This puts what the equation step
-read into those cells when the page is written.
+A document converted before 2027 can have tables whose cells name an inline equation of the table
+(`TableCell.equation_id` in the grid read from the PDF, `Element.table`): the equation step read
+that cell, with its own fix and its own place in the review. A new conversion makes none; the page
+reader writes a cell's maths into the cell.
 
 Rules, all on the grids and fixes (no model, no text layer):
 
-- only a table the table step rebuilt (`fix.table`), and only when its grid stands on the grid
-  read from the PDF, so a cell has its counterpart (`table_step.cells_behind`);
+- only a table with a rebuilt grid (`fix.table`), and only when its grid stands on the grid read
+  from the PDF, so a cell has its counterpart (`table_step.cells_behind`);
 - the equation of a cell is the one source of the cell's maths: when it has LaTeX and MathML the
   cell shows them (a reading flagged for review is still the reading: the equation has its own
   decision, as an inline formula of a paragraph does, and a reviewer's edit of it is the cell's);
   a failed, abstained or rejected equation leaves the cell as the table step wrote it;
-- where the table step wrote LaTeX that differs from the equation's reading (canonical
-  comparison), `settle` makes the equation a required decision, so neither is kept silently;
-- an equation whose table is not written as a table (kept as a picture, a grid of other rows)
-  is dropped by `settle`: no review item for something nothing shows, and its table holds the
-  glyphs the equation held;
 - nothing else of the cell changes: its text, its header, its span.
 
 The element of a cell is never written on its own (`assemble._placed_equations`).
@@ -30,7 +22,6 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
 
-from readablestem.core import triage
 from readablestem.core.types import (
     KEPT_ORIGINAL_STATUSES,
     Element,
@@ -41,7 +32,6 @@ from readablestem.core.types import (
     TableGrid,
 )
 from readablestem.pipeline import table_step
-from readablestem.pipeline.layout import ownership
 
 
 def cell_equation_ids(elements: Iterable[Element]) -> set[str]:
@@ -110,96 +100,6 @@ def with_cell_readings(elements: Iterable[Element], fixes: Mapping[str, Fix]) ->
     return out
 
 
-def _placed(element: Element, fix: Fix | None) -> TableGrid | None:
-    """The table step's grid when this table is written as a table and its cells stand where the
-    PDF's do (the cell equations have a place), else None."""
-    if fix is None or fix.table is None or fix.status in KEPT_ORIGINAL_STATUSES:
-        return None
-    grid, local = fix.table.grid, element.table
-    if local is None or not grid.is_data or not table_step.cells_behind(grid, local):
-        return None
-    return grid
-
-
-def settle(elements: list[Element], fixes: dict[str, Fix]) -> tuple[list[Element], dict[str, Fix]]:
-    """Make the cell equations consistent with their tables once every step is done.
-
-    An equation of a table that is not written as a table is dropped with its fix and its cell's
-    id. Where a placed table's own LaTeX for a cell differs from the equation's reading, the
-    equation is a required decision with a failed check, so the page never keeps one silently."""
-    from readablestem.core.types import Check, Status
-    from readablestem.pipeline import math_canonical
-
-    out_fixes = dict(fixes)
-    drop: set[str] = set()
-    for element in elements:
-        if element.kind is not Kind.TABLE or element.table is None:
-            continue
-        ids = {c.equation_id for c in element.table.cells if c.equation_id}
-        if not ids:
-            continue
-        grid = _placed(element, fixes.get(element.id))
-        if grid is None:
-            drop |= ids
-            continue
-        for cell, behind in table_step.cells_behind(grid, element.table):
-            reading = _reading(behind, fixes)
-            if reading is None or not (cell.latex or "").strip():
-                continue
-            fix = out_fixes.get(_equation_behind(behind) or "")
-            if fix is None or math_canonical.compare(cell.latex or "", reading[0]).equal:
-                continue
-            check = Check(
-                name="table.cell_reading", passed=False, code="differs_from_table_reading"
-            )
-            out_fixes[fix.element_id] = fix.model_copy(
-                update={
-                    "status": Status.NEEDS_REVIEW if fix.status is Status.ACCEPTED else fix.status,
-                    "review": triage.required(
-                        "differs_from_table_reading", fix.kind, element_id=fix.element_id
-                    ),
-                    "checks": [*fix.checks, check],
-                }
-            )
-    out_fixes = adopt(elements, out_fixes)
-    if not drop:
-        return elements, out_fixes
-    kept = without_cell_equations_of(elements, drop)
-    for eq_id in drop:
-        out_fixes.pop(eq_id, None)
-    return kept, out_fixes
-
-
-def without_cell_equations_of(elements: list[Element], ids: set[str]) -> list[Element]:
-    """`elements` without the equations in `ids`, and the cells that named them without the id.
-    A cell equation holds its formula's glyphs, which the table let go of
-    (`Element.owned_glyphs`): the table the equation leaves takes them back, so they stay in one
-    element."""
-    given = {e.id: e.owned_glyphs for e in elements if e.id in ids}
-    out: list[Element] = []
-    for element in elements:
-        if element.id in ids:
-            continue
-        if (
-            element.kind is Kind.TABLE
-            and element.table is not None
-            and any(c.equation_id in ids for c in element.table.cells)
-        ):
-            cells = [
-                c.model_copy(update={"equation_id": None}) if c.equation_id in ids else c
-                for c in element.table.cells
-            ]
-            back = [given.get(c.equation_id or "", []) for c in element.table.cells]
-            element = element.model_copy(
-                update={
-                    "table": element.table.model_copy(update={"cells": cells}),
-                    "owned_glyphs": ownership.union(element.owned_glyphs, *back),
-                }
-            )
-        out.append(element)
-    return out
-
-
 def cell_equations(grid: TableGrid, local: TableGrid) -> dict[tuple[int, int], str]:
     """The equation behind each cell of the table step's `grid` that has one, by the cell's
     row and column."""
@@ -237,9 +137,3 @@ def cell_for(grid: TableGrid, local: TableGrid, local_cell: TableCell) -> TableC
         if len(behind) == 1 and behind[0] is local_cell:
             return cell
     return None
-
-
-def adopt(elements: list[Element], fixes: dict[str, Fix]) -> dict[str, Fix]:
-    """`fixes` with each rebuilt table's stored cells holding their equations' readings, so the
-    review screen, an edit and the page all start from the same cell."""
-    return with_cell_readings(elements, fixes)

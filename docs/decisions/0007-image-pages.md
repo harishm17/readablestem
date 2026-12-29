@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | **Accepted 2026-10-21**; since 2026-12-29 no longer an opt-in: every scanned or handwritten page is read where `FEATURE_IMAGE_PAGES` is on, see the last update; measured on the development sets and once on the real-world held-out papers ([eval-image-pages.md](../eval-image-pages.md)) |
+| Status | **Accepted 2026-10-21**; since 2026-12-29 no longer an opt-in: every scanned or handwritten page is read where `FEATURE_IMAGE_PAGES` is on, see the last update. **Superseded in part 2026-12-29:** the page reader reads these pages, so the pass, the omission check and the recovery of points 1, 8 and 10 are deleted. Measured on the development sets and once on the real-world held-out papers ([eval-image-pages.md](../eval-image-pages.md)) |
 | Date | 2026-10-21 |
 | Decider | Harish |
 | Revisits | the 2026-10-09 decision in `pipeline/page_type.py` and docs/layout.md ("There is no handwriting or scan conversion": such pages are kept as page images, marked "Not converted") |

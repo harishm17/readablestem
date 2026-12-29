@@ -1,6 +1,7 @@
 # Scanned and handwritten pages read from an image: measurement (2026-10-21)
 
-The scripts and `eval` commands named here are in git at the tag `evals-component-2026-12`.
+The scripts and `eval` commands named here are in git at the tag `evals-component-2026-12`, and so is the pass
+they measured: the page reader ([page-reader.md](page-reader.md)) reads these pages now.
 
 What [ADR 0007](decisions/0007-image-pages.md) built, how it was measured, what it did, what it
 cost, and what that does and does not say. Two measurements: development material (`data/dev-v2`,

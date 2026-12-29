@@ -5,10 +5,9 @@ How a data table in a PDF becomes an accessible HTML table. Two parts:
 - **Detection** (`pipeline/tables.py`, below): finds tables on every analyzed page,
   builds the grid from the PDF's own words and lines (`Element.table`, source "local")
   and claims the rows and the "Table N" caption from the text flow. No model call.
-- **The table step** (`pipeline/table_step.py`, further below): a vision model reads the
-  table from its crop, deterministic checks compare the answer with the PDF's words, and
-  the result is written by `pipeline/table_html.py` (`render_table`, the one serialiser)
-  inside `pipeline/assemble_tables.py`.
+- **Grids and checks** (`pipeline/table_step.py`, further below): the page reader's rows become a
+  grid, deterministic checks hold it, and it is written by `pipeline/table_html.py`
+  (`render_table`, the one serialiser) inside `pipeline/assemble_tables.py`.
 
 The review card is in [web.md](web.md) ("The table card") and the evaluation in
 [history.md](history.md). Flags and review tiers are in [web.md](web.md).
@@ -209,7 +208,7 @@ what is drawn on the page, not on its tables:
    fifth of that glyph's size is a superscript, written in superscript characters
    (`10⁵`, `10⁻¹⁸`, `m/s²`; `^(...)` when a character has no superscript form), so a
    flattened exponent never reads as other digits. Other math in a cell is flattened
-   to its characters (`K = ¹2mv²` for `K = ½mv²`); the table step's model gives LaTeX
+   to its characters (`K = ¹2mv²` for `K = ½mv²`); the page reader gives LaTeX
    for math cells.
 5. **Headers.** The rows above the first rule that runs the table's width between two rows
    are column headers, years and other numbers among them (`_rows_over_rule`), unless a rule
@@ -267,8 +266,7 @@ what is drawn on the page, not on its tables:
    cell before ends with a hyphen). Its text is joined to the last row
    (`"last row continues on the next page"`), the row leaves the second table
    (`"first row ends the last row of the page before"`), and a second table left with
-   only its repeated header is dropped (its caption goes to the first). The table step
-   reads the model's answers the same way (`table_step.with_split_rows`).
+   only its repeated header is dropped (its caption goes to the first).
    A continued table with no rules is found on its own (`find_continued`, called by
    layout when the detector found nothing at the top of a page that goes on from a table):
    the table before has header rows and reaches below the middle of its page, the page's
@@ -288,7 +286,7 @@ what is drawn on the page, not on its tables:
    **The header of a continued table.** A part that goes on from the page before is written
    with the header rows of the part before it when it has none of its own and the table
    step's grid has the same number of columns (`assemble_tables.carry_headers`, at the time
-   the page is written: the stored grids and the table step's request are not changed). All
+   the page is written: the stored grids are not changed). All
    the header rows are carried, merged cells included, or none; a table of three pages carries
    its header to the third from the second. A part that printed its header again keeps it and
    gets no second one. Where the columns do not agree, or the part's first rows repeat the
@@ -388,8 +386,7 @@ boxes kept in order, bounded span parsing).
   cell is still dropped.
 - **Two tables in one box** are not split: a detector's box that holds two stays one table.
 - **Math in cells** is flattened to characters in the local grid (only superscripts are
-  kept, as superscript characters). The table step writes them as math, and a TeX paper's cells
-  have a second reader ("Math cells from glyphs").
+  kept, as superscript characters). The page reader writes them as math.
 - **Without the model file**, a booktabs table whose cell has a wide gap in it (a spanning
   header, "p = mv") gets no extra column when the text's own cells have fewer
   (three columns or more, no running text). Tables of two columns, with running text in a
@@ -456,53 +453,16 @@ exception's class name), never text. MuPDF's own messages are counted and droppe
   lines, matrices), a table set sideways, Roman-numeral captions, a caption over a ruled box, a
   numbered reaction above a table.
 
-## The table step
+## Grids and checks
 
-### When it runs
+A table is read with its page: the page reader gives its rows, cells, spans, header marks and math
+([page-reader.md](page-reader.md)). `pipeline/table_step.py` asks no model. It makes the grid
+(`grid_from_output`, `cell_from_output`) for the page reader and for a table in a picture
+(`figure_step`), and holds the checks. A new table has its structure and its flat math checked
+(`structure_checks`, `flattened_check`); a person's edit of a stored table that carries the grid
+layout read from the PDF (`Element.table`) is also held to the PDF's words (`table_checks`).
 
-`pipeline.run` sends every TABLE element to `table_step.rebuild` with its crop, like an
-equation or a figure. (Until 2026-12-22 a setting, `FEATURE_TABLES`, could turn this off; it was on
-in production since the owner's decision of 2026-10-21.)
-
-The worst-case reservation of a table call is $0.53, so `ops launch-check` (`ops/limits.py`) asks
-for a `MAX_USD_PER_PAGE` of at least $0.53 and warns about a `MAX_USD_PER_JOB` that cannot hold
-eight calls at once beside the pages' own cost ([deploy.md](deploy.md)). A table costs about one
-cent: $0.0123 on the table gold ($2.26 in all), and $0.008 a call on the corpus
-(`data/eval/cost-corpus.json`, 44 calls).
-
-### What the model is asked
-
-The prompt is `models/prompts/table.md` (versioned like the others, `table-<sha8>`). The
-answer is strict structured output (`TableOutput`, `extra="forbid"`):
-
-| Field | What it holds |
-|---|---|
-| `is_data_table` | true for values read against row or column labels; false for text in boxes, a list of terms, a form, a figure, a table of contents, an equation or a matrix |
-| `caption` | a caption printed inside the image, else empty (never used: see below) |
-| `rows[].cells[]` | each printed cell once, left to right, top to bottom: `text` exactly as printed, `latex` for a math cell (words in `\text{}`), `header` (`col`, `row` or `none`), `row_span`, `col_span` |
-
-Rows of cells rather than (row, column) numbers: models list an HTML-like table far more
-reliably than they count positions.
-
-The model sees the crop, the "Table N" caption and the neighboring text, fenced as
-untrusted data by the client. It is **not** sent the PDF's own words for the table:
-those are what its answer is checked against, as the equation step keeps an equation's
-text layer from the model. A model that had copied them could pass the checks with a
-flattened exponent (10⁵ is "105" in most text layers).
-
-### Routing
-
-| Step | First model | When the answer comes from the fallback model |
-|---|---|---|
-| Table | `main_model`, through `router.call_with_fallback` (an outage falls back to the cheap model) | the check `table.fallback_reading` with `fallback_not_reread` asks a person, a "not a data table" verdict included. Only an outage of the main model gives this case |
-
-Nothing asks the cheap model to start, and there is no escalation. Every attempt is a
-`ModelCall` on the fix. The output budget is sized from the local grid
-(2,048 tokens plus 40 a slot, between 4,096 and 16,384), so a small table does not reserve
-a large one's worst case. Spend goes through the client's `JobBudget` reservations;
-`BudgetExceeded` propagates to the run.
-
-### From the answer to a grid
+### From the rows to a grid
 
 `grid_from_output` places the cells as HTML does: each row's cells from the left, skipping
 slots a cell above spans into; a span is cut at the last row; slots no cell covers become
@@ -557,7 +517,7 @@ person:
 | `header_source` | Set by | Meaning |
 |---|---|---|
 | `model` | `table_step` (the header policy) | the model marked the header cells; the policy kept them |
-| `layout` | `table_step.layout_headers`, the `use_local` change | the reader of the PDF found the header rows itself (a ruled line under the row, a gap, a header the table reader marked: `TableGrid.header_rows` of the grid read from the PDF) |
+| `layout` | the `use_local` change (and older results) | the reader of the PDF found the header rows itself (a ruled line under the row, a gap, a header the table reader marked: `TableGrid.header_rows` of the grid read from the PDF) |
 | `source` | `source/ltx_reader`, `source/docx_reader` | the Word or LaTeX file marks them (a `thead` or `th`, a header row Word repeats, or the table style's first-row flag, which also has the warning check) |
 | `reviewer` | the card's header choice, "Save headers" | a person chose them; Undo puts the earlier grid back whole |
 | `none` | all of the above | no header cell and no evidence for one |
@@ -588,14 +548,18 @@ All codes are content-free (`Check.name`, `Check.code`); each has a sentence in
 | `table.cell_text` | `cell_mismatch` | every row's words are there, one is in another column of its row (an empty cell left out, two values swapped) | required |
 | `table.cell_text` | `whitespace_differs` | each cell equal to the PDF cell in its place once spacing is ignored ("12 345" and "12345", "tempera- ture") | optional note |
 | `table.cell_text` | `no_pdf_text` | no PDF words to compare (no local grid with text, no element text) | required |
-| `table.math` | `flattened_maths` | a grid read from the PDF (the local-grid fallback, or "Use the grid read from the PDF") has a cell whose math its text gives flat: an arrow over a symbol, another accent (a combining mark or spacing accent) on a word of at most three letters (an accented word such as an OT1 font's "Mu¨ller" is text), a stacked fraction (a raised digit before a baseline one), a raised run written `^(...)` (`assemble_tables.flattened_cells`). Error severity: no Accept, and `rebuilt_grid` keeps the image until those cells are LaTeX | required |
+| `table.math` | `flattened_maths` | a grid read from the PDF ("Use the grid read from the PDF") has a cell whose math its text gives flat: an arrow over a symbol, another accent (a combining mark or spacing accent) on a word of at most three letters (an accented word such as an OT1 font's "Mu¨ller" is text), a stacked fraction (a raised digit before a baseline one), a raised run written `^(...)` (`assemble_tables.flattened_cells`). Error severity: no Accept, and `rebuilt_grid` keeps the image until those cells are LaTeX | required |
 | `table.edge_text` | `text_at_edge` | layout left a line of the table's own text size right under its box, starting where a column starts (`REASON_EDGE_TEXT`, `tables._edge_text`): probably the rest of a wrapped cell the box ended a line early. The grid and the crop both lack it, so no second reading can differ | required |
 | `table.math` | `invalid_latex` | a math cell's LaTeX fails a validator (error severity; the cell shows its text) | required |
 | `table.math_symbols` | `symbol_mismatch` | a math cell's letters, digits or Greek letters differ from the PDF glyphs in its place; unlike an equation, with their case (5 mW is not 5 MW) and, unless the MathML stacks digits (a fraction, a root, scripts above and below), its numbers as written (6.67 is not 66.7, 10^-31 is not 10^-13; a text layer that runs a flattened exponent into its base, "1024" for 10^{24}, still agrees) | required |
 | `table.math_signs` | `sign_mismatch` | a sign or relation in a math cell differs (the equation step's `compare_signs`; an en dash between digits in the PDF cell counts as a minus sign, the raise of 10^-18 lost) | required |
 | `table.math_style` | `style_mismatch` / `style_cosmetic` | a meaning-level letter style (a bold vector read as plain) / a cosmetic one | optional note / optional note (a style is a heuristic about a font, as an equation's) |
-| `table.source` | `local_grid` | no model answer was usable: the proposal is the local grid | required |
-| `table.row_headers` | `row_headers_dropped` | the model marked a column after data cells as row headers that are not labels, so the row headers to its left were dropped too | optional note |
+
+Older results also carry these codes, which no conversion gives now and the review screen still
+explains: `table.source` `local_grid`, `table.fallback_reading` `fallback_not_reread`, `table.kind`
+`numbers_not_a_table` (all required), `table.kind` `written_as_text` and `table.row_headers`
+`row_headers_dropped` (optional), and the reasons `table_not_rebuilt`, `not_data_table`,
+`invalid_table` and `model_<outcome>` of a table kept as its image.
 
 **The cell-text bijection.** The words compared are numbers (with a minus sign glued to
 them at the start, or after a space, an opening bracket, a colon, a semicolon, a comma or
@@ -635,28 +599,14 @@ layer, so math read into an empty cell was invented.
 
 ### Status and review tier
 
-First matching rule wins:
-
-| # | Condition | Status | `reason` | Tier |
-|---|---|---|---|---|
-| 1 | rebuilding off | FAILED | `table_not_rebuilt` | required (image kept) |
-| 2a | the answer kept says it is not a data table, but the grid read from the PDF is a grid of numbers (`numeric_grid`: half its cells below the first row hold a digit; the number a cell opens with as a list item, "3. ____", is a label and is not counted) | NEEDS_REVIEW, the local grid with the header rows layout found | (check `table.kind` `numbers_not_a_table`) | required |
-| 2 | the answer kept says it is not a data table | ACCEPTED, the grid read from the PDF (`is_data` False) written as its text in reading order | (check `table.kind` `written_as_text`) | optional |
-| 2b | ... and there is no grid read from the PDF to write (none, no text, flattened math) | ABSTAINED | `not_data_table` | required (image kept) |
-| 3 | no usable answer, a local grid exists | NEEDS_REVIEW, the local grid with the header rows layout found | (check `local_grid`) | required |
-| 3b | no usable answer, no local grid | FAILED | `model_<outcome>` or `invalid_table` | required (image kept) |
-| 4 | every check passed | ACCEPTED | | none |
-| 5 | only notes failed (`whitespace_differs`, `style_cosmetic`, `row_headers_dropped`, `written_as_text`) | ACCEPTED | | optional |
-| 6 | otherwise | NEEDS_REVIEW, the model's grid | | required |
-
-The model gives no confidence: the checks decide, so `Fix.confidence` is None. A table
-waiting for review is written as rebuilt (like an equation waiting for review);
-rejecting it keeps the image. The review screen shows the proposal beside the crop and
-the local grid (`Element.table`), with the failing checks named (tables-review work).
+Every check passed: ACCEPTED, no review. Only notes failed (`core.triage.REASONS`:
+`whitespace_differs`, `style_cosmetic`): ACCEPTED, optional. Otherwise NEEDS_REVIEW, required: the
+proposal is written as it is, like an equation waiting for review, and rejecting it keeps the image.
+The review screen names the failing checks beside the picture.
 
 ### Output
 
-A grid that is not a table of data (rule 2) is written as its cells' text in reading
+A grid that is not a table of data (`is_data` False) is written as its cells' text in reading
 order (`assemble_tables.text_html`), keeping what goes together: two columns whose every
 row is a short term and its text as a description list (`<dl>`), cells that are all
 short terms as a list, anything else one paragraph per cell; its "Table N" caption comes
@@ -721,7 +671,7 @@ shape the step writes.
 
 | File | What it covers |
 |---|---|
-| `tests/test_steps_table.py` | every route and tier with recorded JSON answers (`FakeVisionClient`), the bijection (misread, dropped, duplicated, invented, moved, signs, symbols, case, spacing), grid agreement, math cells (MathML, symbols, signs, style, invalid LaTeX), the header policy, placement, the local-grid fallback, budget, the request (no table words, fenced context), model HTML and script in cells escaped, the recorded real answers and a misread in each, a whole conversion, axe on every shape (`browser`) |
+| `tests/test_steps_table.py` | rows to a grid (placement, math cells, the header policy), the checks against the PDF's words (moved, dropped and changed words, grid agreement, spacing), recorded real answers, HTML and script in cells escaped |
 | `tests/test_assemble_tables.py` | the scroll box and tab stop, the width estimate, the caption kept, the HTML table rules, axe and 320 px reflow in Chromium (`browser`) |
 | `tests/test_table_html.py` | the serialiser (contracts work) |
 
@@ -734,7 +684,7 @@ described in docs/web.md "The table card" and "Rough edges"):
   (a data table with a proposal, no failed check of any kind, no structural problem, no math the
   PDF gives flat; `review.is_clean_table`) is accepted with every other such table in one write.
   A table with a finding, kept as an image or written as text is never swept in.
-- **This grid is not a table.** The reviewer's version of the table step's `written_as_text`: the
+- **This grid is not a table.** The
   grid read from the PDF's own words (else the proposal's) is written as text, one cell after
   another (`assemble_tables.text_html`). Refused for a grid with no text or flattened math.
 - **A math cell read by the model.** The equation step reads the cell's crop (its box, or the
@@ -745,35 +695,29 @@ described in docs/web.md "The table card" and "Rough edges"):
 
 ## Math cells from glyphs
 
-The table step's model reads a table once and writes a cell's math as LaTeX when it sees it. A
-table of a TeX paper has a second reader for the cells whose glyphs say they are math:
+In an older result of a TeX paper, a cell whose glyphs say it is math has a reading of its own:
 
 1. **Layout** (`layout._cell_maths`, TeX-made PDFs only, not a rotated table). The glyphs of a cell are read as a row of
    their own by the rules that find inline math in a line of prose (`_inline_runs`: a math font, an italic variable with an
    operator, a script, a relation with operands). A cell counts when one run covers everything in it (a cell with words and
    a formula, a bare number, a cell of several lines such as a stacked fraction, a table with more than 60 such cells are
-   left to the table step), a lone italic letter alone in a cell is a variable, and a cell of only math-symbol glyphs (up to
+   left alone), a lone italic letter alone in a cell is a variable, and a cell of only math-symbol glyphs (up to
    four, in a font of `layout._MATH_SYMBOL_FONT`: a `\checkmark` or `\times`, which has no run because a symbol needs an
    operand beside it) is one formula (its marks must equal the cell's text; a bullet of the plain Symbol face and the Dingbats
    fonts are not math, and nothing outside a table is taken this way). The cell becomes an inline equation
    element of the table (`parent_id` = the table, reason `table cell maths`) with its crop; `TableCell.equation_id` names
-   it. Layout does not read the tables flag: `run.py` drops these elements (`table_math.without_cell_equations`) when
-   tables are off, because the table stays a picture and nothing would write them.
+   it. Only stored results have such cells: the page reader writes a cell's maths into the cell.
 2. **The equation step** reads the cell's crop like any inline equation (its glyph checks, its flags, its place in the
    review). The line shown around the cell and the glyphs beside it are cut to the cell's own column
    (`layout.line_across`). Nothing is guessed in layout: a cell is only marked.
 3. **One source per cell** (`pipeline/table_math.py`). A glyph belongs to one cell (the cell boxes of a detected grid overlap
    by a few points: the one it overlaps most), and a cell becomes an equation only when the letters and digits of the glyphs
-   equal the cell's own text. After the steps, `settle` (called by `run.py`) drops the equation of a table that is not written
-   as a table (kept as a picture, abstained, a grid of another size: no review item for something nothing shows) and, where
-   the table step's LaTeX for a cell differs from the equation's reading (canonical comparison), makes the equation a required
-   decision with a failed check `table.cell_reading`, so neither reading is kept silently. When the page is written
+   equal the cell's own text. When the page is written
    (`assemble.render_html` and every re-render of the review screen) the cell shows its equation's current LaTeX and MathML,
    also when the equation is flagged for review (it has its own decision, as an inline formula of a paragraph has), so a
    reviewer's edit or accept of the equation is the cell's in the HTML, Word, EPUB, Canvas and the record, which are made
-   from it. A failed, abstained or rejected equation leaves the cell as the table step wrote it; the cell's text, header and
-   span never change, and the equation elements of cells are not written on their own. After the steps the stored grid
-   holds each equation's reading (`table_math.adopt`), so the table card, an edit and the page start from the same cell.
+   from it. A failed, abstained or rejected equation leaves the cell as its table has it; the cell's text, header and
+   span never change, and the equation elements of cells are not written on their own.
    **A cell and its equation are edited as one**: LaTeX typed into the cell on the table card is written to the equation
    with the same checks (`web.review._written_through`), and an edit of the equation is written to the cell; each is its own
    recorded change of the same write, so Undo takes both back, and the page, every re-render of the review screen and the

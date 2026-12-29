@@ -212,7 +212,7 @@ ROWS: tuple[CheckLine, ...] = (
     # --- the file as opened, and the reviewer's edits
     # the last pages of a repaired PDF are empty
     _page("file_cut_off", "required", holds="the PDF itself, which looks cut off"),
-    # formulas set in a font that stores some characters under the wrong name
+    # formulas set in a font that stores some characters under the wrong name (older results only)
     _document("signs_misnamed", "optional", not_checked=True),
     # a PDF that had to be repaired when opened
     _document("file_repaired", "optional"),

@@ -225,9 +225,9 @@ the student's page too, and is said to be approximate. The marks it makes where 
   made later (`omitted_note_deferred`) and the ones with no place at all (`omitted_note_unplaced`,
   a page with no block, or a block whose card was not made), so a flagged page never loses the
   decision without a count.
-- **No ink check on a page read from its picture.** The image-page pass's check for ink no block
-  accounts for also ran here until pipeline 0.5.37 and left the optional note above. It found 0 of 3
-  real losses and raised 28 false flags (OP-46 step 1), so it runs on the image-page path only.
+- **No ink check on a page read from its picture.** A check for ink no block accounts for ran
+  until pipeline 0.5.37 and left the optional note above. It found 0 of 3 real losses and raised 28
+  false flags (OP-46 step 1), so it is gone.
 - **The text-layer check.** `pipeline/page_reader_layer_check.py` compares, at $0, the words of
   each page the reader built with the page's own text layer. Page furniture is left out (the
   lines layout's own ledger let go of, and page digits alone at the edge), and so are maths runs

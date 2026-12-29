@@ -34,10 +34,8 @@ ENTRY = "s15_charts_figures"
 # scans on request, the second look), as they were when they were last tried on documents.
 UNRECORDED = {
     "equation-66136423",
-    "equation_line-4e07e581",
     "equation_notation-a19c76fc",
     "figure_exam_part-bfadbd3d",
-    "image_page-e6e1985e",
     "second_look-5cebd8b8",
 }
 

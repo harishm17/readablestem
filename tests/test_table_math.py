@@ -186,19 +186,3 @@ def test_a_failed_or_rejected_reading_leaves_the_cell_as_it_is():
     for status in (Status.FAILED, Status.ABSTAINED, Status.REJECTED):
         out = merged([table_fix(model_grid()), equation_fix(status)])
         assert out["p1-e1"].table.grid.cells[2].latex is None
-
-
-# ------------------------------------------------------------------ settle
-
-
-def settled(fixes: list[Fix], elements: list[Element] | None = None):
-    elements = elements or [table(local_cells()), cell_equation()]
-    return table_math.settle(elements, {f.element_id: f for f in fixes})
-
-
-def test_a_table_reading_that_differs_from_the_equations_makes_the_equation_a_decision():
-    own = TableCell(row=1, col=0, text="m", latex="\\mu", mathml=MATHML)
-    _, fixes = settled([table_fix(model_grid(own)), equation_fix(latex="m")])
-    flagged = fixes["p1-e2"]
-    assert flagged.review == "required" and flagged.status is Status.NEEDS_REVIEW
-    assert any(c.code == "differs_from_table_reading" and not c.passed for c in flagged.checks)

@@ -18,7 +18,7 @@ links, language, colour, notation memory) are described in docs/web.md and docs/
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable, Iterator, Sequence
+from collections.abc import Iterable, Iterator
 from datetime import date
 from enum import StrEnum
 from typing import TYPE_CHECKING, Any, Literal
@@ -133,7 +133,7 @@ IMAGE_PAGE_ORIGINAL_REASON = "image page original"
 IMAGE_PAGE_NO_BOX_REASON = "image page box unusable"
 IMAGE_PAGE_NO_CROP_REASON = "image page inline"
 # A display equation of a page the page reader built whose page has no text layer and whose box
-# is usable (`image_page._add_equation`, mode "untyped"): the reader's LaTeX (`page_latex`) is the
+# is usable (`image_page._add_equation`, not `typed`): the reader's LaTeX (`page_latex`) is the
 # proposal and the equation step's crop reading checks it (`equation_step._serve_reader_reading`).
 # Without this reason the crop is the proposal. Reading it again replaces it with the next one.
 IMAGE_PAGE_READER_PROPOSAL_REASON = "image page reader proposal"
@@ -144,13 +144,9 @@ IMAGE_PAGE_READER_REREAD_REASON = "image page reader reread"
 # Whose reading `EquationFix.other_latex` is: the crop's (the reader's reading is the proposal), or
 # the page reader's (the crop's reading is the proposal, once read again).
 OtherSource = Literal["crop", "page_reader"]
-# Every element read from an image page whose last reader was not the configured page model
-# (the router's fallback answered): nothing else read the page, so what was made of it asks
-# (`fallback_not_reread`).
-IMAGE_PAGE_FALLBACK_REASON = "image page read by the fallback model"
-# A figure element standing for a stretch of the page's ink that no block of the reading
-# accounts for (`pipeline.image_page_omission`): its region is cropped, and it is a required
-# decision that says the reading left something out.
+# A figure element standing for a part of the page the reading left out
+# (`image_page.add_omitted_region`): its region is cropped, and it is a required decision that
+# says so.
 IMAGE_PAGE_OMISSION_REASON = "image page omission"
 
 # `Fix.reason` of a heading fix that is not a heading: its text is the same as the heading
@@ -266,14 +262,6 @@ class ModelCall(BaseModel):
         return self.model_copy(update=nothing | {"shared": True})
 
 
-def answered_by(calls: Sequence[ModelCall]) -> str | None:
-    """The model that gave the answer of a request made with fallback: the last call that
-    answered, else the last call; None without calls."""
-    answered = [c for c in calls if c.outcome == "ok"]
-    last = answered[-1] if answered else (calls[-1] if calls else None)
-    return None if last is None else last.served_model
-
-
 class EquationFix(BaseModel):
     latex: str
     mathml: str  # presentation MathML, <math> root, display attribute set
@@ -342,10 +330,8 @@ class TableCell(BaseModel):
     mathml: str | None = None
     header: Literal["col", "row"] | None = None
     bbox: BBox | None = None
-    # Layout found maths in this cell from its glyphs (`pipeline.layout._cell_maths`) and made it
-    # an inline equation element of the table: its id. The equation step reads the cell's crop
-    # like any inline equation, and the page writes what it read into the cell
-    # (`pipeline.table_math`).
+    # Stored results only: this cell is an inline equation element of the table, with its own fix:
+    # its id. The page writes the equation's reading into the cell (`pipeline.table_math`).
     equation_id: str | None = Field(default=None, exclude_if=lambda v: v is None)
     # Words of `text` the source sets in bold, italic or a fixed-pitch face (a Word or LaTeX
     # table; `strong`, `emphasis`, `code`, `highlight` runs, offsets into `text`), or that a page
@@ -389,11 +375,11 @@ class TableGrid(BaseModel):
     itself (`TableCell.header`). `caption` is the "Table N ..." text found beside the
     table, None when there was none (never invented). `is_data` is False for a layout
     table (text arranged in boxes), which is not written as a data table. `source`:
-    "local" when built from the PDF's own words and drawn lines, "model" when the table
-    step's model answer was used.
+    "local" when built from the PDF's own words and drawn lines, "model" when a model
+    read it.
 
-    `header_source` says where the header rows and columns came from: "model" (the table
-    step's model marked the header cells), "layout" (the header rows the reader of the PDF
+    `header_source` says where the header rows and columns came from: "model" (the model
+    that read the table marked the header cells), "layout" (the header rows the reader of the PDF
     found itself: a ruled line under the row, a gap, a header the table reader marked),
     "source" (the Word or LaTeX file marks them), "reviewer" (a person chose them on the
     table card) or "none" (no header cell and no evidence for one: a person decides). None in
@@ -955,7 +941,7 @@ class GlyphContext(BaseModel):
     (`GLYPH_STYLE_CODES`). `span`: the glyphs under the element's box. `before` and `after`: an
     inline equation's neighbours on its row, left and right of the box, nearest first, the
     glyphs a reading that reaches past the box may cover (`text_layer_compare.extend_text_layer`).
-    Written by `layout.line_glyphs`; None on an element nobody read the glyphs of."""
+    Only results stored before 2026-12-29 hold it; None on an element converted since."""
 
     span: str = ""
     before: str = ""
@@ -1096,9 +1082,8 @@ class Element(BaseModel):
     # checks of a reading against the PDF (`GlyphContext`). None when nobody read them.
     glyphs: GlyphContext | None = Field(default=None, exclude_if=lambda v: v is None)
     # Equations: drawing ink lies in or against the box (a drawn shape layout reads as part of a
-    # diagram, or a figure's box), recorded by layout for the decision on a box the model says
-    # is no equation (`pipeline.not_equation`): characters set in a drawing are its labels, not
-    # running text. False: none (and every element made before this field).
+    # diagram, or a figure's box), recorded by layout. Nothing reads it now; stored results
+    # carry it.
     ink_near: bool = Field(default=False, exclude_if=lambda v: not v)
     # Equations, only on a page the page reader built: its LaTeX reading of this span (a second
     # reading, never output text), and "span" when it has one. ("layout" was written by the
@@ -1517,7 +1502,7 @@ class SecondLookSummary(BaseModel):
 
 
 class ImagePageRecord(BaseModel):
-    """What the image page pass did for one page (ADR 0007). Content-free: a code, counts,
+    """What reading one page from its picture gave (ADR 0007). Content-free: a code, counts,
     cost. `outcome` is "converted" or why the page stayed an image: a `ModelCall.outcome`
     code ("refused", "invalid_output", "timeout", "api_error", "budget_exceeded"), "empty"
     (no usable block), "no_image" (the page could not be drawn) or "error"."""
@@ -1534,10 +1519,10 @@ class ImagePageRecord(BaseModel):
     # The blocks by kind ("paragraph": 4) as the model gave them, and what became of them.
     by_kind: dict[str, int] = Field(default_factory=dict)
     illegible: int = 0  # "[illegible]" markers in the page's text
-    low_confidence: int = 0  # blocks the model called medium or low
+    low_confidence: int = 0  # (older results) blocks the model called medium or low
     kept_as_image: int = 0  # blocks whose LaTeX, grid or box could not be used
     omitted: int = 0  # regions of ink the blocks leave out: each a required decision
-    recovered: int = 0  # blocks read from a picture of a left-out region (not in `omitted`)
+    recovered: int = 0  # (older results) blocks read from a left-out region's picture
     required: int = 0  # required decisions the page's blocks start with
     optional: int = 0  # optional notes the page's blocks start with
     # "page_reader" for a page the page reader read (`pipeline.page_reader_pass`; older stored
@@ -1592,8 +1577,8 @@ class PageRoute(BaseModel):
 
 
 class ImagePagesSummary(BaseModel):
-    """The image page pass for a document (ADR 0007). Content-free; `cost_usd` is also in
-    `DocumentStats.cost_usd`."""
+    """The pages of a document read from their pictures (ADR 0007). Content-free;
+    `cost_usd` is also in `DocumentStats.cost_usd`."""
 
     pages: int = 0  # pages the model was asked about
     converted: int = 0
@@ -1749,7 +1734,7 @@ class DocumentResult(BaseModel):
     page_order: PageOrderSummary | None = Field(default=None, exclude_if=lambda v: v is None)
     # The pages the page reader takes and why (`PageRoute`); left out of the JSON when none.
     page_routes: list[PageRoute] = Field(default_factory=list, exclude_if=lambda v: not v)
-    # The image page pass (ADR 0007); None when the flag was off, and left out of the JSON.
+    # The pages read from their pictures (ADR 0007); None when none was, and left out of the JSON.
     image_pages: ImagePagesSummary | None = Field(default=None, exclude_if=lambda v: v is None)
     # The second look at the finished pages; None when the switch was off or no page was read
     # from its picture.

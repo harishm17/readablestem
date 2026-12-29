@@ -104,8 +104,8 @@ SOURCE_ROWS = (
     # scanned or handwritten page: a failed or abstained reading, a failed check, confidence
     # under the bar
     Source(PIPELINE, DOUBT, None, frozenset()),
-    # layout doubts a paragraph or list item: right-to-left words, or option labels
-    # (`pipeline.notices.text_decisions`); or the finished page lacks an element's words
+    # doubts about a paragraph or list item: right-to-left words, or option labels
+    # (stored results only); or the finished page lacks an element's words
     # (`pipeline.notices.not_on_page_decisions`), or the reading of a page lacks lines of the
     # PDF's own text that hold maths (`pipeline.page_reader_layer_check`)
     Source(
@@ -403,9 +403,7 @@ REASONS: tuple[Reason, ...] = (
         "invalid_table",
         "table_not_rebuilt",
         "not_data_table",
-        # The main model's "not an equation" goes back to the PDF's words or a figure and asks
-        # nobody (`pipeline.not_equation`); a fix with this reason that is left asks: a table's
-        # cell, a mark inside a line with no characters, a verdict only the cheap model gave.
+        # The crop reader says the box is no equation, and no page reading stands in for it.
         "not_equation",
         "low_confidence",  # an abstained answer with nothing in it
         "crop_error",

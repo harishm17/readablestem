@@ -154,9 +154,7 @@ _SCHEMA_MODULES = frozenset(
     for name in (
         "equation_step",
         "figure_step",
-        "table_step",
         "page_order",
-        "image_page",
     )
 )
 # How long a child that closed its socket may take to exit before it is called stuck.

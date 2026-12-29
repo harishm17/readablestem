@@ -456,7 +456,7 @@ CHECK_MESSAGES: dict[tuple[str, str], str] = {
         "The column of row labels could not be used as headers, because it comes after data "
         "cells. Check that each value can still be found by its row."
     ),
-    # The grid has the header rows the PDF's layout shows, or none (`table_step.layout_headers`):
+    # The grid has the header rows the PDF's layout shows, or none (older results only):
     # the sentence names no header, and `no_headers` asks for the choice when there is none.
     ("table.source", "local_grid"): (
         "The rows and columns of this table come from the PDF's own text. Compare them with the "
@@ -638,7 +638,7 @@ REASON_MESSAGES: dict[str, str] = {
     "model_skipped": NOT_CONVERTED_ITEM,
     # Heading step
     "heading.empty_text": "This heading has no text, so it cannot be used as a heading.",
-    # A paragraph or list item layout doubts (`pipeline.notices.text_decisions`): the proposal
+    # A doubt about a paragraph or list item (`pipeline.notices.TEXT_REASONS`): the proposal
     # is its own text, as the PDF gives it.
     "text.rtl_order": "This text reads right to left (Arabic or Hebrew), and the PDF may store "
     "its words in another order. Check that the order is right.",

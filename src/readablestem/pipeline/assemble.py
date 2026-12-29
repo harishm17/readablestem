@@ -428,7 +428,7 @@ STORED_TEXT_NOTE = (
     "This page is not converted yet. The text below is only the words stored in the PDF: "
     "maths, tables and pictures may be missing or in the wrong order."
 )
-# Writing on a page converted from an image that the reading left out (`image_page_omission`).
+# Writing on a page read from an image that the reading left out (`image_page.add_omitted_region`).
 OMITTED_NOTE = "Writing on the page that is not in the text."
 # A page converted from an image of it (ADR 0007): the note at its start and the toggle that
 # shows the original. The notice is the author's wording; it assists, it does not say the
