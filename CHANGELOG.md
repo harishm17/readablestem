@@ -1,5 +1,26 @@
 # Changelog
 
+## Unreleased
+
+- Word export: a binomial coefficient is no longer written as a fraction with a line. The lines between the
+  columns and rows of a matrix are kept, and so are the numbers in front of a nuclide.
+- The check of a typed page against the file's own text also sees a sign or a number that was changed at the start or
+  the end of a line (“-5” read as “5”), and a sign that was changed in a table.
+- When neither of the two checks of a typed page could be made, you are asked to compare that page with the original.
+  Neighboring pages are one question. When only one could be made, a note says which.
+- When the second look at a page finds more than it can list, a note says that there was more.
+- A page that lies sideways is compared with the file's own text like any other. Text that was missing from its
+  reading is put back or pointed out.
+- When a figure could not be looked at again up close, a note on it says that its description comes from the first
+  reading.
+- A table that goes on over a page break has its column headers on every page again, and the later part is
+  named “…, continued”.
+- Word files: headings, quotations, code, definitions and tables inside a table cell or a note are read. They were
+  left out, and the count of words not read said 0. That count now includes every word that is not on the page.
+- Word and LaTeX files: words beside a formula in a table cell keep their signs. “25% off $80” lost the % and the
+  $, and “file_name” its underscore, on the page, in Listen, in Word and in EPUB. The same holds for a
+  cell you edit.
+
 ## Pipeline 0.5.45, render 21, speech 12 (2026-12-28): whole files read from start to end
 
 - The lines of one worked equation are “line 1, line 2”, no longer “row 1, row 2”, so a derivation does not
