@@ -95,7 +95,7 @@ class Settings(BaseSettings):
     # How many equation, figure and table steps of one conversion run at once (model calls
     # are I/O-bound; each holds a worst-case spend reservation while its request is out).
     # Most of a conversion is waiting for answers, so this decides how long it takes
-    # (docs/deploy.md, "Concurrency").
+    # (docs/deploy-railway.md, "Concurrency").
     # A step whose reservation does not fit under a cap waits for another's to settle
     # (`core.budget.JobBudget.reserve`), and a 429 pauses every request of the process
     # for the provider's retry-after (`models.base.RateGate`). Eval runs keep
@@ -145,12 +145,12 @@ class Settings(BaseSettings):
     max_usd_per_job: float = Field(default=6.0, gt=0)
     # 1200: a 100-page document of our own densest test pages (equations, figures, tables on
     # most pages) made 652 calls with the offline client, and real Claude documents 2 to 2.7
-    # a page (docs/deploy.md, "Sizing"); the old 400 would have stopped it at 61 pages.
+    # a page (docs/deploy-railway.md, "Spend limits"); the old 400 would have stopped it at 61 pages.
     max_model_calls_per_job: int = Field(default=1200, gt=0)
     # A job's caps are also at most this much per page of the upload (web.worker.job_caps),
     # so a short document cannot use a long one's allowance. A call's worst-case reservation is
     # up to about $0.14, and as many are held at once as the cap allows
-    # (`ops.limits.affordable_concurrency`; docs/deploy.md, "Spend limits").
+    # (`ops.limits.affordable_concurrency`; docs/deploy-railway.md, "Spend limits").
     max_usd_per_page: float = Field(default=1.0, gt=0)
     max_model_calls_per_page: int = Field(default=80, gt=0)
     max_pages_per_job: int = Field(default=100, gt=0)
@@ -165,7 +165,7 @@ class Settings(BaseSettings):
     # Word and PowerPoint uploads (T3-30): converted to a tagged PDF by LibreOffice in a
     # sandboxed child process (`web.office_convert`). Taken only when LibreOffice is
     # installed (the production image has it only when built with INSTALL_LIBREOFFICE=true,
-    # docs/deploy.md); SOFFICE_PATH names the program when it is not `soffice` on PATH.
+    # docs/deploy-railway.md); SOFFICE_PATH names the program when it is not `soffice` on PATH.
     office_input_enabled: bool = True
     soffice_path: str | None = None
     # How long LibreOffice may take for one file, in seconds (it is killed after that).

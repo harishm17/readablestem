@@ -49,8 +49,8 @@ for those.
 
 ## What the design assumes
 
-The threat model, every control with the test that exercises it, and the findings of the
-pre-launch audit are in [docs/security.md](docs/security.md).
+The threat model, the controls and what must hold in each, and the risks that remain are in
+[docs/security.md](docs/security.md).
 
 These are design statements that the tests exercise; they are not guarantees.
 

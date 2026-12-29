@@ -42,7 +42,6 @@ def test_actions_are_pinned_to_commit_shas(path):
 @pytest.mark.parametrize(
     "path",
     [
-        "docs/deploy.md",
         "docs/deploy-railway.md",
         "docs/operations.md",
         "Dockerfile",

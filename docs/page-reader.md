@@ -317,7 +317,7 @@ heading's level, a lost block, how a formula is spoken), which no check of the r
   instructions come after it. So the provider reads the picture from its prompt cache, at a tenth of
   the price, when the check comes within five minutes of the reading: the last pages of a document
   (`page_reader_pass.SHARED_PAGES`), which is every page of one of up to about 40. That needs the
-  same model and effort for both. [deploy.md](deploy.md) has what a page costs and what the limits
+  same model and effort for both. [deploy-railway.md](deploy-railway.md) has what a page costs and what the limits
   then cover.
 - **What was measured (2026-12-29).** The pass mark was written down first: at least 25 found and at
   most 3 false alarms. On 35 versions of pages in which graders had confirmed a serious error it
@@ -360,8 +360,8 @@ There is none to choose with. `FEATURE_PAGE_READER`, `PAGE_READER_SCANS` and `PA
 true by default, and a start that sets one of them to false is refused with a sentence that says to remove
 it. `FEATURE_IMAGE_PAGES` decides about pages with nothing typed on them
 (`reader_route.takes`). The names stay because the privacy page's rows (`page_reader`,
-`page_reader_scans`, `page_reader_typed`) are dated by them. "Large documents with every
-page read" in [deploy.md](deploy.md) has what a 100-page document asks for with it on.
+`page_reader_scans`, `page_reader_typed`) are dated by them. "Spend limits" in
+[deploy-railway.md](deploy-railway.md) has what a 100-page document asks for with it on.
 The model is `claude-sonnet-5-6` unless `ANTHROPIC_STEP_MODELS` names another for `page_reader`
 (the close-up included). A page or a close-up another model refuses is asked once more, the same
 request, of `claude-opus-5-6`; the page is recorded under the model that answered, its close-ups

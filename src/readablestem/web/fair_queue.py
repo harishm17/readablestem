@@ -23,7 +23,7 @@ now whatever came behind it (a second long one, one whose own account's share or
 in use), and what it will need stays set aside; it is first in line when the other one ends, so
 it does not starve. A LaTeX file, or a Word file read from the file itself, converts alone, and
 nobody passes it: its sandbox counts this service's threads against a limit worked out when it
-starts (docs/security.md, "Limits"), and the threads of a second document leave pandoc no room for
+starts (docs/security.md, "Landlock backend"), and the threads of a second document leave pandoc no room for
 its own (LaTeXML starts none). `replay` plays the same rule forward for the place and the wait
 the job page gives.
 """

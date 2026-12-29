@@ -466,7 +466,7 @@ in production since the owner's decision of 2026-10-21.)
 
 The worst-case reservation of a table call is $0.53, so `ops launch-check` (`ops/limits.py`) asks
 for a `MAX_USD_PER_PAGE` of at least $0.53 and warns about a `MAX_USD_PER_JOB` that cannot hold
-eight calls at once beside the pages' own cost ([deploy.md](deploy.md)). A table costs about one
+eight calls at once beside the pages' own cost ([deploy-railway.md](deploy-railway.md)). A table costs about one
 cent: $0.0123 on the table gold ($2.26 in all), and $0.008 a call on the corpus
 (`data/eval/cost-corpus.json`, 44 calls).
 

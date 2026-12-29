@@ -155,9 +155,8 @@ uv run readablestem serve   # http://127.0.0.1:8000, sign in at /dev-login
 ```
 
 Settings are listed in [`.env.example`](.env.example) and explained in
-[docs/web.md](docs/web.md). Deployment on Railway is in
-[docs/deploy-railway.md](docs/deploy-railway.md); the spend limits, sizing and sign-in
-clients behind it are in [docs/deploy.md](docs/deploy.md). To host your own copy elsewhere,
+[docs/web.md](docs/web.md). Deployment on Railway, with the spend
+limits, sizing and sign-in clients, is in [docs/deploy-railway.md](docs/deploy-railway.md). To host your own copy elsewhere,
 build the `Dockerfile` and give it a Postgres database and those settings.
 `uv run readablestem ops launch-check` lists the checks a deploy has to pass.
 

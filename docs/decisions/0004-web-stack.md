@@ -47,7 +47,7 @@ Drafted from what the repository shows; the author confirms or edits.
 - **Harder.** The worker shares a process and a CPU allowance with the web pages, and
   min-instances=1 with CPU always allocated is a standing cost. Postgres holds the
   uploaded documents, so its backups hold them too; the retention window and the privacy
-  page have to agree (`docs/deploy.md`). Scaling past a few instructors would mean moving
+  page have to agree (`docs/deploy-railway.md`). Scaling past a few instructors would mean moving
   the worker out of the web process.
 - **When to revisit.** When conversions slow the pages down, or use outgrows a handful of
   instructors.
