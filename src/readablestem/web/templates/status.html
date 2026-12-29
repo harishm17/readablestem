@@ -9,7 +9,7 @@
 {% endblock %}
 {% block content %}
 <h1>Service status</h1>
-<p class="status-checked" id="status-checked">Checked at {{ checked_at|utc }}. <a href="/status{{ '?refresh=1' if refresh else '' }}">Check again</a>{% if refresh %}. This page refreshes itself every minute: <a href="/status">stop refreshing</a>.{% else %}, or <a href="/status?refresh=1">refresh it every minute</a>.{% endif %}</p>
+<p class="status-checked" id="status-checked">Checked at {{ checked_at|utc }}. <a href="/status{{ '?refresh=1' if refresh else '' }}">Check again</a>{% if refresh %}. This page refreshes itself every minute: <a href="/status">stop refreshing</a>.{% else %}, or <a href="/status?refresh=1">refresh&nbsp;it&nbsp;every&nbsp;minute</a>.{% endif %}</p>
 <dl class="limits-list">
   <div><dt>Service</dt><dd>{% if database_ok %}<span class="state" aria-hidden="true">✓</span>Up{% else %}<span class="state" aria-hidden="true">⚠</span>Having problems: the database is not answering. Please try again later.{% endif %}</dd></div>
   {% if database_ok %}
