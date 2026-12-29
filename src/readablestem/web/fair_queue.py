@@ -25,7 +25,7 @@ it does not starve.
 
 A LaTeX file of at most `LATEX_BESIDE_PAGES` pages may convert beside a PDF, on either side of it.
 A longer one converts alone and nobody passes it: LaTeXML has two minutes by the clock, and beside
-a document that keeps the processor busy, on a machine with one, it gets a third to a half of it.
+a document that keeps the processor busy, on a machine with one, it gets a small part of it.
 Two files read from their source never convert together: they take one lock (`sandbox.exclusive`),
 so the second would hold a place and wait. A Word file read from the file itself converts alone,
 like a long LaTeX file: its sandbox counts this service's threads against a limit worked out when
@@ -56,9 +56,9 @@ CONVERSIONS_AT_ONCE = 2
 # short ones, and a long photographed document needs 2 GB when it finishes.
 LONG_PAGES = 20
 # A LaTeX file of more pages converts alone. The pages are an estimate from the length of its text
-# (`source.intake.estimate_pages`), so they follow the work LaTeXML has. Beside a scan of 100 pages
-# on one processor, the slowest file of 5 pages (one `align` of 400 rows) takes 72 s of its 120, one
-# of 7 pages up to 107, and one of 10 pages runs out of time.
+# (`source.intake.estimate_pages`), a rough measure of the work LaTeXML has: real projects of up to 5
+# pages need at most 11 s of processor. A file packed with formulas can need 30 s, and on one
+# processor, beside a scan of 100 pages, runs out of its 120 s by the clock.
 LATEX_BESIDE_PAGES = 5
 # A document that may start does so at once, or at the next poll (`worker_poll_s`, 2 s). One still
 # waiting beside a free place after this is held back: by the money or by the memory.
