@@ -460,7 +460,7 @@ def _is_name(node: ET.Element) -> bool:
 _GROUP_OPENERS = frozenset("([{⟨⌊⌈")
 _GROUP_BARS = frozenset("|\u2016\u2223\u2225")  # the bar, the double bar, divides, parallel to
 _NAME_SCRIPTS = _SCRIPTS | _OVER_UNDER
-# The elements whose children are a row (`eval.equations.INFERRED_MROW_TAGS` and the wrappers it
+# The elements whose children are a row (`formula_tree.INFERRED_MROW_TAGS` and the wrappers it
 # folds into one): a function application can stand between two of their children.
 _ROW_PARENTS = frozenset({"math", "mrow", "msqrt", "mtd", "menclose", "mstyle", "mpadded"})
 _WRAPPERS = frozenset({"mrow", "mstyle", "mpadded"})

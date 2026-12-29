@@ -49,7 +49,6 @@ import xml.etree.ElementTree as ET
 from collections.abc import Callable
 from functools import cache
 
-from readablestem.eval.equations import APPLIED, CHEMISTRY, SPACED, TIGHT, WIDE, WORD
 from readablestem.pipeline.chem_mathml import has_evidence
 from readablestem.pipeline.chem_valence import (
     LONE_PAIR,
@@ -60,6 +59,7 @@ from readablestem.pipeline.chem_valence import (
     never_bonds,
     piece,
 )
+from readablestem.pipeline.formula_tree import APPLIED, CHEMISTRY, SPACED, TIGHT, WIDE, WORD
 from readablestem.pipeline.hyphens import words
 from readablestem.pipeline.speech_nuclides import ELEMENTS, element_symbols, nuclide_words
 from readablestem.pipeline.speech_units import unit_words

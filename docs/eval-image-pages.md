@@ -1,5 +1,7 @@
 # Scanned and handwritten pages read from an image: measurement (2026-10-21)
 
+The scripts and `eval` commands named here are in git at the tag `evals-component-2026-12`.
+
 What [ADR 0007](decisions/0007-image-pages.md) built, how it was measured, what it did, what it
 cost, and what that does and does not say. Two measurements: development material (`data/dev-v2`,
 dev part, turned into synthetic scans; eight public-domain or CC BY-SA real pages) and, once, the
@@ -34,7 +36,8 @@ piecewise definitions). Chosen for variety and for their size, before any run, n
 did on them; prompt and builder were developed on the first pages of these sections (a Haiku
 pilot of 13 pages), so none of this is a clean confirmation set.
 
-**Synthetic scans** (`eval/scan.py`). Each printed page is rendered at 300 dpi, resampled to 150 to
+**Synthetic scans** (`eval/scan.py`, at the tag `evals-component-2026-12` like the other measuring code
+named here). Each printed page is rendered at 300 dpi, resampled to 150 to
 200 dpi, rotated up to 1.5 degrees, shaded towards one edge, tinted, given sensor grain (sigma 4 to 9
 levels), blurred (radius 0.5 to 0.9 px) and saved as a JPEG at quality 55 to 75, then set in a PDF as the
 only thing on the page. Deterministic from the seed (0 here), so the requests, and therefore the

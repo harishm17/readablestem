@@ -1,9 +1,9 @@
-r"""Equation scoring: MathML normalisation, exact match and tree-edit-distance similarity.
+r"""A formula as a normalised MathML tree, so that two readings of it can be compared.
 
-Ground truth is OpenStax presentation MathML. Predictions are either MathML or LaTeX
-(converted by the product's converter, `validate.safe_latex_to_mathml`). Both sides go
-through the same `normalize()` so that differences in markup style do not count as errors,
-while differences in the maths do.
+A reading is MathML or LaTeX (converted by `validate.safe_latex_to_mathml`). Both go through
+the same `normalize()`, so that differences in markup style do not count while differences in
+the maths do. `pipeline.math_canonical` compares two readings by it, and `pipeline.speech`
+reads a formula from it (`for_speech`).
 
 Normalisation (strict, the default):
 1. Drop namespaces, `semantics` wrappers, `annotation`/`annotation-xml`, and
@@ -39,11 +39,8 @@ how the converter marks units, into the one text OpenStax has (`m/s`).
 
 Known gaps (not normalised; see tests/fixtures/sample_latex_predictions.jsonl):
 OpenStax sometimes packs operators into text (`<mtext>time =</mtext>`,
-`<mtext>m/s)(46 s)</mtext>`), which LaTeX writes as text plus `<mo>`. Whether lenient
-mode should split text on operators is an open scoring decision (ADR 0001, question 3);
-this scorer stays as it is, and `eval.equations_v2` (a stream comparison that splits
-packed text and unifies look-alike characters) reports the answer beside it as a labelled
-secondary.
+`<mtext>m/s)(46 s)</mtext>`), which LaTeX writes as text plus `<mo>`. The symbol stream
+(`pipeline.formula_symbols`) splits packed text.
 """
 
 from __future__ import annotations
@@ -52,11 +49,9 @@ import html.entities
 import re
 import unicodedata
 import xml.etree.ElementTree as ET
-from dataclasses import asdict, dataclass
 
 from readablestem.core.mathchars import FUNCTION_APPLICATION, is_name_text, is_positive_width
 from readablestem.core.mathml_intent import ALIGNED_ROWS, CASES, SLASHED, TYPED_EMPTY_CELL
-from readablestem.eval.ted import Node, tree_edit_distance
 
 MATHML_NS = "http://www.w3.org/1998/Math/MathML"
 
@@ -175,7 +170,7 @@ def parse_mathml(source: str | ET.Element) -> ET.Element:
 
 def latex_to_mathml(latex: str, display: str = "inline") -> str:
     """LaTeX -> MathML by the product's converter (`validate.safe_latex_to_mathml`), so a
-    prediction in LaTeX is scored as the student receives it. Raises `MathMLError` when the
+    reading in LaTeX is compared as the student receives it. Raises `MathMLError` when the
     product's converter refuses the input. The import is inside the function because
     `pipeline.speech` imports this module."""
     from readablestem.pipeline.validate import safe_latex_to_mathml
@@ -499,8 +494,8 @@ def normalize(
     source: str | ET.Element, *, lenient: bool = False, for_speech: bool = False
 ) -> ET.Element:
     """Return a normalised MathML tree rooted at <math> (see module docstring).
-    `for_speech` marks the token a function application follows (`APPLIED`); the scores
-    never set it, so the application changes no comparison."""
+    `for_speech` marks the token a function application follows (`APPLIED`); a comparison
+    never sets it, so the application changes no comparison."""
     root = _normalize_node(parse_mathml(source), None, for_speech)
     if root is None:  # pragma: no cover - parse_mathml always returns <math>
         root = ET.Element("math")
@@ -525,75 +520,3 @@ def _serialize(elem: ET.Element) -> str:
     )
     inner = _escape(elem.text or "") if len(elem) == 0 else "".join(_serialize(c) for c in elem)
     return f"<{elem.tag}{attrs}>{inner}</{elem.tag}>"
-
-
-def to_tree(elem: ET.Element) -> Node:
-    """Convert a normalised element into a TED tree. Labels include attributes and text."""
-    label = elem.tag
-    if elem.attrib:
-        label += "[" + ",".join(f"{k}={v}" for k, v in sorted(elem.attrib.items())) + "]"
-    if len(elem) == 0 and elem.text:
-        label += ":" + elem.text
-    return Node(label, [to_tree(child) for child in elem])
-
-
-# ------------------------------------------------------------------------ scoring
-
-
-@dataclass
-class EquationScore:
-    exact_strict: bool
-    exact_lenient: bool
-    ted: int
-    teds: float
-    gold_nodes: int
-    pred_nodes: int
-    error: str | None = None
-
-    def to_dict(self) -> dict:
-        return asdict(self)
-
-
-def score_mathml(pred: str | ET.Element, gold: str | ET.Element) -> EquationScore:
-    """Score predicted MathML against gold MathML."""
-    gold_strict = normalize(gold)
-    gold_tree = to_tree(gold_strict)
-    try:
-        pred_strict = normalize(pred)
-    except MathMLError as exc:
-        return EquationScore(False, False, gold_tree.size(), 0.0, gold_tree.size(), 0, str(exc))
-    pred_tree = to_tree(pred_strict)
-    distance = tree_edit_distance(pred_tree, gold_tree)
-    largest = max(pred_tree.size(), gold_tree.size())
-    return EquationScore(
-        exact_strict=_serialize(pred_strict) == _serialize(gold_strict),
-        exact_lenient=canonical(pred, lenient=True) == canonical(gold, lenient=True),
-        ted=distance,
-        teds=max(0.0, 1.0 - distance / largest),
-        gold_nodes=gold_tree.size(),
-        pred_nodes=pred_tree.size(),
-    )
-
-
-def score_latex(pred_latex: str, gold: str | ET.Element) -> EquationScore:
-    """Convert predicted LaTeX to MathML, then score. Conversion failure scores zero."""
-    try:
-        pred = latex_to_mathml(pred_latex)
-    except MathMLError as exc:
-        gold_size = to_tree(normalize(gold)).size()
-        return EquationScore(False, False, gold_size, 0.0, gold_size, 0, str(exc))
-    return score_mathml(pred, gold)
-
-
-def summarize(scores: list[EquationScore]) -> dict:
-    """Aggregate scores. Rates are over all items, errors included."""
-    n = len(scores)
-    if n == 0:
-        return {"n": 0}
-    return {
-        "n": n,
-        "exact_strict": sum(s.exact_strict for s in scores) / n,
-        "exact_lenient": sum(s.exact_lenient for s in scores) / n,
-        "mean_teds": sum(s.teds for s in scores) / n,
-        "errors": sum(s.error is not None for s in scores),
-    }

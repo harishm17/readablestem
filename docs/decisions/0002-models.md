@@ -28,7 +28,7 @@
   runs on `private-inputs/` keep tracing off.
 
 **Update (2026-10-29).** The default in code is still `MODEL_PROVIDER=openai` with the pair
-above, but production runs `MODEL_PROVIDER=anthropic`: `claude-opus-5-5` (main) and
+above (until 2026-12-22, see below), but production runs `MODEL_PROVIDER=anthropic`: `claude-opus-5-5` (main) and
 `claude-haiku-5-5` (cheap), each the other's fallback, with their own spend-limit defaults
 (`PROVIDER_LIMIT_DEFAULTS` in `config.py`). The decision above is kept as written; the OpenAI
 path still works as an alternative.
@@ -61,7 +61,7 @@ Drafted from what the repository shows; the author confirms or edits.
   confidence intervals for this reason). Document images and the text around them are
   sent to that provider, which the privacy page has to say.
 - **When to revisit.** A price change, a model being retired, or a drop in the eval
-  gate's numbers after a model or prompt change (`readablestem eval gate`).
+  gate's numbers after a model or prompt change (`readablestem eval gate`, removed in December 2026).
 
 **Update (2026-12-22, the 5.6 models).** The owner's decision: the app uses only the 5.6 models.
 `claude-opus-5-6` is the main model; `claude-sonnet-5-6` is the page reader and the cheap role

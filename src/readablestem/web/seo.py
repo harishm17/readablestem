@@ -6,8 +6,8 @@ The public pages are the ones a person can read without signing in. They are lis
 here: the sitemap and llms.txt are both written from `PUBLIC_PAGES`, and every other page
 carries `noindex` (base.html), so a sign-in page, an error page or a job page is never offered
 to a search engine. A page's date is the day its text last changed in git, written to
-`page_dates.json` by `scripts/page_dates.py` (the image has no git history, so the file is
-committed); `tests/test_web_seo.py` fails when a page's files changed after its date.
+`page_dates.json` by `scripts/page_dates.py` at a release (the image has no git history, so the
+file is committed).
 """
 
 from __future__ import annotations

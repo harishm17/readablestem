@@ -248,20 +248,6 @@ def mark_names(latex: str) -> tuple[str, list[str]]:
     return walk(latex), names
 
 
-def plain_names(latex: str) -> tuple[str, list[str]]:
-    r"""`latex` with each `\operatorname` argument that spells a name written `\operatorname{name}`
-    (no star, no spacing commands, no fonts), and the names in order: the reading's own idea of
-    a name, for a scorer that compares two LaTeX sources. Other arguments are written as
-    `mark_names` writes them. A source that holds the placeholder prefix is one the product
-    refuses (`NamesLostError`): no name is read in it and it is returned as it is, so nothing
-    that looks like a placeholder is ever rewritten, and nothing raises."""
-    if _PREFIX in latex:
-        return latex, []
-    marked, names = mark_names(latex)
-    plain = _MARKED.sub(lambda m: "\\operatorname{" + names[_index(m.group(1))] + "}", marked)
-    return plain, names
-
-
 def _local(tag: str) -> str:
     return tag.rsplit("}", 1)[-1]
 

@@ -107,7 +107,7 @@ fails the LaTeX check with the code `unsupported_ce` (check `latex.allowed_comma
 unknown command is still `unknown_command`). The edit box says "The chemistry in \ce{...} is
 outside what this tool can read: write the formula with ordinary LaTeX, or check it for a typo."
 and nothing is saved. The gold side of the eval
-(`gold/arxiv_gold.py`) does not expand it, on purpose (recorded numbers must not move).
+(`gold/arxiv_gold.py`, at the tag `evals-component-2026-12`) does not expand it, on purpose (recorded numbers must not move).
 
 | Supported | Examples |
 |---|---|
@@ -229,16 +229,12 @@ Left as they are: two-letter symbols are spelled "C u"; the ion names ("sulfate"
 
 The speech above is ours. A student's screen reader reads the MathML in the page: NVDA 2026.1
 and JAWS with MathCAT, MathJax and ChromeVox with Speech Rule Engine. `scripts/screenreader_speech.py`
-runs our MathML and the gold's through both and reports where they differ, with a flag for
-whether MathCAT recognized the input as chemistry (it marks `data-chem-formula` or
-`data-chem-equation`; `docs/eval.md`, "Speech under screen-reader engines", has the commands and
-what the numbers do not show). Build the engines once:
+prints what each engine says for an expression. Build the engines once:
 
 ```
 scripts/speech_oracles/build.sh     # MathCAT v0.7.7 from source (rustup into ~/.cargo, no sudo),
                                     # SRE 4.1.5 from npm; into .local/speech-oracles/
-uv run python scripts/screenreader_speech.py --items after.jsonl --gold data/dev-v2/dev \
-  --sections chemistry-atoms-first latex-chemistry
+uv run python scripts/screenreader_speech.py '<math>...</math>'
 ```
 
 `intent` makes MathCAT treat the expression as chemistry; it does not change how a formula is spelled.
@@ -360,7 +356,7 @@ of the MathML, and a reading that says the same chemistry in another shape is wr
 sections 0.560 of the equations are right as chemistry, against 0.135 on the primary
 ([results.md](results.md#earlier-held-out-and-development-results)).
 
-The chemistry scorer is `eval/equations_chem.py` (`exact_chem` in the document task's pairs), a labeled
+The chemistry scorer was `eval/equations_chem.py` at the tag `evals-component-2026-12` (`exact_chem` in the document task's pairs), a labeled
 secondary beside the primary, computed for chemistry gold only. It starts from the symbols stream and
 forgives only spelling: upright, italic, `mtext` or bold letters; a long or a short arrow; box-drawing
 or plain bars; the two delta characters; a number split in two tokens; a closing parenthesis of the
@@ -381,8 +377,7 @@ in git ([history.md](history.md)).
   with electrolysis above and 600 degrees Celsius below", not as "reacts, with ..., to form".
 - **The primary and symbols scorers reward the spelling of the gold**, so a change that is right
   for a reader (the group a bracket's script belongs to, an arrow as an operator) can lower them
-  on gold made by the older converter. `eval/equations_chem.py` is the score for chemistry that
-  does not ("Accuracy"); the primary stays as registered.
+  on gold made by the older converter. The chemistry score does not ("Accuracy"); the primary stays as registered.
 - **The prompt's one `\mathrm` example** (a state symbol with a concentration) is older than the
   `\text` shape the converter now writes, and the table prompt (`models/prompts/table.md`) does
   not teach `\ce`, though `table_step` expands it. A candidate that fixed both (and added states

@@ -1,20 +1,18 @@
-"""eval.render: MathML cleaning, the printable page, image cache, demo wrapper (offline),
-plus Chromium rendering (browser marker)."""
+"""`readablestem demo build`: the page it takes from OpenStax and what the print leaves out."""
 
 from __future__ import annotations
 
-import xml.etree.ElementTree as ET
 from pathlib import Path
 
 import pymupdf
 import pytest
 
-from readablestem.eval import render
-from readablestem.eval.render import (
+from readablestem.cli import demo_page
+from readablestem.cli.demo_page import (
     ImageCache,
+    OpenStaxError,
     PageSource,
     RenderError,
-    clean_mathml,
     printable_html,
 )
 
@@ -59,29 +57,6 @@ def fake_images(tmp_path: Path) -> ImageCache:
     return cache
 
 
-# ----------------------------------------------------------------------- MathML
-
-
-def test_clean_mathml_keeps_presentation_and_drops_annotations_and_scripts():
-    dirty = (
-        '<math xmlns="http://www.w3.org/1998/Math/MathML" display="block" onclick="x()">'
-        "<semantics><mrow><mi href='javascript:x'>v</mi><script>bad()</script><mo>=</mo>"
-        "<mn>1</mn></mrow><annotation-xml><ci>v</ci></annotation-xml></semantics></math>"
-    )
-    cleaned = clean_mathml(dirty)
-    root = ET.fromstring(cleaned)
-    tags = [el.tag.rsplit("}", 1)[-1] for el in root.iter()]
-    assert tags == ["math", "mrow", "mi", "mo", "mn"]
-    assert root.get("display") == "block"
-    assert "onclick" not in cleaned and "href" not in cleaned and "script" not in cleaned
-
-
-def test_clean_mathml_refuses_entity_expansion():
-    bomb = '<!DOCTYPE m [<!ENTITY a "aaaa">]><math><mi>&a;</mi></math>'
-    with pytest.raises(RenderError):
-        clean_mathml(bomb)
-
-
 # --------------------------------------------------------------- printable page
 
 
@@ -120,11 +95,53 @@ def test_a_picture_over_the_pixel_budget_is_refused_before_it_is_decoded():
     big = io.BytesIO()
     Image.new("1", (side, side)).save(big, "PNG")  # a few KB of file, 40 million pixels
     with pytest.raises(RenderError, match="pixel budget"):
-        render.png_bytes(big.getvalue())
-    assert render.png_bytes(tiny_png())  # an ordinary picture is still turned into a PNG
+        demo_page.png_bytes(big.getvalue())
+    assert demo_page.png_bytes(tiny_png())  # an ordinary picture is still turned into a PNG
 
 
-# -------------------------------------------------------------------------- demo
+# ---------------------------------------------------------------------- the look-up
 
 
-# ======================================================================= browser
+class Archive:
+    """OpenStax's CMS list, release file and archive for one book of one page."""
+
+    def __init__(self, *, cms_license: str = "by", state: str = "live") -> None:
+        licenses = "http://creativecommons.org/licenses"
+        base = "https://openstax.org/apps/archive/1/contents/b@v"
+        book = {
+            "meta": {"slug": "physics"},
+            "cnx_id": "b",
+            "book_state": state,
+            "license_url": f"{licenses}/{cms_license}/4.0/",
+            "authors": [{"value": {"name": "Ada Author", "senior_author": True}}],
+        }
+        page = {"id": "p@", "slug": "9-1-rolling-balls", "title": "<span>9.1</span> Rolling"}
+        self.answers = {
+            demo_page.CMS_BOOKS_URL: {"items": [book]},
+            demo_page.RELEASE_URL: {
+                "archiveUrl": "/apps/archive/1",
+                "books": {"b": {"defaultVersion": "v"}},
+            },
+            f"{base}.json": {
+                "title": "Physics",
+                "license": {"name": "CC BY", "url": f"{licenses}/by/4.0/"},
+                "tree": {"contents": [{"contents": [page]}]},
+            },
+            f"{base}:p.json": {"content": PAGE_XHTML},
+        }
+
+    def get_json(self, url: str):
+        return self.answers[url]
+
+
+def test_the_demo_page_is_found_with_what_its_attribution_needs():
+    page = demo_page.find_page("physics", "9-1-rolling-balls", Archive())
+    assert (page.page_title, page.authors) == ("9.1 Rolling", ["Ada Author"])
+    assert page.license_short == "CC BY 4.0"
+    assert page.xhtml == PAGE_XHTML
+
+
+@pytest.mark.parametrize("refused", [{"cms_license": "by-nc-sa"}, {"state": "retired"}])
+def test_a_book_that_may_not_be_republished_is_refused(refused):
+    with pytest.raises(OpenStaxError):
+        demo_page.find_page("physics", "9-1-rolling-balls", Archive(**refused))

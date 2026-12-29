@@ -110,7 +110,6 @@ from readablestem.models.openai_client import (
     _status_is_retryable,
 )
 from readablestem.models.pricing import (
-    BATCH_DISCOUNT,
     cost_usd,
     estimate_max_cost_usd,
     output_token_limit,
@@ -436,17 +435,6 @@ class AnthropicVisionClient:
         """The settings this client sends with."""
         return self._settings
 
-    def sdk_client(self) -> anthropic.Anthropic:
-        """The SDK client this object sends with (built on first use)."""
-        return self._client()
-
-    def batch_params(self, request: VisionRequest, schema: type[T]) -> dict[str, Any]:
-        """The Messages parameters of `request` for one entry of a Message Batch: what `run`
-        would send. Raises
-        `ValueError` for a malformed request, as `run` does."""
-        context = self._context_of(request)
-        return self._params(request, schema, _user_content(request, context))
-
     def worst_case_usd(self, request: VisionRequest) -> float:
         """The most `request` can cost: its images and text at their largest and the whole
         output limit (`pricing.estimate_max_cost_usd`)."""
@@ -469,32 +457,6 @@ class AnthropicVisionClient:
             self.worst_case_usd(request),
             request.max_output_tokens,
         )
-
-    def batch_estimate_usd(self, request: VisionRequest) -> float:
-        """The reservation of `request` at the Batches price."""
-        return BATCH_DISCOUNT * self.estimate_usd(request)
-
-    def read_batch_message(
-        self, request: VisionRequest, schema: type[T], message: Any
-    ) -> tuple[T | None, ModelCall]:
-        """The parsed answer and the `ModelCall` for a message a batch returned. The call's
-        cost is at list price (what `run` would have recorded); the batch bills
-        `BATCH_DISCOUNT` of it, and the caller settles its reservation at that."""
-        reply = self._read_message(request, schema, message)
-        call = ModelCall(
-            step=request.step,
-            model=request.model,
-            prompt_version=request.prompt_version,
-            input_tokens=reply.usage.input_tokens,
-            cached_input_tokens=reply.usage.cached_input_tokens,
-            cache_creation_input_tokens=reply.usage.cache_creation_input_tokens,
-            output_tokens=reply.usage.output_tokens,
-            reasoning_tokens=reply.usage.reasoning_tokens,
-            cost_usd=_charge(request.model, reply, 0.0),
-            outcome=reply.outcome,
-            served_by=reply.served_by,
-        )
-        return cast("T | None", reply.parsed), call
 
     def _client(self) -> anthropic.Anthropic:
         """The SDK client with this app's timeout, created once. Retries are done in run()."""

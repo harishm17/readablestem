@@ -133,7 +133,7 @@ reader reads the tables itself), `rows` (rows, labels and the rows' classes),
 `equations` (grouping the rows of a display), `order` (reading order and column
 continuations), `blocks` (rows to blocks, captions, lists) and `elements` (blocks to
 `Element`s). The conversion adds `crops` (cutting the page's pictures for the model steps)
-and carries the list on `StepFacts.page_steps`; `eval speed` reports it. Steps that are done
+and carries the list on `StepFacts.page_steps`. Steps that are done
 over the whole document (the margin filter, list markers, label keys, the notices) belong to
 no page and are in none of the seconds. The trace is not stored with a job (the web worker
 keeps the calls, the stages and the unfinished steps) and decides nothing: it reads
@@ -1548,8 +1548,8 @@ there) reads the page it built and compares the words of every paragraph, list i
 table (cells and caption) and figure caption with the words at its place (`wanted_words`,
 both sides folded by `fold`). Words that are missing, 3 or more and a quarter or more
 of the element's, with no fix that already says what happens to the element (a decision
-waiting, or the original kept as a picture or as it was), are counted as `out_text_lost` by
-the output audit, and each element among them, whatever its kind, becomes one decision,
+waiting, or the original kept as a picture or as it was), make
+each element among them, whatever its kind, one decision,
 `text.not_on_page` (`notices.not_on_page_decisions`, the notice `text_not_on_page`,
 required), and the page is drawn again with it. An element whose fix was accepted is held to
 its words as well: its fix becomes the decision and keeps what it held (its proposal and card,

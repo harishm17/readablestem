@@ -1,8 +1,8 @@
 """The price table against the published figures, and against the models production names.
 
-Every spend limit and every figure of `readablestem eval cost` is these rows times token
-counts, so a wrong row is wrong everywhere and nothing else would show it: cache reads of
-claude-sonnet-5-5 stood at twice the published rate for a month.
+Every spend limit and every cost the app shows is these rows times token counts, so a wrong row
+is wrong everywhere and nothing else would show it: cache reads of claude-sonnet-5-5 stood at
+twice the published rate for a month.
 """
 
 from __future__ import annotations

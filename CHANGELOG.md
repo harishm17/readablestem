@@ -25,6 +25,9 @@
 - Word and LaTeX files: words beside a formula in a table cell keep their signs. “25% off $80” lost the % and the
   $, and “file_name” its underscore, on the page, in Listen, in Word and in EPUB. The same holds for a
   cell you edit.
+- `readablestem eval` keeps one command, `eval burden`: the replay of the test corpus that CI holds a pull request
+  to. The evals of single steps (`eval pipeline`, `gate`, `equations` and the others), the `gold` commands and
+  `make reproduce` are gone. The tag `evals-component-2026-12` is the last commit that has them.
 
 ## Pipeline 0.5.45, render 21, speech 12 (2026-12-28): whole files read from start to end
 

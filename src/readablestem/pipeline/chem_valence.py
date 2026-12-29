@@ -3,7 +3,7 @@
 `CH_3` has one place free, `CH_2` two and `CO_2` none: a line beside the first two is a bond, and
 one between two whole molecules (`CO_2-CH_4`) or before one (`-H_2O`) is not. The speech asks it
 of the pieces a line stands between (`speech_chem.line_words`). It reads a normalized tree
-(`eval.equations.normalize`)."""
+(`pipeline.formula_tree.normalize`)."""
 
 # ruff: noqa: RUF001
 

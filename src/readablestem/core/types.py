@@ -171,7 +171,6 @@ class Check(BaseModel):
 Step = Literal[
     "equation",
     "figure",
-    "judge",
     "table",
     "check",
     "page_order",
@@ -1885,8 +1884,8 @@ class StepFacts(BaseModel):
     stages: list[StageFact] = Field(default_factory=list)
     not_finished: list[NotFinished] = Field(default_factory=list)
     shadow: list[ShadowFact] = Field(default_factory=list)
-    # The page trace: where each page's time went. Kept in the run record of a measurement
-    # (`eval speed`) only: the web worker stores `calls`, `stages` and `not_finished`.
+    # The page trace: where each page's time went. The web worker stores `calls`, `stages` and
+    # `not_finished` only.
     page_steps: list[PageStageFact] = Field(default_factory=list)
 
 

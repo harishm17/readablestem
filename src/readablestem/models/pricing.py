@@ -168,8 +168,6 @@ PRICES.update(
 # The 5.6 models cost what the 5.5 ones do, cache prices and batch discount included.
 PRICES["claude-opus-5-6"] = PRICES["claude-opus-5-5"]
 PRICES["claude-sonnet-5-6"] = PRICES["claude-sonnet-5-5"]
-# The Message Batches API bills every token at half the standard rate (re-read 2026-12-22).
-BATCH_DISCOUNT = 0.5
 ANTHROPIC_MODELS: frozenset[str] = frozenset(m for m in PRICES if m.startswith("claude-"))
 # Priced so that a recording can be costed with them, and not to be set as a role's model: the
 # 5.5 models were replaced by the 5.6 ones on 2026-12-22 (docs/decisions/0002-models.md), and
@@ -286,12 +284,12 @@ def estimate_max_cost_usd(
 # many times the cost starve a job that is far under its cap. A reservation is therefore the
 # worst case of the request, or the measured size of its step on its model when that is less.
 #
-# The size is twice the dearest call of the step on the model in the replay of the corpus's
-# recorded answers (`readablestem eval cost`, under the production profile), rounded up; the
+# The size is twice the dearest call of the step on the model in a replay of the corpus's
+# recorded answers under the production profile (2026-11), rounded up; the
 # number of calls is in the comment on its row. A step that is not in the table has no
-# measured call (the page steps, the judge, the checks) and holds its worst case. A call that
+# measured call (the page steps, the checks) and holds its worst case. A call that
 # costs more than its reservation is settled at what it cost and logged
-# (`model_call_over_reservation`): widen its row from a new replay.
+# (`model_call_over_reservation`): widen its row from what the jobs' calls cost.
 # Measured 2026-11-18 on claude-opus-5-5, which costs what claude-opus-5-6 does. The
 # claude-sonnet-5-6 rows are half of those, its price for the same tokens: measure both again
 # from the first recording of the 5.6 models.

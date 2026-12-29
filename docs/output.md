@@ -1370,8 +1370,7 @@ are runs of kind `strong`, `emphasis` and `code`, written as `<strong>`, `<em>` 
 ```
 
 They add markup and no words, so a screen reader that announces emphasis says it and one that
-does not says the same words as before; the output audit and the conservation check count
-the same words. Nesting, outermost first: link, struck, color, `<mark>`, `<strong>`, `<em>`, `<code>`, raised
+does not says the same words as before; the conservation check counts the same words. Nesting, outermost first: link, struck, color, `<mark>`, `<strong>`, `<em>`, `<code>`, raised
 or lowered. The text is cut at every edge of every run and each piece is wrapped in the tags of
 the runs that cover it, so any mix of links, color, struck text, raised text and bold and
 italic nests: a run that crosses a link's edge is two tags, one in the link and one outside. Bold
@@ -1660,8 +1659,8 @@ LaTeXML source MathML at ingest:
   chemistry evidence other than the name itself and its own brackets
   (`\mathrm{Pr}(\mathrm{NO}_3)_3`: the element, no function application on the page;
   `\mathrm{Pr}(s)` and `\Pr(A)+\Pr(B)`: the function), and a name the markup writes as letters
-  with no group after it is spelled (`\mathrm{Re}` alone is "R e"). The speech never reads a marked name as a unit. The scorers drop the
-  marker with the other invisible operators (`eval.equations.normalize`, which keeps it only
+  with no group after it is spelled (`\mathrm{Re}` alone is "R e"). The speech never reads a marked name as a unit. A comparison of two formulas drops the
+  marker with the other invisible operators (`pipeline.formula_tree.normalize`, which keeps it only
   with `for_speech=True`). Speech Rule Engine reads it as a function application: ClearSpeak says
   "of" between the name and its group (`rank A` is "rank of A"), MathSpeak says nothing for it.
 - A unit written upright after a quantity is a unit, whole: the token is the unit when it is one
@@ -1791,8 +1790,8 @@ LaTeXML source MathML at ingest:
 
 The stored speech of a document made before this is not rewritten; the page's MathML is.
 
-Both engines are run offline by `scripts/screenreader_speech.py` (`docs/eval.md`, "Speech under
-screen-reader engines"). That is not a listening test: VoiceOver is not covered, and the
+Both engines are run offline by `scripts/screenreader_speech.py` (`docs/development.md`,
+"Speech oracles"). That is not a listening test: VoiceOver is not covered, and the
 engines' settings are the defaults. The test with a person is D5 of
 [device-checks.md](device-checks.md).
 

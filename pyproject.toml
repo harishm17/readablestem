@@ -61,8 +61,8 @@ dev = [
     "python-docx>=1.2.0",
     "vulture>=2.16",
 ]
-# Headless Chromium: axe-core checks on generated HTML, and rendering gold equations to
-# images for the end-to-end eval. Install browsers with: uv run playwright install chromium
+# Headless Chromium: axe-core checks on generated HTML, and printing the demo
+# page. Install browsers with: uv run playwright install chromium
 browser = [
     "playwright>=1.63.0",
 ]
@@ -142,9 +142,8 @@ allowed-confusables = ["\u2212", "\u2032", "\u0394"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "-ra -m 'not network and not live_model and not browser and not slow and not workflow'"
+addopts = "-ra -m 'not live_model and not browser and not slow and not workflow'"
 markers = [
-    "network: hits the live OpenStax API (run with: uv run pytest -m network)",
     "live_model: calls the real OpenAI or Anthropic API and costs money (run with: uv run pytest -m live_model)",
     "browser: needs Playwright Chromium (run with: uv run pytest -m browser)",
     "postgres: needs a Postgres server (DATABASE_URL or embedded pgserver)",

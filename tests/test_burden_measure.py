@@ -6,10 +6,13 @@ from __future__ import annotations
 import json
 from dataclasses import replace
 
+import pytest
+
 from readablestem.cli.main import main
 from readablestem.core.types import DocumentResult
-from readablestem.eval import content
+from readablestem.eval import content, measure
 from readablestem.eval.measure import Converted
+from readablestem.pipeline import tables
 
 PAGES = 10
 
@@ -77,8 +80,8 @@ def test_a_report_made_from_kept_records_is_stamped_with_the_state_they_were_mea
     tmp_path,
 ):
     """`--from` measures nothing, so the commit of the day is not the code that made the
-    decisions: the report takes the state the records carry (the eval guard counts it from that
-    commit), and records that carry none are stamped as made on a tree with changes."""
+    decisions: the report takes the state the records carry, and records that carry none
+    are stamped as made on a tree with changes."""
     sha = "ab" * 20
     kept, bare = tmp_path / "kept.json", tmp_path / "bare.json"
     assert burden("--from", records(tmp_path, "k", measured(), [sha, False]), "--out", kept) == 0
@@ -171,3 +174,10 @@ def test_a_page_that_says_something_else_fails_until_the_record_is_made_again(tm
     del was["metrics"]["content"]
     old.write_text(json.dumps(was))
     assert burden("--from", same, "--against", old, "--same") == 1
+
+
+def test_a_replay_refuses_to_start_on_a_machine_without_the_table_detector(monkeypatch):
+    # Its table searches would not be made, and no fact says so: its pages would lack tables.
+    monkeypatch.setattr(tables, "load_detector", lambda: False)
+    with pytest.raises(measure.NoTableDetector):
+        measure.run([measure.Upload("w_lecture_5111")])

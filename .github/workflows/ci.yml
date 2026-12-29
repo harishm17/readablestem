@@ -71,7 +71,7 @@ jobs:
           python-version: ${{ matrix.python-version }}
           enable-cache: true
       # The browser group adds only the playwright Python package: `ty check src` must
-      # resolve `playwright.sync_api` (eval/render.py, pipeline/html_checks.py). No browser
+      # resolve `playwright.sync_api` (cli/demo_page.py, pipeline/html_checks.py). No browser
       # binaries are installed, so tests that need Chromium stay deselected by the `browser`
       # marker.
       - name: Install (locked)
@@ -131,7 +131,6 @@ jobs:
       # fetched by exact version and checked against a sha256 (.github/actions/pandoc).
       - name: Install pandoc (Word export tests)
         uses: ./.github/actions/pandoc
-      # Includes tests/test_gold_sample.py: known-correct LaTeX must match the gold sample.
       # The Postgres tests also run, against the embedded pgserver. The suite is
       # split by `--shard` (tests/_sharding.py): files are dealt to the shards by recorded
       # duration, tests/shard_durations.json. A file with no recorded time still lands in
@@ -446,8 +445,8 @@ jobs:
         with:
           path: .cache/axe-core
           key: axe-core-${{ hashFiles('tests/test_web_browser.py') }}
-      # The fonts are the ones the eval renderer and the browser tests name (eval/render.py: Noto
-      # Sans Math, Liberation Serif). Without them Chromium falls back to other fonts and the
+      # The fonts are the ones the demo's renderer and the browser tests name
+      # (cli/demo_page.py: Noto Sans Math, Liberation Serif). Without them Chromium falls back to other fonts and the
       # printed PDFs differ from the ones the tests were written against.
       - name: Install Chromium's system libraries and the fonts the printed test pages use
         uses: ./.github/actions/system-packages

@@ -2,19 +2,24 @@
 
 from __future__ import annotations
 
+import json
 import re
 from pathlib import Path
 
 import pytest
 
 from readablestem.core.types import Element, Kind
-from readablestem.eval.gold_scoring import iter_gold_records
 from readablestem.pipeline.speech import SpeechError, mathml_to_speech
 from readablestem.pipeline.validate import safe_latex_to_mathml
 from readablestem.source.ltx_reader import equation_fix
 
 REPO = Path(__file__).resolve().parents[1]
-GOLD = list(iter_gold_records(REPO / "data" / "gold", kind="equation"))
+GOLD = [
+    record
+    for path in sorted((REPO / "data" / "gold" / "openstax").rglob("*.jsonl"))
+    for record in map(json.loads, path.read_text(encoding="utf-8").splitlines())
+    if record["kind"] == "equation"
+]
 NS = 'xmlns="http://www.w3.org/1998/Math/MathML"'
 
 

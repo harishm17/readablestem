@@ -66,7 +66,7 @@ OPEN_SIGNUP_NOTICE = (
     ("Delete my account", "how to delete the account"),
 )
 # Written into a demo built with the offline client (`readablestem demo build --fake`);
-# the same string as eval.render.PLACEHOLDER_ATTR (kept here so this module stays light).
+# the same string as cli.demo.PLACEHOLDER_ATTR (kept here so this module stays light).
 FAKE_DEMO_MARKER = 'data-readablestem-demo="placeholder"'
 
 
@@ -302,9 +302,7 @@ def privacy_claim_problems(settings: Settings) -> list[str]:
     return problems
 
 
-def launch_blockers(
-    repo_root: Path | None = None, *, settings: Settings | None = None
-) -> list[str]:
+def launch_blockers(*, settings: Settings | None = None) -> list[str]:
     """Plain-language list of unfinished items, empty when the beta is ready to post."""
     items: list[str] = []
     if settings is not None:
@@ -347,10 +345,6 @@ def launch_blockers(
         items.append("web/demo/index.html: no demo yet (readablestem demo build)")
     elif FAKE_DEMO_MARKER in DEMO_PAGE.read_text(encoding="utf-8"):
         items.append("web/demo/index.html: placeholder output from --fake; rebuild it")
-    if repo_root is not None:
-        eval_dir = repo_root / "data" / "eval"
-        if not list(eval_dir.glob("baseline-*.json")):
-            items.append("data/eval: no baseline-<task>.json committed; the CI eval gate skips")
     return items
 
 

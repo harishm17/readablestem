@@ -2,7 +2,8 @@
 
 Of the scripts named here only `handwriting_accuracy.py` and `handwriting_eval.py` are still in
 `scripts/`. The others were removed after the measurement and are in git at `bfe933e8`
-(`git show bfe933e8:scripts/<name>`).
+(`git show bfe933e8:scripts/<name>`), or at the tag `evals-component-2026-12`, which is also where the two that
+are left still run.
 
 [eval-image-pages.md](eval-image-pages.md) measured the scanned and handwritten pages pass
 ([ADR 0007](decisions/0007-image-pages.md)) on synthetic scans of printed pages and on real papers
@@ -83,7 +84,8 @@ source; its breakdown is by the dataset's own splits and by strata.
 Manifest SHA-256 `81dcbe862ec01e10ebf6fdddfac8276d2800d1fe422e612c93af139b6d9f8676`. The two parts
 are different splits of the dataset, which keeps every expression in one split only.
 
-**How the pages are made** (`src/readablestem/eval/handwriting_set.py`). A label is used if it
+**How the pages are made** (`src/readablestem/eval/handwriting_set.py`, at the tag
+`evals-component-2026-12` like the other measuring code named here). A label is used if it
 converts by the pipeline's own LaTeX path with no unknown command, has 3 to 40 tokens, is at most
 150 characters, and has no text mode and no run of plain letters spelling a word. Pages are US
 Letter at 300 dpi, two to a document, up to seven blocks each: a short typed sentence with one or

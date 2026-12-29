@@ -81,7 +81,7 @@ value and where that value came from. This page does not repeat those values.
 | `MODEL_PROVIDER`, `OPENAI_API_KEY`, `MAIN_MODEL`, `CHEAP_MODEL` | Which provider answers (`anthropic` is the default, and what production runs), and the key and models of `openai` |
 | `ANTHROPIC_API_KEY`, `ANTHROPIC_MAIN_MODEL`, `ANTHROPIC_CHEAP_MODEL`, `ANTHROPIC_WORKSPACE_ID`, `ANTHROPIC_EFFORT_MAIN`, `ANTHROPIC_EFFORT_CHEAP` | With `MODEL_PROVIDER=anthropic`: the key (required in production instead of `OPENAI_API_KEY`), the models per role (defaults in `config.py`), the workspace id an organization-level key needs, and how hard the models think. `MAIN_MODEL`/`CHEAP_MODEL` are then not used. docs/deploy.md, "Using Claude" |
 | `FAKE_MODELS` | Dev and test only: every model request is answered by the offline client (placeholder output), so the app runs end to end without an OpenAI key. Refused in production |
-| `MODEL_ANSWERS_FILE`, `MODEL_ANSWERS_OFFLINE`, `MODEL_ANSWERS_LIVE_USD` | Dev and test only: the real client sits behind a JSON-lines file of recorded answers (`eval/answers.py`, the format `eval pipeline --answers` uses). A recorded request is answered from the file at no cost; any other is asked and appended, so a walkthrough or browser test pays for each answer once. With `MODEL_ANSWERS_OFFLINE=true` a missing answer is refused instead of asked, so a replay spends nothing. `MODEL_ANSWERS_LIVE_USD` is the most one process may pay for answers the file lacks: once that is spent a missing answer is refused in the same way, and replayed answers do not count. A replay also needs no room under `DAILY_SPEND_CAP_USD`: uploads and the worker are not held back by the headroom a live call needs (`web.spend.conversion_headroom_usd`), so a copy of the server with a $0.01 cap still converts. Conversions and review-screen re-reads are both recorded. Ignored with `FAKE_MODELS`; refused in production. Keep the file outside the repository |
+| `MODEL_ANSWERS_FILE`, `MODEL_ANSWERS_OFFLINE`, `MODEL_ANSWERS_LIVE_USD` | Dev and test only: the real client sits behind a JSON-lines file of recorded answers (`eval/answers.py`). A recorded request is answered from the file at no cost; any other is asked and appended, so a walkthrough or browser test pays for each answer once. With `MODEL_ANSWERS_OFFLINE=true` a missing answer is refused instead of asked, so a replay spends nothing. `MODEL_ANSWERS_LIVE_USD` is the most one process may pay for answers the file lacks: once that is spent a missing answer is refused in the same way, and replayed answers do not count. A replay also needs no room under `DAILY_SPEND_CAP_USD`: uploads and the worker are not held back by the headroom a live call needs (`web.spend.conversion_headroom_usd`), so a copy of the server with a $0.01 cap still converts. Conversions and review-screen re-reads are both recorded. Ignored with `FAKE_MODELS`; refused in production. Keep the file outside the repository |
 | `RETENTION_HOURS`, `OPT_IN_RETENTION_DAYS` | When a job is deleted: 24 h after the last activity, 7 days if the user keeps it, 30 days from upload if they also let ReadableSTEM look at the results (`web/retention.py`) |
 | `RUN_WORKER`, `WORKER_POLL_S`, `CONVERSIONS_AT_ONCE` | Run the worker threads in this process; queue poll interval (an upload or a new part wakes them at once, so this is only the wait between looks at an idle queue); how many documents convert at once: 2, or 1 to go back to one after the other with a restart |
 | `SOURCE_URL`, `CONTACT_EMAIL` | Footer "Source code" link (the AGPL source offer; the license sentence is on /terms, ADR 0003 addendum); contact on the 403, privacy and terms pages |
@@ -3308,21 +3308,20 @@ the template is compiled again (some damage is logged as
 compiled at the start is logged (`template_broken`), and only its own pages fail. A checkout has no compiled
 templates and compiles each at first use.
 
-After converting the demo again (`readablestem demo build`, [eval.md](eval.md) "Public demo"):
+After converting the demo again (`readablestem demo build`, [eval.md](eval.md), "The public demo"):
 
 1. Run `tests/test_demo_compare.py`. If it fails, choose new `PAGES`. Look at the page
    either way: the choice is editorial.
 2. Run `scripts/hero_assets.py --font` and commit what it writes. It names the pieces it uses by their
    ids.
-3. Commit, then run `scripts/page_dates.py` and commit `page_dates.json`.
+3. Commit. The page's date is written at the next release (below).
 
 **Search engines and AI crawlers.** `PUBLIC_PAGES` in `web/seo.py` is the one list of public pages:
 path, title, blurb and the files the page's text comes from. The sitemap, `/llms.txt` and the
 structured data read it, and every other page is `noindex`. A page's date is in
 `web/page_dates.json`, written from `git log` by `scripts/page_dates.py` (the Docker image has no
-`.git`); run it after changing a page's text. `tests/test_web_seo.py` fails when a page's files
-changed after its date. It needs the full history, so it is skipped in CI's shallow checkout: run
-the full suite locally before a release.
+`.git`). It is run at a release, before the deploy ([deploy-railway.md](deploy-railway.md), "Ship a
+new version"), from a checkout with the full history; no test checks the dates.
 
 **One text for each fact.** Pages that state the same fact include the same file, so they cannot
 disagree; change the file, not the page. `_who_holds.html` (who holds what and for how long, one list

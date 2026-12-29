@@ -19,7 +19,7 @@ import harness
 import pytest
 
 from readablestem.eval import corpus
-from readablestem.models import question
+from readablestem.models import prompts, question
 from readablestem.ops import step_report
 from readablestem.proof.bundle import dump_line
 from readablestem.web import step_facts
@@ -29,6 +29,17 @@ pytestmark = pytest.mark.workflow
 
 # A file made for the corpus: two pages, its answers in the repository.
 ENTRY = "s15_charts_figures"
+
+# The prompts no answer in the repository was made with (pictures of single equations, exams,
+# scans on request, the second look), as they were when they were last tried on documents.
+UNRECORDED = {
+    "equation-66136423",
+    "equation_line-4e07e581",
+    "equation_notation-a19c76fc",
+    "figure_exam_part-bfadbd3d",
+    "image_page-e6e1985e",
+    "second_look-665ac073",
+}
 
 
 @pytest.fixture(scope="module")
@@ -46,6 +57,16 @@ def converted(
 def test_the_file_converts_from_the_recording(converted: tuple[harness.ReplaySite, str]) -> None:
     site, job_id = converted
     assert site.job(job_id).status == "done"
+
+
+def test_no_prompt_changed_without_answers_to_it() -> None:
+    """A changed prompt has no recorded answers, so the replay fails, but only where a recording
+    asks with it. For the others: try the new text on documents that use it, then put its version
+    into `UNRECORDED`."""
+    versions = [row["call"]["prompt_version"] for row in corpus.read_answers()]
+    recorded = {part for version in versions for part in version.split("+")}
+    names = [path.stem for path in Path(prompts.__file__).parent.glob("*.md")]
+    assert {prompts.load_prompt(name).version for name in names} - recorded == UNRECORDED
 
 
 def test_the_step_facts_account_for_the_job(converted: tuple[harness.ReplaySite, str]) -> None:

@@ -579,6 +579,9 @@ more while two Word files are made. Check the build log for the pandoc version l
 Production is deployed from a checkout; none of its services is connected to GitHub (`source` is empty
 in `railway.ts`, so `railway config apply` does not change that).
 
+- **First, the pages' dates.** If a public page changed since the last release, run
+  `uv run python scripts/page_dates.py` and commit `web/page_dates.json`. No test checks it: a date
+  that is not written is an old "Last updated" on the site.
 - **From a clean `main` checkout:** `railway up --service web` uploads the working tree
   (`.dockerignore` applies), builds the Dockerfile, runs the pre-deploy migration, checks `/healthz`,
   then switches traffic. It deploys uncommitted files too, so run it from a clean tree. Deploy the
@@ -640,8 +643,7 @@ railway run -s web -- uv run readablestem ops launch-check
 `railway run` runs the command on your machine with the service's variables in its environment; nothing is
 changed on Railway, and the command prints item names only, never a setting's value. Do not use a command that
 echoes the environment. Alternatively `railway ssh -s web -- readablestem ops launch-check` runs it in the
-container (the image has the templates, but not `tests/`, `proof/` or the eval baseline, so it can list
-repository items that exist in the checkout). Exit code 1 means items remain; `launch_blockers=0` is the goal.
+container, with the same result. Exit code 1 means items remain; `launch_blockers=0` is the goal.
 Before the Google client is published, the launch-check items are what clear it.
 
 ## What it costs
