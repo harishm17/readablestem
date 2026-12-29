@@ -1,0 +1,194 @@
+"""One page that raises, or that cannot be drawn, does not stop the document: it is read all the
+same or kept as its picture, and the other pages are read."""
+
+from __future__ import annotations
+
+import logging
+import re
+from collections import OrderedDict
+
+import pymupdf
+import pytest
+
+from readablestem.config import Settings
+from readablestem.core import uid
+from readablestem.pipeline.pdf_pages import PdfRefused, access, page_facts
+from readablestem.pipeline.run import convert_pdf
+from steps_support import offline_client
+
+SENTENCE = "Ordinary running text of the paragraph that sits above the equation."
+
+
+def _document(pages: int = 3) -> bytes:
+    doc = pymupdf.open()
+    for number in range(pages):
+        page = doc.new_page(width=595, height=842)
+        page.insert_text((72, 40), "Unit review", fontsize=9)  # a running header on every page
+        for i in range(12):
+            page.insert_text((72, 100 + i * 14), f"{SENTENCE} Page {number + 1}.", fontsize=10.9)
+    data = doc.tobytes()
+    doc.close()
+    return data
+
+
+def _on_page(args) -> int | None:
+    """The page a step was called for: the `pymupdf.Page` among its arguments."""
+    return next((a.number for a in args if isinstance(a, pymupdf.Page)), None)
+
+
+# Steps that work on one page at a time: the function (in its module) that is made to raise, and
+# how it tells which page a call is for.
+STAGES = {
+    "facts": (page_facts, "_read_page", _on_page),  # what a conversion asks of a page
+    "shown": (page_facts, "_shown", _on_page),
+}
+
+
+def _make_raise(monkeypatch, stage: str, error: Exception, page: int) -> None:
+    """Make the step `stage` raise `error` for page `page` (0-based) only."""
+    module, name, locate = STAGES[stage]
+    real = getattr(module, name)
+
+    def step(*args, **kwargs):
+        if locate(args) == page:
+            raise error
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(module, name, step)
+
+
+def _convert(pdf: bytes):
+    settings = Settings(_env_file=None)  # type: ignore[call-arg]
+    return convert_pdf(pdf, settings=settings, client=offline_client()).result
+
+
+def _ids(result, *, without: int) -> list[tuple[str, str]]:
+    """Each element's positional id and stable id (`core.uid`), off the page `without`."""
+    uids = uid.assign(result).by_id
+    return [(e.id, uids[e.id]) for e in result.elements if e.page != without]
+
+
+@pytest.fixture(scope="module")
+def unbroken():
+    """The same document converted with no page raising."""
+    return _convert(_document())
+
+
+@pytest.mark.parametrize("stage", ["facts", "shown"])
+@pytest.mark.parametrize("typed", [True, False], ids=["its text is read", "nor its text"])
+def test_a_page_that_raises_is_still_read_or_is_its_picture_and_a_notice(
+    stage, typed, monkeypatch, caplog, unbroken
+):
+    """The page reader needs nothing of a page but that something is typed on it. When not even
+    that can be said, the page is its picture with a required decision, and one notice."""
+    _make_raise(monkeypatch, stage, KeyError(SENTENCE), 1)  # a bug that quotes the page
+    if not typed:
+
+        def unreadable(*args):
+            raise KeyError(SENTENCE)
+
+        monkeypatch.setattr(page_facts, "_typed_text_on", unreadable)
+    with caplog.at_level(logging.WARNING, logger="readablestem.pipeline.pdf_pages"):
+        result = _convert(_document())
+    kept = [f.review for f in result.fixes if f.reason == "page_read_failed"]
+    said = [n.page for n in result.notices if n.code == "page_read_failed"]
+    assert (kept, said) == (([], []) if typed else (["required"], [1]))
+    assert ("This page could not be read" in result.html) != typed
+    assert [f"Page {page + 1}." in result.html for page in range(3)] == [True, typed, True]
+    # The pages that were read keep the ids, positional and stable, they have when no page
+    # raises: the failed page renames nothing around it.
+    assert _ids(result, without=1) == _ids(unbroken, without=1)
+    # What is logged says the page and the class of the error, never the page's words.
+    assert "page 2" in caplog.text and "KeyError" in caplog.text and SENTENCE not in caplog.text
+
+
+def test_a_document_in_which_every_page_raises_still_fails(monkeypatch):
+    def broken(*_):
+        raise KeyError("x")
+
+    monkeypatch.setattr(page_facts, "_read_page", broken)
+    monkeypatch.setattr(page_facts, "_typed_text_on", broken)
+    with pytest.raises(KeyError):
+        page_facts.read(_document(3))
+
+
+# ---- a page the probe's child cannot draw (docs/pdf-pages.md "A page that cannot be drawn")
+
+# The probe child dies when page 2 (0-based) is among the pages it was given, as MuPDF does
+# on a damaged page; any other set of pages passes.
+_DIES_ON_PAGE_2 = """
+import os, signal, sys
+if "2" in sys.argv[1].split(","):
+    os.kill(os.getpid(), signal.SIGKILL)
+sys.stdout.write("ok")
+"""
+
+
+@pytest.fixture
+def page_two_cannot_be_drawn(monkeypatch):
+    monkeypatch.setattr(access, "_PROBED", OrderedDict())
+    monkeypatch.setattr(access, "_PROBE_SCRIPT", _DIES_ON_PAGE_2)
+
+
+# What page 3's page tree says about its size: (keys on the page, keys on the Pages node above it).
+# A value in braces is an object of its own that the key refers to ("12 0 R").
+_PAGE_TREES = {
+    "user unit 2, it and a number of the media box objects of their own": (
+        {"UserUnit": "{2}", "MediaBox": "[0 0 {500} 700]"},
+        {},
+    ),
+    "crop larger than the media box": ({"CropBox": "[-100 -100 750 950]"}, {}),
+    "no media box, a crop": ({"MediaBox": "null", "CropBox": "[0 0 300 300]"}, {}),
+}
+
+
+def _object(doc, value):
+    xref = doc.get_new_xref()
+    doc.update_object(xref, value)
+    return f"{xref} 0 R"
+
+
+@pytest.mark.parametrize("tree", _PAGE_TREES)
+def test_a_page_that_cannot_be_drawn_is_a_note_and_a_decision_and_the_others_are_read(
+    tree, page_two_cannot_be_drawn, caplog, monkeypatch
+):
+    doc = pymupdf.open("pdf", _document(5))
+    page_keys, node_keys = _PAGE_TREES[tree]
+    node = int(doc.xref_get_key(doc[2].xref, "Parent")[1].split()[0])
+    for xref, keys in ((doc[2].xref, page_keys), (node, node_keys)):
+        for key, value in keys.items():
+            doc.xref_set_key(xref, key, re.sub(r"\{(.*?)\}", lambda m: _object(doc, m[1]), value))
+    pdf = doc.tobytes()
+    doc.close()
+    loaded: list[int] = []
+    real_load = pymupdf.Document.load_page
+
+    def load_page(self, page_id=0):
+        loaded.append(page_id)
+        return real_load(self, page_id)
+
+    monkeypatch.setattr(pymupdf.Document, "load_page", load_page)
+    with caplog.at_level(logging.WARNING, logger="readablestem.pipeline.pdf_pages"):
+        result = _convert(pdf)
+    assert 2 not in loaded and {0, 1, 3, 4} <= set(loaded)  # page 3 is never built
+    with pymupdf.open("pdf", pdf) as again:  # built here, apart from the conversion
+        rect = again[2].rect
+    assert result.page_sizes[2] == (round(rect.width, 2), round(rect.height, 2))
+    (fix,) = [f for f in result.fixes if f.reason == "page_not_rendered"]
+    assert fix.review == "required"
+    assert [(n.code, n.page) for n in result.notices if n.code == "page_not_rendered"] == [
+        ("page_not_rendered", 2)
+    ]
+    assert "This page could not be shown." in result.html
+    assert "Page 3." not in result.html  # nothing was read from it
+    assert all(f"Page {page}." in result.html for page in (1, 2, 4, 5))
+    assert "page 3" in caplog.text and SENTENCE not in caplog.text
+
+
+def test_a_document_in_which_no_page_can_be_drawn_still_fails(monkeypatch):
+    monkeypatch.setattr(access, "_PROBED", OrderedDict())
+    # (a child that dies by SIGKILL is the kernel's memory killer, "too_complex": a crash is not)
+    monkeypatch.setattr(access, "_PROBE_SCRIPT", "import os; os._exit(7)")
+    with pytest.raises(PdfRefused) as exc:
+        page_facts.read(_document(3))
+    assert exc.value.code == "unreadable"

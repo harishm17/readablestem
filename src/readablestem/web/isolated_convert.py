@@ -20,7 +20,7 @@ model request:
   child and the exception propagates, as it aborted `convert_pdf` before.
 
 Why the whole conversion and not only the MuPDF calls: MuPDF is used on every page by
-layout analysis, page typing, the table detector, the text pass, tagged structure, source
+the reading of its facts, page typing, the text pass, tagged structure, source
 facts and every crop, and those calls are interleaved with the model steps (a crop is cut,
 its step is submitted, the next crop is cut). A boundary at the PDF calls would mean
 sending page objects, which cannot cross a process. The boundary at the model client
@@ -28,7 +28,7 @@ carries only plain data (requests, answers, results as JSON).
 
 Outcomes, mapped to `Job.error_code` by `web.worker.error_code_for`:
 
-- the child answers: the result, or the error it ended with (`LayoutError`, `BudgetExceeded`,
+- the child answers: the result, or the error it ended with (`PdfRefused`, `BudgetExceeded`,
   `ConfigError`, `UnknownModelError` raised again here; any other error "internal_error");
 - the child dies of a signal or exits without an answer (MuPDF aborting, a segfault):
   `ConversionCrashed`, "conversion_crashed";
@@ -60,6 +60,7 @@ parent's), no core file, death with the parent. Its environment has no keys or t
 
 from __future__ import annotations
 
+import dataclasses
 import importlib
 import json
 import logging
@@ -75,7 +76,6 @@ import threading
 import time
 from collections.abc import Callable
 from contextlib import ExitStack, suppress
-from pathlib import Path
 from typing import TYPE_CHECKING, Any, NamedTuple, get_args
 
 from pydantic import BaseModel, SecretStr
@@ -88,7 +88,6 @@ from readablestem.core.types import (
     ConversionOptions,
     ConversionOutput,
     DocumentResult,
-    Element,
     Kind,
     ModelCall,
     ProgressEvent,
@@ -104,14 +103,15 @@ from readablestem.web.pdf_probe import MOVE_MEMORY_PER_BYTE
 if TYPE_CHECKING:
     from readablestem.models.base import VisionClient, VisionRequest
     from readablestem.pipeline.run import ProgressFn, StageProgressFn, StepCache
+    from readablestem.web.step_cache import DbStepCache
 
 logger = logging.getLogger(__name__)
 
 # How often the parent looks at the cancel flag and the clock while the child works.
 POLL_S = 0.2
-# CPU seconds the child may use per second of the job's wall-clock limit. A conversion is
-# about half idle (it waits on the API) but the table model uses several threads.
-CPU_FACTOR = float(protocol.MAX_THREADS)
+# CPU seconds the child may use per second of the job's wall-clock limit: a backstop, since a
+# conversion waits on the API most of the time.
+CPU_FACTOR = 4.0
 # The converter's own wall-clock limit is this much past `limit_s`, so the worker's limit,
 # which records the failure as "timeout", always fires first.
 DEADLINE_SLACK_S = 5.0
@@ -119,8 +119,8 @@ REAP_WAIT_S = 5.0
 # How long the child may take to read one answer. Its reader does nothing else, so a child that
 # does not is broken or hostile, and the loop that answers it is the one that ends it.
 REPLY_LIMIT_S = 60.0
-# Environment the child needs besides `core.childenv`: where the table model file is.
-_EXTRA_ENV = ("TABLE_MODEL_DIR", "XDG_CACHE_HOME", "HOME", sandbox.BACKEND_ENV)
+# Environment the child needs besides `core.childenv`.
+_EXTRA_ENV = (sandbox.BACKEND_ENV,)
 # Settings the child does not get: where the database is, and who the people are.
 _NOT_FOR_CHILD = frozenset({"database_url", "admin_emails"})
 # Bounds on what a model request from the child may ask the parent to send.
@@ -154,9 +154,7 @@ _SCHEMA_MODULES = frozenset(
     for name in (
         "equation_step",
         "figure_step",
-        "table_step",
-        "page_order",
-        "image_page",
+        "page_turn",
     )
 )
 # How long a child that closed its socket may take to exit before it is called stuck.
@@ -223,7 +221,7 @@ class ConversionInterrupted(ConversionFailed):
     """The child was killed by a signal this process did not send (SIGKILL, SIGTERM, ...): the
     kernel's OOM killer with other work on the host using the memory, an operator, the host
     stopping it. Not the file's fault: `convert_isolated` runs the conversion once more, and a
-    second kill fails the job with a code "Try again" is offered for (the finished steps are
+    second kill fails the job with a code "Try again" is offered for (the model's answers are
     in the step cache)."""
 
     code = "conversion_interrupted"
@@ -288,14 +286,6 @@ def child_command(fd: int, memory_bytes: int, cpu_seconds: int) -> list[str]:
     ]
 
 
-def child_reads() -> tuple[Path, ...]:
-    """What the confined child reads beyond the interpreter (`sandbox.confined`): the folder
-    of the table model file."""
-    from readablestem.pipeline import table_model
-
-    return (table_model.model_dir(),)
-
-
 def child_environment() -> dict[str, str]:
     env = child_env()
     env.update({name: os.environ[name] for name in _EXTRA_ENV if name in os.environ})
@@ -350,9 +340,7 @@ def allowed_models(settings: Settings) -> frozenset[str]:
     }
     for first, second in settings.fallback_for.items():
         names.update((first, second))
-    if settings.feature_page_reader:
-        names |= {settings.model_for("page_reader"), REFUSED_TEXT_MODEL}
-    return frozenset(names)
+    return frozenset(names | {settings.model_for("page_reader"), REFUSED_TEXT_MODEL})
 
 
 _CGROUP_EVENTS = "/sys/fs/cgroup/memory.events"
@@ -384,9 +372,7 @@ def self_check(timeout_s: float = CHECK_TIMEOUT_S) -> bool:
     command = [sys.executable, "-m", "readablestem.web.conversion_child", "--check"]
     try:
         # confined as a conversion is: this also checks that the confinement lets it start
-        done = sandbox.run_confined(
-            command, child_environment(), b"", timeout_s, read=child_reads()
-        )
+        done = sandbox.run_confined(command, child_environment(), b"", timeout_s)
     except (OSError, subprocess.TimeoutExpired) as exc:
         log_event(
             logger, "conversion_child_check_failed", logging.ERROR, error_type=type(exc).__name__
@@ -444,9 +430,9 @@ class _Ask(NamedTuple):
 
 def _kept_row(value: Any) -> dict[str, Any] | None:
     """A client's answer as the step cache keeps it, or None when it is not one to keep
-    (`pipeline.run._PageAnswers` has the same rule)."""
+    (`pipeline.run._CachedClient` has the same rule)."""
     answer, call = value
-    if answer is None or call.outcome != "ok" or call.is_fallback:
+    if answer is None or call.outcome != "ok":
         return None
     payload = {"text": answer} if isinstance(answer, str) else answer.model_dump(mode="json")
     return {"payload": payload, "call": call.model_dump(mode="json")}
@@ -503,6 +489,7 @@ class _Conversion:
         self.held = 0
         self.asking = 0  # the images of model requests not answered yet, held beside those
         self.crops: dict[str, bytes] = {}  # the result's pictures so far, kept to the end
+        self.turned_pdf: bytes | None = None  # the PDF with its scanned pages turned upright
         self.kept = 0  # the bytes of the frames they came in
         self.held_changed = threading.Condition()
         self.refused = False
@@ -544,7 +531,6 @@ class _Conversion:
                 sandbox.confined(
                     child_command(theirs.fileno(), memory, cpu),
                     child_environment(),
-                    read=child_reads(),
                     keep_fds=(theirs.fileno(),),
                     source=source_envelope.is_envelope(self.pdf),
                 )
@@ -735,7 +721,7 @@ class _Conversion:
                 if item is _EOF:
                     raise self._ended()
                 parts, size = item
-                crops = len(self.crops)
+                held = len(self.crops), self.turned_pdf
                 try:
                     output = self._handle(parts)
                 except _Protocol as exc:
@@ -743,11 +729,12 @@ class _Conversion:
                     raise ConversionCrashed("the child broke the protocol") from None
                 finally:
                     del item, parts  # (the next wait would hold the frame beside its crops)
-                    self._release(size, kept=len(self.crops) > crops)
+                    self._release(size, kept=held != (len(self.crops), self.turned_pdf))
                 if output is not None:
                     return output
         finally:
-            self.crops = {}  # the output has its own; a failure's traceback holds this object
+            # the output has its own; a failure's traceback holds this object
+            self.crops, self.turned_pdf = {}, None
             self.reap()
             self._keep_unclaimed(finished=output is not None)
 
@@ -829,19 +816,6 @@ class _Conversion:
         if op == "stage":
             event, ident = _valid(ProgressEvent, header["event"]), header["id"]
             return lambda: self._staged(event, ident)
-        if op == "cache_lookup":
-            element, key, ident = (
-                _valid(Element, header["element"]),
-                str(header["key"]),
-                header["id"],
-            )
-            return lambda: self._lookup(element, key, ident)
-        if op == "cache_store":
-            from readablestem.core.types import Fix
-
-            element, fix = _valid(Element, header["element"]), _valid(Fix, header["fix"])
-            key, ident = str(header["key"]), header["id"]
-            return lambda: self._store(element, key, fix, ident)
         if op == "cache_answer":
             key, ident = _question_key(header["key"]), header["id"]
             return lambda: self._answer(key, ident)
@@ -865,6 +839,15 @@ class _Conversion:
         if op == "crops":
             crops = self._new_crops(header["ids"], blobs)
             return lambda: self.crops.update(crops)
+        if op == "turned_pdf":
+            (turned,) = blobs
+            if (
+                self.turned_pdf is not None
+                or not turned.startswith(b"%PDF-")
+                or len(turned) > structure_move.moved_cap(len(self.pdf))
+            ):
+                raise _Protocol("turned_pdf")
+            return lambda: setattr(self, "turned_pdf", turned)
         if op == "done":
             output = self._done(header)
             return lambda: output
@@ -923,20 +906,6 @@ class _Conversion:
     def _staged(self, event: ProgressEvent, ident: int) -> None:
         assert self.stage_progress is not None
         self.stage_progress(event)
-        self._reply(ident)
-
-    def _lookup(self, element: Element, key: str, ident: int) -> None:
-        assert self.step_cache is not None
-        try:
-            fix = self.step_cache.lookup(element, key)
-        except Exception:  # a cache never fails a run (`StepCache`)
-            fix = None
-        self._reply(ident, value=fix)
-
-    def _store(self, element: Element, key: str, fix: Any, ident: int) -> None:
-        assert self.step_cache is not None
-        with suppress(Exception):
-            self.step_cache.store(element, key, fix)
         self._reply(ident)
 
     def _answer(self, key: str, ident: int) -> None:
@@ -1044,35 +1013,16 @@ class _Conversion:
         for name in ("context_limit", "timeout_s"):
             if header[name] is not None and not _number(header[name]):
                 raise _Protocol("request")
-        free_text = header.get("free_text", False)
-        lead_in = header.get("lead_in")
-        strict = header.get("strict_picture_size", False)
-        if (
-            not isinstance(free_text, bool)
-            or not isinstance(strict, bool)
-            or (lead_in is not None and not isinstance(lead_in, str))
-            or (not free_text and (lead_in is not None or strict))
-            # only the page reader asks in free text, so a child that does with it off is not
-            # the product's conversion (review 160)
-            or (free_text and not self.settings.feature_page_reader)
-        ):
+        for name in ("free_text", "strict_picture_size", "cache_pictures", "number_pictures"):
+            if not isinstance(header[name], bool):
+                raise _Protocol("request")
+        lead_in, free_text = header["lead_in"], header["free_text"]
+        if lead_in is not None and not isinstance(lead_in, str):
             raise _Protocol("request")
-        return VisionRequest(
-            free_text=free_text,
-            lead_in=lead_in,
-            strict_picture_size=strict,
-            step=header["step"],
-            model=header["model"],
-            prompt_version=header["prompt_version"],
-            instructions=header["instructions"],
-            images=images,
-            context_text=header["context_text"],
-            max_output_tokens=tokens,
-            image_detail=header["image_detail"],
-            context_limit=header["context_limit"],
-            effort=header["effort"],
-            timeout_s=header["timeout_s"],
-        )
+        if not free_text and (lead_in is not None or header["strict_picture_size"]):
+            raise _Protocol("request")
+        names = {f.name for f in dataclasses.fields(VisionRequest)} - {*protocol.NOT_IN_HEADER}
+        return VisionRequest(images=images, **{name: header[name] for name in names})
 
     def _question(self, header: dict[str, Any], images: list[bytes]) -> _Ask:
         """The checked request, as a call of the real client with the job's budget."""
@@ -1120,6 +1070,7 @@ class _Conversion:
                 result=DocumentResult.model_validate(header["result"]),
                 crops=self.crops,
                 facts=StepFacts.model_validate(facts) if (facts := header.get("facts")) else None,
+                turned_pdf=self.turned_pdf,
             )
         except ValueError:  # pydantic's ValidationError
             raise _Protocol("result") from None
@@ -1127,12 +1078,12 @@ class _Conversion:
     def _error(self, header: dict[str, Any]) -> Exception:
         """The exception for the error the child ended with."""
         from readablestem.models.pricing import UnknownModelError
-        from readablestem.pipeline.layout import LayoutError
+        from readablestem.pipeline.pdf_pages import PdfRefused
 
         kind = header["kind"]
         message = str(header.get("message", ""))
         if kind == "layout":
-            return LayoutError(str(header["code"]), message)
+            return PdfRefused(str(header["code"]), message)
         if kind == "budget":
             return BudgetExceeded(str(header["scope"]), message)
         if kind == "config":
@@ -1169,7 +1120,7 @@ def convert_isolated(
     source_note: str | None = None,
     options: ConversionOptions | None = None,
     stage_progress: StageProgressFn | None = None,
-    step_cache: StepCache | None = None,
+    step_cache: DbStepCache | None = None,
     call_observer: Callable[[ModelCall], None] | None = None,
     tag_observer: Callable[[TagFacts], None] | None = None,
     cancelled: Callable[[], bool] | None = None,
@@ -1217,9 +1168,11 @@ def convert_isolated(
         return once()
     except ConversionInterrupted as first:
         # Not this process's doing (the kernel's OOM killer with other work on the host using
-        # the memory, or the host itself): once more. The finished steps are in the step cache
+        # the memory, or the host itself): once more. The answers it got are in the step cache
         # and what was spent stays counted.
         log_event(logger, "conversion_child_retry", logging.WARNING)
+        if step_cache is not None:
+            step_cache.next_run()
         try:
             return once()
         except ConversionInterrupted as second:

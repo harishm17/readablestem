@@ -1,11 +1,12 @@
 """Live model answers kept in a file: asked once, replayed on every later run.
 
-`eval pipeline --answers FILE` wraps the run's client in a `CachedClient`. A request whose
+`demo build --answers FILE` wraps the run's client in a `CachedClient`, and so do a replay of the
+test corpus and a conversion that keeps its answers (`web.worker`). A request whose
 answer is already in the file is answered from it, with the recorded `ModelCall` (tokens,
 cost, latency, outcome), and costs nothing; any other request goes to the real client and
 its answer is appended to the file at once (so a run that stops keeps what it paid for).
-`--answers-offline` turns a miss into a refusal instead of a call, which makes a replay
-spend nothing whatever the run asks for; the misses are counted and printed.
+Without a client a miss is a refusal instead of a call, which makes a replay spend nothing
+whatever the run asks for; the misses are counted.
 
 The key is `models.question.question_key`: everything the model is sent (step, model,
 prompt version, the system text, the images by what they show, the fenced text, token limit,
@@ -20,8 +21,7 @@ The file is JSON lines, one `{"t": "model", "k": key, "q": what was asked, ...}`
 answer. "q" is the content-free list the key is the hash of
 (`models.question.asked`); with it a request the file cannot answer is counted by reason
 ("prompt equation-1a2b3c4d recorded, equation-9f8e7d6c asked"). It holds model outputs for
-development-set items only (public OpenStax and project-authored text); keep it outside the
-repository.
+the files it was made from; keep it outside the repository unless their licenses allow it.
 
 `live_limit_usd` bounds what a process spends on new answers for one file. Before a call is
 sent it holds the client's estimate of that call (`estimate_usd`, the reservation the job
@@ -141,7 +141,6 @@ class CachedClient:
         self._live_limit = live_limit_usd
         self._lock = threading.Lock()
         self._answers = AnswerSet([row for row in load_rows(path) if not unserved(row)])
-        self._local = threading.local()  # per thread: did the last first attempt only stage?
         self.hits = 0
         self.misses = 0
         # Of the misses, those this client then answered live and wrote down (`unanswered`).
@@ -153,7 +152,6 @@ class CachedClient:
         self.used: set[str] = set()
         self.live_cost_usd = 0.0
         self.replayed_cost_usd = 0.0
-        self._steps: dict[str, dict[str, float]] = {}
 
     def run(
         self, request: VisionRequest, schema: type[T], *, is_fallback: bool = False
@@ -175,18 +173,6 @@ class CachedClient:
     ) -> tuple[Any, ModelCall]:
         parts = asked(self._settings, request, schema)
         key = key_of(parts)
-        if not is_fallback:
-            self._local.staged = False
-        elif getattr(self._local, "staged", False):
-            # The first attempt got a placeholder from a staged run, not a failure: its
-            # fallback is not a real request and must not be collected.
-            return None, ModelCall(
-                step=request.step,
-                model=request.model,
-                prompt_version=request.prompt_version,
-                is_fallback=True,
-                outcome="api_error",
-            )
         with self._lock:
             row = self._answers.take(key)
             if row is None:
@@ -201,7 +187,6 @@ class CachedClient:
         if row is not None:
             call = ModelCall.model_validate(row["call"])
             self.replayed_cost_usd += call.cost_usd
-            self._tally(call)
             payload = row["payload"]
             if payload is None:
                 return None, call
@@ -230,14 +215,10 @@ class CachedClient:
                 parsed, call = self._inner.run_text(request, is_fallback=is_fallback)
             else:
                 parsed, call = self._inner.run(request, schema, is_fallback=is_fallback)
-            if getattr(self._inner, "stages", False):
-                self._local.staged = True
-                return parsed, call
             paid = call.cost_usd
         finally:
             self._settle(hold, paid)
         self.live_cost_usd += call.cost_usd
-        self._tally(call)
         # An answer lost to an outage or a budget stop is not worth keeping: ask again later.
         if call.outcome in ("ok", "invalid_output", "refused", "cut_off") and self.record(
             key, request.step, parsed, call, parts
@@ -305,54 +286,3 @@ class CachedClient:
     def unanswered(self) -> int:
         """Requests that ended with no answer: not in the file and not answered live."""
         return self.misses - self.answered_live
-
-    def reset(self) -> None:
-        """Zero the counters (a staged run counts its last pass only)."""
-        self.hits = self.misses = self.answered_live = 0
-        self.missed_because = Counter()
-        self.live_cost_usd = self.replayed_cost_usd = 0.0
-        self._steps = {}
-
-    def _tally(self, call: ModelCall) -> None:
-        """Count a call's tokens and its cost twice: as billed, and as it would be billed
-        with the instructions always read from the prompt cache. Whether a call found the
-        cache warm depends on what ran before it, not on what it asked; the second figure
-        is the one to compare two runs by."""
-        from readablestem.models.pricing import cost_usd
-
-        steady = cost_usd(
-            call.model,
-            call.input_tokens,
-            call.cached_input_tokens + call.cache_creation_input_tokens,
-            call.output_tokens,
-        )
-        with self._lock:
-            row = self._steps.setdefault(
-                f"{call.step}/{call.model}",
-                dict.fromkeys(
-                    ("calls", "input", "cached", "written", "output", "usd", "steady_usd"), 0.0
-                ),
-            )
-            row["calls"] += 1
-            row["input"] += call.input_tokens
-            row["cached"] += call.cached_input_tokens
-            row["written"] += call.cache_creation_input_tokens
-            row["output"] += call.output_tokens
-            row["usd"] += call.cost_usd
-            row["steady_usd"] += steady
-
-    def summary(self) -> dict[str, Any]:
-        extra: dict[str, Any] = {}
-        if self.missed_because:
-            extra["answers_file_missed_because"] = dict(self.missed_because.most_common())
-        return {
-            "by_step": {
-                k: {n: round(v, 6) for n, v in row.items()} for k, row in self._steps.items()
-            },
-            "steady_cost_usd": round(sum(r["steady_usd"] for r in self._steps.values()), 6),
-            "answers_file_hits": self.hits,
-            "answers_file_misses": self.misses,
-            "live_cost_usd": round(self.live_cost_usd, 6),
-            "replayed_cost_usd": round(self.replayed_cost_usd, 6),
-            **extra,
-        }

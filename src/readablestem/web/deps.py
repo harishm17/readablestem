@@ -28,7 +28,6 @@ from readablestem.ops import limits as spend_limits
 from readablestem.source import intake as source_intake
 from readablestem.source import pandoc as pandoc_step
 from readablestem.web import (
-    bulk_accept,
     dev_only,
     office_convert,
     provider_health,
@@ -122,7 +121,7 @@ class AppContext:
 
     @property
     def word_source_on(self) -> bool:
-        """A `.docx` is read from the file itself and kept as uploaded (`routes.jobs._place_word`):
+        """A `.docx` is read from the file itself and kept as uploaded (`routes.uploads._Placing`):
         the flag is on, pandoc is installed and the sandbox passed or is still being probed."""
         return (
             self.settings.feature_word_source
@@ -139,21 +138,11 @@ class AppContext:
         """What this installation takes, worded once (`office_convert.accepted_types`): the Office
         kinds LibreOffice converts, and a Word file when it is read from the file itself
         (`word_source_on`). `revision`: a revised version takes no LaTeX source, and its Word file
-        is not read from the file itself (`routes.jobs._place_word`)."""
+        is not read from the file itself (`routes.uploads._Placing`)."""
         kinds = office_convert.input_kinds(self.settings)
         if self.word_source_on and not revision and "docx" not in kinds:
             kinds = ("docx", *kinds)
-        return office_convert.accepted_types(
-            kinds,
-            self.latex_source_on and not revision,
-            image_pages=self.settings.feature_image_pages,
-        )
-
-    @property
-    def model_vendor(self) -> str:
-        """The company that gets pictures of equations and figures, from the same list the
-        privacy page is written from (`web.recipients`)."""
-        return recipients.model_vendor(self.settings)
+        return office_convert.accepted_types(kinds, self.latex_source_on and not revision)
 
     def sign_in_client(self, name: str) -> Any | None:
         """The Authlib client "google" or "microsoft", or None when it is not set up."""
@@ -355,8 +344,8 @@ async def require_csrf(request: Request) -> None:
 
 def pages_covered(ctx: AppContext, session: Session, user: CurrentUser) -> int | None:
     """About how many ordinary pages what is left of a new account's share of today's money pays
-    for (None: an account with no share of its own). Shown before the page limit wherever the app
-    states one."""
+    for (None: an account with no share of its own). It ends before the page limit does, so it is
+    the number the app states (`quota.pages_today`)."""
     if user.access_tier != "open":
         return None
     share = ctx.settings.open_tier_user_daily_spend_cap_usd
@@ -621,11 +610,11 @@ def render(
         # the landing page, /limits and the guides read these).
         "accepted": ctx.accepted_types(),
         "accepted_revision": ctx.accepted_types(revision=True),
-        "model_vendor": ctx.model_vendor,
+        "model_vendor": recipients.MODEL_COMPANY,
         # What is sent to the model, from one list (web/recipients.py `sent_material`): the
         # vendor line, the upload form's scanned-pages box and the deletion notes read it.
         **recipients.material_context(ctx.settings),
-        "recipients": recipients.recipients(ctx.settings),
+        "recipients": recipients.RECIPIENTS,
         "max_upload_mb": ctx.settings.max_upload_mb,
         "max_pages": ctx.settings.max_pages_per_job,
         # The two sizes an upload is held to, each with one name (`web.uploads`).
@@ -637,8 +626,7 @@ def render(
         "chars_per_page": f"{source_intake.CHARS_PER_PAGE:,}",
         "retention_hours": ctx.settings.retention_hours,
         "week_days": retention.WEEK_DAYS,
-        # How many documents a bulk-accept page lists, and the span the status page counts.
-        "bulk_page_size": bulk_accept.PAGE_SIZE,
+        # The span the status page counts.
         "provider_window_minutes": int(provider_health.WINDOW_S // 60),
         "retention_rules": retention.rules_line(ctx.settings),
         "opt_in_days": ctx.settings.opt_in_retention_days,
@@ -657,13 +645,3 @@ def render(
     return ctx.templates.TemplateResponse(
         request, template, base | (context or {}), status_code=status_code, headers=headers
     )
-
-
-async def form_fields(request: Request) -> frozenset[str]:
-    """The names of the fields a form sent, an empty one included. FastAPI gives a field sent
-    empty its default (None), as if it was not sent; a route where an emptied box means
-    "remove it" (a figure's long description, a table's cell) asks this which it was."""
-    return frozenset((await request.form()).keys())
-
-
-SentFields = Annotated[frozenset[str], Depends(form_fields)]

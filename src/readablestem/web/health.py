@@ -96,7 +96,7 @@ QUEUE_LATE_S = 30 * 60
 FAILURES_PER_HOUR = 3
 # Stops on our side, not the file's: the retryable ones without the day's budget (a cap the
 # owner set, said on `/status`, not a fault).
-OUR_SIDE_FAILURES = states.RETRYABLE_FAILURES - {"budget_daily"}
+OUR_SIDE_FAILURES = states.RETRYABLE_FAILURES - states.RETRYABLE_STOPS
 
 
 def queue_numbers(ctx: AppContext) -> dict[str, int]:
@@ -146,8 +146,8 @@ def queue_numbers(ctx: AppContext) -> dict[str, int]:
 
 
 def ops_freshness(ctx: AppContext) -> tuple[bool, list[str]]:
-    """(fresh, stale names): the backup ran in the last 26 hours and the cron in the last 2
-    (`ops.heartbeat`); "queue" and "failures" when `queue_numbers` passes its bounds;
+    """(fresh, stale names): the backup and the cron ran lately enough
+    (`ops.heartbeat.MAX_AGE`); "queue" and "failures" when `queue_numbers` passes its bounds;
     "model_service" while it does not answer or refuses the key or the account. Names only. A
     database that does not answer is reported as "database", so the outside check cannot pass on a
     failed read."""
@@ -220,17 +220,12 @@ def _worker_check(ctx: AppContext) -> str:
 
 
 def _provider_check(settings: Settings) -> str:
-    """The selected provider has a key and every role model has a price. The word never
-    includes the key or a model name."""
-    from readablestem.models.pricing import PRICES
-
+    """The model provider has a key. The word never includes it."""
     if settings.fake_models:
         return "fake"
-    key = settings.provider_key()
+    key = settings.anthropic_api_key
     if key is None or not key.get_secret_value().strip():
         return "no_key"
-    if settings.main_model not in PRICES or settings.cheap_model not in PRICES:
-        return "unpriced_model"
     return "ok"
 
 

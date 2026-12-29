@@ -24,10 +24,9 @@ from fixtures.web.review_doc import review_output, review_pdf
 from fixtures.web.support import ALICE, WebEnv
 from readablestem.core.types import ConversionOutput, Link, Notice
 from readablestem.models.fake import FakeVisionClient
-from test_web_browser import WCAG_TAGS, describe, sign_in
+from test_web_browser import WCAG_TAGS, describe, sideways_overflow, sign_in, unfold_everything
 from test_web_browser import axe_source as axe_source  # fixture, re-exported for pytest
 from test_web_browser import browser as browser  # fixture, re-exported for pytest
-from test_web_review_browser import sideways_overflow, unfold_everything
 
 pytestmark = pytest.mark.browser
 sync_api = pytest.importorskip("playwright.sync_api")

@@ -278,7 +278,7 @@ def _fixes(fixes: object) -> list[Fix]:
 
 
 def open_decisions(fixes: object) -> int:
-    """Decisions still open in a stored result's fixes (a heading group is one): the
+    """Decisions still open in a stored result's fixes (a group is one): the
     summary's count (`pipeline.checked.open_required`), which the stored
     `jobs.open_decisions`, the draft gate and the job's state all read."""
     return checked.open_required(_fixes(fixes))
@@ -307,7 +307,7 @@ def list_facts(result: object, filename: str = "") -> tuple[int, str]:
 
 
 def decided_by_you(fixes: object) -> int:
-    """Decisions a reviewer made in a stored result's fixes (a heading group is one)."""
+    """Decisions a reviewer made in a stored result's fixes (a group is one)."""
     return len(triage.units(f for f in _fixes(fixes) if f.decided_by_reviewer))
 
 
@@ -317,7 +317,7 @@ def _live(
     course_id: str | None = None,
     job_ids: Sequence[str] | None = None,
 ):
-    # Expired jobs count as deleted before the purge removes them (`routes.jobs.job_access`).
+    # Expired jobs count as deleted before the purge removes them (`routes.job_access.job_access`).
     # With `course_id`, only the documents converted for that course (T3-4); with `job_ids`,
     # only those (the batch page, `routes/batch.py`: still only this person's).
     where = (Job.user_id == user_id, Job.retain_until > now)
@@ -333,7 +333,7 @@ def list_version(
     user_id: str,
     *,
     now: datetime,
-    budget_closed: bool,
+    budget_closed: str | None,
     course_id: str | None = None,
     job_ids: Sequence[str] | None = None,
 ) -> str:
@@ -355,7 +355,7 @@ _VERSION_COLUMNS = (
 )
 
 
-def _version(rows: list[tuple[Any, ...]], budget_closed: bool) -> str:
+def _version(rows: list[tuple[Any, ...]], budget_closed: str | None) -> str:
     """The digest of `_VERSION_COLUMNS` per job, by id."""
     raw = repr([*rows, budget_closed, HEALTH.is_down()])
     return hashlib.sha256(raw.encode()).hexdigest()[:16]
@@ -366,7 +366,7 @@ def documents(
     user_id: str,
     *,
     now: datetime,
-    budget_closed: bool,
+    budget_closed: str | None,
     course_id: str | None = None,
     job_ids: Sequence[str] | None = None,
 ) -> DocumentList:

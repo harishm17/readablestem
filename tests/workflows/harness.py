@@ -48,7 +48,6 @@ from readablestem.core.types import DocumentResult
 from readablestem.eval import corpus
 from readablestem.observability.logging import FIELDS_ATTR
 from readablestem.ops import profile
-from readablestem.pipeline import table_model
 from readablestem.proof.bundle import dump_line
 from readablestem.web.app import create_app
 from readablestem.web.auth import set_allowed
@@ -189,12 +188,6 @@ def replayable(entry_id: str) -> None:
             f"{entry_id} is {entry.license}: the answers recorded from it are kept out "
             f"of the repository, and {corpus.KEPT_OUT} is not on this machine"
         )
-    if not table_model.model_path().is_file():
-        # Without it tables are read another way and the questions differ.
-        lacking = "the answers were recorded with the table-structure model: make table-model"
-        if os.environ.get("CI"):
-            raise RuntimeError(lacking)
-        pytest.skip(lacking)
 
 
 @dataclass(frozen=True)
@@ -226,8 +219,8 @@ class _Lines(logging.Handler):
 
 
 REPLAY_SECRET = "replay-sends-nothing"
-# The environment names of the model keys, which the queue runner never gets: it replays.
-MODEL_KEYS = ("ANTHROPIC_API_KEY", "OPENAI_API_KEY")
+# The environment name of the model key, which the queue runner never gets: it replays.
+MODEL_KEYS = ("ANTHROPIC_API_KEY",)
 
 
 def _secret_fields() -> list[str]:
@@ -355,7 +348,7 @@ class ReplaySite:
         """The answers `entry_id` still owes the recording under this site's settings."""
         return OWED.get(entry_id, 0)
 
-    def convert(self, entry_id: str, *, image_pages: bool = False, exam: bool = False) -> str:
+    def convert(self, entry_id: str, *, exam: bool = False) -> str:
         """Upload the corpus file as the owner and convert it. Returns the job's id. Fails
         the test when the upload is refused, or when the conversion needed an answer the
         recording does not hold, unless the file is listed in `OWED` with that many. A file
@@ -371,25 +364,20 @@ class ReplaySite:
             self.browser,
             document(entry_id),
             filename=f"{entry_id}.pdf",
-            image_pages=image_pages,
             exam=exam,
         )
         if sent.status_code != 303:
             said = " ".join(sent.text.split())
             pytest.fail(f"{entry_id}: the upload was refused ({sent.status_code}): {said[-600:]}")
         replayable(entry_id)
-        held = sent.headers["location"]
-        if held.startswith("/uploads/"):
-            # Mostly scans, and the box not ticked: the file waits for the choice (WS7.8). A
-            # person who ticked nothing leaves the choice as offered: the scans stay pictures.
-            answer = {"csrf_token": token(self.browser, held), "whole": "1", "images": "pictures"}
-            sent = self.browser.post(held, data=answer)
-            assert sent.status_code == 303, sent.text[-300:]
         job_id = job_id_from(sent)
         clients, missed = self._run_queued(job_id, before)
-        ticked = [box for box, on in (("scan", image_pages), ("exam", exam)) if on]
         log_conversion(
-            entry_id, commit=entry.may_commit, clients=clients, missed=missed, ticked=ticked
+            entry_id,
+            commit=entry.may_commit,
+            clients=clients,
+            missed=missed,
+            ticked=["exam"] if exam else [],
         )
         owed = self.owed(entry_id)
         if MODE != "live" and sum(missed.values()) != owed:
@@ -418,16 +406,14 @@ class ReplaySite:
             missed.update(client.missed_because)
         return clients, missed
 
-    def convert_file(
-        self, filename: str, data: bytes, *, image_pages: bool = False, exam: bool = False
-    ) -> str:
+    def convert_file(self, filename: str, data: bytes, *, exam: bool = False) -> str:
         """Upload a file made for the test (`builders`, or bytes written in the test) as the
         owner and convert it. Returns the job's id. Fails the test when the upload is
         refused. Model answers the recording does not hold are refused and the step carries
         on without them, as it does in production when a model fails: a test that needs an
         answer says so."""
         before = len(self._clients)
-        sent = upload(self.browser, data, filename=filename, image_pages=image_pages, exam=exam)
+        sent = upload(self.browser, data, filename=filename, exam=exam)
         if sent.status_code != 303:
             said = " ".join(sent.text.split())
             pytest.fail(f"{filename}: the upload was refused ({sent.status_code}): {said[-600:]}")

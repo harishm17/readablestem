@@ -163,7 +163,7 @@ def test_an_upload_that_cannot_fit_is_refused_before_a_byte_of_it_is_read(web, m
     def unread(*args, **kwargs):
         raise AssertionError("the body of the upload was read")
 
-    monkeypatch.setattr("readablestem.web.routes.jobs.read_upload_form", unread)
+    monkeypatch.setattr("readablestem.web.routes.uploads.read_upload_form", unread)
     response = post(web.alice, padded(0.5))  # the body says it carries more than the room left
     assert response.status_code == 413
     assert "You are storing 3 MB of the 3 MB you can keep" in flat(response.text)

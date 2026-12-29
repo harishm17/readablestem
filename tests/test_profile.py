@@ -31,8 +31,8 @@ PROD = {
 
 
 def test_every_setting_is_in_the_profile_or_named_as_operations_and_railway_names_each():
-    # The eval gate guards every behaviour setting the profile lists; one in neither list would
-    # change what a model is asked without a report noticing.
+    # The replay runs under every setting the profile lists; one in neither list would change what
+    # a model is asked without the replay noticing.
     shipped = profile.load()
     assert set(shipped.settings) | shipped.operations == set(Settings.model_fields)
     assert not set(shipped.settings) & shipped.operations

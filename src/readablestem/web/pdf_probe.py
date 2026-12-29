@@ -68,7 +68,7 @@ The review screen uses the same child, with the same memory cap, for more things
   right has none and does not say it is tagged. The bookmarks and named destinations that
   land on the part's pages are kept, and the links to pages it does not hold are removed. On
   any failure it writes nothing and exits with status 2.
-- `python -m readablestem.web.pdf_probe check MAX_PAGES SIZE LIMIT [count|image_pages]` is one
+- `python -m readablestem.web.pdf_probe check MAX_PAGES SIZE LIMIT [image_pages]` is one
   upload, start to end (`web.uploads.inspect_upload`), in two steps:
   1. It reads the SIZE bytes of the upload from stdin, does the checks that load no page (the
      file opens, no password, `content_budget.check_objects`, the page count and limit, the
@@ -158,14 +158,12 @@ IMAGE_PAGE_REFUSALS = frozenset({"scanned", "scanned_ocr", "handwritten", "handw
 
 
 def inspect(
-    data: bytes, *, max_pages: int, allow_image_pages: bool = False, count: bool = False
+    data: bytes, *, max_pages: int, allow_image_pages: bool = False
 ) -> tuple[int, ImagePageCount]:
     """`(pages, image_pages)` or raise ProbeRejected. `image_pages` is how many pages the
     image page pass reads, by kind (`page_type.count_image_pages`, "at least" when some page's
-    drawings were not analysed). It is counted with `allow_image_pages` (the person asked for
-    them to be converted: a document of such pages is not refused, and one with none is not
-    refused either, the request just does not apply) and with `count` (the deployment offers
-    to read them: the person is told how many there are); none otherwise. The checks that load
+    drawings were not analysed). It is counted with `allow_image_pages` (the deployment reads
+    them: a document of such pages is not refused); none otherwise. The checks that load
     no page run on `data` as it is; the pages are loaded from `structure_move.for_pages(data)`."""
     if not data:
         raise ProbeRejected("empty")
@@ -183,9 +181,7 @@ def inspect(
     except Exception as exc:
         raise _unreadable(exc) from None
     try:
-        image_pages = _check_pages(
-            doc, allow_image_pages=allow_image_pages, count=allow_image_pages or count
-        )
+        image_pages = _check_pages(doc, allow_image_pages=allow_image_pages)
     finally:
         doc.close()
     return pages, image_pages
@@ -279,11 +275,9 @@ def _largest_image_pixels(doc: pymupdf.Document, number: int) -> int:
         return 0  # unreadable page objects fail the checks after this one
 
 
-def _check_pages(
-    doc: pymupdf.Document, *, allow_image_pages: bool = False, count: bool = False
-) -> ImagePageCount:
+def _check_pages(doc: pymupdf.Document, *, allow_image_pages: bool = False) -> ImagePageCount:
     """Refuse oversized pages, too much content and documents with nothing to convert
-    (module docstring); with `count`, the pages the image page pass reads, from the same
+    (module docstring); with `allow_image_pages`, the pages the image page pass reads, from the same
     analysis (`page_type.probe_pages`). A page MuPDF cannot read only costs the count: the
     document is checked as it would be without it."""
     from readablestem.pipeline.page_type import ImagePageCount, probe_pages
@@ -301,9 +295,9 @@ def _check_pages(
             raise ProbeRejected("content_too_large") from None
         found = ImagePageCount()
         try:
-            reason, found = probe_pages(doc, count=count)
+            reason, found = probe_pages(doc, count=allow_image_pages)
         except Exception:
-            if not count:
+            if not allow_image_pages:
                 raise
             reason = probe_pages(doc)[0]
     except ProbeRejected:
@@ -856,19 +850,16 @@ def _rect(value: str) -> tuple[float, float, float, float]:
 
 def _page_answer(data: bytes, words: list[str], *, max_pages: int) -> dict[str, object]:
     """What `inspect` says of `data`, as the answer the parent reads. `words`: `image_pages`
-    (scanned and handwritten pages are accepted, and counted) or `count` (counted only)."""
+    (scanned and handwritten pages are accepted, and counted)."""
     images = "image_pages" in words
-    counted = images or "count" in words
     try:
-        pages, image_pages = inspect(
-            data, max_pages=max_pages, allow_image_pages=images, count=counted
-        )
+        pages, image_pages = inspect(data, max_pages=max_pages, allow_image_pages=images)
     except ProbeRejected as exc:
         return _refused(exc)
     except Exception as exc:
         return _refused(_unreadable(exc))
     answer: dict[str, object] = {"ok": True, "pages": pages}
-    if counted:
+    if images:
         answer["image_pages"] = {
             "scanned": image_pages.scanned,
             "handwritten": image_pages.handwritten,

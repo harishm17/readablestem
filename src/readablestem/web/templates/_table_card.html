@@ -2,9 +2,8 @@
 {% from "components/forms.html" import form with context %}
 {% from "components/fields.html" import field_classes, field_aria %}
 {% from "_review_shared.html" import error_line, source_head, slips_card, answer, other_ways, way with context %}
-{# The table card (web/table_card.py), on the review screen (routes/split.py) and in the
-   list view (routes/review.py). Import it with context: it uses `job`, `csrf_field` and
-   `csrf_token`. The table is shown as the student would get it (the output's own
+{# The table card (web/table_card.py) of the review screen (routes/split.py). Import it with
+   context: it uses `job`, `csrf_field`, `csrf_token` and `source`. The table is shown as the student would get it (the output's own
    serialiser), next to its image from the PDF. Every control is a form or a link, so it
    all works without JavaScript; the forms send the job's result_version (`version`), so
    one made before another tab changed the review is refused, not applied. #}
@@ -12,18 +11,18 @@
 {% from "_describe.html" import describe_box with context %}
 {% macro flat_hint() %}<p class="hint">Some cells hold math the PDF's text gives flat (a fraction, a vector arrow). If you use these rows and columns, type those cells as LaTeX.</p>{% endmacro %}
 
-{% macro table_fields(view) -%}
-<input type="hidden" name="view" value="{{ view }}"><input type="hidden" name="version" value="{{ job.result_version }}">
+{% macro table_fields() -%}
+<input type="hidden" name="version" value="{{ job.result_version }}">
 {%- endmacro %}
 
 {# "This grid is not a table" (T3-11): its words are written one after another. `main`: the
    card's one filled button (the tool judged it not a table of data). #}
-{% macro not_a_table(item, view, note=True) %}
+{% macro not_a_table(item, note=True) %}
 {% set t = item.table %}
 {% if t and t.can_text %}
 {% set eid = item.element_id %}
 {% call form("review.decide", "/jobs/" ~ job.id ~ "/review/" ~ eid, {"class": "inline-form not-a-table" ~ (" way" if note else "")}) %}
-  {{ table_fields(view) }}<input type="hidden" name="action" value="edit"><input type="hidden" name="change" value="not_a_table">
+  {{ table_fields() }}<input type="hidden" name="action" value="edit"><input type="hidden" name="change" value="not_a_table">
   <button type="submit" class="button-secondary"{% if note %} data-tone="quiet"{% endif %} data-role="not-a-table"{% if note %} aria-describedby="not-a-table-note-{{ eid }}"{% endif %}>It is not a table<span class="visually-hidden"> ({{ item.label|lower }})</span></button>
   {% if note %}<p class="hint" id="not-a-table-note-{{ eid }}">Its words are written in reading order, without rows and columns.</p>{% endif %}
 {% endcall %}
@@ -35,32 +34,20 @@
    (the reviewer's choice is stored as the headers' source), and "not a table" beside them.
    When the tool judged it not a table of data (`judged_not_data`, a matching exercise set out
    in two columns), "not a table" comes first. #}
-{% macro header_choice(item, view) %}
+{% macro header_choice(item) %}
 {% set t = item.table %}
-{% if t.judged_not_data %}{{ not_a_table(item, view, note=False) }}{% endif %}
+{% if t.judged_not_data %}{{ not_a_table(item, note=False) }}{% endif %}
 {% set eid = item.element_id %}
 {% set name = item.label|lower %}
 {% for role, row, col, label in [("headers", true, false, "The first row"), ("headers-col", false, true, "The first column"), ("headers-both", true, true, "Both")] %}
 {% if row or t.can_header_col %}
 {% call form("review.decide", "/jobs/" ~ job.id ~ "/review/" ~ eid, {"class": "inline-form"}) %}
-  {{ table_fields(view) }}<input type="hidden" name="action" value="edit"><input type="hidden" name="change" value="headers">{% if row %}<input type="hidden" name="header_row" value="on">{% endif %}{% if col %}<input type="hidden" name="header_col" value="on">{% endif %}
-  <button type="submit" class="button-secondary" data-role="{{ role }}"{% if loop.first and view == "split" %} aria-describedby="headers-note-{{ eid }}"{% endif %}>{{ label }}<span class="visually-hidden"> {{ "is" if not loop.last else "the first row and the first column are" }} headers in {{ name }}</span></button>
+  {{ table_fields() }}<input type="hidden" name="action" value="edit"><input type="hidden" name="change" value="headers">{% if row %}<input type="hidden" name="header_row" value="on">{% endif %}{% if col %}<input type="hidden" name="header_col" value="on">{% endif %}
+  <button type="submit" class="button-secondary" data-role="{{ role }}"{% if loop.first %} aria-describedby="headers-note-{{ eid }}"{% endif %}>{{ label }}<span class="visually-hidden"> {{ "is" if not loop.last else "the first row and the first column are" }} headers in {{ name }}</span></button>
 {% endcall %}
 {% endif %}
 {% endfor %}
-{% if not t.judged_not_data %}{{ not_a_table(item, view, note=False) }}{% endif %}
-{% endmacro %}
-
-{# "Accept all N clean tables" (T3-11): the tables that wait although nothing was found wrong
-   with them. One write; Undo takes them all back. #}
-{% macro accept_clean(count, view) %}
-{% if count %}
-{% call form("review.accept_clean_tables", "/jobs/" ~ job.id ~ "/tables/accept-clean", {"class": "inline-form accept-clean"}) %}
-  {{ table_fields(view) }}
-  <button type="submit" class="button-secondary" data-role="accept-clean" aria-describedby="accept-clean-note">Accept all {{ count }} tables with no problem found</button>
-  <p class="hint" id="accept-clean-note">You can still change any of them afterwards.{% if (decision_filter is defined and decision_filter.active) or (parts is defined and parts.count > 1) %} This covers all {{ count }} in the document, not only the ones shown here.{% endif %}</p>
-{% endcall %}
-{% endif %}
+{% if not t.judged_not_data %}{{ not_a_table(item, note=False) }}{% endif %}
 {% endmacro %}
 
 {% macro table_box(html, label) %}
@@ -68,8 +55,6 @@
    can be scrolled from the keyboard. Cells keep whole words. #}
 <div class="table-scroll table-view" tabindex="0" role="group" aria-label="{{ label }}">{{ html }}</div>
 {%- endmacro %}
-
-{# ------------------------------------------------------------------ review screen #}
 
 {# The cells where the proposal and the PDF's text differ, under the sentence of the check that
    found them (web/table_card.py `Finding.differences`): a real list, read in order after the
@@ -105,17 +90,17 @@
       {{ cell_differences(f, eid, loop.index) }}
       {% if f.fix == "headers" and not t.needs_headers %}
       {% call form("review.decide", "/jobs/" ~ job.id ~ "/review/" ~ eid, {"class": "inline-form finding-action"}) %}
-        {{ table_fields("split") }}<input type="hidden" name="action" value="edit"><input type="hidden" name="change" value="headers"><input type="hidden" name="header_row" value="on">{% if t.header_col %}<input type="hidden" name="header_col" value="on">{% endif %}
+        {{ table_fields() }}<input type="hidden" name="action" value="edit"><input type="hidden" name="change" value="headers"><input type="hidden" name="header_row" value="on">{% if t.header_col %}<input type="hidden" name="header_col" value="on">{% endif %}
         <button type="submit" class="button-secondary button-small" data-role="finding-headers">{{ f.label }}<span class="visually-hidden"> in {{ name }}</span></button>
       {% endcall %}
       {% elif f.fix == "grid" %}
       {% call form("review.decide", "/jobs/" ~ job.id ~ "/review/" ~ eid, {"class": "inline-form finding-action"}) %}
-        {{ table_fields("split") }}<input type="hidden" name="action" value="edit"><input type="hidden" name="change" value="use_local">
+        {{ table_fields() }}<input type="hidden" name="action" value="edit"><input type="hidden" name="change" value="use_local">
         <button type="submit" class="button-secondary button-small" data-role="finding-grid">{{ f.label }}<span class="visually-hidden"> for {{ name }}</span></button>
       {% endcall %}
       {% elif f.fix == "not_table" and not t.needs_headers %}
       {% call form("review.decide", "/jobs/" ~ job.id ~ "/review/" ~ eid, {"class": "inline-form finding-action"}) %}
-        {{ table_fields("split") }}<input type="hidden" name="action" value="edit"><input type="hidden" name="change" value="not_a_table">
+        {{ table_fields() }}<input type="hidden" name="action" value="edit"><input type="hidden" name="change" value="not_a_table">
         <button type="submit" class="button-secondary button-small" data-role="finding-not-a-table">{{ f.label }}<span class="visually-hidden"> ({{ name }})</span></button>
       {% endcall %}
       {% endif %}
@@ -142,7 +127,7 @@
   {% if t.editing %}
   {% set c = t.editing %}
   {% call form("review.decide", "/jobs/" ~ job.id ~ "/review/" ~ eid, {"class": "decide-form table-cell-form" ~ (" is-edited" if item.edited else ""), "data-draft-key": "cell-" ~ c.ref}) %}
-    {{ table_fields("split") }}<input type="hidden" name="change" value="cell"><input type="hidden" name="row" value="{{ c.row }}"><input type="hidden" name="col" value="{{ c.col }}">
+    {{ table_fields() }}<input type="hidden" name="change" value="cell"><input type="hidden" name="row" value="{{ c.row }}"><input type="hidden" name="col" value="{{ c.col }}">
     <div class="{{ field_classes(cell_err) }}">
       <label for="cell-{{ eid }}">{{ "LaTeX in" if c.maths else "Text in" }} {{ c.position|lower }}</label>
       <p class="hint" id="cell-hint-{{ eid }}">{% if c.flat %}This cell holds math that the PDF's text gives flat (“{{ c.flat }}”), so it cannot be used as it is: type it as LaTeX. Save cell checks the LaTeX as it checks an equation.{% elif c.maths %}This cell holds math. Save cell checks the LaTeX as it checks an equation.{% if c.tied %} This cell is also an equation of the document (listed under Equations): your change is made to that equation too, and Undo takes back both.{% endif %}{% else %}As printed in the PDF. Save cell checks it and shows the table again.{% endif %}</p>
@@ -165,7 +150,7 @@
   {# T3-11: the equation step reads this cell's crop; what it reads goes through the same
      checks as a typed edit. A form of its own, so the box above is not sent. #}
   {% call form("review.read_cell", "/jobs/" ~ job.id ~ "/tables/" ~ eid ~ "/read-cell", {"class": "inline-form read-cell"}) %}
-    {{ table_fields("split") }}<input type="hidden" name="row" value="{{ c.row }}"><input type="hidden" name="col" value="{{ c.col }}">
+    {{ table_fields() }}<input type="hidden" name="row" value="{{ c.row }}"><input type="hidden" name="col" value="{{ c.col }}">
     <button type="submit" class="button-secondary" data-role="read-cell" aria-describedby="read-cell-note-{{ eid }}">Read this cell again<span class="visually-hidden">: {{ c.position|lower }}</span></button>
     <p class="hint" id="read-cell-note-{{ eid }}">Reads the cell from the PDF. It takes a few seconds.{% if not job.is_owner %} {{ REREAD_SHARED_NOTE }}{% endif %}</p>
   {% endcall %}
@@ -190,7 +175,7 @@
   {% set row_on = (item.values.get("header_row") == "on") if "header_row" in item.values else t.header_row %}
   {% set col_on = (item.values.get("header_col") == "on") if "header_col" in item.values else t.header_col %}
   {% call form("review.decide", "/jobs/" ~ job.id ~ "/review/" ~ eid, {"id": "headers-" ~ eid, "class": "decide-form table-headers", "data-draft-key": "headers"}) %}
-    {{ table_fields("split") }}<input type="hidden" name="action" value="edit"><input type="hidden" name="change" value="headers">
+    {{ table_fields() }}<input type="hidden" name="action" value="edit"><input type="hidden" name="change" value="headers">
     <fieldset class="{{ field_classes(header_err, base="table-fieldset") }}"{{ field_aria("header-error-" ~ eid, header_err, invalid=false) }}>
       <legend>Headers</legend>
       {{ error_line(item, "header") }}
@@ -214,7 +199,7 @@
     </details>
     {% if t.local_flat %}{{ flat_hint() }}{% endif %}
     {% call form("review.decide", "/jobs/" ~ job.id ~ "/review/" ~ eid) %}
-      {{ table_fields("split") }}<input type="hidden" name="action" value="edit"><input type="hidden" name="change" value="use_local">
+      {{ table_fields() }}<input type="hidden" name="action" value="edit"><input type="hidden" name="change" value="use_local">
       <button type="submit" class="button-secondary" data-role="use-local">Use these rows and columns<span class="visually-hidden"> for {{ name }}</span></button>
     {% endcall %}
   </div>
@@ -233,12 +218,12 @@
 {% call other_ways(open=item.errors.get("description") or item.values.get("description"), bare=bare, id="ways-" ~ eid) %}
 {% if picture %}
 {% call form("review.decide", "/jobs/" ~ job.id ~ "/review/" ~ eid, {"class": "inline-form"}) %}
-  {{ table_fields("split") }}
+  {{ table_fields() }}
   {{ way(item.reject.button, "reject", item.reject.consequence, "reject-note-" ~ eid, "reject", none, name) }}
 {% endcall %}
 {% endif %}
-{% if text %}{{ not_a_table(item, "split") }}{% endif %}
-{{ describe_box(item, "split") }}
+{% if text %}{{ not_a_table(item) }}{% endif %}
+{{ describe_box(item) }}
 {% endcall %}
 {% endif %}
 {% endmacro %}
@@ -248,11 +233,13 @@
 {% set t = item.table %}
 {% set eid = item.element_id %}
 {% set name = item.label|lower %}
-<div class="pair table-pair{% if p.beside and (t.proposal or t.local) %} table-beside{% endif %}" role="group" aria-label="Your PDF and the student page">
+<div class="pair table-pair{% if p.beside and (t.proposal or t.local) %} table-beside{% endif %}" role="group" aria-label="{% if p.region_url or not from_source %}Your {{ source }} and the s{% else %}S{% endif %}tudent page">
+  {% if p.region_url or not from_source %}
   <div class="table-side">
   {{ source_head(p, p.region_url, name) }}
   {% if p.region_url %}<img class="cmp-image table-crop" src="{{ p.region_url }}"{% if p.region_size %} width="{{ p.region_size[0] }}" height="{{ p.region_size[1] }}"{% endif %} alt="{{ p.region_alt }}">{% else %}<p class="cmp-none">There is no picture of the original.</p>{% endif %}
   </div>
+  {% endif %}
   <div class="table-side">
   {% if t.proposal %}
   <p class="cmp-label">{% if not t.in_document %}As a table (the student page has the picture for now){% elif not t.is_data %}Student page: text in reading order, not a table{% else %}Student page{% endif %}</p>
@@ -288,13 +275,13 @@
      not a table. Accepting without headers is not one of the answers. #}
   {% call answer("As a table with these headers") %}
   <p class="hint" id="headers-note-{{ eid }}">Screen readers read each header with its cells.</p>
-  <div class="answer-do">{{ header_choice(item, "split") }}</div>
+  <div class="answer-do">{{ header_choice(item) }}</div>
   {% endcall %}
   {% elif t.proposal and item.offers_accept %}
   {% call answer("As a table" if t.is_data else "As text") %}
   <div class="answer-do">
     {% call form("review.decide", "/jobs/" ~ job.id ~ "/review/" ~ eid, {"class": "inline-form"}) %}
-      {{ table_fields("split") }}
+      {{ table_fields() }}
       <button type="submit" name="action" value="accept" class="button-secondary" data-role="accept"{% if follows %} data-when="same"{% endif %}>{{ item.accept_label }}<span class="visually-hidden"> ({{ name }})</span></button>
     {% endcall %}
     {% if follows %}<button type="submit" form="headers-{{ eid }}" class="button" data-role="save" data-when="edited">Save headers<span class="visually-hidden"> of {{ name }}</span></button>{% endif %}
@@ -308,7 +295,7 @@
   <p class="hint" id="local-note-{{ eid }}">You can change its headers and cells next.</p>
   <div class="answer-do">
     {% call form("review.decide", "/jobs/" ~ job.id ~ "/review/" ~ eid, {"class": "inline-form"}) %}
-      {{ table_fields("split") }}<input type="hidden" name="action" value="edit"><input type="hidden" name="change" value="use_local">
+      {{ table_fields() }}<input type="hidden" name="action" value="edit"><input type="hidden" name="change" value="use_local">
       <button type="submit" class="button-secondary" data-role="use-local" aria-describedby="local-note-{{ eid }}">Use this table<span class="visually-hidden"> for {{ name }}</span></button>
     {% endcall %}
   </div>
@@ -319,7 +306,7 @@
   <p class="hint" id="reject-note-{{ eid }}">{{ item.reject.consequence }}</p>
   <div class="answer-do">
     {% call form("review.decide", "/jobs/" ~ job.id ~ "/review/" ~ eid, {"class": "inline-form"}) %}
-      {{ table_fields("split") }}
+      {{ table_fields() }}
       <button type="submit" name="action" value="reject" class="button-secondary" data-role="reject" aria-describedby="reject-note-{{ eid }}">{{ item.reject.button }}<span class="visually-hidden"> ({{ name }})</span></button>
     {% endcall %}
   </div>
@@ -330,71 +317,4 @@
 {{ table_correct(item, p) }}
 {% if p.continue_href %}<p class="table-continue"><a class="button" href="{{ p.continue_href }}">{{ p.continue_label }}</a></p>{% endif %}
 {{ table_ways(item, picture=not picture, bare=item.pending and not t.proposal and not t.local) }}
-{{ accept_clean(p.clean_tables, "split") }}
-{% endmacro %}
-
-{# ------------------------------------------------------------------ list view #}
-
-{# What the list's card shows in its proposal column: the table, then what is wrong with it
-   (each finding names the part of the table it is about; headers and cells are changed on the
-   review screen, where the table and its image are side by side). #}
-{% macro table_list_proposal(item) %}
-{% set t = item.table %}
-{% set name = item.label|lower %}
-{% if t.proposal %}
-<p class="part-label">{% if t.is_data %}Student page{% else %}Student page: text in reading order, not a table{% endif %}</p>
-{{ table_box(t.proposal, item.label ~ " on the student page") }}
-{% if not t.in_document %}<p>For now the student page has the picture of the table.</p>{% endif %}
-{% elif t.local %}
-<p class="part-label">The PDF's own rows and columns (the student page has the picture for now)</p>
-{{ table_box(t.local, "Rows and columns read from the PDF for " ~ name) }}
-{% if t.local_flat %}{{ flat_hint() }}{% endif %}
-{% else %}
-<p>A picture marked “Not converted”. This table could not be read.</p>
-{% endif %}
-{% if t.findings %}
-<p class="part-label">What the checks found</p>
-<ul class="finding-list">
-  {% for f in t.findings %}<li class="finding"><span class="finding-text">{{ f.text }}</span>{{ cell_differences(f, item.element_id, loop.index) }}{% if f.fix == "edit" or (f.fix == "headers" and not t.needs_headers) %} <a class="finding-action" href="/jobs/{{ job.id }}/review?item={{ item.element_id }}#table-correct-{{ item.element_id }}">Change the table<span class="visually-hidden"> {{ name }} on the review screen</span></a>{% endif %}</li>{% endfor %}
-</ul>
-{% endif %}
-{% endmacro %}
-
-{# The list's decision buttons for a table: the ones that repair or accept it, then the ones
-   that leave it as a picture or as text, apart and with what students get. #}
-{% macro table_list_actions(item) %}
-{% set t = item.table %}
-{% set eid = item.element_id %}
-{% set name = item.label|lower %}
-<div class="review-form">
-  {{ error_line(item, "actions") }}
-  <div class="button-row" id="actions-{{ eid }}" tabindex="-1">
-    {% if t.proposal and t.needs_headers %}
-    {{ header_choice(item, "list") }}
-    {% elif t.proposal and item.offers_accept %}
-    {% call form("review.decide", "/jobs/" ~ job.id ~ "/review/" ~ eid, {"class": "inline-form"}) %}
-      {{ table_fields("list") }}
-      <button type="submit" name="action" value="accept" class="button-secondary">{{ item.accept_label }}<span class="visually-hidden"> {{ name }}</span></button>
-    {% endcall %}
-    {% endif %}
-    {# Also for a grid written as text (the model said it is not a data table): the
-       reviewer can make it a table again here, as on the review screen. #}
-    {% if t.local and (not t.proposal or not t.is_data) %}
-    {% call form("review.decide", "/jobs/" ~ job.id ~ "/review/" ~ eid, {"class": "inline-form"}) %}
-      {{ table_fields("list") }}<input type="hidden" name="action" value="edit"><input type="hidden" name="change" value="use_local">
-      <button type="submit" class="button-secondary"{% if t.proposal %} aria-describedby="local-note-{{ eid }}"{% endif %}>Use the PDF's own rows and columns<span class="visually-hidden"> for {{ name }}</span></button>
-    {% endcall %}
-    {% endif %}
-  </div>
-  {% if t.proposal and t.is_data %}<p class="hint">To change its headers or a cell, <a href="/jobs/{{ job.id }}/review?item={{ eid }}">open it on the review screen</a>.</p>
-  {% elif t.proposal and t.local %}<p class="hint" id="local-note-{{ eid }}">Compare them with the picture first.</p>{% endif %}
-  {% set sole_action = not t.proposal and (not t.local or t.local_flat) %}
-  {% call other_ways(open=sole_action) %}
-  {% call form("review.decide", "/jobs/" ~ job.id ~ "/review/" ~ eid, {"class": "inline-form"}) %}
-    {{ table_fields("list") }}
-    {{ way(item.reject.button, "reject", item.reject.consequence, "reject-note-" ~ eid, "reject", none, name) }}
-  {% endcall %}
-  {% if not (t.proposal and t.needs_headers) %}{{ not_a_table(item, "list") }}{% endif %}
-  {% endcall %}
-</div>
 {% endmacro %}

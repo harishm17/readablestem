@@ -171,7 +171,7 @@ def test_a_served_app_at_sigterm_answers_a_slow_request_under_way_and_exits(tmp_
         "RUN_WORKER": "true",
         "DATABASE_URL": f"sqlite:///{tmp_path}/serve.db",
     }
-    for name in ("MODEL_PROVIDER", "OPENAI_API_KEY", "ANTHROPIC_API_KEY", "DAILY_SPEND_CAP_USD"):
+    for name in ("MODEL_PROVIDER", "ANTHROPIC_API_KEY", "DAILY_SPEND_CAP_USD"):
         env.pop(name, None)
     log = Path(tmp_path / "serve.log")
     with log.open("wb") as out:

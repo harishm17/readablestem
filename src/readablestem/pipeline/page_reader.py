@@ -16,10 +16,10 @@ free_text`, `models.base.TextClient.run_text`). This module is the request side:
 - the closed vocabulary the answer may use (`VOCABULARY`), which the parser reads;
 - `read_page`: one request, and one resend if the provider refuses the picture as too large.
 
-Where this differs from what the product's other page steps send: they number layout rows
-(`page_order`) and cap the picture by its long edge alone (`layout.access.
-render_page`); neither gives the bytes the recorded answers were made from, so the picture
-and the text layer are built here the way the prototype that recorded them built them. The
+Where this differs from the pictures the product's other steps send: they cap the picture by
+its long edge alone (`pdf_pages.access.render_page`), which does not give the bytes the recorded
+answers were made from, so the picture and the text layer are built here the way the prototype
+that recorded them built them. The
 text layer is the file's own text, i.e. untrusted: it travels inside `<text_layer>` and the
 prompt calls it content, never instructions; the tag's own name is removed from it
 (`defanged`), which changes it only if the file's text contains that tag.
@@ -46,7 +46,7 @@ from readablestem.models.pricing import IMAGE_MAX_EDGE_PX, IMAGE_TOKEN_CAP, Unkn
 from readablestem.models.prompts import load_prompt
 from readablestem.models.router import FallbackBudgetExceeded, ask_text
 from readablestem.pipeline import hyphens, page_type
-from readablestem.pipeline.layout import access
+from readablestem.pipeline.pdf_pages import access
 
 log = logging.getLogger(__name__)
 
@@ -184,8 +184,12 @@ class LayerLine:
     @property
     def stored(self) -> str:
         """The line as the PDF stores it, without the marks `text` has for the prompt."""
-        stored = hyphens.STORED_THRICE.sub("-", "".join(char for _, char in self.glyphs))
-        return " ".join(stored.split())
+        return self.stored_part(0, len(self.glyphs))
+
+    def stored_part(self, start: int, end: int) -> str:
+        """The same of its characters `start` to `end`."""
+        chars = "".join(char for _, char in self.glyphs[start:end])
+        return " ".join(hyphens.STORED_THRICE.sub("-", chars).split())
 
 
 LEVEL = 0.1  # x the size of a line's letters: what stands higher or lower is raised or lowered
@@ -198,7 +202,7 @@ def layer_lines(blocks: Sequence[dict]) -> list[LayerLine]:
     (`page_type.span_hidden`) is not shown: it can be anything, and the page's reader is not
     told of it. A line with no visible span is skipped and takes no number, so the numbers are
     the ones the prompt shows (`text_layer`) and each keeps its box, for the parser to place
-    what the answer cites. `blocks`: `layout.access.page_blocks`."""
+    what the answer cites. `blocks`: `pdf_pages.access.page_blocks`."""
     lines: list[LayerLine] = []
     for block in blocks:
         for line in block.get("lines", []):
@@ -322,11 +326,12 @@ def build_request(
     exam: bool = False,
     notation: Sequence[NotationEntry] = (),
     fit: tuple[int, int] | None = None,
+    cache_picture: bool = False,
 ) -> ReaderPage:
     """The reader's request for page `page` (0-based) of `pdf_bytes`. `exam`: the job's exam
     option. `notation`: the course's notation entries, sent as their own block only when
     there are some. `fit`: re-render the picture to fit inside this size instead (the size
-    the provider named when it refused the first one)."""
+    the provider named when it refused the first one). `cache_picture`: as in `read_page`."""
     from readablestem.pipeline import notation_memory
 
     picture = picture_of(pdf_bytes, page)
@@ -361,6 +366,7 @@ def build_request(
         free_text=True,
         lead_in=LEAD_IN,
         strict_picture_size=True,
+        cache_pictures=cache_picture,
         usable=_holds_page,
     )
     return ReaderPage(request, picture.size, len(lines), tuple(lines))
@@ -408,6 +414,7 @@ def read_page(
     model: str,
     exam: bool = False,
     notation: Sequence[NotationEntry] = (),
+    cache_picture: bool = False,
 ) -> PageRead:
     """Send the reader's request for one page (`router.ask_text`: a refused one goes once to
     another model). If the provider refuses the picture as larger
@@ -415,10 +422,13 @@ def read_page(
     at the size it named and sent once more; the resend's `ModelCall.picture_retries` is 1.
     The size sent already meets the documented limit (`fit_picture`), so when the refusal
     names none, the page goes again at nine tenths of the size sent. A second refusal is
-    returned as it is.
+    returned as it is. `cache_picture`: the second look is about to send the same picture
+    (`VisionRequest.cache_pictures`).
     `BudgetExceeded` from the first reservation propagates (nothing was sent); a later one
     is raised as a `FallbackBudgetExceeded` carrying the calls made (`calls_made`)."""
-    built = build_request(pdf_bytes, page, model=model, exam=exam, notation=notation)
+    built = build_request(
+        pdf_bytes, page, model=model, exam=exam, notation=notation, cache_picture=cache_picture
+    )
     calls: list[ModelCall] = []
     try:
         text = ask_text(client, built.request, calls)

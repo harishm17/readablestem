@@ -1,8 +1,7 @@
 # Documentation index
 
 The [README](../README.md) is the short version. This page says which document answers
-which question. The docs are long because they record how each number and each rule was
-arrived at; read them by question, not front to back.
+which question. Read them by question, not front to back.
 
 **Start here**
 
@@ -10,7 +9,7 @@ arrived at; read them by question, not front to back.
 |---|---|
 | Every measured result on one page | [results.md](results.md) |
 | How quality is measured and what the numbers leave out | [eval.md](eval.md) |
-| How a PDF page is read | [layout.md](layout.md) |
+| What is read from a PDF without a model | [pdf-pages.md](pdf-pages.md) |
 | What is in the file that comes out | [output.md](output.md) |
 | To run, test and extend it | [development.md](development.md) |
 | Why a choice was made | [decisions/](decisions/) |
@@ -28,10 +27,10 @@ On this page: [Results and how they are measured](#results-and-how-they-are-meas
 | What are all the results, and which were measured on documents the system had never seen? | [results.md](results.md) |
 | What is the newest registered result, and what may be claimed from it? | [eval-equation-fresh5.md](eval-equation-fresh5.md) (fresh5, 26 documents, 2026-11-04: no difference from the Opus chatbot this set can detect) |
 | How often does a finished page hold an error that would mislead a student, and how does that compare with a chatbot? | [eval-whole-pages.md](eval-whole-pages.md) (December 2026: 23 of 840 typed pages, 1 of 170 in the last round; no clear difference from a current chatbot in two tests) |
-| How is quality measured, on what data, with what error bars? | [eval.md](eval.md): "The idea", "Metrics", then "What the numbers do not show"; the numbers are in [results.md](results.md) |
+| How is quality measured, on what data, with what error bars? | [eval.md](eval.md), ending with "What the numbers do not show"; the numbers are in [results.md](results.md) |
 | How is the recorded proof run replayed with one command (`make proof` at its tag)? | [proof.md](proof.md); [../PROOF.md](../PROOF.md) |
 | Where are older reports and release notes? | [history.md](history.md) |
-| Why does the app ask a person about some conversions and not others? | [steps.md](steps.md); [eval.md](eval.md), "Review load" |
+| Why does the app ask a person about some conversions and not others? | [steps.md](steps.md); what counts as a decision: [eval.md](eval.md), "`eval burden`" |
 
 ## Evaluation reports
 
@@ -51,9 +50,9 @@ One report per measurement, each with what was run, on what, and what it cost.
 
 | Question | Read |
 |---|---|
-| How are headings, lists, equations and figures found in a PDF? | [layout.md](layout.md): "How a page is read" and "Known failure modes" |
+| How are headings, lists, equations and figures found in a PDF? | [page-reader.md](page-reader.md); what the file itself says (page types, hidden text, links, tags, slide decks) is in [pdf-pages.md](pdf-pages.md) |
 | How are equations and figures checked after the model has answered? | [steps.md](steps.md) |
-| How do tables work (off by default in the code)? | [tables.md](tables.md); [eval.md](eval.md), "Tables" |
+| How does a table become HTML, and what is checked? | [tables.md](tables.md) |
 | How are formulas, ions and reactions found, written (`\ce`) and read aloud? | [chemistry.md](chemistry.md) |
 | What is in the HTML file that comes out? | [output.md](output.md) |
 | What is in the EPUB export? | [output.md](output.md), "The EPUB export" |
@@ -100,8 +99,7 @@ Each decision record ends with its consequences.
 
 | Question | Read |
 |---|---|
-| How is it deployed today (Railway), and how is a deploy rolled back? | [deploy-railway.md](deploy-railway.md) |
-| How were the spend limits, the sizing and the content settings chosen, and how are the sign-in clients set up? | [deploy.md](deploy.md) |
+| How is it deployed (Railway), released and rolled back, how are the sign-in clients set up, and why are the spend limits and sizes what they are? | [deploy-railway.md](deploy-railway.md) |
 | What runs on a schedule, and what do I do when something breaks? | [operations.md](operations.md) |
 | How do I report a vulnerability? | [../SECURITY.md](../SECURITY.md) |
 

@@ -4,7 +4,7 @@ The pipeline gives every fix a review tier (`Fix.review`, "meaning-level only" p
 2026-10-08): `required` items block "done" and are counted; `optional` items are
 accepted automatically and listed as notes; `none` items need nothing. Fixes that share a
 `group_key` (places of one page with one doubt and one answer, `join_places`; pages kept as
-images for one reason; a stored result's repeated headings) make one decision together, so
+images for one reason) make one decision together, so
 counting is in *decisions* (units), not fixes.
 
 `review_load` also says what people have done since, per decision (`ReviewLoad.actions`):
@@ -28,7 +28,7 @@ says. The bands, highest risk first:
 3. order or structure of a page (no source raises it yet);
 4. a picture the model was not sure of, with no failed check (the one place the model's
    confidence still asks; for a formula, a table or a page's reading it is not a reason);
-5. weak structure (a stored result's repeated headings; nothing new is asked here).
+5. weak structure (a stored result's heading; nothing new is asked here).
 
 Everything here is content-free: the reason codes are check codes, `Fix.reason` codes or
 the fixed words below, so the web app, the ops aggregates and the eval can all use them.
@@ -66,8 +66,6 @@ _log = logging.getLogger(__name__)
 # Reason for a required fix with no failed check and no Fix.reason: the model's own confidence
 # was under the line (a figure has not asked for this since 2026-12-22).
 BELOW_ACCEPT = "below_accept"
-# Reason for a member of a group of repeated headings (`Fix.group_key`).
-REPEATED_LABEL = "heading.repeated_label"
 # `Fix.group_key` of the places of one page that `join_places` made one decision: "sg-" + the
 # first one's element id.
 SAME_GROUP_PREFIX = "sg-"
@@ -104,10 +102,10 @@ class Source:
 SOURCE_ROWS = (
     # the conversion's steps on equations, figures, tables and headings, and the reading of a
     # scanned or handwritten page: a failed or abstained reading, a failed check, confidence
-    # under the bar, a repeated heading
+    # under the bar
     Source(PIPELINE, DOUBT, None, frozenset()),
-    # layout doubts a paragraph or list item: right-to-left words, or option labels
-    # (`pipeline.notices.text_decisions`); or the finished page lacks an element's words
+    # doubts about a paragraph or list item: right-to-left words, or option labels
+    # (stored results only); or the finished page lacks an element's words
     # (`pipeline.notices.not_on_page_decisions`), or the reading of a page lacks lines of the
     # PDF's own text that hold maths (`pipeline.page_reader_layer_check`)
     Source(
@@ -249,8 +247,6 @@ REASONS: tuple[Reason, ...] = (
         "glyph_style_mismatch",
         "no_text_layer",
         "single_reading_no_box",
-        "single_reading_reader",
-        "reader_reading",
         "single_reading_crop_failed",
         "fallback_answer",
         "glyph_reconciled",
@@ -326,6 +322,9 @@ REASONS: tuple[Reason, ...] = (
     # (`values_not_in_text`: values the model calls printed, and the PDF's own text there has
     # numbers and not these)
     *_rows(FILE, _F, "decorative_conflict", "source_alt_unchecked", "values_not_in_text"),
+    # (what a figure holds can be a table or text of the page: its close-up gave nothing, and the
+    # first reading stands)
+    *_rows(NOTE, _T | _P, "fallback_answer"),
     # the main model could not answer and the cheap model's description stands unread by it
     *_rows(READERS, _F, "fallback_not_reread"),
     *_rows(
@@ -404,9 +403,7 @@ REASONS: tuple[Reason, ...] = (
         "invalid_table",
         "table_not_rebuilt",
         "not_data_table",
-        # The main model's "not an equation" goes back to the PDF's words or a figure and asks
-        # nobody (`pipeline.not_equation`); a fix with this reason that is left asks: a table's
-        # cell, a mark inside a line with no characters, a verdict only the cheap model gave.
+        # The crop reader says the box is no equation, and no page reading stands in for it.
         "not_equation",
         "low_confidence",  # an abstained answer with nothing in it
         "crop_error",
@@ -423,7 +420,7 @@ REASONS: tuple[Reason, ...] = (
     # --- stored results only: no step raises these now. A row here keeps an older result's fixes
     # read as they were asked (`tier_reasons`); its words are in `web.messages`.
     *_rows(FILE, _E, "mark_mismatch", "box_ends", "script_lost", "script_added", "script_moved"),
-    *_rows(NOTE, _E, "single_reading", "flag_policy"),
+    *_rows(NOTE, _E, "single_reading", "flag_policy", "single_reading_reader", "reader_reading"),
     *_rows(NOTE, _P, "maths_checked"),
     *_rows(
         NOTE,
@@ -434,7 +431,6 @@ REASONS: tuple[Reason, ...] = (
         "heading.sentence_like",
         "heading.numbered_unconfirmed",
         "heading.level_repaired",
-        "heading.repeated_label",
     ),
 )
 _BY_KIND: dict[tuple[Kind, str], Reason] = {
@@ -776,8 +772,8 @@ class StoppingLine:
 
 
 def stopping_line(fixes: Iterable[Fix]) -> StoppingLine:
-    """The decisions above and below the stopping line, each counted as one (a group of
-    repeated headings is one). A decision's band is its first member's."""
+    """The decisions above and below the stopping line, a group counted
+    as one. A decision's band is its first member's."""
     made = above = below = 0
     for unit in units(f for f in fixes if tier_for(f) == "required"):
         low = risk_rank(unit[0]) > STOP_AFTER_BAND
@@ -853,13 +849,11 @@ ASKED_ONCE = frozenset({"course_notation_mismatch"})
 def tier_reasons(fix: Fix) -> list[str]:
     """Why a fix has its tier, as content-free codes (sorted, no repeats).
 
-    Required: what asked. Its `Fix.reason` (failed, abstained), the group marker for a
-    repeated heading, the failed checks that ask (`REASONS`; a code nobody classified asks),
-    or `below_accept` when none does and only the confidence held it back. A note beside them
+    Required: what asked. Its `Fix.reason` (failed, abstained), the failed checks that ask
+    (`REASONS`; a code nobody classified asks), or `below_accept` when none does and only the
+    confidence held it back. A note beside them
     (a description that is too long) asked nobody and is no reason. Optional: its failed
-    checks (the notes). None: nothing. Only a heading group is a repeated label: the pages
-    kept as images with one reason ("pg-" groups) say so by their own reason.
-    """
+    checks (the notes). None: nothing."""
     tier = tier_for(fix)
     if tier == "none":
         return []
@@ -873,8 +867,6 @@ def tier_reasons(fix: Fix) -> list[str]:
                 codes.discard(check.code or check.name)
         if fix.reason:
             codes.add(fix.reason)
-        if fix.group_key and fix.kind is Kind.HEADING:
-            codes.add(REPEATED_LABEL)
         if not codes:
             # (a result stored when one of its notes was a question still waits for that one)
             codes = named & ASKED_ONCE if fix.review == "required" else set()
@@ -882,7 +874,7 @@ def tier_reasons(fix: Fix) -> list[str]:
     return sorted(codes)
 
 
-# What people did, per decision (`action_of`). A heading group is one decision.
+# What people did, per decision (`action_of`).
 OPEN = "open"  # still waiting for a person
 ACCEPTED = "accepted"  # a person accepted the proposal, every check of it passing
 ACCEPTED_FAILING = "accepted_failing_check"  # kept although it differs from the original
@@ -939,7 +931,7 @@ def action_of(unit: Sequence[Fix]) -> str | None:
 class ReviewLoad:
     """Counts for one document (or many): what the pipeline asked a person to look at."""
 
-    required_decisions: int = 0  # units: a heading group counts once
+    required_decisions: int = 0  # units: a group counts once
     required_fixes: int = 0
     optional: int = 0
     none: int = 0
@@ -964,7 +956,7 @@ class ReviewLoad:
 
     @property
     def notes(self) -> int:
-        """Optional notes, checked or not: a heading group counts once."""
+        """Optional notes, checked or not: a group counts once."""
         return self.checked_notes + self.unopened
 
     @property

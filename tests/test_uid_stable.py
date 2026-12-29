@@ -1,7 +1,7 @@
 """Stable element ids (`core.uid`, WS9.1) through the pipeline's public entry.
 
-Generated three-page PDFs go through `convert_pdf` with the offline client: the same file
-twice gives the same uids, and a small change to one element (a paragraph added, one
+Generated three-page PDFs go through `convert_pdf` with a page reader's made-up answers: the
+same file twice gives the same uids, and a small change to one element (a paragraph added, one
 paragraph's words changed, one of two identical equations removed) changes the uids of that
 element only, while the positional ids after it on its page move.
 """
@@ -15,50 +15,46 @@ import pytest
 
 from readablestem.config import Settings
 from readablestem.core import uid
-from readablestem.core.types import ConversionOptions, DocumentResult, Element, Kind
-from readablestem.models import OFFLINE_DEFAULTS
-from readablestem.models.fake import FakeVisionClient
+from readablestem.core.types import DocumentResult, Element, Kind
 from readablestem.pipeline.run import convert_pdf
+from steps_support import reader_client
 
-SENTENCE = "It keeps going at a steady pace until the brake stops it."
 
-
-def build(*, added: bool = False, edited: bool = False, one_equation: bool = False) -> bytes:
+def convert(
+    *, added: bool = False, edited: bool = False, one_equation: bool = False
+) -> DocumentResult:
     """Three pages, each a heading, three paragraphs, two identical display equations and a
     captioned figure. `added`: a paragraph more at the top of page 3. `edited`: one word of
     page 2's middle paragraph changed. `one_equation`: page 1's second equation left out."""
     doc = pymupdf.open()
+    pages: list[str] = []
     for number in range(3):
         page = doc.new_page(width=612, height=792)
-        page.insert_text((72, 80), f"Section {number + 1} Motion", fontsize=18, fontname="hebo")
-        y = 120
+        heading = f"Section {number + 1} Motion"
+        page.insert_text((72, 80), heading, fontsize=18, fontname="hebo")
         paragraphs = [f"Paragraph {i} on page {number + 1} is about the cart." for i in range(3)]
         if added and number == 2:
             paragraphs.insert(0, "A new paragraph says the track is level.")
         if edited and number == 1:
             paragraphs[1] = paragraphs[1].replace("cart", "trolley")
+        read, y = [f"<h1>{heading}</h1>"], 120
         for words in paragraphs:
             page.insert_text((72, y), words, fontsize=11)
-            page.insert_text((72, y + 16), SENTENCE, fontsize=11)
-            y += 46
-        for n in range(2):
-            if not (one_equation and number == 0 and n == 1):
-                page.insert_htmlbox(
-                    pymupdf.Rect(200, y, 420, y + 30), "<i>v</i> = <i>d</i> / <i>t</i>"
-                )
-            y += 50
-        box = pymupdf.Rect(150, y, 350, y + 100)
-        page.draw_rect(box, color=(0, 0, 1), fill=(0.8, 0.8, 1))
-        page.insert_text((150, y + 115), f"Figure {number + 1} A cart.", fontsize=10)
-    data = doc.tobytes()
-    doc.close()
-    return data
-
-
-def convert(pdf: bytes) -> DocumentResult:
-    client = FakeVisionClient(defaults=dict(OFFLINE_DEFAULTS))
-    settings = Settings(_env_file=None, feature_page_reader=False)  # type: ignore[call-arg]
-    return convert_pdf(pdf, settings=settings, client=client, options=ConversionOptions()).result
+            read.append(f"<p>{words}</p>")
+            y += 30
+        for _ in range(1 if one_equation and number == 0 else 2):
+            read.append(r"<p>\[v = \frac{d}{t}\]</p>")
+        page.draw_rect(pymupdf.Rect(150, y, 350, y + 100), color=(0, 0, 1), fill=(0.8, 0.8, 1))
+        # (in the pixels of the picture the reader is shown, 1688 wide)
+        box = ",".join(str(round(v * 1688 / 612)) for v in (150, y, 350, y + 100))
+        read.append(
+            f'<figure data-role="diagram" data-src="box:{box}"><p class="summary">A cart.</p>'
+            f"<figcaption>Figure {number + 1} A cart.</figcaption></figure>"
+        )
+        pages.append("".join(read))
+    settings = Settings(_env_file=None)  # type: ignore[call-arg]
+    client = reader_client(*pages)
+    return convert_pdf(doc.tobytes(), settings=settings, client=client, concurrency=1).result
 
 
 def uids(result: DocumentResult) -> dict[str, Element]:
@@ -68,11 +64,11 @@ def uids(result: DocumentResult) -> dict[str, Element]:
 
 @pytest.fixture(scope="module")
 def base() -> DocumentResult:
-    return convert(build())
+    return convert()
 
 
 def test_the_same_file_twice_gives_the_same_uids_and_no_text_in_them(base):
-    again = convert(build())
+    again = convert()
     assert [e.id for e in again.elements] == [e.id for e in base.elements]
     first, second = uids(base), uids(again)
     assert list(first) == list(second)
@@ -98,7 +94,7 @@ def test_the_same_file_twice_gives_the_same_uids_and_no_text_in_them(base):
     ids=["paragraph added", "words changed", "equal equation removed"],
 )
 def test_a_change_to_one_element_changes_only_its_uid(base, variant, gone, new, renamed_page):
-    before, after = uids(base), uids(convert(build(**variant)))
+    before, after = uids(base), uids(convert(**variant))
     assert len(set(before) - set(after)) == gone
     assert len(set(after) - set(before)) == new
     kept = set(before) & set(after)

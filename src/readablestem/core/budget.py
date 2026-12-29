@@ -6,8 +6,8 @@ Three layers, all enforced before a request leaves the machine:
    per UTC day, conditional UPDATE, so concurrent workers cannot overshoot). CLI runs use
    `InMemorySpendGuard` with an explicit `--max-usd`.
 2. `JobBudget` - per-document caps on dollars and number of calls.
-3. The provider's own monthly limit (set in the OpenAI dashboard; documented in
-   docs/deploy.md). Only that one survives a bug in this code.
+3. The provider's own monthly limit (set in its dashboard; documented in
+   docs/deploy-railway.md). Only that one survives a bug in this code.
 
 Flow for one call: `reservation = budget.reserve(estimate)` -> call the model ->
 `budget.settle(reservation, actual_cost)`. If the call raises, `settle(reservation, 0)`
@@ -38,14 +38,15 @@ SETTLE_WAIT_S = 120.0
 # never wait on nothing. It is also the longest a reservation queued behind a waiting one stands
 # still (`JobBudget.reserve`).
 SETTLE_WAIT_ROUNDS = 3
-_SETTLING_HELPS = frozenset({"job_usd", "daily"})
+_SETTLING_HELPS = frozenset({"job_usd", "daily", "daily_share"})
 # A model call is not begun with less than this left of the job's time (`JobBudget.calls_until`):
 # it would be stopped before its answer is whole, and paid for.
 LEAST_CALL_S = 30.0
 
 
 class BudgetExceeded(RuntimeError):
-    """A cap would be exceeded. `scope` is "daily", "job_usd" or "job_calls"."""
+    """A cap would be exceeded. `scope` is "daily", "daily_share" (the web app's share of the day
+    for one new account), "job_usd" or "job_calls"."""
 
     def __init__(self, scope: str, message: str) -> None:
         super().__init__(message)
@@ -140,7 +141,7 @@ class JobBudget:
         """Nothing more is sent for this job: it was stopped, or its time is used up."""
         return self.stopped() or self.call_time_s() < LEAST_CALL_S
 
-    def reserve(self, amount_usd: float, *, wait: bool = True) -> Reservation:
+    def reserve(self, amount_usd: float) -> Reservation:
         """Hold `amount_usd` against the job's and the daily dollar caps, and one of the
         job's model calls. Raises BudgetExceeded.
 
@@ -158,11 +159,8 @@ class JobBudget:
         starved by the small ones that keep coming. A queued reservation waits at most until the
         one ahead is served or gives up, and never past the same total bound; the waiting one
         holds nothing while it waits, so a call that settles its hold before it asks again can
-        never be waited on by the line. A caller that keeps holds while it asks for more would
-        wait on its own holds: it passes `wait=False` (`models.anthropic_batch`, the eval CLI's
-        batch), which makes one plain attempt, with no line and no wait."""
-        if not wait:
-            return self._reserve(amount_usd)
+        never be waited on by the line. (So a caller must not keep holds while it
+        asks for more: it would wait on its own.)"""
         deadline = time.monotonic() + SETTLE_WAIT_ROUNDS * SETTLE_WAIT_S
         place = object()
         with self._lock:

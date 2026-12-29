@@ -96,8 +96,8 @@ DELETED_CLASS = "deleted-run"
 # blank is heard as "blank" and a box as "Checkbox, not checked:" (SW36). A format that keeps
 # text but not the tags (Word) shows both, which still says what the line is.
 TOKEN_KINDS = ("blank", "checkbox")
-# A blank typed as underscores (three or more, the way a drawn blank is written into the text
-# by `layout._mark_blanks`) and a printed checkbox: ballot box, with check, with X.
+# A blank written as underscores (three or more) and a printed checkbox: ballot box, with
+# check, with X.
 TOKEN_RE = re.compile(r"_{3,}|[☐☑☒]")
 BLANK_WORDS = "blank"
 # In a table's cell: an empty cell is "blank" too, and a student has to know which to fill in.

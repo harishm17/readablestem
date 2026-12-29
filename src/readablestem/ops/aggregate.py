@@ -11,15 +11,15 @@ Rows are (day, step, category, count). `step` is the fix kind ("equation", "figu
     equation  status:needs_review                       fixes by status
     equation  check:latex.allowed_commands:unknown_command   failed checks (name:code)
     equation  reason:low_confidence                     Fix.reason
-    equation  call:gpt-6-luna:outcome:timeout           one per model call attempt
+    equation  call:claude-opus-5-6:outcome:timeout      one per model call attempt
     equation  call:fallback                             calls made as a fallback
     equation  call:escalated                            fixes re-asked on another model
     equation  tier:required | tier:optional | tier:none  fixes by review tier (Fix.review)
     equation  tier:required:style_mismatch              why: each failed check code,
-    heading   tier:optional:heading.weak_evidence       Fix.reason, heading.repeated_label
-                                                        or below_accept (core.triage)
-    heading   decisions:required                        required decisions: a group of
-                                                        repeated headings counts once
+    heading   tier:optional:heading.weak_evidence       Fix.reason or below_accept
+                                                        (core.triage)
+    heading   decisions:required                        required decisions: a group
+                                                        counts once
     job       status:done | status:failed               jobs
     job       error:encrypted                           Job.error_code (also outcome codes
                                                         of done jobs, e.g. budget_daily)
@@ -51,7 +51,7 @@ corrected headings are the most useful ones for calibration.
 Review actions ("review:edit") are counted by `ops.retention` when the job is deleted,
 because reviewers can act until then. The document checks are those stored with the
 result when it is aggregated: the HTML is made again, and the checks re-run, when somebody
-asks for the file after a review decision (web/review.py `rerender_html`, web/routes/jobs.py
+asks for the file after a review decision (web/review.py `rerender_html`, web/routes/files.py
 `current_file`), and there is no snapshot of the pipeline's own, so a job reviewed before
 the hourly aggregation counts the checks of the last file made: its reviewed file once the
 instructor has downloaded, viewed or opened it, the file from before the decisions if not
@@ -185,7 +185,7 @@ def fix_counts(
 
 def _escalated(fix: Fix) -> bool:
     """A non-fallback call to a different model than the first one: the router escalated
-    (e.g. a low-confidence gpt-6-luna answer re-asked on gpt-6.1-sol)."""
+    (e.g. a low-confidence claude-sonnet-5-6 answer re-asked on claude-opus-5-6)."""
     if not fix.calls:
         return False
     first = fix.calls[0].model

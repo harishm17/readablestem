@@ -24,15 +24,12 @@ dependencies = [
     "latex2mathml>=3.81.1",
     "markupsafe>=3.0",
     "numpy>=2.3",
-    "onnxruntime>=1.31.0,<1.33",
-    "openai>=3.26.0",
     "pillow>=13.0",
     "psycopg[binary]>=3.3.6",
     "py3langid>=0.4.0",
     "pydantic>=2.13.5",
     "pydantic-settings>=2.15.0",
     "pymupdf==1.28.2",
-    "pymupdf-layout==1.28.2",
     "python-multipart>=0.0.32",
     "sqlalchemy>=2.1.4",
     "structlog>=26.1.0",
@@ -61,8 +58,8 @@ dev = [
     "python-docx>=1.2.0",
     "vulture>=2.16",
 ]
-# Headless Chromium: axe-core checks on generated HTML, and rendering gold equations to
-# images for the end-to-end eval. Install browsers with: uv run playwright install chromium
+# Headless Chromium: axe-core checks on generated HTML, and printing the demo
+# page. Install browsers with: uv run playwright install chromium
 browser = [
     "playwright>=1.63.0",
 ]
@@ -142,12 +139,11 @@ allowed-confusables = ["\u2212", "\u2032", "\u0394"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "-ra -m 'not network and not live_model and not browser and not slow and not workflow'"
+addopts = "-ra -m 'not live_model and not browser and not slow and not workflow'"
 markers = [
-    "network: hits the live OpenStax API (run with: uv run pytest -m network)",
-    "live_model: calls the real OpenAI or Anthropic API and costs money (run with: uv run pytest -m live_model)",
+    "live_model: calls the real model API and costs money (run with: uv run pytest -m live_model)",
     "browser: needs Playwright Chromium (run with: uv run pytest -m browser)",
     "postgres: needs a Postgres server (DATABASE_URL or embedded pgserver)",
-    "slow: minutes-long checks, run by hand or by a weekly workflow, never in the main CI (make fuzz-tables; the slow-machine replay in tests/test_determinism.py)",
+    "slow: minutes-long checks, run by hand or by a weekly workflow, never in the main CI (make fuzz-pdf; the slow-machine replay in tests/test_determinism.py)",
     "workflow: converts corpus files through the app from recorded answers (run with: uv run pytest -m workflow -n auto --dist loadgroup)",
 ]

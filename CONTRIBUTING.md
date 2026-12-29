@@ -23,8 +23,7 @@ is.
 
 - **Tests are offline by default.** They use the fake model client and PDFs generated in
   the repository. A test that calls a real model is marked `live_model` and is opt-in; use
-  your own key with a spend cap, and never commit a key. OpenAI requests are sent with
-  `store=False`; do not change that.
+  your own key with a spend cap, and never commit a key.
 - **Test behavior, not code.** CLAUDE.md, "What tests to write here", says which tests
   earn a place. In short: a bug fix gets one regression test, and copy, markup, constants,
   private helpers and permutations of the same path do not get tests.
@@ -45,10 +44,9 @@ is.
 - **Wording.** The tool assists. Do not claim conformance with a standard, a guarantee
   that output is accessible, or a checked result, in code, docs or the interface.
 - **Numbers carry their sample size and an interval,** and say what they do not show.
-  Changing a prompt or a model means re-running the relevant eval task and committing the
-  new report (`docs/eval.md`, "How to rerun"); CI's replay of the corpus fails
-  when a page says something the committed record does not have, and the eval guard fails a pull request that changes a model constant or a prompt without its
-  `latest-*` report (opt-out for refactors: `docs/eval.md`, "Eval guard").
+  CI's replay of the corpus fails when a page says something the committed record does not have,
+  or when a changed prompt or model asks for an answer that is not recorded (`docs/eval.md`,
+  "`eval burden`").
 - **`--max-usd` caps reservations, not spend.** Each model call reserves its worst case
   (a main-model call reserves far more than it costs), so a cap near the expected spend
   stops a run part-way. Set it to at least four times the expected spend, keep

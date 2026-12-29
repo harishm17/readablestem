@@ -80,7 +80,6 @@ def pick(env, latex: str):
         f"/jobs/{env.job_id}/review/{ID}",
         data={
             "csrf_token": token(env.browser, f"/jobs/{env.job_id}/review"),
-            "view": "split",
             "version": version,
             "action": "edit",
             "origin": "second_reader_choice",
@@ -111,7 +110,6 @@ def test_a_choice_is_an_ordinary_edit_checked_audited_and_undoable(chipped):
         data={
             "csrf_token": token(chipped.browser, f"/jobs/{chipped.job_id}/review"),
             "version": version,
-            "view": "split",
         },
     )
     assert undone.status_code in (200, 303)

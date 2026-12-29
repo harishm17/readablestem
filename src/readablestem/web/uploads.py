@@ -12,7 +12,7 @@ Uploads are untrusted bytes from the internet, so:
   the web server.
 
 - A body that says (Content-Length) it is more than the person may still store is refused
-  before any of it is read (`routes.jobs._storage_refusal`, with the words of a file refused
+  before any of it is read (`routes.uploads._check_room`, with the words of a file refused
   after being read).
 - At most `MAX_CONCURRENT_UPLOADS` uploads are checked and stored at once, and one per user
   is taken in (`UploadGate`). While they arrive, uploads are bounded by the bytes they declare,
@@ -23,11 +23,11 @@ Uploads are untrusted bytes from the internet, so:
   not been measured). The probe child reads it from a pipe. So each costs about three times its
   size: with the defaults (3 at once, up to 100 MB each: `MAX_LARGE_UPLOAD_MB`) that is at most
   about 925 MB when all three are as large as allowed, and near 100 MB for ordinary 5 to 10 MB
-  files, however many requests arrive at once; see docs/deploy-railway.md, "Request size", for
-  the memory to allow. Over the limit the user gets a short "try again in a moment" page before
-  any of the body is read. The next PDFs of an upload are checked in the places no upload uses,
-  all but one (`ChecksAhead`). No more than `MAX_CONCURRENT_UPLOADS` files are checked at once,
-  theirs included (`UploadGate.checking`).
+  files, however many requests arrive at once; see docs/deploy-railway.md, "Memory, CPU and
+  request size", for the memory to allow. Over the limit the user gets a short "try again in a
+  moment" page before any of the body is read. The next PDFs of an upload are checked in the
+  places no upload uses, all but one (`ChecksAhead`). No more than
+  `MAX_CONCURRENT_UPLOADS` files are checked at once, theirs included (`UploadGate.checking`).
 
 Every rejection is an `UploadRejected` with a category `code`, safe to log.
 """
@@ -80,10 +80,10 @@ BODY_WHOLE_S = 300.0
 PACE_KNOWN_S = 10.0  # how long a body arrives before its pace is judged
 ROOM_WAIT_S = 12.0  # what an upload waits for the room of such a body: longer than that
 # A whole body waits this long for a place to be checked in. With the time of the checks
-# (`routes.jobs.INSPECT_BUDGET_S`) it stays under the 5 idle minutes after which Railway hangs up,
-# except for Word and PowerPoint files that take all of their own time (`OFFICE_BUDGET_S`) too.
+# (`routes.uploads.INSPECT_BUDGET_S`) it stays under the 5 idle minutes after which Railway hangs
+# up, except for Word and PowerPoint files that take all of their own time (`OFFICE_BUDGET_S`) too.
 PLACE_WAIT_S = 60.0
-# Status code per rejection code.
+# Status code per rejection code. A checking child may say only these (`_answer`).
 REJECTION_STATUS = {
     "missing_file": 400,
     "bad_form": 400,
@@ -117,20 +117,37 @@ REJECTION_STATUS = {
     "office_busy": 503,
     "office_budget": 422,  # several Word files in one upload used up the time for them
 }
+# ... and of the codes only the server itself finds: 400 where neither table has it.
+SERVER_STATUS = {
+    "revision_too_large": 422,
+    "too_many_active": 429,
+    "too_many_stored": 429,
+    "too_many_pending": 429,
+    "page_quota": 429,
+    "storage_user": 413,
+    "storage_full": 503,
+    "source_revises": 400,
+    "source_zip_limits": 413,
+    "source_unavailable": 503,
+}
 
 
 class UploadRejected(Exception):
-    """The upload cannot be accepted. `code` is a category (see REJECTION_STATUS);
-    `pages` the page count when it is the reason ("too_many_pages")."""
+    """The upload cannot be accepted: the one refusal, raised where the cause is found. `code`
+    is a category (`web.refusals` has its sentence), safe to log. `pages` and `left` are the
+    numbers the sentence needs: the pages of the file and the pages left today, or for
+    "storage_user" the megabytes stored and the most allowed."""
 
-    def __init__(self, code: str, pages: int | None = None) -> None:
+    def __init__(self, code: str, pages: int | None = None, left: int | None = None) -> None:
         super().__init__(code)
         self.code = code
         self.pages = pages
+        self.left = left
 
     @property
     def status_code(self) -> int:
-        return REJECTION_STATUS.get(self.code, 400)
+        other = 422 if self.code.startswith("source_") else 400
+        return (REJECTION_STATUS | SERVER_STATUS).get(self.code, other)
 
 
 class CheckKilled(UploadRejected):
@@ -454,44 +471,26 @@ def safe_filename(raw: str | None, *, limit: int = 200) -> str:
 # --------------------------------------------------------------------------- isolation
 
 
-def inspect_pdf_isolated(
-    data: bytes,
-    *,
-    max_pages: int,
-    timeout_s: float = INSPECT_TIMEOUT_S,
-    allow_image_pages: bool = False,
-) -> int:
-    """The page count, or UploadRejected, from `web.pdf_probe.inspect` in a child process; a crash
-    is "unreadable", a check stopped at `timeout_s` "too_slow".
-
-    Cheap checks (empty, magic bytes) run here first so obvious junk never starts a child.
-    Costs about 0.1 s per upload. Call it from a worker thread, not the event loop.
-    """
-    return inspect_pdf_detail(
-        data, max_pages=max_pages, timeout_s=timeout_s, allow_image_pages=allow_image_pages
-    )[0]
-
-
 def inspect_pdf_detail(
     data: bytes,
     *,
     max_pages: int,
     timeout_s: float = INSPECT_TIMEOUT_S,
     allow_image_pages: bool = False,
-    count_image_pages: bool = False,
 ) -> tuple[int, ImagePageCount]:
-    """`(pages, image_pages)`: `inspect_pdf_isolated` and, when `allow_image_pages` (the person
-    asked for scanned and handwritten pages to be converted) or `count_image_pages` (the
-    deployment offers to read them), how many pages the probe found the image page pass would
-    read, by kind, "at least" when some page's drawings were not analysed
-    (`page_type.ImagePageCount`; none without either)."""
-    return _probe(
-        data,
-        max_pages=max_pages,
-        timeout_s=timeout_s,
-        allow_image_pages=allow_image_pages,
-        count_image_pages=count_image_pages,
-    )
+    """`(pages, image_pages)`, or UploadRejected, from `web.pdf_probe.inspect` in a child
+    process; a crash is "unreadable", a check stopped at `timeout_s` "too_slow". With
+    `allow_image_pages` (the deployment reads scanned and handwritten pages), `image_pages` is how
+    many pages the probe found the page reader would read (`page_type.ImagePageCount`; none
+    without).
+
+    Cheap checks (empty, magic bytes) run here first so obvious junk never starts a child.
+    Costs about 0.1 s per upload. Call it from a worker thread, not the event loop."""
+    _pdf_or_reject(data)
+    out = _run_child([str(max_pages), *_page_words(allow_image_pages)], data, timeout_s)
+    lines = out.decode("utf-8", "replace").strip().splitlines()
+    answer = _answer(lines[-1].encode() if lines else b"")
+    return answer["pages"], _image_pages(answer)
 
 
 def inspect_upload(
@@ -500,7 +499,6 @@ def inspect_upload(
     max_pages: int,
     timeout_s: float = INSPECT_TIMEOUT_S,
     allow_image_pages: bool = False,
-    count_image_pages: bool = False,
     max_bytes: int | None = None,
 ) -> tuple[int, ImagePageCount, bytes]:
     """`inspect_pdf_detail` for an upload, and the upload's bytes: the PDF as MuPDF may run it
@@ -518,7 +516,7 @@ def inspect_upload(
             str(max_pages),
             str(len(data)),
             "-" if max_bytes is None else str(max_bytes),
-            *_page_words(allow_image_pages, count_image_pages),
+            *_page_words(allow_image_pages),
         ],
         data,
         timeout_s,
@@ -752,27 +750,9 @@ def _pdf_or_reject(data: bytes) -> None:
         raise UploadRejected("not_pdf")
 
 
-def _page_words(allow_image_pages: bool, count_image_pages: bool) -> list[str]:
+def _page_words(allow_image_pages: bool) -> list[str]:
     """What the child is told of scanned and handwritten pages (`pdf_probe`, module text)."""
-    return ["image_pages"] if allow_image_pages else ["count"] if count_image_pages else []
-
-
-def _probe(
-    data: bytes,
-    *,
-    max_pages: int,
-    timeout_s: float,
-    allow_image_pages: bool,
-    count_image_pages: bool,
-) -> tuple[int, ImagePageCount]:
-    """The probe child's answer, `(pages, image_pages)`. Raises `UploadRejected`."""
-    _pdf_or_reject(data)
-    out = _run_child(
-        [str(max_pages), *_page_words(allow_image_pages, count_image_pages)], data, timeout_s
-    )
-    lines = out.decode("utf-8", "replace").strip().splitlines()
-    answer = _answer(lines[-1].encode() if lines else b"")
-    return answer["pages"], _image_pages(answer)
+    return ["image_pages"] if allow_image_pages else []
 
 
 def _image_pages(answer: dict) -> ImagePageCount:

@@ -33,7 +33,7 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 from pydantic import ValidationError
 from sqlalchemy import select
@@ -51,9 +51,6 @@ from readablestem.web.database import as_utc
 from readablestem.web.dates import format_day, format_time
 from readablestem.web.db import Job, JobStatus, utcnow
 from readablestem.web.provider_health import HEALTH
-
-if TYPE_CHECKING:
-    from readablestem.config import Settings
 
 # --------------------------------------------------------------------------- the table
 
@@ -165,7 +162,11 @@ MAX_RETRIES_PER_JOB = 3
 RETRYABLE_FAILURES = frozenset(c for c, f in words.FAILURES.items() if f.kind == "service")
 # Finished jobs that "Convert the missing items" can complete: stopped early by the day's
 # budget (and, read from the result, converted while the model provider was down).
-RETRYABLE_STOPS = frozenset({"budget_daily"})
+RETRYABLE_STOPS = frozenset(words.DAILY_STOPS)
+# Ends that are no failure, so going on after one uses no try: the owner stopped it, or the day's
+# money ran out (a long document on a new account takes several days; each day's limit, and the
+# document's own spend caps, still hold).
+FREE_STOPS = RETRYABLE_STOPS | {CANCELED}
 LIMIT_STOPS = frozenset({"budget_job_usd", "budget_job_calls"})
 
 # The words of a stop that can be tried again, said only while it can (F-315).
@@ -192,7 +193,7 @@ class Step:
     """A next step: its words, where it goes, and whether it is a POST form (with the CSRF
     token) rather than a link. `kind` names it for the surfaces that draw it."""
 
-    # "review", "answer", "download", "share", "retry", "missing", "upload", "open", "read_pages"
+    # "review", "answer", "download", "share", "retry", "missing", "upload", "open"
     kind: str
     label: str
     href: str
@@ -275,12 +276,6 @@ class State:
         return next((s for s in steps if s.kind in ("retry", "missing")), None)
 
     @property
-    def read_pages(self) -> Step | None:
-        """ "Read the pages" (`read_pages_step`), a gap's action or a stopped job's step."""
-        steps = [*self.steps, *(g.action for g in self.gaps if g.action is not None)]
-        return next((s for s in steps if s.kind == "read_pages"), None)
-
-    @property
     def task(self) -> str:
         """The heading over a finished job's actions: the task, never the label again (F-415)."""
         return "Review" if any(s.kind == "review" for s in self.steps) else "Download"
@@ -314,7 +309,6 @@ class Facts:
     file_current: bool = True  # its file can be served without that (`Job.file_current`)
     deleted: bool = False
     deleted_on: datetime | None = None
-    image_pages: bool = False  # the box "Convert scanned or handwritten pages" was checked
     cancel_requested: bool = False  # the owner asked a running conversion to stop
     rerun_version: str | None = None  # the version a re-run was last started for (WS10.15)
     # Why the last new conversion of this finished document ended without one (`web.retry.stop`)
@@ -339,7 +333,6 @@ class Facts:
             is_sample=bool(job.is_sample),
             opened=job.opened_at is not None,
             file_current=job.file_current,
-            image_pages=bool(job.image_pages),
             cancel_requested=job.cancel_requested_at is not None,
             rerun_version=job.rerun_version,
             unfinished_code=job.unfinished_code,
@@ -348,22 +341,18 @@ class Facts:
 
 @dataclass(frozen=True)
 class Context:
-    """What is true around the job rather than of it: today's budget is spent, the place in
-    the queue (the waiting sentence), the deployment offers to read scanned pages, the time."""
+    """What is true around the job rather than of it: whose limit has spent today's money
+    (`deps.conversions_closed`; None while none has), the place in the queue (the waiting
+    sentence), the time."""
 
-    budget_closed: bool = False
+    budget_closed: str | None = None
     waiting_line: str = ""
-    settings: Settings | None = None
     now: datetime | None = None
-
-    @property
-    def image_pages_offered(self) -> bool:
-        return self.settings is not None and self.settings.feature_image_pages
 
 
 @dataclass(frozen=True)
 class Counts:
-    """The open required decisions of a finished job (a group of repeated headings counted
+    """The open required decisions of a finished job (a group counted
     once), and what the statement of what was converted, checked and reviewed
     (`pipeline.checked.CheckedSummary`) says of it: `whole`, whether nothing is left
     to say of it (the state `ready`), and `remains`, what stands between it and
@@ -381,6 +370,12 @@ def counts_of(summary: CheckedSummary | None) -> Counts:
     if summary is None:
         return Counts()
     return Counts(summary.open_required, summary.ready_to_share, checked_words.remains(summary))
+
+
+def uses_no_try(error_code: str | None, unfinished_code: str | None) -> bool:
+    """Going on after the last end of a document is not a try after a failure (`FREE_STOPS`): the
+    end of its last new conversion when that did not finish, else its own."""
+    return (unfinished_code or error_code) in FREE_STOPS
 
 
 def tries_left(retries: int) -> int:
@@ -401,6 +396,8 @@ def state_of(
     ctx = context or Context()
     counts = counts or Counts()
     left = tries_left(job.retries) if tries is None else max(0, tries)
+    if uses_no_try(job.error_code, job.unfinished_code):
+        left = max(1, left)
     if job.deleted:
         return _deleted(job)
     if job.is_sample and job.status == JobStatus.DONE:
@@ -412,7 +409,8 @@ def state_of(
             return _make("restarting", _restart_message())
         if ctx.budget_closed:
             reset = _next_reset(ctx.now)
-            return _make("waiting_reset", words.WAITING_BUDGET, time=format_time(reset))
+            message = f"{words.WAITING_BUDGET[ctx.budget_closed]} {words.STARTS_AFTER_RESET}"
+            return _make("waiting_reset", message, time=format_time(reset))
         if HEALTH.is_down():  # the worker claims nothing until it answers
             return _make("waiting", words.WAITING_SERVICE)
         return _make("waiting", ctx.waiting_line or "Waiting for its turn.")
@@ -427,8 +425,6 @@ def state_of(
         return _stopped(job, left, viewer, ctx)
     if not job.readable:
         return _newer_version(job, counts)
-    if job.unfinished_code == CANCELED:  # converting what its owner stopped uses no try
-        left = max(1, left)
     state = _done(job, counts, left, viewer, ctx)
     if viewer != "owner":
         return state
@@ -469,7 +465,8 @@ def _unfinished_message(code: str | None) -> str:
 def _no_more_runs(job: Facts) -> bool:
     """The last new conversion of a finished document failed and no try is left, so another is
     not offered: each one after a failure uses a try (`web.retry.start`)."""
-    return job.unfinished_code not in (None, CANCELED) and not tries_left(job.retries)
+    code = job.unfinished_code
+    return code is not None and code not in FREE_STOPS and not tries_left(job.retries)
 
 
 def _version_key(version: str | None) -> tuple[int, ...] | None:
@@ -561,7 +558,7 @@ def _deleted(job: Facts) -> State:
 def _retry_step(job: Facts, left: int) -> Step:
     return Step(
         "retry",
-        f"Try again ({left} left)",
+        "Try again" if job.error_code in FREE_STOPS else f"Try again ({left} left)",
         f"/jobs/{job.id}/retry",
         form=True,
         explain="This does not count toward your daily pages.",
@@ -595,12 +592,8 @@ def _stopped(job: Facts, left: int, viewer: str, ctx: Context) -> State:
     if kind == "limit":
         return _make("stopped_limit", job_error_message(code), (_upload(),) if owner else ())
     if kind == "file":
-        read = read_pages_step(job, ctx.settings) if owner else None
-        message = None
-        if ctx.image_pages_offered:
-            message = words.scans_message(code, read_pages=read is not None)
-        message = message or source_stop_message(code, job.error_detail)
-        steps = (read, _upload()) if read else (_upload(),) if owner else ()
+        message = source_stop_message(code, job.error_detail)
+        steps = (_upload(),) if owner else ()
         return _make("stopped_file", message, steps)
     # An unknown or missing code: the step it stopped in, then what trying again keeps.
     stage = job_page.current_stage(dict(job.progress or {}))
@@ -639,7 +632,7 @@ def _no_tries(cause: str, retries: int) -> str:
 # --------------------------------------------------------------------------- finished
 
 
-def gaps_of(job: Facts, left: int, viewer: str = "owner", ctx: Context | None = None) -> list[Gap]:
+def gaps_of(job: Facts, left: int, viewer: str = "owner") -> list[Gap]:
     """The gap notes of a finished job: what of it was not converted, with what to do. A
     gap with nothing in it is not produced (F-319)."""
     code, result = job.error_code, job.result_json
@@ -666,10 +659,10 @@ def gaps_of(job: Facts, left: int, viewer: str = "owner", ctx: Context | None = 
     if code in LIMIT_STOPS and (text := words.budget_message(data, code)):
         out.append(Gap("too_large", "Stopped early", text))
     if _keeps_pictures(job) and (text := words.pages_message(data)):
-        text, action = _offer(job, data, text, owner, ctx)
-        if action is None and missing is not None and words.read_again_pages(data):
-            # Pages the job asked to be read that the model did not answer for (ux-instructor
-            # row 6): a try asks again for those pages only (`outcome.READ_AGAIN_OUTCOMES`).
+        action = None
+        if missing is not None and words.read_again_pages(data):
+            # Pages the model did not answer for (ux-instructor row 6): a try asks again for
+            # those pages only (`outcome.READ_AGAIN_OUTCOMES`).
             action = replace(
                 missing,
                 label=READ_AGAIN[len(words.read_again_pages(data)) > 1],
@@ -692,68 +685,9 @@ def _keeps_pictures(job: Facts) -> bool:
     )
 
 
-# The try that reads again the pages a job asked to be read and could not (`gaps_of`); the
+# The try that reads again the pages a job could not read (`gaps_of`); the
 # review card of such pages offers the same form.
 READ_AGAIN = ("Read the page again", "Read the pages again")  # one page, several
-
-
-def _offer(
-    job: Facts, data: dict[str, Any] | None, text: str, owner: bool, ctx: Context | None
-) -> tuple[str, Step | None]:
-    """The pages note, with the limit on reading them and the way to ask when the deployment
-    offers it, the box was not checked and the viewer owns it: the button that reads them
-    (`read_pages_step`). The count is `outcome.image_pages_in`."""
-    step = read_pages_step(job, ctx.settings if ctx else None) if owner else None
-    if step is None:
-        return text, None
-    assert ctx is not None and ctx.settings is not None
-    offer = words.image_pages_offer(words.image_pages_in(data), ctx.settings, listed=True)
-    return f"{text} {offer}".rstrip(), step
-
-
-def read_pages_step(job: Facts, settings: Settings | None) -> Step | None:
-    """Reading the scanned and handwritten pages of a document whose box was not checked
-    (ux-instructor row 8): a form that puts the same job back in the queue with the box checked
-    (`web.retry.read_pages`), from the file it was uploaded with. Offered while the deployment
-    offers the box, for a finished document that keeps such pages as pictures, and for one that
-    stopped because every page is one (`stopped_for_scans`); once asked, the job has the box
-    checked and the offer is gone, unless that run did not finish (`web.retry.stop`). The job
-    page, the route and the button read this one rule.
-
-    What it counts follows `web.quota`: a finished document uses none of the day's pages (they
-    were counted at the upload, and the file is not uploaded again), as "Convert it again"; one
-    that stopped had its pages given back, so they count again, as "Convert it" after a cancel."""
-    if settings is None or not settings.feature_image_pages or job.image_pages:
-        return None
-    if job.deleted or job.is_sample or _no_more_runs(job):
-        return None
-    if stopped_for_scans(job):
-        return Step(
-            "read_pages",
-            "Read the pages",
-            f"/jobs/{job.id}/read-pages",
-            form=True,
-            explain="Converts this document from the file you uploaded, with its scanned and "
-            "handwritten pages read. Its pages count against today's pages, as for an upload.",
-        )
-    if job.status != JobStatus.DONE or not _keeps_pictures(job):
-        return None
-    if not words.image_pages_in(dict(job.result_json or {})).possible:
-        return None
-    return Step(
-        "read_pages",
-        "Convert the remaining pages",
-        f"/jobs/{job.id}/read-pages",
-        form=True,
-        explain="Reads the whole document again, with these pages. Your decisions stay, and "
-        "it uses none of your daily pages.",
-    )
-
-
-def stopped_for_scans(job: Facts) -> bool:
-    """The conversion stopped because every page is scanned or handwritten (the box was not
-    checked): such a job gave its pages back (`worker.Worker._finish_failed`)."""
-    return job.status == JobStatus.FAILED and job.error_code in words.IMAGE_PAGE_FAILS
 
 
 # The lines that hold a document until its owner answers a question on the job page (the language,
@@ -769,7 +703,7 @@ _QUESTIONS = {
 def _held(result: Mapping[str, Any] | None, owner: bool = True) -> list[str]:
     """The codes of every line of a stored result that holds it (`core.page_checks`, `holds`), the
     questions first. A question is for the owner only. A text notice whose element has the
-    decision (`pipeline.notices.text_decisions`) does not hold: that decision is in the
+    decision (`pipeline.notices.TEXT_REASONS`) does not hold: that decision is in the
     summary's count, open or made."""
     data = result or {}
     decided = {
@@ -867,7 +801,7 @@ def say_the_same(facts: dict[str, Any] | None, others: dict[str, Any] | None) ->
 
 
 def _done(job: Facts, counts: Counts, left: int, viewer: str, ctx: Context | None = None) -> State:
-    gaps = gaps_of(job, left, viewer, ctx)
+    gaps = gaps_of(job, left, viewer)
     ask = f"Answer {checked_words.plural(counts.open, 'question')}"
     review = Step("review", ask, f"/jobs/{job.id}/review")
     download = Step("download", "Download", f"/jobs/{job.id}/download")

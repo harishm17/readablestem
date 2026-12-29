@@ -10,12 +10,22 @@ Engine as degrees and a bar. The pure-tree rules are in `tests/test_chem_mathml.
 
 from __future__ import annotations
 
+import importlib.util
+import sys
+from pathlib import Path
+
 import pytest
 
-from readablestem.eval import speech_oracle as so
 from readablestem.pipeline import safe_html
 from readablestem.pipeline.chem import ce_to_latex
 from readablestem.pipeline.validate import safe_latex_to_mathml
+
+_SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "screenreader_speech.py"
+_spec = importlib.util.spec_from_file_location("screenreader_speech", _SCRIPT)
+assert _spec and _spec.loader
+so = importlib.util.module_from_spec(_spec)
+sys.modules[_spec.name] = so  # a dataclass looks its module up by name
+_spec.loader.exec_module(so)
 
 needs_mathcat = pytest.mark.skipif(
     "mathcat" in so.missing_engines(), reason=f"MathCAT not built: run {so.BUILD_SCRIPT}"

@@ -4,7 +4,8 @@ guessed; the text-layer cross-check works on the converted reading; the prompt a
 
 from __future__ import annotations
 
-from readablestem.config import CHEAP_MODEL, MAIN_MODEL
+from readablestem.config import ANTHROPIC_CHEAP_MODEL as CHEAP_MODEL
+from readablestem.config import ANTHROPIC_MAIN_MODEL as MAIN_MODEL
 from readablestem.core.types import Status
 from readablestem.models.fake import FakeVisionClient
 from readablestem.pipeline.equation_step import transcribe

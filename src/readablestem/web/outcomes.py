@@ -5,9 +5,9 @@ are made; an Undo calls `record_undo` with the rows it reverses. Each changed th
 most one `events.Outcome`: its kind, the reason code that put it in front of the reviewer
 ("none" when nothing did), one of six outcomes, where it was read from and what raised it.
 
-- kept: "Accept", bulk accept, "Keep as headings", "Accept the clean tables".
+- kept: "Accept", "Keep as headings".
 - edited: "Save changes", "Use my edit anyway", "Save for later", a changed cell, level or
-  description, a symbol changed on the Symbols screen, a paragraph's words, a line made a
+  description, a paragraph's words, a line made a
   heading.
 - replaced: the other reading was taken (a choice for a doubtful symbol or the other reading of
   an equation, on the card, or "Use the grid read from the PDF" on a table).

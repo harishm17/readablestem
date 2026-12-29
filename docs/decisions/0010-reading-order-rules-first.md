@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | **Accepted 2026-11-19**, amended 2026-11-27 (the model's page order) |
+| Status | **Superseded 2026-12-29** by the page reader ([page-reader.md](../page-reader.md)): it reads every page in order, and the rules and the page order step are deleted. It was **Accepted 2026-11-19**, amended 2026-11-27 (the model's page order) |
 | Date | 2026-11-19 |
 | Decider | Harish handed product and build decisions for ReadableSTEM to the maintainer of the plan on 2026-11-10; this is one of them |
 | Revisits | when a learned reader beats the rules on held-out real pages (see "What would change this") |
@@ -78,7 +78,7 @@ not count; neither does one that needs a model call on every page.
 ## Revisit in progress
 
 2026-11-26: the model's page order is built as a product step behind an off-by-default switch
-(`FEATURE_LAYOUT_MODEL_ORDER`, docs/layout.md "The model's page order"), because on the 267
+(`FEATURE_LAYOUT_MODEL_ORDER`, the older `docs/layout.md` "The model's page order"), because on the 267
 development pages of layout-dev-1 a cheap model's grouping and order, replayed through the
 product (`eval order --model-order`), gave the student 184 pages right where the rules gave
 183, and 140 with no fault where the rules had 94 (in the elements before the page is written:
@@ -107,7 +107,7 @@ because the owner directed on 2026-11-26 that the harder steps be tried with a m
 more rules are built, and the held-out pages show what development showed: fewer cut and
 merged paragraphs and fewer running heads read aloud, at a price of about a tenth of a cent a
 page. What this amends: a model call on every page of a typed file is part of a conversion, and
-the rules run on the model's grouping and order where it passes the check (docs/layout.md,
+the rules run on the model's grouping and order where it passes the check (the older `docs/layout.md`,
 "The model's page order"). The rules still find every line, equation, figure and table, still
 read every page whose answer fails the check, and the switch can go back off alone.
 

@@ -4,7 +4,7 @@ Why this exists: a PDF can carry text nobody sees. iPad notes apps write an invi
 layer of handwriting-recognition guesses over the ink (fill opacity 0), and OCR programs
 write their guesses over a scan in render mode 3 or paint the page image over them. Read
 as content, that layer became paragraphs and headings of garbage that looked "finished"
-with nothing to decide (docs/layout.md "Hidden text and page types"). This module tells
+with nothing to decide (docs/pdf-pages.md "Hidden text and page types"). This module tells
 such pages apart from typed ones, so the pipeline never uses hidden text and keeps
 handwritten and scanned pages as page images, marked "Not converted", with a decision.
 
@@ -13,16 +13,16 @@ handwritten or scanned is only ever kept as its page image.
 
 Ported from the research classifier (detect v4, 996 labelled pages) with the changes the
 design review asked for (C1): visible paint with no element is never lost (that rule
-lives in `layout`, independent of this module), the hidden-ratio rule, opacity checks
+lives in `page_facts`, independent of this module), the hidden-ratio rule, opacity checks
 before text is called covered, clip-mode text kept, "scan" only for a picture of a page,
 and a time budget for the ink analysis. The accuracy that was measured, and what is not
-detected, are in docs/layout.md; read them before trusting a kind.
+detected, are in docs/pdf-pages.md; read them before trusting a kind.
 
 What it reads (no model call, no second text extraction):
 
-- the raw text dictionary layout already extracts (`get_text("rawdict")`): each span's
+- the raw text dictionary the page visit already extracts (`get_text("rawdict")`): each span's
   `alpha` (0-255) and `char_flags` (FILLED 16, STROKED 32, CLIPPED 64);
-- the drawings layout already extracts (`get_cdrawings()`), for the ink analysis;
+- the drawings the page visit already extracts (`get_cdrawings()`), for the ink analysis;
 - MuPDF's image blocks (`get_text("blocks")` with images; boxes clipped by the clip path
   in force, and no image is decoded), for how much of the page is a picture;
 - paint order (`get_bboxlog`, `get_texttrace`), to find visible text painted over by an
@@ -99,7 +99,7 @@ FLAT_DPI = 100
 FLAT_LIGHT = 2.0  # text lighter than this contrast against white can be lost on the page
 CHAR_FILLED, CHAR_STROKED, CHAR_CLIPPED = 16, 32, 64  # mupdf.FZ_STEXT_FILLED, ...
 IMAGE_FLAGS = pymupdf.TEXT_PRESERVE_IMAGES | pymupdf.TEXT_MEDIABOX_CLIP
-# The flags of the one text extraction per page (`layout.TEXT_FLAGS` is this): defined
+# The flags of the one text extraction per page (`access.TEXT_FLAGS` is this): defined
 # here so the upload probe can read pages the same way without importing layout.
 TEXT_FLAGS = (
     pymupdf.TEXT_PRESERVE_WHITESPACE | pymupdf.TEXT_MEDIABOX_CLIP | pymupdf.TEXT_ACCURATE_BBOXES
@@ -247,7 +247,7 @@ INK_TIME = "time"
 # split between handwritten and unread waits for the job.
 PROBE_MAX_ITEMS = 50_000
 PROBE_GUARD_S = 20.0
-# The page cap (docs/layout.md "Time budget"). Every analysis step after the drawings are
+# The page cap (docs/pdf-pages.md "Page cap"). Every analysis step after the drawings are
 # extracted costs time and memory for each path (a page of 86,000 strokes took 5 to 9 s
 # and 50 MB of Python objects in layout alone, 30 such pages 4 minutes and 1.8 GB), so a
 # page with more than PAGE_MAX_PATHS drawings, or more than PAGE_MAX_ITEMS path items, is
@@ -280,7 +280,6 @@ ROUTE = {
     "vector_no_text": "vision_page",
     "blank": "nothing",
 }
-KINDS = tuple(ROUTE)
 
 # Fix reasons (and notice codes) of the pages and regions kept as images.
 SCANNED_PAGE = "scanned_page"
@@ -288,10 +287,10 @@ HANDWRITTEN_PAGE = "handwritten_page"
 HANDWRITING_ON_PAGE = "handwriting_on_page"
 UNREAD_PAGE = "unread_page"  # painted, but nothing could be read from it
 # Layout raised while reading the page (a bug, not a property of the page): kept as its image,
-# the other pages are read. Set by `layout._analyze_document`, never by `kept_reason`.
+# the other pages are read. Set by `pdf_pages.page_facts`, never by `kept_reason`.
 PAGE_READ_FAILED = "page_read_failed"
 # The page could not be drawn in the probe's child process (it crashed or ran out of time or
-# memory there): not read at all, no picture of it either. Set by `layout.analyze`.
+# memory there): not read at all, no picture of it either. Set by `pdf_pages.page_facts`.
 PAGE_NOT_RENDERED = "page_not_rendered"
 # The page reader took the page and did not build it, so it is not converted yet: its picture,
 # with the text lines the PDF stores (`page_reader_pass`). One code for each cause.
@@ -306,8 +305,6 @@ KEPT_PAGE_REASONS = (
     | UNREAD_BY_READER
 )
 KEPT_IMAGE_REASONS = KEPT_PAGE_REASONS | {HANDWRITING_ON_PAGE}
-# Element reason of a handwriting region layout cuts out of a typed page.
-HANDWRITING_REGION = "handwriting"
 
 
 # ---------------------------------------------------------------------------- visibility
@@ -319,7 +316,7 @@ def drawn_size(span: dict[str, Any]) -> float:
     font with the matrix [1 0 0 -1 0 0] and sets it at 72 over the printer's resolution, so
     10 pt text is stated as 0.24 pt (300 dpi) or 0.12 pt (600 dpi). There the font's height in
     its own units times the stated size is what the reader sees. Layout writes this over the
-    span's `size` where it reads the text (`layout._text_blocks`)."""
+    span's `size` where it reads the text (`page_text._text_blocks`)."""
     size = float(span.get("size", TINY_PT))
     if size >= TINY_PT:
         return size
@@ -358,6 +355,11 @@ def sideways_turn(page: pymupdf.Page) -> int:
     with no /Rotate (a landscape page printed to PDF, `sidewaystable`), else 0. Only visible
     text votes (`span_hidden`)."""
     if page.rotation % 360:
+        return 0
+    # Glyph by glyph (below) costs ten times this look, which settles nearly every page.
+    plain = glyph_boxes.read_text(page, "dict", flags=0)["blocks"]
+    lines = [line for block in plain for line in block.get("lines", ())]
+    if lines and not any(abs(line["dir"][0]) < 0.02 for line in lines):
         return 0
     up = down = total = 0
     for block in glyph_boxes.dict_blocks(page, flags=0):
@@ -568,7 +570,6 @@ class InkStats:
     rows: int = 0  # bands of writing
     size_twins: float = 0.0  # share of strokes with a same-size twin
     stroke_boxes: list[BBox] = field(default_factory=list)  # display space
-    ink_drawings: set[int] = field(default_factory=set)  # indices into the drawings list
 
     @property
     def repeat_share(self) -> float:
@@ -793,6 +794,7 @@ def text_stats(
     The paint order is read only when a visible span lies inside an image or an opaque
     filled shape (`_maybe_covered`), so a page with neither costs nothing more."""
     stats = TextStats()
+    tall = page.cropbox.height
     spans: list[BBox] = []
     glyphs: list[BBox] = []  # what the visible text covers, for the shares
     clips: list[tuple[BBox, list[tuple[int, int]], int]] = []
@@ -817,9 +819,9 @@ def text_stats(
                 stats.visible_chars += n
                 b = span["bbox"]
                 spans.append((b[0], b[1], b[2], b[3]))
-                if not _furniture(span, line.get("dir"), b, page.cropbox.height):
+                if not _furniture(span, line.get("dir"), b, tall):
                     stats.body_chars += n
-                if not _furniture(span, line.get("dir"), b, page.cropbox.height, short=n):
+                if not _furniture(span, line.get("dir"), b, tall, short=n):
                     stats.typed_chars += n
                 if _axis_aligned(line.get("dir")):
                     glyphs.append((b[0], b[1], b[2], b[3]))
@@ -865,7 +867,7 @@ def text_stats(
 @dataclass(frozen=True)
 class Unseen:
     """What nobody sees on a page although its span looks visible. Nothing in it can be changed:
-    it is kept with the open document (`layout.access`)."""
+    it is kept with the open document (`pdf_pages.access`)."""
 
     covered: frozenset[tuple]  # `TextStats.covered`, for `is_covered`
     faint: tuple[BBox, ...]  # the boxes of those characters, in unrotated page space
@@ -1662,7 +1664,6 @@ class _Candidate:
     stroke: bool  # passes the complexity, turning and ribbon tests
     filled: bool
     ribbon: float  # filled: mean width 2A/P; stroked: line width
-    sources: tuple[int, ...]  # the drawings it was made from
     colour: tuple = ()
     machine: bool = False  # rejected on evidence of machine drawing (blob, jagged)
     complex: bool = True  # enough points to compare shapes; simple shapes collide by chance
@@ -1675,19 +1676,15 @@ def _candidate(
     closed: bool,
     filled: bool,
     width: float,
-    display: _Display | None,
-    sources: tuple[int, ...],
+    display: _Display,
     colour: tuple = (),
-    max_side: float = STROKE_MAX_SIDE,
 ) -> _Candidate | None:
-    """None for anything that cannot be a pen stroke (too small, too big, rectilinear).
-    `display` None leaves the box in the drawing's own frame; `max_side` is raised only by
-    `pen_line`."""
+    """None for anything that cannot be a pen stroke (too small, too big, rectilinear)."""
     if len(pts) < 2:
         return None
     x0, y0, x1, y1 = _box(pts)
     side = max(x1 - x0, y1 - y0)
-    if side < STROKE_MIN_SIDE or side > max_side:
+    if side < STROKE_MIN_SIDE or side > STROKE_MAX_SIDE:
         return None
     oblique = 0
     perimeter = 0.0
@@ -1722,7 +1719,7 @@ def _candidate(
         prev = (dx, dy)
     if curves == 0 and oblique < OBLIQUE_MIN:
         return None  # rectangles, rules, ticks, table grids, step lines
-    box = display.box((x0, y0, x1, y1)) if display else (x0, y0, x1, y1)
+    box = display.box((x0, y0, x1, y1))
     if closed:
         ax, ay = pts[-1]
         bx, by = pts[0]
@@ -1738,33 +1735,14 @@ def _candidate(
     ribbon = (abs(area2) / perimeter if perimeter else 0.0) if (filled and closed) else width
     zig = zigzags / turns if turns else 0.0
     if n < (FILLED_MIN_POINTS if filled else STROKE_MIN_POINTS):
-        return _Candidate(box, sig, False, filled, ribbon, sources, colour, False, False)
+        return _Candidate(box, sig, False, filled, ribbon, colour, False, False)
     ok = turning >= (CLOSED_TURNING if closed else OPEN_TURNING)
     machine = False
     if ok and filled and closed and ribbon > RIBBON_MAX_RATIO * side:
         ok, machine = False, True  # a blob (disc, region, island), not a pen ribbon
     if ok and zig > ZIGZAG_MAX:
         ok, machine = False, True  # jagged: random-step decorations, random walks
-    return _Candidate(box, sig, ok, filled and closed, ribbon, sources, colour, machine)
-
-
-def pen_line(items: Sequence[Any], width: float) -> bool:
-    """One open stroked path that the pen tests take for a pen stroke at any length: its
-    subpaths run on end to end as one line, which has enough points, bends more than half
-    a circle and is not jagged (`_candidate`, with no
-    STROKE_MAX_SIDE). For layout's small drawings (`_leftover_drawings`): a signature or a
-    wavy underline runs past the size limit that keeps plot lines and frames out of the
-    page's own ink count, which this does not change."""
-    pts: list[tuple[float, float]] = []
-    curves = lines = 0
-    for sub in _subpaths(items):
-        flat, c, n = _flatten(sub)
-        if not flat or (pts and math.dist(flat[0], pts[-1]) >= 0.3):
-            return False  # a rectangle, or a second stroke
-        pts.extend(flat[1:] if pts else flat)
-        curves, lines = curves + c, lines + n
-    found = _candidate(pts, curves, lines, False, False, width, None, (), max_side=math.inf)
-    return found is not None and found.stroke
+    return _Candidate(box, sig, ok, filled and closed, ribbon, colour, machine)
 
 
 def _size_twin_share(boxes: Sequence[BBox]) -> float:
@@ -1921,7 +1899,6 @@ def _ink_candidates(
     counts = [0, 0]
     chain_colour: tuple = ()
     chain_width = 0.0
-    chain_sources: list[int] = []
     # Per-sample ink (one small filled shape per pen sample): the short filled shapes in
     # paint order, None where another kind of subpath was painted, and the candidate made
     # from each. `ink_strokes` decides which runs of them are pen strokes.
@@ -1935,13 +1912,12 @@ def _ink_candidates(
             owners.append(None)
 
     def flush() -> None:
-        nonlocal chain, chain_sources
+        nonlocal chain
         if chain:
-            c = _candidate(chain, counts[0], counts[1], False, False, chain_width, display,
-                           tuple(dict.fromkeys(chain_sources)))  # fmt: skip
+            c = _candidate(chain, counts[0], counts[1], False, False, chain_width, display)
             if c:
                 cands.append(c)
-        chain, chain_sources = [], []
+        chain = []
         counts[0] = counts[1] = 0
 
     if seen is None:
@@ -1999,7 +1975,6 @@ def _ink_candidates(
                     flush()
                     chain = list(pts)
                     chain_colour, chain_width = colour, width
-                chain_sources.append(index)
                 counts[0] += curves
                 counts[1] += lines
                 other()
@@ -2011,7 +1986,7 @@ def _ink_candidates(
                 continue
             paint = d.get("fill") if filled else d.get("color")
             colour = tuple(round(v, 2) for v in paint or ())
-            c = _candidate(pts, curves, lines, True, filled, width, display, (index,), colour)
+            c = _candidate(pts, curves, lines, True, filled, width, display, colour)
             if c:
                 cands.append(c)
             prim = _sample_prim(pts, d, index, page, tones) if filled else None
@@ -2092,7 +2067,7 @@ def _with_sample_strokes(
                 width = statistics.median(p.width for p in run)
                 runs.append(
                     _Candidate(display.box((x0, y0, x1, y1)), sig, True, True, width,
-                               (run[0].drawing,), tones[run[0].colour])
+                               tones[run[0].colour])
                 )  # fmt: skip
         i = max(j, i + 1)
     return [c for c in cands if id(c) not in gone] + runs
@@ -2128,16 +2103,6 @@ def _summarise(stats: InkStats, cands: list[_Candidate]) -> InkStats:
     ]
     stats.rows = _rows(shapes)
     stats.stroke_boxes = boxes
-    # A drawing is ink when most of the shapes taken from it are pen strokes (an iOS path
-    # object holds about 120 strokes; a ruled template's lines are never candidates).
-    votes: Counter[int] = Counter()
-    seen: Counter[int] = Counter()
-    for c in cands:
-        stroke = c.stroke and counts[c.sig] == 1
-        for s in c.sources:
-            seen[s] += 1
-            votes[s] += stroke
-    stats.ink_drawings = {s for s, n in seen.items() if votes[s] * 2 >= n}
     return stats
 
 
@@ -2386,12 +2351,12 @@ def ink_stops(pages: Mapping[int, PageTypeResult]) -> dict[int, str]:
 
 
 def image_kind(page: PageTypeResult | PageType) -> str | None:
-    """What the image page pass reads this page as ("scanned", "handwritten" or "unread"), or
+    """What the page reader reads this page as ("scanned", "handwritten" or "unread"), or
     None when it does not read it (ADR 0007). The one predicate for every place that asks:
-    the pass itself (`image_page.kept_reads`) and the count (`count_image_pages`). A kept page
-    whose content is a picture or ink is read when the instructor asked for scans and
-    handwriting to be converted: a scanned or handwritten page, a picture of a page under a
-    text layer that does not cover it (`TEXT_NOT_COVERING`: a scan as far as the pass is
+    the route (`reader_route`) and the count (`count_image_pages`). A kept page
+    whose content is a picture or ink is read where the deployment reads scans
+    and handwriting: a scanned or handwritten page, a picture of a page under a
+    text layer that does not cover it (`TEXT_NOT_COVERING`: a scan as far as the reader is
     concerned), and an unread page of vector ink (notes under a typed title whose ink was not
     analysed, a page over the drawings cap). Not a full-page picture with a few typed
     characters and nothing hidden: it may be a title slide on a photo (`kept_reason`). Works
@@ -2411,7 +2376,7 @@ def image_kind(page: PageTypeResult | PageType) -> str | None:
 
 
 def reads_image(page: PageTypeResult | PageType) -> bool:
-    """Is this page one the image page pass reads (`image_kind`)?"""
+    """Is this page one the page reader reads (`image_kind`)?"""
     return image_kind(page) is not None
 
 
@@ -2419,7 +2384,7 @@ def keeps_text(page: PageTypeResult | PageType) -> bool:
     """A kept page whose visible typed text is still read (layout): a little text and a
     picture or ink of something unread (`unread_page`), or a text layer that does not cover
     the page's content (`TEXT_NOT_COVERING`: a watermark over handwriting, a stamp on a
-    scan). If the image page pass reads the page, what it reads replaces that text
+    scan). If the page reader reads the page, what it reads replaces that text
     (`pipeline.run`)."""
     reason = kept_reason(page)
     if not _visible_chars(page):
@@ -2692,7 +2657,7 @@ def probe_pages(doc: pymupdf.Document, *, count: bool = False) -> tuple[str | No
 
 @dataclass(frozen=True)
 class ImagePageCount:
-    """How many pages the image page pass reads (`image_kind`), by kind, and `unanalysed`
+    """How many pages the page reader reads (`image_kind`), by kind, and `unanalysed`
     pages whose ink was not analysed, any of which may be one more."""
 
     scanned: int = 0
@@ -2705,27 +2670,13 @@ class ImagePageCount:
         return self.scanned + self.handwritten + self.unread
 
     @property
-    def at_least(self) -> bool:
-        return self.unanalysed > 0
-
-    @property
     def possible(self) -> bool:
         """The document may have such a page: one was found, or one could not be told."""
         return self.found > 0 or self.unanalysed > 0
 
-    @property
-    def words(self) -> str:
-        """The count as a sentence says it: "3", or "at least 3"."""
-        return f"at least {self.found}" if self.at_least else str(self.found)
-
-    def mostly(self, pages: int) -> bool:
-        """More than half of a file's `pages` are pages the image page pass reads (WS7.8): the
-        upload says so, as a choice, before it converts anything."""
-        return pages > 0 and self.found * 2 > pages
-
 
 def count_image_pages(pages: Iterable[PageTypeResult | PageType]) -> ImagePageCount:
-    """The count by kind of the pages the image page pass reads (`image_kind`) among classifier
+    """The count by kind of the pages the page reader reads (`image_kind`) among classifier
     results or page records: the one place a count is made, for the upload probe and for a stored
     result. A
     page the pass does not read whose ink was not analysed is counted apart: it may be

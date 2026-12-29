@@ -1,22 +1,36 @@
 """`VisionClient` backed by the Anthropic Messages API with structured outputs.
 
-The second provider next to `openai_client`, behind the same `VisionClient` contract
-(`models.base`): one `run()` is one logical request that checks the request, reserves its
-worst-case cost, sends it, reads the usage, settles the reservation and returns the parsed
-object with a content-free `ModelCall`. The accounting rules are the OpenAI client's (read
-its module docstring): reserve before every send, retries here and not in the SDK (the SDK
-client is built with `max_retries=0`, every resend reserves and settles on its own), a
-timeout or a connection that broke after the request went out is charged its full
-reservation, provider failures become `ModelCall.outcome` codes, and neither an exception
-message nor a body is ever logged. The retry rules are shared with that module.
+One `run()` is one logical request (`models.base.VisionClient`): check the request, reserve
+its worst-case cost, send it, read the usage, settle the reservation and return the parsed
+object with a content-free `ModelCall`.
 
-What is specific to Claude:
+The accounting:
+
+- Reserve before every send (architecture rule 3), priced on the text that is actually sent. If
+  the budget refuses the first reservation, `BudgetExceeded` propagates and nothing leaves the
+  machine. A missing API key, an unpriced model or a malformed request is raised before that.
+- Retries live here, not in the SDK (its client is built with `max_retries=0`): an SDK retry
+  resends the whole billable request under the one reservation. Every resend reserves and settles
+  on its own, so it also counts against the job's call cap. What is retried follows the SDK:
+  connection errors, timeouts, HTTP 408/409/429/5xx and the `x-should-retry` header, waiting as
+  `retry-after` asks up to `MAX_RETRY_AFTER_S`. If the budget refuses a resend, the failed
+  outcome is returned instead of raised, so the sends already made stay on record.
+- What a send is charged. With a usage block: its real cost. With an HTTP error status, or a
+  connection that failed before reaching the provider: $0. With a timeout or a connection that
+  broke after the request went out: the full reservation, because the provider may still process
+  and bill it. `ModelCall.cost_usd` is the sum of what its sends were charged, so it always equals
+  what the budget recorded.
+- Outcomes, not exceptions. Provider failures become `ModelCall.outcome` codes, so the router can
+  fall back and the step can flag the element. Neither an exception message nor a body is ever
+  logged or stored: an API error can quote the request, and the request carries document content.
+
+The requests:
 
 - Official `anthropic` SDK only. Images are base64 `image` content blocks (PNG). The
   step's instructions go in `system` with `cache_control: ephemeral`, the stable prefix the
   prompt cache bills at the cache-read rate from the second request on; the images and the
-  fenced document text come after the breakpoint. `base.fence_untrusted` and
-  `defang_context` apply exactly as for OpenAI.
+  fenced document text (`base.sent_context`) come after the breakpoint (with `cache_pictures` a
+  second one follows the images).
 - Structured output: `output_config.format` carries the step's Pydantic schema (through
   `anthropic.transform_schema` (`_request_schema`), the transformation `messages.parse`
   applies), and the reply is checked against the original schema here. That
@@ -55,8 +69,8 @@ What is specific to Claude:
   {oversized_image: error}` on the image block) and that 400 is the outcome "oversized_image"
   with the size the provider named (`ModelCall.picture_limit`), unbilled: the caller re-renders
   once.
-- `VisionRequest.image_detail` has no Claude counterpart and is ignored (it is still
-  checked, so a bad value fails the same way on both providers).
+- `VisionRequest.image_detail` has no Claude counterpart and is not sent. (It is part of the
+  question's key, `models.question`.)
 - `ANTHROPIC_WORKSPACE_ID`, when set, is sent as the `anthropic-workspace-id` header on
   every request (an organisation-level key is refused without it).
 """
@@ -67,6 +81,7 @@ import base64
 import contextlib
 import hashlib
 import logging
+import random
 import re
 import socket
 import threading
@@ -84,7 +99,11 @@ from readablestem.core.budget import BudgetExceeded, JobBudget, Reservation
 from readablestem.core.types import ModelCall, Outcome
 from readablestem.models.base import (
     CONNECT_LIMIT_S,
+    INITIAL_RETRY_DELAY_S,
+    MAX_RETRY_AFTER_S,
+    MAX_RETRY_DELAY_S,
     OVERLOADED,
+    RETRYABLE_STATUSES,
     WORKSPACE_HEADER,
     SendReply,
     Sends,
@@ -99,19 +118,7 @@ from readablestem.models.base import (
     sent_system,
     sleep_unless,
 )
-from readablestem.models.openai_client import (
-    _NOT_SENT_ERRORS,
-    IMAGE_DETAILS,
-    PNG_SIGNATURE,
-    _count,
-    _read,
-    _retry_after_s,
-    _retry_delay_s,
-    _safe_code,
-    _status_is_retryable,
-)
 from readablestem.models.pricing import (
-    BATCH_DISCOUNT,
     cost_usd,
     estimate_max_cost_usd,
     output_token_limit,
@@ -121,6 +128,7 @@ from readablestem.observability.logging import log_fields
 
 log = logging.getLogger(__name__)
 
+PNG_SIGNATURE: Final = b"\x89PNG\r\n\x1a\n"
 IMAGE_MEDIA_TYPE: Final = "image/png"
 
 # One cache write per prompt. A prompt-cache entry can be read only once the first response that
@@ -131,6 +139,13 @@ IMAGE_MEDIA_TYPE: Final = "image/png"
 # most `CACHE_LEAD_WAIT_S`, then go. What is sent does not change, only when.
 CACHE_WARM_S: Final = 240.0  # under the 5 minutes an ephemeral entry lives after its last use
 CACHE_LEAD_WAIT_S: Final = 30.0
+
+# Provider error codes are short identifiers ("rate_limit_error"). Anything else is logged as
+# "other", so a log line can never carry free text.
+_SAFE_CODE: Final = re.compile(r"[a-z0-9_.\-]{1,64}")
+# Transport errors raised before the request reached the provider. Any other broken connection may
+# have happened after it was received, so it is charged as if billed.
+_NOT_SENT_ERRORS: Final = frozenset({"ConnectError", "ConnectTimeout", "PoolTimeout"})
 
 # stop_reason values that mean the reply is a complete answer.
 _FINISHED: Final = frozenset({"end_turn", "stop_sequence"})
@@ -158,7 +173,6 @@ class _Reply(SendReply):
 
     parsed: Any = None
     usage: Usage = field(default_factory=Usage)
-    charge: float | None = None  # the cost of the usage; None: priced from `usage` alone
     served_by: str | None = None  # the model that answered, when it is not the one asked
     picture_limit: list[int] | None = None  # the size a refused oversized picture should be
     longest_silence_s: float | None = None  # of a streamed answer, from its opening to its end
@@ -360,7 +374,7 @@ class AnthropicVisionClient:
         """`_run` once the cache gate let the request go. `first`: what lets the requests
         waiting behind this one go, called as its first reply begins."""
         started = time.perf_counter()
-        sends = Sends(rate_gate("anthropic"), self._budget.wait_until, request.model)
+        sends = Sends(rate_gate(), self._budget.wait_until, request.model)
         # Refused or failing anywhere in this process: wait out the pause. The small question
         # whether the service is back (`web.provider_health.ask`), sent once only, does not: while
         # many requests wait, each begins the pause again and it might never end.
@@ -439,17 +453,6 @@ class AnthropicVisionClient:
         """The settings this client sends with."""
         return self._settings
 
-    def sdk_client(self) -> anthropic.Anthropic:
-        """The SDK client this object sends with (built on first use)."""
-        return self._client()
-
-    def batch_params(self, request: VisionRequest, schema: type[T]) -> dict[str, Any]:
-        """The Messages parameters of `request` for one entry of a Message Batch: what `run`
-        would send. Raises
-        `ValueError` for a malformed request, as `run` does."""
-        context = self._context_of(request)
-        return self._params(request, schema, _user_content(request, context))
-
     def worst_case_usd(self, request: VisionRequest) -> float:
         """The most `request` can cost: its images and text at their largest and the whole
         output limit (`pricing.estimate_max_cost_usd`)."""
@@ -472,32 +475,6 @@ class AnthropicVisionClient:
             self.worst_case_usd(request),
             request.max_output_tokens,
         )
-
-    def batch_estimate_usd(self, request: VisionRequest) -> float:
-        """The reservation of `request` at the Batches price."""
-        return BATCH_DISCOUNT * self.estimate_usd(request)
-
-    def read_batch_message(
-        self, request: VisionRequest, schema: type[T], message: Any
-    ) -> tuple[T | None, ModelCall]:
-        """The parsed answer and the `ModelCall` for a message a batch returned. The call's
-        cost is at list price (what `run` would have recorded); the batch bills
-        `BATCH_DISCOUNT` of it, and the caller settles its reservation at that."""
-        reply = self._read_message(request, schema, message)
-        call = ModelCall(
-            step=request.step,
-            model=request.model,
-            prompt_version=request.prompt_version,
-            input_tokens=reply.usage.input_tokens,
-            cached_input_tokens=reply.usage.cached_input_tokens,
-            cache_creation_input_tokens=reply.usage.cache_creation_input_tokens,
-            output_tokens=reply.usage.output_tokens,
-            reasoning_tokens=reply.usage.reasoning_tokens,
-            cost_usd=_charge(request.model, reply, 0.0),
-            outcome=reply.outcome,
-            served_by=reply.served_by,
-        )
-        return cast("T | None", reply.parsed), call
 
     def _client(self) -> anthropic.Anthropic:
         """The SDK client with this app's timeout, created once. Retries are done in run()."""
@@ -706,7 +683,7 @@ class AnthropicVisionClient:
             }
         return {
             "model": request.model,
-            "max_tokens": output_token_limit(request.model, request.max_output_tokens),
+            "max_tokens": output_token_limit(request.max_output_tokens),
             "system": [
                 {
                     "type": "text",
@@ -746,7 +723,7 @@ class AnthropicVisionClient:
     def _read_message(
         self, request: VisionRequest, schema: type[BaseModel] | None, message: Any
     ) -> _Reply:
-        usage, charge = _usage_and_cost(message, request.model)
+        usage = _usage(message)
         served = _read(message, "model")
         # Compared as plain strings: a request answered by its own model gets back the id it
         # sent. An answer that names another model is never taken as made by the model asked.
@@ -758,7 +735,6 @@ class AnthropicVisionClient:
             return _Reply(
                 "refused",
                 usage=usage,
-                charge=charge,
                 code=_safe_code(category),
                 served_by=served_by,
             )
@@ -768,40 +744,35 @@ class AnthropicVisionClient:
                 "cut_off",
                 parsed=_answer_text(message),
                 usage=usage,
-                charge=charge,
                 code=stop,
                 served_by=served_by,
             )
         if stop in _CUT_OFF or stop == _SCHEMA_FAILED:
-            return _Reply(
-                "invalid_output", usage=usage, charge=charge, code=stop, served_by=served_by
-            )
+            return _Reply("invalid_output", usage=usage, code=stop, served_by=served_by)
         if stop not in _FINISHED:
             # pause_turn, tool_use or nothing: not a finished answer to this request.
             return _Reply(
                 "api_error",
                 usage=usage,
-                charge=charge,
                 error="UnexpectedStopReason",
                 code=_safe_code(stop),
                 served_by=served_by,
             )
         text = _answer_text(message)
         if not text:
-            return _Reply("invalid_output", usage=usage, charge=charge, served_by=served_by)
+            return _Reply("invalid_output", usage=usage, served_by=served_by)
         if schema is None:
-            return _Reply("ok", parsed=text, usage=usage, charge=charge, served_by=served_by)
+            return _Reply("ok", parsed=text, usage=usage, served_by=served_by)
         try:
             parsed = schema.model_validate_json(text)
         except ValidationError as exc:
             return _Reply(
                 "invalid_output",
                 usage=usage,
-                charge=charge,
                 error=type(exc).__name__,
                 served_by=served_by,
             )
-        return _Reply("ok", parsed=parsed, usage=usage, charge=charge, served_by=served_by)
+        return _Reply("ok", parsed=parsed, usage=usage, served_by=served_by)
 
 
 def build_sdk(
@@ -846,6 +817,39 @@ def _request_schema(schema: type[BaseModel]) -> dict[str, Any]:
     return cast("dict[str, Any]", typed(anthropic.transform_schema(schema)))
 
 
+def _status_is_retryable(
+    status: int, headers: Mapping[str, str], retry_after: float | None
+) -> bool:
+    """The SDK's rule: obey x-should-retry, else retry 408/409/429/5xx."""
+    if retry_after is not None and retry_after > MAX_RETRY_AFTER_S:
+        return False
+    should_retry = headers.get("x-should-retry")
+    if should_retry in ("true", "false"):
+        return should_retry == "true"
+    return status in RETRYABLE_STATUSES or status >= 500
+
+
+def _retry_after_s(headers: Mapping[str, str]) -> float | None:
+    """Seconds from `retry-after-ms` or a numeric `retry-after`; None if absent or a date."""
+    for name, divisor in (("retry-after-ms", 1000.0), ("retry-after", 1.0)):
+        value = headers.get(name)
+        if value is None:
+            continue
+        try:
+            return float(value) / divisor
+        except ValueError:
+            continue
+    return None
+
+
+def _retry_delay_s(sends: int, retry_after: float | None) -> float:
+    """Wait before resend number `sends` (1 for the first retry)."""
+    if retry_after is not None and 0 < retry_after <= MAX_RETRY_AFTER_S:
+        return retry_after
+    backoff = min(INITIAL_RETRY_DELAY_S * 2 ** (sends - 1), MAX_RETRY_DELAY_S)
+    return backoff * (1 - 0.25 * random.random())
+
+
 def _sleep(seconds: float, stopped: Callable[[], bool]) -> None:
     """The backoff wait. A module function so tests can skip the waiting."""
     sleep_unless(stopped, seconds)
@@ -854,13 +858,12 @@ def _sleep(seconds: float, stopped: Callable[[], bool]) -> None:
 def _user_content(request: VisionRequest, context: str | None) -> list[dict[str, Any]]:
     """The user message: images first, then the fenced document text when there is any. A
     free-text request has its lead-in line before the first image, its pictures marked to be
-    refused rather than shrunk when it asks for that, and its text as given.
+    refused rather than shrunk when it asks for that, and its text as given. With
+    `number_pictures`, each picture has its number before it.
 
     Raises ValueError for requests that could only fail at the provider (no input at all,
-    an image that is not PNG, an unsupported detail level).
+    an image that is not PNG).
     """
-    if request.image_detail not in IMAGE_DETAILS:
-        raise ValueError(f"image_detail must be one of {sorted(IMAGE_DETAILS)}")
     if not request.images and not context:
         raise ValueError("a vision request needs at least one image or context text")
     content: list[dict[str, Any]] = []
@@ -877,12 +880,38 @@ def _user_content(request: VisionRequest, context: str | None) -> list[dict[str,
                 "data": base64.standard_b64encode(png).decode("ascii"),
             },
         }
+        if request.number_pictures:
+            content.append({"type": "text", "text": f"Picture {index + 1}"})
         if request.strict_picture_size:
             block["transformations"] = {"oversized_image": "error"}
         content.append(block)
+    if request.cache_pictures and request.images:
+        content[-1]["cache_control"] = {"type": "ephemeral"}
     if context:
         content.append({"type": "text", "text": context})
     return content
+
+
+def _read(obj: object, *path: str) -> Any:
+    """`obj.a.b` for SDK objects or `obj["a"]["b"]` for raw JSON; None when absent.
+
+    One reader for both shapes lets the raw-body fallback reuse the same classification.
+    """
+    for name in path:
+        if obj is None:
+            return None
+        obj = obj.get(name) if isinstance(obj, Mapping) else getattr(obj, name, None)
+    return obj
+
+
+def _count(value: object) -> int:
+    return value if isinstance(value, int) and value > 0 else 0
+
+
+def _safe_code(code: object) -> str | None:
+    if code is None or code == "":
+        return None
+    return code if isinstance(code, str) and _SAFE_CODE.fullmatch(code) else "other"
 
 
 def _answer_text(message: Any) -> str:
@@ -903,22 +932,10 @@ def _is_message_body(body: object) -> bool:
     return isinstance(body, Mapping) and isinstance(body.get("content"), list)
 
 
-def _usage_and_cost(message: Any, model: str) -> tuple[Usage, float]:
-    """Usage and its cost."""
+def _usage(message: Any) -> Usage:
     usage = _read(message, "usage")
     if usage is None:
-        return Usage(), 0.0
-    one = _one_usage(usage)
-    return one, cost_usd(
-        model,
-        one.input_tokens,
-        one.cached_input_tokens,
-        one.output_tokens,
-        one.cache_creation_input_tokens,
-    )
-
-
-def _one_usage(usage: object) -> Usage:
+        return Usage()
     uncached = _count(_read(usage, "input_tokens"))
     read = _count(_read(usage, "cache_read_input_tokens"))
     write = _count(_read(usage, "cache_creation_input_tokens"))
@@ -952,8 +969,6 @@ def _charge(model: str, reply: _Reply, estimate: float) -> float:
     """What one send costs the budget: its usage, or the reservation if billed unseen."""
     if reply.billed_unseen:
         return estimate
-    if reply.charge is not None:
-        return reply.charge
     usage = reply.usage
     return cost_usd(
         model,
@@ -1060,9 +1075,8 @@ def _log_retry(request: VisionRequest, reply: _Reply, *, sends: int, delay_s: fl
 def _log_call(
     call: ModelCall, reply: _Reply, *, sends: int, longest_silence_s: float | None
 ) -> None:
-    """One line per call, numbers and category codes only; same keys as the OpenAI client's
-    (plus the cache write, the model that answered when a fallback served it, and the longest
-    silence of a streamed answer: the SDK shows no pings, so a silence with pings counts whole).
+    """One line per call, numbers and category codes only. The longest silence is a
+    streamed answer's: the SDK shows no pings, so a silence with pings counts whole.
     A call that went well is logged at INFO when it was silent for `LONG_SILENCE_S`."""
     long_silence = longest_silence_s is not None and longest_silence_s >= LONG_SILENCE_S
     level = logging.INFO if long_silence else logging.DEBUG

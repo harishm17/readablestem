@@ -3,8 +3,8 @@ reports.
 
 PROOF.md is written from the recorded held-out run (CI replays it at its tag and fails on
 any difference), so it is the source of the registered numbers. The re-measurement, real-world,
-development and chemistry numbers are those of docs/results.md; the handwriting numbers are
-docs/eval-handwriting.md's, and the finished pages' are docs/eval-whole-pages.md's. /limits states
+development and chemistry numbers are those of docs/results.md, and the finished pages' are
+docs/eval-whole-pages.md's. /limits states
 the finished-page tests and links the earlier results, and the landing page has a short summary;
 these tests fail when a page and those files drift.
 """
@@ -18,10 +18,10 @@ from pathlib import Path
 import pytest
 
 from fixtures.web.support import WebEnv
+from readablestem.web.offices import SUMMARY_PATH
 
 ROOT = Path(__file__).resolve().parent.parent
 PROOF = (ROOT / "PROOF.md").read_text(encoding="utf-8")
-HANDWRITING = (ROOT / "docs/eval-handwriting.md").read_text(encoding="utf-8")
 
 
 def squash(text: str) -> str:
@@ -32,7 +32,7 @@ def squash(text: str) -> str:
 def pages(tmp_path_factory) -> dict[str, str]:
     env = WebEnv(tmp_path_factory.mktemp("landing"), feature_image_pages=True)
     with env.running() as anon:
-        return {path: anon.get(path).text for path in ("/", "/terms", "/limits")}
+        return {path: anon.get(path).text for path in ("/", "/terms", "/limits", SUMMARY_PATH)}
 
 
 def test_the_public_pages_state_the_finished_page_tests_as_the_report_does(pages):
@@ -79,12 +79,10 @@ LICENCE_SENTENCE = (
 )
 
 
-def test_the_one_part_results_on_limits_match_their_reports_and_are_dated(pages):
-    text = squash(pages["/limits"])
-    assert "24 pages of real human handwriting (205 expressions, held-out)" in HANDWRITING
-    assert "**0.566**" in HANDWRITING
-    assert "an earlier version (October 2026) got 57% of the equations exactly right" in text
-    assert "/docs/results.md" in pages["/limits"]
+def test_the_result_on_scanned_and_handwritten_pages_matches_its_report(pages):
+    assert "**Scanned, photographed and handwritten pages:** 4 of 40 (10%" in RESULTS
+    assert "4 of 40 such pages had a serious error" in squash(pages[SUMMARY_PATH])
+    assert "36 of 40 (90%)" in squash(pages["/limits"])
 
 
 def test_licence_is_worded_the_same_way_everywhere(pages):

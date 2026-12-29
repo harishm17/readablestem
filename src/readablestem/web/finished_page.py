@@ -7,7 +7,7 @@ more from what is stored. Made on the first view, that was seconds of the web pr
 picture encoded again) while a person waited. `Worker._page_ahead` has it made here instead, before
 the document is called done, and `Worker._write_result` stores it as current only if it was made
 from exactly what is stored (`PageInputs`, compared as a whole). Otherwise the file is marked out of
-date as before, and `routes.jobs.current_file` makes it on the first view.
+date as before, and `routes.files.current_file` makes it on the first view.
 
 Why not the conversion child's own file: that process has read the hostile PDF, and what it sends
 is checked as data. Its HTML is not: it is read by the pipeline's checks, only names its pictures

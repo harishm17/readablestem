@@ -91,6 +91,17 @@ def browser():
         chromium.close()
 
 
+def unfold_everything(page) -> None:
+    page.evaluate("document.querySelectorAll('details').forEach(d => { d.open = true; })")
+
+
+def sideways_overflow(page) -> int:
+    """How many CSS px the page is wider than the viewport (0 when it reflows)."""
+    return page.evaluate(
+        "document.documentElement.scrollWidth - document.documentElement.clientWidth"
+    )
+
+
 def upload_pdf(page, base: str, pages: int = 1) -> str:
     page.goto(f"{base}/app")
     page.locator("#pdf").set_input_files(
@@ -173,13 +184,8 @@ def test_review_page_renders_mathml(site, browser, finished_job):
     context = browser.new_context()
     page = context.new_page()
     sign_in(page, site.base, ALICE)
-    page.goto(f"{site.base}/jobs/{finished_job}/review/list")
-    # Equation 2 is not the first of its section in the review's order, so its card is folded.
-    page.evaluate("document.querySelectorAll('details.compact-item').forEach(d => (d.open = true))")
-    box = page.locator("#fix-p1-e3 .mathml-preview math").bounding_box()
-    assert box is not None and box["width"] > 0
-    page.goto(f"{site.base}/jobs/{finished_job}/review?item=p1-e3")  # equation 2's card
-    box = page.locator("#decision .cmp-math math").bounding_box()
+    page.goto(f"{site.base}/jobs/{finished_job}/review?item=p1-e3")
+    box = page.locator("#decision math").first.bounding_box()
     assert box is not None and box["width"] > 0
     context.close()
 

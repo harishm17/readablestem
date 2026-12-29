@@ -7,7 +7,9 @@ import dataclasses
 import pytest
 from pydantic import BaseModel
 
-from readablestem.config import CHEAP_MODEL, MAIN_MODEL, Settings
+from readablestem.config import ANTHROPIC_CHEAP_MODEL as CHEAP_MODEL
+from readablestem.config import ANTHROPIC_MAIN_MODEL as MAIN_MODEL
+from readablestem.config import Settings
 from readablestem.core.budget import BudgetExceeded, InMemorySpendGuard, JobBudget
 from readablestem.core.types import ModelCall, Outcome
 from readablestem.models.base import VisionRequest
@@ -18,9 +20,7 @@ from readablestem.models.router import (
     calls_made,
 )
 
-SETTINGS = Settings(_env_file=None, model_provider="openai")  # type: ignore[call-arg]
-# The page steps are Claude steps: it has a model to fall back to only on the Claude pair.
-CLAUDE = Settings(_env_file=None, model_provider="anthropic")  # type: ignore[call-arg]
+SETTINGS = Settings(_env_file=None)  # type: ignore[call-arg]
 ANSWER = {"latex": "x", "confidence": 0.9}
 
 
@@ -71,48 +71,6 @@ def test_budget_exceeded_on_the_fallback_keeps_the_first_call():
     assert len(client.requests) == 1  # the fallback was never sent
 
 
-class Scripted:
-    """Answers each call with the next outcome of `outcomes` (an empty answer when ok)."""
-
-    def __init__(self, outcomes: list[Outcome]):
-        self.outcomes = list(outcomes)
-        self.requests: list[VisionRequest] = []
-
-    def run(self, request: VisionRequest, schema: type[BaseModel], *, is_fallback: bool = False):
-        self.requests.append(request)
-        outcome = self.outcomes.pop(0) if self.outcomes else "ok"
-        call = ModelCall(
-            step=request.step,
-            model=request.model,
-            prompt_version=request.prompt_version,
-            cost_usd=0.001,
-            outcome=outcome,
-            is_fallback=is_fallback,
-        )
-        empty = {"image_page": "blocks"}
-        return (schema.model_validate({empty[request.step]: []}) if outcome == "ok" else None), call
-
-
-def _image_page(client):
-    from readablestem.pipeline import image_page
-
-    read = image_page.read_page(client, CLAUDE, 0, b"png")
-    failed = None if read.outcome == "ok" else read.outcome
-    return failed, read.calls
-
-
-@pytest.mark.parametrize("first", ["api_error", "refused"])
-def test_a_page_step_asks_once_more_after_a_service_error_or_a_refusal(first: Outcome):
-    # One retry answers; a second failure ends the step with its reason and sends nothing more.
-    client = Scripted([first])
-    failed, calls = _image_page(client)
-    assert failed is None and [c.outcome for c in calls] == [first, "ok"]
-    assert len(client.requests) == 2 and client.requests[0].model != client.requests[1].model
-    client = Scripted([first, "refused"])
-    failed, calls = _image_page(client)
-    assert failed == "refused" and len(calls) == 2 and len(client.requests) == 2
-
-
 def test_a_cut_off_answer_goes_to_the_other_model_unless_the_caller_asks_again_itself():
     # A caller that asks again its own way (the figure step) gets one call; an invalid answer
     # that stopped short of the limit, or a caller with no way of its own, gets the fallback.
@@ -126,7 +84,7 @@ def test_a_cut_off_answer_goes_to_the_other_model_unless_the_caller_asks_again_i
             parsed, call = run(request, schema, is_fallback=is_fallback)
             if call.outcome != "invalid_output":
                 return parsed, call
-            tokens = output_token_limit(request.model, request.max_output_tokens) - short
+            tokens = output_token_limit(request.max_output_tokens) - short
             return parsed, call.model_copy(update={"output_tokens": tokens})
 
         client.run = stopped  # type: ignore[method-assign]

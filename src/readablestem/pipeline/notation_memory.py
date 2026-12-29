@@ -45,16 +45,9 @@ from readablestem.core.types import (
 )
 from readablestem.pipeline import options
 
-# Element.reasons of an inline equation layout made from one bold letter in running text.
-# The reason after it says what made it maths (`layout._settle_bold_letters`).
+# Element.reasons of an inline equation made from one bold letter in running text (results
+# stored before pages were read from their pictures). The reason after it says what made it maths.
 BOLD_LETTER_REASON = "bold letter in prose"
-EVIDENCE_MATHS_FONT = "math font"
-# Layout's reason for an inline run that holds a character of the maths class (a maths font's
-# glyph or a maths symbol such as a times sign, in any font): not evidence of a maths font.
-EVIDENCE_MATHS_CHARACTER = "math font or symbol"
-EVIDENCE_DOCUMENT = "bold in the document's math"
-EVIDENCE_COURSE = "course notation"
-EVIDENCE_NEARBY = "math in the paragraph"
 # A deterministic fix: the letter and its weight come from the PDF's own text layer.
 BOLD_LETTER_CONFIDENCE = 0.95
 
@@ -278,12 +271,6 @@ def bold_letter_fix(element: Element, *, spoken: Mapping[str, str] | None = None
     latex = bold_letter_latex(element.text or "")
     if latex is None:
         return None
-    if element.glyphs is not None and r"\mathbf" in latex:
-        # A Latin letter the PDF draws in a bold italic font (`\bm`, `\boldsymbol`: its text layer
-        # says only "bold") is written the way the author did (`equation_step.restyle_bold_italic`).
-        styles = {style for char, style in element.glyphs.span_glyphs if char.strip()}
-        if styles == {"bold-italic"}:
-            latex = latex.replace(r"\mathbf", r"\boldsymbol")
     from readablestem.pipeline.speech import SPEECH_VERSION, SpeechError, mathml_to_speech
     from readablestem.pipeline.validate import (
         LatexConversionError,

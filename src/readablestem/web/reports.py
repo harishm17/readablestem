@@ -41,7 +41,7 @@ LIST_ROWS = 200  # the most the operator's page lists at once
 ITEM_REF = re.compile(r"[A-Za-z0-9_.:-]{1,64}")
 # What the page says for a card that is a group or a page list, not one element.
 GROUP_KIND = "group"
-GROUP_PREFIXES = ("hg-", "pg-")  # `web.queue`: the card of a heading group, of a page
+GROUP_PREFIXES = ("sg-", "pg-")  # `web.queue`: the card of a page's places, of a page
 TEXT_TOO_LONG = f"Write at most {MAX_TEXT} characters, or shorten what you wrote."
 
 
@@ -84,7 +84,7 @@ def where_of(job: Job, item: str | None) -> Where:
     )
     if where.item_ref is None:
         return where
-    # A repeated-heading card ("hg-p1-e7") or a page card ("pg-p2-e0") is named by its first
+    # A card of places ("sg-p1-e7") or a page card ("pg-p2-e0") is named by its first
     # element: it is a "group", on that element's page.
     prefix = next((p for p in GROUP_PREFIXES if where.item_ref.startswith(p)), "")
     grouped = bool(prefix)

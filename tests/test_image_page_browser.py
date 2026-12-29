@@ -10,10 +10,10 @@ from __future__ import annotations
 
 import pytest
 
-from image_page_support import block, cell, math, scan_pdf, text
+from image_page_support import NOTES_PAGE, scan_pdf
 from readablestem.config import Settings
-from readablestem.models.fake import FakeVisionClient
 from readablestem.pipeline import run
+from steps_support import reader_client
 from test_web_browser import WCAG_TAGS, describe
 from test_web_browser import axe_source as axe_source  # fixture, re-exported for pytest
 from test_web_browser import browser as browser  # fixture, re-exported for pytest
@@ -22,44 +22,12 @@ pytestmark = pytest.mark.browser
 sync_api = pytest.importorskip("playwright.sync_api")
 
 STRICT = {"moderate", "serious", "critical"}
-PAGE = {
-    "blocks": [
-        block("heading", level=1, runs=[text("Motion in one dimension")], y0=40, y1=80),
-        block("paragraph", runs=[text("Speed is"), math("v"), text("over time.")], y0=100, y1=160),
-        block("equation", latex="v = \\frac{d}{t}", label="(1)", y0=200, y1=260),
-        block(
-            "paragraph", confidence="low", runs=[text("Mass is [illegible] kg.")], y0=300, y1=340
-        ),
-        block(
-            "table",
-            caption="Table 1 Speeds",
-            rows=[
-                {"cells": [cell("Time (s)", "col"), cell("Distance (m)", "col")]},
-                {"cells": [cell("1"), cell("5")]},
-            ],
-            y0=400,
-            y1=500,
-        ),
-        block("figure", description="A cart on a ramp.", y0=550, y1=700),
-    ]
-}
 
 
 @pytest.fixture(scope="module")
 def html_file(tmp_path_factory) -> str:
-    client = FakeVisionClient(
-        responders={
-            "image_page": lambda r: PAGE,
-            "equation": lambda r: {
-                "is_equation": True,
-                "latex": "v = \\frac{d}{t}",
-                "confidence": 0.9,
-            },
-        }
-    )
-    settings = Settings(  # type: ignore[call-arg]
-        _env_file=None, feature_page_reader=False, feature_image_pages=True
-    )
+    settings = Settings(_env_file=None, feature_image_pages=True)  # type: ignore[call-arg]
+    client = reader_client(NOTES_PAGE)
     result = run.convert_pdf(scan_pdf(2), settings=settings, client=client).result
     path = tmp_path_factory.mktemp("image-page") / "out.html"
     path.write_text(result.html, encoding="utf-8")

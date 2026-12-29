@@ -2,10 +2,9 @@
 
 Code: `src/readablestem/pipeline/page_reader*.py` (the request, the answer, the build, the pass),
 `pipeline/reader_route.py` (which pages it takes); tests: `tests/test_page_reader_route.py`,
-`tests/test_page_checks.py`. The setting is `FEATURE_PAGE_READER`; it is on in production since 2026-12-12 UTC
-(`PAGE_READER_SCANS` since 2026-12-13 UTC). It is on in the code's defaults too, with
-`PAGE_READER_SCANS` and `PAGE_READER_TYPED_PAGES`, so the CLI, the tests and the evals run what
-production runs. With `MODEL_PROVIDER=openai` the default is off, since it was measured on Claude only.
+`tests/test_page_checks.py`. Every page of a PDF with something on it is read by it, with no setting to
+choose: `FEATURE_PAGE_READER`, `PAGE_READER_SCANS` and `PAGE_READER_TYPED_PAGES` are true, and a start
+with one of them false is refused. (In production since 2026-12-12, 2026-12-13 and release 0.5.39.)
 The measurement reports (S3 page checks, S4 graded run, OP-40 display equations) are working
 notes of wave 17 and are not in this repository; this page gives their numbers, each with its
 sample size, and says what they do not show.
@@ -20,11 +19,13 @@ figures, footnotes, notes, the language of a passage that is in another one) and
 reviewer). The answer is built into the same elements and decisions every other page makes, so
 the review screen, the exports and Listen work on it unchanged. A figure it describes is looked
 at again from a 400 dpi close-up; the close-up replaces the first description only when its
-answer parses. The close-ups of a page are asked at the same time, within the job's limit of
+answer parses. Where one gives nothing (it failed, was refused or cut off, cannot be read, or the
+spending limit was met) the first description stands, with an optional note on the figure, or one on
+the first figure of the page when several gave nothing. The close-ups of a page are asked at the same time, within the job's limit of
 calls at once. A photograph that only illustrates gets none, and neither does a small picture of a
 few words (a logo, a badge: at most 2 % of the page) whose words the reader wrote and marked
 complete. Of the page pictures and close-ups, only one of over 25 million pixels is held at a time, from its drawing
-until it is shrunk to the size sent (`layout/access.py`, `LARGE_PIXELS`): a photograph saved at one point a pixel is
+until it is shrunk to the size sent (`pdf_pages/access.py`, `LARGE_PIXELS`): a photograph saved at one point a pixel is
 drawn at 100 million. Writing it could not read inside a
 picture it describes is an optional notice on that picture. Text nobody can see on the page is
 not among the lines it is sent. An answer that cannot be used is asked for once more ("When the
@@ -42,35 +43,27 @@ A note keeps its formulas as formulas, and does not name the text lines the read
 
 ## When it runs
 
-Layout decides once, before it joins paragraphs over page breaks (`reader_route`), and records
-the decision on the result (`page_routes`):
+What each page is, is decided once, before any page is read (`pipeline/pdf_pages/page_facts.py`, with the
+rules of `reader_route`), and kept with the result (`page_routes`):
 
 - **R1**, visible content with no trustworthy reading: a scanned, picture-only or handwritten
   page, a scan with one typed line, vector ink, a page with more drawings than the cap, a typed
-  page with handwriting regions or something painted that nothing was read from, text turned
-  into outlines under a recognition layer, a page whose reading failed. R1 pages are read only
-  with `PAGE_READER_SCANS=true` and when the job asked to convert scanned or handwritten pages.
-  With `PAGE_READER_SCANS` off, the reader never reads an R1 page: the
-  image-page pass reads it, or leaves it as layout did, exactly as with the reader off. An
-  typed page with an R1 reason (handwriting or a picture beside typed text, outlined text) that
-  also holds maths is read, as an R2 page; with `PAGE_READER_TYPED_PAGES` every such typed page
-  is, as an R3 page. A page that is a scan or handwriting with no typed text to build is never an
-  R3 page: it is sent only when the job asked.
-- **R2**, typed maths the equation step would read: a typed page with an equation element
-  (inline or display, except a bold letter in running text). R2 pages are read whenever the
-  setting is on, whatever the job's choice, so a typed page with maths is sent as a whole page.
-- **R3**, every other typed page, so that with `PAGE_READER_TYPED_PAGES=true` (the
-  default) the reader takes every typed page with something on it. The reasons say what
-  is on the page, in this order: `typed_figure` (layout made a figure element that is not a handwriting region or a
-  page image), `typed_table` (layout made a table element; the table search is not made
-  with the setting on, so only results stored before have it) and `text_layer_gaps` (the page's
-  text holds a mark for a glyph the PDF has no Unicode value for, the mark that becomes
-  "[unreadable character]" in the output), or, when none of them holds, `typed_text` (a page of
-  words). With the setting off no row is written for such a page and layout reads it. With it on
-  they are read exactly like R2 pages, whatever `PAGE_READER_SCANS` and the job's choice say, and
-  the request for one is the request for an R2 page. A page with maths is R2 and gets no R3
-  reason. A page with an R1 reason gets the R3 reasons after it, in `also`. A blank page has no
-  reason and is never sent; a page whose only text is its number is sent. A typed page with more drawings than the cap (`over_cap`) is taken too.
+  page with handwriting or something painted that no line explains, text turned
+  into outlines under a recognition layer, a page that could not be read. A scan, a handwritten page and a page
+  of vector ink are sent when `FEATURE_IMAGE_PAGES` is on (the web app then always asks), whatever
+  typed text they have. Any other R1 page with typed text has its R3 reason in `also` and is sent
+  whatever that setting says.
+- **R3**, every other page with something on it, for one reason, `typed_text`. A page whose drawings
+  show something and that has no text at all is one too.
+
+Results stored before 2026-12-29 may hold R2 (typed maths) and the reasons `typed_figure`, `typed_table`
+and `text_layer_gaps`, which said what layout had found on the page.
+
+A blank page has no reason and is never sent. Blank means nothing is typed, painted or drawn on it but
+what the document repeats: a line of the top or bottom margin that stands there on half of the pages or
+more (at least two), the page's own number, a picture or a drawing at the same place on as many pages, a
+background or a frame. A line that only one page has is content wherever it stands, so a title in the
+margin is read.
 
   Why R3 (40 real typed course pages with no maths, each built by layout and by the reader and
   graded blind, 3 graders a page, an error counted when 2 of 3 confirmed it): of the 20 pages
@@ -113,19 +106,21 @@ the decision on the result (`page_routes`):
   answers shown in bold and not said), not in how the page was read. A page cost $0.046 on average in
   the sixth, and neither grader reported anything on 133 of its 170 pages.
 
-A typed page the reader took (R2 or R3) whose words were held against its own text layer
-(`page_reader_layer_check`) was not read from a picture (`image_page.held_against_layer`).
+A typed page whose words were held against its own text layer (`page_reader_layer_check`), and on which
+the reader marked nothing as handwritten, was not read from a picture (`image_page.held_against_layer`), so
+it does not carry the note that says so.
 
-**What the other steps still do on a PDF with every typed page taken.** A page the reader built
-makes no page order request, no table request, no equation request (its equations were held
-against its own text layer) and no figure request beside the reader's own close-up. Nor does a
-page it did not build.
+**What the other steps still ask.** A page makes no page order request, no table request, no equation
+request (its equations were held against its own text layer) and no figure request beside the reader's own
+close-up.
 
-**What runs over a page break** is one element, as on pages layout reads (`pipeline/page_joins.py`,
-on every page the reader reads, scans and maths pages included). Layout leaves the breaks beside a
-reader page open, and they are decided once the pages are read. Two parts are joined when both
-pages say so (`continues_to_next` in the report of the first, `continues_from_previous` in the
-second's; for a page layout read, layout's own test of the two), when the later part is the first
+**A page the reader did not build**, or was not asked for, is its picture, and its typed words follow as
+the file stores them (`page_reader_pass.stored_text`): a title on a photograph, a stamp on a scan, the
+text of a page whose answer could not be used. Hidden text is never given.
+
+**What runs over a page break** is one element (`pipeline/page_joins.py`), decided once both pages are
+read. Two parts are joined when both pages say so (`continues_to_next` in the report of the first,
+`continues_from_previous` in the second's), when the later part is the first
 text of its page and the first part ends the running text of its own (footnotes may stand under
 it, and a figure or a table at the foot of the one page or the top of the other, as in layout's
 join), and when the words themselves go on by layout's test (the first does not end a sentence, the
@@ -134,22 +129,23 @@ deeper or one in another language. A heading or a display equation between the t
 nobody read, a decision about either part, or a later part with a doubt or a note the first part
 does not have (it would be shown beside the wrong page) leaves both as they are. So does a second block at the foot
 of a scan that could go on in the later part too: a footnote written as a paragraph may stand
-under the sentence that does, and nothing on a scan tells them apart. The joined element stands on
+under the sentence that does, and nothing on a scan tells them apart. A table is not joined: a part that opens the
+next page is marked as the rest of the one before and is written with its column headers (docs/tables.md,
+"A table that goes on over a page break"). The joined element stands on
 the page it starts on, `Element.last_page` says where it ends and `Element.later_parts` where each
-further page's words begin, and a hyphen at the break is handled as layout handles one. A list item takes the unmarked words of the
-next page only when layout's test says they are its rest, or on a scan, which has no layout, when both
-reports and the words themselves say so: the reader gives every item a marker, so an item at the top
-of a page is a new one. On the recorded answers of the repository's own files,
+further page's words begin, and a hyphen at the break is handled as one inside a page is. The reader gives every
+item a marker, so an item at the top of a page looks new. The page itself is asked: the item is the rest
+of the one before when its line, as the PDF stores it, prints no marker. A scan stores no lines, and there
+both reports and the words themselves have to say so. On the recorded answers of the repository's own files,
 10 of 24 breaks between two reader pages have both flags, 13 have neither and 1 has one of them;
 8 of the 10 are joined and all 8 are right. Of the other two, one is a new list item and one a list
-item whose rest layout's test does not vouch for.
+item whose rest was not vouched for.
 
 **When the reader does not build a page.** An answer that came and cannot be used (a refusal, one
 that ran into its output limit, does not parse or builds nothing) is asked for once more, of
 `claude-opus-5-6`, if the spend limits allow it. A service that gave no answer is not asked again
 here: the client has made its own tries. A page still without an answer is served as its picture,
-with the text lines the PDF stores for it folded under it, whatever kind of page it is; layout's
-build of it is not served. It has one required decision, one per reason for the whole document, and
+with the text lines the PDF stores for it folded under it, whatever kind of page it is. It has one required decision, one per reason for the whole document, and
 "Convert the missing items" is offered. The reason is one of three codes, also on the job page, in
 the Record and in the student file:
 
@@ -168,12 +164,30 @@ The answer is used as it came when its report says the page is dense (`too_dense
 complete, and none ran into the output limit (the longest used 12,942 of 16,000 tokens).
 
 **A fault in layout does not cost the page.** The reader needs the page's picture and its text lines,
-not layout's reading of it. A typed page layout raised on is routed as `page_read_failed` with
-`typed_text` in `also`, and is read like any typed page; a fault in a step that works on the whole
-document sends the reader every page that has typed text (docs/layout.md, "A page that raises").
+nothing else. A typed page whose facts raised (`page_facts`) is routed as `page_read_failed` with
+`typed_text` in `also`, and is read like any typed page. A fault in what is taken of the whole document
+(the slide steps, how it spells its compounds) is logged by its error type and costs only that.
 
-With the setting off, the decision is still recorded and nothing is asked. A fault in the
-decision is logged by its error type and leaves every page to today's path.
+### Which way up a scan lies
+
+A scan has no text that says which way up it is, and a page that lies on its side is read worse. So
+before anything is read, `pipeline/page_turn.py` shows a model small pictures of the scanned pages
+(at most 500 px, 12 to a request, the requests at the same time) and asks which edge the tops of the
+letters point to. A page that is not upright gets the `/Rotate` that makes it so, in a copy of the
+PDF that differs in nothing else. The conversion works on that copy, and the web app stores it in
+place of the upload, so the boxes, the cut figures, the review's page pictures and a later reading
+all see the page the reader saw. Only the kinds of page `reader_route.SCANS` names, and only where
+the reader takes them, are asked about: a document of typed pages asks nothing and waits for nothing.
+
+A page the model is unsure of, or that gets no usable answer (a refusal, an outage, a budget that is
+used up), stays as it lies, and nobody is told. The step is `page_turn` in the usage records and in
+`ANTHROPIC_STEP_MODELS`. Its answers are kept for a retry like the others, and it counts toward the
+document's budget.
+
+Tried before it was built on 62 scanned pages of 37 course files, half of them turned by us (21 to a
+request): 57 answers matched how we had turned the page, and of the other five, looked at by eye, four
+were right, since those pages lie wrong in the file itself. The one miss called a sideways page upright, so it
+would have stayed as it was. About 0.14 cents a page, 8 to 25 seconds a request.
 
 ## What students get
 
@@ -232,16 +246,17 @@ the student's page too, and is said to be approximate. The marks it makes where 
   made later (`omitted_note_deferred`) and the ones with no place at all (`omitted_note_unplaced`,
   a page with no block, or a block whose card was not made), so a flagged page never loses the
   decision without a count.
-- **No ink check on a page read from its picture.** The image-page pass's check for ink no block
-  accounts for also ran here until pipeline 0.5.37 and left the optional note above. It found 0 of 3
-  real losses and raised 28 false flags (OP-46 step 1), so it runs on the image-page path only.
+- **No ink check on a page read from its picture.** A check for ink no block accounts for ran
+  until pipeline 0.5.37 and left the optional note above. It found 0 of 3 real losses and raised 28
+  false flags (OP-46 step 1), so it is gone.
 - **The text-layer check.** `pipeline/page_reader_layer_check.py` compares, at $0, the words of
   each page the reader built with the page's own text layer. Page furniture is left out (the
   lines layout's own ledger let go of, and page digits alone at the edge), and so are maths runs
   and words with a character the layer cannot name or its font names wrongly (docs/steps.md,
   "Glyph checks"). Hidden text is in no line the check reads, so a page that has some is compared
-  on its visible lines. A turned or rotated page, a page with no text layer and one too long to
-  align are not compared (`layer_skipped_<reason>`); a page with 5% or more undecoded characters is
+  on its visible lines, and a page that is turned to be read has its lines turned the same way. A
+  page with no text layer and one too long to align are not compared (`layer_skipped_<reason>`); a
+  page with 5% or more undecoded characters is
   compared on the words that do decode, and does not count as held against its layer
   (`layer_unclean`). Four things can follow:
   - **Lost lines are put back** (`layer_lost`), except a garbled line on a scanned page with
@@ -277,14 +292,17 @@ the student's page too, and is said to be approximate. The marks it makes where 
     as LaTeX.
   - **A wrong digit, sign or unit in a sentence** gets a "layer" note with both readings
     (`layer_numbers_noted`): one word that differs between two words that agree, and is a number or
-    stands beside one. The reading is not changed.
+    stands beside one. At the start or the end of the cited lines one word that agrees is enough
+    when the word is a number whose sign or value differs. The reading is not changed.
   - **A table whose numbers are not those of the lines it cites**, in any order, gets a "layer"
-    note that names them (`layer_tables_noted`). Cells and lines with maths are not asked for any.
+    note that names them (`layer_tables_noted`). A minus sign and a percent sign belong to the
+    number. Cells and lines with maths are not asked for any.
 
   The notes are the reviewer's: they are on the review screen ("Checked against the page's own
   text") and never in the student's file, and the job page counts the pages that have one
-  (`layer_words_noted`, optional). A page the check cannot judge is left as built and counted
-  (`layer_skipped_failed`). The record also has the letters compared (`layer_letters`) and the time
+  (`layer_words_noted`, optional). A page the check cannot judge although it has a text layer is left
+  as built and counted (`layer_skipped_failed`, `layer_skipped_too_long`); the reviewer is told, and
+  asked when the second look is missing too (below). The record also has the letters compared (`layer_letters`) and the time
   (`layer_ms`). On the 45 open example files (100 pages) it reports no page. On 715 saved real
   pages it reports 8: two short lines a slide had lost, and lines that are no loss of the document's
   own content (a slide's foot, a book's notice, a list set in an odd font).
@@ -297,8 +315,9 @@ Once a document is built, each page read from its picture is compared with that 
 (`pipeline/second_look.py`). The model gets the same 200 dpi picture (the one the reader sent, kept
 in memory until then, up to 32 MB a document; the last page, and any past that, is drawn again) and
 the finished page in two numbered lists that `pipeline/page_listing.py` writes from the file itself:
-`text`, what a sighted reader of the file sees, and `listen`, what Listen says. It is asked only for
-errors that would mislead a student. So it also sees what this program did after the reading (a
+`text`, what a sighted reader of the file sees, and `listen`, what Listen says, without the lines
+that say sign for sign what a line of `text` shows. It is asked only for errors that would mislead a
+student. So it also sees what this program did after the reading (a
 heading's level, a lost block, how a formula is spoken), which no check of the reading alone can.
 
 - **What a finding does.** It changes nothing on the page. The block it is about becomes a required
@@ -309,19 +328,28 @@ heading's level, a lost block, how a formula is spoken), which no check of the r
   what the page has, not how a sentence is best said. What is said of a formula or a table still
   asks, because a sign or the header a value belongs to can be wrong in the spoken words alone.
 - **When there is no answer.** A failed call, an answer that is not the JSON asked for, or a
-  spending cap leaves the page as it was built, with an optional note that it was not looked at
-  twice.
-- **What it costs.** About $0.022 a page at list price. [deploy.md](deploy.md) has what the limits
+  spending cap leaves the page as it was built, with an optional note. The same note stands on a page
+  whose comparison with its own text broke. Where both are missing nothing has checked the reading:
+  the page is one required decision (`page.unchecked`), one for neighboring pages together. A scan
+  has no text to compare with, which is no failure.
+- **When it finds more than it can say.** A finding past the limit of an answer, or one that fits no
+  block of the page, is not shown; an optional note says that there was more (`second_look_more`).
+- **What it costs.** The request is the reader's own up to and including the picture, and the check's
+  instructions come after it. So the provider reads the picture from its prompt cache, at a tenth of
+  the price, when the check comes within five minutes of the reading: the last pages of a document
+  (`page_reader_pass.SHARED_PAGES`), which is every page of one of up to about 40. That needs the
+  same model and effort for both. [deploy-railway.md](deploy-railway.md) has what a page costs and what the limits
   then cover.
-- **What was measured (2026-12-26).** The pass mark was written down first: at least 25 found and at
+- **What was measured (2026-12-29).** The pass mark was written down first: at least 25 found and at
   most 3 false alarms. On 35 versions of pages in which graders had confirmed a serious error it
-  named that error on 26 (74%, 95% interval 57% to 88%); on 36 versions with no error reported it
-  raised a false alarm on 2 (6%, 1% to 19%). Four of the 35 stand in the set twice; of the 31
-  distinct ones it found the error on 22 (71%, 52% to 86%). The pages came from this program's own
+  named that error on 27 (77%, 95% interval 60% to 90%); on 36 versions with no error reported it
+  raised no false alarm (0%, 0% to 10%). Its first form, with instructions and a picture of its own
+  and the whole `listen` list, had found 26 with 2 false alarms on the same pages (2026-12-26). Four of the 35 stand in the set twice; of the 31
+  distinct ones the first form found the error on 22 (71%, 52% to 86%). The pages came from this program's own
   earlier tests, some of them written by a chatbot, and many of their errors have been fixed since.
   Among the errors it missed: a dropped title block, an instruction left out, formulas run together
   and a formula misread from handwriting.
-- **On ordinary pages (2026-12-26).** On 90 typed pages as they are built now it named 4 things on 4
+- **On ordinary pages (2026-12-26, in its first form).** On 90 typed pages as they were built then it named 4 things on 4
   pages. Two graders who did not know what they were looking at checked each: 3 were true, all
   minor, and 1 was not (1 page in 90 with a false alarm, 1.1%, 95% interval 0.03% to 6%). The rule
   written down first was to leave it off with a false alarm on more than 9 of the 90. What it missed
@@ -349,25 +377,12 @@ table row. Requests carry no file name and no email, and the PDF itself is not s
 
 ## The flag
 
-`FEATURE_PAGE_READER=true`, with `FEATURE_IMAGE_PAGES` as the job's choice for R1 pages.
-`FEATURE_PAGE_READER` is on in production since 2026-12-12 00:22 UTC.
-`PAGE_READER_SCANS` lets the reader take R1 pages too. It was kept off at first
-because a blind-graded test showed the reader is much better than the image-page path on typed
-pages with maths but dropped lines on scanned pages without saying so (OP-46). OP-46 step 3 and
-the second run over the course PDFs (below) found it now does better than the image-page path
-on those pages, so it is on in production since 2026-12-13 03:00 UTC. It matters only when
-`FEATURE_PAGE_READER` is on. The rule is
-`reader_route.Takes` (`scans`); layout and `run` (which hands the image-page pass its pages)
-both use it. With `PAGE_READER_SCANS` off the reader still takes a typed page with maths that
-also has handwriting or a picture on it, or whose text is drawn as outlines with a recognition
-layer. `PAGE_READER_SCANS` has its own privacy row (`page_reader_scans`), so a production start
-with it on before 2026-12-13 is refused.
-`PAGE_READER_TYPED_PAGES` lets the reader take R3 pages, so
-every typed page (`reader_route.reader_routes`, `typed_pages`; off, nothing new is stored). It is
-a setting of its own because it sends pictures of pages the privacy notice did not name before its
-row (`page_reader_typed`): a production start with it on before 2026-12-26 is refused. It matters
-only when `FEATURE_PAGE_READER` is on. "Large documents with every
-page read" in [deploy.md](deploy.md) has what a 100-page document asks for with it on.
+There is none to choose with. `FEATURE_PAGE_READER`, `PAGE_READER_SCANS` and `PAGE_READER_TYPED_PAGES` are
+true by default, and a start that sets one of them to false is refused with a sentence that says to remove
+it. `FEATURE_IMAGE_PAGES` decides about pages with nothing typed on them
+(`reader_route.takes`). The names stay because the privacy page's rows (`page_reader`,
+`page_reader_scans`, `page_reader_typed`) are dated by them. "Spend limits" in
+[deploy-railway.md](deploy-railway.md) has what a 100-page document asks for with it on.
 The model is `claude-sonnet-5-6` unless `ANTHROPIC_STEP_MODELS` names another for `page_reader`
 (the close-up included). A page or a close-up another model refuses is asked once more, the same
 request, of `claude-opus-5-6`; the page is recorded under the model that answered, its close-ups
@@ -408,7 +423,7 @@ reviewers. The intervals are wide and none of it is a claim about other document
   reader on 14 of 15 pages, and the gate (no more regressions than improvements, by a margin) passed.
 - Hard scanned pages (OP-46 step 3, 20 pages): the reader lost a line with no mark on 3 pages against 6,
   and invented content on 0 against 5. The difference in lost lines is not significant.
-- The 31 pages of 11 real course PDFs that `PAGE_READER_SCANS` moves: high-severity errors 45 against 69.
+- The 31 pages of 11 real course PDFs that are scanned, mixed or otherwise not plainly typed: high-severity errors 45 against 69.
   Two thirds of the scanned pages still carry one, so scanned course pages are not yet as good as typed
   ones.
 - 5 of 16 of the reader's own doubts were needed. That is why the marks stay reviewer-only.

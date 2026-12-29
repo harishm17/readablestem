@@ -547,9 +547,8 @@ def conversion_options(
 ) -> ConversionOptions | None:
     """The job's run options: its course notation (when the feature is on and the course
     has entries), its exam choice (`Job.exam_mode`, the upload form's box), its language
-    (`Job.language`, the form's select) and whether its
-    scanned and handwritten pages are converted (`Job.image_pages`, the form's other box; the
-    feature flag only offers it, so a job that did not ask for it never has it). None when
+    (`Job.language`, the form's select). Scanned and handwritten pages are always read where the
+    deployment reads them (`FEATURE_IMAGE_PAGES`, ADR 0007). None when
     the job has neither a course, nor an exam, nor a language, and the settings' own flags are
     what it needs. `held`: the session the caller has open, if it has one (`db.read_scope`)."""
     from readablestem.web.db import read_scope
@@ -560,26 +559,18 @@ def conversion_options(
             return None
         exam = bool(job.exam_mode)
         chosen = job.language or None
-        image_pages = settings.image_pages_for(job.image_pages)
         found: list[NotationEntry] = []
         if job.course_id is not None:
             course = owned_course(session, job.course_id, job.user_id)
             if course is not None:
                 found = notation_entries(course.notation)
-    if (
-        not found
-        and not exam
-        and not chosen
-        and not image_pages
-        and not settings.feature_image_pages
-    ):
+    if not found and not exam and not chosen and not settings.feature_image_pages:
         return None
     options = ConversionOptions.from_settings(settings)
     return options.model_copy(
         update={
             "notation": found,
             "exam_mode": exam,
-            "image_pages": image_pages,
             "language": chosen,
         }
     )
@@ -705,8 +696,6 @@ def settled_symbols(element: Element | None, fix: Fix, edit: ReviewEdit | None) 
     those accepts."""
     if fix.kind is not Kind.EQUATION or fix.equation is None or edit is None:
         return []
-    from readablestem.pipeline.equation_step import evidence
-
     after = _bold_and_styled(fix.equation.mathml)
     if edit.action == "edit" and fix.status is Status.EDITED:
         before_eq = (edit.before or {}).get("equation") or {}
@@ -716,7 +705,7 @@ def settled_symbols(element: Element | None, fix: Fix, edit: ReviewEdit | None) 
         asked = any(not c.passed and c.code == "style_mismatch" for c in fix.checks)
         if not asked:
             return []
-        layer = evidence(element).text if element is not None else ""
+        layer = element.text if element is not None else ""
         shown = {
             canonical_from_parts(base_char(ch), char_variant(ch))
             for ch in layer or ""
@@ -767,10 +756,9 @@ def card_notation(
         _course_bold_unseen,
         _layer_letters,
         _mathml_letters,
-        evidence,
     )
 
-    text = (evidence(element).text if element is not None else None) or ""
+    text = (element.text if element is not None else None) or ""
     try:
         proposal = _mathml_letters(fix.equation.mathml) if fix.equation else {}
     except Exception:  # a stored proposal that no longer parses
@@ -785,7 +773,7 @@ def card_notation(
     if not card.lines:
         return None
     if text:
-        layer = _layer_letters(text, (element.regular_letters if element else None) or "")
+        layer = _layer_letters(text)
         course_bold = notation_memory.course_bold_letters(notation_entries(course.notation))
         card.unseen = sorted(
             letter

@@ -14,8 +14,8 @@ from readablestem.config import Settings
 from readablestem.core.budget import InMemorySpendGuard, JobBudget
 from readablestem.models.base import VisionRequest
 from readablestem.models.pricing import (
-    ANTHROPIC_MODELS,
     IMAGE_TOKEN_MARGIN,
+    PRICES,
     THINKING_ALLOWANCE_TOKENS,
     cost_usd,
     estimate_max_cost_usd,
@@ -54,7 +54,7 @@ def test_a_one_page_claude_job_can_hold_four_worst_case_calls_by_default():
     assert 4 * worst <= usd
 
 
-@pytest.mark.parametrize("model", sorted(ANTHROPIC_MODELS))
+@pytest.mark.parametrize("model", sorted(PRICES))
 @pytest.mark.parametrize(("width", "height", "_"), MEASURED[::6])
 def test_the_reservation_is_still_an_upper_bound(model, width, height, _):
     """Whatever the crop, the most a call can bill is below the reservation: the measured
@@ -86,7 +86,7 @@ def test_the_client_reserves_for_the_image_it_sends():
             raise RuntimeError("stop before sending")
 
     request = VisionRequest(
-        step="page_order",
+        step="equation",
         model=OPUS,
         prompt_version="p",
         instructions="read it",

@@ -69,7 +69,8 @@ def result() -> DocumentResult:
             ),
         ),
     ]  # fmt: skip
-    elements, settled = table_math.settle([table, cell], {f.element_id: f for f in fixes})
+    elements = [table, cell]
+    settled = table_math.with_cell_readings(elements, {f.element_id: f for f in fixes})
     return DocumentResult(
         pipeline_version="test",
         elements=elements,

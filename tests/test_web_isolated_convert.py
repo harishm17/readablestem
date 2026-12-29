@@ -30,6 +30,7 @@ from readablestem.config import Settings
 from readablestem.core.budget import InMemorySpendGuard, JobBudget
 from readablestem.core.types import TagFacts
 from readablestem.models import make_vision_client
+from readablestem.models.base import VisionRequest
 from readablestem.models.question import question_key
 from readablestem.pipeline.run import convert_pdf
 from readablestem.web import conversion_child as protocol
@@ -48,6 +49,7 @@ from readablestem.web.isolated_convert import (
 )
 from readablestem.web.views import job_error_message
 from readablestem.web.worker import Worker, Workers, default_converter, error_code_for
+from steps_support import reader_client
 from tagged_support import empty_heading_pdf
 
 LECTURE_NOTES = Path(__file__).parent / "fixtures" / "layout" / "lecture_notes.pdf"
@@ -109,7 +111,6 @@ def without_timings(value):
 def test_the_child_gets_no_secret_and_not_the_database():
     settings = make_settings(
         Path("."),
-        openai_api_key="sk-secret",
         anthropic_api_key="sk-ant-secret",
         session_secret="s" * 40,
         database_url="postgresql://user:password@host/db",
@@ -174,6 +175,11 @@ MODEL_HEADER = {
     "context_limit": None,
     "effort": None,
     "timeout_s": None,
+    "free_text": False,
+    "lead_in": None,
+    "strict_picture_size": False,
+    "cache_pictures": False,
+    "number_pictures": False,
     "schema": "readablestem.pipeline.equation_step:EquationOutput",
     "is_fallback": False,
 }
@@ -365,10 +371,10 @@ def test_a_result_larger_than_one_frame_is_stored_whole_up_to_the_limit_for_one_
     file = pages_with_photographs(tmp_path / "photographs.pdf", 3)
     monkeypatch.setattr(protocol, "MAX_FRAME_BYTES", 14 * 2**20)
     monkeypatch.setattr(isolated_convert, "HELD_BYTES", 14 * 2**20)
-    # (the made-up answers of the page reader hold no figure)
-    env.settings = env.settings.model_copy(update={"feature_page_reader": False})
+    read = '<p>A specimen.</p><figure data-role="photo" data-src="box:149,331,1539,1721"></figure>'
+    photographed = lambda settings, budget: reader_client(read, budget=budget)  # noqa: E731
     job_id = queue_job(env, file=file)
-    assert worker_with(env).run_once() == job_id
+    assert worker_with(env, client_factory=photographed).run_once() == job_id
     assert env.job(job_id).status == "done"
     with session_scope(env.ctx.factory) as session:
         crops = session.scalars(
@@ -383,7 +389,7 @@ def test_a_result_larger_than_one_frame_is_stored_whole_up_to_the_limit_for_one_
         with monkeypatch.context() as patched:
             patched.setattr(isolated_convert, limit, most)
             job_id = queue_job(env, file=source)
-            assert worker_with(env).run_once() == job_id
+            assert worker_with(env, client_factory=photographed).run_once() == job_id
         job = env.job(job_id)
         assert job.status == "failed" and job.error_code == "result_too_large", limit
 
@@ -619,6 +625,26 @@ def test_a_sigkill_from_outside_is_run_once_more_and_then_said_by_its_cause(
     assert (f"/jobs/{job_id}/retry" in page) == (code == "conversion_interrupted")
 
 
+def test_the_run_after_a_sigkill_pays_for_no_answer_twice(env, monkeypatch):
+    clean = queue_job(env)
+    assert worker_with(env, converter=convert_isolated).run_once() == clean
+    real, runs = isolated_convert._Conversion.run, []
+
+    def killed_at_the_end_of_the_first(self):
+        runs.append(real(self))
+        if len(runs) == 1:
+            raise isolated_convert.ConversionInterrupted("killed")
+        return runs[-1]
+
+    monkeypatch.setattr(isolated_convert._Conversion, "run", killed_at_the_end_of_the_first)
+    job_id = queue_job(env)
+    assert worker_with(env, converter=convert_isolated).run_once() == job_id
+    job, once = env.job(job_id), env.job(clean)
+    assert (job.status, len(runs)) == ("done", 2)
+    assert once.model_calls > 0
+    assert (job.model_calls, job.cost_usd) == (once.model_calls, pytest.approx(once.cost_usd))
+
+
 @pytest.mark.parametrize(
     "changes",
     [
@@ -626,16 +652,15 @@ def test_a_sigkill_from_outside_is_run_once_more_and_then_said_by_its_cause(
         {"image_detail": "ultra"},
         {"max_output_tokens": 10**9},
         {"max_output_tokens": True},
-        {"model": "gpt-not-configured"},
+        {"model": "claude-not-configured"},
         {"timeout_s": "soon"},
         {"schema": "os:system"},
-        {"free_text": True},  # only the page reader asks in free text, and it is off here
         {"padding": "x" * isolated_convert.MAX_REQUEST_JSON_BYTES},
     ],
 )
 def test_a_model_request_outside_the_bounds_is_answered_with_an_error_not_sent(changes):
     sent: list = []
-    c = conversion(settings=offline_settings(feature_page_reader=False))
+    c = conversion(settings=offline_settings())
     record = lambda *a, **k: sent.append(a)  # noqa: E731
     c.client = type("Never", (), {"run": record, "run_text": record})()  # type: ignore[assignment]
     replies: list = []
@@ -643,6 +668,32 @@ def test_a_model_request_outside_the_bounds_is_answered_with_an_error_not_sent(c
     c._handle([json.dumps({**MODEL_HEADER, **changes}).encode()])
     assert not sent
     assert replies and replies[0][0] == 1 and "error" in replies[0][1]
+
+
+def test_a_request_reaches_the_client_as_the_step_made_it():
+    asked = VisionRequest(
+        step="page_reader",
+        model=offline_settings().cheap_model,
+        prompt_version="p",
+        instructions="i",
+        images=[b"png"],
+        context_text="<text_layer>",
+        max_output_tokens=200,
+        image_detail="low",
+        context_limit=9,
+        effort="medium",
+        timeout_s=12.5,
+        free_text=True,
+        lead_in="Page 1",
+        strict_picture_size=True,
+        cache_pictures=True,
+        number_pictures=True,
+    )
+    crossed: list = []
+    link = type("Link", (), {"call": lambda _self, *frame: crossed.append(frame)})()
+    protocol.ProxyClient(link, protocol._Faults(None, "", 0)).run_text(asked)  # type: ignore[arg-type]
+    [(header, images)] = crossed
+    assert conversion()._request(json.loads(json.dumps(header)), images) == asked
 
 
 def test_the_child_names_the_answer_to_keep_and_cannot_write_one():

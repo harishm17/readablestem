@@ -44,7 +44,7 @@ from readablestem.web.deps import (
 )
 from readablestem.web.forms import submit_once
 from readablestem.web.logsafe import log_event
-from readablestem.web.routes.jobs import NOT_FOUND, job_access
+from readablestem.web.routes.job_access import NOT_FOUND, job_access
 from readablestem.web.shares import OWNER, REVIEW, ShareError
 
 logger = logging.getLogger(__name__)
@@ -58,7 +58,7 @@ COURSE_EXISTS = "You already have a course with this name, so nothing new was ad
 # about a course say what was done, never the symbol or the course's name (the page has them).
 ENTRY_EXISTS = "This course already has that symbol with that meaning, so nothing new was added."
 # The same words for a course that never existed, one that was deleted and another person's
-# (like `routes.jobs.NOT_FOUND` for a document): the page must not say which.
+# (like `routes.job_access.NOT_FOUND` for a document): the page must not say which.
 COURSE_NOT_FOUND = (
     "Page not found",
     "There is no course at this address that this account can open. Check the address and "
@@ -157,7 +157,7 @@ def _course_page(
     status: int = 200,
 ) -> Response:
     ctx = get_ctx(request)
-    closed = conversions_closed(ctx, user) is not None  # reads the budget over its own connection
+    closed = conversions_closed(ctx, user)  # reads the budget over its own connection
     with session_scope(ctx.factory) as session:
         course = _course(session, course_id, user)
         # The documents converted for this course (T3-4), listed as My documents lists them.
@@ -225,7 +225,7 @@ def _attachable(session: Session, user: CurrentUser) -> list[documents.DocumentR
     )
     if not free:
         return []
-    listing = documents.documents(session, user.id, now=now, budget_closed=False)
+    listing = documents.documents(session, user.id, now=now, budget_closed=None)
     return [row for row in listing.rows if row.id in free][: notation.MAX_ATTACH]
 
 

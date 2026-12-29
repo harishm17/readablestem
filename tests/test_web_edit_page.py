@@ -22,12 +22,12 @@ from readablestem.core.types import (
     ConversionOutput,
     DocumentResult,
     Element,
+    Fix,
     Kind,
     Status,
 )
 from readablestem.models.fake import FakeVisionClient
 from readablestem.pipeline import equation_step
-from readablestem.pipeline import notices as notice_rules
 from readablestem.web import page_edits
 from readablestem.web.database import utc_today
 from readablestem.web.db import Blob, Job, session_scope
@@ -67,7 +67,10 @@ def edit_output() -> ConversionOutput:
         reasons=["option_labels"],
     )  # fmt: skip
     result.elements.append(options)
-    result.fixes.extend(notice_rules.text_decisions([options], {}))
+    result.fixes.append(
+        Fix(element_id=OPTIONS, kind=Kind.LIST_ITEM, status=Status.NEEDS_REVIEW,
+            review="required", sources=["text"], reason="text.option_labels")
+    )  # fmt: skip
     return output
 
 

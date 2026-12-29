@@ -51,7 +51,6 @@ from collections import Counter, OrderedDict
 from collections.abc import Callable, Generator, Iterable, Sequence
 from contextlib import contextmanager, suppress
 from dataclasses import dataclass
-from functools import partial
 from statistics import median
 from typing import Any
 
@@ -178,18 +177,6 @@ def _encoded(image: Any) -> bool:
     if kind < mupdf.FZ_IMAGE_BMP or kind == mupdf.FZ_IMAGE_JBIG2:
         return True
     return kind == mupdf.FZ_IMAGE_JPEG and image.n() == 4
-
-
-@contextmanager
-def text_without_pictures(page: pymupdf.Page) -> Generator[None]:
-    """For PyMuPDF's own code that reads `page` (`find_tables` and the layout add-on read it up to
-    six times): during the block its `page.get_text` is `read_text`."""
-    page.get_text = partial(read_text, page)
-    page.get_pixmap = partial(draw, page)
-    try:
-        yield
-    finally:
-        del page.get_text, page.get_pixmap
 
 
 @dataclass(frozen=True)

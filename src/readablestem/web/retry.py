@@ -9,20 +9,20 @@ decisions they made, or pay for the pages a second time.
 
 - the upload is not read again by the quota: pages are counted when a file is uploaded, and
   this is not an upload;
-- the finished model steps are kept (`web.step_cache`), so the second run asks the model
-  only for what was not finished, and spends only on that;
+- the model's answers are kept (`web.step_cache`), so the second run asks the model only for
+  what has none, and spends only on that;
 - the decisions made on a partly converted result are kept (`worker.Worker._carry_decisions`
   puts them on the new result, item by item, as for a revised upload);
 - every limit still holds: the daily budget (a queued job waits for it), the job's own
   spend caps (they cover all tries together), at most `access.files_per_upload` documents
-  waiting or converting, at most `MAX_RETRIES_PER_JOB` tries, and the per-person and
-  per-address rate limits on the route.
+  waiting or converting, at most `MAX_RETRIES_PER_JOB` tries after a failure (going on after
+  the day's money ran out, or after a cancel, is no such try: `states.FREE_STOPS`), and the
+  per-person and per-address rate limits on the route.
 
-A finished document that is converted again (a re-run, "Convert the remaining pages",
-"Convert the missing items") keeps its file until the new run stores one. A run that ends
-without a result (`stop`: a failure, a cancel, lost leases, access removed) puts the job back to
-finished with that file, its decisions and the same offer, and a notice that the new run did not
-finish. Every such end goes through `stop`.
+A finished document that is converted again (a re-run, "Convert the missing items") keeps its
+file until the new run stores one. A run that ends without a result (`stop`: a failure, a cancel,
+lost leases, access removed) puts the job back to finished with that file, its decisions and the
+same offer, and a notice that the new run did not finish. Every such end goes through `stop`.
 
 Which stops can be tried again is decided by the job's state (`web.states`), once, for the
 message, the page that shows the button and the route that does the work (`offer`).
@@ -32,13 +32,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime
-from typing import TYPE_CHECKING, Any, TypedDict
+from typing import Any, TypedDict
 
 from readablestem.web import states
 from readablestem.web.db import Job, JobStatus, utcnow
-
-if TYPE_CHECKING:
-    from readablestem.config import Settings
 
 # The tries and the codes worth trying again are the state table's (`web.states`): the
 # message, the offer and this route read the same rows.
@@ -122,36 +119,13 @@ def start(job: Job, *, active_others: int, max_active: int) -> str:
         rerun = True
     if active_others >= max_active:
         raise RetryRefused("too_many_active")
-    # Converting what its owner stopped is not a try after a failure.
-    canceled = states.CANCELED in (job.error_code, job.unfinished_code)
-    if not canceled and (not rerun or job.unfinished_code):
+    free = states.uses_no_try(job.error_code, job.unfinished_code)
+    if not free and (not rerun or job.unfinished_code):
         job.retries = (job.retries or 0) + 1
     if rerun:
         _own_cap(job)
     _requeue(job)
     return "rerun" if rerun else "retry"
-
-
-def read_pages(job: Job, settings: Settings, *, active_others: int, max_active: int) -> None:
-    """Put `job` back in the queue with its box "Convert scanned or handwritten pages" checked
-    (`states.read_pages_step`, ux-instructor row 8); the caller holds the row's lock, counts the
-    pages of a job that stopped for its scans (`states.stopped_for_scans`: they were given back)
-    and commits. Like a re-run: no try is used, the decisions made are kept (the job inherits
-    from its own result, `worker.Worker._earlier_version`) and the spend caps count from what
-    the job had spent, with the larger cap of a job that reads such pages (`worker.job_caps`).
-    Once asked the job has the box checked, so it cannot be asked twice, unless the run did
-    not finish: the box is then as it was, and asking again uses a try, as a re-run does.
-
-    Raises `RetryRefused`: "not_offered" or "too_many_active"."""
-    if states.read_pages_step(states.Facts.of(job), settings) is None:
-        raise RetryRefused("not_offered")
-    if active_others >= max_active:
-        raise RetryRefused("too_many_active")
-    if job.unfinished_code and job.unfinished_code != states.CANCELED:
-        job.retries = (job.retries or 0) + 1
-    _own_cap(job)
-    _requeue(job)
-    job.image_pages = True
 
 
 class Before(TypedDict):
@@ -161,7 +135,6 @@ class Before(TypedDict):
 
     error_code: str | None
     finished_at: str | None
-    image_pages: bool
 
 
 def stop(job: Job, code: str, now: datetime, detail: dict[str, Any] | None = None) -> bool:
@@ -182,7 +155,6 @@ def stop(job: Job, code: str, now: datetime, detail: dict[str, Any] | None = Non
     job.error_code = before["error_code"]
     job.error_detail = None
     job.finished_at = datetime.fromisoformat(finished) if finished else None
-    job.image_pages = before["image_pages"]
     job.pages_done = job.page_count
     job.progress_json = None
     job.cancel_requested_at = None
@@ -199,8 +171,8 @@ def _requeue(job: Job) -> None:
             Before(
                 error_code=job.error_code,
                 finished_at=finished.isoformat() if finished else None,
-                image_pages=bool(job.image_pages),
-            )
+            ),
+            image_pages=True,  # read by pipeline 0.5.45, should the service go back to it
         )
     job.unfinished_code = None
     job.unfinished_at = None

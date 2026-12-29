@@ -142,7 +142,7 @@ def take(
     (the upload then behaves as it did before: carry-over reads the earlier row at finish).
 
     Taken only of the person's own finished, kept document, the same test the upload makes
-    (`routes.jobs._users_revision`), read in a transaction of its own that writes nothing: the
+    (`routes.uploads._users_revision`), read in a transaction of its own that writes nothing: the
     earlier document's deletion time is not touched."""
     try:
         with session_scope(factory) as session:
@@ -281,5 +281,5 @@ def unchanged_after(
     known = [region for region in regions if _key(*region) in looks]
     drawn = iter(()) if new_pdf is None else looks_of(new_pdf, known)
     for region in regions:
-        before = None if earlier.same_file else looks.get(_key(*region))
-        yield earlier.same_file or (before is not None and next(drawn, None) == before)
+        before = looks.get(_key(*region))
+        yield before is not None and next(drawn, None) == before

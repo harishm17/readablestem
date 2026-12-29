@@ -18,10 +18,9 @@ from fixtures.web.support import ALICE, PNG, WebEnv, as_current, fake_output, ma
 from readablestem.core.types import ConversionOutput, Notice, SourceFacts, Status
 from readablestem.web.db import Job, JobStatus, session_scope, utcnow
 from test_web_axe_browser import shoot
-from test_web_browser import WCAG_TAGS, describe, sign_in
+from test_web_browser import WCAG_TAGS, describe, sideways_overflow, sign_in
 from test_web_browser import axe_source as axe_source  # fixture, re-exported for pytest
 from test_web_browser import browser as browser  # fixture, re-exported for pytest
-from test_web_review_browser import sideways_overflow
 
 pytestmark = pytest.mark.browser
 sync_api = pytest.importorskip("playwright.sync_api")
@@ -36,7 +35,7 @@ LONG_NAME = "Physics_Unit_2_Vectors_and_Scalars_Teacher_Edition_With_Worked_Exam
 
 def card_output() -> ConversionOutput:
     """The fake result with what the job page shows from a real one: source facts, a
-    notice of each kind, an equation whose text layer loses its power, a detected
+    notice of each kind, an equation whose text layer loses its power, an assumed
     language."""
     output = fake_output()
     result = output.result
@@ -45,9 +44,9 @@ def card_output() -> ConversionOutput:
     result.source_facts = SourceFacts(
         tagged=False, images=1, equations=3, equations_flattened=1, bold_maths_letters=2, links=1
     )
-    result.lang_source = "detected"
+    result.lang_source = "default"
     result.notices = [
-        Notice(code="lang_detected"),
+        Notice(code="lang_assumed"),
         Notice(code="footnote", page=0, count=2, review="none"),
         Notice(code="colour_only", page=0, element_id="p1-e4"),
     ]

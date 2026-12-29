@@ -83,7 +83,7 @@ def test_the_canary_reaches_no_log_event_aggregate_cookie_or_header(web, caplog,
     seen_headers = []
     for path in (f"/jobs/{job_id}", f"/jobs/{job_id}/review", f"/jobs/{job_id}/download"):
         headers = dict(client.get(path).headers)
-        # A download's own name is the uploaded file's (routes.jobs.download_filename): that one
+        # A download's own name is the uploaded file's (routes.files.download_filename): that one
         # header is the file's name, given to its owner, and nothing else is in it.
         named = headers.pop("content-disposition", "")
         assert not named or named.startswith('attachment; filename="SECRET-FILENAME-')
@@ -179,20 +179,19 @@ def test_erasing_a_person_removes_everything_of_theirs_and_nothing_of_anyone_els
     bob.close()
 
 
-def test_the_model_sdk_loggers_cannot_be_switched_to_debug_by_the_environment(monkeypatch):
-    """The Anthropic and OpenAI SDKs log whole request bodies (document text and page
-    images) at DEBUG when ANTHROPIC_LOG or OPENAI_LOG is set to debug."""
+def test_the_model_sdk_logger_cannot_be_switched_to_debug_by_the_environment(monkeypatch):
+    """The SDK logs whole request bodies (document text and page images) at DEBUG when
+    ANTHROPIC_LOG is set to debug."""
     from readablestem.config import Settings
     from readablestem.observability.logging import configure_logging
 
     monkeypatch.setenv("ANTHROPIC_LOG", "debug")
-    monkeypatch.setenv("OPENAI_LOG", "debug")
-    for name in ("anthropic", "anthropic._base_client", "openai", "httpx", "httpx2"):
+    for name in ("anthropic", "anthropic._base_client", "httpx", "httpx2"):
         logging.getLogger(name).setLevel(logging.DEBUG)
     configure_logging(Settings(_env_file=None, log_level="DEBUG"))  # type: ignore[call-arg]
     import os
 
-    assert "ANTHROPIC_LOG" not in os.environ and "OPENAI_LOG" not in os.environ
-    for name in ("anthropic", "openai", "httpx", "httpx2"):
+    assert "ANTHROPIC_LOG" not in os.environ
+    for name in ("anthropic", "httpx", "httpx2"):
         assert logging.getLogger(name).getEffectiveLevel() >= logging.WARNING, name
     assert not logging.getLogger("anthropic._base_client").isEnabledFor(logging.DEBUG)

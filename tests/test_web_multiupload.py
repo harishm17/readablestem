@@ -150,7 +150,7 @@ def test_the_files_are_checked_side_by_side_only_in_the_free_places_for_uploads(
             raise reason
         return data.count(b"/Type/Page/"), ImagePageCount(0, 0), data
 
-    monkeypatch.setattr("readablestem.web.routes.jobs.inspect_upload", check)
+    monkeypatch.setattr("readablestem.web.routes.uploads.inspect_upload", check)
     names = [f"{n}.pdf" for n in range(1, 6)]
     files = [(name, make_pdf(n + 1)) for n, name in enumerate(names)]
     trouble, reason, while_bob_sends = files[1][1], UploadRejected("too_slow"), files[0][1]
@@ -198,7 +198,7 @@ def test_one_place_stays_free_for_the_next_person(web, monkeypatch):
             raise UploadRejected("too_slow")
         return 1, ImagePageCount(0, 0), data
 
-    monkeypatch.setattr("readablestem.web.routes.jobs.inspect_upload", check)
+    monkeypatch.setattr("readablestem.web.routes.uploads.inspect_upload", check)
     alice = threading.Thread(target=lambda: send(web.alice, hanging))
     alice.start()
     try:
@@ -266,8 +266,13 @@ def test_refreshing_the_results_page_does_not_upload_again(web):
 
 
 def test_the_results_page_is_for_its_owner_and_for_an_hour(web):
+    from readablestem.web.db import UploadResult, utcnow
+
     response = send(web.alice, [("secret-name.pdf", make_pdf(1)), ("b.docx", b"junk")])
     url = response.headers["location"]
+    with session_scope(web.ctx.factory) as session:  # stored by a version that kept more of a file
+        row = session.scalar(select(UploadResult))
+        row.items = [{**item, "no_longer_kept": 1} for item in row.items]
     assert "secret-name.pdf" in web.alice.get(url).text
     stranger = web.bob.get(url)
     missing = web.bob.get("/app/batch/" + "0" * 32)
@@ -278,7 +283,6 @@ def test_the_results_page_is_for_its_owner_and_for_an_hour(web):
     from datetime import timedelta
 
     from readablestem.ops.retention import purge_upload_results
-    from readablestem.web.db import UploadResult, utcnow
 
     later = utcnow() + timedelta(hours=2)
     with session_scope(web.ctx.factory) as session:
@@ -326,7 +330,7 @@ def test_download_all_zips_what_is_ready_and_says_what_was_left_out(web):
         page = f"/jobs/{first.id}/review"
         web.alice.post(
             f"{page}/{element_id}",
-            data={"csrf_token": token(web.alice, page), "view": "list", "action": action},
+            data={"csrf_token": token(web.alice, page), "action": action},
         )
     archive = open_zip(web.alice.get("/app/download"))
     names = archive.namelist()
@@ -356,7 +360,7 @@ def test_a_course_zip_holds_only_that_courses_documents(web):
             page = f"/jobs/{job.id}/review"
             web.alice.post(
                 f"{page}/{element_id}",
-                data={"csrf_token": token(web.alice, page), "view": "list", "action": action},
+                data={"csrf_token": token(web.alice, page), "action": action},
             )
     mine = {j.filename: j.id for j in jobs_of(web)}
     everything = open_zip(web.alice.get("/app/download")).namelist()

@@ -111,6 +111,11 @@ def say(latex: str) -> str:
         ),
         (r"-\mathrm{OH}, -\mathrm{CH_3}", "single bond O H comma single bond C H 3"),
         (r"\mathrm{R-OH}", "R single bond O H"),
+        # (as `\ce{CH2=CH2 + H2 -> CH3-CH3}` is written out)
+        (
+            r"\text{CH}_2{=}\text{CH}_2 + \text{H}_2 \longrightarrow \text{CH}_3{-}\text{CH}_3",
+            "C H 2 double bond C H 2 plus H 2 reacts to form C H 3 single bond C H 3",
+        ),
         # concentrations, ions and definitions have no bond between them
         (
             r"[\mathrm{H^+}] = [\mathrm{OH^-}]",

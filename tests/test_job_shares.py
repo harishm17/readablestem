@@ -1,5 +1,5 @@
 """G1: sharing a document with named, signed-in people (web/shares.py, routes/sharing.py,
-`routes.jobs.job_access`), and WS27.1: the same two rights given for a whole course.
+`routes.job_access.job_access`), and WS27.1: the same two rights given for a whole course.
 
 The matrix test runs every route that names a job against eight people: the owner, someone it was
 shared with to view, someone it was shared with to review, someone whose share was removed, a
@@ -46,7 +46,7 @@ from readablestem.web.db import (
     session_scope,
     utcnow,
 )
-from readablestem.web.routes import jobs
+from readablestem.web.routes import files
 from test_audit_authz import ROUTES, SIGNED
 
 CAROL = "carol@example.org"  # a viewer
@@ -95,7 +95,6 @@ NEEDS: dict[tuple[str, str], str] = {
     ("GET", "/jobs/{job_id}/delete"): "owner",
     ("POST", "/jobs/{job_id}/delete"): "owner",
     ("POST", "/jobs/{job_id}/retry"): "owner",
-    ("POST", "/jobs/{job_id}/read-pages"): "owner",
     ("POST", "/jobs/{job_id}/cancel"): "owner",
     ("POST", "/jobs/{job_id}/language"): "owner",
     ("POST", "/jobs/{job_id}/cut-off"): "owner",
@@ -111,10 +110,6 @@ NEEDS: dict[tuple[str, str], str] = {
     ("GET", "/jobs/{job_id}/pages/{number}.png"): "review",
     ("GET", "/jobs/{job_id}/regions/{element_id}.png"): "review",
     ("GET", "/jobs/{job_id}/pages/{number}/region.png"): "review",
-    ("GET", "/jobs/{job_id}/symbols"): "review",
-    ("GET", "/jobs/{job_id}/accept/{slug}"): "review",
-    ("POST", "/jobs/{job_id}/accept/{slug}"): "review",
-    ("POST", "/jobs/{job_id}/symbols"): "review",
     ("POST", "/jobs/{job_id}/undo"): "review",
     ("POST", "/jobs/{job_id}/review/{element_id}"): "review",
     ("POST", "/jobs/{job_id}/review/{element_id}/check"): "review",
@@ -122,7 +117,6 @@ NEEDS: dict[tuple[str, str], str] = {
     ("POST", "/jobs/{job_id}/pages/{number}/omit"): "review",
     ("POST", "/jobs/{job_id}/pages/{number}/restore"): "review",
     ("POST", "/jobs/{job_id}/pages/{number}/add"): "review",
-    ("POST", "/jobs/{job_id}/tables/accept-clean"): "review",
     ("POST", "/jobs/{job_id}/tables/{element_id}/read-cell"): "review",
 }
 RANK = shares.RANK
@@ -467,7 +461,7 @@ def test_the_address_of_a_picture_ends_with_the_right_it_was_made_for(ready_site
     drawn = f'<p>Draft</p><img src="data:image/png;base64,{big}" alt="Drawn">'
     with monkeypatch.context() as patched:  # it is a draft again
         patched.setattr(output, "open_required", lambda job: 1)
-        patched.setattr(jobs, "served_html", lambda *of_job: drawn)
+        patched.setattr(files, "served_html", lambda *of_job: drawn)
         of_draft = addresses(send(site, OWNER, "GET", f"/jobs/{site.job_id}/view"))[0]
         assert opens(of_draft) and opens(of[REVIEWER])
         assert not opens(of[VIEWER]) and not opens(of[COURSE_VIEW])
@@ -522,7 +516,7 @@ def test_a_reviewer_decides_and_is_recorded(site):
     review_page = f"/jobs/{site.job_id}/review"
     response = reviewer.post(
         f"{review_page}/p1-e3",
-        data={"csrf_token": page_token(reviewer, review_page), "view": "list", "action": "accept"},
+        data={"csrf_token": page_token(reviewer, review_page), "action": "accept"},
     )
     assert response.status_code == 303
     with session_scope(site.ctx.factory) as session:
@@ -654,7 +648,7 @@ def decide(env, actor: str, element: str = "p1-e3", action: str = "accept"):
     page = f"/jobs/{env.job_id}/review"
     return client.post(
         f"{page}/{element}",
-        data={"csrf_token": page_token(client, page), "view": "list", "action": action},
+        data={"csrf_token": page_token(client, page), "action": action},
     )
 
 
@@ -672,15 +666,10 @@ def test_only_the_owner_sees_email_addresses_in_the_record(site):
         # the page names people as its reader may see them
         assert ("a reviewer" if actor == VIEWER else "you") in page.text, actor
         assert "the owner" in page.text, actor
-    # the review list says who decided with the record's words: "you" only to the one who did
-    listed = {
-        a: site.who[a].get(f"/jobs/{site.job_id}/review/list").text for a in (OWNER, REVIEWER)
-    }
-    assert f"by {DAVE}" in listed[OWNER] and "by you" not in listed[OWNER]
-    assert "by you" in listed[REVIEWER] and f"by {ALICE}" not in listed[REVIEWER]
-    # and so does the side-by-side screen on the decided item
+    # the review screen says who decided with the record's words, "you" only to the one who did:
+    # on the item, and in the list of all of them
     split = {
-        a: site.who[a].get(f"/jobs/{site.job_id}/review?item=p1-e3&accepted=1").text
+        a: site.who[a].get(f"/jobs/{site.job_id}/review?item=p1-e3&list=1").text
         for a in (OWNER, REVIEWER)
     }
     assert f"by {DAVE}" in split[OWNER] and "by you" not in split[OWNER]

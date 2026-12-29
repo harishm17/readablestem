@@ -36,7 +36,7 @@ from readablestem.core.types import (
     PageFinding,
     Status,
 )
-from readablestem.pipeline.layout import LayoutError
+from readablestem.pipeline.pdf_pages import PdfRefused
 from readablestem.web import carry, carry_snapshot
 from readablestem.web.db import Blob, Job, session_scope
 
@@ -266,7 +266,7 @@ def test_a_revision_that_cannot_go_on_loses_its_snapshot_and_a_canceled_one_keep
         f"/jobs/{canceled}/cancel", data={"csrf_token": token(env.alice, f"/jobs/{canceled}")}
     )
     assert cancel.status_code == 303
-    env.converter.raises = LayoutError("encrypted", "no")
+    env.converter.raises = PdfRefused("encrypted", "no")
     env.run_worker()
     env.converter.raises = None
     assert env.job(broken).status == "failed" and env.job(canceled).error_code == "canceled"

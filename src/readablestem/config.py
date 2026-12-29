@@ -11,44 +11,31 @@ from __future__ import annotations
 import re
 from functools import lru_cache
 from pathlib import Path
-from typing import TYPE_CHECKING, Annotated, Literal, cast, get_args
+from typing import TYPE_CHECKING, Annotated, Any, Literal, cast, get_args
 
-from pydantic import Field, SecretStr, field_validator, model_validator
+from pydantic import Field, SecretStr, ValidationInfo, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 if TYPE_CHECKING:
     from readablestem.ops.profile import Profile
 
-# The OpenAI pair Harish chose on 2026-10-07 (ADR 0002), used when MODEL_PROVIDER=openai.
-# Each model is the other's fallback.
-MAIN_MODEL = "gpt-6.1-sol"
-CHEAP_MODEL = "gpt-6-luna"
-# The Claude models used when MODEL_PROVIDER=anthropic (the default, as in production):
-# the main model reads first, and each is the other's fallback, as with the OpenAI pair.
+# The models (ADR 0002): the main model reads first, and each is the other's fallback.
 ANTHROPIC_MAIN_MODEL = "claude-opus-5-6"
 ANTHROPIC_CHEAP_MODEL = "claude-sonnet-5-6"
 # The page reader and its figure close-up, whatever the pair above is set to: the model they
 # may run on (`pipeline.page_reader.MEASURED`).
 PAGE_READER_MODEL = "claude-sonnet-5-6"
-Provider = Literal["openai", "anthropic"]
 # Who may sign in (`Settings.signup_mode`, docs/web.md "Sign-up modes"): "allowlist" admits
 # only people an admin added; "open" admits anyone whose Google (or allowed Microsoft)
 # identity is verified, with smaller daily limits for those who were not invited.
 SignupMode = Literal["allowlist", "open"]
-# The job spend caps differ by provider, because a call's worst-case reservation does: about
-# $0.03 on gpt-6.1-sol, about $0.22 on claude-opus-5-6 (a figure's long description, a
-# 2,048-token thinking allowance and the crop's size). Up to `model_concurrency` (8) calls are
-# held at once; a one-page job holds as many as its cap allows, four on Claude
-# (`ops.limits.affordable_concurrency`). Used for a cap
-# the environment does not set (`Settings._provider_limits`); the measurements and the
-# reasoning are in docs/deploy.md, "Spend limits".
-PROVIDER_LIMIT_DEFAULTS: dict[str, dict[str, float]] = {
-    "openai": {"max_usd_per_job": 6.0, "max_usd_per_page": 0.30},
-    "anthropic": {"max_usd_per_job": 6.0, "max_usd_per_page": 1.0},
-}
 Effort = Literal["low", "medium", "high", "xhigh", "max"]
-# The steps whose model can be set on its own (`Settings.anthropic_step_models`).
-ModelStep = Literal["equation", "figure", "table", "page_order", "page_reader", "second_look"]
+# The steps whose model can be set on its own (`Settings.anthropic_step_models`). No step asks
+# for a "table" or a "page_order" now: they stay known names so that a setting that has one does
+# not stop a start.
+ModelStep = Literal[
+    "equation", "figure", "table", "page_order", "page_turn", "page_reader", "second_look"
+]
 
 
 # The Postgres volume in production (`postgresVolume` in .railway/railway.ts); raise both together.
@@ -73,15 +60,8 @@ class Settings(BaseSettings):
     env: Literal["dev", "test", "prod"] = "dev"
 
     # --- models
-    # Which provider answers the model requests. "anthropic" (the default)
-    # uses ANTHROPIC_API_KEY with ANTHROPIC_MAIN_MODEL / ANTHROPIC_CHEAP_MODEL; "openai" uses
-    # OPENAI_API_KEY with MAIN_MODEL / CHEAP_MODEL. Either way the rest of the code reads
-    # `main_model` and `cheap_model`: with "anthropic" they are set from the Anthropic pair
-    # (`_resolve_models`), and MAIN_MODEL / CHEAP_MODEL are ignored.
-    model_provider: Provider = "anthropic"
-    openai_api_key: SecretStr | None = None
-    main_model: str = MAIN_MODEL
-    cheap_model: str = CHEAP_MODEL
+    # Who answers the model requests: Anthropic, and nobody else (`_provider`).
+    model_provider: Literal["anthropic"] = "anthropic"
     anthropic_api_key: SecretStr | None = None
     # Sent as the `anthropic-workspace-id` header on every Anthropic request. Needed for an
     # organisation-level key (one not scoped to a workspace), which the API refuses
@@ -98,38 +78,33 @@ class Settings(BaseSettings):
     # wanted: ANTHROPIC_STEP_MODELS={"figure": "claude-opus-5-6:high"}. A step it does not name
     # keeps its role's model (`model_for`). The main model is such a model's fallback.
     anthropic_step_models: dict[ModelStep, str] = Field(default_factory=dict)
-    # Effort of the image page pass (ADR 0007). Unset: `pipeline.image_page.DEFAULT_EFFORT`.
-    anthropic_effort_image_pages: Effort | None = None
     # The fixed untrusted-text notice rides in the cached system block instead of in every
     # request's user message (T3-23). Claude only. On by default: the same answers on the
-    # development sets, 6-10% less per call once the cache is warm (docs/eval.md "Model cost").
+    # development sets, 6-10% less per call once the cache is warm (docs/history.md).
     anthropic_notice_in_system: bool = True
-    # The table search without its time limit (pipeline.tables.DetectorBudget), for evals and
-    # replays only (eval.measure.replay_settings): a score must not depend on how busy the
-    # machine was. A job keeps the limit; a page it stops is listed in the job's facts.
-    table_search_unlimited: bool = False
     # A figure crop is scaled down to this many pixels on its long side before it goes to the
     # model (T3-24); review and the HTML keep the full crop. None: sent as it is.
     figure_model_max_edge_px: int | None = Field(default=None, ge=256)
     # Seconds one model send may take, at least: a send that may write a long answer gets longer
     # (`models.base.send_timeout_s`: 30 s plus its output limit, thinking included, at 60 tokens a
-    # second; a table's 16,384 tokens get about 5 minutes).
+    # second; 16,384 tokens get about 5 minutes).
     model_timeout_s: float = Field(default=60.0, gt=0)
     model_max_retries: int = Field(default=2, ge=0, le=5)
     # How many equation, figure and table steps of one conversion run at once (model calls
     # are I/O-bound; each holds a worst-case spend reservation while its request is out).
-    # 8 shortens a dense document by about 40% against 4 (docs/deploy.md, "Concurrency").
-    # The web worker lowers it for a job whose caps could not hold that many reservations
-    # (`ops.limits.affordable_concurrency`), and a 429 pauses every request of the process
+    # Most of a conversion is waiting for answers, so this decides how long it takes
+    # (docs/deploy-railway.md, "Concurrency").
+    # A step whose reservation does not fit under a cap waits for another's to settle
+    # (`core.budget.JobBudget.reserve`), and a 429 pauses every request of the process
     # for the provider's retry-after (`models.base.RateGate`). Eval runs keep
     # their own registered setting (4); this one is for the app and the convert command.
-    model_concurrency: int = Field(default=8, ge=1, le=16)
+    model_concurrency: int = Field(default=16, ge=1, le=16)
     # An equation only the fallback model could read asks a person when its confidence is lower.
     auto_accept_confidence: float = Field(default=0.85, ge=0, le=1)
     # Below this the step abstains instead of proposing a fix.
     abstain_confidence: float = Field(default=0.4, ge=0, le=1)
     # Answer every model request with the offline FakeVisionClient (placeholder output),
-    # so the web app can be tried end to end without an OpenAI key. Dev and test only.
+    # so the web app can be tried end to end without an API key. Dev and test only.
     fake_models: bool = False
     # Dev and test only: answer model requests from this JSON-lines file of recorded answers
     # (`eval/answers.py`), asking the real model only for a request the file lacks and
@@ -142,9 +117,6 @@ class Settings(BaseSettings):
     model_answers_live_usd: float | None = Field(default=None, ge=0)
 
     # --- cost and abuse limits (no defaults for the money ones on purpose)
-    # MAX_USD_PER_JOB and MAX_USD_PER_PAGE: the values below are OpenAI's; with
-    # MODEL_PROVIDER=anthropic, a value the environment does not set becomes the Claude
-    # one (`PROVIDER_LIMIT_DEFAULTS`).
     daily_spend_cap_usd: float | None = Field(default=None, gt=0)
     per_user_daily_page_quota: int | None = Field(default=None, gt=0)
     # --- open sign-up (SIGNUP_MODE=open; docs/web.md "Sign-up modes"). The defaults are the
@@ -171,12 +143,14 @@ class Settings(BaseSettings):
     max_usd_per_job: float = Field(default=6.0, gt=0)
     # 1200: a 100-page document of our own densest test pages (equations, figures, tables on
     # most pages) made 652 calls with the offline client, and real Claude documents 2 to 2.7
-    # a page (docs/deploy.md, "Sizing"); the old 400 would have stopped it at 61 pages.
+    # a page (docs/deploy-railway.md, "Spend limits"); the old 400 would have stopped it at 61
+    # pages.
     max_model_calls_per_job: int = Field(default=1200, gt=0)
     # A job's caps are also at most this much per page of the upload (web.worker.job_caps),
-    # so a short document cannot use a long one's allowance. Measured average: about
-    # $0.004 and a few calls per PDF page; these leave room for equation-dense pages.
-    max_usd_per_page: float = Field(default=0.30, gt=0)
+    # so a short document cannot use a long one's allowance. A call's worst-case reservation is
+    # up to about $0.14, and as many are held at once as the cap allows
+    # (`ops.limits.affordable_concurrency`; docs/deploy-railway.md, "Spend limits").
+    max_usd_per_page: float = Field(default=1.0, gt=0)
     max_model_calls_per_page: int = Field(default=80, gt=0)
     max_pages_per_job: int = Field(default=100, gt=0)
     max_upload_mb: int = Field(default=50, gt=0)
@@ -190,7 +164,7 @@ class Settings(BaseSettings):
     # Word and PowerPoint uploads (T3-30): converted to a tagged PDF by LibreOffice in a
     # sandboxed child process (`web.office_convert`). Taken only when LibreOffice is
     # installed (the production image has it only when built with INSTALL_LIBREOFFICE=true,
-    # docs/deploy.md); SOFFICE_PATH names the program when it is not `soffice` on PATH.
+    # docs/deploy-railway.md); SOFFICE_PATH names the program when it is not `soffice` on PATH.
     office_input_enabled: bool = True
     soffice_path: str | None = None
     # How long LibreOffice may take for one file, in seconds (it is killed after that).
@@ -256,11 +230,6 @@ class Settings(BaseSettings):
     # Documents converted at the same time. 1: one after the other, for a machine or a model that
     # two are too much for; it needs a restart, not a new version.
     conversions_at_once: int = Field(default=2, ge=1, le=2)
-    # Load the table detector and the structure model when the worker starts (production
-    # only), while it waits for its first job, instead of inside that job: 4-5 s off the
-    # first conversion after every start. Only for a conversion run in the web process: the
-    # conversion child (`conversion_memory_mb`) loads its own.
-    preload_table_models: bool = True
     # Address-space cap, in MiB, of the child process a conversion runs in (twice the PDF's
     # size is added); past it the job fails "conversion_oom" and the web process is not
     # touched. The web process and its child share the host's RAM (web/isolated_convert.py).
@@ -288,43 +257,24 @@ class Settings(BaseSettings):
     # Content-free usage events (`events` table: a name, a code, a number; never text).
     events_enabled: bool = True
     # --- content features. Each is off by default in code until its eval says it helps (which
-    # ones production turns on: ops/production.profile.toml). The page reader's three are on, as
-    # in production, so that the CLI, the tests and the evals run the product people get.
-    # Scanned and handwritten pages (`page_type`) can be read from an image of the page by one
-    # vision call each and put into the document as elements that are all review items (ADR 0007,
-    # pipeline/image_page.py). In the web app this flag only OFFERS the option: the upload form
-    # shows "Convert scanned or handwritten pages", a job converts them only when its owner ticked
-    # it (`Job.image_pages`), and a job without it keeps such pages as images marked "Not
-    # converted", as before. For the CLI and the eval it turns the pass on for the whole run.
-    # `image_pages_model` None: the main model.
+    # ones production turns on: ops/production.profile.toml). The page reader's three are no choice.
+    # Pages with nothing typed on them (scanned, handwritten: `page_type.image_kind`) are sent to
+    # the page reader too (ADR 0007). Off: they are kept as images marked "Not converted".
+    # `Job.image_pages` records that the upload check found such pages in a document.
     feature_image_pages: bool = False
-    # The page reader (wave 16, `pipeline/page_reader*`): with it on, typed pages with maths,
-    # (with `page_reader_typed_pages`) every other typed page and (with `page_reader_scans`) the
-    # pages the image-page pass would read (a scan, handwriting, a picture page) are read by one
-    # free-text call each that gives the page as HTML in a closed vocabulary plus a page report,
-    # and land as one `image_page.Built` per page. A page whose answer cannot be used goes the
-    # image-page way; a typed one stays as layout read it.
-    # Off: layout reads every typed page. `model_for("page_reader")` reads the page and the
-    # figure close-up, and `_page_reader_measured` refuses a start whose model and prompt version
-    # were never measured together. It runs on Claude only: with another provider it is off
-    # unless the setting asks for it, which is refused.
+    # The page reader (`pipeline/page_reader*`): every page of a PDF with something on it is read by
+    # one free-text call that gives the page as HTML in a closed vocabulary plus a page report. No
+    # choices since 2026-12-29: a start that sets one of the three to false is refused
+    # (`_every_page_is_read`). They stay as names the privacy notice's rows and the production
+    # profile use. `model_for("page_reader")` reads the page and the figure close-up, and
+    # `_page_reader_measured` refuses a start whose model and prompt version were never measured
+    # together.
     feature_page_reader: bool = True
-    # Which pages the page reader takes besides typed pages with maths (route R2). Off: every
-    # scanned, handwritten, picture or mixed page is read by the image-page pass exactly as with
-    # the reader off. On: the reader also takes the pages the image-page pass would read, where
-    # that pass runs (`feature_image_pages` and the job's own choice). It matters only when
-    # `feature_page_reader` is on.
     page_reader_scans: bool = True
-    # Every typed page (route R3, `reader_route`). Off: of the typed pages only those with maths
-    # are the reader's, and layout reads the rest. On: the reader takes every typed page that has
-    # something on it, whatever `page_reader_scans` and the job's choice say. It sends
-    # pictures of pages the privacy notice did not name before, so it has its own row
-    # (`web.recipients`, `page_reader_typed`), and a production start with it on is refused before
-    # the day that row names. It matters only when `feature_page_reader` is on.
     page_reader_typed_pages: bool = True
     # The second look (`pipeline.second_look`): once a document is built, each page read from its
     # picture is compared with that picture again, and what would mislead a student becomes a
-    # required decision. About 2 cents a page. It matters only with `feature_page_reader` on.
+    # required decision. About 2 cents a page.
     feature_second_look: bool = False
     # LaTeX source uploads (`readablestem.source`): a `.tex` file or a zip of a
     # project, converted by LaTeXML in a sandbox. Off until `readablestem ops sandbox-probe`
@@ -347,31 +297,12 @@ class Settings(BaseSettings):
     # even if one exists. Not to be turned on until the public pages say who can see a document
     # (docs/deploy-railway.md, "Before FEATURE_COURSE_GRANTS is turned on").
     feature_course_grants: bool = False
-    image_pages_model: str | None = None
-    # Seconds the model may take to write one page, at least (a dense page is a few thousand
-    # tokens; `model_timeout_s` is for a crop's short answer): a send whose output room needs
-    # longer at 60 tokens a second gets that (`models.base.send_timeout_s`).
-    image_pages_timeout_s: float = Field(default=180.0, gt=0)
-    # Resolution of the page picture the model reads (long side capped at 2,576 px, where
-    # Claude stops scaling a picture down).
-    image_pages_dpi: int = Field(default=200, ge=72, le=400)
-    # Compare each converted page's ink with the regions its blocks account for, and make
-    # a stretch the reading left out a required decision (`pipeline.image_page_omission`).
-    image_pages_omission_check: bool = True
-    # ... and read the stretch from a picture of just that part, so that what the first reading
-    # left out is converted (with its own decision) and not only flagged
-    # (`image_page.recover_omissions`). Costs a request only for a page the check flags.
-    image_pages_recover_omissions: bool = True
-    # On a handwritten page whose ink is vector (`page_type` says handwritten and `ink_strokes`
-    # read strokes from it), make that comparison with the strokes, which sees pale ink
-    # (`image_page_vector`).
-    image_pages_vector_checks: bool = True
-    # What a job that asked for its scanned and handwritten pages to be converted may spend, per
-    # PDF page of the document, and at most per job. Measured with the main model: $0.106 a page
-    # on the development pages, $0.136 on the real-world held-out papers (about $0.33 for the
-    # densest), so $0.25 leaves room for a dense document (docs/eval-image-pages.md). It replaces
-    # MAX_USD_PER_JOB and MAX_USD_PER_PAGE for such a job when it is larger; the daily caps and the
-    # open-tier pool bound it all the same (`web.worker.job_caps`).
+    # What a job with scanned or handwritten pages to read may spend, per PDF page of the document,
+    # and at most per job. Measured with the main model: $0.106 a page on the development pages,
+    # $0.136 on the real-world held-out papers (about $0.33 for the densest), so $0.25 leaves room
+    # for a dense document (docs/eval-image-pages.md). It replaces MAX_USD_PER_JOB and
+    # MAX_USD_PER_PAGE for such a job when it is larger; the daily caps and the open-tier pool
+    # bound it all the same (`web.worker.job_caps`).
     image_pages_usd_per_page: float = Field(default=0.25, gt=0)
     image_pages_max_usd_per_job: float = Field(default=7.5, gt=0)
 
@@ -399,13 +330,22 @@ class Settings(BaseSettings):
             raise ValueError("ANTHROPIC_WORKSPACE_ID must be a workspace id like wrkspc_...")
         return value
 
+    @field_validator("model_provider", mode="before")
+    @classmethod
+    def _provider(cls, value: object) -> object:
+        """A deployment that still asks for the OpenAI route (removed 2026-12) is told what to
+        set. A `ConfigError` is not wrapped by pydantic, so the sentence is all it prints."""
+        if value != "anthropic":
+            raise ConfigError(
+                f"MODEL_PROVIDER={value} is not supported: remove it or set "
+                "MODEL_PROVIDER=anthropic, and set ANTHROPIC_API_KEY"
+            )
+        return value
+
     @model_validator(mode="after")
-    def _resolve_models(self) -> Settings:
-        """With the Anthropic provider the role models are the Anthropic pair, and each must
-        have a price (the spend limits cannot work without one)."""
-        if self.model_provider != "anthropic":
-            return self
-        from readablestem.models.pricing import ANTHROPIC_MODELS, COSTED_ONLY
+    def _models_priced(self) -> Settings:
+        """Each model that is set must have a price (the spend limits cannot work without one)."""
+        from readablestem.models.pricing import COSTED_ONLY, PRICES
 
         roles = (
             ("ANTHROPIC_MAIN_MODEL", self.anthropic_main_model),
@@ -414,19 +354,18 @@ class Settings(BaseSettings):
                 (f"ANTHROPIC_STEP_MODELS {step}", self._step_model(step)[0])
                 for step in self.anthropic_step_models
             ),
-            *([("IMAGE_PAGES_MODEL", self.image_pages_model)] if self.image_pages_model else []),
         )
         for step in self.anthropic_step_models:
             effort = self._step_model(step)[1]
             if effort and effort not in get_args(Effort):
                 raise ValueError(f"ANTHROPIC_STEP_MODELS {step}: no effort {effort!r}")
-        unpriced = [f"{name}={model!r}" for name, model in roles if model not in ANTHROPIC_MODELS]
+        unpriced = [f"{name}={model!r}" for name, model in roles if model not in PRICES]
         if unpriced:
             raise ValueError(
                 "no price for "
                 + ", ".join(unpriced)
                 + "; the Claude models with a price are "
-                + ", ".join(sorted(ANTHROPIC_MODELS))
+                + ", ".join(sorted(PRICES))
                 + " (add others to models/pricing.py)"
             )
         untried = [f"{name}={model!r}" for name, model in roles if model in COSTED_ONLY]
@@ -436,34 +375,27 @@ class Settings(BaseSettings):
                 + ": priced only so that recordings made with it can be costed, and not used"
                 " (models/pricing.py)"
             )
-        self.main_model = self.anthropic_main_model
-        self.cheap_model = self.anthropic_cheap_model
         return self
+
+    @field_validator("feature_page_reader", "page_reader_scans", "page_reader_typed_pages")
+    @classmethod
+    def _every_page_is_read(cls, value: bool, info: ValidationInfo) -> bool:
+        """A deployment that still turns one of them off is told what to do. A `ConfigError` is not
+        wrapped by pydantic, so the sentence is all it prints."""
+        if not value:
+            raise ConfigError(
+                f"{(info.field_name or '').upper()}=false is not supported: every page of a PDF is"
+                " read from its picture; remove the setting"
+            )
+        return value
 
     @model_validator(mode="after")
     def _page_reader_measured(self) -> Settings:
-        """The page reader runs only on a (model, prompt version) pair that was measured, and
-        only on Anthropic: web, worker and CLI all refuse to start otherwise, so a changed
-        main model or an edited prompt cannot put an unmeasured reader in front of students.
-        With another provider the default is off, and with the reader off so are the defaults of
-        the pages it takes: the privacy notice says what is sent from these three. (As in
-        `_provider_limits`, a default changed here does not count as set.)"""
-        if self.model_provider != "anthropic" and (
-            "feature_page_reader" not in self.model_fields_set
-        ):
-            self.__dict__["feature_page_reader"] = False
-        if not self.feature_page_reader:
-            for pages in {"page_reader_scans", "page_reader_typed_pages"} - self.model_fields_set:
-                self.__dict__[pages] = False
-            return self
+        """The page reader runs only on a (model, prompt version) pair that was measured: web,
+        worker and CLI all refuse to start otherwise, so a changed main model or an edited
+        prompt cannot put an unmeasured reader in front of students."""
         from readablestem.pipeline import page_reader, page_reader_figures
 
-        if self.model_provider != "anthropic":
-            raise ValueError(
-                "FEATURE_PAGE_READER needs MODEL_PROVIDER=anthropic "
-                f"(it is {self.model_provider!r});"
-                " the page reader was measured only on Claude"
-            )
         model = self.model_for("page_reader")
         effort = self.anthropic_effort_for("page_reader", model, page_reader.EFFORT)
         for name, version, measured in (
@@ -482,7 +414,7 @@ class Settings(BaseSettings):
     @model_validator(mode="after")
     def _second_look_measured(self) -> Settings:
         """The same rule for the second look: only the measured model, prompt and effort."""
-        if not (self.feature_page_reader and self.feature_second_look):
+        if self.model_provider != "anthropic" or not self.feature_second_look:
             return self
         from readablestem.pipeline import second_look
 
@@ -495,16 +427,6 @@ class Settings(BaseSettings):
                 f"FEATURE_SECOND_LOOK was never measured on {model!r} at effort {effort!r} "
                 f"with prompt {second_look.PROMPT_VERSION}"
             )
-        return self
-
-    @model_validator(mode="after")
-    def _provider_limits(self) -> Settings:
-        """A job cap the environment did not set takes the provider's default. Written to
-        `__dict__` so it does not count as set: `with_provider` then lets a switch back to
-        the other provider bring that provider's default."""
-        for name, value in PROVIDER_LIMIT_DEFAULTS[self.model_provider].items():
-            if name not in self.model_fields_set:
-                self.__dict__[name] = value
         return self
 
     @field_validator("feedback_url")
@@ -581,6 +503,14 @@ class Settings(BaseSettings):
         )
 
     @property
+    def main_model(self) -> str:
+        return self.anthropic_main_model
+
+    @property
+    def cheap_model(self) -> str:
+        return self.anthropic_cheap_model
+
+    @property
     def fallback_for(self) -> dict[str, str]:
         """Fallback model per primary model: each of the two models covers the other, and the
         main model covers one set for a step."""
@@ -592,15 +522,13 @@ class Settings(BaseSettings):
 
     def _step_model(self, step: ModelStep) -> tuple[str, str]:
         """The model and the effort set for `step`; "" for what is not set."""
-        if self.model_provider != "anthropic":
-            return "", ""
         model, _, effort = self.anthropic_step_models.get(step, "").partition(":")
         return model, effort
 
     def model_for(self, step: ModelStep) -> str:
         """The model `step` asks first: the one set for it, else its role's."""
         role = {
-            "page_order": self.cheap_model,
+            "page_turn": PAGE_READER_MODEL,
             "page_reader": PAGE_READER_MODEL,
             "second_look": PAGE_READER_MODEL,
         }
@@ -622,21 +550,6 @@ class Settings(BaseSettings):
         if key is None or not key.get_secret_value().strip():
             raise ConfigError("ANTHROPIC_API_KEY is not set (put it in .env; never commit it)")
         return key.get_secret_value().strip()
-
-    def require_provider_key(self) -> str:
-        """The key of the selected provider (MODEL_PROVIDER); raises `ConfigError` if unset."""
-        if self.model_provider == "anthropic":
-            return self.require_anthropic_key()
-        return self.require_openai_key()
-
-    @property
-    def provider_key_name(self) -> str:
-        return "ANTHROPIC_API_KEY" if self.model_provider == "anthropic" else "OPENAI_API_KEY"
-
-    def require_openai_key(self) -> str:
-        if self.openai_api_key is None or not self.openai_api_key.get_secret_value():
-            raise ConfigError("OPENAI_API_KEY is not set (put it in .env; never commit it)")
-        return self.openai_api_key.get_secret_value()
 
     def production_profile(self) -> Settings:
         """These settings with every behaviour setting at its production value (the production
@@ -668,7 +581,7 @@ class Settings(BaseSettings):
                 ("SESSION_SECRET", self.session_secret),
                 ("GOOGLE_CLIENT_ID", self.google_client_id),
                 ("GOOGLE_CLIENT_SECRET", self.google_client_secret),
-                (self.provider_key_name, self.provider_key()),
+                ("ANTHROPIC_API_KEY", self.anthropic_api_key),
                 ("CONTACT_EMAIL", self.contact_email),
             ]
             if _blank(value)
@@ -708,9 +621,6 @@ class Settings(BaseSettings):
 
         check_start(self, profile)
 
-    def provider_key(self) -> SecretStr | None:
-        return self.anthropic_api_key if self.model_provider == "anthropic" else self.openai_api_key
-
     def _check_microsoft(self) -> None:
         """A client id needs its secret; a secret needs the tenants it may sign in from
         (an empty list would quietly turn the sign-in off); tenants are directory ids."""
@@ -745,33 +655,14 @@ def get_settings() -> Settings:
     return Settings()
 
 
-def with_provider(
-    base: Settings,
-    provider: Provider | None = None,
-    *,
-    main_model: str | None = None,
-    cheap_model: str | None = None,
+def with_models(
+    base: Settings, *, main_model: str | None = None, cheap_model: str | None = None
 ) -> Settings:
-    """`base` with another provider and/or other role models, for one eval run.
-
-    `main_model` and `cheap_model` name models of the provider the result uses. Everything
-    else (keys, limits, flags) is copied. With no change asked for, `base` itself is returned.
-    """
-    if provider is None and main_model is None and cheap_model is None:
+    """`base` with other role models, for one eval run; `base` itself with none asked for."""
+    chosen = {"anthropic_main_model": main_model, "anthropic_cheap_model": cheap_model}
+    chosen = {name: model for name, model in chosen.items() if model}
+    if not chosen:
         return base
-    chosen = provider or base.model_provider
-    # A cap that was only a provider default is left out, so the new provider's applies.
-    unset = {n for n in PROVIDER_LIMIT_DEFAULTS["openai"] if n not in base.model_fields_set}
-    values = base.model_dump(exclude={"main_model", "cheap_model"} | unset)
-    values["model_provider"] = chosen
-    if chosen == "anthropic":
-        if main_model:
-            values["anthropic_main_model"] = main_model
-        if cheap_model:
-            values["anthropic_cheap_model"] = cheap_model
-    else:
-        if main_model:
-            values["main_model"] = main_model
-        if cheap_model:
-            values["cheap_model"] = cheap_model
+    values: dict[str, Any] = base.model_dump()
+    values |= chosen
     return Settings(**values)

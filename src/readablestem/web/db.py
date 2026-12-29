@@ -188,9 +188,9 @@ class Job(Base):
     # (`pipeline.language.LANGUAGE_NAMES`), NULL for "Detect it". It is the document's language,
     # stated (`ConversionOptions.language`, read by `web.notation.conversion_options`).
     language: Mapped[str | None] = mapped_column(String(16))
-    # The upload form's "Convert scanned or handwritten pages": the pages `page_type` calls
-    # scanned or handwritten are read from a picture of the page (ADR 0007) and the job's spend
-    # cap allows for it (`web.worker.job_caps`). Without it they are kept as pictures.
+    # The upload's check found pages that are scanned or handwritten, or could not tell: they are
+    # read from a picture of the page (ADR 0007), as in every document, and the job's spend
+    # cap allows for it (`web.worker.job_caps`). Until 2026-12-29 it was the upload form's box.
     image_pages: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     # One part of a larger file converted in parts (T3-3, `web.routes.parts`): the id of the
     # waiting file it was cut from (the same for every part, not a foreign key: the waiting
@@ -203,7 +203,7 @@ class Job(Base):
     is_sample: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     # What the documents list needs from `result_json`, kept beside it so the list (polled
     # every few seconds while anything converts) never loads a result's fixes: the decisions
-    # still open (a heading group is one) and the title. Both are set whenever `result_json`
+    # still open (a group is one) and the title. Both are set whenever `result_json`
     # is assigned (`_keep_list_facts`); NULL on a row from before they existed, which the
     # list fills in on first sight (`web.documents`). Document-derived: deleted with the job.
     open_decisions: Mapped[int | None] = mapped_column(Integer)
@@ -222,7 +222,7 @@ class Job(Base):
     html_version: Mapped[int | None] = mapped_column(Integer)
     # A review write changes `result_json` at once and the HTML file only when somebody
     # asks for it (download, view, the job page), so a run of review clicks costs one
-    # render, not one each (`web.routes.jobs.current_file`). True: `html` and the checks in
+    # render, not one each (`web.routes.files.current_file`). True: `html` and the checks in
     # `result_json` are from before the last review write.
     html_stale: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     # Which crop each picture inside `html` was made from, by hashes only
@@ -294,7 +294,7 @@ class Job(Base):
         the conversion. A first conversion's file is marked out of date when no page was made
         before it was stored (it is then the conversion's own, without its version line and with
         its pictures only named: `figure_images.filled`), or when something it says, such as the
-        title, changed while the page was made (`web.finished_page`). `routes.jobs.current_file`
+        title, changed while the page was made (`web.finished_page`). `routes.files.current_file`
         makes it again either way."""
         return not self.html_stale or (self.output_version or 1) == 1
 
@@ -390,12 +390,11 @@ def upload_of(session: Session, job_id: str) -> bytes | None:
 
 
 class StepRecord(Base):
-    """A finished model step of a job, kept so "Try again" does not pay for it twice (T3-1,
-    `web.step_cache`). For an element's step, `element_id` is the element, `input_key` is
-    `pipeline.run.step_key` (what the fix depends on) and `fix_json` is the `Fix`. For an
-    answer about a whole page, `element_id` is "q:" and the start of `input_key`, which is
-    `models.question.question_key` (the question), and `fix_json` is the model's answer with
-    its call record. Document-derived: deleted with the job."""
+    """An answer of the model that a job paid for, kept so that no later try pays for it twice
+    (T3-1, `web.step_cache`). `input_key` is `models.question.question_key` (the question),
+    `element_id` is "q:" and its start, and `fix_json` is the answer with its call record. (Rows a
+    release before 2026-12-29 wrote for an element's step, under the element's id, are never read
+    again and leave with their job.) Document-derived: deleted with the job."""
 
     __tablename__ = "step_records"
 
@@ -507,7 +506,7 @@ class JobShare(Base):
     in with, lower-cased, and what they may do ("view" or "review"). The owner is the only one
     who can add, change or remove a row. There is no expiry of its own: the row goes with the
     document (`ops.retention.delete_jobs`), and a document past its retention time is
-    refused to everyone before any share is read (`routes.jobs.job_access`)."""
+    refused to everyone before any share is read (`routes.job_access.job_access`)."""
 
     __tablename__ = "job_shares"
     __table_args__ = (UniqueConstraint("job_id", "email", name="uq_job_share_person"),)
@@ -663,14 +662,13 @@ class PendingUpload(Base):
     )
     exam_mode: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     language: Mapped[str | None] = mapped_column(String(16))  # as `Job.language`
+    # Not written since 2026-12-29, as `scans_json` below: scanned and handwritten pages are always
+    # read, so nothing waits for a choice about them. The columns can go in a later migration.
     image_pages: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     retention_mode: Mapped[str] = mapped_column(String(8), default="day", server_default="day")
     # The census of a Word or PowerPoint file made into this PDF (`Job.office_json`), handed to
     # every part cut from it.
     office_json: Mapped[dict | None] = mapped_column(JSON)
-    # The scanned and handwritten pages the probe counted (`page_type.ImagePageCount` as a
-    # dict) when the box was not checked: the chooser says them (`routes.jobs.scans_note`), and
-    # for a file within the limits with most pages of that kind it asks what to do with them.
     scans_json: Mapped[dict | None] = mapped_column(JSON)
     # The 0-based pages already sent to be converted, so the rest can be chosen later.
     done_pages: Mapped[list] = mapped_column(JSON, default=list)
@@ -681,7 +679,7 @@ class PendingUpload(Base):
 class UploadResult(Base):
     """What became of each file of an upload of several files (T3-4), kept for a short time
     so the answer is a page that can be opened again (a redirect to
-    `GET /app/upload/{id}`) instead of a POST response a refresh would send again. Holds
+    `GET /app/batch/{id}`) instead of a POST response a refresh would send again. Holds
     file names, so it is document-derived: deleted at `retain_until`, with the person
     (`ops.retention`). `items` is a list of objects (`web.upload_result`)."""
 
@@ -880,10 +878,11 @@ class LinkedEmail(Base):
 
 class RequestToken(Base):
     """One submitted form, so a repeat of it is answered with what the first one got
-    (`web.forms`, the one submit rule). `token` is the random value the form was drawn
-    with; `route` the form's key in `web.forms.FORMS`; `outcome` the answer: the status,
-    the redirect target and the one-time notices (content-free, like every notice), NULL
-    while the request that wrote the row is still finishing. No document content.
+    (`web.forms`, the one submit rule). `token` is made from the random value the form was
+    drawn with and the fields sent; `route` is the form's key in `web.forms.FORMS`; `outcome`
+    the answer: the status, the redirect target and the one-time notices (content-free, like
+    every notice), NULL while the request that wrote the row is still finishing. No document
+    content.
 
     Deleted when the person's session ends (sign-out, blocked, removed), with the account,
     and by the hourly purge once older than a session can live. The one row without a user

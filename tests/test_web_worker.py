@@ -32,7 +32,7 @@ from readablestem.core.budget import BudgetExceeded
 from readablestem.core.types import ConversionOutput, TagFacts
 from readablestem.models.base import VisionRequest, send_timeout_s
 from readablestem.pipeline import page_reader
-from readablestem.pipeline.layout import LayoutError
+from readablestem.pipeline.pdf_pages import PdfRefused
 from readablestem.web import worker as worker_module
 from readablestem.web.db import Blob, Job, User, session_scope, utcnow
 from readablestem.web.worker import (
@@ -193,9 +193,10 @@ def test_a_worker_leaves_what_the_other_one_of_its_process_is_converting(env):
 @pytest.mark.parametrize(
     ("exc", "code"),
     [
-        (LayoutError("encrypted", "SECRET-DOC-TEXT cannot decrypt"), "encrypted"),
-        (LayoutError("Weird Code with SECRET-DOC-TEXT", "x"), "layout_error"),
+        (PdfRefused("encrypted", "SECRET-DOC-TEXT cannot decrypt"), "encrypted"),
+        (PdfRefused("Weird Code with SECRET-DOC-TEXT", "x"), "layout_error"),
         (BudgetExceeded("daily", "daily spend cap $5.00 reached"), "budget_daily"),
+        (BudgetExceeded("daily_share", "the account's share is used"), "budget_daily_share"),
         (RuntimeError("SECRET-DOC-TEXT \\SECRETLATEX broke"), "internal_error"),
     ],
 )
@@ -316,7 +317,7 @@ def test_deleting_a_running_job_stops_its_model_calls_at_once(env, caplog):
 
 def test_the_shortest_job_outlasts_the_longest_call_of_its_page():
     """A call that never answers gives up before the job does: it costs its page, not the file."""
-    settings = Settings(_env_file=None, feature_page_reader=True)  # type: ignore[call-arg]
+    settings = Settings(_env_file=None)  # type: ignore[call-arg]
     call = send_timeout_s(settings.model_timeout_s, page_reader.MAX_OUTPUT_TOKENS)
     assert worker_module.job_time_limit_s(1, settings) > call
 

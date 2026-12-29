@@ -49,11 +49,9 @@
   <h2 id="account-limits">Daily limits</h2>
   <div>
   <dl class="limits-list">
-    {% if pages_covered is not none %}<div><dt>Left today</dt><dd>{{ covered_phrase(pages_covered) }}</dd></div>{% endif %}
-    <div><dt>Pages</dt><dd>{% if page_quota is none %}No limit set.{% else %}{{ allowance(page_quota - pages_left, page_quota, "page", next_reset) }}{% endif %}</dd></div>
+    <div><dt>Pages</dt><dd>{{ pages_today(pages_covered, page_quota, pages_left, next_reset) }}</dd></div>
     {% if reread_allowance %}<div><dt>{{ strings.MODEL_READS_TODAY }}</dt><dd>{{ allowance(rereads_used, reread_allowance, "request", next_reset) }}</dd></div>{% endif %}
   </dl>
-  <p class="hint">{{ PAGES_RULE }}</p>
   </div>
 </section>
 

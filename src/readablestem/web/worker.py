@@ -83,7 +83,7 @@ workers or instances:
   (`PROGRESS_WRITE_S`), only while this attempt owns the job; a requeued job starts
   again from none.
 
-Failures become `Job.error_code` categories: `LayoutError.code`, "budget_<scope>",
+Failures become `Job.error_code` categories: `PdfRefused.code`, "budget_<scope>",
 "timeout", "conversion_crashed", "conversion_oom", "conversion_interrupted", "store_failed",
 "result_too_large", "model_not_configured" or "internal_error". A finished job
 can carry a code too (`result_outcome`): "budget_<scope>" when a spend cap stopped model
@@ -136,7 +136,7 @@ from readablestem.core.types import (
     StepFacts,
     TagFacts,
 )
-from readablestem.models.base import failing_for, send_timeout_s
+from readablestem.models.base import rate_gate, send_timeout_s
 from readablestem.observability.logging import job_log_context
 from readablestem.ops import limits
 from readablestem.pipeline import page_reader, page_reader_figures, second_look
@@ -152,6 +152,7 @@ from readablestem.web import (
     older_facts,
     outcome,
     provider_health,
+    retention,
     states,
     step_facts,
 )
@@ -166,6 +167,7 @@ from readablestem.web.db import (
     ReviewEdit,
     User,
     db_safe,
+    new_id,
     session_scope,
     stored_crops,
     upload_of,
@@ -208,9 +210,8 @@ DEFAULT_LEASE_S = 120.0
 # Time limit for one conversion: a base (layout, assembly, a slow start) plus a share per
 # page for the model calls, with retries and fallback. Generous for real documents; it is
 # there so a hung conversion cannot hold the worker for ever. Not a setting yet; tune it
-# here. Measured on 1 vCPU (docs/deploy.md, "Sizing"): 30 dense pages on Claude took 42-51 s
-# (1.4-1.7 s a page; 3.6 s a page median and 5.7 at most on OpenAI), so 30 pages get 18
-# minutes, 20 times the measurement and 6 times the slowest page rate seen. It was 300 s
+# here. Measured on 1 vCPU: 30 dense pages on Claude took 42-51 s
+# (1.4-1.7 s a page), so 30 pages get 18 minutes, 20 times the measurement. It was 300 s
 # plus 90 s a page (50 minutes for 30 pages), which would hold a worker that long.
 JOB_BASE_S = 180.0
 JOB_PER_PAGE_S = 30.0
@@ -267,7 +268,7 @@ _CODE = re.compile(r"^[a-z][a-z0-9_]{0,47}$")
 # Float sums of many small costs drift by ~1e-16; this keeps an exact fit under a cap.
 _EPSILON = 1e-9
 # Codes a finished (DONE) job can carry; see `result_outcome`.
-BUDGET_STOPS = frozenset({"budget_daily", "budget_job_usd", "budget_job_calls"})
+BUDGET_STOPS = states.RETRYABLE_STOPS | states.LIMIT_STOPS
 SCANNED_PAGES = "scanned_pages"  # before page types: some pages were only scanned images
 PAGES_NOT_CONVERTED = "pages_not_converted"
 # Live progress is written to the job row at most this often (seconds), apart from a
@@ -311,7 +312,7 @@ def default_client_factory(settings: Settings, budget: JobBudget) -> VisionClien
 
     With FAKE_MODELS=true (dev and test only; `Settings.check_production` refuses it in
     production) the offline client answers instead, still charging `budget`, so the app
-    can be tried end to end without an OpenAI key.
+    can be tried end to end without an API key.
 
     With MODEL_ANSWERS_FILE (dev and test only) the real client sits behind the file of
     recorded answers: a recorded request is answered from it at no cost, any other is asked
@@ -339,15 +340,15 @@ def default_client_factory(settings: Settings, budget: JobBudget) -> VisionClien
 
 def error_code_for(exc: BaseException) -> str:
     """Category code for a failed job. Never derived from the exception message."""
-    from readablestem.pipeline.layout import LayoutError
+    from readablestem.pipeline.pdf_pages import PdfRefused
 
-    if isinstance(exc, LayoutError):
+    if isinstance(exc, PdfRefused):
         code = str(exc.code)
         return code if _CODE.match(code) else "layout_error"
     if isinstance(exc, BudgetExceeded):
         scope = str(exc.scope)
         return f"budget_{scope}" if _CODE.match(scope) else "budget_exceeded"
-    if isinstance(exc, ConfigError):  # e.g. no OpenAI key: every job would fail the same way
+    if isinstance(exc, ConfigError):  # e.g. no API key: every job would fail the same way
         return "model_not_configured"
     if isinstance(exc, ConversionFailed):  # the child crashed, ran out of memory or of time
         return exc.code
@@ -402,8 +403,8 @@ def job_time_limit_s(page_count: int, settings: Settings) -> float:
     that hangs costs its own page or figure, never the document."""
     pages = page_count if page_count > 0 else settings.max_pages_per_job
     slow = {
-        page_reader: settings.feature_page_reader,
-        page_reader_figures: settings.feature_page_reader,
+        page_reader: True,
+        page_reader_figures: True,
         second_look: settings.feature_second_look,
     }
     calls = sum(
@@ -420,8 +421,8 @@ def job_caps(settings: Settings, page_count: int, image_pages: bool = False) -> 
     limit on figures per page) could use a long document's whole allowance, and a user's
     daily page quota would not bound what they can spend in a day.
 
-    A job that asked for its scanned and handwritten pages to be converted (`Job.image_pages`,
-    ADR 0007) reads them with the main model, which costs several times a typed page: its dollar
+    A document that may have scanned or handwritten pages (`Job.image_pages`, ADR 0007) costs
+    several times a typed one, since the main model reads them: its dollar
     cap is `IMAGE_PAGES_USD_PER_PAGE` a page of the document, at most `IMAGE_PAGES_MAX_USD_PER_JOB`,
     when that is more than the ordinary cap. The daily cap and the open-tier pool still bound the
     spend as they do any job's (`_guard_for`).
@@ -521,7 +522,7 @@ class _Attempt:
     # Whether a stop has given this attempt back (`Worker.stop`), and the lock it is done under.
     given_back: bool = False
     giving_back: threading.Lock = field(default_factory=threading.Lock)
-    # The finished steps kept for this job (T3-1); None for a converter that takes none.
+    # The model's answers kept for this job (T3-1); None for a converter that takes none.
     step_cache: DbStepCache | None = None
     # When the attempt began and when its conversion ended (`time.monotonic`), and the
     # step facts stored with its result (`Worker._facts`).
@@ -535,6 +536,9 @@ class _Attempt:
     # The course symbols this attempt's conversion was handed (`_converter_kwargs`), kept with
     # the result (`web.notation.applied_record`). User content: never logged.
     notation: list[NotationEntry] = field(default_factory=list)
+    # The upload with its scanned pages upright, when the conversion turned any
+    # (`ConversionOutput.turned_pdf`): what the job's file is about to be.
+    turned_pdf: bytes | None = None
     # Whether each region carry-over asks about looks the same in the earlier file and the new
     # one, drawn before the result is stored (`Worker._compare_ahead`), keyed by (page, box).
     compared: dict[tuple[int, carry_edits.Box | None], bool] = field(default_factory=dict)
@@ -1147,8 +1151,8 @@ class Worker:
         if _accepts(self.converter, "stage_progress"):
             kwargs["stage_progress"] = attempt.stage_progress
 
-        # step_cache: the job's finished model steps (T3-1). A try-again asks the model only
-        # for what the earlier tries did not finish, and for the pages no other document of the
+        # step_cache: the model's answers this job has (T3-1). A try-again asks the model only
+        # for what the earlier tries did not get, and what no other document of the
         # same person has the answer to.
         if _accepts(self.converter, "step_cache"):
             attempt.step_cache = DbStepCache(
@@ -1166,10 +1170,8 @@ class Worker:
         if _accepts(self.converter, "tag_observer"):
             kwargs["tag_observer"] = lambda facts: setattr(attempt, "tags", facts)
 
-        # concurrency: `MODEL_CONCURRENCY` steps at once, fewer when what is left of the
-        # job's cap or of today's cap could not hold that many reservations.
         if _accepts(self.converter, "concurrency"):
-            kwargs["concurrency"] = self._concurrency(attempt)
+            kwargs["concurrency"] = self.settings.model_concurrency
 
         # cancelled, limit_s: a converter that runs in a child process (`web.isolated_convert`)
         # kills it as soon as the attempt is cancelled (deleted, taken over, shutdown or past
@@ -1185,29 +1187,6 @@ class Worker:
             kwargs["pictures_by_name"] = True
 
         return kwargs
-
-    def _concurrency(self, attempt: _Attempt) -> int:
-        """Steps this attempt may run at once (`ops.limits.affordable_concurrency`)."""
-        from readablestem.ops.limits import affordable_concurrency
-
-        daily_left: float | None = None
-        snapshot = getattr(self.guard, "snapshot", None)
-        if callable(snapshot):
-            try:
-                taken = snapshot()
-                daily_left = taken.remaining_for(attempt.pool)
-                own_left = getattr(self.guard, "left_for_person", None)
-                if attempt.pool and attempt.user_id and callable(own_left):
-                    own = own_left(attempt.user_id)
-                    daily_left = min((x for x in (daily_left, own) if x is not None), default=None)
-            except Exception as exc:  # the settings' number is the answer without a snapshot
-                log_exception(logger, "concurrency_snapshot_failed", exc)
-        return affordable_concurrency(
-            self.settings,
-            budget_usd=attempt.left_usd,
-            daily_left_usd=daily_left,
-            largest_usd=self._largest_usd,
-        )
 
     # ------------------------------------------------------------------ live progress
 
@@ -1294,7 +1273,11 @@ class Worker:
         deadline = time.monotonic() + limit_s
         while (remaining := deadline - time.monotonic()) > 0:
             # (nothing is read while the service does not answer, so a person may well cancel then)
-            every = min(self.lease_s / 3, OUTAGE_BEAT_S) if failing_for() else self.lease_s / 3
+            every = (
+                min(self.lease_s / 3, OUTAGE_BEAT_S)
+                if rate_gate().failing_for()
+                else self.lease_s / 3
+            )
             thread.join(timeout=min(every, remaining))
             if not thread.is_alive():
                 return True
@@ -1303,7 +1286,7 @@ class Worker:
             else:
                 self._beat(attempt)
                 # (every worker thread may be converting, and then none polls `provider_closed`)
-                if failing_for() and HEALTH.is_down() and HEALTH.may_ask():
+                if rate_gate().failing_for() and HEALTH.is_down() and HEALTH.may_ask():
                     threading.Thread(target=self._ask_provider, daemon=True).start()
         return not thread.is_alive()
 
@@ -1484,6 +1467,7 @@ class Worker:
 
     def _store(self, attempt: _Attempt, output: ConversionOutput, seconds: float) -> str:
         job_id = attempt.claim.job_id
+        attempt.turned_pdf = output.turned_pdf
         attempt.compared = self._compare_ahead(attempt)
         attempt.page = self._page_ahead(attempt, output)
         self._beat(attempt)  # a Cancel pressed since the last beat ends it here, not as "done"
@@ -1564,6 +1548,8 @@ class Worker:
             ):
                 return False
             self._settle(session, job, attempt, result, output.crops)
+            if output.turned_pdf is not None:
+                self._replace_upload(session, job.id, output.turned_pdf)
             job.opened_at = None  # nobody has seen this one yet
             page = attempt.page
             if page is not None and page.inputs == self._page_inputs(session, job, output.crops):
@@ -1578,8 +1564,8 @@ class Worker:
             # The row already counts every reservation (`_hold_on_job`) and is not set to a total
             # worked out here: the attempt before may have settled on it since this one began.
             # What a converter reports beyond what went through the budget (a test fake) is
-            # added. The steps given back by the cache cost this much when they were first run:
-            # it is already on the row, and in the result's totals again.
+            # added. The answers given back by the cache cost this much when they were first asked
+            # for: it is already on the row, and in the result's totals again.
             cache = attempt.step_cache
             reused_usd = cache.reused_usd if cache is not None else 0.0
             reused_calls = cache.reused_calls if cache is not None else 0
@@ -1594,14 +1580,16 @@ class Worker:
             job.pages_done = job.page_count
             job.status = JobStatus.DONE
             job.error_code = code
+            if job.before_run is not None:  # more of a finished document was converted
+                retention.restart_clock(job, self.settings, self.clock())
             job.before_run = None  # the file from before this run is replaced, in this commit
             attempt.facts = self._facts(attempt, job, output)
             if attempt.facts is not None:
                 step_facts.keep(session, job.id, attempt.facts)
             job.finished_at = self.clock()
             job.lease_until = None
-            # Finished steps are only kept for a result that "Try again" can still improve; page
-            # answers stay for "Convert it again" too (`step_cache.forget`).
+            # The answers stay for a result that "Try again" can still improve, and from their
+            # day for "Convert it again" too (`step_cache.forget`).
             if not retry_rules.offer(
                 status=JobStatus.DONE,
                 error_code=code,
@@ -1612,6 +1600,20 @@ class Worker:
         if attempt.step_cache is not None:
             attempt.step_cache.log_reuse()
         return True
+
+    @staticmethod
+    def _replace_upload(session: Session, job_id: str, turned: bytes) -> None:
+        """The upload with its scanned pages upright, in its place: the result's boxes are in
+        these pages, and a later run reads them as this one did. It is a new row to whoever keeps
+        pictures by the upload's id (`page_images.render_region`). `moved_sha256` stays that of
+        the file as it was uploaded: it vouches for no other bytes (`upload_of`), and tells the
+        same file uploaded again (`step_cache.DbStepCache`)."""
+        session.execute(
+            update(Blob)
+            .where(Blob.job_id == job_id, Blob.kind == "upload")
+            .values(id=new_id(), content=turned)
+            .execution_options(synchronize_session=False)
+        )
 
     def _settle(
         self,
@@ -1717,7 +1719,7 @@ class Worker:
         self, session: Session, job: Job, crops: dict[str, bytes], *, ahead: bool = False
     ) -> finished_page.PageInputs:
         """What the file of `job` is made from, once `_settle` has run on it: what
-        `routes.jobs._remade` would read of the stored row."""
+        `routes.files._remade` would read of the stored row."""
         from readablestem.web import output as output_rules
         from readablestem.web.views import last_decision
 
@@ -1858,9 +1860,9 @@ class Worker:
 
         The document last opened or finished comes first. Each is tried once: one that fails, that
         changes meanwhile, or whose state in the list the new file would change, is left as it is
-        for the person who opens it (`routes.jobs.current_file`). One cut short by a job is taken up
-        again. When none is left nothing is read any more until the next start: this process
-        makes no older files."""
+        for the person who opens it (`routes.files.current_file`). One cut short by a job is
+        taken up again. When none is left nothing is read any more until the next start: this
+        process makes no older files."""
         if not self._older_left or not self._at_rest():
             return False
         with session_scope(self.factory) as session:
@@ -1931,14 +1933,15 @@ class Worker:
     ) -> Earlier | None:
         """The result whose decisions this one inherits, with its crops, or None.
 
-        A job being tried again inherits from its own earlier result (T3-1: the decisions
-        made on a partly converted document survive "Convert the missing items"). Else the
+        A job converted again inherits from its own earlier result, which it has until the new
+        one is stored (T3-1: the decisions made on a partly converted document survive "Convert
+        the missing items"). Else the
         earlier version the upload said it revises (T3-2, `web.carry`), if it is still the
         owner's, finished and not past its deletion time. When it is not (deleted, or past
         its time, while this one waited or converted) the snapshot taken at the upload is
         used (`web.carry_snapshot`); it is removed here either way, its use being over, unless
         `keep_snapshot` (a look ahead of the store, `_compare_ahead`)."""
-        if (job.retries or job.rerun_version) and job.result_json:
+        if job.result_json:
             source, own = job, True
         elif job.revises_job_id:
             source, own = session.get(Job, job.revises_job_id), False
@@ -1973,12 +1976,14 @@ class Worker:
                 earlier = (
                     None if job is None else self._earlier_version(session, job, keep_snapshot=True)
                 )
-                if job is None or earlier is None or earlier.own:
+                if job is None or earlier is None:
                     return answers
+                if earlier.own and attempt.turned_pdf is None:
+                    return answers  # the same file: nothing to draw
                 regions = carry_edits.regions_compared(
                     carry_edits.with_omitted_back(earlier.result)
                 )
-                compared = self._unchanged(session, job, earlier, regions)
+                compared = self._unchanged(session, job, earlier, regions, attempt.turned_pdf)
             beaten = time.monotonic()
             for region, same in zip(regions, compared, strict=True):
                 answers[region] = same
@@ -1997,17 +2002,32 @@ class Worker:
         job: Job,
         earlier: Earlier,
         regions: Sequence[carry_snapshot.Region],
+        turned_pdf: bytes | None,
     ) -> Iterator[bool]:
         """Does each region (a page, or a box on it) look the same in the earlier file and in the
-        new one? A try-again is the same file, so yes. Else both are drawn the same way, each by
-        one child process (two at once, as the review screen may have), and the pictures
-        compared as they come; a file that cannot be read, or a drawing that fails, is "no"."""
-        if earlier.own:
-            return itertools.repeat(True, len(regions))
-        new_pdf = self._upload_of(session, job.id)
+        new one? Both are drawn the same way, each by one child process (two at once, as the
+        review screen may have), and the pictures compared as they come; a file that cannot be
+        read, or a drawing that fails, is "no". `turned_pdf`: the new file as this run is about to
+        store it (`_replace_upload`).
+
+        A try-again, or the same file uploaded again, needs no drawing: yes. Unless this run turned
+        pages of it upright: a page is still the same page, and a box holds only on a page that was
+        not turned (drawn from the file as it lay, which the job still has)."""
+        if earlier.own or earlier.same_file:
+            if turned_pdf is None:
+                return itertools.repeat(True, len(regions))
+            boxed = [(page, None) for page, box in regions if box is not None]
+            as_it_lay = self._drawn_alike(self._upload_of(session, job.id), turned_pdf, boxed)
+            return (box is None or next(as_it_lay) for _, box in regions)
+        new_pdf = turned_pdf or self._upload_of(session, job.id)
         if earlier.looks is not None:  # a snapshot: the earlier PDF is not kept with it
             return carry_snapshot.unchanged_after(earlier, new_pdf, regions)
-        old_pdf = self._upload_of(session, earlier.source_id)
+        return self._drawn_alike(self._upload_of(session, earlier.source_id), new_pdf, regions)
+
+    @staticmethod
+    def _drawn_alike(
+        old_pdf: bytes | None, new_pdf: bytes | None, regions: Sequence[carry_snapshot.Region]
+    ) -> Iterator[bool]:
         if new_pdf is None or old_pdf is None or new_pdf == old_pdf:
             return itertools.repeat(new_pdf is not None and new_pdf == old_pdf, len(regions))
         drawn = (carry_snapshot.looks_of(pdf, regions) for pdf in (old_pdf, new_pdf))
@@ -2049,7 +2069,9 @@ class Worker:
                 # Drawn ahead (`_compare_ahead`), or now for a region not drawn then.
                 if (page, box) in compared:
                     return compared[(page, box)]
-                return next(self._unchanged(session, job, earlier, [(page, box)]))
+                return next(
+                    self._unchanged(session, job, earlier, [(page, box)], attempt.turned_pdf)
+                )
 
             edits = carry_edits.carry_structure(
                 old,
@@ -2234,23 +2256,11 @@ class Worker:
         # by attempt (`release_holds(attempts=...)`), so a hold that has no attempt (made by a
         # 0.5.26 attempt, or by a re-read) is not matched then and waits for its age.
         self.release_holds(older_than_s=self.stale_hold_s())
-        # A conversion child that cannot start (a missing library, an unreadable model
-        # file) would fail every job as "conversion_unavailable": say so once, now.
+        # A conversion child that cannot start (a missing library) would fail
+        # every job as "conversion_unavailable": say so once, now.
         if self.settings.env == "prod" and self.converter is convert_isolated:
             threading.Thread(
                 target=self_check, name="readablestem-child-check", daemon=True
-            ).start()
-        # (Not when conversions run in a child process: it loads its own models, and a copy
-        # here would only take memory.)
-        if (
-            self.settings.env == "prod"
-            and self.settings.preload_table_models
-            and self.converter is not convert_isolated
-        ):
-            from readablestem.pipeline import tables
-
-            threading.Thread(
-                target=tables.preload, name="readablestem-preload", daemon=True
             ).start()
 
     def wake(self) -> None:

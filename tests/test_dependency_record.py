@@ -136,8 +136,6 @@ def importers(module: str) -> set[str]:
 @pytest.mark.parametrize(
     ("module", "allowed"),
     [
-        # The AGPL layout add-on is accepted for table proposals and for nothing else.
-        ("pymupdf.layout", {"pipeline/tables.py"}),
         # A development package the image does not ship: no product module loads it (the gold
         # builder that did was removed).
         ("lxml", set()),

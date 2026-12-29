@@ -1,6 +1,6 @@
 """Figure images in the student file, re-encoded so the file stays small (UX review MF23).
 
-The crops are PNGs rendered at about 200 dpi (`layout.crop`), which suits the review
+The crops are PNGs rendered at about 200 dpi (`pdf_pages.crop`), which suits the review
 screen and the models but makes a heavy file for students: the seven figures of the
 public demo (OpenStax Physics 2.3) were 1.7 MB of the 2.3 MB file, about 17 s to load
 on slow 4G. Only the image written into the student file changes here; the stored crops,
@@ -96,9 +96,9 @@ _DATA_URI = re.compile(r'src="data:(image/(?:png|jpeg));base64,([A-Za-z0-9+/=]+)
 def _lock() -> contextlib.AbstractContextManager[object]:
     """PyMuPDF is not thread-safe: hold layout's lock, like every other PyMuPDF call (the
     web app re-renders on request threads while its worker may be cropping)."""
-    from readablestem.pipeline import layout
+    from readablestem.pipeline import pdf_pages
 
-    return layout._LOCK
+    return pdf_pages._LOCK
 
 
 def clear_cache() -> None:

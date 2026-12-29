@@ -56,7 +56,7 @@ Postgres, a cron service and a backup service, described in `.railway/railway.ts
 [deploy-railway.md](../deploy-railway.md)). The uptime check with an email alert is now the
 weekly GitHub `uptime.yml` plus Railway's project notifications, and the Google Cloud billing
 row above does not apply to production. Production uses the Anthropic provider (see the update
-in ADR 0002). The Cloud Run guide ([deploy.md](../deploy.md)) stays as an alternative.
+in ADR 0002). There is no Cloud Run guide any more; the settings of any host are in the Railway one.
 
 **Update (2026-11-04).** What production does today differs from the plan above in these ways. The uptime checks are GitHub's `uptime.yml` (`/readyz` every 5 minutes; `/healthz/ops` and `/demo` every 3 hours), not a weekly run. Tables, long figure descriptions, course-notation memory, image pages (scanned and handwritten pages, opt-in per upload, ADR 0007) and several equation checks are on in production; the list is in [deploy-railway.md](../deploy-railway.md), "Feature flags in production". Microsoft sign-in for set-up universities and an open sign-up mode with lower limits for self-signed-up accounts exist ([web.md](../web.md), "Sign-up modes and access tiers"). Word and PowerPoint input exists where the image has LibreOffice, which production's image does not. LaTeX source (ADR 0008) is on in production since 2026-11-04 13:53 UTC (a `.tex` file or a zip of a project, converted by LaTeXML in a sandbox); Beamer source and zips of several documents are built and off. The repository is public, which the AGPL source offer needed (ADR 0003).
 
@@ -64,7 +64,7 @@ in ADR 0002). The Cloud Run guide ([deploy.md](../deploy.md)) stays as an altern
 
 | Question | Outcome |
 |---|---|
-| Tables in the beta? | Out for 2026 and listed on the known-limits page. The code exists behind `FEATURE_TABLES` (off). Later changed: on in production since the owner's decision of 2026-10-21 (docs/tables.md, "When it runs") |
+| Tables in the beta? | Out for 2026 and listed on the known-limits page. The code exists behind `FEATURE_TABLES` (off). Later changed: on in production since the owner's decision of 2026-10-21 (docs/tables.md as it was then) |
 | Model routing (cheap cases to a cheap model)? | Yes: ADR 0002 |
 | Fallback model per step? | Yes, each model is the other's fallback: ADR 0002 |
 | Hosting | Cloud Run, one service: ADR 0004 (moved to Railway, see its update) |
@@ -78,8 +78,8 @@ in ADR 0002). The Cloud Run guide ([deploy.md](../deploy.md)) stays as an altern
 | CC BY books still live: `physics` (high-school Physics), `statistics`, `introduction-intellectual-property`, `física-universitaria-volumen-1` (Spanish) | same |
 | Retired first editions are CC BY and still served by the archive (e.g. `college-physics`, `precalculus`, `college-algebra`, `algebra-and-trigonometry`, `intermediate-algebra`, `chemistry`, `introductory-statistics`) | same; `in_archive_release` column |
 | The sample in `data/gold/` (3 sections of `physics` ch. 2) is a pipeline smoke test, **not** the final gold-set choice | The gold-set page choice was left open |
-| OpenStax marks every bold vector with an `mstyle` wrapper (16 of the 30 sample equations). The scorer now pushes that style down to the tokens, so `\mathbf{d}` matches | `tests/test_equations.py`, `tests/test_gold_sample.py` |
-| With correct LaTeX for all 30 sample equations: exact_lenient 0.83 (25/30), exact_strict 0.43, mean TEDS 0.87. The 5 lenient misses are OpenStax operators inside text (`<mtext>time =</mtext>`) | `make eval-latex-check`; table in `docs/development.md` |
+| OpenStax marks every bold vector with an `mstyle` wrapper (16 of the 30 sample equations). The scorer now pushes that style down to the tokens, so `\mathbf{d}` matches | both tests are at the tag `evals-component-2026-12` |
+| With correct LaTeX for all 30 sample equations: exact_lenient 0.83 (25/30), exact_strict 0.43, mean TEDS 0.87. The 5 lenient misses are OpenStax operators inside text (`<mtext>time =</mtext>`) | `make eval-latex-check`, at the tag `evals-component-2026-12` |
 | latex2mathml 3.81.1 does not render `\begin{aligned}` as a table; `\begin{array}{rcl}` matches OpenStax's 3-column layout | checked locally 2026-10-06 |
 
 Open questions this raises (not legal advice; unverified until checked against OpenStax's

@@ -8,18 +8,13 @@ for this run, and `MAX_USD_PER_JOB` / `MAX_MODEL_CALLS_PER_JOB` cap the job. `--
 uses the offline fake model client instead (no API key, nothing billed); its answers are
 placeholders, so the HTML then opens with a note saying it is an offline test run.
 
-`--concurrency` is how many model steps run at once. Each one reserves its worst-case
-cost before its request is sent and settles to the real cost afterwards, so with a small
-`--max-usd` the concurrent reservations, not the spend, fill the cap: at 4 steps of about
-$0.02 worst case each, a $0.10 cap refused a call after $0.016 had been spent. Without the
-option the number is `MODEL_CONCURRENCY` (8), lowered to what the cap can hold
-(`ops.limits.affordable_concurrency`); given, it is used as it is (1 reserves one call at
-a time).
+`--concurrency` is how many model steps run at once (`MODEL_CONCURRENCY`, 16, without the
+option). Each one holds what it may cost before its request is sent and settles to the real
+cost afterwards; with a small `--max-usd` a step whose hold does not fit waits for another's.
 
-A real run checks its setup before converting anything: no API key for the provider
-(OPENAI_API_KEY, or ANTHROPIC_API_KEY with MODEL_PROVIDER=anthropic) or a model
-without a price is `error: ...` and exit 2. (WP1's client only reads the key on its first
-request; without this check, every equation and figure would just come back flagged.)
+A real run checks its setup before converting anything: no ANTHROPIC_API_KEY is `error: ...`
+and exit 2. (The client only reads the key on its first request; without this check, every
+equation and figure would just come back flagged.)
 
 The model's answers are kept for 7 days (`cli.kept_answers`), so the same file again, a file with
 one page changed or a run that was stopped asks only for what is missing. `--fresh` asks for
@@ -168,19 +163,14 @@ def _parse_pages(spec: str | None, page_count: int, path: Path) -> list[int] | N
 
 
 def _check_model_setup(settings: Settings) -> None:
-    """Fail before converting if a real run cannot make a single model call.
-
-    The real client reads the API key lazily and prices each request as it goes, so
-    neither problem would surface until the steps run, one element at a time.
-    """
+    """Fail before converting if a real run cannot make a single model call: the client reads
+    the API key on its first request, so the steps would fail one element at a time. (That each
+    model has a price is checked when the settings are read.)"""
     from readablestem.config import ConfigError
-    from readablestem.models.pricing import UnknownModelError, price_for
 
     try:
-        settings.require_provider_key()  # the key itself is not kept or printed
-        for model in dict.fromkeys([settings.main_model, settings.cheap_model]):
-            price_for(model)
-    except (ConfigError, UnknownModelError) as exc:
+        settings.require_anthropic_key()  # the key itself is not kept or printed
+    except ConfigError as exc:
         raise _CliError(_setup_message(exc)) from None
 
 
@@ -215,19 +205,19 @@ def _progress(done: int, total: int) -> None:
 def _says_why_it_waits() -> Generator[None]:
     """Within the block, a line on stderr when the model service does not answer and the requests
     wait for it (`models.base.next_send`), and one when the run goes on."""
-    from readablestem.models.base import LONG_OUTAGE_S, failing_for  # (slow to load)
+    from readablestem.models.base import LONG_OUTAGE_S, rate_gate  # (slow to load)
 
     ended = threading.Event()
 
     def watch() -> None:
         waiting = False
         while not ended.wait(1.0):
-            if not waiting and failing_for() >= WAIT_SAID_AFTER_S:
+            if not waiting and rate_gate().failing_for() >= WAIT_SAID_AFTER_S:
                 waiting = True
                 minutes = round(LONG_OUTAGE_S / 60)
                 text = f"The model service does not answer. Waiting up to {minutes} minutes for it."
                 print(f"{text} Ctrl+C stops.", file=sys.stderr, flush=True)
-            elif waiting and not failing_for():
+            elif waiting and not rate_gate().failing_for():
                 waiting = False
                 print("Going on.", file=sys.stderr, flush=True)
 
@@ -282,7 +272,7 @@ def _fix_table(output: ConversionOutput) -> list[str]:
 
 def _review_summary(fixes: list[Fix]) -> str:
     """'3 decisions needed (1 equation, 2 headings), 18 optional items': what the
-    review screen will ask for (a group of repeated headings is one decision)."""
+    review screen will ask for (a group is one decision)."""
     from readablestem.core import triage
 
     load = triage.review_load(fixes)
@@ -305,7 +295,6 @@ def _print_summary(
     paid_usd: float,
     kept: KeptAnswers,
     cap_usd: float,
-    concurrency: int,
 ) -> None:
     from readablestem.cli.kept_answers import KEPT_DAYS
     from readablestem.core.types import Kind
@@ -347,12 +336,6 @@ def _print_summary(
         stopped = sum(1 for r in reasons if r in budget)
         limits = ", ".join(f"{r}: {_BUDGET_LIMITS.get(r, 'spend limit')}" for r in budget)
         print(f"Budget:      stopped early ({limits}); {stopped} item(s) kept as originals")
-        if "budget_daily" in budget and not fake and concurrency > 1:
-            # Reservations of in-flight steps count against the cap until they settle.
-            print(
-                f"             {concurrency} steps at once each hold a worst-case "
-                "reservation; with a small --max-usd try --concurrency 1"
-            )
     print(f"Checks:      static {_check_summary(checks)}")
     if axe is not None:
         print(f"             axe-core {_axe_summary(axe)}")
@@ -415,10 +398,13 @@ def _convert(args: argparse.Namespace) -> int:
     from readablestem.core.childenv import limit_arenas
     from readablestem.pipeline.assemble import draft_banner, mark_draft
     from readablestem.pipeline.html_checks import axe_checks
-    from readablestem.pipeline.layout import LayoutError
+    from readablestem.pipeline.pdf_pages import PdfRefused
     from readablestem.pipeline.run import FATAL_ERRORS, convert_pdf
 
     settings = get_settings()
+    if "feature_image_pages" not in settings.model_fields_set:
+        # Scanned and handwritten pages are read, as on the site, unless the setting says no.
+        settings = settings.model_copy(update={"feature_image_pages": True})
     if not args.pdf.is_file():
         raise _CliError(f"PDF not found: {args.pdf}")
     # Without --out the file is named for the input; a draft's name ends in -draft, as a draft
@@ -444,17 +430,11 @@ def _convert(args: argparse.Namespace) -> int:
     cap_usd = settings.max_usd_per_job if args.fake else args.max_usd
     concurrency = args.concurrency
     if concurrency is None:
-        from readablestem.ops.limits import affordable_concurrency
-
-        concurrency = affordable_concurrency(
-            settings, budget_usd=min(cap_usd, settings.max_usd_per_job)
-        )
+        concurrency = settings.model_concurrency
     if not args.fake:
         from readablestem.ops.limits import run_cap_problem
 
-        if problem := run_cap_problem(
-            settings, min(cap_usd, settings.max_usd_per_job), concurrency
-        ):
+        if problem := run_cap_problem(settings, min(cap_usd, settings.max_usd_per_job)):
             raise _CliError(f"--max-usd: {problem}")
     guard = StoppableGuard(cap_usd=cap_usd)
     budget = JobBudget(
@@ -483,7 +463,7 @@ def _convert(args: argparse.Namespace) -> int:
             )
     except FATAL_ERRORS as exc:  # the client's own setup failed on its first request
         raise _CliError(_setup_message(exc)) from None
-    except LayoutError as exc:
+    except PdfRefused as exc:
         hint = (
             f" (more than MAX_PAGES_PER_JOB={settings.max_pages_per_job}; pick pages with --pages)"
             if exc.code == "too_many_pages"
@@ -507,7 +487,7 @@ def _convert(args: argparse.Namespace) -> int:
     axe = axe_checks(html) if args.axe else None
     # There is no review step here, so a file with decisions open is a draft: it says so first
     # and is worded for the person who checks it, as the draft downloaded from the web app is
-    # (SW21; `web.routes.jobs.served_html`). The checks read the HTML as the pipeline wrote it.
+    # (SW21; `web.routes.files.served_html`). The checks read the HTML as the pipeline wrote it.
     still_open = triage.open_decisions(output.result.fixes)
     out = args.out or default_out
     if still_open:
@@ -538,7 +518,6 @@ def _convert(args: argparse.Namespace) -> int:
         paid_usd=output.result.stats.cost_usd if args.fake else guard.spent_usd(),
         kept=kept,
         cap_usd=min(cap_usd, settings.max_usd_per_job),
-        concurrency=concurrency,
     )
     print(f"wrote {out}")
     if still_open:

@@ -83,17 +83,19 @@ def test_a_page_a_cap_stopped_the_reader_before_is_named_as_left_to_the_rules(we
 
 def test_a_finished_file_is_ready_to_post_once_opened_and_the_reader_notes_are_listed(web):
     """Nothing to decide is not a check: until somebody opens the file the page says nobody has,
-    and what the page reader told the reviewer is listed there, the exam choice first."""
+    and of what the page reader told the reviewer it lists only what the student may have to know
+    (a value estimated from a chart). The exam choice is not named: no figure is described."""
     result = web.converter.output.result
     result.elements = [e for e in result.elements if e.kind == "heading"]
-    slip, exam = "Problem 14 <b>reads</b> oddly.", "This is a midterm but the exam option is off."
-    job_id = convert(web, fixes=[], reader_notes={0: [slip, exam], 1: [slip]})
+    slip, exam = "Problem 14 reads oddly.", "This is a midterm but the exam option is off."
+    value = "The bar <b>heights</b> are estimated."
+    job_id = convert(web, fixes=[], reader_notes={0: [slip, exam], 1: [slip, value]})
     html = web.browser.get(f"/jobs/{job_id}").text
     assert title(html).startswith(states.TABLE["not_checked"].label)
     assert "flagged nothing" not in page_text(html)
     notes = section(html, "worth-checking-heading")
-    assert "&lt;b&gt;reads" in notes and "Pages" in notes and "page=2#page-view" in notes
-    assert notes.index("exam option is off") < notes.index("Problem 14")
+    assert "&lt;b&gt;heights" in notes and "page=2#page-view" in notes
+    assert "exam option is off" not in html and "Problem 14" not in notes
     assert web.browser.get(f"/jobs/{job_id}/view").status_code == 200
     html = web.browser.get(f"/jobs/{job_id}").text
     assert title(html).startswith(states.TABLE["ready"].label)

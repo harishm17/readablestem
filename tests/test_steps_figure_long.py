@@ -10,7 +10,6 @@ from decimal import Decimal
 import pymupdf
 import pytest
 
-from readablestem.config import MAIN_MODEL
 from readablestem.core.budget import BudgetExceeded
 from readablestem.core.types import Element, Fix, Kind, Status
 from readablestem.models.fake import FakeVisionClient
@@ -256,7 +255,6 @@ def test_a_long_answer_that_does_not_finish_is_asked_again_with_room_then_short(
     client = FakeVisionClient(
         responders={"figure": answer},
         output_tokens=output_token_limit(
-            MAIN_MODEL,
             LONG_RETRY_MAX_OUTPUT_TOKENS if roomy == "cut-off" else LONG_MAX_OUTPUT_TOKENS,
         ),
     )
@@ -277,7 +275,7 @@ def cut_off_then(answer: dict) -> FakeVisionClient:
                 else {"cut": "off"}
             )
         },
-        output_tokens=output_token_limit(MAIN_MODEL, LONG_MAX_OUTPUT_TOKENS),
+        output_tokens=output_token_limit(LONG_MAX_OUTPUT_TOKENS),
     )
 
 
@@ -353,7 +351,7 @@ def tags(page: str, name: str) -> dict[str, str]:
         ("table_image", note_cell("$$ x^2 $$"), 1, TITLE, "<math", False, False),
         ("table_image", note_cell(r"$x^2$ and \(y\)"), 1, TITLE, " and ", False, False),
         ("table_image", GAP, 1, TITLE, "term 1: x1", False, False),  # a gap is left out
-        ("table_image", note_cell(r"~5 \(\mu\)m"), 1, TITLE, "</math>5 ", False, False),
+        ("table_image", note_cell(r"~5 \(\mu\)m"), 1, TITLE, ">~5 <math", False, False),
         ("table_image", note_cell(r"\(50\%\)"), 1, TITLE, "50%", False, False),
         ("table_image", note_cell(r"5\,000"), 1, TITLE, "5000", False, False),
         ("table_image", note_cell("$5-$10"), 1, TITLE, "$5-$10", False, False),  # prices

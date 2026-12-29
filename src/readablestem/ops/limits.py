@@ -1,12 +1,11 @@
-"""Do the spend limits fit the model provider? One place that answers it.
+"""Do the spend limits fit the models in use? One place that answers it.
 
 Every model call reserves its worst-case cost before it is sent (`core.budget`), and the
-reservations count against the job's and the day's caps like spend does. The worst case is
-not the same on every provider: a call on claude-opus-5-6 holds about $0.30 (a thinking
-allowance on top of the answer, and a large image), against about $0.03 on gpt-6.1-sol.
-Caps sized for one provider therefore break the other: with OpenAI's $0.30 per page, a
-one-page document on Claude could not hold two calls at once and its elements would come
-back "not converted" although the real cost was a cent.
+reservations count against the job's and the day's caps like spend does. The worst case is far
+above what a call costs: one on claude-opus-5-6 can hold about $0.30 (a thinking allowance on top
+of the answer, and a large image). A cap too small for that breaks conversions: at $0.30 per
+page, a one-page document could not hold two calls at once and its elements would come back "not
+converted" although the real cost was a cent.
 
 `spend_findings(settings)` compares the configured limits with the worst-case reservation
 of the models in use and with the measured cost of a page (`PLANNING_USD_PER_PAGE`):
@@ -17,7 +16,7 @@ of the models in use and with the measured cost of a page (`PLANNING_USD_PER_PAG
   document close to a cap, a runaway job allowed far past a normal one); `readablestem ops
   launch-check` lists them.
 
-Measurements behind the numbers: docs/deploy.md, "Spend limits".
+Measurements behind the numbers: docs/deploy-railway.md, "Spend limits".
 """
 
 from __future__ import annotations
@@ -31,16 +30,18 @@ if TYPE_CHECKING:
     from readablestem.config import Settings
 
 # What a page costs with every typed page read (`PAGE_READER_TYPED_PAGES`): the mean of 125 pages of
-# other courses' files at list price, figures' close-ups included (docs/deploy.md, 2026-12-25).
+# other courses' files at list price, figures' close-ups included (docs/deploy-railway.md,
+# "Spend limits").
 PLANNING_USD_PER_PAGE = 0.057
 # What the second look (`FEATURE_SECOND_LOOK`) adds to a page read from its picture: the mean of 71
-# calls at list price (docs/page-reader.md, "The second look", 2026-12-26).
-SECOND_LOOK_USD_PER_PAGE = 0.022
+# calls at list price, reading the reader's cached picture (docs/page-reader.md, "The second look",
+# 2026-12-29).
+SECOND_LOOK_USD_PER_PAGE = 0.013
 
 # The two figures the sentences about cost on the public pages are built from: an ordinary page
 # (between that sample's median, $0.035, and its mean) and the range of a page dense with
-# equations or figures (its upper quarter to its 90th percentile). `eval cost` prints them beside
-# what it measured, and they are changed here and nowhere else.
+# equations or figures (its upper quarter to its 90th percentile). They are changed here and
+# nowhere else.
 TYPICAL_PAGE_USD = 0.05
 DENSE_PAGE_USD = (0.054, 0.11)
 
@@ -69,12 +70,11 @@ class Finding:
 
 def largest_reservation_usd(settings: Settings, *, optional_steps: bool = True) -> float:
     """Worst-case cost of the dearest single call the enabled steps can make: equations
-    and short figure answers always; long descriptions and tables when `optional_steps`
-    is True. The images are priced at their largest, a 2048 px crop (what
-    the pipeline's crops are cut to), and the neighbouring text at its largest."""
+    and short figure answers always; long descriptions when `optional_steps` is True. The
+    images are priced at their largest, a 2048 px crop (what the pipeline's crops are cut
+    to), and the neighbouring text at its largest."""
     from readablestem.models.base import fence_untrusted
     from readablestem.models.pricing import (
-        RESERVATION_OUTPUT_TOKENS,
         UnknownModelError,
         estimate_max_cost_usd,
         reservation_usd,
@@ -84,21 +84,19 @@ def largest_reservation_usd(settings: Settings, *, optional_steps: bool = True) 
     context = fence_untrusted("x" * (run.CONTEXT_CHARS + 64))
     largest = 0.0
     models = {settings.main_model, settings.cheap_model}
-    models |= {settings.model_for(step) for step in ("equation", "figure", "table")}
+    models |= {settings.model_for(step) for step in ("equation", "figure")}
     for model in models:
         try:
             limits = [
-                ("equation", equation_step.output_limit(model)),
+                ("equation", equation_step.ANSWER_ONLY_MAX_OUTPUT_TOKENS),
                 ("figure", figure_step.MAX_OUTPUT_TOKENS),
             ]
             # The ordinary reservation of each step: the roomy second ask of a cut-off long
-            # answer (`figure_step.LONG_RETRY_MAX_OUTPUT_TOKENS`) and a table asked for more
-            # than its row was sized for each hold the row plus the extra output they ask for
-            # when they happen, and are skipped or refused when the budget cannot hold it, so
-            # they do not size how many calls of a job run at once.
+            # answer (`figure_step.LONG_RETRY_MAX_OUTPUT_TOKENS`) holds the row plus the extra
+            # output it asks for when it happens, and is skipped or refused when the budget
+            # cannot hold it, so it does not size how many calls of a job run at once.
             if optional_steps:
                 limits.append(("figure", figure_step.LONG_MAX_OUTPUT_TOKENS))
-                limits.append(("table", RESERVATION_OUTPUT_TOKENS["table"]))
             for step, tokens in limits:
                 worst = estimate_max_cost_usd(
                     model, n_images=1, text_chars=len(context), max_output_tokens=tokens
@@ -106,93 +104,43 @@ def largest_reservation_usd(settings: Settings, *, optional_steps: bool = True) 
                 largest = max(largest, reservation_usd(step, model, worst, tokens))
         except UnknownModelError:  # refused at the first call anyway
             continue
-    # The image page pass (ADR 0007), offered: one page picture and a page of output on the
-    # model that reads pages (the main model unless IMAGE_PAGES_MODEL says otherwise).
-    if settings.feature_image_pages:
-        from readablestem.pipeline import image_page
-
-        page_model = settings.image_pages_model or settings.main_model
-        with contextlib.suppress(UnknownModelError):  # refused at the first call anyway
-            largest = max(
-                largest,
-                reservation_usd(
-                    "image_page",
-                    page_model,
-                    estimate_max_cost_usd(
-                        page_model,
-                        n_images=1,
-                        text_chars=0,
-                        max_output_tokens=image_page.MAX_OUTPUT_TOKENS,
-                    ),
-                ),
-            )
     # The page reader (wave 16) reserves on its own model, not the main model: one whole-page
     # call (the picture, the page's text layer, `max_tokens` with thinking included) and the
-    # figure close-up (a 400 dpi picture, the reader's figure as the draft). Each is priced at
-    # its worst case; the image-page entry above stays for the pages that pass goes on to read.
+    # figure close-up (a 400 dpi picture, the reader's figure as the draft).
     if settings.feature_page_reader:
         from readablestem.pipeline import page_reader, page_reader_figures, second_look
 
         reader_model = settings.model_for("page_reader")
         with contextlib.suppress(UnknownModelError):  # refused at the first call anyway
-            for text_chars, max_tokens in (
-                (READER_TEXT_LAYER_CHARS, page_reader.MAX_OUTPUT_TOKENS),
+            for step, text_chars, max_tokens in (
+                (page_reader.STEP, READER_TEXT_LAYER_CHARS, page_reader.MAX_OUTPUT_TOKENS),
                 (
+                    page_reader_figures.STEP,
                     page_reader_figures.MAX_OUTPUT_TOKENS * CHARS_PER_TOKEN,
                     page_reader_figures.MAX_OUTPUT_TOKENS,
                 ),
                 # (the finished page in two lists: about twice the page's text)
                 *(
-                    [(2 * READER_TEXT_LAYER_CHARS, second_look.MAX_OUTPUT_TOKENS)]
+                    [
+                        (
+                            second_look.STEP,
+                            2 * READER_TEXT_LAYER_CHARS,
+                            second_look.MAX_OUTPUT_TOKENS,
+                        )
+                    ]
                     if settings.feature_second_look
                     else []
                 ),
             ):
-                largest = max(
-                    largest,
-                    estimate_max_cost_usd(
-                        reader_model,
-                        n_images=1,
-                        text_chars=text_chars,
-                        max_output_tokens=max_tokens,
-                        output_includes_thinking=True,
-                    ),
+                worst = estimate_max_cost_usd(
+                    reader_model,
+                    n_images=1,
+                    text_chars=text_chars,
+                    max_output_tokens=max_tokens,
+                    output_includes_thinking=True,
                 )
+                largest = max(largest, reservation_usd(step, reader_model, worst, max_tokens))
     return largest
-
-
-def affordable_concurrency(
-    settings: Settings,
-    *,
-    budget_usd: float | None,
-    daily_left_usd: float | None = None,
-    largest_usd: float | None = None,
-) -> int:
-    """How many steps of one conversion may run at once: `Settings.model_concurrency`, or
-    fewer when the money that is left could not hold that many worst-case reservations.
-
-    Every step holds its reservation while its request is out, and a refused reservation
-    stops all further model work of the job (`pipeline.run`: a budget stop). A one-page
-    job on Claude has $1.00 and a call holds up to $0.14, so eight at once would be
-    refused on the way to a job that costs a few cents; seven fit. That is the ordinary
-    reservation of each step (`largest_reservation_usd`). A call that asks for more than
-    its step's row was measured at holds the row plus the extra output it asks for when it happens
-    (`models.pricing.reservation_usd`): the roomy retry of a cut-off figure answer falls
-    back to the alt text alone when that reservation is refused, and a refused reservation of
-    a table asked for more room waits for the job's calls in flight to settle (in order, the
-    job's other holds behind it: `core.budget.JobBudget.reserve`), so these do not
-    shrink the concurrency of every job. `budget_usd` is what the job may still hold or
-    spend (its cap minus what earlier attempts spent), `daily_left_usd`
-    what is left under the day's cap (None: no cap). At least 1, at most the setting.
-    """
-    largest = largest_reservation_usd(settings) if largest_usd is None else largest_usd
-    wanted = settings.model_concurrency
-    if largest <= 0:
-        return wanted
-    room = [x for x in (budget_usd, daily_left_usd) if x is not None]
-    if not room:
-        return wanted
-    return max(1, min(wanted, int(min(room) // largest)))
 
 
 def planning_page_usd(settings: Settings) -> float:
@@ -209,26 +157,21 @@ def set_aside_usd(settings: Settings, pages: int, *, image_pages: bool = False) 
     return max(usd, settings.image_pages_estimate(pages)) if image_pages else usd
 
 
-def run_cap_problem(settings: Settings, cap_usd: float, workers: int) -> str | None:
-    """Why a run cap of `cap_usd` cannot be set for `workers` steps at once, or None: it is
-    below one worst-case reservation for each of them, so the steps that fit would be
-    refused their holds while the others wait, and the run would stop before it began."""
+def run_cap_problem(settings: Settings, cap_usd: float) -> str | None:
+    """Why a run cap of `cap_usd` is too small, or None: it is below one reservation, so the
+    first call would be refused. Steps that run at once wait for each other's holds
+    (`core.budget.JobBudget.reserve`), so they need no more."""
     largest = largest_reservation_usd(settings)
-    if cap_usd >= workers * largest:
+    if cap_usd >= largest:
         return None
-    return (
-        f"${cap_usd:.4f} is below {workers} worst-case reservations (${largest:.4f} each, "
-        f"${workers * largest:.4f}); raise the cap or run fewer steps at once"
-    )
+    return f"${cap_usd:.4f} is below what one call may cost (${largest:.4f}); raise the cap"
 
 
 def spend_findings(settings: Settings) -> list[Finding]:
-    """Errors and warnings about the spend limits for the provider in use."""
+    """Errors and warnings about the spend limits for the models in use."""
     out: list[Finding] = []
     largest = largest_reservation_usd(settings)
-    steps = settings.model_concurrency
-    in_flight = steps * largest
-    who = f"MODEL_PROVIDER={settings.model_provider} (worst case ${largest:.2f} per call)"
+    who = f"worst case ${largest:.2f} per call"
 
     def error(text: str) -> None:
         out.append(Finding("error", f"{text}; {who}"))
@@ -248,18 +191,14 @@ def spend_findings(settings: Settings) -> list[Finding]:
             f"MAX_USD_PER_PAGE ${settings.max_usd_per_page:.2f} is below one call's "
             f"reservation, so no page could be converted"
         )
-    # A page cap below `steps` calls held at once is no finding: a job whose cap could not
-    # hold that many runs fewer steps at once (`affordable_concurrency`, used by the worker
-    # and the convert command), so a short document is converted either way.
-    if settings.max_usd_per_job < in_flight:
+    # A cap below the calls of every step that runs at once is no finding: a call that does not
+    # fit waits for an open hold to settle (`core.budget.JobBudget.reserve`).
+    if settings.max_usd_per_job < largest:
         error(
-            f"MAX_USD_PER_JOB ${settings.max_usd_per_job:.2f} is below {steps} calls held at "
-            f"once (${in_flight:.2f}), one worst-case reservation for each step that runs "
-            f"at once"
+            f"MAX_USD_PER_JOB ${settings.max_usd_per_job:.2f} is below one call's "
+            f"reservation, so no document could be converted"
         )
     elif full_job_cap < normal_job + largest:
-        # One hold, not `steps`: near its cap a job's calls wait for the open holds to settle
-        # (`core.budget.JobBudget.reserve`).
         warning(
             f"MAX_USD_PER_JOB ${settings.max_usd_per_job:.2f} is below what a "
             f"{settings.max_pages_per_job}-page document needs "
@@ -273,10 +212,10 @@ def spend_findings(settings: Settings) -> list[Finding]:
         )
     daily = settings.daily_spend_cap_usd
     if daily is not None:
-        if daily < in_flight:
+        if daily < largest:
             error(
-                f"DAILY_SPEND_CAP_USD ${daily:.2f} is below {steps} calls held "
-                f"at once (${in_flight:.2f}), so a document could not be converted"
+                f"DAILY_SPEND_CAP_USD ${daily:.2f} is below one call's reservation, so no "
+                f"document could be converted"
             )
         elif daily < settings.max_usd_per_job:
             warning(
@@ -284,10 +223,10 @@ def spend_findings(settings: Settings) -> list[Finding]:
                 f"(${settings.max_usd_per_job:.2f})"
             )
         quota = settings.per_user_daily_page_quota
-        if quota is not None and daily < quota * page_usd + in_flight:
+        if quota is not None and daily < quota * page_usd:
             warning(
                 f"DAILY_SPEND_CAP_USD ${daily:.2f} is below what one user at the page quota "
-                f"needs ({quota} pages x ${page_usd} plus ${in_flight:.2f} held)"
+                f"needs ({quota} pages x ${page_usd})"
             )
     quota = settings.per_user_daily_page_quota
     if quota is not None and quota < settings.max_pages_per_job:
@@ -301,8 +240,8 @@ def spend_findings(settings: Settings) -> list[Finding]:
     ):
         warning(
             f"IMAGE_PAGES_MAX_USD_PER_JOB ${settings.image_pages_max_usd_per_job:.2f} is below "
-            f"MAX_USD_PER_JOB ${settings.max_usd_per_job:.2f}: a document that asked for its "
-            f"scanned pages would be allowed less than one that did not"
+            f"MAX_USD_PER_JOB ${settings.max_usd_per_job:.2f}: a document with "
+            f"scanned pages would be allowed less than one without"
         )
     if settings.signup_open:
         _open_signup_findings(settings, largest, warning)

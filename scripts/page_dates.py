@@ -3,8 +3,9 @@
 The sitemap's `lastmod`, the pages' `dateModified` and the guides' "Last updated" line read this
 file. The date of a page is the newest git commit date of any file in `PublicPage.files`
 (web/seo.py); a file with no commit yet counts as changed today. The Docker image has no git
-history, so the file is committed: run this script after changing a public page, and
-`tests/test_web_seo.py` fails if a page changed after its date.
+history, so the file is committed. Run this script at a release, before the deploy
+(docs/deploy-railway.md, "Ship a new version"), from a checkout with the full history. No test
+checks the dates.
 
     uv run python scripts/page_dates.py
 """

@@ -4,7 +4,7 @@ Usage:
     uv run python tests/fixtures/handwriting/make_fixtures.py [OUT_DIR]
 
 Every file is built here from seeded random numbers and made-up text: there is no real
-handwriting, no real scan and no real OCR output in them (docs/layout.md "Hidden text
+handwriting, no real scan and no real OCR output in them (docs/pdf-pages.md "Hidden text
 and page types"). The ink imitates how note apps export pen strokes (filled ribbons
 packed many to a path, as Apple's PencilKit writes them; stroked polylines), the text
 layers imitate what iPad notes apps (fill opacity 0, an ".SF" font) and OCR programs

@@ -1,31 +1,13 @@
 """Review screen under the "meaning-level only" policy (2026-10-08): what needs a decision
-(counted, blocks "done"), optional checks (accepted, folded away, still editable), and one
-decision for a group of repeated headings ("Apply to all 3" / "Make all 3 bold text" /
-one level for all).
-
-`triage_output()` is the document used here and in test_web_review_triage_browser.py.
+(counted, blocks "done"), optional notes (accepted, still
+editable), and the order the questions are asked in.
 """
 
 from __future__ import annotations
 
-import pytest
-from sqlalchemy import select
-
-from fixtures.web.support import (
-    ALICE,
-    BOB,
-    PNG,
-    WebEnv,
-    job_id_from,
-    login,
-    make_pdf,
-    token,
-)
-from fixtures.web.support import upload as upload_pdf
 from readablestem.core import triage
 from readablestem.core.types import (
     Check,
-    ConversionOutput,
     DocumentResult,
     DocumentStats,
     Element,
@@ -35,140 +17,15 @@ from readablestem.core.types import (
     Kind,
     Status,
 )
-from readablestem.web import queue, review
-from readablestem.web.db import ReviewEdit, session_scope
-from test_web_review import install_fake_pipeline
-
-GROUP = "hg-p1-e1"
-MEMBERS = ["p1-e1", "p2-e0", "p3-e0"]
-
-
-def triage_output() -> ConversionOutput:
-    """Three pages. Heading p1-e0 (level 2) is certain; "SECRET-LABEL Teacher Support"
-    is a weak bold line under it on every page (p1-e1, p2-e0, p3-e0): one group, level 3.
-    p2-e1 is a single weak heading (optional note). Equation p1-e2 has a cosmetic style
-    note (accepted, optional); equation p2-e2 lost a bold vector (needs a decision);
-    equation p3-e1 is clean."""
-    layout = [  # (id, kind, page)
-        ("p1-e0", Kind.HEADING, 0), ("p1-e1", Kind.HEADING, 0), ("p1-e2", Kind.EQUATION, 0),
-        ("p2-e0", Kind.HEADING, 1), ("p2-e1", Kind.HEADING, 1), ("p2-e2", Kind.EQUATION, 1),
-        ("p3-e0", Kind.HEADING, 2), ("p3-e1", Kind.EQUATION, 2),
-    ]  # fmt: skip
-    texts = {
-        "p1-e0": "SECRET-HEADING Motion",
-        "p2-e1": "SECRET-HEADING Galileo",
-        **dict.fromkeys(MEMBERS, "SECRET-LABEL Teacher Support"),
-    }
-    elements = [
-        Element(
-            id=eid,
-            kind=kind,
-            page=page,
-            bbox=(0, order, 1, order + 1),
-            order=order,
-            text=texts.get(eid),
-            font_size=10.5 if eid != "p1-e0" else 14.0,
-            bold=kind is Kind.HEADING,
-            reasons=["larger font"] if eid == "p1-e0" else ["bold body-size line", "bold"],
-            display="inline" if kind is Kind.EQUATION else None,
-        )
-        for order, (eid, kind, page) in enumerate(layout)
-    ]
-
-    def eq(latex: str) -> EquationFix:
-        return EquationFix(
-            latex=latex, mathml=f"<math><mi>{latex}</mi></math>", speech=latex, display="inline"
-        )
-
-    def warn(name: str, code: str) -> Check:
-        return Check(name=name, passed=False, severity="warning", code=code)
-
-    weak = warn("heading.evidence", "heading.weak_evidence")
-    fixes = [
-        Fix(element_id="p1-e0", kind=Kind.HEADING, status=Status.ACCEPTED, confidence=0.9,
-            heading=HeadingFix(level=2, text=texts["p1-e0"]), review="none"),
-        *(
-            Fix(element_id=eid, kind=Kind.HEADING, status=Status.NEEDS_REVIEW, confidence=0.6,
-                heading=HeadingFix(level=3, text=texts[eid]), checks=[weak], review="required",
-                group_key=GROUP, group_size=3)
-            for eid in MEMBERS
-        ),
-        Fix(element_id="p2-e1", kind=Kind.HEADING, status=Status.ACCEPTED, confidence=0.6,
-            heading=HeadingFix(level=3, text=texts["p2-e1"]), checks=[weak], review="optional"),
-        Fix(element_id="p1-e2", kind=Kind.EQUATION, status=Status.ACCEPTED, confidence=0.97,
-            equation=eq("d0"), checks=[warn("equation.text_layer_style", "style_cosmetic")],
-            review="optional"),
-        Fix(element_id="p2-e2", kind=Kind.EQUATION, status=Status.NEEDS_REVIEW, confidence=0.58,
-            equation=eq("w"), checks=[warn("equation.text_layer_style", "style_mismatch"),
-                                      warn("equation.text_layer", "symbol_mismatch")],
-            review="required"),
-        Fix(element_id="p3-e1", kind=Kind.EQUATION, status=Status.ACCEPTED, confidence=0.99,
-            equation=eq("x"), review="none"),
-    ]  # fmt: skip
-    result = DocumentResult(
-        pipeline_version="test",
-        title="SECRET-HEADING Triage",
-        elements=elements,
-        fixes=fixes,
-        stats=DocumentStats(pages=3, cost_usd=0.01, latency_ms=5, model_calls=3),
-        html="<!doctype html><html lang='en'><head><title>t</title></head><body></body></html>",
-    )
-    crops = {e.id: PNG for e in elements if e.kind is Kind.EQUATION}
-    return ConversionOutput(result=result, crops=crops)
-
-
-@pytest.fixture
-def tri(tmp_path, monkeypatch):
-    fake = install_fake_pipeline(monkeypatch)
-    env = WebEnv(tmp_path)
-    env.converter.output = triage_output()
-    with env.running() as client:
-        env.allow(ALICE)
-        login(client, ALICE)
-        env.browser = client
-        env.pipeline = fake
-        env.job_id = job_id_from(upload_pdf(client, make_pdf(3)))
-        env.run_worker()
-        yield env
-
-
-def post(env, target: str, **fields):
-    data = {"csrf_token": token(env.browser, f"/jobs/{env.job_id}/review"), "view": "list"} | fields
-    return env.browser.post(f"/jobs/{env.job_id}/review/{target}", data=data)
-
-
-def stored(env) -> DocumentResult:
-    return DocumentResult.model_validate(env.job(env.job_id).result_json)
-
-
-def edits(env) -> list[ReviewEdit]:
-    with session_scope(env.ctx.factory) as session:
-        return list(session.scalars(select(ReviewEdit).order_by(ReviewEdit.created_at)))
-
-
-# --------------------------------------------------------------------------- rules
-
-
-def test_decisions_count_a_heading_group_once():
-    result = triage_output().result
-    assert triage.open_decisions(result.fixes) == 2  # the equation and the group
-    assert triage.required_decisions(result.fixes) == 2
-    # The same two as rows: each on the page of its first member, with why it was asked.
-    assert [(d.page, d.kind, d.reasons, d.members) for d in triage.decisions(result)] == [
-        # A note beside what asked (weak evidence, a letter's style) is no reason.
-        (0, "heading", ("heading.repeated_label",), 3),
-        (1, "equation", ("symbol_mismatch",), 1),
-    ]
-    load = triage.review_load(result.fixes)
-    assert (load.required_decisions, load.required_fixes, load.optional, load.none) == (2, 4, 2, 2)
+from readablestem.web import queue
 
 
 def risk_result() -> DocumentResult:
     """Four decisions placed so that kind order and risk order differ: an equation held only by
     its confidence (page 1, band 4), an equation with a failed check (page 2, band 2), a figure
-    kept as it was (page 3, band 1), and a heading group (page 1, band 5)."""
+    kept as it was (page 3, band 1), and a heading of a stored result (page 1, band 5)."""
     layout = [
-        ("p1-e0", Kind.EQUATION, 0), ("p1-e1", Kind.HEADING, 0), ("p1-e2", Kind.HEADING, 0),
+        ("p1-e0", Kind.EQUATION, 0), ("p1-e1", Kind.HEADING, 0),
         ("p2-e0", Kind.EQUATION, 1), ("p3-e0", Kind.FIGURE, 2),
     ]  # fmt: skip
     elements = [
@@ -182,11 +39,7 @@ def risk_result() -> DocumentResult:
     heading = HeadingFix(level=3, text="x")
     fixes = [
         Fix(element_id="p1-e0", kind=Kind.EQUATION, status=Status.NEEDS_REVIEW, equation=equation),
-        *(
-            Fix(element_id=eid, kind=Kind.HEADING, status=Status.NEEDS_REVIEW, heading=heading,
-                group_key="hg-p1-e1", group_size=2)
-            for eid in ("p1-e1", "p1-e2")
-        ),
+        Fix(element_id="p1-e1", kind=Kind.HEADING, status=Status.NEEDS_REVIEW, heading=heading),
         Fix(element_id="p2-e0", kind=Kind.EQUATION, status=Status.NEEDS_REVIEW, equation=equation,
             checks=[failed]),
         Fix(element_id="p3-e0", kind=Kind.FIGURE, status=Status.FAILED, reason="figure_failed"),
@@ -208,7 +61,7 @@ def test_one_function_decides_the_tier_and_the_review_walks_the_risk_bands():
     once bands 1 to 3 are decided, whatever the decisions did to the checks."""
     result = risk_result()
     walk = [d.key for d in queue.decisions(result)]
-    assert walk == ["p3-e0", "p2-e0", "p1-e0", "hg-p1-e1"]  # bands 1, 2, 4, 5
+    assert walk == ["p3-e0", "p2-e0", "p1-e0", "p1-e1"]  # bands 1, 2, 4, 5
     assert [d.band for d in triage.decisions(result)] == [4, 5, 2, 1]
     assert dict(triage.review_load(result.fixes).required_by_band) == {
         "1": 1,
@@ -221,13 +74,6 @@ def test_one_function_decides_the_tier_and_the_review_walks_the_risk_bands():
     old = result.fixes[0].model_copy(update={"review": "none"})
     assert triage.tier_for(old) == "required"
     assert triage.required_decisions([old]) == 1
-    # "Next" follows the review's order, not the page's: the equation of band 2 comes before the
-    # one of band 4 although it sits on a later page.
-    assert [review.next_to_review(result, key) for key in ("p2-e0", "p1-e0", "p3-e0")] == [
-        "p1-e0",
-        "p3-e0",
-        "p1-e1",
-    ]
     # Deciding the first two (the failed check is replaced by the edit) moves nobody.
     for fix in result.fixes:
         if fix.element_id in {"p3-e0", "p2-e0"}:
@@ -237,42 +83,3 @@ def test_one_function_decides_the_tier_and_the_review_walks_the_risk_bands():
     # With no decision above the line there is no line to reach: nothing was made yet.
     below = [f for f in result.fixes if f.element_id not in {"p3-e0", "p2-e0"}]
     assert queue.stopping_words(below) == ""
-
-
-# --------------------------------------------------------------------------- group actions
-
-
-def test_apply_to_all_keeps_every_heading_of_the_group(tri):
-    response = post(tri, GROUP, action="accept")
-    assert response.status_code == 303
-    # Nothing in this group is left; the next decision is the equation.
-    assert (
-        response.headers["location"] == f"/jobs/{tri.job_id}/review/list?at=item-p2-e2#item-p2-e2"
-    )
-    after = stored(tri)
-    for eid in MEMBERS:
-        fix = after.fix_for(eid)
-        assert fix is not None
-        assert (fix.status, fix.reviewed, fix.review) == (Status.ACCEPTED, True, "required")
-        assert fix.heading is not None and fix.heading.level == 3
-    assert [(e.element_id, e.action) for e in edits(tri)] == [(e, "accept") for e in MEMBERS]
-    assert [e.before["status"] for e in edits(tri)] == ["needs_review"] * 3
-
-
-def test_a_level_that_skips_is_refused_for_the_whole_group(tri):
-    response = post(tri, GROUP, action="edit", level="5")
-    assert response.status_code == 422
-    assert {stored(tri).fix_for(e).status for e in MEMBERS} == {Status.NEEDS_REVIEW}  # type: ignore[union-attr]
-    assert edits(tri) == []
-    assert post(tri, GROUP, action="edit", level="x").status_code == 422
-
-
-def test_unknown_groups_and_other_peoples_jobs_are_not_found(tri):
-    assert post(tri, "hg-p9-e9", action="accept").status_code == 404
-    assert post(tri, GROUP, action="bogus").status_code == 422
-    other = tri.browser
-    other.post("/logout", data={"csrf_token": token(other, "/app")})
-    tri.allow(BOB)
-    login(other, BOB)
-    data = {"csrf_token": token(other, "/app"), "action": "accept"}
-    assert other.post(f"/jobs/{tri.job_id}/review/{GROUP}", data=data).status_code == 404

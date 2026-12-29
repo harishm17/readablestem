@@ -7,7 +7,7 @@ copies the document's address and gives it to the person.
 - The person must be signed in with that exact address, and the sign-in must have proved it:
   Google's verified email, or the Microsoft directory's verification of the email claim
   (`xms_edov`, never `preferred_username`). A sign-in that proves nothing (an older session)
-  is told to sign in again (`routes.jobs.job_access`). The address is matched in full and
+  is told to sign in again (`routes.job_access.job_access`). The address is matched in full and
   ignoring letter case; there is no domain rule, no `+tag` folding, no alias, and a linked
   address (`LinkedEmail`) does not count.
   Whether they may sign in at all is still the service's own rule (`users.is_allowed`, or open
@@ -29,13 +29,13 @@ copies the document's address and gives it to the person.
   `grants_in_force`). Only the course's owner adds, changes or removes a grant, from the course
   page (`routes.course_people`); the course pages themselves stay owner-only.
 - Removing a share takes effect on the next request, because every request reads the share
-  (`routes.jobs.job_access`); nothing is cached in the session.
+  (`routes.job_access.job_access`); nothing is cached in the session.
 - A share has no expiry of its own. It goes with the document: deleting it, or its retention
   time passing, ends every share (and a document past its time is refused before any share is
   read).
 
 This module holds the rights and the reading and writing of shares. The check on a request is
-`routes.jobs.job_access`.
+`routes.job_access.job_access`.
 """
 
 from __future__ import annotations
@@ -139,7 +139,7 @@ def names_of(
     session: Session, job: Job, reader: Any, user_ids: set[str], *, you: str = "you"
 ) -> dict[str, str]:
     """How each person is named to `reader` where the document says who decided something,
-    on the record and on the review list, so the two cannot differ. The reader is `you`. The
+    on the record and on the review screen, so the two cannot differ. The reader is `you`. The
     owner of the document sees every other person by name, or by address when they have no
     name (only the owner sees addresses). Everyone else sees names, and "the owner" or "a
     reviewer" for a person without one. A person whose account is gone is not in the result."""

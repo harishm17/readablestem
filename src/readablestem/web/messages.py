@@ -17,7 +17,6 @@ their own table, `NOTICE_MESSAGES`, one entry per code in `core.page_checks.TABL
 
 from __future__ import annotations
 
-import math
 from dataclasses import dataclass
 
 from readablestem.core.types import Check, DocumentResult, Fix, Notice
@@ -233,6 +232,7 @@ CHECK_MESSAGES: dict[tuple[str, str], str] = {
         "This equation could not be checked automatically. Compare it with your PDF symbol by "
         "symbol."
     ),
+    # (the next two: stored results only)
     ("equation.reader_reading", "reader_reading"): (
         "This equation could not be checked automatically. Compare it with your PDF symbol by "
         "symbol."
@@ -265,6 +265,10 @@ CHECK_MESSAGES: dict[tuple[str, str], str] = {
     ("page.second_look", "second_look"): (
         "A second check of this page found a possible error here. If it is right, correct this "
         "item."
+    ),
+    ("page.unchecked", "second_look"): (
+        "This page could not be checked after it was converted. Compare the whole page with your "
+        "PDF, not only this item."
     ),
     ("page.second_look", "second_look_noted"): (
         "This may be read aloud in a way that is easy to misunderstand. The doubt is listed below."
@@ -452,7 +456,7 @@ CHECK_MESSAGES: dict[tuple[str, str], str] = {
         "The column of row labels could not be used as headers, because it comes after data "
         "cells. Check that each value can still be found by its row."
     ),
-    # The grid has the header rows the PDF's layout shows, or none (`table_step.layout_headers`):
+    # The grid has the header rows the PDF's layout shows, or none (older results only):
     # the sentence names no header, and `no_headers` asks for the choice when there is none.
     ("table.source", "local_grid"): (
         "The rows and columns of this table come from the PDF's own text. Compare them with the "
@@ -485,6 +489,14 @@ CHECK_MESSAGES: dict[tuple[str, str], str] = {
     ("figure.values_checked", "values_not_in_text"): (
         "The PDF's own text has other numbers here, so the caption says the values are "
         "approximate. Compare the table with the picture, and remove it if it is wrong."
+    ),
+    ("figure.close_up", "fallback_answer"): (
+        "A closer look at this figure did not succeed, so this comes from the picture of the whole "
+        "page only. Compare it with the figure."
+    ),
+    ("page_reader.close_ups", "fallback_answer"): (
+        "A closer look at several figures of this page did not succeed, so what is said of them "
+        "comes from the picture of the whole page only. Compare each one with the PDF."
     ),
     ("figure.fallback_reading", "fallback_answer"): (
         "The main model could not answer, so another model described this figure. Its answer "
@@ -626,7 +638,7 @@ REASON_MESSAGES: dict[str, str] = {
     "model_skipped": NOT_CONVERTED_ITEM,
     # Heading step
     "heading.empty_text": "This heading has no text, so it cannot be used as a heading.",
-    # A paragraph or list item layout doubts (`pipeline.notices.text_decisions`): the proposal
+    # A doubt about a paragraph or list item (`pipeline.notices.TEXT_REASONS`): the proposal
     # is its own text, as the PDF gives it.
     "text.rtl_order": "This text reads right to left (Arabic or Hebrew), and the PDF may store "
     "its words in another order. Check that the order is right.",
@@ -653,6 +665,8 @@ REASON_MESSAGES: dict[str, str] = {
     "yourself.",
     # f"budget_{scope}" for every BudgetExceeded scope (core.budget, web.worker)
     "budget_daily": "The service reached its daily limit before this item was converted.",
+    "budget_daily_share": "Your account reached its limit for today before this item was "
+    "converted.",
     "budget_job_usd": "The limit for one conversion was reached before this item was converted.",
     "budget_job_calls": "The limit for one conversion was reached before this item was converted.",
     "budget_cancelled": "The conversion was stopped before this item was converted.",
@@ -765,7 +779,10 @@ NOTICE_MESSAGES: dict[str, str] = {
         "Pages where the reading and the PDF's own text differ in a word, number or sign: "
         "{count}. Missing words were put back. Each place is listed on its page, for you only."
     ),
-    "reader_noted": "Notes for you ({count}). Students do not see them.",
+    "reader_noted": "Notes on the original ({count}), beside the page when you compare. Students "
+    "do not see them.",
+    "reader_noted_estimate": "Some values were estimated from a chart. Check them if students "
+    "need exact values.",
     "reader_noted_exam": (
         "This looks like an exam or quiz but was not converted as one, so a figure description "
         "may give an answer away. If students will be tested with it, change the exam or quiz "
@@ -811,7 +828,7 @@ NOTICE_MESSAGES: dict[str, str] = {
     ),
     "link_scheme_dropped": "A link in the PDF was not kept: it is not a web or email address.",
     "link_text_unclear": "This link's text does not say where it goes (for example, “click here”).",
-    "lang_detected": "The language was detected from the text. Check that it is right.",
+    "lang_detected": "The language was detected from the text.",
     "lang_assumed": (
         "The PDF does not say which language it is in, so English is assumed. Confirm it before "
         "you post: screen readers read the whole page in that voice."
@@ -845,7 +862,11 @@ NOTICE_MESSAGES: dict[str, str] = {
         "PDF. "
         "Compare it with your PDF."
     ),
-    "second_look_missing": ("The second check of this page did not run. Compare it with your PDF."),
+    "second_look_missing": ("A check of this page did not run. Compare it with your PDF."),
+    "second_look_more": (
+        "The second check of this page found more than is listed here. Compare the whole page with "
+        "your PDF."
+    ),
     "page_omitted": "You left this page out of the student file and of the review, and the "
     "file says that it is not there.",
     # "{count}" is the number of paragraphs or list items left out of this page.
@@ -913,6 +934,11 @@ HANDLED_MESSAGES: dict[str, tuple[str, str, str]] = {
         "blocks of program code",
         "kept as code, with line breaks and indentation, without highlighting.",
     ),
+    "reader_noted": (
+        "note on the original",
+        "notes on the original",
+        "beside the page it is about when you compare. Students do not see them.",
+    ),
     "page_turned": (
         "page",
         "pages",
@@ -942,12 +968,6 @@ UNKNOWN_REASON_MESSAGE = "This item could not be converted, so the original is k
 UNKNOWN_NOTICE_MESSAGE = "Something in this file may need a look."
 
 SEVERITY_LABELS = {"error": "Must be fixed", "warning": strings.WORTH_A_LOOK}
-# Failed checks of a fix accepted with optional notes (`Fix.review == "optional"`): they
-# never block anything, so they are labelled as notes, not by severity.
-NOTE_LABEL = "Note"
-
-# Confidence words.
-CONFIDENCE_WORDS = ((85, "High"), (60, "Medium"), (0, "Low"))
 
 
 @dataclass(frozen=True)
@@ -1027,9 +1047,9 @@ def source_item_notes(result: DocumentResult) -> dict[str, str]:
     return notes
 
 
-# A page kept as a picture that its job asked to be read and that was tried
+# A page kept as a picture that was sent to be read
 # (`outcome.not_read_pages`, ux-instructor row 6): whatever it was kept for, it could not be
-# read this time. "Upload again with the box checked" is for a page that was never sent.
+# read this time.
 NOT_READ_CODES = frozenset({"scanned_page", "handwritten_page", "unread_page"})
 NOT_READ_REASON = (
     "This page was sent to be read from a picture, but it could not be read this time, so it is "
@@ -1040,24 +1060,12 @@ NOT_READ_NOTICE = (
 )
 
 
-# The two reasons that point to the scan option, where it is offered: the way to ask is the
-# document's button (`states.read_pages_step`), not a new upload. A page its
-# job asked to be read is `NOT_READ_REASON` instead.
-SCAN_OPTION_REASONS = ("handwritten_page", "scanned_page")
-READ_PAGES_ROUTE = "“Convert the remaining pages” on the document's page reads it."
-
-
-def explain_reason(
-    reason: str, *, scans_offered: bool = False, not_read: bool = False
-) -> Explained:
-    """The sentence for a stored reason. `scans_offered`: this deployment reads scanned and
-    handwritten pages when asked, so their reasons say how to ask.
-    `not_read`: the item's page was sent to be read and was not (`NOT_READ_CODES`)."""
+def explain_reason(reason: str, *, not_read: bool = False) -> Explained:
+    """The sentence for a stored reason. `not_read`: the item's page was sent to be read and
+    was not (`NOT_READ_CODES`)."""
     if not_read and reason in NOT_READ_CODES:
         return Explained(NOT_READ_REASON, reason, known=True)
     text = REASON_MESSAGES.get(reason)
-    if text is not None and scans_offered and reason in SCAN_OPTION_REASONS:
-        text = f"{text} {READ_PAGES_ROUTE}"
     return Explained(text or UNKNOWN_REASON_MESSAGE, reason, known=text is not None)
 
 
@@ -1104,21 +1112,3 @@ def explain_notice(notice: Notice, *, not_read: bool = False) -> Explained:
 
 def severity_label(check: Check) -> str:
     return SEVERITY_LABELS.get(check.severity, check.severity)
-
-
-def confidence_percent(confidence: float) -> int:
-    """Whole percent, rounded half up. The review screen shows this number and the bulk
-    threshold compares against it, so "80%" on screen always means "at or above 80%"."""
-    return math.floor(confidence * 100 + 0.5)
-
-
-def confidence_word(confidence: float) -> str:
-    percent = confidence_percent(confidence)
-    return next(word for floor, word in CONFIDENCE_WORDS if percent >= floor)
-
-
-def confidence_label(confidence: float | None) -> str:
-    """'Low (45%)'. A word first, so the number is not the only cue; empty when none was given."""
-    if confidence is None:
-        return ""
-    return f"{confidence_word(confidence)} ({confidence_percent(confidence)}%)"

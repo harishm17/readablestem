@@ -42,8 +42,7 @@ from readablestem.models.base import (
     OUTAGE_WAIT_S,
     VisionClient,
     VisionRequest,
-    failing_for,
-    failing_model,
+    rate_gate,
 )
 
 if TYPE_CHECKING:
@@ -99,11 +98,11 @@ class ProviderHealth:
             return self._down(self._recent())
 
     def is_down(self) -> bool:
-        return self.down_model() is not None or failing_for() >= DOWN_AFTER_S
+        return self.down_model() is not None or rate_gate().failing_for() >= DOWN_AFTER_S
 
     def is_slow(self) -> bool:
         """Down, or not answering the requests that wait for it now."""
-        return self.is_down() or failing_for() >= SLOW_AFTER_S
+        return self.is_down() or rate_gate().failing_for() >= SLOW_AFTER_S
 
     def observed(self) -> tuple[int, int, datetime | None]:
         """What the last `WINDOW_S` seconds show: requests answered or failed, how many of them
@@ -122,7 +121,7 @@ class ProviderHealth:
         with self._lock:
             recent = self._recent()
             if (model := self._down(recent)) is None:
-                waited = failing_for()
+                waited = rate_gate().failing_for()
                 if waited < DOWN_AFTER_S:
                     return None
                 return datetime.fromtimestamp(self._clock() - waited, UTC)
@@ -173,7 +172,7 @@ def ask(
     client = client_factory(once, JobBudget(guard=guard, max_usd=1.0, max_calls=1))
     request = VisionRequest(
         step="check",
-        model=failing_model() or HEALTH.down_model() or settings.main_model,
+        model=rate_gate().out_model() or HEALTH.down_model() or settings.main_model,
         prompt_version="ready",
         instructions="Answer with the word ready.",
         context_text="Ready?",

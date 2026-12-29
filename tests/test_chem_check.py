@@ -9,7 +9,8 @@ from __future__ import annotations
 
 import pytest
 
-from readablestem.config import CHEAP_MODEL, MAIN_MODEL
+from readablestem.config import ANTHROPIC_CHEAP_MODEL as CHEAP_MODEL
+from readablestem.config import ANTHROPIC_MAIN_MODEL as MAIN_MODEL
 from readablestem.core.types import Element, EquationFix, Fix, Kind, Status
 from readablestem.models.fake import FakeVisionClient
 from readablestem.pipeline import chem_check as cc

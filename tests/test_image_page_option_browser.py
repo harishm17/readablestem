@@ -1,7 +1,5 @@
-"""The upload option "Convert scanned or handwritten pages" in a real browser (Playwright
-Chromium; ADR 0007): the form with and without the offer, the refusal that points to it, the job
-and the review screen of a converted scan, with axe-core (WCAG 2.2 AA and best practice, moderate
-and above), reflow at 320 CSS px, and the keyboard.
+"""A converted scan in a real browser (Playwright Chromium; ADR 0007): its job page and its
+review screens, with axe-core (WCAG 2.2 AA and best practice, moderate and above).
 
 Run with: uv run pytest -m browser tests/test_image_page_option_browser.py
 """
@@ -14,10 +12,10 @@ import pytest
 
 from fixtures.web.live import live_site
 from fixtures.web.support import ALICE, WebEnv
-from image_page_support import block, cell, math, scan_pdf, text
+from image_page_support import NOTES_PAGE, scan_pdf
 from readablestem.config import Settings
-from readablestem.models.fake import FakeVisionClient
 from readablestem.pipeline.run import convert_pdf
+from steps_support import reader_client
 from test_web_browser import WCAG_TAGS, describe, sign_in
 from test_web_browser import axe_source as axe_source  # fixture, re-exported for pytest
 from test_web_browser import browser as browser  # fixture, re-exported for pytest
@@ -27,43 +25,12 @@ sync_api = pytest.importorskip("playwright.sync_api")
 
 DESKTOP = {"width": 1440, "height": 900}
 STRICT = {"moderate", "serious", "critical"}
-OFFER = "Convert scanned or handwritten pages"
-PAGE = {
-    "blocks": [
-        block("heading", level=1, runs=[text("Motion in one dimension")], y0=40, y1=80),
-        block("paragraph", runs=[text("Speed is"), math("v"), text("over time.")], y0=100, y1=160),
-        block("equation", latex="v = \\frac{d}{t}", label="(1)", y0=200, y1=260),
-        block(
-            "paragraph", confidence="low", runs=[text("Mass is [illegible] kg.")], y0=300, y1=340
-        ),
-        block(
-            "table",
-            rows=[
-                {"cells": [cell("Time (s)", "col"), cell("Distance (m)", "col")]},
-                {"cells": [cell("1"), cell("5")]},
-            ],
-            y0=400,
-            y1=500,
-        ),
-    ]
-}
 SCAN = scan_pdf(2)
 
 
 def converted():
-    client = FakeVisionClient(
-        responders={
-            "image_page": lambda r: PAGE,
-            "equation": lambda r: {
-                "is_equation": True,
-                "latex": "v = \\frac{d}{t}",
-                "confidence": 0.9,
-            },
-        }
-    )
-    settings = Settings(  # type: ignore[call-arg]
-        _env_file=None, feature_page_reader=False, feature_image_pages=True
-    )
+    settings = Settings(_env_file=None, feature_image_pages=True)  # type: ignore[call-arg]
+    client = reader_client(NOTES_PAGE)
     return convert_pdf(SCAN, settings=settings, client=client)
 
 
@@ -98,21 +65,18 @@ def strict_axe(page, axe_source: str) -> list[dict]:
     return [v for v in results["violations"] if v["impact"] in STRICT]
 
 
-def upload(page, site, *, ask: bool) -> None:
+def upload(page, site) -> None:
     page.goto(f"{site.base}/app")
     page.locator("#pdf").set_input_files(
         files=[{"name": "notes.pdf", "mimeType": "application/pdf", "buffer": SCAN}]
     )
-    if ask:
-        page.locator("#upload-options > summary").click()  # the options are one line until opened
-        page.get_by_label(OFFER).check()
     page.get_by_role("button", name="Upload and convert").click()
 
 
 @pytest.fixture(scope="module")
 def job(site, browser) -> str:
     context, page = open_page(browser, site)
-    upload(page, site, ask=True)
+    upload(page, site)
     page.wait_for_url(f"{site.base}/jobs/*")
     job_id = page.url.rsplit("/", 1)[-1]
     context.close()
@@ -120,24 +84,7 @@ def job(site, browser) -> str:
     return job_id
 
 
-# ------------------------------------------------------------------------------- the form
-
-
-def test_the_option_is_a_labelled_unchecked_checkbox_with_its_explanation(browser, site):
-    context, page = open_page(browser, site)
-    page.goto(f"{site.base}/app")
-    page.locator("#upload-options > summary").click()  # the options are one line until opened
-    box = page.get_by_label(OFFER)
-    assert box.count() == 1 and not box.is_checked()
-    described = box.get_attribute("aria-describedby")
-    assert described and page.locator(f"#{described}").inner_text().strip()
-    context.close()
-
-
-# ------------------------------------------------------------------------------ the answers
-
-
-def test_a_scan_with_the_option_becomes_a_job_that_passes_axe(browser, site, axe_source, job):
+def test_a_scan_becomes_a_job_that_passes_axe(browser, site, axe_source, job):
     context, page = open_page(browser, site)
     page.goto(f"{site.base}/jobs/{job}")
     found = strict_axe(page, axe_source)
@@ -148,14 +95,8 @@ def test_a_scan_with_the_option_becomes_a_job_that_passes_axe(browser, site, axe
 def test_the_review_of_a_converted_scan_passes_axe(browser, site, axe_source, job):
     viewport = DESKTOP
     context, page = open_page(browser, site, viewport=viewport)
-    review = f"{site.base}/jobs/{job}/review"
-    page.goto(review)
+    page.goto(f"{site.base}/jobs/{job}/review")
     page.wait_for_load_state("networkidle")
-    found = strict_axe(page, axe_source)
-    assert not found, describe(found)
-    page.goto(f"{review}/list")
-    page.wait_for_load_state("networkidle")
-    assert any("Mass is" in words for words in page.locator(".read-text").all_inner_texts())
     found = strict_axe(page, axe_source)
     assert not found, describe(found)
     context.close()

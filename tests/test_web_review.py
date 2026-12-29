@@ -1,8 +1,8 @@
 """Review screen: one fix at a time (display, accept / edit / reject, validation,
 re-render) and the MathML sanitizer.
 
-Many accepts at once are in test_web_review_bulk_accept.py; the code -> sentence table in
-test_web_review_messages.py; axe in a real browser in test_web_review_browser.py.
+The code -> sentence table is in test_web_review_messages.py; axe
+in a real browser in test_web_review_split_browser.py.
 
 `pipeline.validate`, `pipeline.speech` and `pipeline.assemble` belong to other work
 packages and are monkeypatched with small deterministic fakes here.
@@ -154,22 +154,15 @@ def edits(env) -> list[ReviewEdit]:
 
 
 def post(env, element_id: str, **fields):
-    data = {"csrf_token": token(env.browser, f"/jobs/{env.job_id}/review"), "view": "list"} | fields
+    data = {"csrf_token": token(env.browser, f"/jobs/{env.job_id}/review")} | fields
     return env.browser.post(f"/jobs/{env.job_id}/review/{element_id}", data=data)
 
 
-def review_page(env) -> str:
-    response = env.browser.get(f"/jobs/{env.job_id}/review/list")
+def card(env, element_id: str = "") -> str:
+    """The review screen, at one item."""
+    response = env.browser.get(f"/jobs/{env.job_id}/review?item={element_id}")
     assert response.status_code == 200
     return response.text
-
-
-def card(page: str, element_id: str) -> str:
-    """The markup of one fix's list item (its notices, card and form): up to the next
-    fix's item or the end of the list."""
-    start = page.index(f'<li id="item-{element_id}"')
-    ends = [page.find(marker, start + 1) for marker in ('<li id="item-', "</ol>")]
-    return page[start : min(e for e in ends if e != -1)]
 
 
 # --------------------------------------------------------------------------- rich document
@@ -275,11 +268,7 @@ def rich_output() -> ConversionOutput:
 def test_accept_updates_the_result_records_the_edit_and_rerenders(web):
     response = post(web, "p1-e3", action="accept")
     assert response.status_code == 303
-    # The abstained equation 3 (band 1) is listed before equation 2 (band 2), so the next fix
-    # still waiting after equation 2 is the figure.
-    assert (
-        response.headers["location"] == f"/jobs/{web.job_id}/review/list?at=item-p1-e4#item-p1-e4"
-    )
+    assert response.headers["location"].startswith(f"/jobs/{web.job_id}/review?item=")
     after = result(web)
     fix = after.fix_for("p1-e3")
     assert fix is not None and fix.status.value == "accepted"
@@ -292,7 +281,7 @@ def test_accept_updates_the_result_records_the_edit_and_rerenders(web):
     assert not job.html_stale
     assert job.html is not None and "p1-e3:accepted" in job.html
     assert "crops=3" in job.html  # the stored crops are passed to the assembler
-    assert "2 questions left" in review_page(web)
+    assert "Questions (3)" in web.browser.get(f"/jobs/{web.job_id}/review?list=1").text
 
 
 def test_an_equation_edit_that_fails_a_check_is_not_saved(web):
@@ -312,7 +301,7 @@ def test_an_equation_edit_that_fails_a_check_is_not_saved(web):
     assert result(web) == before and edits(web) == []
     # A saved edit is decided: Accept (keep the tool's proposal) is not offered on it again.
     assert post(web, "p1-e3", action="edit", latex="y + 1").status_code == 303
-    assert 'value="accept"' not in card(review_page(web), "p1-e3")
+    assert 'value="accept"' not in card(web, "p1-e3")
 
 
 def test_figure_needs_alt_text_or_decorative(web):
@@ -332,7 +321,7 @@ def test_figure_needs_alt_text_or_decorative(web):
         assert fix is not None and fix.figure is not None
         fix.figure.alt = ""
         job.result_json = data.model_dump(mode="json", exclude={"html"})
-    assert 'value="accept"' not in card(review_page(web), "p1-e4")
+    assert 'value="accept"' not in card(web, "p1-e4")
     response = post(web, "p1-e4", action="accept")
     assert response.status_code == 422
 
@@ -348,7 +337,7 @@ def test_a_proposal_that_failed_a_required_check_cannot_be_accepted_as_is(web):
         assert fix is not None
         fix.checks = [Check(name="alt.length", passed=False, severity="error", code="too_long")]
         job.result_json = data.model_dump(mode="json", exclude={"html"})
-    figure = card(review_page(web), "p1-e4")
+    figure = card(web, "p1-e4")
     assert 'value="accept"' not in figure
     assert "The alt text is long" in figure
     response = post(web, "p1-e4", action="accept")
@@ -582,8 +571,7 @@ def test_every_review_write_records_a_content_free_outcome(tmp_path):
             ("/review/p1-e2", {"action": "accept"}),  # one decision ...
             ("/undo", {}),  # ... taken back ...
             ("/review/p1-e2", {"action": "accept"}),  # ... and made again: counts once
-            ("/review/hg-p1-e3", {"action": "accept"}),  # a heading group, 3 headings
-            ("/accept/figures", {}),  # bulk accept
+            ("/review/p1-e3", {"action": "accept"}),
             ("/review/p1-e2", {"action": "edit_anyway", "latex": typed}),  # decided, edited
             ("/edit/p1-e4", {"action": "text", "text": f"{typed} words"}),  # page tools
             ("/edit/p1-e4", {"action": "heading", "level": "2"}),
@@ -599,7 +587,7 @@ def test_every_review_write_records_a_content_free_outcome(tmp_path):
             sample = session.get(Job, job)
             assert sample is not None
             sample.is_sample = True
-        send("/review/hg-p1-e3", action="reject", scope="all")  # the sample: no row
+        send("/review/p1-e3", action="reject")  # the sample: no row
         with session_scope(env.ctx.factory) as session:
             rows = list(session.scalars(select(Event)))
             key = (Event.kind, Event.reason, Event.outcome, Event.write_mode)
@@ -611,8 +599,7 @@ def test_every_review_write_records_a_content_free_outcome(tmp_path):
     standing = {(k, r, o, w): n for k, r, o, w, n in sums if n}
     assert standing == {
         ("equation", "below_accept", "kept", "single"): 1,
-        ("heading", "heading.repeated_label", "kept", "group"): 3,
-        ("figure", "below_accept", "kept", "group"): 1,
+        ("heading", "below_accept", "kept", "single"): 1,
         ("equation", "none", "edited", "single"): 1,  # accepted before: nobody asked
         ("paragraph", "none", "edited", "structure"): 2,
         ("paragraph", "second_look", "edited", "structure"): 1,
@@ -666,7 +653,7 @@ def standing(env) -> dict:
 def _undo(env):
     version = str(env.job(env.job_id).result_version or 0)
     page = f"/jobs/{env.job_id}/review"
-    data = {"csrf_token": token(env.browser, page), "version": version, "view": "list"}
+    data = {"csrf_token": token(env.browser, page), "version": version}
     return env.browser.post(f"/jobs/{env.job_id}/undo", data=data)
 
 
@@ -737,7 +724,7 @@ def test_an_equation_with_no_proposal_has_three_choices_each_stored_and_undone(w
 
     settled(web)
     before = held()
-    mine = card(review_page(web), "p1-e5")
+    mine = card(web, "p1-e5")
     assert 'value="reread"' in mine and 'value="not_equation"' in mine
     assert "Keep as picture with my description" in mine
 
@@ -753,7 +740,7 @@ def test_an_equation_with_no_proposal_has_three_choices_each_stored_and_undone(w
     # picture was read anew.
     assert post(web, "p1-e5", action="reread").status_code == 303
     assert sum(len(c.requests) for c in clients) == 1
-    said = unescape(review_page(web))
+    said = unescape(card(web))
     assert page_edits.READ_BEFORE in said and page_edits.READ_AGAIN not in said
     assert _undo(web).status_code == 303
     assert held() == before

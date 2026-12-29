@@ -241,15 +241,15 @@ reproduces every number but one axe-core count. The recording is not committed
 
 ## Scanned and handwritten pages, converted on request (2026-10-21)
 
-Behind an option on the upload form ("Convert scanned or handwritten pages", offered when the
-server sets `FEATURE_IMAGE_PAGES`), each scanned or handwritten page is read from its picture by
+Behind an option on the upload form when this was measured (since 2026-12-29 every such page is
+read, [ADR 0007](decisions/0007-image-pages.md)), each scanned or handwritten page is read from its picture by
 one call to the main model (`claude-opus-5-5` when this was measured); its equations are read again from a cut of their
 place on the page, every equation and table is a decision for the instructor, and the original page
 is kept in the file for checking. The numbers, which are not the ones above (different documents and
 a different job; [docs/eval-image-pages.md](eval-image-pages.md), [ADR 0007](decisions/0007-image-pages.md)):
 
 - **Development pages made into scans** (36 pages of six development documents, degraded
-  by [`eval/scan.py`](../src/readablestem/eval/scan.py)): 0.59 of the equations exactly right end to
+  by `eval/scan.py`, at the tag `evals-component-2026-12`): 0.59 of the equations exactly right end to
   end (0.83 on the symbols score), the same as the same pages as typed PDFs; words of the prose
   wrong 3 to 5 % of the time; $0.106 a page. Handwriting was looked at on four public-domain pages
   by eye only: the main model read them well, and a cheaper model misread two section numbers with
@@ -289,13 +289,13 @@ end, on older pipelines; the full reports are in git ([history.md](history.md)).
 
 Three sections of OpenStax *Physics* chapter 2 (CC BY 4.0). The detection and review
 rules were tuned on these pages, so these figures flatter the system. They are listed
-because they are committed and reproducible, and because `eval gate`, which is run by hand,
-compares with them (`data/eval/baseline-*.json`).
+because the reports are committed (`data/eval/baseline-*.json`); the code that made them is at the tag
+`evals-component-2026-12`.
 
 | Task | n | Result | Cost |
 |---|---|---|---|
 | Equations | 30 | `exact_lenient` 0.767 (95% CI 0.591 to 0.882); a perfect transcriber scores 0.833 here, because of known gaps in the scorer; mean TEDS 0.864 | $0.0017 per equation |
-| Headings | 121 | recall 0.793 (CI 0.713 to 0.856), level accuracy 0.740, precision 0.950 (96 of 101 predicted, CI 0.889 to 0.979), on the layout production runs, at 0.5.36 (docs/eval.md, "Made again at 0.5.36"). The gold counts the label and the title of an OpenStax box as two headings; the outline keeps one (layout.md, "Headings") | no model call |
+| Headings | 121 | recall 0.793 (CI 0.713 to 0.856), level accuracy 0.740, precision 0.950 (96 of 101 predicted, CI 0.889 to 0.979), on the layout production runs, at 0.5.36. The gold counts the label and the title of an OpenStax box as two headings; the outline keeps one (pdf-pages.md, "Headings") | no model call |
 | Figures | 13 | judge pass 1.000 (CI 0.772 to 1.000); the judge is a model and is not yet calibrated against human labels | $0.0039 per figure |
 | Whole pages | 3 sections, 43 PDF pages | equation recall 1.000, precision 0.545 (0.968 without prose math); 0 static and 0 axe-core violations; 0.233 required decisions per PDF page, of which 6 of 10 pointed at a real error (recorded 2026-10-21, before the 2026-11-02 heading changes, which remove 2 of its heading decisions) | $0.0034 per PDF page; median 33 s per section (n = 3) |
 | Tables (local mode, no model) | 197 tables | recall 0.970 (191 of 197, CI 0.930 to 0.995), precision 0.979 (191 of 195, CI 0.948 to 0.992), TEDS 0.916 (CI 0.877 to 0.949), at 0.5.36 | no model call |
@@ -318,4 +318,4 @@ The CI baselines in `data/eval/` were recorded again on 2026-10-14 (pipeline 0.5
 equations `exact_lenient` 0.733 (22 of 30; the table above has the earlier run's 0.767, and model output varies
 between runs), mean TEDS 0.870; figures judge pass 1.000; whole pages end to end 0.767.
 
-Method, definitions and every table: [docs/eval.md](eval.md).
+The method and the scripts are at the tag `evals-component-2026-12`; what is measured now is in [eval.md](eval.md).

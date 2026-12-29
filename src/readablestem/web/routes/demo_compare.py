@@ -34,15 +34,16 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import Response
 from markupsafe import Markup
 
+from readablestem.core import triage
 from readablestem.core.types import DocumentResult, Element, Fix, Kind
 from readablestem.pipeline.speech import refresh_readings
-from readablestem.web import heading_groups, listen, page_images, script_table
+from readablestem.web import listen, page_images, script_table
 from readablestem.web.compare import region_pixels
 from readablestem.web.deps import render
 from readablestem.web.mathml import try_sanitize_mathml
 from readablestem.web.once import made_once
 from readablestem.web.page_cut import blocks
-from readablestem.web.review import group_fixes, item_labels
+from readablestem.web.review import GROUP_KINDS, item_labels
 from readablestem.web.routes.pages import hero, public_page
 from readablestem.web.routes.review import LOOKS_RIGHT, pages_phrase, reject_words, why_asked
 from readablestem.web.routes.split import render_item_region
@@ -179,7 +180,6 @@ class _Builder:
             speech=fix.equation.speech,
             text_layer=(element.text or "").strip(),
             mathml=fix.equation.mathml,
-            text_unknown=listen.text_layer_unknown(element, fix),
         )
         mathml = try_sanitize_mathml(fix.equation.mathml)
         if hear is None or not hear.b or mathml is None:
@@ -237,13 +237,26 @@ class _Builder:
         """The questions about something on this page; one that covers several of the pages
         shown is asked once."""
         out = []
-        for group in group_fixes(self.result):
-            for unit in group.units:
-                here = [f for f in unit if self.elements[f.element_id].page + 1 == number]
-                if here and unit[0].element_id not in asked:
-                    asked.add(unit[0].element_id)
-                    out.append(self._question(here[0], unit))
+        waiting = triage.units(f for f in self._by_kind() if f.pending)
+        for unit in sorted(waiting, key=self._kind_and_risk):
+            here = [f for f in unit if self.elements[f.element_id].page + 1 == number]
+            if here and unit[0].element_id not in asked:
+                asked.add(unit[0].element_id)
+                out.append(self._question(here[0], unit))
         return out
+
+    def _by_kind(self) -> list[Fix]:
+        """The items by kind, in the order the review ranks the kinds, each in reading order."""
+
+        def place(fix: Fix) -> tuple[int, int, int]:
+            element = self.elements[fix.element_id]
+            return GROUP_KINDS.index(fix.kind), element.page, element.order
+
+        return sorted((f for f in self.result.fixes if f.kind in GROUP_KINDS), key=place)
+
+    @staticmethod
+    def _kind_and_risk(unit: list[Fix]) -> tuple[int, int]:
+        return GROUP_KINDS.index(unit[0].kind), triage.risk_rank(unit[0])
 
     def _question(self, fix: Fix, unit: list[Fix]) -> Question:
         element = self.elements[fix.element_id]
@@ -256,12 +269,9 @@ class _Builder:
             title = f"Is “{fix.heading.text}” a heading?"
             proposal = f"A heading at level {fix.heading.level}: “{fix.heading.text}”."
             accept = (
-                f"Keep as {'headings' if len(unit) > 1 else 'a heading'} at level "
-                f"{fix.heading.level}",
+                f"Keep as a heading at level {fix.heading.level}",
                 "A screen reader lists it with the other headings.",
             )
-            if len(unit) > 1:
-                why = f"{why} {heading_groups.advice(self.result, unit).fact}".strip()
         elif fix.figure is not None:
             proposal = f"Alt text: “{fix.figure.alt}”"
         elif fix.equation is not None and (said := listen.speakable(fix.equation.speech)):
@@ -286,10 +296,9 @@ class _Builder:
     def _notes(self, number: int) -> list[tuple[str, str]]:
         """The optional items of a page; those with the same reason are named together."""
         named: dict[str, list[str]] = {}
-        for group in group_fixes(self.result):
-            for f in group.optional:
-                if self.elements[f.element_id].page + 1 == number:
-                    named.setdefault(why_asked(f) or "", []).append(self._named(f))
+        for f in self._by_kind():
+            if f.optional_note and self.elements[f.element_id].page + 1 == number:
+                named.setdefault(why_asked(f) or "", []).append(self._named(f))
         return [(" and ".join(names), why) for why, names in named.items()]
 
 

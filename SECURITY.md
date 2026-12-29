@@ -42,15 +42,15 @@ Account page when you are done.
 - Secrets in the repository, its history, the CI workflows or the deploy scripts.
 
 Out of scope: findings that need an already compromised account or machine, volumetric
-denial of service, social engineering, and problems in OpenAI, Anthropic, Railway, Google or Microsoft
+denial of service, social engineering, and problems in Anthropic, Railway, Google or Microsoft
 services (report those to the provider). A wrong equation or a poor alt text is a
 quality bug, not a vulnerability, unless it also leaks data. Please open an ordinary issue
 for those.
 
 ## What the design assumes
 
-The threat model, every control with the test that exercises it, and the findings of the
-pre-launch audit are in [docs/security.md](docs/security.md).
+The threat model, the controls and what must hold in each, and the risks that remain are in
+[docs/security.md](docs/security.md).
 
 These are design statements that the tests exercise; they are not guarantees.
 
@@ -64,18 +64,15 @@ These are design statements that the tests exercise; they are not guarantees.
   Policy (`sandbox; default-src 'none'`), so it cannot run scripts, submit forms or read
   the app's cookies. App pages carry no inline scripts, and no inline styles but one
   element of the review screen, allowed by its hash (`docs/web.md`,
-  "Security headers").
-- **No telemetry.** ONNX Runtime, which runs PyMuPDF's layout and table models, sends usage
-  telemetry to Microsoft by default; every process turns it off (`ORT_DISABLE_TELEMETRY`,
-  set when the package is imported and in every PDF child's environment).
+  "The page and its marks").
+- **No telemetry.** No process of the app sends usage data to anyone.
 - **Logs carry no document content.** Event names, ids, counts, costs and category codes
   only; exceptions are logged as their type and code location, never their message.
 - **Uploads are short-lived.** They are stored in the database, not in files (some steps write a temporary copy to a private
   folder, removed when the step ends), and are deleted
   24 hours after the last activity (7 days if the user keeps it, 30 days from upload if they also let the developer look).
 - **Spend is capped** per job and per day, and every model request reserves its worst-case
-  cost before it is sent. OpenAI requests are sent with `store=False`; Anthropic's retention
-  is described in `docs/security.md`.
+  cost before it is sent. Anthropic's retention is described in `docs/security.md`.
 - **Secrets stay out of the repository.** `.env` is git-ignored, CI scans the full history
   with gitleaks, and production secrets live in Railway's service variables (`docs/deploy-railway.md`).
 

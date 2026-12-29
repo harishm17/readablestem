@@ -49,6 +49,8 @@ from readablestem.web.review import (
     NO_TABLE_TO_ACCEPT,
     ReviewInvalid,
     apply_review,
+    can_accept,
+    rerender_html,
 )
 
 
@@ -288,6 +290,27 @@ def test_a_table_kept_as_an_image_cannot_be_accepted_or_changed():
             apply_review(result, "p1-e0", "edit", {"change": change})
     change = apply_review(result, "p1-e0", "reject", {})
     assert change.fix.status is Status.REJECTED
+
+
+def test_flattened_maths_in_the_grid_read_from_the_pdf_never_reaches_the_student_file():
+    """K = 1/2 mv^2 comes flat out of a PDF's text. "Use the grid read from the PDF" does not
+    write it into the file; the decision stays open until the cell is LaTeX."""
+    flat = "K = \N{SUPERSCRIPT ONE}2mv\N{SUPERSCRIPT TWO}"
+    local = plain([["Quantity", "Definition"], ["Energy", flat]], header_rows=1, source="local")
+    for cell in local.cells[:2]:
+        cell.header = "col"
+    result = result_with(plain([["x"]]), local)
+    apply_review(result, "p1-e0", "edit", {"change": "use_local"})
+    fix = result.fix_for("p1-e0")
+    assert fix is not None and fix.status is Status.NEEDS_REVIEW and not can_accept(fix)
+    html = rerender_html(result, {})
+    assert "2mv" not in html and 'data-reason="flattened_maths"' in html
+
+    form = {"change": "cell", "row": "1", "col": "1", "cell": r"K = \frac{1}{2}mv^2"}
+    apply_review(result, "p1-e0", "edit", form, anyway=True)
+    fix = result.fix_for("p1-e0")
+    assert fix is not None and "flattened_maths" not in {c.code for c in fix.failed_checks}
+    assert "<mfrac>" in rerender_html(result, {})
 
 
 # --------------------------------------------------------------------------- written as text

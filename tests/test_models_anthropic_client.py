@@ -26,12 +26,12 @@ from readablestem.config import Settings
 from readablestem.core.budget import BudgetExceeded, InMemorySpendGuard, JobBudget
 from readablestem.models import anthropic_client, base
 from readablestem.models.anthropic_client import (
+    PNG_SIGNATURE,
     AnthropicVisionClient,
 )
 from readablestem.models.base import VisionRequest, rate_gate
-from readablestem.models.openai_client import PNG_SIGNATURE
 from readablestem.models.pricing import (
-    ANTHROPIC_MODELS,
+    PRICES,
     THINKING_ALLOWANCE_TOKENS,
     cost_usd,
     estimate_max_cost_usd,
@@ -188,7 +188,7 @@ def test_a_choice_field_is_sent_with_its_type():
     [
         (SONNET, "figure", "high"),  # set with the step's model
         (OPUS, "figure", "medium"),  # another model of the step: its role's effort
-        (SONNET, "table", "low"),
+        (SONNET, "equation", "low"),
     ],
 )
 def test_a_step_is_asked_at_the_effort_set_for_it_or_its_models(model, step, effort):
@@ -298,7 +298,7 @@ def test_rate_limit_is_retried_after_the_wait_the_server_asked_for(no_backoff):
     assert no_backoff == [3.0]
     assert len(wire.requests) == 2
     # The limit is the key's, so another document may be using it: waited out like an outage.
-    base._GATES.clear()
+    base.rate_gate.cache_clear()
     refused = [httpx2.Response(429, json=error_body("rate_limit_error")) for _ in range(5)]
     _, call = run(Wire(*refused, message_body()), settings=make_settings(model_max_retries=2))
     assert call.outcome == "ok" and sum(no_backoff) < 90
@@ -313,13 +313,13 @@ def test_a_failing_service_is_waited_out_by_every_request_and_costs_nothing(no_b
     _, call = run(wire, settings=make_settings(model_max_retries=2), budget=budget)
     assert call.outcome == "ok" and len(wire.requests) == 5
     assert 10 < sum(no_backoff) < 60
-    assert rate_gate("anthropic").remaining() > 0  # the other requests wait too
+    assert rate_gate().remaining() > 0  # the other requests wait too
     once = make_settings(model_max_retries=0)  # but not the question whether it is back
     assert run(Wire(message_body()), settings=once)[1].outcome == "ok"
-    assert rate_gate("anthropic").remaining() > 0
+    assert rate_gate().remaining() > 0
     assert budget.spent_usd == pytest.approx(call.cost_usd) and not call.billed_unseen_usd
     # A service that stays down is given up after about a minute.
-    base._GATES.clear()
+    base.rate_gate.cache_clear()
     no_backoff.clear()
     gone = Wire(*(httpx2.Response(500, json=error_body("api_error")) for _ in range(20)))
     _, call = run(gone, settings=make_settings(model_max_retries=2))
@@ -379,20 +379,20 @@ def test_a_timeout_after_sending_is_charged_its_full_reservation():
 
 
 def test_a_send_may_take_as_long_as_the_answer_it_may_write():
-    """A table asks for up to 16,384 tokens (thinking on top). At 70 tokens a second that is
+    """A long answer may ask for 16,384 tokens (thinking on top). At 70 tokens a second that is
     over four minutes: a send held to `model_timeout_s` (60 s) times out and falls back."""
-    short, table = Wire(message_body()), Wire(message_body())
+    short, long = Wire(message_body()), Wire(message_body())
     run(short, make_request(max_output_tokens=1024))
-    run(table, make_request(step="table", max_output_tokens=16384))
-    read_s = [w.requests[0].extensions["timeout"]["read"] for w in (short, table)]
+    run(long, make_request(step="figure", max_output_tokens=16384))
+    read_s = [w.requests[0].extensions["timeout"]["read"] for w in (short, long)]
     assert read_s[0] < 120  # a short answer keeps a short limit
-    assert read_s[1] >= (16384 + 2048) / 70  # the longest answer a table may ask for fits
+    assert read_s[1] >= (16384 + 2048) / 70  # the longest answer fits
     # A send that had that whole time and still timed out is not sent again to the same
     # model (the router asks the fallback): the student does not wait it out three times.
     hung = Wire(httpx2.ReadTimeout("slow"))
     _, call = run(
         hung,
-        make_request(step="table", max_output_tokens=16384),
+        make_request(step="figure", max_output_tokens=16384),
         settings=make_settings(model_max_retries=2),
     )
     assert (call.outcome, len(hung.requests)) == ("timeout", 1)
@@ -497,7 +497,7 @@ def test_budget_refusal_sends_nothing():
 # --- the reservation is an upper bound ------------------------------------------------
 
 
-@pytest.mark.parametrize("model", sorted(ANTHROPIC_MODELS))
+@pytest.mark.parametrize("model", sorted(PRICES))
 def test_reservation_covers_the_worst_billable_call(model):
     n_images = 3
     max_output = 1024
@@ -514,23 +514,18 @@ def test_reservation_covers_the_worst_billable_call(model):
     assert estimate >= worst - 1e-12
 
 
-@pytest.mark.parametrize(
-    ("step", "ordinary", "larger"),
-    [("figure", 6144, 18432), ("table", 8192, 16384), ("image_page", 6144, 12288)],
-)
-def test_a_call_asked_for_more_room_than_its_row_holds_the_row_plus_the_extra_output(
-    step, ordinary, larger
-):
+def test_a_call_asked_for_more_room_than_its_row_holds_the_row_plus_the_extra_output():
     """A step's row of the reservation table is sized for the output limit its calls were
-    measured at. A call that asks for more (the roomy second ask of a cut-off figure answer,
-    a table of more than about 150 cells) holds the row plus the extra output it asks for at the
-    model's output price, at most its worst case, so a large table does not hold what a small
-    job cannot spare yet its hold covers the output it can write; one at the ordinary limit
-    holds the measured row."""
+    measured at. A call that asks for more (the roomy second ask of a cut-off figure answer)
+    holds the row plus the extra output it asks for at the model's output price, at most its worst
+    case; one at the ordinary limit holds the measured row."""
+    ordinary, larger = 6144, 18432
     client = AnthropicVisionClient(make_settings(), make_budget(), http_client=Wire().client())
 
     def hold(tokens: int) -> float:
-        return client.estimate_usd(make_request(step=step, model=OPUS, max_output_tokens=tokens))
+        return client.estimate_usd(
+            make_request(step="figure", model=OPUS, max_output_tokens=tokens)
+        )
 
     def worst(tokens: int) -> float:
         return estimate_max_cost_usd(OPUS, n_images=1, text_chars=0, max_output_tokens=tokens)

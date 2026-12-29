@@ -8,8 +8,8 @@ policy would have it:
 - decision 1, equation p1-e2: a bold omega (a vector) in the PDF, read as a plain omega
   (`style_mismatch`, required);
 - decision 2, figure p1-e6: a diagram whose alt text the model was unsure of (required);
-- decision 3, the heading group hg-p1-e3: "Teacher Support" three times as a bold line in
-  the body text size (p1-e3, p1-e7 on page 1, p2-e0 on page 2);
+- decision 3, the heading p1-e3: "Teacher Support", a bold line in the body text size that
+  stands three times (the copies p1-e7 on page 1 and p2-e0 on page 2 are accepted);
 - an optional note, equation p1-e5: a bold subscript zero read as a plain one
   (`style_cosmetic`, accepted);
 - accepted with nothing to note: heading p1-e0 and equation p2-e2;
@@ -43,7 +43,6 @@ from readablestem.core.types import (
 
 PAGE = (612.0, 792.0)
 BOLD_D0 = "\U0001d41d\U0001d7ce"  # MATHEMATICAL BOLD SMALL D, MATHEMATICAL BOLD DIGIT ZERO
-GROUP = "hg-p1-e3"
 FIGURE_BOX = (72.0, 300.0, 300.0, 440.0)
 DRILL = 20  # the equations on page 3
 
@@ -162,10 +161,9 @@ def review_output() -> ConversionOutput:
         name="heading.evidence", passed=False, severity="warning", code="heading.weak_evidence"
     )
 
-    def teacher_fix(eid: str) -> Fix:
-        return Fix(element_id=eid, kind=Kind.HEADING, status=Status.NEEDS_REVIEW, confidence=0.6,
-                   heading=HeadingFix(level=2, text="Teacher Support"), checks=[weak],
-                   review="required", group_key=GROUP, group_size=3)  # fmt: skip
+    def teacher_fix(eid: str, **kw) -> Fix:
+        return Fix(element_id=eid, kind=Kind.HEADING, confidence=0.6,
+                   heading=HeadingFix(level=2, text="Teacher Support"), **kw)  # fmt: skip
 
     fixes = [
         Fix(element_id="p1-e0", kind=Kind.HEADING, status=Status.ACCEPTED, confidence=0.95,
@@ -175,7 +173,7 @@ def review_output() -> ConversionOutput:
             checks=[Check(name="latex.allowed_commands", passed=True),
                     Check(name="equation.text_layer_style", passed=False, severity="warning",
                           code="style_mismatch")]),
-        teacher_fix("p1-e3"),
+        teacher_fix("p1-e3", status=Status.NEEDS_REVIEW, checks=[weak], review="required"),
         Fix(element_id="p1-e5", kind=Kind.EQUATION, status=Status.ACCEPTED, confidence=0.92,
             equation=equation(r"\mathbf{d}_0 = 0"), review="optional",
             checks=[Check(name="equation.text_layer_style", passed=False, severity="warning",
@@ -183,8 +181,8 @@ def review_output() -> ConversionOutput:
         Fix(element_id="p1-e6", kind=Kind.FIGURE, status=Status.NEEDS_REVIEW, confidence=0.62,
             figure=FigureFix(figure_type="diagram", alt="A car on a road between a house and "
                              "a school."), review="required"),
-        teacher_fix("p1-e7"),
-        teacher_fix("p2-e0"),
+        teacher_fix("p1-e7", status=Status.ACCEPTED),
+        teacher_fix("p2-e0", status=Status.ACCEPTED),
         Fix(element_id="p2-e2", kind=Kind.EQUATION, status=Status.ACCEPTED, confidence=0.97,
             equation=equation("v = d / t")),
         *(Fix(element_id=f"p3-e{k}", kind=Kind.EQUATION, status=Status.ACCEPTED, confidence=0.97,

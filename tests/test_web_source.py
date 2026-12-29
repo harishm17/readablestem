@@ -306,37 +306,34 @@ class TestRealConversion:
             assert env.run_worker() == job_id
             yield env, job_id
 
-    def test_the_job_page_and_the_review_list_work_and_the_split_view_redirects(self, done):
+    def test_the_job_page_and_the_review_work_without_a_page_to_show(self, done):
         env, job_id = done
         page = env.browser.get(f"/jobs/{job_id}")
         assert page.status_code == 200 and "LaTeX source" in page.text
         assert "revised version" not in page.text and "?revises=" not in page.text
-        split = env.browser.get(f"/jobs/{job_id}/review")
-        assert split.status_code == 303 and split.headers["location"].endswith("/review/list")
-        review = env.browser.get(f"/jobs/{job_id}/review/list")
-        assert review.status_code == 200 and "Figure" in review.text
-        assert "LaTeX source" in review.text
+        review = env.browser.get(f"/jobs/{job_id}/review?list=1")
+        assert review.status_code == 200 and "LaTeX source" in review.text
         shown = review.text.partition("<main")[2]
-        assert "in the PDF" not in shown and "your PDF" not in shown.lower()
-        # No choice that leads nowhere (SW18.5): no link back to this list, and a link to
-        # an item lands on it.
-        assert f'href="/jobs/{job_id}/review"' not in review.text
-        assert f"/jobs/{job_id}/review?page=" not in review.text
+        assert "in the PDF" not in shown and "your pdf" not in shown.lower()
+        assert f"/jobs/{job_id}/review?page=" not in shown  # no link to a page there is not
         result = DocumentResult.model_validate(env.job(job_id).result_json)
         report = result.source_report  # the fixture is read whole (SW42.4)
         assert report is not None and (report.unread_words, report.unread_pictures) == (0, 0)
         formula = next(f for f in result.fixes if f.kind is Kind.EQUATION and f.pending)
         table = next(f for f in result.fixes if f.kind is Kind.TABLE)
-        to_item = env.browser.get(f"/jobs/{job_id}/review?item={formula.element_id}")
-        assert to_item.headers["location"].endswith(
-            f"/review/list?at=item-{formula.element_id}#item-{formula.element_id}"
+        # A kept link to the list of before leads to the item in the one screen.
+        old = f"/jobs/{job_id}/review/list?at=item-{formula.element_id}"
+        moved = env.browser.get(old, follow_redirects=True)
+        assert (
+            moved.status_code == 200
+            and f'action="/jobs/{job_id}/review/{formula.element_id}"' in moved.text
         )
         # "Reject" keeps a formula as written; a table with nothing to keep is refused.
         token = csrf_from(review.text)
         for fix in (table, formula):
             env.browser.post(
                 f"/jobs/{job_id}/review/{fix.element_id}",
-                data={"csrf_token": token, "action": "reject", "view": "list"},
+                data={"csrf_token": token, "action": "reject"},
             )
         after = DocumentResult.model_validate(env.job(job_id).result_json)
         assert after.fix_for(table.element_id).status is Status.ACCEPTED  # ty: ignore[possibly-missing-attribute]
@@ -388,7 +385,7 @@ def test_with_the_word_switch_on_a_docx_is_read_from_the_file_and_not_made_into_
         # a file has no pages: the record does not count its reading's one as a page
         assert "document,Pages" not in sheet
         assert "<dt>Pages</dt>" not in client.get(f"/jobs/{job_id}/record").text
-        assert client.get(f"/jobs/{job_id}/review/list").status_code == 200
+        assert client.get(f"/jobs/{job_id}/review").status_code == 200
         # the notice says the Word file is kept as uploaded, and deleting removes every copy
         assert "the Word .docx file" in " ".join(client.get("/privacy").text.split())
         token = csrf_from(client.get("/app").text)

@@ -36,7 +36,8 @@
 
 <details>
 <summary>Everything that is stored, and the exact times</summary>
-<p>For each upload we store the file as you uploaded it: the PDF{% if latex_source %}, the LaTeX .tex file or the
+<p>For each upload we store the file as you uploaded it: the PDF (scanned pages that lie on
+  their side or upside down are turned upright in it){% if latex_source %}, the LaTeX .tex file or the
   zip of the LaTeX project{% endif %}{% if word_source %}, the Word .docx file{% endif %}.{% if office_on %}
   {{ office_to_pdf }} is turned into a PDF first, and we store that PDF:
   the {{ office_files }} file itself is not kept.{% endif %}{% if latex_source %} For LaTeX source we also store the names of the files, packages and
@@ -44,11 +45,12 @@
   figures), the conversion result (proposed LaTeX, MathML, alt text, headings and the names of
   any files attached inside the PDF), the model's answers for the steps a conversion has
   finished (kept with the document so that “Try again” asks only for what is missing{% if answers_kept %}; the
-  answers about its pages, which hold the pages' text, stay until the document is deleted, so that
-  converting it again does not ask for them twice; when you convert a document, for the first time
-  or again, and some of its pages are the same as in another document you still have here, a corrected
-  version for example, the answers about those pages are copied to it and stay until it is deleted,
-  also when the other one is deleted sooner{% endif %}), the
+  answers about its pages and the equations, figures and tables on them, which hold the pages' text,
+  stay until the document is deleted, so that converting it again does not ask for them twice; when
+  you convert a document, for the first time or again, and some of its pages, equations, figures or
+  tables are the same as in another document you still have here, a corrected version for example, the
+  answers about those are copied to it and stay until it is deleted, also when the other one is
+  deleted sooner{% endif %}), the
   converted HTML, a count of the changes made to it and the time of the last one (they make the
   version id its file shows), and your review decisions.</p>
 <p>The review record of a document lists what was converted, who made each review decision and when,
@@ -287,19 +289,15 @@
   <li>Not before {{ m.starts_text }} (UTC), and not sent yet; to be sent to
     {{ m.to|join(" and ") }}: {{ m.what }} {{ m.stored }} Stated here on {{ m.stated_text }} (UTC).</li>
   {% endfor %}
-  <li>Not before December 30, 2026 (UTC), and not sent yet; to be sent to {{ recipients|selectattr("gets_documents")|map(attribute="name")|join(" and ") }}: a picture of every scanned or
-    handwritten page of a PDF, and of every page of drawings with no text ReadableSTEM can use, with any text the
-    file holds for it, to read the page, without a box to check first. Until then these pages are sent only when
-    you ask for it. Stated here on December 29, 2026 (UTC).</li>
   {% if not answers_kept %}
   <li>From {{ answers_kept_from }} (UTC): when a document finishes converting, the model's answers about its
-    pages, which hold the pages' text, stay until the document is deleted, so that converting it again does
-    not ask for them twice. Until then they are deleted when it finishes, unless “Try again” could use them.
-    Stated here on {{ answers_kept_stated }} (UTC).</li>
+    pages and the equations, figures and tables on them, which hold the pages' text, stay until the document
+    is deleted, so that converting it again does not ask for them twice. Until then they are deleted when it
+    finishes, unless “Try again” could use them. Stated here on {{ answers_stated }} (UTC).</li>
   <li>From {{ answers_kept_from }} (UTC): when you convert a document, for the first time or again, and some of
-    its pages are the same as in another document you still have here, a corrected version for example, the
-    answers about those pages are copied to it. The copies stay until it is deleted, also when the other one is
-    deleted sooner. Stated here on {{ answers_copied_stated }} (UTC).</li>
+    its pages, equations, figures or tables are the same as in another document you still have here, a
+    corrected version for example, the answers about those are copied to it. The copies stay until it is
+    deleted, also when the other one is deleted sooner. Stated here on {{ answers_stated }} (UTC).</li>
   {% endif %}
 </ul>
 {% endif %}

@@ -35,6 +35,7 @@ from functools import lru_cache
 from typing import Literal
 
 from readablestem.pipeline import table_step
+from readablestem.pipeline.table_cells import words_latex
 from readablestem.pipeline.validate import without_end_space
 
 _FORMULA = re.compile(r"\\\((.*?)\\\)", re.DOTALL)
@@ -58,9 +59,7 @@ _SPACE = re.compile(r"(?<!\\)\\[,;:!]")
 # a path: a capital drive letter, `:\`, names, each taken whole (`C:\temp\notes.txt`)
 _DRIVE = re.compile(r"[A-Z]:\\")
 _PATH = re.compile(r"[A-Z]:\\(?:[^\s\\{}^$]++\\?)*+")
-# The words around a formula that `\text{}` holds only escaped.
 _FROM_PLACEHOLDER = str.maketrans({v: k[1] for k, v in _LITERALS.items()})
-_TEXT_ESCAPES = str.maketrans({c: "\\" + c for c in "%#&_${}"})
 
 
 @dataclass(frozen=True)
@@ -170,18 +169,6 @@ def _marked(text: str) -> str | None:
     return "".join(out)
 
 
-def _text_part(word: str, between: bool) -> str:
-    """The words around a formula, held in `\\text{}` (empty when there are none); a `~`, which
-    LaTeX reads as a space, is the maths symbol `\\sim` between the pieces. A space between two
-    formulas (`between`) is kept as `\\text{ }`."""
-    return "\\sim ".join(
-        f"\\text{{{piece.translate(_TEXT_ESCAPES)}}}"
-        if piece.strip() or (between and piece)
-        else ""
-        for piece in word.split("~")
-    )
-
-
 def _output(marked: str) -> table_step.CellOutput:
     pieces = _FORMULA.split(marked)  # words, formula, words, formula, ..., words
     words = pieces[0::2]
@@ -192,10 +179,15 @@ def _output(marked: str) -> table_step.CellOutput:
     if len(formulas) == 1 and not plain:
         latex = formulas[0]
     else:
-        latex = "".join(
+        latex = " ".join(
             part
             for i, (word, formula) in enumerate(zip(words, [*formulas, ""], strict=True))
-            for part in (_text_part(word, 0 < i < len(formulas)), formula)
+            # (a space alone stands for something only between two formulas)
+            for part in (
+                words_latex(word) if word.strip() or 0 < i < len(formulas) else "",
+                formula,
+            )
+            if part
         )
     return table_step.CellOutput(
         text=" ".join(" ".join(pieces).split()), latex=latex, header="none", row_span=1, col_span=1

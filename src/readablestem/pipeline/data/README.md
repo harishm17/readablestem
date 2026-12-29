@@ -13,7 +13,7 @@ anything outside the machine.
 | Source | the Debian/Ubuntu `wamerican` package, version 2020.12.07-4build1 (`/usr/share/dict/american-english`), built from SCOWL (Spell Checker Oriented Word Lists) by Kevin Atkinson, http://wordlist.sourceforge.net/ |
 | Licence | the SCOWL permission notice (a permissive licence: use, copy, modify, distribute and sell the lists "for any purpose ... without fee", provided the copyright notice and the permission notice appear in all copies); the text is below and in `THIRD_PARTY_NOTICES.md`. The parts SCOWL takes from the Moby word lists are public domain |
 | Filter | only entries made of two or more letters a-z, all lower case: no proper nouns (they start with a capital), no possessives, no single letters, no abbreviations with punctuation |
-| SHA-256 of the `.gz` file | `1e2e548ab2be7d641a24470ec121034f6d9b03f36df8a0b66fbe2ecaddbfbb8e` (`tests/test_layout_hyphens.py` fails if it stops matching) |
+| SHA-256 of the `.gz` file | `1e2e548ab2be7d641a24470ec121034f6d9b03f36df8a0b66fbe2ecaddbfbb8e` (`tests/test_line_joins.py` fails if it stops matching) |
 
 Rebuild (the file is byte for byte the same on any machine with the same package):
 
