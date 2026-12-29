@@ -477,6 +477,7 @@ class Panel:
     # words with a break before each later option label (`page_edits.proposed_lines`), which
     # the card's own "Split into one part per option" posts to the page tools' split.
     split_lines: str = ""
+    split_href: str = ""  # the page tools with this block open, where it is split by hand
     split_shown: list[str] = field(default_factory=list)  # the parts, as students get them
     show_on_page: str | None = None
     home_page: int = 0  # the page it is on (1-based), when that may not be the page shown
@@ -1027,6 +1028,13 @@ class SplitBuilder:
                 self.result, element
             ):
                 panel.split_lines = page_edits.proposed_lines(element)
+                panel.split_href = review_url(
+                    self.job_id,
+                    page=page,
+                    anchor="page-tools-summary",
+                    tools=True,
+                    change=element.id,
+                )
                 # as students get them: a list item's first part keeps its marker ("b)"),
                 # the later ones start with theirs (`page_edits.split_block`)
                 marker = element.list_marker if element.kind is Kind.LIST_ITEM else None

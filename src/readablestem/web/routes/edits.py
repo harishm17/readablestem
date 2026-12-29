@@ -318,10 +318,12 @@ def edit_element(
     log_event(logger, f"edit_{action}", job_id=job_id)
     flash(request, change.message, element_id=element_id, edit=True, kind="success")
     asked = queue.find(queue.decisions(result), element_id) if after == "question" else None
+    if asked is not None and not asked.open:
+        return _split_redirect(owned_id, result, element_id)
     if after == "review" or asked is not None:
         from readablestem.web.routes.split import review_url
 
-        item = asked.key if asked is not None and asked.open else None
+        item = asked.key if asked is not None else None
         where = review_url(owned_id, item=item, anchor="decision-title")
         return RedirectResponse(where, status_code=303)
     return back_to_page(owned_id, page)

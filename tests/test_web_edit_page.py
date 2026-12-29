@@ -162,12 +162,13 @@ def test_words_opened_from_their_question_lead_back_to_it_while_it_is_open(edits
     """The question's link leads to the field of the words, and saving them to the question
     again, which still waits; a save from the list of the page's lines stays at the page's tools."""
 
-    # A question that new words alone do not answer.
+    # A question that new words alone do not answer, and one that they do.
     fix = {"element_id": PLAIN, "kind": "paragraph", "status": "needs_review"}
     fix |= {"review": "required", "reason": "low_confidence"}
+    words = {**fix, "element_id": NEXT, "reason": "text.rtl_order"}
     with session_scope(edits.ctx.factory) as session:
         job = session.get(Job, edits.job_id)
-        job.result_json = {**job.result_json, "fixes": [*job.result_json["fixes"], fix]}
+        job.result_json = {**job.result_json, "fixes": [*job.result_json["fixes"], fix, words]}
     review = f"/jobs/{edits.job_id}/review"
     card = edits.browser.get(f"{review}?item={PLAIN}").text
     link = unescape(re.search(r'href="([^"]*)" data-role="change-words"', card).group(1))
@@ -184,6 +185,9 @@ def test_words_opened_from_their_question_lead_back_to_it_while_it_is_open(edits
     assert "The text was changed." in text_of(edits.browser.get(saved.headers["location"]).text)
     listed = edit_post(edits, PLAIN, action="text", text="Discuss scalars with the class.")
     assert "tools=1" in listed.headers["location"]
+    # Words that answer it lead on to the next question, not back to one left open before it.
+    answered = edit_post(edits, NEXT, **kept, text="A paragraph beside it, read again.")
+    assert answered.headers["location"].startswith(f"{review}?item={OPTIONS}")
 
 
 def test_an_equation_may_not_be_left_out_or_repeated_or_invented(edits):

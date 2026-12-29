@@ -291,7 +291,7 @@ input[type="text"], input[type="email"], textarea { width: 40rem; }
    screen where those lines wrap. */
 input, select, textarea { scroll-margin-top: var(--space-9); }
 /* A link lands on this field: its label and hint, above it, stay in view. */
-.tool-editor textarea { scroll-margin-top: 12rem; }
+.tool-editor textarea { scroll-margin-top: min(12rem, 40vh); }
 textarea { font-family: var(--font-mono); font-size: max(0.875rem, 0.9em); }
 /* A LaTeX box opens at six lines (its rows) and grows with what is typed, where the browser can. */
 textarea[name="latex"], .prose-input { field-sizing: content; min-height: calc(3lh + 2 * var(--space-1)); max-height: 60vh; }
