@@ -597,8 +597,6 @@ class _Task:
     element: Element
     png: bytes
     context_text: str | None
-    # An inline equation's line with its span boxed (`layout.crop_line`).
-    line_png: bytes | None = None
 
 
 @dataclass(frozen=True)
@@ -645,14 +643,12 @@ def _run_step(
     recorder = _StepClient(client)
     started = time.perf_counter()
     try:
-        extra: dict[str, Any] = {"line_png": task.line_png} if task.line_png is not None else {}
         fix = _step_for(element.kind)(
             element,
             task.png,
             client=recorder,
             settings=settings,
             context_text=task.context_text,
-            **extra,
         )
     except BudgetExceeded as exc:
         stop.trip(exc.scope)
@@ -934,36 +930,6 @@ class _Run:
     def clear_crop(self, element: Element) -> bytes | None:
         return _clear_crop(self.pdf_bytes, element, self.parents.values())
 
-    def line_crop(self, element: Element) -> bytes | None:
-        """The line of an inline equation with its span boxed."""
-        if not (element.kind is Kind.EQUATION and element.display == "inline"):
-            return None
-        parent = self.parents.get(element.parent_id or "")
-        across = layout.line_across(parent, element)
-        try:
-            return layout.crop_line(self.pdf_bytes, element, across)
-        except Exception as exc:
-            log.warning("line crop failed: %s", type(exc).__name__)
-            return None
-
-    def read_glyphs(self, element: Element) -> None:
-        """Keep the glyphs under an equation and beside it with the element
-        (`Element.glyphs`): the evidence of every check of a reading against the PDF.
-        The neighbours are only read for an inline equation, which is read with its line."""
-        if element.kind is not Kind.EQUATION:
-            return
-        if element.glyphs is not None or not element.text:
-            return
-        reach = element.display == "inline"
-        parent = self.parents.get(element.parent_id or "")
-        across = layout.line_across(parent, element)
-        try:
-            glyphs = layout.line_glyphs(self.pdf_bytes, element, across, reach=reach)
-        except Exception as exc:
-            log.warning("glyph read failed: %s", type(exc).__name__)
-            return
-        element.glyphs = glyphs
-
     def crop_and_submit(self, element: Element) -> None:
         self.raise_if_fatal()
         try:
@@ -982,15 +948,12 @@ class _Run:
         if element.id in self.fixes or image_page.is_original(element):
             return  # decided before any model work: a scanned page, a converted page's picture
         self.raise_if_fatal()  # a step may have failed while this element was being cut
-        line_png = self.line_crop(element)
-        self.read_glyphs(element)
         work = partial(
             _run_step,
             _Task(
                 element,
                 png,
                 self.contexts.get(element.id),
-                line_png,
             ),
             client=self.client,
             settings=self.settings,
@@ -1649,8 +1612,6 @@ def _convert(
             page_reader_build.add_to_records(image_summary.per_page, omitted_notes)
     stops: list[NotFinished] = []
     watch.stage("assemble")
-    # Every formula is read: the characters the file's fonts store wrongly are known now.
-    elements, run.fixes, misnamed = equation_step.believe_fonts(elements, run.fixes, settings)
     # No empty alt text on content (WS6.4): decoration only with evidence, after every step.
     decoration.settle(elements, run.fixes, run.crops, kept=assemble.KEPT_IMAGE_WORDS)
     triage.stamp(run.fixes.values())  # the risk band each decision was asked at
@@ -1812,7 +1773,6 @@ def _convert(
         *repaired,
         *image_page.notices(image_built),
         *second_look.notices(look_summary, uncompared),
-        *([page_checks.make("signs_misnamed", count=misnamed)] if misnamed else []),
     ]
     derived = [
         *notice_rules.from_fixes(elements, ordered),

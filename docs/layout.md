@@ -703,8 +703,8 @@ purpose: MSBM (double-struck), EUSM and RSFS (script), EUFM (fraktur), CMSY
 style and is not listed. On the two-column handout: `𝐯 ∈ Rn` gives `n` (R is MSBM), the
 bold omega gives nothing.
 
-**Glyph evidence** (`Element.glyphs`, `layout.line_glyphs`). For
-the checks of a reading against the PDF the glyphs under an equation's box are kept with it, each as its
+**Glyph evidence** (`Element.glyphs`, `layout.line_glyphs`). No conversion reads it since 2026-12-29;
+older jobs hold it. For the checks of a reading against the PDF the glyphs under an equation's box are kept with it, each as its
 character (as `Element.text` writes it) and the style its font gives a letter (`glyph_style`: italic,
 upright, bold, bold italic, script, double-struck, fraktur, or none). For an inline equation read with its
 line, the glyphs left and right of the box on its row (within half the box's height, 24 either side,

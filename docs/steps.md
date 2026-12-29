@@ -572,41 +572,37 @@ says nothing about style, a passed check on a match, and otherwise the kind of d
 ## Glyph checks (equations)
 
 The checks above read `Element.text`, the text layer of the equation's box. Two things that text
-cannot say are read from the glyphs themselves (`layout.line_glyphs`, kept on the element as
-`Element.glyphs`, `core.types.GlyphContext`: each glyph as its character and a one-letter style
-code). `run.py` reads them for every equation that has text (the neighbors
-of an inline equation, which is read with its line), and every check of one reading goes
-through `equation_step.reading_layer`: the step's `_evaluate`, a reviewer's edit
-(`web.edit_check.evaluate`), the review screen's table (`web.compare`) and the eval's
-"supported" test (`pipeline_eval._text_layer_supported`), so they agree about what the PDF says.
+cannot say were read from the glyphs themselves and kept on the element (`Element.glyphs`,
+`core.types.GlyphContext`: each glyph as its character and a one-letter style code) until
+2026-12-29. A conversion no longer reads them: an equation in text is read with its page, and the
+page reader's own check compares it with the lines it cites. The checks stay for the jobs that hold
+the glyphs, and every check of one reading goes through `equation_step.reading_layer`: "read again"
+(`web.reread`), a reviewer's edit (`web.edit_check.evaluate`) and the review screen's table
+(`web.compare`), so they agree about what the PDF says.
 
 **A font that names a glyph wrongly.** A journal's maths font may give "¼" for the equals sign it
 draws. A font says which character a glyph is once, for the whole file, so a wrong name is
 contradicted wherever the glyph is drawn: a stored character in whose place, between the same two
-neighbours, the readings have a sign the text layer lacks, in three formulas or more, and which more
+neighbours, the readings have a sign the text layer lacks, in three texts or more, and which more
 than half of those that have it lack, is not believed. A character that is merely missing from the
 readings is a reading's fault and asks
-(`text_layer_compare.stored_wrongly`; no list of fonts or of signs). When every formula is read,
-`equation_step.believe_fonts` replaces those glyphs with U+FFFD, the text layer's own mark for a
-glyph with no name, and makes the comparison again (`equation_step.layer_checks`, the one
-comparison: the step, this second look and a reviewer's edit share it). The file gets one note,
-`signs_misnamed`, with the number of formulas. A font whose names are exact (`GlyphContext.tex`) is
-always believed. The page reader's text-layer check asks the same question of the lines each block
-cites (`page_reader_layer_check.stored_wrongly`).
+(`text_layer_compare.stored_wrongly`; no list of fonts or of signs). The page reader's text-layer
+check asks this of the lines each block cites (`page_reader_layer_check.stored_wrongly`). Older
+results hold a note about it, `signs_misnamed`, with the number of formulas.
 
-**The extent.** A reading of the line goes on past the box when the math
+**The extent.** A reading may go on past the box when the math
 does: `T = 2\pi` boxed, `\sqrt{m/k}` right after it. The box's text then has fewer letters than
 the reading, and every text-layer check (symbols, numbers, case, style, signs, species) compared
 the reading with the wrong glyphs. `text_layer_compare.extend_text_layer` finds the glyphs the
-reading covers: the glyphs next to the box on its row (the region of `crop_line`, `_line_clip`,
-24 either side, nearest first) that make up exactly the letters and digits the reading has
+reading covers: the glyphs next to the box on its row
+(`GlyphContext.before` and `after`, nearest first) that make up exactly the letters and digits the reading has
 beyond the box's. The least such extent is the one, and the checks compare the reading with the
 box's text plus those glyphs. When the reading has a letter that no extent makes (or less than the
 box has) the box's text stands and the difference is a difference, so a wrong letter in the
 extended part is still the `symbol_mismatch` decision. Not for a reading that agrees with the box,
 and not for a display equation (its box is its own).
 
-**A box that took in too much.** The line prompt also tells the model to leave out what the box took
+**A box that took in too much.** A reading may leave out what the box took
 in by mistake (the box `τ1 + τ2 (∼17` holds the formula `\tau_1 + \tau_2` and the start of the next
 words). The checks compare a reading with the box as it is, so such a reading fails the symbol
 check and loses confidence to the sign check: a decision, with both readings of the extent shown.
@@ -653,8 +649,7 @@ before the correction. A corrected reading goes through every check again, so a 
 not the PDF's is still flagged.
 
 - **Symbol** (`glyph_reconciled`). A TeX-made PDF whose span has no unnamed glyph (no U+FFFD,
-  private use or `(cid:N)`) and every non-ASCII glyph in a TeX font (`GlyphContext.tex`, set by
-  `layout.line_glyphs` from the producer and the font names): when the letters and digits differ by
+  private use or `(cid:N)`) and every non-ASCII glyph in a TeX font (`GlyphContext.tex`): when the letters and digits differ by
   one pair from a closed table of lookalikes (Greek for Latin: υ/v, ν/v, ι/i, κ/k, ρ/p, χ/x, ω/w),
   or the relations differ at one place within a group (≍ ≿ ≈ ∼ ≃ ≅, ≲ ≾, ≼ ⪯), or every
   `\text{^}` of the reading is a `∧` of the glyphs, the glyphs' symbol is written. The symbol must

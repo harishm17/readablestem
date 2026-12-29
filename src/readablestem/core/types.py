@@ -941,7 +941,7 @@ class GlyphContext(BaseModel):
     (`GLYPH_STYLE_CODES`). `span`: the glyphs under the element's box. `before` and `after`: an
     inline equation's neighbours on its row, left and right of the box, nearest first, the
     glyphs a reading that reaches past the box may cover (`text_layer_compare.extend_text_layer`).
-    Written by `layout.line_glyphs`; None on an element nobody read the glyphs of."""
+    Only results stored before 2026-12-29 hold it; None on an element converted since."""
 
     span: str = ""
     before: str = ""
