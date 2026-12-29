@@ -140,7 +140,6 @@ from readablestem.web.review import (
     TEXT_FIX_KINDS,
     FieldError,
     ReviewInvalid,
-    clean_tables,
     field_id,
     heading_levels_that_fit,
     heading_places,
@@ -487,7 +486,6 @@ class Panel:
     list_href: str = ""  # the list view, at this item
     # Tables that wait with nothing wrong found in them, when there are several (T3-11):
     # "Accept all N clean tables".
-    clean_tables: int = 0
 
 
 def review_url(
@@ -941,9 +939,6 @@ class SplitBuilder:
                 panel.back_href = self.decision_url(current)
                 panel.back_label = f"Back to question {current.number}"
         self._fix_panel(panel, fix)
-        if fix.kind is Kind.TABLE and decision is not None and decision.open:
-            clean = len(clean_tables(self.result))
-            panel.clean_tables = clean if clean >= 2 else 0
         if fix.kind is Kind.TABLE and decision is not None and not decision.open:
             onward = queue.next_open(self.queue, decision)
             panel.continue_href = self.decision_url(onward) if onward is not None else self.url()

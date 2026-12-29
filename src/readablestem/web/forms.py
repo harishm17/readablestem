@@ -125,9 +125,6 @@ FORMS: dict[str, FormRow] = {
         # Decide: the review screen, the list view, the table card and the page tools.
         FormRow("review.decide", "saving"),
         FormRow("review.undo", "undoing"),
-        FormRow("review.accept_kind", "saving"),
-        FormRow("review.symbols", "saving"),
-        FormRow("review.accept_clean_tables", "saving"),
         FormRow("review.read_cell", "reading"),
         FormRow("review.edit_element", "saving"),
         FormRow("review.add_region", "adding"),

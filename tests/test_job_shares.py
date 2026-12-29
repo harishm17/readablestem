@@ -111,10 +111,6 @@ NEEDS: dict[tuple[str, str], str] = {
     ("GET", "/jobs/{job_id}/pages/{number}.png"): "review",
     ("GET", "/jobs/{job_id}/regions/{element_id}.png"): "review",
     ("GET", "/jobs/{job_id}/pages/{number}/region.png"): "review",
-    ("GET", "/jobs/{job_id}/symbols"): "review",
-    ("GET", "/jobs/{job_id}/accept/{slug}"): "review",
-    ("POST", "/jobs/{job_id}/accept/{slug}"): "review",
-    ("POST", "/jobs/{job_id}/symbols"): "review",
     ("POST", "/jobs/{job_id}/undo"): "review",
     ("POST", "/jobs/{job_id}/review/{element_id}"): "review",
     ("POST", "/jobs/{job_id}/review/{element_id}/check"): "review",
@@ -122,7 +118,6 @@ NEEDS: dict[tuple[str, str], str] = {
     ("POST", "/jobs/{job_id}/pages/{number}/omit"): "review",
     ("POST", "/jobs/{job_id}/pages/{number}/restore"): "review",
     ("POST", "/jobs/{job_id}/pages/{number}/add"): "review",
-    ("POST", "/jobs/{job_id}/tables/accept-clean"): "review",
     ("POST", "/jobs/{job_id}/tables/{element_id}/read-cell"): "review",
 }
 RANK = shares.RANK

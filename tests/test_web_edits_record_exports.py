@@ -129,14 +129,50 @@ def test_the_record_lists_every_new_kind_of_decision_with_who_and_when(review):
     assert "Changed the words of the text" in words
 
 
-def test_clean_tables_accepted_together_and_a_cell_read_by_the_model_are_marked(tables):
-    post(tables, "/tables/accept-clean")
+def test_a_stored_bulk_accept_is_on_the_record_and_one_undo_takes_it_back(tables):
+    """Tables accepted together in one action (offered until December 2026): the stored rows of
+    such a write still read as one, the review still opens, and Undo takes all of them back."""
+    from sqlalchemy.orm.attributes import flag_modified
+
+    from readablestem.core.types import DocumentResult
+    from readablestem.web.db import Job, ReviewEdit, User, session_scope
+    from readablestem.web.review import BULK_KEY, WRITE_KEY, apply_review
+
+    together = ["p2-e1", "p2-e2"]
+    with session_scope(tables.ctx.factory) as session:
+        job = session.get(Job, tables.job_id)
+        assert job is not None
+        result = DocumentResult.model_validate(job.result_json)
+        owner = session.query(User.id).filter(User.email == ALICE).scalar()
+        job.result_version = write = (job.result_version or 0) + 1
+        for eid in together:
+            change = apply_review(result, eid, "accept", {})
+            after = change.after | {BULK_KEY: True, WRITE_KEY: write}
+            session.add(
+                ReviewEdit(
+                    job_id=job.id,
+                    user_id=owner,
+                    element_id=eid,
+                    action="accept",
+                    before=change.before,
+                    after=after,
+                )
+            )
+        job.result_json = result.model_dump(mode="json")
+        flag_modified(job, "result_json")
+    bulk = "Accepted, together with the other clean tables, in one action"
+    assert [r["decision"] for r in record_rows(tables) if r["section"] == "decision"] == [bulk] * 2
+    assert tables.browser.get(f"/jobs/{tables.job_id}/review?item=p2-e1").status_code == 200
+    post(tables, "/undo")
+    fixes = tables.job(tables.job_id).result_json["fixes"]
+    assert {f["status"] for f in fixes if f["element_id"] in together} == {"needs_review"}
+
+
+def test_a_cell_read_by_the_model_is_marked_on_the_record(tables):
     set_cell_latex(tables, "v = d")
     with_model(tables, {"is_equation": True, "latex": MATHS_LATEX, "confidence": 0.99})
     post(tables, "/tables/p1-e1/read-cell", row="3", col="1")
     rows = [r for r in record_rows(tables) if r["section"] == "decision"]
     decisions = [r["decision"] for r in rows]
-    bulk = "Accepted, together with the other clean tables, in one action"
-    assert decisions.count(bulk) == 2
     assert "Table cell read automatically at the person's request, then saved" in decisions
     assert all(r["by"] == ALICE for r in rows)

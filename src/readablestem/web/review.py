@@ -611,8 +611,9 @@ LATER_SNAPSHOT_FIELDS = frozenset({"described", "by_hand"})
 # ANYWAY_KEY for an edit used although it differs from the PDF (`apply_review`).
 WRITE_KEY = "write"
 ANYWAY_KEY = "anyway"
-# Also `True` in `after`, for the record (T3-6): a decision made as one of many clean tables
-# accepted in one action (T3-11), and a table cell the model read at the person's request.
+# Marks in `after`, for the record (T3-6): a decision made as one of many in one action (not
+# offered since December 2026; stored edits have it), and a table cell the model read at the
+# person's request.
 BULK_KEY = "bulk"
 MODEL_READ_KEY = "model_read"
 # `True` in `after` of an edit made by pressing one of the choices for a doubtful symbol on the
@@ -630,10 +631,9 @@ WITNESS_ORIGIN = "page_witness_choice"
 # Whose reading it was (`EquationFix.other_source`), in `after` beside `WITNESS_KEY`: the choice of
 # the reader's reading over the crop's is told from the crop's by this, not by the key.
 OTHER_SOURCE_KEY = "other_source"
-# A symbol changed in many equations at once from the Symbols screen (`web.inventory`): the
-# ReviewEdit's action, and the mark in its `after` (what was changed to what, in how many
-# equations) that lets the record show the write as one row.
-RELABEL_ACTION = "relabel"
+# A symbol changed in many equations at once (not offered since December 2026; stored edits have
+# it): the mark in the ReviewEdit's `after` (what was changed to what, in how
+# many equations) that lets the record show the write as one row.
 INVENTORY_KEY = "symbol_inventory"
 # A `before` that holds a structural snapshot instead of a fix's (`web.page_edits.capture`).
 STRUCTURE_KEY = "structure"
@@ -2137,74 +2137,6 @@ def _edit_cell(
     fix.checks = checks + table_checks(after, element)
     off = "".join(f" It is no longer marked as {how}." for how in sorted(lost))
     return [c for c in fix.checks if not c.passed], f"{cell_label(cell)} changed.{off}"
-
-
-# --------------------------------------------------------------------------- clean tables
-
-NO_CLEAN_TABLES = "No table is waiting with nothing wrong found in it."
-
-
-def is_image_page_item(element: Element | None) -> bool:
-    """Read from an image of a scanned or handwritten page (ADR 0007, point 12: every such
-    equation and table is a decision of its own, never part of a bulk accept)."""
-    from readablestem.core.types import IMAGE_PAGE_REASON
-
-    return element is not None and IMAGE_PAGE_REASON in element.reasons
-
-
-def asked_in_a_high_band(fix: Fix) -> bool:
-    """The decision was asked in band 1, 2 or 3 (`triage.risk_rank`: nothing usable was made,
-    what a student reads may be wrong, or the order of a page): a person decides it, whatever
-    its checks say now. The band is fixed when the decision is asked, so a reading made again
-    that passes every check still has the band of the failure that led to it."""
-    return triage.risk_rank(fix) <= triage.STOP_AFTER_BAND
-
-
-def is_clean_table(fix: Fix, element: Element | None = None) -> bool:
-    """A table that waits for a decision although nothing was found wrong with it (the model
-    was not sure enough of it to accept it): a data table with a proposal, no failed check
-    of any kind, no structural problem and no maths the PDF gives flat. Accepting it is the
-    answer. A table with a finding, a table kept as a picture and a table written as text
-    are each their own decision."""
-    from readablestem.pipeline.assemble_tables import flattened_cells
-
-    if fix.kind is not Kind.TABLE or fix.status is not Status.NEEDS_REVIEW:
-        return False
-    if is_image_page_item(element) or asked_in_a_high_band(fix):
-        return False  # read from a picture of a page, or a decision of bands 1 to 3
-    table = fix.table
-    return (
-        table is not None
-        and table.grid.is_data
-        and can_accept(fix)
-        and not fix.failed_checks
-        and not grid_problems(table.grid)
-        and not flattened_cells(table.grid)
-    )
-
-
-def reading_order(result: DocumentResult, fixes: list[Fix]) -> list[Fix]:
-    """`fixes` in the review's order: page, then reading order within the page."""
-    position = _positions(result)
-    far = (1 << 30, 1 << 30, 1 << 30)
-    return sorted(fixes, key=lambda f: position.get(f.element_id, far))
-
-
-def clean_tables(result: DocumentResult) -> list[Fix]:
-    """The clean tables still waiting, in page and reading order."""
-    position = _positions(result)
-    elements = {e.id: e for e in result.elements}
-    found = [f for f in result.fixes if is_clean_table(f, elements.get(f.element_id))]
-    return sorted(found, key=lambda f: position.get(f.element_id, (1 << 30, 1 << 30, 1 << 30)))
-
-
-def accept_clean_tables(result: DocumentResult) -> list[ReviewChange]:
-    """Accept every clean table at once (T3-11): one ordinary "Accept" per table, so each is
-    recorded and can be undone together. Raises ReviewInvalid when there is none."""
-    waiting = clean_tables(result)
-    if not waiting:
-        raise ReviewInvalid([FieldError(field_id("tables", "accept"), NO_CLEAN_TABLES)])
-    return [apply_review(result, fix.element_id, "accept", {}) for fix in waiting]
 
 
 # --------------------------------------------------------------------------- undo

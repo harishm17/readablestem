@@ -1493,12 +1493,6 @@
 /* ==== ux2-lane-b: the review screens ======================================================
  * Everything here is an addition to markup that works without it.
  *
- * - Symbols (review_inventory.html): the button waits until a replacement is chosen and a place
- *   is checked, and a status line under it says, in words, how many places will change and to
- *   what. The line is a live region, so a screen reader hears the count change as places are
- *   checked or unchecked; before a replacement is chosen, a visually hidden status says the
- *   count when it changes. Without this file the button is always there and the server
- *   says what is missing.
  * - "Keep without a description" (figure card): its button waits for the box that says what
  *   it means for students. (The server refuses it without the box in any case.)
  * - "Enlarge": the picture in a dialog, for one tap on a phone. Without this file
@@ -1508,62 +1502,6 @@
  */
 (function () {
   "use strict";
-
-  document.querySelectorAll("form.symbol-form").forEach(function (form) {
-    var select = form.querySelector("[data-symbol-to]");
-    var line = form.querySelector("[data-symbol-affect]");
-    var button = form.querySelector('button[data-role="relabel"]');
-    if (!select || !line || !button) return;
-    var total = Number(form.getAttribute("data-total")) || 0;
-    var summary = form.querySelector(".symbol-places > summary");
-    var changeable = Number(form.getAttribute("data-changeable")) || 0;
-    var said = "";
-    // The count in the "Choose which places (n of m selected)" summary changes silently; this hidden status
-    // says it, politely, when it changes. With a replacement chosen the status line under it
-    // already says the count, so this one stays quiet then.
-    var counter = form.querySelector("[data-symbol-count]");
-    var counted = -1;
-
-    function ticked() { return form.querySelectorAll('input[name="include"]:checked').length; }
-
-    function say(text) {
-      if (text === said) return;
-      said = text;
-      line.textContent = text;
-    }
-
-    function update() {
-      var n = ticked();
-      var chosen = select.value !== "";
-      var target = chosen ? select.options[select.selectedIndex].text : "";
-      if (summary) summary.textContent = "Choose which places (" + n + " of " + changeable + " selected)";
-      if (counter && n !== counted) {
-        // The first call (counted is -1) only sets the count: nothing is announced on load.
-        var changed = counted !== -1;
-        counted = n;
-        counter.textContent = changed && !chosen
-          ? n + " of " + changeable + (changeable === 1 ? " place" : " places") + " selected."
-          : "";
-      }
-      var ready = chosen && n > 0;
-      button.setAttribute("data-ready", ready ? "yes" : "no");
-      if (!chosen) say("");
-      else if (n === 0) say("Select at least one place.");
-      else say(n + " of " + total + (total === 1 ? " place changes to " : " places change to ") + target + ".");
-    }
-
-    select.addEventListener("change", update);
-    form.addEventListener("change", function (event) {
-      if (event.target && event.target.name === "include") update();
-    });
-    button.addEventListener("click", function (event) {
-      if (button.getAttribute("data-ready") === "yes") return;
-      event.preventDefault();
-      if (select.value === "") { say("Choose a symbol first."); select.focus(); }
-      else { var first = form.querySelector('input[name="include"]'); if (first) first.focus(); }
-    });
-    update();
-  });
 
   document.querySelectorAll("[data-needs-tick]").forEach(function (button) {
     var box = document.getElementById(button.getAttribute("data-needs-tick"));

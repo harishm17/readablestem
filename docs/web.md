@@ -192,13 +192,12 @@ nothing, so those pages don't carry it.
 | GET `/jobs/{id}/review?item=&page=&accepted=1&cell=&note=&tools=1&change=` | review | "Review screen" below. `cell` (`r1c2`) opens that cell's form on a table; `note` (`link_text_unclear:p3-e4`) the panel of a notice about text; `tools=1` the page tools and `change=<element>` the text open in them; `mode=page` with `page=` shows a page's tools as the first panel, with no decision above; `add`, `left`, `top`, `right`, `bottom` describe a region to add |
 | GET `/jobs/{id}/review/list?kind=&page=&part=&at=` | review | Every fix as a list ("Review at scale"). `kind` and `page` narrow what needs a decision; `part` picks the view and `at` (an item, heading group or section id) the view that holds it |
 | GET, POST `/jobs/{id}/accept/{equations\|figures}?view=` | review | "Accept many": the list of what would be accepted, one page at a time, and the write that accepts the page (`ids`; 409 and nothing accepted when one of them changed since; one Undo). With nothing to accept it names the next step |
-| GET, POST `/jobs/{id}/symbols?view=` | review | The Symbols screen ("Symbols in handwritten equations"): write one symbol as another of its family in every handwritten equation still waiting, except the places left unchecked; one write. 422 when no symbol, or one outside the family, is chosen |
 | POST `/jobs/{id}/review/{element_id}` | review | One decision: `accept`, `edit`, `edit_anyway`, `save` or `reject` (a table's `change` is `cell`, `headers`, `use_local` or `not_a_table`; `describe` gives a kept picture its words; `reread` reads a waiting equation's picture again and replaces its proposal, and an empty read leaves the day's count as it was; `not_equation` gives a waiting equation's glyphs back to the text with the function the pipeline uses, `pipeline/not_equation.py`, refused for a table's cell or an equation with no text from the PDF). A heading group's key (`hg-p1-e7`) decides every heading of the group still waiting, with `scope=all` every one. A same-place group's key (`sg-p1-e7`) takes `accept`, and `other_reading` when its formulas are all unsure of the same symbols: each gets the other reading as an edit. `view` says which view to go back to, `version` the review version the page was drawn at ("Stale tabs") |
 | POST `/jobs/{id}/review/{element_id}/check` | review | The checks a save would run, on the LaTeX being typed; nothing stored; 204 when signed out |
 | POST `/jobs/{id}/undo` | review | Undo the job's last review write, from the page that write drew |
 | GET `/jobs/{id}/pages/{n}.png`, `/regions/{element_id}.png`, `/pages/{n}/region.png` | review | A page, an item with the page round it, a region cut as it would be added ("Page images"); 404 for a region that is not one |
 | POST `/jobs/{id}/edit/{element_id}`, `/pages/{n}/add`, `/pages/{n}/omit`, `/pages/{n}/restore` | review | "The page tools". Adding is rate limited (`edit_region`, and `reread` for an equation) and under the job's and the day's spend caps. `omit` with `after=review` goes on to the next decision |
-| POST `/jobs/{id}/tables/accept-clean`, `/jobs/{id}/tables/{element_id}/read-cell` | review | "Rough edges" |
+| POST `/jobs/{id}/tables/{element_id}/read-cell` | review | "Rough edges" |
 
 **Courses.** `/courses...` routes are the course owner's; "Courses and notation" and "Course grants" say what
 they do. `POST /courses/{id}/documents` puts finished documents that are in no course into this one
@@ -1551,8 +1550,7 @@ it (a source of `core.triage.SOURCES`, or `browsing`), `single` or `group`, the 
 count. `web/outcomes.py` works out the rows from a write (the rules are in its docstring)
 and keeps them in the write's `ReviewEdit`, so Undo writes them again negated and the
 sums are the decisions that stand. Every review route calls it: one decision, a heading
-or page group, bulk accept, the Symbols screen, "Accept the clean tables", a table cell
-read, the page tools and Undo. Carried decisions record nothing. Nothing typed, no element
+or page group, a table cell read, the page tools and Undo. Carried decisions record nothing. Nothing typed, no element
 id and no page number is stored. `events.outcome_cells(release)` is the one reader: counts
 per lane (`events.LANES`) and for all lanes, without admin accounts, and a cell drawing on
 fewer than 5 accounts or 10 documents, or with one account giving more than half its
@@ -2848,16 +2846,12 @@ stays until it is put right; a failed one is a warning on the change, never a re
 event gets `change=...` and nothing of the table. The list view's card shows the crop, the proposal
 and the answers, and sends header and cell changes to the review screen.
 
-**Rough edges.** *Accept all clean tables* (`POST /jobs/{id}/tables/accept-clean`): with two or more
-tables that wait although nothing was found wrong with them (`web.review.is_clean_table`), one
-button accepts them in one write, one `ReviewEdit` each and one Undo. *Not a table*
+**Rough edges.** *Not a table*
 (`change=not_a_table`): the table is written as text from the grid read from the PDF
 (`table_step.text_grid`), else from the proposal's; refused for a grid with no text or with
 flattened math; the grid read from the PDF makes it a table again. *Read this cell with the model*
 (`POST /jobs/{id}/tables/{element}/read-cell`), for a math cell with a place on the page: what is
-read goes through the cell's checks as if typed. Items read from a picture of a page
-(`IMAGE_PAGE_REASON`) are never part of a many-item accept, whatever their checks say (ADR 0007,
-point 12).
+read goes through the cell's checks as if typed.
 
 **Keyboard and focus.** "Skip to the question" leads to `#decision-title`. The shortcuts N (next), P
 (previous), A (accept) and E (edit) act on the one card this screen shows; the list view has no such
@@ -3038,15 +3032,14 @@ time. Its forms send `view=list`, so a decision there comes back to the list. Th
 `#needs-decision` (by kind, `#group-<kind>`; inside a kind the higher risk band first, then page and
 reading order), `#optional-checks` (accepted automatically with a note), `#decided` (what the reviewer
 decided), `#accepted` (accepted for them) and `#page-changes`. With more than one decision waiting each
-is a closed row and the script keeps one editor open at a time. The sections, the bulk offers and the
-filter are in one disclosure (`#list-tools`), open only while a filter is in use.
+is a closed row and the script keeps one editor open at a time. The sections and the filter are in one disclosure (`#list-tools`), open only while a filter is in use.
 
 **Parts.** The list is one sequence cut into views of 25 cards (`routes/review.py` `PART_CARDS`; a
 heading group counts as its copies, a note or page link as a fifth), because a long document made a
 page of 40,000 nodes. The links are plain GETs: `?part=N`, and `?at=<id>` shows the view that holds an
 item (`item-<id>`), a heading group (`group-card-<key>`) or a section. Every redirect after a decision,
 the notices, the job page and the review screen link with `at`, so a link lands on the item. Counts in
-the headings are of the whole document, and every bulk action works on the whole document. Pictures sit
+the headings are of the whole document. Pictures sit
 in closed rows with `loading="lazy"`, so one is asked for only when its row is open and on screen.
 
 **Numbers.** Every item is numbered within its kind in reading order ("Equation 3"), so a number stays
@@ -3081,8 +3074,8 @@ file a job holds (WS20.1; the id the page, the About note and the head print is 
 characters of the job id and the count, `b9487b-12`). One function, `web.output.output_changed(job,
 cause)`, is the only code that marks the stored HTML out of date or makes it again for a reason
 a reader would see: it counts the change, sets the time and sets `html_stale`. The causes
-(`output.CAUSES`): `decision` (a review write of an item, a group or a page group, the
-symbol-list and bulk accepts, an undo), `page_edit` (a page edit), `language`, `title`,
+(`output.CAUSES`): `decision` (a review write of an item, a group or a page group, an
+undo), `page_edit` (a page edit), `language`, `title`,
 `contact`, `rerun` (the worker finished a job that already had a file) and `converted` (the
 first file of a job or the sample: sets the time, leaves the count at 1). A write that leaves the
 output alone (keeping the document 7 more days, adding or removing a share, a download) does not
@@ -3159,41 +3152,10 @@ After a decision on the list view the browser is redirected (303) to
 first, or to `#review-progress` when none are left. The landing item has `tabindex="-1"`, so the next
 Tab reaches the link in the notice.
 
-**No unconditional bulk accept** (removed 2026-10-09). Accepting every proposal above a confidence,
+**No bulk accept** (removed 2026-10-09, the last two forms of it 2026-12-28). Accepting every proposal above a confidence,
 or every remaining heading, took decisions without anyone opening them, and every decision asked for
 could change what a student reads. A POST with a kind (`equations`, `figures`, `tables`, `headings`) in
-place of the element id is a 404. Two bulk actions exist, each limited to items no check found fault
-with and each shown before it is done: the clean tables (`POST /jobs/{id}/tables/accept-clean`, "Rough
-edges" under the table card) and the one below.
-
-#### Review at scale (`web/bulk_accept.py`, `routes/bulk.py`)
-
-Two kinds of decision wait only because the model was not sure enough to accept them itself, while
-every automatic check passed (`bulk_accept.is_bulk_candidate`):
-
-- *equations* still undecided (`needs_review`) with a usable proposal, no failed check of any kind, no
-  reason code, and not in a group;
-- *figures* in the same state with a non-empty alt text, not marked decorative.
-
-Anything else is left for the reviewer: a failed check (even a warning), an item already decided, a
-heading group, a page kept as a picture, a table, a heading, and whatever was asked in bands 1 to 3
-(`core.triage.risk_rank`, `review.asked_in_a_high_band`), because a reading made again
-(`page_edits.read_again`) keeps the band of the failure it replaced and can pass every check. A kind is
-offered only when `MIN_OFFERED` (2) items qualify.
-
-*The page.* `GET /jobs/{id}/accept/{equations|figures}` lists `bulk_accept.PAGE_SIZE` (20) items a
-page (`?page=`), each picture beside the proposal, with a checkbox that starts selected and a link to
-decide it on its own. Looking writes nothing. The form posts the review version, the selected ids
-(`ids`) and every id listed (`shown`), and only those that are still candidates are accepted
-(`accept_all(..., only=ids)`): nothing on another page, since a person who has not seen an item has not
-been asked about it. Items left out come back cleared (`?out=`). A form without `shown` accepts every
-id it sends, and one with no `ids` at all (a script) every candidate.
-
-*The decision.* `POST /jobs/{id}/accept/{kind}` goes through `routes/edits.write_review`: lock the job,
-apply an ordinary Accept to each item (`web.review.apply_review`, so every rule of a single accept
-holds), one `ReviewEdit` per item with the kind under `bulk` in its record, one write
-(`result_version` + 1), one re-render, one Undo. A document changed since the list was drawn is refused
-with a 409 and nothing is accepted.
+place of the element id is a 404.
 
 *One scale for the pictures (F-067).* Every crop on the review screens goes through one macro
 (`templates/_crop.html`, `crop_image`), at the size its element has in the page, from `element.bbox`
@@ -3205,8 +3167,7 @@ is one.
 *Filter.* A plain GET form on the list view: `?kind=figures&page=2` keeps the decisions of that kind on
 that page; a group matches every page it is on. It returns to `#filter-result`, a `role="status"` line
 that takes focus. A decision made in the filtered list comes back to it (hidden `flt` field;
-`routes/review.keep_filter`). An unknown kind or page is ignored. Filtering only hides cards; the bulk
-actions always cover everything that qualifies.
+`routes/review.keep_filter`). An unknown kind or page is ignored. Filtering only hides cards.
 
 *Problem reports (SW25).* Every card ends with a link to `/jobs/{id}/report?item=<id>`
 (`templates/_report_item.html`, `web/report_item.py`; only the two ids are in the address), and a
@@ -3234,39 +3195,6 @@ rendered text.
 what to look at. `tests/test_web_review_messages.py` collects the codes from the
 pipeline's source with `ast` (not from a hand-kept list), so a new code fails the test
 until it has a sentence, and a sentence whose code no longer exists fails it too.
-
-#### Symbols in handwritten equations (`web/inventory.py`, `routes/inventory.py`, H11)
-
-A letter misread once is usually misread everywhere: an `x` read as `X`, a `p` read as `\rho`. The
-Symbols screen (`/jobs/{id}/symbols`) shows that pattern and fixes it at once. The review screen and
-the list view link it while the document has handwritten equations.
-
-*What it lists.* Every equation item read from an image page (`IMAGE_PAGE_REASON`) that has a
-proposal, except on a page measured as a scan (`PageType.kind` `scan_*`: printed, not handwritten).
-Typed documents are not listed: their letters come from the PDF's text layer. Math inside a paragraph
-read from a page image is part of that paragraph's text and is not listed. A symbol is found in the
-proposal's LaTeX by token: a letter, a Greek or similar command, and the digits and bars that can be
-taken for a letter. Words inside `\text{}` and similar commands are not symbols. The look-alikes are
-`inventory.FAMILIES` (x X × χ, p P ρ, l 1 I | ℓ and so on). Places in equations already decided are
-listed and never changed.
-
-*The change.* One form per symbol: a select with the other symbols of its family (the server refuses
-anything else) and a checkbox per place (`include`, sent with `places=chosen`), each selected until
-the person clears it. `exclude` is the same choice the other way round, for a script. The forms work
-without JavaScript; `app.js` says where the change lands from `data-symbol-to`,
-`data-symbol-affect` and `data-symbol-count`. `POST /jobs/{id}/symbols` goes through
-`routes/edits.write_review`: the job is locked, the review version must be the one the page was drawn
-at, and each equation still waiting is checked the way an ordinary edit is (`web.edit_check`: the
-LaTeX must convert and must not differ from the PDF's text where that changes the meaning). One that
-fails is left as it was and counted in the notice; the others change. It is one write, one re-render,
-one `ReviewEdit` per changed equation with action `relabel` and the mark `symbol_inventory`, one row
-on the review record and one Undo, which returns to this screen.
-
-*It never accepts.* A handwritten equation is a required decision (ADR 0007, point 12). The change
-edits the proposal only: the status, `review` and `reviewed` stay, and the checks that made the item a
-decision (`image_page.*`) are kept next to the new checks of the changed LaTeX.
-
-`tests/test_web_inventory.py` and `tests/test_web_inventory_browser.py` cover it.
 
 ## The demo and the public pages
 
@@ -3589,7 +3517,6 @@ test fails when a table with a user id is added without it.
 | `uv run pytest -m browser tests/test_web_browser.py` | Chromium: CSP, htmx polling, no-JS flow, the one-page summary in print |
 | `uv run pytest -m browser tests/test_web_auth_browser.py` | Chromium: the sign-in pages with Microsoft set up (axe, 320 px reflow) and the whole Microsoft round trip under the real CSP |
 | `uv run pytest -m browser tests/test_web_open_signup_browser.py` | Chromium, open sign-up: the account, delete-confirmation, blocked, sign-ups-full, sign-in, privacy, terms and limits pages and the admin page with blocked accounts pass axe (WCAG 2.2 AA and best practice), reflow at 320 px, and deleting an account works without JavaScript |
-| `uv run pytest tests/test_web_review_bulk_accept.py` | Review at scale: bulk accepts (states, CSRF, ownership, stale, Undo), the filter, report links, leave-a-page-out |
 | `uv run pytest -m browser tests/test_web_scale_browser.py` | Chromium: the new controls by keyboard, axe at 1280 and 320 px, forced colors and reduced motion, target sizes, the finish notice with a stubbed Notification |
 | `uv run pytest -m browser tests/test_web_review_split_browser.py` | Chromium: the review screen (axe at 1440 and 390 px, reflow, target size, no-JS completion, focus, shortcuts, forced colors) |
 | `uv run pytest -m browser tests/test_web_review_figures_browser.py` | Chromium: the figure card with a long description and a data table (axe at 1440 and 390 px, as shown, and after a refused edit; no sideways scrolling at 320 px, and every number in a six-column table on one line; "Remove the data table" without JavaScript) |

@@ -10,8 +10,10 @@ from urllib.parse import urlsplit
 import pytest
 
 from fixtures.web.support import token
-from test_web_review_bulk_accept import EQUATION_CANDIDATES, scaled, version  # noqa: F401
+from test_web_edits_record_exports import review as review  # fixture, re-exported for pytest
+from test_web_edits_record_exports import version
 
+EQUATION = "p1-e2"
 CRAFTED = "//evil.example/\\evil?x=1#y"
 
 
@@ -33,22 +35,22 @@ def form(env, **fields) -> dict[str, str]:
 
 
 @pytest.mark.parametrize("view", ["list", CRAFTED])
-def test_a_decision_redirects_inside_the_job_whatever_the_form_says(scaled, view):  # noqa: F811
-    response = scaled.browser.post(
-        f"/jobs/{scaled.job_id}/review/{EQUATION_CANDIDATES[0]}",
-        data=form(scaled, action="accept", view=view, flt=CRAFTED),
+def test_a_decision_redirects_inside_the_job_whatever_the_form_says(review, view):
+    response = review.browser.post(
+        f"/jobs/{review.job_id}/review/{EQUATION}",
+        data=form(review, action="accept", view=view, flt=CRAFTED),
     )
-    on_site(where(response), scaled.job_id)
+    on_site(where(response), review.job_id)
 
 
-def test_undo_with_a_crafted_view_goes_to_the_jobs_review(scaled):  # noqa: F811
-    decided = scaled.browser.post(
-        f"/jobs/{scaled.job_id}/review/{EQUATION_CANDIDATES[0]}",
-        data=form(scaled, action="accept", view="list"),
+def test_undo_with_a_crafted_view_goes_to_the_jobs_review(review):
+    decided = review.browser.post(
+        f"/jobs/{review.job_id}/review/{EQUATION}",
+        data=form(review, action="accept", view="list"),
     )
     assert decided.status_code == 303
     for view in ("list", "split", CRAFTED):
-        data = form(scaled, view=view, flt=CRAFTED, version=version(scaled))
-        on_site(where(scaled.browser.post(f"/jobs/{scaled.job_id}/undo", data=data)), scaled.job_id)
-    stale = form(scaled, view=CRAFTED, flt=CRAFTED, version="0")
-    on_site(where(scaled.browser.post(f"/jobs/{scaled.job_id}/undo", data=stale)), scaled.job_id)
+        data = form(review, view=view, flt=CRAFTED, version=version(review))
+        on_site(where(review.browser.post(f"/jobs/{review.job_id}/undo", data=data)), review.job_id)
+    stale = form(review, view=CRAFTED, flt=CRAFTED, version="0")
+    on_site(where(review.browser.post(f"/jobs/{review.job_id}/undo", data=stale)), review.job_id)

@@ -193,7 +193,7 @@ main:focus { outline: none; }
 main :is(p, li, dd) { max-width: 75ch; }
 /* A card on the list and bulk screens pairs the picture with the proposal: it takes the page's
    width, and its sentences keep the measure above (ux-office 16). */
-main :is(.fix-list, .done-list, .bulk-preview) > li { max-width: none; }
+main :is(.fix-list, .done-list) > li { max-width: none; }
 .lede { font-size: var(--step-2); line-height: 1.5; color: var(--ink); }
 
 /* Buttons (primary, secondary, danger, small, disabled, link) are in controls.css, shared with
@@ -1264,7 +1264,7 @@ main.job-page :is(.doc-main, #job-status-region) { max-width: var(--column-max);
 .region-preview { margin: var(--space-2) 0 var(--space-3); }
 .region-preview img { max-width: 100%; height: auto; border: 1px solid var(--border-subtle); background: var(--paper); }
 .region-preview figcaption { color: var(--ink-muted); font-size: var(--step-0); }
-.not-a-table, .accept-clean, .read-cell { margin-top: var(--space-3); }
+.not-a-table, .read-cell { margin-top: var(--space-3); }
 /* Notation found in a course's documents (T3-12): one ticked row per symbol, the guessed
    meaning under it; no table, so nothing is wider than a phone screen. */
 .suggestion-list { list-style: none; padding: 0; margin: 0 0 var(--space-4); }
@@ -1279,11 +1279,9 @@ main.job-page :is(.doc-main, #job-status-region) { max-width: var(--column-max);
    item", "Leave this page out", the finish notice and the guides list. Existing colors
    only; every control is a native link, button or field, 44 px high where it stands alone
    (WCAG 2.5.5 target; 2.5.8 needs 24). */
-.bulk-offers, .decision-filter { margin: 0 0 var(--space-4); padding: var(--space-3) var(--space-4); background: var(--surface); border-radius: var(--radius-control); }
-.bulk-offers h3, .decision-filter h3 { margin: 0 0 var(--space-1); }
-.bulk-list { list-style: none; margin: var(--space-2) 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-3); }
-.bulk-list .button-secondary, .decision-filter .button-secondary, .bulk-confirm .button-secondary,
-.bulk-confirm .button, .leave-out .button-secondary, .notify-box .button-secondary { min-height: 2.75rem; }
+.decision-filter { margin: 0 0 var(--space-4); padding: var(--space-3) var(--space-4); background: var(--surface); border-radius: var(--radius-control); }
+.decision-filter h3 { margin: 0 0 var(--space-1); }
+.decision-filter .button-secondary, .leave-out .button-secondary, .notify-box .button-secondary { min-height: 2.75rem; }
 .filter-fields { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-5); align-items: flex-start; }
 .decision-filter .field { margin-bottom: var(--space-2); }
 /* A flex item will not shrink below its widest child (the Kind select's longest option), so at 320px with
@@ -1292,16 +1290,6 @@ main.job-page :is(.doc-main, #job-status-region) { max-width: var(--column-max);
 .filter-fields select { width: 100%; }
 .decision-filter select, .decision-filter input[type="number"] { min-height: 2.75rem; }
 .filter-result { font-weight: 700; }
-.bulk-intro, .symbols-intro { max-width: var(--prose-max); }
-.bulk-preview { list-style: none; margin: var(--space-4) 0 0; padding: 0; border-top: 2px solid var(--accent); }
-.bulk-preview li { margin: 0; padding: var(--space-4) 0 var(--space-5); border-bottom: 1px solid var(--border-subtle); overflow-wrap: anywhere; }
-.bulk-side > .part-label { margin: 0 0 var(--space-2); font-size: var(--step--1); color: var(--ink-muted); }
-.bulk-side > p { margin: 0 0 var(--space-2); }
-.bulk-pick { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-3); margin: 0 0 var(--space-3); }
-.bulk-pick input { width: 1.5rem; height: 1.5rem; margin: 0; }
-.bulk-pick label { cursor: pointer; }
-.bulk-pick a { margin-left: auto; display: inline-flex; align-items: center; min-height: 2.75rem; }
-.bulk-buttons .button { min-height: 3rem; }
 .report-link { margin: var(--space-3) 0 0; font-size: var(--step-0); }
 .report-link a { display: inline-flex; align-items: center; min-height: 2.75rem; }
 .report-text { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; }
@@ -1320,41 +1308,8 @@ main.job-page :is(.doc-main, #job-status-region) { max-width: var(--column-max);
 .back-link + h1 { margin-top: var(--space-3); }
 
 @media (forced-colors: active) {
-  .bulk-offers, .decision-filter { border: 2px solid CanvasText; }
+  .decision-filter { border: 2px solid CanvasText; }
   .notify-box [aria-disabled="true"] { color: GrayText; border-color: GrayText; }
-}
-
-/* The Symbols screen (templates/review_inventory.html): one form per symbol, the places it
-   stands as a list under a <details>, a small picture of each equation beside its LaTeX. */
-.symbol-family { margin: var(--space-6) 0; max-width: 48rem; }
-.symbol-family > h2 { margin: 0 0 var(--space-2); }
-.family-glyphs { font-family: "Latin Modern Math", "STIX Two Math", "Cambria Math", serif; letter-spacing: 0.1em; }
-.symbol-form { padding: var(--space-4) 0; border-top: 1px solid var(--border-subtle); }
-.symbol-family > h2 + .symbol-form { border-top: 2px solid var(--accent); }
-.symbol-form h3 { margin: 0 0 var(--space-1); }
-.symbol-glyph { font-family: "Latin Modern Math", "STIX Two Math", "Cambria Math", serif; font-size: var(--step-2); margin-right: var(--space-1); }
-.symbol-count { margin: 0 0 var(--space-2); }
-.symbol-pick { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-2) var(--space-3); margin: var(--space-3) 0 0; }
-.symbol-pick .field { margin: 0; }
-.symbol-form select { min-height: 2.75rem; max-width: 100%; }
-.symbol-form .button { min-height: 2.75rem; }
-.symbol-places { margin: var(--space-3) 0 0; }
-.places { list-style: none; margin: var(--space-1) 0 0; padding: 0; }
-.place { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); align-items: flex-start; padding: var(--space-2) 0; border-top: 1px solid var(--border-subtle); }
-.place-crop { max-height: 3.5rem; max-width: 12rem; width: auto; height: auto; border: 1px solid var(--border-subtle); background: var(--paper); }
-.place-text { flex: 1 1 14rem; min-width: 0; overflow-wrap: anywhere; }
-.place-text p { margin: 0 0 var(--space-1); }
-.place-where a { display: inline-flex; align-items: center; min-height: 2.75rem; }
-.place-keep { display: inline-flex; align-items: center; gap: var(--space-2); min-height: 2.75rem; }
-.place-keep input { width: 1.5rem; height: 1.5rem; flex: none; }
-.symbols-notice { margin: var(--space-4) 0; }
-.symbols-notice .notice { margin: 0; flex: 1 1 auto; }
-.symbol-affect { margin: var(--space-2) 0 0; font-weight: 700; }
-.symbol-affect:empty { display: none; }
-@media (forced-colors: active) {
-  .symbols-notice .notice { border: 2px solid CanvasText; }
-  .symbol-form .button { border: 2px solid ButtonText; }
-  .place-crop { forced-color-adjust: none; }
 }
 
 /* The upload form: the file and the button are the form; what most people never change is in

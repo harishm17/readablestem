@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- “Accept many equations”, “Accept many figures”, “Accept all … tables with no problem found” and the Symbols screen
+  are gone: a document has a handful of questions now, and each is answered on its own. Answers given that way
+  before stay as they are, on the record too.
+
 ## Pipeline 0.5.45, render 21, speech 12 (2026-12-28): whole files read from start to end
 
 - The lines of one worked equation are “line 1, line 2”, no longer “row 1, row 2”, so a derivation does not

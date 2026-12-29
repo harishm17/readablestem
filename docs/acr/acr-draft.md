@@ -125,9 +125,9 @@ of the sheet that feeds it (R1 to R17).
 |---|---|
 | Keyboard walk, every page and flow | `tests/test_web_keyboard_browser.py`, helpers `tests/fixtures/web/keyboard.py` |
 | Focus ring colors | `tests/test_web_focus_style.py` |
-| axe-core WCAG 2.2 A/AA | `tests/test_web_ux_browser.py`, `test_web_open_signup_browser.py`, `test_web_review_split_browser.py`, `test_web_review_ux_browser.py`, `test_web_job_page_browser.py`, `test_web_inventory_browser.py`, `test_web_review_chips_browser.py` |
+| axe-core WCAG 2.2 A/AA | `tests/test_web_ux_browser.py`, `test_web_open_signup_browser.py`, `test_web_review_split_browser.py`, `test_web_review_ux_browser.py`, `test_web_job_page_browser.py`, `test_web_review_chips_browser.py` |
 | Reflow | `tests/test_web_ux_browser.py`, `test_web_job_page_browser.py`, `test_web_review_browser.py`, `test_web_review_split_browser.py` |
-| Target size | `tests/test_web_inventory_browser.py`, `test_web_review_split_browser.py` |
+| Target size | `tests/test_web_review_split_browser.py` |
 | Forced colors, reduced motion | `tests/test_web_scale_browser.py` |
 | Contrast of the review colors | `tests/test_web_review_split.py` |
 

@@ -1,8 +1,8 @@
 """Review screen: one fix at a time (display, accept / edit / reject, validation,
 re-render) and the MathML sanitizer.
 
-Many accepts at once are in test_web_review_bulk_accept.py; the code -> sentence table in
-test_web_review_messages.py; axe in a real browser in test_web_review_browser.py.
+The code -> sentence table is in test_web_review_messages.py; axe
+in a real browser in test_web_review_browser.py.
 
 `pipeline.validate`, `pipeline.speech` and `pipeline.assemble` belong to other work
 packages and are monkeypatched with small deterministic fakes here.
@@ -583,7 +583,6 @@ def test_every_review_write_records_a_content_free_outcome(tmp_path):
             ("/undo", {}),  # ... taken back ...
             ("/review/p1-e2", {"action": "accept"}),  # ... and made again: counts once
             ("/review/hg-p1-e3", {"action": "accept"}),  # a heading group, 3 headings
-            ("/accept/figures", {}),  # bulk accept
             ("/review/p1-e2", {"action": "edit_anyway", "latex": typed}),  # decided, edited
             ("/edit/p1-e4", {"action": "text", "text": f"{typed} words"}),  # page tools
             ("/edit/p1-e4", {"action": "heading", "level": "2"}),
@@ -612,7 +611,6 @@ def test_every_review_write_records_a_content_free_outcome(tmp_path):
     assert standing == {
         ("equation", "below_accept", "kept", "single"): 1,
         ("heading", "heading.repeated_label", "kept", "group"): 3,
-        ("figure", "below_accept", "kept", "group"): 1,
         ("equation", "none", "edited", "single"): 1,  # accepted before: nobody asked
         ("paragraph", "none", "edited", "structure"): 2,
         ("paragraph", "second_look", "edited", "structure"): 1,

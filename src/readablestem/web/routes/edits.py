@@ -42,7 +42,6 @@ from readablestem.web.forms import submit_once
 from readablestem.web.logsafe import log_event
 from readablestem.web.page_edits import StructureChange
 from readablestem.web.review import (
-    BULK_KEY,
     MODEL_READ_KEY,
     FieldError,
     ReviewChange,
@@ -55,7 +54,6 @@ from readablestem.web.review import (
     review_anchor,
     store_change,
 )
-from readablestem.web.review import accept_clean_tables as accept_clean_tables_rule
 from readablestem.web.routes.jobs import (
     NOT_FOUND,
     element_ref,
@@ -64,7 +62,6 @@ from readablestem.web.routes.jobs import (
     restart_owner_clock,
 )
 from readablestem.web.routes.review import (
-    _landing,
     _review_edit,
     _split_redirect,
     _stale_page,
@@ -835,60 +832,6 @@ def _stale_now(
     except ReviewStale as exc:
         return exc
     return None
-
-
-def _all_tables(result: DocumentResult) -> list[str]:
-    """Every table: the items the "accept the clean tables" action may write."""
-    return [f.element_id for f in result.fixes if f.kind is Kind.TABLE]
-
-
-def _marked_bulk(result: DocumentResult) -> list[ReviewChange]:
-    """The clean tables accepted, each marked in the record as one of an action (T3-6)."""
-    changes = accept_clean_tables_rule(result)
-    for change in changes:
-        change.after[BULK_KEY] = True
-    return changes
-
-
-@router.post("/jobs/{job_id}/tables/accept-clean", dependencies=[Depends(require_csrf)])
-@submit_once("review.accept_clean_tables")
-def accept_clean_tables(
-    request: Request,
-    job_id: str,
-    user: UserDep,
-    version: Annotated[str, Form()] = "",
-    view: Annotated[str, Form()] = "",
-) -> Response:
-    """Accept every table that waits although nothing was found wrong with it, in one
-    action (one write: Undo takes all of them back)."""
-    from readablestem.web.routes.review import GROUP_FLASH, LIST_VIEW, _stale_page, list_url
-    from readablestem.web.routes.split import review_url
-
-    view = LIST_VIEW if view == LIST_VIEW else "split"
-    try:
-        changes, result, owned_id = write_review(
-            request, job_id, user, version, _marked_bulk, kind="group", acts_on=_all_tables
-        )
-    except ReviewStale as exc:
-        return _stale_page(request, job_id, user, view, "tables", changed=exc.changed)
-    except ReviewInvalid as exc:
-        log_event(logger, "review_invalid", job_id=job_id, action="accept_clean")
-        flash(request, " ".join(e.message for e in exc.errors), undo=False, kind="warning")
-        where = (
-            list_url(exc.job_id, "group-tables") if view == LIST_VIEW else review_url(exc.job_id)
-        )
-        return RedirectResponse(where, status_code=303)
-    n = len(changes)
-    log_event(logger, "review_accept_clean", job_id=job_id, changed=n)
-    flash(
-        request,
-        f"Accepted {n} clean {'table' if n == 1 else 'tables'}.",
-        element_id=GROUP_FLASH + "tables",
-        kind="success",
-    )
-    if view == LIST_VIEW:
-        return RedirectResponse(_landing(owned_id, result, changes[-1].element_id), status_code=303)
-    return _split_redirect(owned_id, result, None)
 
 
 @router.post("/jobs/{job_id}/tables/{element_id}/read-cell", dependencies=[Depends(require_csrf)])

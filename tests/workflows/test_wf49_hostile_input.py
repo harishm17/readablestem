@@ -56,7 +56,6 @@ OUTPUTS = (
     "/listen",
     "/record",
     "/record.csv",
-    "/symbols",
     "/share",
     "/download.docx",
     "/download.epub",

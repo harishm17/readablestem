@@ -155,13 +155,7 @@ ROUTES: dict[tuple[str, str], str] = {
     ("POST", "/jobs/{job_id}/edit/{element_id}"): USER,  # the words; a paragraph made a heading
     ("POST", "/jobs/{job_id}/pages/{number}/add"): USER,  # rate limited, spend capped
     ("GET", "/jobs/{job_id}/pages/{number}/region.png"): USER,  # the region as it would be cut
-    # T3-11: accept the clean tables in one write; read a table's maths cell with the model
-    # (rate limited, one at a time, spend capped).
-    ("POST", "/jobs/{job_id}/tables/accept-clean"): USER,
-    # Accept many at once: the list of what would be accepted, and the decision. CSRF, owner
-    # only, review version checked.
-    ("GET", "/jobs/{job_id}/accept/{slug}"): USER,
-    ("POST", "/jobs/{job_id}/accept/{slug}"): USER,
+    # T3-11: read a table's maths cell with the model (rate limited, one at a time, spend capped).
     ("POST", "/jobs/{job_id}/tables/{element_id}/read-cell"): USER,
     ("GET", "/jobs/{job_id}/progress"): USER,
     ("GET", "/jobs/{job_id}/record"): USER,  # T3-6: owner only, changes nothing
@@ -177,8 +171,6 @@ ROUTES: dict[tuple[str, str], str] = {
     ("POST", "/jobs/{job_id}/cancel"): USER,  # WS11.3a: CSRF, owner only, rate limited
     ("POST", "/jobs/{job_id}/title"): USER,
     # H11: the Symbols screen; the POST is a review write (CSRF, owner only, version-checked)
-    ("GET", "/jobs/{job_id}/symbols"): USER,
-    ("POST", "/jobs/{job_id}/symbols"): USER,  # T1-7: CSRF, owner only, not rate limited
     ("POST", "/jobs/{job_id}/undo"): USER,
     ("GET", "/jobs/{job_id}/view"): USER,
     # A picture of that page (tests/test_job_shares.py has who gets it, and until when).

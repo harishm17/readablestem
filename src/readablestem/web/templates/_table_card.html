@@ -51,18 +51,6 @@
 {% if not t.judged_not_data %}{{ not_a_table(item, view, note=False) }}{% endif %}
 {% endmacro %}
 
-{# "Accept all N clean tables" (T3-11): the tables that wait although nothing was found wrong
-   with them. One write; Undo takes them all back. #}
-{% macro accept_clean(count, view) %}
-{% if count %}
-{% call form("review.accept_clean_tables", "/jobs/" ~ job.id ~ "/tables/accept-clean", {"class": "inline-form accept-clean"}) %}
-  {{ table_fields(view) }}
-  <button type="submit" class="button-secondary" data-role="accept-clean" aria-describedby="accept-clean-note">Accept all {{ count }} tables with no problem found</button>
-  <p class="hint" id="accept-clean-note">You can still change any of them afterwards.{% if (decision_filter is defined and decision_filter.active) or (parts is defined and parts.count > 1) %} This covers all {{ count }} in the document, not only the ones shown here.{% endif %}</p>
-{% endcall %}
-{% endif %}
-{% endmacro %}
-
 {% macro table_box(html, label) %}
 {# Scrolls sideways inside its own box when wider than the card: a named tab stop, so it
    can be scrolled from the keyboard. Cells keep whole words. #}
@@ -330,7 +318,6 @@
 {{ table_correct(item, p) }}
 {% if p.continue_href %}<p class="table-continue"><a class="button" href="{{ p.continue_href }}">{{ p.continue_label }}</a></p>{% endif %}
 {{ table_ways(item, picture=not picture, bare=item.pending and not t.proposal and not t.local) }}
-{{ accept_clean(p.clean_tables, "split") }}
 {% endmacro %}
 
 {# ------------------------------------------------------------------ list view #}
