@@ -2166,7 +2166,7 @@ output cannot be written (a message on stderr, no traceback).
 
 ```
 readablestem convert FILE.pdf [--out OUT.html] (--max-usd X | --fake) [--pages 1,3]
-                  [--concurrency 4] [--report OUT.json] [--axe]
+                  [--concurrency 4] [--fresh] [--report OUT.json] [--axe]
 ```
 
 Without `--out` the file is written beside the input with its name and `.html` (`notes.pdf`
@@ -2174,6 +2174,16 @@ gives `notes.html`). A file with decisions still open is a draft, as in the web 
 with the draft line, its notes are in the words for the person who checks it, and without
 `--out` its name ends in `-draft` (`notes-draft.html`). With `--out` the name is kept and one
 line under "Draft:" says the file is a draft because decisions are still open.
+
+Each answer of the model that a real run could use is kept in a file of its own
+(`cli.kept_answers`), in `$XDG_CACHE_HOME/readablestem/answers` or `~/.cache/readablestem/answers`,
+which only you can read. The files hold the document's text; the next `convert` deletes those older
+than 7 days. A later run that asks the same question gets the kept answer and pays nothing for it:
+"Cost" and "Model calls" are this run's own, and a line "Kept" says what the answers used again had
+cost (the JSON report's `stats` count both). Another model, setting or prompt is another question.
+`--fresh` asks for everything again and keeps the new answers; `--fake` keeps and reads none. Ctrl+C
+sends no new request, waits for the answers already paid for, keeps them and ends with exit status
+130; a second Ctrl+C ends the command at once.
 
 `--max-usd` caps this run with an in-memory spend guard; `MAX_USD_PER_JOB` and
 `MAX_MODEL_CALLS_PER_JOB` cap it too. Before converting, a real run checks that
