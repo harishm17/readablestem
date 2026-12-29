@@ -123,11 +123,9 @@ A page past a limit keeps layout's text, and the job page says so. `readablestem
 therefore warns that the daily cap is below one invited user's quota of 300 pages: that is true and
 accepted, because the caps bound the money.
 
-`readablestem eval cost` measures a page from a replay of the test corpus, by page kind and
-by step, and `readablestem eval speed` the seconds and the memory (eval.md, "What a page
-costs, how long it takes"). The two figures the public pages are built from,
-`TYPICAL_PAGE_USD` and `DENSE_PAGE_USD`, are kept in `ops/limits.py` (with the values) and are
-changed only from a replay of held-out documents.
+`readablestem ops step-report` prints what the finished jobs of a period took of the models and of
+the clock, by step and by stage. The two figures the public pages are built from,
+`TYPICAL_PAGE_USD` and `DENSE_PAGE_USD`, are kept in `ops/limits.py` with where they come from.
 
 The planning rate is `PLANNING_USD_PER_PAGE` in `ops/limits.py`, the mean page's cost
 (`SECOND_LOOK_USD_PER_PAGE` more with the second look on);

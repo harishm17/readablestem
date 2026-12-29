@@ -6,10 +6,13 @@ from __future__ import annotations
 import json
 from dataclasses import replace
 
+import pytest
+
 from readablestem.cli.main import main
 from readablestem.core.types import DocumentResult
-from readablestem.eval import content
+from readablestem.eval import content, measure
 from readablestem.eval.measure import Converted
+from readablestem.pipeline import tables
 
 PAGES = 10
 
@@ -171,3 +174,10 @@ def test_a_page_that_says_something_else_fails_until_the_record_is_made_again(tm
     del was["metrics"]["content"]
     old.write_text(json.dumps(was))
     assert burden("--from", same, "--against", old, "--same") == 1
+
+
+def test_a_replay_refuses_to_start_on_a_machine_without_the_table_detector(monkeypatch):
+    # Its table searches would not be made, and no fact says so: its pages would lack tables.
+    monkeypatch.setattr(tables, "load_detector", lambda: False)
+    with pytest.raises(measure.NoTableDetector):
+        measure.run([measure.Upload("w_lecture_5111")])

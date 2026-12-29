@@ -39,8 +39,8 @@ SECOND_LOOK_USD_PER_PAGE = 0.022
 
 # The two figures the sentences about cost on the public pages are built from: an ordinary page
 # (between that sample's median, $0.035, and its mean) and the range of a page dense with
-# equations or figures (its upper quarter to its 90th percentile). `eval cost` prints them beside
-# what it measured, and they are changed here and nowhere else.
+# equations or figures (its upper quarter to its 90th percentile). They are changed here and
+# nowhere else.
 TYPICAL_PAGE_USD = 0.05
 DENSE_PAGE_USD = (0.054, 0.11)
 

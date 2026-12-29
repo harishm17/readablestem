@@ -194,21 +194,20 @@ Owed:
   a place for the next person's short document; two of them do not. When the queue works in page
   slices the `next` check becomes one page slice.
 
-## What a page costs, how long it takes, what it asks and what its files hold (`eval cost`, `eval speed`, `eval burden`, `eval outputs`)
+## What a page asks and what it says (`eval burden`)
 
-The four commands are made from one **measured replay** of the test corpus (`eval/measure.py`).
+The command is made from one **measured replay** of the test corpus (`eval/measure.py`).
 Every upload of the corpus (`corpus.UPLOADS`: each file once, and again with the boxes a
 person would tick for it) is converted the way the worker converts a job: production's
 behavior settings (`ops/production.profile.toml`), the job's own caps, the conversion in a
 process of its own, and the recorded answers in front of the model client. Nothing is sent
 and nothing is spent. The database and the web app are not part of it.
 
-Each upload is measured in a fresh process, one at a time by default, so its highest memory
-use and its start-up are its own and no cache carries over. With several at a time
-(`--at-once`) the processes are forked from one that has done the imports and seen no
-upload. What is kept for an upload is content-free: its pages and the kind of each, its step
-facts (operations.md, "Step facts and the step report"), dollars, wall and CPU seconds, peak
-memory, and each decision it asks of a reviewer (page, kind and reason codes).
+Each upload is measured in a process of its own, so no cache carries over. With several at a
+time (`--at-once`) the processes are forked from one that has done the imports and seen no
+upload. What is kept for an upload holds none of its words, but for the lines of an openly licensed
+page (below): its pages and the kind of each, its step facts (operations.md, "Step facts and the step
+report"), and each decision it asks of a reviewer (page, kind and reason codes).
 
 **A page has one kind**, the first of these that fits, so that the kinds add up to the run:
 
@@ -222,102 +221,26 @@ memory, and each decision it asks of a reviewer (page, kind and reason codes).
 | `typical` | is none of these |
 
 ```bash
-uv run readablestem eval cost --out data/eval/cost-corpus.json
-uv run readablestem eval speed --runs 2 --cores 2/3 --out speed.json --against data/eval/speed-corpus.json
-uv run readablestem eval cost --only s15_charts_figures      # one file
-uv run readablestem eval speed --records kept.json           # keep what was measured
-uv run readablestem eval cost --from kept.json               # report on it again, measure nothing
 uv run readablestem eval burden --out burden.json --against data/eval/burden-corpus.json
-uv run readablestem eval outputs --out outputs.json         # builds and reads every file
+uv run readablestem eval burden --only s15_charts_figures    # one file
+uv run readablestem eval burden --records kept.json          # keep what was measured
+uv run readablestem eval burden --from kept.json             # report on it again, measure nothing
 ```
 
-The reports record the four things `eval bar` asks for, with the commit and the machine,
-and hold their figures under `metrics`, so `eval bar` can read one
-(`--measure kinds.dense_math.usd_page.p95`). The corpus is a development set: it was chosen
-to cover kinds of document, and the readers were built while looking at it. So no
-report can meet a bar or carry a public claim, and each says "Proof owed" in its header. A
-replay of held-out whole documents needs a recording that does not exist yet.
+The report records which documents it measured (`split.set_sha256`, a hash of their ids and file
+hashes), the settings (`profile.sha256`), `pipeline_version` and the commit, and holds its figures
+under `metrics`. The corpus was chosen to cover kinds of document, and the readers were built while
+looking at it, so no figure of it is a public claim.
 
 A report also lists the steps that stopped before they were done (`not_finished` in the
 record: the upload, the step, the page and the reason, from the step facts) and names them
 in its header. A step stopped at a time limit gives another result on a busier machine: one
 corpus run made while four test suites ran lost a handwritten page to the 10-second clock
 of the page-type step, and its counts differed from the run before it. A baseline is a run
-in which no step stopped at a time limit. When nothing could be measured, each command says
+in which no step stopped at a time limit. When nothing could be measured, the command says
 so and exits with 2.
 
-### `eval cost`
-
-A request to a model is a step fact with the page it was about. A page's dollars are the
-dollars of its requests, plus an even share of any request about the whole document, so the
-pages of a document add up to the document. The report prints:
-
-- a document's dollars a page (its cost divided by its pages), over the documents;
-- dollars of one page by page kind, at the median and the 95th percentile, with the mean;
-- dollars by step, over the pages the step ran on, and its mean over every page;
-- the mean of each step on each kind of page;
-- the steps of the accuracy round that are not built (text check, line-strip
-  check, table read, figure checker, structure read, cheap first read of a scan): what the
-  run spent on each, which is 0 until it runs, and the estimate for one unit with what it
-  rests on;
-- the two figures the public pages are built from (`TYPICAL_PAGE_USD` and `DENSE_PAGE_USD`
-  in `ops/limits.py`) beside what this run measured, and how many pages a day's open pool
-  pays for with and without the checks.
-
-An upload whose recording lacks an answer it asks for is left out and named: a refused
-request costs nothing, so its pages would look cheaper than they are.
-
-The record kept (`data/eval/cost-corpus.json`) is of pipeline 0.5.10 (2026-11-11): 63 of the 73 uploads,
-315 pages, $4.85 in the recording. A page of text alone sends nothing to a model and costs nothing; the
-money is in the pages with equations, figures and tables.
-
-### `eval speed`
-
-A replay waits on no model, so its seconds are the local work. The report prints:
-
-- seconds a page by page kind, at the median and the 95th percentile. A page is given its
-  document's seconds divided by its pages: exact for a document of one kind, blurred for a
-  mixed one (the page trace, next, is not blurred);
-- seconds of one page, from the page trace: the conversion times each layout step on each
-  page (`read`, `tables`, `rows`, `figures`, `equations`, `order`, `blocks`, `elements`) and
-  the page's `crops` (`pipeline/step_facts.PageTrace`, docs/layout.md "The page trace"). The
-  report gives the median, the 95th percentile and the slowest of the pages, each step's
-  median, 95th percentile and share of the traced time, and the five slowest pages with the
-  step that took most of each. Steps over the whole document (the margin filter, list
-  markers, the notices) and the models belong to no page, so the traced layout steps are
-  less than the layout stage: the report prints the share (84% on the corpus). A record made
-  before the trace says "no page trace". The trace is in the run record (`--records`) and the
-  report's `metrics.trace`; a job in the web app does not store it;
-- seconds a page by stage (`layout`, `image_pages`, `steps`, `assemble`, `checks`), over the
-  documents that have the stage, with the stage's mean over every page and its share;
-- start-up apart, as seconds of a job: starting the conversion process and loading its code
-  takes the same time for 1 page and for 40;
-- wall and CPU seconds apart, and the most memory held by the conversion process and by the
-  process that called it (without the model providers' SDKs, about 35 MB, which a job's worker
-  also holds);
-- what the models took when the answers were recorded, per step, apart from all of the
-  above.
-
-`--runs N` replays the corpus N times and counts each upload's fastest run: a slow run is
-the machine, a fast one cannot be. `--cores A/B` pins run 1 to CPU list A and run 2 to B.
-Where two runs of the same code differ by more than the allowance at a kind's median, the
-report says the machine was too busy to judge.
-
-**The bar** (`--against RECORD`): no page kind is slower than in the earlier record by more
-than a tenth (`--allowance`, 1.0 for a shared runner) at the median or at the 95th
-percentile. Two records are compared only when they name the same CPU model and core count.
-
-| Exit | When |
-|---|---|
-| 0 | the bar is met, or no record was given |
-| 1 | a page kind is slower than allowed; the lines name each |
-| 2 | not judged: another machine class, or the machine was too busy |
-
-No speed record is kept: the first runs were made on a busy machine, and the report said so. What they
-show is where to look: most of the local time is layout, and in layout the table search, then the crops.
-The page trace is always on and has no switch; it costs about 26 microseconds a page.
-
-### `eval burden`
+### What is counted
 
 How many decisions a page asks of the person who reviews it, before anyone has reviewed.
 
@@ -420,100 +343,9 @@ shards together hold the whole record's bar.
 A pull request that changes the pipeline fails the second command when its change moves any
 upload's decisions or any page's words, and passes when the record was re-made in the same pull request.
 
-### `eval outputs`
+What the replay does not have yet:
 
-Every other eval stops at the element list or at the markup of the student page. This one
-opens the files a student is given and counts what is wrong in them.
-
-**What is read.** From each converted upload the command builds the student page, the Word
-file, the EPUB, the two Canvas files (the page for a Canvas Page and the file for Canvas
-Files), the Common Cartridge and the Listen transcript, through the code the downloads use,
-and reads each one back from its bytes into one inventory (`pipeline/output_audit.py`):
-the blocks of words in reading order, the equations and whether each has a spoken form, the
-pictures and their alt text, the tables with their header cells, the links inside the file
-and whether each lands, the notes and the language. Words a reader hears and does not see
-(`alt`, `aria-label`, `alttext`, text for screen readers only) are read as what they are.
-
-**What is compared.** An export is right when it says what the page says, so each export is
-compared with the page it was made from. The page is compared with the stored result: every
-element has a place, in the stored order, and every open decision and kept picture is
-marked. Whether the words inside a place are the right words is the business of the lane
-evals, and is not counted here.
-
-A count is one wrong place: a kind, the output, the page and the element id, and none of
-the document's words. Each place is counted once.
-
-| Kind | A place where |
-|---|---|
-| `out_char` | a character is not text (private use, a replacement character, a control, or the placeholder of a picture left in words: U+FFFC in text, in a paragraph's or a Word run's words) |
-| `out_text_lost` | words of the page are in no place of the output, or an element's own words are not at its place (3 or more of them and a quarter or more; `Facts.words`) |
-| `out_text_twice` | words that are once on the page are twice in the output |
-| `out_order` | a block is in another order than on the page |
-| `out_math_fallback` | an equation is not an equation in the output, or has no spoken form |
-| `out_link_dead` | a link inside the file leads nowhere in it |
-| `out_alt_missing` | a picture that is not decoration has no alt text |
-| `out_table_header` | a table has no header cell where the page's has one |
-| `out_heading` | a heading is empty or skips a level, or the title is said twice |
-| `out_lang` | the file states no language, or another than the document's |
-| `out_note_lost` | a note of the page is not in the output (its back-link is no part of the note) |
-| `out_hole` | a sentence has a gap: a space before its full stop or comma, "the -x" |
-| `out_notice_missing` | an open decision or a kept picture has no note at its place |
-
-**What an output leaves out on purpose** is a written list (`output_audit.ABSENT_BY_DESIGN`),
-and nothing else may be missing: Word has no skip link and no visible page labels, the EPUB
-has neither and builds its own contents list, the Canvas page has no skip link, and the
-transcript says neither the page labels nor the title of the contents list.
-
-**What a format cannot hold is not asked of it.** Each limit is one rule:
-
-- A Word table can mark a row as a header and nothing else. A header column of the page is
-  not asked of the Word file.
-- Each format numbers a note's mark in its own way, so the mark's digits are not compared.
-  A Word footnote with no words is a mark that leads nowhere, and is a dead link.
-- A voice adds the word "link" before a link's name and reads a table row by row, so the
-  transcript's words are compared by their letters.
-- The transcript closes the space before a full stop, and says a paragraph that is only a
-  formula in words. A gap is therefore judged where the page has it, and counted for the
-  transcript when the transcript says that sentence.
-- A formula in a table cell is written once for a voice and once for the eyes. It is one
-  thing: a file that shows both is counted as words twice.
-- A picture is decoration only where the page says so; an export is held to the page's
-  count of them.
-- MathML counts as a spoken form.
-
-**It measures the page before anyone has reviewed it.** The replay converts and nobody
-decides anything, so every proposal that waits for a required decision is open. A page that
-shows such a proposal with no mark at its place is counted under `out_notice_missing`. That
-is the largest figure of the record, and it is a count of the draft, which cannot leave as a
-finished file while a decision is open. It is counted because a draft can be downloaded
-after a confirm, and its reader has only the banner at the top to go by.
-
-**Known false positive.** `out_hole` also fires where the source itself writes a space
-before a colon or a full stop (a slide that sets "O(1) :").
-
-```bash
-uv run readablestem eval outputs --out data/eval/outputs-corpus.json
-uv run readablestem eval outputs --only r18_arxiv_opt        # one file
-uv run readablestem eval outputs --from kept.json            # report on a kept replay
-```
-
-**Pictures.** Beside the audit, each upload's row holds `pictures` (`eval/pictures.py`):
-`not_converted`, the figures shown as the picture of the original, by reason; `other_pictures`,
-equations, tables and paragraphs shown as pictures; `empty_alt`, pictures the page does not mark as
-decoration and gives no alt text; and `handwriting_regions`, the page and box of each region called
-handwriting. Counts and boxes only, no words.
-
-It spends nothing and gates nothing. Exit code 0: measured; 2: nothing could be measured.
-An upload whose recording lacks an answer is reported apart, as in the other reports.
-
-The record kept (`data/eval/outputs-corpus.json`) is of pipeline 0.5.10 (2026-11-11). The release bar is
-0 for `out_char`, `out_text_lost`, `out_link_dead`, `out_alt_missing` and `out_notice_missing`, judged on
-a held-out replay, which does not exist yet.
-
-What none of the reports has yet:
-
-- A replay of held-out whole documents (the recording is not made), and so a bar or a
-  public figure.
+- Held-out whole documents (the recording is not made), and so a public figure.
 - A long document. The longest corpus file has 39 pages; the 100-page math-heavy document
   the audit timed is not in the corpus.
 - A LaTeX source, a Word or a PowerPoint file: the corpus has none whose answers are
@@ -579,51 +411,16 @@ Not covered: a document long enough to reach the limits by its size. The corpus'
 upload is short of that, so a 100-page math-heavy document converted under several CPU
 limits is still owed.
 
-### Development and held-out, and the two bars (`eval/split.py`, `eval bar`)
+### Development and held-out
 
-A bar set on the pages a fix was built on says nothing about the next document, and a score
-under settings production does not run is a score for another product. So, for every eval
-added from November 2026 on:
-
-1. The set is split into development and held-out by document, never by page:
-   `split.split(seed, {document id: sha256 of the file})`. A document's side depends only on
-   the seed and its id, so a new document moves no other.
-2. Thresholds, prompts, worked examples and rules are tuned on the development side only.
-   The held-out side is read only by the scorer, and `Split.verify` checks its hash (ids and
-   file hashes) against the registered one before a run.
-3. Each eval has two bars. The release bar is the first held-out measurement under the
-   production profile (`ops/production.profile.toml`): a release may not be worse. The goal
-   bar is the figure the fix is built toward.
-4. A held-out set that was used to choose between designs is spent. Its documents are passed
-   as `spent` and are development from then on; new ones are drawn.
-5. The stop rule, standing since 2026-11-25. A release is a pipeline version
-   (`PIPELINE_VERSION`). A held-out set is scored once for a release, on the head that is to
-   be released. If a row is worse than its release bar, that release is not made: the bar is
-   not changed, no page is opened, and there is no second run for that version. A rule built
-   in knowledge of a failed row's totals is not judged on this set again, under any version
-   number: the same set with the version raised is the second run this rule forbids. Such a
-   rule is judged on a held-out half drawn after it was built. What may follow on the same
-   set is a later release whose changes were not chosen by the failed totals, judged by its
-   own single run.
-
-A report says four things about its run: `split.name` and `split.set_sha256`
-(`Split.stamp`), `profile.sha256` and `pipeline_version`.
-
-```bash
-uv run readablestem eval bar report.json --measure kinds.dense_math.usd_page.p95 --at-most 0.1
-uv run readablestem eval bar report.json --measure errors_per_100 --at-most 3 --kind goal
-```
-
-| Output starts with | Exit | When |
-|---|---|---|
-| `bar met` | 0 | held-out documents, production profile, the number meets the bar |
-| `bar not met` | 1 | held-out documents, production profile, the number does not |
-| `development score` | 2 | scored on development documents, or not under the production profile |
-| `refused` | 2 | the report lacks one of the four, or has no number at `metrics.<measure>` |
-
-The older reports (`eval pipeline`, the 15 registered sections of `gold/heldout.py`) record
-their profile and pipeline version but no split, so `eval bar` refuses them: their bars are
-the ones `eval gate` checks.
+A bar set on the pages a fix was built on says nothing about the next document, and a score under
+settings production does not run is a score for another product. So a set that is scored for a claim
+is split by document, never by page; thresholds, prompts, worked examples and rules are tuned on the
+development side only; the held-out side is registered before any system runs and is read by the
+scorer alone; and a held-out set that was used to choose between designs is spent, and is
+development from then on. A held-out set is scored once for a pipeline version. If a row is worse
+than its bar, that version is not released: the bar is not changed, no page is opened, there is no
+second run, and a rule built in knowledge of the failed totals is judged on documents drawn after it.
 
 ## The public demo
 
@@ -677,10 +474,6 @@ uv run readablestem demo rerender report.json source.pdf index.html
 |---|---|
 | `src/readablestem/eval/corpus.py`, `eval/answers.py` | the test corpus and its recorded model answers |
 | `src/readablestem/eval/run_record.py` | the commit and the state of the tree a report was made from |
-| `src/readablestem/eval/measure.py` | one measured replay of the corpus: each upload converted as a job is, in its own process, with page kinds, step facts, dollars, seconds and memory |
-| `src/readablestem/eval/cost.py`, `eval/speed.py`, `eval/burden.py` | `eval cost`, `eval speed` and `eval burden`: the reports made from a measured replay, and the speed and review-load bars |
-| `src/readablestem/pipeline/output_audit.py`, `eval/outputs.py` | the output audit (a reader for each file a student is given, and the counts) and `eval outputs`, which builds the files from a measured replay and reports the counts |
-| `data/eval/outputs-corpus.json` | the last output-audit record of the corpus (development set) |
-| `src/readablestem/eval/pictures.py` | the count of pictures (not converted by reason, content pictures with empty alt, regions called handwriting) that `eval outputs` keeps for each upload |
-| `data/eval/cost-corpus.json` | the last cost record of the corpus (development set). The speed record, `data/eval/speed-corpus.json`, names its machine and is not kept |
-| `src/readablestem/cli/eval_cli.py` | the `eval` commands |
+| `src/readablestem/eval/measure.py` | one measured replay of the corpus: each upload converted as a job is, in its own process, with page kinds, step facts and decisions |
+| `src/readablestem/eval/burden.py`, `eval/content.py` | `eval burden`: the report made from a measured replay, the bar, and what each page says |
+| `src/readablestem/cli/eval_cli.py` | the `eval burden` command |

@@ -101,8 +101,7 @@ NOT_ITS_FAULT = frozenset(
 
 def report(measured: Sequence[Converted]) -> dict[str, Any]:
     """The figures of a measured replay, as plain data: the `metrics` of a burden record
-    (`measure.record`), which `render` prints and `readablestem eval bar` can hold a bar
-    against (`--measure per_page`)."""
+    (`measure.record`), which `render` prints."""
     failed = sorted(done.upload for done in measured if done.error or done.decisions is None)
     short = {done.upload: done.missed for done in measured if not done.error and done.missed}
     counted = [
