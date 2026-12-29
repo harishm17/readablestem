@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import subprocess
+import sys
 from pathlib import Path
 
 from readablestem.cli.main import main
@@ -48,3 +50,16 @@ def test_eval_equations_malformed_predictions_report_file_and_line(tmp_path: Pat
     assert main(["eval", "equations", "--gold", str(gold), "--pred", str(pred)]) == 2
     err = capsys.readouterr().err
     assert err.startswith("error: ") and f"{pred}:2" in err
+
+
+def test_help_loads_none_of_the_program():
+    """`--help` answers at once: the libraries of a conversion and of the web app are loaded by
+    the command that uses them, not to print its name."""
+    code = (
+        "import sys; from readablestem.cli.main import build_parser; build_parser().format_help();"
+        "print(*sorted({m.split('.')[0] for m in sys.modules}))"
+    )
+    loaded = subprocess.run(
+        [sys.executable, "-c", code], capture_output=True, text=True, check=True
+    ).stdout.split()
+    assert not {"pymupdf", "numpy", "pydantic", "sqlalchemy", "fastapi"} & set(loaded)

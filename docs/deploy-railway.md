@@ -142,7 +142,7 @@ production if a required one is missing, and logs the reason):
 | `FEATURE_WORD_SOURCE` | Reads a `.docx` from the file itself (pandoc in the sandbox, `source/docx_reader.py`) instead of from a LibreOffice PDF; needs pandoc, a passing sandbox probe, and takes only files the reader's gate accepts, the rest go the PDF route (docs/web.md, "Word files read from the file"). Declared on `web` in `railway.ts`. | Production's value is in the production profile; off until real Word files have been read both ways. |
 | `FEATURE_COURSE_GRANTS` | Course grants: an owner gives a person every document of a course (docs/web.md, "Course grants"). Declared on `web` in `railway.ts`. | Off, and stays off until the list in "Before `FEATURE_COURSE_GRANTS` is turned on" below is done. |
 | `INSTALL_LATEXML` | Build argument: adds LaTeXML, TeX Live's base and ImageMagick (about 270 MB; see "LaTeXML" below). Needed for LaTeX source uploads, which also need the sandbox to pass `readablestem ops sandbox-probe` on this image. Declared on `web` in `.railway/railway.ts` so that `railway config apply` keeps it. | Leave as it is: the probe passes on Railway with it. |
-| `RAILWAY_DEPLOYMENT_DRAINING_SECONDS` | How long Railway waits between SIGTERM and SIGKILL for the old deployment (its documented default is 0). The worker stops claiming at once on SIGTERM and gives its running job back; uvicorn waits up to 5 s for open connections, then the worker stop up to 3 s. | `10`, set as `deploy.drainingSeconds` on `web` in `.railway/railway.ts` |
+| `RAILWAY_DEPLOYMENT_DRAINING_SECONDS` | How long Railway waits between SIGTERM and SIGKILL for the old deployment (its documented default is 0). The worker stops claiming at once on SIGTERM and gives its running job back; uvicorn waits up to 25 s for open connections, then the worker stop up to 3 s. | `35`, set as `deploy.drainingSeconds` on `web` in `.railway/railway.ts` |
 
 The Google client needs `https://readablestem.com/auth/callback` as an authorized redirect URI
 (exact match; the app sends `BASE_URL + /auth/callback`). Sessions are per host: sign in again at
@@ -437,7 +437,8 @@ the database driver when it is stored, so one of 100 MB adds about 300 MB, and
 address-space cap of 768 MB, and 8 times the file more until it loads a page. It uses less (50 to
 220 MB measured for ordinary files, the most for one of 95 MB, and 483 MB for the heaviest altered test file). At most three run at once in the
 process (`MAX_CONCURRENT_UPLOADS`), files checked before their turn included; the checked bytes of those
-(at most 100 MB each) wait in the web process. If hostile files filled every cap, that is 4.7 GB of address space.
+(at most 100 MB each) wait in the web process. One child more waits for the next file all the time
+(`web/probe_child.py`): about 70 MB resident, 34 MB of it its own. If hostile files filled every cap, that is 4.7 GB of address space.
 
 A document of photographed pages is the other large case,
 because each page is kept as a picture of 4 to 8 MB: for 100 pages with 383 MB of pictures the web process
@@ -604,7 +605,8 @@ backwards: an older version starts against a newer schema (it logs `schema_ahead
 works while migrations are additive. A release whose migration removed or renamed something needs a
 forward fix or a backup restore (deploy.md "Roll back" explains this and the stored-results limit).
 A newer release can store a value the older code refuses to load: a rollback across such a release
-is safe only until the first document is converted by the new release, and after that the older code
+is safe only until the first document is converted, or its file made again (which an idle worker does for every
+document from ten minutes after the start when `RENDER_VERSION` was raised), by the new release, and after that the older code
 answers 500 for each such document, so fix forward.
 Then fix on a branch and ship forward.
 

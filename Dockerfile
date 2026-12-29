@@ -39,6 +39,16 @@ RUN /app/.venv/bin/python -m readablestem.pipeline.table_model --dir /app/models
 # either.
 RUN /app/.venv/bin/readablestem ops demo-pictures
 
+# The sample document (4 MB), made by the same code, so the first person to open it after a start
+# does not wait three seconds for it (src/readablestem/web/sample.py). The build fails if it cannot
+# be made.
+RUN /app/.venv/bin/readablestem ops demo-sample
+
+# The templates of the pages (2 MB compiled), so that a start loads them before the port opens
+# and the first visitors do not wait for them (src/readablestem/web/warm.py). One that does not
+# compile fails the build.
+RUN /app/.venv/bin/readablestem ops page-templates
+
 # ---------------------------------------------------------------- runtime
 FROM python:3.12-slim-trixie@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76 AS runtime
 
@@ -108,6 +118,13 @@ RUN if [ "$INSTALL_LATEXML" = "true" ]; then \
         && latexml --VERSION | head -n 1 \
         && latexmlpost --VERSION | head -n 1; \
     fi
+
+# The official image carries Python's own library as source only, and the app user cannot write the
+# compiled files, so each process compiled what it imports again: a server start, and every child
+# that reads a file. unchecked-hash: used whatever times a builder gives the files (nothing changes
+# them after this step). -f: also the files this step itself has just imported.
+RUN python -m compileall -f -q --invalidation-mode unchecked-hash \
+        "$(python -c 'import sysconfig; print(sysconfig.get_path("stdlib"))')"
 
 WORKDIR /app
 # Owned by root and read-only to the app user: the process cannot rewrite its own code.

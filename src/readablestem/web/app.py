@@ -52,8 +52,10 @@ from readablestem.web import (
     forms,
     output,
     poll,
+    probe_child,
     seo,
     strings,
+    warm,
 )
 from readablestem.web.assets import CachedStaticFiles, static_url
 from readablestem.web.auth import make_oauth, seed_admins
@@ -240,6 +242,7 @@ def make_templates(site_url: str = "") -> Jinja2Templates:
         undefined=jinja2.StrictUndefined,  # a missing variable is a bug, not a blank
         trim_blocks=True,
         lstrip_blocks=True,
+        bytecode_cache=warm.CompiledTemplates(),
     )
     env.filters["utc"] = _utc
     env.filters["utc_short"] = _utc_short
@@ -549,13 +552,22 @@ def _session_secret(settings: Settings) -> str:
     return secrets.token_urlsafe(32)
 
 
+def served_app() -> FastAPI:
+    """The app `readablestem serve` runs, its pages ready before the port opens."""
+    app = create_app(child_waits=True)
+    warm.warm(app)
+    return app
+
+
 def create_app(
     settings: Settings | None = None,
     *,
     converter: Converter | None = None,
     client_factory: ClientFactory | None = None,
+    child_waits: bool = False,
 ) -> FastAPI:
-    """Build the web app. Tests pass a fake converter and client factory."""
+    """Build the web app. Tests pass a fake converter and client factory. `child_waits`: while it
+    runs, one child that reads PDFs is kept waiting for the next question (`web.probe_child`)."""
     settings = settings or get_settings()
     # Logging first, so the production profile's `profile_mismatch` lines (written by
     # `check_production`) come out in the service's own format.
@@ -615,11 +627,14 @@ def create_app(
                     guard=ctx.guard,
                     headroom_usd=ctx.min_headroom_usd,
                     purge=first,
+                    sandbox=ctx.sandbox,
                 ),
                 settings.conversions_at_once,
             )
             ctx.worker.start()
             restore_sigterm = stop_worker_on_sigterm(ctx.worker)
+        if child_waits:
+            probe_child.WAITING.open()
         log_event(
             logger,
             "app_started",
@@ -636,6 +651,7 @@ def create_app(
                 # The host kills the process soon after SIGTERM; uvicorn waits at most
                 # `GRACEFUL_SHUTDOWN_S` for connections first (cli.serve), so keep this short.
                 await run_in_threadpool(ctx.worker.stop, WORKER_STOP_S)
+            await run_in_threadpool(probe_child.WAITING.close)
             engine.dispose()
 
     app = Site(

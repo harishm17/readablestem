@@ -64,6 +64,7 @@ CALLED_BY_A_BASE = {
     "handle_entityref": "html.parser.HTMLParser",
     "handle_charref": "html.parser.HTMLParser",
     "readinto": "io.RawIOBase",
+    "dump_bytecode": "jinja2.BytecodeCache",
     "fill_path": "mupdf.FzDevice2, run by MuPDF through use_virtual_fill_path",
     "stroke_path": "mupdf.FzDevice2, run by MuPDF through use_virtual_stroke_path",
     "fill_shade": "mupdf.FzDevice2, run by MuPDF through use_virtual_fill_shade",
@@ -93,6 +94,7 @@ KEPT: dict[str, str] = {
     "(rs-wt/tools/hashrun.py), outside the repository, to replay every upload",
     "in_progress": "the upload gate's count, read by tests/test_web_jobs.py to show the gate "
     "releases; delete it with that test line when web/ is free to change",
+    "served_app": "the app `readablestem serve` runs: uvicorn gets it as a string (cli/serve.py)",
 }
 
 

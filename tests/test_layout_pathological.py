@@ -13,8 +13,9 @@ from __future__ import annotations
 
 import pymupdf
 
-from layout_synth import dots_page, ink_document, slide_with_ink
-from readablestem.pipeline import layout, page_type
+from layout_synth import bordered_table_page, dots_page, ink_document, slide_with_ink
+from readablestem.core.types import Element, Kind
+from readablestem.pipeline import layout, page_type, reader_route, text_pass
 from work_support import cpu_limit
 
 # A ceiling for "bounded time", in processor time (`cpu_limit`), not a benchmark: the page
@@ -40,6 +41,32 @@ def test_a_page_of_many_separate_dots_is_read_in_bounded_time():
     with cpu_limit(BOUND_S):
         result = layout.analyze(data)
     assert result.page_types[0].kind in {"born_digital", "mixed_ink"}
+
+
+def test_a_heat_map_of_ten_thousand_cells_is_read_in_bounded_time():
+    """It takes about 1 s; comparing every cell with every other took over 16 s."""
+    data = dots_page(10_000, side=4.4)
+    takes = reader_route.Takes(image_pages=False, scans=True, typed_pages=True)  # as the site runs
+    with cpu_limit(8):
+        result = layout.analyze(data, reader_takes=takes)
+    assert any(e.kind == "figure" for e in result.elements)
+
+
+def test_ten_thousand_shapes_over_each_other_are_read_in_bounded_time():
+    """It takes about 1 s; comparing each with every other near it took over 60 s."""
+    data = dots_page(10_000, side=120)
+    with cpu_limit(10):
+        result = layout.analyze(data)
+    assert result.page_count == 1
+
+
+def test_the_struck_number_of_a_large_bordered_table_is_found_in_bounded_time():
+    """It takes under 1 s; holding every border against every character took over 20 s."""
+    data = bordered_table_page(150)
+    table = Element(id="t", kind=Kind.TABLE, page=0, bbox=(40, 40, 600, 1840), order=0)
+    with cpu_limit(8):
+        result = text_pass.apply(data, [table], pages=[0])
+    assert [n.element_id for n in result.notices if n.code == "struck_not_kept"] == ["t"]
 
 
 def test_a_page_of_five_thousand_notes_is_read_in_bounded_time():

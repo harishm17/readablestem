@@ -119,6 +119,7 @@ def test_a_download_cut_off_mid_file_keeps_the_pages_it_has(tagged, damage):
     doc = pymupdf.open()
     for number in range(6):
         doc.new_page().insert_text((72, 100), f"Notes page {number + 1}")
+    [fourth] = doc[3].get_contents()
     loose = doc.get_new_xref()
     doc.update_object(loose, "<< /Note 1 /Kind (Aa) >>")
     if tagged:
@@ -129,7 +130,10 @@ def test_a_download_cut_off_mid_file_keeps_the_pages_it_has(tagged, damage):
         doc.xref_set_key(doc.pdf_catalog(), "MarkInfo", "<< /Marked true >>")
     whole = doc.tobytes(garbage=0, clean=False)
     if damage == "cut-off":
-        damaged = whole[: len(whole) // 2]
+        # Inside the fourth page's text: the file's length differs from run to run, and MuPDF
+        # cannot repair a file cut at some of the places a share of the length gives.
+        page = whole.index(b"\n%d 0 obj" % fourth)
+        damaged = whole[: whole.index(b"stream", page) + 20]
     else:
         data = bytearray(whole)
         start = data.index(f"\n{loose} 0 obj\n".encode()) + 1

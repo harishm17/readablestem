@@ -27,8 +27,8 @@ the change on the job (`Job.output_version`, from 1, and `Job.output_changed_at`
 stored HTML out of date, so two copies of one document can be told apart by the version id the
 file, the head of its page and the job page say (`b9487b-12`: the first six characters of the
 job id and the counter). What makes the file from the row (`Worker._page_ahead` at the end of a
-conversion, `routes.jobs.current_file` for a page out of date) stamps what it writes and does not
-count.
+conversion, `routes.jobs.current_file` for a page out of date, `Worker.remake_older` for one that
+an older renderer made) stamps what it writes and does not count.
 
 "Decisions still open" is read in one place, `open_required`: the count of the summary of
 what was checked (`pipeline.checked.open_required`, which is `core.triage.review_load`), so
@@ -42,13 +42,17 @@ import hmac
 import time
 from dataclasses import dataclass
 from datetime import datetime
+from typing import Any
 from urllib.parse import urlencode
 
+from sqlalchemy import ColumnElement, func, or_, update
+from sqlalchemy.orm import Session
+from sqlalchemy.orm.attributes import set_committed_value
 from starlette.requests import Request
 
-from readablestem.pipeline.assemble import Stamp, mark_draft
-from readablestem.web import documents, shares
-from readablestem.web.database import as_utc
+from readablestem.pipeline.assemble import RENDER_VERSION, Stamp, mark_draft, render_version
+from readablestem.web import documents, shares, states
+from readablestem.web.database import as_utc, rowcount
 from readablestem.web.db import Job, JobStatus, utcnow
 from readablestem.web.deps import SESSION_CSRF, PageError, session_secret
 
@@ -240,6 +244,83 @@ def stamp_of(job: Job) -> Stamp:
     older release) says the day it finished, or was uploaded."""
     when = as_utc(job.output_changed_at or job.finished_at or job.created_at) or utcnow()
     return Stamp.of(job.id, job.output_version or 1, when)
+
+
+def moves(job: Job) -> tuple[str, int, int, int]:
+    """What changes whenever anything a file is made from does: the job's status, the claims
+    (a conversion replaces the result and the crops), the review writes, and the output's own
+    count, which the title, the contact line and the language raise too."""
+    return job.status, job.attempts or 0, job.result_version or 0, job.output_version or 1
+
+
+def as_read(job_id: str, made_from: tuple[str, int, int, int]) -> tuple[ColumnElement[bool], ...]:
+    """The condition of a write that was made from a stored result: the row is still as it was
+    read (`made_from`: `moves`, taken no later than the result was)."""
+    status, attempts, result_version, output_version = made_from
+    return (
+        Job.id == job_id,
+        Job.status == status,
+        Job.attempts == attempts,
+        Job.result_version == result_version,
+        Job.output_version == output_version,
+    )
+
+
+def store_file(
+    session: Session,
+    job: Job,
+    made_from: tuple[str, int, int, int],
+    html: str,
+    pictures: dict[str, str],
+    result: dict[str, Any],
+    *,
+    unasked: bool = False,
+) -> bool:
+    """Store the file made again of `job`, with the result as the render left it. False when
+    nothing is stored: the row is no longer as it was read (`made_from`: `moves`, taken before the
+    result was), or another process has stored a file by this renderer or a newer one meanwhile.
+
+    One conditional UPDATE. What the list and the draft gate read of a result
+    (`documents.list_facts`, `states.finished_facts`) is stored with it, as the render can open
+    a decision (`decoration.settle`): the gate then answers for this file, not the one before.
+    `unasked`: nobody has asked for the file. One that changes what the list says of the document is
+    then left for the person who opens it, so that no document changes its state on its own."""
+    still_open, title = documents.list_facts(result, job.filename)
+    facts = None if still_open else states.finished_facts(result)
+    if unasked and (
+        (still_open, title) != (job.open_decisions, job.result_title)
+        or (
+            not states.say_the_same(facts, job.state_facts)
+            # Its facts may be in the words of the release before: made again from the old result.
+            and facts != states.finished_facts(job.result_json)
+        )
+    ):
+        return False
+    made = {
+        "html": html,
+        "html_version": render_version(html),
+        "pictures": pictures,
+        "result_json": result,
+        "html_stale": False,
+        "open_decisions": still_open,
+        "result_title": title,
+        "state_facts": facts,
+    }
+    if not rowcount(
+        session.execute(
+            update(Job)
+            .where(
+                *as_read(job.id, made_from),
+                or_(Job.html_stale, func.coalesce(Job.html_version, 0) < RENDER_VERSION),
+            )
+            .values(**made)
+            .execution_options(synchronize_session=False)
+        )
+    ):
+        return False
+    for name, value in made.items():  # the row object says it without being written again
+        set_committed_value(job, name, value)
+    return True
 
 
 def version_id(job: Job) -> str:

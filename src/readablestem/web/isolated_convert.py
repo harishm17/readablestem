@@ -782,6 +782,8 @@ class _Conversion:
         if op == "cache_keep":
             key, ident = _question_key(header["key"]), header["id"]
             row = header["row"]
+            if row == {}:  # nothing could be made of the answer (`run._PageAnswers.forget`)
+                return lambda: self._keep(key, {}, ident)
             if not isinstance(row, dict) or not isinstance(row.get("payload"), dict):
                 raise _Protocol("cache_keep")
             # (the answer itself is read back by the schema of the step that asks for it)

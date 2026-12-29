@@ -17,6 +17,7 @@ from __future__ import annotations
 import hashlib
 import re
 import struct
+import sys
 import time
 
 import pymupdf
@@ -313,7 +314,7 @@ def test_a_region_that_cannot_be_drawn_costs_no_other_region_its_picture(monkeyp
         'printf "%064d\\n" "$page"; done\n'
     )
     child.chmod(0o755)
-    monkeypatch.setattr(page_images.sys, "executable", str(child))
+    monkeypatch.setattr(sys, "executable", str(child))
     monkeypatch.setattr(page_images, "RENDER_TIMEOUT_S", 2.0)
     looks = page_images.region_looks(pdf, [(page, None) for page in range(6)], **size)
     assert list(looks) == [f"{0:064}", f"{1:064}", None, f"{3:064}", None, f"{5:064}"]

@@ -330,6 +330,16 @@ def decided(result: dict) -> dict:
     return made.model_dump(mode="json", exclude={"html"})
 
 
+def made_by_the_release_before(site: Site) -> None:
+    """The stored file as the renderer before this one left it."""
+    with session_scope(site.ctx.factory) as session:
+        job = session.get(Job, site.job_id)
+        assert job is not None and job.html
+        older = f'content="{assemble.RENDER_VERSION - 1}"'
+        job.html = job.html.replace(f'content="{assemble.RENDER_VERSION}"', older)
+        assert job.html_version == assemble.RENDER_VERSION - 1
+
+
 def test_a_title_set_while_the_file_is_made_is_in_the_file(site, monkeypatch):
     """The title is not part of the result, so only the output's own count says it changed."""
     from readablestem.web import output
@@ -468,12 +478,7 @@ def test_people_who_open_a_document_together_all_get_it_and_the_work_is_done_onc
     place, name = view_pictures, "_cut"
     if "release" in work:
         place, name = review_rules, "rerender_job_html"
-        with session_scope(site.ctx.factory) as session:
-            job = session.get(Job, site.job_id)
-            assert job is not None
-            older = f'content="{assemble.RENDER_VERSION - 1}"'
-            job.html = (job.html or "").replace(f'content="{assemble.RENDER_VERSION}"', older)
-            assert job.html_version == assemble.RENDER_VERSION - 1
+        made_by_the_release_before(site)
     real, times, others_answered = getattr(place, name), [], threading.Event()
 
     def slow(*args, **kwargs):
@@ -494,6 +499,136 @@ def test_people_who_open_a_document_together_all_get_it_and_the_work_is_done_onc
     if "release" in work:
         assert len(times) == 1
         assert sum(answer.text == current.text for answer in later) == 3
+
+
+def everything(site: Site) -> dict:
+    """The document's whole row."""
+    with session_scope(site.ctx.factory) as session:
+        table = Job.__table__
+        return dict(session.execute(select(table).where(table.c.id == site.job_id)).one()._mapping)
+
+
+def idle_worker(site: Site) -> Worker:
+    return Worker(
+        site.ctx.settings,
+        site.ctx.factory,
+        converter=site.ctx.converter,
+        client_factory=site.ctx.client_factory,
+        free_memory=lambda: 10**12,
+        purge=True,
+    )
+
+
+def test_an_idle_worker_makes_the_files_of_the_release_before_again(site):
+    """The file is the one the first view after the release would make, and nothing else of the
+    document moves. A job that waits comes first."""
+    store(site, decided(site.job(site.job_id).result_json))
+    assert site.browser.get(f"/jobs/{site.job_id}/view").status_code == 200
+    current = everything(site)
+    made_by_the_release_before(site)
+    waits = job_id_from(upload(site.browser, PDF.read_bytes(), filename="waits.pdf"))
+    worker = idle_worker(site)
+    assert not worker.remake_older()
+    assert worker.run_once() == waits
+    assert worker.remake_older() and everything(site) == current
+    assert not worker.remake_older()
+
+
+@pytest.mark.parametrize("meanwhile", ["an answer", "deleted", "it fails"])
+def test_a_file_that_cannot_be_made_ahead_is_left_as_it_is(site, monkeypatch, meanwhile):
+    """An answer given while it is made stays, a deleted document stays deleted, and none is tried
+    twice. Whoever opens the document has it made, as without the worker."""
+    ready = decided(site.job(site.job_id).result_json)
+    store(site, ready)
+    assert site.browser.get(f"/jobs/{site.job_id}/view").status_code == 200
+    made_by_the_release_before(site)
+    real, tries = finished_page.make_isolated, []
+
+    def make(*args, **kwargs):
+        tries.append(meanwhile)
+        if meanwhile == "it fails":
+            raise finished_page.PageFailed("exit status 1")
+        with session_scope(site.ctx.factory) as session:
+            if meanwhile == "deleted":
+                retention.delete_jobs(session, [site.job_id])
+            else:
+                job = session.get(Job, site.job_id)
+                assert job is not None
+                job.title_override = "Set meanwhile"
+                written(job, ready)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(finished_page, "make_isolated", make)
+    worker = idle_worker(site)
+    assert worker.remake_older()
+    assert not worker.remake_older() and len(tries) == 1
+    view = site.browser.get(f"/jobs/{site.job_id}/view")
+    assert view.status_code == (404 if meanwhile == "deleted" else 200)
+    if meanwhile != "deleted":
+        assert ("Set meanwhile" in view.text) == (meanwhile == "an answer")
+        assert site.job(site.job_id).html_version == assemble.RENDER_VERSION
+
+
+def facts_made_by(site: Site, stamp: str, **said) -> None:
+    """The facts the lists read, as another release left them."""
+    with session_scope(site.ctx.factory) as session:
+        job = session.get(Job, site.job_id)
+        assert job is not None and job.state_facts
+        job.state_facts = {**job.state_facts, "by": stamp, **said}
+
+
+@pytest.mark.parametrize("where", ["in a child", "small, so in the worker"])
+def test_an_idle_worker_makes_what_the_lists_read_current_after_a_release(site, monkeypatch, where):
+    """The first list then reads no stored result. Only what an earlier release made is renewed,
+    and only while the document would be shown the same and nobody has changed it; the next view
+    of the list does the rest."""
+    from readablestem.web import older_facts
+
+    if where == "in a child":
+        monkeypatch.setattr(older_facts, "SMALL", 0)
+    ready = decided(site.job(site.job_id).result_json)
+    store(site, ready)
+    current = everything(site)
+    waits = job_id_from(upload(site.browser, PDF.read_bytes(), filename="waits.pdf"))
+    facts_made_by(site, "0.5.9/1")
+    worker = idle_worker(site)
+    assert not worker.renew_older_facts()
+    assert worker.run_once() == waits
+    assert worker.renew_older_facts() and everything(site) == current
+    assert not worker.renew_older_facts()
+
+    for stamp, said in (("999.0.0/1", {}), ("0.5.9/1", {"remains": "Said otherwise before."})):
+        facts_made_by(site, stamp, **said)
+        left = everything(site)
+        worker = idle_worker(site)
+        while worker.renew_older_facts():
+            pass
+        assert everything(site) == left
+        assert site.browser.get("/app").status_code == 200
+        assert everything(site) == current
+
+    real = older_facts.renewed
+
+    def answered():
+        store(site, ready)
+        facts_made_by(site, "0.5.9/1")
+
+    def file_made_by_the_release_before():  # still running: no version moves, nor its stamp
+        facts_made_by(site, "0.5.9/1", remains="Said by the file it made.")
+
+    for change in (answered, file_made_by_the_release_before):
+        after: list[dict] = []
+
+        def meanwhile(*args, change=change, after=after, **kwargs):
+            made = real(*args, **kwargs)
+            change()
+            after.append(everything(site))
+            return made
+
+        facts_made_by(site, "0.5.9/1")
+        monkeypatch.setattr(older_facts, "renewed", meanwhile)
+        assert idle_worker(site).renew_older_facts()
+        assert after == [everything(site)]
 
 
 def test_a_title_set_while_many_wait_for_the_file_costs_one_more_render(site, monkeypatch):

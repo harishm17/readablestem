@@ -43,6 +43,9 @@ workers or instances:
   another child, and stored as current if nothing it says changed meanwhile, so the first
   person to open the document does not wait for it. A small document's is made in this process,
   which takes less time than starting the child (`finished_page.quick`).
+- When nothing waits and nothing converts, files that an older renderer made are made again
+  (`remake_older`), so after a release the first person to open a document does not wait either.
+  So are the facts that the lists read of each finished document (`renew_older_facts`).
 - Every job has a time limit (`job_time_limit_s`). Past it the worker stops extending
   the lease, cancels the conversion (which kills the child within a fraction of a second),
   fails the job with "timeout" and moves on to the next job, so one hung document cannot
@@ -104,7 +107,19 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any, Protocol
 
-from sqlalchemy import ColumnElement, Row, case, delete, func, or_, select, update
+from sqlalchemy import (
+    ColumnElement,
+    Row,
+    Text,
+    case,
+    cast,
+    delete,
+    func,
+    not_,
+    or_,
+    select,
+    update,
+)
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -124,6 +139,7 @@ from readablestem.observability.logging import job_log_context
 from readablestem.ops import limits
 from readablestem.pipeline import page_reader, page_reader_figures, second_look
 from readablestem.pipeline import step_facts as pipeline_step_facts
+from readablestem.pipeline.assemble import RENDER_VERSION
 from readablestem.web import (
     access,
     carry_edits,
@@ -131,8 +147,10 @@ from readablestem.web import (
     events,
     finished_page,
     office_census,
+    older_facts,
     outcome,
     provider_health,
+    states,
     step_facts,
 )
 from readablestem.web import combine as combine_rules
@@ -147,6 +165,7 @@ from readablestem.web.db import (
     User,
     db_safe,
     session_scope,
+    stored_crops,
     upload_of,
     utcnow,
 )
@@ -157,6 +176,7 @@ from readablestem.web.logsafe import log_event, log_exception
 from readablestem.web.pdf_probe import IMAGE_PAGE_REFUSALS
 from readablestem.web.provider_health import HEALTH
 from readablestem.web.quota import give_back_pages
+from readablestem.web.sandbox_status import SandboxStatus
 from readablestem.web.spend import DbSpendGuard, Need, conversion_headroom_usd
 from readablestem.web.states import CANCELED
 from readablestem.web.step_cache import DbStepCache
@@ -175,7 +195,7 @@ MAX_ATTEMPTS = 3
 # given back for ever.
 GIVE_BACKS_PER_TRY = 3
 # How long the second stop of a process waits for the first one's write (`Worker._give_back`): the
-# host kills the process 10 seconds after the signal.
+# host kills the process a few seconds later (`web.app.WORKER_STOP_S`).
 GIVE_BACK_WAIT_S = 1.0
 DEFAULT_LEASE_S = 120.0
 # Time limit for one conversion: a base (layout, assembly, a slow start) plus a share per
@@ -199,6 +219,14 @@ CROPS_WRITE_BYTES = 16 * 1024 * 1024
 # The retention backstop: first run this long after the loop starts, then this often.
 PURGE_FIRST_S = 600.0
 PURGE_EVERY_S = 3600.0
+# Older files are made again from this long after the start: a bad release can be rolled back first.
+OLDER_FIRST_S = 600.0
+# What the lists read of a document is made again from this long after the start: the process before
+# this one has stopped by then (`drainingSeconds` in .railway/railway.ts), whose views would put its
+# own back. It need not wait for a rollback: no file changes.
+FACTS_FIRST_S = 60.0
+# When somebody last had to do with a finished document.
+_LAST_USED = func.coalesce(Job.opened_at, Job.finished_at)
 # How often the watchdog (`Worker._watch`) looks at when the loop last showed life.
 WATCH_S = 30.0
 DISCARDED = "discarded"
@@ -522,8 +550,12 @@ class Worker:
         headroom_usd: float | None = None,
         purge: bool = True,
         free_memory: Callable[[], int | None] = free_bytes,
+        sandbox: SandboxStatus | None = None,
     ) -> None:
         self.settings = settings
+        # This process's sandbox probe: what is read in the sandbox waits for its PASS. None: no
+        # probe to wait for (tests of other things).
+        self.sandbox = sandbox
         self.free_memory = free_memory
         self._short_of_memory = False  # logged when it changes, not at every poll
         self.factory = factory
@@ -562,6 +594,17 @@ class Worker:
         # start-up checks (`start`).
         self._first = purge
         self._next_purge = time.monotonic() + PURGE_FIRST_S if purge else float("inf")
+        # Files that an older renderer made may be left (`remake_older`). Only the first worker
+        # makes them again, so there are never two at once.
+        self._older_left = purge
+        self._older_from = time.monotonic() + OLDER_FIRST_S
+        # Those it looked at and could not store: left for whoever opens them.
+        self._older_passed: set[str] = set()
+        # The documents whose facts an earlier release made (`renew_older_facts`), the next one
+        # last. None: not looked for yet.
+        self._facts_left: list[str] | None = None if purge else []
+        self._facts_from = time.monotonic() + FACTS_FIRST_S
+        self._facts_renewed = self._facts_passed = 0
         # When the loop (or a running conversion's heartbeat) last showed life; /readyz.
         self._seen_at = time.monotonic()
         self._shutdown_thread: threading.Thread | None = None
@@ -628,6 +671,14 @@ class Worker:
             self.release_holds(attempts=gone)
         return requeued, failed
 
+    def _queued(self) -> tuple[ColumnElement[bool], ...]:
+        """The queued jobs a worker may take. While the sandbox is still being probed those that
+        are read in it keep their place (one queued before a restart, say)."""
+        queued = Job.status == JobStatus.QUEUED
+        if self.sandbox is not None and self.sandbox.state == "running":
+            return queued, not_(from_source())
+        return (queued,)
+
     def pending(self, now: datetime | None = None) -> tuple[bool, bool]:
         """(a job a worker could claim is queued, a running job's lease has run out): one
         read for both, which is all an idle poll costs. The queued test is the one `claim`
@@ -636,7 +687,7 @@ class Worker:
         queued = (
             select(Job.id)
             .join(User, User.id == Job.user_id)
-            .where(Job.status == JobStatus.QUEUED, User.is_allowed.is_(True))
+            .where(*self._queued(), User.is_allowed.is_(True))
             .limit(1)
         )
         expired = select(Job.id).where(*self._expired(now)).limit(1)
@@ -662,7 +713,7 @@ class Worker:
             chosen = (
                 select(Job.id)
                 .join(User, User.id == Job.user_id)
-                .where(Job.status == JobStatus.QUEUED, *owners)
+                .where(*self._queued(), *owners)
                 .order_by(*claim_order_by(Job))
                 .limit(1)
                 .with_for_update(skip_locked=True, of=Job)
@@ -759,7 +810,7 @@ class Worker:
         queued: Sequence[Row[Any]] = session.execute(
             select(*_CLAIM_COLUMNS)
             .join(User, User.id == Job.user_id)
-            .where(Job.status == JobStatus.QUEUED, *owners)
+            .where(*self._queued(), *owners)
             .order_by(*claim_order_by(Job))
         ).all()
         job = beside(running, queued, short_of)
@@ -1066,9 +1117,12 @@ class Worker:
             kwargs["stage_progress"] = attempt.stage_progress
 
         # step_cache: the job's finished model steps (T3-1). A try-again asks the model only
-        # for what the earlier tries did not finish.
+        # for what the earlier tries did not finish, and for the pages no other document of the
+        # same person has the answer to.
         if _accepts(self.converter, "step_cache"):
-            attempt.step_cache = DbStepCache(self.factory, attempt.claim.job_id)
+            attempt.step_cache = DbStepCache(
+                self.factory, attempt.claim.job_id, other_documents=True
+            )
             kwargs["step_cache"] = attempt.step_cache
 
         # call_observer: how each model request ended, for the status line about the AI
@@ -1248,6 +1302,7 @@ class Worker:
                     Job.image_pages,
                     Job.cap_base_usd,
                     Job.cap_base_calls,
+                    from_source(),
                 ).where(Job.id == claim.job_id)
             ).one_or_none()
             pool = access.spend_pool(access.tier_of(session, job.user_id)) if job else None
@@ -1269,6 +1324,10 @@ class Worker:
         )
         if pdf is None:
             return self._finish_failed(attempt, "upload_missing")
+        if job.from_source and self.sandbox is not None and not self.sandbox.allows_source():
+            code = "source_unavailable"
+            log_event(logger, "job_failed", job_id=claim.job_id, error_code=code)
+            return self._finish_failed(attempt, code)
         with session_scope(self.factory) as session:
             # What a dead attempt of this job still held stays in `cost_usd` (it may have been
             # billed) as spend: it is not in flight any more.
@@ -1631,6 +1690,197 @@ class Worker:
             checked_on=utcnow().date() if carried else last_decision(session, job),
         )
 
+    def _idle_turn(self) -> bool:
+        """What is done while nothing waits and nothing converts: one document's facts and one
+        file, so that neither kind holds up the other. True when there was one."""
+        now = time.monotonic()
+        renewed = now >= self._facts_from and self.renew_older_facts()
+        return (now >= self._older_from and self.remake_older()) or renewed
+
+    def _at_rest(self) -> bool:
+        """No job is queued or running, and a conversion that starts now has room beside a child."""
+        if self.converting:
+            return False
+        free = self.free_memory()
+        if free is None or free < ROOM_BESIDE_BYTES:
+            return False
+        at_work = Job.status.in_((JobStatus.QUEUED, JobStatus.RUNNING))
+        with session_scope(self.factory) as session:
+            return session.scalar(select(Job.id).where(at_work).limit(1)) is None
+
+    def _rest_ends(self) -> None:
+        """Called while a child works in an idle turn. Raises `JobCancelled` as soon as a job is
+        queued, or this worker is to stop."""
+        self._seen_at = time.monotonic()
+        if self._wake.is_set() or self._stop.is_set() or self.converting:
+            raise JobCancelled()
+
+    def renew_older_facts(self) -> bool:
+        """Make what the lists read of one finished document (`states.finished_facts`) again where
+        an earlier release made it, if there is nothing else to do. True when it took one up: the
+        caller looks for a job before the next.
+
+        They are looked for once, soon after the start, and the document last opened or finished
+        comes first. Each is tried once; one cut short by a job is taken up again. Facts of a later
+        release are left alone, so two releases side by side do not undo each other's. So are those
+        of a document of which this release would say something else, for the next view of the list
+        (`states.load`): no document changes its state on its own."""
+        if self._facts_left == [] or not self._at_rest():
+            return False
+        if self._facts_left is None:
+            self._facts_left = self._older_facts()
+            if not self._facts_left:
+                return False
+        job_id, stored = self._facts_left[-1], False
+        try:
+            stored = self._renew_facts(job_id)
+        except JobCancelled:
+            return True
+        except Exception as exc:
+            log_exception(logger, "older_facts_not_renewed", exc, job_id=job_id)
+        self._facts_left.pop()
+        if stored:
+            self._facts_renewed += 1
+        else:
+            self._facts_passed += 1
+        if not self._facts_left:
+            done, left = self._facts_renewed, self._facts_passed
+            log_event(logger, "older_facts_renewed", documents=done, left=left)
+        return True
+
+    def _older_facts(self) -> list[str]:
+        """The finished documents whose facts an earlier release made. One with a decision open
+        keeps none."""
+        made_by = Job.state_facts["by"].as_string()
+        with session_scope(self.factory) as session:
+            rows = session.execute(
+                select(Job.id, made_by)
+                .where(
+                    Job.status == JobStatus.DONE,
+                    Job.open_decisions == 0,
+                    made_by != states.facts_stamp(),
+                    Job.retain_until > self.clock(),
+                )
+                .order_by(_LAST_USED.asc().nulls_first())
+            ).all()
+        return [job_id for job_id, by in rows if states.facts_older(by)]
+
+    def _renew_facts(self, job_id: str) -> bool:
+        """Renew the facts of `job_id`. False when they are left as they are."""
+        from readablestem.web import output as output_rules  # imports the app's deps
+
+        with session_scope(self.factory) as session:
+            # The result as it is stored, not parsed here, from the same moment as the row.
+            row = session.execute(
+                select(
+                    Job,
+                    cast(Job.result_json, Text),
+                    cast(Job.state_facts, Text).label("facts_text"),
+                ).where(Job.id == job_id, Job.status == JobStatus.DONE, Job.open_decisions == 0)
+            ).first()
+            if row is None:
+                return False
+            job, result, as_stored = row
+            before, made_from = job.state_facts, output_rules.moves(job)
+            title, filename = job.result_title, job.filename
+        if not result or not isinstance(before, dict) or not states.facts_older(before.get("by")):
+            return False  # a view made them meanwhile
+        made = older_facts.renewed(
+            str(result),
+            filename,
+            memory_mb=self.settings.conversion_memory_mb,
+            waiting=self._rest_ends,
+        )
+        if (made["open_decisions"], made["result_title"]) != (0, title) or (
+            not states.say_the_same(made["state_facts"], before)
+        ):
+            return False
+        with session_scope(self.factory) as session:
+            done = session.execute(
+                update(Job)
+                .where(
+                    *output_rules.as_read(job_id, made_from),
+                    # A file made again by the release before this one moves none of the above.
+                    cast(Job.state_facts, Text) == as_stored,
+                )
+                .values(state_facts={**before, "by": states.facts_stamp()})
+                .execution_options(synchronize_session=False)
+            )
+            return rowcount(done) == 1
+
+    def remake_older(self) -> bool:
+        """Make one file that an older renderer made (`assemble.RENDER_VERSION`) again, as its
+        first view would, if there is nothing else to do. True when it took one up: the caller
+        looks for a job before the next.
+
+        The document last opened or finished comes first. Each is tried once: one that fails, that
+        changes meanwhile, or whose state in the list the new file would change, is left as it is
+        for the person who opens it (`routes.jobs.current_file`). One cut short by a job is taken up
+        again. When none is left nothing is read any more until the next start: this process
+        makes no older files."""
+        if not self._older_left or not self._at_rest():
+            return False
+        with session_scope(self.factory) as session:
+            job_id = session.scalar(
+                select(Job.id)
+                .where(*self._older_file(), Job.id.not_in(self._older_passed))
+                .order_by(_LAST_USED.desc().nulls_last())
+                .limit(1)
+            )
+        if job_id is None:
+            self._older_left = False
+            return False
+        began, stored = time.monotonic(), False
+        try:
+            stored = self._remake(job_id)
+        except JobCancelled:
+            return True
+        except Exception as exc:
+            log_exception(logger, "older_page_not_remade", exc, job_id=job_id)
+        if stored:
+            seconds = round(time.monotonic() - began, 2)
+            log_event(logger, "older_page_remade", job_id=job_id, seconds=seconds)
+        else:
+            self._older_passed.add(job_id)
+        return True
+
+    def _older_file(self) -> tuple[ColumnElement[bool], ...]:
+        """The finished documents whose file only an older renderer made. One that a review write
+        left out of date is not among them: somebody is at work on it."""
+        return (
+            Job.status == JobStatus.DONE,
+            Job.html_stale.is_(False),
+            Job.html_version < RENDER_VERSION,
+            Job.retain_until > self.clock(),
+        )
+
+    def _remake(self, job_id: str) -> bool:
+        """Make the file of `job_id` again and store it (`output.store_file`). False when it is not
+        stored. Raises `JobCancelled` as soon as a job is queued, or this worker is to stop.
+
+        Always in a child, a small one too: nobody waits for it, and in this process it would
+        hold up the pages that people do wait for."""
+        from readablestem.web import notation
+        from readablestem.web import output as output_rules  # imports the app's deps
+
+        with session_scope(self.factory) as session:
+            job = session.scalar(select(Job).where(Job.id == job_id, *self._older_file()))
+            if job is None:
+                return False
+            made_from = output_rules.moves(job)  # before what the file is made from is read
+            inputs = self._page_inputs(session, job, dict(stored_crops(session, job_id)))
+            options = notation.conversion_options(self.factory, self.settings, job_id, session)
+            session.commit()  # no connection is held while it is drawn
+            page = self._make_page(
+                inputs,
+                options,
+                memory_mb=self.settings.conversion_memory_mb,
+                waiting=self._rest_ends,
+            )
+            return output_rules.store_file(
+                session, job, made_from, page.html, page.pictures, page.result, unasked=True
+            )
+
     # ------------------------------------------------------------------ earlier decisions
 
     def _earlier_version(
@@ -1910,17 +2160,19 @@ class Worker:
         return stats.jobs_deleted
 
     def _loop(self) -> None:
-        while not self._stop.is_set():
+        while True:
+            self._wake.clear()  # before the look: a job queued from here on ends the wait
+            if self._stop.is_set():
+                return
             self._seen_at = time.monotonic()
             self.purge_backstop()
             try:
-                ran = self.run_once()
+                worked = self.run_once() is not None or self._idle_turn()
             except Exception as exc:  # e.g. database briefly unreachable
                 log_exception(logger, "worker_loop_error", exc)
-                ran = None
-            if ran is None:
+                worked = False
+            if not worked:
                 self._wake.wait(self.settings.worker_poll_s)
-                self._wake.clear()
 
     def start(self) -> None:
         if self._thread is not None and self._thread.is_alive():
@@ -1994,7 +2246,7 @@ class Worker:
 
     def begin_shutdown(self, timeout: float = 6.0) -> None:
         """Start `stop` on another thread and return at once. Called from the SIGTERM
-        handler: the host kills the process a short time after the signal (10 seconds on
+        handler: the host kills the process a short time after the signal (35 seconds on
         Railway, `drainingSeconds` in .railway/railway.ts; Railway's default is none), so
         the claim loop must stop and the running job's lease must end now, not
         after uvicorn has finished draining connections. Safe to call twice; `stop` is

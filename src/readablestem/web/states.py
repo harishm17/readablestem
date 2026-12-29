@@ -789,7 +789,7 @@ def _held(result: Mapping[str, Any] | None, owner: bool = True) -> list[str]:
     return asked + [c for c in held if c not in _QUESTIONS]
 
 
-def _facts_stamp() -> str:
+def facts_stamp() -> str:
     """The code that makes `finished_facts`: the pipeline and render versions, one of which
     changes with every release that changes a result's summary or its words."""
     from readablestem.pipeline.assemble import RENDER_VERSION
@@ -800,7 +800,20 @@ def _facts_stamp() -> str:
 
 def _facts_current(stored: object) -> bool:
     """`jobs.state_facts` made by this code."""
-    return isinstance(stored, dict) and stored.get("by") == _facts_stamp()
+    return isinstance(stored, dict) and stored.get("by") == facts_stamp()
+
+
+def facts_older(by: object) -> bool:
+    """Were facts with this stamp made by an earlier release than this one? Not those of a later
+    one (the tool was rolled back, or the next release has started beside this one)."""
+    made, now = _stamp_key(by), _stamp_key(facts_stamp())
+    return made is not None and now is not None and made < now
+
+
+def _stamp_key(stamp: object) -> tuple[tuple[int, ...], int] | None:
+    pipeline, _, render = stamp.partition("/") if isinstance(stamp, str) else ("", "", "")
+    version = _version_key(pipeline)
+    return (version, int(render)) if version and render.isdecimal() else None
 
 
 def _can_read(result: object) -> bool:
@@ -828,8 +841,9 @@ def finished_facts(result: object) -> dict[str, Any] | None:
     it (`rerun_step`) and `plain`, whether none of the result's gap notes or notices has a
     word to add (`gaps_of`, `_held`). A plain result is read by
     `load` from these alone; any other has its result read. `by` names the code that made
-    them (`_facts_stamp`): facts made by other code are made again on first sight, so a list
-    never shows a sentence or a label that this code would not say. None for a
+    them (`facts_stamp`): facts made by other code are made again, by an idle worker
+    (`Worker.renew_older_facts`) or on first sight, so a list never shows a sentence or a label
+    that this code would not say. None for a
     result this version cannot read."""
     if not isinstance(result, dict):
         return None
@@ -842,11 +856,16 @@ def finished_facts(result: object) -> dict[str, Any] | None:
         "whole": counts.whole,
         "remains": counts.remains,
         "version": version if isinstance(version, str) else None,
-        "by": _facts_stamp(),
+        "by": facts_stamp(),
         "plain": not (
             words.outage_message(result) or words.unread_message(result) or _held(result)
         ),
     }
+
+
+def say_the_same(facts: dict[str, Any] | None, others: dict[str, Any] | None) -> bool:
+    """Do two `finished_facts` make the same state, whichever release made them?"""
+    return {**(facts or {}), "by": None} == {**(others or {}), "by": None}
 
 
 def _done(job: Facts, counts: Counts, left: int, viewer: str, ctx: Context | None = None) -> State:

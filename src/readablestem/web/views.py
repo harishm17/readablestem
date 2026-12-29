@@ -968,11 +968,11 @@ def sample_view() -> SampleView | None:
 
     if not sample.available():
         return None
-    recorded = sample.load()
+    source = sample.source()
     return SampleView(
-        title=recorded.title,
-        source_url=recorded.source_url,
-        licence=recorded.licence,
-        licence_url=recorded.licence_url,
-        authors=", ".join(recorded.authors),
+        title=source.title,
+        source_url=source.url,
+        licence=source.licence,
+        licence_url=source.licence_url,
+        authors=", ".join(source.authors),
     )

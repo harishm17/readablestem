@@ -344,6 +344,7 @@ class WebEnv:
             self.ctx.factory,
             converter=self.converter,
             client_factory=fake_client_factory,
+            sandbox=self.ctx.sandbox,
             **kwargs,
         )
 

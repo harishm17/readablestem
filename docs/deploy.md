@@ -193,7 +193,7 @@ then holds four calls at once; $0.53 would make its table and equation steps run
 another; the Claude default $1.00 holds one) goes with `MAX_USD_PER_JOB` at the default $6.00; the daily cap of $10 stays and the quota is 300 pages.
 
 To measure again: `uv run --env-file .env readablestem convert FILE.pdf --out out.html
---max-usd 1.5`. Without `--concurrency` the command runs as many steps at once as the cap
+--max-usd 1.5 --fresh` (answers kept from an earlier run would cost nothing). Without `--concurrency` the command runs as many steps at once as the cap
 can hold; with one given, a small `--max-usd` stops a Claude run early, because the calls
 in flight each hold a reservation against it (use at least $1, or `--concurrency 1`).
 
@@ -428,8 +428,9 @@ on all but the download). Which of the two each release does is written in this 
 `PIPELINE_VERSION` is raised.
 
 So the rule for a rollback is: roll back across a release that adds such a value only before the
-first document has been converted, or converted again, by the newer release. After that, fix
-forward. A rollback across releases that add only values the older code ignores or reads
+first document has been converted, or converted again, or its file made again, by the newer release
+(when `RENDER_VERSION` was raised an idle worker makes every document's file again, from ten minutes
+after the start). After that, fix forward. A rollback across releases that add only values the older code ignores or reads
 safely is safe at any time; what a reviewer loses is the words of the newest check lines until
 the newer release is back. Before you roll back, read the changelog entries of the releases
 in between.

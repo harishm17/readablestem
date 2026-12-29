@@ -111,6 +111,7 @@ from readablestem.config import ConfigError, Settings
 from readablestem.core import page_checks, triage
 from readablestem.core.budget import BudgetExceeded
 from readablestem.core.types import (
+    PAID_FIELDS,
     BBox,
     CallFact,
     ConversionOptions,
@@ -173,13 +174,11 @@ from readablestem.pipeline import notices as notice_rules
 from readablestem.pipeline import options as run_options
 from readablestem.pipeline import source_facts as pdf_facts
 from readablestem.pipeline.layout.notices import TABLES_NOT_SEARCHED
+from readablestem.pipeline.version import PIPELINE_VERSION
 from readablestem.source import envelope as source_envelope
 
 log = logging.getLogger(__name__)
 
-# Raise it when what a conversion stores or writes changes, with an entry in CHANGELOG.md; what the
-# release before does with the new values goes in docs/deploy.md ("Roll back").
-PIPELINE_VERSION = "0.5.45"
 CONSERVATION_CHECK = "conservation_check"  # its name among the step facts when it is skipped
 
 ProgressFn = Callable[[int, int], None]  # (pages_done, pages_total)
@@ -318,7 +317,7 @@ class _SharedAnswers:
             entry.done.wait()
             if entry.answer is not None:
                 parsed, call = entry.answer
-                handed = _shared(call)
+                handed = call.given_again()
                 with self._lock:
                     self._handed[key].append(handed)
                 return _copy_of(parsed), handed
@@ -346,7 +345,7 @@ class _SharedAnswers:
             first = min(kept, key=lambda call: of[id(call)], default=None)
             if paid is None or first is None or first is paid:
                 continue
-            for name in _PAID_FIELDS:
+            for name in PAID_FIELDS:
                 one, other = getattr(paid, name), getattr(first, name)
                 setattr(paid, name, other)
                 setattr(first, name, one)
@@ -358,26 +357,6 @@ class _SharedAnswers:
 def _copy_of(answer: Any) -> Any:
     """An answer given to a second caller: a model is copied, a free-text answer is a str."""
     return answer if isinstance(answer, str) else answer.model_copy(deep=True)
-
-
-# What a request cost and whether it was sent: the fields a shared call has none of.
-_PAID_FIELDS = (
-    "input_tokens",
-    "cached_input_tokens",
-    "cache_creation_input_tokens",
-    "output_tokens",
-    "reasoning_tokens",
-    "cost_usd",
-    "latency_ms",
-    "billed_unseen_usd",
-    "shared",
-)
-
-
-def _shared(call: ModelCall) -> ModelCall:
-    """The call a caller is given for an answer that was already paid for."""
-    none = {"cost_usd": 0.0, "billed_unseen_usd": 0.0, "shared": True}
-    return call.model_copy(update={**dict.fromkeys(_PAID_FIELDS, 0), **none})
 
 
 class _Stop:
@@ -424,7 +403,8 @@ class StepCache(Protocol):
     under, else None; `store` keeps one. Both are called on the calling thread.
 
     `answer` returns what an earlier run kept for a page-level question (`{"payload": the
-    model's answer, "call": its `ModelCall`}`), else None; `keep` keeps one. Both may be
+    model's answer, "call": its `ModelCall`}`), else None; `keep` keeps one, or `{}` for an
+    answer nothing could be made of, which is no answer. Both may be
     called from several threads at once. `answer` gives back only what was kept before this
     run began: a request this run sends twice is asked twice, as without a cache.
 
@@ -441,7 +421,7 @@ class StepCache(Protocol):
 
 class _PageAnswers:
     """The client of a page-level pass when finished steps are kept (`StepCache`): a
-    question an earlier run of this document already has the answer to is not asked again,
+    question the cache already has the answer to is not asked again,
     and each new answer is kept. Only an answer the model gave and the step could read is
     kept; a refusal, an outage or an unreadable reply is asked again next time."""
 
@@ -1241,7 +1221,7 @@ class _Run:
             raise self.stop.fatal
 
     def keep_finished(self) -> None:
-        """Before a configuration error ends the run: store the steps that did finish (the
+        """Before an error or a stop ends the run: store the steps that did finish (the
         ones running at that moment included; the pool waits for them anyway). They were paid
         for, and "Try again" must not ask the model for them a second time."""
         if self.cache is None:
@@ -1583,6 +1563,7 @@ def _process(
         run.collect(block=True)
     finally:
         run.pool.shutdown(wait=True, cancel_futures=True)
+        run.keep_finished()  # (stopped from outside: what the pool just waited for was paid for)
 
 
 def convert_pdf(
@@ -1748,7 +1729,7 @@ def _page_order_pass(
     summary = PageOrderSummary(
         pages=len(plan.pages),
         failed=sum(failed.values()),
-        calls=len(calls),
+        calls=sum(1 for c in calls if not c.shared),
         cost_usd=round(sum(c.cost_usd for c in calls), 8),
         unknown_number=failed["unknown_number"],
         repeated_number=failed["repeated_number"],

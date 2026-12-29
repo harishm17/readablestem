@@ -1,6 +1,6 @@
 """CLI commands: readablestem ops aggregate|purge|cron|launch-check|backup-check|restore-drill|
 report|storage-report|export-opted-in|replay-erasures|
-sandbox-probe|profile-check|image-facts|demo-pictures|accuracy|lookup.
+sandbox-probe|profile-check|image-facts|demo-pictures|demo-sample|page-templates|accuracy|lookup.
 
 The same tasks the web app runs on its hourly cron call, for running by hand or as the
 Railway `cron` service (`readablestem ops cron`). Output is counts only, as `key=value` pairs on
@@ -23,12 +23,14 @@ import logging
 import sys
 from datetime import datetime
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-from sqlalchemy.exc import SQLAlchemyError
-from sqlalchemy.orm import Session, sessionmaker
+if TYPE_CHECKING:
+    from sqlalchemy.exc import SQLAlchemyError
+    from sqlalchemy.orm import Session, sessionmaker
 
-from readablestem.ops.retention import PurgeStats
-from readablestem.web import events
+    from readablestem.ops.retention import PurgeStats
+    from readablestem.web import events
 
 
 def register(
@@ -92,6 +94,16 @@ def register(
         help="draw the pictures of /demo/compare into the package, so that no visitor waits "
         "for them (the image build does this)",
     ).set_defaults(func=_cmd_demo_pictures)
+    sub.add_parser(
+        "demo-sample",
+        help="make the sample document into the package, so that nobody who opens it waits "
+        "for it (the image build does this)",
+    ).set_defaults(func=_cmd_demo_sample)
+    sub.add_parser(
+        "page-templates",
+        help="compile the templates of the pages into the package, so that no visitor waits "
+        "for them (the image build does this)",
+    ).set_defaults(func=_cmd_page_templates)
     sub.add_parser(
         "backup-check",
         help="read DATABASE_URL (a restored copy) and say whether the app could run on it: "
@@ -188,6 +200,8 @@ def _purge_line(stats: PurgeStats) -> str:
 
 
 def _cmd_aggregate(args: argparse.Namespace) -> int:
+    from sqlalchemy.exc import SQLAlchemyError
+
     from readablestem.ops.aggregate import aggregate_finished
 
     try:
@@ -199,6 +213,8 @@ def _cmd_aggregate(args: argparse.Namespace) -> int:
 
 
 def _cmd_purge(args: argparse.Namespace) -> int:
+    from sqlalchemy.exc import SQLAlchemyError
+
     from readablestem.ops.retention import purge_expired
 
     try:
@@ -211,6 +227,8 @@ def _cmd_purge(args: argparse.Namespace) -> int:
 
 def _cmd_cron(args: argparse.Namespace) -> int:
     """Exit 1 if either half failed, after the purge has had its chance to run."""
+    from sqlalchemy.exc import SQLAlchemyError
+
     from readablestem.ops.retention import aggregate_and_purge
 
     try:
@@ -256,6 +274,8 @@ def _read_ledger_csv(path: Path) -> list[tuple[str, datetime]]:
 def _cmd_replay_erasures(args: argparse.Namespace) -> int:
     """Erase again the accounts the ledger names that exist in this database (a restored
     backup brings back accounts erased after it was made). Counts only."""
+    from sqlalchemy.exc import SQLAlchemyError
+
     from readablestem.ops.retention import import_ledger, replay_erasures
     from readablestem.web.db import session_scope
 
@@ -329,6 +349,22 @@ def _cmd_demo_pictures(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_demo_sample(args: argparse.Namespace) -> int:
+    """Write the sample document as the app hands it out; a failure ends the image build."""
+    from readablestem.web import sample
+
+    print(f"demo_sample_pictures={sample.write_made()}")
+    return 0
+
+
+def _cmd_page_templates(args: argparse.Namespace) -> int:
+    """Write the compiled templates; one that does not compile ends the image build."""
+    from readablestem.web import warm
+
+    print(f"page_templates={warm.write_templates()}")
+    return 0
+
+
 def _cmd_launch_check(args: argparse.Namespace) -> int:
     """Exit 1 while anything is unfinished (ops.launch); no database needed."""
     from readablestem.cli.main import project_root
@@ -344,6 +380,8 @@ def _cmd_launch_check(args: argparse.Namespace) -> int:
 
 def _cmd_backup_check(args: argparse.Namespace) -> int:
     """Exit 1 if the database could not run the app (ops.backup.DatabaseCheck.problems)."""
+    from sqlalchemy.exc import SQLAlchemyError
+
     from readablestem.config import get_settings
     from readablestem.ops.backup import check_database
     from readablestem.web.db import make_engine
@@ -361,6 +399,8 @@ def _cmd_backup_check(args: argparse.Namespace) -> int:
 
 
 def _cmd_restore_drill(args: argparse.Namespace) -> int:
+    from sqlalchemy.exc import SQLAlchemyError
+
     from readablestem.config import get_settings
     from readablestem.ops.backup import DrillError, restore_drill
 
@@ -385,6 +425,8 @@ def _cmd_storage_report(args: argparse.Namespace) -> int:
     and random ids only). The tables' total is set beside the database's own size figure:
     the rest is its catalogs and free pages."""
     import statistics
+
+    from sqlalchemy.exc import SQLAlchemyError
 
     from readablestem.web import storage
     from readablestem.web.db import session_scope
@@ -434,6 +476,8 @@ def _cmd_step_report(args: argparse.Namespace) -> int:
     import json
     from datetime import UTC, datetime, timedelta
 
+    from sqlalchemy.exc import SQLAlchemyError
+
     from readablestem.ops import step_report
     from readablestem.web import step_facts
     from readablestem.web.db import session_scope
@@ -457,6 +501,8 @@ def _cmd_lookup(args: argparse.Namespace) -> int:
     """One account for support (`ops.support`): exit 1 when nobody has that address."""
     from datetime import UTC, datetime
 
+    from sqlalchemy.exc import SQLAlchemyError
+
     from readablestem.ops import support
     from readablestem.web.db import session_scope
     from readablestem.web.logsafe import log_event
@@ -477,6 +523,8 @@ def _cmd_lookup(args: argparse.Namespace) -> int:
 
 def _cmd_forget_google(args: argparse.Namespace) -> int:
     """Exit 1 when nobody has that address (`identities.forget_google`)."""
+    from sqlalchemy.exc import SQLAlchemyError
+
     from readablestem.web import identities
     from readablestem.web.auth import normalise_email
     from readablestem.web.db import session_scope
@@ -501,6 +549,8 @@ def _plural(n: int, word: str) -> str:
 
 def _cell_lines(cell: events.OutcomeCell) -> list[str]:
     """One lane of one release in words. A withheld cell says so and gives no number."""
+    from readablestem.web import events
+
     name = "All lanes" if cell.lane == events.ALL_LANES else cell.lane
     if not cell.shown:
         more = (
@@ -543,6 +593,8 @@ def _cell_lines(cell: events.OutcomeCell) -> list[str]:
 def _cmd_accuracy(args: argparse.Namespace) -> int:
     """Review outcomes by release (`web.events.outcome_cells`): the same small-count rule as
     every other reader, whoever runs it. Counts only; no account and no document."""
+    from sqlalchemy.exc import SQLAlchemyError
+
     from readablestem.config import get_settings
     from readablestem.web import events
     from readablestem.web.db import session_scope
@@ -574,6 +626,8 @@ def _cmd_accuracy(args: argparse.Namespace) -> int:
 def _cmd_export(args: argparse.Namespace) -> int:
     """Opted-in jobs only; prints counts, never content (ops.export)."""
     from datetime import UTC, datetime
+
+    from sqlalchemy.exc import SQLAlchemyError
 
     from readablestem.ops.export import export_opted_in, prune_exports
     from readablestem.web.db import session_scope

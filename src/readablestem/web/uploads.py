@@ -58,7 +58,7 @@ from starlette.requests import Request
 from readablestem.core import sandbox, structure_move
 from readablestem.core.childenv import child_env
 from readablestem.source import intake as source_intake
-from readablestem.web import archive_intake, office_convert
+from readablestem.web import archive_intake, office_convert, probe_child
 from readablestem.web.pdf_probe import (
     EXIT_OUT_OF_MEMORY,
     looks_like_pdf,
@@ -620,21 +620,16 @@ def _run_child(args: list[str], data: bytes, timeout_s: float) -> bytes:
     `"too_large"` where it ran out of memory without an answer (`_out_of_memory`). The child is
     told the bytes are moved where `data` is `structure_move.Moved`: the server vouches for
     them."""
-    command = [sys.executable, "-m", "readablestem.web.pdf_probe", *args]
     try:
-        # no secrets, and confined: no other process's environment, no network. MuPDF's own
-        # messages (stderr) are discarded, never logged.
-        env = child_env(moved=isinstance(data, structure_move.Moved))
-        completed = sandbox.run_confined(
-            command, env, data, timeout_s, max_output=sandbox.MAX_JSON_OUTPUT
-        )
+        # no secrets, and confined: no other process's environment, no network
+        status, out = probe_child.run(args, data, timeout_s, max_output=sandbox.MAX_JSON_OUTPUT)
     except subprocess.TimeoutExpired:
         raise UploadRejected("too_slow") from None
     except OSError:
         raise UploadRejected("unreadable") from None
-    if _out_of_memory(completed.returncode):
+    if _out_of_memory(status):
         raise UploadRejected("too_large")
-    return completed.stdout
+    return out
 
 
 ANSWER_ROOM = 4096  # a line the `check` child answers with, before the moved bytes and after
@@ -644,20 +639,11 @@ def _run_check_child(
     args: list[str], data: bytes, timeout_s: float, max_bytes: int
 ) -> tuple[bytes, bytes, bytes]:
     """`(first line, moved bytes, last line)` of the `check` child (`_take_checked`)."""
-    with sandbox.confined(
-        [sys.executable, "-m", "readablestem.web.pdf_probe", *args], child_env()
-    ) as (argv, env):
-        try:
-            child = subprocess.Popen(
-                argv,
-                stdin=subprocess.PIPE,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.DEVNULL,  # MuPDF's own messages are discarded, never logged
-                env=env,
-            )
-        except OSError:
-            raise UploadRejected("unreadable") from None
-        return _take_checked(child, data, timeout_s, max_bytes)
+    try:
+        with probe_child.child(args, moved=False) as child:
+            return _take_checked(child, data, timeout_s, max_bytes)
+    except OSError:  # no child can start: nothing is known of the file
+        raise UploadRejected("too_slow") from None
 
 
 def _take_checked(
@@ -822,25 +808,16 @@ def extract_part_isolated(
     process like the probe, with the pictures sharper than `pdf_probe.SHRINK_ABOVE_DPI`
     saved at `SHRINK_TO_DPI` when `shrink`. Raises `ExtractFailed`, or `UploadRejected("too_slow")`
     where it took over `timeout_s`. Call it from a worker thread, not the event loop."""
-    spec = ",".join(str(p) for p in pages)
-    command = [
-        sys.executable,
-        "-m",
-        "readablestem.web.pdf_probe",
-        "extract",
-        spec,
-        "1" if shrink else "0",
-    ]
+    args = ["extract", ",".join(str(p) for p in pages), "1" if shrink else "0"]
     try:
-        env = child_env(moved=isinstance(data, structure_move.Moved))
-        completed = sandbox.run_confined(command, env, data, timeout_s)
+        status, part = probe_child.run(args, data, timeout_s)
     except subprocess.TimeoutExpired:
         raise UploadRejected("too_slow") from None
     except OSError:
         raise ExtractFailed from None
-    if completed.returncode != 0 or not looks_like_pdf(completed.stdout):
+    if status != 0 or not looks_like_pdf(part):
         raise ExtractFailed
-    return completed.stdout
+    return part
 
 
 OUTLINE_TIMEOUT_S = 15.0
@@ -852,15 +829,13 @@ def outline_starts_isolated(
     """The 0-based pages where the PDF's top-level bookmarks point, read in a child process
     like the probe; empty when it has none, None when anything goes wrong (the suggestion then
     cuts evenly in both cases). Call it from a worker thread, not the event loop."""
-    command = [sys.executable, "-m", "readablestem.web.pdf_probe", "outline"]
     try:
-        env = child_env(moved=isinstance(data, structure_move.Moved))
-        completed = sandbox.run_confined(
-            command, env, data, timeout_s, max_output=sandbox.MAX_JSON_OUTPUT
+        status, out = probe_child.run(
+            ["outline"], data, timeout_s, max_output=sandbox.MAX_JSON_OUTPUT
         )
-        if completed.returncode != 0:
+        if status != 0:
             return None
-        answer = json.loads(completed.stdout.decode("utf-8").strip().splitlines()[-1])
+        answer = json.loads(out.decode("utf-8").strip().splitlines()[-1])
         starts = answer["starts"]
         return [p for p in starts if isinstance(p, int)] if isinstance(starts, list) else None
     except (subprocess.TimeoutExpired, OSError, ValueError, KeyError, IndexError):

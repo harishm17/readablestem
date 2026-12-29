@@ -7,16 +7,28 @@ from __future__ import annotations
 import logging
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 
 import pytest
+from lxml import html
 from sqlalchemy import select
 
-from fixtures.web.support import ADMIN, ALICE, WebEnv, csrf_from, login
+from fixtures.web.support import (
+    ADMIN,
+    ALICE,
+    WebEnv,
+    csrf_from,
+    job_id_from,
+    login,
+    make_pdf,
+    upload,
+)
 from readablestem.core import sandbox
 from readablestem.observability.logging import FIELDS_ATTR
 from readablestem.source import latexml
-from readablestem.web.db import Job, session_scope
+from readablestem.web.db import Job, JobStatus, session_scope
+from readablestem.web.routes import jobs
 from readablestem.web.sandbox_status import SandboxStatus, run_probe
 
 ARTICLE = "\\documentclass{article}\n\\begin{document}\nHello $x^2$.\n\\end{document}\n"
@@ -125,9 +137,41 @@ def job_names(env) -> list[str]:
         return sorted(j.filename for j in session.scalars(select(Job)))
 
 
-@pytest.mark.parametrize("state", ["not_run", "fail"])
-def test_a_tex_file_is_unavailable_unless_the_probe_passed(source_env, state):
+@pytest.mark.parametrize("state", ["not_run", "fail", "running"])
+def test_a_tex_file_is_unavailable_unless_the_probe_passed(source_env, state, monkeypatch):
+    monkeypatch.setattr(jobs, "PROBE_WAIT_S", 0.1)  # "running": the probe takes longer than that
     source_env.ctx.sandbox.set(state)
     response = send(source_env, ARTICLE.encode(), "a.tex")
     assert response.status_code == 503 and response.headers["retry-after"] == "3600"
     assert job_names(source_env) == []
+
+
+@pytest.mark.parametrize(("answer", "status"), [("pass", 303), ("fail", 503)])
+def test_a_tex_file_sent_while_the_probe_runs_gets_the_probes_answer(source_env, answer, status):
+    source_env.ctx.sandbox.running()
+    page = source_env.browser.get("/app").text
+    assert ".tex" in html.fromstring(page).xpath("//input[@type='file']")[0].get("accept")
+    with ThreadPoolExecutor(1) as other:
+        sent = other.submit(send, source_env, ARTICLE.encode(), "a.tex")
+        with pytest.raises(TimeoutError):  # neither refused nor taken yet
+            sent.result(0.5)
+        assert job_names(source_env) == []
+        source_env.ctx.sandbox.set(answer)
+        assert sent.result(10).status_code == status
+    assert job_names(source_env) == (["a.tex"] if answer == "pass" else [])
+
+
+@pytest.mark.parametrize(
+    ("answer", "ended"),
+    [("pass", (JobStatus.DONE, None)), ("fail", ("failed", "source_unavailable"))],
+)
+def test_a_tex_file_queued_before_a_restart_waits_for_the_new_probe(source_env, answer, ended):
+    assert send(source_env, ARTICLE.encode(), "a.tex").status_code == 303
+    source_env.ctx.sandbox.running()  # the new server has started
+    assert source_env.run_worker() is None
+    pdf = job_id_from(upload(source_env.browser, make_pdf(1)))  # does not wait behind it
+    assert source_env.run_worker() == pdf
+    source_env.ctx.sandbox.set(answer)
+    job_id = source_env.run_worker()
+    job = source_env.job(job_id)
+    assert job.filename == "a.tex" and (job.status, job.error_code) == ended

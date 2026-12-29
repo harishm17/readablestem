@@ -89,6 +89,12 @@ The review screen uses the same child, with the same memory cap, for more things
 - `python -m readablestem.web.pdf_probe text PAGE X0,Y0,X1,Y1` prints {"ok": true, "text": "..."}:
   the words whose middle is inside the region, line by line (for a region the reviewer
   marked as an equation: its text layer is evidence for the checks, T3-5).
+- `python -m readablestem.web.pdf_probe wait` loads what the other modes need and waits. The first
+  line on stdin is its question, {"args": [...], "moved": true|false}: the arguments of one of the
+  modes above, and whether the server vouches that the PDF is moved (`childenv.MOVED_ENV`). It
+  writes one newline (`TAKEN`) and is then that child: the PDF follows on stdin, the memory cap
+  is set and the answer written as if it had been started with those arguments
+  (`web.probe_child` is the caller).
 
 Nothing is written to disk and nothing is kept: the PDF arrives on stdin and the child
 exits after one answer.
@@ -100,12 +106,13 @@ import hashlib
 import heapq
 import json
 import logging
+import os
 import sys
 import unicodedata
 from typing import TYPE_CHECKING, Any
 
 from readablestem.core import content_budget, structure_bound, structure_move
-from readablestem.core.childenv import give_back_memory, limit_memory
+from readablestem.core.childenv import MOVED_ENV, give_back_memory, limit_memory
 from readablestem.core.images import MAX_UPLOAD_IMAGE_PIXELS
 from readablestem.web import tagged_cut
 
@@ -118,6 +125,7 @@ if TYPE_CHECKING:
 
 PDF_MAGIC = b"%PDF-"
 PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
+TAKEN = b"\n"  # what a child that waited (`wait`) says once it has its question
 # Largest page side accepted, in points (5000 pt is about 1.76 m; an A0 poster is 3370 pt).
 # The conversion renders whole pages at 72 dpi in its crash probe: 5000 x 5000 px of RGB is
 # 75 MB, while the 14400 pt PDF maximum would be 620 MB and MuPDF accepts even larger.
@@ -980,8 +988,28 @@ def _read_pdf(cap: bool) -> bytes:
     return data
 
 
+def _wait_main(cap: bool) -> int:
+    """The `wait` mode (module text)."""
+    # what the questions load, so that none of them waits for it
+    import pymupdf  # noqa: F401
+
+    from readablestem.pipeline import glyph_boxes, page_type  # noqa: F401
+
+    line = sys.stdin.buffer.readline()
+    if not line.endswith(b"\n"):  # the server ended first
+        return 0
+    question = json.loads(line)
+    if question["moved"]:
+        os.environ[MOVED_ENV] = "1"
+    sys.stdout.buffer.write(TAKEN)
+    sys.stdout.buffer.flush()
+    return main(question["args"], cap=cap)
+
+
 def main(argv: list[str] | None = None, *, cap: bool = False) -> int:
     args = sys.argv[1:] if argv is None else argv
+    if args == ["wait"]:
+        return _wait_main(cap)
     if args and args[0] == "extract":
         data = _read_pdf(cap)
         try:

@@ -38,7 +38,7 @@ and access tiers"). In dev and
 test the tables are created on start-up; there is no session secret, so a random one is
 made per process and a restart (or `--reload`) signs everyone out.
 
-`readablestem serve` runs `uvicorn readablestem.web.app:create_app --factory`. Options:
+`readablestem serve` runs `uvicorn readablestem.web.app:served_app --factory`. Options:
 `--host` (default 127.0.0.1; use 0.0.0.0 in a container), `--port` (default `$PORT` or
 8000), `--reload`.
 
@@ -541,7 +541,8 @@ the first sign-in makes an account and how to delete it (`ops/launch.py`).
    container goes to `web/office_convert.py` first, in a child process, and the PDF that
    comes back is what the next step sees (below, "Word and PowerPoint files");
 5b. the PDF: magic bytes (`%PDF-` in the first 1024 bytes, else 415), then opened in a
-   child process (`python -m readablestem.web.pdf_probe`) with a 30 s timeout. A crash or
+   child process (`python -m readablestem.web.pdf_probe`; the server keeps one started, see "The
+   child that waits" below) with a 30 s timeout. A crash or
    hang in MuPDF *while opening the file and counting pages* kills the child, not the
    server. A file whose check, or whose cutting into parts, is stopped at its time limit is
    `too_slow`, never `unreadable`: nothing is known to be wrong with it. Password-protected,
@@ -1091,6 +1092,8 @@ PDF checks apply; its own (`source/intake.py`, `web/archive_intake.py`):
   the one function for the noun: the job page, the review list, the record and the stop advice use
   it). "Upload a revised version" is not offered on a source job (`_job_body.html`, `_job_exam.html`),
   and `/app?revises=` and a `revises` upload for one are refused with `revise_source` (WS18.8).
+- **After a start.** While the new server probes its sandbox, a queued source job keeps its place and other
+  jobs go on (`Worker._queued`). If the probe does not pass, the job ends as `source_unavailable`.
 - **Failure.** A source that cannot be converted fails the job with `source_failed`,
   `source_unreadable`, `source_refused`, `source_unavailable`, `source_busy` (the machine had no
   room to start LaTeXML, or for pandoc's threads: "The service is busy ... Upload it again"), `source_timeout` (the program's own time or memory limit: a macro that
@@ -1368,8 +1371,12 @@ Someone with no documents is offered a sample (`#sample`) beside the upload form
 limited) puts a finished **recorded conversion** in the person's list and sends them to its page; opening it again
 returns the same one. It is OpenStax *Physics* 2.3 (CC BY 4.0, 13 pages, the committed `web/demo/report.json` and
 `source.pdf`: a real run with the models), with the pictures cut from its pages as a conversion cuts them
-(`pipeline.run.recrop`) and the file written by today's assembler, once for each process: the sample shows the
-current output, not the output of the day it was recorded.
+(`pipeline.run.recrop`) and the file written by today's assembler: the sample shows the current output, not the
+output of the day it was recorded. That takes about three seconds, so the image build does it (`readablestem ops demo-sample`
+in the Dockerfile writes `web/demo/sample.zip`, 4 MB, never committed) and the app reads the file, once for each
+process. The file says what it was made from: a hash of the demo's files, the package's code and MuPDF's version. When it
+is missing, as in a checkout, or damaged, or made from anything else, the first person to open the sample waits while
+the app makes it. The sample's page reads only its title, authors and license, from `report.json`.
 
 - **No model call for anyone**, no pages (no `quota_days` row) and no spend (cost 0), and it takes no place from
   the documents waiting or kept (`Job.is_sample`, `intake.live_job_count`).
@@ -1481,7 +1488,16 @@ SQLAlchemy set event in `web/db.py`), and filled in the first time the list sees
 them. What the state of a finished job with nothing open reads of its result is stored the same way in
 `jobs.state_facts` (`states.finished_facts`), so the list, the batch page, the course page and the
 admin queue count name that state with `states.state_of` and load no result. A document whose facts say
-it has something to word, or that has an outcome code, has its result read. `list_version` (from the
+it has something to word, or that has an outcome code, has its result read. Facts are read only by the
+release that made them (`states.facts_stamp`: the pipeline and render versions). After a release that
+raises either, an idle worker makes them again, from one minute after its start and the document last
+opened or finished first (`Worker.renew_older_facts`; `older_facts_renewed` when it is through), so the
+first list does not read every result. It works under the conditions of the older files ("The
+finished file" below). A result of up to 256 KB (about 6 pages) is read in the web process, in about
+10 ms, and a larger one in a confined child (`web/older_facts.py`). Only the facts are written, and
+only if the row is as it was read. Left to the next view of a list, which makes them as before: a
+document whose number of open decisions, title or facts this release would give otherwise, and facts
+of a later release. `list_version` (from the
 jobs' own columns) answers 204 when nothing changed, otherwise the whole list is swapped. Every link has
 a stable id, so htmx puts focus back on the same link; the list is not a live region, but the tab title
 follows it. Without JavaScript a link does the same.
@@ -1664,6 +1680,24 @@ exam choice as its starting values); `POST /jobs` accepts the field only for a f
 still-kept document of the same person (else the form comes back with "was not found", status
 400, and nothing is queued). The new job stores `jobs.revises_job_id`. Nothing else about the
 upload changes: its pages count against the daily quota like any other conversion.
+
+**Only the changed pages are asked for** (from 2027-01-04, `step_cache.ANSWERS_KEPT_FROM`), whether or
+not the upload says that it is a new version. A page question the new job has no answer to is looked
+for in the same person's other documents that are finished, still kept and not the sample
+(`DbStepCache._in_other_documents`; the newest answer wins; never another person's, nor a shared
+document's, and never a copy: only the document that asked gives its answer on). The question is the page's picture and text with everything else that is sent, so a
+page that looks different in any way, a new printed page number included, is asked. An answer found is
+copied to the new job and leaves with it. It costs the job, the person's day and the service's day
+nothing, and is not in the job's call count or its `job_calls`. "Read again" looks only in its own
+document. The log line `steps_reused` counts such answers in `from_other_documents`.
+
+**The same file again is read afresh.** When one of the person's kept documents, finished or still
+converting, was made from exactly the bytes that were uploaded now, no other document is looked in for the whole conversion
+(`DbStepCache._same_file_kept`: the stored uploads are compared in the database, once a conversion).
+A person who got a bad reading can so ask for another one by uploading the file again while its
+document is still here: without it, a corrected version's own readings are used like any other document's. A Word or
+PowerPoint file is stored as the PDF made from it, which differs each time, so it counts
+as a corrected file; so do other pages cut from the same large file.
 
 When the new job has been converted, the worker (`Worker._carry_decisions`, in the same
 transaction that stores the result) reads the earlier version's result and crops, if it is
@@ -2011,6 +2045,10 @@ out, whichever worker notices first.
   (it used to be two UPDATEs and two SELECTs in three transactions, about 130,000
   transactions and 86,000 writes a day on an idle server). Only when a lease has run out are
   the requeue UPDATEs run, and the daily budget is looked at only when a job waits.
+  From ten minutes after a start, an idle turn of the first worker also makes one file that an older renderer made
+  again (`Worker.remake_older`, "The finished file" below), until none is left; from then on that
+  costs nothing. From one minute after a start it also renews what the lists read of one document
+  (`Worker.renew_older_facts`, "My documents"), so where both are left they take turns.
 - **Daily budget spent.** While less than the largest single model call is left under
   the daily cap (the same threshold as the upload gate), the worker claims nothing and
   logs `claims_paused` once (`claims_resumed` when it starts again). Queued jobs wait,
@@ -2151,8 +2189,8 @@ items" is, nor on a sample. The model's answers about whole pages stay with a do
 the re-run asks only for a page whose question changed (its picture, its text, the prompt, the
 model or the answer format), and "Convert the remaining pages" asks only for the pages not read
 before. Its element steps are not kept (`forget_steps`) and are asked again. A reading that came out
-badly comes back the same while its question is the same: uploading the file as a new document
-reads it afresh.
+badly comes back the same while its question is the same, also in a corrected version: uploading the
+very same file as a new document, while the first is still here, reads it afresh ("Revised versions").
 
 **A new run that does not finish.** A finished document that is converted again ("Convert it
 again", "Convert the remaining pages", "Convert the missing items") keeps its result, crops,
@@ -2206,7 +2244,8 @@ and of 3 give-backs by a stopped worker count from there). What it does not do:
   the answers file), and a retry gets it back for the same question and reads it with
   whatever code it runs; only answers stored before the retry began are given back. When a
   job finishes with nothing a retry could improve, its element steps are deleted at once; its
-  page answers stay for "Convert it again" (from 2027-01-04 on) and go with the document (`ops.retention.delete_jobs`:
+  page answers stay for "Convert it again" and for another upload with the same page ("Revised versions"; from
+  2027-01-04 on) and go with the document (`ops.retention.delete_jobs`:
   its owner deletes it, its keeping time ends, or the account is erased).
 - **Lose decisions.** A partly converted result keeps what the person decided: the new
   result inherits the job's own earlier decisions item by item (`web/carry.py`, the same
@@ -2284,7 +2323,7 @@ is `convert_isolated`, which has `convert_pdf`'s signature.
 - *Shutdown.* SIGTERM stops the worker: the attempt is cancelled, the converter kills the child
   at its next poll (at most 0.2 s) and the lease ends now, so another instance requeues the
   job as before. The child holds no files and no connections, so killing it needs no clean-up.
-  Within `GRACEFUL_SHUTDOWN_S`, `WORKER_STOP_S` and the 10 s `drainingSeconds`.
+  This begins at the signal and does not wait for the requests under way (`GRACEFUL_SHUTDOWN_S`).
 - *Cost.* A fresh process per job, so its start and imports are paid by every job (a fresh
   process also means one document is never in memory another was in). Measured on the
   development box (16 cores, other work running; fake models; a warm web process for the
@@ -2323,8 +2362,8 @@ is `convert_isolated`, which has `convert_pdf`'s signature.
   a PDF or a drawn page (`sandbox.MAX_CONFINED_OUTPUT`; a server whose `MAX_LARGE_UPLOAD_MB` is set above that needs it raised
   too), 4 MB of an answer in JSON (`sandbox.MAX_JSON_OUTPUT`), and of the upload check the size of the file it
   was allowed and two lines of 4 KB. A child that writes more is ended, and the step fails as for one that crashed.
-- *Still in the web process.* Not conversions: the sample document's crops (`web/sample.py`,
-  once per process, from a file shipped in the repository) and what the review screen cuts
+- *Still in the web process.* Not conversions: the sample document's crops when the
+  image has none (`web/sample.py`, once per process, from a file shipped in the repository) and what the review screen cuts
   through `web/page_images.py`, which already uses the probe's child.
 
 `Worker.run_once()` processes one job synchronously, for tests and scripts.
@@ -2460,6 +2499,7 @@ under the field and the typed text kept. None of it is logged.
 | `web/queue.py` | the decisions, numbered, in order |
 | `web/compare.py`, `web/speech_diff.py` | what differs in an equation, crop geometry, where two readings differ |
 | `web/page_images.py`, `web/pdf_probe.py` | rendering in a child process |
+| `web/probe_child.py` | the child itself: started for a question, or the one that waits for it |
 | `web/ahead.py` | the next question's pictures, drawn while this one is read |
 | `web/drafts.py` | the last draft of each document, or the finished file whose pages are turned, kept in memory for the next request |
 | `web/view_pictures.py` | the student page cut into its words and its large pictures, for `/view` |
@@ -2742,6 +2782,16 @@ so three children can run at once. Only the last screen of each person counts, a
 drawing, 3 s at most, and is then drawn by its own request. Where the guess is wrong (an answer that takes
 the item out of the questions goes to the next note on the page) or nothing was drawn ahead, the picture is
 drawn when it is asked for.
+
+**The child that waits** (`web/probe_child.py`). Most of the time a small question to `pdf_probe` takes is
+the start of its child: the launcher, the interpreter, loading MuPDF. So `readablestem serve` keeps one that
+has done that (`pdf_probe wait`), confined like every other. The upload checks, the chapter list of a large
+file, the cutting of parts and the pictures all ask through `probe_child.child`: the child that waits takes
+the question, says it has it, gets the PDF, answers and ends, and then the next one is started. While none
+waits (several people at once, the first moment after an answer) a child is started for the question. A
+waiting child that does not say within 5 s that it has the question is replaced by a new one, which gets the
+file for the first time; a file that ends a child is not tried on another. No other process has one: not the
+command line, the hourly jobs or a conversion.
 
 **Page sizes.** The marks need each page's size in points, stored with the result
 (`DocumentResult.page_sizes`). A result stored without them gets them from the PDF once (`sizes` in
@@ -3073,7 +3123,16 @@ way: the page carries the render version in its head (`<meta name="readablestem-
 `pipeline.assemble.RENDER_VERSION`, raised with any change to the sheet, the markup, the
 student words or the speech rules), and `current_file` makes a stored page with none or an
 older one again from the stored result, once, so a fix reaches documents converted before
-it. The stored elements and decisions are not touched, with one exception: a figure stored
+it. Usually nobody waits for that: from ten minutes after a release starts (`OLDER_FIRST_S`: a bad one can be
+rolled back first) an idle worker makes these files again, the document last
+opened or finished first, one at a time in a confined child (`Worker.remake_older`). It starts one only
+when no job is queued or running and 5 GB of memory is free, and a job queued meanwhile ends it within half a
+second, or about a second if the file is just being stored. It stores as `current_file` does
+(`output.store_file`), and moves no date, version or event. It leaves to the first view a
+file that a decision left out of date, one it could not make (`older_page_not_remade`; tried once
+for each start), and one whose new file would change what the document list says of it. A renderer never makes
+again a file of its own version or a newer one, so two releases that run side by side do not undo each other's.
+The stored elements and decisions are not touched, with one exception: a figure stored
 as decoration without evidence becomes the required decision
 it would be today (`decoration.settle`, docs/output.md "Decoration"), since its page now
 says "Figure not described". Accepting a decorative figure, or saving one with
@@ -3234,6 +3293,15 @@ stylesheet, held to its box. A page the result no longer has makes
 made once and kept (`AppContext.fixed_pages`; `fixed` of `public_page`). A new demo file, or a changed
 stylesheet on `/demo/compare`, shows after a restart.
 The other public pages are not kept: some depend on what the sandbox probe finds after the start.
+
+**Before the port opens** (`web/warm.py`), `readablestem serve` loads every template and builds every route, so
+the first person on each kind of page does not wait for that. The templates are compiled while the image is
+built (`readablestem ops page-templates` in the Dockerfile), which fails when one does not compile. Loading
+them takes about 0.2 s of the start, logged as `pages_warm`. Compiled code that is missing, damaged or of another text is not used:
+the template is compiled again (some damage is logged as
+`compiled_template_unreadable`). A template that cannot be
+compiled at the start is logged (`template_broken`), and only its own pages fail. A checkout has no compiled
+templates and compiles each at first use.
 
 After converting the demo again (`readablestem demo build`, [eval.md](eval.md) "Public demo"):
 

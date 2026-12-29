@@ -23,7 +23,9 @@ at again from a 400 dpi close-up; the close-up replaces the first description on
 answer parses. The close-ups of a page are asked at the same time, within the job's limit of
 calls at once. A photograph that only illustrates gets none, and neither does a small picture of a
 few words (a logo, a badge: at most 2 % of the page) whose words the reader wrote and marked
-complete. Writing it could not read inside a
+complete. Of the page pictures and close-ups, only one of over 25 million pixels is held at a time, from its drawing
+until it is shrunk to the size sent (`layout/access.py`, `LARGE_PIXELS`): a photograph saved at one point a pixel is
+drawn at 100 million. Writing it could not read inside a
 picture it describes is an optional notice on that picture. Text nobody can see on the page is
 not among the lines it is sent. An answer that cannot be used is asked for once more ("When the
 reader does not build a page", below). A page in columns is put together column by column. The running head and foot are kept once, at the top of the

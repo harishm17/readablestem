@@ -1,7 +1,7 @@
 """CLI: `readablestem serve`, `readablestem users allow|deny|unblock|link|unlink|delete|list`,
 `readablestem db upgrade`.
 
-- serve: runs the web app with uvicorn (`create_app` as a factory, so settings are read
+- serve: runs the web app with uvicorn (`served_app` as a factory, so settings are read
   at start-up, and `--reload` works).
 - users: manages the sign-in allowlist in the database named by DATABASE_URL. In dev the
   tables are created on first use; in production the schema must be migrated first.
@@ -24,7 +24,10 @@ import os
 
 from readablestem.cli.args import error as _error
 
-GRACEFUL_SHUTDOWN_S = 5
+# How long requests under way at SIGTERM may still take: an upload on a slow line, mostly. With
+# `web.app.WORKER_STOP_S` it stays under `drainingSeconds` on web in .railway/railway.ts, when
+# the host kills the process.
+GRACEFUL_SHUTDOWN_S = 25
 
 
 def register(
@@ -88,20 +91,21 @@ def register(
 def _cmd_serve(args: argparse.Namespace) -> int:
     import uvicorn
 
+    # The app loads the converter only when a page needs it: what cannot be imported ends the
+    # start here, not somebody's first request.
+    import readablestem.pipeline.run  # noqa: F401
     from readablestem.observability.logging import uvicorn_log_options
 
     uvicorn.run(
-        "readablestem.web.app:create_app",
+        "readablestem.web.app:served_app",
         factory=True,
         host=args.host,
         port=args.port,
         reload=args.reload,
         proxy_headers=True,
         server_header=False,
-        # The host stops the process soon after SIGTERM (Railway: 10 s, set as
-        # drainingSeconds on web in .railway/railway.ts). uvicorn waits this long for open
-        # connections (an htmx poll or a slow upload), then runs the app's shutdown, which
-        # stops the worker and ends the running job's lease (web.app.WORKER_STOP_S).
+        # uvicorn waits at most this long for open connections, then runs the app's shutdown,
+        # which waits for the worker's stop (begun at the signal, `web.health`).
         timeout_graceful_shutdown=GRACEFUL_SHUTDOWN_S,
         **uvicorn_log_options(),
     )

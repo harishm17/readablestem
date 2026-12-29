@@ -304,7 +304,8 @@ browser sends no session cookie with their requests, and the address says who as
 | Sample document | one per person, outside the quota, the spend and the caps; `sample` rate rule 10 per 10 minutes per address | `web/sample.py` |
 | Probe children | One child a file, 30 s for all it does (it writes the PDF with its structure tree moved off the catalog, then checks the pages), 768 MiB address space (plus 8 times the file while it is moved, before a page is loaded; what that freed is given back before the pages, and address space it took over the 768 MiB stays but cannot grow), minimal environment; at most `MAX_CONCURRENT_UPLOADS` (3) at once, files checked before their turn included (`UploadGate.checking`) | `inspect_upload` (an upload), `inspect_pdf_isolated` (a cut part), `pdf_probe` |
 | Conversion child | The whole conversion, in its own process and process group: `CONVERSION_MEMORY_MB` (3072) plus twice the PDF of address space, CPU time 4 times the job's time limit, no core file, killed at the job's time limit, on cancel or shutdown, dies with the web process; minimal environment (no keys, no database URL), model requests and every database write made by the parent; at most 400 MB of its answer is taken (`result_too_large`); a crash fails that job at once (`conversion_crashed`, `conversion_oom`) | `convert_isolated`, `conversion_child` |
-| Finished-page child | The student file of a conversion, made from the checked result and the crops in a process of its own that never sees the PDF: `CONVERSION_MEMORY_MB` plus twice the size of the crops of address space, 240 s of CPU and of wall clock, no core file, ended on cancel or shutdown; minimal environment; a failure is logged (`page_ahead_failed`, the type only) and leaves the page to the first view | `web/finished_page.py` |
+| Finished-page child | The student file of a conversion, or of a finished document whose file an older release made, made from the checked result and the crops in a process of its own that never sees the PDF: `CONVERSION_MEMORY_MB` plus twice the size of the crops of address space, 240 s of CPU and of wall clock, no core file, ended on cancel or shutdown; minimal environment; a failure is logged (`page_ahead_failed`, `older_page_not_remade`, the type only) and leaves the page to the first view | `web/finished_page.py` |
+| List-facts child | What the document lists read of a finished document that an older release made (counts, a title, a sentence), from the stored result of more than 256 KB, in a process of its own that never sees the PDF: `CONVERSION_MEMORY_MB` of address space, 60 s of CPU and of wall clock, no core file, ended when a job is queued or at shutdown; minimal environment; its answer is stored only where it equals what the row holds; a failure is logged (`older_facts_not_renewed`, the type only) | `web/older_facts.py` |
 | Word and PowerPoint (T3-30) | File checks in a child with a minimal environment and a 768 MiB cap (a ZIP of more than 3000 entries, 500 MB unpacked or an entry over 250 MB is refused unopened: with the 100 MB upload limit that is the same room for compression as the 200 MB and 30 MB were; the sizes are read from the ZIP's directory, nothing is unpacked to check); LibreOffice in its own session and process group with 2 GiB address space, CPU, output-size and open-file limits and `OFFICE_TIMEOUT_S` (90 s) then killed; one conversion at a time per instance; the PDF it makes is probed like any upload | `convert_office_isolated`, `office_convert` |
 | Daily pages per person | `PER_USER_DAILY_PAGE_QUOTA` (invited), `OPEN_TIER_DAILY_PAGE_QUOTA` (open tier); not given back when a job fails, except a file the conversion finds is only scans or handwriting (the upload refuses it uncounted when its probe can tell), and a document canceled before it began | `web/quota.py`, `web/access.py`, `web/worker.py` |
 | Model reads from review per person per day (open tier) | `OPEN_TIER_DAILY_REREADS`, counted before the read and given back when it reads nothing | `web/quota.py` (`try_consume_reread`, `give_back_reread`), `web/reread.py` |
@@ -381,7 +382,7 @@ killer are what is left behind it. The caller kills the group at a wall-clock li
 fallback (a plain child of the web process shares its user, so it could read the web process's
 files). Whether the platform allows it is checked on the deployed
 image by `readablestem ops sandbox-probe` (docs/operations.md, "Sandbox probe"; the web process also runs it at start-up and LaTeX source is
-refused with a 503 unless it passed, `web/sandbox_status.py`); a FAIL there means
+refused with a 503 unless it passed; an upload that comes while it runs waits for it first, `web/sandbox_status.py`); a FAIL there means
 LaTeX upload must stay off. In production (2026-11-04) the probe passes on the Landlock backend, so `FEATURE_LATEX_SOURCE`
 is on. `FEATURE_WORD_SOURCE` (off) puts pandoc on an uploaded Word file: it is given a rebuilt working copy and never the upload (`source/docx_package.py`), runs under the same sandbox and lock, with `--sandbox` and limits of its own, and each of a zip bomb, a member name that leaves the package, an outside reference in a relationship, a macro part, an embedded object and an XML entity is refused or made inert before pandoc sees the file (`tests/workflows/test_wf49_hostile_input.py`). The residual risks below, and under "Residual risks, accepted for the beta", still hold.
 
@@ -623,7 +624,10 @@ The PDF is opened first in a child process (`python -m readablestem.web.pdf_prob
 secrets in its environment, caps its own memory and is killed at its timeout; MuPDF is C code
 reading bytes from the internet and is never run in the web process on first contact. Each file
 has a process of its own, the files of one upload too, so code running through one file can change
-nothing that is said or stored of another. The
+nothing that is said or stored of another. The web server keeps one such child started, for the next
+file (`web/probe_child.py`): the same command under the same confinement, which it is in before it
+waits. It gets one question and one file and ends; it is never used again and never copied, and it is
+sent the file only after it said it has the question. The
 conversion that follows is run the same way (`web/isolated_convert.py`, `web/conversion_child.py`): a
 file that passes the probe and still crashes, exhausts memory or hangs MuPDF in a later step
 fails that one job and nothing else, where it used to take the whole web process (every session,
@@ -638,8 +642,8 @@ An empty environment is not enough on its own: the child runs as the same user a
 process, and `/proc/1/environ` (tini, the image's pid 1, is not made undumpable) and the web
 process's own environ hold the keys. So every child that parses uploaded bytes (the PDF probe,
 the check, outline and part children in `web/uploads.py`, the page images, the conversion
-child, the child that writes the finished page, the Word check and LibreOffice's child) is
-started through `sandbox.confined`: the
+child, the child that writes the finished page, the one that renews the lists' facts, the Word
+check and LibreOffice's child) is started through `sandbox.confined`: the
 Landlock launcher of the LaTeX sandbox (`core/landlock_exec.py`) with the parser seccomp filter
 (`core/seccomp.py`, `program(parser=True)`). Under it the child reads and runs only the system
 trees, the interpreter's folders, its own program and LibreOffice's install folder (wherever
@@ -670,7 +674,9 @@ So a compromised child can do what a conversion of that document could: ask for 
 the job's spend caps (only models the deployment is configured with, only the steps' own
 schemas, a bounded number of requests, bounded frames), and return a result; and it can read
 what the system trees, the interpreter's folders and the model folder hold (no keys are kept in
-files). The exposure that remains is the model request itself (a compromised child could choose
+files). From 2027-01-04 (`step_cache.ANSWERS_KEPT_FROM`) it can also leave a false answer for a page it
+can predict exactly, picture and text, and a later document of the same person that has that page would
+take it. The exposure that remains is the model request itself (a compromised child could choose
 its text and images) and what is listed under "Residual risks, accepted for the beta".
 `test_audit_uploads.py` feeds it a decompression bomb, a page tree that points at itself, a
 page count that lies, a page a million points wide, a stream length past the end of the file,
