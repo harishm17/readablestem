@@ -2678,10 +2678,8 @@ page's `PageLedger` (`_Document.ledger`):
 | `page_failed` | `document._analyze_document` | a page a step raised on |
 
 A row dropped as furniture or as drawing text that a figure then claims as a label is the
-figure's (`ownership.settle`). Every glyph of a page is in one element's ranges or in one reason:
-`scripts/glyph_ownership.py` checks it on a set of PDFs: it counts each page's glyphs from the page
-itself, fails a page with text and no record, and compares the characters each element holds with
-the characters of its text. The differences that are by design are named in its docstring (a
+figure's (`ownership.settle`). Every glyph of a page is in one element's ranges or in one reason.
+The differences that are by design are (a
 drawn list marker, a hyphen a join takes out, a table cell that is one formula, the marks written
 for raised text, a slide's " (step 1 of 2)", spelling); an image equation holds its number's glyphs,
 a formula that wrapped across lines holds the operator between its halves. A table's cells

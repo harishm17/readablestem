@@ -151,13 +151,6 @@ MathCAT with NVDA's defaults (ClearSpeak and SimpleSpeak, medium verbosity) and 
 and `mathspeak`. VoiceOver is not covered, and a screen reader's own settings change what is said.
 The tests that speak MathML skip when the build is absent; CI does not build it.
 
-## Checking a layout change
-
-`scripts/layout_identity.py snapshot DIR` and `compare A B`
-check that a change to layout leaves the output of every fixture, development-set page and
-table set exactly as it was (full elements, kept pages, page types, notices); take a
-snapshot before the change (from a worktree of the old commit) and one after.
-
 ## Layout
 
 | Path | Contents |

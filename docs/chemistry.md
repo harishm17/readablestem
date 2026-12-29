@@ -62,7 +62,7 @@ text and on display lines"); in short:
 - Brackets around a formula are kept (`[H3O+]`, a concentration); parentheses around the whole of
   it are not (`(NaHCO3)`).
 
-Precision, measured. On the 121 PDFs of `scripts/layout_identity.py` (the repository's fixtures,
+Precision, measured. On 121 PDFs (the repository's fixtures,
 the development set, the authored material and the development pages printed into the cache),
 96 are identical before and after. The 25 that differ are the chemistry material (21 files: the section prints, the authored chemistry document and a fixture), the
 Word lecture (it has formulas and ions in its sentences), one

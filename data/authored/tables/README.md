@@ -5,9 +5,8 @@ student or instructor data. Licence: MIT, like the code (`LICENSE`). They comple
 OpenStax tables in `data/gold/tables/` (CC BY 4.0), whose tables all come from one
 web print: these come from other toolchains and cover what OpenStax lacks.
 
-Each folder holds one document: its source and its PDF, which layout tests and
-`scripts/layout_identity.py` read. The answer keys, and the tables eval that read them, are at
-the tag `evals-component-2026-12`.
+Each folder holds one document: its source and its PDF, which tests read. The answer
+keys, and the tables eval that read them, are at the tag `evals-component-2026-12`.
 
 | Folder | Toolchain | Tables | What it covers |
 |---|---|---|---|

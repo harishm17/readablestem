@@ -1004,7 +1004,7 @@ GlyphRange = tuple[int, int, int]
 
 # Why layout let go of glyphs on purpose (`PageGlyphs.left_out`). Closed: each is recorded at the
 # place that drops, and a glyph that is neither held by an element nor on the page's record with
-# one of these is a fault (scripts/glyph_ownership.py lists them).
+# one of these is a fault.
 GLYPH_REASONS = (
     "hidden",  # text nobody can see: render mode 3, 5 % opacity or less, under 2 pt
     # painted over afterwards by an image or a filled shape; also white-on-white ("flat") text and
