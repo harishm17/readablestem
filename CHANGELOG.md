@@ -8,6 +8,10 @@
   again.
 - The document page says which changes made by hand were not kept when a document is converted again, also after “Convert
   the missing items”: a change on a page that had not been read yet is lost when the page then reads differently.
+- Changes made by hand stay on their items when a document is converted again and a page then has more or fewer
+  blocks. Before, the next conversion after that could drop changed words, headings and quotations without saying so,
+  the review record named the wrong items, and Undo could change another item. A document that was already renumbered
+  this way before this version can still lose such a change once more.
 
 ## Pipeline 0.5.46, render 22, speech 13 (2026-12-30): one way to read a page, and one review screen
 
