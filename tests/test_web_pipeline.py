@@ -43,7 +43,8 @@ final velocity follows from the definition of acceleration:</p>
 <p data-src="box:755,633,950,668">\[= 0 + 2 \times 3 = 6\]</p>
 <p>The answer has units of metres per second, which is a useful check on the working.</p>
 <figure data-role="diagram" data-src="box:200,838,760,1122">
-<figcaption>Figure 3 A cart on a ramp, drawn as a simple block on a slope.</figcaption><p class="summary">A cart on a ramp.</p></figure>
+<figcaption>Figure 3 A cart on a ramp, drawn as a simple block on a
+slope.</figcaption><p class="summary">A cart on a ramp.</p></figure>
 <p data-src="box:170,1186,1480,1275">The ramp in the figure is smooth, so friction can be
 ignored. Here a = 2 m/s<sup>2</sup> and
 t = <mark class="unsure" data-alt="3|8">3</mark> s, typed as ordinary text rather than as an
