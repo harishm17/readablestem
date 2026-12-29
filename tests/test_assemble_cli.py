@@ -3,7 +3,11 @@
 from __future__ import annotations
 
 import json
+import os
 import re
+import signal
+import sys
+import time
 from pathlib import Path
 from typing import Any
 
@@ -22,6 +26,7 @@ from readablestem.core.types import (
     Fix,
     HeadingFix,
     Kind,
+    ModelCall,
     Status,
 )
 from readablestem.models.base import VisionRequest
@@ -121,7 +126,8 @@ class Pipeline:
 
 
 @pytest.fixture
-def pipeline(monkeypatch) -> Pipeline:
+def pipeline(monkeypatch, tmp_path) -> Pipeline:
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))  # where answers are kept
     fake = Pipeline()
     monkeypatch.setattr(layout, "analyze", fake.analyze)
     monkeypatch.setattr(layout, "crop", fake.crop)
@@ -208,17 +214,104 @@ def test_a_run_cap_that_cannot_hold_its_steps_is_refused_and_a_stopped_run_is_a_
     # draft and says so before anything else (SW21).
     one_call = cli_settings().model_copy(update={"max_model_calls_per_job": 1})
     monkeypatch.setattr("readablestem.config.get_settings", lambda: one_call)
-    assert run(pdf, "--out", out, "--max-usd", "0.10") == 0
+    assert run(pdf, "--out", out, "--max-usd", "0.10", "--fresh") == 0
     html = out.read_text(encoding="utf-8")
     assert '<meta name="readablestem-state" content="draft">' in html
     assert re.search(r"<main[^>]*><p class=\"draft-mark\"[^>]*><strong>Draft:</strong>", html)
     # A name the person gave is kept, and a line says why the file is a draft.
     assert "your name is kept" in capsys.readouterr().out
     # Without --out the name says it too, as a draft downloaded from the web app does.
-    assert run(pdf, "--max-usd", "0.10") == 0
+    assert run(pdf, "--max-usd", "0.10", "--fresh") == 0
     drafted = pdf.with_name(pdf.stem + "-draft.html")
     assert drafted.is_file() and not pdf.with_suffix(".html").exists()
     assert f"wrote {drafted}" in capsys.readouterr().out
+
+
+class PaidClient:
+    """A real run's client without a provider: one cent an answer, held while it is out."""
+
+    def __init__(self) -> None:
+        self.budget: Any = None
+        self.asked = 0
+        self.while_out = lambda: None
+
+    def run(self, request, schema, *, is_fallback=False):
+        reservation = self.budget.reserve(0.01)
+        self.asked += 1
+        self.while_out()
+        self.budget.settle(reservation, 0.01)
+        return None, ModelCall(
+            step=request.step,
+            model=request.model,
+            prompt_version=request.prompt_version,
+            cost_usd=0.01,
+        )
+
+
+@pytest.fixture
+def paid(monkeypatch) -> PaidClient:
+    client = PaidClient()
+
+    def factory(settings, budget, *, fake):
+        client.budget = budget
+        return client
+
+    monkeypatch.setattr(models, "make_vision_client", factory)
+    return client
+
+
+def test_a_second_run_pays_for_nothing_until_it_is_asked_afresh(
+    pdf, tmp_path, pipeline, paid, capsys
+):
+    out = tmp_path / "o.html"
+    assert run(pdf, "--out", out, "--max-usd", "1") == 0
+    first, asked = out.read_bytes(), paid.asked
+    assert asked == 2 and "Cost:        $0.0200 (cap $1.00)\n" in capsys.readouterr().out
+    kept = list((tmp_path / "cache/readablestem/answers").iterdir())
+    assert len(kept) == 2 and {f.stat().st_mode & 0o777 for f in (kept[0].parent, *kept)} == {
+        0o700,
+        0o600,
+    }
+
+    assert run(pdf, "--out", out, "--max-usd", "1") == 0
+    said = capsys.readouterr().out
+    assert paid.asked == asked and out.read_bytes() == first
+    assert "Cost:        $0.0000 (cap $1.00)\n" in said and "had cost $0.0200" in said
+
+    assert run(pdf, "--out", out, "--max-usd", "1", "--fresh") == 0
+    assert paid.asked == 2 * asked and out.read_bytes() == first
+    assert "Cost:        $0.0200 (cap $1.00)\n" in capsys.readouterr().out
+
+    week_ago = time.time() - 7.1 * 86400  # answers are deleted after 7 days
+    for file in kept:
+        os.utime(file, (week_ago, week_ago))
+    assert run(pdf, "--out", out, "--fake") == 0
+    assert not list(kept[0].parent.iterdir())
+
+
+def test_ctrl_c_keeps_the_answers_already_paid_for(
+    pdf, tmp_path, pipeline, paid, capfd, monkeypatch
+):
+    """The first press sends nothing new; the answer that is out is waited for and kept."""
+
+    def press_then_answer():
+        time.sleep(0.3)  # until the main thread waits for the answer, done with starting this one
+        os.kill(os.getpid(), signal.SIGINT)  # as a terminal does: to the process, not this thread
+        until = time.monotonic() + 10
+        while "already paid for" not in capfd.readouterr().err and time.monotonic() < until:
+            time.sleep(0.01)
+
+    monkeypatch.setattr(sys, "excepthook", sys.excepthook)  # the command silences it at its end
+    paid.while_out = press_then_answer
+    args = (pdf, "--out", tmp_path / "o.html", "--max-usd", "1", "--concurrency", "1")
+    with pytest.raises(KeyboardInterrupt):
+        run(*args)
+    assert paid.asked == 1 and not (tmp_path / "o.html").exists()
+    assert "Stopped. Paid $0.0100." in capfd.readouterr().err
+
+    paid.while_out = lambda: None
+    assert run(*args) == 0
+    assert paid.asked == 2  # of the two questions only the one that was not answered
 
 
 # --------------------------------------------------------------------------- errors

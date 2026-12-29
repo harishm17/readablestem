@@ -36,6 +36,9 @@
   while the first is still here, is read afresh.
 - On the command line, `readablestem --help`, `--version` and the help of each command answer in about 0.1 seconds,
   not 1.5, and `users`, `export` and `convert` start 0.4 to 0.7 seconds sooner.
+- On the command line, `convert` keeps the model's answers on your machine for 7 days: the same file again, a file
+  with one page changed or a run stopped with Ctrl+C pays only for what is missing. `--fresh` asks for everything
+  again.
 
 ## Pipeline 0.5.44, render 20, speech 11 (2026-12-28): problems to move between, and physics said aloud
 

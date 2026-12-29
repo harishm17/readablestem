@@ -139,6 +139,16 @@ alternative), and give every run a spend cap:
 uv run readablestem convert my.pdf --out my.html --max-usd 1.00 --report my.json
 ```
 
+The model's answers are kept on your machine, in `~/.cache/readablestem/answers`, so the same file
+again, a corrected file or a run you stopped with Ctrl+C pays only for what is missing. They hold the
+document's text; the next `convert` deletes those older than 7 days, and you can delete the folder at
+any time. `--fresh` asks for everything again. For a folder of files, three at once, each with its own
+cap:
+
+```
+find my-course -name '*.pdf' -print0 | xargs -0 -P3 -I{} uv run readablestem convert {} --max-usd 1.00
+```
+
 To run the web app locally, with no sign-in provider and no key:
 
 ```

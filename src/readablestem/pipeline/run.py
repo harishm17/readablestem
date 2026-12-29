@@ -1221,7 +1221,7 @@ class _Run:
             raise self.stop.fatal
 
     def keep_finished(self) -> None:
-        """Before a configuration error ends the run: store the steps that did finish (the
+        """Before an error or a stop ends the run: store the steps that did finish (the
         ones running at that moment included; the pool waits for them anyway). They were paid
         for, and "Try again" must not ask the model for them a second time."""
         if self.cache is None:
@@ -1563,6 +1563,7 @@ def _process(
         run.collect(block=True)
     finally:
         run.pool.shutdown(wait=True, cancel_futures=True)
+        run.keep_finished()  # (stopped from outside: what the pool just waited for was paid for)
 
 
 def convert_pdf(
