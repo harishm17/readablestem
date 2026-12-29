@@ -324,8 +324,7 @@ def edit_element(
         from readablestem.web.routes.split import review_url
 
         item = asked.key if asked is not None else None
-        where = review_url(owned_id, item=item, anchor="decision-title")
-        return RedirectResponse(where, status_code=303)
+        return RedirectResponse(review_url(owned_id, item=item), status_code=303)
     return back_to_page(owned_id, page)
 
 
@@ -510,10 +509,7 @@ def add_region(
     flash(request, change.message, element_id=change.shows, edit=True, kind="success")
     from readablestem.web.routes.split import review_url
 
-    return RedirectResponse(
-        review_url(owned_id, item=change.shows, page=page + 1, anchor="decision-title"),
-        status_code=303,
-    )
+    return RedirectResponse(review_url(owned_id, item=change.shows, page=page + 1), status_code=303)
 
 
 def _read_new_equation(
@@ -579,8 +575,7 @@ def _after_item(owned_id: str, result: DocumentResult, element_id: str) -> Respo
     stored = next((e.id for e in result.elements if e.id == element_id), None)
     if stored is None:  # the write took it out: the screen, at its first item
         return RedirectResponse(review_url(owned_id), status_code=303)
-    where = review_url(owned_id, item=stored, anchor="decision-title")
-    return RedirectResponse(where, status_code=303)
+    return RedirectResponse(review_url(owned_id, item=stored), status_code=303)
 
 
 def read_again(

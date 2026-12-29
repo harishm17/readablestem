@@ -180,7 +180,7 @@ def test_words_opened_from_their_question_lead_back_to_it_while_it_is_open(edits
     refused = edit_post(edits, PLAIN, **kept, text="")
     assert refused.status_code == 422 and 'name="after"' in refused.text
     saved = edit_post(edits, PLAIN, **kept, text="Discuss vectors with the class.")
-    assert saved.headers["location"] == f"{review}?item={PLAIN}#decision-title"
+    assert saved.headers["location"] == f"{review}?item={PLAIN}"
     assert stored(edits).fix_for(PLAIN).pending
     assert "The text was changed." in text_of(edits.browser.get(saved.headers["location"]).text)
     listed = edit_post(edits, PLAIN, action="text", text="Discuss scalars with the class.")
@@ -291,7 +291,7 @@ def test_a_paragraph_left_out_is_listed_to_put_back_named_in_the_record_and_not_
     assert edit_post(edits, PLAIN, action="put_back").status_code == 422  # not left out now
     # Left out again, from a decision's card this time (on to the next decision), then undone.
     left = edit_post(edits, PLAIN, action="leave_out", after="review")
-    assert left.headers["location"] == f"/jobs/{edits.job_id}/review#decision-title"
+    assert left.headers["location"] == f"/jobs/{edits.job_id}/review"
     path = f"/jobs/{edits.job_id}/review"
     done = edits.browser.post(
         f"/jobs/{edits.job_id}/undo",
