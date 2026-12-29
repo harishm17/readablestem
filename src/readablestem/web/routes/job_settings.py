@@ -287,5 +287,5 @@ def keep_longer(
         flash(request, retention.keep_done(), undo=False, kind="success")
     else:
         flash(request, retention.keep_already(), undo=False)
-    back = review_url(owned_id, item=item, anchor="decision-title") if item else f"/jobs/{owned_id}"
+    back = review_url(owned_id, item=item) if item else f"/jobs/{owned_id}"
     return RedirectResponse(back, status_code=303)

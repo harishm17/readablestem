@@ -162,7 +162,7 @@ def test_the_review_says_when_the_answers_are_deleted_and_can_keep_them(env):
 
     fields = dict(re.findall(r'name="(\w+)" value="([^"]*)"', line))
     kept = env.browser.post(f"/jobs/{env.job_id}/keep", data=fields)
-    assert kept.headers["location"] == f"{question}#decision-title"
+    assert kept.headers["location"] == question
     assert timedelta(days=6, hours=23) < retain_in(env) <= timedelta(days=7)
     assert 'id="retention-line"' not in env.browser.get(question).text
 

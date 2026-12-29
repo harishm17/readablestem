@@ -1979,8 +1979,9 @@ def split_page(
     shown = panel.item.element_id if panel.item is not None else None
     context |= review_context(request, builder.job_id, user, builder.result, shown, flashes)
     context["remember_item"] = panel.decision_key or shown
-    # When the answers are deleted, under a question while some are open, for the owner.
-    if at and open_count and builder.view.is_owner:
+    # When the answers are deleted, under a question while some are open, for the owner. Not
+    # after a refused save: the button would leave the page and what was typed on it.
+    if at and open_count and builder.view.is_owner and invalid is None:
         mode, until = builder.view.retention_mode, builder.view.retain_until
         context["retention_line"] = review_line(get_ctx(request).settings, mode, until)
         context |= keep_words(keep_offer(mode, until))
