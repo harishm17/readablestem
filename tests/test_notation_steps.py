@@ -4,13 +4,10 @@ the deterministic fix for a bold letter in running text (pipeline/notation_memor
 
 from __future__ import annotations
 
-from pathlib import Path
-
 import pytest
 
-from readablestem.core.budget import InMemorySpendGuard, JobBudget
 from readablestem.core.notation import canonical_symbol
-from readablestem.core.types import ConversionOptions, Element, Kind, NotationEntry, Status
+from readablestem.core.types import ConversionOptions, Element, Kind, NotationEntry
 from readablestem.models.fake import FakeVisionClient
 from readablestem.pipeline.equation_step import (
     transcribe,
@@ -22,7 +19,6 @@ from readablestem.pipeline.notation_memory import (
     bold_letter_latex,
     notation_context,
 )
-from readablestem.pipeline.run import convert_pdf
 from steps_support import equation_element, make_settings
 
 PNG = b"\x89PNG equation crop"
@@ -92,32 +88,3 @@ def test_anything_but_one_bold_letter_goes_to_the_model(text):
     client = answer("x")
     run(client, bold_element(text))
     assert client.requests  # the model is asked, as for any other inline equation
-
-
-# --------------------------------------------------------------------------- a whole run
-
-
-def convert_handout():
-    """The two-column handout of MF2 through the real run, with a model client that
-    refuses every call (so only the deterministic fixes are usable)."""
-    pdf = (Path(__file__).parent / "fixtures/layout/latex/linear_algebra_twocol.pdf").read_bytes()
-    budget = JobBudget(guard=InMemorySpendGuard(cap_usd=1.0), max_usd=1.0, max_calls=200)
-    client = FakeVisionClient(budget=budget)
-    layout_only = make_settings(feature_page_reader=False)
-    return convert_pdf(pdf, settings=layout_only, client=client).result
-
-
-def test_a_run_makes_the_handouts_bold_letters_maths_without_a_model_call():
-    result = convert_handout()
-    letters = [e for e in result.elements if BOLD_LETTER_REASON in e.reasons]
-    assert len(letters) == 11  # 10 bold vectors in the prose and a bold omega
-    for element in letters:
-        fix = result.fix_for(element.id)
-        assert fix is not None and fix.status is Status.ACCEPTED, element.id
-        assert fix.review == "none" and fix.calls == []
-        assert element.parent_id is not None  # inline, inside its paragraph
-    # "the multiple of bold a closest to bold b": maths, no longer heard as the article "a".
-    assert result.html.count(f"<mi>{BOLD_A}</mi>") == 5
-    assert {f.element_id for f in result.fixes if f.review == "required"}.isdisjoint(
-        e.id for e in letters
-    )

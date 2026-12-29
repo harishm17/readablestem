@@ -363,7 +363,7 @@ def test_a_result_larger_than_one_frame_is_stored_whole_up_to_the_limit_for_one_
     file = pages_with_photographs(tmp_path / "photographs.pdf", 3)
     monkeypatch.setattr(protocol, "MAX_FRAME_BYTES", 14 * 2**20)
     monkeypatch.setattr(isolated_convert, "HELD_BYTES", 14 * 2**20)
-    read = '<p>A specimen.</p><figure data-role="photo" data-box="88,151,912,788"></figure>'
+    read = '<p>A specimen.</p><figure data-role="photo" data-src="box:149,331,1539,1721"></figure>'
     photographed = lambda settings, budget: reader_client(read, budget=budget)  # noqa: E731
     job_id = queue_job(env, file=file)
     assert worker_with(env, client_factory=photographed).run_once() == job_id
@@ -381,7 +381,7 @@ def test_a_result_larger_than_one_frame_is_stored_whole_up_to_the_limit_for_one_
         with monkeypatch.context() as patched:
             patched.setattr(isolated_convert, limit, most)
             job_id = queue_job(env, file=source)
-            assert worker_with(env).run_once() == job_id
+            assert worker_with(env, client_factory=photographed).run_once() == job_id
         job = env.job(job_id)
         assert job.status == "failed" and job.error_code == "result_too_large", limit
 

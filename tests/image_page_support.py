@@ -20,7 +20,7 @@ NOTES_PAGE = (
     '<table class="data"><caption>Table 1 Speeds</caption>'
     "<thead><tr><th>Time (s)</th><th>Distance (m)</th></tr></thead>"
     "<tbody><tr><td>1</td><td>5</td></tr></tbody></table>"
-    '<figure data-role="diagram" data-box="100,550,900,700">'
+    '<figure data-role="diagram" data-src="box:169,1201,1519,1529">'
     '<p class="summary">A cart on a ramp.</p></figure>'
 )
 

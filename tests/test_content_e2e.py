@@ -40,13 +40,8 @@ from readablestem.web.review import rerender_html
 from steps_support import offline_client
 
 LATEX = Path(__file__).parent / "fixtures" / "layout" / "latex"
-# The fixtures the feature tests below read: tables, links/language/colour, figures, bold letters.
-FIXTURES = [
-    "tables.pdf",
-    "links_language_colour.pdf",
-    "calculus_notes.pdf",
-    "linear_algebra_twocol.pdf",
-]
+# The offline reader gives the PDF's own lines back, so these are files whose stored text is whole.
+FIXTURES = ["links_language_colour.pdf", "linear_algebra_twocol.pdf"]
 OPTIONS = ConversionOptions(
     notation=[
         NotationEntry(

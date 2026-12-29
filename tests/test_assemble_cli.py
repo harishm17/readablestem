@@ -178,10 +178,9 @@ def test_pages_are_one_based_and_in_document_order(pdf, tmp_path, pipeline):
 def test_a_run_cap_that_cannot_hold_its_steps_is_refused_and_a_stopped_run_is_a_draft(
     pdf, tmp_path, pipeline, monkeypatch, capsys
 ):
-    """Each step in flight holds a reservation against --max-usd, so a cap below one for each
-    step that runs at once is refused when it is set (WS10.4): the run would stop before it
-    began. Without --concurrency the run takes only as many steps as the cap can hold. A limit
-    reached during the run stops items instead, and they wait for a decision."""
+    """A --max-usd below what one call may cost is refused when it is set (WS10.4): the run
+    would stop before it began. A limit reached during the run stops items instead, and they
+    wait for a decision."""
     monkeypatch.setattr(
         models,
         "make_vision_client",
@@ -192,21 +191,20 @@ def test_a_run_cap_that_cannot_hold_its_steps_is_refused_and_a_stopped_run_is_a_
     assert run(pdf, "--out", out, "--max-usd", "0.0001") == 2
     assert "raise the cap" in capsys.readouterr().err
     assert not out.exists()
-    assert run(pdf, "--out", out, "--max-usd", "0.25", "--concurrency", "4") == 2  # holds 1
-    assert run(pdf, "--out", out, "--max-usd", "0.25") == 0  # as many at once as fit: 1
+    assert run(pdf, "--out", out, "--max-usd", "0.20") == 0
     assert '<meta name="readablestem-state" content="draft">' not in out.read_text("utf-8")
     # Items a limit stopped wait for a decision, and nothing is reviewed here: the file is a
     # draft and says so before anything else (SW21).
     one_call = cli_settings().model_copy(update={"max_model_calls_per_job": 1})
     monkeypatch.setattr("readablestem.config.get_settings", lambda: one_call)
-    assert run(pdf, "--out", out, "--max-usd", "0.25", "--fresh") == 0
+    assert run(pdf, "--out", out, "--max-usd", "0.20", "--fresh") == 0
     html = out.read_text(encoding="utf-8")
     assert '<meta name="readablestem-state" content="draft">' in html
     assert re.search(r"<main[^>]*><p class=\"draft-mark\"[^>]*><strong>Draft:</strong>", html)
     # A name the person gave is kept, and a line says why the file is a draft.
     assert "your name is kept" in capsys.readouterr().out
     # Without --out the name says it too, as a draft downloaded from the web app does.
-    assert run(pdf, "--max-usd", "0.25", "--fresh") == 0
+    assert run(pdf, "--max-usd", "0.20", "--fresh") == 0
     drafted = pdf.with_name(pdf.stem + "-draft.html")
     assert drafted.is_file() and not pdf.with_suffix(".html").exists()
     assert f"wrote {drafted}" in capsys.readouterr().out

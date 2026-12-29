@@ -45,11 +45,10 @@ def convert(
         for _ in range(1 if one_equation and number == 0 else 2):
             read.append(r"<p>\[v = \frac{d}{t}\]</p>")
         page.draw_rect(pymupdf.Rect(150, y, 350, y + 100), color=(0, 0, 1), fill=(0.8, 0.8, 1))
-        box = ",".join(
-            str(round(1000 * v)) for v in (150 / 612, y / 792, 350 / 612, y / 792 + 0.13)
-        )
+        # (in the pixels of the picture the reader is shown, 1688 wide)
+        box = ",".join(str(round(v * 1688 / 612)) for v in (150, y, 350, y + 100))
         read.append(
-            f'<figure data-role="diagram" data-box="{box}"><p class="summary">A cart.</p>'
+            f'<figure data-role="diagram" data-src="box:{box}"><p class="summary">A cart.</p>'
             f"<figcaption>Figure {number + 1} A cart.</figcaption></figure>"
         )
         pages.append("".join(read))

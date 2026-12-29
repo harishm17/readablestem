@@ -26,19 +26,34 @@ from fixtures.web.support import (
     make_settings,
     upload,
 )
-from readablestem.models import make_vision_client
 from readablestem.ops.aggregate import aggregate_finished
 from readablestem.web.app import create_app
 from readablestem.web.db import LARGE_COLUMNS, Blob, ErrorAggregate, Job, session_scope
+from steps_support import reader_client
 
 PDF = Path(__file__).parent / "fixtures" / "layout" / "worked_example.pdf"
+# The page as its reader writes it, unsure of one digit.
+PAGE = r"""<h1>Kinematics Review</h1><h2>Constant Acceleration</h2>
+<p>With a constant acceleration the velocity changes by the same amount in every second. This is the
+simplest kind of changing motion, and it is a good model for a cart rolling down a smooth ramp.</p>
+<h3>Worked example</h3>
+<p>A cart starts from rest and accelerates at two metres per second squared for three seconds. Its
+final velocity follows from the definition of acceleration:</p>
+<p>\[v_f = v_0 + a t\]</p><p>\[= 0 + 2 \times 3 = 6\]</p>
+<p>The answer has units of metres per second, which is a useful check on the working.</p>
+<p>Figure 3 A cart on a ramp, drawn as a simple block on a slope.</p>
+<p>The ramp in the figure is smooth, so friction can be ignored. Here a = 2 m/s<sup>2</sup> and
+t = <mark class="unsure" data-alt="3|8">3</mark> s, typed as ordinary text rather than as an
+equation.</p>
+<h2>Summary</h2>
+<p>Constant acceleration links velocity, time and distance with a few short equations.</p>"""
 
 
 class Site:
     def __init__(self, tmp_path: Path) -> None:
         settings = make_settings(tmp_path, max_pages_per_job=30)
         self.app = create_app(
-            settings, client_factory=lambda s, b: make_vision_client(s, b, fake=True)
+            settings, client_factory=lambda s, budget: reader_client(PAGE, budget=budget)
         )
         self.ctx = self.app.state.ctx
 
@@ -98,20 +113,17 @@ def review(site: Site, element_id: str, **fields: str):
 
 
 def test_review_then_aggregate_then_delete(site):
-    assert review(site, "p1-e3", action="reject").status_code == 303  # a heading
+    assert review(site, "p1-e4", action="reject").status_code == 303  # a heading
     assert aggregate_finished(site.ctx.factory) == 1
     with session_scope(site.ctx.factory) as session:
         rows = {(r.step, r.category): r.count for r in session.scalars(select(ErrorAggregate))}
-    # Counted as the pipeline left it (accepted), not as the reviewer changed it. "Worked
-    # example" is bold at body size, but this fixture is a tagged PDF (Chromium) and its tags
-    # call it a heading (T2-18), so it carries no weak-evidence note.
+    # Counted as the pipeline left it (accepted), not as the reviewer changed it.
     assert rows[("heading", "status:accepted")] == 4
     assert ("heading", "tier:optional") not in rows
     assert ("heading", "status:rejected") not in rows
-    # three equations wait for a decision because the PDF's own text disagrees with the reading
-    # (the model's confidence is no longer a reason, core.triage.REASONS)
-    assert rows[("equation", "status:needs_review")] == 3
-    assert rows[("equation", "tier:required:text_layer_mismatch")] == 3
+    # the paragraph with the digit the reader was not sure of waits for a decision
+    assert rows[("paragraph", "status:needs_review")] == 1
+    assert rows[("paragraph", "tier:required")] == 1
     assert rows[("job", "pages")] == 1 and rows[("job", "status:done")] == 1
     token = csrf_from(site.browser.get(f"/jobs/{site.job_id}").text)
     deleted = site.browser.post(
@@ -133,8 +145,8 @@ def test_the_output_rerendered_after_review_passes_axe(site):
     from readablestem.pipeline.html_checks import axe_checks
 
     # Differs from the PDF's own text: used only with "Use my edit anyway" (web.edit_check).
-    assert review(site, "p1-e9", action="edit_anyway", latex="v = 2 t").status_code == 303
-    assert review(site, "p1-e3", action="reject").status_code == 303  # a heading
+    assert review(site, "p1-e6", action="edit_anyway", latex="v = 2 t").status_code == 303
+    assert review(site, "p1-e4", action="reject").status_code == 303  # a heading
     html = site.job(site.job_id).html or ""
     checks = axe_checks(html)
     if len(checks) == 1 and checks[0].code == "skipped":

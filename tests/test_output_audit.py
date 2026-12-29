@@ -8,7 +8,7 @@ from readablestem.config import Settings
 from readablestem.core.types import Element, Fix, Kind, Status, TableCell, TableFix, TableGrid
 from readablestem.pipeline import assemble, output_audit
 from readablestem.pipeline.run import CONSERVATION_CHECK, convert_pdf
-from steps_support import blank_pdf, offline_client, reader_client
+from steps_support import offline_client, reader_client
 
 FIXTURES = Path(__file__).parent / "fixtures"
 TWO_COLUMNS = FIXTURES / "layout" / "two_column.pdf"
@@ -18,7 +18,7 @@ TWO_COLUMNS = FIXTURES / "layout" / "two_column.pdf"
     ("page", "kind"),
     [
         ("<p>Uniform motion has a constant velocity.</p>", Kind.PARAGRAPH),
-        ("<table><tr><th>Quantity</th></tr><tr><td>Velocity</td></tr></table>", Kind.TABLE),
+        ("<table><caption>Table 1 Speeds</caption><tr><td>5</td></tr></table>", Kind.TABLE),
     ],
     ids=["paragraph", "table"],
 )
@@ -27,7 +27,7 @@ def test_an_element_whose_words_the_page_lacks_is_a_required_decision(monkeypatc
     # its accepted fix (or none) becomes a required decision, with its notice.
     def convert():
         settings = Settings(_env_file=None)  # type: ignore[call-arg]
-        return convert_pdf(blank_pdf(), settings=settings, client=reader_client(page))
+        return convert_pdf(TWO_COLUMNS.read_bytes(), settings=settings, client=reader_client(page))
 
     element = next(e for e in convert().result.elements if e.kind is kind)
     monkeypatch.setattr(

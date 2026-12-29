@@ -1679,7 +1679,7 @@ def test_a_maths_page_of_another_size_is_built_in_its_own_frame():
         text_responders={"page_reader": answer, "page_reader_figure": lambda r: ""},
     )
     out = run.convert_pdf(doc.tobytes(), settings=settings(), client=fake, options=None)
-    assert [(r.page, r.route) for r in out.result.page_routes] == [(0, "r2")]
+    assert [(r.page, r.route) for r in out.result.page_routes] == [(0, "r3")]
     (figure,) = (
         e for e in out.result.elements if e.kind is Kind.FIGURE and "image page" in e.reasons
     )

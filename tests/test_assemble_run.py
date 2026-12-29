@@ -36,8 +36,8 @@ from readablestem.pipeline import (
     equation_step,
     figure_step,
     heading_step,
+    image_page,
     layout,
-    page_order,
     run,
     table_step,
 )
@@ -280,7 +280,7 @@ def test_converts_a_document_end_to_end(fake):
         "equation": "equation-used",
         "figure": "figure-used",
         "table": table_step.PROMPT_VERSION,  # declared: no table in this document
-        "page_order": page_order.PROMPT_VERSION,  # asked of every page, as a job does
+        "image_page": image_page.PROMPT_VERSION,
     }
     assert (result.title, result.lang) == ("Motion", "en")
 
