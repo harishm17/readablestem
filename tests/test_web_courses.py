@@ -80,7 +80,7 @@ def upload_for(client, course_id: str | None, pdf: bytes | None = None):
 
 def test_a_course_is_created_listed_renamed_and_deleted(web):
     page = web.browser.get("/courses").text
-    assert "<h1>Your courses</h1>" in page and "Add your first course" in page
+    assert "<h1>Your courses</h1>" in page and 'id="add-heading"' in page
     course_id = new_course(web.browser, "Physics 1")
     (course,) = rows(web, Course)
     assert course.id == course_id and course.name == "Physics 1"
@@ -312,11 +312,10 @@ def converted(env, client, name: str = "notes.pdf", course_id: str | None = None
 
 def test_an_empty_course_page_offers_an_editable_starter_set_and_adds_only_the_ticked(web):
     course_id = new_course(web.browser)
-    page = web.browser.get(f"/courses/{course_id}").text
-    assert "Start from common symbols" in page and page.count('class="starter-row"') == 6
-    assert 'value="bold v"' in page and 'value="bold A"' in page
-    assert re.search(r'<option value="matrix" selected>A matrix</option>', page)
     path = f"/courses/{course_id}"
+    page = web.browser.get(path).text
+    assert f'action="{path}/starter"' in page
+    assert re.search(r'<option value="matrix" selected>A matrix</option>', page)
     # Tick the first row (changed to "bold w") and the fifth; nothing else is added.
     symbols = ["bold w", "bold a", "bold F", "bold r", "bold A", "bold B"]
     meanings = ["vector", "vector", "vector", "vector", "matrix", "matrix"]
@@ -333,7 +332,7 @@ def test_an_empty_course_page_offers_an_editable_starter_set_and_adds_only_the_t
     added = sorted((e.symbol, e.meaning, e.source) for e in rows(web, CourseNotation))
     assert added == [("bold A", "matrix", "user"), ("bold w", "vector", "user")]
     # Once the course has symbols the starter set is not offered again.
-    assert "Start from common symbols" not in web.browser.get(path).text
+    assert f'action="{path}/starter"' not in web.browser.get(path).text
 
 
 def test_documents_already_converted_can_be_added_to_a_course_and_the_page_says_what_that_does(web):

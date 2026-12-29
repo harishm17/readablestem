@@ -36,10 +36,10 @@ from readablestem.web import (
     states,
     strings,
 )
+from readablestem.web import failed_checks as check_lines
 from readablestem.web import review as review_rules
 from readablestem.web.database import as_utc
 from readablestem.web.db import Blob, Job, JobStatus, ReviewEdit, User, utcnow
-from readablestem.web.messages import Explained, explain_check, severity_label
 from readablestem.web.outcome import FAILURES
 
 FIX_STATUS_LABELS = {
@@ -223,15 +223,6 @@ def job_error_message(code: str | None, *, with_hint: bool = True) -> str:
 
 
 @dataclass
-class CheckLine:
-    """One failed check of the output HTML, as the job page lists it."""
-
-    text: str  # what it means (web.messages)
-    code: str  # "name: code"
-    severity: str  # "Must be fixed" or "Worth a look"
-
-
-@dataclass
 class ResultSummary:
     pages: int
     by_kind: dict[str, int]  # fixes per kind
@@ -255,7 +246,7 @@ class ResultSummary:
     # Static checks of the stored HTML (re-run after every review decision): how many
     # ran, and the ones that failed. `checks_run` is 0 for results stored without them.
     checks_run: int = 0
-    failed_checks: list[CheckLine] = field(default_factory=list)
+    failed_checks: list[check_lines.CheckLine] = field(default_factory=list)
     # One breakdown of every item, the same on every screen (`job_page.breakdown`).
     counts: job_page.Breakdown = field(default_factory=job_page.Breakdown)
     # What was converted, checked and reviewed (`pipeline.checked`): the state, the checks
@@ -509,16 +500,11 @@ def decisions_label(units: list[list[Fix]], kind: Kind) -> str:
     return job_page.join_words(parts)
 
 
-def _check_line(explained: Explained, severity: str) -> CheckLine:
-    return CheckLine(explained.text, explained.code, severity)
-
-
 def summarise(result: DocumentResult, summary: CheckedSummary) -> ResultSummary:
     """What the job page says of a finished job's result; `summary` is its
     `checked.of_result`, made once for the whole page."""
     statuses = Counter(f.status for f in result.fixes)
     waiting = triage.units(f for f in result.fixes if f.pending)
-    failed = [c for c in result.html_checks if not c.passed]
     # Kinds as the job page names them: pages and handwriting kept as pictures are figures
     # in the data model, but not in words (`job_page.word_kind`).
     word = job_page.word_kind
@@ -541,7 +527,7 @@ def summarise(result: DocumentResult, summary: CheckedSummary) -> ResultSummary:
         optional=sum(f.optional_note for f in result.fixes),
         list_items=sum(e.kind is Kind.LIST_ITEM for e in result.elements),
         checks_run=len(result.html_checks),
-        failed_checks=[_check_line(explain_check(c), severity_label(c)) for c in failed],
+        failed_checks=check_lines.lines(result, paged=summary.origin == "pdf"),
         counts=job_page.breakdown(result.fixes),
         checked=summary,
     )

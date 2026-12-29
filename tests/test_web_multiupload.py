@@ -188,12 +188,13 @@ def test_one_place_stays_free_for_the_next_person(web, monkeypatch):
     """One person's files that hang are checked two at once, not three: another person's upload is
     done while they still hang."""
     ended, hanging = threading.Event(), [(f"{n}.pdf", make_pdf(n)) for n in (1, 2, 3)]
-    begun = threading.Semaphore(0)
+    begun, given_up = threading.Semaphore(0), []
 
     def check(data, *, timeout_s, **_kwargs):
         if data in dict(hanging).values():
             begun.release()
-            ended.wait(timeout_s)
+            if not ended.wait(timeout_s):
+                given_up.append(data)
             raise UploadRejected("too_slow")
         return 1, ImagePageCount(0, 0), data
 
@@ -203,13 +204,12 @@ def test_one_place_stays_free_for_the_next_person(web, monkeypatch):
     try:
         assert begun.acquire(timeout=10) and begun.acquire(timeout=10)
         time.sleep(0.5)  # a third would have begun by now
-        asked = time.monotonic()
         send(web.bob, [("bob.pdf", make_pdf(9))])
-        waited = time.monotonic() - asked
+        still_hang = not given_up
     finally:
         ended.set()
         alice.join()
-    assert waited < 5 and [job.filename for job in jobs_of(web)] == ["bob.pdf"]
+    assert still_hang and [job.filename for job in jobs_of(web)] == ["bob.pdf"]
 
 
 @pytest.mark.parametrize("sent", [3, 5])  # (the parser itself stops at the fourth)

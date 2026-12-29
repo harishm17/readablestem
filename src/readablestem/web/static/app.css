@@ -57,19 +57,30 @@ h3 { font-size: var(--step-1); margin: var(--space-4) 0 var(--space-2); }
 h4, h5, h6 { font-size: var(--step-0); margin: var(--space-4) 0 var(--space-2); }
 
 .mode-read h2 { font-family: var(--font-display); font-weight: 600; font-size: var(--step-3); letter-spacing: -0.015em; margin: var(--space-7) 0 var(--space-3); }
-.mode-read h3 { font-size: var(--step-2); }
+.mode-read h3 { font-size: var(--step-2); margin: var(--space-6) 0 var(--space-2); }
 .mode-read :is(h4, h5, h6) { font-size: var(--step-1); }
 .mode-read { font-size: var(--step-1); }
 .site-header, .site-footer { font-size: var(--step-0); }
 /* The title of a card or box: a heading that must be an h2 or h3 in the outline but should not
    look as loud as the section titles. One size, 18px, on every kind of screen. */
 :is(h1, h2, h3, h4, h5, h6).card-title { font-family: var(--font-sans); font-weight: 700; font-size: var(--step-1); }
-/* A reading column of 68ch (about 65 to 75 characters a line). Tables, figures and the
-   comparison keep the page width. */
-.mode-read main > :is(p, ul, ol, dl, h1, h2, h3, h4, details, blockquote, pre, .hint, .back-link, .notice) { max-width: var(--prose-max); }
-/* A read page with a contents list has two columns from 66rem: the text, and the list beside it,
-   which stays in view. A read page without one keeps to the same left edge and the same column. */
-.mode-read:not(.mode-landing) main:not(:has(> .toc-rail)):not(.wide) > * { max-width: 45rem; }
+/* Two widths on every page people read, with or without a contents list beside it: rows, tables and
+   results take the column (48rem), running text the shorter measure. The landing page and the demo
+   lay out their own sections. */
+.mode-read:where(:not(.mode-landing)) :where(main:not(.wide)) > * { max-width: var(--column-max); }
+.mode-read main > :is(p, ul:not([class]), ol:not([class]), blockquote, pre, .hint, .notice) { max-width: var(--prose-max); }
+/* What follows a heading starts at the heading's own gap, whatever it is. */
+.mode-read main > :is(h2, h3) + * { margin-top: 0; }
+main.wide > .lede { max-width: none; }
+/* No scrap of a word or two on the last line. */
+main :is(p, li, dd, figcaption) { text-wrap: pretty; }
+main .lede, body:not(.mode-read) main .hint { text-wrap: balance; }
+/* A plain list: one indent, one gap between its items. */
+main :is(ul:not([class]), ol:not([class]), .check-list, .steps-list):not(nav *, .compare-doc *, .long-proposal *) { padding-inline-start: var(--space-5); }
+main :is(ul:not([class]), ol:not([class]), .check-list, .steps-list):not(nav *, .compare-doc *, .long-proposal *) > li + li { margin-top: var(--space-2); }
+
+/* The app's text is mostly single statements: a slightly longer line keeps each on one. */
+body:not(.mode-read) { --prose-max: 67ch; }
 
 a { color: var(--accent); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.18em; }
 a:visited { color: var(--visited); }
@@ -140,9 +151,11 @@ main:focus { outline: none; }
 .nav-list a:visited { color: var(--ink); }
 .nav-list a:hover, .nav-list a:focus-visible { text-decoration: underline; text-decoration-thickness: 2px; }
 .nav-list a[aria-current="page"] { font-weight: 700; text-decoration: underline; text-decoration-color: var(--accent); text-decoration-thickness: 2px; text-underline-offset: 0.45em; }
-.account { display: flex; align-items: center; gap: var(--space-3); }
+.account { display: flex; flex: none; align-items: center; gap: var(--space-3); white-space: nowrap; }
 .account .link-button { min-height: 2.75rem; }
 .account .button-small { min-height: 2.75rem; }
+/* A tablet: the links closer together, so the header stays one line. */
+@media (max-width: 55rem) { .header-row { column-gap: var(--space-5); } .nav-list { column-gap: var(--space-4); } }
 .signed-in { color: var(--ink-muted); margin-right: var(--space-2); max-width: 16rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: inline-block; vertical-align: bottom; }
 @media (max-width: 39.99rem) {
   .header-row { flex-wrap: wrap; column-gap: var(--space-2); }
@@ -179,10 +192,6 @@ main:focus { outline: none; }
 
 /* App (signed-in) pages and the sign-in pages: the links only. */
 .site-footer-compact { padding: var(--space-3) 0; margin-top: var(--space-7); }
-/* A confirmation page: the compact footer is one tight line of links, so the choice above it is
-   not pushed down a phone. */
-.page-confirm .site-footer-compact { margin-top: var(--space-5); padding: var(--space-3) 0; }
-.page-confirm .footer-links { gap: 0 var(--space-4); font-size: var(--step--1); }
 
 .small { color: var(--ink-muted); max-width: 48rem; }
 .hint, .small { font-size: var(--step--1); }
@@ -190,7 +199,7 @@ main:focus { outline: none; }
 /* A hint that is only a link ("Refresh the status") is a target of its own: 24px high at 14px text. */
 .hint > a:only-child { display: inline-flex; align-items: center; min-height: 1.5rem; }
 
-main :is(p, li, dd) { max-width: 75ch; }
+main :is(p, li, dd) { max-width: var(--prose-max); }
 /* A card on the list and bulk screens pairs the picture with the proposal: it takes the page's
    width, and its sentences keep the measure above (ux-office 16). */
 main :is(.fix-list, .done-list, .bulk-preview) > li { max-width: none; }
@@ -204,6 +213,8 @@ main :is(.fix-list, .done-list, .bulk-preview) > li { max-width: none; }
 .plain-list li + li { margin-top: var(--space-2); }
 .button-row { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-3); }
 .actions { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: var(--space-3) var(--space-5); align-items: center; }
+.actions:has(+ .hint) { margin-bottom: 0; }
+.actions + .hint { margin-top: 0; }
 /* Cancel and keep actions beside a button ("No, keep it" under a delete confirmation, the
    table cell and notation forms' Cancel): links with a target of at least 44px. The selectors
    cover the pages without touching their templates. */
@@ -283,7 +294,7 @@ textarea { font-family: var(--font-mono); font-size: max(0.875rem, 0.9em); }
 /* A LaTeX box opens at six lines (its rows) and grows with what is typed, where the browser can. */
 textarea[name="latex"], .prose-input { field-sizing: content; min-height: calc(3lh + 2 * var(--space-1)); max-height: 60vh; }
 .checkbox-field { display: grid; grid-template-columns: auto 1fr; gap: var(--space-1) var(--space-2); align-items: start; }
-.checkbox-field input { width: 1.5rem; height: 1.5rem; margin: var(--space-1) 0 0; }
+.checkbox-field input { width: 1.5rem; height: 1.5rem; margin: 0.1rem 0 0; } /* centered on the label's first line */
 .checkbox-field label { font-weight: 400; margin: 0; }
 .checkbox-field .hint { grid-column: 2; }
 
@@ -369,7 +380,7 @@ h1 + .error-summary { margin-top: var(--space-5); }
    escapes the scroller and widens the whole page. */
 .table-scroll { overflow-x: auto; position: relative; }
 table { border-collapse: collapse; width: 100%; margin: var(--space-2) 0 var(--space-4); }
-caption { text-align: left; padding-bottom: var(--space-2); color: var(--ink-muted); }
+caption { text-align: start; font-weight: 700; padding: 0 0 var(--space-2); }
 th, td { text-align: left; padding: var(--space-2) var(--space-2); border-bottom: 1px solid var(--border-subtle); vertical-align: top; }
 thead th { border-bottom: 1px solid var(--border-control); }
 .mode-read main > .table-scroll > table { border-top: 2px solid var(--accent); }
@@ -412,7 +423,7 @@ progress { width: 16rem; height: 1.1rem; accent-color: var(--accent); }
 /* An address or a file name: the full row, normal weight, breaking only at its <wbr> points. */
 /* A state's symbol (✓ fine, ⚠ needs attention, – not known) beside its word: the shape says it
    without color, and the word still says it to a screen reader (the symbol is aria-hidden). */
-.state { margin-right: var(--space-1); }
+.state { display: inline-block; width: 1.5rem; }
 
 /* Review cards */
 .fix-list { list-style: none; padding: 0; margin: var(--space-5) 0; }
@@ -422,7 +433,7 @@ progress { width: 16rem; height: 1.1rem; accent-color: var(--accent); }
 .fix-meta { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-6); margin: var(--space-2) 0; }
 .fix-meta dt { color: var(--ink-muted); font-size: var(--step-0); }
 .fix-meta dd { margin: 0; }
-.check-list { margin: 0; padding-left: var(--space-4); }
+.check-list { margin: 0; }
 .fix-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-4) var(--space-6); align-items: start; }
 /* minmax(0, ...), not 1fr: a 1fr column never shrinks below its content's min-content
    width, so a wide equation would widen the page instead of scrolling in its own box. */
@@ -445,7 +456,7 @@ progress { width: 16rem; height: 1.1rem; accent-color: var(--accent); }
 .crop-zoom .crop-scroll { display: flex; min-height: 8rem; }
 .crop-zoom .crop-scroll .crop-image { box-sizing: border-box; margin: auto; max-width: 100%; max-height: clamp(10rem, 24vh, 28rem); width: auto; height: auto; object-fit: contain; }
 .crop-box[data-more]::after {
-  content: ""; position: absolute; top: 0; right: 0; width: 1.5rem; height: 100%; pointer-events: none;
+  content: ""; position: absolute; top: 0; right: 0; width: 1.5rem; bottom: 1.75rem; pointer-events: none;
   background: linear-gradient(to right, transparent, var(--border-control)); opacity: 0.45;
 }
 @media (forced-colors: active) { .crop-box[data-more]::after { background: none; border-right: 4px solid CanvasText; opacity: 1; } }
@@ -492,18 +503,19 @@ mtable[data-aligned-rows="false"] mtd[columnalign="left"] { padding-left: 0.4em;
 .review-toc { background: var(--surface); border-radius: var(--radius-control); padding: var(--space-1) var(--space-4) var(--space-3); margin: var(--space-5) 0; }
 @media (forced-colors: active) { .review-toc { border: 1px solid CanvasText; } }
 .review-toc h2 { margin: var(--space-3) 0 var(--space-1); }
-.review-toc ul { margin: 0; padding-left: var(--space-4); }
+.review-toc ul { margin: 0; }
 .review-group { border-top: 2px solid var(--border-subtle); margin-top: var(--space-6); }
 .review-group:focus { outline: none; }
 .group-count { font-weight: 400; color: var(--ink-muted); font-size: var(--step-0); }
 .part-label { font-weight: 700; margin: var(--space-3) 0 var(--space-1); }
+.part-label + p { margin-top: 0; }
+.part-label + .long-proposal > :first-child { margin-top: 0; }
 .fix-card :is(h3, h4, h5) { margin-top: var(--space-4); }
 .review-section { margin-top: var(--space-6); }
 .review-section:focus { outline: none; }
 .group-members { margin-top: var(--space-4); }
 .explained { margin: var(--space-2) 0; }
 .explained p { margin: var(--space-1) 0; }
-.check-list li { margin: var(--space-1) 0; }
 .changed-note { border: 1px solid var(--ok); border-radius: var(--radius-control); background: var(--ok-tint); padding: var(--space-2) var(--space-4); margin: var(--space-3) 0; }
 @media (forced-colors: active) { .changed-note { border: 1px solid CanvasText; } }
 .heading-proposal { background: var(--surface); padding: var(--space-2) var(--space-3); border-radius: var(--radius-control); font-weight: 700; }
@@ -512,7 +524,7 @@ mtable[data-aligned-rows="false"] mtd[columnalign="left"] { padding-left: 0.4em;
 .review-item { scroll-margin-top: var(--space-2); }
 .review-item:focus { outline: none; }
 .done-group { margin: var(--space-4) 0 var(--space-2); }
-.done-list { margin: var(--space-2) 0 0 var(--space-4); }
+.done-list { margin: var(--space-2) 0 0 var(--space-5); }
 .done-item { border-bottom: 1px solid var(--border-subtle); }
 .done-item > .fix-card { margin-top: var(--space-2); }
 .item-note { display: block; max-width: var(--prose-max); padding-inline-start: 1.15rem; font-weight: 400; color: var(--ink-muted); }
@@ -547,7 +559,7 @@ mtable[data-aligned-rows="false"] mtd[columnalign="left"] { padding-left: 0.4em;
    is a target of 44px with a smaller box drawn in it. */
 .question-line { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-3); margin-block: -0.5rem var(--space-2); min-height: 2.75rem; }
 .steps { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-4); }
-.steps ol { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; }
+.steps ol { list-style: none; margin: 0 0 0 -0.375rem; padding: 0; display: flex; flex-wrap: wrap; }
 .step { display: inline-flex; align-items: center; justify-content: center; min-width: var(--target-touch); min-height: var(--target-touch); color: var(--ink); text-decoration: none; }
 .step-number {
   display: inline-flex; align-items: center; justify-content: center; position: relative;
@@ -602,7 +614,7 @@ mtable[data-aligned-rows="false"] mtd[columnalign="left"] { padding-left: 0.4em;
 #decision-title { scroll-margin-top: var(--space-4); }
 .question-step { margin: 0; color: var(--ink-muted); }
 .question-status { font-weight: 700; color: var(--ok); }
-.why { margin: var(--space-3) 0; max-width: 46rem; text-wrap: pretty; }
+.why { margin: var(--space-3) 0; }
 
 /* What the question is about: the PDF's own picture, then what the student page has, under plain
    labels, side by side when the item is a few words of a line (`pair-beside`). For an equation
@@ -718,7 +730,6 @@ mtable[data-aligned-rows="false"] mtd[columnalign="left"] { padding-left: 0.4em;
 
 .diff-wrap { position: relative; }
 .diff-table { width: 100%; margin: var(--space-1) 0 var(--space-2); font-size: var(--step-0); }
-.diff-table caption { text-align: left; font-weight: 700; padding-bottom: var(--space-1); }
 .diff-table th, .diff-table td { padding: var(--space-1) var(--space-2); overflow-wrap: anywhere; }
 .diff-symbol { font-size: var(--step-1); font-family: "Latin Modern Math", "STIX Two Math", "Cambria Math", serif; }
 .diff-what { color: var(--ink-muted); font-weight: 400; font-size: var(--step--1); }
@@ -758,7 +769,7 @@ code.latex { overflow-wrap: anywhere; }
 .live-check:empty { display: none; }
 .live-check { margin-top: var(--space-2); padding: var(--space-2) var(--space-3); background: var(--surface); border-radius: var(--radius-control); }
 .live-check .cmp-label { margin-top: 0; }
-.live-results { margin: var(--space-2) 0 0; padding-left: var(--space-4); }
+.live-results { margin: var(--space-2) 0 0; padding-left: var(--space-5); }
 .kept-draft { margin: var(--space-1) 0 0; padding: var(--space-1) var(--space-2); border: 1px solid var(--accent); border-radius: var(--radius-control); background: var(--accent-tint); }
 p.draft-failed { border-color: var(--warn); background: var(--warn-tint); }
 @media (forced-colors: active) { .kept-draft { border: 1px solid CanvasText; } }
@@ -830,12 +841,13 @@ img.image-failed { width: 100%; min-width: 16rem; height: auto; padding: var(--s
 @media (max-width: 40rem) { .decide-row .inline-form { display: flex; flex: 1 1 8rem; } }
 .decide-row .button, .decide-row .button-secondary { min-width: 7rem; min-height: 2.75rem; font-weight: 700; }
 @media (max-width: 40rem) { .decide-row .button, .decide-row .button-secondary { flex: 1 1 8rem; } }
-.decide-note { font-size: var(--step--1); margin: var(--space-1) 0 0; }
+.decide-note { font-size: var(--step--1); margin: var(--space-2) 0 0; }
 /* A fold of the card: one rule above it, its words to press, no box. */
 .edit-box { margin: 0; border-top: 1px solid var(--border-subtle); }
 .edit-box > summary { padding: var(--space-2) 0; }
 .edit-box[open] { padding-bottom: var(--space-4); }
 .decide-form > .edit-box { margin-top: var(--space-3); }
+:is(.fix-body, .button-row, .decide-note) + .edit-box { margin-top: var(--space-4); }
 .edit-box.from-bar { border-top: 0; }
 .edit-box .inline-controls { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); }
 .edit-box .inline-controls .button { min-height: 2.75rem; min-width: 7rem; }
@@ -902,7 +914,7 @@ fieldset.fallback > legend { font-weight: 700; padding: 0; margin: 0 0 var(--spa
 /* The page's notes, in the flow after the sticky pane. */
 .page-notes-area { min-width: 0; overflow-wrap: anywhere; }
 .page-notes-area > .reader-notes:first-child { margin-top: 0; }
-.sheet-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-1) var(--space-4); }
+.sheet-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-1) var(--space-4); min-height: var(--target-min); }
 .sheet-head { margin-bottom: var(--space-2); }
 .sheet-head h2 { margin: 0; font-family: var(--font-sans); font-size: var(--step-0); font-weight: 700; }
 .page-of { font-weight: 400; color: var(--ink-muted); }
@@ -1016,7 +1028,6 @@ fieldset.fallback > legend { font-weight: 700; padding: 0; margin: 0 0 var(--spa
 /* A table shown as paper keeps the light surface for its header cells in dark mode too. */
 .table-view { --surface: var(--paper-surface); }
 .table-view table { width: auto; margin: 0; }
-.table-view caption { text-align: left; font-weight: 700; padding: 0 0 var(--space-1); }
 .table-view th, .table-view td { border: 1px solid var(--border-control); padding: var(--space-1) var(--space-2); overflow-wrap: normal; }
 .table-view thead th { border-bottom-width: 3px; }
 .table-view math { font-family: var(--font-math); }
@@ -1040,7 +1051,7 @@ fieldset.fallback > legend { font-weight: 700; padding: 0; margin: 0 0 var(--spa
    In the table, the same cells have a dashed frame and a ≠ sign, so no color carries it. */
 .cell-differences { flex: 1 0 100%; min-width: 0; }
 .cell-differences .part-label { margin: 0 0 var(--space-1); }
-.difference-list { margin: 0 0 var(--space-1); padding-left: var(--space-4); }
+.difference-list { margin: 0 0 var(--space-1); padding-left: var(--space-5); }
 .difference { margin: 0 0 var(--space-1); overflow-wrap: anywhere; }
 .difference-place { font-weight: 700; }
 .table-view .cell-differs { outline: 2px dashed var(--paper-accent); outline-offset: -4px; }
@@ -1115,7 +1126,6 @@ fieldset.field legend { font-weight: 700; padding: 0; margin-bottom: var(--space
 input[type="text"].input-short { width: 8rem; }
 input[type="number"].input-short { width: 6rem; }
 .feedback { border-top: 1px solid var(--border-subtle); margin-top: var(--space-4); }
-.steps-list li { margin: var(--space-1) 0; }
 
 /* The job page: its one-line settings and the student-file fields, links to its groups, then
    each group under one heading with a rule above; where to post it; and how long a document has
@@ -1153,6 +1163,7 @@ input[type="number"].input-short { width: 6rem; }
 main.job-page { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; }
 main.job-page > #job-body { display: contents; }
 main.job-page :is(.doc-main, .doc-side, .doc-wide, .doc-top, #job-status-region) { min-width: 0; }
+#sample-note { margin-bottom: var(--space-6); }
 .job-page h1 { margin: var(--space-3) 0 var(--space-2); font-size: clamp(1.875rem, 1.4rem + 1.7vw, 2.75rem); line-height: 1.12; max-width: 34ch; text-wrap: balance; overflow-wrap: anywhere; }
 .meta-line { list-style: none; display: flex; flex-wrap: wrap; gap: 0 var(--space-3); margin: 0 0 var(--space-6); padding: 0; color: var(--ink-muted); max-width: none; }
 .meta-line li { margin: 0; overflow-wrap: anywhere; }
@@ -1165,8 +1176,8 @@ main.job-page :is(.doc-main, .doc-side, .doc-wide, .doc-top, #job-status-region)
 .doc-end { margin-top: var(--space-5); }
 .need-list { list-style: none; margin: var(--space-1) 0; padding: 0; }
 .doc-main p + p:has(> .act:only-child) { margin-top: 0; }
-.doc-main > section > h2 { margin-bottom: var(--space-2); }
-.doc-main > section > p { margin: 0 0 var(--space-2); }
+:is(.doc-main > section, section.doc-main) > h2 { margin-bottom: var(--space-2); }
+:is(.doc-main > section, section.doc-main) > p { margin: 0 0 var(--space-2); }
 .need-list li { margin: 0; }
 .need-list .act { font-weight: 400; }
 /* What to look at before posting: a ruled row each, its link and one line under it. */
@@ -1312,8 +1323,9 @@ main.job-page :is(.doc-main, #job-status-region) { max-width: var(--column-max);
 .notify-box [aria-disabled="true"] { cursor: default; }
 .guide-list { list-style: none; margin: var(--space-5) 0; padding: 0; border-top: 2px solid var(--accent); }
 .guide-list li { margin: 0; padding: var(--space-4) 0; border-bottom: 1px solid var(--border-subtle); max-width: none; }
-.guide-list p { margin: 0; }
+.guide-list p { margin: 0; text-wrap: balance; }
 .guide-list h2 { margin: 0 0 var(--space-1); }
+.guide-list h2 a { display: inline-flex; align-items: center; min-height: 2.75rem; }
 /* The way back, above the title (templates/_back_link.html). */
 .back-link { margin: var(--space-5) 0 0; }
 .back-link .act { margin-left: -0.2rem; }
@@ -1398,7 +1410,7 @@ main.job-page :is(.doc-main, #job-status-region) { max-width: var(--column-max);
 @media (min-width: 58rem) { .start { grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: clamp(3rem, 6vw, 5.5rem); align-items: start; } .start > .start-sample { margin-top: var(--space-7); } }
 .submit-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); margin-top: var(--space-5); }
 .submit-row .upload-status { margin: 0; }
-.upload-form .vendor-line { margin: var(--space-2) 0 var(--space-4); max-width: 40rem; }
+.upload-form .vendor-line { margin: var(--space-2) 0 var(--space-4); }
 .upload-status { font-weight: 700; }
 .upload-status:empty { display: none; }
 
@@ -1419,7 +1431,7 @@ main.job-page :is(.doc-main, #job-status-region) { max-width: var(--column-max);
 .role-help { color: var(--ink-muted); }
 .field .role-row:hover { border-color: var(--accent-hover); background: var(--accent-tint); }
 .field .role-row:has(input:checked) { border-color: var(--accent); background: var(--accent-tint); }
-.copy-row { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; max-width: 40rem; }
+.copy-row { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; max-width: 40rem; margin-bottom: var(--space-2); }
 /* The address a person copies is a read-only box that wraps, so all of it shows (never one line
    cut off). `field-sizing` grows it to the text where the browser can; `rows` is the fallback. */
 .copy-row textarea { flex: 1 1 16rem; width: auto; min-width: 0; field-sizing: content; resize: none; overflow-wrap: anywhere; }
@@ -1458,7 +1470,9 @@ main.job-page :is(.doc-main, #job-status-region) { max-width: var(--column-max);
   .compare-topic > summary { padding: var(--space-3) 0; }
   .compare-topic-name { font-weight: 700; font-size: var(--step-1); }
   .compare-lead { display: block; margin-top: var(--space-1); font-weight: 400; color: var(--ink-muted); overflow-wrap: anywhere; }
-  .compare-topic[open] .compare-lead { display: none; }
+  .compare-lead strong { color: var(--ink); }
+  .compare-more { display: inline-block; margin-top: var(--space-1); color: var(--accent); font-weight: 400; text-decoration: underline; text-underline-offset: 0.15em; }
+  .compare-topic[open] :is(.compare-lead, .compare-more) { display: none; }
   .compare-topic dl { margin: 0; padding: 0 0 var(--space-4); }
   .compare-topic dt { margin: var(--space-3) 0 var(--space-1); font-weight: 700; }
   .compare-topic dt:first-child { margin-top: 0; }
@@ -1536,7 +1550,7 @@ main.job-page :is(.doc-main, #job-status-region) { max-width: var(--column-max);
 
 .hero { padding-block: clamp(2.5rem, 1.5rem + 3vw, 4rem) var(--space-6); }
 .mode-landing .hero h1 { font-size: var(--step-6); line-height: 1.02; letter-spacing: -0.035em; margin: 0; }
-.hero .lede { margin: var(--space-5) 0 0; max-width: none; text-wrap: pretty; }
+.hero .lede { margin: var(--space-5) 0 0; max-width: 62ch; }
 .hero-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3) var(--space-5); margin: var(--space-5) 0 0; }
 
 /* What a screen reader says, in the page's words: the words that are only there because the web
@@ -1556,7 +1570,7 @@ main.job-page :is(.doc-main, #job-status-region) { max-width: var(--column-max);
 .script-math math { display: inline-block; font-family: "LM Math Hero", var(--font-math); font-size: clamp(1.625rem, 0.1rem + 3vw, 2.125rem); }
 .script-label { display: block; margin-top: var(--space-3); font-size: var(--step--1); line-height: var(--lh-ui); color: var(--ink-muted); }
 .script-pdf .says { color: var(--ink-muted); }
-.script td .hint { margin: var(--space-3) 0 0; font-size: var(--step--1); line-height: 1.5; }
+.script td .hint { max-width: none; margin: var(--space-3) 0 0; font-size: var(--step--1); line-height: 1.5; }
 .script-gap { font-size: 1rem; color: var(--ink-muted); }
 .script td:has([data-saying]) { box-shadow: inset 0 -2px 0 var(--accent); }
 .script-pdf .says[data-saying] { color: var(--ink); }
@@ -1608,10 +1622,9 @@ main.job-page :is(.doc-main, #job-status-region) { max-width: var(--column-max);
 
 .landing-section { margin-top: var(--space-section); }
 .landing-section > :last-child { margin-bottom: 0; }
-.landing-section p { text-wrap: pretty; }
 .mode-landing .landing-section h2:not(.visually-hidden) { margin: 0 0 var(--space-4); font-size: var(--step-4); line-height: 1.1; letter-spacing: -0.02em; }
 .decide { display: grid; gap: var(--space-6); }
-.decide p { max-width: 50ch; text-wrap: balance; }
+.decide p { max-width: 50ch; }
 @media (min-width: 58rem) { .decide { grid-template-columns: minmax(0, 1fr) minmax(0, 34rem); gap: clamp(3rem, 7vw, 6rem); align-items: center; } }
 /* One question as the review screen asks it: a picture made of real text, so the answers in it are
    drawn, not buttons (hidden from a screen reader, which gets the caption). */
@@ -1628,19 +1641,19 @@ main.job-page :is(.doc-main, #job-status-region) { max-width: var(--column-max);
 .example-answers > * { cursor: default; pointer-events: none; }
 
 .big-line { margin: 0; max-width: 26ch; font: 600 var(--step-4)/1.15 var(--font-display); letter-spacing: -0.02em; text-wrap: balance; }
-.landing-section .lede { margin: var(--space-4) 0 var(--space-2); max-width: none; text-wrap: balance; }
+.landing-section .lede { margin: var(--space-4) 0 var(--space-2); max-width: none; }
 /* A term and what it means, one ruled row each. */
 .know { margin: 0; border-top: 2px solid var(--accent); }
 .know > div { display: grid; gap: var(--space-1) var(--space-6); padding: 1.125rem 0; border-bottom: 1px solid var(--border-subtle); }
 .know dt { font-weight: 700; }
-.know dd { margin: 0; max-width: 46rem; text-wrap: pretty; }
+.know dd { margin: 0; }
 .know dd > a { display: inline-block; }
 @media (min-width: 48rem) { .know > div { grid-template-columns: 14rem minmax(0, 1fr); } }
 
 /* A framed page of the document screen (templates/_job_body.html): a rule in the accent and what it
    is. */
 .folio { border-top: 2px solid var(--accent); padding-top: var(--space-3); margin: 0; }
-.folio-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 var(--space-4); margin: 0; font-size: var(--step-0); color: var(--ink-muted); max-width: none; }
+.folio-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 var(--space-4); margin: 0; font-size: var(--step-0); color: var(--ink-muted); max-width: none; }
 .folio .hint { margin: var(--space-3) 0 0; }
 .sheet { background: var(--paper); color: var(--paper-ink); border: 1px solid var(--border-subtle); border-radius: var(--radius-control); padding: var(--space-3); --ink: var(--paper-ink); --ink-muted: var(--paper-ink-muted); --accent: var(--paper-accent); --focus-outline: var(--paper-focus-outline); --focus-halo: var(--paper-focus-halo); }
 
@@ -1675,13 +1688,24 @@ main.job-page :is(.doc-main, #job-status-region) { max-width: var(--column-max);
 .compare-facts dd { margin: 0 0 var(--space-3); }
 .compare-facts ul { margin: 0; }
 
-/* "On this page" (templates/_contents.html): a short ruled list after the opening paragraph, and
-   from 66rem a column of its own beside the text, which stays in view while the page scrolls. */
-.toc { max-width: var(--prose-max); margin: var(--space-5) 0 var(--space-6); padding: var(--space-3) 0; border-block: 1px solid var(--border-subtle); font-size: var(--step-0); }
-.toc-label { margin: 0 0 var(--space-1); font-weight: 700; }
+/* "On this page" (templates/_contents.html): on a phone one closed row that opens the list, with
+   finger-sized links; from 40rem the list itself, ruled, after the opening paragraph; and from
+   66rem a column of its own beside the text, which stays in view while the page scrolls. */
+.toc { margin: var(--space-5) 0 var(--space-6); border-block: 1px solid var(--border-subtle); font-size: var(--step-0); }
+.toc-label { display: none; margin: 0 0 var(--space-1); font-weight: 700; }
+.toc-fold > summary { padding-block: var(--space-3); font-weight: 700; }
 .toc ul { list-style: none; margin: 0; padding: 0; columns: 2 16rem; column-gap: var(--space-5); }
 .toc li { break-inside: avoid; }
-.toc a { display: inline-flex; align-items: center; min-height: 2rem; line-height: 1.3; }
+.toc a { display: inline-flex; align-items: center; min-height: 2.75rem; line-height: 1.3; }
+@media (min-width: 40.01rem) {
+  .toc a { min-height: 2rem; }
+  @supports selector(::details-content) {
+    .toc { padding: var(--space-3) 0; }
+    .toc-label { display: block; }
+    .toc-fold > summary { display: none; }
+    .toc-fold::details-content { content-visibility: visible; display: contents; }
+  }
+}
 @media (min-width: 66rem) {
   main:has(> .toc-rail) { position: relative; padding-inline-end: calc(clamp(1.25rem, 4vw, 2.5rem) + 19rem); }
   .toc-rail { position: absolute; inset-block: var(--space-7) 0; inset-inline-end: clamp(1.25rem, 4vw, 2.5rem); width: 15rem; }
@@ -1691,11 +1715,9 @@ main.job-page :is(.doc-main, #job-status-region) { max-width: var(--column-max);
   .toc a:hover, .toc a:focus-visible { color: var(--accent-hover); text-decoration-color: currentcolor; }
 }
 @media (forced-colors: active) { .toc { border-color: CanvasText; } }
-.retention-table { min-width: 34rem; }
 /* Where a document goes (templates/offices.html): the people and services in order, side by side
    when they fit, with an arrow on the rule from each to the next. */
 .data-path { list-style: none; margin: var(--space-4) 0 var(--space-6); padding: 0; display: grid; gap: var(--space-5); }
-.mode-read main > .data-path { max-width: 52rem; }
 @media (min-width: 36rem) { .data-path { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (min-width: 72rem) { .data-path { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 .data-path li { position: relative; margin: 0; padding-top: var(--space-4); border-top: 2px solid var(--accent); }
@@ -1704,7 +1726,7 @@ main.job-page :is(.doc-main, #job-status-region) { max-width: var(--column-max);
 
 /* Limits: a term and what it is, side by side from 40rem. */
 .limits-list { margin: var(--space-3) 0 var(--space-5); border-top: 2px solid var(--accent); }
-.limits-list > div { display: grid; grid-template-columns: 11rem minmax(0, 1fr); gap: var(--space-1) var(--space-4); padding: var(--space-3) 0; border-top: 1px solid var(--border-subtle); }
+.limits-list > div { display: grid; grid-template-columns: 12rem minmax(0, 1fr); gap: var(--space-1) var(--space-4); padding: var(--space-3) 0; border-top: 1px solid var(--border-subtle); }
 .limits-list > div:last-child { border-bottom: 1px solid var(--border-subtle); }
 .limits-list > div:first-child { border-top: 0; }
 .limits-list dt { font-weight: 700; }
@@ -1743,14 +1765,14 @@ main.job-page :is(.doc-main, #job-status-region) { max-width: var(--column-max);
 /* A page of settings or facts (account, course, share, report, record): each section is a ruled
    row, its name in the left column and what it holds beside it; one column when narrow. */
 .rows { margin-top: var(--space-6); }
-.rows > section { display: grid; grid-template-columns: 14rem minmax(0, 1fr); gap: var(--space-3) var(--space-7); margin: 0; padding: var(--space-6) 0; border-top: 1px solid var(--border-subtle); }
+.rows > section { display: grid; align-items: baseline; grid-template-columns: 14rem minmax(0, 1fr); gap: var(--space-3) var(--space-7); margin: 0; padding: var(--space-6) 0; border-top: 1px solid var(--border-subtle); }
 .rows > section:first-child { border-top: 2px solid var(--accent); }
 section + .rows > section:first-child { border-top: 1px solid var(--border-subtle); }
 .rows > section > h2 { margin: 0; font-size: var(--step-1); }
 .rows > section > * { min-width: 0; }
 .rows > section > div > :first-child, .rows .limits-list, .rows > section > form > :first-child { margin-top: 0; }
 .rows > section > :last-child, .rows > section > div > :last-child { margin-bottom: 0; }
-.rows .limits-list { border-top: 0; }
+.rows .limits-list { border-top: 0; margin-bottom: var(--space-2); }
 .rows .limits-list > div:first-child { padding-top: 0; }
 .rows .limits-list > div:last-child { border-bottom: 0; }
 .rows h3 { margin: var(--space-6) 0 var(--space-2); }
@@ -1773,11 +1795,11 @@ section + .rows > section:first-child { border-top: 1px solid var(--border-subtl
 .starter-row input[type="checkbox"] { width: 1.5rem; height: 1.5rem; margin: 0; }
 .starter-row input[type="text"], .starter-row select { width: 100%; min-height: 2.75rem; }
 @media (max-width: 37.5rem) {
-  .course-table thead { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-  .course-table, .course-table tbody, .course-table tr, .course-table th, .course-table td { display: block; }
-  .course-table tr { padding: var(--space-2) 0; border-bottom: 1px solid var(--border-subtle); }
-  .course-table th, .course-table td { border: 0; padding: var(--space-1) 0; }
-  .course-table td[data-label]::before { content: attr(data-label) ": "; content: attr(data-label) ": " / ""; color: var(--ink-muted); }
+  :is(.course-table, .retention-table) thead { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .course-table, .retention-table, :is(.course-table, .retention-table) tbody, :is(.course-table, .retention-table) tr, :is(.course-table, .retention-table) th, :is(.course-table, .retention-table) td { display: block; }
+  :is(.course-table, .retention-table) tr { padding: var(--space-2) 0; border-bottom: 1px solid var(--border-subtle); }
+  :is(.course-table, .retention-table) th, :is(.course-table, .retention-table) td { border: 0; padding: var(--space-1) 0; }
+  :is(.course-table, .retention-table) td[data-label]::before { content: attr(data-label) ": "; content: attr(data-label) ": " / ""; color: var(--ink-muted); }
 }
 .attach-documents { margin: var(--space-4) 0 0; max-width: var(--prose-max); }
 
@@ -1816,7 +1838,7 @@ section + .rows > section:first-child { border-top: 1px solid var(--border-subtl
 .compact-item .fix-meta { display: none; }
 .list-links { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); margin: var(--space-1) 0 0; }
 .list-links a { display: inline-flex; align-items: center; min-height: 1.75rem; }
-.list-tools { margin: var(--space-2) 0 var(--space-4); border-block: 1px solid var(--border-subtle); }
+.list-tools { margin: var(--space-2) 0; border-top: 1px solid var(--border-subtle); }
 .list-tools > summary { font-weight: 400; }
 .list-pager { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); align-items: center; margin: var(--space-3) 0; }
 .list-pager p { margin: 0; }
@@ -1845,9 +1867,10 @@ section + .rows > section:first-child { border-top: 1px solid var(--border-subtl
 .sign-off .sign-notes dd { min-height: 5rem; }
 
 /* The measured results: a small ruled table, the count first. */
-.results { max-width: var(--prose-max); font-variant-numeric: tabular-nums; border-top: 2px solid var(--accent); }
-.results caption { text-align: start; font-weight: 700; padding: 0 0 var(--space-2); }
+.results { font-variant-numeric: tabular-nums; border-top: 2px solid var(--accent); }
 .results :is(th, td) { text-align: start; vertical-align: top; padding: var(--space-2) var(--space-4) var(--space-2) 0; border-bottom: 1px solid var(--border-subtle); }
 .results thead th { font-size: var(--step--1); color: var(--ink-muted); font-weight: 600; }
 .results tbody th { font-weight: 400; }
 .results tbody td:first-of-type { font-weight: 700; }
+/* The smallest screens: three columns without a word cut in two. */
+@media (max-width: 24rem) { .results { font-size: var(--step--1); } .results :is(th, td) { padding-inline-end: var(--space-3); } }

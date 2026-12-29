@@ -9,7 +9,7 @@ from __future__ import annotations
 import io
 import re
 import zipfile
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 
 import docx
 import pytest
@@ -256,11 +256,10 @@ def test_a_job_that_is_not_done_gives_no_file(web, kind, media):  # noqa: F811
     assert response.status_code == 409 and "Not ready yet" in response.text
 
 
-@pytest.mark.parametrize(("kind", "media"), PARAMS)
-def test_a_job_past_its_retention_time_gives_no_file(web, kind, media):  # noqa: F811
-    job_id = finished_job(web)
-    set_job(web, job_id, retain_until=datetime.now(UTC) - timedelta(minutes=1))
-    assert fetch(web.browser, f"/jobs/{job_id}/download.{kind}").status_code == 404
+@pytest.mark.parametrize("page", ["view", "listen"])
+def test_a_job_that_is_not_done_is_not_shown(web, page):  # noqa: F811
+    waiting = job_id_from(upload(web.browser, make_pdf(1)))
+    assert fetch(web.browser, f"/jobs/{waiting}/{page}").status_code == 409
 
 
 # --------------------------------------------------------------------------- the record

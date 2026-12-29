@@ -24,9 +24,9 @@
   "security": ("/security", "Security"),
   "guides": ("/guides", "Guides"),
   "open-source": ("/terms#open-source", "open source" if frame_mode != "compact" else "Open source"),
-  "openstax": ("https://openstax.org/books/physics/pages/2-3-position-vs-time-graphs", "OpenStax Physics 2.3"),
+  "openstax": ("https://openstax.org/books/physics/pages/2-3-position-vs-time-graphs", "OpenStax Physics\u00a02.3"),
   "feedback": (feedback_href|default(""), feedback_label|default("")),
-  "author": ("https://harishmanoharan.com/?ref=readablestem", "Harish Manoharan"),
+  "author": ("https://harishmanoharan.com/?ref=readablestem", "Harish\u00a0Manoharan"),
 } %}
 {% set marks = {
   "help": ("help", "help-review", "help-latex", "posting"), "pricing": ("pricing",), "security": ("security",),
@@ -53,7 +53,7 @@
     </nav>
     {% if frame_mode != "compact" %}
     <p class="footer-note">Free and {{ link("open-source") }}. Built and maintained by {{ link("author") }}. Examples from
-      {{ link("openstax") }}, CC BY 4.0.{% if feedback_href is defined %} {{ link("feedback") }}{% endif %}</p>
+      {{ link("openstax") }}, CC&nbsp;BY&nbsp;4.0.{% if feedback_href is defined %} {{ link("feedback") }}{% endif %}</p>
     {% endif %}
   </div>
 </footer>

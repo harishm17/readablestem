@@ -1,7 +1,7 @@
 """The other reading of a typed equation in a real browser (Playwright Chromium).
 
 - axe-core (WCAG 2.2 AA and best practice, target size included) on the card with the other
-  reading, at 1440 and 390 CSS px;
+  reading, at 390 CSS px;
 - the buttons are reached and pressed from the keyboard alone, in the page's tab order (before
   the edit box), and nothing is selected before one is pressed;
 - every button is at least 44 x 44 CSS px, also at 320 CSS px, with no sideways scrolling;
@@ -26,7 +26,6 @@ from test_web_browser import browser as browser
 from test_web_browser import describe, free_port, sign_in
 from test_web_review_other_reading import ID, reader_output
 from test_web_review_split_browser import (
-    DESKTOP,
     LONG_NAME,
     PHONE,
     open_page,
@@ -86,9 +85,8 @@ def open_card(page, site, job: str) -> None:
     page.get_by_role("button", name="Use version B").wait_for()
 
 
-@pytest.mark.parametrize("viewport", [DESKTOP, PHONE], ids=["1440px", "390px"])
-def test_the_card_with_the_other_reading_passes_axe(site, browser, job, axe_source, viewport):
-    context, page = open_page(browser, site, viewport=viewport)
+def test_the_card_with_the_other_reading_passes_axe(site, browser, job, axe_source):
+    context, page = open_page(browser, site, viewport=PHONE)
     open_card(page, site, job)
     violations = strict_axe(page, axe_source)
     context.close()

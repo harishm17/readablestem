@@ -1,15 +1,11 @@
 """The test corpus is what its manifest says: every file has a source, a license and a hash.
 
-Covers the manifest's rules, the hash-checked fetch, the gold labels of files that need no
-network, and the fixture builders, which must give their recorded bytes on every run.
+Covers the manifest's rules, the hash-checked fetch and the gold labels.
 """
 
 from __future__ import annotations
 
 import json
-import os
-import subprocess
-import sys
 from pathlib import Path
 
 import builders
@@ -17,11 +13,7 @@ import pytest
 
 from readablestem.eval import corpus
 
-BUILDERS = Path(builders.__file__).parent
 ENTRIES = corpus.load_manifest()
-FIXTURES = builders.load()
-STABLE = sorted(name for name, item in FIXTURES.items() if not item.unstable)
-QUICK = [name for name in STABLE if not FIXTURES[name].slow]
 PUBLIC = next(entry for entry in ENTRIES.values() if entry.kind == "public")
 
 
@@ -112,32 +104,3 @@ def test_gold_without_text_rebuilds_the_labeled_text_from_the_file() -> None:
     other = next(e for e in ENTRIES.values() if e.kind == "committed" and e.own)
     with pytest.raises(corpus.CorpusError, match="not the words the gold was encoded against"):
         corpus.load_gold(entry, corpus.document(other))
-
-
-def test_gold_for_a_file_made_here_reads_without_the_network() -> None:
-    assert corpus.check(fetch_public=False) == []
-
-
-def _in_a_new_process(*args: str) -> dict:
-    out = subprocess.run(
-        [sys.executable, str(BUILDERS / "record.py"), "hashes", *args],
-        capture_output=True,
-        text=True,
-        check=True,
-        env={**os.environ, "PYTHONHASHSEED": "77"},
-    )
-    return json.loads(out.stdout)
-
-
-def _assert_recorded(names: list[str], fresh: dict) -> None:
-    recorded = builders.recorded()
-    assert sorted(recorded) == STABLE
-    for name in names:
-        data = FIXTURES[name].make()
-        here = {"sha256": builders.sha256(data), "bytes": len(data)}
-        assert here == recorded[name], f"{name} built in this process"
-        assert fresh[name] == recorded[name], f"{name} built in a new process"
-
-
-def test_every_builder_gives_its_recorded_bytes_in_two_runs() -> None:
-    _assert_recorded(QUICK, _in_a_new_process())

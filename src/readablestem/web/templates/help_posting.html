@@ -13,8 +13,8 @@
 <p class="lede">Upload the HTML file and link to it where the PDF was. The text, equations and
   pictures are all inside that one file.</p>
 {{ contents([
-  ("canvas-file", "In Canvas"),
-  ("canvas-page", "As a Canvas page"),
+  ("canvas-file", "Canvas: link to the file"),
+  ("canvas-page", "Canvas: make a page to edit"),
   ("cartridge", "Common Cartridge"),
   ("other-systems", "Blackboard, Moodle, D2L"),
   ("main-version", "Keep the PDF second"),
@@ -22,7 +22,8 @@
   ("sources", "Sources")
 ]) }}
 
-<h2 id="canvas-file">In Canvas</h2>
+<h2 id="canvas-file">Canvas: link to the file</h2>
+<p>The simplest way, and students get the whole page as converted.</p>
 <ol class="steps-list">
   <li>In your course, open <strong>Files</strong> and upload the .html file.</li>
   <li>Where the PDF was linked, link the HTML file instead: in a module, or from a page with the
@@ -34,9 +35,9 @@
 <p>In some courses Canvas downloads the file instead of opening it. Students can open the downloaded
   file in any browser.</p>
 
-<h2 id="canvas-page">As a Canvas page</h2>
-<p>If you want a page to edit in Canvas, use the <strong>Canvas (zip)</strong> download. Its pictures
-  are separate files.</p>
+<h2 id="canvas-page">Canvas: make a page to edit</h2>
+<p>Only if you want to change the words in Canvas itself. Use the <strong>Canvas (zip)</strong>
+  download; its pictures are separate files.</p>
 <ol class="steps-list">
   <li>On the document’s page, open <strong>Add a page to paste</strong> beside that download, type
     your course number (the number after /courses/ in your course’s address) and download the
@@ -67,20 +68,20 @@
 <h2 id="main-version">Keep the PDF second</h2>
 <p>Make the HTML the main version. If students also print, link the PDF after it and call it a print
   copy, for example “Week 3 notes (PDF, print copy)”.</p>
-<p>The federal rule for public universities (28 CFR 35.202) allows a separate accessible version only
+<p>The federal rule for public universities (28&nbsp;CFR&nbsp;35.202) allows a separate accessible version only
   when the main one cannot be made accessible for technical or legal reasons. This is guidance, not
   legal advice: your accessibility office can say what your course needs.</p>
 
 <h2 id="listen">Listen to it first</h2>
 <p><strong>Listen to it</strong> on the document’s page plays the student page in your browser’s voice,
-  in the order a screen reader goes through it. <a href="/demo/listen">Try it on the demo</a>.</p>
+  in the order a screen reader goes through it. <a href="/demo/listen">Try it on the&nbsp;demo</a>.</p>
 <p>It is not a screen reader. NVDA, JAWS and VoiceOver each say tables, links and equations in their own
   way, so also try the one your students use. If you choose an online voice, some browsers send the text
   to the company that makes the browser.</p>
 
 <h2 id="sources">Sources</h2>
 <ul>
-  <li><a href="https://www.ecfr.gov/current/title-28/chapter-I/part-35/subpart-H/section-35.202">28 CFR 35.202, conforming alternate versions</a> (Electronic Code of Federal Regulations)</li>
+  <li><a href="https://www.ecfr.gov/current/title-28/chapter-I/part-35/subpart-H/section-35.202">28&nbsp;CFR&nbsp;35.202, conforming alternate versions</a> (Electronic Code of Federal Regulations)</li>
   <li><a href="https://www.ada.gov/resources/2024-03-08-web-rule/">Fact sheet: new rule on the accessibility of web content and mobile apps</a> (ADA.gov, U.S. Department of Justice)</li>
   <li><a href="https://github.com/instructure/canvas-lms/blob/c4912103269a6afa9e6957460b6d2bc6a1d8605f/gems/canvas_sanitize/lib/canvas_sanitize/canvas_sanitize.rb">What Canvas keeps in a page</a> (canvas_sanitize.rb, instructure/canvas-lms)</li>
 </ul>

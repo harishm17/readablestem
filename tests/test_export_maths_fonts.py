@@ -11,15 +11,17 @@ from __future__ import annotations
 
 import re
 
-from test_export_canvas import DEMO, made  # noqa: F401  (made is a fixture)
+from readablestem.pipeline.export_canvas import export_canvas
+from test_export_canvas import COURSE, FOLDER, source_html
 
 
 def math_tags(html: str) -> list[str]:
     return re.findall(r"<math\b[^>]*>", html)
 
 
-def test_every_equation_names_the_maths_font_stack_in_both_versions(made):  # noqa: F811
-    html, export = made
+def test_every_equation_names_the_maths_font_stack_in_both_versions():
+    html = source_html("demo")
+    export = export_canvas(html, title="Doc", folder=FOLDER, course_number=COURSE)
     for page in (export.index_html, export.page_html):
         if page is None:
             continue

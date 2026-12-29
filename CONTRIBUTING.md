@@ -30,7 +30,7 @@ is.
   private helpers and permutations of the same path do not get tests.
 - **Workflow tests** (`tests/workflows`, marked `workflow`) follow a person through the
   app on a corpus file. One file per workflow, `test_wfNN_<name>.py`; one test per thing
-  the person gets, named for it (`test_the_student_file_has_one_top_heading`). A test reads
+  the person gets, named for it (`test_no_character_is_left_unreadable`). A test reads
   what the person gets through a parser (the student HTML, a page of the app), never by
   searching raw HTML. It converts only files of the corpus manifest, from recorded
   answers. A test that an open finding makes false is marked `@harness.finding("F-nnn")`,

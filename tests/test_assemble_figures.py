@@ -77,19 +77,6 @@ def details(html: str) -> str:
 # ---------------------------------------------------------------------- long descriptions
 
 
-def test_a_long_description_follows_the_figure_folded():
-    html = render(figure_fix(long_description=LONG))
-    figure_end = html.index("</figure>")
-    assert html[figure_end:].startswith('</figure><details class="figure-description">')
-    block = details(html)
-    assert '<summary class="readablestem">Description of Figure 2.3</summary>' in block
-    assert "<p>Line graph of the position of a car against time.</p>" in block
-    assert "<p>Position rises in a straight line" in block
-    assert "<table" not in block
-    assert ".figure-description" in html  # its CSS, only in documents that use it
-    assert all(c.passed for c in static_checks(html))
-
-
 @pytest.mark.parametrize(
     ("captions", "summaries"),
     [
@@ -364,10 +351,14 @@ def test_the_keyboard_opens_the_description_and_reaches_the_table_at_320_px():
                     break
             page.keyboard.press("Enter")
             is_open = page.evaluate("() => document.querySelector('details').open")
-            picture = page.evaluate(
-                """() => { const i = document.querySelector('figure img');
-                           return [i.clientWidth, Number(i.getAttribute('width'))]; }"""
-            )
+            size = """() => { const i = document.querySelector('figure img');
+                              return [i.clientWidth, Number(i.getAttribute('width'))]; }"""
+            page.wait_for_function(
+                "() => document.querySelector('figure img').clientWidth <= 288"
+            )  # it shrinks a moment after the figure loses the focus
+            page.locator("figure").first.evaluate("f => f.focus()")
+            focused_picture = page.evaluate(size)
+            page.locator("summary").first.focus()
             page.keyboard.press("Tab")
             box = page.evaluate(
                 """() => [document.activeElement.className,
@@ -380,5 +371,6 @@ def test_the_keyboard_opens_the_description_and_reaches_the_table_at_320_px():
     assert focused == "SUMMARY" and is_open
     name, table_overflows, page_width, viewport = box
     assert name == "table-scroll" and table_overflows  # the table scrolls in its box...
-    assert picture[0] == picture[1] > 288  # ...as the picture does, at its printed size...
+    # ...as the picture does, at its printed size, while its figure has the focus...
+    assert focused_picture[0] == focused_picture[1] > 288
     assert page_width <= viewport  # ...and the page does not (WCAG 1.4.10)

@@ -1,12 +1,12 @@
 {% extends "base.html" %}
 {% block body_class %}mode-read{% endblock %}
 {% block title %}Guides{% endblock %}
-{% block description %}Guides from ReadableSTEM: what the ADA Title II web rule asks of STEM course materials, and how ReadableSTEM compares with Mathpix, Aelira, general chatbots and LaTeXML.{% endblock %}
+{% block description %}Guides from ReadableSTEM: what the ADA Title II web rule asks of STEM course materials, and which of ReadableSTEM, Mathpix, Aelira and LaTeXML fits a course file.{% endblock %}
 {% block content %}
 {# The list of /guides/<slug> pages (web/seo.py GUIDES). Add a guide there and it appears
    here, in the sitemap and in llms.txt. #}
 <h1>Guides</h1>
-<p class="lede">For instructors and accessibility staff. Each names its sources.</p>
+<p class="lede">For instructors and accessibility staff. Each guide names its sources.</p>
 <ul class="guide-list">
   {% for g in guides %}
   <li>

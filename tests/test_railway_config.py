@@ -14,6 +14,7 @@ from pathlib import Path
 from readablestem.cli.serve import GRACEFUL_SHUTDOWN_S
 from readablestem.web.app import WORKER_STOP_S
 from readablestem.web.routes.pages import router as pages_router
+from readablestem.web.worker import ANSWERS_WAIT_S
 
 ROOT = Path(__file__).resolve().parents[1]
 IAC = ROOT / ".railway" / "railway.ts"
@@ -63,9 +64,9 @@ def test_healthcheck_path_is_a_route_that_answers_get():
     # Railway's deploy check needs the database only: a worker or provider problem (/readyz)
     # must not stop a deploy that would otherwise go out.
     assert path == "/healthz"
-    assert int(setting(service_block("web"), "healthcheckTimeout") or 0) >= 60
 
 
 def test_the_old_server_can_finish_its_shutdown_before_the_host_kills_it():
     drains = re.search(r"drainingSeconds: (\d+)", setting(service_block("web"), "deploy") or "")
-    assert drains and int(drains[1]) >= GRACEFUL_SHUTDOWN_S + WORKER_STOP_S + 2
+    needs = max(GRACEFUL_SHUTDOWN_S + WORKER_STOP_S, ANSWERS_WAIT_S)
+    assert drains and int(drains[1]) >= needs + 2

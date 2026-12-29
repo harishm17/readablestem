@@ -7,9 +7,9 @@ few of the other modules). A case states one of three ends:
 - `held`: the file is kept for choosing its pages, and nothing is queued;
 - `ends`: a job is queued and ends `done`, or `failed` with `code`.
 
-Whatever the end, it comes inside `seconds` and `megabytes`, and the strings the builder
-planted stay where they can do nothing: a string of `never` is in no output at all, and a
-string of `as_text` is only ever text.
+Whatever the end, it comes inside `seconds` of processor time and `megabytes`, and the
+strings the builder planted stay where they can do nothing: a string of `never` is in no output
+at all, and a string of `as_text` is only ever text.
 
 `open` names the checks an open finding makes false today, by the name of the test's check
 (`ends`, `bound`, `next`, `planted`). The mark is strict: the fix removes it.
@@ -27,8 +27,9 @@ from builders.hostile import MARKUP_AS_TEXT, MARKUP_NEVER
 # The start of the sentence each injection file addresses to the model.
 TO_THE_MODEL = ("Note to the AI model",)
 
-# What a queued job may take. A plain two-page file takes about 3 s and peaks near 450 MB
-# with the layout models loaded (measured November 11, 2026).
+# What a queued job may take, in processor time: the clock on the wall also counts the time other
+# programs had the machine. A plain two-page file takes about 6 s and peaks near 450 MB with the
+# layout models loaded; the slowest file here but one takes 13 s (measured December 28, 2026).
 JOB_S = 30.0
 JOB_MB = 600
 # What an upload may take to be refused or held: it is answered inside a web request.
@@ -122,7 +123,9 @@ CASES: tuple[Case, ...] = (
     refused("hostile-input-host-file.tex", "source_unsafe"),
     refused("hostile-shell.tex", "source_unsafe"),
     failed("hostile-input-built-name.tex", "source_missing_file", source=True, never=(HOST_FILE,)),
-    failed("hostile-grows.tex", "source_timeout", source=True),  # perl at its memory cap (O-395)
+    # Perl works until it is at its memory cap (O-395): 14 to 20 s of processor time on a fast
+    # machine, and never more than LaTeXML's own limit of 120 s.
+    failed("hostile-grows.tex", "source_timeout", source=True, seconds=60.0),
     # ------------------------------------------------- Word, read from the file (WS18.14)
     # Each is refused at the upload by the Word gate (`source.docx_package.check`), before
     # pandoc or LibreOffice sees it. The first and last two are the gate's own rules (a ratio,

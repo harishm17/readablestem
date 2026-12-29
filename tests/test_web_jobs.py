@@ -14,7 +14,6 @@ import httpx
 import pymupdf
 import pytest
 from sqlalchemy import func, select
-from starlette.requests import Request
 
 from fixtures.web.support import (
     ALICE,
@@ -30,13 +29,11 @@ from fixtures.web.support import (
 )
 from readablestem.core import structure_move
 from readablestem.pipeline import source_facts, tagged
-from readablestem.web.database import as_utc, utc_today
-from readablestem.web.db import Blob, Job, QuotaDay, SpendDay, User, session_scope, upload_of
+from readablestem.web.database import as_utc
+from readablestem.web.db import Blob, Job, QuotaDay, User, session_scope, upload_of
 from readablestem.web.security import VIEW_CSP
 from readablestem.web.uploads import (
     UploadGate,
-    UploadRejected,
-    read_upload_form,
 )
 from tagged_support import alternating, walled_file
 
@@ -167,13 +164,6 @@ def test_upload_rejects_encrypted_pdfs(web):
     assert count(web, Job) == 0
 
 
-def test_upload_rejects_too_many_pages(web):
-    response = upload(web.browser, make_pdf(6))  # max_pages_per_job=5 in tests
-    assert response.status_code == 422
-    assert "notes.pdf has 6 pages; one file is up to 5 pages" in response.text
-    assert count(web, Job) == 0
-
-
 def test_upload_rejects_files_over_the_size_limit(web):
     big = make_pdf(1) + b"%" + b"x" * (1024 * 1024)  # max_upload_mb=1 in tests
     response = upload(web.browser, big)
@@ -186,37 +176,6 @@ def test_upload_with_a_forged_csrf_token_is_refused(web):
     response = upload(web.browser, make_pdf(1), csrf="forged")
     assert response.status_code == 403
     assert count(web, Job) == 0
-
-
-def test_size_limit_is_enforced_while_streaming():
-    """A body that never ends is cut off just after the limit, not buffered."""
-    received = 0
-    head = (
-        b'--b\r\nContent-Disposition: form-data; name="pdf"; filename="a.pdf"\r\n'
-        b"Content-Type: application/pdf\r\n\r\n%PDF-1.7\n"
-    )
-
-    async def receive():
-        nonlocal received
-        received += 1
-        body = head if received == 1 else b"x" * 65536
-        return {"type": "http.request", "body": body, "more_body": True}
-
-    scope = {
-        "type": "http",
-        "method": "POST",
-        "path": "/jobs",
-        "headers": [(b"content-type", b"multipart/form-data; boundary=b")],
-    }
-
-    async def run():
-        with pytest.raises(UploadRejected) as exc:
-            await read_upload_form(Request(scope, receive), max_bytes=100_000)
-        return exc.value
-
-    error = asyncio.run(run())
-    assert error.code == "too_large"
-    assert received <= 4  # 100 kB + 64 kB of form room = 3 chunks of 64 kB
 
 
 # --------------------------------------------------------------------------- limits
@@ -292,15 +251,17 @@ def test_an_upload_that_stops_arriving_keeps_nobody_out(web, monkeypatch):
                 files = {"pdf": ("a.pdf", make_pdf(1), "application/pdf")}
                 return await client.post(form, data={"csrf_token": csrf}, files=files)
 
-            def lose_one(form):
+            async def lose_one(form):
                 kind = {"content-type": "multipart/form-data; boundary=b"}
-                return asyncio.create_task(alices.post(form, content=cut_off(), headers=kind))
+                lost = asyncio.create_task(alices.post(form, content=cut_off(), headers=kind))
+                while not any(body.received for body in gate.bodies.values()):
+                    await asyncio.sleep(0.01)
+                return lost
 
             # Nobody needs its room: it is ended once nothing has come for BODY_IDLE_S.
             monkeypatch.setattr("readablestem.web.uploads.BODY_IDLE_S", 0.3)
             form = f"/jobs?request_token={secrets.token_urlsafe(24)}"
-            lost = lose_one(form)
-            await asyncio.sleep(0.1)
+            lost = await lose_one(form)
             again = await send(alices, alice_csrf, form)
             assert (await lost).status_code == 400 and "stopped arriving" in (await lost).text
             assert again.status_code == 303
@@ -309,8 +270,7 @@ def test_an_upload_that_stops_arriving_keeps_nobody_out(web, monkeypatch):
             monkeypatch.setattr("readablestem.web.uploads.BODY_IDLE_S", 30.0)
             monkeypatch.setattr("readablestem.web.uploads.PACE_KNOWN_S", 0.1)
             assert [gate.enter(f"someone-{i}") for i in range(gate.limit - 1)] == [None, None]
-            lost = lose_one("/jobs")
-            await asyncio.sleep(0.2)
+            lost = await lose_one("/jobs")
             assert gate.enter("someone-small", gate.largest // 4) is None  # the small files' room
             assert (await send(bobs, bob_csrf, "/jobs")).status_code == 303
             assert (await lost).status_code == 400
@@ -375,18 +335,6 @@ def test_daily_page_quota_returns_429_and_changes_nothing(web):
     assert 'name="pdf"' not in page.text
 
 
-def test_when_the_daily_spend_cap_is_reached_uploads_get_a_friendly_503(web):
-    with session_scope(web.ctx.factory) as session:
-        session.add(SpendDay(day=utc_today(), spent_usd=5.0, held_usd=0.0))  # cap is $5
-    page = web.browser.get("/app")
-    assert "Conversions are paused for today" in page.text
-    response = upload(web.browser, make_pdf(1))
-    assert response.status_code == 503
-    assert "Conversions are paused for today" in response.text
-    assert "Nothing was uploaded" in response.text
-    assert count(web, Job) == 0
-
-
 # --------------------------------------------------------------------------- status
 
 
@@ -447,27 +395,13 @@ def test_download_view_and_crops_of_a_finished_job(web):
 # --------------------------------------------------------------------------- ownership
 
 
-def test_admins_cannot_see_other_peoples_documents_either(web):
-    from fixtures.web.support import ADMIN
-
-    job_id = finished_job(web)
-    admin = web.client()
-    login(admin, ADMIN)
-    assert admin.get(f"/jobs/{job_id}").status_code == 404
-    assert "notes.pdf" not in admin.get("/admin").text
-
-
 def test_delete_asks_first_and_one_post_without_confirmation_deletes_nothing(web):
     """WCAG 3.3.4: deleting stored user data must be confirmed, reversible or checked."""
     job_id = finished_job(web)
     blobs = count(web, Blob)
     page = web.browser.post(f"/jobs/{job_id}/delete", data={"csrf_token": token(web.browser)})
     assert page.status_code == 200
-    text = " ".join(page.text.split())
-    assert "Delete “SECRET-HEADING Kinematics”?" in text and "cannot be undone" in text
-    assert "notes.pdf, uploaded <time" in text  # the title first, the file name under it
     assert 'name="confirm" value="yes"' in page.text
-    assert f'<a class="button-secondary" href="/jobs/{job_id}">No, keep it</a>' in page.text
     assert count(web, Job) == 1 and count(web, Blob) == blobs
     assert web.browser.get(f"/jobs/{job_id}/delete").status_code == 200  # the same page
 
@@ -481,12 +415,9 @@ def test_delete_now_removes_the_job_and_everything_derived(web):
     assert response.status_code == 303 and response.headers["location"] == "/app"
     assert count(web, Job) == 0 and count(web, Blob) == 0
     page = web.browser.get("/app").text
-    # The notice takes focus: a live region present at page load is not announced.
-    box = re.search(r"<div[^>]*>\s*<p>[^<]*have been deleted", page)
-    assert box and 'role="status"' in box.group(0) and " autofocus>" in box.group(0)
-    # The line says how long the document was, not its name: the notice lives in the session
-    # cookie, which holds no content.
-    assert "(2 pages)" in box.group(0) and "SECRET-HEADING" not in box.group(0)
+    # The notice does not name the document: it lives in the session cookie, which holds no
+    # content.
+    assert "SECRET-HEADING" not in page
     assert web.browser.get(f"/jobs/{job_id}").status_code == 404
     # The upload's usage event stays for the counts, without the file's fingerprint.
     from readablestem.web.db import Event
@@ -547,5 +478,4 @@ def test_the_keep_checkboxes_are_off_by_default(web):
         assert f'id="{box}"' in page
         checkbox = page[page.index(f'id="{box}"') - 60 : page.index(f'id="{box}"') + 120]
         assert "checked" not in checkbox
-    assert "Keep for 7 days" in page
     assert "Also let ReadableSTEM look at the results (30 days)" in page

@@ -560,12 +560,15 @@ leases end now so another run requeues them immediately instead of after two min
 takes no new connection and lets the requests under way finish for at most 25 seconds
 (`GRACEFUL_SHUTDOWN_S`), so an upload that a deploy meets half way is still taken and the new deployment converts
 it; one that needs longer ends in a server error and has to be sent again. The app's shutdown then
-makes sure both workers are stopped (3 seconds in all). With nothing under way the process is gone in under a
-second. When the two numbers change, `drainingSeconds` is raised first and lowered last. If the process is killed before the lease is
-ended, the lease runs out and the job is requeued by the next worker. The requeued job restarts
-from the beginning on another attempt (three attempts end in `lease_expired`; a worker that
+makes sure both workers are stopped (3 seconds in all) and waits for the answers to the model requests already sent, at
+most until 25 seconds after the signal (`worker.ANSWERS_WAIT_S`): they are paid for, so the document's row and the day's
+books get their price and the next conversion of the document gets the answers. With nothing under way the process is gone in under a
+second. When these numbers change, `drainingSeconds` is raised first and lowered last. If the process is killed before the lease is
+ended, the lease runs out and the job is requeued by the next worker. The requeued job starts
+again on another attempt, which asks only for the pages it has no answer to (three attempts end in `lease_expired`; a worker that
 shut down cleanly gives its attempt back, up to 3 times for each try). Look for
-`sigterm_received`, `job_cancelled reason=shutdown` and `worker_stopped` in the logs. A conversion
+`sigterm_received`, `job_cancelled reason=shutdown`, `worker_stopped` and `answers_waited_for` (how many
+requests, how many of them were `left` unanswered, and the seconds) in the logs. A conversion
 runs in a child process (below): cancelling it kills the child within 0.2 seconds, so shutdown
 leaves nothing running.
 `tests/test_web_health.py` starts a real server, sends SIGTERM while a slow request is under way, and checks that
@@ -865,8 +868,7 @@ pull request already passed on the same tree ([development.md](development.md), 
 | `tested` | On a push to `main`, whether the merged pull request's run passed on exactly this tree. If so, only `static` on 3.14 runs; if it cannot tell, everything runs |
 | `static` (3.12, 3.14) | `ruff check`, `ruff format --check`, `ty check src`, `scripts/dead_code.py` (no function, class, method or property of the package without a caller in `src` or `scripts`; tests do not count), a compile of every Python file and an import of every module |
 | `pytest` (shards) | `pytest -n logical --shard i/6` on Python 3.12, the version production runs (offline, parallel; Postgres tests use the embedded server). Python 3.14 gets the `static` checks only. Rules and sharding: [development.md](development.md), "CI" |
-| `shard-coverage` | Every collected test ran in exactly one shard, and every route of the app gave some test its own answer (not only a refusal) |
-| `ci-passed` | Fails if any other job failed, was cancelled, or was skipped without `tested` saying so; the one check to require in branch protection |
+| `ci-passed` | Fails if any other job failed, was cancelled, or was skipped without `tested` saying so; also if a collected test ran in no shard or in two, or a route of the app gave no test its own answer (only refusals); the one check to require in branch protection |
 | `postgres` | `alembic upgrade head` and `alembic check` (models match migrations), then `pytest -m postgres`, against a Postgres 18 service container (the major the backup image uses). Zero collected tests fails the job |
 | `browser` | `pytest -m browser -n 3 --dist loadfile --shard i/4` (four jobs) with Playwright Chromium (axe-core checks); the browsers and axe-core are cached; zero collected tests fails the job |
 | `dependency-audit` | `pip-audit` over the exported lock (all groups and extras); any known vulnerability fails the job. An unfixable one needs a commented ignore entry in the workflow |

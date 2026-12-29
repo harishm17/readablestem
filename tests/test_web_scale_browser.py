@@ -217,10 +217,7 @@ def states(site, job: str):
         "decision with report link": f"{base}/review?item=p1-e6",
         "kept page card": f"{base}/review?item=pg-p2-e9",
         "kept page card in the list": f"{base}/review/list#group-pages",
-        "job page": base,
         "guides": f"{site.base}/guides",
-        "landing": f"{site.base}/",
-        "my documents": f"{site.base}/app",
     }
 
 

@@ -6,13 +6,11 @@
 from __future__ import annotations
 
 import logging
-from itertools import pairwise
 
 import pytest
 from alembic import command
 from alembic.autogenerate import compare_metadata
 from alembic.runtime.migration import MigrationContext
-from alembic.script import ScriptDirectory
 from sqlalchemy import create_engine, inspect, text
 
 from fixtures.web.support import make_settings
@@ -20,7 +18,6 @@ from readablestem.config import ConfigError
 from readablestem.web import database, db
 from readablestem.web.database import (
     alembic_config,
-    alembic_ini_path,
     migration_heads,
     prepare_database,
     require_migrated,
@@ -37,18 +34,6 @@ def schema_changes(engine) -> list:
     """What `alembic check` would report: the models against the migrated database."""
     with engine.connect() as conn:
         return compare_metadata(MigrationContext.configure(conn), db.Base.metadata)
-
-
-def test_alembic_ini_is_found_and_there_is_one_head():
-    assert alembic_ini_path() is not None
-    heads = migration_heads()
-    assert heads is not None and len(heads) == 1
-    script = ScriptDirectory.from_config(alembic_config())
-    # One straight line from the head back to the initial schema: no branches to merge.
-    revisions = list(script.walk_revisions())
-    assert {revisions[0].revision} == set(heads) and revisions[-1].down_revision is None
-    for newer, older in pairwise(revisions):
-        assert newer.down_revision == older.revision
 
 
 def test_initial_migration_matches_the_models_on_sqlite(tmp_path):

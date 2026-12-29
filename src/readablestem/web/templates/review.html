@@ -416,7 +416,7 @@
 
 {% macro list_tools() %}
 <details class="list-tools" id="list-tools"{% if decision_filter.active %} open{% endif %}>
-  <summary>Sections{% if remaining > 1 %}, filter{% endif %}{% if bulk_offers %} and accepting many at once{% endif %}</summary>
+  <summary>{% if bulk_offers %}Sections{% if remaining > 1 %}, filter{% endif %} and accepting many at once{% elif remaining > 1 %}Sections and filter{% else %}Sections{% endif %}</summary>
   <nav class="review-toc" aria-labelledby="review-toc-title">
     <h3 id="review-toc-title">Sections</h3>
     <ul>

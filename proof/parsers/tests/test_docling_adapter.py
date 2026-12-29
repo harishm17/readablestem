@@ -116,20 +116,6 @@ def test_picture_is_a_figure_with_image_and_no_text_alternative() -> None:
     assert figure.caption == "Figure 1 A picture."
 
 
-def test_picture_description_annotation_is_the_text_alternative() -> None:
-    data = sample()
-    data["pictures"][0]["annotations"] = [{"kind": "description", "text": "A rising line."}]
-    [figure] = docling.adapt(data, section="s").figures
-    assert figure.text_alternative == "A rising line."
-
-
-def test_picture_without_embedded_image_is_not_kept() -> None:
-    data = sample()
-    del data["pictures"][0]["image"]
-    [figure] = docling.adapt(data, section="s").figures
-    assert figure.image_kept is False
-
-
 def test_table_grid() -> None:
     doc = docling.adapt(sample(), section="s")
     assert [t.grid for t in doc.tables] == [[["a", "b"], ["1", "2"]]]

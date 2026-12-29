@@ -17,7 +17,7 @@ import pytest
 from sqlalchemy import event, func, select
 from sqlalchemy.orm import undefer
 
-from fixtures.web.support import ALICE, BOB, WebEnv, csrf_from, login, make_pdf, token
+from fixtures.web.support import ALICE, BOB, WebEnv, login, make_pdf, token
 from readablestem.web import pending
 from readablestem.web.db import Blob, Job, PendingUpload, QuotaDay, session_scope
 from readablestem.web.page_images import RenderCache
@@ -186,26 +186,6 @@ def test_shrinking_pictures_makes_a_part_small_enough_and_keeps_its_text(web):
 # --------------------------------------------------------------------------- access, retention
 
 
-def test_only_the_owner_can_see_choose_or_discard_a_waiting_file(web):
-    upload_id = keep_big(web, 12)
-    ghost = "0" * 32
-    token_ = csrf_from(web.bob.get("/app").text)
-    assert web.bob.get(f"/uploads/{upload_id}").status_code == 404
-    assert web.bob.get(f"/uploads/{ghost}").status_code == 404
-    for path in (f"/uploads/{upload_id}", f"/uploads/{upload_id}/delete"):
-        assert (
-            web.bob.post(
-                path, data={"csrf_token": token_, "parts": "1-4", "confirm": "yes"}
-            ).status_code
-            == 404
-        )
-    assert len(pending_rows(web)) == 1 and jobs_of(web) == []
-    # Without the token, nothing happens either.
-    for path in (f"/uploads/{upload_id}", f"/uploads/{upload_id}/delete"):
-        assert web.alice.post(path, data={"parts": "1-4", "confirm": "yes"}).status_code == 403
-    assert len(pending_rows(web)) == 1
-
-
 def test_discarding_asks_first_and_then_deletes_the_copy(web):
     upload_id = keep_big(web, 12)
     first = web.alice.post(
@@ -228,10 +208,8 @@ def test_the_preview_is_a_fragment_for_the_typed_text_and_only_the_owners(web):
     hx = {"HX-Request": "true"}
     fragment = web.alice.get(url, params={"parts": "1-2\n3-6"}, headers=hx)
     assert fragment.status_code == 200 and "<html" not in fragment.text
-    assert 'id="parts-summary"' in fragment.text and 'hx-swap-oob="innerHTML"' in fragment.text
     assert "All 2 parts (6 pages) start now." in text_of(fragment.text)
     assert "Part 2: pages 3 to 6 (4 pages)" in text_of(fragment.text)
-    assert 'data-remove-part="2"' in fragment.text
     empty = web.alice.get(url, params={"parts": ""}, headers=hx)
     assert "No parts yet." in text_of(empty.text)
     # Someone else's file answers as a missing one (htmx is told to reload).

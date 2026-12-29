@@ -487,8 +487,8 @@ What the two layers cover:
   made 411 children). The supervisor therefore checks the program's tree every 0.05 s and, over
   the allowance (`Limits.task_bound`), writes the step `over_tasks`, kills and reaps the tree and
   ends; the caller's poll (0.1 s) checks the same as a backstop (`Outcome.over_tasks`). The probe
-  checks it (`sandbox_task_growth`: 120 threads exist while the limit is worked out and go a
-  second later, then the program tries 60 children). So the task count that `sandbox_total_bound_mb`
+  checks it (`sandbox_task_growth`: 120 threads exist while the limit is worked out and go once
+  the program runs, which then makes up to 60 children). So the task count that `sandbox_total_bound_mb`
   assumes holds after the next check, not within it: in the 0.05 s before the supervisor looks, a
   program that has been waiting for that room can make as many tasks as the room allows (the
   review's probe: 411), each limited to 512 MB of address space and, together, to the group memory
@@ -674,9 +674,10 @@ So a compromised child can do what a conversion of that document could: ask for 
 the job's spend caps (only models the deployment is configured with, only the steps' own
 schemas, a bounded number of requests, bounded frames), and return a result; and it can read
 what the system trees, the interpreter's folders and the model folder hold (no keys are kept in
-files). From 2027-01-04 (`step_cache.ANSWERS_KEPT_FROM`) it can also leave a false answer for a page it
-can predict exactly, picture and text, and a later document of the same person that has that page would
-take it. The exposure that remains is the model request itself (a compromised child could choose
+files). The answers kept about whole pages are not its to write: the web process keeps the model's own
+answer, under the key it works out itself from the request it sent (`isolated_convert._hold_answer`),
+and the child says only which question's answer to keep or to drop. For that key the web process decodes the
+request's pictures, one at a time and under the pixel budget. The exposure that remains is the model request itself (a compromised child could choose
 its text and images) and what is listed under "Residual risks, accepted for the beta".
 `test_audit_uploads.py` feeds it a decompression bomb, a page tree that points at itself, a
 page count that lies, a page a million points wide, a stream length past the end of the file,

@@ -36,7 +36,7 @@
 
 <div class="rows">
 <section aria-labelledby="add-heading">
-  <h2 id="add-heading">{{ "Add a course" if courses else "Add your first course" }}</h2>
+  <h2 id="add-heading">{{ "Add a course" if courses else "Your first course" }}</h2>
   <div>
   {% if courses|length >= max_courses %}
   <p>You have {{ max_courses }} courses, the most allowed. Delete one to add another.</p>

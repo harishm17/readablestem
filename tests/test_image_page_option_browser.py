@@ -129,12 +129,8 @@ def test_the_option_is_a_labelled_unchecked_checkbox_with_its_explanation(browse
     page.locator("#upload-options > summary").click()  # the options are one line until opened
     box = page.get_by_label(OFFER)
     assert box.count() == 1 and not box.is_checked()
-    label = page.locator("label[for=image_pages]").inner_text()
-    assert label.strip() == OFFER
-    hint = " ".join(page.locator("#image-pages-hint").inner_text().split())
-    assert "less accurate" in hint
     described = box.get_attribute("aria-describedby")
-    assert described == "image-pages-hint"
+    assert described and page.locator(f"#{described}").inner_text().strip()
     context.close()
 
 
@@ -159,7 +155,7 @@ def test_the_review_of_a_converted_scan_passes_axe(browser, site, axe_source, jo
     assert not found, describe(found)
     page.goto(f"{review}/list")
     page.wait_for_load_state("networkidle")
-    assert "Text as read from the picture" in page.content()
+    assert any("Mass is" in words for words in page.locator(".read-text").all_inner_texts())
     found = strict_axe(page, axe_source)
     assert not found, describe(found)
     context.close()

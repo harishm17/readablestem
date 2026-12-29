@@ -765,7 +765,7 @@ NOTICE_MESSAGES: dict[str, str] = {
         "Pages where the reading and the PDF's own text differ in a word, number or sign: "
         "{count}. Missing words were put back. Each place is listed on its page, for you only."
     ),
-    "reader_noted": "Notes for you on this page: {count}. Students do not see them.",
+    "reader_noted": "Notes for you ({count}). Students do not see them.",
     "reader_noted_exam": (
         "This looks like an exam or quiz but was not converted as one, so a figure description "
         "may give an answer away. If students will be tested with it, change the exam or quiz "

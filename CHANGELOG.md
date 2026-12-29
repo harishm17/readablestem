@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased, render 22: figures on a phone
+
+- On a phone a figure wider than the screen is shown whole. Tapping it, or reaching it with the Tab key, shows it full
+  size, and it scrolls sideways as before.
+- A finished document names the table with no headers above the download and links to it. A table whose page shows
+  none is told apart from one whose headers were not marked.
+
 ## Pipeline 0.5.45, render 21, speech 12 (2026-12-28): whole files read from start to end
 
 - The lines of one worked equation are “line 1, line 2”, no longer “row 1, row 2”, so a derivation does not
@@ -34,6 +41,10 @@
 - From 4 January 2027, pages that are the same as in another document you still have here are not read again, so a
   corrected version is read only on the pages that changed. The very same file, uploaded again
   while the first is still here, is read afresh.
+- On the site, a document that was converting while the site was updated costs what its pages cost. What was set aside
+  for the pages being read at that moment used to stay on the document as spent, and those pages were read and
+  paid for twice, so a long document could reach its limit before its last pages. An answer that has not come
+  when the new server reaches its page, or 25 seconds after the update, is still asked for again.
 - On the site, a document of many large phone photographs no longer loses pages. Where a page was saved at one point a
   pixel, some were kept only as pictures (“could not be read this time”), because several were drawn at once and memory
   ran out. On the command line, `convert` needs much less memory for such a file.
