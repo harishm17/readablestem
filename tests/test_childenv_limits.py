@@ -55,3 +55,17 @@ def test_a_child_that_never_stops_writing_is_ended_before_it_fills_this_process(
         sandbox.run_confined(command, child_env(), b"", 60, max_output=4 << 20)
     with pytest.raises(uploads.UploadRejected, match="office_failed"):
         uploads._office_child(command, b"", 60, max_output=4 << 20)
+
+
+@pytest.mark.parametrize(
+    "read",
+    [
+        lambda: uploads.check_word_isolated(b"PK"),
+        lambda: uploads._run_office_child(b"PK", "/usr/bin/soffice", 60),
+    ],
+    ids=["check", "convert"],
+)
+def test_an_office_child_that_dies_without_an_answer_refuses_the_file(monkeypatch, read):
+    monkeypatch.setattr(sys, "executable", "/bin/true")
+    with pytest.raises(uploads.UploadRejected, match="office_failed"):
+        read()

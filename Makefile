@@ -88,8 +88,8 @@ heldout-verify:
 
 # The public proof (docs/proof.md). The recorded run was made with the pipeline as it was at
 # PROOF_TAG, and only that pipeline replays it: the commands PROOF.md names run at the tag, and
-# here they say so. CI replays it at the tag weekly (.github/workflows/proof.yml, job replay);
-# tests/test_proof_pin.py keeps the names equal. `make proof-check` works on every commit.
+# here they say so. CI replays it at the tag weekly (.github/workflows/proof.yml, job replay),
+# which names the tag too: change both together. `make proof-check` works on every commit.
 #   SET=<id>       another proof set of proof/sets/
 #   BUNDLE=<dir>   another copy of the recorded run
 PROOF_TAG = proof-heldout-2026-10

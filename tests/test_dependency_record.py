@@ -12,6 +12,7 @@ import shutil
 import subprocess
 import sys
 import tomllib
+from functools import cache
 from pathlib import Path
 
 import pytest
@@ -106,9 +107,11 @@ def test_the_command_line_starts_with_only_the_packages_of_the_image():
     assert done.returncode == 0, done.stderr[-2000:]
 
 
-def importers(module: str) -> set[str]:
+@cache
+def imports_by_module() -> dict[str, set[str]]:
+    """Each module src/readablestem imports, with the files that import it."""
     source = ROOT / "src" / "readablestem"
-    found = set()
+    found: dict[str, set[str]] = {}
     for path in source.rglob("*.py"):
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
             names = []
@@ -116,9 +119,18 @@ def importers(module: str) -> set[str]:
                 names = [alias.name for alias in node.names]
             elif isinstance(node, ast.ImportFrom) and node.module:
                 names = [node.module, *(f"{node.module}.{alias.name}" for alias in node.names)]
-            if any(name == module or name.startswith(f"{module}.") for name in names):
-                found.add(path.relative_to(source).as_posix())
+            for name in names:
+                found.setdefault(name, set()).add(path.relative_to(source).as_posix())
     return found
+
+
+def importers(module: str) -> set[str]:
+    return {
+        path
+        for name, paths in imports_by_module().items()
+        if name == module or name.startswith(f"{module}.")
+        for path in paths
+    }
 
 
 @pytest.mark.parametrize(

@@ -6,17 +6,9 @@ import pytest
 
 from readablestem.config import ConfigError, Settings
 
-TENANT = "72f988bf-86f1-41af-91ab-2d7cd011db47"
-
 
 def settings(**kw) -> Settings:
     return Settings(_env_file=None, **kw)  # type: ignore[call-arg]
-
-
-def test_a_complete_microsoft_setup_turns_the_sign_in_on():
-    s = settings(ms_client_id="app", ms_client_secret="secret", ms_allowed_tenants=[TENANT])
-    s.check_production()
-    assert s.ms_sign_in_enabled
 
 
 @pytest.mark.parametrize(

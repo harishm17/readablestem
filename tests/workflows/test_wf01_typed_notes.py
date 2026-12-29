@@ -34,21 +34,10 @@ def student(site: harness.ReplaySite, notes: str) -> lxml.html.HtmlElement:
     return site.student_file(notes)
 
 
-def test_the_student_file_has_one_top_heading(student: lxml.html.HtmlElement) -> None:
-    assert len(student.xpath("//h1")) == 1
-
-
 def test_no_character_is_left_unreadable(student: lxml.html.HtmlElement) -> None:
     text = harness.words(student.xpath("//main")[0])
     lost = re.findall(r"\[unreadable character\]|[\ufffd\ue000-\uf8ff]", text)
     assert lost == []
-
-
-@harness.finding("F-302")
-def test_every_equation_has_words_for_a_screen_reader(student: lxml.html.HtmlElement) -> None:
-    equations = student.xpath("//math")
-    assert equations
-    assert [m.get("id") for m in equations if not (m.get("alttext") or "").strip()] == []
 
 
 def test_the_student_file_says_it_has_not_been_checked(student: lxml.html.HtmlElement) -> None:

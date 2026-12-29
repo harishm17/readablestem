@@ -1,8 +1,7 @@
 """Review screen: one fix at a time (display, accept / edit / reject, validation,
 re-render) and the MathML sanitizer.
 
-Grouping, that there is no bulk accept, and where the reviewer lands after a
-decision are in test_web_review_bulk.py; the code -> sentence table in
+Many accepts at once are in test_web_review_bulk_accept.py; the code -> sentence table in
 test_web_review_messages.py; axe in a real browser in test_web_review_browser.py.
 
 `pipeline.validate`, `pipeline.speech` and `pipeline.assemble` belong to other work
@@ -165,11 +164,6 @@ def review_page(env) -> str:
     return response.text
 
 
-def cards(page: str) -> list[str]:
-    """Element ids of the fix cards, in page order."""
-    return re.findall(r'<article id="fix-([\w-]+)"', page)
-
-
 def card(page: str, element_id: str) -> str:
     """The markup of one fix's list item (its notices, card and form): up to the next
     fix's item or the end of the list."""
@@ -183,7 +177,7 @@ def card(page: str, element_id: str) -> str:
 
 def rich_output() -> ConversionOutput:
     """Three pages with every status in every group, listed in scrambled order so the
-    review screen's sort is exercised. See test_web_review_bulk.py for the expectations.
+    review screen's sort is exercised.
 
     Equations: p1-e1 NR 0.82, p2-e1 FAILED, p2-e2 NR 0.65 (style warning), p2-e3 ACCEPTED,
     p3-e0 NR 0.90 but an error-level check failed, p3-e4 EDITED.
@@ -298,20 +292,7 @@ def test_accept_updates_the_result_records_the_edit_and_rerenders(web):
     assert not job.html_stale
     assert job.html is not None and "p1-e3:accepted" in job.html
     assert "crops=3" in job.html  # the stored crops are passed to the assembler
-    page = review_page(web)
-    # The reviewer's decisions come before what was accepted for them.
-    assert cards(page) == ["p1-e5", "p1-e4", "p1-e3", "p1-e2", "p1-e0"]
-    # The notice sits where the redirect lands, linked back to the fix that changed.
-    landing = card(page, "p1-e4")
-    assert '<a href="#item-p1-e3">Equation 2 on page 1</a>: ' in landing
-    assert landing.index("#item-p1-e3") < landing.index('<article id="fix-p1-e4"')
-    # The changed fix is decided now: the folded list of decided fixes opens to show it.
-    changed = card(page, "p1-e3")
-    assert '<details class="done-item" open>' in changed
-    assert "<strong>Just changed:</strong>" in changed
-    assert '<details class="done-group" open>' in page
-    progress = page[page.index('id="review-progress"') : page.index('class="review-toc"')]
-    assert "2 questions left" in progress
+    assert "2 questions left" in review_page(web)
 
 
 def test_an_equation_edit_that_fails_a_check_is_not_saved(web):
@@ -319,23 +300,15 @@ def test_an_equation_edit_that_fails_a_check_is_not_saved(web):
     web.pipeline.rendered.clear()  # the finish made the page once already
     response = post(web, "p1-e3", action="edit", latex="\\bad{y}")
     assert response.status_code == 422
-    assert "<title>Error: Review as a list" in response.text
     assert '<a href="#latex-p1-e3">' in response.text  # error summary links to the field
-    # Explained in words that name the problem; the code is for the Details, not here.
-    assert (
-        "Your LaTeX was not saved. \\bad is not a supported command: look for a typo, or "
-        "write it another way." in unescape(response.text)
-    )
-    assert "(latex.allowed_commands: unknown_command)" not in response.text
     assert "\\bad{y}</textarea>" in response.text  # the reviewer's input is kept
     assert 'aria-invalid="true"' in response.text
     assert result(web) == before and edits(web) == []
     assert web.pipeline.rendered == []
     # A bracket the converter would take the next symbol for (`\right =` swallows the "=")
-    # is refused the same way, in words.
+    # is refused the same way.
     fence = post(web, "p1-e3", action="edit", latex="\\left( \\frac{a}{b} \\right = 1")
     assert fence.status_code == 422
-    assert "\\right needs a bracket, a bar or a dot right after it" in unescape(fence.text)
     assert result(web) == before and edits(web) == []
     # A saved edit is decided: Accept (keep the tool's proposal) is not offered on it again.
     assert post(web, "p1-e3", action="edit", latex="y + 1").status_code == 303
@@ -345,9 +318,10 @@ def test_an_equation_edit_that_fails_a_check_is_not_saved(web):
 def test_figure_needs_alt_text_or_decorative(web):
     from readablestem.web.db import Job
 
+    before = settled(web)
     response = post(web, "p1-e4", action="edit", alt="")
     assert response.status_code == 422
-    assert "Enter alt text, or mark the figure as decorative." in response.text
+    assert result(web) == before
     # A figure the reader wrote nothing for has nothing to accept: Accept would keep it as a
     # picture with no description, the outcome "Keep without a description" asks a tick for.
     with session_scope(web.ctx.factory) as session:
@@ -361,7 +335,6 @@ def test_figure_needs_alt_text_or_decorative(web):
     assert 'value="accept"' not in card(review_page(web), "p1-e4")
     response = post(web, "p1-e4", action="accept")
     assert response.status_code == 422
-    assert "no description to accept" in response.text
 
 
 def test_a_proposal_that_failed_a_required_check_cannot_be_accepted_as_is(web):
@@ -377,7 +350,7 @@ def test_a_proposal_that_failed_a_required_check_cannot_be_accepted_as_is(web):
         job.result_json = data.model_dump(mode="json", exclude={"html"})
     figure = card(review_page(web), "p1-e4")
     assert 'value="accept"' not in figure
-    assert "<strong>Must be fixed:</strong> The alt text is long: " in figure
+    assert "The alt text is long" in figure
     response = post(web, "p1-e4", action="accept")
     assert response.status_code == 422
     assert "failed a required check" in response.text

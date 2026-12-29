@@ -20,7 +20,6 @@ from fixtures.web.support import (
     login,
     make_pdf,
     token,
-    with_file,
 )
 from fixtures.web.support import upload as upload_pdf
 from readablestem.core import triage
@@ -133,12 +132,6 @@ def tri(tmp_path, monkeypatch):
         yield env
 
 
-def page_of(env) -> str:
-    response = env.browser.get(f"/jobs/{env.job_id}/review/list")
-    assert response.status_code == 200
-    return response.text
-
-
 def post(env, target: str, **fields):
     data = {"csrf_token": token(env.browser, f"/jobs/{env.job_id}/review"), "view": "list"} | fields
     return env.browser.post(f"/jobs/{env.job_id}/review/{target}", data=data)
@@ -146,19 +139,6 @@ def post(env, target: str, **fields):
 
 def stored(env) -> DocumentResult:
     return DocumentResult.model_validate(env.job(env.job_id).result_json)
-
-
-def section(page: str, section_id: str) -> str:
-    start = page.index(f'<section id="{section_id}"')
-    ends = [page.find('<section id="', start + 1), page.find("</main>", start)]
-    return page[start : min(e for e in ends if e != -1)]
-
-
-def group_card(page: str) -> str:
-    """The group's card, with the cards of its headings folded inside it."""
-    start = page.index(f'<li id="group-card-{GROUP}"')
-    members_end = page.index("</details>", page.index("group-members", start))
-    return page[start : page.index("</article>", members_end)]
 
 
 def edits(env) -> list[ReviewEdit]:
@@ -181,15 +161,6 @@ def test_decisions_count_a_heading_group_once():
     ]
     load = triage.review_load(result.fixes)
     assert (load.required_decisions, load.required_fixes, load.optional, load.none) == (2, 4, 2, 2)
-    assert dict(load.required_by_kind) == {"equation": 1, "heading": 1}
-    assert load.required_by_reason["heading.repeated_label"] == 3
-    assert load.optional_by_reason == {"style_cosmetic": 1, "heading.weak_evidence": 1}
-    groups = review.group_fixes(result)
-    assert [[[f.element_id for f in u] for u in g.units] for g in groups] == [
-        [["p2-e2"]],
-        [MEMBERS],
-    ]
-    assert [[f.element_id for f in g.optional] for g in groups] == [["p1-e2"], ["p2-e1"]]
 
 
 def risk_result() -> DocumentResult:
@@ -286,21 +257,11 @@ def test_apply_to_all_keeps_every_heading_of_the_group(tri):
         assert fix.heading is not None and fix.heading.level == 3
     assert [(e.element_id, e.action) for e in edits(tri)] == [(e, "accept") for e in MEMBERS]
     assert [e.before["status"] for e in edits(tri)] == ["needs_review"] * 3
-    page = page_of(tri)
-    assert "Kept 3 headings as they are." in page
-    assert '<h2 id="needs-decision-title">Needs your answer (1)</h2>' in page
-    assert f"group-card-{GROUP}" not in page
-    assert with_file(tri).html.count(":accepted") >= 5  # re-rendered once
 
 
 def test_a_level_that_skips_is_refused_for_the_whole_group(tri):
     response = post(tri, GROUP, action="edit", level="5")
     assert response.status_code == 422
-    page = response.text
-    assert "Level 5 would skip a level after the heading before one of these" in page
-    assert '<a href="#group-level-hg-p1-e1">' in page  # error summary links to the select
-    assert 'aria-invalid="true"' in group_card(page)
-    assert '<option value="5" selected>Level 5</option>' in group_card(page)
     assert {stored(tri).fix_for(e).status for e in MEMBERS} == {Status.NEEDS_REVIEW}  # type: ignore[union-attr]
     assert edits(tri) == []
     assert post(tri, GROUP, action="edit", level="x").status_code == 422

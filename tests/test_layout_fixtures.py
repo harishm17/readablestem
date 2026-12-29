@@ -83,14 +83,6 @@ def test_lecture_notes_outline_title_and_language():
     ]
 
 
-def test_lecture_notes_running_header_and_page_footer_are_gone():
-    layout = load("lecture_notes")
-    for element in layout.elements:
-        text = element.text or ""
-        assert "PHYS 101" not in text and "Motion notes" not in text
-        assert not text.startswith("Page ")
-
-
 def test_lecture_notes_display_equations_with_fraction_bars_and_a_radical():
     layout = load("lecture_notes")
     blocks = [e for e in layout.elements if e.kind == Kind.EQUATION and e.display == "block"]

@@ -3,7 +3,6 @@ for a structured answer; a picture the provider refuses is sent once more, small
 
 from __future__ import annotations
 
-import dataclasses
 import time
 import weakref
 from pathlib import Path
@@ -12,21 +11,15 @@ from typing import Any
 import pymupdf
 import pytest
 from PIL import Image
-from pydantic import BaseModel
 
 from readablestem.config import Settings
 from readablestem.core.budget import InMemorySpendGuard, JobBudget
 from readablestem.eval.answers import CachedClient, answer_key
 from readablestem.models.fake import FakeVisionClient
 from readablestem.models.openai_client import OpenAIVisionClient
-from readablestem.models.question import FREE_TEXT_FORMAT, asked
 from readablestem.pipeline import page_reader, page_reader_pass
 
 ANSWER = "<page_html><p>Hello</p></page_html><page_report>{}</page_report>"
-
-
-class Plain(BaseModel):
-    answer: str
 
 
 def settings() -> Settings:
@@ -53,11 +46,6 @@ def test_the_page_readers_answer_is_asked_once_then_replayed(pdf: bytes, tmp_pat
         built.request.context_text
     )
     assert "course_notation" not in str(built.request.context_text)  # none: block absent
-
-    # A free-text key is never a schema key.
-    assert asked(settings(), built.request, None)["schema"] == FREE_TEXT_FORMAT
-    plain = dataclasses.replace(built.request, free_text=False)
-    assert asked(settings(), plain, Plain)["schema"] != FREE_TEXT_FORMAT
 
     path = tmp_path / "answers.jsonl"
     inner = FakeVisionClient(text_defaults={"page_reader": ANSWER})

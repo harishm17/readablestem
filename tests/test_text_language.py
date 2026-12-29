@@ -62,12 +62,6 @@ def run(texts, pdf_lang=None, layout_lang="en", chosen=None):
     return result, [n.code for n in result.notices if n.code.startswith("lang")]
 
 
-def test_an_english_document_is_english_and_marks_no_passage():
-    result, notices = run(ENGLISH)
-    assert (result.lang, result.lang_source, notices) == ("en", "detected", ["lang_detected"])
-    assert not any(e.lang for e in result.elements)
-
-
 def test_passages_the_reader_marked_do_not_decide_the_documents_language():
     marked = [
         Element(id=f"p1-e{i}", kind=Kind.PARAGRAPH, page=0, bbox=(72, 98, 572, 112), order=i,

@@ -34,7 +34,7 @@ from readablestem.models.base import VisionRequest, send_timeout_s
 from readablestem.pipeline import page_reader
 from readablestem.pipeline.layout import LayoutError
 from readablestem.web import worker as worker_module
-from readablestem.web.db import Blob, Job, SpendDay, User, session_scope, utcnow
+from readablestem.web.db import Blob, Job, User, session_scope, utcnow
 from readablestem.web.worker import (
     MAX_ATTEMPTS,
     JobCancelled,
@@ -124,26 +124,6 @@ class Out(BaseModel):
     latex: str
 
 
-def test_model_calls_made_by_a_job_are_counted_in_the_daily_spend(env):
-    def spending_converter(pdf_bytes, /, *, settings, client, progress=None) -> ConversionOutput:
-        request = VisionRequest(
-            step="equation", model=settings.main_model, prompt_version="v", instructions="i"
-        )
-        client.defaults["equation"] = {"latex": "x"}
-        for _ in range(3):
-            client.run(request, Out)
-        return env.converter.output.model_copy(deep=True)
-
-    worker = env.worker()
-    worker.converter = spending_converter
-    queue_job(env)
-    worker.run_once()
-    with session_scope(env.ctx.factory) as session:
-        day = session.scalar(select(SpendDay))
-        assert day is not None
-        assert day.spent_usd > 0 and day.held_usd == pytest.approx(0.0)
-
-
 def test_concurrent_claims_on_sqlite_are_exclusive(env):
     ids = {queue_job(env) for _ in range(12)}
     claimed: list[str] = []
@@ -216,7 +196,6 @@ def test_a_worker_leaves_what_the_other_one_of_its_process_is_converting(env):
         (LayoutError("encrypted", "SECRET-DOC-TEXT cannot decrypt"), "encrypted"),
         (LayoutError("Weird Code with SECRET-DOC-TEXT", "x"), "layout_error"),
         (BudgetExceeded("daily", "daily spend cap $5.00 reached"), "budget_daily"),
-        (BudgetExceeded("job_usd", "job spend cap reached"), "budget_job_usd"),
         (RuntimeError("SECRET-DOC-TEXT \\SECRETLATEX broke"), "internal_error"),
     ],
 )

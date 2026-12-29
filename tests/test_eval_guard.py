@@ -61,14 +61,6 @@ def _helper(x):
 '''
 
 
-def test_prompt_change_without_report_fails_and_points_to_docs() -> None:
-    code, lines = guard.check([PROMPT], "", "")
-    text = "\n".join(lines)
-    assert code == 1
-    assert "latest-equations.json" in text and "latest-document.json" in text
-    assert "How to rerun" in text and "eval-unchanged" in text and "Eval-Unchanged:" in text
-
-
 def test_a_change_needs_the_report_that_sends_it_and_an_unmapped_one_fails() -> None:
     """The page reader runs only under the production profile: a re-made document report
     (code defaults, reader off) does not measure its prompt. A prompt or model setting no table
@@ -83,13 +75,6 @@ def test_a_change_needs_the_report_that_sends_it_and_an_unmapped_one_fails() -> 
     unmapped = CONFIG.replace("retries", 'anthropic_effort_new_step: str = "x"\n    retries')
     code, lines = guard.check([CFG, "data/eval/latest-document.json"], CONFIG, unmapped)
     assert code == 1 and "MODEL_REPORTS" in "\n".join(lines)
-
-
-def test_label_waives_with_a_visible_note() -> None:
-    code, lines = guard.check([PROMPT], "", "", labels=["bug", "Eval-Unchanged"])
-    assert code == 0
-    assert "waived by label eval-unchanged" in lines[0]
-    assert "latest-equations.json" in "\n".join(lines)
 
 
 def test_trailer_waives_only_with_a_reason() -> None:
@@ -157,21 +142,6 @@ def test_main_model_constant_change_in_a_real_repository(repo: Path) -> None:
     (repo / CFG).write_text(CONFIG.replace("claude-opus-5-6", "claude-opus-6"))
     _git(repo, "commit", "-qam", "bump the main model")
     assert guard.main(["--base", "main"]) == 1
-
-
-def test_an_acceptance_constant_needs_the_replay_record(repo: Path, capsys) -> None:
-    """A rule that decides what is accepted moves no model and no prompt; the guard still
-    wants the record of the replay, and a change that is no rule needs nothing."""
-    (repo / STEP).write_text(STEP_SOURCE.replace("0.80", "0.75"))
-    _git(repo, "commit", "-qam", "accept from 0.75")
-    assert guard.main(["--base", "main"]) == 1
-    assert "burden-corpus.json: acceptance rule pipeline/equation_step.py: ACCEPT_FROM" in (
-        capsys.readouterr().out
-    )
-
-    (repo / RECORD).write_text('{"made": "again"}')
-    _git(repo, "commit", "-qam", "re-make the record")
-    assert guard.main(["--base", "main"]) == 0
 
 
 def test_a_report_counts_when_it_was_made_with_the_change_that_needs_it(

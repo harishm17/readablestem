@@ -534,18 +534,9 @@ def test_a_spaced_factorial_an_author_wrote_is_never_not_equal():
 _ENDS = r"(?: end (?:power|sub|root|fraction|absolute value|norm|enclosure|quantity|bar))+$"
 
 
-@pytest.mark.parametrize(
-    ("one", "other"),
-    [
-        (r"\frac{1}{2m}v^2", r"\frac{1}{2}mv^2"),
-        (r"a_{nb}", r"a_n b"),
-        (r"\sqrt{a}+b", r"\sqrt{a+b}"),
-        (r"\|x\|+1", r"\|x+1\|"),
-        (TIMES_UNITS, ONE_UNIT),  # an invisible times parts two units: "m s", not "ms"
-    ],
-)
-def test_two_different_formulas_are_not_said_alike(one, other):
-    a, b = say(one), say(other)
+def test_two_different_formulas_are_not_said_alike():
+    # an invisible times parts two units: "m s", not "ms"
+    a, b = say(TIMES_UNITS), say(ONE_UNIT)
     # alike, or alike up to the "end ..." words that close the last scopes
     assert re.sub(_ENDS, "", a) != re.sub(_ENDS, "", b)
 

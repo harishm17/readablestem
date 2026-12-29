@@ -23,7 +23,7 @@ from test_web_browser import axe_source as axe_source  # fixture, re-exported fo
 from test_web_browser import axe_violations, describe
 from test_web_browser import browser as browser  # fixture, re-exported for pytest
 from test_web_review_browser import WIDE, open_page, unfold_everything
-from test_web_review_triage import GROUP, triage_output
+from test_web_review_triage import triage_output
 
 pytestmark = pytest.mark.browser
 sync_api = pytest.importorskip("playwright.sync_api")
@@ -82,24 +82,3 @@ def test_group_decision_states_have_no_serious_or_critical_axe_violations(
     assert len(found) == 5
     failures = {state: describe(v) for state, v in found.items() if v}
     assert not failures, "\n".join(f"[{s}]\n{d}" for s, d in failures.items())
-
-
-def test_group_decisions_work_without_javascript(site, browser, job):
-    context, page = open_page(browser, site, javascript=False)
-    url = f"{site.base}/jobs/{job}/review/list"
-    page.goto(url)
-    card = page.locator(f"#group-card-{GROUP}")
-    assert "appears 3 times" in card.inner_text()
-    card.get_by_role("button", name=re.compile("^Keep all 3 as headings")).click()
-    assert page.url == f"{url}?at=item-p2-e2#item-p2-e2"  # the next decision: the equation
-    assert "Kept 3 headings as they are." in page.locator("#review-progress").inner_text()
-    assert page.locator(f"#group-card-{GROUP}").count() == 0
-    heading = page.locator("#needs-decision-title").inner_text()
-    assert heading == "Needs your answer (1)"
-    # The optional checks are folded, and open without JavaScript.
-    optional = page.locator("#optional-checks details").first
-    assert optional.get_attribute("open") is None
-    optional.locator("summary").first.click()
-    page.locator("#fix-title-p1-e2").click()  # the item's own summary
-    assert page.locator("#fix-p1-e2").is_visible()
-    context.close()

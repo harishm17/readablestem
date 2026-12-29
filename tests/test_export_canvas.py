@@ -105,6 +105,7 @@ def test_hidden_labels_stay_hidden_with_properties_canvas_keeps():
 # ----------------------------------------------------------------------------- the zip
 
 
+@pytest.mark.parametrize("made", ["demo"], indirect=True)
 def test_the_zip_holds_index_page_readme_and_images(made):
     _, export = made
     names = zipfile.ZipFile(io.BytesIO(build_zip(export))).namelist()
@@ -166,6 +167,7 @@ def test_headings_move_down_one_level_unless_that_would_merge_two():
 # ----------------------------------------------------------------------------- the README
 
 
+@pytest.mark.parametrize("made", ["demo"], indirect=True)
 def test_the_readme_gives_the_folder_the_course_number_and_no_claims(made):
     _, export = made
     text = readme(export)

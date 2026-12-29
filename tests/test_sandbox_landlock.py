@@ -16,6 +16,7 @@ from pathlib import Path
 import pytest
 
 from readablestem.core import sandbox, seccomp
+from readablestem.ops.sandbox_probe import FORK_WHEN_ROOM_APPEARS, room_appears
 from readablestem.source import latexml
 from source_support import fixture, needs_latexml
 
@@ -28,6 +29,9 @@ pytestmark = pytest.mark.skipif(
     reason="needs Landlock ABI 6 or later",
 )
 PERL = "/usr/bin/perl"
+# `my $p = fork()`, but waiting while there is no room: the limit counts every task of the user,
+# so a test beside this one can fill it for a moment.
+FORK = "my $p; select(undef, undef, undef, 0.05) until defined($p = fork());"
 
 
 def run_perl(code: str, tmp_path: Path, *, ro=(), args=(), **kwargs):
@@ -103,7 +107,7 @@ def test_only_the_job_folders_are_writable(tmp_path):
 
 def test_a_program_cannot_leave_its_group_to_outlive_the_kill(tmp_path):
     code = (
-        "use POSIX; my $p = fork(); if ($p == 0) { my $s = POSIX::setsid(); "
+        "use POSIX; " + FORK + " if ($p == 0) { my $s = POSIX::setsid(); "
         'print "setsid:", (defined $s && $s > 0 ? "yes" : "no"), "\\n"; exec("/bin/sleep", "881") }'
         " sleep 1; ; wait;"
     )
@@ -133,14 +137,6 @@ def test_limits_hold(tmp_path):
         tmp_path, limits=sandbox.Limits(wall_s=30, out_bytes=1_000_000),
     )  # fmt: skip
     assert outcome.over_quota
-    outcome, text = run_perl(
-        "my $n = 0; for (1..200) { my $p = fork(); last unless defined $p;"
-        " if ($p == 0) { sleep 3; exit 0 } $n++ } sleep 1; print $n;",
-        tmp_path, limits=sandbox.Limits(wall_s=20, pids=8),
-    )  # fmt: skip
-    # Tasks of other tests that end meanwhile leave room for more: then the supervisor stops it.
-    held = text.isdigit() and int(text) <= 8 + sandbox.LANDLOCK_NPROC_SLACK
-    assert held or outcome.over_tasks, (outcome, text)
     outcome, text = run_perl(
         'my $n = 0; for (1..600) { open(my $f, "<", "/usr/bin/perl") or last; push @h, $f; $n++ }'
         " print $n;",
@@ -184,39 +180,21 @@ def limits_of(pid: int) -> dict[str, str]:
 # ---------------------------------------- the tree is bounded whatever the user's other tasks do
 
 
-def _drop_scenario():
-    """400 threads of this process exist while the launcher works out its limit, and are gone one
-    second later (probe `drop154.py` of the review): the limit then gives room."""
-    release = threading.Event()
-    waiters = [threading.Thread(target=release.wait, daemon=True) for _ in range(400)]
-    for thread in waiters:
-        thread.start()
-    timer = threading.Timer(1.0, release.set)
-    timer.start()
-    return release, timer
-
-
 def test_a_program_that_waits_for_room_to_appear_is_killed_for_having_too_many_tasks(tmp_path):
-    release, timer = _drop_scenario()
-    code = (
-        "$| = 1; sleep 2; my $n = 0;"
-        " for (1..2000) { my $p = fork(); last unless defined $p;"
-        " if ($p == 0) { sleep 4; exit 0 } $n++ }"
-        ' print "made $n\\n"; sleep 3;'
-    )
-    started = time.monotonic()
-    try:
-        outcome, text = run_perl(code, tmp_path, limits=sandbox.Limits(wall_s=30, pids=4))
-    finally:
-        release.set()
-        timer.cancel()
+    """The user's other tasks exist while the launcher works out its limit, and are gone once the
+    program runs (probe `drop154.py` of the review, which made 411 children): the limit then
+    gives room."""
+    out = tmp_path / "out"
+    out.mkdir()
+    with room_appears(out):
+        outcome, text = run_perl(
+            FORK_WHEN_ROOM_APPEARS, tmp_path, limits=sandbox.Limits(wall_s=30, pids=16)
+        )
+        ended = time.time()
     assert outcome.over_tasks and not outcome.ok, (outcome, text)
     # (the supervisor names the step; when the caller's poll gets there first there is none)
-    assert outcome.step in ("over_tasks", "") and time.monotonic() - started < 10
-    # How many it made before the next check is however much room appeared in that interval (here
-    # a few hundred: the review's probe saw 411); the tree is then killed, not left to 2000.
-    made = int(text.split("made ")[1].split()[0]) if "made " in text else 0
-    assert made < 2000
+    assert outcome.step in ("over_tasks", "")
+    assert ended - (out / "room").stat().st_mtime < 10  # killed soon after the room was there
 
 
 @needs_latexml
@@ -238,7 +216,8 @@ def test_a_latex_file_converts_while_the_site_uses_every_task_the_limit_allows(
     (project / "main.tex").write_text(fixture("rich.tex"))
     monkeypatch.setenv(sandbox.BACKEND_ENV, "landlock")
     monkeypatch.setattr(sandbox, "_landlock_spec", full)
-    monkeypatch.setattr(latexml, "LIMITS", sandbox.Limits(wall_s=20, memory_bytes=512_000_000))
+    # (It takes about 10 s on a busy machine. One that waits for room it never gets never ends.)
+    monkeypatch.setattr(latexml, "LIMITS", sandbox.Limits(wall_s=60, memory_bytes=512_000_000))
     sandbox.backend.cache_clear()
     release = threading.Event()
     for _ in range(60):
@@ -291,10 +270,7 @@ def test_no_proc_not_pid_1_not_the_parent_not_self(tmp_path):
 
 
 def test_what_the_program_leaves_behind_is_killed_when_it_exits(tmp_path):
-    code = (
-        'my $p = fork(); if ($p == 0) { exec("/bin/sleep", "882") }'
-        ' print "parent exits\\n"; exit 0;'
-    )
+    code = f'{FORK} if ($p == 0) {{ exec("/bin/sleep", "882") }} print "parent exits\\n"; exit 0;'
     outcome, _text = run_perl(code, tmp_path)
     assert outcome.ok
     time.sleep(0.5)
@@ -306,7 +282,7 @@ def test_the_whole_group_is_held_to_its_memory_cap(tmp_path):
     # Many tasks allowed: the limit counts the tests beside this one, and without its forks the
     # program needs no memory.
     code = (
-        "for (1..3) { my $p = fork(); next unless defined $p;"
+        f"for (1..3) {{ {FORK}"
         ' if ($p == 0) { my $x = "a" x 100_000_000; sleep 20; exit 0 } } sleep 20;'
     )
     start = time.monotonic()

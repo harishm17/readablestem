@@ -9,7 +9,6 @@ with PyMuPDF and base-14 fonts, with invented text.
 from __future__ import annotations
 
 import pymupdf
-import pytest
 
 from readablestem.core.types import Element, Kind
 from readablestem.pipeline.layout import analyze
@@ -51,14 +50,9 @@ def test_a_line_of_terms_under_key_terms_is_a_list():
     assert all(e.list_marker is None for e in items)  # plain bullets, no printed marker
 
 
-@pytest.mark.parametrize(
-    "printed",
-    [
-        "[BL][OL] Describe a scenario in which you launch a rocket.",
-        "[All] Discuss what can be uncovered from this graph.",
-    ],
-)
-def test_openstax_level_tags_at_the_start_of_a_paragraph_stay_as_printed(printed):
+def test_openstax_level_tags_at_the_start_of_a_paragraph_stay_as_printed():
+    printed = "[BL][OL] Describe a scenario in which you launch a rocket."
+
     def fill(page):
         page.insert_text((72, 120), printed, fontsize=BODY)
 

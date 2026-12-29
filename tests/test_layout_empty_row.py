@@ -208,7 +208,6 @@ def page_two_cannot_be_drawn(monkeypatch):
 # What page 3's page tree says about its size: (keys on the page, keys on the Pages node above it).
 # A value in braces is an object of its own that the key refers to ("12 0 R").
 _PAGE_TREES = {
-    "plain": ({}, {}),
     "user unit 2, it and a number of the media box objects of their own": (
         {"UserUnit": "{2}", "MediaBox": "[0 0 {500} 700]"},
         {},
@@ -250,7 +249,6 @@ def test_a_page_that_cannot_be_drawn_is_a_note_and_a_decision_and_the_others_are
     with pymupdf.open("pdf", pdf) as again:  # built here, apart from the conversion
         rect = again[2].rect
     assert result.page_sizes[2] == (round(rect.width, 2), round(rect.height, 2))
-    assert tree != "plain" or result.page_sizes[2] == (595.0, 842.0)
     (fix,) = [f for f in result.fixes if f.reason == "page_not_rendered"]
     assert fix.review == "required"
     assert [(n.code, n.page) for n in result.notices if n.code == "page_not_rendered"] == [

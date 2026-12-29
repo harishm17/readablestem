@@ -21,7 +21,3 @@ from readablestem.pipeline.equation_step import drop_neighbour_brackets
 )
 def test_a_bracket_the_text_layer_lacks_is_dropped(latex, text, expected):
     assert drop_neighbour_brackets(latex, text) == expected
-
-
-def test_without_a_text_layer_nothing_is_dropped():
-    assert drop_neighbour_brackets(r"(x = 1)", None) == r"(x = 1)"

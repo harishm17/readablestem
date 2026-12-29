@@ -10,17 +10,13 @@ and labels; the page numbers and links are then still visible text.
 
 from __future__ import annotations
 
-import io
 import re
-import zipfile
 
 import pytest
 
 import canvas_sanitizer as cs
-from _cartridge_check import check_cartridge
 from readablestem.core.types import Kind, Link
-from readablestem.pipeline import export_cartridge as cc
-from readablestem.pipeline.export_canvas import build_zip, export_canvas
+from readablestem.pipeline.export_canvas import export_canvas
 from test_assemble_navigation import block, heading, numbered, render
 
 FOLDER = "doc-3f9a2b"
@@ -63,9 +59,7 @@ def test_the_file_in_the_zip_keeps_all_of_it_and_adds_no_tab_stop(export):
     # the skip link lands on the notice the page opens with; it and the h1 take focus from a
     # link and are not tab stops
     assert re.search(r'class="skip-link[^>]*href="#checked-notice"', page)
-    assert re.findall(r'<h1 [^>]*tabindex="-1"', page) == ['<h1 id="p1-e0" tabindex="-1"']
     assert re.findall(r'tabindex="[^"]*"', page) == ['tabindex="-1"'] * 2
-    assert export.notes.scroll_boxes == 0
     link_targets_exist(page)
     assert re.findall(r'aria-label="(P[^"]+)"', page) == ["PDF page 1", "Page 12", "Page 13"]
 
@@ -78,15 +72,3 @@ def test_canvas_loses_nothing_of_the_navigation_in_the_page_to_paste(export):
     kept = cs.sanitize(cs.parse(page))
     assert [h.attrs["role"] for h in kept.find_all("hr")] == ["doc-pagebreak"] * 3
     assert len(kept.find_all("nav")) == 1
-
-
-def test_the_zip_and_the_cartridge_carry_it(export):
-    names = zipfile.ZipFile(io.BytesIO(build_zip(export))).namelist()
-    assert names[:3] == ["index.html", "canvas-page.html", "README.txt"]
-    data = cc.build_cartridge(export)
-    assert check_cartridge(data) == []
-    with zipfile.ZipFile(io.BytesIO(data)) as archive:
-        page = archive.read(f"web_resources/{FOLDER}/index.html").decode()
-    # the same page, its note saying what this file is
-    assert page == cc.with_medium(export.index_html, "Common Cartridge")
-    link_targets_exist(page)

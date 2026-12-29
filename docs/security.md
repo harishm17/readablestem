@@ -487,8 +487,8 @@ What the two layers cover:
   made 411 children). The supervisor therefore checks the program's tree every 0.05 s and, over
   the allowance (`Limits.task_bound`), writes the step `over_tasks`, kills and reaps the tree and
   ends; the caller's poll (0.1 s) checks the same as a backstop (`Outcome.over_tasks`). The probe
-  checks it (`sandbox_task_growth`: 120 threads exist while the limit is worked out and go a
-  second later, then the program tries 60 children). So the task count that `sandbox_total_bound_mb`
+  checks it (`sandbox_task_growth`: 120 threads exist while the limit is worked out and go once
+  the program runs, which then makes up to 60 children). So the task count that `sandbox_total_bound_mb`
   assumes holds after the next check, not within it: in the 0.05 s before the supervisor looks, a
   program that has been waiting for that room can make as many tasks as the room allows (the
   review's probe: 411), each limited to 512 MB of address space and, together, to the group memory

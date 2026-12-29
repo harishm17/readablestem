@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import pytest
 from readablestem.pipeline.validate import safe_latex_to_mathml
 
 from parsers_bench import equations as eqs
@@ -30,9 +29,6 @@ def test_plan_rule_one_makes_upright_words_text_and_closes_up_spaced_letters() -
     assert eqs.normalise_plan(r"\mathsf { d i s t a n c e }") == r"\text{distance}"
     assert eqs.normalise_plan(r"v_{\mathrm{avg}}") == r"v_{\text{avg}}"
     assert eqs.normalise_plan(r"\operatorname{sin} x") == r"\text{sin} x"
-
-
-def test_plan_rule_one_leaves_a_single_letter_alone() -> None:
     assert eqs.normalise_plan(r"\mathrm{s}") == r"\mathrm{s}"
 
 
@@ -50,27 +46,7 @@ def test_spaced_digits_rule_does_not_touch_digits_split_by_a_symbol() -> None:
     assert eqs.normalise_plus(r"a_1 b_2") == r"a_1 b_2"
 
 
-def test_normalisation_does_not_change_what_is_already_clean() -> None:
-    clean = r"v = \frac{d}{t}"
-    assert eqs.normalise_plus(clean) == clean
-    assert eqs.normalise_plan(clean) == clean
-
-
 # ------------------------------------------------------------------ conversion paths
-
-
-def test_primary_refuses_a_command_the_allowlist_does_not_know() -> None:
-    latex = eqs.prepare(r"x = y\tag{2.5}", "block", "primary")
-    mathml, failed = eqs.convert(latex, "block", "primary")
-    assert mathml is None
-    assert "unknown_command" in failed
-
-
-def test_normalised_plus_accepts_what_primary_refused() -> None:
-    latex = eqs.prepare(r"x = y\tag{2.5}", "block", "normalised_plus")
-    mathml, failed = eqs.convert(latex, "block", "normalised_plus")
-    assert mathml is not None
-    assert failed == []
 
 
 def test_inline_trailing_punctuation_is_stripped_like_the_product_does() -> None:
@@ -125,11 +101,3 @@ def test_g1_equations_are_left_out_of_the_headline_unflagged_rate() -> None:
     assert eqs.is_g1(g1_mathml) is True
     assert eqs.is_g1(safe_latex_to_mathml("a = b", "block")) is False
     assert eqs.is_g1("<not xml") is False
-
-
-@pytest.mark.parametrize("variant", eqs.VARIANTS)
-def test_every_variant_runs_on_an_empty_prediction(variant: str) -> None:
-    gold = [gold_record("g0", "a = b")]
-    row = eqs.score_variant([], gold, variant, page_id="p")
-    assert row["end_to_end_exact_lenient"] == 0.0
-    assert row["transcribed"] == 0

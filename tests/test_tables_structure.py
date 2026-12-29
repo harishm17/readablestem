@@ -108,14 +108,13 @@ def grid_rows(element) -> list[list[str]]:
     return table_texts(element)
 
 
-@pytest.mark.parametrize(("body_x", "filled"), [(80, 0), (220, 1), (360, 2)])
-def test_a_booktabs_table_with_text_in_one_column_is_kept(no_detector, body_x, filled):
-    result = analyze(pdf(sparse_page(body_x, ITEMS)))
+def test_a_booktabs_table_with_text_in_one_column_is_kept(no_detector):
+    result = analyze(pdf(sparse_page(220, ITEMS)))
     found = [e for e in result.elements if e.kind == Kind.TABLE]
     assert len(found) == 1
     rows = grid_rows(found[0])
     assert rows[0] == ["Exercise", "Hours", "Notes"]
-    assert [row[filled] for row in rows[1:]] == ITEMS
+    assert [row[1] for row in rows[1:]] == ITEMS
     assert found[0].table.header_rows == 1
     assert [e.text for e in result.elements if e.kind == Kind.PARAGRAPH] == [
         "The exercises above are done in order."

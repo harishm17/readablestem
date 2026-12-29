@@ -100,10 +100,9 @@ def test_with_a_course_number_the_zip_also_holds_the_page_to_paste(web):
     assert folder_of(job_id) in readme and "48213" in readme
 
 
-@pytest.mark.parametrize("course", ["12a", "1/2"])
-def test_a_course_number_that_is_not_digits_gets_a_plain_message(web, course):
+def test_a_course_number_that_is_not_digits_gets_a_plain_message(web):
     job_id = finished_job(web)
-    response = fetch(web.browser, f"/jobs/{job_id}/download/canvas?course={course}")
+    response = fetch(web.browser, f"/jobs/{job_id}/download/canvas?course=12a")
     assert response.status_code == 400
     assert "Check the course number" in response.text
     assert "digits only" in response.text

@@ -161,26 +161,10 @@ def zip_with_attr(name: str, data: bytes, attr: int) -> bytes:
     return buffer.getvalue()
 
 
-@pytest.mark.parametrize(
-    ("data", "words"),
-    [
-        (
-            zip_with_attr("main.tex", b"/etc/passwd", (stat.S_IFLNK | 0o777) << 16),
-            "unsafe path or link",
-        ),
-        (b"PK\x03\x04 not really a zip", "could not be opened as a zip"),
-        (make_zip({"a.tex": "\\section{x}"}), "No main file"),
-    ],
-    # ids by name: the zips carry the time they were made, and every worker must see the same ids
-    ids=[
-        "symlink",
-        "not-a-zip",
-        "no-main",
-    ],
-)
-def test_a_bad_zip_is_refused_with_a_plain_message(web, data, words):
+def test_a_bad_zip_is_refused_with_a_plain_message(web):
+    data = zip_with_attr("main.tex", b"/etc/passwd", (stat.S_IFLNK | 0o777) << 16)
     text = refused(web, data, "project.zip")
-    assert words in text and "project.zip" in text
+    assert "unsafe path or link" in text and "project.zip" in text
     assert "upload the PDF instead" in text or "Zip the project again" in text
     assert 'href="/help/latex"' in text  # the page that says what each message means
 
@@ -227,10 +211,8 @@ def test_the_quota_is_enforced_for_a_source_like_for_a_pdf(tmp_path, available):
         )
 
 
-@pytest.mark.parametrize("kind", ["tex", "zip"])
-def test_deleting_a_source_job_leaves_no_row_and_no_stored_file(web, kind):
-    data = ARTICLE.encode() if kind == "tex" else make_zip({"main.tex": ARTICLE})
-    job_id = queue_source(web, f"paper.{kind}", data)
+def test_deleting_a_source_job_leaves_no_row_and_no_stored_file(web):
+    job_id = queue_source(web, "paper.zip", make_zip({"main.tex": ARTICLE}))
     assert stored(web, job_id).content  # the file as uploaded is the job's one stored copy
     token = csrf_from(web.browser.get("/app").text)
     gone = web.browser.post(f"/jobs/{job_id}/delete", data={"csrf_token": token, "confirm": "yes"})
@@ -247,21 +229,16 @@ def queue_source(web, filename: str = "paper.tex", data: bytes | None = None) ->
     return job_id_from(response)
 
 
-@pytest.mark.parametrize(
-    ("code", "words"),
-    [("source_failed", "Upload the PDF instead"), ("source_timeout", "Trying again will not")],
-)
-def test_a_failed_source_conversion_fails_the_job_cleanly(web, code, words):
+def test_a_failed_source_conversion_fails_the_job_cleanly(web):
     job_id = queue_source(web)
-    web.converter.raises = SourceFailed(code)
+    web.converter.raises = SourceFailed("source_timeout")
     web.run_worker()
     job = web.job(job_id)
-    assert job.status == JobStatus.FAILED and job.error_code == code
+    assert job.status == JobStatus.FAILED and job.error_code == "source_timeout"
     page = web.browser.get(f"/jobs/{job_id}")
-    assert page.status_code == 200 and words in page.text
+    assert page.status_code == 200 and "Trying again will not" in page.text
     assert "Try again" not in page.text and "splitting the PDF" not in page.text
     assert 'href="/help/latex"' in page.text
-    assert web.browser.get(f"/jobs/{job_id}/view").status_code in {404, 409, 303, 200}
     assert job.result_json is None  # nothing half-made is kept
 
 

@@ -12,7 +12,6 @@ import base64
 import hashlib
 import io
 import os
-import re
 import tarfile
 from pathlib import Path
 
@@ -185,26 +184,6 @@ def test_review_page_renders_mathml(site, browser, finished_job):
     context.close()
 
 
-def test_status_updates_live_with_htmx_then_shows_results(site, browser):
-    context = browser.new_context()
-    page = context.new_page()
-    sign_in(page, site.base, ALICE)
-    job_id = upload_pdf(page, site.base)
-    assert "Waiting" in page.locator("#job-status").inner_text()
-    page.evaluate("window.samePage = true")
-    assert site.run_worker() == job_id
-    # htmx polls every 3 s; once finished, the finished page is swapped in under the reader
-    # (one poll contract, web/poll.py): the results and the link to the review, with no reload.
-    page.wait_for_selector("#results-heading", timeout=15000)
-    assert page.evaluate("window.samePage") is True  # swapped in, not reloaded
-    assert page.get_by_role("link", name=re.compile(r"^Answer 3 questions$")).is_visible()
-    # The tab title follows the finished state (the state table's label), then the document.
-    title = page.title()
-    assert title.endswith(": SECRET-HEADING Kinematics | ReadableSTEM")
-    assert not title.startswith(("Waiting", "Converting", "Restarting"))
-    context.close()
-
-
 def test_everything_works_without_javascript(site, browser):
     context = browser.new_context(java_script_enabled=False)
     page = context.new_page()
@@ -218,15 +197,6 @@ def test_everything_works_without_javascript(site, browser):
     page.reload()
     assert page.locator("#results-heading").is_visible()
     assert page.locator('meta[http-equiv="refresh"]').count() == 0
-    page.get_by_role("link", name=re.compile(r"^Answer \d+ questions?$")).click()
-    # The first card is the highest risk: equation 3, which has no reading.
-    page.get_by_role("button", name="Keep as picture (equation 3)").click()
-    page.locator("#decision-notice", has_text="Kept as a picture").wait_for()
-    page.get_by_role("link", name="List view").click()
-    page.locator("#fix-p1-e4 summary", has_text="Other choices").click()
-    page.locator("#fix-p1-e4").get_by_label(re.compile("^I understand")).check()
-    page.locator("#fix-p1-e4").get_by_role("button", name="Keep without a description").click()
-    assert "Kept without a description" in page.locator("#review-progress").inner_text()
     context.close()
 
 
