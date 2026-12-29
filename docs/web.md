@@ -2332,6 +2332,7 @@ is `convert_isolated`, which has `convert_pdf`'s signature.
   page is kept for the job (`DbStepCache.keep_late`) unless the job was deleted or has ended
   meanwhile. The next attempt looks in the database once more before it asks a question, so it finds what
   came after it began; a page it reaches before the answer has come is asked for again, and both requests are counted. A request not answered by then keeps its whole hold on the row and is asked again.
+  Ctrl+C does not wait for them; `serve --reload` ends the server with a SIGTERM, so a file saved during a conversion does.
 - *Cost.* A fresh process per job, so its start and imports are paid by every job (a fresh
   process also means one document is never in memory another was in). Measured on the
   development box (16 cores, other work running; fake models; a warm web process for the

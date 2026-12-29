@@ -219,7 +219,7 @@ TIMEOUT_GRACE_S = 30.0
 # One retry of the result write after a transient database error (connection lost,
 # database locked) before the job is failed with "store_failed".
 STORE_RETRY_DELAY_S = 1.0
-# How long after a stop began this process waits for the answers to the model requests it had sent
+# How long after a SIGTERM this process waits for the answers to the model requests it had sent
 # (`Workers.stop`). Railway gives it `drainingSeconds` (.railway/railway.ts).
 ANSWERS_WAIT_S = 25.0
 # Crops are written to the database this much at a time: given all at once, the driver holds a
@@ -2368,11 +2368,11 @@ class Workers:
             worker.begin_shutdown()
 
     def stop(self, timeout: float) -> None:
-        """Stop them side by side: `timeout` is for all of them. Then wait for the model requests
-        already sent, until `ANSWERS_WAIT_S` after the stop began: each is paid for, so its answer
-        is kept for the job and its price replaces what was held for it. The job was given back
-        at once: another process may be converting it by now."""
-        since = self._stopping_since = self._stopping_since or time.monotonic()
+        """Stop them side by side: `timeout` is for all of them. Then, after a SIGTERM
+        (`begin_shutdown`), wait for the model requests already sent, until `ANSWERS_WAIT_S` after
+        it: each is paid for, so its answer is kept for the job and its price replaces what was
+        held for it. The job was given back at once: another process may be converting it by now.
+        Not after a Ctrl+C: a person at the keyboard waits for that one."""
         threads = [
             threading.Thread(target=worker.stop, args=(timeout,), daemon=True)
             for worker in self._all
@@ -2381,4 +2381,5 @@ class Workers:
             thread.start()
         for thread in threads:
             thread.join()
-        wait_for_answers(since + ANSWERS_WAIT_S)
+        if self._stopping_since is not None:
+            wait_for_answers(self._stopping_since + ANSWERS_WAIT_S)

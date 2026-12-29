@@ -301,10 +301,10 @@ class DbStepCache:
         slot = _slot(key)
         try:
             with session_scope(self._factory) as session:
-                # (locked, so that the job cannot end or be deleted around the record)
-                status = session.scalar(
-                    select(Job.status).where(Job.id == self._job_id).with_for_update()
-                )
+                # (locked, so that the job cannot end or be deleted around the record; not against
+                # the next server's own record for this job, `keep`, which would wait for this one)
+                lock = select(Job.status).where(Job.id == self._job_id)
+                status = session.scalar(lock.with_for_update(key_share=True))
                 there = select(StepRecord.id).where(
                     StepRecord.job_id == self._job_id, StepRecord.element_id == slot
                 )
