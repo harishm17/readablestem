@@ -397,7 +397,7 @@ A paragraph or list item that the page reader was unsure of keeps its answer whe
 picture and the doubts are the same. A doubt that was not there before, or not in that place, asks
 again, and so does any other new question about its words; so does, in another file, one with an
 equation inside its lines. An accept of any other item is not kept where the reader has another
-doubt about it now.
+doubt about it now; a changed heading level or table stays, and asks.
 
 The same is done when a document is converted again. An equation inside a line has no picture of its
 own on a page that is read whole, so in the same file it is known by its place, the words around it,

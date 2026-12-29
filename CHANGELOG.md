@@ -17,7 +17,8 @@
   its lines. Before, each of these answers was lost and nothing said so. Another doubt, another question, other words
   or a changed picture ask again, and the document page says so.
 - An item that a person accepted, such as an equation or a table, asks again where the page reader has another doubt
-  about it now. Before, the new doubt was not shown.
+  about it now, and so does a heading or table they changed (the change stays). Before, the new doubt was not shown.
+  The document page says so, also after “Convert it again”.
 - When the database goes away while a document converted again is stored, the second try starts from the conversion as
   it was made. It could call changes lost that were kept.
 
