@@ -2233,7 +2233,7 @@ and of 3 give-backs by a stopped worker count from there). What it does not do:
   the answers file), and a retry gets it back for the same question and reads it with
   whatever code it runs; only answers stored before the retry began are given back. When a
   job finishes with nothing a retry could improve, its element steps are deleted at once; its
-  page answers stay for "Convert it again" and for a corrected upload ("Revised versions"; from
+  page answers stay for "Convert it again" and for another upload with the same page ("Revised versions"; from
   2027-01-04 on) and go with the document (`ops.retention.delete_jobs`:
   its owner deletes it, its keeping time ends, or the account is erased).
 - **Lose decisions.** A partly converted result keeps what the person decided: the new

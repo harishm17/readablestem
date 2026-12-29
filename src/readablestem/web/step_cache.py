@@ -58,7 +58,7 @@ ANSWER_SLOT = "q:"
 # it was first stated there, and the first day (UTC) a finished document keeps its page answers.
 ANSWERS_KEPT_STATED = date(2026, 12, 28)
 ANSWERS_KEPT_FROM = date(2027, 1, 4)
-# The day the page first said that a corrected version takes copies of them, from the same day on.
+# The day the page first said that another document with the same page takes a copy from then on.
 ANSWERS_COPIED_STATED = date(2026, 12, 29)
 
 
