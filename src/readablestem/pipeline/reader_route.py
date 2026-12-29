@@ -46,6 +46,10 @@ MIXED_UNEXPLAINED: ReaderReason = "mixed_unexplained"  # R1: painted content not
 OUTLINED_TEXT: ReaderReason = "outlined_text"  # R1: a recognition layer over text as outlines
 TYPED_TEXT: ReaderReason = "typed_text"  # R3
 
+# The pages that are a picture of a page (`page_type.SCAN_KINDS`): no text of their own says which
+# way is up (`page_turn`).
+SCANS = frozenset({SCANNED, SCAN_TYPED_LINE})
+
 ROUTES: Mapping[ReaderReason, ReaderRoute] = {
     HANDWRITTEN: R1,
     SCANNED: R1,

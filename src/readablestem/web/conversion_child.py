@@ -338,6 +338,7 @@ class ProxyClient:
             "effort": request.effort,
             "timeout_s": request.timeout_s,
             "schema": f"{schema.__module__}:{schema.__qualname__}",
+            "number_pictures": request.number_pictures,
             "is_fallback": is_fallback,
         }
         return self._link.call(header, request.images)
@@ -520,6 +521,8 @@ def _main(args: list[str]) -> int:
             "crops": len(output.crops),
         }
         _send_crops(link, output.crops)
+        if output.turned_pdf is not None:
+            link.send({"op": "turned_pdf"}, [output.turned_pdf])
     except BaseException as exc:
         header = {"op": "error", **_classify(exc)}
     try:

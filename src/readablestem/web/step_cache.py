@@ -36,7 +36,7 @@ import threading
 from datetime import UTC, date, datetime
 
 from pydantic import ValidationError
-from sqlalchemy import ColumnElement, delete, func, select
+from sqlalchemy import ColumnElement, and_, delete, func, or_, select
 from sqlalchemy.orm import Session, aliased, sessionmaker
 
 from readablestem.core.types import ModelCall
@@ -194,7 +194,8 @@ class DbStepCache:
     def _same_file_kept(self) -> bool:
         """Whether another kept document, finished or not, was made from the bytes this job was:
         looked at once a conversion, and compared in the database, where only a file of the same
-        length is read."""
+        length is read. A document whose scanned pages were turned upright holds other bytes than
+        it was uploaded with, and still the digest of those (`Worker._replace_upload`)."""
         with self._others_lock:
             if self._same_file is None:
                 this, other, theirs = aliased(Job), aliased(Job), aliased(Blob)
@@ -203,6 +204,7 @@ class DbStepCache:
                 # hashing it, which reads every stored upload.)
                 length = select(func.length(Blob.content)).where(*mine).scalar_subquery()
                 content = select(Blob.content).where(*mine).scalar_subquery()
+                digest = select(Blob.moved_sha256).where(*mine).scalar_subquery()
                 query = (
                     select(other.id)
                     .join(this, this.id == self._job_id)
@@ -210,8 +212,10 @@ class DbStepCache:
                     .where(
                         *_another_kept(other, this),
                         other.status != JobStatus.FAILED,
-                        func.length(theirs.content) == length,
-                        theirs.content == content,
+                        or_(
+                            theirs.moved_sha256 == digest,
+                            and_(func.length(theirs.content) == length, theirs.content == content),
+                        ),
                     )
                     .limit(1)
                 )
