@@ -3,8 +3,9 @@
 Backlog item T2-0 (the Tier 2 backlog, an internal note that is not in this repository). The original development set
 (`data/gold`) is 30 physics equations at the scorer's ceiling: it cannot show the failures
 the held-out run found. This set holds the classes it cannot see, so that Tier 2 accuracy
-work can be built and measured without touching held-out data. Full description, counts
-and how to run it: `docs/eval.md`, section "Extended development set".
+work can be built and measured without touching held-out data. The evals and commands that
+read it, the builder of its authored documents and its full description are at the tag
+`evals-component-2026-12`; the set is kept because published results cite it.
 
 | Path | What it is | Licence |
 |---|---|---|
@@ -43,18 +44,6 @@ the repository; its authored documents are fresh draws from the same generators.
 - `readablestem gold devset verify` fails if the archive is not the sealed one.
 
 The protection is a hash and a discipline, not secrecy: anyone can unpack the archive, and
-the builder `authored/build_authored.py` can regenerate the four check documents
+the builder (`authored/build_authored.py`, at the tag) can regenerate the four check documents
 (`--only latex-exercises-chk ...`), so running it for a `-chk` document opens the part as
 well. The rule is to run the check part, read the totals, and not open it.
-
-## Commands
-
-```
-uv run readablestem gold devset verify                  # files vs manifest, archive vs seal
-uv run readablestem eval pipeline --task document --set dev-v2 --fake
-uv run readablestem eval pipeline --task headings --set dev-v2 --part check --max-usd 5
-```
-
-The set was built by `gold devset select` and `gold devset build`, which were removed on
-2026-12-14 (in git at bfe933e8). `authored/build_authored.py` still writes the authored
-documents.

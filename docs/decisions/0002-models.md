@@ -28,7 +28,7 @@
   runs on `private-inputs/` keep tracing off.
 
 **Update (2026-10-29).** The default in code is still `MODEL_PROVIDER=openai` with the pair
-above, but production runs `MODEL_PROVIDER=anthropic`: `claude-opus-5-5` (main) and
+above (until 2026-12-22, see below), but production runs `MODEL_PROVIDER=anthropic`: `claude-opus-5-5` (main) and
 `claude-haiku-5-5` (cheap), each the other's fallback, with their own spend-limit defaults
 (`PROVIDER_LIMIT_DEFAULTS` in `config.py`). The decision above is kept as written; the OpenAI
 path still works as an alternative.

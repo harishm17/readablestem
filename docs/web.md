@@ -3309,15 +3309,14 @@ After converting the demo again (`readablestem demo build`, [eval.md](eval.md), 
    either way: the choice is editorial.
 2. Run `scripts/hero_assets.py --font` and commit what it writes. It names the pieces it uses by their
    ids.
-3. Commit, then run `scripts/page_dates.py` and commit `page_dates.json`.
+3. Commit. The page's date is written at the next release (below).
 
 **Search engines and AI crawlers.** `PUBLIC_PAGES` in `web/seo.py` is the one list of public pages:
 path, title, blurb and the files the page's text comes from. The sitemap, `/llms.txt` and the
 structured data read it, and every other page is `noindex`. A page's date is in
 `web/page_dates.json`, written from `git log` by `scripts/page_dates.py` (the Docker image has no
-`.git`); run it after changing a page's text. `tests/test_web_seo.py` fails when a page's files
-changed after its date. It needs the full history, so it is skipped in CI's shallow checkout: run
-the full suite locally before a release.
+`.git`). It is run at a release, before the deploy ([deploy-railway.md](deploy-railway.md), "Ship a
+new version"), from a checkout with the full history; no test checks the dates.
 
 **One text for each fact.** Pages that state the same fact include the same file, so they cannot
 disagree; change the file, not the page. `_who_holds.html` (who holds what and for how long, one list

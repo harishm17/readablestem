@@ -28,6 +28,8 @@ proof/
 # `python -m readablestem.web.proof_facts`).
 docs/
 scripts/
+# Answer keys, registrations and evaluation reports (data/README.md).
+/data/
 node_modules/
 Dockerfile
 .dockerignore

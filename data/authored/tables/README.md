@@ -1,14 +1,13 @@
-# Authored table documents (tables eval)
+# Authored table documents
 
 Course-style documents with tables, written for ReadableSTEM: no third-party text, no
 student or instructor data. Licence: MIT, like the code (`LICENSE`). They complement the
-OpenStax table gold in `data/gold/tables/` (CC BY 4.0), whose tables all come from one
+OpenStax tables in `data/gold/tables/` (CC BY 4.0), whose tables all come from one
 web print: these come from other toolchains and cover what OpenStax lacks.
 
-Each folder holds one document: its source, the PDF the eval reads, and `gold.jsonl`
-(one table per line: `id`, 0-based PDF `page`, `is_layout`, `html` with `th`/`td`,
-`scope`, `rowspan`, `colspan`; a table split over pages has one record per page sharing a
-`cluster`). `index.json` lists the folders the eval uses.
+Each folder holds one document: its source and its PDF, which layout tests and
+`scripts/layout_identity.py` read. The answer keys, and the tables eval that read them, are at
+the tag `evals-component-2026-12`.
 
 | Folder | Toolchain | Tables | What it covers |
 |---|---|---|---|
