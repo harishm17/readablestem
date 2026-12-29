@@ -121,7 +121,7 @@ def test_a_text_decision_is_one_decision_and_deciding_it_makes_the_job_shareable
     job_id = convert(web)
     html = web.browser.get(f"/jobs/{job_id}").text
     assert title(html).startswith(f"{states.TABLE['needs_decisions'].label}:")
-    review = web.browser.get(f"/jobs/{job_id}/review/list").text
+    review = web.browser.get(f"/jobs/{job_id}/review").text
     assert "שלום עולם" in review and 'lang="he"' in review and 'dir="auto"' in review
     form = {"csrf_token": token(web.browser, f"/jobs/{job_id}/review"), "action": "accept"}
     response = web.browser.post(f"/jobs/{job_id}/review/{paragraph.id}", data=form)

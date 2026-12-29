@@ -22,8 +22,7 @@ The web route owns the transaction; this module owns the rules:
 - reject: the original stays in the document, flagged.
 
 Every decision the pipeline asks for is
-meaning-level ("Review tiers"), so each is opened and decided on its own; repeated
-headings are already one decision (`apply_group`).
+meaning-level ("Review tiers"), so each is opened and decided on its own.
 
 A table is edited one change at a time (`edit_table`, the "tables" section below): use
 the grid read from the PDF (`Element.table`), make the first row or column a header or
@@ -46,9 +45,8 @@ group the ones still waiting for a decision come first, in page and reading orde
 the ones accepted with an optional note (`Fix.review == "optional"`), then the ones
 already accepted or decided (both collapsed on the page).
 
-Decisions, not fixes, are what a reviewer makes: repeated headings that share a
-`Fix.group_key` (`pipeline.heading_step`) are one decision. `apply_group` keeps them all
-as headings, gives them all one level, or makes them all bold text, in one transaction.
+Decisions, not fixes, are what a reviewer makes: fixes that share a `Fix.group_key` are one
+decision, with one answer for every place still waiting (`apply_to_waiting`).
 
 Every review write counts itself on the job (`bump_result_version`, `jobs.result_version`),
 and every decision form carries the number its page was drawn at. A write that acts on one
@@ -141,22 +139,20 @@ TEXT_EDIT_ELSEWHERE = (
 )
 MAX_ALT_CHARS = 1000
 
-# Review screen groups, in priority order, and the slug each has in URLs and anchors.
-# A wrong table changes what a student reads as much as a wrong figure description, so
-# tables come before headings.
-GROUP_SLUGS = {
-    Kind.EQUATION: "equations",
-    Kind.FIGURE: "figures",
-    Kind.TABLE: "tables",
-    Kind.HEADING: "headings",
+# The kinds a person decides, in priority order: a wrong table changes what a student reads as
+# much as a wrong figure description, so tables come before headings.
+GROUP_KINDS = (
+    Kind.EQUATION,
+    Kind.FIGURE,
+    Kind.TABLE,
+    Kind.HEADING,
     # Text with a decision of its own: read from a picture of a scanned or handwritten page
     # (ADR 0007), or a paragraph or list item layout doubts (`pipeline.notices.text_decisions`).
     # Accept it; a scanned page's text can also be kept as the picture. Its words are
-    # changed in the split view (`web.page_edits.edit_text`).
-    Kind.PARAGRAPH: "text",
-    Kind.LIST_ITEM: "list-items",
-}
-GROUP_KINDS = tuple(GROUP_SLUGS)
+    # changed on its page (`web.page_edits.edit_text`).
+    Kind.PARAGRAPH,
+    Kind.LIST_ITEM,
+)
 # The kinds whose proposal is the element's own text.
 TEXT_FIX_KINDS = TEXT_DECISION_KINDS
 # Waiting for a decision: a proposal to check, or nothing usable (the reviewer can write
@@ -183,7 +179,7 @@ class ReviewInvalid(Exception):
         # meaning: the form offers "Use my edit anyway" (`apply_review(..., anyway=True)`).
         self.override = False
         # The id of the job row the write found for its owner, set by the writer
-        # (`routes/edits.write_review`, `write_structure`) once the ownership check has
+        # (`routes.review.write_review`) once the ownership check has
         # passed: a redirect after a refusal is built from it, never from the request.
         self.job_id = ""
 
@@ -297,36 +293,11 @@ class ReviewChange:
         return [self, *self.also]
 
 
-@dataclass
-class FixGroup:
-    """One kind's fixes as the review screen shows them."""
-
-    kind: Kind
-    pending: list[Fix]  # waiting for a decision, page and reading order
-    done: list[Fix]  # accepted (no note), edited or rejected, page and reading order
-    optional: list[Fix] = field(default_factory=list)  # accepted with an optional note
-    name: str = ""  # a slug of its own ("pages": the figures that are kept images)
-
-    @property
-    def slug(self) -> str:
-        return self.name or GROUP_SLUGS[self.kind]
-
-    @property
-    def units(self) -> list[list[Fix]]:
-        """The decisions waiting: one per fix, one per group (`Fix.group_key`), the
-        higher risk bands first (`triage.risk_rank`), each band in page order."""
-        return sorted(triage.units(self.pending), key=lambda unit: triage.risk_rank(unit[0]))
-
-
 # --------------------------------------------------------------------------- order
 
 
 def needs_attention(status: Status | str) -> bool:
     return Status(status) in PENDING
-
-
-def kind_for_slug(slug: str) -> Kind | None:
-    return next((kind for kind, s in GROUP_SLUGS.items() if s == slug), None)
 
 
 def _positions(result: DocumentResult) -> dict[str, tuple[int, int, int]]:
@@ -335,61 +306,12 @@ def _positions(result: DocumentResult) -> dict[str, tuple[int, int, int]]:
     far = 1 << 30  # a fix whose element is missing goes last in its group
     out = {}
     for fix in result.fixes:
-        if fix.kind not in GROUP_SLUGS:
+        if fix.kind not in GROUP_KINDS:
             continue
         element = elements.get(fix.element_id)
         page, order = (element.page, element.order) if element else (far, far)
         out[fix.element_id] = (GROUP_KINDS.index(fix.kind), page, order)
     return out
-
-
-KEPT_IMAGES_SLUG = "pages"
-
-
-def kept_images_apart(groups: list[FixGroup]) -> list[FixGroup]:
-    """The figure group split in two for the list view: the figures, then the pages and
-    handwriting kept as pictures (`is_kept_image`), which are not figures in words."""
-    out: list[FixGroup] = []
-    for group in groups:
-        if group.kind is not Kind.FIGURE:
-            out.append(group)
-            continue
-        for name, kept in (("", False), (KEPT_IMAGES_SLUG, True)):
-            part = FixGroup(
-                group.kind,
-                pending=[f for f in group.pending if is_kept_image(f) is kept],
-                done=[f for f in group.done if is_kept_image(f) is kept],
-                optional=[f for f in group.optional if is_kept_image(f) is kept],
-                name=name,
-            )
-            if part.pending or part.done or part.optional:
-                out.append(part)
-    return out
-
-
-def group_fixes(result: DocumentResult) -> list[FixGroup]:
-    """Non-empty groups in priority order (equations, figures, tables, headings, text, list
-    items). Places decided together are listed together, under the kind of the first one: a
-    paragraph and the list items after it can be one decision."""
-    position = _positions(result)
-    first_of: dict[str, Kind] = {}
-    for f in sorted(
-        (f for f in result.fixes if is_same_group_key(f.group_key or "")),
-        key=lambda f: position[f.element_id][1:],
-    ):
-        first_of.setdefault(f.group_key or "", f.kind)
-    groups = []
-    for kind in GROUP_KINDS:
-        fixes = sorted(
-            (f for f in result.fixes if first_of.get(f.group_key or "", f.kind) is kind),
-            key=lambda f: position[f.element_id][1:],
-        )
-        if fixes:
-            pending = [f for f in fixes if f.status in PENDING]
-            optional = [f for f in fixes if f.status not in PENDING and f.optional_note]
-            done = [f for f in fixes if f.status not in PENDING and not f.optional_note]
-            groups.append(FixGroup(kind, pending, done, optional))
-    return groups
 
 
 def item_numbers(result: DocumentResult) -> dict[str, int]:
@@ -493,43 +415,6 @@ def _kept_image_labels(result: DocumentResult) -> dict[str, str]:
     return labels
 
 
-def next_to_review(result: DocumentResult, element_id: str) -> str | None:
-    """The first decision still waiting after `element_id` in review order, wrapping
-    round to the first one; None when nothing is left. A group is one decision, named by
-    its first member still waiting (`review_anchor` finds its card).
-
-    After one member of a group was decided on its own, the rest of its group is still
-    the decision at hand, so that comes first."""
-    position = _positions(result)
-    fix = result.fix_for(element_id)
-    own_group = fix.group_key if fix is not None else None
-    if own_group:
-        rest = [
-            f.element_id
-            for f in group_members(result, own_group)
-            if f.pending and f.element_id != element_id
-        ]
-        if rest:
-            return rest[0]
-    heads = [
-        unit[0].element_id
-        for g in group_fixes(result)
-        for unit in g.units
-        if unit[0].element_id != element_id
-    ]
-
-    def place(eid: str) -> tuple[int, int, int, int] | None:
-        """Where an element stands in the walk: its kind section, its risk band, then
-        its page and reading order."""
-        at, member = position.get(eid), result.fix_for(eid)
-        return None if at is None or member is None else (at[0], triage.risk_rank(member), *at[1:])
-
-    here = place(element_id)
-    later = [e for e in heads if here is not None and (place(e) or here) > here]
-    remaining = later or heads
-    return remaining[0] if remaining else None
-
-
 def next_note(result: DocumentResult, element_id: str, *, same_page: bool) -> str | None:
     """The next optional note nobody has checked after `element_id` in page and reading
     order, wrapping round (`same_page`: on its page only); None when none is left. Where a
@@ -556,19 +441,6 @@ def next_note(result: DocumentResult, element_id: str, *, same_page: bool) -> st
         return None
     start = (here.page, here.order) if here is not None else (-1, -1)
     return next((eid for at, eid in notes if at > start), notes[0][1])
-
-
-def review_anchor(result: DocumentResult, element_id: str) -> str:
-    """The id of the card that shows this fix on the review screen while it waits: its
-    own, or its group's."""
-    fix = result.fix_for(element_id)
-    if fix is not None and fix.group_key and fix.pending:
-        return group_anchor(fix.group_key)
-    return f"item-{element_id}"
-
-
-def group_anchor(group_key: str) -> str:
-    return f"group-card-{group_key}"
 
 
 # --------------------------------------------------------------------------- one fix
@@ -611,8 +483,9 @@ LATER_SNAPSHOT_FIELDS = frozenset({"described", "by_hand"})
 # ANYWAY_KEY for an edit used although it differs from the PDF (`apply_review`).
 WRITE_KEY = "write"
 ANYWAY_KEY = "anyway"
-# Also `True` in `after`, for the record (T3-6): a decision made as one of many clean tables
-# accepted in one action (T3-11), and a table cell the model read at the person's request.
+# Marks in `after`, for the record (T3-6): a decision made as one of many in one action (not
+# offered since December 2026; stored edits have it), and a table cell the model read at the
+# person's request.
 BULK_KEY = "bulk"
 MODEL_READ_KEY = "model_read"
 # `True` in `after` of an edit made by pressing one of the choices for a doubtful symbol on the
@@ -630,10 +503,9 @@ WITNESS_ORIGIN = "page_witness_choice"
 # Whose reading it was (`EquationFix.other_source`), in `after` beside `WITNESS_KEY`: the choice of
 # the reader's reading over the crop's is told from the crop's by this, not by the key.
 OTHER_SOURCE_KEY = "other_source"
-# A symbol changed in many equations at once from the Symbols screen (`web.inventory`): the
-# ReviewEdit's action, and the mark in its `after` (what was changed to what, in how many
-# equations) that lets the record show the write as one row.
-RELABEL_ACTION = "relabel"
+# A symbol changed in many equations at once (not offered since December 2026; stored edits have
+# it): the mark in the ReviewEdit's `after` (what was changed to what, in how
+# many equations) that lets the record show the write as one row.
 INVENTORY_KEY = "symbol_inventory"
 # A `before` that holds a structural snapshot instead of a fix's (`web.page_edits.capture`).
 STRUCTURE_KEY = "structure"
@@ -884,8 +756,8 @@ def _refuse_unsaved_change(fix: Fix, form: Mapping[str, str]) -> None:
     keeps the proposal and never reads them. A reviewer who typed a correction and then
     pressed Accept out of habit would lose it without a word (and with it the fix the
     screen asked for), so that is refused with the change kept in the field. Only fields
-    the form sent are compared: a POST without them (the list view's tests, scripts)
-    accepts as before. Raises nothing for an unchanged form."""
+    the form sent are compared: a POST without them accepts as before.
+    Raises nothing for an unchanged form."""
     eid = fix.element_id
     if fix.equation is not None and "latex" in form:
         typed = form["latex"]
@@ -1130,8 +1002,7 @@ def describe_in_words(result: DocumentResult, fix: Fix, form: Mapping[str, str])
 # A figure's long description, facts and chart data table (the page reader writes them too;
 # `pipeline.figure_details`). The split view's figure card sends `long_description` and
 # `facts` when the figure has them, and the `remove_data_table` checkbox when it has a table;
-# a form without them (the list view) keeps all of them as they are, so an alt-text edit there
-# never loses them.
+# a form without them keeps all of them as they are, so an alt-text edit never loses them.
 _CHECKED = frozenset({"on", "true", "1"})
 _TYPED_MARK = re.compile(r"^( *)[-*] (?=\S)", re.MULTILINE)
 
@@ -1533,14 +1404,8 @@ def _edit_heading(
 
 # --------------------------------------------------------------------------- groups
 
-# The three kinds of `Fix.group_key` (element ids start with "p").
-GROUP_PREFIX = "hg-"  # repeated headings, in a stored result
+# The two kinds of `Fix.group_key` (element ids start with "p").
 PAGE_GROUP_PREFIX = "pg-"  # pipeline.run.PAGE_GROUP_PREFIX
-
-
-def is_group_key(target: str) -> bool:
-    """A group of repeated headings."""
-    return target.startswith(GROUP_PREFIX)
 
 
 def is_page_group_key(target: str) -> bool:
@@ -1554,7 +1419,7 @@ def is_same_group_key(target: str) -> bool:
 
 
 def names_group(target: str) -> bool:
-    return is_group_key(target) or is_page_group_key(target) or is_same_group_key(target)
+    return is_page_group_key(target) or is_same_group_key(target)
 
 
 def group_members(result: DocumentResult, group_key: str) -> list[Fix]:
@@ -1568,77 +1433,6 @@ def group_members(result: DocumentResult, group_key: str) -> list[Fix]:
 class GroupOutcome:
     changes: list[ReviewChange]
     left: list[Fix]  # members still waiting (each has to be decided on its own)
-
-
-def apply_group(
-    result: DocumentResult,
-    group_key: str,
-    action: str,
-    form: Mapping[str, str],
-    *,
-    every: bool = False,
-) -> GroupOutcome:
-    """One decision for every heading of a group still waiting, in reading order:
-
-    - accept: keep each as a heading at its proposed level (one the output would write
-      at another level is left waiting);
-    - edit: give each the level in `form["level"]`; refused as a whole (nothing saved) if
-      the output would move that level for any of them;
-    - reject: make each plain bold text (not a heading).
-
-    With `every`, the decision is made again for every heading of the group, decided or
-    not (the review screen's "Change all 11" on a decided group): a heading already in
-    that state is left as it is, and one the output would move is left as it was
-    (`left`).
-
-    Raises LookupError for an unknown group and ReviewInvalid for a bad level.
-    """
-    found = group_members(result, group_key)
-    if not found:
-        raise LookupError(group_key)
-    members = [f for f in found if every or f.pending]
-    fid = field_id("group-level", group_key)
-    if action not in ACTIONS:
-        raise ReviewInvalid([FieldError(field_id("group-actions", group_key), "Choose an action.")])
-    level = None
-    if action == "edit":
-        raw = form.get("level", "")
-        if not _LEVEL.fullmatch(raw):
-            raise ReviewInvalid([FieldError(fid, "Choose a heading level from 1 to 6.")])
-        level = int(raw)
-    changes: list[ReviewChange] = []
-    left: list[Fix] = []
-    for fix in members:
-        before = snapshot(fix)
-        if every and _already(fix, action, level):
-            continue
-        if action == "accept":
-            if not can_accept(fix) or fix.heading is None:
-                left.append(fix)
-                continue
-            if heading_level_written(result, fix.element_id, fix.heading.level) != (
-                fix.heading.level
-            ):
-                left.append(fix)
-                continue
-        elif action == "edit" and level is not None:
-            written = heading_level_written(result, fix.element_id, level)
-            if written != level:
-                highest = max(heading_levels_that_fit(result, fix.element_id))
-                message = (
-                    f"Level {level} would skip a level after the heading before one of "
-                    f"these, so the document would show it as level {written}. Choose a "
-                    f"level from 1 to {highest} for all of them, or answer them one by one."
-                )
-                raise ReviewInvalid([FieldError(fid, message)], {"level": raw})
-            text = fix.heading.text if fix.heading is not None else ""
-            fix.heading = HeadingFix(level=level, text=text)
-        fix.status = STATUS_FOR_ACTION[action]
-        fix.reviewed = True
-        changes.append(ReviewChange(fix=fix, action=action, before=before, after=snapshot(fix)))
-    if changes:
-        _recount(result)
-    return GroupOutcome(changes, left)
 
 
 # --------------------------------------------------------------------------- kept images
@@ -1731,19 +1525,6 @@ def apply_to_waiting(
         taken, action = [f for f in waiting if can_accept(f)], "accept"
     changes = [apply_review(result, f.element_id, action, {}) for f in taken]
     return GroupOutcome(changes, [f for f in waiting if f not in taken])
-
-
-def _already(fix: Fix, action: str, level: int | None) -> bool:
-    """The heading is already where this group decision would put it."""
-    if action == "reject":
-        return fix.status is Status.REJECTED
-    if action == "accept":
-        return fix.status in {Status.ACCEPTED, Status.EDITED}  # a heading, at a level
-    return (
-        fix.status in {Status.ACCEPTED, Status.EDITED}
-        and fix.heading is not None
-        and fix.heading.level == level
-    )
 
 
 # --------------------------------------------------------------------------- tables
@@ -2137,74 +1918,6 @@ def _edit_cell(
     fix.checks = checks + table_checks(after, element)
     off = "".join(f" It is no longer marked as {how}." for how in sorted(lost))
     return [c for c in fix.checks if not c.passed], f"{cell_label(cell)} changed.{off}"
-
-
-# --------------------------------------------------------------------------- clean tables
-
-NO_CLEAN_TABLES = "No table is waiting with nothing wrong found in it."
-
-
-def is_image_page_item(element: Element | None) -> bool:
-    """Read from an image of a scanned or handwritten page (ADR 0007, point 12: every such
-    equation and table is a decision of its own, never part of a bulk accept)."""
-    from readablestem.core.types import IMAGE_PAGE_REASON
-
-    return element is not None and IMAGE_PAGE_REASON in element.reasons
-
-
-def asked_in_a_high_band(fix: Fix) -> bool:
-    """The decision was asked in band 1, 2 or 3 (`triage.risk_rank`: nothing usable was made,
-    what a student reads may be wrong, or the order of a page): a person decides it, whatever
-    its checks say now. The band is fixed when the decision is asked, so a reading made again
-    that passes every check still has the band of the failure that led to it."""
-    return triage.risk_rank(fix) <= triage.STOP_AFTER_BAND
-
-
-def is_clean_table(fix: Fix, element: Element | None = None) -> bool:
-    """A table that waits for a decision although nothing was found wrong with it (the model
-    was not sure enough of it to accept it): a data table with a proposal, no failed check
-    of any kind, no structural problem and no maths the PDF gives flat. Accepting it is the
-    answer. A table with a finding, a table kept as a picture and a table written as text
-    are each their own decision."""
-    from readablestem.pipeline.assemble_tables import flattened_cells
-
-    if fix.kind is not Kind.TABLE or fix.status is not Status.NEEDS_REVIEW:
-        return False
-    if is_image_page_item(element) or asked_in_a_high_band(fix):
-        return False  # read from a picture of a page, or a decision of bands 1 to 3
-    table = fix.table
-    return (
-        table is not None
-        and table.grid.is_data
-        and can_accept(fix)
-        and not fix.failed_checks
-        and not grid_problems(table.grid)
-        and not flattened_cells(table.grid)
-    )
-
-
-def reading_order(result: DocumentResult, fixes: list[Fix]) -> list[Fix]:
-    """`fixes` in the review's order: page, then reading order within the page."""
-    position = _positions(result)
-    far = (1 << 30, 1 << 30, 1 << 30)
-    return sorted(fixes, key=lambda f: position.get(f.element_id, far))
-
-
-def clean_tables(result: DocumentResult) -> list[Fix]:
-    """The clean tables still waiting, in page and reading order."""
-    position = _positions(result)
-    elements = {e.id: e for e in result.elements}
-    found = [f for f in result.fixes if is_clean_table(f, elements.get(f.element_id))]
-    return sorted(found, key=lambda f: position.get(f.element_id, (1 << 30, 1 << 30, 1 << 30)))
-
-
-def accept_clean_tables(result: DocumentResult) -> list[ReviewChange]:
-    """Accept every clean table at once (T3-11): one ordinary "Accept" per table, so each is
-    recorded and can be undone together. Raises ReviewInvalid when there is none."""
-    waiting = clean_tables(result)
-    if not waiting:
-        raise ReviewInvalid([FieldError(field_id("tables", "accept"), NO_CLEAN_TABLES)])
-    return [apply_review(result, fix.element_id, "accept", {}) for fix in waiting]
 
 
 # --------------------------------------------------------------------------- undo

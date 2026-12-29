@@ -27,7 +27,7 @@
       <span class="hint">Screen readers use it to choose a voice.</span></li>
     {% endif %}
     {% if pg.finish.notes and job.can_review %}
-    <li id="notes-line"><a class="act" href="/jobs/{{ job.id }}/review/list?at=optional-checks#optional-checks">Look at the optional items</a>
+    <li id="notes-line"><a class="act" href="/jobs/{{ job.id }}/review?list=1#optional-items">Look at the optional items</a>
       <span class="hint">{{ pg.finish.notes }} {{ "item" if pg.finish.notes == 1 else "items" }} nobody has opened.</span></li>
     {% endif %}
   </ul>

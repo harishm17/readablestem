@@ -1,17 +1,16 @@
 """Where a redirect points is decided by the server's own rows, never by what the request
-carried (CodeQL `py/url-redirection`): the id in a Location is the owned job's, and a view,
-filter or item the form names can choose among the fixed destinations but is not copied
-into the address."""
+carried (CodeQL `py/url-redirection`): the id in a Location is the owned job's, and nothing a
+form names is copied into the address."""
 
 from __future__ import annotations
 
 from urllib.parse import urlsplit
 
-import pytest
-
 from fixtures.web.support import token
-from test_web_review_bulk_accept import EQUATION_CANDIDATES, scaled, version  # noqa: F401
+from test_web_edits_record_exports import review as review  # fixture, re-exported for pytest
+from test_web_edits_record_exports import version
 
+EQUATION = "p1-e2"
 CRAFTED = "//evil.example/\\evil?x=1#y"
 
 
@@ -32,23 +31,12 @@ def form(env, **fields) -> dict[str, str]:
     return {"csrf_token": token(env.browser, f"/jobs/{env.job_id}/review")} | fields
 
 
-@pytest.mark.parametrize("view", ["list", CRAFTED])
-def test_a_decision_redirects_inside_the_job_whatever_the_form_says(scaled, view):  # noqa: F811
-    response = scaled.browser.post(
-        f"/jobs/{scaled.job_id}/review/{EQUATION_CANDIDATES[0]}",
-        data=form(scaled, action="accept", view=view, flt=CRAFTED),
+def test_a_decision_and_its_undo_redirect_inside_the_job_whatever_the_form_says(review):
+    crafted = {"view": CRAFTED, "flt": CRAFTED, "after": CRAFTED}
+    decided = review.browser.post(
+        f"/jobs/{review.job_id}/review/{EQUATION}", data=form(review, action="accept", **crafted)
     )
-    on_site(where(response), scaled.job_id)
-
-
-def test_undo_with_a_crafted_view_goes_to_the_jobs_review(scaled):  # noqa: F811
-    decided = scaled.browser.post(
-        f"/jobs/{scaled.job_id}/review/{EQUATION_CANDIDATES[0]}",
-        data=form(scaled, action="accept", view="list"),
-    )
-    assert decided.status_code == 303
-    for view in ("list", "split", CRAFTED):
-        data = form(scaled, view=view, flt=CRAFTED, version=version(scaled))
-        on_site(where(scaled.browser.post(f"/jobs/{scaled.job_id}/undo", data=data)), scaled.job_id)
-    stale = form(scaled, view=CRAFTED, flt=CRAFTED, version="0")
-    on_site(where(scaled.browser.post(f"/jobs/{scaled.job_id}/undo", data=stale)), scaled.job_id)
+    on_site(where(decided), review.job_id)
+    for at in (version(review), "0"):  # the second is stale
+        data = form(review, version=at, **crafted)
+        on_site(where(review.browser.post(f"/jobs/{review.job_id}/undo", data=data)), review.job_id)

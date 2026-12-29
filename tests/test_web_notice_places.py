@@ -55,7 +55,7 @@ def test_notice_names_are_escaped_where_they_are_shown(tmp_path):
             f"/jobs/{job_id}",
             f"/jobs/{job_id}/review",
             f"/jobs/{job_id}/review?note=link_text_unclear:{PARAGRAPH}",
-            f"/jobs/{job_id}/review/list",
+            f"/jobs/{job_id}/review?list=1",
         ):
             page = client.get(path).text
             assert "<script>alert(1)</script>" not in page, path
@@ -75,8 +75,8 @@ def test_a_notice_that_counts_shows_its_number_on_every_review_screen(tmp_path):
             f"/jobs/{job_id}",
             f"/jobs/{job_id}/review",
             f"/jobs/{job_id}/review?page=1",
-            f"/jobs/{job_id}/review/list",
+            f"/jobs/{job_id}/review?list=1",
         ):
             page = client.get(path).text
             assert "{count}" not in page, path
-        assert "(37 characters)" in client.get(f"/jobs/{job_id}/review/list").text
+        assert "(37 characters)" in client.get(f"/jobs/{job_id}/review?list=1").text

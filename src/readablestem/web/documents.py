@@ -278,7 +278,7 @@ def _fixes(fixes: object) -> list[Fix]:
 
 
 def open_decisions(fixes: object) -> int:
-    """Decisions still open in a stored result's fixes (a heading group is one): the
+    """Decisions still open in a stored result's fixes (a group is one): the
     summary's count (`pipeline.checked.open_required`), which the stored
     `jobs.open_decisions`, the draft gate and the job's state all read."""
     return checked.open_required(_fixes(fixes))
@@ -307,7 +307,7 @@ def list_facts(result: object, filename: str = "") -> tuple[int, str]:
 
 
 def decided_by_you(fixes: object) -> int:
-    """Decisions a reviewer made in a stored result's fixes (a heading group is one)."""
+    """Decisions a reviewer made in a stored result's fixes (a group is one)."""
     return len(triage.units(f for f in _fixes(fixes) if f.decided_by_reviewer))
 
 

@@ -475,8 +475,7 @@ the box is not counted (the box cannot tell it from a neighboring line's).
 It runs in `transcribe` after the second-reading decision and before `_fix`, beside
 `no_text_layer` and `half_fraction`, so it adds no model request and applies on every
 acceptance path (a sure answer, a page-pass lift). It is a failed warning with a meaning-level code: the fix needs a decision
-(`NEEDS_REVIEW`, review "required"), it is never accepted in bulk (`web.bulk_accept` takes only a
-fix with no failed check), and a reviewer's edit gets the same check (`web.edit_check`, a
+(`NEEDS_REVIEW`, review "required"), and a reviewer's edit gets the same check (`web.edit_check`, a
 table cell does not: its text has no glyphs). The review card says what differs ("The PDF shows a
 tilde here; the proposal has a hat.", the compare table's "Accent" rows). The confidence is not
 changed.

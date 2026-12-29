@@ -275,11 +275,8 @@ def test_a_course_pdf_with_kept_pages_is_reported_and_decided_once_per_reason(en
     assert "type them up (for example in LaTeX or Word)" in split
     assert "Hidden text in the PDF" in split and "52 characters" in split
 
-    listing = text_of(env.browser.get(f"/jobs/{job_id}/review/list").text)
-    assert (
-        "Handwritten pages, not converted" in listing and "Scanned page, not converted" in listing
-    )
-    assert "Needs your answer (2)" in listing
+    listing = text_of(env.browser.get(f"/jobs/{job_id}/review?list=1").text)
+    assert "Questions (2)" in listing and listing.count("Waiting for your answer") == 2
 
 
 def test_one_click_keeps_every_page_of_the_group(env):
@@ -291,7 +288,7 @@ def test_one_click_keeps_every_page_of_the_group(env):
     assert token and version
     response = env.browser.post(
         f"/jobs/{job_id}/review/pg-p2-e0",
-        data={"csrf_token": token.group(1), "action": "reject", "view": "split",
+        data={"csrf_token": token.group(1), "action": "reject",
               "version": version.group(1)},
         follow_redirects=False,
     )  # fmt: skip

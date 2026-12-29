@@ -1,6 +1,6 @@
-"""Review at scale in a real browser (Playwright Chromium): accept many at once, the decision
-filter, "Report this item", "Leave this page out of the HTML", the finish notice on the job
-page, the guides list, and the larger targets.
+"""The review screen in a real browser (Playwright Chromium): the list of all items, "Report this
+item", "Leave this page out of the HTML", the finish notice on the job page, the guides list, and
+the larger targets.
 
 - every new control is used from the keyboard alone (Tab, Enter, typing in a field);
 - axe-core (WCAG 2.2 AA and best practice, moderate and above) at 1280 CSS px on each new page
@@ -20,13 +20,12 @@ from collections.abc import Iterator
 import pytest
 
 from fixtures.web.live import live_site, uploaded_job
-from fixtures.web.review_doc import review_pdf
+from fixtures.web.review_doc import review_output, review_pdf
 from fixtures.web.support import ALICE, WebEnv
+from readablestem.core.types import ConversionOutput, Element, Fix, Kind, Status
 from test_web_browser import axe_source as axe_source  # fixture, re-exported for pytest
 from test_web_browser import browser as browser  # fixture, re-exported for pytest
-from test_web_browser import describe, sign_in
-from test_web_review_browser import sideways_overflow
-from test_web_review_bulk_accept import kept_page_output, scaled_output
+from test_web_browser import describe, sideways_overflow, sign_in, unfold_everything
 from test_web_review_split_browser import strict_axe
 
 pytestmark = pytest.mark.browser
@@ -36,14 +35,25 @@ expect = sync_api.expect
 WIDE = {"width": 1280, "height": 800}
 
 
-def output():
-    """Equations and figures in every bulk state, and a scanned page kept as an image."""
-    out = scaled_output()
-    kept = kept_page_output()
-    extra_ids = {"p2-e9"}
-    out.result.elements += [e for e in kept.result.elements if e.id in extra_ids]
-    out.result.fixes += [f for f in kept.result.fixes if f.element_id in extra_ids]
-    out.crops["p2-e9"] = kept.crops["p2-e9"]
+def output() -> ConversionOutput:
+    """The review document with a scanned page kept as a picture."""
+    out = review_output()
+    result = out.result
+    result.elements.append(
+        Element(id="p2-e9", kind=Kind.FIGURE, page=1, bbox=(0.0, 0.0, 612.0, 792.0), order=99)
+    )
+    result.fixes.append(
+        Fix(
+            element_id="p2-e9",
+            kind=Kind.FIGURE,
+            status=Status.FAILED,
+            reason="scanned_page",
+            review="required",
+            group_key="pg-p2-e9",
+            group_size=1,
+        )
+    )
+    out.crops["p2-e9"] = out.crops["p1-e6"]
     return out
 
 
@@ -91,44 +101,7 @@ def tab_to(page, locator, limit: int = 40) -> int:
     raise AssertionError(f"Tab did not reach the control in {limit} presses")
 
 
-def statuses(site, job_id: str) -> dict[str, str]:
-    row = site.job(job_id)
-    return {f["element_id"]: f["status"] for f in row.result_json["fixes"]}
-
-
 # --------------------------------------------------------------------------- keyboard
-
-
-def test_accept_all_equations_from_the_keyboard_then_undo(site, browser, job):
-    context, page = open_page(browser, site)
-    page.goto(f"{site.base}/jobs/{job}/review/list")
-    # The tools (sections, filter, accepting many at once) are one folded disclosure.
-    tab_to(page, page.locator("details.list-tools > summary"))
-    page.keyboard.press("Enter")
-    link = page.get_by_role("link", name=re.compile("Accept many equations"))
-    assert "(2)" in link.inner_text()
-    tab_to(page, link.first)
-    page.keyboard.press("Enter")
-    page.wait_for_url(re.compile(r"/accept/equations"))
-    expect = sync_api.expect
-    expect(page.get_by_role("heading", level=1)).to_have_text("Accept many equations")
-    assert page.locator(".bulk-preview > li").count() == 2
-    accept = page.get_by_role("button", name="Accept the selected equations").first
-    presses = tab_to(page, accept)
-    assert presses <= 20
-    page.keyboard.press("Enter")
-    page.wait_for_url(re.compile(r"/review/list"))
-    assert statuses(site, job)["p1-e2"] == statuses(site, job)["p2-e7"] == "accepted"
-    notice = page.locator(".notice[role=status]").filter(has_text="Accepted 2 equations")
-    expect(notice.first).to_be_visible()
-    # Undo is a button the keyboard reaches, and one press takes both back.
-    undo = page.locator('[data-role="undo"]')
-    tab_to(page, undo)
-    page.keyboard.press("Enter")
-    page.wait_for_load_state("networkidle")
-    after = statuses(site, job)
-    assert after["p1-e2"] == after["p2-e7"] == "needs_review"
-    context.close()
 
 
 NOTIFICATION_STUB = """
@@ -209,14 +182,9 @@ def test_finish_notice_opt_in_title_and_announcement(site, browser):
 def states(site, job: str):
     base = f"{site.base}/jobs/{job}"
     return {
-        "bulk equations": f"{base}/accept/equations?view=list",
-        "bulk figures": f"{base}/accept/figures?view=split",
-        "list with offers": f"{base}/review/list",
-        "list filtered": f"{base}/review/list?kind=equations&page=2",
-        "list no match": f"{base}/review/list?kind=headings&page=1",
+        "all items": f"{base}/review?list=1",
         "decision with report link": f"{base}/review?item=p1-e6",
         "kept page card": f"{base}/review?item=pg-p2-e9",
-        "kept page card in the list": f"{base}/review/list#group-pages",
         "guides": f"{site.base}/guides",
     }
 
@@ -242,18 +210,15 @@ def test_new_pages_pass_wcag22_aa_and_best_practice_without_sideways_scrolling(
 def test_forced_colors_and_reduced_motion_keep_the_controls_visible_and_still(site, browser, job):
     # The ACR's 1.4.1, 1.4.11 and 2.3.1 rows rest on this check.
     context, page = open_page(browser, site, forced_colors="active", reduced_motion="reduce")
-    page.goto(f"{site.base}/jobs/{job}/review/list")
+    page.goto(f"{site.base}/jobs/{job}/review?item=p1-e6")
     assert page.evaluate("matchMedia('(forced-colors: active)').matches")
     assert page.evaluate("matchMedia('(prefers-reduced-motion: reduce)').matches")
-    page.locator("details.list-tools").evaluate("d => { d.open = true; }")
-    for selector in (".bulk-list a", ".decision-filter button", ".decision-filter select"):
-        box = page.locator(selector).first
-        expect(box).to_be_visible()
+    unfold_everything(page)
+    for selector in ("#decision button.button", "#decision textarea"):
+        box = page.locator(selector).filter(visible=True).first
         border = box.evaluate("(el) => getComputedStyle(el).borderTopWidth")
         assert border != "0px", selector
         assert box.evaluate("(el) => getComputedStyle(el).transitionDuration") in {"0s", "0.01ms"}
-    group = page.locator(".bulk-offers")
-    assert group.evaluate("(el) => getComputedStyle(el).borderTopWidth") != "0px"
     context.close()
 
 
@@ -338,11 +303,8 @@ MEASURE_CROPS = """async () => {
   await Promise.all(images.map((i) => i.complete ? 0 : new Promise((done) => {
     i.onload = done; i.onerror = done; setTimeout(done, 5000);
   })));
-  const button = document.querySelector('.bulk-buttons button')?.getBoundingClientRect();
   return {
     sideways: document.documentElement.scrollWidth - innerWidth,
-    button: button && { top: button.top, bottom: button.bottom },
-    height: innerHeight,
     crops: images.map((i) => {
       const box = i.closest('.crop-scroll'), shown = {width: i.clientWidth, height: i.clientHeight};
       const wide = box.scrollWidth > box.clientWidth + 1;
@@ -361,30 +323,26 @@ MEASURE_CROPS = """async () => {
 
 
 def test_every_crop_has_one_scale_none_is_cut_off_and_the_button_is_in_view(sized, browser):
-    """A document with crops of very different sizes: on the accept-many page, the card and a
-    tall figure's card, each crop is drawn at one scale (the shown width over the file's width is
-    the same for all), unstretched, and whole: one wider than the column scrolls in a box the
-    keyboard reaches and says so. The page never scrolls sideways, and the confirming button
-    is on screen as the accept-many page opens."""
+    """A document with crops of very different sizes: on the card of each, its crop is drawn at one
+    scale (the shown width over the file's width is the same for all), unstretched, and whole: one
+    wider than the column scrolls in a box the keyboard reaches and says so. The page never
+    scrolls sideways."""
     viewport = WIDE
     job_id = upload(sized, browser)
     assert sized.run_worker() == job_id
     context, page = open_page(browser, sized, viewport=viewport)
-    seen = []
-    for path in ("accept/equations", "review/list", "review?item=p3-tall"):
+    seen, scales = [], []
+    result = sized.job(job_id).result_json
+    figures = [f["element_id"] for f in result["fixes"] if f["kind"] == "figure"]
+    for path in (f"review?item={element_id}" for element_id in figures):
         page.goto(f"{sized.base}/jobs/{job_id}/{path}")
         measured = page.evaluate(MEASURE_CROPS)
-        assert measured["crops"], path
         assert measured["sideways"] <= 0, path
         for crop in measured["crops"]:
             assert crop["scrollsAll"] and crop["reachable"] and crop["told"], path
             assert 0.98 < crop["stretch"] < 1.02, path
-        scales = [crop["scale"] for crop in measured["crops"]]
-        assert max(scales) / min(scales) < 1.03, (path, min(scales), max(scales))
+        scales += [crop["scale"] for crop in measured["crops"]]
         seen += [crop["wide"] for crop in measured["crops"]]
-        if path.startswith("accept"):
-            assert page.locator(".bulk-preview > li").count() == 20  # one page of the list
-            button = measured["button"]
-            assert button["top"] >= 0 and button["bottom"] <= measured["height"]
+    assert max(scales) / min(scales) < 1.03, (min(scales), max(scales))
     assert any(seen)  # some crop was wider than its column, and scrolled
     context.close()

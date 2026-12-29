@@ -36,7 +36,6 @@ from readablestem.web import (
     states,
     strings,
 )
-from readablestem.web import review as review_rules
 from readablestem.web.database import as_utc
 from readablestem.web.db import Blob, Job, JobStatus, ReviewEdit, User, utcnow
 from readablestem.web.messages import Explained, explain_check, severity_label
@@ -240,13 +239,13 @@ class ResultSummary:
     not_converted: int
     reviewed: int  # accepted, edited or rejected by the reviewer
     # Decisions still waiting (what "done" waits for): every fix waiting for a decision
-    # (needs review, failed, not converted), a group of repeated headings counted once.
+    # (needs review, failed, not converted), a group counted once.
     # Per kind ("equation" -> 2) for the links into the review screen's groups.
     decisions: int = 0
     review_by_kind: dict[str, int] = field(default_factory=dict)
     review_labels: dict[str, str] = field(default_factory=dict)  # "1 group of headings"
     # Per kind, the first decision still open in the review screen's order (an element id
-    # or a heading group's key), for links straight to it.
+    # or a group's key), for links straight to it.
     review_first: dict[str, str] = field(default_factory=dict)
     # Accepted automatically with an optional note nobody has looked at: never counted
     # toward "done".
@@ -484,22 +483,20 @@ KEPT_IMAGE_NOUNS = {
 
 
 def decisions_label(units: list[list[Fix]], kind: Kind) -> str:
-    """'2 equations', '1 group of repeated headings', '3 equations and 1 group of
-    equations': decisions of one kind (a group is one decision). Pages
-    kept as pictures are named by why ('the handwritten pages and the scanned page')."""
+    """'2 equations', '3 equations and 1 group of equations': decisions of one
+    kind (a group is one decision). Pages kept as pictures are named by why ('the handwritten
+    pages and the scanned page')."""
     one, many = DECISION_NOUNS[kind]
     kept: list[list[Fix]] = []
     rest: list[list[Fix]] = []
     for unit in units:
         (kept if job_page.word_kind(unit[0]) in ("page", "handwriting") else rest).append(unit)
     units = rest
-    repeated = sum(1 for unit in units if review_rules.is_group_key(unit[0].group_key or ""))
-    alike = sum(1 for unit in units if unit[0].group_key) - repeated
-    singles = len(units) - repeated - alike
+    alike = sum(1 for unit in units if unit[0].group_key)
+    singles = len(units) - alike
     parts = [f"{singles} {one if singles == 1 else many}"] if singles else []
-    for groups, what in ((repeated, f"repeated {many}"), (alike, many)):
-        if groups:
-            parts.append(f"{groups} {'group' if groups == 1 else 'groups'} of {what}")
+    if alike:
+        parts.append(f"{alike} {'group' if alike == 1 else 'groups'} of {many}")
     for unit in kept:
         nouns = KEPT_IMAGE_NOUNS.get(unit[0].reason or "", KEPT_IMAGE_NOUNS["unread_page"])
         parts.append(nouns[0] if len(unit) == 1 else nouns[1])

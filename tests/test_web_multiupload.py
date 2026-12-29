@@ -326,7 +326,7 @@ def test_download_all_zips_what_is_ready_and_says_what_was_left_out(web):
         page = f"/jobs/{first.id}/review"
         web.alice.post(
             f"{page}/{element_id}",
-            data={"csrf_token": token(web.alice, page), "view": "list", "action": action},
+            data={"csrf_token": token(web.alice, page), "action": action},
         )
     archive = open_zip(web.alice.get("/app/download"))
     names = archive.namelist()
@@ -356,7 +356,7 @@ def test_a_course_zip_holds_only_that_courses_documents(web):
             page = f"/jobs/{job.id}/review"
             web.alice.post(
                 f"{page}/{element_id}",
-                data={"csrf_token": token(web.alice, page), "view": "list", "action": action},
+                data={"csrf_token": token(web.alice, page), "action": action},
             )
     mine = {j.filename: j.id for j in jobs_of(web)}
     everything = open_zip(web.alice.get("/app/download")).namelist()

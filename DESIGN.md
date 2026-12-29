@@ -89,7 +89,7 @@ It should feel like a well-set textbook with a calm tool beside it.
 
 There are two modes. **Read** pages (`body.mode-read`: landing, demo, guides, help, offices, limits, pricing,
 security, privacy, terms) are for reading in order. **Operate** screens (upload, My documents, the document
-page, review, accept-many, Symbols, courses, account) are for doing one thing and leaving. They share the
+page, review, courses, account) are for doing one thing and leaving. They share the
 header, the type, the color and every component. The converted student page is a separate product with its own
 sheet and is not styled from here.
 
@@ -178,8 +178,9 @@ Play, and the button that chooses it. The person compares results and never has 
 - A field that was changed turns "Looks right" into "Save changes", so one button is always the right one.
 - After an answer the next question opens, with what was saved and Undo above it. Undo also gives back the typed words.
 - On a phone the picture, the reading and the buttons follow each other, and the page of the PDF is one press away.
-- What the checks found, the record of an item and the accepted items are in the list view. Accept many, Symbols and
-  the list view are for people who want them, behind links.
+- What the checks found and the question does not say is in a fold, "Details". "All items", one link from the
+  question, lists every item with its state: waiting, optional, answered or accepted.
+- A LaTeX or Word source has no page to show. The question then has the one column to itself.
 - Keyboard shortcuts are optional, listed one link from the question, and never answer for a whole page.
 
 ## Words

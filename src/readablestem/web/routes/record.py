@@ -73,13 +73,13 @@ def record_of(ctx: AppContext, session: Session, job: Job, user: CurrentUser) ->
     is_owner = job.user_id == user.id
     # Who made each edit: the owner, and anyone the document was shared with for review.
     # A person whose account is gone has no edits left (they go with it), so every
-    # edit's author is found. The same words name them on the review list
+    # edit's author is found. The same words name them on the review screen
     # (`shares.names_of`).
     people = {e.user_id for e in edits}
     who = shares.names_of(session, job, user, people)
     # The CSV is the downloader's own file: where the page says "you", it says who that is.
     # Only the owner's CSV has the column (`csv_actors`), and the owner already sees every
-    # person's address on the review list, so no address reaches anyone it would be new to.
+    # person's address on the review screen, so no address reaches anyone it would be new to.
     file_who = shares.names_of(session, job, user, people, you=user.email if is_owner else "you")
     # The one place an address is printed, and only to its owner.
     if is_owner:

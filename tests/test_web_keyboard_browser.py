@@ -48,7 +48,6 @@ from fixtures.web.support import ADMIN, ALICE, BOB, WebEnv, fake_output, make_pd
 from readablestem.core.types import Status
 from readablestem.web.db import Job, User, session_scope
 from test_web_browser import browser as browser  # fixture, re-exported for pytest
-from test_web_inventory import handwritten_output
 
 pytestmark = pytest.mark.browser
 sync_api = pytest.importorskip("playwright.sync_api")
@@ -122,12 +121,11 @@ def decided_output():
 
 @pytest.fixture(scope="module")
 def docs(site, browser) -> dict[str, str]:
-    """Alice's documents: decisions waiting, ready to share, Symbols screen, and one that is
+    """Alice's documents: decisions waiting, ready to share, and one that is
     still converting (a row the worker leaves alone: its lease runs for a day)."""
     out = {
         "decide": convert(site, browser, ALICE, review_output()),
         "ready": convert(site, browser, ALICE, decided_output(), pdf=make_pdf(1)),
-        "symbols": convert(site, browser, ALICE, handwritten_output()),
     }
     now = datetime.now(UTC)
     with session_scope(site.ctx.factory) as session:
@@ -173,8 +171,7 @@ PAGES = [
     # A busy page (twenty marks and the reader's notes), every disclosure open: the page pane
     # sticks beside the decision, and nothing in it may cover the footer (2.4.11).
     ("review (page of 20 marks)", "/jobs/{decide}/review?page=3&accepted=1", ALICE, DESKTOP, True),
-    ("review (list)", "/jobs/{decide}/review/list", ALICE, DESKTOP, False),
-    ("symbols", "/jobs/{symbols}/symbols?view=split", ALICE, DESKTOP, False),
+    ("review (all items)", "/jobs/{decide}/review?list=1", ALICE, DESKTOP, True),
     ("listen as a student", "/jobs/{ready}/listen", ALICE, DESKTOP, False),
     ("privacy", "/privacy", None, DESKTOP, False),
     ("admin", "/admin", ADMIN, DESKTOP, False),

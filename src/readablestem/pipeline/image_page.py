@@ -1696,7 +1696,7 @@ def final_counts(
 ) -> None:
     """Set each converted page's decisions and notes from the finished fixes (the headings'
     and the equation step's included), in place. Decisions are counted as the review
-    counts them (`triage.units`: a group of repeated headings is one)."""
+    counts them (`triage.units`: a group is one)."""
     page_of = {e.id: e.page for e in elements}
     for record in summary.per_page:
         if record.outcome != "converted":

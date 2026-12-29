@@ -1,8 +1,7 @@
 """The batch page: what became of the files of one upload, live (`GET /app/batch/{id}`).
 
 An upload of several files is answered by a redirect to this page
-(`routes.jobs._results_redirect`; `/app/upload/{id}` is the old address and
-redirects here). The outcome of each file is stored for an hour under the person
+(`routes.jobs._results_redirect`). The outcome of each file is stored for an hour under the person
 (`web.upload_result`); this page shows each document with its status as it is now, one row per
 file in the order they were sent:
 

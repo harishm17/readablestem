@@ -3,7 +3,7 @@
 The description becomes the alt text of the image after the same checks as a figure's alt
 text (cleaned, checked, escaped when written). A page left out of review and of the student
 file moves into `result.omitted`; nothing is deleted, and Undo or "Put it back" returns it.
-Uses fixtures.web.review_doc (equations, a figure, a heading group over two pages) and
+Uses fixtures.web.review_doc (equations, a figure, a repeated heading) and
 fixtures.web.table_doc (tables kept as images).
 """
 
@@ -90,9 +90,9 @@ def kept(tmp_path):
         yield env
 
 
-def post(env, target: str, view: str = "split", **fields):
+def post(env, target: str, **fields):
     path = f"/jobs/{env.job_id}/review"
-    data = {"csrf_token": token(env.browser, path), "view": view} | fields
+    data = {"csrf_token": token(env.browser, path)} | fields
     return env.browser.post(f"{path}/{target}", data=data)
 
 
@@ -162,14 +162,14 @@ def current_version(env) -> str:
     return str(env.job(env.job_id).result_version or 0)
 
 
-def test_a_page_is_left_out_of_review_and_output(review):
-    before = stored(review)
+def test_a_page_is_left_out_of_review_and_output(kept):
+    before = stored(kept)
     decisions_before = [f for f in before.fixes if f.pending]
     assert any(e.page == 1 for e in before.elements)
-    response = pages_post(review, 2, "omit", version=current_version(review))
+    response = pages_post(kept, 2, "omit", version=current_version(kept))
     assert response.status_code == 303
-    assert response.headers["location"].startswith(f"/jobs/{review.job_id}/review?")
-    after = stored(review)
+    assert response.headers["location"].startswith(f"/jobs/{kept.job_id}/review?")
+    after = stored(kept)
     assert after.omitted_pages == [1]
     assert not any(e.page == 1 for e in after.elements)
     assert not any(f.element_id.startswith("p2") for f in after.fixes)
@@ -182,7 +182,7 @@ def test_a_page_is_left_out_of_review_and_output(review):
     assert len([f for f in after.fixes if f.pending]) < len(decisions_before)
     notice = [n for n in after.notices if n.code == "page_omitted"]
     assert [n.page for n in notice] == [1]
-    html = with_file(review).html or ""
+    html = with_file(kept).html or ""
     assert "Average speed is distance over time" not in html
     assert "Page 2 of the original PDF was left out of this file." in html
 

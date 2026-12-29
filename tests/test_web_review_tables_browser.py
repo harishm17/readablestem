@@ -29,8 +29,7 @@ from fixtures.web.support import ALICE, WebEnv
 from fixtures.web.table_doc import table_output, table_pdf
 from test_web_browser import axe_source as axe_source  # fixture, re-exported for pytest
 from test_web_browser import browser as browser  # fixture, re-exported for pytest
-from test_web_browser import sign_in
-from test_web_review_browser import sideways_overflow
+from test_web_browser import sideways_overflow, sign_in
 
 pytestmark = pytest.mark.browser
 sync_api = pytest.importorskip("playwright.sync_api")

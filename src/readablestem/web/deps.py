@@ -28,7 +28,6 @@ from readablestem.ops import limits as spend_limits
 from readablestem.source import intake as source_intake
 from readablestem.source import pandoc as pandoc_step
 from readablestem.web import (
-    bulk_accept,
     dev_only,
     office_convert,
     provider_health,
@@ -627,8 +626,7 @@ def render(
         "chars_per_page": f"{source_intake.CHARS_PER_PAGE:,}",
         "retention_hours": ctx.settings.retention_hours,
         "week_days": retention.WEEK_DAYS,
-        # How many documents a bulk-accept page lists, and the span the status page counts.
-        "bulk_page_size": bulk_accept.PAGE_SIZE,
+        # The span the status page counts.
         "provider_window_minutes": int(provider_health.WINDOW_S // 60),
         "retention_rules": retention.rules_line(ctx.settings),
         "opt_in_days": ctx.settings.opt_in_retention_days,
@@ -647,13 +645,3 @@ def render(
     return ctx.templates.TemplateResponse(
         request, template, base | (context or {}), status_code=status_code, headers=headers
     )
-
-
-async def form_fields(request: Request) -> frozenset[str]:
-    """The names of the fields a form sent, an empty one included. FastAPI gives a field sent
-    empty its default (None), as if it was not sent; a route where an emptied box means
-    "remove it" (a figure's long description, a table's cell) asks this which it was."""
-    return frozenset((await request.form()).keys())
-
-
-SentFields = Annotated[frozenset[str], Depends(form_fields)]

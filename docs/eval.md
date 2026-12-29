@@ -246,7 +246,7 @@ How many decisions a page asks of the person who reviews it, before anyone has r
 
 **One definition.** A decision is what the review screen counts: a fix the pipeline marked
 `required`, with a group (places of a page with the same doubt and the same answer, pages kept
-as pictures for one reason, repeated headings of a stored result) as one decision. `core/triage.py` holds it (`units`, `required_decisions`, and `decisions`,
+as pictures for one reason) as one decision. `core/triage.py` holds it (`units`, `required_decisions`, and `decisions`,
 which returns the same decisions as rows: page, kind, reason codes, members). The review
 screen, the documents list, the review record, the weekly report, the command line's
 summary and this report all count through it. Building the report found two counters that
@@ -263,7 +263,7 @@ A decision is on the page of its first member. The report prints:
   of pages that ask nothing;
 - decisions by what is decided (equation, figure, heading, table, paragraph);
 - decisions by why they were asked, each with its rate per 100 pages. The reason codes are
-  `triage.tier_reasons`: a failed check that asks, the fix's own reason, a repeated heading,
+  `triage.tier_reasons`: a failed check that asks, the fix's own reason,
   or `below_accept` when only the confidence held it back. A decision with two reasons is
   counted under both;
 - the documents that ask the most a page.

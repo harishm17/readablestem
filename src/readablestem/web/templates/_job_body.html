@@ -129,7 +129,7 @@
     <p><strong>Not run on this file:</strong> {{ checked_words.DID_NOT_RUN }}</p>
   </div>
   {# Decisions are the one unit (MF6, T1-3, T1-11): the same count here, on the review screen and
-     in My documents. A group of repeated headings is one decision. #}
+     in My documents. A group is one decision. #}
   <h3 id="counts-heading">Counts</h3>
   <dl class="summary-list" id="counts-detail">
     {% if s.by_kind.get("page") %}<div><dt>Pages kept as pictures</dt><dd>{{ s.by_kind["page"] }}</dd></div>{% endif %}
@@ -138,7 +138,7 @@
     <div><dt>{{ "Questions to answer" if job.can_review else "Questions still open" }}</dt><dd>{{ c.decisions }}</dd></div>
     <div><dt>Answered</dt><dd>{{ c.decided_units }}</dd></div>
   </dl>
-  {% if job.can_review %}<p><a class="act" href="/jobs/{{ job.id }}/review/list">See every item as a list</a></p>{% endif %}
+  {% if job.can_review %}<p><a class="act" href="/jobs/{{ job.id }}/review?list=1#all-items">See every item as a list</a></p>{% endif %}
   {% if job.audience != "reader" %}{% include "_job_course.html" %}{% endif %}
   </div>
 </details>

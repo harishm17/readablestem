@@ -1,7 +1,7 @@
 """What a decision about an equation or a figure rests on, in words: the sentence around it, the
 sentence that refers to it, and the readings that disagree. The review screen puts an equation's
-reading into its sentence (`EvidenceFinder.around`); the list view has all of it under "Compare
-in words", for a reviewer who cannot see the page picture (WS19.7). Document content, shown where
+reading into its sentence (`EvidenceFinder.around`); the fold "Details" under the question has the
+rest, for a reviewer who cannot see the page picture (WS19.7). Document content, shown where
 the item's own text is, and never stored or logged."""
 
 from __future__ import annotations

@@ -17,7 +17,6 @@ their own table, `NOTICE_MESSAGES`, one entry per code in `core.page_checks.TABL
 
 from __future__ import annotations
 
-import math
 from dataclasses import dataclass
 
 from readablestem.core.types import Check, DocumentResult, Fix, Notice
@@ -969,12 +968,6 @@ UNKNOWN_REASON_MESSAGE = "This item could not be converted, so the original is k
 UNKNOWN_NOTICE_MESSAGE = "Something in this file may need a look."
 
 SEVERITY_LABELS = {"error": "Must be fixed", "warning": strings.WORTH_A_LOOK}
-# Failed checks of a fix accepted with optional notes (`Fix.review == "optional"`): they
-# never block anything, so they are labelled as notes, not by severity.
-NOTE_LABEL = "Note"
-
-# Confidence words.
-CONFIDENCE_WORDS = ((85, "High"), (60, "Medium"), (0, "Low"))
 
 
 @dataclass(frozen=True)
@@ -1119,21 +1112,3 @@ def explain_notice(notice: Notice, *, not_read: bool = False) -> Explained:
 
 def severity_label(check: Check) -> str:
     return SEVERITY_LABELS.get(check.severity, check.severity)
-
-
-def confidence_percent(confidence: float) -> int:
-    """Whole percent, rounded half up. The review screen shows this number and the bulk
-    threshold compares against it, so "80%" on screen always means "at or above 80%"."""
-    return math.floor(confidence * 100 + 0.5)
-
-
-def confidence_word(confidence: float) -> str:
-    percent = confidence_percent(confidence)
-    return next(word for floor, word in CONFIDENCE_WORDS if percent >= floor)
-
-
-def confidence_label(confidence: float | None) -> str:
-    """'Low (45%)'. A word first, so the number is not the only cue; empty when none was given."""
-    if confidence is None:
-        return ""
-    return f"{confidence_word(confidence)} ({confidence_percent(confidence)}%)"

@@ -84,7 +84,7 @@ def result(env) -> DocumentResult:
 
 
 def post(env, element_id: str, **fields):
-    data = {"csrf_token": token(env.browser, f"/jobs/{env.job_id}/review"), "view": "list"} | fields
+    data = {"csrf_token": token(env.browser, f"/jobs/{env.job_id}/review")} | fields
     return env.browser.post(f"/jobs/{env.job_id}/review/{element_id}", data=data)
 
 

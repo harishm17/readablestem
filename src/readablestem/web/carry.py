@@ -594,7 +594,7 @@ def _put_back(fix: Fix, before: dict[str, Any]) -> None:
 
 @dataclass(frozen=True)
 class CarrySummary:
-    """The carry report in decisions (a group of repeated headings is one), for the job
+    """The carry report in decisions (a group is one), for the job
     page. Counted from the fixes as they are now: a carried decision the person has since
     changed is still "carried over" (it was), but a decision that is still waiting counts
     where it stands."""
