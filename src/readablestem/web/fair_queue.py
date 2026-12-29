@@ -56,8 +56,8 @@ CONVERSIONS_AT_ONCE = 2
 # short ones, and a long photographed document needs 2 GB when it finishes.
 LONG_PAGES = 20
 # A LaTeX file of more pages converts alone. The pages are an estimate from the length of its text
-# (`source.intake.estimate_pages`), a rough measure of the work LaTeXML has: real projects of up to 5
-# pages need at most 11 s of processor. A file packed with formulas can need 30 s, and on one
+# (`source.intake.estimate_pages`), a rough measure of the work LaTeXML has: real projects of up to
+# 5 pages need at most 11 s of processor. A file packed with formulas can need 30 s, and on one
 # processor, beside a scan of 100 pages, runs out of its 120 s by the clock.
 LATEX_BESIDE_PAGES = 5
 # A document that may start does so at once, or at the next poll (`worker_poll_s`, 2 s). One still
