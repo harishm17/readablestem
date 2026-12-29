@@ -174,8 +174,10 @@ away. The student's page and files never say it.
 
 A document is kept for a day after the owner's last work on it, or for seven days when "Keep for 7
 days" is ticked. The third choice keeps it for thirty days from the upload and is also the
-permission for the developer to look at the results; without it nobody else may. The rules and every
-sentence about them are in `web/retention.py`; the deletion itself is in operations.md, "Retention".
+permission for the developer to look at the results; without it nobody else may. While questions are
+open, the review says the time under each one to the owner of a document kept for a day. The rules
+and every sentence about them are in `web/retention.py`; the deletion itself is in operations.md,
+"Retention".
 
 ### Scanned and handwritten pages
 

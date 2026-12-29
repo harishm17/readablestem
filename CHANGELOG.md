@@ -2,6 +2,8 @@
 
 ## After pipeline 0.5.46
 
+- The review says when the document and its answers will be deleted, under the question while some are open, with “Keep for
+  7 days” beside it. Only the owner sees it. The time itself has not changed.
 - Back to My documents from a document names the chosen file again, not an upload that is over.
 - “Convert it again” and “Try again” keep a person's corrections of equations inside a line, and the words they changed
   in a paragraph with such an equation. On pages that are read whole these were lost, and nothing said so. The same

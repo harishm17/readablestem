@@ -72,6 +72,7 @@ from readablestem.web import (
     page_edits,
     page_images,
     queue,
+    retention,
     strings,
 )
 from readablestem.web.answers import Answer, equation_answers
@@ -1978,6 +1979,12 @@ def split_page(
     shown = panel.item.element_id if panel.item is not None else None
     context |= review_context(request, builder.job_id, user, builder.result, shown, flashes)
     context["remember_item"] = panel.decision_key or shown
+    # When the answers are deleted, under a question while some are open, for the owner.
+    if at and open_count and builder.view.is_owner:
+        mode, until = builder.view.retention_mode, builder.view.retain_until
+        context["retention_line"] = retention.review_line(get_ctx(request).settings, mode, until)
+        context |= retention.keep_words(retention.keep_offer(mode, until))
+        context["keep_item"] = at
     response = render(request, "review_split.html", context, status_code=status_code)
     response.headers["Content-Security-Policy"] = csp_with_style(mark_rules)
     return response
