@@ -102,7 +102,6 @@ def pick(env, latex: str, origin: str = WITNESS_ORIGIN):
         f"/jobs/{env.job_id}/review/{ID}",
         data={
             "csrf_token": token(env.browser, f"/jobs/{env.job_id}/review"),
-            "view": "split",
             "version": version,
             "action": "edit",
             "origin": origin,
@@ -139,7 +138,6 @@ def test_choosing_the_other_reading_is_an_ordinary_audited_undoable_edit(other_r
                 other_reading_env.browser, f"/jobs/{other_reading_env.job_id}/review"
             ),
             "version": version,
-            "view": "split",
         },
     )
     assert undone.status_code in (200, 303)
@@ -207,7 +205,6 @@ def test_a_scans_display_is_the_readers_and_the_crops_reading_is_the_other_one_t
             f"/jobs/{env.job_id}/review/{fix.element_id}",
             data={
                 "csrf_token": token(env.browser, f"/jobs/{env.job_id}/review"),
-                "view": "split",
                 "version": version,
                 "action": "edit",
                 "origin": WITNESS_ORIGIN,

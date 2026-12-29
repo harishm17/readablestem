@@ -21,10 +21,10 @@ import pytest
 from fixtures.web.live import live_site, uploaded_job
 from fixtures.web.review_doc import review_output, review_pdf
 from fixtures.web.support import ALICE, WebEnv
+from readablestem.core.types import ConversionOutput
 from test_web_browser import axe_source as axe_source  # fixture, re-exported for pytest
-from test_web_browser import axe_violations, describe, sign_in
+from test_web_browser import axe_violations, describe, sideways_overflow, sign_in
 from test_web_browser import browser as browser  # fixture, re-exported for pytest
-from test_web_review_browser import sideways_overflow
 from test_web_review_split_browser import LONG_NAME, strict_axe
 
 pytestmark = pytest.mark.browser
@@ -35,10 +35,22 @@ WIDE = {"width": 1280, "height": 900}
 OFFICES = {"width": 1280, "height": 800}
 PHONE = {"width": 375, "height": 800}
 
+
+def source_output() -> ConversionOutput:
+    """The review document as a LaTeX source gives it: no pages, so nothing to show beside it."""
+    output = review_output()
+    output.result.origin = "latex"
+    for element in output.result.elements:
+        element.page = 0
+    output.crops = {}
+    return output
+
+
 # The sites a state can ask for: the settings, and what the converter makes of an upload.
 SITES: dict[str, tuple[dict, Callable | None]] = {
     "plain": ({}, None),
     "review": ({"per_user_daily_page_quota": 1000}, review_output),
+    "source": ({}, source_output),
 }
 
 
@@ -114,6 +126,13 @@ STATES = [
     pytest.param(
         State("/jobs/{job}", "review", signed_in=True, viewport=PHONE, ready=exam_job_page),
         id="job-page-of-a-normal-document-375",
+    ),
+    *(
+        pytest.param(
+            State("/jobs/{job}/review?list=1", "source", True, viewport=size, ready=no_overflow),
+            id=f"review-of-a-latex-document-{size['width']}",
+        )
+        for size in (WIDE, PHONE)
     ),
 ]
 

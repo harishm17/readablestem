@@ -517,7 +517,7 @@ def test_a_reviewer_decides_and_is_recorded(site):
     review_page = f"/jobs/{site.job_id}/review"
     response = reviewer.post(
         f"{review_page}/p1-e3",
-        data={"csrf_token": page_token(reviewer, review_page), "view": "list", "action": "accept"},
+        data={"csrf_token": page_token(reviewer, review_page), "action": "accept"},
     )
     assert response.status_code == 303
     with session_scope(site.ctx.factory) as session:
@@ -649,7 +649,7 @@ def decide(env, actor: str, element: str = "p1-e3", action: str = "accept"):
     page = f"/jobs/{env.job_id}/review"
     return client.post(
         f"{page}/{element}",
-        data={"csrf_token": page_token(client, page), "view": "list", "action": action},
+        data={"csrf_token": page_token(client, page), "action": action},
     )
 
 
@@ -667,15 +667,10 @@ def test_only_the_owner_sees_email_addresses_in_the_record(site):
         # the page names people as its reader may see them
         assert ("a reviewer" if actor == VIEWER else "you") in page.text, actor
         assert "the owner" in page.text, actor
-    # the review list says who decided with the record's words: "you" only to the one who did
-    listed = {
-        a: site.who[a].get(f"/jobs/{site.job_id}/review/list").text for a in (OWNER, REVIEWER)
-    }
-    assert f"by {DAVE}" in listed[OWNER] and "by you" not in listed[OWNER]
-    assert "by you" in listed[REVIEWER] and f"by {ALICE}" not in listed[REVIEWER]
-    # and so does the side-by-side screen on the decided item
+    # the review screen says who decided with the record's words, "you" only to the one who did:
+    # on the item, and in the list of all of them
     split = {
-        a: site.who[a].get(f"/jobs/{site.job_id}/review?item=p1-e3&accepted=1").text
+        a: site.who[a].get(f"/jobs/{site.job_id}/review?item=p1-e3&list=1").text
         for a in (OWNER, REVIEWER)
     }
     assert f"by {DAVE}" in split[OWNER] and "by you" not in split[OWNER]

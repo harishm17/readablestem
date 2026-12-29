@@ -27,8 +27,7 @@ from fixtures.web.support import ALICE
 from readablestem.web.db import Job, session_scope
 from test_web_browser import axe_source as axe_source  # fixture, re-exported for pytest
 from test_web_browser import browser as browser  # fixture, re-exported for pytest
-from test_web_browser import describe, sign_in
-from test_web_review_browser import sideways_overflow, unfold_everything
+from test_web_browser import describe, sideways_overflow, sign_in, unfold_everything
 from test_web_review_split_browser import _wait_focus, open_page, strict_axe, wait_images
 from test_web_review_split_browser import job as job  # fixture, re-exported for pytest
 from test_web_review_split_browser import site as site  # fixture, re-exported for pytest

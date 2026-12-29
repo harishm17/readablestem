@@ -62,7 +62,7 @@ def edit(env, job_id: str, element_id: str, **fields):
 
 def decide(env, job_id: str, element_id: str, **fields):
     path = f"/jobs/{job_id}/review"
-    data = {"csrf_token": token(env.browser, path), "view": "split"} | fields
+    data = {"csrf_token": token(env.browser, path)} | fields
     response = env.browser.post(f"{path}/{element_id}", data=data)
     assert response.status_code == 303, response.text[:300]
 

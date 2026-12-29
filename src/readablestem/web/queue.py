@@ -27,7 +27,6 @@ from readablestem.core import triage
 from readablestem.core.types import DocumentResult, Element, Fix, Kind
 from readablestem.web.review import (
     GROUP_KINDS,
-    group_fixes,
     is_kept_image,
     is_page_group_key,
     is_same_group_key,
@@ -78,17 +77,11 @@ def _asked(fix: Fix) -> bool:
 def decisions(result: DocumentResult) -> list[Decision]:
     """Every decision the pipeline asked for, in risk order, numbered from 1. A decision's band
     is fixed when it is asked (`Fix.band`), so deciding it does not move it or the others."""
-    far = (1 << 30, 1 << 30)  # a fix whose element is missing goes last in its kind
+    far = (1 << 30, 1 << 30)  # a fix whose element is missing goes last in its band
     rank = {e.id: (e.page, e.order) for e in result.elements}
-    ordered = [
-        fix
-        for group in group_fixes(result)
-        for fix in sorted(
-            (*group.pending, *group.optional, *group.done),
-            key=lambda f: rank.get(f.element_id, far),
-        )
-        if _asked(fix)
-    ]
+    ordered = sorted(
+        (fix for fix in result.fixes if _asked(fix)), key=lambda f: rank.get(f.element_id, far)
+    )
     out: list[Decision] = []
     asked = sorted(
         triage.units(ordered),

@@ -18,8 +18,8 @@ Format: ITI VPAT 2.5Rev, WCAG edition, success criteria of WCAG 2.2 levels A and
 ## 1. Scope
 
 In this report: the pages of the web app: sign-in, My documents, the upload form, the job page,
-the review screen (split and list views), the Symbols screen, the record, account and delete
-pages, the accept-many pages, and the public pages (home, privacy, terms, known limits, status,
+the review screen (with "All items" open too), the record, account and delete
+pages, and the public pages (home, privacy, terms, known limits, status,
 the guides, the page for accessibility offices). The Walk test lists them
 (`PAGES` in `tests/test_web_keyboard_browser.py`).
 
@@ -32,7 +32,7 @@ file.
 
 | Method | What it covers | What it cannot show |
 |---|---|---|
-| **Keyboard-only walk** (`tests/test_web_keyboard_browser.py`, Chromium through Playwright). A script presses Tab and Shift+Tab through every page in the scope list, at 1280, 390 and 320 CSS px, with every disclosure open where noted, and runs the main flows with the keyboard alone: sign in, upload, job page and downloads, review decisions and Undo, an edit and a refused edit, the list view, the page tools, the Symbols screen, deleting a document and an account. | Reachable controls, no trap, skip link, focus visible and not covered, accessible names present, order of the page's parts, focus after each action, no change of page on focus. | Whether the order reads well, whether a name is a good one, anything a screen reader says. Chromium only. |
+| **Keyboard-only walk** (`tests/test_web_keyboard_browser.py`, Chromium through Playwright). A script presses Tab and Shift+Tab through every page in the scope list, at 1280, 390 and 320 CSS px, with every disclosure open where noted, and runs the main flows with the keyboard alone: sign in, upload, job page and downloads, review decisions and Undo, an edit and a refused edit, the list of all items, the page tools, deleting a document and an account. | Reachable controls, no trap, skip link, focus visible and not covered, accessible names present, order of the page's parts, focus after each action, no change of page on focus. | Whether the order reads well, whether a name is a good one, anything a screen reader says. Chromium only. |
 | **axe-core 4.14.0** with the WCAG 2.2 A/AA and best-practice rule tags, in the browser suites listed in section 5, on every state of the screens named there. | The part of each criterion a rule can check. | Most of what a criterion asks of meaning (axe finds a fraction of problems). |
 | **Reflow** at 320 CSS px (the size of 400% zoom), landscape and portrait. | 1.4.4, 1.4.10, 1.3.4. | Browsers other than Chromium. |
 | **Stylesheet checks** (`tests/test_web_focus_style.py`, `tests/test_web_review_split.py`): color pairs and the focus ring. | 1.4.3, 1.4.11, 2.4.7 colors. | Colors the stylesheet does not declare (images). |
@@ -64,7 +64,7 @@ of the sheet that feeds it (R1 to R17).
 | 1.3.1 Info and Relationships | Not yet evaluated | VoiceOver (R2, R14). Tested: axe's structure and form rules pass on every state (headings, lists, landmarks, table headers, labels, `aria-*` use). Written in the templates: one `h1` per page, labeled regions, `<nav>` with names, `<fieldset>`/`role=group` for choices. |
 | 1.3.2 Meaningful Sequence | Not yet evaluated | VoiceOver (R1). Known: on the review screen the page source puts the decision first, then the optional items, then the page image, so the decision is first for a keyboard and a screen reader (and for a phone, where it stacks); on a wide window the page image is drawn beside it. The tab walk records that order. Whether it reads well needs a person. |
 | 1.3.3 Sensory Characteristics | Not yet evaluated | Not reviewed. Controls are named by their words (the walk checks each has a name), but some text points by position ("listed below", "above") and no one has checked that none relies on position alone. |
-| 1.4.1 Use of Color | Supports | Status is written in words and the color only repeats it; marks on the page image carry a number and text; under forced colors the review list's controls keep their borders (`test_forced_colors_and_reduced_motion_keep_the_controls_visible_and_still`, `tests/test_web_scale_browser.py`). |
+| 1.4.1 Use of Color | Supports | Status is written in words and the color only repeats it; marks on the page image carry a number and text; under forced colors the review screen's controls keep their borders (`test_forced_colors_and_reduced_motion_keep_the_controls_visible_and_still`, `tests/test_web_scale_browser.py`). |
 | 1.4.2 Audio Control | Not Applicable | No audio. |
 | 2.1.1 Keyboard | Supports | `tests/test_web_keyboard_browser.py`: every control on every page in scope is reached by Tab, and the main flows are done with keys only (Enter, Space, arrow keys on a choice, Tab, Shift+Tab, typing). The one step a script cannot do from the keyboard is choosing a file in the operating system's dialog; the walk opens the chooser with Space or Enter on the file field. Nothing needs a pointer: the page-tools region is chosen with number fields, and marks on the page image are links. Chromium only. |
 | 2.1.2 No Keyboard Trap | Supports | The walk presses Tab until focus leaves the page or comes round, and Shift+Tab back through the same stops, on every page in scope; a deliberately trapped test page is reported as a failure (`test_the_walker_reports_a_missing_focus_ring_a_trap_and_a_missing_skip_link`). No dialog or widget traps focus (there are no modal dialogs). |
@@ -82,7 +82,7 @@ of the sheet that feeds it (R1 to R17).
 | 2.5.4 Motion Actuation | Not Applicable | Nothing is operated by moving or shaking the device. |
 | 3.1.1 Language of Page | Supports | `<html lang="en">` in `base.html`. (VoiceOver R13 for the converted file.) |
 | 3.2.1 On Focus | Supports | The walk fails if moving focus changes the page address, on every page in scope (`test_every_page_can_be_walked_with_the_tab_key`). |
-| 3.2.2 On Input | Supports | No `change` handler submits a form or navigates: choices (the kind filter, the language, a symbol's replacement) take effect only on their own button; `app.js` change and input handlers only mark a form edited, check a file, or save a draft, and the live check of an edit posts to a status line without moving focus or leaving the page. |
+| 3.2.2 On Input | Supports | No `change` handler submits a form or navigates: choices (the language, a heading's level) take effect only on their own button; `app.js` change and input handlers only mark a form edited, check a file, or save a draft, and the live check of an edit posts to a status line without moving focus or leaving the page. |
 | 3.2.6 Consistent Help | Supports | One footer on every page (`base.html`) with the feedback link in the same place, when a feedback address is configured. |
 | 3.3.1 Error Identification | Not yet evaluated | VoiceOver (R15). Already verified: after a failed form the error summary takes focus, names each problem and links to its field (the keyboard walk checks it for sign-in, upload and a refused edit: `test_sign_in_by_keyboard_and_a_mistake_is_reported_where_focus_is`, `test_upload_by_keyboard_lands_on_the_job_and_a_wrong_file_is_explained`, `test_an_edit_is_typed_saved_and_a_refused_one_is_explained_by_keyboard`, `tests/test_web_keyboard_browser.py`); a file the browser can see is wrong is said at once in a live region.  |
 | 3.3.2 Labels or Instructions | Supports | The walk finds a name on every stop (`test_every_page_can_be_walked_with_the_tab_key`); axe's `label` and `form-field-multiple-labels` rules pass on every state; hints are tied to fields with `aria-describedby`. |
@@ -99,9 +99,9 @@ of the sheet that feeds it (R1 to R17).
 | 1.3.4 Orientation | Supports | No orientation lock; the review screen is tested portrait and landscape (844 x 390 and 390 x 844, `tests/test_web_review_split_browser.py`). |
 | 1.3.5 Identify Input Purpose | Supports | The only fields that collect the person's own details, the sign-in email fields, carry `autocomplete="email"` (`_signin.html`, `dev_login.html`). Other fields (titles, notes, course names) are not about the person and are `autocomplete="off"`. |
 | 1.4.3 Contrast (Minimum) | Supports | axe `color-contrast` (a serious rule) passes on every state in the browser suites; the review screen's color pairs are computed from `app.css` (`test_the_review_colours_have_enough_contrast`). Text over images is not checked. |
-| 1.4.4 Resize Text | Supports | Checked as a viewport equal to 400% zoom (320 CSS px), past the 200% the criterion asks for, with no sideways scrolling (`test_pages_reflow_at_320_css_pixels`, `tests/test_web_ux_browser.py`; `tests/test_web_review_browser.py`). |
+| 1.4.4 Resize Text | Supports | Checked as a viewport equal to 400% zoom (320 CSS px), past the 200% the criterion asks for, with no sideways scrolling (`test_pages_reflow_at_320_css_pixels`, `tests/test_web_ux_browser.py`). |
 | 1.4.5 Images of Text | Partially Supports | The interface's text is text. The review screen shows images of the PDF's pages and of its equations and figures, beside the tool's reading, so a person can compare them with the original; they cannot be restyled. |
-| 1.4.10 Reflow | Supports | No sideways scrolling at 320 CSS px on public pages, My documents, the job page, the review screen and the Symbols screen, also with a long file name; the page image and wide tables scroll inside their own named, focusable regions (`test_pages_reflow_at_320_css_pixels`, `test_no_state_scrolls_sideways_at_320_css_px`, `test_every_state_reflows_at_320_css_px`). The keyboard walk repeats the page set at 320 px. |
+| 1.4.10 Reflow | Supports | No sideways scrolling at 320 CSS px on public pages, My documents, the job page and the review screen, also with a long file name; the page image and wide tables scroll inside their own named, focusable regions (`test_pages_reflow_at_320_css_pixels`, `test_no_state_scrolls_sideways_at_320_css_px`, `test_every_state_reflows_at_320_css_px`). The keyboard walk repeats the page set at 320 px. |
 | 1.4.11 Non-text Contrast | Supports | Marks on the page image 3:1 (`test_the_review_colours_have_enough_contrast`); the focus ring and halo 3:1 against the page and panels (`tests/test_web_focus_style.py`); forced-colors runs keep borders (`tests/test_web_scale_browser.py`); other component borders are covered by axe only. |
 | 1.4.12 Text Spacing | Not yet evaluated | Not reviewed: no test applies the text-spacing override. |
 | 1.4.13 Content on Hover or Focus | Not yet evaluated | Not reviewed: marks on the page image show their name tag on hover and focus; whether it is dismissible and hoverable as the criterion asks has not been checked. |
@@ -110,7 +110,7 @@ of the sheet that feeds it (R1 to R17).
 | 2.4.7 Focus Visible | Supports | A 3 px ring with a halo on `:focus-visible` (`app.css`); the walk finds a ring on every Tab stop of every page in scope (including marks on the page image, the page region and disclosures). |
 | 2.4.11 Focus Not Obscured (Minimum) | Supports | The walk finds, for every Tab stop, the focused control in the window and not covered by another element (there is no sticky header over the content); the review screen keeps the selected mark and the decision heading in view (`test_the_selected_mark_is_inside_the_page_region_and_the_window_stays_at_the_top`). |
 | 2.5.7 Dragging Movements | Supports | Nothing needs dragging; an area of a page is chosen with number fields (`_page_tools.html`; `app.js` has no drag handler). |
-| 2.5.8 Target Size (Minimum) | Supports | Controls are 44 x 44 CSS px on the Symbols screen (`test_every_control_is_a_44px_target_and_nothing_scrolls_sideways`), marks on the page image at least 24 x 24 (`test_every_mark_is_a_link_of_at_least_24_css_px`); axe's target-size rule is in the tag set. Links inside a sentence are exempt. |
+| 2.5.8 Target Size (Minimum) | Supports | Marks on the page image at least 24 x 24 (`test_every_mark_is_a_link_of_at_least_24_css_px`); axe's target-size rule is in the tag set. Links inside a sentence are exempt. |
 | 3.1.2 Language of Parts | Not yet evaluated | VoiceOver (R13). The interface is English; text from a document in another language is shown without a `lang` on the review screen. Not reviewed. |
 | 3.2.3 Consistent Navigation | Supports | One shared header, navigation and footer (`base.html`) in the same order on every page. |
 | 3.2.4 Consistent Identification | Not yet evaluated | Not reviewed. |
@@ -126,7 +126,7 @@ of the sheet that feeds it (R1 to R17).
 | Keyboard walk, every page and flow | `tests/test_web_keyboard_browser.py`, helpers `tests/fixtures/web/keyboard.py` |
 | Focus ring colors | `tests/test_web_focus_style.py` |
 | axe-core WCAG 2.2 A/AA | `tests/test_web_ux_browser.py`, `test_web_open_signup_browser.py`, `test_web_review_split_browser.py`, `test_web_review_ux_browser.py`, `test_web_job_page_browser.py`, `test_web_review_chips_browser.py` |
-| Reflow | `tests/test_web_ux_browser.py`, `test_web_job_page_browser.py`, `test_web_review_browser.py`, `test_web_review_split_browser.py` |
+| Reflow | `tests/test_web_ux_browser.py`, `test_web_job_page_browser.py`, `test_web_review_split_browser.py` |
 | Target size | `tests/test_web_review_split_browser.py` |
 | Forced colors, reduced motion | `tests/test_web_scale_browser.py` |
 | Contrast of the review colors | `tests/test_web_review_split.py` |

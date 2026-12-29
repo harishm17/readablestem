@@ -67,7 +67,7 @@ def version(env) -> str:
 
 def post(env, path: str, **fields):
     page = f"/jobs/{env.job_id}/review"
-    data = {"csrf_token": token(env.browser, page), "version": version(env), "view": "split"}
+    data = {"csrf_token": token(env.browser, page), "version": version(env)}
     response = env.browser.post(f"/jobs/{env.job_id}{path}", data=data | fields)
     assert response.status_code == 303, (path, response.text[:300])
     return response

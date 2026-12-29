@@ -7,6 +7,12 @@
   before stay as they are, on the record too.
 - The card that asked once for a heading that repeats is gone; no conversion has made one since 5 December 2026. A
   document that still holds one opens with its headings as they were suggested.
+- There is one review screen. The list view is gone, and what only it did is on the screen: “All items” under a
+  question lists every item with its state (waiting, optional, answered or accepted) and every page, each a
+  link; “Details” has what the checks found, the words round an equation and what was read each time.
+  Addresses of the old list lead to the same item.
+- A LaTeX or Word document is reviewed on the same screen, without a page beside the question, and its
+  sentences say “LaTeX source” or “Word file” where they said “PDF”.
 - The pictures of the next question are no longer drawn ahead; each is drawn when its question is opened.
 - The address `/app/upload/{id}`, which only led on to the batch page for an hour after an upload, is gone.
 

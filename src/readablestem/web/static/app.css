@@ -191,9 +191,9 @@ main:focus { outline: none; }
 .hint > a:only-child { display: inline-flex; align-items: center; min-height: 1.5rem; }
 
 main :is(p, li, dd) { max-width: 75ch; }
-/* A card on the list and bulk screens pairs the picture with the proposal: it takes the page's
-   width, and its sentences keep the measure above (ux-office 16). */
-main :is(.fix-list, .done-list) > li { max-width: none; }
+/* A card that pairs a picture with words takes the page's width; its sentences keep the measure
+   above. */
+main .fix-list > li { max-width: none; }
 .lede { font-size: var(--step-2); line-height: 1.5; color: var(--ink); }
 
 /* Buttons (primary, secondary, danger, small, disabled, link) are in controls.css, shared with
@@ -387,10 +387,6 @@ tbody th { font-weight: 700; }
 .status-decisions, .status-decisions .icon { color: var(--warn); }
 .status-failed, .status-failed .icon { color: var(--err); }
 .status-decisions, .status-failed { font-weight: 700; }
-.fix-accepted, .fix-edited, .fix-failed, .fix-needs_review { font-weight: 700; }
-.fix-accepted, .fix-edited { color: var(--ok); }
-.fix-failed { color: var(--err); }
-.fix-needs_review { color: var(--warn); }
 
 /* The state in words: what it is, large, then what it means, then the one next step. */
 .job-status p { margin: 0; }
@@ -414,14 +410,11 @@ progress { width: 16rem; height: 1.1rem; accent-color: var(--accent); }
    without color, and the word still says it to a screen reader (the symbol is aria-hidden). */
 .state { margin-right: var(--space-1); }
 
-/* Review cards */
+/* Cards that pair a picture with words (the job page's equations) */
 .fix-list { list-style: none; padding: 0; margin: var(--space-5) 0; }
 .fix-card { border: 1px solid var(--border-subtle); border-radius: var(--radius-frame); padding: var(--space-1) var(--space-4) var(--space-4); margin: 0 0 var(--space-5); }
 .fix-card h2 { margin-top: var(--space-4); }
 .meta { font-weight: 400; color: var(--ink-muted); font-size: var(--step-0); }
-.fix-meta { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-6); margin: var(--space-2) 0; }
-.fix-meta dt { color: var(--ink-muted); font-size: var(--step-0); }
-.fix-meta dd { margin: 0; }
 .check-list { margin: 0; padding-left: var(--space-4); }
 .fix-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-4) var(--space-6); align-items: start; }
 /* minmax(0, ...), not 1fr: a 1fr column never shrinks below its content's min-content
@@ -449,8 +442,6 @@ progress { width: 16rem; height: 1.1rem; accent-color: var(--accent); }
   background: linear-gradient(to right, transparent, var(--border-control)); opacity: 0.45;
 }
 @media (forced-colors: active) { .crop-box[data-more]::after { background: none; border-right: 4px solid CanvasText; opacity: 1; } }
-.mathml-preview { font-size: var(--step-2); padding: var(--space-3); background: var(--surface); border-radius: var(--radius-control); overflow-x: auto; }
-@media (forced-colors: active) { .mathml-preview { border: 1px solid CanvasText; } }
 /* An equation that is all chemistry has no style on its element symbols (the MathML carries
    intent on <math>; Speech Rule Engine would read an explicit style aloud). Draw them upright
    wherever MathML is shown: the proposal, the comparison rows, the item lines and tables. */
@@ -481,41 +472,15 @@ mtable[data-aligned-rows="true"] mtd[columnalign="right"] { padding-right: 0; }
 mtable[data-aligned-rows="true"] mtd[columnalign="left"] { padding-left: 0; }
 mtable[data-aligned-rows="false"] mtd[columnalign="right"] { padding-right: 0.4em; }
 mtable[data-aligned-rows="false"] mtd[columnalign="left"] { padding-left: 0.4em; }
-.alt-proposal { background: var(--surface); padding: var(--space-2) var(--space-3); border-radius: var(--radius-control); }
-@media (forced-colors: active) { .alt-proposal { border: 1px solid CanvasText; } }
-.review-form { margin-top: var(--space-4); border-top: 1px solid var(--border-subtle); padding-top: var(--space-4); }
 
-/* Review screen: progress, sections, groups, folded decided fixes.
-   Document text (headings, alt text, captions) and codes can be long unbroken strings. */
-.review-progress { margin: var(--space-4) 0; }
-.review-progress, .review-toc, .review-group, .fix-card { overflow-wrap: anywhere; }
-.review-toc { background: var(--surface); border-radius: var(--radius-control); padding: var(--space-1) var(--space-4) var(--space-3); margin: var(--space-5) 0; }
-@media (forced-colors: active) { .review-toc { border: 1px solid CanvasText; } }
-.review-toc h2 { margin: var(--space-3) 0 var(--space-1); }
-.review-toc ul { margin: 0; padding-left: var(--space-4); }
-.review-group { border-top: 2px solid var(--border-subtle); margin-top: var(--space-6); }
-.review-group:focus { outline: none; }
-.group-count { font-weight: 400; color: var(--ink-muted); font-size: var(--step-0); }
+/* Document text (headings, alt text, captions) and codes can be long unbroken strings. */
+.fix-card { overflow-wrap: anywhere; }
 .part-label { font-weight: 700; margin: var(--space-3) 0 var(--space-1); }
 .fix-card :is(h3, h4, h5) { margin-top: var(--space-4); }
-.review-section { margin-top: var(--space-6); }
-.review-section:focus { outline: none; }
-.group-members { margin-top: var(--space-4); }
 .explained { margin: var(--space-2) 0; }
 .explained p { margin: var(--space-1) 0; }
 .check-list li { margin: var(--space-1) 0; }
-.changed-note { border: 1px solid var(--ok); border-radius: var(--radius-control); background: var(--ok-tint); padding: var(--space-2) var(--space-4); margin: var(--space-3) 0; }
-@media (forced-colors: active) { .changed-note { border: 1px solid CanvasText; } }
-.heading-proposal { background: var(--surface); padding: var(--space-2) var(--space-3); border-radius: var(--radius-control); font-weight: 700; }
-@media (forced-colors: active) { .heading-proposal { border: 1px solid CanvasText; } }
 .prose-input { font-family: inherit; }
-.review-item { scroll-margin-top: var(--space-2); }
-.review-item:focus { outline: none; }
-.done-group { margin: var(--space-4) 0 var(--space-2); }
-.done-list { margin: var(--space-2) 0 0 var(--space-4); }
-.done-item { border-bottom: 1px solid var(--border-subtle); }
-.done-item > .fix-card { margin-top: var(--space-2); }
-.item-note { display: block; max-width: var(--prose-max); padding-inline-start: 1.15rem; font-weight: 400; color: var(--ink-muted); }
 
 /* ===================================================================== review screen
    One question at a time beside the page it is on (templates/review_split.html).
@@ -572,8 +537,10 @@ mtable[data-aligned-rows="false"] mtd[columnalign="left"] { padding-left: 0.4em;
 /* The question first in the page and on the left; the page of the PDF beside it on a wide screen,
    after it on a narrow one. */
 .split { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-6); margin-top: var(--space-5); }
+/* A LaTeX or Word document has no page to show: the question alone, at a reading width. */
+.split.no-page { max-width: 56rem; }
 @media (min-width: 62rem) {
-  .split { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); align-items: start; gap: var(--space-6) clamp(2rem, 4vw, 4rem); }
+  .split:not(.no-page) { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); align-items: start; gap: var(--space-6) clamp(2rem, 4vw, 4rem); }
   .page-area {
     position: sticky; top: var(--sticky-offset);
     /* The window's height less what is above the pane (the header, with the window at the top:
@@ -803,7 +770,6 @@ img.image-failed { width: 100%; min-width: 16rem; height: auto; padding: var(--s
 .facts dd { margin: 0; font-weight: 700; }
 .group-question { margin: var(--space-4) 0 var(--space-1); }
 .group-pages { margin: 0 0 var(--space-4); }
-.aside-link { font-size: var(--step-0); }
 
 /* The places of a page with one doubt: each on its own. */
 .member-list { list-style: none; margin: var(--space-2) 0 0; padding: 0; }
@@ -826,7 +792,6 @@ img.image-failed { width: 100%; min-width: 16rem; height: auto; padding: var(--s
 @media (max-width: 40rem) { .decide-row .inline-form { display: flex; flex: 1 1 8rem; } }
 .decide-row .button, .decide-row .button-secondary { min-width: 7rem; min-height: 2.75rem; font-weight: 700; }
 @media (max-width: 40rem) { .decide-row .button, .decide-row .button-secondary { flex: 1 1 8rem; } }
-.decide-note { font-size: var(--step--1); margin: var(--space-1) 0 0; }
 /* A fold of the card: one rule above it, its words to press, no box. */
 .edit-box { margin: 0; border-top: 1px solid var(--border-subtle); }
 .edit-box > summary { padding: var(--space-2) 0; }
@@ -881,15 +846,18 @@ fieldset.fallback { margin: var(--space-2) 0 var(--space-3); padding: 0; border:
 fieldset.fallback > legend { font-weight: 700; padding: 0; margin: 0 0 var(--space-2); }
 .fallback .hint { margin: var(--space-2) 0 0; }
 .fallback .checkbox-field { margin: var(--space-2) 0 var(--space-3); }
-.saved-state { margin: var(--space-2) 0; font-weight: 700; color: var(--ok); }
 
-/* Optional items */
+/* The list of all items, and its folds */
 .optional-box { border-top: 1px solid var(--border-subtle); }
 .optional-box:last-child { border-bottom: 1px solid var(--border-subtle); }
 .optional-box > summary { padding: var(--space-3) 0; }
 .optional-box[open] { padding-bottom: var(--space-4); }
 .optional-list { list-style: none; margin: 0; padding: 0; }
 .optional-list li { padding: var(--space-2) 0; border-top: 1px solid var(--border-subtle); }
+.all-items { margin-top: var(--space-6); border-top: 1px solid var(--border-subtle); }
+:is(.all-items, #optional-items):focus { outline: none; }
+.page-links { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0 var(--space-5); }
+.page-links a { display: inline-flex; align-items: center; min-height: var(--target-touch); }
 .optional-note { display: block; color: var(--ink-muted); font-size: var(--step-0); }
 
 /* The page */
@@ -1264,23 +1232,9 @@ main.job-page :is(.doc-main, #job-status-region) { max-width: var(--column-max);
 #suggestions p, #suggestions .button { overflow-wrap: anywhere; }
 #suggestions .button { max-width: 100%; white-space: normal; text-align: left; }
 
-/* Review at scale: accept many at once, the decision filter, the preview list, "Report this
-   item", "Leave this page out", the finish notice and the guides list. Existing colors
-   only; every control is a native link, button or field, 44 px high where it stands alone
+/* "Leave this page out", the finish notice and the guides list. Existing colors only; every control is a native link, button or field, 44 px high where it stands alone
    (WCAG 2.5.5 target; 2.5.8 needs 24). */
-.decision-filter { margin: 0 0 var(--space-4); padding: var(--space-3) var(--space-4); background: var(--surface); border-radius: var(--radius-control); }
-.decision-filter h3 { margin: 0 0 var(--space-1); }
-.decision-filter .button-secondary, .leave-out .button-secondary, .notify-box .button-secondary { min-height: 2.75rem; }
-.filter-fields { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-5); align-items: flex-start; }
-.decision-filter .field { margin-bottom: var(--space-2); }
-/* A flex item will not shrink below its widest child (the Kind select's longest option), so at 320px with
-   WCAG 1.4.12 text spacing the form ran 4px past the viewport; let it shrink and the select follow. */
-.filter-fields > .field { min-width: 0; max-width: 100%; }
-.filter-fields select { width: 100%; }
-.decision-filter select, .decision-filter input[type="number"] { min-height: 2.75rem; }
-.filter-result { font-weight: 700; }
-.report-link { margin: var(--space-3) 0 0; font-size: var(--step-0); }
-.report-link a { display: inline-flex; align-items: center; min-height: 2.75rem; }
+.leave-out .button-secondary, .notify-box .button-secondary { min-height: 2.75rem; }
 .report-text { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; }
 .leave-out { margin-top: var(--space-3); }
 .leave-out .part-label { margin-top: 0; }
@@ -1297,7 +1251,6 @@ main.job-page :is(.doc-main, #job-status-region) { max-width: var(--column-max);
 .back-link + h1 { margin-top: var(--space-3); }
 
 @media (forced-colors: active) {
-  .decision-filter { border: 2px solid CanvasText; }
   .notify-box [aria-disabled="true"] { color: GrayText; border-color: GrayText; }
 }
 
@@ -1751,22 +1704,6 @@ section + .rows > section:first-child { border-top: 1px solid var(--border-subtl
 .batch-next { margin: var(--space-4) 0; }
 .batch-next p { margin: 0 0 var(--space-2); }
 .batch-elapsed { color: var(--ink-muted); }
-
-/* The review list: a compact row per waiting decision, the first decision first; the tools for
-   finding or speeding up the others folded. */
-.compact-item { border-top: 1px solid var(--border-subtle); }
-.compact-item > .fix-card { border: 0; margin: 0; padding: 0 0 var(--space-5); }
-.compact-status { margin-left: var(--space-3); font-weight: 700; }
-.compact-item .fix-meta { display: none; }
-.list-links { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); margin: var(--space-1) 0 0; }
-.list-links a { display: inline-flex; align-items: center; min-height: 1.75rem; }
-.list-tools { margin: var(--space-2) 0 var(--space-4); border-block: 1px solid var(--border-subtle); }
-.list-tools > summary { font-weight: 400; }
-.list-pager { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); align-items: center; margin: var(--space-3) 0; }
-.list-pager p { margin: 0; }
-.list-tools[open] { padding-bottom: var(--space-3); }
-.list-tools .review-toc { margin: var(--space-3) 0; }
-.list-tools .review-toc h3 { margin: var(--space-3) 0 var(--space-1); }
 
 /* A finger (F-288, SW17): the small targets of the review screen and the link-styled buttons
    grow to --target-touch. The page chips, the Previous and Next page links and every

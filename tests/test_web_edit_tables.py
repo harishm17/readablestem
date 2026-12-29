@@ -71,7 +71,7 @@ def text_of(html: str) -> str:
 
 def post(env, path: str, **fields):
     page = f"/jobs/{env.job_id}/review"
-    data = {"csrf_token": token(env.browser, page), "version": version(env), "view": "split"}
+    data = {"csrf_token": token(env.browser, page), "version": version(env)}
     return env.browser.post(f"/jobs/{env.job_id}{path}", data=data | fields)
 
 

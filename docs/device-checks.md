@@ -200,7 +200,7 @@ Steps:
 7. Tab to the picture of the page and to a mark: “Picture of page 1 with N marks”, then marks named
    with their number, kind and state. Does a mark have words, not only a color?
 8. Single-key shortcuts (N, P, A, E) are on until turned off with “Use keyboard shortcuts” (under
-   “Keyboard shortcuts” at the end of the list view, which the last line of a question links to; the
+   “Keyboard shortcuts” under a question, which its last line links to; the
    link is not shown on a device with only a touch screen).
    Do they collide with VoiceOver's quick keys? Write what you find, with them on and off.
 

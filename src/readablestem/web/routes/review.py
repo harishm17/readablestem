@@ -1,49 +1,25 @@
-"""Review decisions (the POST route both review views share) and the list view of every
-item ("All items as a list", `/jobs/{id}/review/list`). The main review screen, one
-decision at a time beside the page it is on, is `routes/split.py`.
-
-Every decision form carries a hidden `view` field: "list" from the list view, "split"
-from the review screen (the default). After a decision the reviewer goes back to the view
-the form was on: the list's next card (`#item-<id>`), or the review screen's next open
-decision (`?item=<key>`). A refused edit re-shows the same view with the error.
-
-The list view:
-
-Layout (see `web.review` for the rules), in three sections:
-
-1. "Needs your decision (N)": equations, then figures, then tables, then headings, each
-   listing the fixes still waiting (page and reading order).
-   Places of a page with the same doubt and the same answer are one card
-   (`SameGroupView`): it shows each place, one accept takes the ones still waiting.
-   N counts decisions, so such a group counts once. There is no bulk accept: every
-   decision asked for is meaning-level, so each is opened (`web.review`).
-   "Needs your decision" can be narrowed by kind and page (`filter_decisions`).
-2. "Optional items (M)": fixes accepted automatically with a note (a cosmetic style
-   difference, a heading with weak evidence, a long alt text), folded away in a
-   <details>, each note in plain English. Nothing there blocks "done"; each can still be
-   edited or rejected.
-3. "Accepted or decided": everything else, folded away.
+"""Review decisions: the POST routes of the review screen, what an item says on it
+(`ReviewItem`, the two group cards), and Undo. The screen itself, one question at a time beside the
+page it is on, is `routes/split.py`.
 
 A decision is one transaction: lock the job row, apply the decision to the stored result
-(`web.review`), store a `ReviewEdit` per changed fix, re-render the output HTML once with
-the pipeline's assembler, count the write (`jobs.result_version`), save. If any step
-fails nothing changes. Every form carries the version its page was drawn at (`version`):
-one drawn before the last write (a tab left open while the document was changed in
-another) is refused with a 409 and the decision as it is now. Without JavaScript
-each button is a normal form POST that redirects to the next decision still waiting
-(`#item-<id>`, or `#group-card-<key>` for a group), where a notice links back to
-the one just changed.
+(`web.review`), store a `ReviewEdit` per changed fix, count the write (`jobs.result_version`),
+save. The HTML file is made again when somebody asks for it. If any step fails nothing changes.
+Every form carries the version its page was drawn at (`version`): one drawn before a later write
+to the same item (a tab left open while the document was changed in another) is refused with a 409
+and the decision as it is now. Without JavaScript each button is a normal form POST that redirects
+to the next question still open (`?item=<key>`), whose status line says what was just saved. A
+refused edit shows the screen again with the error.
 """
 
 from __future__ import annotations
 
 import logging
 from collections import Counter
-from collections.abc import Callable, Collection, Mapping, Sequence
-from dataclasses import dataclass, field, replace
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
+from dataclasses import dataclass, field
 from functools import cached_property
 from typing import Annotated, Any
-from urllib.parse import parse_qsl, urlencode
 
 from fastapi import APIRouter, Depends, Form, Request
 from fastapi.responses import RedirectResponse, Response
@@ -54,7 +30,6 @@ from sqlalchemy.orm import Session
 from readablestem.core import triage
 from readablestem.core.types import (
     INLINE_MARKER_RE,
-    Check,
     DocumentResult,
     Element,
     Fix,
@@ -66,17 +41,13 @@ from readablestem.pipeline import checked_words, page_type, table_math
 from readablestem.pipeline.layout import CROP_PAD
 from readablestem.pipeline.notices import TEXT_DECISION_KINDS, TEXT_NOTICE_OF
 from readablestem.pipeline.speech import refresh_readings
-from readablestem.pipeline.validate import ALT_MAX_CHARS
 from readablestem.web import (
     events,
-    evidence,
     listen,
     notation,
-    notice_places,
     outcome,
     outcomes,
     output,
-    page_edits,
     queue,
     shares,
     strings,
@@ -95,32 +66,22 @@ from readablestem.web.deps import (
     UserDep,
     flash,
     get_ctx,
-    pop_flash,
-    render,
     require_csrf,
 )
 from readablestem.web.forms import submit_once
-from readablestem.web.job_page import join_words, word_kind
+from readablestem.web.job_page import join_words
 from readablestem.web.logsafe import log_event
 from readablestem.web.mathml import try_sanitize_mathml
 from readablestem.web.messages import (
     KIND_LABELS,
-    NOTE_LABEL,
-    Explained,
-    confidence_label,
     explain_check,
     explain_reason,
-    severity_label,
-    source_item_notes,
 )
 from readablestem.web.page_edits import StructureChange
-from readablestem.web.reading_chips import SharedDoubt, other_reading_for
+from readablestem.web.reading_chips import SharedDoubt
 from readablestem.web.review import (
     DESCRIBE,
-    GROUP_SLUGS,
     ITEM_WRITES,
-    KEPT_IMAGES_SLUG,
-    NOT_CONVERTED,
     NOT_EQUATION,
     NOTHING_TO_COMPARE,
     OTHER_READING,
@@ -135,7 +96,6 @@ from readablestem.web.review import (
     USE_LOCAL_NOTE,
     WRITE_KEY,
     FieldError,
-    FixGroup,
     HeadingPlace,
     ReviewChange,
     ReviewInvalid,
@@ -146,26 +106,19 @@ from readablestem.web.review import (
     can_describe,
     doubt_shared,
     facts_text,
-    group_anchor,
-    group_fixes,
     group_members,
     has_proposal,
-    heading_places,
     is_kept_image,
     is_page_group_key,
     is_same_group_key,
     is_stale,
     item_labels,
     item_numbers,
-    kept_images_apart,
-    kind_for_slug,
     names_group,
     needs_attention,
     next_note,
-    next_to_review,
     reject_keeps,
     restorable,
-    review_anchor,
     store_change,
     typed_list,
     undo_last,
@@ -185,7 +138,6 @@ from readablestem.web.views import (
     CropSizes,
     JobView,
     crop_sizes,
-    decisions_label,
     fix_status_label,
     job_view,
 )
@@ -226,8 +178,6 @@ TABLE_OPEN_NO_TEXT = (
 )
 USE_LOCAL_DONE = "Compare it with the picture. Its words could not be checked automatically."
 EDIT_ANYWAY = "edit_anyway"  # the action of "Use my edit anyway"
-# What the words of a text decision are called on its card: the text layer's, not a picture's.
-TEXT_LAYER_LABEL = "Text as the PDF gives it"
 LOOKS_RIGHT = "Looks right"
 TEXT_AS_PDF = "Looks right: students get the text as the PDF has it."
 KEEP_AS_HEADING = "Keep as heading"
@@ -411,39 +361,14 @@ def done_message(change: ReviewChange, element: Element | None, origin: str = "p
     return message
 
 
-# A flash whose target starts with this belongs to a group (a bulk action), not to one fix.
-GROUP_FLASH = "group:"
-# ... and this one to the card of a group of fixes (`Fix.group_key`): a group decision.
+# A flash whose target starts with this belongs to the card of a group of fixes (`Fix.group_key`).
 CARD_FLASH = "card:"
-# The list view's own section for pages and handwriting kept as pictures
-# (`web.review.kept_images_apart`): figures in the data, not in words.
-KEPT_IMAGE_NOUNS = {
-    "page": ("page kept as a picture", "pages kept as pictures"),
-    "handwriting": ("piece of handwriting kept as a picture", "handwriting kept as pictures"),
-    "both": ("page or handwriting kept as a picture", "pages and handwriting kept as pictures"),
-}
 
 
 def counted(n: int, kind: Kind) -> str:
     """'1 figure', '6 equations'."""
     one, many = DECISION_NOUNS[kind]
     return f"{n} {one if n == 1 else many}"
-
-
-@dataclass
-class CheckView:
-    text: str  # sentence for the reviewer (web.messages)
-    code: str  # "name: code", shown small for debugging
-    severity: str  # "Must be fixed", "Worth a look", or "Note" on an optional item
-
-
-@dataclass
-class Notice:
-    message: str
-    label: str | None = None  # the fix it is about, e.g. "Equation 3 on page 2"
-    href: str | None = None  # link to that fix
-    element_id: str = ""  # that fix's id (app.js forgets a draft of it kept in this tab)
-    kind: str = "info"  # what it says: "success" (a decision was saved), "warning" or "info"
 
 
 STALE_TITLE = "Your choice was not saved"
@@ -500,14 +425,6 @@ def stale_notice(
     return StaleNotice(STALE_TITLE, message, after, href, kept)
 
 
-def _stale_anchor(result: DocumentResult, target: str) -> str:
-    if names_group(target):
-        return group_anchor(target)
-    if kind_for_slug(target) is not None:
-        return f"group-{target}"
-    return review_anchor(result, target)
-
-
 @dataclass
 class ReviewItem:
     element_id: str
@@ -517,9 +434,7 @@ class ReviewItem:
     status: str
     status_label: str
     pending: bool
-    confidence_label: str
-    checks: list[CheckView]
-    reason: Explained | None
+    checks: list[str]  # what the checks noted, a sentence each
     crop_url: str | None
     mathml: Markup | None
     speech: str | None
@@ -540,10 +455,7 @@ class ReviewItem:
     # element's box, one scale for every crop), so the page keeps room for it before it loads;
     # None when there is no crop.
     crop_size: tuple[int, int] | None = None
-    optional: bool = False  # accepted automatically with optional notes (`checks`)
     errors: dict[str, str] = field(default_factory=dict)  # field prefix -> message
-    notices: list[Notice] = field(default_factory=list)  # changes elsewhere, shown above
-    changed: list[str] = field(default_factory=list)  # changes to this fix, shown inside
     # The form comes back with the reviewer's own change in a field (a refused Accept or
     # edit): "Save changes" is then the main button.
     edited: bool = False
@@ -568,18 +480,13 @@ class ReviewItem:
     # "Reject" named for what it does here (`reject_words`).
     reject: RejectWords = OTHER_WORDS
     by_you: bool = False  # accepted, edited or rejected by the reviewer
-    # What the item is, in a few words, for lists that name it (UX review MF15): the
-    # heading's text or the start of the alt text. Equations show `mathml` instead.
-    preview: str = ""
     # The words of a paragraph or list item fix, as read from a picture of a scanned or
     # handwritten page or as the text layer gave them (`pipeline.notices.text_decisions`): an
     # inline equation shown as "[equation]". Document content, owner only. `read_label` names
     # them, `read_lang` is the passage's language (written as `lang`, with `dir="auto"`, so
     # right-to-left words are drawn as they are read).
     read_text: str = ""
-    read_label: str = "Text as read from the picture"
     read_lang: str = ""
-    reason_lead: str = "Not converted"  # "Check this" for a text decision: the words are there
     accept_label: str = LOOKS_RIGHT  # "Keep as heading" on a heading
     unread: bool = False  # words of it are still marked [illegible]: writing them comes first
     # An optional note the tool accepted that nobody has checked: "Looks right" records it as
@@ -596,15 +503,11 @@ class ReviewItem:
     text_layer: str = ""
     # Makes `hear`, when a page asks for it.
     speak: Callable[[], listen.Hear | None] = lambda: None
-    # A page (or handwriting) kept as a picture (`web.review.is_kept_image`): its card says
-    # what it is now and offers no figure form (its one decision is the page group's).
-    kept_image: bool = False
     # A source job: what LaTeX reported about this item, named (`messages.source_item_notes`):
     # the picture a figure asked for, the undefined commands in a formula. Owner's pages only.
     source_note: str = ""
     # "Reject" keeps something (`web.review.reject_keeps`): not offered where it keeps nothing.
     can_reject: bool = True
-    kept_state: str = ""  # what students get, once decided
     # "Describe it in words" (T3-16): offered on an item kept as a picture; what it replaces.
     can_describe: bool = False
     describe_hint: str = ""
@@ -639,17 +542,6 @@ class ReviewItem:
         """A figure whose longer description waits for a person: students get it once saved."""
         return bool(self.description_html) and not self.offers_accept and not self.by_you
 
-    @property
-    def open(self) -> bool:
-        """A folded fix is unfolded when the reviewer just changed it or it has an error
-        to correct."""
-        return bool(self.changed or self.errors)
-
-    @property
-    def notes(self) -> str:
-        """The optional notes as one line of plain English (for a folded summary)."""
-        return " ".join(c.text for c in self.checks)
-
 
 @dataclass
 class PageGroupView:
@@ -659,7 +551,6 @@ class PageGroupView:
     Content-free: page numbers and counts only."""
 
     key: str
-    anchor: str
     reason: str
     title: str  # "Handwritten pages, not converted"
     lead: str  # "Pages 2, 3 and 5 are handwritten."
@@ -679,8 +570,6 @@ class PageGroupView:
     readable: bool = False
     values: dict[str, str] = field(default_factory=dict)
     error: str | None = None
-    notices: list[Notice] = field(default_factory=list)
-    members_open: bool = False
     # Every page or piece of handwriting of the group, to describe in words (T3-16).
     describe: list[ReviewItem] = field(default_factory=list)
     # The pages (1-based) of the ones still waiting that can be left out of the HTML with
@@ -803,11 +692,6 @@ READ_AGAIN_HINT = (
     "Reading it again may work. It does not count toward your pages for today.",
     "Reading them again may work. It does not count toward your pages for today.",
 )
-# A decided page (or piece of handwriting) kept as a picture, in the list of decisions.
-KEPT_IMAGE_STATE = (
-    "Kept as a picture, marked “Not converted”: a screen reader cannot read it. There is nothing "
-    "else to choose for it."
-)
 PAGE_GROUP_HINTS = {
     "page": (
         "To make it accessible, type it up (for example in LaTeX or Word) and upload the "
@@ -923,7 +807,6 @@ def page_group_view(
         waiting_on.update({page_of[f.element_id] for f in unit_fixes if f.element_id in page_of})
     return PageGroupView(
         key=key,
-        anchor=group_anchor(key),
         reason=reason,
         title=words["title"][many],
         lead=words["lead"][many].format(pages=pages_phrase(pages) if pages else "This page"),
@@ -949,21 +832,16 @@ class SameGroupView:
     """One decision for the places of a page with the same doubt and the same answer
     (`core.triage.join_places`). Every place is shown with its stored picture and what is
     proposed for it, so nothing is accepted that the person did not see, and links to its own
-    card. A block of text has no stored picture: one picture of the page shows them all (one
-    render, however many places: `page_images.MAX_RENDERS_PER_USER`)."""
+    card. A block of text has no stored picture: it is compared with the page beside the card."""
 
     key: str
-    anchor: str
     kind: str  # "4 paragraphs and list items", "3 figures"
     page: int  # 1-based; 0 when the elements are missing
-    why: str
     places: list[ReviewItem]  # all of them, reading order
-    page_size: tuple[float, float] | None  # of the page they are on, in points
+    source: str = "PDF"  # what the document was made from
     doubt: SharedDoubt | None = None  # the symbols they are all unsure of
     values: dict[str, str] = field(default_factory=dict)
     error: str | None = None
-    notices: list[Notice] = field(default_factory=list)
-    members_open: bool = False  # one of them was just decided on its own
 
     @property
     def members(self) -> list[ReviewItem]:
@@ -973,86 +851,36 @@ class SameGroupView:
     @property
     def question(self) -> str:
         if self.doubt is None:
-            return "Do these places match the PDF?"
+            return f"Do these places match the {self.source}?"
         read, other = self.doubt.read, self.doubt.other
         if self.doubt.many:
             return f"Are {read} right in these places, or {other}?"
         return f"Does the PDF have {read} or {other} in these places?"
 
     @property
-    def needs_page(self) -> bool:
-        return any(p.crop_url is None for p in self.places)
-
-    @property
     def accepts(self) -> int:
         """How many the one answer accepts; the others have to be opened."""
         return sum(p.offers_accept for p in self.members)
 
-    @property
-    def open(self) -> bool:
-        return self.members_open or any(m.errors for m in self.members)
+
+def kinds_phrase(fixes: Iterable[Fix]) -> str:
+    """What these items are, counted: "4 paragraphs and 2 figures"."""
+    count = Counter(f.kind for f in fixes)
+    return join_words([counted(n, kind) for kind, n in count.items()])
 
 
 def same_group_view(
-    result: DocumentResult,
-    key: str,
-    items: dict[str, ReviewItem],
-    elements: dict[str, Element],
-    why: str | None,
+    result: DocumentResult, key: str, items: dict[str, ReviewItem]
 ) -> SameGroupView:
     members = [f for f in group_members(result, key) if f.element_id in items]
-    count = Counter(f.kind for f in members)
-    element = elements.get(members[0].element_id)
     return SameGroupView(
         key=key,
-        anchor=group_anchor(key),
-        kind=join_words([counted(n, kind) for kind, n in count.items()]),
+        kind=kinds_phrase(members),
         page=items[members[0].element_id].page,
-        why=why or "",
         places=[items[f.element_id] for f in members],
-        page_size=result.page_sizes.get(element.page) if element is not None else None,
+        source=checked_words.source_noun(result.origin),
         doubt=doubt_shared(result, key),
     )
-
-
-@dataclass
-class UnitView:
-    """One decision in the "Needs your decision" list: a fix, the places of a page with the
-    same doubt and the same answer, or the pages kept as pictures for one
-    reason."""
-
-    item: ReviewItem | None = None
-    same: SameGroupView | None = None
-    pages: PageGroupView | None = None
-
-    @property
-    def card(self) -> GroupCard | None:
-        """The card of a group; None for one fix."""
-        return self.same or self.pages
-
-
-GroupCard = SameGroupView | PageGroupView
-
-
-@dataclass
-class GroupView:
-    slug: str
-    title: str  # "Equations"
-    one: str  # "equation"
-    many: str  # "equations"
-    units: list[UnitView]  # decisions waiting
-    pending: list[ReviewItem]  # every fix waiting, also those inside a group
-    optional: list[ReviewItem]
-    done: list[ReviewItem]
-    needs_review: int
-    not_converted: int
-    notices: list[Notice] = field(default_factory=list)
-    error: str | None = None
-    of: int = 0  # decisions in all when `units` is one view of them (0: all are in it)
-
-    @property
-    def total(self) -> int:
-        return len(self.pending) + len(self.optional) + len(self.done)
 
 
 # --------------------------------------------------------------------------- view model
@@ -1102,8 +930,6 @@ def _item(
     source_note: str = "",
     origin: str = "pdf",
     tied: frozenset[str] | None = None,
-    scans_offered: bool = False,
-    not_read: frozenset[int] = frozenset(),
 ) -> ReviewItem:
     """`label`: the item's name (`web.review.item_labels`), else kind and `number`;
     `source_note`: `messages.source_item_notes` for this item; `origin`: the result's;
@@ -1132,10 +958,6 @@ def _item(
         suggested = place.suggested if place is not None else None
         values["level"] = str(suggested or fix.heading.level)
     table = table_card(fix, element) if fix.kind is Kind.TABLE else None
-    # A table the reviewer gave a grid (the one read from the PDF) is converted now: the
-    # pipeline's reason stays stored, but no longer says why it is not.
-    reason = fix.reason if table is None or not table.in_document else None
-    views = [_check_view(c, fix, note=optional) for c in fix.failed_checks]
     return ReviewItem(
         element_id=fix.element_id,
         kind=fix.kind.value,
@@ -1145,16 +967,8 @@ def _item(
         status=fix.status.value,
         status_label=status_words(fix, element, origin),
         pending=needs_attention(fix.status),
-        confidence_label=confidence_label(fix.confidence),
         # two checks that say the same thing are one line
-        checks=list({v.text: v for v in views}.values()),
-        reason=explain_reason(
-            reason,
-            scans_offered=scans_offered,
-            not_read=element is not None and element.page in not_read,
-        )
-        if reason
-        else None,
+        checks=list(dict.fromkeys(explain_check(c, fix=fix).text for c in fix.failed_checks)),
         crop_url=f"/jobs/{job_id}/crops/{fix.element_id}.png"
         if fix.element_id in crop_ids
         else None,
@@ -1175,7 +989,6 @@ def _item(
         and not moved,
         can_check=check,
         values=values,
-        optional=optional,
         table=table,
         **details,
         reject=reject_words(fix.kind, element, fix, origin),
@@ -1185,9 +998,7 @@ def _item(
         findings=element.findings
         if element is not None and fix.status is not Status.EDITED
         else [],
-        preview=_preview(fix, element),
         read_text=_read_text(fix, element),
-        read_label=TEXT_LAYER_LABEL if fix.reason in TEXT_NOTICE_OF else ReviewItem.read_label,
         read_lang=(element.lang or "") if element is not None else "",
         accept_label=KEEP_AS_HEADING
         if fix.kind is Kind.HEADING
@@ -1200,7 +1011,6 @@ def _item(
         else NOTE_CHECK_NOTE
         if check
         else "",
-        reason_lead="Look at this" if fix.reason in TEXT_NOTICE_OF else ReviewItem.reason_lead,
         text_layer=(element.text or "").strip()
         if element is not None and fix.kind is Kind.EQUATION
         else "",
@@ -1219,9 +1029,7 @@ def _item(
             source=checked_words.source_noun(origin),
             text_unknown=listen.text_layer_unknown(element, fix),
         ),
-        kept_image=is_kept_image(fix),
         source_note=source_note,
-        kept_state=KEPT_IMAGE_STATE if is_kept_image(fix) and not fix.pending else "",
         can_describe=describable,
         describe_hint=DESCRIBE_HINTS.get(fix.kind.value, "").format(
             source=checked_words.source_noun(origin)
@@ -1360,11 +1168,6 @@ def _preview(fix: Fix, element: Element | None) -> str:
     return ""
 
 
-def _check_view(check: Check, fix: Fix, *, note: bool = False) -> CheckView:
-    explained = explain_check(check, fix=fix)
-    return CheckView(explained.text, explained.code, NOTE_LABEL if note else severity_label(check))
-
-
 def _unread(fix: Fix) -> bool:
     """Words of the page nobody has read yet (a figure's own words are not the page's)."""
     return fix.kind is not Kind.FIGURE and any(c.code == "illegible" for c in fix.failed_checks)
@@ -1379,39 +1182,6 @@ def why_asked(fix: Fix, scans_offered: bool = False, not_read: bool = False) -> 
     if fix.pending and fix.confidence is not None and fix.kind is not Kind.FIGURE:
         return "This item was hard to read. Compare it with your PDF."
     return None
-
-
-def _group(
-    result: DocumentResult,
-    group: FixGroup,
-    items: dict[str, ReviewItem],
-    elements: dict[str, Element],
-    places: dict[str, HeadingPlace],
-) -> GroupView:
-    one, many = DECISION_NOUNS[group.kind]
-    if group.name:  # pages and handwriting kept as pictures
-        words = {word_kind(f) for f in (*group.pending, *group.done, *group.optional)}
-        one, many = KEPT_IMAGE_NOUNS[words.pop() if len(words) == 1 else "both"]
-    units = [
-        UnitView(same=same_group_view(result, key, items, elements, why_asked(unit[0])))
-        if is_same_group_key(key := unit[0].group_key or "")
-        else UnitView(pages=page_group_view(result, unit, items))
-        if unit[0].group_key and is_kept_image(unit[0])
-        else UnitView(item=items[unit[0].element_id])
-        for unit in group.units
-    ]
-    return GroupView(
-        slug=group.slug,
-        title=many.capitalize(),
-        one=one,
-        many=many,
-        units=units,
-        pending=[items[f.element_id] for f in group.pending],
-        optional=[items[f.element_id] for f in group.optional],
-        done=[items[f.element_id] for f in group.done],
-        needs_review=sum(f.status is Status.NEEDS_REVIEW for f in group.pending),
-        not_converted=sum(f.status in NOT_CONVERTED for f in group.pending),
-    )
 
 
 def _load_result(request: Request, job_id: str, user: CurrentUser) -> DocumentResult:
@@ -1450,343 +1220,12 @@ def _load_versioned(request: Request, job_id: str, user: CurrentUser) -> Loaded:
 Loaded = tuple[JobView, DocumentResult, CropSizes, int]
 
 
-def _place_flashes(
-    flashes: list[dict[str, Any]],
-    result: DocumentResult,
-    items: dict[str, ReviewItem],
-    groups: dict[str, GroupView],
-    cards: dict[str, GroupCard],
-) -> list[Notice]:
-    """Put each one-time notice where the reviewer lands: a single decision's notice at
-    the next decision still waiting (where the redirect points), linked back to the fix
-    that changed; a bulk action's notice in its group, a group decision's on its card (or
-    at the top when the whole group is decided). Every notice is also returned for the
-    progress summary at the top, which says what just happened and what is left."""
-    top: list[Notice] = []
-    for entry in flashes:
-        message = str(entry.get("message", ""))
-        kind = str(entry.get("kind", "info"))
-        target = entry.get("element_id")
-        target = target if isinstance(target, str) else ""
-        if target.startswith(GROUP_FLASH):
-            group = groups.get(target.removeprefix(GROUP_FLASH))
-            if group is not None:
-                group.notices.append(Notice(message, kind=kind))
-            top.append(Notice(message, kind=kind))
-            continue
-        if target.startswith(CARD_FLASH):
-            card = cards.get(target.removeprefix(CARD_FLASH))
-            if card is not None:
-                card.notices.append(Notice(message, kind=kind))
-            top.append(Notice(message, kind=kind))
-            continue
-        changed = items.get(target)
-        if changed is None:
-            top.append(Notice(message, kind=kind))
-            continue
-        changed.changed.append(message)
-        where = f" on page {changed.page}" if changed.page else ""  # 0: element missing
-        notice = Notice(message, changed.label + where, f"#item-{target}", target, kind)
-        landing = next_to_review(result, changed.element_id)
-        landing_fix = result.fix_for(landing) if landing else None
-        if landing_fix is not None and landing_fix.group_key in cards:
-            card = cards[landing_fix.group_key]
-            text = f"{notice.label}: {message}" if notice.label else message
-            card.notices.append(Notice(text, kind=kind))
-            changed_fix = result.fix_for(target)
-            if changed_fix is not None and changed_fix.group_key == card.key:
-                card.members_open = True  # deciding them one by one: keep them in view
-        elif landing in items:
-            items[landing].notices.append(notice)
-        top.append(notice)
-    return top
-
-
-def _apply_invalid(
-    invalid: tuple[str, ReviewInvalid],
-    items: dict[str, ReviewItem],
-    groups: dict[str, GroupView],
-    cards: dict[str, GroupCard],
-) -> None:
-    target, exc = invalid
-    if target in groups:
-        groups[target].error = " ".join(e.message for e in exc.errors)
-        return
-    if target in cards:
-        cards[target].error = " ".join(e.message for e in exc.errors)
-        cards[target].values.update(exc.values)
-        return
-    item = items.get(target)
-    if item is not None:
-        item.values.update(exc.values)
-        item.override = exc.override
-        for error in exc.errors:
-            item.errors[error.field_id.split("-", 1)[0]] = error.message
-
-
-@dataclass
-class DecisionFilter:
-    """The "Needs your decision" list narrowed by kind and by page (query `kind` and
-    `page` of the list view). `groups` are what is shown; nothing is changed by filtering."""
-
-    groups: list[GroupView]
-    kind: str = ""  # a group slug, "" for all
-    kind_title: str = ""
-    page: int = 0  # 1-based, 0 for all
-    shown: int = 0
-    total: int = 0
-
-    @property
-    def active(self) -> bool:
-        return bool(self.kind or self.page)
-
-    @property
-    def query(self) -> str:
-        """The filter as a query string (the hidden `flt` field of every decision form)."""
-        found = {"kind": self.kind, "page": str(self.page) if self.page else ""}
-        return urlencode({k: v for k, v in found.items() if v})
-
-    @property
-    def summary(self) -> str:
-        """ "Showing 3 of 41 decisions: equations on page 5."""
-        n = "decision" if self.total == 1 else "decisions"
-        what = []
-        if self.kind:
-            what.append(self.kind_title.lower())
-        if self.page:
-            what.append(f"on page {self.page}")
-        tail = f": {' '.join(what)}" if what else ""
-        if not self.shown:
-            return f"No question matches{tail}. {self.total} {n} in all."
-        return f"Showing {self.shown} of {self.total} {n}{tail}."
-
-
-def _unit_pages(unit: UnitView) -> set[int]:
-    if unit.item is not None:
-        return {unit.item.page}
-    if unit.same is not None:
-        return {unit.same.page}
-    return set(unit.pages.pages) if unit.pages is not None else set()
-
-
-def filter_decisions(deciding: list[GroupView], kind: str, page: str, pages: int) -> DecisionFilter:
-    """Keep the decisions of one kind and/or on one page. A kind that is not a group of
-    this list, or a page outside the document, is ignored (the list is shown whole)."""
-    total = sum(len(g.units) for g in deciding)
-    chosen = next((g for g in deciding if g.slug == kind and g.units), None)
-    number = int(page) if page.isascii() and page.isdigit() and 1 <= int(page) <= pages else 0
-    if chosen is None and not number:
-        return DecisionFilter(deciding, total=total, shown=total)
-    groups = []
-    for g in deciding:
-        if chosen is not None and g is not chosen:
-            continue
-        units = [u for u in g.units if not number or number in _unit_pages(u)]
-        if units or g.error or g.notices:
-            groups.append(replace(g, units=units))
-    return DecisionFilter(
-        groups,
-        kind=chosen.slug if chosen else "",
-        kind_title=chosen.title if chosen else "",
-        page=number,
-        shown=sum(len(g.units) for g in groups),
-        total=total,
-    )
-
-
-# --------------------------------------------------------------------------- parts of the list
-
-# A view of the list holds about this many cards (a group counts as its places: they
-# are cards inside it), so the largest document in the tests stays under 300 KB and 5,000
-# DOM nodes a view (PF2). A line of the notes or of the page links is small: it counts a fifth.
-PART_CARDS = 25
-ROW_WEIGHT = 0.2
-
-
-@dataclass
-class ListEntry:
-    """One thing the list shows, in the order it shows them: decisions (by kind), optional
-    checks, notes, the reviewer's decisions, what was accepted for them, the page links."""
-
-    section: str  # "decisions", "optional", "notes", "decided", "accepted", "pages"
-    payload: Any  # a UnitView, a ReviewItem, a notice row, or (page number, left out)
-    weight: float = 1.0
-    anchors: tuple[str, ...] = ()  # the ids of what it holds that a link can point to
-    slug: str = ""  # decisions: the kind it is listed under
-    card: bool = True  # counted as an item of the list (a row of notes or links is not)
-
-
-def _unit_entry(slug: str, unit: UnitView) -> ListEntry:
-    if unit.item is not None:
-        return ListEntry("decisions", unit, 1.0, (f"item-{unit.item.element_id}",), slug)
-    card = unit.card
-    assert card is not None
-    members = tuple(f"item-{m.element_id}" for m in card.members)
-    weight = float(max(1, len(card.members)))
-    return ListEntry("decisions", unit, weight, (card.anchor, *members), slug)
-
-
-def list_entries(
-    deciding: list[GroupView],
-    optional: list[ReviewItem],
-    note_rows: list[Any],
-    mine: list[ReviewItem],
-    auto: list[ReviewItem],
-    tool_pages: list[tuple[int, bool]],
-) -> tuple[list[ListEntry], dict[str, int]]:
-    """Everything the list shows as one sequence, and where each section starts in it (the
-    index of its first entry, which an empty section takes from the one after it)."""
-    entries: list[ListEntry] = []
-    starts: dict[str, int] = {"needs-decision": 0}
-    for g in deciding:
-        starts[f"group-{g.slug}"] = len(entries)
-        entries += [_unit_entry(g.slug, u) for u in g.units]
-    starts["optional-checks"] = len(entries)
-    entries += [ListEntry("optional", i, 1.0, (f"item-{i.element_id}",)) for i in optional]
-    entries += [ListEntry("notes", r, ROW_WEIGHT, card=False) for r in note_rows]
-    starts["decided"] = len(entries)
-    entries += [ListEntry("decided", i, 1.0, (f"item-{i.element_id}",)) for i in mine]
-    starts["accepted"] = len(entries)
-    entries += [ListEntry("accepted", i, 1.0, (f"item-{i.element_id}",)) for i in auto]
-    starts["page-changes"] = len(entries)
-    entries += [ListEntry("pages", t, ROW_WEIGHT, card=False) for t in tool_pages]
-    return entries, starts
-
-
-@dataclass
-class ListPart:
-    """One view of the list: a run of entries that fits a page, and how to reach the others.
-    Every link is a plain GET (works without script) that keeps the decision filter."""
-
-    job_id: str
-    number: int  # 1-based
-    count: int
-    entries: list[ListEntry]
-    first: int  # items on the views before this one
-    items: int  # items on this view
-    total: int  # items in the list (under the filter)
-    filter_query: str
-    part_of: dict[str, int]  # anchor -> the view that holds it (1-based)
-    starts: dict[str, int]  # section anchor -> the view that holds its start
-    sections: dict[str, int]  # entries of each section in the whole list
-
-    def url(self, number: int, anchor: str = "list-part") -> str:
-        found = parse_qsl(self.filter_query)
-        query = urlencode([*found, *([("part", str(number))] if number > 1 else [])])
-        return f"/jobs/{self.job_id}/review/list{'?' + query if query else ''}#{anchor}"
-
-    def link(self, anchor: str) -> str:
-        """A link to an item or a section: in this view, or to the view that holds it."""
-        number = self.part_of.get(anchor) or self.starts.get(anchor)
-        if number is None or number == self.number:
-            return f"#{anchor}"
-        query = urlencode([*parse_qsl(self.filter_query), ("at", anchor)])
-        return f"/jobs/{self.job_id}/review/list?{query}#{anchor}"
-
-    @property
-    def previous(self) -> str:
-        return self.url(self.number - 1) if self.number > 1 else ""
-
-    @property
-    def next(self) -> str:
-        return self.url(self.number + 1) if self.number < self.count else ""
-
-    @property
-    def form_query(self) -> str:
-        """The filter and the view a decision form carries back (the hidden `flt`)."""
-        found = parse_qsl(self.filter_query)
-        return urlencode([*found, *([("part", str(self.number))] if self.number > 1 else [])])
-
-    @property
-    def status(self) -> str:
-        """Which items of how many this view shows: the count a reader is told."""
-        n = "item" if self.total == 1 else "items"
-        if not self.items:
-            return f"{self.total} {n} in all."
-        if self.items == self.total:
-            return f"Showing all {self.total} {n}."
-        last = self.first + self.items
-        return (
-            f"Showing items {self.first + 1} to {last} of {self.total}. "
-            f"Part {self.number} of {self.count}."
-        )
-
-    def shown(self, section: str, slug: str = "") -> list[Any]:
-        return [
-            e.payload for e in self.entries if e.section == section and (not slug or e.slug == slug)
-        ]
-
-    def shows(self, anchor: str, *sections: str) -> bool:
-        """Whether this view draws a section (of one or two kinds of entry): it holds some
-        of it, or it is empty and this is the view where it would start."""
-        if any(e.section in sections for e in self.entries):
-            return True
-        return not any(self.sections.get(name) for name in sections) and (
-            self.starts.get(anchor) == self.number
-        )
-
-
-def split_list(
-    job_id: str,
-    entries: list[ListEntry],
-    starts: dict[str, int],
-    filter_query: str,
-    *,
-    part: str = "",
-    at: str = "",
-) -> ListPart:
-    """Cut the sequence into views of `PART_CARDS` cards and pick the one asked for: the
-    one holding `at` (an item or a section), else the `part`, else the first. An item or a
-    section that is not in the list (a filter hides it) is not an error: the first view."""
-    runs: list[list[ListEntry]] = [[]]
-    weight = 0.0
-    for entry in entries:
-        if runs[-1] and weight + entry.weight > PART_CARDS:
-            runs.append([])
-            weight = 0.0
-        runs[-1].append(entry)
-        weight += entry.weight
-    part_of: dict[str, int] = {}
-    for number, run in enumerate(runs, 1):
-        for entry in run:
-            for anchor in entry.anchors:
-                part_of.setdefault(anchor, number)
-
-    def holding(index: int) -> int:
-        seen = 0
-        for number, run in enumerate(runs, 1):
-            seen += len(run)
-            if index < seen:
-                return number
-        return len(runs)
-
-    section_part = {anchor: holding(index) for anchor, index in starts.items()}
-    wanted = part_of.get(at) or section_part.get(at)
-    if wanted is None:
-        number = int(part) if part.isascii() and part.isdigit() else 0
-        wanted = number if 1 <= number <= len(runs) else 1
-    run = runs[wanted - 1]
-    return ListPart(
-        job_id,
-        wanted,
-        len(runs),
-        run,
-        sum(e.card for earlier in runs[: wanted - 1] for e in earlier),
-        sum(e.card for e in run),
-        sum(e.card for e in entries),
-        filter_query,
-        part_of,
-        section_part,
-        {name: sum(e.section == name for e in entries) for name in {e.section for e in entries}},
-    )
-
-
 def decider_names(
     request: Request, job_id: str, user: CurrentUser, decided: set[str]
 ) -> dict[str, str]:
     """For each of the `decided` elements that someone else decided last, the words that
-    name them (`shares.names_of`): the review list and the side-by-side screen both say it
-    through this, so neither says "by you" for another person's decision."""
+    name them (`shares.names_of`): the review screen says it
+    through this, so it never says "by you" for another person's decision."""
     if not decided:
         return {}
     with session_scope(get_ctx(request).factory) as session:
@@ -1808,205 +1247,7 @@ def by_decider(words: str, name: str | None) -> str:
     return words if name is None else words.replace(" by you", f" by {name}")
 
 
-def _name_deciders(
-    request: Request, job_id: str, user: CurrentUser, items: dict[str, ReviewItem]
-) -> None:
-    """An item someone else decided says so ("Accepted by Sam"), not "by you"."""
-    names = decider_names(request, job_id, user, {i.element_id for i in items.values() if i.by_you})
-    for element_id, name in names.items():
-        items[element_id].status_label = by_decider(items[element_id].status_label, name)
-
-
-def _page(
-    request: Request,
-    job_id: str,
-    user: CurrentUser,
-    *,
-    invalid: tuple[str, ReviewInvalid] | None = None,
-    stale: str | None = None,
-    stale_changed: Sequence[str] = (),
-    status_code: int = 200,
-    kind: str = "",
-    page: str = "",
-    part: str = "",
-    at: str = "",
-) -> Response:
-    view, result, crop_ids, version = _load_versioned(request, job_id, user)
-    elements = {e.id: e for e in result.elements}
-    numbers = item_numbers(result)
-    labels = item_labels(result)
-    fix_groups = kept_images_apart(group_fixes(result))
-    places = heading_places(result)
-    notes = source_item_notes(result)
-    tied = table_math.tied_ids(result.elements)
-    scans_offered = get_ctx(request).settings.feature_image_pages
-    not_read = outcome.not_read_pages(result)
-    items = {
-        f.element_id: _item(
-            f,
-            elements.get(f.element_id),
-            numbers[f.element_id],
-            view.id,
-            crop_ids,
-            places.get(f.element_id),
-            labels.get(f.element_id),
-            source_note=notes.get(f.element_id, ""),
-            origin=result.origin,
-            tied=tied,
-            scans_offered=scans_offered,
-            not_read=not_read,
-        )
-        for g in fix_groups
-        for f in (*g.pending, *g.optional, *g.done)
-    }
-    _name_deciders(request, job_id, user, items)
-    groups = {g.slug: _group(result, g, items, elements, places) for g in fix_groups}
-    cards: dict[str, GroupCard] = {
-        card.key: card
-        for g in groups.values()
-        for unit in g.units
-        if (card := unit.card) is not None
-    }
-    top = _place_flashes(pop_flash(request), result, items, groups, cards)
-    errors: list[FieldError] = []
-    if invalid is not None:
-        errors = invalid[1].errors
-        _apply_invalid(invalid, items, groups, cards)
-    optional = [item for g in groups.values() for item in g.optional]
-    done = [item for g in groups.values() for item in g.done]
-    first_fix: dict[str, Fix] = {}
-    for fix in result.fixes:
-        first_fix.setdefault(fix.element_id, fix)
-    # T3-7: the notices about links, text and figures, each with where it is on the review
-    # screen, listed with the optional items.
-    note_rows = notice_places.rows(
-        view.id,
-        [
-            p
-            for p in notice_places.places(result, labels)
-            if notice_places.shown_in_review(p, first_fix)
-        ],
-        f"/jobs/{view.id}/review",
-    )
-    count = page_edits.page_count(result, view.page_count)
-    deciding = [g for g in groups.values() if g.units or g.error or g.notices]
-    filtered = filter_decisions(deciding, kind, page, count)
-    mine = [item for item in done if item.by_you]
-    auto = [item for item in done if not item.by_you]
-    tool_pages = (
-        [(n, n - 1 in result.omitted_pages) for n in range(1, count + 1)]
-        if result.origin == "pdf"
-        else []
-    )
-    entries, starts = list_entries(filtered.groups, optional, note_rows, mine, auto, tool_pages)
-    # A refused or out-of-date form comes back on the view that holds its item.
-    where = at
-    if not where and invalid:
-        card = cards.get(invalid[0])
-        where = card.anchor if card is not None else f"item-{invalid[0]}"
-        if invalid[0] in groups:
-            where = f"group-{invalid[0]}"
-    parts = split_list(view.id, entries, starts, filtered.query, part=part, at=where)
-    shown_groups = []
-    for g in filtered.groups:
-        units = [u for u in parts.shown("decisions", g.slug) if u in g.units]
-        if units or (not g.units and parts.number == 1):
-            shown_groups.append(replace(g, units=units, of=len(g.units)))
-    words = evidence.EvidenceFinder(result)
-
-    def in_words(item: ReviewItem) -> evidence.Evidence | None:
-        """ "Compare in words" on a card, worked out only for the cards this view draws."""
-        fix = words.first_fix.get(item.element_id)
-        if fix is None:
-            return None
-        return words.find(fix, item.speech or "", other_reading_for(fix))
-
-    context: dict[str, Any] = {
-        "note_rows": note_rows,
-        # The filter of the decision list.
-        "decision_filter": filtered,
-        "parts": parts,
-        "filter_kinds": [(g.slug, g.title, len(g.units)) for g in deciding if g.units],
-        "page_count": count,
-        # T3-5, T3-16: the page tools are on the review screen; one link to each page's.
-        "tool_pages": parts.shown("pages"),
-        "tool_pages_all": len(tool_pages),
-        # A LaTeX source has no page pictures, so no review screen and no page tools (the
-        # screen redirects here, `routes.split`): no link that leads back to this page.
-        "has_pages": result.origin == "pdf",
-        # What the document was made from, for the words about it (`checked_words.source_noun`).
-        "source": checked_words.source_noun(result.origin),
-        "from_source": result.origin != "pdf",
-        "job": view,
-        "groups": list(groups.values()),
-        "deciding": shown_groups,
-        "deciding_all": filtered.groups,
-        "optional": optional,
-        "optional_shown": parts.shown("optional"),
-        # Open for the reader the job page sent here ("Look at the optional items").
-        "optional_open": where == "optional-checks"
-        or any(item.open for item in parts.shown("optional")),
-        "in_words": in_words,
-        "evidence_image_only": evidence.IMAGE_ONLY,
-        "mine": mine,
-        "mine_shown": parts.shown("decided"),
-        "mine_open": any(item.open for item in parts.shown("decided")),
-        "auto": auto,
-        "auto_shown": parts.shown("accepted"),
-        "auto_open": any(item.open for item in parts.shown("accepted")),
-        "notes_shown": parts.shown("notes"),
-        "errors": [{"field_id": e.field_id, "message": e.message} for e in errors],
-        "flash": [],  # placed by _place_flashes instead of at the top of <main>
-        "notices": top,
-        "remaining": sum(len(g.units) for g in fix_groups),
-        "stopping_line": queue.stopping_words(result.fixes),
-        "remaining_by_kind": [decisions_label(g.units, g.kind) for g in fix_groups if g.pending],
-        "alt_guideline": ALT_MAX_CHARS,
-        "result_version": version,
-        "undo": bool(top) and undo_offer(request, view.id, user, version),
-        "stale": None
-        if stale is None
-        else stale_notice(
-            result,
-            numbers,
-            stale,
-            list_url(view.id, _stale_anchor(result, stale)),
-            changed=stale_changed,
-        ),
-    }
-    return render(request, "review.html", context, status_code=status_code)
-
-
 # --------------------------------------------------------------------------- routes
-
-LIST_VIEW = "list"
-
-
-# Anchors that every view of the list has: a link to one needs no view named.
-_EVERY_VIEW = {"review-progress"}
-
-
-def list_url(job_id: str, anchor: str) -> str:
-    """The list at this anchor: `at` names it, and the list shows the view that holds it."""
-    if anchor in _EVERY_VIEW:
-        return f"/jobs/{job_id}/review/list#{anchor}"
-    return f"/jobs/{job_id}/review/list?{urlencode({'at': anchor})}#{anchor}"
-
-
-@router.get("/jobs/{job_id}/review/list")
-def review_list(
-    request: Request,
-    job_id: str,
-    user: UserDep,
-    kind: str = "",
-    page: str = "",
-    part: str = "",
-    at: str = "",
-) -> Response:
-    response = _page(request, job_id, user, kind=kind, page=page, part=part, at=at)
-    ctx = get_ctx(request)  # usage event (web/events.py)
-    events.record_review_opened(ctx.factory, ctx.settings, user.id, job_id, "list")
-    return response
 
 
 def _group_still_open(result: DocumentResult, element_id: str) -> str | None:
@@ -2023,7 +1264,6 @@ def _split_redirect(owned_id: str, result: DocumentResult, after: str | None) ->
     """To the review screen's next decision still open after `after` (an element id or a
     group key; None: the first one still open), or to its done state. `owned_id` is the id
     of the owned job row, never the request's."""
-    from readablestem.web import queue
     from readablestem.web.routes.split import review_url
 
     decisions = queue.decisions(result)
@@ -2042,13 +1282,10 @@ def _invalid_page(
     request: Request,
     job_id: str,
     user: CurrentUser,
-    view: str,
     target: str,
     exc: ReviewInvalid,
 ) -> Response:
-    """The view the form was on again, with the error and the reviewer's input (422)."""
-    if view == LIST_VIEW:
-        return _page(request, job_id, user, invalid=(target, exc), status_code=422)
+    """The screen again, with the error and the reviewer's input (422)."""
     from readablestem.web.routes.split import split_page
 
     return split_page(request, job_id, user, item=target, invalid=(target, exc), status_code=422)
@@ -2058,27 +1295,16 @@ def _stale_page(
     request: Request,
     job_id: str,
     user: CurrentUser,
-    view: str,
     target: str,
     values: dict[str, str] | None = None,
     changed: Sequence[str] = (),
 ) -> Response:
-    """A write from an out-of-date page: nothing applied; the view the form was on, as it
-    is now, says so (409). What the reviewer typed stays in the field, so choosing again
+    """A write from an out-of-date page: nothing applied; the screen, as it is now, says
+    so (409). What the reviewer typed stays in the field, so choosing again
     is one click. `changed`: the items that changed since the page was drawn, when that is
     why it was refused (`refuse_stale`); the notice names them."""
     log_event(logger, "review_stale", job_id=job_id)
     kept = ReviewInvalid([], values)
-    if view == LIST_VIEW:
-        return _page(
-            request,
-            job_id,
-            user,
-            invalid=(target, kept),
-            stale=target,
-            stale_changed=changed,
-            status_code=409,
-        )
     from readablestem.web.routes.split import split_page
 
     return split_page(
@@ -2166,7 +1392,6 @@ ITEM_ACTIONS = frozenset(
 def written_with(result: DocumentResult, element_id: str) -> list[str]:
     """The element and what an edit of it is written through to: a table's cells' equations,
     or the table an equation is a cell of (`web.review._written_through`)."""
-    from readablestem.pipeline import table_math
 
     ids = [element_id]
     element = next((e for e in result.elements if e.id == element_id), None)
@@ -2231,7 +1456,6 @@ def review_action(
     alt: Annotated[str | None, Form()] = None,
     decorative: Annotated[str | None, Form()] = None,
     level: Annotated[str | None, Form()] = None,
-    view: Annotated[str, Form()] = "",
     change: Annotated[str | None, Form()] = None,
     row: Annotated[str | None, Form()] = None,
     col: Annotated[str | None, Form()] = None,
@@ -2246,7 +1470,6 @@ def review_action(
     origin: Annotated[str | None, Form()] = None,
     acknowledge: Annotated[str | None, Form()] = None,  # "Keep without a description"
     version: Annotated[str, Form()] = "",
-    flt: Annotated[str, Form()] = "",
 ) -> Response:
     """One decision on one fix; when it is a group's key, one decision for every member of
     that group still waiting: the places of a page with the same doubt and the same answer
@@ -2254,7 +1477,7 @@ def review_action(
 
     Element ids look like "p3-e12", so a group key cannot be one.
     Sharing the route keeps a single CSRF-checked, ownership-checked way to change a
-    review. `view` says which view the form was on (module docstring). The fields are
+    review. The fields are
     passed on only when the form sent them: Accept refuses a changed one
     (`web.review.apply_review`), and a field that was not sent was not changed. A table
     edit says what it changes (`change`: "cell" with `row`, `col` and `cell`, "headers"
@@ -2264,22 +1487,16 @@ def review_action(
     """
     if not ELEMENT_ID.match(element_id):
         raise PageError(404, *NOT_FOUND)
-    view = LIST_VIEW if view == LIST_VIEW else "split"
-    if kind_for_slug(element_id) is not None:
-        # No bulk accept: every decision asked for is meaning-level, decided one by one.
-        raise PageError(404, *NOT_FOUND)
     if is_page_group_key(element_id) or is_same_group_key(element_id):
-        return keep_filter(
-            _one_answer_action(request, job_id, element_id, user, action, view, version), flt
-        )
+        return _one_answer_action(request, job_id, element_id, user, action, version)
     if action in {REREAD, NOT_EQUATION}:
         # "Ask the model to read it again" and "Not an equation" on an equation card: writes of the
         # item, not decisions on its fix (`routes.edits`).
         from readablestem.web.routes import edits as item_edits
 
         if action == REREAD:
-            return item_edits.read_again(request, job_id, element_id, user, version, view, flt)
-        return item_edits.not_an_equation(request, job_id, element_id, user, version, view, flt)
+            return item_edits.read_again(request, job_id, element_id, user, version)
+        return item_edits.not_an_equation(request, job_id, element_id, user, version)
     sent = {
         "latex": latex,
         "alt": alt,
@@ -2322,7 +1539,7 @@ def review_action(
             result = DocumentResult.model_validate(job.result_json or {})
             element_id = element_ref(result, element_id)
             refuse_stale(session, job, version, written_with(result, element_id))
-            style = _style_chosen(result, element_id, action, form) if view != LIST_VIEW else ""
+            style = _style_chosen(result, element_id, action, form)
             change_made = apply_review(
                 result,
                 element_id,
@@ -2341,20 +1558,18 @@ def review_action(
     except ReviewStale as stale:
         same = _already_saved(request, job_id, user, element_id, action, form, anyway, keep_open)
         if same is None:
-            return _stale_page(request, job_id, user, view, element_id, _typed(form), stale.changed)
+            return _stale_page(request, job_id, user, element_id, _typed(form), stale.changed)
         # The item already has this decision, by this reviewer (often a second click
         # whose page was drawn before the first one saved): nothing to save twice, and
         # the answer the first click got (SW43, "identical repeat").
         owned_id, decided, now = same
         flash(request, ALREADY_SAVED, element_id=decided, undo=False)
-        if view != LIST_VIEW:
-            return _split_redirect(owned_id, now, decided)
-        return keep_filter(RedirectResponse(_landing(owned_id, now, decided), status_code=303), flt)
+        return _split_redirect(owned_id, now, decided)
     except ReviewInvalid as exc:
         # `action` is free text from the form: only known values reach the log.
         known = action in STATUS_FOR_ACTION or action == DESCRIBE
         log_event(logger, "review_invalid", job_id=job_id, action=action if known else "unknown")
-        return _invalid_page(request, job_id, user, view, element_id, exc)
+        return _invalid_page(request, job_id, user, element_id, exc)
     log_event(
         logger,
         "review",
@@ -2371,25 +1586,21 @@ def review_action(
     message = style or done_message(change_made, element, result.origin)
     message += _moved_message(change_made.moved, item_numbers(result))
     flash(request, message, element_id=element_id, kind="success")
-    if view != LIST_VIEW:
-        if (table and action == "edit") or change_made.kept_open or action == DESCRIBE:
-            # A table is often changed more than once (a header, then a cell), and a figure
-            # saved without deciding is still waiting: the reviewer stays on the item and sees
-            # it as it is now.
-            from readablestem.web.routes.split import review_url
+    if (table and action == "edit") or change_made.kept_open or action == DESCRIBE:
+        # A table is often changed more than once (a header, then a cell), and a figure saved
+        # without deciding is still waiting: the reviewer stays on the item and sees it as it is
+        # now.
+        from readablestem.web.routes.split import review_url
 
-            item = change_made.fix.element_id  # the stored fix's id, not the path's
-            return RedirectResponse(review_url(owned_id, item=item), status_code=303)
-        group = _group_still_open(result, element_id)
-        if group is not None:
-            # One member of a group, decided on its own from the review screen: stay on
-            # the group while some of it still waits.
-            from readablestem.web.routes.split import review_url
+        item = change_made.fix.element_id  # the stored fix's id, not the path's
+        return RedirectResponse(review_url(owned_id, item=item), status_code=303)
+    group = _group_still_open(result, element_id)
+    if group is not None:
+        # One member of a group, decided on its own: back to the group while some of it waits.
+        from readablestem.web.routes.split import review_url
 
-            return RedirectResponse(review_url(owned_id, item=group), status_code=303)
-        return _split_redirect(owned_id, result, element_id)
-    response = RedirectResponse(_landing(owned_id, result, element_id), status_code=303)
-    return keep_filter(response, flt)
+        return RedirectResponse(review_url(owned_id, item=group), status_code=303)
+    return _split_redirect(owned_id, result, element_id)
 
 
 def _style_chosen(
@@ -2411,55 +1622,12 @@ def _style_chosen(
     return ""
 
 
-def list_query(raw: str) -> str:
-    """The `kind` and `page` of a filter, as a query string, from the hidden `flt` field of
-    a list-view form: only a kind of this list and a page number are kept."""
-    found = dict(parse_qsl(raw))
-    slugs = {*GROUP_SLUGS.values(), KEPT_IMAGES_SLUG}
-    query = {}
-    if found.get("kind") in slugs:
-        query["kind"] = found["kind"]
-    for name in ("page", "part"):
-        if found.get(name, "").isascii() and found.get(name, "").isdigit():
-            query[name] = found[name]
-    return urlencode(query)
-
-
-def keep_filter(response: Response, flt: str) -> Response:
-    """A redirect back to the list view keeps the decision filter the form was drawn with."""
-    query = list_query(flt) if flt else ""
-    location = response.headers.get("location", "")
-    if not query or response.status_code != 303:
-        return response
-    if "/review/list?" in location:  # it names the view that holds its item (`at`)
-        response.headers["location"] = location.replace(
-            "/review/list?", f"/review/list?{query}&", 1
-        )
-    elif "/review/list#" in location:
-        response.headers["location"] = location.replace(
-            "/review/list#", f"/review/list?{query}#", 1
-        )
-    return response
-
-
-def _landing(owned_id: str, result: DocumentResult, element_id: str) -> str:
-    fix = result.fix_for(element_id)
-    if fix is not None and triage.tier_for(fix) != "required":
-        # Not a decision: the next note nobody has checked, else the item itself.
-        note = next_note(result, element_id, same_page=False) or element_id
-        return list_url(owned_id, review_anchor(result, note))
-    landing = next_to_review(result, element_id)
-    anchor = review_anchor(result, landing) if landing else "review-progress"
-    return list_url(owned_id, anchor)
-
-
 def _one_answer_action(
     request: Request,
     job_id: str,
     group_key: str,
     user: CurrentUser,
     action: str,
-    view: str,
     version: str = "",
 ) -> Response:
     """The one answer of a group, for every place of it still waiting
@@ -2502,10 +1670,10 @@ def _one_answer_action(
     except LookupError:
         raise PageError(404, *NOT_FOUND) from None
     except ReviewStale as exc:
-        return _stale_page(request, job_id, user, view, group_key, changed=exc.changed)
+        return _stale_page(request, job_id, user, group_key, changed=exc.changed)
     except ReviewInvalid as exc:
         log_event(logger, "review_invalid", job_id=job_id, action="group_unknown")
-        return _invalid_page(request, job_id, user, view, group_key, exc)
+        return _invalid_page(request, job_id, user, group_key, exc)
     log_event(
         logger, "review_one_answer", job_id=job_id, group=group_key, changed=len(outcome.changes)
     )
@@ -2527,16 +1695,12 @@ def _one_answer_action(
         element_id=CARD_FLASH + group_key,
         kind="success" if n else "info",
     )
-    if view != LIST_VIEW:
-        if other and outcome.left:  # they come next
-            from readablestem.web.routes.split import review_url
+    if other and outcome.left:  # they come next
+        from readablestem.web.routes.split import review_url
 
-            item = outcome.left[0].element_id
-            return RedirectResponse(review_url(owned_id, item=item), status_code=303)
-        return _split_redirect(owned_id, result, group_key)
-    landing = next_to_review(result, outcome.changes[-1].fix.element_id) if n else None
-    anchor = review_anchor(result, landing) if landing else "review-progress"
-    return RedirectResponse(list_url(owned_id, anchor), status_code=303)
+        item = outcome.left[0].element_id
+        return RedirectResponse(review_url(owned_id, item=item), status_code=303)
+    return _split_redirect(owned_id, result, group_key)
 
 
 def _decision_events(
@@ -2676,15 +1840,14 @@ def undo(
     job_id: str,
     user: UserDep,
     version: Annotated[str, Form()] = "",
-    view: Annotated[str, Form()] = "",
-    flt: Annotated[str, Form()] = "",
 ) -> Response:
     """Undo the job's last review write: every fix it changed goes back to what its
     ReviewEdit's `before` recorded, the HTML is rendered again, and the undo is a write
     of its own (counted, and recorded as "undo" ReviewEdits). Only from a page drawn
     after that write (`version` must be the job's): Undo means "what I just did", never
     something another tab did since."""
-    view = LIST_VIEW if view == LIST_VIEW else "split"
+    from readablestem.web.routes.split import review_url
+
     try:
         with session_scope(get_ctx(request).factory) as session:
             job = job_access(session, job_id, user, REVIEW, lock=True)
@@ -2725,21 +1888,16 @@ def undo(
             "Look at the page as it is now and undo again if you still want to.",
             kind="warning",
         )
-        return _back(exc.job_id, view)
+        return RedirectResponse(review_url(exc.job_id), status_code=303)
     except _NothingToUndo as exc:
         flash(request, "There is nothing to undo here.")
-        return _back(exc.job_id, view)
+        return RedirectResponse(review_url(exc.job_id), status_code=303)
     log_event(logger, "review_undo", job_id=job_id, changed=len(changes))
-    from readablestem.web.routes.split import review_url
-
     structural = [c for c in changes if isinstance(c, StructureChange)]
     if len(edits) == 1 and edits[0].action in ITEM_WRITES:
         # Ask the model to read it again, or "Not an equation": back on the item (the choice).
         target = edits[0].element_id
         flash(request, UNDO_ITEM, element_id=target, undo=False, kind="success")
-        if view == LIST_VIEW:
-            where = list_url(owned_id, review_anchor(result, target))
-            return keep_filter(RedirectResponse(where, status_code=303), flt)
         where = review_url(owned_id, item=target, anchor="decision-title")
         return RedirectResponse(where, status_code=303)
     if structural:
@@ -2752,28 +1910,20 @@ def undo(
             anchor="page-tools-summary",
             tools=True,
         )
-        if view == LIST_VIEW:
-            where = list_url(owned_id, "review-progress")
         return RedirectResponse(where, status_code=303)
     fixes = [c.fix for c in changes if isinstance(c, ReviewChange)]
     many = len(fixes) > 1
     words = {"it": "They are" if many else "It is", "was": "they were" if many else "it was"}
     message = (UNDO_PENDING if any(f.pending for f in fixes) else UNDO_BACK).format(**words)
     keys = {f.group_key for f in fixes}
+    target = flashed = None  # several items: a stored bulk accept (an action since removed)
     if len(fixes) == 1:
-        target, flashed = fixes[0].element_id, fixes[0].element_id
+        target = flashed = fixes[0].element_id
     elif len(keys) == 1 and None not in keys:
         target = str(next(iter(keys)))
         flashed = CARD_FLASH + target
-    else:  # several items: a stored bulk accept (an action since removed)
-        slug = GROUP_SLUGS.get(fixes[0].kind, "")
-        target, flashed = slug, GROUP_FLASH + slug
     flash(request, message, element_id=flashed, kind="success")
-    if view == LIST_VIEW:
-        where = RedirectResponse(list_url(owned_id, _stale_anchor(result, target)), status_code=303)
-        return keep_filter(where, flt)
-    item = target if target and kind_for_slug(target) is None else None
-    return RedirectResponse(review_url(owned_id, item=item), status_code=303)
+    return RedirectResponse(review_url(owned_id, item=target), status_code=303)
 
 
 class _NothingToUndo(Exception):
@@ -2782,12 +1932,3 @@ class _NothingToUndo(Exception):
     def __init__(self, job_id: str) -> None:
         super().__init__("nothing to undo")
         self.job_id = job_id
-
-
-def _back(owned_id: str, view: str) -> Response:
-    """Back to the view the Undo form was on, for the owned job."""
-    if view == LIST_VIEW:
-        return RedirectResponse(list_url(owned_id, "review-progress"), status_code=303)
-    from readablestem.web.routes.split import review_url
-
-    return RedirectResponse(review_url(owned_id), status_code=303)

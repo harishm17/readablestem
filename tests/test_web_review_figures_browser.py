@@ -18,8 +18,7 @@ from fixtures.web.review_doc import review_pdf
 from fixtures.web.support import WebEnv
 from test_web_browser import axe_source as axe_source  # fixture, re-exported for pytest
 from test_web_browser import browser as browser  # fixture, re-exported for pytest
-from test_web_browser import describe
-from test_web_review_browser import unfold_everything
+from test_web_browser import describe, unfold_everything
 from test_web_review_figures import described_output
 from test_web_review_split_browser import DESKTOP, PHONE, open_page, strict_axe
 

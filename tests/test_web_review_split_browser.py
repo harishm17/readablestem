@@ -30,10 +30,9 @@ from fixtures.web.live import live_site, uploaded_job
 from fixtures.web.review_doc import review_output, review_pdf
 from fixtures.web.support import ALICE, WebEnv
 from fixtures.web.table_doc import table_pdf
-from test_web_browser import WCAG_TAGS, describe, sign_in
+from test_web_browser import WCAG_TAGS, describe, sideways_overflow, sign_in, unfold_everything
 from test_web_browser import axe_source as axe_source  # fixture, re-exported for pytest
 from test_web_browser import browser as browser  # fixture, re-exported for pytest
-from test_web_review_browser import sideways_overflow, unfold_everything
 from test_web_review_tables_browser import site as tables_site  # noqa: F401  (a fixture)
 from test_web_review_tables_browser import walk as table_walk
 
@@ -97,6 +96,8 @@ def walk(page, site, job: str, check) -> None:
     check("optional check opened")
     page.goto(f"{url}?accepted=1")
     check("accepted shown")
+    page.goto(f"{url}?list=1")
+    check("all items")
     page.goto(url)
     page.locator("details.edit-box:has(#latex-p1-e2)").evaluate(
         "d => { d.open = true; }"
@@ -135,7 +136,7 @@ class Walk(NamedTuple):
 
 
 WALKS = [
-    pytest.param(Walk("site", walk, review_pdf, LONG_NAME, DESKTOP, 14), id="review"),
+    pytest.param(Walk("site", walk, review_pdf, LONG_NAME, DESKTOP, 16), id="review"),
     pytest.param(Walk("tables_site", table_walk, table_pdf, "motion.pdf", TABLES, 18), id="tables"),
 ]
 
@@ -294,8 +295,9 @@ def test_the_whole_review_can_be_done_without_javascript(site, browser, job):
     assert page.locator("#job-status .status-badge").inner_text() == "Ready to compare"
     page.goto(review_page)
     # The optional checks still open without scripts.
-    page.get_by_role("link", name=re.compile("^Optional items")).click()
-    assert page.locator("#optional-checks, #item-p1-e5").first.is_visible()
+    page.get_by_role("link", name="All items").click()
+    page.locator("#optional-items").get_by_role("link").first.click()
+    assert page.get_by_role("button", name=re.compile("^Looks right")).is_visible()
     context.close()
 
 
@@ -384,10 +386,11 @@ def test_keyboard_shortcuts_are_on_by_default_listed_in_view_and_never_fire_whil
     page.keyboard.press("e")
     assert page.evaluate("document.activeElement.id") == "latex-p1-e2"
     # The same switch turns them off, and a reload keeps it off.
-    page.goto(f"{url}/list")
-    page.get_by_text("Keyboard shortcuts", exact=True).click()
+    page.goto(url)
+    page.locator("#decision").get_by_role("link", name="Keyboard shortcuts").click()
     page.get_by_label("Use keyboard shortcuts").uncheck()
     page.reload()
+    page.locator("#decision").get_by_role("link", name="Keyboard shortcuts").click()
     assert not page.get_by_label("Use keyboard shortcuts").is_checked()
     page.goto(f"{url}?item=p1-e2")
     page.locator("#decision-title").focus()
@@ -396,8 +399,8 @@ def test_keyboard_shortcuts_are_on_by_default_listed_in_view_and_never_fire_whil
     assert "item=p1-e6" not in page.url
     # A decides nothing: focus goes to the main answer, and the
     # status line says how to choose it.
-    page.goto(f"{url}/list")
-    page.get_by_text("Keyboard shortcuts", exact=True).click()
+    page.goto(url)
+    page.locator("#decision").get_by_role("link", name="Keyboard shortcuts").click()
     page.get_by_label("Use keyboard shortcuts").check()
     page.goto(f"{url}?item=p1-e3")
     keep = page.get_by_role("button", name=re.compile("^Keep as a heading"))

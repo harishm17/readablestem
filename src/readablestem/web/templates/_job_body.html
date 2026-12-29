@@ -138,7 +138,7 @@
     <div><dt>{{ "Questions to answer" if job.can_review else "Questions still open" }}</dt><dd>{{ c.decisions }}</dd></div>
     <div><dt>Answered</dt><dd>{{ c.decided_units }}</dd></div>
   </dl>
-  {% if job.can_review %}<p><a class="act" href="/jobs/{{ job.id }}/review/list">See every item as a list</a></p>{% endif %}
+  {% if job.can_review %}<p><a class="act" href="/jobs/{{ job.id }}/review?list=1#all-items">See every item as a list</a></p>{% endif %}
   {% if job.audience != "reader" %}{% include "_job_course.html" %}{% endif %}
   </div>
 </details>

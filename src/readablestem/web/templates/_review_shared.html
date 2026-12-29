@@ -1,26 +1,24 @@
 {# Audiences: owner, reviewer #}
-{# Markup the review screen (review_split.html) and the list view (review.html) share: the
-   hidden fields of a decision form, an error line, how an equation is read aloud, the LaTeX
-   field, a figure's alt-text fields and its fallback, and the folded "Other choices". Each view keeps its own layout; what they say and what they post is the same.
-   Import it with context: it uses `job`, `csrf_field`, `csrf_token`, `result_version` and
+{# Markup of the review screen's cards (review_split.html, _table_card.html): the hidden fields of
+   a decision form, an error line, how an equation is read aloud, the LaTeX field, a figure's
+   alt-text fields and its fallback, and the folded "Other choices". Import it with context: it uses
+   `job`, `csrf_field`, `csrf_token`, `result_version`, `source`, `from_source` and
    `alt_guideline`. Every control is a form field or a button, so it all works without
    JavaScript. #}
-{% from "_hear.html" import hear_button %}
 {% from "_icon.html" import icon %}
 {% from "components/forms.html" import form, submit_button with context %}
 {% from "_crop.html" import crop_image, region_image %}
 {% from "_describe.html" import describe_box with context %}
 {% from "components/fields.html" import field, field_classes, field_error, field_aria %}
 
-{# Every decision form (the `form` macro writes the CSRF and request tokens): the view to
-   come back to, and the review version the page was drawn at (a form from an out-of-date tab is refused, not applied). `flt` is the
-   list view's decision filter, kept through the decision. #}
-{% macro hidden_fields(view="split", flt="") -%}
-<input type="hidden" name="view" value="{{ view }}"><input type="hidden" name="version" value="{{ result_version }}">{% if flt %}<input type="hidden" name="flt" value="{{ flt }}">{% endif %}
+{# Every decision form (the `form` macro writes the CSRF and request tokens): the review version
+   the page was drawn at (a form from an out-of-date tab is refused, not applied). #}
+{% macro hidden_fields() -%}
+<input type="hidden" name="version" value="{{ result_version }}">
 {%- endmacro %}
 
 {# What the second look at the finished page found wrong in the block (`ReviewItem.findings`): the
-   same box on every kind's card, in both views (no landmark: the list view has many). #}
+   same box on every kind's card. #}
 {% macro second_look(item) %}
 {% if item.findings %}
 {% set eid = item.element_id %}
@@ -71,13 +69,13 @@
    JavaScript in a dialog (app.js), without it as the image itself. On a phone this is the
    one-tap enlargement of the source. #}
 {% macro enlarge(url, what) %}
-<a class="enlarge-link" href="{{ url }}" data-enlarge target="_blank" rel="noopener">Enlarge<span class="visually-hidden"> {{ what }} from your PDF</span></a>
+<a class="enlarge-link" href="{{ url }}" data-enlarge target="_blank" rel="noopener">Enlarge<span class="visually-hidden"> {{ what }} from your {{ source }}</span></a>
 {% endmacro %}
 
 {# The name over the PDF's side, with the two ways to see more of it: larger, and in its place on
    the page (where the page is not beside the question). #}
 {% macro source_head(p, url, what) %}
-<div class="pair-head"><p class="cmp-label">Your PDF</p>
+<div class="pair-head"><p class="cmp-label">Your {{ source }}</p>
   <p class="pair-links">{% if url %}{{ enlarge(url, what) }}{% endif %}{% if p.show_on_page %}
     <a class="enlarge-link to-page{% if p.home_page and p.home_page != page.number %} to-page-away{% endif %}" href="{{ p.show_on_page }}">Show it on the page</a>{% endif %}</p></div>
 {% endmacro %}
@@ -90,24 +88,6 @@
 {% macro said(segments) -%}
 {% for s in segments %}{% if not loop.first %} {% endif %}{% if s.differs %}<mark class="said-diff">{{ s.text }}</mark>{% else %}{{ s.text }}{% endif %}{% endfor %}
 {%- endmacro %}
-
-{# How the equation on the student page is read aloud, with "Hear this". `spoken` is this reading
-   and the PDF's with the differing words marked, when the checks found a difference. #}
-{% macro said_line(item, spoken=None) %}
-{% if item.speech|speakable %}<p class="speech"><span class="speech-label">{% if spoken and item.text_layer %}Student page, read aloud{% else %}Read aloud{% endif %}:</span> “{% if spoken %}{{ said(spoken.said) }}{% else %}{{ item.speech|speakable }}{% endif %}”</p>{% endif %}
-{% if spoken and item.text_layer %}<p class="speech"><span class="speech-label">Your {{ source|default("PDF") }}, read aloud (roughly):</span> “{{ said(spoken.pdf_said) }}”</p>{% endif %}
-{{ hear_button(item) }}
-{% endmacro %}
-
-{# What a screen reader gets for it from the PDF itself: its text layer (shown to the
-   document's owner only). #}
-{% macro pdf_said_line(item) %}
-{% if from_source|default(false) %}{% elif item.text_layer %}
-<p class="speech"><span class="speech-label">In your {{ source|default("PDF") }} a screen reader finds:</span> “<span class="text-layer">{{ item.text_layer }}</span>”</p>
-{% else %}
-<p class="speech"><span class="speech-label">In your PDF a screen reader finds</span> nothing here: the equation has no text.</p>
-{% endif %}
-{% endmacro %}
 
 {# One row of the answers on the review screen: its name, what students would get, then the
    buttons (`caller`). `says`: words, set like a reading; `strong`: they are bold on the page. #}
@@ -142,18 +122,15 @@
 
 {# Places of one page with the same doubt and the same answer (routes/review.py
    `SameGroupView`): each with its picture and what the student page has for it, in full, then the one
-   button that answers for the ones still waiting. A place's name opens it alone. `own(place)`: the
-   link to its own card. `page`: draw the page here for places with no picture of their own
-   (the review screen has it beside the card). #}
-{% macro same_places(sg, own, hidden, page=False) %}
+   button that answers for the ones still waiting. A place's name opens it alone. #}
+{% macro same_places(sg) %}
 {% set n = sg.members|length %}
-<p class="group-question">{% if n and sg.doubt and page %}{{ sg.question }} {% endif %}{% if n %}The same question for {{ "this place" if n == 1 else "these " ~ n ~ " places" }}. Compare {{ "it" if n == 1 else "each one" }} with the page{% if n > 1 %}, then answer for all of them, or open one to answer it alone{% endif %}.{% else %}Each place is decided. Open one to change it.{% endif %}</p>
-{% if page and sg.needs_page %}{{ region_image("/jobs/" ~ job.id ~ "/pages/" ~ sg.page ~ ".png", "Page " ~ sg.page ~ " of the PDF.", sg.page_size, "page " ~ sg.page, lazy=true) }}{% endif %}
+<p class="group-question">{% if n %}The same question for {{ "this place" if n == 1 else "these " ~ n ~ " places" }}. Compare {{ "it" if n == 1 else "each one" }} with the {{ source if from_source else "page" }}{% if n > 1 %}, then answer for all of them, or open one to answer it alone{% endif %}.{% else %}Each place is decided. Open one to change it.{% endif %}</p>
 <ul class="member-list">
   {% for p in sg.places %}
   <li class="member{% if p.mathml and not p.crop_url %} member-line{% endif %}" id="member-{{ p.element_id }}">
-    <p class="member-where"><a href="{{ own(p) }}">{{ p.label }}</a>{% if not p.pending %}: {{ p.status_label|lower }}{% elif not p.offers_accept %}: open it to answer{% endif %}</p>
-    {% if p.crop_url %}{{ crop_image(p, p.label ~ " in the PDF.") }}{% endif %}
+    <p class="member-where"><a href="/jobs/{{ job.id }}/review?item={{ p.element_id }}#decision-title">{{ p.label }}</a>{% if not p.pending %}: {{ p.status_label|lower }}{% elif not p.offers_accept %}: open it to answer{% endif %}</p>
+    {% if p.crop_url %}{{ crop_image(p, p.label ~ " in the " ~ source ~ ".") }}{% endif %}
     <p>{% if p.mathml %}{{ p.mathml }}{% elif p.decorative %}Decoration: a screen reader skips it.{% elif p.alt %}{{ p.alt }}{% else %}<span class="read-text" dir="auto"{% if p.read_lang %} lang="{{ p.read_lang }}"{% endif %}>{{ p.read_text or "(no text)" }}</span>{% endif %}</p>
   </li>
   {% endfor %}
@@ -161,7 +138,7 @@
 {{ field_error("group-error-" ~ sg.key, sg.error) }}
 {% if sg.accepts %}
 {% call form("review.decide", "/jobs/" ~ job.id ~ "/review/" ~ sg.key) %}
-  {{ hidden }}
+  {{ hidden_fields() }}
   <ol class="answers" id="group-actions-{{ sg.key }}" tabindex="-1" aria-label="One answer for all of them">
     {% call answer("As they are now" if n > 1 else "As it is now") %}
     <div class="answer-do"><button type="submit" name="action" value="accept" class="button-secondary" data-role="accept">{% if sg.doubt %}Keep {{ sg.doubt.read }}{% if n > 1 %} in all {{ n }}{% endif %}{% elif sg.accepts == n %}{{ "It looks right" if n == 1 else ("Both look right" if n == 2 else "All " ~ n ~ " look right") }}{% else %}{{ sg.accepts }} of the {{ n }} {{ "looks" if sg.accepts == 1 else "look" }} right{% endif %}</button></div>
@@ -176,48 +153,45 @@
 {% endif %}
 {% endmacro %}
 
-{# The LaTeX of an equation. With `live` (the review screen), htmx checks it as it is typed (a
-   pause of 0.6 s first) and shows the result below; the server-side checks on Save changes are
-   the same. #}
-{% macro latex_field(item, live=False, rows=6) %}
+{# The LaTeX of an equation. htmx checks it as it is typed (a pause of 0.6 s first) and shows the
+   result below; the server-side checks on Save changes are the same. #}
+{% macro latex_field(item) %}
 {% set eid = item.element_id %}
 {% set err = item.errors.get("latex") %}
 <div class="{{ field_classes(err) }}">
   <label for="latex-{{ eid }}">LaTeX for {{ item.label|lower }}</label>
-  <p class="hint" id="latex-hint-{{ eid }}">{% if item.values.get("latex") %}{% if from_source|default(false) %}Checked when you save.{% else %}Checked against the PDF when you save.{% endif %}{% else %}Type the LaTeX, then save.{% endif %}</p>
+  <p class="hint" id="latex-hint-{{ eid }}">{% if item.values.get("latex") %}{% if from_source %}Checked when you save.{% else %}Checked against the PDF when you save.{% endif %}{% else %}Type the LaTeX, then save.{% endif %}</p>
   {{ error_line(item, "latex") }}
-  <textarea id="latex-{{ eid }}" name="latex" rows="{{ rows }}" spellcheck="false" autocapitalize="off" data-edit-field
-            {% if live %}hx-post="/jobs/{{ job.id }}/review/{{ eid }}/check" hx-trigger="input changed delay:600ms" hx-target="#live-check-{{ eid }}" hx-swap="innerHTML" hx-sync="this:replace"
-            {% endif %}{{ field_aria("latex-error-" ~ eid, err, "latex-hint-" ~ eid ~ (" live-status-" ~ eid if live else "")) }}>{{ item.values.get("latex", "") }}</textarea>
-  {% if live %}
+  <textarea id="latex-{{ eid }}" name="latex" rows="6" spellcheck="false" autocapitalize="off" data-edit-field
+            hx-post="/jobs/{{ job.id }}/review/{{ eid }}/check" hx-trigger="input changed delay:600ms" hx-target="#live-check-{{ eid }}" hx-swap="innerHTML" hx-sync="this:replace"
+            {{ field_aria("latex-error-" ~ eid, err, "latex-hint-" ~ eid ~ " live-status-" ~ eid) }}>{{ item.values.get("latex", "") }}</textarea>
   <p class="live-status" id="live-status-{{ eid }}" role="status"></p>
   <div class="live-check" id="live-check-{{ eid }}"></div>
-  {% endif %}
 </div>
 {% endmacro %}
 
 {# The other choices for an equation: read the picture again, give its glyphs back to the text
    (WS8.5, WS4.5), or keep the original. Each posts the decision form as its own action
-   (`form_id`: that form, when they sit outside it). #}
-{% macro equation_ways(item, view, form_id=None, bare=False) %}
+   (`form_id`: that form, which they sit outside of). #}
+{% macro equation_ways(item, form_id, bare=False) %}
 {% set eid = item.element_id %}
 {% set name = item.label|lower %}
-{% if item.can_read_again or item.can_not_equation or item.can_reject or (form_id and item.can_describe) %}
+{% if item.can_read_again or item.can_not_equation or item.can_reject or item.can_describe %}
 {% call other_ways(open=item.errors.get("description") or item.values.get("description"), bare=bare or item.no_proposal, id="ways-" ~ eid) %}
 {% if item.can_read_again %}
 <div class="way">
-  {{ submit_button(strings.READ_AGAIN, "reading", "action", "reread", "button-secondary", {"form": form_id or none, "data-role": "reread", "data-tone": "quiet", "aria-describedby": "reread-note-" ~ eid}) }}
+  {{ submit_button(strings.READ_AGAIN, "reading", "action", "reread", "button-secondary", {"form": form_id, "data-role": "reread", "data-tone": "quiet", "aria-describedby": "reread-note-" ~ eid}) }}
   <p class="hint" id="reread-note-{{ eid }}">{% if item.no_proposal %}It looks at the picture once more.{% else %}It looks at the picture once more. The new reading replaces this one.{% endif %}{% if not job.is_owner %} {{ REREAD_SHARED_NOTE }}{% endif %}</p>
 </div>
 {% endif %}
 {% if item.can_not_equation %}
 <div class="way">
-  {{ submit_button("Not an equation", "saving", "action", "not_equation", "button-secondary", {"form": form_id or none, "data-role": "not-equation", "data-tone": "quiet", "aria-describedby": "not-equation-note-" ~ eid}) }}
-  <p class="hint" id="not-equation-note-{{ eid }}">It goes back into the text, as the {{ source|default("PDF") }} has it.</p>
+  {{ submit_button("Not an equation", "saving", "action", "not_equation", "button-secondary", {"form": form_id, "data-role": "not-equation", "data-tone": "quiet", "aria-describedby": "not-equation-note-" ~ eid}) }}
+  <p class="hint" id="not-equation-note-{{ eid }}">It goes back into the text, as the {{ source }} has it.</p>
 </div>
 {% endif %}
 {% if item.can_reject %}{{ way(item.reject.button, "reject", item.reject.consequence, "reject-note-" ~ eid, "reject", form_id, name) }}{% endif %}
-{% if form_id %}{{ describe_box(item, view) }}{% endif %}
+{{ describe_box(item) }}
 {% endcall %}
 {% endif %}
 {% endmacro %}
@@ -247,43 +221,22 @@
 </div>
 {% endmacro %}
 
-{# A figure's decision. Its fields are open for typing, so the bar follows them (app.js,
-   `data-when`): "Looks right" while they are as the student page has them; "Save changes" and
-   "Save for later" once one is changed. Without JavaScript every choice shows. #}
-{% macro figure_choices(item) %}
-{% set eid = item.element_id %}
-{% set name = item.label|lower %}
-{% set same = item.offers_accept %}
-{{ error_line(item, "actions") }}
-{% if item.status == "edited" %}<p class="saved-state" id="saved-{{ eid }}">Your changes are on the student page.</p>{% endif %}
-<div class="decide-row" id="actions-{{ eid }}" tabindex="-1">
-  {% if same %}
-  <button type="submit" name="action" value="accept" class="button-secondary" data-role="accept" data-when="same">{{ item.accept_label }}<span class="visually-hidden"> ({{ name }})</span></button>
-  {% endif %}
-  <button type="submit" name="action" value="edit" class="{{ 'button-secondary' if same else 'button' }}" data-role="save"{% if same %} data-when="edited"{% endif %}>{{ item.save_label }}<span class="visually-hidden"> ({{ name }})</span></button>
-  {% if item.pending %}
-  <button type="submit" name="action" value="save" class="button-secondary" data-tone="quiet" data-role="save-later" data-when="edited" aria-describedby="later-note-{{ eid }}">Save for later<span class="visually-hidden"> ({{ name }})</span></button>
-  {% endif %}
-</div>
-{% if item.pending %}<p class="hint decide-note" id="later-note-{{ eid }}" data-when="edited">Save for later keeps your words and leaves the question open.</p>{% endif %}
-{% endmacro %}
-
 {# "Keep without a description": the one choice that takes the description away from students
    who use a screen reader. Its own block, apart from the choices above it, with the
    consequence in words and a tick box to confirm it (the server refuses it without the tick).
    Left-out writing (`item.omitted_writing`) is kept as a picture of it, and the words say so.
-   `form_id`: the decision form it posts, when it sits after it (the review screen). #}
-{% macro figure_fallback(item, form_id=None) %}
+   `form_id`: the decision form it posts, which it sits after. #}
+{% macro figure_fallback(item, form_id) %}
 {% set eid = item.element_id %}
 {% set err = item.errors.get("acknowledge") %}
 <fieldset class="{{ field_classes(err, base="fallback fallback-figure") }}">
   <legend>{{ "If you cannot read the writing" if item.omitted_writing else "If you cannot describe this figure" }}</legend>
   {{ error_line(item, "acknowledge") }}
   <div class="checkbox-field">
-    <input type="checkbox"{% if form_id %} form="{{ form_id }}"{% endif %} id="acknowledge-{{ eid }}" name="acknowledge" value="on"{{ field_aria("acknowledge-error-" ~ eid, err) }}>
+    <input type="checkbox" form="{{ form_id }}" id="acknowledge-{{ eid }}" name="acknowledge" value="on"{{ field_aria("acknowledge-error-" ~ eid, err) }}>
     <label for="acknowledge-{{ eid }}">{{ "I understand: screen reader users do not hear what it says." if item.omitted_writing else "I understand: screen reader users get no description." }}<span class="visually-hidden"> ({{ item.label|lower }})</span></label>
   </div>
-  <button type="submit"{% if form_id %} form="{{ form_id }}"{% endif %} name="action" value="reject" class="button-secondary" data-tone="quiet" data-role="reject" data-needs-tick="acknowledge-{{ eid }}" aria-describedby="reject-note-{{ eid }}">{{ item.reject.button }}<span class="visually-hidden"> ({{ item.label|lower }})</span></button>
+  <button type="submit" form="{{ form_id }}" name="action" value="reject" class="button-secondary" data-tone="quiet" data-role="reject" data-needs-tick="acknowledge-{{ eid }}" aria-describedby="reject-note-{{ eid }}">{{ item.reject.button }}<span class="visually-hidden"> ({{ item.label|lower }})</span></button>
   <p class="hint" id="reject-note-{{ eid }}">{{ item.reject.consequence }}</p>
 </fieldset>
 {% endmacro %}

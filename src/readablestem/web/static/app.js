@@ -683,7 +683,7 @@
   });
 })();
 
-/* Review screen (review_split.html), and the switch for its keys on the list view (review.html).
+/* Review screen (review_split.html).
  * Everything there works without this; it only:
  *
  * - scrolls the page image, inside its own region, so the selected item's mark is in the
@@ -695,7 +695,7 @@
  *   so an edit is less likely to be dropped out of habit (the server refuses to accept with
  *   a changed field in any case);
  * - offers keyboard shortcuts (N, P, A, E). They are on until the reviewer turns them off
- *   in the list view, where every question's last line leads (WCAG 2.1.4: single-key shortcuts
+ *   under any question, by "Keyboard shortcuts" in its last line (WCAG 2.1.4: single-key shortcuts
  *   must be possible to turn off; speech input can type letters by accident; the choice is
  *   remembered), and never act while focus is in a field.
  *   A key with nothing to act on says so in the status line (#decision-notice).
@@ -820,10 +820,8 @@
   // "Looks right" while nothing is changed, "Save changes" once something is, and back again
   // when the change is taken back. A form the server drew with a refused edit stays edited.
   function watchEdits() {
-    document.querySelectorAll(".decide-form, .review-form").forEach(function (form) {
-      // The bar outside the form, or the form itself when its buttons are in it (the list view).
+    document.querySelectorAll(".decide-form").forEach(function (form) {
       var bars = form.id ? document.querySelectorAll('[data-decide-form="' + form.id + '"]') : [];
-      if (form.classList.contains("review-form")) bars = [form];
       var drawnEdited = form.classList.contains("is-edited");
       bars.forEach(function (bar) { bar.classList.add("follows"); });
       form.classList.toggle("has-bar", bars.length > 0);
@@ -884,7 +882,7 @@
     if (!fold) return false;
     fold.open = true;
     var target = document.getElementById(hash.slice(1));
-    var field = target === fold ? fold.querySelector("[data-edit-field], [data-edit-start], button") : target;
+    var field = target === fold ? fold.querySelector("[data-edit-field], [data-edit-start], button, input") : target;
     if (field) field.focus();
     return true;
   }
@@ -996,7 +994,7 @@
     });
   }
 
-  // The switch, with the list of keys, in the list view.
+  // The switch, with the list of keys (a fold under the question).
   function shortcutsSwitch() {
     var box = document.getElementById("shortcuts");
     var toggle = document.getElementById("shortcuts-on");
@@ -1073,12 +1071,7 @@
     area.scrollIntoView({ block: "start", behavior: "instant" });
   }
 
-  if (!document.querySelector(".split")) {
-    if (document.querySelector(".review-form")) watchEdits();
-    watchImages();
-    shortcutsSwitch();
-    return;
-  }
+  if (!document.querySelector(".split")) return;
   landOnDecision();
   sizePane();
   bringMarkIntoView();
@@ -1086,11 +1079,12 @@
   watchImages();
   watchEdits();
   shortcuts();
+  shortcutsSwitch();
   shortcutsLink();
   if (window.location.hash.indexOf("#table-correct-") === 0) openFold(window.location.hash);
 })();
 
-/* Drafts of a decision's fields (UX review MF19), on the review screen and the list view.
+/* Drafts of a decision's fields (UX review MF19), on the review screen.
  *
  * A session can end while a reviewer is typing (signed out on another device, or after
  * seven days): the decision posted then is refused, and what was typed was lost. Now what
@@ -1469,25 +1463,6 @@
   function sync() { menu.open = !narrow.matches; }
   sync();
   if (narrow.addEventListener) narrow.addEventListener("change", sync);
-})();
-
-/* The review list's compact rows (review.html, more than three waiting): opening one editor
- * (its summary pressed or clicked) closes the others in its list, so the page stays one editor
- * long. Rows stay <details>, so the keyboard and a link to a decision work as before; opening
- * rows by a link or by script leaves the others alone, and without this file all can be open. */
-(function () {
-  "use strict";
-  document.addEventListener("click", function (event) {
-    var summary = event.target instanceof Element ? event.target.closest("details.compact-item > summary") : null;
-    if (!summary) return;
-    var row = summary.parentElement;
-    if (row.open) return; // it is being closed
-    var list = row.closest("ol");
-    if (!list) return;
-    list.querySelectorAll("details.compact-item[open]").forEach(function (other) {
-      if (other !== row) other.open = false;
-    });
-  });
 })();
 
 /* ==== ux2-lane-b: the review screens ======================================================

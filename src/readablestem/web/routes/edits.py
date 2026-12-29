@@ -1,6 +1,6 @@
 """Edits to what the tool found or missed (T3-5, T3-16): leaving a page out, changing a
 paragraph's words, making a line a heading, adding a picture or an equation the tool did
-not find, accepting the clean tables in one action.
+not find, reading an item again.
 
 Every route here is a POST that is CSRF-checked and needs the Review right (`job_access`: a 404
 for a stranger, a 403 for someone who may only view), carries the review version its page was
@@ -51,7 +51,6 @@ from readablestem.web.review import (
     cell_region,
     field_id,
     is_stale,
-    review_anchor,
     store_change,
 )
 from readablestem.web.routes.jobs import (
@@ -182,21 +181,14 @@ def _page_action(
     version: str,
     action: str,
     after: str = "",
-    view: str = "",
-    flt: str = "",
 ) -> Response:
     """`after` "review": the form is on a decision's card (the pages kept as pictures), so
-    the reviewer goes on to the next decision, in the view the form was on, instead of to
-    the page tools."""
-    from readablestem.web.routes.review import LIST_VIEW, keep_filter, list_url
+    the reviewer goes on to the next decision instead of to the page tools."""
     from readablestem.web.routes.split import _owned_page_count, review_url
 
     def back(owned_id: str, page_number_: int, result: DocumentResult | None = None) -> Response:
         if after != "review":
             return back_to_page(owned_id, page_number_)
-        if view == LIST_VIEW:
-            where = RedirectResponse(list_url(owned_id, "needs-decision"), status_code=303)
-            return keep_filter(where, flt)
         if result is None:
             return RedirectResponse(review_url(owned_id), status_code=303)
         return _split_redirect(owned_id, result, None)
@@ -234,12 +226,10 @@ def omit_page(
     user: UserDep,
     version: Annotated[str, Form()] = "",
     after: Annotated[str, Form()] = "",
-    view: Annotated[str, Form()] = "",
-    flt: Annotated[str, Form()] = "",
 ) -> Response:
     """Leave a page out of review and of the student file (a blank page, a cover). From a
     kept-image card (`after=review`) the reviewer goes on to the next decision."""
-    return _page_action(request, job_id, number, user, version, "omit", after, view, flt)
+    return _page_action(request, job_id, number, user, version, "omit", after)
 
 
 @router.post("/jobs/{job_id}/pages/{number}/restore", dependencies=[Depends(require_csrf)])
@@ -616,30 +606,23 @@ def _item_refusal(
     request: Request,
     job_id: str,
     user: CurrentUser,
-    view: str,
     element_id: str,
     message: str,
 ) -> Response:
     from readablestem.web.routes.review import _invalid_page
 
     exc = ReviewInvalid([FieldError(field_id("actions", element_id), message)])
-    return _invalid_page(request, job_id, user, view, element_id, exc)
+    return _invalid_page(request, job_id, user, element_id, exc)
 
 
-def _after_item(
-    owned_id: str, result: DocumentResult, element_id: str, view: str, flt: str
-) -> Response:
+def _after_item(owned_id: str, result: DocumentResult, element_id: str) -> Response:
     """Where the reviewer lands after a new reading on an item's card: the item, to check
     what was read. The address holds the stored element's id, not the one the form sent."""
-    from readablestem.web.routes.review import keep_filter, list_url
     from readablestem.web.routes.split import review_url
 
     stored = next((e.id for e in result.elements if e.id == element_id), None)
     if stored is None:  # the write took it out: the screen, at its first item
         return RedirectResponse(review_url(owned_id), status_code=303)
-    if view == "list":
-        where = list_url(owned_id, review_anchor(result, stored))
-        return keep_filter(RedirectResponse(where, status_code=303), flt)
     where = review_url(owned_id, item=stored, anchor="decision-title")
     return RedirectResponse(where, status_code=303)
 
@@ -650,8 +633,6 @@ def read_again(
     element_id: str,
     user: CurrentUser,
     version: str,
-    view: str,
-    flt: str,
 ) -> Response:
     """ "Ask the model to read it again" on an equation card: the equation step reads the item's own
     picture again and the new reading replaces the proposal on the same item, still waiting for a
@@ -683,11 +664,11 @@ def read_again(
     if fix is None or element is None or fix.kind is not Kind.EQUATION:
         raise PageError(404, *NOT_FOUND)
     if stale:
-        return _stale_page(request, job_id, user, view, element_id, changed=stale.changed)
+        return _stale_page(request, job_id, user, element_id, changed=stale.changed)
     if not fix.pending:
-        return _item_refusal(request, job_id, user, view, element_id, NOT_WAITING)
+        return _item_refusal(request, job_id, user, element_id, NOT_WAITING)
     if png is None:
-        return _item_refusal(request, job_id, user, view, element_id, NO_CROP)
+        return _item_refusal(request, job_id, user, element_id, NO_CROP)
     reading = element.model_copy(deep=True)
     placed = sorted(result.elements, key=lambda e: e.order)
     context = pipeline_run.context_texts(placed).get(element_id)
@@ -695,9 +676,9 @@ def read_again(
         held = (fix.equation.latex, fix.equation.other_latex) if fix.equation is not None else ()
         read, asked = read_equation(request, job, user.id, reading, bytes(png), context, held=held)
     except ReadRefused as exc:
-        return _item_refusal(request, job_id, user, view, element_id, exc.message)
+        return _item_refusal(request, job_id, user, element_id, exc.message)
     if is_empty(read):
-        return _item_refusal(request, job_id, user, view, element_id, EMPTY_READ + GIVEN_BACK)
+        return _item_refusal(request, job_id, user, element_id, EMPTY_READ + GIVEN_BACK)
     try:
         change, result, owned_id = write_structure(
             request,
@@ -709,12 +690,12 @@ def read_again(
             acts_on=lambda stored: written_with(stored, element_id),
         )
     except ReviewStale as exc:
-        return _stale_page(request, job_id, user, view, element_id, changed=exc.changed)
+        return _stale_page(request, job_id, user, element_id, changed=exc.changed)
     except LookupError:
         raise PageError(404, *NOT_FOUND) from None
     log_event(logger, "read_again", job_id=job_id, element_id=element_id)
     flash(request, change.message, element_id=element_id, kind="success")
-    return _after_item(owned_id, result, element_id, view, flt)
+    return _after_item(owned_id, result, element_id)
 
 
 def not_an_equation(
@@ -723,8 +704,6 @@ def not_an_equation(
     element_id: str,
     user: CurrentUser,
     version: str,
-    view: str,
-    flt: str,
 ) -> Response:
     """ "Not an equation" on an equation card: its glyphs go back to the text
     (`page_edits.not_an_equation`), recorded as a structural edit the reviewer can undo, and
@@ -744,21 +723,17 @@ def not_an_equation(
 
         change, _, owned_id = write_structure(request, job_id, user, version, make)
     except ReviewStale:
-        return _stale_page(request, job_id, user, view, element_id)
+        return _stale_page(request, job_id, user, element_id)
     except ReviewInvalid as exc:
         log_event(logger, "review_invalid", job_id=job_id, action="not_equation")
-        return _invalid_page(request, job_id, user, view, element_id, exc)
+        return _invalid_page(request, job_id, user, element_id, exc)
     except LookupError:
         raise PageError(404, *NOT_FOUND) from None
-    from readablestem.web.routes.review import keep_filter, list_url
     from readablestem.web.routes.split import review_url
 
     real, after = decided
     log_event(logger, "not_equation", job_id=job_id, element_id=real)
     flash(request, change.message, element_id=after, kind="success")
-    if view == "list":
-        anchor = f"item-{after}" if after else "review-progress"
-        return keep_filter(RedirectResponse(list_url(owned_id, anchor), status_code=303), flt)
     return RedirectResponse(review_url(owned_id, item=after), status_code=303)
 
 
@@ -870,12 +845,12 @@ def read_cell(
     if fix is None or element is None or fix.kind is not Kind.TABLE:
         raise PageError(404, *NOT_FOUND)
     if stale:
-        return _stale_page(request, job_id, user, "split", element_id, changed=stale.changed)
+        return _stale_page(request, job_id, user, element_id, changed=stale.changed)
     values = {"row": row, "col": col}
 
     def refuse(message: str) -> Response:
         exc = ReviewInvalid([FieldError(field_id("cell", element_id), message)], values)
-        return _invalid_page(request, job_id, user, "split", element_id, exc)
+        return _invalid_page(request, job_id, user, element_id, exc)
 
     found = cell_region(fix, element, row, col)
     if isinstance(found, str):
@@ -913,12 +888,12 @@ def read_cell(
             acts_on=lambda stored: written_with(stored, element_id),
         )
     except ReviewStale as exc:
-        return _stale_page(request, job_id, user, "split", element_id, changed=exc.changed)
+        return _stale_page(request, job_id, user, element_id, changed=exc.changed)
     except ReviewInvalid as exc:
         # What it read does not pass as it stands: shown in the cell's box, with what
         # differs from the PDF, for the reviewer to correct or to use anyway.
         log_event(logger, "review_invalid", job_id=job_id, action="read_cell")
-        return _invalid_page(request, job_id, user, "split", element_id, exc)
+        return _invalid_page(request, job_id, user, element_id, exc)
     change = changes[0]
     log_event(
         logger, "review", job_id=job_id, element_id=element_id, action="edit", change="read_cell"

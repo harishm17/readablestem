@@ -18,10 +18,9 @@ from fixtures.web.support import ALICE, PNG, WebEnv, as_current, fake_output, ma
 from readablestem.core.types import ConversionOutput, Notice, SourceFacts, Status
 from readablestem.web.db import Job, JobStatus, session_scope, utcnow
 from test_web_axe_browser import shoot
-from test_web_browser import WCAG_TAGS, describe, sign_in
+from test_web_browser import WCAG_TAGS, describe, sideways_overflow, sign_in
 from test_web_browser import axe_source as axe_source  # fixture, re-exported for pytest
 from test_web_browser import browser as browser  # fixture, re-exported for pytest
-from test_web_review_browser import sideways_overflow
 
 pytestmark = pytest.mark.browser
 sync_api = pytest.importorskip("playwright.sync_api")

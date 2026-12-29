@@ -122,7 +122,7 @@ class FormRow:
 FORMS: dict[str, FormRow] = {
     row.key: row
     for row in (
-        # Decide: the review screen, the list view, the table card and the page tools.
+        # Decide: the review screen, the table card and the page tools.
         FormRow("review.decide", "saving"),
         FormRow("review.undo", "undoing"),
         FormRow("review.read_cell", "reading"),

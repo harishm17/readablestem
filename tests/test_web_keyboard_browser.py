@@ -171,7 +171,7 @@ PAGES = [
     # A busy page (twenty marks and the reader's notes), every disclosure open: the page pane
     # sticks beside the decision, and nothing in it may cover the footer (2.4.11).
     ("review (page of 20 marks)", "/jobs/{decide}/review?page=3&accepted=1", ALICE, DESKTOP, True),
-    ("review (list)", "/jobs/{decide}/review/list", ALICE, DESKTOP, False),
+    ("review (all items)", "/jobs/{decide}/review?list=1", ALICE, DESKTOP, True),
     ("listen as a student", "/jobs/{ready}/listen", ALICE, DESKTOP, False),
     ("privacy", "/privacy", None, DESKTOP, False),
     ("admin", "/admin", ADMIN, DESKTOP, False),

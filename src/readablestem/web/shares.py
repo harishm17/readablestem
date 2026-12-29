@@ -139,7 +139,7 @@ def names_of(
     session: Session, job: Job, reader: Any, user_ids: set[str], *, you: str = "you"
 ) -> dict[str, str]:
     """How each person is named to `reader` where the document says who decided something,
-    on the record and on the review list, so the two cannot differ. The reader is `you`. The
+    on the record and on the review screen, so the two cannot differ. The reader is `you`. The
     owner of the document sees every other person by name, or by address when they have no
     name (only the owner sees addresses). Everyone else sees names, and "the owner" or "a
     reviewer" for a person without one. A person whose account is gone is not in the result."""

@@ -52,7 +52,7 @@ OUTPUTS = (
     "/download",
     "/view",
     "/review",
-    "/review/list",
+    "/review?list=1",
     "/listen",
     "/record",
     "/record.csv",
