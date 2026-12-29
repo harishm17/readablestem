@@ -127,7 +127,7 @@ def test_a_word_the_reader_dropped_comes_back_from_the_pages_own_text(shaded: bo
         e.model_copy(update={"source_hint": "L1" if (e.text or "").startswith("Fert") else "L2"})
         for e in built.elements
     ]
-    counts = check_pages(doc.tobytes(), {0: built}, [], {})[0]
+    counts = check_pages(doc.tobytes(), {0: built}, [])[0]
     assert [e.text for e in built.elements if e.text] == [FEED, WATER]
     assert counts["layer_restored"] == 1 and counts["layer_lost"] == 0
     # the restore is noted for the reviewer and counted on the job page
@@ -155,7 +155,7 @@ def test_a_wrong_digit_sign_or_unit_in_a_sentence_is_noted_and_not_changed(
     doc.new_page().insert_text((72, 200), line.format(printed), fontsize=11)
     built = _built(f"<page_html><p>{line.format(read)}</p></page_html>")
     built.elements[:] = [e.model_copy(update={"source_hint": "L1"}) for e in built.elements]
-    check_pages(doc.tobytes(), {0: built}, [], {})[0]
+    check_pages(doc.tobytes(), {0: built}, [])[0]
     (paragraph,) = [e for e in built.elements if e.kind is Kind.PARAGRAPH]
     assert paragraph.text == line.format(read)
     (note,) = paragraph.notes
@@ -266,7 +266,7 @@ def test_a_line_the_reading_lacks_is_put_back_in_place_and_asked_about_when_it_h
     ):
         built.elements[at] = built.elements[at].model_copy(update={"source_hint": cited})
     before = [e.text for e in built.elements]
-    counts = check_pages(doc.tobytes(), {0: built}, [], {})[0]
+    counts = check_pages(doc.tobytes(), {0: built}, [])[0]
     if review is None:
         assert [e.text for e in built.elements] == before and not counts["layer_lost"]
         noted = [n.text for e in built.elements for n in e.notes]  # (what is left out is said)
@@ -288,7 +288,7 @@ def test_a_table_whose_numbers_are_not_the_pages_is_noted(read: str, noted: int)
         f"<td>2.5</td></tr><tr><td>two</td><td>{read}</td></tr></table>{END}"
     )
     built.elements[:] = [e.model_copy(update={"source_hint": "L1-L3"}) for e in built.elements]
-    check_pages(doc.tobytes(), {0: built}, [], {})
+    check_pages(doc.tobytes(), {0: built}, [])
     (table,) = [e for e in built.elements if e.kind is Kind.TABLE]
     assert len(table.notes) == noted and all(
         w in n.text for n in table.notes for w in (read, "3.1")
@@ -303,7 +303,7 @@ def test_a_word_dropped_between_two_inline_equations_comes_back_in_its_own_place
     doc.new_page().insert_text((72, 200), line, fontsize=11)
     built = _built(r"<page_html><p>As \(x\) we see it is true for \(y\) here.</p></page_html>")
     built.elements[:] = [e.model_copy(update={"source_hint": "L1"}) for e in built.elements]
-    counts = check_pages(doc.tobytes(), {0: built}, [], {})[0]
+    counts = check_pages(doc.tobytes(), {0: built}, [])[0]
     (paragraph,) = [e for e in built.elements if e.kind is Kind.PARAGRAPH]
     assert " it is really true for " in (paragraph.text or "")
     assert counts["layer_restored"] == 1

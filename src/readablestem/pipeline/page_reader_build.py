@@ -123,6 +123,11 @@ DOUBT_CHECK = "page_reader.doubt"
 DOUBT_CODE = "reader_doubt"
 # The same check where the doubt is no question for a person (`_doubt_check`): a note.
 DOUBT_NOTED_CODE = "doubt_noted"
+# A figure whose close-up was asked for and gave nothing: the first reading of it stands.
+FIRST_READING_CODE = "fallback_answer"
+_CLOSE_UP_LOST: Final = frozenset(
+    {"failed", "refused", "cut_off", "unparsed", "budget", "unaligned"}
+)
 # Writing inside a described picture that the reader said it could not read: a note.
 UNREAD_CHECK = "page_reader.unread"
 UNREAD_CODE = "unread_in_picture"
@@ -940,6 +945,8 @@ class _Walker:
         # table-image, nothing of it kept in the figure), with their boxes and whether the box
         # could be placed: `ask_for_lost_writing` decides once the whole page is built.
         self.writing: list[tuple[Fix, BBox, bool]] = []
+        # What stands for each figure whose close-up gave nothing (`note_first_readings`).
+        self.first_readings: list[Fix] = []
         # Pictures whose description stands for writing in them that could not be read: every
         # one but a picture of text or of a table, whose words are its content (`figure`).
         self.pictures: list[tuple[str, BBox]] = []
@@ -2590,6 +2597,7 @@ class _Walker:
         if look is not None:
             self.counts[f"figure_close_up_{look.outcome}"] += 1
         self.counts["figure_tables_lifted"] += len(tables)
+        first = len(self.builder.elements)
         for at, child in enumerate(tables):
             outer = (
                 (node, caption, held, doubts, look.calls if look is not None else [])
@@ -2597,6 +2605,16 @@ class _Walker:
                 else None
             )
             self.table(child, ctx, outer=outer)
+        self._first_reading_stands(look, self._first_fix(first))
+
+    def _first_fix(self, start: int) -> Fix | None:
+        """The first fix of the elements built from `start` on."""
+        fixes = (self.builder.fixes.get(e.id) for e in self.builder.elements[start:])
+        return next((fix for fix in fixes if fix is not None), None)
+
+    def _first_reading_stands(self, look: Look | None, fix: Fix | None) -> None:
+        if look is not None and look.outcome in _CLOSE_UP_LOST and fix is not None:
+            self.first_readings.append(fix)
 
     def _as_blocks(self, node: Node, ctx: _Ctx) -> None:
         """A figure that is only writing (code, an algorithm, lines of text) is built as that
@@ -2616,8 +2634,8 @@ class _Walker:
         look = self.piece.looks.get(id(node))
         if look is not None:
             self.counts[f"figure_close_up_{look.outcome}"] += 1
-        fixes = (self.builder.fixes.get(e.id) for e in self.builder.elements[first:])
-        if fix := next((f for f in fixes if f is not None), None):
+        if fix := self._first_fix(first):
+            self._first_reading_stands(look, fix)
             fix.calls = [*fix.calls, *(look.calls if look is not None else [])]
             if node.attrs.get("data-enough") == "no":
                 _not_enough(fix)
@@ -2764,6 +2782,8 @@ class _Walker:
         if fix.review != "required" and fix.status is Status.ACCEPTED:
             fix.review = "optional"
         self.builder.fixes[element_id] = fix
+        if not figure.decorative:
+            self._first_reading_stands(look, fix)
         self.counts["figures"] += 1
         if not enough:
             self.counts["figures_not_enough"] += 1
@@ -3626,6 +3646,7 @@ def build_page(
         image_page.add_omitted_region(builder, bbox)
     walker.place_leading()
     ask_for_lost_writing(builder.elements, builder.fixes, builder.unplaced, walker.writing)
+    note_first_readings(walker.first_readings)
     counts["doubts_raised"] = raise_doubts(builder.elements, builder.fixes)
     counts["notes_placed"] = count_placed(builder.elements, builder.fixes)
     counts["notes_lost"] = abs(counts["notes_found"] - counts["notes_placed"])
@@ -3673,6 +3694,15 @@ def build_page(
 # writing of a picture of writing or of a table, and the reader that wrote the picture's text out
 # as paragraphs of the page wrote more than that.
 HELD_WRITING_MIN_WORDS = 30
+
+
+def note_first_readings(fixes: Sequence[Fix]) -> None:
+    """One note for the figures of a page whose close-up gave nothing (`fixes`): on the figure, or
+    on the first of several, for all of them."""
+    if fixes:
+        name = "figure.close_up" if len(fixes) == 1 else "page_reader.close_ups"
+        check = Check(name=name, passed=False, severity="warning", code=FIRST_READING_CODE)
+        _put_check(fixes[0], check)
 
 
 def ask_for_lost_writing(

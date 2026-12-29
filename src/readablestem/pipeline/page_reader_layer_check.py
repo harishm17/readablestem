@@ -7,8 +7,9 @@ every page the reader built (`run`, after the pass and before the steps).
 - What is compared: the words of the layer's lines, numbered as the reader was shown them
   (`page_reader.layer_lines`, so a `data-src` cites them), without page furniture, maths runs and
   words with a character the layer cannot name or its font stores for another glyph
-  (`stored_wrongly`). Hidden text is in no such line. A turned page, a page with no layer and one
-  too long to align are skipped, with a code in the page's counts.
+  (`stored_wrongly`). Hidden text is in no such line. A page with no layer is skipped, with a code
+  in its counts. So is one too long to align, or whose comparison failed (`NOT_CHECKED`): the
+  person is told, and asked when the second look did not come either.
 - Lost lines (`_lost_lines`). A line with several ordinary words the page has nowhere, in any
   order, is put back in its place as a paragraph with an optional note (`LINES_ADDED_CODE`: the
   words are the file's own, so nobody is asked), or, when the line holds maths, whose shape a text
@@ -37,7 +38,7 @@ import time
 import unicodedata
 from collections import Counter
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import cache
 from itertools import groupby, islice
 from typing import Final
@@ -74,7 +75,6 @@ from readablestem.pipeline.maths_marks import formulas
 from readablestem.pipeline.notices import LINES_MISSING_REASON
 from readablestem.pipeline.output_chars import NOT_TEXT
 from readablestem.pipeline.page_reader_build import HEAD_BAND, RUNNING
-from readablestem.pipeline.page_type import PageTypeResult
 from readablestem.pipeline.signs import MINUS, sign_class
 from readablestem.pipeline.text_layer_compare import UNNAMED, Stored, mathml_text, without
 
@@ -86,6 +86,8 @@ LETTERS_MIN: Final = 3  # a dropped stretch shorter than this is not put back (a
 MOVED_MIN: Final = 20  # a stretch this long found whole elsewhere in the document was moved
 UNDECODED_SHARE: Final = 0.05  # share of the layer's characters it cannot name: not a clean layer
 MAX_TOKENS: Final = 4000  # words (layer or output) past which a page is not aligned
+# The counts of a page that has a text layer and was not compared with it.
+NOT_CHECKED: Final = frozenset({"layer_skipped_failed", "layer_skipped_too_long"})
 # Ordinary words a line must miss to be lost: fewer are often a formula's names or a label.
 LOST_WORDS: Final = 3
 SAME_SPOT: Final = 0.5  # of the smaller line's box: two lines that share more are on one spot
@@ -263,14 +265,14 @@ def _layer(
     def skipped(why: str) -> _Layer:
         return _Layer({}, {}, [], {}, set(), 0.0, set(), list, skipped=why)
 
-    check = layout.check_page(pdf_bytes, page)
-    if check is None:
-        return skipped("no_page")
-    if access.page_rotation(pdf_bytes, page):
-        return skipped("rotated")
     lines = page_reader.layer_lines(access.page_blocks(pdf_bytes, page))
     if not lines:
         return skipped("no_layer")
+    check = layout.check_page(pdf_bytes, page)
+    if check is None:
+        return skipped("no_page")
+    shown = access.displayed(pdf_bytes, page, [line.bbox for line in lines])
+    lines = [replace(line, bbox=box) for line, box in zip(lines, shown, strict=True)]
     furnished = _furniture_boxes(check, furniture)
     total = sum(len(line.text) for line in lines)
     undecoded = sum(len(NOT_TEXT.findall(line.text)) for line in lines)
@@ -1246,7 +1248,6 @@ def check_pages(
     pdf_bytes: bytes,
     built: Mapping[int, Built],
     laid: Sequence[Element],
-    page_types: Mapping[int, PageTypeResult],
     ledgers: Mapping[int, PageLedger] | None = None,
 ) -> dict[int, Counter[str]]:
     """Compare every page the reader built with its text layer, and put back or note what it
@@ -1271,12 +1272,10 @@ def check_pages(
         counts[number]["layer_ms"] += int((time.perf_counter() - started) * 1000)
 
     def compare(number: int) -> None:
-        page_type = page_types.get(number)
         ledger = (ledgers or {}).get(number)
         furniture = ledger.lost.get("furniture", ()) if ledger is not None else ()
-        turned = page_type is not None and page_type.turn
         layer = _layer(pdf_bytes, number, furniture, wrong)
-        skipped = "turned" if turned else layer.skipped
+        skipped = layer.skipped
         if not skipped and max(len(layer.words), len(_output(built[number]))) > MAX_TOKENS:
             skipped = "too_long"
         if skipped:

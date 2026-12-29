@@ -20,7 +20,9 @@ figures, footnotes, notes, the language of a passage that is in another one) and
 reviewer). The answer is built into the same elements and decisions every other page makes, so
 the review screen, the exports and Listen work on it unchanged. A figure it describes is looked
 at again from a 400 dpi close-up; the close-up replaces the first description only when its
-answer parses. The close-ups of a page are asked at the same time, within the job's limit of
+answer parses. Where one gives nothing (it failed, was refused or cut off, cannot be read, or the
+spending limit was met) the first description stands, with an optional note on the figure, or one on
+the first figure of the page when several gave nothing. The close-ups of a page are asked at the same time, within the job's limit of
 calls at once. A photograph that only illustrates gets none, and neither does a small picture of a
 few words (a logo, a badge: at most 2 % of the page) whose words the reader wrote and marked
 complete. Of the page pictures and close-ups, only one of over 25 million pixels is held at a time, from its drawing
@@ -240,8 +242,9 @@ the student's page too, and is said to be approximate. The marks it makes where 
   lines layout's own ledger let go of, and page digits alone at the edge), and so are maths runs
   and words with a character the layer cannot name or its font names wrongly (docs/steps.md,
   "Glyph checks"). Hidden text is in no line the check reads, so a page that has some is compared
-  on its visible lines. A turned or rotated page, a page with no text layer and one too long to
-  align are not compared (`layer_skipped_<reason>`); a page with 5% or more undecoded characters is
+  on its visible lines, and a page that is turned to be read has its lines turned the same way. A
+  page with no text layer and one too long to align are not compared (`layer_skipped_<reason>`); a
+  page with 5% or more undecoded characters is
   compared on the words that do decode, and does not count as held against its layer
   (`layer_unclean`). Four things can follow:
   - **Lost lines are put back** (`layer_lost`), except a garbled line on a scanned page with
@@ -285,8 +288,9 @@ the student's page too, and is said to be approximate. The marks it makes where 
 
   The notes are the reviewer's: they are on the review screen ("Checked against the page's own
   text") and never in the student's file, and the job page counts the pages that have one
-  (`layer_words_noted`, optional). A page the check cannot judge is left as built and counted
-  (`layer_skipped_failed`). The record also has the letters compared (`layer_letters`) and the time
+  (`layer_words_noted`, optional). A page the check cannot judge although it has a text layer is left
+  as built and counted (`layer_skipped_failed`, `layer_skipped_too_long`); the reviewer is told, and
+  asked when the second look is missing too (below). The record also has the letters compared (`layer_letters`) and the time
   (`layer_ms`). On the 45 open example files (100 pages) it reports no page. On 715 saved real
   pages it reports 8: two short lines a slide had lost, and lines that are no loss of the document's
   own content (a slide's foot, a book's notice, a list set in an odd font).
@@ -311,8 +315,12 @@ heading's level, a lost block, how a formula is spoken), which no check of the r
   what the page has, not how a sentence is best said. What is said of a formula or a table still
   asks, because a sign or the header a value belongs to can be wrong in the spoken words alone.
 - **When there is no answer.** A failed call, an answer that is not the JSON asked for, or a
-  spending cap leaves the page as it was built, with an optional note that it was not looked at
-  twice.
+  spending cap leaves the page as it was built, with an optional note. The same note stands on a page
+  whose comparison with its own text broke. Where both are missing nothing has checked the reading:
+  the page is one required decision (`page.unchecked`), one for neighboring pages together. A scan
+  has no text to compare with, which is no failure.
+- **When it finds more than it can say.** A finding past the limit of an answer, or one that fits no
+  block of the page, is not shown; an optional note says that there was more (`second_look_more`).
 - **What it costs.** About $0.022 a page at list price. [deploy.md](deploy.md) has what the limits
   then cover.
 - **What was measured (2026-12-26).** The pass mark was written down first: at least 25 found and at

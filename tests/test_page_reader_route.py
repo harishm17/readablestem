@@ -35,6 +35,7 @@ from readablestem.models.fake import FakeVisionClient
 from readablestem.pipeline import (
     assemble,
     checked,
+    layout,
     output_chars,
     page_reader_build,
     page_reader_pass,
@@ -1108,6 +1109,10 @@ def test_a_close_up_that_is_cut_off_or_refused_leaves_the_readers_figure_and_is_
     assert outcomes == sorted([outcome, outcome, "decoration"])
     assert all(f.figure.first_reading is None for f in mine if f.figure)
     assert "The reader saw alpha" in result.html
+    # the reviewer is told once for the page, as a note
+    (told,) = (f for f in result.fixes for c in f.checks if c.name == "page_reader.close_ups")
+    assert told.element_id == mine[0].element_id
+    assert "fallback_answer" not in triage.tier_reasons(told)
 
 
 def test_every_doubt_the_reader_writes_is_counted_once_and_asks_on_the_block_that_holds_it():
@@ -1872,7 +1877,7 @@ def test_an_error_the_second_look_names_asks_for_a_decision_and_leaves_the_page_
     whose words it quotes, as a required decision with the picture that "Keep as image" needs; the
     student's page does not change. One entry of an odd shape does not cost the others. With an
     answer that cannot be used the page stands, an optional note says it was not checked, and the
-    next run asks again."""
+    next run asks again. More errors than the cards hold are said to be there."""
     named = {
         "view": "both",
         "line": 1,
@@ -1890,6 +1895,9 @@ def test_an_error_the_second_look_names_asks_for_a_decision_and_leaves_the_page_
     assert "part" in (wrong.text or "") and wrong.findings[0].page_shows == "Second chapter"
     (decision,) = (d for d in triage.decisions(stored) if "second_look" in d.reasons)
     assert decision.element == wrong.id and wrong.id in out.crops
+    for errors, more in (([odd, named], True), ([named] * 13, True), ([named] * 12, False)):
+        told, _ = second_look(f"<answer>{json.dumps({'errors': errors})}</answer>")
+        assert ("second_look_more" in [n.code for n in told.result.notices]) is more
 
     kept = KeptAnswers()
     unread, _ = second_look("no answer here", kept)
@@ -1898,6 +1906,37 @@ def test_an_error_the_second_look_names_asks_for_a_decision_and_leaves_the_page_
     assert unread.result.html == out.result.html and "chapter" not in out.result.html
     assert not any(e.findings for e in unread.result.elements)
     assert "second_look_missing" in [n.code for n in unread.result.notices]
+
+
+@pytest.mark.parametrize("looked", [False, True])
+def test_pages_neither_check_could_look_at_are_one_required_question(looked, monkeypatch):
+    """The comparison with the page's own text breaks on two pages in a row. With no second look
+    either they are one decision; with one, or with only the second look missing, a note."""
+    doc = pymupdf.open()
+    for _ in range(3):
+        doc.new_page().insert_text((72, 100), "Water the plants every day.", fontsize=14)
+    whole = layout.check_page
+
+    def compare(pdf: bytes, page: int) -> Any:
+        if page < 2:
+            raise RuntimeError
+        return whole(pdf, page)
+
+    monkeypatch.setattr(layout, "check_page", compare)
+    answer = '<answer>{"errors": []}</answer>' if looked else "no answer here"
+    fake = FakeVisionClient(
+        budget=JobBudget(guard=InMemorySpendGuard(cap_usd=5.0), max_usd=5.0, max_calls=100),
+        text_responders={
+            "page_reader": lambda r: "<page_html><p>Water the plants every day.</p></page_html>",
+            "second_look": lambda r: answer,
+        },
+    )
+    on = settings(feature_page_reader=True, page_reader_typed_pages=True, feature_second_look=True)
+    result = run.convert_pdf(doc.tobytes(), settings=on, client=fake).result
+    asked = [(d.page, d.members) for d in triage.decisions(result)]
+    assert asked == ([] if looked else [(0, 2)])
+    noted = [n.page for n in result.notices if n.code == "second_look_missing"]
+    assert noted == ([0, 1] if looked else [0, 1, 2])
 
 
 def test_the_second_look_gets_the_very_picture_the_page_was_read_from(monkeypatch):

@@ -1504,6 +1504,8 @@ class SecondLookSummary(BaseModel):
     stopped_pages: list[int] = Field(default_factory=list, exclude_if=lambda v: not v)
     # pages (0-based) whose call failed or whose answer could not be read
     unchecked_pages: list[int] = Field(default_factory=list, exclude_if=lambda v: not v)
+    # pages whose answer named more errors than are shown
+    more_pages: list[int] = Field(default_factory=list, exclude_if=lambda v: not v)
 
 
 class ImagePageRecord(BaseModel):

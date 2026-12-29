@@ -11,7 +11,9 @@ decision, or a note where the check is unsure and only of how the page is said
 
 The answer is untrusted text: it is parsed into `PageFinding`, its lengths are capped, and it is
 shown to the reviewer only. Nothing of it is logged. An answer that cannot be read, a model error
-and a spend cap leave the page as it was, and the page's notice says that nobody looked twice.
+and a spend cap leave the page as it was, and the page's notice says that a check did not run. A
+page that was not compared with its own text either (`page_reader_layer_check`) is a required
+decision (`ask_unchecked`).
 """
 
 from __future__ import annotations
@@ -40,6 +42,7 @@ from readablestem.core.types import (
     Check,
     Element,
     Fix,
+    Kind,
     ModelCall,
     Notice,
     PageFinding,
@@ -68,9 +71,10 @@ SOURCE: Final = "second_look"  # `triage.SOURCES`
 CODE: Final = "second_look"  # `triage.REASONS`
 NOTED_CODE: Final = "second_look_noted"  # ... and the note
 _CHECK: Final = "page.second_look"
+UNCHECKED_CHECK: Final = "page.unchecked"
 
 # Kept of one page's answer: more findings than this say the page as a whole is wrong, and the
-# first ones say it as well as all of them.
+# first ones say it as well as all of them. The page's notice says that there are more.
 MAX_FINDINGS: Final = 12
 _MAX_CHARS: Final = 400
 
@@ -117,6 +121,7 @@ class Look:
 
     page: int
     errors: list[_Said] | None = None
+    more: bool = False  # the answer named an error that is not shown
     calls: list[ModelCall] = field(default_factory=list)
     stopped: BudgetExceeded | None = None
 
@@ -151,9 +156,9 @@ def _usable(text: str) -> bool:
     return parse_answer(text) is not None
 
 
-def parse_answer(text: str) -> list[_Said] | None:
-    """The errors an answer names; None when it is not the JSON the prompt asks for. An entry that
-    says nothing is left out, and the others stand."""
+def parse_answer(text: str) -> tuple[list[_Said], bool] | None:
+    """The errors an answer names, and whether it named more than these: past `MAX_FINDINGS`, or
+    an entry that cannot be shown. None when it is not the JSON the prompt asks for."""
     found = _ANSWER.search(text)
     try:
         errors = json.loads(found[1])["errors"] if found else None
@@ -163,13 +168,12 @@ def parse_answer(text: str) -> list[_Said] | None:
         return None
     said: list[_Said] = []
     for entry in errors:
-        try:
+        with contextlib.suppress(ValidationError):
             error = _Said.model_validate({"why": entry} if isinstance(entry, str) else entry)
-        except ValidationError:
-            continue
-        if error.version_says or error.page_shows or error.why:
-            said.append(error)
-    return None if errors and not said else said[:MAX_FINDINGS]
+            if error.version_says or error.page_shows or error.why:
+                said.append(error)
+    shown = said[:MAX_FINDINGS]
+    return None if errors and not said else (shown, len(shown) < len(errors))
 
 
 def _look(
@@ -194,7 +198,7 @@ def _look(
             smaller.save(out, "PNG")
             text = ask_text(client, build_request(out.getvalue(), lines, model=model), look.calls)
         if text and look.calls[-1].outcome == "ok":
-            look.errors = parse_answer(text)
+            look.errors, look.more = parse_answer(text) or (None, False)
     except BudgetExceeded as exc:
         look.calls += calls_made(exc)
         look.stopped = exc
@@ -308,7 +312,9 @@ def raise_findings(
     for look in looks:
         for said in look.errors or []:
             place = _place(said, pages[look.page], known)
-            if place is not None:
+            if place is None:
+                look.more = True
+            else:
                 found.setdefault(place, []).append(_finding(said))
     asked: list[Fix] = []
     for i, element in enumerate(elements):
@@ -319,27 +325,64 @@ def raise_findings(
         if not any(triage.finding_asks(finding, element) for finding in found[element.id]):
             asked.append(_noted(element, own))
             continue
-        check = Check(name=_CHECK, passed=False, severity="warning", code=CODE)
-        if own is None:
-            asked.append(
-                Fix(
-                    element_id=element.id,
-                    kind=element.kind,
-                    status=Status.NEEDS_REVIEW,
-                    review=triage.required(CODE, element.kind, element_id=element.id),
-                    checks=[check],
-                    sources=[SOURCE],
-                )
-            )
+        asked.append(_decision(element, own, _CHECK))
+    return asked
+
+
+def _decision(element: Element, own: Fix | None, name: str) -> Fix:
+    """The element's fix with the failed check `name` on it, as a required decision."""
+    check = Check(name=name, passed=False, severity="warning", code=CODE)
+    if own is None:
+        return Fix(
+            element_id=element.id,
+            kind=element.kind,
+            status=Status.NEEDS_REVIEW,
+            review=triage.required(CODE, element.kind, element_id=element.id),
+            checks=[check],
+            sources=[SOURCE],
+        )
+    decision = own.model_copy(update={"sources": list(own.sources)})
+    # (before the status: on a fix nobody is asked about yet it opens the decision)
+    triage.add_source(decision, SOURCE, CODE)
+    if decision.status not in KEPT_ORIGINAL_STATUSES:
+        decision.checks = [*own.checks, check]
+        decision.status = Status.NEEDS_REVIEW
+        decision.review = "required"  # (a doubt of the reader's waits with a lower tier)
+    return decision
+
+
+def ask_unchecked(
+    looks: Iterable[Look],
+    uncompared: Iterable[int],
+    elements: Sequence[Element],
+    fixes: Mapping[str, Fix],
+) -> list[Fix]:
+    """The decisions on the pages nothing checked: `uncompared` with their own text
+    (`page_reader_layer_check.NOT_CHECKED`), and with no usable second look. It is about the page
+    and stands on its first text that asks nothing yet; pages in a row are one decision."""
+    looked = {look.page for look in looks if look.errors is not None}
+    asked: list[Fix] = []
+    row: list[Fix] = []
+    last = None
+    for page in sorted(set(uncompared) - looked):
+        on_page = [e for e in elements if e.page == page and e.display != "inline"]
+        free = [
+            e
+            for e in on_page
+            if not ((own := fixes.get(e.id)) and triage.tier_for(own) == "required")
+        ]
+        texts = [e for e in free if e.kind in (Kind.PARAGRAPH, Kind.LIST_ITEM, Kind.HEADING)]
+        host = next(iter([*texts, *free, *on_page]), None)
+        if host is None:
             continue
-        decision = own.model_copy(update={"sources": list(own.sources)})
-        # (before the status: on a fix nobody is asked about yet it opens the decision)
-        triage.add_source(decision, SOURCE, CODE)
-        if decision.status not in KEPT_ORIGINAL_STATUSES:
-            decision.checks = [*own.checks, check]
-            decision.status = Status.NEEDS_REVIEW
-            decision.review = "required"  # (a doubt of the reader's waits with a lower tier)
-        asked.append(decision)
+        asked.append(_decision(host, fixes.get(host.id), UNCHECKED_CHECK))
+        if host not in texts:
+            continue
+        row = [*row, asked[-1]] if last == page - 1 else [asked[-1]]
+        last = page
+        for fix in row if len(row) > 1 else ():
+            fix.group_key = triage.SAME_GROUP_PREFIX + row[0].element_id
+            fix.group_size = len(row)
     return asked
 
 
@@ -365,12 +408,16 @@ def summary_of(looks: Sequence[Look]) -> SecondLookSummary:
         unchecked_pages=[
             look.page for look in looks if look.errors is None and look.stopped is None
         ],
+        more_pages=[look.page for look in looks if look.more],
     )
 
 
-def notices(summary: SecondLookSummary | None) -> list[Notice]:
-    """One optional notice for each page that was not looked at twice. Content-free."""
-    if summary is None:
-        return []
-    missed = sorted({*summary.stopped_pages, *summary.unchecked_pages})
-    return [make("second_look_missing", page=page) for page in missed]
+def notices(summary: SecondLookSummary | None, uncompared: Iterable[int]) -> list[Notice]:
+    """One optional notice for each page that was not looked at twice or not compared with its own
+    text, and for each where more was found than is shown. Content-free."""
+    seen = summary or SecondLookSummary()
+    missed = sorted({*seen.stopped_pages, *seen.unchecked_pages, *uncompared})
+    return [
+        *(make("second_look_missing", page=page) for page in missed),
+        *(make("second_look_more", page=page) for page in seen.more_pages),
+    ]
