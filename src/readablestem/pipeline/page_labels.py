@@ -3,7 +3,7 @@
 A student told "see page 12" needs to find the end of page 12 of the PDF, and the number
 printed on the page is often not the PDF's position (a cover and a contents page come
 first). The output marks each source page boundary with a label (`assemble`, docs/output.md
-"Page markers"); this module finds the label of each page. In order of preference:
+"Navigation"); this module finds the label of each page. In order of preference:
 
 1. the label the PDF itself gives the page (`/PageLabels`: "iv", "12", "A-3"), read with
    PyMuPDF's `Page.get_label`;

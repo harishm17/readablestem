@@ -1,479 +1,189 @@
 # Evaluation
 
-How ReadableSTEM measures its own output, on what data, and what the numbers leave out.
+How a change is checked against the test corpus, how the corpus and its recorded answers are kept,
+and what the published numbers leave out.
 
-Two things are measured by code in this repository:
+Two different things are measured:
 
-- **That a change changes nothing it did not mean to.** The test corpus is converted again from
-  recorded model answers, and every page must say the same words and ask for the same decisions
-  as the committed record (`eval burden --same`, below). CI runs it on every pull request that
-  touches the package. It costs nothing, and it does not measure accuracy.
-- **The published results**, each registered before any system ran. Each names the commit or the tag
-  whose code made it.
+- **That a change alters only what it was meant to.** The test corpus is converted again from recorded
+  model answers, and each page must say the same words and ask for the same decisions as the committed
+  record (`eval burden --same`). CI runs it on every pull request that touches the pipeline. It costs nothing and
+  does not measure accuracy.
+- **How good the output is.** Those are the published results. Each is one run on documents chosen and
+  registered beforehand. They are listed in [results.md](results.md); the newest measure of whole pages is
+  [eval-whole-pages.md](eval-whole-pages.md).
 
-The component evals (`eval pipeline`, `eval gate`, the gold sets' builders, the held-out commands)
-scored single steps on three sections of one book. They did not run the product as it is hosted, and
-were removed in December 2026. The tag `evals-component-2026-12` is the last commit that has them,
-with the page that explained them ([history.md](history.md)). Every published result is in
-[results.md](results.md).
+Older commands scored single steps against answer keys (`eval pipeline`, `eval gate`, the `gold` builders). They and the page that
+explained them are at the git tag `evals-component-2026-12`; registrations that cite a heading of this page mean
+that version.
 
-**Registered held-out results, newest first.** Each was registered before any system ran, and
-each page says which pipeline version it measured; an older one is history, not the current
-system.
-
-| Result | Report |
+| Registered result | Report |
 |---|---|
-| fresh5, 2026-11-04: 26 documents, 1,715 gold equations. Registered verdict on the primary score: no difference this set can detect from the Opus chatbot (0.840 against 0.836); silent-error and flag-recall criteria not met; stratum D (chemistry) not a success. Pipeline 0.5.9 | [eval-equation-fresh5.md](eval-equation-fresh5.md) |
-| fresh4, 2026-10-26: 15 papers, 1,600 equations | `eval-equation-round3.md` in git ([history.md](history.md)) |
-| fresh3, 2026-10-23: a third set of papers | `eval-equation-round2.md` in git ([history.md](history.md)) |
+| fresh5, 2026-11-04: 26 documents, 1,715 equations. No difference this set can detect from the Opus chatbot (0.840 against 0.836) | [eval-equation-fresh5.md](eval-equation-fresh5.md) |
+| fresh4, 2026-10-26: 15 papers, 1,600 equations; fresh3, 2026-10-23: 15 papers | in git, [history.md](history.md) |
 | Real-world held-out part, 2026-10-21: 15 arXiv papers, 1,826 equations | [results.md](results.md#earlier-held-out-and-development-results) |
-| First registered result, 2026-10-14: 15 OpenStax sections. Pipeline 0.4.0 | [PROOF.md](../PROOF.md) (the replayed report, frozen at the tag) |
+| First registered result, 2026-10-14: 15 OpenStax sections | [PROOF.md](../PROOF.md) |
 
 ## The test corpus
 
-The workflow tests and the replay read one set of files, listed in
-`tests/workflows/corpus/corpus.json` and read through `src/readablestem/eval/corpus.py`.
-As of 2026-11-11 it has 72 entries; 47 of them have reading-order labels (91 pages).
+The files are listed in `tests/workflows/corpus/corpus.json` and read through `eval/corpus.py`. An entry is one of
+three kinds:
 
-**Where a file may come from.** Every entry is one of three kinds.
+| Kind | What it is |
+|---|---|
+| `public` | A file on MIT OpenCourseWare or arXiv, fetched into `.cache/corpus/` and refused if its SHA-256 differs |
+| `committed` | A file in the repository: made for it, or someone else's under an open license |
+| `builder` | A file a script in `tests/workflows/builders/` makes when it is asked for |
 
-- `public` (27 entries): a file on MIT OpenCourseWare (25) or arXiv (2). The
-  manifest pins the URL, the SHA-256, the size, the license and who to credit. The file is
-  fetched into `.cache/corpus/` (not committed) and the tests use a page range cut from it.
-  A download whose hash differs is refused and never reaches the cache.
-- `committed` (34 entries): a file in the corpus folder. 29 were made for this repository
-  and sit next to the HTML, LaTeX, Markdown or Word source they were printed from; each is
-  at most 200,000 bytes. 2 are ten-page cuts of OpenStax textbooks, kept because the
-  publisher's download URLs stopped serving the bytes that were measured. 3 are files from
-  Wikimedia Commons (CC BY 4.0, CC0 and public domain), kept because Wikimedia answers a
-  CI runner's download with "too many requests". Someone else's file is committed only
-  under one of those three licenses, with its credit, and is at most 5,000,000 bytes.
-- `builder` (11 entries): a file made on demand by a builder in `tests/workflows/builders/`.
-  The builders make 39 files in all; 38 give the same bytes on every run, and their hashes
-  are in `builders/recorded.json`. The encrypted one cannot, and is checked by what
-  it contains.
+Rules for adding a file:
 
-**Rules.**
+1. Nothing from an instructor's course or a user's upload, ever. The manifest does not load with a local path or
+   a URL outside the allowed sites.
+2. Someone else's file is committed only under CC BY 4.0, CC0 or public domain, with its credit in the manifest and
+   the corpus README. CC BY-NC-SA files are fetched, never committed, **and so are the model's
+   answers about them**, because an answer repeats what the file says.
+3. An address names one version (arXiv `v1`), so the bytes cannot change under the test.
 
-1. No file from an instructor's course, and nothing from the private audit corpus, is
-   committed, fetched or named. A manifest line that holds a path on one machine, or a URL
-   outside the allowed sites, fails to load.
-2. Someone else's file is committed only when its license is CC BY 4.0, CC0 or public
-   domain, with the attribution in the manifest and in the corpus README, and only up to
-   5,000,000 bytes. CC BY-NC-SA files (MIT OpenCourseWare) are fetched, never committed.
-   A model's recorded answer about such a file repeats what the file says (its equations,
-   its tables, a page read from a scan), so those answers are kept out of the repository
-   too ("Recording and replay" below).
-3. A URL is pinned to one version. arXiv entries name the version (`v1`, `v4`).
-4. Only files listed here, or files a builder makes, are sent to a model.
-
-**Gold labels.** A gold file gives, for each page, the blocks in reading order, each with a
-role (heading, body, list, table, caption, footnote, aside, form, figure, or dropped for
-text that must not be read, such as a running header). For files made here the block text is
-stored. For anyone else's file no text is stored: a block is a list of character ranges into
-the page's words (PyMuPDF's words in file order, NFKC-normalized, joined with nothing
-between), the lengths of its tokens, and the SHA-256 of its text. `load_gold` rebuilds the
-text from the file and checks every hash, so a different file, or a PyMuPDF that reads the
-page differently, fails loudly instead of scoring against the wrong text. Where the labeled
-text is not among the page's words (chart axis labels and some mathematical glyphs), the
-characters are stored as written: 390 characters over 682 blocks.
-
-The public-page labels were made on 2026-11-10 from candidate blocks produced by poppler's
-`pdftotext -bbox-layout`, which is independent of this project's layout step; order and
-roles were set by reading each rendered page, in one pass, with four blocks corrected in
-review. They were not labeled twice by independent readers. Labels for files made here
-come from the source each file was printed from. The manifest's `labels` table records the
-method and date for every gold file.
-
-**Commands.**
+A gold file gives a page's blocks in reading order with a role each. For someone else's file it
+stores positions and hashes instead of text, so a different file or a changed text extraction fails with an error instead of
+being scored against the wrong words.
 
 ```bash
-uv run python -m readablestem.eval.corpus check            # committed and built files, no network
-uv run python -m readablestem.eval.corpus check --fetch    # also fetch the 27 public files by hash
-uv run python tests/workflows/builders/record.py list      # the 39 built files and what each shows
-uv run pytest tests/workflows/test_corpus_manifest.py
+uv run python -m readablestem.eval.corpus check            # no network
+uv run python -m readablestem.eval.corpus check --fetch    # also fetch the public files
+uv run python tests/workflows/builders/record.py list      # the built files and what each shows
 ```
 
 ### Recording and replay
 
-The workflow tests (`tests/workflows`, `pytest -m workflow`) upload each corpus file to the
-real app, with production's behavior settings (`ops/production.profile.toml`), and convert
-it from recorded model answers. Nothing is sent to a model. A conversion that asks a
-question the recording does not hold fails its test with the step and what changed since
-the recording (a prompt, a model, a picture), so a change to what is sent to a model shows
-up as a named miss and never as a silent call.
+The workflow tests (`pytest -m workflow`) upload corpus files to the real app with production's settings
+(`ops/production.profile.toml`) and convert them from recorded answers. Nothing is sent to a model. A question the
+recording does not hold fails the test and names the step and what changed since: the prompt, the model or the picture.
 
-**Two files.** The recording is split by the license of the file an answer was read from:
+The answers are in two files, by the license of the file they were read from:
 
-| File | Holds | As of 2026-11-11 |
-|---|---|---|
-| `tests/workflows/corpus/answers.jsonl.gz` (committed) | answers read from files made here, and from CC BY 4.0, CC0 and public-domain files | 270 answers |
-| `.cache/corpus/answers.jsonl.gz` (not committed; `$CORPUS_CACHE` moves the folder) | answers read from the 25 CC BY-NC-SA files | 1,303 answers |
+| File | Answers about |
+|---|---|
+| `tests/workflows/corpus/answers.jsonl.gz`, committed | files made here and openly licensed ones |
+| `.cache/corpus/answers.jsonl.gz`, not committed (`CORPUS_CACHE` moves the folder) | the CC BY-NC-SA files |
 
-An answer a committable file and a kept-out file both read goes to the second file. Where
-the second file is absent, as in CI, a test that converts a CC BY-NC-SA file is skipped and
-says why; the five workflows built first (typed notes, dense solutions, slides, a chemistry
-exam, handwriting and scans) all read MIT OpenCourseWare files, so they run only where
-that file is. The recorded cost of the 1,713 answers one full replay reads is $5.10; a
-replay pays nothing.
+CI does not have the second file. A test that needs it is skipped there and says why, so **a green CI has not
+replayed those files**; run the corpus where the file is before a large change.
 
-**Answers still owed.** 29 files ask for 1,286 answers that are not in the recording
-(2026-11-19). Until wave 1a it was ten files and 126 answers (pictures that changed since the
-first recording, and files added after it). Wave 1a changed what a conversion asks on 18
-files (words with their styles, kept line ends, new boxes) and paid for no recording, so one
-refresh owes them all. `harness.OWED` lists them with the count for each, and the replay
-test fails if a file misses more or fewer than its count. Their conversions still finish: a part with no answer is left for the reviewer,
-as when a model is unavailable.
+How many answers each file still lacks is read from the record of `eval burden` (`harness.OWED`). The test fails when
+a file lacks more or fewer than that.
 
-**Refreshing.** `scripts/corpus_refresh.py` runs the same tests against a working copy of
-the recording and writes back what they read. In a refresh, `test_replay_complete.py` also
-converts every upload of every corpus file, so every answer a conversion asks for is read; an
-answer no test read is dropped, and only when every test passed and every corpus file was
-converted (otherwise nothing is dropped and the script says why). A live refresh skips the
-files whose answers are kept out of the repository and keeps their answers.
+After changing a prompt or anything else that is sent to a model:
 
 ```bash
 uv run python scripts/corpus_refresh.py --check                # replay; write nothing
-uv run python scripts/corpus_refresh.py                        # replay; drop unread answers
+uv run python scripts/corpus_refresh.py                        # replay; drop answers nothing read
 uv run python scripts/corpus_refresh.py --live --max-usd 0.50  # pay for what is missing
 ```
 
-Only `--live` can spend, and it needs `--max-usd`: the most the run may pay for answers the
-recording lacks, refused above $1.00. The limit is enforced where a real request is made
-(`MODEL_ANSWERS_LIVE_USD`, `eval/answers.py`), because the app's daily cap counts replayed
-costs as well. Past the limit a missing answer is refused and stays missing. The script
-prints what was read, what was missing and why, and what was paid.
+Only `--live` spends. It needs `--max-usd`, at most $1.00, and past that a missing answer stays missing.
 
-The answers were recorded with the table-structure model present (`make table-model`), as
-in the deployed image. Without it tables are read another way, the questions differ, and
-the tests say so instead of running.
+A workflow test that a known open fault makes false is marked `@harness.finding("F-nnn")`. The mark is strict: the
+fix makes the run fail until the mark is removed too.
 
-**Marking an open finding.** A workflow test that a known, unfixed finding makes false is
-marked `@harness.finding("F-nnn")`. The mark is a strict expected failure: when the fix
-lands the test passes, the run fails, and the same change removes the mark. A finding
-cannot be fixed by accident and stay marked open. The audit's register ends at F-558; a
-finding met while the plan is built takes the next number.
+### The hostile-input set
 
-### The hostile-input set (`tests/workflows/hostile_set.py`)
+`tests/workflows/hostile_set.py` lists files made to hurt the app, each with the one way it must end: refused with a
+named code, held so that its pages can be chosen, or converted or failed with a named code. For each file
+`test_wf49_hostile_input.py` checks that
 
-Files made to hurt the app, each from a builder (`tests/workflows/builders/hostile.py` and
-`hostile_sources.py`), and for each the one way it must end: refused at upload with a named
-code, kept for choosing its pages, or queued and ended `done` or `failed` with a named code.
-`tests/workflows/test_wf49_hostile_input.py` uploads each file under production's size
-limits while a second person uploads a two-page syllabus behind it, and checks four things:
+- it ends that way, within its limits of processor time and memory;
+- a second person's document, uploaded behind it, is still converted;
+- nothing planted in it runs or reaches a page, a download or a log line.
 
-| Check | What must hold |
-|---|---|
-| ends | the file ends as its case states |
-| bound | the upload request and the job together take no more than the case's processor time (30 s for a job, 10 s for a refusal, 60 s for the LaTeX file that works until its memory cap), and no process holds more than 600 MB |
-| next | the second person's file is converted, from the recording alone, after no more processor time than the hostile job's bound plus 15 s |
-| planted | a string the builder planted where it could run (a script, a link that runs its target, an open action) is in no page or download and no log line; planted markup is only ever text; no page or download has a handler attribute or a link that runs its target |
+A source file runs under each sandbox the machine can start. A reader added to the app adds its hostile cases
+in the same change. Not covered: whether text in a file that addresses the model steers its answer; the set shows only that the
+output is safe.
 
-The queue is run by a worker in a process of its own, stopped after twice the bound, so a
-file that hangs the worker or ends it fails its case and not the run. A LaTeX source runs
-once under bubblewrap and once under Landlock, where the machine can start each (Landlock in a
-user namespace of its own, so that its limit on tasks does not count the tests beside it).
+## `eval burden`
 
-As of 2026-11-11 the set has 36 files: 6 on the size of pages and pictures, 3 on page
-count, 8 on the structure of the PDF, 5 on content that must stay data, 8 zips and 6 LaTeX
-sources. All 36 end as stated. The one that did not, a page whose content inflates to 256 MB
-from a 260 KB file (F-559), was taken and read for 7 s in the upload request and 24 s by the
-worker; the content budget (docs/security.md) now refuses it at upload in under a second.
-
-Owed:
-
-- **That a model was not steered.** Three files carry text that tells a model what to
-  write. The check reads the model's answers, and none is recorded for them (two a file).
-  One recording under a cap of $0.25 pays for them; until then the set shows only that
-  their output is safe.
-- **Cases for readers the app does not have yet.** A second PDF text extractor, readers
-  for Word, PowerPoint and notebook files, a structure checker and a TeX compile step each
-  add their cases in the change that adds the reader (docs/dependencies.md names the test
-  for each).
-- **One slice of waiting.** The app converts two documents at once, so one hostile job leaves
-  a place for the next person's short document; two of them do not. When the queue works in page
-  slices the `next` check becomes one page slice.
-
-## What a page asks and what it says (`eval burden`)
-
-The command is made from one **measured replay** of the test corpus (`eval/measure.py`).
-Every upload of the corpus (`corpus.UPLOADS`: each file once, and again with the boxes a
-person would tick for it) is converted the way the worker converts a job: production's
-behavior settings (`ops/production.profile.toml`), the job's own caps, the conversion in a
-process of its own, and the recorded answers in front of the model client. Nothing is sent
-and nothing is spent. The database and the web app are not part of it.
-
-Each upload is measured in a process of its own, so no cache carries over. With several at a
-time (`--at-once`) the processes are forked from one that has done the imports and seen no
-upload. What is kept for an upload holds none of its words, but for the lines of an openly licensed
-page (below): its pages and the kind of each, its step facts (operations.md, "Step facts and the step
-report"), and each decision it asks of a reviewer (page, kind and reason codes).
-
-**A page has one kind**, the first of these that fits, so that the kinds add up to the run:
-
-| Kind | A page that |
-|---|---|
-| `scan` | is scanned or handwritten: read from its picture when the upload asked for that, kept as a picture when it did not |
-| `source` | is a unit of a document read from its LaTeX source |
-| `slide` | has the shape of a slide |
-| `dense_math` | has 9 equations or more |
-| `table`, then `figure` | has one |
-| `typical` | is none of these |
+What a page asks of the person who reviews it, and what it says. `eval/measure.py` converts every upload of the corpus as
+the worker does, each in its own process, from the recorded answers; `eval/burden.py` makes the report.
 
 ```bash
-uv run readablestem eval burden --out burden.json --against data/eval/burden-corpus.json
-uv run readablestem eval burden --only s15_charts_figures    # one file
-uv run readablestem eval burden --records kept.json          # keep what was measured
-uv run readablestem eval burden --from kept.json             # report on it again, measure nothing
+uv run readablestem eval burden --against data/eval/burden-corpus.json --same   # what CI runs, in two halves
+uv run readablestem eval burden --only s15_charts_figures                       # one file
+uv run readablestem eval burden --out data/eval/burden-corpus.json              # make the record again
 ```
 
-The report records which documents it measured (`split.set_sha256`, a hash of their ids and file
-hashes), the settings (`profile.sha256`), `pipeline_version` and the commit, and holds its figures
-under `metrics`. The corpus was chosen to cover kinds of document, and the readers were built while
-looking at it, so no figure of it is a public claim.
+**A decision is what the review screen counts**: `core.triage.decisions`, a required fix, or a group of them with one
+cause. The screen, the document list, the weekly report and this command use that one function. Do not count another way.
 
-A report also lists the steps that stopped before they were done (`not_finished` in the
-record: the upload, the step, the page and the reason, from the step facts) and names them
-in its header. A step stopped at a time limit gives another result on a busier machine: one
-corpus run made while four test suites ran lost a handwritten page to the 10-second clock
-of the page-type step, and its counts differed from the run before it. A baseline is a run
-in which no step stopped at a time limit. When nothing could be measured, the command says
-so and exits with 2.
+The report gives decisions a page for the whole set, for each document and for each kind of page (scan, slide, dense maths, table,
+figure, ordinary text), with their reasons. An upload that lacks a recorded answer is left out and named, because its
+failed item would be the recording's and not the conversion's.
 
-### What is counted
+With `--same`, two things must equal the record:
 
-How many decisions a page asks of the person who reviews it, before anyone has reviewed.
+- each upload asks for exactly the same decisions on the same pages, neither more nor **fewer**, since a rule that stops
+  asking about an error is a change too;
+- each page says the same (`eval/content.py`): headings, paragraphs, table rows, picture descriptions and
+  equations as spoken words. This finds a lost heading or a minus that became a plus.
 
-**One definition.** A decision is what the review screen counts: a fix the pipeline marked
-`required`, with a group (places of a page with the same doubt and the same answer, pages kept
-as pictures for one reason) as one decision. `core/triage.py` holds it (`units`, `required_decisions`, and `decisions`,
-which returns the same decisions as rows: page, kind, reason codes, members). The review
-screen, the documents list, the review record, the weekly report, the command line's
-summary and this report all count through it. Building the report found two counters that
-did not: `triage.review_load` and the weekly report's review-load table counted only
-equations, figures, headings and tables, so the paragraphs of a page read from its picture
-(6 decisions in this corpus) were on the review screen and in neither. Both now count every
-kind of fix.
+Without `--same`, the bar is that neither the set nor a kind of page asks for more than the record, and that no
+decision of the two highest risk bands has become an optional note.
 
-A decision is on the page of its first member. The report prints:
-
-- decisions a page over the whole set, and a document's decisions a page at the median and
-  the 95th percentile over documents (what one instructor meets);
-- decisions of one page by page kind, at the median and the 95th percentile, with the share
-  of pages that ask nothing;
-- decisions by what is decided (equation, figure, heading, table, paragraph);
-- decisions by why they were asked, each with its rate per 100 pages. The reason codes are
-  `triage.tier_reasons`: a failed check that asks, the fix's own reason,
-  or `below_accept` when only the confidence held it back. A decision with two reasons is
-  counted under both;
-- the documents that ask the most a page.
-
-An upload whose recording lacks an answer it asks for is left out and named: an unanswered
-request fails its element, and that decision would be the recording's, not the
-conversion's. A record kept before decisions were measured is "not measured", not a
-document that asks nothing.
-
-**Equations and table math not compared.** The record also says how many equations (and how
-many tables with math in a cell) the check against the page could not compare, by cause
-(`not_compared` in the record, a table in the printed report): `no_characters`,
-`no_usable_characters`, `unmapped_characters`, `bold_letter`. The check is a passed one, so it
-never shows as a decision; this is where it can be counted. A table cell of math writes the
-same passed check (`table.math_not_compared`) with the same causes (and `no_local_grid` or
-`grid_not_aligned` when the page's own text has no grid to hold the cell against), and no card.
-
-**The bar** (`--against RECORD`): the whole set and every page kind with at least 10 pages
-ask for no more decisions a page than in the earlier record (`--allowance`, 0 by default).
-Two records are compared only when they are of the same documents and measured the same
-number of uploads.
-
-| Exit | When |
+| Exit | Meaning |
 |---|---|
-| 0 | the bar is met, or no record was given |
-| 1 | the set or a page kind asks for more than before, or a decision of band 1 or 2 became optional; the lines name each |
-| 2 | not judged: other documents, or a different number of uploads measured (with `--same`: no upload was measured) |
+| 0 | The bar is met, or no record was given |
+| 1 | It is not; the lines above name each page |
+| 2 | Not judged: other documents, or nothing could be measured |
 
-The last line printed is the verdict ("The bar is met: ...", "The bar is NOT met." or "The bar was not judged: ..."); the lines that say where it fails, and the note that the band check was not made, stand above it.
+When a change is meant to alter pages, make the record again **on a machine that has both answer files** and commit it with the change. The
+difference in the record is then what a reviewer reads. Never edit the record by hand. Fewer decisions is not
+better by itself: read it together with what is wrong on the pages.
 
-**A decision that became optional.** The count cannot see a risky decision turned into a note.
-Each upload's row in a record also holds its decisions' elements with their bands (`asked`)
-and the elements whose fix is optional (`optional`). Against an earlier record that holds
-them, the bar fails when an element that was a decision of band 1 or 2 is optional now, and
-names it (`upload element`). Element ids can move when a reader changes, so a line naming an
-element that no longer means the same thing is read, not trusted. A record made before the
-rows held these (`data/eval/burden-corpus.json` is one until it is made again) is compared by
-the counts alone and the output says "The band check was not made".
+The corpus was chosen to cover kinds of documents and the pipeline was built while looking at it, so no figure from it
+may be published. It has no LaTeX or Word source with recorded answers and no document near the page limit.
 
-**Fewer is not better by itself.** A change that stops asking about something wrong lowers
-this figure and raises the errors nobody is told about. The bar is read with the counts of
-silent errors, never alone.
+## The same file gives the same document
 
-**The replay record, and CI.** `data/eval/burden-corpus.json` is also the record CI's eval
-gate holds a pull request to. With `--same` the bar is not "no more decisions" but "what the
-record has", in two parts:
+A replay is worth something only if the machine does not matter. The rule (`core.types.NotFinished`):
 
-- **the decisions**: every upload measured now must ask for exactly the decisions, on exactly
-  the pages, that the record has, fewer as well as more, because a rule that stops asking
-  about something wrong is as much a change as one that asks more;
-- **what each page says** (`content` in the record, `eval/content.py`): the page as Listen
-  says it, one line for each heading with its level, paragraph, list item, table row and
-  picture description, with each formula in spoken words. No count of decisions sees a lost
-  heading or a minus sign that became a plus; this does. The tool's own notes on a page (the
-  note before the document, the contents list, the closing note) are not in it, and neither
-  is bold or italic type, which Listen does not say.
+- A budget counts work, such as items read or cells tried, which is the same everywhere.
+- A clock, a memory limit or a spending limit may only **stop** a step, and a step that stops writes a "not finished"
+  fact. It never changes a page in silence.
 
-A page of an openly licensed file is kept as its lines, so the failed run prints what changed as
-a diff, and the re-made record shows it in the pull request. Of a file whose answers are kept
-out of the repository only a hash and the counts of lines and words are kept. A record made
-before the pages' words were kept fails until it is made again. An upload measured now and not in the record is a
-difference; an upload the record has and this machine cannot replay is not compared. CI
-holds the public files only: the answers for the CC BY-NC-SA files are kept out of the
-repository (`corpus.KEPT_OUT`), so CI replays about half the uploads and the box replays
-all. The record is made on the box, with the kept-out answers, by this command and never by
-hand:
+`tests/test_determinism.py` lists every place the conversion reads a clock and why. A new one fails the test until it is
+added there. The slow check converts the corpus twice, once held back to a quarter of the speed, and is run by hand
+before a release: `uv run pytest -m slow tests/test_determinism.py`.
 
-```bash
-uv run readablestem eval burden --out data/eval/burden-corpus.json
-uv run readablestem eval burden --against data/eval/burden-corpus.json --same   # what CI runs
-```
+## Rules for a measurement that will be published
 
-CI runs the second command in two shards, each with `--only` for half of the files
-(`scripts/eval_gate_shard.py`). `--same` compares only the uploads a run measured, so the two
-shards together hold the whole record's bar.
-
-A pull request that changes the pipeline fails the second command when its change moves any
-upload's decisions or any page's words, and passes when the record was re-made in the same pull request.
-
-What the replay does not have yet:
-
-- Held-out whole documents (the recording is not made), and so a public figure.
-- A long document. The longest corpus file has 39 pages; the 100-page math-heavy document
-  the audit timed is not in the corpus.
-- A LaTeX source, a Word or a PowerPoint file: the corpus has none whose answers are
-  recorded, so the `source` kind has no row.
-- How long a background (batch) check takes to come back: no batch answer is recorded.
-
-## The same file gives the same document on any machine
-
-A score or a replay means something only if a result does not depend on the machine that
-made it. The rule (`core.types.NotFinished`, tests/test_determinism.py):
-
-- A budget counts work: candidates tried, cells tested, pixels read. That is the same on
-  every machine.
-- A limit on time, memory or money may only stop a step. It never quietly changes what a
-  page contains.
-- A step that stops says so with a "not finished" fact: `{step, page, reason, done, of}`,
-  with no document text (operations.md, "Step facts and the step report"). Every report made
-  from a measured replay lists these facts in its record and names the steps in its header.
-
-Three tests hold the rule:
-
-1. **Every clock is named.** The test finds each read of a clock in `pipeline/` and
-   `source/` and compares the list with a table in the test file that says what each is for:
-   a timing field, a cache's expiry, a limit that ends the conversion with a code, a limit
-   whose step writes the fact. A new read fails the test until it is added to the table,
-   which is when to ask whether it can change a document.
-2. **A planted step.** A conversion with a step planted in it that leaves a page out once
-   its clock has passed a second is compared with the same conversion at full speed. The
-   comparison names the earliest part of the result that differs, and passes only when the
-   step wrote the fact.
-3. **The corpus, twice** (`-m workflow`). Every corpus upload is replayed as it is and
-   again held back to a quarter of the time (`eval.measure.run(..., share=0.25)`: the
-   conversion and everything it started are stopped and continued ten times a second, so
-   every clock they read runs four times as fast against their work). The two results are
-   hashed part by part with the fields of seconds left out (`measure.parts`: page types,
-   elements, the fixes of each kind, the HTML, the rest). An upload may differ only if a
-   step of the slower run wrote a "not finished" fact the quicker one lacks, or if it is
-   in the test's `KNOWN` list with the plan item that ends its difference.
-
-The ink analysis of a page is limited by a count of work (`page_type.INK_MAX_ITEMS`,
-`INK_MAX_SEGMENTS`); its clock is only a guard against a hang (`INK_GUARD_S`, 60 s a page). So which pages
-are read for handwriting does not depend on how fast the machine is.
-
-The table search (WS5.14) is the other clock that can change a page, and no count of work
-can replace it: its cost is inside PyMuPDF and its layout package, and nothing on the page
-before the search predicts it. Its limit is the CPU time of the thread that searches
-(`time.thread_time`), so a machine that is only busy does not reach it, and a stop writes
-`table_search` with `time_limit` for each page it cut short and the notice
-`tables_not_searched` on that page (tables.md, "Which pages are looked at", has the sizing).
-No corpus upload reached it at a quarter of the speed. The regression test in
-`tests/test_determinism.py` plants a sleep of two seconds in each search under a limit a wall
-clock would pass on the first page and the result does not change by a byte; the same file
-with no time left gets the facts and the notices and no table on its first page, and with
-`TABLE_SEARCH_UNLIMITED` it gets its table. Evals and replays run the search without the
-limit (`TABLE_SEARCH_UNLIMITED`, set by `measure.replay_settings` and by every
-`readablestem eval` command), so no score depends on the machine. A replay in which the
-search stopped anyway is not measured: its upload ends with the error `table_search_stopped`,
-which every report lists. A search that could not be made at all (the add-on missing) writes no
-such fact, so a measure run (`measure.run`) refuses to start where the add-on cannot be loaded
-(`NoTableDetector`).
-
-Not covered: a document long enough to reach the limits by its size. The corpus's longest
-upload is short of that, so a 100-page math-heavy document converted under several CPU
-limits is still owed.
-
-### Development and held-out
-
-A bar set on the pages a fix was built on says nothing about the next document, and a score under
-settings production does not run is a score for another product. So a set that is scored for a claim
-is split by document, never by page; thresholds, prompts, worked examples and rules are tuned on the
-development side only; the held-out side is registered before any system runs and is read by the
-scorer alone; and a held-out set that was used to choose between designs is spent, and is
-development from then on. A held-out set is scored once for a pipeline version. If a row is worse
-than its bar, that version is not released: the bar is not changed, no page is opened, there is no
-second run, and a rule built in knowledge of the failed totals is judged on documents drawn after it.
+- Split by document, never by page. Prompts, thresholds and rules are tuned on the development side only.
+- Write down the documents, the scorer, the settings and what counts as success, and hash it, before any system runs.
+- Run it once for a version. If it misses its bar, the bar stays and no held-out page is opened.
+- A held-out set that was used to choose between designs is development material from then on.
+- Give every number with its sample size and an interval.
 
 ## The public demo
 
-The committed demo is OpenStax *Physics* 2.3 "Position vs. Time Graphs" (13 PDF pages), built
-with the real models. It shows the pipeline's proposals as they come, including ones a reviewer
-would fix. A `--fake` build is marked as a placeholder and `ops launch-check` flags it.
+The page at `/demo` is OpenStax *Physics* 2.3, converted with the real models and shown as it came out, with its
+mistakes. The files are in `src/readablestem/web/demo/`.
 
-```
-MODEL_CONCURRENCY=4 uv run readablestem demo build --page 2-3-position-vs-time-graphs \
-    --profile production --max-usd 1.50 --answers ../demo-answers.jsonl
+```bash
+uv run readablestem demo build --page 2-3-position-vs-time-graphs --profile production --max-usd 1.50 --answers FILE
+uv run readablestem demo rerender report.json source.pdf index.html   # in that folder: new output, same answers, no cost
 ```
 
-It prints the page to PDF, converts it, and writes `index.html` (the converted page with a
-short note saying it is a demo of an OpenStax CC BY page, with attribution
-and a link to the original), `report.json` (the `DocumentResult` without the HTML) and
-`source.pdf` (the exact input) to `src/readablestem/web/demo/`. The page is
-looked up live, and only a book under CC BY is accepted. What follows a new
-demo is in [web.md](web.md), "The demo and the public pages".
-
-When only the output changes (the assembler, the stylesheet) and the models' answers do not,
-write the page again from the stored result, with no model and no cost. The report keeps the
-stored answers and the pipeline version that made them:
-
-```
-cd src/readablestem/web/demo
-uv run readablestem demo rerender report.json source.pdf index.html
-```
+Only a book under CC BY is accepted. A `--fake` build is marked as a placeholder, and `ops launch-check` reports it.
+What to do after a new demo is in [web.md](web.md), "The demo and the public pages".
 
 ## What the numbers do not show
 
-- **Small samples.** Every result is quoted with its sample size and an interval. On the
-  development sample of 30 equations one equation is 3.3 points, and at 0.80 the 95% interval is
-  about 0.63 to 0.90.
-- **Clean inputs.** The OpenStax sets are printed from web pages: one renderer, one set of fonts, a
-  single column, no scanning noise. Expect real documents to score lower.
-- **The scorer's ceiling.** A perfect transcriber scores 0.83 on the primary equation score of the
-  development sample, because five known-correct readings are written in another shape. Exact match
-  also ignores how a screen reader speaks the result: two different MathML trees can read the same.
-- **The figure judge is a model.** Its pass rate means "agrees with a model that reads the picture
-  and the OpenStax alt text", not "helps a blind student". It was never checked against a
-  person's labels.
-- **Automated HTML checks.** Static and axe-core checks find only the problems a machine
-  can detect. Zero violations does not mean the output is usable with a screen reader;
-  nothing here replaces testing with assistive technology and people who use it.
-- **No conformance claim.** ReadableSTEM assists people making course material accessible.
-  None of these numbers establishes conformance with WCAG or any other standard.
-
-## Files
-
-| Path | Role |
-|---|---|
-| `src/readablestem/eval/corpus.py`, `eval/answers.py` | the test corpus and its recorded model answers |
-| `src/readablestem/eval/run_record.py` | the commit and the state of the tree a report was made from |
-| `src/readablestem/eval/measure.py` | one measured replay of the corpus: each upload converted as a job is, in its own process, with page kinds, step facts and decisions |
-| `src/readablestem/eval/burden.py`, `eval/content.py` | `eval burden`: the report made from a measured replay, the bar, and what each page says |
-| `src/readablestem/cli/eval_cli.py` | the `eval burden` command |
+- **Small samples.** With 30 equations, one equation is 3.3 points, and a score of 0.80 has a 95% interval of about
+  0.63 to 0.90.
+- **Clean input.** The OpenStax sets are printed from web pages: one renderer, one column, no noise. Real documents
+  score lower.
+- **The scorer's ceiling.** The primary equation score compares structure. A perfect transcriber gets 0.83 on the development
+  sample, because five correct readings are written another way.
+- **The judge of figure descriptions was a model.** It was not checked against people, and says nothing about
+  whether a description helps a blind student.
+- **Automatic checks of the HTML** find only what a machine can. Zero violations does not mean a page
+  works with a screen reader.
+- **No conformance claim.** None of these numbers shows conformance with WCAG or any other standard.

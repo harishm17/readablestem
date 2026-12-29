@@ -1,1376 +1,257 @@
-# Equation and figure steps
-
-How the two model-backed steps turn a crop into a fix, and the deterministic checks that
-decide whether a fix is trusted. Code: `src/readablestem/pipeline/{equation_step,
-figure_step, validate, speech, signs, notation_memory}.py`; prompts:
-`src/readablestem/models/prompts/{equation, equation_notation, figure}.md`; tests:
-`tests/test_steps_*.py`, `tests/test_notation_steps.py`.
-
-The steps assist a reviewer. They never treat model output as correct on its own: every
-proposal passes through validators, carries a confidence and the checks it passed, and
-anything that could change what a student reads goes to the review screen as a decision
-(`Fix.review == "required"`). Differences that do not change the meaning are accepted with
-an optional note (`"optional"`).
-
-## At a glance
-
-```mermaid
-flowchart LR
-  C[crop PNG] --> S[main model]
-  S -.->|call fails| L[cheap model, a decision]
-  L & S --> V[clean LaTeX -> check_latex -> safe_latex_to_mathml -> check_mathml]
-  V --> X[text-layer cross-check]
-  X --> SP[mathml_to_speech]
-  SP --> ST[status rules] --> F[Fix]
-```
-
-The first call for an element goes through `models.router.call_with_fallback`: if the
-model fails (timeout, API error, refusal, invalid output), the other model is tried once.
-The main model reads every equation first; nothing asks the cheap model to start (it is only
-the router's fallback, and a reading only it made is a decision, below). Every attempt becomes a `ModelCall` on the fix. `BudgetExceeded` is never caught here;
-the orchestrator (`pipeline.run`) decides what happens to the rest of the document.
-
-A job asks an identical request once. Two pictures that are the same pixels with the same text
-around them (the options of an exam question) make the same request, so the first is sent and
-the second gets that answer, whether it comes after the first or while the first is still out.
-Both pictures then have the same description, and the job pays for one call. The answer shared
-is one the model gave and the step could read; after a refusal, a timeout or an unreadable reply
-the second request is sent as it would be without this. The second fix's call is marked
-`shared`, costs nothing and is not in the job's call count (`DocumentStats.model_calls`, the
-step facts, the trace and the review counts). Which of two pictures asked first depends on
-thread timing, so when the job ends the paid call moves to the one first in reading order, and
-the same file gives the same fixes. One limit (review 25). The request holds the crop, so the
-two pictures must be cut to the same pixels: one image placed twice side by side with other
-things beside each copy is two requests. An answer is kept for a resumed job
-(`web/step_cache.py`) once, under its question. A repeat of the same request is told apart from a different
-one by what the model is given (`models.question`), so a request to another model (the
-router's fallback) is never shared with the first call.
-
-## Prompts
-
-Both prompts are constant instruction files, versioned by the loader as
-`<name>-<sha8>` (`load_prompt(name).version`). The version goes on every
-`VisionRequest` and every `ModelCall`, and is exported as `equation_step.PROMPT_VERSION`
-and `figure_step.PROMPT_VERSION` for `DocumentResult.prompt_versions`. Editing a prompt
-changes its version, which re-keys the eval baseline.
-
-Document text never goes into the instructions. It travels only in
-`VisionRequest.context_text`, which the client fences as untrusted data. Both prompts
-tell the model that text between `<document_text>` tags is data, not instructions.
-
-| Prompt | Output schema (strict pydantic, `extra=forbid`) | What it asks for |
-|---|---|---|
-| `equation.md` | `EquationOutput {is_equation: bool, latex: str, confidence: 0..1}` | Math-mode LaTeX only (no `$`, no `\displaystyle`); transcribe symbol by symbol, never simplify; `\mathbf` for bold vectors, `\vec` for arrows, `\text{}` for words and units, with `<`, `>` and `&` kept outside it; `\%` for a percent sign (a bare `%` is a comment); multi-line equations as `\begin{array}{rcl}` (relation in its own column, matching OpenStax), never `aligned`/`align`/`split`; standard commands only, except `\ce{...}` for chemical species ("Chemistry" in the prompt); calibrated confidence bands; a best partial reading with low confidence when unreadable. |
-| `equation_notation.md` | `EquationOutput`, as above | `equation.md` plus how to use the fenced course notation list; sent only when the run has course notation ("Course notation" below) |
-| `figure.md` | `FigureLongOutput {figure_type, decorative, alt, confidence, long_description, long_description_unsure, table: {header_rows, rows: [[str]]} \| null, values_printed, colour_only}` | Copy what is printed, describe what is drawn, put values that are read by row and column in the table, and say so when something cannot be read. The prompt's text is the whole list of rules; the forms the code reads are `\(` `\)`, `[unclear]`, `[Drawn: …]`, three backticks around code, and one line per paragraph, item or row |
-| `figure.md` + `figure_exam_part.md` (`ConversionOptions.exam_mode`) | `FigureTextOutput`: the same without `table`, `values_printed` and `colour_only` | The same rules and one more: the facts a sighted student gets by looking, and nothing to calculate, compare, recognize or conclude. No table, values, trend or result can be given. A long description is kept only as the copy of a picture of writing or of a table. The version names both files (`figure-…+figure_exam_part-…`) |
-
-Why `array{rcl}`: latex2mathml 3.81.1 renders `aligned` as one flat row with literal `&`
-tokens, and OpenStax writes multi-line equations as a three-column `mtable`
-(`docs/development.md`). The converter also rewrites alignment environments as a safety
-net (see `safe_latex_to_mathml` below).
-
-Why the equation's own PDF text layer is not sent to the model: it is the input of the
-cross-check. If the model saw it, it could copy it, and the check would stop catching
-hallucinations.
-
-## Routing
-
-`main_model` below is the step's own model where `ANTHROPIC_STEP_MODELS` names one
-(`Settings.model_for`); the main model is then its fallback.
-
-| Step | First model | When the answer comes from the fallback model |
-|---|---|---|
-| Equation | `main_model`, every equation (display or inline, short or long) | an answer made by `cheap_model` after the main call failed is held to what a cheap answer is held to (the accept bar and every check); with no second reader it is a decision (`fallback_not_reread`), see below |
-| Figure | `main_model`, with `image_detail="low"` if the figure is tiny (no side longer than 72 pt, one inch on the page), else `"high"`. Nothing on the closed list can hold a description against the file, so a description is never delivered on the cheap model's word | the check `figure.fallback_reading` with `fallback_not_reread`: a decision |
-| Table | `main_model`, every table ([tables.md](tables.md)) | the check `table.fallback_reading` with `fallback_not_reread`: a decision, a "not a data table" verdict included |
-| Image page | `image_pages_model`, else `main_model` ([ADR 0007](decisions/0007-image-pages.md)) | every fix made from the page carries `image_page.fallback_reading` / `fallback_not_reread`: a decision |
-
-Why the main model reads first (2026-12-05, review 98): a cheap start added a call and a delay
-to every equation the main model then read again for want of any other reader, and the checks
-that pass on a cheap answer (letters and digits against the text layer) say nothing of its
-structure. Only the main model's reading, or a reading a second reader agrees with, is
-accepted. The cheap model reads as the router's fallback.
-
-**A main-model request that the fallback answered (equations, figures, tables, image pages).**
-The router tries the other model when a call fails, so a request that went to `main_model`
-can come back from `cheap_model`. Such an answer is held to every check (an equation's also to
-the accept bar, `auto_accept_confidence`) and says so: the check `equation.fallback_reading` /
-`figure.fallback_reading` / `table.fallback_reading` / `image_page.fallback_reading`. An
-equation answer is a decision (`fallback_not_reread`) when it is the only reading
-(`equation_step._owes_main_reading`): no reading by another model agrees with it (a page reader's
-reading made by the fallback's own model does not count), and the layout does not already ask for it (half a fraction), whether or not
-the text layer was compared (that comparison checks symbols, not structure). It is a decision
-too when the cheap answer is unsure, unusable, differs from the text layer in any way or from the
-page reader's reading (`_needs_escalation`, kept for the answers the fallback gave): the second reading
-cannot be made, since the main model has just failed and no new call is made. Otherwise the
-answer is ACCEPTED, review `optional`, with the note `fallback_answer`. A figure's, a table's
-and an image page's answer from the fallback model is a decision, whatever its checks say:
-no listed check holds a description, a structure or a page's reading against the file. A
-resumed job asks the main model again, which may be back (its failure is not an answer, so none
-was kept: `web/step_cache.py`).
-
-Measured on the 12 development papers and the 73 recorded corpus uploads (review 94): no
-main-model request was answered by the cheap model, so the fallback path changes no recorded
-result; it covers what production does during a main-model outage.
-
-Results stored before 2026-12-05 keep the note `equation.single_reading` / `single_reading` (read
-once, accepted), and those before 2026-12-29 `reader_reading` / `single_reading_reader` on a display
-equation of a typed page; no new result gets them ([ADR 0012](decisions/0012-earned-marks.md)).
-
-## Status rules
-
-Thresholds come from settings: `auto_accept_confidence` (default 0.85) and
-`abstain_confidence` (default 0.4). What asks a person is the closed list
-`core.triage.REASONS` (every code with its class), through `triage.asks`,
-`triage.asks_check` and `triage.ask_if_checked`: a code that is not on the list asks, and a test
-fails until a new code is classified. A fix is ACCEPTED when no check on the list asks; it then
-has `review="optional"` if a note failed, else `"none"`. Every other status has
-`review="required"`. The model's confidence is a reason for nothing but a picture (a figure
-under `abstain_confidence`, an image page's figure `read_low` and `read_medium`, and an equation no check can
-hold, below); for an equation, a table or a page's reading it otherwise only decides whether the
-answer is read again (2026-12-05, ADR 0012).
-
-### Equations (first matching rule wins)
-
-| # | Condition | Status | `reason` |
-|---|---|---|---|
-| 1 | No parsed output from any attempt | FAILED | `model_<outcome>` (`model_api_error`, `model_timeout`, `model_refused`, `model_invalid_output`, ...) |
-| 2 | `is_equation` is false | ABSTAINED | `not_equation` (a verdict only the fallback model gave gets the check `not_equation_unconfirmed`, which asks. The main model's verdict is not a decision: see "Not an equation" below) |
-| 3 | Empty LaTeX and confidence < abstain threshold | ABSTAINED | `low_confidence` |
-| 4 | LaTeX fails an error-level check or does not convert, or prints nothing or only words (`latex.not_empty`, code `empty`) | FAILED | `invalid_latex` |
-| 5 | A failed check that asks (`triage.asks_check`), or an equation no check can hold under `abstain_confidence` (`triage.unchecked_under_line`) | NEEDS_REVIEW | |
-| 6 | Otherwise | ACCEPTED (review `optional` with notes, else `none`) | |
-
-(Rules 5 and 6 of the table above 2026-12-05 were "confidence under the accept bar" and "confidence
-at or over it"; the line, the style comparisons `style_mismatch` and `glyph_style_mismatch`,
-and the picture's `no_text_layer` are notes now.)
-
-Rule 4's `empty`: a reading with nothing printable (`{}`, `\text{}`, an empty matrix) fails for
-every caller (`validate.check_latex`). A model's reading that is words alone with no maths in it (a
-refusal such as `\text{I cannot read this image}`, or plain prose) fails in the equation step and
-the page reader's equations (`equation_step.convert_reading`). `clean_latex` drops what a model
-adds that carries no maths: `$…$`, `\[…\]`, a Markdown code fence, and the commands that only
-change how a formula looks or number it (`pipeline/latex_spellings.py`).
-
-Rule 5's confidence: a main-model reading of an equation that no check can hold (a picture with no
-text layer, `no_characters` and the like, and no agreeing page reading) is all the step has, so a
-confidence the model states under `abstain_confidence` asks (`below_accept`), as a figure's does.
-An equation with a text layer to compare, or a page reading that agrees, is unaffected.
-
-**Not an equation** (`pipeline/not_equation.py`). Only the main model's "not an equation" counts, and it
-is the trigger; the PDF's characters under the box then decide the route by one rule
-(`not_equation.is_prose`: no drawing ink within one text height of the box, the font size of
-its characters and 30 pt at most, `Element.ink_near`, which layout records; not two or more single
-characters; lines of ordinary length; not mostly symbols). Prose puts the box back as words (a display equation a paragraph where it stands, one
-inside a line the words of its line, in the place of its mark). No characters, or characters that are
-not prose (a drawing's labels: ink at the box), send a display box to the figure step as a picture, described by the
-main model with the characters in reach as the labels printed in it. Nobody decides either. The words are made by
-`not_equation.to_text`, the one function the review's "Not an equation" action
-(`web.page_edits.not_an_equation`) calls too (a person chose it: no prose rule). A box that
-cannot be either (a table's cell, an inline box that has no prose, a mark gone from its line), a
-block of an image page and a verdict only a cheap model gave stay decisions.
-
-Rule 3 exists because the prompt asks the model to abstain with low confidence when it
-cannot read the image; an empty answer in that case is an abstention, not invalid LaTeX.
-
-Only ACCEPTED and NEEDS_REVIEW carry a proposal: `EquationFix(latex, mathml, speech,
-display)`, with `display` from `Element.display` (default `block`). ABSTAINED and FAILED
-fixes have `equation=None`; the original crop stays in the output, flagged.
-
-### Figures (first matching rule wins)
-
-| # | Condition | Status | `reason` |
-|---|---|---|---|
-| 1 | No parsed output | FAILED | `model_<outcome>` |
-| 2 | Confidence < `abstain_confidence`, unless the figure's copy of a picture of writing or of a table was kept and its alt text is not empty | ABSTAINED | `low_confidence` |
-| 3 | Not decorative and the alt text fails an error-level check | FAILED | `invalid_alt` |
-| 3a | Confidence < `abstain_confidence` (a kept copy, from rule 2) | NEEDS_REVIEW, with its proposal | `low_confidence` |
-| 4 | A failed check that asks (`core.triage.REASONS`): `long_description_unsure`, `picture_writing_lost`, `values_not_in_text`, `caption_copy`, `decorative_conflict`, `fallback_not_reread` | NEEDS_REVIEW | |
-| 5 | Otherwise | ACCEPTED (review `optional` with notes, else `none`) | |
-
-A caption copy (`caption_copy`) is not a note: it describes nothing the reader does not
-already hear, so the figure has no usable description and needs a decision.
-
-A figure asks for a named reason, never for how sure the model says it is: since 2026-12-22 there
-is no accept bar for figures (`below_accept` is read in stored results only). A confidence under
-`abstain_confidence` (0.4) still asks, because it is how the prompt has the model say it cannot
-tell what the figure shows. An answer that calls the figure decorative and
-describes it all the same is taken as its description, judged like any other. One with no
-description gets `FigureFix(alt="", decorative=True)`.
-
-Such an answer is also cross-checked against itself and the page. If the model's
-`figure_type` is `chart`, `diagram`, `table_image` or `text_image`, or the figure has a
-caption, the warning check `figure.decorative_consistency` fails
-with code `decorative_conflict`, which asks.
-
-The model's word is not enough for empty alt text (WS6.4). After every step,
-`decoration.settle` keeps a decorative answer only with evidence: the picture repeats on
-the pages, it is a rule by its shape, or a person decided (docs/output.md "Decoration").
-Without evidence, an ACCEPTED decorative figure is written with words, the file's own
-alternative text (`Element.source_alt`) or its kind ("Photo, probably decoration"), and stays
-ACCEPTED with review `optional` and the warning check `figure.decoration`
-(`decoration_unproven`): nobody is asked. A figure
-whose reading failed or abstained becomes ACCEPTED decoration (review `optional`, code
-`decoration_by_rule`) when the evidence says it is one, and stays a decision otherwise.
-
-The model sees `Caption: ...` (from `Element.caption`) and `Nearby text: ...` (the
-`context_text` argument) as context.
-
-From a LaTeX source (`source/ltx_reader.py`) every picture the reader meets is a figure for
-this step, outside a float too: a picture centered on its own, in a sentence, in a list item or
-in a table cell is a figure straight after the block that holds it, so a source job spends on
-those descriptions where it spent nothing before (the upload's reservation already counted every
-`\includegraphics`). A picture inside a sentence follows the sentence; its place inside the text
-waits for Element v2 (WS16). A formula in a figure's caption is an equation of
-its own, and this step is sent the caption with the formula said in words, as it is for a PDF.
-
-### Long descriptions, tables and color
-
-Every figure gets one call with one prompt (`figure_step.describe`; `max_output_tokens` 6,144),
-with the caption, the nearby text and `Labels in the figure: ...`, the PDF's own characters in and
-beside the figure (`Element.text`, at most 600), all fenced, in an exam too. The prompt says what
-the labels are for: reading a printed label exactly. Chart paths are never sent.
-
-An answer cut off at its limit fails the schema (outcome `invalid_output`, billed in full). The
-same question is then asked once more with three times the room (`LONG_RETRY_MAX_OUTPUT_TOKENS`),
-if the job's budget can hold that call (`pricing.reservation_usd`). When that gives nothing
-either, the same prompt with one more sentence (`figure_step.ALT_ONLY`) asks for the alt text
-alone, in an exam and elsewhere, so the figure keeps its alt text, and what was lost is the required
-decision `picture_writing_lost`. None of these cut-off answers goes to the fallback model.
-
-| Field on `FigureFix` | Stored when | Check and tier |
-|---|---|---|
-| `long_description` | usable after cleaning (one paragraph per line, invisible characters removed): at least `LONG_MIN_CHARS` (40) characters, no URL, markup, file name or placeholder. The copy of a picture of writing or of a table is held to `figure_details.transcription_ok` instead: some letter or digit, at most `TRANSCRIPTION_MAX_CHARS` (20,000) characters; a web address, a `<tag>` or LaTeX is its content. Both: not thousands of formulas. Anything else is dropped whole, never cut | `figure.long_description` |
-| `data_table`, `data_basis` | the answer's `table`, as below | `figure.data_values`, `figure.values_checked` |
-| `colour_only` | the model says the figure tells things apart by color alone | none; the job page lists the notice `colour_only` |
-
-A part the model marks as hard to read (`long_description_unsure`) asks a person, whether or not a
-long description was kept. A chart or diagram left without a long description gets the optional
-notice `long_description_missing` (`figure_step.long_description_missing`). A decorative answer
-carries none of these fields.
-
-**The table** is one answer in one field, decided by what the figure is
-(`figure_step._table_answer`):
-
-- **a picture of a table or of writing**: its cells are print, so it becomes the table step's own
-  grid (`figure_step.picture_grid`, below);
-- **a chart, or another figure whose values the model says are printed**: its rows are values
-  (`figure_details.data_grid`: one heading row, at most 60 rows and 12 columns, no cell over 120
-  characters, a number in the body; the first column is row headers);
-- print that no grid can hold is read out row by row into the long description
-  (`_rows_as_text`); when a cell cannot be read there either, it is lost
-  (`picture_writing_lost`). A cell of estimated values that could not be read says `[unclear]` in
-  its place; estimated values that no grid can hold are dropped (a known limit: no recorded
-  answer had any).
-
-**Printed or estimated** (`figure_details.value_basis`) is one comparison: the numbers of the
-table that the PDF's own text in the figure lacks (`missing_from_text`). Numbers are read the same
-way on both sides: minus signs (U+2212, en dash, figure dash) are "-" where they cannot be a dash
-between two numbers or words; thousands separators are removed; "0.50" equals "0.5" and ".5"; a
-subscript is no number, and a run of superscripts is a number of its own, so an exponent is
-compared too.
-
-| The model says | The PDF's text in the figure | Basis | Tier |
-|---|---|---|---|
-| read off a scale | any | estimated: written, captioned as approximate | the note `values_from_image` |
-| printed | has every number of the table | printed: written | none |
-| printed | has no number (a raster picture) | printed: written | a chart gets the note `values_printed_unchecked` |
-| printed | has numbers and lacks some of the table's | a chart: estimated, written, captioned as approximate; a picture of a table: its rows go to the long description box | asks: `values_not_in_text`; a picture of a table `picture_writing_lost` |
-
-Known limits: the comparison is of the set of numbers, so two values exchanged, or a repeated
-value misread as another number the figure prints, are not caught; nor is a value rounded to a
-tick label, for which only the model's own claim stands.
-
-### Pictures of writing (`text_image`)
-
-A page of handwriting, a picture of typed text, a screenshot of code or a table pasted in as a
-picture is writing that a student who cannot see it gets none of unless it is copied out.
-`text_image` is a type of the step's answer only (`figure_step.OutputType`); the fix stores role
-`text-image` with `figure_type` `other` (`_identity`). The role is in `INFORMATIVE_ROLES` (never
-decorative) and not in `COMPLEX_ROLES`.
-
-The long description of a `text_image` is the copy (`FigureFix.transcribed`; the details then say
-"Text of Figure N"). Program code between two lines of three backticks keeps its lines and
-indentation and is written as `<pre><code>`; the rest is escaped and its maths rebuilt from the
-allowlist. The answer's `confidence` covers every word of the copy, so a kept copy is never thrown
-away for a low one: under `abstain_confidence` it is NEEDS_REVIEW `low_confidence` with its
-proposal, and only a picture with no copy kept is abstained.
-
-**A picture's table** is compact rows: a cell as an object costs 31 to 36 output tokens and a cell
-string 3 to 4, so a printed table of 700 cells fits only as strings (a measured 781-cell table took
-7,395 output tokens). `picture_grid` turns the rows into the table step's own cells and grid
-(`table_step.grid_from_output`), with these rules:
-
-- the grid is written only when it passes `table_step.structure_checks` (no `grid_invalid`,
-  `header_problem`, `header_irregular` or `no_headers`) and every formula
-  converts;
-- a merged cell is written once, with `""` in the cells it covers, and is rebuilt only where that
-  cannot be read two ways (`_merged`): in a header row, the `""` cells after a filled heading whose
-  columns have a filled cell under them in the next header row ("Density" over "(g/cm3)" and
-  "(kg/m3)"); in a first column of row labels (`table_step.is_label_column`), the `""` cells under a
-  filled label in rows with other cells. Any other empty cell stays empty: a missing value is not a
-  merge;
-- the long description holds the title and notes printed with the table. A `table_image` with no
-  table has nothing kept and is a decision: a description is never taken for its rows.
-
-**Every cell of every table a model gives** goes through one rule, `cell_intake.intake`, which
-returns ready content or "unreadable". (1) A formula marked `\(...\)`, and a `$...$` pair with a
-maths signal in it (`\`, `^`, `_`, `{` or a letter) that does not end in a separator (`$5-$10` is
-money), go through the table step's cell code (`table_step.cell_from_output`): maths when it
-converts, its words when the converter says it is not maths (`\(50\%\)` is `50%`), else the cell is
-unreadable. (2) In the words, `\%`, `\&`, `\#`, `\$` and `\_` are the character, and `\,` is nothing
-between two digits and a space elsewhere. (3) A token with no backslash is words exactly as written
-(`H_2O`, `max_len`): unmarked notation is never guessed into maths. A token with a backslash is
-maths when the whole of it converts, words when it is a path (`C:\temp\notes.txt`), else
-unreadable. Only a `~` next to a formula is mapped (to `\sim`). A grid with an unreadable cell is
-read out as row text, and row text with one is the decision `picture_writing_lost`. The row text's
-formulas go through another converter (`equation_step.inline_reading`), so `_details` also counts
-those of the final long description that do not convert (`figure_details.unconverted_maths`): any
-is the same decision.
-
-**A copy that is lost or cannot be relied on** is the required decision `figure.transcription` /
-`picture_writing_lost`: a copy cut off, too long or refused; a table that is neither a grid nor read
-out, or whose numbers the figure's own text lacks; `[unclear]` in any text or table that would be
-written; a formula that does not convert. A lost table has one shape whatever the cause
-(`_lost_answer`): no data table, and its rows as the model gave them after the description in the
-long description box, so the reviewer corrects one text box. While the check fails
-(`figure_details.writing_lost_open`):
-
-- `web.review.can_accept` is false, so the picture can't be accepted as it is, and accepting many leaves the
-  figure out;
-- `assemble` writes no long description of it to any draft or student file; the figure keeps its
-  alt text and its notice;
-- only "Save changes" closes it. It validates the text again (`_edited_details`) and is refused
-  while the box is missing from the form or still holds `[unclear]`. "Save for later" keeps the
-  text and the open decision.
-
-Each figure ends in one outcome (`figure_step.Outcome`: `grid`, `read_out`, `lost` or `none`), and
-one predicate, `figure_details.copy_kept`, says whether a copy is kept; the low-confidence rule and
-the page reader's `ask_for_lost_writing` use it.
-
-The notice `picture_writing_not_transcribed` (optional; `figure_step.picture_writing_untranscribed`)
-is made for any figure whose role is `text-image` or `table-image`, whoever made it, that is not
-`transcribed` and has no table in the file; it waits while the decision above is open. The page
-reader's long text of a figure is a description, so its pictures of writing have the notice. A
-reviewer who writes or changes the long text of such a figure records it as the picture's text,
-which clears the notice.
-
-Values from other routes follow the same rule (`figure_details.value_basis`):
-the image-page route's figure blocks give printed values in `rows`, and the page reader marks them
-`data-basis="printed"`. A reviewer can remove a shown table on the review screen.
-
-## Text-layer cross-check (equations)
-
-When the PDF has a text layer for the equation (`Element.text`) with at least one letter
-or digit, the step compares two bags (multisets) of symbols: letters, digits and Greek
-letters from the text layer, and the same from the converted MathML's tokens. Both sides
-are NFKC normalised (math-italic glyphs such as U+1D463 become `v`; `ℝ` becomes `R`) and
-case-folded; order and spacing are ignored, so a fraction extracted as "distance time"
-still matches. Accents are not symbols: modifier letters (Unicode category Lm, such as
-the U+02C6 circumflex a LaTeX `\hat` leaves in the text layer) are dropped, and the
-dotless i and j an accent sits on (`\hat{\imath}`) count as i and j. pdfTeX's capital
-Delta is U+2206 INCREMENT in the text layer (the Adobe Glyph List's "Delta"), not a
-letter, so it counts as `Δ`; without that every correct `\Delta` from a LaTeX PDF was a
-`symbol_mismatch` (found 2026-10-08 on the problem-set fixture: `∆x ∆t`).
-
-The check `equation.text_layer` (severity warning) fails when the bags differ at all:
-
-- **Strong mismatch** (code `text_layer_mismatch`): the Dice similarity of the two bags
-  is below 0.5 (judged only with at least 3 symbols in the text layer). Confidence is
-  scaled by `0.5 + 0.5 * similarity`. Example: text layer "F = ma", transcription
-  `E = mc^2` gives similarity 0.29, so a 0.95 confidence drops to 0.61.
-- **Any other difference** (code `symbol_mismatch`): one wrong digit (9.80 read as
-  9.30), a misread Greek letter (`ω` read as `w`), a dropped variable (the `t` of
-  `e^{-λt}`), `ℝ` read as `ℕ`. Confidence is kept, but the fix needs a decision (review
-  policy: a text-layer symbol mismatch is required).
-
-Either one needs a decision. Until the review of the triage (2026-10-08)
-only the strong mismatch counted, so a confident answer with one wrong digit was
-accepted with nothing to review. Measured on 181 real model answers with a text layer (the 30 gold
-sample equations, the document eval's 3 sections, and two runs each of OpenStax 2.1
-and the LaTeX handout), the strict rule finds no difference once accents are dropped
-(the only one was the handout's `\hat{\mathbf{x}}`, a U+02C6 accent), so it adds about
-no decisions. Signs and relations are not symbols here; they have their own check ("Sign
-and relation check" below). The bags are case-folded multisets of digits, so two further
-checks run when the bags agree exactly (next section).
-
-### Numbers and letter case (when the bags agree)
-
-`equation_step.text_layer_number_case_checks` (`pipeline/text_layer_compare.py`, ported from
-`stemcheck`; backlog T2-10 and T2-9) runs only when `text_layer_symbols_differ` is False, so
-it never repeats a symbol difference:
-
-- `equation.text_layer_numbers`, code `number_mismatch`: the digits are the same but not the
-  numbers. Each number of the PDF text (a run of digits with its decimal points) must be
-  made of the transcription's numbers, each used once, joined in any order: the PDF glues a
-  script to its base (`10^{23}` prints "1023", `v_0^2` prints "v20") and separates digits
-  only by a space (a thin space in "1 000", a flattened fraction's numerator and
-  denominator). So 36 for 63, 9.81 for 98.1, 8.5 for 85 and 10^23 for 10^32 are caught, and
-  "1.1 × 102" for `1.1 \times 10^2` is not. A point in front of digits (".42") is not part
-  of a number: flattened fractions leave stray dots. The search is bounded; past the bound
-  the check is left out, not failed. It is left out as well when the text layer has no
-  number.
-- `equation.text_layer_case`, code `case_mismatch`: letters are counted as (letter, capital)
-  on both sides, so W for w, S for s, A for a, a Greek capital for its small letter differ.
-  Modifier letters (accents) are not letters; pdfTeX's U+2206 is the capital Delta. Small
-  caps are not recognized: their text layer has the capital, so nothing is flagged.
-
-Both are failed warnings with a meaning-level code: the fix needs a decision, the confidence
-is scaled by 0.6 once (with the other meaning-level checks). A reviewer's edit gets them too (`web.edit_check`) and
-the compare table says them as "Number" and "Case" rows. Table cells are not covered here
-(`table.math_symbols` has its own number rule, docs/tables.md). Measured on dev-v2
-(2026-10-14): 1 false number flag and 0
-case flags on 1,748 gold equations compared with their own print; on synthetic errors, 457
-of 481 digit swaps and 1,438 of 1,438 case flips are found.
-
-## Accent check (equations)
-
-`equation_step.accent_check` (check `equation.text_layer_accents`, code `accent_mismatch`).
-The symbol bags above leave accents out (a hat or a tilde is a modifier character, not a
-letter), so a reading that dropped or added a hat or tilde, or put a tilde for a hat had
-every letter check passing, and it went unseen.
-
-What it compares: the accents of the PDF's text and of the glyphs under the box
-(`reading_layer`; the larger count of the two, since a wide hat or tilde of a TeX font reaches
-the glyphs as a name layout turns into the accent character) against the accents of the MathML
-(`mover` with an accent character over a base that is no operator, and the accents the letters of
-an `mtext` or `mi` carry in themselves, so "même" or "años" in a `\text{}` is on both sides).
-Every kind is counted (hat,
-tilde, bar, vector arrow, dot, double dot, breve, check, acute, grave), so a kind in the place of
-another is seen. Only these kinds and ways are reported (`COMPARED_ACCENTS`): a hat or a tilde
-the reading dropped, one it added, and one kind in the place of another for a hat, tilde, breve
-or check (a tilde for a hat, a check for a breve). Nothing is checked when the PDF has no text
-for the equation.
-
-What it does not compare, because the measured flags did not back it up. The rule was: a kind
-and way stays only if at least 2 of its flags are real and at least two thirds of its judged
-flags are real, over the development parts and the public corpus files together.
-
-- Primes. The accent of a prime is often outside the box (a neighboring line's primes sit in
-  the layer, or the last prime of the equation is cut off), so the PDF's count is unreliable in
-  both ways: 6 flags on the development parts and the public MIT OCW files together were 2 real,
-  3 false and 1 not decided. A prime read from a layer that agrees with itself and is not
-  extended past the box would have kept 3 flags (2 real, 1 false) and no corpus flag; that is
-  too little to stand on, so primes are not compared.
-- Script ℓ read as a plain l (1 flag), a bar or a vector arrow (drawn, not characters; 1 flag),
-  a dot or double dot (1 flag, not decided), acute and grave accents (none).
-- An overline drawn as a rule (`\overline{AB}`; O-129). The glyph facts hold characters, not
-  drawn rules, and a rule over a letter cannot be told from a fraction bar or an underline
-  without the row it stands in, so the check would need a new fact from layout on every
-  equation. Counted on the 21 development papers' gold: 127 of 12,826 formulas hold an
-  `\overline` or `\widebar` (70 of them in one paper, 35 in another), and the labeled errors
-  it would catch are 4. Not built: 4 errors do not pay for a new fact on every element and a new
-  source of false flags.
-
-One way is kept on less than the rule asks: a tilde the reading dropped has 1 flag, a real one.
-A hat and a tilde are the same glyphs of the same fonts read the same way, and the dropped hat
-has 2 of 2 real, so the two are taken as one case.
-
-The glyphs are read for every equation that has text; a check made without them
-reads the text alone, which misses the wide accents and so flags fewer and falsely
-flags the wide tildes and hats that only the glyphs show. An accent the PDF draws just outside
-the box is not counted (the box cannot tell it from a neighboring line's).
-
-It runs in `transcribe` after the second-reading decision and before `_fix`, beside
-`no_text_layer` and `half_fraction`, so it adds no model request and applies on every
-acceptance path (a sure answer, a page-pass lift). It is a failed warning with a meaning-level code: the fix needs a decision
-(`NEEDS_REVIEW`, review "required"), and a reviewer's edit gets the same check (`web.edit_check`, a
-table cell does not: its text has no glyphs). The review card says what differs ("The PDF shows a
-tilde here; the proposal has a hat.", the compare table's "Accent" rows). The confidence is not
-changed.
-
-## Chemistry species check (equations)
-
-`pipeline/chem_check.py`, check `equation.text_layer_species`, code `species_mismatch`. The
-symbol bag counts letters and digits, so it cannot see the order of an element and its count
-(`H2O` and `2HO` have the same bag), and the signs check sees a flipped charge only when the
-rest agrees. This check reads both sides, the text layer and the reading's MathML, as
-*species* (a coefficient, a formula with its counts, a charge, a state: `2 SO42−(aq)`) and
-*arrows*, and compares them.
-
-Both sides go through one parser. The text layer is flat (a lowered 4 and a raised 2 print
-as `SO42−`), and the MathML is flattened the same way (a script glued to its base, an
-operator between spaces, a nuclide's prescripts first), so the check never asks a reading
-to tell `Fe3+` from `Fe3 +` when the page cannot. Where the text layer breaks a formula at a
-script change (`H2 O`, `SO4 2−`, `Na[Al(OH)4 ]` before its `(aq)`) the pieces are joined; a state with
-conditions (`(aq, 1 M)`) is its state; a charge the text layer put before its formula
-(`−CH3 CO2`) does not count as a difference unless the page's signs, counted, differ too;
-the species on one side of an arrow are compared as a multiset (a fraction's numerator and
-denominator come out of the text layer in an order of their own), the sides in order.
-
-What it finds: another element or a moved count; a subscript read as a coefficient (and the
-reverse); a charge's sign flipped, dropped or added; a state changed, dropped or added; an
-arrow read as another (`→` for `⇌`), missing or extra; a neighbor word taken into a formula
-(a species the text layer lacks, or letters stuck to a formula so it is no longer one); and a
-reaction cut mid-way (species or an arrow at either end that the reading lacks).
-
-**When it runs.** Only when the text layer has evidence only chemistry has: a formula of two
-element symbols with a count (`H2O`), a state on a formula of more than one letter or with a
-count (`NaCl(aq)`, `H2(g)`), two charged species, or a charged species in a reaction. A state
-alone is not (`V(s) = I(s) Z(s)`, a Laplace transform, is mathematics), and neither is a lone
-`Na+` or `B+`; a text with a variable and a
-number that is no element (`T1`, `x2`) is mathematics, and a letter in a math italic or bold
-style (what TeX and Chromium print for variables) is never an element. Anything the parser
-cannot read is left out, never failed. Bare formulas (`HCl`, `NaOH`) and one-letter words (a
-unit, a variable) count only inside a reaction. Not for table cells (`table_step` has its own
-rules, docs/tables.md), and not when the symbol check found a strong mismatch (another
-equation).
-
-**Verdict.** As the signs check: meaning-level, review `required`, confidence scaled by 0.6
-once with the other meaning-level checks. A reviewer's edit gets the check too (`web.edit_check`), and the compare table names
-the species ("Species" rows).
-
-What it cannot see: a reading that is wrong where the text layer is as wrong (`H2O(g) → H2O(l)`
-cut to `H2O(g)` when layout's text itself stops at `H2O(g)`), a word the text layer does not
-hold (`average mass` with "mass" missing), and how a right transcription is spoken (an arrow
-read "right arrow" in an array cell is a speech defect, docs/chemistry.md). The 2026-10-21
-chemistry held-out answers are in no cache, so the check could
-not be replayed on them.
-
-## Letter-style check (equations)
-
-The text layer also says how letters are styled: layout writes a bold letter as a
-Unicode math bold one (`𝐝`), and Chromium and Word print math letters as styled code
-points (italic `𝑣`, bold `𝐯`).
-`text_layer_style_check(text_layer, mathml, regular_letters=...)` compares the styles of the
-letters both sides contain, occurrence by occurrence. It returns `None` when the text layer
-says nothing about style, a passed check on a match, and otherwise the kind of difference:
-
-- **Meaning-level** (check `equation.text_layer_style`, code `style_mismatch`, a note since
-  2026-12-05: a heuristic about a font asks nobody; confidence scaled by 0.6,
-  `MEANING_MISMATCH_FACTOR`, once even when a sign differs as well. On a letter the course's notation memory has settled, what the instructor stated,
-  the code is `course_notation_mismatch` instead, a note too since 0.5.42: bold or not is never a
-  question by itself, and the note offers the course's style. `equation_step.text_layer_style_check` makes the check, the step and a
-  reviewer's typed edit both call it):
-  - a variable whose weight changed. A variable is a one-letter token that is not the
-    label of a bold symbol: anywhere at base level, and in the sub/superscripts and
-    limits of a base that is not bold (the `𝐤` and `𝐫` of `e^{i𝐤·𝐫}`, the `𝐱` of
-    `lim_{𝐱→0}`, a sum over `𝐤`). The scripts of a bold base (`𝐝𝐟`, `𝐯𝐚𝐯𝐠`) are its
-    label, not variables. Then:
-    - a letter that is bold in the PDF read as a plain variable: a vector read as a
-      scalar (`𝛚` -> `\omega`; `𝐝 = 𝐝0` -> `\mathbf{d} = d_0`; `e^{i𝐤·𝐫}` ->
-      `e^{i k \cdot r}`). Plain occurrences in the PDF are matched to labels and words
-      first, so when in doubt it is noted;
-    - a letter known to be plain made a bold variable: a scalar read as a vector. Known
-      plain = a math italic code point, or a letter layout found, not bold, in a regular
-      font with a bold face (`Element.regular_letters`: Computer Modern CMR/CMMI, Times,
-      DejaVu, STIX, ...; docs/layout.md);
-  - a double-struck, script or fraktur letter that the text layer encodes as such (its
-    own code point: `ℝ`, `ℒ`, `𝔤`, as Chromium, Word and unicode-math PDFs write them;
-    or a TeX font that draws only that style, which layout turns into the code point:
-    MSBM, bbm and dsrom capitals are double-struck, CMSY, EUSM and RSFS capitals script,
-    EUFM and EUFB letters fraktur) read without that style: the reals read as a variable
-    `R` (`𝑥∈ℝ` -> `x \in R`), a Lagrangian read as `L`. Counted per occurrence, so in
-    an equation with both the reals and a variable R, a lost ℝ is caught, and so is a
-    variable R (known plain) read as the reals.
-- **Cosmetic** (code `style_cosmetic`; an optional note, no confidence change): every other difference: the
-  bold label of a bold symbol (`𝐝𝐟` -> `\mathbf{d}_{\text{f}}`, a bold "avg"), a bold
-  digit, alone too (`𝐝𝟎` -> `\mathbf{d}_0`; the zero vector `𝟎` read as `0`: the policy
-  keeps digits cosmetic), a style the text layer cannot show (a double-struck R from a
-  font layout does not know is a plain `R` there, so `\mathbb{R}` adds a style rather
-  than losing one; the review screen calls it "a style the PDF's text cannot show"), a lost
-  sans-serif or monospace style, and a plain letter of unknown weight made bold (a font
-  that does not mark bold says nothing).
-
-`tests/test_style_check.py` pins the cases.
-
-## Glyph checks (equations)
-
-The checks above read `Element.text`, the text layer of the equation's box. Two things that text
-cannot say are read from the glyphs themselves (`layout.line_glyphs`, kept on the element as
-`Element.glyphs`, `core.types.GlyphContext`: each glyph as its character and a one-letter style
-code). `run.py` reads them for every equation that has text (the neighbors
-of an inline equation, which is read with its line), and every check of one reading goes
-through `equation_step.reading_layer`: the step's `_evaluate`, a reviewer's edit
-(`web.edit_check.evaluate`), the review screen's table (`web.compare`) and the eval's
-"supported" test (`pipeline_eval._text_layer_supported`), so they agree about what the PDF says.
-
-**A font that names a glyph wrongly.** A journal's maths font may give "¼" for the equals sign it
-draws. A font says which character a glyph is once, for the whole file, so a wrong name is
-contradicted wherever the glyph is drawn: a stored character in whose place, between the same two
-neighbours, the readings have a sign the text layer lacks, in three formulas or more, and which more
-than half of those that have it lack, is not believed. A character that is merely missing from the
-readings is a reading's fault and asks
-(`text_layer_compare.stored_wrongly`; no list of fonts or of signs). When every formula is read,
-`equation_step.believe_fonts` replaces those glyphs with U+FFFD, the text layer's own mark for a
-glyph with no name, and makes the comparison again (`equation_step.layer_checks`, the one
-comparison: the step, this second look and a reviewer's edit share it). The file gets one note,
-`signs_misnamed`, with the number of formulas. A font whose names are exact (`GlyphContext.tex`) is
-always believed. The page reader's text-layer check asks the same question of the lines each block
-cites (`page_reader_layer_check.stored_wrongly`).
-
-**The extent.** A reading of the line goes on past the box when the math
-does: `T = 2\pi` boxed, `\sqrt{m/k}` right after it. The box's text then has fewer letters than
-the reading, and every text-layer check (symbols, numbers, case, style, signs, species) compared
-the reading with the wrong glyphs. `text_layer_compare.extend_text_layer` finds the glyphs the
-reading covers: the glyphs next to the box on its row (the region of `crop_line`, `_line_clip`,
-24 either side, nearest first) that make up exactly the letters and digits the reading has
-beyond the box's. The least such extent is the one, and the checks compare the reading with the
-box's text plus those glyphs. When the reading has a letter that no extent makes (or less than the
-box has) the box's text stands and the difference is a difference, so a wrong letter in the
-extended part is still the `symbol_mismatch` decision. Not for a reading that agrees with the box,
-and not for a display equation (its box is its own).
-
-**A box that took in too much.** The line prompt also tells the model to leave out what the box took
-in by mistake (the box `τ1 + τ2 (∼17` holds the formula `\tau_1 + \tau_2` and the start of the next
-words). The checks compare a reading with the box as it is, so such a reading fails the symbol
-check and loses confidence to the sign check: a decision, with both readings of the extent shown.
-Until 2026-12-05 a second reading that kept the first one's letters and left out only a run at
-the start or the end of the box was compared with the rest of the box (`trim_text_layer`) and
-asked under the code `box_ends`; there is no second reading of an equation to compare now (the
-main model reads first and alone), so the rule and its code are gone. Stored results keep their
-`box_ends` rows and words (`core.triage`, `web.messages`).
-
-**Letter styles from the glyph fonts.** `glyph_style` names the style of each ASCII letter from its
-font: CMMI and any italic face (and the flags) are italic, CMR and the regular faces of
-`layout._REGULAR_FACE` upright, CMBX bold, CMMIB or a face with both the bold and the italic flag
-(`LMMathItalic10-Bold`) bold italic, CMSY and EUSM capitals script, MSBM double-struck, EUFM
-fraktur; a font that says nothing (an unknown name, a symbol font, Greek letters) is no style.
-`text_layer_compare.latex_letter_styles` reads the reading's letters from its LaTeX (the MathML
-loses what the glyph says: latex2mathml writes `\mathrm{d}` as a plain `<mi>d</mi>`): a bare letter
-is italic, `\mathrm`, `\text`, `\operatorname` and function names such as `\sin` upright, `\mathbf`
-bold, `\boldsymbol`/`\bm` bold italic, `\mathbb`, `\mathcal`/`\mathscr`, `\mathfrak` as their names;
-sans-serif and monospace letters are left out. `compare_letter_styles` pairs each letter's glyphs
-with the reading's letters of the same style; a glyph of a known style left over against a letter
-of another style is a difference (a glyph of unknown style may stand for the reading's spare
-letter, so it never makes one).
-
-A difference is the check `equation.glyph_style`, code `glyph_style_mismatch`: a note since
-2026-12-05 (a style is a heuristic about a font, and the check asks nobody; it still says so on the
-review screen). It is made only when the symbols agree (`differ is False`) and the text-based style
-check has not already said `style_mismatch` or `course_notation_mismatch`. The review screen says it in a row of the compare
-table ("The d is upright in the PDF but italic in the proposal.") and a reviewer's edit gets it too.
-
-**Bold italic is written as the page has it.** `restyle_bold_italic` and the bold-letter fix of
-running text (`notation_memory.bold_letter_fix`) write `\boldsymbol{w}` instead of `\mathbf{w}` when
-the glyphs say bold italic, including fonts whose name the text layer does not call bold italic
-(Latin Modern's `LMMathItalic10-Bold`: its letters come out as plain bold code points). Without
-glyphs nothing changes.
-
-### Corrections from the glyphs
-
-Five deterministic rules after the model, none of which changes a request (so recorded answers
-replay), in `pipeline/glyph_reconcile.py`. Each fires only when the glyphs leave one answer, keeps
-the reading when in doubt (the checks above then decide), and records what it did: a failed
-warning `equation.pdf_correction` with the code of the rule (a note: the fix stays accepted, review
-"optional", and the review screen says it), and `EquationFix.model_latex`, the model's reading
-before the correction. A corrected reading goes through every check again, so a correction that is
-not the PDF's is still flagged.
-
-- **Symbol** (`glyph_reconciled`). A TeX-made PDF whose span has no unnamed glyph (no U+FFFD,
-  private use or `(cid:N)`) and every non-ASCII glyph in a TeX font (`GlyphContext.tex`, set by
-  `layout.line_glyphs` from the producer and the font names): when the letters and digits differ by
-  one pair from a closed table of lookalikes (Greek for Latin: υ/v, ν/v, ι/i, κ/k, ρ/p, χ/x, ω/w),
-  or the relations differ at one place within a group (≍ ≿ ≈ ∼ ≃ ≅, ≲ ≾, ≼ ⪯), or every
-  `\text{^}` of the reading is a `∧` of the glyphs, the glyphs' symbol is written. The symbol must
-  occur once in the reading. Two differences, an unnamed glyph or a pair outside the table: no change.
-- **Unit past the box** (`unit_dropped`, inline). The box's text ends in a digit, the reading ends in
-  one upright unit (`\text{h}`, `\ \text{m}`, `\,\mathrm{m}`) that the box does not have, and the
-  glyphs have that unit in upright type after a digit where layout's own rule
-  (`glyph_math.trailing_unit`) cuts a formula: the author set it outside the dollar signs, and the
-  line-context reading had put it back.
-- **Slash** (`slash_kept`, inline). The reading is one `\frac{A}{B}` (a sign aside), the box's text has
-  one slash, layout found no fraction bar in the box, and the letters and digits of A and B are those
-  on each side of the slash: it is written `A/B`, with the parentheses the glyphs show.
-- **Equation number** (`number_dropped`, display). The reading ends `, (N)` or `\quad (N)`, or starts
-  `(N) \qquad`, and the glyphs have `(N)` at that edge of the box half a font size or more (the printed labels stand 0.7 em off) from the
-  rest of its row (`GlyphContext.labels`, `glyph_reconcile.edge_labels`): it is taken out and becomes
-  `Element.equation_label` when that is empty. `f(1)` at the end of a formula has neither the
-  separator nor the gap.
-- **Styles** (no note, like `restyle_bold_italic`). A capital the glyphs draw in an RSFS or EUSM face
-  (`GlyphContext.scr`) is written `\mathscr`, CMSY's stay `\mathcal`; and a table's math cell
-  gets `restyle_bold_italic` against the PDF cell it stands on (`table_step.restyle_cells`), as the
-  crop path always had: `\bm g` in a cell was `\mathbf{g}`.
-
-### Edges and faces the reading gets from the text layer
-
-Two corrections of the model's LaTeX, applied after `clean_latex`, deterministic, so a recorded answer
-replays to the same result:
-
-- **A bracket or mark that is the neighbor's** (`drop_neighbour_brackets`, `drop_neighbour_marks`; inline equations
-  only). The crop of an inline formula is padded by 2 pt and takes in half of the parenthesis or hyphen
-  beside it ("(x = 0.9)", "(k-1)-regular"), which the model then writes. The run's own text layer says what the
-  run holds: a pair of parentheses around the whole reading goes when the text layer has none (a tuple keeps its
-  pair), an unmatched `(` or `)` at an edge goes when the text layer has fewer than the reading, a
-  trailing `\text{-}`, `-` or `\cdot` and a leading `\text{-}` go when the text layer has fewer dashes or dots. Only
-  punctuation: a letter or digit that is not in the text layer is what `text_layer_symbols_differ` already asks about.
-- **A trailing sentence mark** (`strip_trailing_punctuation`, mirrored in `web.edit_check`; inline equations only).
-  The paragraph keeps the mark after an inline equation's marker, so a mark the model also transcribes
-  is stripped from the reading. The inline equation prompt (`equation.md`, rule 9: keep the punctuation
-  that is part of the image) agrees with it.
-- **Bold italic** (`restyle_bold_italic`). `\mathbf{x}` becomes `\boldsymbol{x}` when the PDF draws `x` in a bold
-  italic font (the text layer has the bold-italic code point and no upright bold one for that letter; layout:
-  `CMMIB`, newtx's `bmi`, Nimbus `MediItal`, any `BoldItalic`). A crop shows a bold vector as bold and the model
-  writes `\mathbf`; `\bm` and `\boldsymbol` are what the author typed (62 equations of the development set).
-
-**A formula the PDF draws as outlines** (OpenStax, whose MathJax draws each glyph as a filled path) has no
-text to compare with: it is read as a picture, with the note `equation.no_text_layer`.
-
-## Sign and relation check (equations)
-
-The symbol check compares letters, digits and Greek letters, so before pipeline 0.3.0 a
-dropped or flipped sign was accepted with nothing to review (`e^{-λt}` read as
-`e^{λt}`, `a = -9.8` read as `a = 9.8`, `x ≤ 1` read as `x < 1`). Harish's decision
-(2026-10-08): sign and operator differences are meaning-level and need a decision.
-`signs.compare_signs(text_layer, mathml)` compares the sign and relation tokens of the
-text layer with those of the MathML, as multisets per class (order is not compared):
-
-| Class | Glyphs folded into it |
+# From a read page to decisions
+
+What happens to a document between the page reader's answer and the finished HTML: the order of
+a conversion, how equations and figures are checked, and what makes the app ask a person.
+How a page is read is in [page-reader.md](page-reader.md), tables are in [tables.md](tables.md), the
+file that comes out in [output.md](output.md). The detail of each check is in the docstring
+of its module; this page says how they fit together and what must not change.
+
+## The order of a conversion
+
+`pipeline/run.py`, `convert_pdf`. A LaTeX or Word file takes another way ("Word and LaTeX files").
+
+1. **Facts.** `layout/page_facts.py` says what each page is and which pages the page reader takes.
+2. **Reading.** `page_reader_pass.read_pages` reads those pages. A page that could not be read is kept
+   as a picture with the words the PDF stores, and the pages kept for one reason are one decision.
+3. **Comparison with the file.** What the reader wrote is held against the page's own text
+   (`page_reader_layer_check`), then paragraphs and lists cut by a page end are joined (`page_joins`).
+4. **Steps.** Equations that still need a reading and figures of a source file go to
+   `equation_step` and `figure_step`, in a thread pool (`MODEL_CONCURRENCY`).
+5. **The whole document.** Characters a font stores wrongly ("Glyph checks"), then decoration, then
+   the tiers and labels of the decisions (`core/triage.py`).
+6. **Assembly.** `assemble.render_html` writes the file, and a check looks for text of the pages that is
+   not in it. With `FEATURE_SECOND_LOOK` on, a second look at the finished pages may add decisions.
+
+Things that hold, whatever you change:
+
+- **Pictures are cut on the calling thread.** PyMuPDF is not thread-safe; only model calls are in the pool.
+- **`believe_fonts` comes after every formula has a reading.** It needs the readings of the whole document.
+- **The page is rendered again after anything that adds a decision**, so the file and the review agree.
+- **A step that raises costs one item, not the document**: its fix is FAILED with `internal_error` (or
+  `crop_error`), the picture stays and a person is asked. A configuration error stops the run.
+- **At a spending limit nothing more is sent.** The rest is FAILED with `budget_<scope>`, the
+  document is still assembled, and the result says what stopped it (`stopped_by`).
+- **Paid answers are used once.** Identical questions in one document are asked once
+  (`_SharedAnswers`). The web app also keeps usable answers for a rerun (`_CachedClient`), keyed by
+  everything that was sent, so a changed prompt or picture is a new question.
+- **A progress callback that raises ends the run.** Cancelling works that way.
+
+## Word and LaTeX files
+
+`source/convert.py`. The upload is unpacked into a private temporary folder. LaTeX is read by LaTeXML
+and Word through pandoc, both in a sandbox (docs/security.md), and LaTeX one file at a time.
+Text, equations and tables come from the file, so no model reads them; only figures go to a model,
+in `figure_step`. Every element has page 0, because there are no pages.
+
+A source that cannot be read whole fails with a code and nothing partial is kept: a document with a hole
+nobody was told about is worse than none. A result made this way always carries the notice
+`source_not_compared`, because there was no printed page to compare it with.
+
+## Equations
+
+### Which equations are read again
+
+On a typed page the reader's LaTeX is used as it is, if it converts. It was read with the
+page's text beside it and is compared with that text afterwards. The equation step
+(`equation_step.transcribe`) reads a picture of one equation in these cases:
+
+| Case | What the step's reading does |
 |---|---|
-| minus | U+2212, ⁻ ₋ ➖; ASCII `-`, the hyphens U+2010 and U+2011, the en dash, the small and fullwidth hyphen-minus when they act as a minus (below) |
-| plus, plus-minus, minus-plus | `+` (and its super/subscript, small, fullwidth and heavy forms); `±`; `∓` |
-| relations | `=` (and its forms, plus ≐ ≔ ≜ ≝ ... which TeX may print as a mark over `=`), `≠` (TeX's negation slash over `=` composes to it), `<`, `>`, `≤ ⩽ ≦`, `≥ ⩾ ≧`, `≪`, `≫`, `≮ ≯ ≰ ≱`, `≈`, `≉`, `∼` and ASCII `~`, `≁`, `≃`, `≅`, `≡`, `≢`, `∝`. Relations TeX stacks from two glyphs count as one: `\cong` prints as `∼=` (Computer Modern, lmodern, mathptmx, fourier) and folds to `≅`; `\models` prints as `\|=`, which cannot be told from Chromium's `\|𝑥\|= 1` (no space before a relation), so an `=` straight after `\|` is uncertain |
-| arrows | `→ ⟶ ↦ ⟼`, `← ⟵ ↤`, `↔ ⟷`, `⇒ ⟹`, `⇐ ⟸`, `⇔ ⟺`. TeX draws long and extensible arrows as a shaft of minus or `=` glyphs glued to a head (`\longrightarrow` `−→`, `\Longrightarrow` `=⇒`, `\overrightarrow{AB}` `−−→ AB`, `\longleftarrow` `←−`): the head is an arrow and the glued run is uncertain (below). Two heads joined by a shaft (`⇐⇒`, `←→`) are one two-way arrow, and newtx's `\mapsto` (`↦→`) is one `↦`. ASCII digraphs in typed text (`->`, `=>`, `<=>`; `>=` and `<=` are `≥`, `≤`; `+/-` and `-/+` are `±`, `∓`) are folded the same way on both sides: in the text layer, in `<mtext>` and across adjacent `<mo>` (a symbol-by-symbol transcription writes `<mo>&gt;</mo><mo>=</mo>`). The gold set uses `→` only, as a vector accent |
-| products | `×` `⨯` and `·` `⋅` `∙`: compared only for a dot product read as a cross product (below) |
+| A display equation on a page with no text of its own (scan, photo, handwriting) | It checks the reader's reading. Agreement passes the check `equation.page_reading`; disagreement is a required decision that shows both (`reader_crop_mismatch`) |
+| A display equation whose LaTeX does not convert | It is the reading |
+| A region a reviewer marks as an equation, or a table cell with maths (`web/reread.py`) | It is a proposal. The cost is reserved first, against the job's and the day's limits |
 
-**Certain or uncertain.** Each side counts each class as an interval [certain, certain +
-uncertain], and a class differs only when the two intervals do not meet. A sign the PDF
-certainly has and the transcription lacks is always caught; an ambiguous glyph only
-widens an interval, so it can never make a flag on its own.
+Agreement counts only when the page was read by a different model (`Element.page_model`). One model
+reading one picture twice makes the same mistake twice.
 
-- Text layer: a hyphen or en dash directly between two letters or digits
-  (`time-dependent`, `1–3`, TeX's `1--3`, `C-14`) may be a word hyphen or a range, so it
-  is uncertain; anywhere else it is a minus (`a = -9.8` typed as plain text, Word's
-  ` – ` with spaces). Except a single hyphen with a digit after it and a digit or a
-  single lowercase letter before it: typed math without an equation editor flattens
-  `10<sup>-19</sup>` to `10-19` and `m s<sup>-2</sup>` to `m s-2`, so that is a minus.
-  Figure dash, em dash and horizontal bar are uncertain (Chromium prints `\overline` as
-  U+2015). A run of minus or `=` glyphs glued to an arrow head is one uncertain minus
-  (or `=`): a shaft, or a real sign touching the head (`OB −−→ OA` is a minus and an
-  arrow over `OA`, `x ←−1` is `x \gets -1`). One exception: a single U+2212 touching a
-  `→` that its letter follows at once, after an operator, an opening bracket or nothing
-  (`= −→𝑥`), is Chromium's minus before a vector arrow, so it is certain. A glyph the
-  PDF cannot name (private use, U+FFFD: old Symbol and MT Extra fonts put operators
-  there) may be any sign: it raises every upper bound by one. Except the pieces of
-  extensible braces, brackets, parentheses, integrals and radicals that pdfTeX writes at
-  Adobe's private-use code points (U+F8E5-U+F8FE; a cases brace is five of them): no
-  sign, and the two arrow extenders among them widen the arrow classes only. A relation
-  directly beside a private-use glyph may have a negation slash over it (KaTeX prints
-  `\neq` as `=` under its `\not` glyph, U+E020), so it counts as that relation or its
-  negation.
-- MathML: `<mo>`, `<mi>` and `<mn>` are math, so their signs are certain, including a
-  minus inside `<mn>` and an ASCII hyphen in `<mo>` (latex2mathml writes `±`, `⩽`,
-  `⟹` and, for `\sim`, an ASCII `~` as `<mi>`). An accent (the `<mo>` script of `<mover>`/`<munder>`:
-  `\vec`'s arrow, `\tilde`'s `~`) is uncertain: Chromium prints it as a standalone `→`,
-  TeX as a combining accent or not at all. The bar of `\overline` and `\underline`
-  (U+2015 in an accent) is no sign at all: TeX draws a rule. A relation after
-  latex2mathml's `\not` (a zero-width slash) is that relation or its negation: TeX
-  composes the two into `≠`, Chromium prints them apart. In `<mtext>` a hyphen between
-  letters or digits is skipped (`\text{time-dependent}`); any other sign there is
-  uncertain.
+An inline formula always takes the page reader's LaTeX. One that does not convert stays in the text as LaTeX in
+square brackets, and asks (`inline_math_invalid`).
 
-**Left out, and why.**
+### The question
 
-- Multiplication style is ignored, not even an optional note: `×`, `·` and
-  juxtaposition are the same multiplication for numbers and scalars, the text layer
-  cannot show juxtaposition at all, and units in text mode (`\text{N·m}`) put a dot on
-  one side only, so notes would be noise and would buy main-model calls for nothing.
-  The exception is a vector product: when the text layer shows a `×` or `·` with a
-  vector on both sides (skipping spaces and brackets, and a unary minus after the sign),
-  a `×` that became a `·` (or the reverse) is meaning-level (`𝐯 = 𝛚 × 𝐫` read as
-  `\mathbf{v} = \boldsymbol{\omega} \cdot \mathbf{r}`, `𝑊= →𝐹· →𝑑` read as
-  `W = \vec{F} \times \vec{d}`). A vector is a bold letter or a letter with a vector
-  arrow next to it, a space between at most: Chromium's standalone `→` (before the
-  letter, or after it for some letters: `𝜔→×`) or TeX's combining U+20D7 (before the
-  letter in every font measured: `=⃗F ·⃗d`). A mapping arrow is a `→` too, so after the
-  sign a letter with a `→` after it counts only when no operand follows the arrow
-  (`𝑔:𝑋→𝑌× 𝑍→𝑊` is no vector product). A dropped sign between vectors is not flagged:
-  it may be a scalar times a vector. An ASCII letter `x` is never a times sign (it is a
-  letter, so the symbol check sees it).
-- Division: `/`, `÷` and a fraction bar are the same operation, and fraction bars are
-  drawn lines that never appear as text, so `a/b` and `\frac{a}{b}` cannot be compared.
-- Brackets, bars and fences (out of scope), primes, accents other than arrows,
-  invisible operators (U+2061-U+2064, never printed), set relations (`∈`, `⊂`) and
-  every other operator.
+The main model (`settings.model_for("equation")`) is asked first and once. If the service gives no
+answer, the fallback model is asked; its answer stands as a note, or as a decision
+(`fallback_not_reread`) when nothing else holds it.
 
-**When it runs.** Only when the symbol check ran (the text layer has at least one
-letter or digit) and found no strong mismatch: a text layer whose letters disagree with
-the transcription (garbled, or another equation) is no evidence for its signs either.
-And only when the text layer shows at least one compared token (a lone variable, or a
-font whose operators all came out unnamed, says nothing). Then the check
-`equation.text_layer_signs` (severity warning) passes or fails with code
-`sign_mismatch`.
+It gets the picture and about 600 characters of the text around it, marked as document text and not as
+instructions. **It never gets the characters the PDF has for the equation**: they are what its answer is
+checked against, and a model that has seen them repeats their errors.
 
-**Verdict.** A failure is meaning-level: the fix needs a decision (review `required`),
-the confidence is scaled by 0.6 (`MEANING_MISMATCH_FACTOR`, applied once when a style
-mismatch is there too, so a 0.95 answer stays a 0.57 proposal instead of falling below
-the abstain bar).
+LaTeX from a model or a person always goes through `equation_step.read_latex` before
+anything else. It writes chemistry (`\ce`) out as plain LaTeX and removes wrappers.
 
-**Measured (2026-10-08).** Replayed on every recorded real answer with a text layer: 636
-answers, 134 distinct (text layer, MathML) pairs, from the equations task (runs 1-3,
-the final run and the three triage runs), the document task (three triage runs and a
-partial one, with layout re-run on the page PDFs to confirm today's `Element.text`),
-both converts (OpenStax 2.1, the LaTeX handout) and the committed demo. The check ran on
-88 pairs (the other 46 have no sign in the text layer) and fired on none: no new
-required decision on real outputs. On the same 88 real text layers, every synthetic sign
-error was caught: a dropped minus 45/45, minus to plus 45/45, `=` to `<`, `≤` or `≈`
-146/146 each, `+` to `±` and a dropped `+` 9/9 each; `×` to `·` was flagged 2/13, the
-two vector products (the handout's `𝛚 × 𝐫`), not scientific notation. Tests:
-`tests/test_sign_check.py` (synthetic flips and non-flips, the LaTeX fixtures' CMSY
-minus signs, the Chromium fixtures, and a course page printed by Chromium, `browser`).
+### Making MathML
 
-**Vector arrows.** Chromium prints a `\vec` arrow as a standalone `→`, which counts as
-an arrow in the text layer, while the transcription's accent arrow is uncertain. So an
-arrow the transcription drops (a vector read as a scalar, like a lost bold) fails the
-check, and so does an arrow vector written in bold instead (`\mathbf{s}` for `→𝑠`):
-the prompt asks for `\vec` for arrows, so a person confirms the notation. The one arrow
-vector in the recorded answers (gold 2.2 eq-008) was written `\vec{s}`. TeX prints the
-accent as a combining arrow, which is not a token (it only marks a vector operand of a
-product).
+`pipeline/validate.py`. MathML is made in one place, `safe_latex_to_mathml`, for equations, table cells
+and review edits, so all of them are held to the same rules:
 
-**Review of the check (2026-10-08).** A review printed equations with Tectonic (Computer
-Modern, lmodern, newtx, mathptmx, unicode-math, fourier, libertinus, stix2), Chromium,
-KaTeX and LibreOffice, and found right answers flagged (a real minus touching an arrow
-head deleted, `\cong`, `\models`, newtx's `\mapsto`, KaTeX's `\neq`, typed `>=` written
-symbol by symbol, `+/-` as `\pm`) and wrong answers accepted (a minus before a Chromium
-vector arrow, a dropped minus hidden by `\overline`'s bar, `10-19` read as `10^{19}`, an
-added sign hidden by brace pieces, a dot product of arrow vectors read as a cross
-product). On the review's 429 right answers the check now flags 6 (57 before); none of
-the 6 is a sign the check reads wrongly (three are inline math inside a hyphenated word,
-`non-𝑥`, where layout puts the word hyphen in the equation; two are typed lines layout
-cuts short, which `symbol_mismatch` flags too; one is `\not\approx`, which validation
-refuses). Wrong answers caught: 51/52 (43 before). Arrow-vector products (25 equations,
-the same 8 TeX setups and Chromium, × and · swapped one at a time): 111/180 caught (0
-before), and 0 of 90 swaps of a scalar product next to an arrow flagged. Each fix has a
-regression test in `tests/test_sign_check.py`, among them the LaTeX fixture
-`vectors_relations.tex` (arrows over points, `\gets -1`, `\cong`, `\models`, `\vec`
-products). Real replay after the fixes: still 0 flags on the 636 answers.
+- `check_latex` accepts a list of known commands and refuses everything else. The converter
+  (latex2mathml) copies a command it does not know as text, turns some into attributes, drops what follows a
+  `%`, and does not escape `\text`. None of that raises an error, so an unknown command must not reach it.
+- `check_mathml` checks the result: known elements only, the right number of children, no
+  leftover LaTeX, no empty token, no lost row.
 
-**Limits.** Counts, not positions: a minus moved to another term (`x_f - x_0` read as
-`x_0 - x_f`, or `e^{-x}y` read as `e^{x}(-y)`) keeps every count, and in an equation
-with a vector product a × that became a · anywhere counts as the swap. Signs inside
-`\text{}` only widen ranges. Missed on purpose, because the text layer cannot tell:
+To allow a new command, add it to the lists in `validate.py`; the conversion test then covers it.
 
-- An ASCII hyphen between two letters (`x-y`, and the flattened exponent `e-kt` of
-  `e<sup>-kt</sup>`) has the shape of a label's hyphen (`k-e`, `x-axis`), so a dropped
-  minus there is missed. Counting it as a minus when a single letter stands on either
-  side would catch `e-kt`, but on 84 plausible transcriptions of 12 equations with
-  hyphenated labels (`C-14`, `U-235`, `p-value`, `2-D`) it added 21 flags, 16 on answers
-  the symbol check passes; the digit rule above adds 2, both on answers the symbol check
-  flags already.
-- A minus touching a TeX arrow head (`OB −−→ OA` read as `\overrightarrow{OB}
-  \overrightarrow{OA}`, `x ←−1` read as `x \gets 1`): the glued run may be the shaft.
-- U+FFFD stays any sign: Tectonic writes brace pieces there, but newtx writes `\cong`
-  and vector accents there too, so an added sign in a Tectonic cases equation is missed.
-- KaTeX's `\neq` is `=` under a slash glyph, so `=` and `≠` cannot be told apart there.
-- Vector products the text layer does not show as one: newtx's arrow (U+FFFD), the arrow
-  of a vector that starts a TeX equation (lost from the text layer), a vector with a
-  subscript before the sign (`→𝐹12 · →𝑑`), `\overrightarrow{AB}`, and inline math
-  that layout cuts at the dot.
+### Comparing with the PDF
 
-## The page reader's reading and the second reading (equations)
+`equation_step.layer_checks` compares a reading with the characters the PDF has under the equation. The
+same function checks a reviewer's typed edit, so both see the same warnings.
 
-On a page the page reader read, `Element.page_latex` is the reader's reading of each display and
-inline equation. The equation step reads the crop as always and then compares the two readings as
-symbol streams (letter weight left out):
-
-- they agree and every check but a note passed: the confidence is lifted to 0.9
-  (`equation.page_reading`); a main-model reading is accepted at its own confidence. A fallback
-  answer is spared the main model's reading only when the page reader's reading was made by
-  another model than the one that gave the fallback answer (`Element.page_model`), so a cheap
-  fallback answer the cheap reader agrees with still asks (`fallback_not_reread`);
-- they disagree: nobody is left to ask, so the fix is a required decision
-  (`equation.page_reading` / `page_reading_mismatch`);
-  (on a page the page reader built, with no text layer, the reader's reading is the proposal and the
-  crop's the second reading shown beside it: `equation.page_reading` / `reader_crop_mismatch`);
-- layout found the span and the reader did not: unchanged (the confidence is not lowered for it).
-
-Agreement never overrides a text-layer check.
-
-## Course notation (equations)
-
-For a job converted for a course with notation entries
-(docs/web.md "Courses and notation"), the worker puts the course's `NotationEntry` list in
-the run's `ConversionOptions` and the equation step reads it with `options.current()`
-(`pipeline/notation_memory.py`). Without entries nothing below
-happens and every request is as before (same prompt, same version, same context).
-
-- **Hints.** The model gets the list as a fenced block at the start of the untrusted
-  context, never in the instructions: `[course notation: ...]`, one line per entry with
-  the styled letter, its words and LaTeX, and its meaning (`𝐝 (bold d, \mathbf{d}):
-  vector`), at most 24 entries and 700 characters. The instructor's own spelling and note
-  are not sent. The prompt is `equation_notation.md`: `equation.md` plus a section saying
-  the list is data, settles only what the image leaves unclear (is this letter bold?),
-  and never makes a letter bold or adds a symbol because the list mentions it; a course
-  can use a letter both ways. Its version is recorded on
-  every call that used it.
-- **Evidence for the style check.** The letter-style check stays the authority. One case
-  is added (`text_layer_style_check(..., course_bold=...)`): when the text layer shows no bold
-  at all (a font that does not mark it), a letter the course writes bold, not known
-  plain there, read as a plain variable and bold nowhere in the transcription, is the
-  meaning-level difference, `course_notation_mismatch` (an optional note). A letter
-  the course also lists plain (a plain v for speed beside a bold v for velocity) is no
-  evidence. When the text layer shows any bold, it alone decides, as before. The review
-  card says why: "The PDF's text does not show which letters are bold, and the proposal
-  has a plain d".
-- **Speech.** A bold letter the course calls a vector or matrix reads by its meaning:
-  "vector d" for a bold d, "matrix capital A" for a bold A (`mathml_to_speech(mathml,
-  readings=...)`). Other meanings keep the style words ("double-struck capital R"). The
-  speech is the review screen's reading aid; the output keeps MathML only.
-- **Bold letters in prose.** An inline equation layout made from one bold letter in
-  running text (docs/layout.md "Bold letters in prose", reason `bold letter in prose`)
-  gets its fix here without a model call (`notation_memory.bold_letter_fix`):
-  `\mathbf{a}` for a Latin letter, `\boldsymbol{\omega}` for a Greek one, through the
-  usual validators and speech, ACCEPTED at 0.95 with check `equation.bold_letter` and
-  review "none". This needs only the flag, not a course. Anything else (two letters, a
-  plain letter, a letter without the reason) goes to the model as before.
-
-The required decision for bold evidence is worth it only where a course writes a letter one way; the
-course page asks instructors to add both forms when they use both.
-
-## Validators and codes
-
-All validators return one `Check` per rule, passed or failed, so the review screen can
-show what a fix passed. Failures carry a category code and never the offending text.
-Error-level failures block ACCEPTED (and make LaTeX or alt text unusable); warnings only
-send the fix to review.
-
-### `check_latex(latex)`
-
-| Check name | Code | Severity | Fails when |
-|---|---|---|---|
-| `latex.not_empty` | `empty` | error | blank input (returned alone) |
-| `latex.length` | `too_long` | error | more than 2000 characters |
-| `latex.balanced_braces` | `unbalanced_braces` | error | unescaped `{`/`}` do not balance |
-| `latex.balanced_environments` | `unbalanced_env` | error | `\begin`/`\end` missing, mismatched or nameless |
-| `latex.no_math_delimiters` | `math_delimiter` | error | an unescaped `$` remains after cleanup |
-| `latex.no_comments` | `comment` | error | an unescaped `%`: latex2mathml (like TeX) drops the rest of the line, so `x = 50% + y` would become `x = 50` |
-| `latex.no_forbidden_commands` | `forbidden_command` | error | file, shell, macro or link commands: `\input \include \write \immediate \openout \read \def \gdef \edef \xdef \let \newcommand \renewcommand \providecommand \newenvironment \DeclareMathOperator \catcode \csname \expandafter \href \url \usepackage \documentclass \special \includegraphics \verb \class \style \htmlClass ...` |
-| `latex.allowed_commands` | `unknown_command` | error | any control word or symbol not in the allowlist |
-| `latex.allowed_commands` | `unsupported_ce` | error | a `\ce{...}` the chemistry subset could not write out (`pipeline/chem.py`); it is the only unknown command |
-| `latex.allowed_environments` | `unknown_environment` | error | an environment other than `array matrix pmatrix bmatrix Bmatrix vmatrix Vmatrix cases aligned align align* gathered split` |
-| `latex.command_arguments` | `bad_argument` | error | `\hspace` without a braced, non-negative dimension (`x \hspace y` would become `<mspace width="y">` and lose the `y`); `\not` before a command that is no relation, arrow or letter (`\not\frac{a}{b}` would become a stray slash) |
-| `latex.no_control_characters` | `control_character` | error | a control character other than a newline (form feed, tab, backspace and the rest of C0): a backslash a JSON string ate, so `\frac` arrives as a form feed and `rac`; refused, never stripped. LaTeX from a `.tex` or Word source or typed by a person has its tabs, form feeds and CR line ends made white space first (`tex_white_space`) |
-| `latex.plain_text_arguments` | `markup_in_text` | error | `<`, `>` or `&` in the argument of `\text \textrm \textbf \textit \textsf \texttt \textnormal \textup \mbox` (latex2mathml copies that argument into its XML unescaped, so it would become markup) |
-
-What is allowed (`validate.is_allowed_command`) covers Greek letters, binary operators,
-relations, arrows, common symbols, large operators, function names, spacing, sizing and
-delimiters, accents (`\vec \hat \bar \dot \ddot \tilde \overline \underline
-\overrightarrow ...`), fonts (`\mathbf \mathrm \mathit \mathcal \mathbb \boldsymbol \text
-\textrm \textbf \operatorname ...`) and structures (`\frac \dfrac \tfrac \sqrt \binom
-...`). A test converts every allowed command with latex2mathml and fails if any of them
-comes through unconverted, so the allowlist cannot drift from what the converter
-supports. `\arg` is left out for that reason. A negated relation is allowed in either
-spelling: `\not` before a relation or arrow (`\not\in`, `\not=`, `\not\equiv`) and the `\n...` commands
-(`\nleq`, `\nless`, `\ngeq`, `\nsubseteq`, `\ncong`, `\nsim`, `\nparallel`, `\nrightarrow`, ...). The tree
-shape joins the two into the one negated sign (`mathml_shape.shape_general`): the Unicode character
-where there is one (`≠ ∉ ≰ ⊄`), the relation and U+0338 otherwise. `\not` before one letter
-(`\not p`, `\not\partial`) is Feynman's slash, as `\slashed{p}` is, and before a group of more
-(`\not{p+q}`) a stroke through it, as `\cancel` is.
-`\textbf` of one letter is baked to a bold letter before the conversion (`\textbf{F}` is "bold
-cap F", not the text "F").
-
-Before checking, the equation step removes wrappers the prompt forbids but models still
-add: `$...$`, `$$...$$`, `\[...\]`, `\(...\)`, `equation` environments,
-and a trailing `\\` (`equation_step.clean_latex`). It also escapes every bare `%` as
-`\%` (`validate.escape_percent_signs`): in one transcribed equation a `%` is a percent
-sign, never a comment. None of this changes the mathematics. Other callers of
-`check_latex` (for example a reviewer's LaTeX edit) get `comment` for a bare `%`.
-
-The same step writes out the LaTeX the converter does not take (`pipeline/latex_spellings.py`, one
-table). A command that only changes the looks goes: a size, `\displaystyle`, `\color`,
-`\textcolor`, `\phantom` (a space), `\smash`, `\tag`, `\label`, `\nonumber`. Another spelling
-becomes the one that converts and is spoken right: `\cancelto`, `\prescript`, `\ket`, `\bra`, `\SI`
-and `\qty` with a unit in letters, `\genfrac` for a plain fraction or a binomial, `smallmatrix`,
-`dcases`, `rcases`. The rest is refused as before: `\sideset` (its marks have no right MathML
-here), `\SI` with unit macros, `\genfrac` with other brackets.
-
-Chemistry: the prompt asks for mhchem, `\ce{...}`, for chemical species, and
-`equation_step.read_latex` (`expand_ce`, then `clean_latex`; used on every LaTeX path, see
-[chemistry.md](chemistry.md)) writes each `\ce` out as plain LaTeX (`pipeline/chem.py`, a tested
-subset) before `clean_latex` and the checks; one outside the subset is left as it is and
-`check_latex` refuses it (`unsupported_ce`). `clean_latex` does not convert, because the proof
-applies it to the chatbot arms' recorded LaTeX. See [chemistry.md](chemistry.md).
-
-### `safe_latex_to_mathml(latex, display)`
-
-1. Refuses input over 2000 characters.
-2. Rewrites `aligned`, `align`, `align*`, `split` and `gathered` to
-   `\begin{array}{...}`: right/left alternating columns (`rl`, `rlrl`, ...) sized to the
-   widest row's top-level `&` count (ampersands inside nested matrices or braces are not
-   counted); `gathered` becomes centerd columns. Optional `[t]` positions are dropped.
-3. XML-escapes `<`, `>` and `&` in the spans latex2mathml copies verbatim (text-command
-   arguments and `\verb`, located with latex2mathml's own tokenizer pattern). Its
-   serialiser unescapes `&lt;`, `&gt;` and `&amp;` across the whole output, so without
-   this `\text{</mtext><mphantom>...}` would become real elements.
-4. Converts with latex2mathml.
-5. Parses the result with defusedxml, sets `display`, and unescapes `\%`, `\_`, `\#`,
-   `\$` in `<mtext>` (latex2mathml leaves the backslash in text mode).
-   Then, on the tree, the repairs a reader needs: a charge
-   or a count on its element symbol, arrows as operators, and the screen-reader shape
-   (`mathml_shape.shape_general`: the degree sign, overline and underline, labeled arrows;
-   `chem_mathml.shape_chemistry`: one `mi` per element symbol, states, nuclides, and
-   `intent` on `<math>` for a formula or reaction on its own; docs/chemistry.md, "MathML shape"),
-   then `mathml_shape.normal_form` as the last step: bold letters, function names and the
-   function application after one that takes an argument, plain digits, the prime, the
-   aligned-rows record of every table (docs/output.md, "Shape for screen readers").
-6. Re-serialises with `serialize_mathml`, which writes one MathML `xmlns` on the root and
-   refuses (`UnsafeMathMLError`, message = the code) any tree that fails the allowlist
-   rules of `check_mathml`: an unknown element or attribute, markup inside a token, a
-   nested `<math>`, or nesting deeper than 200.
-
-The output is therefore safe to insert into HTML even for a caller that skips
-`check_latex` and `check_mathml`. Any failure raises `LatexConversionError` with a
-content-free message (the converter's own message, which quotes the input, is dropped).
-Inputs so deeply nested that the converter recurses too far fail the same way.
-
-**Names.** Before step 2, `pipeline/operator_names.mark_names` cuts each `\operatorname`
-argument that spells a name out of the LaTeX and puts letters latex2mathml's tokenizer accepts in
-its place; after step 4 `restore_names` writes the name into that token. It reads a command
-where the library does: `\operatorname` only after an even run of backslashes, nothing inside a
-text argument (`\text`, `\textrm`, `\mbox`, `\hbox`, `\tag`, ...), `\verb` or a comment, and a
-name goes back only into the `<mo>` the library wrote for the command. The placeholder is
-`qzxjkvwq` and the name's number in letters. A marked name that does not come back exactly once,
-or a placeholder left anywhere in the output, raises `LatexConversionError`. The same even-run
-rule applies to the rewrites of `\mathbf` letters and of `\operatorname` function names
-(`_BOLD_LETTER`, `_OPERATOR_NAMES`): `operator_names.text_spans` is the one rule for what is
-text (a comment, `\verb`, the argument of a text command), and `mark_names` and
-`validate._rewrite_*` both use it, so `\text{\arg}` and `\text{\textbf{F}}` stay as written.
-An empty `\operatorname{}` is kept as written, so the library leaves an empty `mo` and
-`empty_token` says so (`\operatorname*{}_x f`).
-
-**Rows.** Before step 2 `fill_empty_last_cells` puts `{}` in a last cell that is empty (after an
-`&` that ends a row, in `matrix`, `cases`, `aligned`, `array` and the rest), because latex2mathml
-drops that row without a word. `check_mathml(mathml, latex)` counts the rows the LaTeX wrote
-(`mathml_row_counts`, from the same scan) against the `mtr` of each `mtable`, in document order,
-and fails `lost_row` when the MathML has fewer. Every caller that has the LaTeX passes it
-(`equation_step`, `table_step`, `notation_memory`, `web/compare`,
-`web/edit_check`).
-
-### `check_mathml(mathml, latex=None)`
-
-| Check name | Code | Fails when |
+| Compared | Code | Asks? |
 |---|---|---|
-| `mathml.size` | `too_large` | more than 100,000 characters or 5,000 elements |
-| `mathml.well_formed` | `not_well_formed` / `forbidden_xml` | not XML; or a DTD, entity declaration or external reference (defusedxml refuses them, so entity expansion attacks never run) |
-| `mathml.root` | `wrong_root` / `missing_namespace` / `nested_math` | the root is not `<math>` in the MathML namespace, or a `<math>` appears below the root |
-| `mathml.known_elements` | `unknown_element` | an element outside MathML Core plus common presentation elements (no `maction`, no `mglyph`, nothing from another namespace) |
-| `mathml.safe_attributes` | `unsafe_attribute` / `unknown_attribute` | `href`, `src`, `style`, `class`, `id`, `on*`, any namespaced attribute, or a value containing `javascript:`, `data:`, `url(` or `<`/`>` (unsafe); any other attribute outside the layout allowlist, such as `mathcolor`, or the MathML 4 speech override `arg` (unknown); `alttext` is allowed on the root only; `intent` is allowed on the root only and only with the value `:chemical-formula` or `:chemical-equation` (any other value, or `intent` anywhere else, is unsafe) |
-| `mathml.token_content` | `markup_in_token` | an element inside `mi`, `mn`, `mo`, `mtext` or `ms` (other than `malignmark`); browsers parse children of `<mtext>` as HTML |
-| `mathml.depth` | `too_deep` | nesting deeper than 64 (measured without recursion) |
-| `mathml.structure` | `bad_arity` | `mfrac`, `mroot`, `msub`, `msup`, `munder`, `mover` without 2 children, or `msubsup`, `munderover` without 3 (latex2mathml turns `\frac{a}` into a one-child `mfrac`) |
-| `mathml.structure` | `empty_token` | an `mi`, `mn` or `mo` with no text (a name the converter dropped; it takes precedence over `empty_argument`). Not empty on purpose: a null delimiter (`\left.`, `\right.`: an `mo` with `fence` or `stretchy` true), the base of a script (`{}^{14}C`, `x'`), and a token that is only no-break spaces (MathML collapses ASCII whitespace only) |
-| `mathml.structure` | `lost_row` | with the `latex` the MathML was made from: a table has fewer rows than the LaTeX wrote (latex2mathml loses the last row when its final cell is empty; the writer fills it first, so this is loud when something else drops one) |
-| `mathml.structure` | `empty_argument` | a fraction, root or script with an empty part (`\frac{}{2}`, `\sqrt{}`, `x^{}`, an empty base): the part of the equation that was read is missing, and a reading of the rest would say a different equation |
-| `mathml.converted` | `unconverted_command` | LaTeX left in a token (`<mi>\foo</mi>`, `<mtext>\textbf{x</mtext>`, `<mtext>a\,b</mtext>`: a backslash followed by a command name or any non-alphanumeric character), any `merror`, or a stray alignment `&` in an `mi` |
+| Letters, digits, Greek, by count | `symbol_mismatch`, `text_layer_mismatch` | yes |
+| Numbers; capital and small letters | `number_mismatch`, `case_mismatch` | yes |
+| Minus, plus, relations, arrows (`signs.py`) | `sign_mismatch` | yes |
+| Chemical species (`chem_check.py`) | `species_mismatch` | yes |
+| Hat, tilde, check, breve | `accent_mismatch` | yes |
+| Bold, script, double-struck | see "Letter-style check" | no |
 
-All are error-level. All 30 gold MathML equations pass.
+`core.triage.REASONS` decides what asks; if this table and that list differ, the list is right.
+The comparison counts characters. It cannot see a structure that is wrong with the right
+characters in it, such as a term moved from one side of a fraction to the other.
 
-### `check_alt(alt, *, decorative, caption)`
+When there is nothing to compare with, the reading says why: `no_text_layer`, or a passed check
+`equation.not_compared` with its cause. That is recorded, so a report can say how many equations were
+never checked.
 
-| Check name | Code | Severity | Fails when |
-|---|---|---|---|
-| `alt.decorative` | `decorative_with_text` | error | decorative but the alt is not empty (returned alone) |
-| `alt.not_empty` | `empty` | error | informative figure with blank alt, or alt made only of invisible characters such as U+200B (returned alone) |
-| `alt.length` | `too_long` | error | more than 300 characters (`ALT_MAX_CHARS`) |
-| `alt.no_redundant_prefix` | `redundant_prefix` | warning | starts with "image of", "picture of", "graphic of", "photo of" or "photograph of" (optionally after "a", "an" or "the") |
-| `alt.not_filename` | `filename` | error | contains a file name with an image or document extension, or is a single camera or export name (`IMG_2041`, `DSC0042`, `figure_3_2`) |
-| `alt.no_url_or_markup` | `url_or_markup` | error | a URL, `www.`, a `javascript:` or `vbscript:` URL, a data URI, HTML tags or entities, a Markdown link, or a LaTeX command |
-| `alt.not_placeholder` | `placeholder` | error | fewer than two letters or digits ("." or an emoji), only words that say nothing about the content ("Image", "An image", "Unreadable image", "No alt text", "N/A", "Not available", "Screenshot"; `validate.PLACEHOLDER_WORDS`), or a bare label ("Figure 2.3") |
-| `alt.not_caption_copy` | `caption_copy` | warning | equal to the caption ignoring case, punctuation and a leading "Figure N.N" label |
+### Letter-style check
 
-All alt rules judge the visible text: format characters (Unicode category Cf, such as
-U+200B and U+2063) and filler characters are removed first, so they cannot hide a file
-name, URL or placeholder.
+Whether a letter is bold, script or double-struck is compared with the PDF's fonts
+(`text_layer_style`). A difference is a note (`style_mismatch`, `glyph_style_mismatch`, `style_cosmetic`), never a question:
+fonts often do not say what they draw, and most such questions had nothing wrong behind them.
 
-OpenStax's own alt text in the gold set triggers only `too_long` and `redundant_prefix`
-(it is written for a different, longer format), never an error-level content rule.
+### Glyph checks
 
-### Figure checks of the long description
+Some fonts store the wrong character for what they draw: a journal's font may store "¼" for its
+equals sign. Every formula set in it would then differ from the PDF and ask. `believe_fonts` compares
+all readings of the document with their fonts. When at least three texts (`text_layer_compare.WITNESSES`)
+contradict a font about one character, that character is treated as unknown in the whole document and the
+checks are made again. The document gets the notice `signs_misnamed`. Without this rule one bad font
+makes every equation a decision.
 
-| Check name | Code | Severity | Fails when |
-|---|---|---|---|
-| `figure.long_description` | `long_description_unsure` | warning, required decision | the model says a part of the figure could not be read with confidence |
-| `figure.data_values` | `values_from_image` | warning (a note: the table is written, and its caption says the values are approximate) | some value of the data table is not printed in the PDF text inside the figure, or the model says it read one off the chart |
-| `figure.values_checked` | `values_printed_unchecked` | warning (a note, optional) | a chart's data table is written as printed on the model's word alone: the PDF has no numbers in the figure to hold it against |
-| `figure.values_checked` | `values_not_in_text` | warning, required decision | the model says a chart's values are printed, and the PDF's own text in the figure has numbers but not all of these. The table is written, captioned as approximate |
-| `figure.transcription` | `picture_writing_lost` | warning, required decision | a picture of writing or of a table has no transcription, no table of its print and (on the page reader's route) no long text and fewer than `HELD_WRITING_MIN_WORDS` (30) words in page elements of the reader's, whose own boxes were placed, inside its box. The reviewer writes or corrects the text in the long description box (a lost table's rows, as the model gave them, are in it) and chooses "Save and accept"; "Save, decide later" keeps it open |
+### Course notation
 
-## Equations as pictures
+An instructor can list a course's symbols ("bold d is a vector"; docs/web.md, "Courses and
+notation"). `pipeline/notation_memory.py` uses the list in three ways:
 
-An equation that layout found as a picture (`Element.reasons` has `equation image`, `text` is
-None: `pipeline/equation_images.py`, docs/layout.md "Equations pasted as pictures") is read
-by the same step with the same prompt. Nothing can confirm the reading, so a usable one
-gets the failed warning check `equation.no_text_layer` (code `no_text_layer`) added after
-the model's answers, not before: it is no reason to ask for another reading (a picture is read by the main
-model first, like any equation), and rule 6 cannot accept
-it, so the status is NEEDS_REVIEW (review `required`) whatever the confidence. A picture the
-model says is not an equation is ABSTAINED `not_equation` (rule 2) as for any crop, and when the
-main model says it the box goes to the figure step ("Not an equation", above) and is a picture with
-alt text.
+- **As a hint to the model**, in the fenced data and never in the instructions, because it is text a user
+  wrote. The prompt is then `equation_notation`; without a list the request is unchanged.
+- **As evidence about style.** A letter the course always writes bold, read as a plain one where the PDF
+  shows no bold at all, gets the note `course_notation_mismatch`.
+- **In speech.** A bold d is read "vector d".
 
-## Speech (`mathml_to_speech`)
+A single bold letter in running text becomes `\mathbf{a}` without a model call, course or no course.
 
-Deterministic English for the review screen and report; the output HTML keeps MathML
-only. Input is parsed with defusedxml (depth-capped) and normalised with
-`pipeline.formula_tree.normalize`, so OpenStax markup and latex2mathml markup read the same.
+### Equations as pictures
 
-| Construct | Reading |
-|---|---|
-| Simple fraction (one or two plain tokens over one, or a differential over another) | "a over b", "cap delta bold d over cap delta t"; "the fraction a over b end fraction" when anything goes on after it or stands before it (a sign, a number, a letter) or with a product below the line, so `\frac{1}{2m}v^2` and `\frac{1}{2}mv^2`, `\frac{ab}{2}` and `a\frac{b}{2}`, `a+\frac{b}{c}` and `\frac{a+b}{c}` are not said alike |
-| Other fractions | "the fraction ... over ... end fraction"; after something it says where it starts ("a plus the fraction b over c end fraction"), and a fraction inside another is always long |
-| `linethickness=0` fraction | "n choose k" |
-| Powers | "x squared", "x cubed", "x to the power n", "10 to the power minus 3", "e to the power minus k t end power"; a power that holds more than one thing, or that something follows, says where it ends: `e^{-x}+1` "e to the power minus x end power plus 1" against `e^{-x+1}` "e to the power minus x plus 1 end power" |
-| Primes, degrees | "y double prime", "30 degrees" |
-| Subscripts | "x sub 0", "v sub avg", "x sub i plus 1 end sub"; a subscript that something follows (a plain token, a sign, the power of `x_i^2`) is closed: "x sub i end sub y" against `x_{iy}` "x sub i y", `x_i+1` "x sub i end sub plus 1" against `x_{i+1}` "x sub i plus 1 end sub". A raised label of two or more tokens is always closed: `F^{\mu\nu}` "cap F superscript mu nu end superscript" |
-| Transpose, star, inverse, one-sided limits | `A^T` over a matrix or vector (a capital or bold letter, a bracketed one, `A^\top`) "cap A transpose", `x^*` "x star", `\dagger` "dagger", `\sin^{-1}` "inverse sine", `0^+` "0 superscript plus" |
-| A bar | `\mid` or `\vert` between the arguments of a call (`P(A \mid B)`, `E[X \mid Y]`) "given"; between set braces "such that"; between brackets `\langle ... \rangle` "vertical bar"; after a number `\mid` is "divides" (`3 \mid n`), and otherwise "vertical bar". A pair of bars is "the absolute value of x" and a pair of double bars "the norm of x", closed ("... end absolute value", "... end norm") when more follows or the content is more than one thing; a pair of single bars that carries a power is one too (`|x|^2` "the absolute value of x end absolute value squared"), with any other script (`|x|_p`) it keeps "vertical bar", while a pair of double bars with a script on the second (`\|A\|_F`) is a norm ("the norm of cap A end norm sub cap F"); and so does every bar of a row where one bar has no partner or the bars of a pair each stand between two operands (`a|b, c|d`, a bra and a ket): there a bar can be a sign of its own. A pair of single bars with a capital letter in it (`|S|`, `|A - \lambda I|`) or around a row with a set sign or a colon (`|A \cup B|`, `|G:H|`) also keeps "vertical bar": it is the size of a set, a determinant or an index as often as an absolute value, and so do single bars around a cross of two things that are not numbers (`|A \times B|`, `|\vec a \times \vec b|`: a size, a magnitude or a determinant-like value; the signs are named, "vertical bar cap A times cap B vertical bar"). One expression says its single bars one way: beside a pair that keeps "vertical bar", every pair does. In set braces with an odd number of plain bars (`\{x | |x|<1\}`) the first bar that follows something it can end, with the bars before it in pairs, is "such that" and the others pair |
-| A centered dot or a cross | between vectors (bold letters, arrows, nabla, the test of `signs.py`) "dot" and "cross"; a cross in a product that holds a vector or nabla "cross" (`\nabla U \times A`); a cross between numbers and scalars "times", a dot between numbers "times" and between letters "dot" (`a \cdot b`). A fraction counts as a vector when a vector stands over the line and no dot product or bars make a number of it, or when it is a derivative by a vector, and else as an amount (the projection `\frac{u \cdot v}{v \cdot v} \cdot v` is "times") |
-| Digits with commas | a number typed with commas between its thousands is one number: with TeX's braces (`30{,}000`), or without a space before a group no number starts with (`30,000`; `12,500` may be a list, `f(1,234)`, and is said with its comma); with a space after the comma, or as strings of 0 and 1 (`100, 010, 001`), a list |
-| A dash on both sides of a matrix's row | "dash" (`-\ \mathbf{a}_1\ -` in cells of their own: a row drawn as a vector) |
-| `\lrcorner` between two terms | "interior product" |
-| A negated relation | "is not an element of", "is neither less than nor equal to", "not equal to", "is not a subset of", ...; a relation with no word of its own "with stroke" |
-| Distribution and sets | `\sim` before a distribution "is distributed as", between triangles "is similar to", before a number that starts a value (`\sim 2.3`, `= \sim 5`) "approximately", else "tilde sign"; `\setminus` "set minus"; `\mathit{diff}` is the word "diff" (a plain `diff` is still d, i, f, f) |
-| Charges | "S O 4 charge 2 minus", "F e charge 3 plus", "N a plus" (docs/chemistry.md); on letters that are not upright, "cap F e to the power 3 plus" |
-| Uncertainties | `36^{+5}_{-4}` "36, within plus 5 and minus 4" |
-| Scripts before a symbol (a nuclide) | "superscript 14 subscript 6 C", "superscript 235 U" |
-| Roots | "the square root of x", "... end root" when compound or when something follows (`\sqrt{a}+b` "the square root of a end root plus b" against `\sqrt{a+b}` "the square root of a plus b end root"), "the cube root of", "the root of index n of" |
-| Large operators | "the sum from i equals 1 to n of", "the integral from 0 to 1 of", "the product over k of" |
-| Limits | "the limit as x approaches 0 of" (an arrow with something before it reads "approaches", also under `\limsup` or `\sup`); without one the limit is "over": "the maximum over x of", "the limit over right arrow cap I of" (a colimit); an integral with a bar over or under its sign "the upper integral from a to b of", "the lower integral of" |
-| Operators and relations | equals, minus, plus or minus, times, divided by, less than or equal to, approximately equals, proportional to, right arrow, ... |
-| Letters | "x", "cap F" (a capital is "cap", never "capital"); Greek "delta", "cap delta"; bold "bold d"; double-struck "double-struck cap R"; the letters of an upright name (`\mathrm{Var}`) add no "cap" ("V a r") |
-| Inference rules | a fraction whose parts are statements (a turnstile, an implication, a negation, a quantifier or `\bot` outside every bracket; an arrow in one part only; "and" or "or" with premises set apart by a wide space) "the inference from phi, psi, infer phi and psi end inference"; with nothing over the line "from no premises". A number on a statement in brackets is its label (`[\varphi \to \psi]^1` "superscript 1"). Every other fraction is a quotient |
-| Slashed letters | `\slashed{p}`, `\not p` "slashed p"; `\cancel{p}` "crossed out p end enclosure" |
-| Accents | "vector d" (arrow over), "x hat", "x bar", "x dot", "x tilde"; over more than one thing "the quantity a plus b end quantity bar" (`\bar{a+b}` and `a+\bar{b}` are not said alike) |
-| Functions | "sine", "cosine", "natural log", ... |
-| Tables | "row 1: ...; row 2: ..." when there are several rows ("line 1: ...; line 2: ..." for the rows of one aligned equation); cells of an aligned equation read as one line, with a pause between two pairs of columns (`x &= 2 & y &= 3` "x equals 2, y equals 3") unless a sign stands there (`x &+ 2y`); matrix cells are comma-separated |
-| Matrices | a table inside parentheses or brackets: "the 2 by 2 matrix; row 1: a, b; row 2: c, d; end matrix"; one column "the 3 by 1 column matrix", one row "the 1 by 3 row matrix"; a matrix ruled into blocks says "vertical line" and "horizontal line" between them; inside bars "the 2 by 2 determinant; ...; end determinant". A single fenced cell, an aligned table and brace-fenced tables are not matrices |
-| Cases | a `cases` environment (the converter records it, `data-cases`), or a brace round a table whose rows are each a value and a typed condition: "cases: case 1: x squared, if x greater than 0; case 2: 0, otherwise; end cases". A value is any cell with no operator of the relation class (Unicode's math class, not a list of signs) and no condition word, so `|x|`, `\sum`, `e^{-|x|}` and a text ("no service") are values. The later cell is the condition; "if" is added only when it states one (a relation, or a word after a variable such as `n even`, or a condition word) and does not start with if, for, when, otherwise, ...; a cell that starts with a relation (`\in A`) goes on with the value ("x sub 1 is an element of cap A"). A `cases` whose rows are aligned equations is a system ("row 1: ...; row 2: ...", or "line 1: ..." when aligned); a brace drawn round another table is a system when aligned, a matrix when every cell is a plain value, and otherwise "brace, row 1: ...; row 2: ..." |
-| Nuclides | scripts on an empty base before an element or particle: "carbon 14, atomic number 6", "uranium 235, atomic number 92", "neutron, mass number 1, atomic number 0", "electron, ... atomic number minus 1". Unknown letters read as written (`speech_nuclides.py`) |
-| Units | upright letters or text right after a number: "5 m/s" reads "5 meters per second", "9.8 m/s^2" "9.8 meters per second squared", "3 kg·m/s" "3 kilogram meters per second", "2.9 m/s" "2.9 meters per second", "25 °C" "25 degrees Celsius"; singular after 1. Italic letters (a variable `m`), an ambiguous division (`mg/L K`) and unknown symbols read as before; a `K` after "per gram" or "per mole" is kelvin (`J/kg K`) (`speech_units.py`) |
-| Text | verbatim, except words that are a single math symbol ("time =" reads "time equals") |
-| States | `\langle\phi|`, `|\psi\rangle`, `\langle a|X|b\rangle` "bra phi", "ket psi", "bra a, cap X ket b"; a presentation of a group (`\langle a \mid a^n\rangle`) and an inner product with a comma keep their brackets |
-| Unknown symbols | their Unicode name, lower-cased |
+An equation that is an image in the PDF has no characters, so nothing in the file confirms the
+reading. It is accepted with the note `no_text_layer`, and asks only when the model's own
+confidence is under `ABSTAIN_CONFIDENCE`.
 
-Two prints that differ are not said alike, nor is one the other up to the "end ..." words that close its last scopes ("e to the power minus x plus 1" is not the start of "e to the power minus x plus 1 end power"). A scoped construct (power, subscript, root, accent, fraction, bars) that holds more than one thing, or that something follows, says where it ends; what stands last in another scope says so too ("the square root of the square root of a plus b end root end root"), and simple things stay short ("x squared", "x sub 0", "the square root of 2"). The generated search that checks this (every sequence of the letters a and b, the number 1, `+`, `-` and a product, with roots, bars, brackets, accents, fractions and scripts, up to size 7; 495,459 prints) finds no two prints said alike except `1\frac{1}{a}` and `\frac{1 1}{a}`, a mixed number written the way a numerator with two numbers is (99 groups, all of that one kind), and no print said as another up to a trailing end word. Two spellings of one print are said alike: an operator the
-converter leaves as an identifier (`\vert`, `\Vert`, `\pm`, `\langle`, `\geqslant`) reads as the operator,
-and a transposed run of letters (`\boldsymbol{BB}^T`) as one print with `BB^T`. Left alike on
-purpose: `ab_2` and `{ab}_2` (the same print), round and square matrix brackets, `\cdot`, `\times` and
-`*` between scalars, `\simeq` and `\approx`, `\implies` and `\Rightarrow`, `5^\circ` and `5\degree`,
-`\mathrm{diff}` and a plain `diff` (upright letters are read one by one: units; a name is
-marked by the reading, not guessed here: `\operatorname{diff}` is one `mi`, spoken as a word,
-whatever its argument holds (`\operatorname*{arg\,max}`, `SHA-256`, `\operatorname{\mathbf{rref}}`),
-and see `docs/output.md`).
+## Figures
 
-**Stored readings.** What keeps its old words and what takes the new ones, for a document converted
-before a change to these rules:
+`figure_step.describe` makes one call for a figure's alt text and, where the picture holds more than that,
+a longer description, the data of a chart, or a copy of the writing in it. On a PDF page the page reader describes the figures
+itself; this step describes those of Word and LaTeX files. The checks and limits of what is kept
+(`figure_details.py`) are the same for both.
 
-- The reading stored with an equation (`EquationFix.speech`) is made in the equation step and
-  carries the version of the speech rules that made it (`EquationFix.speech_version`, the code's
-  `speech.SPEECH_VERSION`; what each version changed is listed beside the constant: 11 since quantum states are bras and kets, 10 since the lines of a formula are bonds, 9 since a procedure's name in capitals is a word, 8 since a value with its uncertainty, a unit with a Greek letter, a numbered charge and the sun as a subscript are said as what they are; 5 since a name of two letters or more the markup made an operator is one name (a unit symbol such as `eV` or `Hz` after a number is read as the unit's words) and a name applied to an argument is never a unit (`2\min(a,b)`; also `2\mathrm{min}(a,b)`), a sized null delimiter reads as nothing, an empty cell the writer typed is "blank" in any table (book spacing is not said), a single upright letter or a spaced run after a number is a unit, and an augmented matrix says its bar (counts: CHANGELOG, "Unreleased"); 4 since the set-builder bar before an absolute value, the norm with a script and the cross inside bars; 3 since the scope ends and "the absolute value of"; 2 since "cap" and the pauses in a formula; 0 where none was stored).
-  A stored reading made by older rules and not written by a person is made again from its MathML,
-  without a model, where it is read: `speech.refresh_readings` on the result in
-  `web.review.rerender_html` (the page),
-  `routes.review._load_versioned` (every review screen), `job_page._examples` and
-  `listen.stored_speeches` (Listen). All of them show the same string, and the stored result is
-  brought up to date the next time it is saved. A reading a person wrote has a negative version
-  and is never replaced (no path writes one today: an edited equation is read again at once,
-  `web/edit_check.py`, and stamped with the current version). Raise `SPEECH_VERSION` whenever a
-  rule changes what an existing MathML reads as; the spoken string is never part of a model
-  request, so a remade reading costs nothing.
-- Where no reading is stored (a LaTeX one is not used) the Listen transcript, `speech_diff` and the
-  decision cards speak the MathML with the speech of the day: the new words, whenever a page is opened.
-- A table header's name (the `aria-label` `table_html` writes) is spoken from the stored cell MathML each time the
-  page is made, so a stored document takes the new words when its page is made again (a
-  `RENDER_VERSION` bump, or an edit that renders the HTML) and keeps the old in the file it
-  already holds.
-- `PIPELINE_VERSION` is not bumped here: this change alters what a conversion stores (a negated
-  relation is accepted, an equation with an empty part is refused, one-letter `\textbf` keeps its
-  bold, every reading changes words), so a bump is owed at merge.
+- **Exam mode** (the box "this is an exam" at upload) never keeps a trend or a table of values, because they
+  can be the answer. Only writing and tables that are printed in the picture are copied.
+- **An answer cut off by the output limit** is asked for once more with a higher limit, and after that only
+  for the alt text.
+- **A tagged PDF's own alt text** is proposed when the model gives none, and asks
+  (`source_alt_unchecked`).
+- `check_alt` refuses alt text that is empty, too long, a file name, a placeholder or markup. A copy of the
+  caption, or a text that begins "image of", is a note.
 
-Sentence punctuation at the very end of the equation is not read. Unreadable input
-raises `SpeechError` with a content-free message. In the equation step a speech failure
-is a warning (`speech.generated`, code `speech_failed`), not an error, but it asks
-(`NOTHING_MADE`, like `speech_empty`): an equation with no reading may be one a screen reader
-cannot say either, so a person looks at it.
+What asks: the model was unsure what the picture shows, writing in the picture was lost
+(`picture_writing_lost`), or the values of a chart cannot be found in the text (`values_not_in_text`).
 
-## Table step
+### Printed or estimated
 
-`pipeline/table_step.py` (`rebuild`, prompt `table.md`); the
-full description is in [tables.md](tables.md). In short:
+The numbers of a chart are either printed in it or judged from its axes, and a reader has to be told which.
+`figure_details.value_basis` calls them printed only when the model says so and the text of that
+region holds them. All others are written as "approximate" or "(estimated)".
 
-- Same shape as equations: the main model reads the crop first (the cheap model is the
-  router's fallback on API errors, and its answer asks: `fallback_not_reread`). Spend goes
-  through the same `JobBudget` reservations; `BudgetExceeded` propagates.
-- The answer is rows of cells (text, LaTeX for math cells, header flags, spans), placed
-  as HTML places them. The PDF's own words for the table are not sent to the model: they
-  are the input of the checks, as an equation's text layer is.
-- Checks: the grid and its headers (`grid_problems`, no header at all); agreement with
-  the local grid from detection (rows x columns, merged cells); the cell-text bijection
-  (the words, numbers and meaningful symbols of the text cells equal the PDF's words,
-  row by row when the grids agree); math cells through the LaTeX and MathML validators
-  and this page's symbol, sign and style rules against the PDF glyphs in their place.
-- Tiers: every check passed -> ACCEPTED, none; only spacing or a cosmetic math style ->
-  ACCEPTED, optional; any other failure -> NEEDS_REVIEW, required;
-  not a data table -> the grid read from the PDF written as its text in reading order,
-  ACCEPTED with the note `written_as_text` (optional; ABSTAINED `not_data_table`,
-  required, when there is no such grid to write); not a data table but a grid of numbers
-  (half the cells below the first row hold a digit) -> the local grid with the header
-  rows layout found, NEEDS_REVIEW (`numbers_not_a_table`: written as text, the values would lose
-  their columns); no usable answer -> the local grid with
-  the header rows layout found (none: no header cell, a choice), NEEDS_REVIEW (or FAILED, image kept, without one). No model confidence: `Fix.confidence` is None.
-- Header policy: header rows from the top; row headers only for columns of non-empty,
-  non-numeric, distinct labels the model marked (leading ones, or a second label column
-  after data cells, written with headers/id); the caption only from layout's "Table N"
-  caption.
+## Status and review tier
 
-## One formula in two boxes (`pipeline/equation_twice.py`)
+Every item ends as one `Fix`. The first rule that fits decides:
 
-Layout sometimes cuts one formula into two to four equation boxes (a blank in a text font between
-math glyphs, a radical that is no glyph of the line). Each box
-is read with its line and the reading goes on past the box, so more than one box comes back as the
-whole formula and the page wrote it twice. `equation_twice.settle` runs once, in `run.py` right
-after `table_math.settle`, where the readings are put into the document, and writes the formula
-once. The evidence is the file's own characters in the order they stand (the letters, digits and
-Greek letters of a text, `text_layer_compare.symbol_seq`; a reading's MathML in document order,
-`mathml_seq`), never a bag of letters: a bag cannot tell a repeat from a second formula that has
-the same letters.
+| What happened | Status | Review |
+|---|---|---|
+| No usable answer from any model | FAILED, `model_<outcome>` | required |
+| The model says it is not an equation | ABSTAINED, `not_equation` | see below |
+| The model was too unsure to answer | ABSTAINED, `low_confidence` | required |
+| The LaTeX or alt text is invalid | FAILED, `invalid_latex`, `invalid_alt` | required |
+| A failed check that asks | NEEDS_REVIEW | required |
+| Nothing could be compared and the confidence is under `ABSTAIN_CONFIDENCE` | NEEDS_REVIEW, `below_accept` | required |
+| Anything else | ACCEPTED | optional if there are notes, else none |
 
-The rule is a run of boxes on one line. Take the inline equations of one paragraph whose markers
-follow each other on one line (the boxes share a line, and a marker that is no reading ends the
-run), and a window of two or more of them. A member's reading K says the whole window when the
-letters of K's reading, in order, are the window's characters one for one and in order (each
-member's box, and the paragraph's text between two members in its place), every sign, bracket or
-comma of the text between two members stands in K's reading at that place (what K does not say
-would be lost with the text: "x ≤ y" read as `xy` stays as it is), and every other member's
-reading is a run inside K's, symbols and operators both (`|v|` is not said by `v`). The window is
-written once: K's marker stands where the window began, and the other markers and the text between
-the first and the last go. A closing bracket right after the window (a space may stand before
-it) goes too when the window's own
-characters opened it and K's reading closes it after its last letter (the first box holds "log(C"
-and the paragraph holds the bracket that closes it); a bracket the sentence opened stays. K is an
-accepted one before an asked one, then the one with fewer failed checks, then one whose box has
-characters, then the first. A window has at most four members (`MAX_BOXES`; real repeats are two
-to four boxes, and a line of hundreds of boxes costs no more than a short one); longer windows
-are taken first and no member is in two. Another member whose box holds no letter or digit is held
-to the same as the text between two members: its signs must stand in K's reading at its place (an
-"=" that layout boxed alone and that K does not say there is a sign the paper prints, and the
-window stays as it is). K's own box is not placed, since K's reading was made of it (a public
-course file prints `|v|` with both bars in one box and the letter in the next: the file stores
-the bars first, and the bars' reading says the whole). The signs placed are the ones the text
-between two members gives: a box that holds only a modifier-letter accent (`ˆ` U+02C6, `ˇ` U+02C7,
-`ˉ` U+02C9, which is how a text layer usually stores a TeX hat) gives none and is not held to
-this, so when the letter's reading and the accent's reading both miss the accent, the window is
-written once without it and the accent's question goes with its copy (made by hand only; the one
-accent boxed apart on the development papers is not merged, see below). A sign the file and the
-reading write with two characters that `_SAME_SIGN` does not hold as one (`∣` and `|`, `⩽` and
-`≤`) keeps a real repeat on the page twice, which is the safe side. A member with no characters
-at all in its
-box is fine; a window with no box that has characters has nothing to compare with and is left alone
-(a handwritten page). When two members say the whole in two ways (`x_{t+1}` and `x^{t+1}`: the
-same letters, built differently) and the one that would stay was accepted, the window is left as
-it is, since nobody would see the other reading; when the one that stays is asked, a person
-decides it with the whole formula in front of them.
+A figure has one difference: under `ABSTAIN_CONFIDENCE` it still shows its proposal when a copy of the
+picture's writing was kept.
 
-K then stands for the whole formula, so its element takes the whole window: the box that holds
-every member's box (with room for a closing bracket that went with it), and their text with the
-text between them. `run._convert` cuts its picture again from the page (`cut_again`, no request).
-A reviewer who compares the reading with the picture, or keeps the original, has the whole formula:
-the picture and the PDF's words for it are the whole, not K's part. A decision made on an earlier
-upload about the part's picture is not carried onto it (`web/carry.py` matches pictures). The
-glyphs kept with K were read under its own box and are dropped from the element. K's fix is not
-checked again: its checks, its confidence and the reason a reviewer is given were made against
-K's own box. A kept copy that was asked because its reading has letters its part lacks is
-still asked for that reason, while the review table, which compares the reading with the whole
-text, may show no difference (the three kept copies on the development papers are so). The
-question stands; its reason is the part's.
+FAILED and ABSTAINED items keep their picture in the student's file, marked "Not converted".
 
-A symbol printed twice (each box says the whole reading), two formulas with the same letters, a
-window whose letters are K's in another order (a fraction, a matrix or a determinant that the file
-stores in another order) and a reading that goes past the window (it also covers words of the
-sentence before or after the last box) are all left as they are: the repeat stays, which is the safe
-side. An accent that layout boxed apart from its letter is not built: the one on the development
-papers (arXiv 2305.06353 page 3) has two boxes that lie on each other by 48% and 51% of their areas, and no
-corpus upload has one. An inline box inside a display's box is not built: where layout puts a block box over an
-inline one, the inline formula belongs to its sentence, and taking it out left the sentence without
-it; those repeats (on the development papers 4, each a fragment paragraph of a display: "for i = j",
-"dR_α" twice, "with σ_t = σ"; on one corpus upload 26 pairs, most of them a block box over an inline
-formula in a sentence) are a fault of layout that this step does not mend.
+"Not an equation" from the main model is believed, unless the page reader has LaTeX for the same box: that
+reading then stands and the disagreement asks (`page_reading_mismatch`). A reviewer
+can say the same on the review screen (`web/page_edits.py`): the characters go back into the text as words, or the
+screen gives the reason it cannot.
 
-The kept marker stands in the window's place, so the spacing around it is what the paragraph had
-(a word never touches a formula it did not touch). The paragraph's
-links, colors and scripts move with the text (`core.inline.moved`). The dropped box leaves with
-its marker, its fix and its crop, and with its question: a person is asked once at most, about the
-copy that stays, whenever that copy was not accepted (an accepted copy that said only its part goes
-with the window when the only reading of the whole was asked). The dropped fix's spend is added back to the
-document's cost and calls, and its step facts are still measured. A block box is never dropped, and
-a change that would leave a paragraph empty is not made. No model call, request or setting is new.
+### What asks a person
 
-## Comparing two readings
+`core/triage.py` holds the only list, `REASONS`: each check code, for each kind of item, with why it asks
+or that it is a note. Every counter and the review screen use it.
 
-`pipeline/math_canonical.py` decides whether two readings of one formula (each LaTeX or MathML)
-are the same formula, and says in which sense. `compare(a, b)` returns the kinds that hold, strongest
-first: `tree` (the normalised MathML tree of `pipeline.formula_tree`, lenient); `notation` (equal once
-notation that does not change what is said is written alike: `\mathrm`, `\textrm`, `\operatorname`
-and `{\rm}` as `\text`, `\bm` as `\boldsymbol`, `\left(` and `\bigl(` as `(`, spacing commands,
-braces around one symbol, `x^b_a` as `x_a^b`); `spoken` (`speech.mathml_to_speech` says the same words);
-`symbols` (the symbol stream of `pipeline.formula_symbols`, letter styles included); `symbols_unstyled`
-(the same with styles ignored, the comparison the page-agreement path makes). The kinds are not strictly nested, so
-`holds` lists every one that is true. When none holds, `reason` is a code (`empty_a`, `empty_b`,
-`unreadable_a`, `unreadable_b`, `order`, `symbols`) and `detail` points at the first differing
-symbol; `detail` is formula text and is never logged. It makes no model call.
+- **A code that is not on the list asks**, and is logged. A new check can be forgotten without an error being hidden.
+- **The model's confidence is almost never a reason.** It counts only where nothing else could check the
+  reading. Asking on confidence alone sent reviewers to correct items and passed wrong ones.
+- **One cause is one card.** Places on a page with the same doubt share a `group_key`.
+
+## Speech
+
+`speech.mathml_to_speech` turns MathML into words for the review screen and Listen, with no model.
+
+- **A word is said only when the expression itself says it.** `x^2` can only be a power and is "x squared";
+  a raised mark that may be a label is "superscript". Two things that are printed differently never sound the same.
+- **It is a reviewer's aid, not a screen reader.** It is never put into the file as a label, which would hide the structure of
+  the formula from a screen reader (output.md, "Shape for screen readers").
+- A stored reading keeps the `SPEECH_VERSION` it was made with and is made again when that changes, unless a
+  person wrote it. Raise the version when a change alters what is said.
 
 ## Privacy
 
-`Check.code`, `Fix.reason` and `ModelCall.outcome` are category codes. Exception
-messages from the validators never contain LaTeX, MathML or alt text. Tests assert that
-document text does not leak into checks, reasons or call records, that context text
-never reaches the instructions, and that the equation's text layer is never sent.
+Checks, reasons, notices and logs hold codes and counts, never words of the document. An exception is
+logged by its type only, because its message may quote the file. Keep it so when you add a check: these
+records outlive the document.
 
-## Tests
+## Settings
 
-| File | What it covers |
+All are in `config.py` with their defaults; production's values are in `ops/production.profile.toml`.
+
+| Setting | What it does |
 |---|---|
-| `tests/test_steps_validate.py` | every code of every validator; the allowlist-vs-converter tests (no allowed command converts with leftovers, every command whose argument is copied verbatim is treated as text mode); alignment rewriting; `\text{}` injection and a fuzz test showing `safe_latex_to_mathml` output is always allowlisted; defusedxml refusing DTDs and entity bombs; deep and oversize input; gold MathML and OpenStax alt text as real-data sanity checks |
-| `tests/test_math_canonical.py` | the comparator: pairs equal as a tree, only after notation folding, only as speech, only as unstyled symbols, and unequal pairs with their reason; MathML against LaTeX; empty and unreadable readings; text bodies kept; folding is idempotent |
-| `tests/test_steps_speech.py` | all 30 gold equations produce speech; targeted rules |
-| `tests/test_steps_equation_escalation.py` | half a fraction: a confident answer that passes every check still waits for a decision |
-| `tests/test_steps_equation.py` | every status path, the main model first and alone, the fallback reading that asks, the cross-check, strict schema, budget propagation, prompt version and context hygiene |
-| `tests/test_style_check.py` | the letter-style check: meaning-level and cosmetic cases, layout's bold and regular letters |
-| `tests/test_sign_check.py` | the sign and relation check: flips and drops that must flag, hyphens, ranges, product style, accents and long arrows that must not; tiers, escalation and the single confidence factor; the LaTeX fixtures' CMSY signs and the Chromium fixtures; a course page printed by Chromium (`browser`) |
-| `tests/test_notation_steps.py` | course notation: keys as words and LaTeX, the fenced block (first, capped, no notes), its own prompt only with entries, spoken readings, the course evidence in the style check (only where the PDF shows no bold), escalation, the bold letter fix without a model call |
-| `tests/test_layout_bold_letters.py` | bold letters in prose: evidence, labels, bold words, sentence capitals, the course; no misses and no false positives on the LaTeX fixtures |
-| `tests/test_steps_figure.py` | the same for figures, plus decorative handling, tiny figures (main model at low detail) and a fallback description asking |
-| `tests/test_steps_figure_long.py` | the fenced labels, cleaning and dropping long descriptions, what asks and what does not, values printed or estimated, a picture of a table as a grid, read out or a decision, the cut-off long answer and its retry, tables that are dropped, color only, number normalisation and the data grid |
-| `tests/test_steps_figure_exam.py` | exam mode adds the exam rules and records both versions on every call; no description, values or table of any other figure is kept |
-| `tests/steps_support.py` | helpers: settings that ignore `.env`, an equation and a figure element |
+| `ABSTAIN_CONFIDENCE` | Under it, a reading nothing could check asks a person |
+| `MODEL_CONCURRENCY` | Model calls at once in one job |
+| `MAX_USD_PER_JOB`, `MAX_MODEL_CALLS_PER_JOB`, `MAX_MODEL_CALLS_PER_PAGE` | Limits of one job |
+| `FEATURE_SECOND_LOOK` | The second look at finished pages |
+| `FIGURE_MODEL_MAX_EDGE_PX` | Sends figures smaller than they were cut |
 
-Offline: `uv run pytest`.
+## Checking a change
+
+- A prompt is a file in `models/prompts/`. Its version is a hash of its text, so any edit makes
+  new questions, which the test corpus has no recorded answers for ([eval.md](eval.md), "Recording and replay").
+- `readablestem eval burden --against data/eval/burden-corpus.json --same` converts the corpus from recorded answers, at no cost, and
+  names every page whose words or decisions changed.
+- The unit tests are named after the modules: `tests/test_steps_*.py`, `test_speech*.py`, `test_signs.py`
+  and others. A failed check must be shown to ask, or not, through the status of the fix.
 
 ## Known limits
 
-- The cross-check needs a text layer; scanned PDFs get no cross-check. Hidden text (a
-  tablet's or an OCR program's invisible layer, text covered by an image) is never a text
-  layer here: layout does not read it, so a correct transcription is never blamed on an
-  OCR guess. OCR text drawn visibly is read and trusted (docs/layout.md "Hidden text and
-  page types", what is not detected).
-- The sign check compares counts, not positions: a minus moved to another term keeps
-  every count. A minus typed as an ASCII hyphen between two letters (`x-y`, a flattened
-  `e-kt`) and a minus touching a TeX arrow head are ambiguous, so dropping them is missed
-  ("Sign and relation check", Limits).
-- Speech is a reviewer aid, not a screen reader: it does not do function application
-  ("f open parenthesis x close parenthesis"), and it says `\cdot` between letters as the sign printed, "dot". A
-  reviewer's LaTeX edit is read without the course's readings ("bold d", not "vector
-  d"): the review code that makes it (`web/review.py`) does not load the course.
-- Course notation as style evidence flags a plain letter the course lists only in bold,
-  even where the course uses it plain too ("Course notation" above): the instructor
-  lists both forms to avoid that.
-- The command allowlist is curated; a legitimate command outside it (for example
-  `\hslash` or `\varGamma`) fails as `unknown_command` and the fix goes to FAILED
-  `invalid_latex`. Extend the lists in `validate.py`; the conversion
-  test then checks the new entries.
-- `<`, `>` and `&` inside `\text{}` are refused (`markup_in_text`) even where they are
-  valid LaTeX, such as `\text{R\&D}` or `\text{if x < 5}`; the prompt asks for
-  `\text{if } x < 5`. The converter would render them safely as text, but in model
-  output they are far more likely to be an injection or a confused transcription.
-- Confidence is the model's own estimate (scaled by the cross-check). Calibration against
-  the gold set is WP7's job.
-- Long descriptions: numbers in the long description itself are not checked against the
-  PDF (a long description is not a decision; tier "none"), only the data table's. A
-  number that is printed in the figure but split or styled differently in the text
-  layer ("10³" flattened to "103", a value split across two labels) makes the table
-  "read from the image": offered rather than written, never written when it should not
-  be. The model sometimes mentions the data table in its description despite the
-  prompt; with the table only offered (or removed), that sentence may point at a table
-  the student file does not have.
+- An equation on a scan, a photo or a handwritten page has nothing in the file to be compared with.
+- The sign check counts. A minus sign moved to another term is not seen, nor is one typed as a hyphen between two letters.
+- An unusual but correct LaTeX command fails until it is on the list.
+- `<`, `>` and `&` inside `\text{}` are refused even where they are right: in a model's answer they are
+  more often a mistake or an attempt to inject markup.
+- The numbers inside a figure's long description are not checked, only those of its data table.
+- Speech does not say "f of x", and reads a reviewer's typed equation without the course's words for its letters.

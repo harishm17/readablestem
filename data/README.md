@@ -6,7 +6,7 @@ people's material, its `ATTRIBUTION.md` or README names the source and the licen
 
 | Folder | What is there | Explained in |
 |---|---|---|
-| [`eval/`](eval/) | `burden-corpus.json`, the record CI's eval gate compares each change with, and the reports of earlier evals, kept as the record of published numbers | [docs/eval.md](../docs/eval.md), "How to rerun" |
+| [`eval/`](eval/) | `burden-corpus.json`, the record CI's eval gate compares each change with, and the reports of earlier evals, kept as the record of published numbers | [docs/eval.md](../docs/eval.md), "`eval burden`" |
 | [`gold/`](gold/) | The first answer keys, from OpenStax (CC BY 4.0): equations, headings and figures, layout pages and table pages, with a manifest of hashes. The evals that read them are at the tag `evals-component-2026-12` | [docs/results.md](../docs/results.md) |
 | [`dev-v2/`](dev-v2/) | The extended development set; its eval is at the same tag | its [README](dev-v2/README.md) |
 | [`authored/`](authored/) | Table documents written for this project (MIT): sources and PDFs, which tests and `scripts/layout_identity.py` read | [`authored/tables/README.md`](authored/tables/README.md) |
