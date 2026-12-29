@@ -12,6 +12,8 @@
   blocks. Before, the next conversion after that could drop changed words, headings and quotations without saying so,
   the review record named the wrong items, and Undo could change another item. A document that was already renumbered
   this way before this version can still lose such a change once more.
+- When the database goes away while a document converted again is stored, the second try starts from the conversion as
+  it was made. It could call changes lost that were kept.
 
 ## Pipeline 0.5.46, render 22, speech 13 (2026-12-30): one way to read a page, and one review screen
 

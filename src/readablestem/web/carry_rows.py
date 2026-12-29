@@ -3,8 +3,8 @@
 A `ReviewEdit` names its item by `Element.id`, a position: one block more above it, and the id
 names another item. So when the new conversion is stored, each row and the ids in its snapshots
 are changed to the id the item has now. No row is added: it is still the edit that person made,
-at that time. An id whose item is not in the new file, and which names another item there, is
-marked (`GONE`): it then names nothing, and carry-over does not read the row again.
+at that time. An id whose item is not in the new file is marked (`GONE`): it then names nothing,
+also when another item gets the id later, and carry-over does not read the row again.
 """
 
 from __future__ import annotations
@@ -37,9 +37,11 @@ def follow(
     @cache
     def name(element_id: str) -> str:
         before, there = was.get(element_id), now.get(element_id)
-        if element_id in became or there is None:
+        if element_id in became or (before is None and there is None):  # or not an item's id
             return became.get(element_id, element_id)
-        same = before is not None and before.kind is there.kind and element_id not in taken
+        if before is None or there is None:
+            return element_id + GONE
+        same = before.kind is there.kind and element_id not in taken
         same = same and carry._share(before, there) >= carry.SAME_PLACE
         return element_id if same else element_id + GONE
 

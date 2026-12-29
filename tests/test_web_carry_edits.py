@@ -14,12 +14,15 @@ from html import unescape
 import pymupdf
 import pytest
 from sqlalchemy import select
+from sqlalchemy.exc import OperationalError
 
 from fixtures.web.review_doc import review_output, review_pdf
 from fixtures.web.support import ALICE, WebEnv, job_id_from, login, token, upload
 from readablestem.core.types import DocumentResult, Element, Kind, Status
 from readablestem.web import carry
+from readablestem.web import worker as worker_module
 from readablestem.web.db import Job, JobStatus, ReviewEdit, session_scope
+from readablestem.web.worker import Worker
 
 PLAIN = "p1-e4"  # "Discuss vectors and scalars with the class."
 LATER = "p2-e1"  # "Average speed is distance over time." (page 2)
@@ -260,10 +263,20 @@ def test_edits_by_hand_survive_trying_a_document_again(web, turned):
     assert carried_rows(web, web.first) == {}
 
 
-def test_edits_by_hand_follow_their_items_when_the_ids_move(web):
+def test_edits_by_hand_follow_their_items_when_the_ids_move(web, monkeypatch):
     """Converted again and again, with more or fewer blocks above an edited one: the edits stay
     on their items, and the review record names those. The rows are the same ones, so nothing
-    is counted twice, and Undo of a write from before the ids moved is refused."""
+    is counted twice, and Undo of a write from before the ids moved is refused. The database
+    goes away once at the end of each store, which is then done again."""
+    facts, away = Worker._facts, []
+
+    def lost_once(self, *args):
+        away.append(len(away) % 2 == 0)
+        if away[-1]:
+            raise OperationalError("COMMIT", {}, Exception("connection lost"))
+        return facts(self, *args)
+
+    monkeypatch.setattr(worker_module, "STORE_RETRY_DELAY_S", 0.0)
 
     def rows() -> list[tuple]:
         with session_scope(web.ctx.factory) as session:
@@ -273,6 +286,7 @@ def test_edits_by_hand_follow_their_items_when_the_ids_move(web):
     make_edits(web, web.first)
     decide(web, web.first, "p1-e2", action="edit_anyway", latex=r"\Omega")
     made = rows()
+    monkeypatch.setattr(Worker, "_facts", lost_once)
     for by in (2, 1, 0):
         old_tab = version(web, web.first)
         result = by_newer_converter(web, lower(review_output(), by))
@@ -289,6 +303,7 @@ def test_edits_by_hand_follow_their_items_when_the_ids_move(web):
         web.browser.post(f"/jobs/{web.first}/undo", data=undo)
         assert stored(web, web.first) == result and rows() == made
     assert web.job(web.first).carried_json is None  # nothing was lost, so nothing is listed
+    assert away == [True, False] * 3
 
 
 def test_an_equation_in_a_line_has_no_picture_and_keeps_its_correction(web):

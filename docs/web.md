@@ -402,9 +402,8 @@ again. The document page says what was not kept, also after "Convert the missing
 The review edits of a document converted again stay the same rows. Where the ids moved, each row and
 the ids in its snapshots are changed to the ids their items have now (`web/carry_rows.py`), so the next
 conversion, the review record and the counts still read them right. No row is added. A row whose item
-is gone, and whose id another item now has, is marked with `-gone`; it stays in the record and is not
-carried again. When a row had to change, the document counts as written, so a form or an Undo from
-before is refused.
+is gone is marked with `-gone`; it stays in the record and is not carried again. When a row had to
+change, the document counts as written, so a form or an Undo from before is refused.
 
 What this needs of the earlier version is copied at upload (`web/carry_snapshot.py`), because the
 earlier document may be deleted while the new one waits. The copy goes as soon as it has been used.
