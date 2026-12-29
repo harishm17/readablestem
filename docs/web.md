@@ -2266,17 +2266,31 @@ and of 3 give-backs by a stopped worker count from there). What it does not do:
 memory. When the most recent 5 requests, all within 10 minutes, ended in `api_error` or
 `timeout`, the public `/status` page says "Not answering since ...", and a document that is
 waiting or converting says so on its page and in its status box; one answered request ends
-it. A request refused for the key or the account (no credit) counts at once. While it is so the
-worker claims no new document (log `claims_paused reason=model_service`): each would only end
-unread. It asks the model one tiny question a minute, with nothing from any document, and the
-first answer lets the waiting documents start. `/healthz/ops` answers 503 meanwhile
+it. A request refused for the key or the account (no credit) counts at once. Requests wait for a
+service that is out (below), so it also counts once they have waited 90 seconds with no
+answer to any; after 15 seconds a document being converted says that the service is slow.
+While the service does not answer the worker claims no new document (log `claims_paused reason=model_service`): each would only end
+unread. It asks the model one tiny question a minute, with nothing from any document, also while a
+document's own requests wait for it (then the model those ask), and the first answer lets the waiting documents start. So one request that alone is always refused holds its
+document and the queue for a few minutes, not for 10. `/healthz/ops` answers 503 meanwhile
 (`model_service` on the admin page). It is this server's own memory, forgotten on restart.
 
-**A short overload costs seconds, not pages.** A 5xx, an overload or a connection that could not
+**An outage costs time, not pages.** A 5xx, an overload or a connection that could not
 be made, refused or not there after 10 s (`models.base.SendReply.failing`, `CONNECT_LIMIT_S`), pauses every request of the process, as a 429 does, and
 is sent again after 1, 2, 4, 8, 15 and 30 seconds (`next_send`). The requests in flight share that
-minute, so a service that stays down is given up once, not once for each page. A 429 is waited out
-the same way, unless the account has no credit. Nothing is billed for those sends.
+minute. After it a request goes on asking every 30 seconds, for 10 minutes (`LONG_OUTAGE_S`), when
+it failed in a way that no request causes (`SendReply.never_the_request`: an overload, a 502 or 503,
+no connection, or a 429 with a `retry-after`) and no request sent after that was answered
+(`RateGate.is_out`). When one was, the service is coming back, often not for everybody at once: the
+minute begins again, once, if the job has the time (`RateGate.refused`). A 500 or 504, which a page can cause itself, is given up after the minute, and so
+is a 429 without a `retry-after`, as the account's monthly spending cap gives. Nothing is billed for those sends, they do not count as calls of the job (`JobBudget.settle`), and no money is held during a wait.
+What bounds them is the job's time and the number of its requests: one is sent at most 31 times.
+
+The waits end before the job's time does (`worker.AFTER_OUTAGE_S`: 3 minutes and 10 s a page before
+the limit), and a call is cut off early enough to finish the file and store it (`worker.STORE_S`), so
+a one-page document waits up to 13 minutes in all, and what was read is kept. A stop of the
+server ends a wait at once, a cancel or "Delete now" within seconds (`worker.OUTAGE_BEAT_S`). The convert command waits the same way,
+says so on the terminal, and Ctrl+C ends it. "Ask the model to read it again" waits a minute only.
 
 **The conversion runs in a child process.** MuPDF reads the untrusted PDF on every page (layout
 analysis, page types, the table detector, the text pass, tagged structure, source facts, every

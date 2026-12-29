@@ -84,6 +84,7 @@ from readablestem.models.base import (  # (the retry constants live there, for t
     MAX_RETRY_DELAY_S,
     RETRYABLE_STATUSES,
     SendReply,
+    Sends,
     T,
     VisionRequest,
     fenced_context,
@@ -213,22 +214,22 @@ class OpenAIVisionClient:
             max_output_tokens=request.max_output_tokens,
         )
         started = time.perf_counter()
-        gate = rate_gate("openai")
-        gate.wait()  # refused or failing anywhere in this process: wait out the pause
+        sends = Sends(rate_gate("openai"))
+        sends.gate.wait()  # refused or failing anywhere in this process: wait out the pause
         reservation = self._budget.reserve(estimate)  # BudgetExceeded: nothing was sent
         replies: list[_Reply] = []
         charged = 0.0
         unseen = 0.0  # the part of `charged` that is the reservation, not a cost
         while True:
+            sends.sent()
             reply, charge = self._send(sdk, request, schema, content, reservation, estimate)
             replies.append(reply)
             charged += charge
             if reply.billed_unseen:
                 unseen += charge
             delay = next_send(
-                gate,
+                sends,
                 reply,
-                sends=len(replies),
                 delay_s=_retry_delay_s(len(replies), reply.retry_after_s),
                 max_retries=self._settings.model_max_retries,
             )
