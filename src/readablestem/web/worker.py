@@ -1833,8 +1833,8 @@ class Worker:
         The document last opened or finished comes first. Each is tried once: one that fails, that
         changes meanwhile, or whose state in the list the new file would change, is left as it is
         for the person who opens it (`routes.files.current_file`). One cut short by a job is
-        taken up again. When none is left nothing is read any more until the next start: this process
-        makes no older files."""
+        taken up again. When none is left nothing is read any more until the next start: this
+        process makes no older files."""
         if not self._older_left or not self._at_rest():
             return False
         with session_scope(self.factory) as session:
