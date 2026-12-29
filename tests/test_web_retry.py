@@ -463,9 +463,25 @@ def test_pages_the_service_did_not_answer_for_are_said_offered_and_sent_alone(
     assert "Pages 4 and 5 were not converted" in shown
     assert states.TABLE["not_finished"].label in text_of(site.browser.get("/app").text)
 
+    # A change made on a page before it was read: the page now reads differently, and says so.
+    unread = next(e for e in site.result(job_id).elements if e.page == 3)
+    review = site.browser.get(f"/jobs/{job_id}/review").text
+    held = re.search(r'name="version" value="([^"]+)"', review)
+    assert held is not None
+    change = {
+        "action": "heading",
+        "level": "2",
+        "version": held[1],
+        "csrf_token": csrf_from(review),
+    }
+    edited = site.browser.post(f"/jobs/{job_id}/edit/{unread.id}", data=change)
+    assert edited.status_code == 303
+    words = f"<p>{unread.text}, read by the model.</p>"
+    answer = f"<page_html>{words}</page_html><page_report>{{}}</page_report>"
     site.state["asked"], site.state["reads"] = [], 1000
     assert site.post_retry(site.browser, job_id).status_code == 303
     assert site.run_worker() == job_id
+    assert "Page 4: " in text_of(site.browser.get(f"/jobs/{job_id}").text)
     assert site.state["asked"].count("page_reader") == 2
     whole = site.job(job_id)
     assert (whole.status, whole.error_code) == ("done", None)

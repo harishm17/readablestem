@@ -397,7 +397,7 @@ The same is done when a document is converted again. An equation inside a line h
 own on a page that is read whole, so in the same file it is known by its place, the words around it,
 its number among the equations of the block and the LaTeX that was read (`web/carry_places.py`). Two
 that cannot be told apart are not matched. Where another formula was read in the same place, it asks
-again, and the document page says what was not kept.
+again. The document page says what was not kept, also after "Convert the missing items".
 
 What this needs of the earlier version is copied at upload (`web/carry_snapshot.py`), because the
 earlier document may be deleted while the new one waits. The copy goes as soon as it has been used.

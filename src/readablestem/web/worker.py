@@ -2159,7 +2159,7 @@ class Worker:
                     )
                 )
             job.carried_json = report.to_json() | {"from_name": earlier.name}
-        elif edits.reworded or report.changed or report.removed or carry.told_again(job):
+        elif edits.lost_work or report.changed or report.removed or carry.told_again(job):
             # Converted again, and something a person did was not kept: the job page says so.
             job.carried_json = report.to_json() | {"from_name": earlier.name, "again": True}
         if ahead:

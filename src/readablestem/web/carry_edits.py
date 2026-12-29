@@ -133,6 +133,12 @@ class EditsCarried:
         self.asked.extend(other.asked)
 
     @property
+    def lost_work(self) -> bool:
+        """Is a change the person made not in the new file? Not an equation read again or given
+        back to the text: those rows are listed at every conversion, done again or not."""
+        return any(kind not in (READ_AGAIN, NOT_EQUATION) for kind, _ in self.not_applied)
+
+    @property
     def ids(self) -> list[str]:
         return [element_id for _, element_id in self.items]
 
