@@ -155,6 +155,8 @@ def _next_step(rows: list[dict[str, Any]], choose: list[dict[str, Any]]) -> dict
     states = [r["state"] for r in rows]
     going = any(s in {"waiting", "converting"} for s in states)
     decide = [r for r in rows if r["state"] == "decide"]
+    if going and "stopped" in states and not decide:
+        return {"text": "You can leave: the other documents keep converting."}
     if going and not decide:
         return {"text": "Nothing to do yet: you can leave, and documents keep converting."}
     if decide:
