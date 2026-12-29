@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- The check of every finished page against its picture costs a little over half of what it did (1.2 cents a page, not
+  1.8) and finds as much: 27 of 35 known faults, and nothing on 36 pages without one.
+- A new account's document is read as fast as everybody else's. Its daily limit used to let at most four pages be read at a
+  time, not eight, because each page set aside twice what the dearest page has cost.
+- Up to 16 pages of a document are read at a time, not 8: a 50-page file takes about four minutes, not five.
+
 ## Pipeline 0.5.45, render 21, speech 12 (2026-12-28): whole files read from start to end
 
 - The lines of one worked equation are “line 1, line 2”, no longer “row 1, row 2”, so a derivation does not

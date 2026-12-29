@@ -139,11 +139,13 @@ def test_one_new_account_cannot_use_more_than_its_share_of_the_pool(factory):
         t.start()
     for t in threads:
         t.join()
-    assert len(granted) == 50 and guard.left_for_person("ann") == pytest.approx(0.0)
+    assert len(granted) == 50
     assert guard.snapshot().open_held_usd == pytest.approx(0.5)  # a refusal leaves no hold behind
     for held in granted:
         ann.settle(held, 0.002)
-    assert guard.left_for_person("ann") == pytest.approx(0.4)
+    with pytest.raises(PersonExhausted):  # 50 calls at $0.002 leave $0.40 of the $0.50
+        ann.reserve(0.41)
+    ann.reserve(0.4)
     guard.scoped(OPEN, "job", "ben").reserve(0.5)
     guard.scoped(None, "job", "ann").reserve(3.0)
 

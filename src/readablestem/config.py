@@ -37,7 +37,7 @@ Provider = Literal["openai", "anthropic"]
 SignupMode = Literal["allowlist", "open"]
 # The job spend caps differ by provider, because a call's worst-case reservation does: about
 # $0.03 on gpt-6.1-sol, about $0.22 on claude-opus-5-6 (a figure's long description, a
-# 2,048-token thinking allowance and the crop's size). Up to `model_concurrency` (8) calls are
+# 2,048-token thinking allowance and the crop's size). Up to `model_concurrency` (16) calls are
 # held at once; one that does not fit under the cap waits. Used for a cap
 # the environment does not set (`Settings._provider_limits`); the measurements and the
 # reasoning are in docs/deploy.md, "Spend limits".
@@ -117,12 +117,13 @@ class Settings(BaseSettings):
     model_max_retries: int = Field(default=2, ge=0, le=5)
     # How many equation, figure and table steps of one conversion run at once (model calls
     # are I/O-bound; each holds a worst-case spend reservation while its request is out).
-    # 8 shortens a dense document by about 40% against 4 (docs/deploy.md, "Concurrency").
+    # Most of a conversion is waiting for answers, so this decides how long it takes
+    # (docs/deploy.md, "Concurrency").
     # A step whose reservation does not fit under a cap waits for another's to settle
     # (`core.budget.JobBudget.reserve`), and a 429 pauses every request of the process
     # for the provider's retry-after (`models.base.RateGate`). Eval runs keep
     # their own registered setting (4); this one is for the app and the convert command.
-    model_concurrency: int = Field(default=8, ge=1, le=16)
+    model_concurrency: int = Field(default=16, ge=1, le=16)
     # An equation only the fallback model could read asks a person when its confidence is lower.
     auto_accept_confidence: float = Field(default=0.85, ge=0, le=1)
     # Below this the step abstains instead of proposing a fix.

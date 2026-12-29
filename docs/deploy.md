@@ -90,8 +90,8 @@ Things that differ from OpenAI, all on by default and safe to leave:
   the room it waits for; the job stops only if it still does not fit. A caller that keeps holds while it asks for more (the
   eval CLI's batch client) asks with `wait=False`: one plain attempt, no line and no wait, so it never
   waits on its own holds. A
-  `--max-usd`, or a `MAX_USD_PER_JOB` set in production, below one largest reservation for
-  each step the job runs at once (`ops.limits.run_cap_problem`) is refused when it is set.
+  `--max-usd`, or a `MAX_USD_PER_JOB` set in production, below one largest reservation
+  (`ops.limits.run_cap_problem`) is refused when it is set.
 - **Spent and held.** `jobs.cost_usd` is spent plus what the calls in flight hold, because
   the caps count both. `jobs.held_usd` is the part of it that is held, and
   `Job.settled_usd` (`cost_usd - held_usd`) is what the job has spent. A page that shows a
@@ -113,9 +113,9 @@ times). The limits stayed as they were, so they now bound the pages of a day:
 | `MAX_USD_PER_JOB` $6, one document | about 105; at $0.110 a page (the 90th percentile) about 52 |
 
 **With the second look on** (`FEATURE_SECOND_LOOK=true`, [page-reader.md](page-reader.md), "The
-second look") a page costs about $0.022 more, so about $0.079 at the mean, and the same limits
-bound fewer pages: the whole site about 125 a day, all new accounts together about 50, one new
-account about 10, one document about 75. The second look runs once every page is read, so what one
+second look") a page costs about $0.013 more, so about $0.070 at the mean, and the same limits
+bound fewer pages: the whole site about 140 a day, all new accounts together about 55, one new
+account about 12, one document about 85. The second look runs once every page is read, so what one
 document's cap leaves short is the check, not the reading: a page it did not reach stands as
 it was built, with an optional note.
 
@@ -132,7 +132,7 @@ changed only from a replay of held-out documents.
 The planning rate is `PLANNING_USD_PER_PAGE` in `ops/limits.py`, the mean page's cost
 (`SECOND_LOOK_USD_PER_PAGE` more with the second look on);
 a document of the most pages one job takes (`MAX_PAGES_PER_JOB`) at that rate costs that
-many times it. Worst-case reservations are `models.pricing.reservation_usd`; eight
+many times it. Worst-case reservations are `models.pricing.reservation_usd`; sixteen
 calls are in flight at once (`MODEL_CONCURRENCY`, "Concurrency" below).
 
 | Setting | Claude | OpenAI | Why |
@@ -153,8 +153,8 @@ calls are in flight at once (`MODEL_CONCURRENCY`, "Concurrency" below).
 **Large documents with every page read** (`PAGE_READER_TYPED_PAGES`; worked out 2026-12-23 from
 the recorded 5.6 answers and the code, not from a live 100-page run). A 100-page typed document asks
 one page reader request a page and one close-up for each figure the reader describes: 100 to about
-250 requests, against `MAX_MODEL_CALLS_PER_JOB` 1200. A page holds $0.115, so eight at once
-hold $0.92.
+250 requests, against `MAX_MODEL_CALLS_PER_JOB` 1200. A page holds $0.115, so sixteen at once
+hold $1.84.
 
 | Document | Cost a page | 100 pages | Against `MAX_USD_PER_JOB` $6 |
 |---|---:|---:|---|
@@ -164,8 +164,7 @@ hold $0.92.
 
 The last two rows are nearly the same with the setting off, because most of their pages hold math and
 are the reader's already. A job that stops keeps every page: the ones the reader did not get to are
-their pictures with the PDF's own text lines, and "Convert the missing items" reads them later. Time is not the limit: at eight at once and about 26 seconds a page
-(7 answers that kept their time) 100 pages take about 6 minutes, 10 with close-ups, against a job
+their pictures with the PDF's own text lines, and "Convert the missing items" reads them later. Time is not the limit: at sixteen at once 50 pages take about four minutes, the second look included (simulated 2026-12-29), so 100 about eight, against a job
 limit of about an hour. One such document also uses most of the open tier's $4 a day.
 
 If you set `MAX_USD_PER_PAGE`/`MAX_USD_PER_JOB` yourself, they apply to whichever provider
@@ -182,7 +181,7 @@ call, or a new-account page quota above the invited one. The provider's monthly 
 stays the hard stop.
 
 `Settings.check_production` refuses to start when a number cannot work for the provider: a page or
-job cap below one call's reservation, or a daily cap below `MODEL_CONCURRENCY` calls held at once. `readablestem ops
+job cap below one call's reservation, or a daily cap below it. `readablestem ops
 launch-check` lists the softer problems too: a job cap a normal document comes near or a runaway would run far past (over
 25x), a daily cap under one job's cap or one user's quota, a quota (an invited one or a new account's) under one full-size
 document. The table step's reservation is $0.53 a call. The check (`ops/limits.py`) then
@@ -193,17 +192,15 @@ then holds four calls at once; $0.53 would make its table and equation steps run
 another; the Claude default $1.00 holds one) goes with `MAX_USD_PER_JOB` at the default $6.00; the daily cap of $10 stays and the quota is 300 pages.
 
 To measure again: `uv run --env-file .env readablestem convert FILE.pdf --out out.html
---max-usd 1.5 --fresh` (answers kept from an earlier run would cost nothing). Without `--concurrency` the command runs as many steps at once as the cap
-can hold; with one given, a small `--max-usd` stops a Claude run early, because the calls
-in flight each hold a reservation against it (use at least $1, or `--concurrency 1`).
+--max-usd 1.5 --fresh` (answers kept from an earlier run would cost nothing). The calls in flight each hold a reservation against
+`--max-usd`, so with a small one they wait for each other.
 
 ### Concurrency
 
-`MODEL_CONCURRENCY` (default 8, 1 to 16) is how many equation, figure and table steps of
-one conversion run at once. Model calls are I/O-bound, so a dense document's model phase
-is roughly 1/concurrency of the summed call latencies: with 82 calls of about 1.5 s
-(offline client, simulated latency) a 12-page document took 35.3 s at 4 (the old default) and 19.3 s at 8, the
-model phase 32.0 s and 17.3 s. Three things keep 8 safe:
+`MODEL_CONCURRENCY` (default 16, 1 to 16) is how many model calls of one conversion run at
+once. Nearly all of a conversion is waiting for them: with the recorded answers' lengths as
+latency, 50 pages take 312 s at 8 (the old default) and 221 s at 16 (simulated 2026-12-29).
+Three things keep 16 safe:
 
 - *Spend.* Every step holds what it may cost while its request is out
   (`models.pricing.RESERVATIONS`). One whose hold does not fit under the job's or the day's cap
@@ -215,11 +212,13 @@ model phase 32.0 s and 17.3 s. Three things keep 8 safe:
   (`models.base.OUTAGE_WAIT_S`); after that, and for an account with no credit, only
   `MODEL_MAX_RETRIES` tries are made. A 429 also
   pauses every other request of the process for that long (`models.base.RateGate`, one per
-  provider), so the steps do not each send into the same limit. Raise your Anthropic tier, or set `MODEL_CONCURRENCY`
+  provider), so the steps do not each send into the same limit. Two documents at 16 write about
+  250,000 tokens a minute, and the production account may write 400,000 (2026-12-29). Raise your Anthropic tier, or set `MODEL_CONCURRENCY`
   lower, if the logs show `model_call_retry` with status 429 often.
 - *CPU and memory.* Layout, cropping and assembly are on one thread; drawing and packing the page
   pictures is done beside it and is about half of a conversion's 2 to 3 CPU-seconds a page
-  (2026-12-29).
+  (2026-12-29). A file of 16 full-page photographs of 12 megapixels peaked at 574 MB with 16 calls
+  out, 1.6 GB of addresses, half of what a conversion may have (`CONVERSION_MEMORY_MB`).
 
 ## Content features
 
@@ -280,9 +279,9 @@ What follows from it:
 - **Database connections**: each instance pools up to 10 (5 plus 5 overflow).
 - **Worker**: two jobs at a time per instance, at most one of them over 20 pages, and the second only
   while 5 GB of memory is free (docs/web.md, "Worker"; `CONVERSIONS_AT_ONCE=1` makes it one);
-  the model steps inside each run 8 at once
-  (`MODEL_CONCURRENCY`, "Concurrency" above; fewer when the job's caps could not hold that many
-  reservations; the CPU is not the limit).
+  the model steps inside each run 16 at once
+  (`MODEL_CONCURRENCY`, "Concurrency" above; a step whose reservation does not fit under the job's caps
+  waits for another's to settle; the CPU is not the limit).
   `WORKER_POLL_S=2`. The job time limit is 180 s plus 30 s a page, and 230 s more with the second look on (18 minutes for 30
   pages: 20x the measurement); it was 300 s plus 90 s a page. A job claimed again after a
   crash counts an attempt; three attempts end in `lease_expired`. On SIGTERM the worker

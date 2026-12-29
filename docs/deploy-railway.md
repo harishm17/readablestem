@@ -474,7 +474,7 @@ for honest conversions: one whose process a hostile file took over may use all o
 the file). If you set a limit (Settings > Resource limits, **confirm**), **5 GB** is the least,
 and below about 5.5 GB documents convert one at a time.
 
-**CPU.** One vCPU is enough for one document, and two at once share it (deploy.md: about 20 CPU-seconds for a 30-page document, about 25 for 100 pages and 35 for 100 pages with 51 MB of pictures, measured 2026-11-03 on one CPU with fake models: 31 s and 44 s of wall time). The service may use the plan's 8 vCPU (`railway metrics --cpu`, 2026-12-27), so timings taken on one CPU are the worst case. Replicas: 1.
+**CPU.** A page takes 2 to 3 CPU-seconds, most of it drawing the pictures the page reader is sent (measured 2026-12-29 on three files of 10 to 50 pages), so a 30-page document takes 60 to 90, spread over the minutes its calls are out. The service may use the plan's 8 vCPU (`railway metrics --cpu`, 2026-12-27). Replicas: 1.
 
 **Request size.** `MAX_LARGE_UPLOAD_MB=100` (and `MAX_UPLOAD_MB=50`) apply. The app enforces its own limits: it refuses a request whose declared length or
 streamed size is over `MAX_LARGE_UPLOAD_MB` (middleware in `web/security.py`, `web/uploads.py`) and

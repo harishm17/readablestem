@@ -34,8 +34,9 @@ if TYPE_CHECKING:
 # other courses' files at list price, figures' close-ups included (docs/deploy.md, 2026-12-25).
 PLANNING_USD_PER_PAGE = 0.057
 # What the second look (`FEATURE_SECOND_LOOK`) adds to a page read from its picture: the mean of 71
-# calls at list price (docs/page-reader.md, "The second look", 2026-12-26).
-SECOND_LOOK_USD_PER_PAGE = 0.022
+# calls at list price, reading the reader's cached picture (docs/page-reader.md, "The second look",
+# 2026-12-29).
+SECOND_LOOK_USD_PER_PAGE = 0.013
 
 # The two figures the sentences about cost on the public pages are built from: an ordinary page
 # (between that sample's median, $0.035, and its mean) and the range of a page dense with

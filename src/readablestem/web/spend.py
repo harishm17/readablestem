@@ -316,15 +316,6 @@ class DbSpendGuard:
         row = session.execute(select(func.coalesce(spent, 0.0), func.coalesce(held, 0.0))).one()
         return float(row[0]) + float(row[1])
 
-    def left_for_person(self, user_id: str) -> float | None:
-        """What the new account `user_id` can still use of its own share today (None: no such
-        limit). The pool and the day's cap may leave less (`SpendSnapshot.remaining_for`)."""
-        if self.open_user_cap_usd is None:
-            return None
-        with session_scope(self.factory) as session:
-            used = self._used_by(session, user_id, self._today())
-        return max(0.0, self.open_user_cap_usd - used)
-
     def person_can_start(self, headroom_usd: float) -> ColumnElement[bool]:
         """For a query that joins `User`: the job's owner is not a new account that has
         `used_share`. Its queued jobs wait for the next day."""

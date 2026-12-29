@@ -8,7 +8,7 @@ for this run, and `MAX_USD_PER_JOB` / `MAX_MODEL_CALLS_PER_JOB` cap the job. `--
 uses the offline fake model client instead (no API key, nothing billed); its answers are
 placeholders, so the HTML then opens with a note saying it is an offline test run.
 
-`--concurrency` is how many model steps run at once (`MODEL_CONCURRENCY`, 8, without the
+`--concurrency` is how many model steps run at once (`MODEL_CONCURRENCY`, 16, without the
 option). Each one holds what it may cost before its request is sent and settles to the real
 cost afterwards; with a small `--max-usd` a step whose hold does not fit waits for another's.
 
@@ -268,7 +268,6 @@ def _print_summary(
     paid_usd: float,
     kept: KeptAnswers,
     cap_usd: float,
-    concurrency: int,
 ) -> None:
     from readablestem.cli.kept_answers import KEPT_DAYS
     from readablestem.core.types import Kind
@@ -310,12 +309,6 @@ def _print_summary(
         stopped = sum(1 for r in reasons if r in budget)
         limits = ", ".join(f"{r}: {_BUDGET_LIMITS.get(r, 'spend limit')}" for r in budget)
         print(f"Budget:      stopped early ({limits}); {stopped} item(s) kept as originals")
-        if "budget_daily" in budget and not fake and concurrency > 1:
-            # Reservations of in-flight steps count against the cap until they settle.
-            print(
-                f"             {concurrency} steps at once each hold a worst-case "
-                "reservation; with a small --max-usd try --concurrency 1"
-            )
     print(f"Checks:      static {_check_summary(checks)}")
     if axe is not None:
         print(f"             axe-core {_axe_summary(axe)}")
@@ -493,7 +486,6 @@ def _convert(args: argparse.Namespace) -> int:
         paid_usd=output.result.stats.cost_usd if args.fake else guard.spent_usd(),
         kept=kept,
         cap_usd=min(cap_usd, settings.max_usd_per_job),
-        concurrency=concurrency,
     )
     print(f"wrote {out}")
     if still_open:
