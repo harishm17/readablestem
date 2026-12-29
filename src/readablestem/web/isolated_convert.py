@@ -60,6 +60,7 @@ parent's), no core file, death with the parent. Its environment has no keys or t
 
 from __future__ import annotations
 
+import dataclasses
 import importlib
 import json
 import logging
@@ -1025,35 +1026,16 @@ class _Conversion:
         for name in ("context_limit", "timeout_s"):
             if header[name] is not None and not _number(header[name]):
                 raise _Protocol("request")
-        free_text = header.get("free_text", False)
-        lead_in = header.get("lead_in")
-        strict = header.get("strict_picture_size", False)
-        numbered = header.get("number_pictures", False)
-        if (
-            not isinstance(free_text, bool)
-            or not isinstance(strict, bool)
-            or not isinstance(numbered, bool)
-            or (lead_in is not None and not isinstance(lead_in, str))
-            or (not free_text and (lead_in is not None or strict))
-        ):
+        for name in ("free_text", "strict_picture_size", "cache_pictures", "number_pictures"):
+            if not isinstance(header[name], bool):
+                raise _Protocol("request")
+        lead_in, free_text = header["lead_in"], header["free_text"]
+        if lead_in is not None and not isinstance(lead_in, str):
             raise _Protocol("request")
-        return VisionRequest(
-            free_text=free_text,
-            lead_in=lead_in,
-            strict_picture_size=strict,
-            number_pictures=numbered,
-            step=header["step"],
-            model=header["model"],
-            prompt_version=header["prompt_version"],
-            instructions=header["instructions"],
-            images=images,
-            context_text=header["context_text"],
-            max_output_tokens=tokens,
-            image_detail=header["image_detail"],
-            context_limit=header["context_limit"],
-            effort=header["effort"],
-            timeout_s=header["timeout_s"],
-        )
+        if not free_text and (lead_in is not None or header["strict_picture_size"]):
+            raise _Protocol("request")
+        names = {f.name for f in dataclasses.fields(VisionRequest)} - {*protocol.NOT_IN_HEADER}
+        return VisionRequest(images=images, **{name: header[name] for name in names})
 
     def _question(self, header: dict[str, Any], images: list[bytes]) -> _Ask:
         """The checked request, as a call of the real client with the job's budget."""

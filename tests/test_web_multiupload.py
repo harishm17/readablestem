@@ -266,8 +266,13 @@ def test_refreshing_the_results_page_does_not_upload_again(web):
 
 
 def test_the_results_page_is_for_its_owner_and_for_an_hour(web):
+    from readablestem.web.db import UploadResult, utcnow
+
     response = send(web.alice, [("secret-name.pdf", make_pdf(1)), ("b.docx", b"junk")])
     url = response.headers["location"]
+    with session_scope(web.ctx.factory) as session:  # stored by a version that kept more of a file
+        row = session.scalar(select(UploadResult))
+        row.items = [{**item, "no_longer_kept": 1} for item in row.items]
     assert "secret-name.pdf" in web.alice.get(url).text
     stranger = web.bob.get(url)
     missing = web.bob.get("/app/batch/" + "0" * 32)
@@ -278,7 +283,6 @@ def test_the_results_page_is_for_its_owner_and_for_an_hour(web):
     from datetime import timedelta
 
     from readablestem.ops.retention import purge_upload_results
-    from readablestem.web.db import UploadResult, utcnow
 
     later = utcnow() + timedelta(hours=2)
     with session_scope(web.ctx.factory) as session:

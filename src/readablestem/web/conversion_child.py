@@ -31,6 +31,7 @@ id; not answered), and the last frame: "done" (the result as JSON, once every cr
 from __future__ import annotations
 
 import contextlib
+import dataclasses
 import gc
 import json
 import os
@@ -316,6 +317,11 @@ def apply_fault(fault: str, memory: int) -> None:
             time.sleep(3600)
 
 
+# What of a request crosses to the parent in its header: all but the pictures (sent beside it) and
+# the function that says whether an answer can be read (`pipeline.run._CachedClient` calls it here).
+NOT_IN_HEADER = ("images", "usable")
+
+
 class ProxyClient:
     """`VisionClient` whose requests are answered by the parent's real client."""
 
@@ -324,47 +330,20 @@ class ProxyClient:
         self._faults = faults
 
     def run(self, request: VisionRequest, schema: type, *, is_fallback: bool = False) -> Any:
-        self._faults.at_point("model")
-        header = {
-            "op": "model",
-            "step": request.step,
-            "model": request.model,
-            "prompt_version": request.prompt_version,
-            "instructions": request.instructions,
-            "context_text": request.context_text,
-            "max_output_tokens": request.max_output_tokens,
-            "image_detail": request.image_detail,
-            "context_limit": request.context_limit,
-            "effort": request.effort,
-            "timeout_s": request.timeout_s,
-            "schema": f"{schema.__module__}:{schema.__qualname__}",
-            "number_pictures": request.number_pictures,
-            "is_fallback": is_fallback,
-        }
-        return self._link.call(header, request.images)
+        return self._ask(request, f"{schema.__module__}:{schema.__qualname__}", is_fallback)
 
     def run_text(self, request: VisionRequest, *, is_fallback: bool = False) -> Any:
-        """A free-text request (`VisionRequest.free_text`): the same header, no schema, and the
-        three fields that make it free text. The parent's `run_text` answers `(str, ModelCall)`."""
+        """A free-text request (`VisionRequest.free_text`): no schema. The parent's `run_text`
+        answers `(str, ModelCall)`."""
+        return self._ask(request, "", is_fallback)
+
+    def _ask(self, request: VisionRequest, schema: str, is_fallback: bool) -> Any:
         self._faults.at_point("model")
-        header = {
-            "op": "model",
-            "step": request.step,
-            "model": request.model,
-            "prompt_version": request.prompt_version,
-            "instructions": request.instructions,
-            "context_text": request.context_text,
-            "max_output_tokens": request.max_output_tokens,
-            "image_detail": request.image_detail,
-            "context_limit": request.context_limit,
-            "effort": request.effort,
-            "timeout_s": request.timeout_s,
-            "schema": "",
-            "is_fallback": is_fallback,
-            "free_text": True,
-            "lead_in": request.lead_in,
-            "strict_picture_size": request.strict_picture_size,
-        }
+        # Every field of the request, so that a new one cannot be left behind here
+        # (`isolated_convert._Conversion._request` reads them back).
+        names = [f.name for f in dataclasses.fields(request) if f.name not in NOT_IN_HEADER]
+        asked = {name: getattr(request, name) for name in names}
+        header = {"op": "model", **asked, "schema": schema, "is_fallback": is_fallback}
         return self._link.call(header, request.images)
 
 

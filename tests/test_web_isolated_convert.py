@@ -30,6 +30,7 @@ from readablestem.config import Settings
 from readablestem.core.budget import InMemorySpendGuard, JobBudget
 from readablestem.core.types import TagFacts
 from readablestem.models import make_vision_client
+from readablestem.models.base import VisionRequest
 from readablestem.models.question import question_key
 from readablestem.pipeline.run import convert_pdf
 from readablestem.web import conversion_child as protocol
@@ -174,6 +175,11 @@ MODEL_HEADER = {
     "context_limit": None,
     "effort": None,
     "timeout_s": None,
+    "free_text": False,
+    "lead_in": None,
+    "strict_picture_size": False,
+    "cache_pictures": False,
+    "number_pictures": False,
     "schema": "readablestem.pipeline.equation_step:EquationOutput",
     "is_fallback": False,
 }
@@ -662,6 +668,32 @@ def test_a_model_request_outside_the_bounds_is_answered_with_an_error_not_sent(c
     c._handle([json.dumps({**MODEL_HEADER, **changes}).encode()])
     assert not sent
     assert replies and replies[0][0] == 1 and "error" in replies[0][1]
+
+
+def test_a_request_reaches_the_client_as_the_step_made_it():
+    asked = VisionRequest(
+        step="page_reader",
+        model=offline_settings().cheap_model,
+        prompt_version="p",
+        instructions="i",
+        images=[b"png"],
+        context_text="<text_layer>",
+        max_output_tokens=200,
+        image_detail="low",
+        context_limit=9,
+        effort="medium",
+        timeout_s=12.5,
+        free_text=True,
+        lead_in="Page 1",
+        strict_picture_size=True,
+        cache_pictures=True,
+        number_pictures=True,
+    )
+    crossed: list = []
+    link = type("Link", (), {"call": lambda _self, *frame: crossed.append(frame)})()
+    protocol.ProxyClient(link, protocol._Faults(None, "", 0)).run_text(asked)  # type: ignore[arg-type]
+    [(header, images)] = crossed
+    assert conversion()._request(json.loads(json.dumps(header)), images) == asked
 
 
 def test_the_child_names_the_answer_to_keep_and_cannot_write_one():

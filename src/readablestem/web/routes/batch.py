@@ -24,6 +24,7 @@ Owner only: someone else's id, a stale one and a malformed one all answer the sa
 
 from __future__ import annotations
 
+import dataclasses
 import hashlib
 from typing import Any
 
@@ -68,7 +69,8 @@ def _batch(request: Request, result_id: str, user) -> tuple[list[Placed], list[s
         items = upload_result.load(session, user.id, result_id)
     if items is None:
         raise PageError(404, *UPLOAD_RESULT_GONE)
-    placed = [Placed(**item) for item in items]
+    known = {f.name for f in dataclasses.fields(Placed)}  # another version may have stored more
+    placed = [Placed(**{k: v for k, v in item.items() if k in known}) for item in items]
     return placed, [item.job_id for item in placed if item.job_id]
 
 

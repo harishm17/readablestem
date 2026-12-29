@@ -171,7 +171,8 @@ def _requeue(job: Job) -> None:
             Before(
                 error_code=job.error_code,
                 finished_at=finished.isoformat() if finished else None,
-            )
+            ),
+            image_pages=True,  # read by pipeline 0.5.45, should the service go back to it
         )
     job.unfinished_code = None
     job.unfinished_at = None
