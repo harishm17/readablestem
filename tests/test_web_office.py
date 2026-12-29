@@ -144,7 +144,7 @@ def test_a_real_word_file_goes_all_the_way_to_a_job_with_its_tags(tmp_path):
 def test_the_child_that_reads_the_file_gets_no_secrets(web, monkeypatch):
     import subprocess
 
-    for name in ("SESSION_SECRET", "OPENAI_API_KEY", "ANTHROPIC_API_KEY", "DATABASE_URL"):
+    for name in ("SESSION_SECRET", "ANTHROPIC_API_KEY", "DATABASE_URL"):
         monkeypatch.setenv(name, "secret-value")
     seen = []
     real = subprocess.Popen

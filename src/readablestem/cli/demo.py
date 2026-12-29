@@ -63,20 +63,14 @@ def _add_spend_args(parser: argparse.ArgumentParser) -> None:
         help=f"cap on model calls (default {DEFAULT_MAX_CALLS})",
     )
     parser.add_argument(
-        "--provider",
-        choices=["openai", "anthropic"],
-        help="model provider for this run (default: MODEL_PROVIDER, anthropic unless set); "
-        "the report records it as `client` and the model ids as `models`",
-    )
-    parser.add_argument(
         "--main-model",
         metavar="ID",
-        help="main model of the chosen provider (default: the setting, e.g. claude-opus-5-6)",
+        help="main model (default: the setting, e.g. claude-opus-5-6)",
     )
     parser.add_argument(
         "--cheap-model",
         metavar="ID",
-        help="cheap model of the chosen provider (default: the setting, e.g. claude-sonnet-5-6)",
+        help="cheap model (default: the setting, e.g. claude-sonnet-5-6)",
     )
     parser.add_argument(
         "--profile",
@@ -130,19 +124,18 @@ def _settings() -> Any:
 
 
 def _settings_for(args: argparse.Namespace) -> Any:
-    """The settings with this run's `--provider`, `--main-model` and `--cheap-model`
-    applied; an error message (str) when they do not make valid settings."""
+    """The settings with this run's `--main-model` and `--cheap-model` applied; an error
+    message (str) when they do not make valid settings."""
     from pydantic import ValidationError
 
-    from readablestem.config import with_provider
+    from readablestem.config import with_models
 
     base = _settings()
     if getattr(args, "profile", None) == "production":
         base = base.production_profile()
     try:
-        return with_provider(
+        return with_models(
             base,
-            getattr(args, "provider", None),
             main_model=getattr(args, "main_model", None),
             cheap_model=getattr(args, "cheap_model", None),
         )

@@ -39,12 +39,10 @@ the second request is sent as it would be without this. The second fix's call is
 `shared`, costs nothing and is not in the job's call count (`DocumentStats.model_calls`, the
 step facts, the trace and the review counts). Which of two pictures asked first depends on
 thread timing, so when the job ends the paid call moves to the one first in reading order, and
-the same file gives the same fixes. Two limits (review 25). The request holds the crop, so the
+the same file gives the same fixes. One limit (review 25). The request holds the crop, so the
 two pictures must be cut to the same pixels: one image placed twice side by side with other
-things beside each copy is two requests. And a fix is kept for a resumed job
-(`web/step_cache.py`) when its step ends, before the move: a job that is resumed after both
-answers were kept shows the cost on the twin that asked first in the first run; the total and
-the descriptions are the same. A repeat of the same request is told apart from a different
+things beside each copy is two requests. An answer is kept for a resumed job
+(`web/step_cache.py`) once, under its question. A repeat of the same request is told apart from a different
 one by what the model is given (`models.question`), so a request to another model (the
 router's fallback) is never shared with the first call.
 
@@ -108,9 +106,9 @@ page reader's reading (`_needs_escalation`, kept for the answers the fallback ga
 cannot be made, since the main model has just failed and no new call is made. Otherwise the
 answer is ACCEPTED, review `optional`, with the note `fallback_answer`. A figure's, a table's
 and an image page's answer from the fallback model is a decision, whatever its checks say:
-no listed check holds a description, a structure or a page's reading against the file. A fix
-asked for this reason is not reused from the step cache (`web/step_cache.py`): a resumed job
-reads it again, and the main model may be back.
+no listed check holds a description, a structure or a page's reading against the file. A
+resumed job asks the main model again, which may be back (its failure is not an answer, so none
+was kept: `web/step_cache.py`).
 
 Measured on the 12 development papers and the 73 recorded corpus uploads (review 94): no
 main-model request was answered by the cheap model, so the fallback path changes no recorded
@@ -166,8 +164,7 @@ its characters and 30 pt at most, `Element.ink_near`, which layout records; not 
 characters; lines of ordinary length; not mostly symbols). Prose puts the box back as words (a display equation a paragraph where it stands, one
 inside a line the words of its line, in the place of its mark). No characters, or characters that are
 not prose (a drawing's labels: ink at the box), send a display box to the figure step as a picture, described by the
-main model with the characters in reach as the labels printed in it, and a picture that came this way
-is kept in the step cache as the figure it is. Nobody decides either. The words are made by
+main model with the characters in reach as the labels printed in it. Nobody decides either. The words are made by
 `not_equation.to_text`, the one function the review's "Not an equation" action
 (`web.page_edits.not_an_equation`) calls too (a person chose it: no prose rule). A box that
 cannot be either (a table's cell, an inline box that has no prose, a mark gone from its line), a
@@ -1040,12 +1037,6 @@ drops that row without a word. `check_mathml(mathml, latex)` counts the rows the
 and fails `lost_row` when the MathML has fewer. Every caller that has the LaTeX passes it
 (`equation_step`, `table_step`, `notation_memory`, `web/compare`,
 `web/edit_check`).
-
-**Identity.** The identity of a stored fix covers every file of `core`, `models`, `pipeline` and
-`source` (`pipeline.run.code_identity`), the formula comparison (`formula_tree`,
-`formula_symbols`) with them. The MathML of a LaTeXML or Word source
-(`web.mathml.sanitize_mathml(normal=True)`) is made again on every conversion and is not a
-stored fix, so `web/mathml.py` is not in the identity.
 
 ### `check_mathml(mathml, latex=None)`
 

@@ -12,7 +12,8 @@ from datetime import UTC, datetime, timedelta
 
 from sqlalchemy.orm import Session
 
-from readablestem.config import CHEAP_MODEL, MAIN_MODEL
+from readablestem.config import ANTHROPIC_CHEAP_MODEL as CHEAP_MODEL
+from readablestem.config import ANTHROPIC_MAIN_MODEL as MAIN_MODEL
 from readablestem.core.types import (
     Check,
     DocumentResult,
@@ -130,13 +131,13 @@ EXPECTED_DONE_COUNTS = {
     ("equation", "check:latex.allowed_commands:unknown_command"): 1,
     ("equation", "check:latex.allowed_commands:other"): 1,
     ("equation", "reason:low_confidence"): 1,
-    ("equation", "call:gpt-6-luna:outcome:ok"): 1,
-    ("equation", "call:gpt-6-luna:outcome:timeout"): 1,
-    ("equation", "call:gpt-6.1-sol:outcome:ok"): 2,
+    ("equation", "call:claude-sonnet-5-6:outcome:ok"): 1,
+    ("equation", "call:claude-sonnet-5-6:outcome:timeout"): 1,
+    ("equation", "call:claude-opus-5-6:outcome:ok"): 2,
     ("equation", "call:fallback"): 1,
     ("equation", "call:escalated"): 1,
     ("figure", "status:accepted"): 1,
-    ("figure", "call:gpt-6.1-sol:outcome:ok"): 1,
+    ("figure", "call:claude-opus-5-6:outcome:ok"): 1,
     ("heading", "status:accepted"): 1,
     # Review tiers (derived from the status: the fixes are built without `review`).
     ("equation", "tier:required"): 3,

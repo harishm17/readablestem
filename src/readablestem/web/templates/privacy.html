@@ -44,11 +44,12 @@
   figures), the conversion result (proposed LaTeX, MathML, alt text, headings and the names of
   any files attached inside the PDF), the model's answers for the steps a conversion has
   finished (kept with the document so that “Try again” asks only for what is missing{% if answers_kept %}; the
-  answers about its pages, which hold the pages' text, stay until the document is deleted, so that
-  converting it again does not ask for them twice; when you convert a document, for the first time
-  or again, and some of its pages are the same as in another document you still have here, a corrected
-  version for example, the answers about those pages are copied to it and stay until it is deleted,
-  also when the other one is deleted sooner{% endif %}), the
+  answers about its pages and the equations, figures and tables on them, which hold the pages' text,
+  stay until the document is deleted, so that converting it again does not ask for them twice; when
+  you convert a document, for the first time or again, and some of its pages, equations, figures or
+  tables are the same as in another document you still have here, a corrected version for example, the
+  answers about those are copied to it and stay until it is deleted, also when the other one is
+  deleted sooner{% endif %}), the
   converted HTML, a count of the changes made to it and the time of the last one (they make the
   version id its file shows), and your review decisions.</p>
 <p>The review record of a document lists what was converted, who made each review decision and when,
@@ -289,13 +290,13 @@
   {% endfor %}
   {% if not answers_kept %}
   <li>From {{ answers_kept_from }} (UTC): when a document finishes converting, the model's answers about its
-    pages, which hold the pages' text, stay until the document is deleted, so that converting it again does
-    not ask for them twice. Until then they are deleted when it finishes, unless “Try again” could use them.
-    Stated here on {{ answers_kept_stated }} (UTC).</li>
+    pages and the equations, figures and tables on them, which hold the pages' text, stay until the document
+    is deleted, so that converting it again does not ask for them twice. Until then they are deleted when it
+    finishes, unless “Try again” could use them. Stated here on {{ answers_stated }} (UTC).</li>
   <li>From {{ answers_kept_from }} (UTC): when you convert a document, for the first time or again, and some of
-    its pages are the same as in another document you still have here, a corrected version for example, the
-    answers about those pages are copied to it. The copies stay until it is deleted, also when the other one is
-    deleted sooner. Stated here on {{ answers_copied_stated }} (UTC).</li>
+    its pages, equations, figures or tables are the same as in another document you still have here, a
+    corrected version for example, the answers about those are copied to it. The copies stay until it is
+    deleted, also when the other one is deleted sooner. Stated here on {{ answers_stated }} (UTC).</li>
   {% endif %}
 </ul>
 {% endif %}

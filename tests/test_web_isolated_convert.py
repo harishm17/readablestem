@@ -107,7 +107,6 @@ def without_timings(value):
 def test_the_child_gets_no_secret_and_not_the_database():
     settings = make_settings(
         Path("."),
-        openai_api_key="sk-secret",
         anthropic_api_key="sk-ant-secret",
         session_secret="s" * 40,
         database_url="postgresql://user:password@host/db",
@@ -512,6 +511,26 @@ def test_a_sigkill_from_outside_is_run_once_more_and_then_said_by_its_cause(
     assert (f"/jobs/{job_id}/retry" in page) == (code == "conversion_interrupted")
 
 
+def test_the_run_after_a_sigkill_pays_for_no_answer_twice(env, monkeypatch):
+    clean = queue_job(env)
+    assert worker_with(env, converter=convert_isolated).run_once() == clean
+    real, runs = isolated_convert._Conversion.run, []
+
+    def killed_at_the_end_of_the_first(self):
+        runs.append(real(self))
+        if len(runs) == 1:
+            raise isolated_convert.ConversionInterrupted("killed")
+        return runs[-1]
+
+    monkeypatch.setattr(isolated_convert._Conversion, "run", killed_at_the_end_of_the_first)
+    job_id = queue_job(env)
+    assert worker_with(env, converter=convert_isolated).run_once() == job_id
+    job, once = env.job(job_id), env.job(clean)
+    assert (job.status, len(runs)) == ("done", 2)
+    assert once.model_calls > 0
+    assert (job.model_calls, job.cost_usd) == (once.model_calls, pytest.approx(once.cost_usd))
+
+
 @pytest.mark.parametrize(
     "changes",
     [
@@ -519,7 +538,7 @@ def test_a_sigkill_from_outside_is_run_once_more_and_then_said_by_its_cause(
         {"image_detail": "ultra"},
         {"max_output_tokens": 10**9},
         {"max_output_tokens": True},
-        {"model": "gpt-not-configured"},
+        {"model": "claude-not-configured"},
         {"timeout_s": "soon"},
         {"schema": "os:system"},
         {"free_text": True},  # only the page reader asks in free text, and it is off here

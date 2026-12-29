@@ -7,7 +7,8 @@ from __future__ import annotations
 
 import pytest
 
-from readablestem.config import CHEAP_MODEL, MAIN_MODEL
+from readablestem.config import ANTHROPIC_CHEAP_MODEL as CHEAP_MODEL
+from readablestem.config import ANTHROPIC_MAIN_MODEL as MAIN_MODEL
 from readablestem.core.types import IMAGE_PAGE_READER_REREAD_REASON, Element, Status
 from readablestem.models.fake import FakeVisionClient
 from readablestem.pipeline import equation_step

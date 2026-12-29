@@ -2186,8 +2186,7 @@ sends no new request, waits for the answers already paid for, keeps them and end
 
 `--max-usd` caps this run with an in-memory spend guard; `MAX_USD_PER_JOB` and
 `MAX_MODEL_CALLS_PER_JOB` cap it too. Before converting, a real run checks that
-the provider's key is set (`ANTHROPIC_API_KEY`, or `OPENAI_API_KEY` with
-`MODEL_PROVIDER=openai`) and that its two models have prices: either problem is
+`ANTHROPIC_API_KEY` is set and that the models have prices: either problem is
 `error: ...` and exit 2, and nothing is written. `--fake` uses the offline fake client
 (no key needed); its answers are placeholders (an equation "x", a figure "Figure
 (offline placeholder)" with an empty long description, a

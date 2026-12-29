@@ -124,7 +124,7 @@ def ask_text(client: TextClient, request: VisionRequest, calls: list[ModelCall])
 def cut_off(call: ModelCall, request: VisionRequest) -> bool:
     """The call's answer was not valid because it stopped at its output limit."""
     return call.outcome == "invalid_output" and call.output_tokens >= output_token_limit(
-        call.model, request.max_output_tokens
+        request.max_output_tokens
     )
 
 

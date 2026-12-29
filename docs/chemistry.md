@@ -331,8 +331,8 @@ The review screen and Listen read the new shape the same words as before
 MathML or reading (`web/carry.py`), so an accepted equation of an earlier upload is still carried
 when the MathML is made another way; the fingerprint is the picture's hash and does not change.
 A carried accept keeps the new fix's own equation (its MathML shape and reading) and copies only the
-decision; an edit is the person's words and is copied whole. The step cache key holds the pipeline
-version, so a re-converted file asks again. Where the shape goes: the student file and the review
+decision; an edit is the person's words and is copied whole. A re-converted file makes the equation again from
+the model's kept answer. Where the shape goes: the student file and the review
 screen draw an `intent` equation's symbols upright by one CSS rule each (`assemble.py`,
 `web/static/app.css`); the EPUB export drops `intent` (it is not in the EPUB 3 MathML schema:
 epubcheck 5.4.0 reports RSC-005) and keeps everything else; Canvas and the Common Cartridge

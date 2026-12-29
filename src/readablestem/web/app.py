@@ -490,8 +490,7 @@ def check_web_secrets(settings: Settings) -> None:
     secrets_needed = {
         "SESSION_SECRET": settings.session_secret,
         "GOOGLE_CLIENT_SECRET": settings.google_client_secret,
-        # The key of the selected provider (the other one is not needed).
-        settings.provider_key_name: settings.provider_key(),
+        "ANTHROPIC_API_KEY": settings.anthropic_api_key,
     }
     empty = [
         name

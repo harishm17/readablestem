@@ -21,7 +21,7 @@ second reading of something the heuristic might have under-rated.
 
 from __future__ import annotations
 
-from readablestem.config import MAIN_MODEL
+from readablestem.config import ANTHROPIC_MAIN_MODEL as MAIN_MODEL
 from readablestem.core.types import Status
 from readablestem.models.fake import FakeVisionClient
 from readablestem.pipeline.equation_step import (

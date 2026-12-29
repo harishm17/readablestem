@@ -1,7 +1,7 @@
 """T3-1: a stopped or partly converted document is tried again without paying twice.
 
 The real pipeline runs here, with the offline model client made to fail on demand: a run
-that stops half way keeps its finished steps, "Try again" asks the model only for the rest,
+that stops half way keeps its answers, "Try again" asks the model only for the rest,
 spends only on that, counts nothing against the daily pages, keeps the decisions already
 made, and every limit still holds. Also the status line about the AI service.
 """
@@ -9,6 +9,7 @@ made, and every limit still holds. Also the status line about the AI service.
 from __future__ import annotations
 
 import re
+from collections import Counter
 from datetime import UTC, datetime, timedelta
 from html import unescape
 from pathlib import Path
@@ -29,18 +30,17 @@ from fixtures.web.support import (
     upload,
 )
 from readablestem.config import ConfigError
+from readablestem.core.budget import InMemorySpendGuard, JobBudget
 from readablestem.core.types import (
-    Check,
     ConversionOptions,
     DocumentResult,
-    Element,
     Fix,
     Kind,
     ModelCall,
-    Status,
 )
 from readablestem.models import make_vision_client
 from readablestem.models.fake import image_key
+from readablestem.pipeline import figure_step
 from readablestem.pipeline import run as pipeline_run
 from readablestem.web import finished_page, retry, states, step_cache
 from readablestem.web.app import create_app
@@ -64,7 +64,7 @@ class Flaky:
     """The offline client, except that it can stop answering: for every request
     (`down`), for the pictures in `down_for`, or by raising a configuration error after
     `fatal_after` requests (a run that dies half way). A whole page read as text is not answered
-    after `reads` of them."""
+    after `reads` of them, and nothing is by the models in `down_models`."""
 
     def __init__(self, inner, state: dict) -> None:
         self._inner = inner
@@ -75,11 +75,14 @@ class Flaky:
         if request.step == "page_order":  # asked of every page before the steps: not one of them
             return self._inner.run(request, schema, **kwargs)
         state["asked"].append(request.step)
+        state["models"].append(request.model)
         asked_now = len(state["asked"])
         if state["fatal_after"] is not None and asked_now > state["fatal_after"]:
             raise ConfigError("the model is not set up")
-        down = state["down"] or (
-            bool(request.images) and image_key(request.images[0]) in state["down_for"]
+        down = (
+            state["down"]
+            or request.model in state["down_models"]
+            or (bool(request.images) and image_key(request.images[0]) in state["down_for"])
         )
         if down:
             call = ModelCall(
@@ -113,7 +116,7 @@ class Flaky:
 class Site:
     def __init__(self, tmp_path: Path, **settings) -> None:
         self.state: dict = {"down": False, "down_for": set(), "fatal_after": None, "asked": []}
-        self.state["reads"] = 1000
+        self.state |= {"reads": 1000, "models": [], "down_models": set()}
         self.responders: dict = {}  # what the offline client answers for a step, when not its own
         self.pages: dict = {}  # and for a whole page read as text
         values = {"max_pages_per_job": 30, "model_concurrency": 1, "feature_page_reader": False}
@@ -271,69 +274,68 @@ def test_canceling_gives_the_pages_back_only_before_a_worker_began_the_document(
 # --------------------------------------------------------------------------- the pipeline
 
 
-def test_a_cache_gives_back_finished_steps_and_the_model_is_not_asked_again(site):
-    """convert_pdf with a cache: the second run of the same file makes no request at all
-    and returns the same fixes."""
-    from readablestem.config import Settings
+def run_with(site: Site, kept: dict, options: ConversionOptions | None = None) -> DocumentResult:
+    """One conversion that is given the answers `kept` holds and adds its own to them."""
 
-    kept: dict[str, tuple[str, Fix]] = {}
+    before = dict(kept)
 
     class Cache:
-        hits = 0
+        def answer(self, key: str) -> dict | None:
+            return before.get(key)
 
-        def lookup(self, element: Element, key: str):
-            found = kept.get(element.id)
-            if found is None or found[0] != key:
-                return None
-            Cache.hits += 1
-            return found[1]
+        def keep(self, key: str, row: dict) -> None:
+            kept[key] = row
 
-        def store(self, element: Element, key: str, fix: Fix) -> None:
-            kept[element.id] = (key, fix)
-
-    settings = site.settings
-    assert isinstance(settings, Settings)
-    from readablestem.core.budget import InMemorySpendGuard, JobBudget
-
-    def client():
-        budget = JobBudget(InMemorySpendGuard(cap_usd=5.0), max_usd=5.0, max_calls=500)
-        return Flaky(make_vision_client(settings, budget, fake=True), site.state)
-
+    budget = JobBudget(InMemorySpendGuard(cap_usd=5.0), max_usd=5.0, max_calls=500)
     site.state["asked"] = []
-    first = pipeline_run.convert_pdf(
-        PDF.read_bytes(), settings=settings, client=client(), concurrency=1, step_cache=Cache()
-    )
-    asked_first = len(site.state["asked"])
-    assert asked_first > 0 and kept and Cache.hits == 0
-    site.state["asked"] = []
-    second = pipeline_run.convert_pdf(
-        PDF.read_bytes(), settings=settings, client=client(), concurrency=1, step_cache=Cache()
-    )
-    assert site.state["asked"] == [] and Cache.hits == len(kept)
-    assert fixes_json(second.result) == fixes_json(first.result)
-    # Exam mode is read by the figure step alone: a document converted again as an exam
-    # keeps its equation and table answers and asks again only about its figures.
-    kinds = {f.element_id: f.kind for f in first.result.fixes}
-    figures = sum(kinds.get(element_id) is Kind.FIGURE for element_id in kept)
-    Cache.hits = 0
-    pipeline_run.convert_pdf(
+    return pipeline_run.convert_pdf(
         PDF.read_bytes(),
-        settings=settings,
-        client=client(),
+        settings=site.settings,
+        client=Flaky(make_vision_client(site.settings, budget, fake=True), site.state),
         concurrency=1,
         step_cache=Cache(),
-        options=ConversionOptions(exam_mode=True),
-    )
-    assert Cache.hits == len(kept) - figures
+        options=options,
+    ).result
+
+
+def test_a_second_run_asks_only_the_questions_that_changed(site):
+    kept: dict = {}
+    first = run_with(site, kept)
+    assert site.state["asked"]
+    second = run_with(site, kept)
+    assert site.state["asked"] == [] and fixes_json(second) == fixes_json(first)
+    # Exam mode changes what is asked about a figure, and about nothing else.
+    run_with(site, kept, ConversionOptions(exam_mode=True))
+    assert set(site.state["asked"]) == {"figure"}
+
+
+def test_an_answer_a_step_broke_on_is_asked_for_again(site, monkeypatch):
+    kept: dict = {}
+    describe = figure_step.describe
+
+    def breaks(*args, **kwargs):
+        describe(*args, **kwargs)
+        raise ValueError("nothing can be made of this")
+
+    with monkeypatch.context() as broken:
+        broken.setattr(figure_step, "describe", breaks)
+        run_with(site, kept)
+    asked = [step for step in site.state["asked"] if step == "figure"]
+    assert asked
+    run_with(site, kept)
+    assert site.state["asked"] == asked
 
 
 # --------------------------------------------------------------------------- a run that dies
 
 
-def test_a_run_that_dies_half_way_keeps_its_finished_steps_and_pays_only_for_the_rest(site):
+def test_a_run_that_dies_half_way_pays_only_for_what_it_had_no_answer_to(site, monkeypatch):
+    monkeypatch.setattr(
+        step_cache, "ANSWERS_KEPT_FROM", datetime.now(UTC).date() + timedelta(days=1)
+    )
+    site.responders["page_order"] = lambda request: {"blocks": [], "furniture": []}
     clean, clean_requests, clean_cost = baseline(site)
-    total = len(model_fixes(clean))
-    assert total >= 3 and clean_requests >= total
+    assert clean_requests > 2
     used_before = site.pages_used()
 
     site.state["asked"] = []
@@ -342,16 +344,7 @@ def test_a_run_that_dies_half_way_keeps_its_finished_steps_and_pays_only_for_the
     assert site.run_worker() == job_id
     job = site.job(job_id)
     assert (job.status, job.error_code) == ("failed", "model_not_configured")
-    kept = site.records(job_id)
-    assert 0 < kept < total
-    cost_after_first_try = job.cost_usd
-    with session_scope(site.ctx.factory) as session:
-        kept_usd = sum(
-            Fix.model_validate(fix_json).cost_usd
-            for fix_json in session.scalars(
-                select(StepRecord.fix_json).where(StepRecord.job_id == job_id)
-            )
-        )
+    assert site.records(job_id) > 0
     used_after_upload = site.pages_used()
     assert used_after_upload > used_before  # the upload used the pages
 
@@ -368,38 +361,54 @@ def test_a_run_that_dies_half_way_keeps_its_finished_steps_and_pays_only_for_the
 
     again = site.job(job_id)
     assert (again.status, again.error_code) == ("done", None)
-    # Only what was not finished was asked; the pages were not counted again.
-    assert 0 < len(site.state["asked"]) < clean_requests
+    # The two tries together asked and paid what one clean run does, for the same document.
+    assert len(site.state["asked"]) == clean_requests - 2
+    assert again.cost_usd == pytest.approx(clean_cost)
     assert site.pages_used() == used_after_upload
-    # The same document as a clean run makes. The money: what the first try spent (a step
-    # cut off after its first request is paid for twice, nothing else is), plus a clean
-    # run's cost less the steps that were given back, which are not paid for again.
     assert fixes_json(site.result(job_id))[: len(clean.fixes)] == fixes_json(clean)
-    assert again.cost_usd == pytest.approx(cost_after_first_try + clean_cost - kept_usd)
-    assert again.cost_usd < cost_after_first_try + clean_cost  # not both runs in full
-    assert again.model_calls > 0
-    # A finished job that nothing can improve keeps no records.
+    # Before the day the privacy page gives, a finished job that nothing can improve keeps nothing.
     assert site.records(job_id) == 0
 
 
-def test_a_reading_only_the_fallback_model_made_is_not_kept_for_a_resumed_job():
-    # The main model was out when it was asked; a resumed job asks it again, and the cheap
-    # model's reading, which nobody read a second time, is not what it finds in the cache.
-    own = Fix(element_id="p1-e0", kind=Kind.EQUATION, status=Status.ACCEPTED)
-    unread = own.model_copy(
-        update={
-            "checks": [
-                Check(name="equation.fallback_reading", passed=False, code="fallback_not_reread")
-            ]
-        }
-    )
-    noted = own.model_copy(
-        update={
-            "checks": [Check(name="equation.fallback_reading", passed=True, code="fallback_answer")]
-        }
-    )
-    assert pipeline_run.reusable(own) and pipeline_run.reusable(noted)
-    assert not pipeline_run.reusable(unread)
+def test_converting_again_on_a_newer_release_pays_for_no_answer_twice(site, monkeypatch):
+    monkeypatch.setattr(step_cache, "ANSWERS_KEPT_FROM", datetime.now(UTC).date())
+    site.responders["page_order"] = lambda request: {"blocks": [], "furniture": []}
+    job_id = finished_by_an_older_version(site)
+    before = site.job(job_id)
+    site.state["asked"] = []
+    assert site.post_retry(site.browser, job_id).status_code == 303
+    assert site.run_worker() == job_id
+    after = site.job(job_id)
+    assert site.result(job_id).pipeline_version == pipeline_run.PIPELINE_VERSION
+    assert site.state["asked"] == []
+    assert (after.cost_usd, after.model_calls) == (before.cost_usd, before.model_calls)
+
+
+@pytest.mark.parametrize("still_out", [False, True])
+def test_a_retry_asks_the_main_model_again_and_pays_the_fallback_once(site, still_out):
+    """The main model was out and the other one answered until the run died. The next try asks the
+    main model everything; where it is still out, what the other one answered is not bought
+    twice."""
+    main, other = site.settings.main_model, site.settings.cheap_model
+    site.state["down_models"] = {main}
+    baseline(site)
+    clean = Counter(site.state["models"])
+    assert clean[other] > 2
+
+    site.state.update(asked=[], models=[], fatal_after=5)  # two items read by the other model
+    job_id = job_id_from(upload(site.browser, PDF.read_bytes(), filename="worked.pdf"))
+    assert site.run_worker() == job_id
+    assert site.job(job_id).status == "failed"
+    bought = site.state["models"][:5].count(other)
+
+    site.state.update(asked=[], models=[], fatal_after=None)
+    if not still_out:
+        site.state["down_models"] = set()
+    assert site.post_retry(site.browser, job_id).status_code == 303
+    assert site.run_worker() == job_id
+    asked = Counter(site.state["models"])
+    assert bought > 0 and asked[main] == clean[main]
+    assert asked[other] == (clean[other] - bought if still_out else 0)
 
 
 def test_the_steps_kept_are_deleted_with_the_job(site):

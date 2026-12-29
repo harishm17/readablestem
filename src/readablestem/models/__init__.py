@@ -1,14 +1,13 @@
 """Model layer: everything that talks to a vision model.
 
 - `base`: the contract (`VisionRequest`, `VisionClient`, `fence_untrusted`)
-- `openai_client`: `OpenAIVisionClient` (Responses API, spend reservation, outcomes)
-- `anthropic_client`: `AnthropicVisionClient` (Messages API, same contract and accounting)
+- `anthropic_client`: `AnthropicVisionClient` (Messages API, spend reservation, outcomes)
 - `fake`: `FakeVisionClient` (deterministic, offline)
 - `router`: `call_with_fallback` (main model, then the other one once)
 - `pricing`, `prompts`: prices and versioned prompt text
 
 `make_vision_client` is the one place that picks the real or the offline client, so the
-web app, the CLI and the eval harness build clients the same way. The OpenAI SDK is
+web app, the CLI and the eval harness build clients the same way. The provider's SDK is
 imported only when a real client is built: importing this package for its types stays
 cheap and needs no key.
 """
@@ -115,8 +114,7 @@ def make_vision_client(
 
     `fake=True` gives an offline `FakeVisionClient` with `OFFLINE_DEFAULTS` that still
     reserves and settles against `budget`, so spend limits behave as they would for real.
-    Otherwise the client of `settings.model_provider`: an `OpenAIVisionClient` or an
-    `AnthropicVisionClient`; it reads the API key on its first call, not here.
+    Otherwise an `AnthropicVisionClient`; it reads the API key on its first call, not here.
     """
     if fake:
         defaults = copy.deepcopy(OFFLINE_DEFAULTS)
@@ -126,26 +124,18 @@ def make_vision_client(
             text_responders={"page_reader": _offline_page},
             budget=budget,
         )
-    if settings.model_provider == "anthropic":
-        from readablestem.models.anthropic_client import AnthropicVisionClient
+    from readablestem.models.anthropic_client import AnthropicVisionClient
 
-        return AnthropicVisionClient(settings, budget)
-    from readablestem.models.openai_client import OpenAIVisionClient
-
-    return OpenAIVisionClient(settings, budget)
+    return AnthropicVisionClient(settings, budget)
 
 
 def make_live_client(settings: Settings, budget: JobBudget) -> VisionClient:
-    """The real client of `settings.model_provider` for an eval or CLI run.
+    """The real client for an eval or CLI run.
 
-    Unlike `make_vision_client` this checks the provider's API key now, so a run fails
-    before any work rather than on its first call (`config.ConfigError`).
+    Unlike `make_vision_client` this checks the API key now, so a run fails before any work
+    rather than on its first call (`config.ConfigError`).
     """
-    settings.require_provider_key()
-    if settings.model_provider == "anthropic":
-        from readablestem.models.anthropic_client import AnthropicVisionClient
+    settings.require_anthropic_key()
+    from readablestem.models.anthropic_client import AnthropicVisionClient
 
-        return AnthropicVisionClient(settings, budget)
-    from readablestem.models.openai_client import OpenAIVisionClient
-
-    return OpenAIVisionClient(settings, budget)
+    return AnthropicVisionClient(settings, budget)

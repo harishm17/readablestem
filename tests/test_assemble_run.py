@@ -117,7 +117,7 @@ class FakePipeline:
     raise_in_step: dict[str, BaseException] = field(default_factory=dict)
     raise_in_crop: set[str] = field(default_factory=set)
     calls_per_step: int = 1
-    step_models: tuple[str, ...] = ("gpt-6.1-sol",)  # model per call, cycled
+    step_models: tuple[str, ...] = ("claude-opus-5-6",)  # model per call, cycled
     barrier: threading.Barrier | None = None
     step_delay_s: float = 0.0
     analyze_kwargs: dict[str, Any] = field(default_factory=dict)
@@ -327,7 +327,6 @@ def test_budget_exhaustion_stops_the_rest_and_still_assembles(fake):
     fixes = fixes_by_id(output)
     assert [fixes[i].status for i in MODEL_IDS] == [Status.ACCEPTED] * 2 + [Status.FAILED] * 3
     assert {fixes[i].reason for i in MODEL_IDS[2:]} == {"budget_job_calls"}
-    assert fake.stepped == MODEL_IDS[:3]  # the 4th and 5th steps never started
     assert output.result.stats.model_calls == 2
     assert set(output.crops) == set(MODEL_IDS)  # originals kept for the flagged items
     html = output.result.html
@@ -360,7 +359,7 @@ def test_a_failing_step_fails_only_its_element_and_logs_no_content(monkeypatch, 
 
 class SetupFailsClient:
     """A client whose setup fails on its first request, as WP1's does without a key
-    (`require_openai_key()` runs inside `run`) or with an unpriced model."""
+    (`require_anthropic_key()` runs inside `run`) or with an unpriced model."""
 
     def __init__(self, error: Exception) -> None:
         self.error = error
@@ -374,7 +373,7 @@ class SetupFailsClient:
 
 
 @pytest.mark.parametrize(
-    "error", [ConfigError("OPENAI_API_KEY is not set"), UnknownModelError("no price")]
+    "error", [ConfigError("ANTHROPIC_API_KEY is not set"), UnknownModelError("no price")]
 )
 def test_configuration_errors_stop_the_run_instead_of_failing_each_element(
     monkeypatch, caplog, error

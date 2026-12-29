@@ -38,6 +38,9 @@ path still works as an alternative.
 **Update (2026-12-22).** The code's default is now `MODEL_PROVIDER=anthropic` too, so a checkout runs
 what production runs; the OpenAI path stays an alternative.
 
+**Update (2026-12-28).** The OpenAI route is removed. It ran without the page reader, at an accuracy
+nobody had measured. `MODEL_PROVIDER=openai` refuses to start; results stored by it still open.
+
 ## Smoke test (2026-10-07)
 
 One rendered equation (`v = d / t = 12 m / 4 s`), both models, structured output:

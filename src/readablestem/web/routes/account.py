@@ -45,7 +45,7 @@ from readablestem.web.deps import (
 from readablestem.web.forms import submit_once
 from readablestem.web.logsafe import log_event
 from readablestem.web.quota import next_day_start, pages_left, rereads_used
-from readablestem.web.recipients import recipients
+from readablestem.web.recipients import RECIPIENTS
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -91,7 +91,7 @@ def _context(request: Request, user: CurrentUser) -> dict[str, Any]:
         "documents": documents,
         "name": user.name or "",
         "is_admin": user.is_admin,
-        "recipients": recipients(s),
+        "recipients": RECIPIENTS,
         "signup_open": s.signup_open,
         "next_reset": next_day_start(now),
     }

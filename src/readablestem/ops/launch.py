@@ -80,21 +80,15 @@ def rendered_notice(settings: Settings) -> str | None:
     return notice_text(settings, templates_dir=TEMPLATES_DIR)
 
 
-def unnamed_recipients(settings: Settings) -> list[tuple[str, str]] | None:
-    """(company, what it receives) for each company that gets pictures from a document with
-    these settings (the model provider; the list is `web.recipients.recipients`) that the
+def unnamed_recipients(settings: Settings) -> list[str] | None:
+    """The companies that get people's documents (`web.recipients.RECIPIENTS`) and that the
     rendered privacy notice does not name. None when the template is missing."""
-    from readablestem.web.recipients import recipients
+    from readablestem.web.recipients import RECIPIENTS
 
     text = rendered_notice(settings)
     if text is None:
         return None
-    found = []
-    for r in recipients(settings):
-        if not r.gets_documents or r.name in text:
-            continue
-        found.append((r.name, f"MODEL_PROVIDER={settings.model_provider} sends document images"))
-    return found
+    return [r.name for r in RECIPIENTS if r.gets_documents and r.name not in text]
 
 
 def sent_material_problems(settings: Settings, *, today: date | None = None) -> list[str]:
@@ -106,8 +100,8 @@ def sent_material_problems(settings: Settings, *, today: date | None = None) -> 
     something new therefore cannot start in production before the page says so with its date
     (privacy.html, "Changes to this notice"). Empty when all is stated."""
     from readablestem.web.recipients import (
+        MODEL_COMPANY,
         html_text,
-        model_vendor,
         sent_material,
         vendor_line_text,
     )
@@ -120,10 +114,9 @@ def sent_material_problems(settings: Settings, *, today: date | None = None) -> 
         return ["web/templates/_vendor_line.html is missing"]
     today = today or datetime.now(UTC).date()
     problems = []
-    if model_vendor(settings) not in vendor:
+    if MODEL_COMPANY not in vendor:
         problems.append(
-            f"web/templates/_vendor_line.html: MODEL_PROVIDER={settings.model_provider} but the "
-            "vendor line does not name the company"
+            f"web/templates/_vendor_line.html: the vendor line does not name {MODEL_COMPANY}"
         )
     for m in sent_material(settings):
         switches = [s.upper() for s in m.switches if getattr(settings, s)] or ["always on"]
@@ -237,8 +230,7 @@ def privacy_claim_problems(settings: Settings) -> list[str]:
             "FEATURE_WORD_SOURCE (source.pandoc: a temporary folder removed when the read ends)",
         ),
         # What the model's answers leave behind: the conversion result, kept with the document
-        # (`Job.result_json`), and the answers about whole pages that "Try again" and "Convert
-        # it again" reuse
+        # (`Job.result_json`), and the answers that "Try again" and "Convert it again" reuse
         # (`web.step_cache`: `StepRecord`, deleted with the document by `ops.retention`).
         (
             True,
@@ -315,10 +307,10 @@ def launch_blockers(*, settings: Settings | None = None) -> list[str]:
                 "web/templates/privacy.html: Microsoft sign-in is on (MS_CLIENT_ID) but the "
                 "privacy notice does not say so"
             )
-        for name, what in unnamed_recipients(settings) or []:
+        for name in unnamed_recipients(settings) or []:
             items.append(
-                f"web/templates/privacy.html: {what} to {name} but the privacy notice does "
-                f"not name {name}"
+                f"web/templates/privacy.html: {name} gets document images but the privacy notice "
+                "does not name it"
             )
         # What is sent (`web.recipients.MATERIALS`) and what is stored and deleted: each
         # statement checked against its source.

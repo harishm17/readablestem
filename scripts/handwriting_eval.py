@@ -267,7 +267,7 @@ def cmd_run(args: argparse.Namespace) -> int:
         out_dir / "items.jsonl",
     )
     argv = [
-        "eval", "pipeline", "--task", "document", "--provider", "anthropic",
+        "eval", "pipeline", "--task", "document",
         "--answers", str(answers), "--items", str(items), "--out", str(report),
         "--section-workers", "1", "--cache", str(out_dir / "cache"),
         "--max-usd", str(args.max_usd),

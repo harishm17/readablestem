@@ -179,20 +179,19 @@ def test_erasing_a_person_removes_everything_of_theirs_and_nothing_of_anyone_els
     bob.close()
 
 
-def test_the_model_sdk_loggers_cannot_be_switched_to_debug_by_the_environment(monkeypatch):
-    """The Anthropic and OpenAI SDKs log whole request bodies (document text and page
-    images) at DEBUG when ANTHROPIC_LOG or OPENAI_LOG is set to debug."""
+def test_the_model_sdk_logger_cannot_be_switched_to_debug_by_the_environment(monkeypatch):
+    """The SDK logs whole request bodies (document text and page images) at DEBUG when
+    ANTHROPIC_LOG is set to debug."""
     from readablestem.config import Settings
     from readablestem.observability.logging import configure_logging
 
     monkeypatch.setenv("ANTHROPIC_LOG", "debug")
-    monkeypatch.setenv("OPENAI_LOG", "debug")
-    for name in ("anthropic", "anthropic._base_client", "openai", "httpx", "httpx2"):
+    for name in ("anthropic", "anthropic._base_client", "httpx", "httpx2"):
         logging.getLogger(name).setLevel(logging.DEBUG)
     configure_logging(Settings(_env_file=None, log_level="DEBUG"))  # type: ignore[call-arg]
     import os
 
-    assert "ANTHROPIC_LOG" not in os.environ and "OPENAI_LOG" not in os.environ
-    for name in ("anthropic", "openai", "httpx", "httpx2"):
+    assert "ANTHROPIC_LOG" not in os.environ
+    for name in ("anthropic", "httpx", "httpx2"):
         assert logging.getLogger(name).getEffectiveLevel() >= logging.WARNING, name
     assert not logging.getLogger("anthropic._base_client").isEnabledFor(logging.DEBUG)

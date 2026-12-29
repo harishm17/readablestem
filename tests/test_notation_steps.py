@@ -103,7 +103,8 @@ def convert_handout():
     pdf = (Path(__file__).parent / "fixtures/layout/latex/linear_algebra_twocol.pdf").read_bytes()
     budget = JobBudget(guard=InMemorySpendGuard(cap_usd=1.0), max_usd=1.0, max_calls=200)
     client = FakeVisionClient(budget=budget)
-    return convert_pdf(pdf, settings=SETTINGS, client=client).result
+    layout_only = make_settings(feature_page_reader=False)
+    return convert_pdf(pdf, settings=layout_only, client=client).result
 
 
 def test_a_run_makes_the_handouts_bold_letters_maths_without_a_model_call():

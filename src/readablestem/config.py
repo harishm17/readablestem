@@ -11,7 +11,7 @@ from __future__ import annotations
 import re
 from functools import lru_cache
 from pathlib import Path
-from typing import TYPE_CHECKING, Annotated, Literal, cast, get_args
+from typing import TYPE_CHECKING, Annotated, Any, Literal, cast, get_args
 
 from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
@@ -19,32 +19,16 @@ from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 if TYPE_CHECKING:
     from readablestem.ops.profile import Profile
 
-# The OpenAI pair Harish chose on 2026-10-07 (ADR 0002), used when MODEL_PROVIDER=openai.
-# Each model is the other's fallback.
-MAIN_MODEL = "gpt-6.1-sol"
-CHEAP_MODEL = "gpt-6-luna"
-# The Claude models used when MODEL_PROVIDER=anthropic (the default, as in production):
-# the main model reads first, and each is the other's fallback, as with the OpenAI pair.
+# The models (ADR 0002): the main model reads first, and each is the other's fallback.
 ANTHROPIC_MAIN_MODEL = "claude-opus-5-6"
 ANTHROPIC_CHEAP_MODEL = "claude-sonnet-5-6"
 # The page reader and its figure close-up, whatever the pair above is set to: the model they
 # may run on (`pipeline.page_reader.MEASURED`).
 PAGE_READER_MODEL = "claude-sonnet-5-6"
-Provider = Literal["openai", "anthropic"]
 # Who may sign in (`Settings.signup_mode`, docs/web.md "Sign-up modes"): "allowlist" admits
 # only people an admin added; "open" admits anyone whose Google (or allowed Microsoft)
 # identity is verified, with smaller daily limits for those who were not invited.
 SignupMode = Literal["allowlist", "open"]
-# The job spend caps differ by provider, because a call's worst-case reservation does: about
-# $0.03 on gpt-6.1-sol, about $0.22 on claude-opus-5-6 (a figure's long description, a
-# 2,048-token thinking allowance and the crop's size). Up to `model_concurrency` (16) calls are
-# held at once; one that does not fit under the cap waits. Used for a cap
-# the environment does not set (`Settings._provider_limits`); the measurements and the
-# reasoning are in docs/deploy.md, "Spend limits".
-PROVIDER_LIMIT_DEFAULTS: dict[str, dict[str, float]] = {
-    "openai": {"max_usd_per_job": 6.0, "max_usd_per_page": 0.30},
-    "anthropic": {"max_usd_per_job": 6.0, "max_usd_per_page": 1.0},
-}
 Effort = Literal["low", "medium", "high", "xhigh", "max"]
 # The steps whose model can be set on its own (`Settings.anthropic_step_models`).
 ModelStep = Literal["equation", "figure", "table", "page_order", "page_reader", "second_look"]
@@ -72,15 +56,8 @@ class Settings(BaseSettings):
     env: Literal["dev", "test", "prod"] = "dev"
 
     # --- models
-    # Which provider answers the model requests. "anthropic" (the default)
-    # uses ANTHROPIC_API_KEY with ANTHROPIC_MAIN_MODEL / ANTHROPIC_CHEAP_MODEL; "openai" uses
-    # OPENAI_API_KEY with MAIN_MODEL / CHEAP_MODEL. Either way the rest of the code reads
-    # `main_model` and `cheap_model`: with "anthropic" they are set from the Anthropic pair
-    # (`_resolve_models`), and MAIN_MODEL / CHEAP_MODEL are ignored.
-    model_provider: Provider = "anthropic"
-    openai_api_key: SecretStr | None = None
-    main_model: str = MAIN_MODEL
-    cheap_model: str = CHEAP_MODEL
+    # Who answers the model requests: Anthropic, and nobody else (`_provider`).
+    model_provider: Literal["anthropic"] = "anthropic"
     anthropic_api_key: SecretStr | None = None
     # Sent as the `anthropic-workspace-id` header on every Anthropic request. Needed for an
     # organisation-level key (one not scoped to a workspace), which the API refuses
@@ -129,7 +106,7 @@ class Settings(BaseSettings):
     # Below this the step abstains instead of proposing a fix.
     abstain_confidence: float = Field(default=0.4, ge=0, le=1)
     # Answer every model request with the offline FakeVisionClient (placeholder output),
-    # so the web app can be tried end to end without an OpenAI key. Dev and test only.
+    # so the web app can be tried end to end without an API key. Dev and test only.
     fake_models: bool = False
     # Dev and test only: answer model requests from this JSON-lines file of recorded answers
     # (`eval/answers.py`), asking the real model only for a request the file lacks and
@@ -142,9 +119,6 @@ class Settings(BaseSettings):
     model_answers_live_usd: float | None = Field(default=None, ge=0)
 
     # --- cost and abuse limits (no defaults for the money ones on purpose)
-    # MAX_USD_PER_JOB and MAX_USD_PER_PAGE: the values below are OpenAI's; with
-    # MODEL_PROVIDER=anthropic, a value the environment does not set becomes the Claude
-    # one (`PROVIDER_LIMIT_DEFAULTS`).
     daily_spend_cap_usd: float | None = Field(default=None, gt=0)
     per_user_daily_page_quota: int | None = Field(default=None, gt=0)
     # --- open sign-up (SIGNUP_MODE=open; docs/web.md "Sign-up modes"). The defaults are the
@@ -174,9 +148,10 @@ class Settings(BaseSettings):
     # a page (docs/deploy.md, "Sizing"); the old 400 would have stopped it at 61 pages.
     max_model_calls_per_job: int = Field(default=1200, gt=0)
     # A job's caps are also at most this much per page of the upload (web.worker.job_caps),
-    # so a short document cannot use a long one's allowance. Measured average: about
-    # $0.004 and a few calls per PDF page; these leave room for equation-dense pages.
-    max_usd_per_page: float = Field(default=0.30, gt=0)
+    # so a short document cannot use a long one's allowance. A call's worst-case reservation is
+    # up to about $0.14, and as many are held at once as the cap allows
+    # (`ops.limits.affordable_concurrency`; docs/deploy.md, "Spend limits").
+    max_usd_per_page: float = Field(default=1.0, gt=0)
     max_model_calls_per_page: int = Field(default=80, gt=0)
     max_pages_per_job: int = Field(default=100, gt=0)
     max_upload_mb: int = Field(default=50, gt=0)
@@ -399,13 +374,22 @@ class Settings(BaseSettings):
             raise ValueError("ANTHROPIC_WORKSPACE_ID must be a workspace id like wrkspc_...")
         return value
 
+    @field_validator("model_provider", mode="before")
+    @classmethod
+    def _provider(cls, value: object) -> object:
+        """A deployment that still asks for the OpenAI route (removed 2026-12) is told what to
+        set. A `ConfigError` is not wrapped by pydantic, so the sentence is all it prints."""
+        if value != "anthropic":
+            raise ConfigError(
+                f"MODEL_PROVIDER={value} is not supported: remove it or set "
+                "MODEL_PROVIDER=anthropic, and set ANTHROPIC_API_KEY"
+            )
+        return value
+
     @model_validator(mode="after")
-    def _resolve_models(self) -> Settings:
-        """With the Anthropic provider the role models are the Anthropic pair, and each must
-        have a price (the spend limits cannot work without one)."""
-        if self.model_provider != "anthropic":
-            return self
-        from readablestem.models.pricing import ANTHROPIC_MODELS, COSTED_ONLY
+    def _models_priced(self) -> Settings:
+        """Each model that is set must have a price (the spend limits cannot work without one)."""
+        from readablestem.models.pricing import COSTED_ONLY, PRICES
 
         roles = (
             ("ANTHROPIC_MAIN_MODEL", self.anthropic_main_model),
@@ -420,13 +404,13 @@ class Settings(BaseSettings):
             effort = self._step_model(step)[1]
             if effort and effort not in get_args(Effort):
                 raise ValueError(f"ANTHROPIC_STEP_MODELS {step}: no effort {effort!r}")
-        unpriced = [f"{name}={model!r}" for name, model in roles if model not in ANTHROPIC_MODELS]
+        unpriced = [f"{name}={model!r}" for name, model in roles if model not in PRICES]
         if unpriced:
             raise ValueError(
                 "no price for "
                 + ", ".join(unpriced)
                 + "; the Claude models with a price are "
-                + ", ".join(sorted(ANTHROPIC_MODELS))
+                + ", ".join(sorted(PRICES))
                 + " (add others to models/pricing.py)"
             )
         untried = [f"{name}={model!r}" for name, model in roles if model in COSTED_ONLY]
@@ -436,34 +420,21 @@ class Settings(BaseSettings):
                 + ": priced only so that recordings made with it can be costed, and not used"
                 " (models/pricing.py)"
             )
-        self.main_model = self.anthropic_main_model
-        self.cheap_model = self.anthropic_cheap_model
         return self
 
     @model_validator(mode="after")
     def _page_reader_measured(self) -> Settings:
-        """The page reader runs only on a (model, prompt version) pair that was measured, and
-        only on Anthropic: web, worker and CLI all refuse to start otherwise, so a changed
-        main model or an edited prompt cannot put an unmeasured reader in front of students.
-        With another provider the default is off, and with the reader off so are the defaults of
-        the pages it takes: the privacy notice says what is sent from these three. (As in
-        `_provider_limits`, a default changed here does not count as set.)"""
-        if self.model_provider != "anthropic" and (
-            "feature_page_reader" not in self.model_fields_set
-        ):
-            self.__dict__["feature_page_reader"] = False
+        """The page reader runs only on a (model, prompt version) pair that was measured: web,
+        worker and CLI all refuse to start otherwise, so a changed main model or an edited
+        prompt cannot put an unmeasured reader in front of students. With the reader off, so are
+        the defaults of the pages it takes: the privacy notice says what is sent from these
+        three. (Written to `__dict__`, so a default changed here does not count as set.)"""
         if not self.feature_page_reader:
             for pages in {"page_reader_scans", "page_reader_typed_pages"} - self.model_fields_set:
                 self.__dict__[pages] = False
             return self
         from readablestem.pipeline import page_reader, page_reader_figures
 
-        if self.model_provider != "anthropic":
-            raise ValueError(
-                "FEATURE_PAGE_READER needs MODEL_PROVIDER=anthropic "
-                f"(it is {self.model_provider!r});"
-                " the page reader was measured only on Claude"
-            )
         model = self.model_for("page_reader")
         effort = self.anthropic_effort_for("page_reader", model, page_reader.EFFORT)
         for name, version, measured in (
@@ -495,16 +466,6 @@ class Settings(BaseSettings):
                 f"FEATURE_SECOND_LOOK was never measured on {model!r} at effort {effort!r} "
                 f"with prompt {second_look.PROMPT_VERSION}"
             )
-        return self
-
-    @model_validator(mode="after")
-    def _provider_limits(self) -> Settings:
-        """A job cap the environment did not set takes the provider's default. Written to
-        `__dict__` so it does not count as set: `with_provider` then lets a switch back to
-        the other provider bring that provider's default."""
-        for name, value in PROVIDER_LIMIT_DEFAULTS[self.model_provider].items():
-            if name not in self.model_fields_set:
-                self.__dict__[name] = value
         return self
 
     @field_validator("feedback_url")
@@ -581,6 +542,14 @@ class Settings(BaseSettings):
         )
 
     @property
+    def main_model(self) -> str:
+        return self.anthropic_main_model
+
+    @property
+    def cheap_model(self) -> str:
+        return self.anthropic_cheap_model
+
+    @property
     def fallback_for(self) -> dict[str, str]:
         """Fallback model per primary model: each of the two models covers the other, and the
         main model covers one set for a step."""
@@ -592,8 +561,6 @@ class Settings(BaseSettings):
 
     def _step_model(self, step: ModelStep) -> tuple[str, str]:
         """The model and the effort set for `step`; "" for what is not set."""
-        if self.model_provider != "anthropic":
-            return "", ""
         model, _, effort = self.anthropic_step_models.get(step, "").partition(":")
         return model, effort
 
@@ -622,21 +589,6 @@ class Settings(BaseSettings):
         if key is None or not key.get_secret_value().strip():
             raise ConfigError("ANTHROPIC_API_KEY is not set (put it in .env; never commit it)")
         return key.get_secret_value().strip()
-
-    def require_provider_key(self) -> str:
-        """The key of the selected provider (MODEL_PROVIDER); raises `ConfigError` if unset."""
-        if self.model_provider == "anthropic":
-            return self.require_anthropic_key()
-        return self.require_openai_key()
-
-    @property
-    def provider_key_name(self) -> str:
-        return "ANTHROPIC_API_KEY" if self.model_provider == "anthropic" else "OPENAI_API_KEY"
-
-    def require_openai_key(self) -> str:
-        if self.openai_api_key is None or not self.openai_api_key.get_secret_value():
-            raise ConfigError("OPENAI_API_KEY is not set (put it in .env; never commit it)")
-        return self.openai_api_key.get_secret_value()
 
     def production_profile(self) -> Settings:
         """These settings with every behaviour setting at its production value (the production
@@ -668,7 +620,7 @@ class Settings(BaseSettings):
                 ("SESSION_SECRET", self.session_secret),
                 ("GOOGLE_CLIENT_ID", self.google_client_id),
                 ("GOOGLE_CLIENT_SECRET", self.google_client_secret),
-                (self.provider_key_name, self.provider_key()),
+                ("ANTHROPIC_API_KEY", self.anthropic_api_key),
                 ("CONTACT_EMAIL", self.contact_email),
             ]
             if _blank(value)
@@ -708,9 +660,6 @@ class Settings(BaseSettings):
 
         check_start(self, profile)
 
-    def provider_key(self) -> SecretStr | None:
-        return self.anthropic_api_key if self.model_provider == "anthropic" else self.openai_api_key
-
     def _check_microsoft(self) -> None:
         """A client id needs its secret; a secret needs the tenants it may sign in from
         (an empty list would quietly turn the sign-in off); tenants are directory ids."""
@@ -745,33 +694,14 @@ def get_settings() -> Settings:
     return Settings()
 
 
-def with_provider(
-    base: Settings,
-    provider: Provider | None = None,
-    *,
-    main_model: str | None = None,
-    cheap_model: str | None = None,
+def with_models(
+    base: Settings, *, main_model: str | None = None, cheap_model: str | None = None
 ) -> Settings:
-    """`base` with another provider and/or other role models, for one eval run.
-
-    `main_model` and `cheap_model` name models of the provider the result uses. Everything
-    else (keys, limits, flags) is copied. With no change asked for, `base` itself is returned.
-    """
-    if provider is None and main_model is None and cheap_model is None:
+    """`base` with other role models, for one eval run; `base` itself with none asked for."""
+    chosen = {"anthropic_main_model": main_model, "anthropic_cheap_model": cheap_model}
+    chosen = {name: model for name, model in chosen.items() if model}
+    if not chosen:
         return base
-    chosen = provider or base.model_provider
-    # A cap that was only a provider default is left out, so the new provider's applies.
-    unset = {n for n in PROVIDER_LIMIT_DEFAULTS["openai"] if n not in base.model_fields_set}
-    values = base.model_dump(exclude={"main_model", "cheap_model"} | unset)
-    values["model_provider"] = chosen
-    if chosen == "anthropic":
-        if main_model:
-            values["anthropic_main_model"] = main_model
-        if cheap_model:
-            values["anthropic_cheap_model"] = cheap_model
-    else:
-        if main_model:
-            values["main_model"] = main_model
-        if cheap_model:
-            values["cheap_model"] = cheap_model
+    values: dict[str, Any] = base.model_dump()
+    values |= chosen
     return Settings(**values)

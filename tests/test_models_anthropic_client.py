@@ -26,12 +26,12 @@ from readablestem.config import Settings
 from readablestem.core.budget import BudgetExceeded, InMemorySpendGuard, JobBudget
 from readablestem.models import anthropic_client, base
 from readablestem.models.anthropic_client import (
+    PNG_SIGNATURE,
     AnthropicVisionClient,
 )
 from readablestem.models.base import VisionRequest, rate_gate
-from readablestem.models.openai_client import PNG_SIGNATURE
 from readablestem.models.pricing import (
-    ANTHROPIC_MODELS,
+    PRICES,
     THINKING_ALLOWANCE_TOKENS,
     cost_usd,
     estimate_max_cost_usd,
@@ -298,7 +298,7 @@ def test_rate_limit_is_retried_after_the_wait_the_server_asked_for(no_backoff):
     assert no_backoff == [3.0]
     assert len(wire.requests) == 2
     # The limit is the key's, so another document may be using it: waited out like an outage.
-    base._GATES.clear()
+    base.rate_gate.cache_clear()
     refused = [httpx2.Response(429, json=error_body("rate_limit_error")) for _ in range(5)]
     _, call = run(Wire(*refused, message_body()), settings=make_settings(model_max_retries=2))
     assert call.outcome == "ok" and sum(no_backoff) < 90
@@ -313,10 +313,10 @@ def test_a_failing_service_is_waited_out_by_every_request_and_costs_nothing(no_b
     _, call = run(wire, settings=make_settings(model_max_retries=2), budget=budget)
     assert call.outcome == "ok" and len(wire.requests) == 5
     assert 10 < sum(no_backoff) < 60
-    assert rate_gate("anthropic").remaining() > 0  # the other requests wait too
+    assert rate_gate().remaining() > 0  # the other requests wait too
     assert budget.spent_usd == pytest.approx(call.cost_usd) and not call.billed_unseen_usd
     # A service that stays down is given up after about a minute.
-    base._GATES.clear()
+    base.rate_gate.cache_clear()
     no_backoff.clear()
     gone = Wire(*(httpx2.Response(500, json=error_body("api_error")) for _ in range(20)))
     _, call = run(gone, settings=make_settings(model_max_retries=2))
@@ -469,7 +469,7 @@ def test_budget_refusal_sends_nothing():
 # --- the reservation is an upper bound ------------------------------------------------
 
 
-@pytest.mark.parametrize("model", sorted(ANTHROPIC_MODELS))
+@pytest.mark.parametrize("model", sorted(PRICES))
 def test_reservation_covers_the_worst_billable_call(model):
     n_images = 3
     max_output = 1024

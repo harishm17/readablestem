@@ -9,9 +9,9 @@ from typing import Any
 
 from readablestem.config import Settings
 from readablestem.eval.answers import CachedClient, load_rows
+from readablestem.models.anthropic_client import PNG_SIGNATURE
 from readablestem.models.base import VisionRequest
 from readablestem.models.fake import FakeVisionClient
-from readablestem.models.openai_client import PNG_SIGNATURE
 from readablestem.pipeline.equation_step import EquationOutput
 
 PNG = PNG_SIGNATURE + b"one crop"

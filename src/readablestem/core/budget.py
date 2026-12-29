@@ -6,7 +6,7 @@ Three layers, all enforced before a request leaves the machine:
    per UTC day, conditional UPDATE, so concurrent workers cannot overshoot). CLI runs use
    `InMemorySpendGuard` with an explicit `--max-usd`.
 2. `JobBudget` - per-document caps on dollars and number of calls.
-3. The provider's own monthly limit (set in the OpenAI dashboard; documented in
+3. The provider's own monthly limit (set in its dashboard; documented in
    docs/deploy.md). Only that one survives a bug in this code.
 
 Flow for one call: `reservation = budget.reserve(estimate)` -> call the model ->

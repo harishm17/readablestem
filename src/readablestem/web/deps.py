@@ -149,12 +149,6 @@ class AppContext:
             image_pages=self.settings.feature_image_pages,
         )
 
-    @property
-    def model_vendor(self) -> str:
-        """The company that gets pictures of equations and figures, from the same list the
-        privacy page is written from (`web.recipients`)."""
-        return recipients.model_vendor(self.settings)
-
     def sign_in_client(self, name: str) -> Any | None:
         """The Authlib client "google" or "microsoft", or None when it is not set up."""
         return None if self.oauth is None else self.oauth.create_client(name)
@@ -621,11 +615,11 @@ def render(
         # the landing page, /limits and the guides read these).
         "accepted": ctx.accepted_types(),
         "accepted_revision": ctx.accepted_types(revision=True),
-        "model_vendor": ctx.model_vendor,
+        "model_vendor": recipients.MODEL_COMPANY,
         # What is sent to the model, from one list (web/recipients.py `sent_material`): the
         # vendor line, the upload form's scanned-pages box and the deletion notes read it.
         **recipients.material_context(ctx.settings),
-        "recipients": recipients.recipients(ctx.settings),
+        "recipients": recipients.RECIPIENTS,
         "max_upload_mb": ctx.settings.max_upload_mb,
         "max_pages": ctx.settings.max_pages_per_job,
         # The two sizes an upload is held to, each with one name (`web.uploads`).

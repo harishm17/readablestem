@@ -20,7 +20,8 @@ from pathlib import Path
 
 import pytest
 
-from readablestem.config import CHEAP_MODEL, MAIN_MODEL
+from readablestem.config import ANTHROPIC_CHEAP_MODEL as CHEAP_MODEL
+from readablestem.config import ANTHROPIC_MAIN_MODEL as MAIN_MODEL
 from readablestem.core.triage import tier_reasons
 from readablestem.core.types import Element, Kind, Status
 from readablestem.models.fake import FakeVisionClient

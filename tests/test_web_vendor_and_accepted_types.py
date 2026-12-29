@@ -11,12 +11,10 @@ import html as html_lib
 import json
 import re
 
-import pytest
-
 from fixtures import office
 from fixtures.web.support import ALICE, WebEnv, csrf_from, login
 
-LINE = "Your files are processed by {} and are not used to train AI models."
+LINE = "Your files are processed by Anthropic's Claude and are not used to train AI models."
 DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 NO_OFFICE_NOTE = "For a Word or PowerPoint file, save a copy as a PDF first."
 
@@ -45,13 +43,10 @@ def upload(env: WebEnv, name: str, data: bytes, content_type: str):
 # ------------------------------------------------------------------ the vendor line
 
 
-@pytest.mark.parametrize(
-    "provider,models", [("anthropic", "Anthropic's Claude"), ("openai", "OpenAI's models")]
-)
 def test_the_vendor_line_names_the_provider_beside_the_upload_button_and_on_the_landing_page(
-    tmp_path, provider, models
+    tmp_path,
 ):
-    env = WebEnv(tmp_path, model_provider=provider)
+    env = WebEnv(tmp_path)
     with env.running() as client:
         signed_in(env, client)
         app = client.get("/app").text
@@ -59,7 +54,7 @@ def test_the_vendor_line_names_the_provider_beside_the_upload_button_and_on_the_
     # The upload form's action carries its request token (SW43): "/jobs?request_token=...".
     form = app.split('<form method="post" action="/jobs?', 1)[1].split("</form>", 1)[0]
     for place in (form, landing):
-        assert LINE.format(models) in text_of(place)
+        assert LINE in text_of(place)
         assert 'href="/privacy#who-else-sees"' in place  # every kind of material, one by one
 
 

@@ -33,7 +33,7 @@ class FakeVisionClient:
     by_image: dict[tuple[str, str], dict | None] = field(default_factory=dict)
     responders: dict[str, Responder] = field(default_factory=dict)
     defaults: dict[str, dict | None] = field(default_factory=dict)
-    # Force an outcome for a model (e.g. {"gpt-6.1-sol": "api_error"}) to test fallback.
+    # Force an outcome for a model (e.g. {"claude-opus-5-6": "api_error"}) to test fallback.
     fail_models: dict[str, Outcome] = field(default_factory=dict)
     # Answers a request for a model with another one, as Anthropic does when its safeguards
     # refuse the first: {"main": "other"} records `served_by="other"` on that model's calls.

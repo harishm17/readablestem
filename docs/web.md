@@ -17,9 +17,9 @@ uv run readablestem serve --reload # http://127.0.0.1:8000
 ```
 
 A verbatim copy of `.env.example` loads (blank values mean "not set"). Minimal `.env`
-for local work (SQLite under `.local/`, no Google, and no OpenAI key: `FAKE_MODELS`
+for local work (SQLite under `.local/`, no Google, and no model key: `FAKE_MODELS`
 answers every model request offline with placeholder output, so the whole flow runs
-for free; drop it and set `OPENAI_API_KEY` for real conversions):
+for free; drop it and set `ANTHROPIC_API_KEY` for real conversions):
 
 ```
 ENV=dev
@@ -76,11 +76,10 @@ value and where that value came from. This page does not repeat those values.
 | `MAX_LARGE_UPLOAD_MB` (100), `MAX_SOURCE_PAGES` (500) | A file over the limits above, up to these, is kept so its pages can be chosen and converted in parts ("Large files in parts"); `MAX_LARGE_UPLOAD_MB` is also the most one upload request may carry, files together (Railway documents no request-size limit). Equal to the limits above, they turn the feature off: such files are refused |
 | `FEATURE_LATEX_SOURCE` | Takes `.tex` files and zips of a LaTeX project ("LaTeX source" below, ADR 0008). Off by default (production's value: the production profile; the start-up sandbox probe passes on Railway with the Landlock backend); needs the image built with `INSTALL_LATEXML` and a PASS from `readablestem ops sandbox-probe` |
 | `MAX_USD_PER_JOB` ($6.00), `MAX_MODEL_CALLS_PER_JOB` (1200) | Per-job budget given to the model client (all attempts together). |
-| `MAX_USD_PER_PAGE`, `MAX_MODEL_CALLS_PER_PAGE` | Lower the per-job caps for short documents: a job may use at most this much per page of its upload (code defaults $0.30 and 80; with `MODEL_PROVIDER=anthropic`, as in production, the dollar default is $1.00), so one dense page cannot use a long document's allowance |
+| `MAX_USD_PER_PAGE`, `MAX_MODEL_CALLS_PER_PAGE` | Lower the per-job caps for short documents: a job may use at most this much per page of its upload (code defaults $1.00 and 80), so one dense page cannot use a long document's allowance |
 | `FEATURE_IMAGE_PAGES`, `IMAGE_PAGES_MODEL`, `IMAGE_PAGES_USD_PER_PAGE` ($0.25), `IMAGE_PAGES_MAX_USD_PER_JOB` ($7.50), `ANTHROPIC_EFFORT_IMAGE_PAGES`, `IMAGE_PAGES_TIMEOUT_S`, `IMAGE_PAGES_DPI`, `IMAGE_PAGES_OMISSION_CHECK` (default on), `IMAGE_PAGES_RECOVER_OMISSIONS` (default on), `IMAGE_PAGES_VECTOR_CHECKS` (default on: on handwriting stored as vector strokes, ink no block accounts for is looked for in the strokes, docs/layout.md) | Scanned and handwritten pages read from an image of the page (ADR 0007, "Scanned and handwritten pages on request" below); the omission check makes writing the reading left out a required decision, and the recovery reads such a stretch from a picture of just that part so it is converted instead; a second reading of each `medium` block with a formula from a picture of its line was tried and removed (docs/eval-handwriting.md, "Root causes and fixes"). The flag only offers the upload option; the model is the main one unless `IMAGE_PAGES_MODEL` says otherwise; a job that asked may spend `IMAGE_PAGES_USD_PER_PAGE` a page, at most `IMAGE_PAGES_MAX_USD_PER_JOB`, when that is more than `MAX_USD_PER_JOB` and `MAX_USD_PER_PAGE` allow |
-| `MODEL_PROVIDER`, `OPENAI_API_KEY`, `MAIN_MODEL`, `CHEAP_MODEL` | Which provider answers (`anthropic` is the default, and what production runs), and the key and models of `openai` |
-| `ANTHROPIC_API_KEY`, `ANTHROPIC_MAIN_MODEL`, `ANTHROPIC_CHEAP_MODEL`, `ANTHROPIC_WORKSPACE_ID`, `ANTHROPIC_EFFORT_MAIN`, `ANTHROPIC_EFFORT_CHEAP` | With `MODEL_PROVIDER=anthropic`: the key (required in production instead of `OPENAI_API_KEY`), the models per role (defaults in `config.py`), the workspace id an organization-level key needs, and how hard the models think. `MAIN_MODEL`/`CHEAP_MODEL` are then not used. docs/deploy.md, "Using Claude" |
-| `FAKE_MODELS` | Dev and test only: every model request is answered by the offline client (placeholder output), so the app runs end to end without an OpenAI key. Refused in production |
+| `ANTHROPIC_API_KEY`, `ANTHROPIC_MAIN_MODEL`, `ANTHROPIC_CHEAP_MODEL`, `ANTHROPIC_WORKSPACE_ID`, `ANTHROPIC_EFFORT_MAIN`, `ANTHROPIC_EFFORT_CHEAP` | The key (required in production), the models per role (defaults in `config.py`), the workspace id an organization-level key needs, and how hard the models think. docs/deploy.md, "Using Claude" |
+| `FAKE_MODELS` | Dev and test only: every model request is answered by the offline client (placeholder output), so the app runs end to end without a key. Refused in production |
 | `MODEL_ANSWERS_FILE`, `MODEL_ANSWERS_OFFLINE`, `MODEL_ANSWERS_LIVE_USD` | Dev and test only: the real client sits behind a JSON-lines file of recorded answers (`eval/answers.py`). A recorded request is answered from the file at no cost; any other is asked and appended, so a walkthrough or browser test pays for each answer once. With `MODEL_ANSWERS_OFFLINE=true` a missing answer is refused instead of asked, so a replay spends nothing. `MODEL_ANSWERS_LIVE_USD` is the most one process may pay for answers the file lacks: once that is spent a missing answer is refused in the same way, and replayed answers do not count. A replay also needs no room under `DAILY_SPEND_CAP_USD`: uploads and the worker are not held back by the headroom a live call needs (`web.spend.conversion_headroom_usd`), so a copy of the server with a $0.01 cap still converts. Conversions and review-screen re-reads are both recorded. Ignored with `FAKE_MODELS`; refused in production. Keep the file outside the repository |
 | `RETENTION_HOURS`, `OPT_IN_RETENTION_DAYS` | When a job is deleted: 24 h after the last activity, 7 days if the user keeps it, 30 days from upload if they also let ReadableSTEM look at the results (`web/retention.py`) |
 | `RUN_WORKER`, `WORKER_POLL_S`, `CONVERSIONS_AT_ONCE` | Run the worker threads in this process; queue poll interval (an upload or a new part wakes them at once, so this is only the wait between looks at an idle queue); how many documents convert at once: 2, or 1 to go back to one after the other with a restart |
@@ -1687,11 +1686,12 @@ still-kept document of the same person (else the form comes back with "was not f
 upload changes: its pages count against the daily quota like any other conversion.
 
 **Only the changed pages are asked for** (from 2027-01-04, `step_cache.ANSWERS_KEPT_FROM`), whether or
-not the upload says that it is a new version. A page question the new job has no answer to is looked
+not the upload says that it is a new version. A question the new job has no answer to is looked
 for in the same person's other documents that are finished, still kept and not the sample
 (`DbStepCache._in_other_documents`; the newest answer wins; never another person's, nor a shared
-document's, and never a copy: only the document that asked gives its answer on). The question is the page's picture and text with everything else that is sent, so a
-page that looks different in any way, a new printed page number included, is asked. An answer found is
+document's, and never a copy: only the document that asked gives its answer on). The question is the picture and the text with everything else that is sent, so a
+page that looks different in any way, a new printed page number included, is asked; an equation, a figure or
+a table on it that is the same, with the same text around it, is not. An answer found is
 copied to the new job and leaves with it. It costs the job, the person's day and the service's day
 nothing, and is not in the job's call count or its `job_calls`. "Read again" looks only in its own
 document. The log line `steps_reused` counts such answers in `from_other_documents`.
@@ -2189,11 +2189,11 @@ what the job had spent when the re-run began, and the caps (`worker.job_caps`, a
 read's budget in `web/reread.py`) count from there, so a document that used most of its cap the
 first time can be read again. `jobs.rerun_version` records the version it was started for, so it
 is offered once for each version. It is never offered where "Try again" or "Convert the missing
-items" is, nor on a sample. The model's answers about whole pages stay with a document that finishes on or after
+items" is, nor on a sample. The model's answers stay with a document that finishes on or after
 2027-01-04 (`step_cache.ANSWERS_KEPT_FROM`, the day the privacy page gives), so
-the re-run asks only for a page whose question changed (its picture, its text, the prompt, the
-model or the answer format), and "Convert the remaining pages" asks only for the pages not read
-before. Its element steps are not kept (`forget_steps`) and are asked again. A reading that came out
+the re-run asks only what changed about a page, an equation, a figure or a table (its picture, its
+text, the prompt, the model or the answer format), and "Convert the remaining pages" asks only for
+the pages not read before. A reading that came out
 badly comes back the same while its question is the same, also in a corrected version: uploading the
 very same file as a new document, while the first is still here, reads it afresh ("Revised versions").
 
@@ -2229,29 +2229,22 @@ and of 3 give-backs by a stopped worker count from there). What it does not do:
 - **Charge pages again.** Pages are counted when a file is uploaded (`quota_days`); this is
   not an upload, and nothing in the route touches the quota. The route restarts the
   deletion clock, as any activity does.
-- **Pay for finished steps again.** While a job converts, each model step whose answer is
-  worth keeping (`pipeline.run.reusable`: not `model_*`, `budget_*`, `internal_error` or
-  `crop_error` failures, which a new try could change) is stored in `step_records` under a
-  key made from the element, its picture, its nearby text, the conversion options its step
-  reads (equations: the course notation; tables: the tables switch; figures: exam mode and
-  long descriptions, `pipeline.run._STEP_OPTIONS`), every
-  behavior setting of the production profile and a digest of the conversion code and its
-  prompts (`pipeline.run.step_key`, `code_identity`). A later conversion of the same job
-  takes those answers instead of calling the model, so a retry spends only on what was
-  missing; the cost and calls of the steps given back are taken off the new result's totals
-  (`DbStepCache.reused_usd`), so `jobs.cost_usd` counts every step once. A changed key (a
-  new course notation (equations), exam mode (figures), another model, a changed setting, a deploy that changed
-  the conversion code) asks again: a stored fix is the model's answer after the code has
-  judged it, so it is good for that code only, and nobody has to remember a version bump.
-  The passes that ask about a whole page (a page read from
-  its picture) have no element to store a fix under. Each of their answers is stored as the
-  model gave it, under the key of its question (`models.question.question_key`, the key of
-  the answers file), and a retry gets it back for the same question and reads it with
-  whatever code it runs; only answers stored before the retry began are given back. When a
-  job finishes with nothing a retry could improve, its element steps are deleted at once; its
-  page answers stay for "Convert it again" and for another upload with the same page ("Revised versions"; from
-  2027-01-04 on) and go with the document (`ops.retention.delete_jobs`:
-  its owner deletes it, its keeping time ends, or the account is erased).
+- **Pay for an answer again.** Every answer of the model that a step could read is stored in
+  `step_records` as it comes, under the key of its question (`models.question.question_key`: the
+  step, the model, the prompt, the picture, the text sent with it, the effort and the answer
+  format; the key of the answers file), by the page passes and by the equation, figure and table
+  steps alike (`pipeline.run._CachedClient`). A later conversion of the same job gets it back for
+  the same question and reads it with whatever code it runs, so a deploy in between costs nothing
+  and a changed notation, model or prompt asks only what it changes. The cost and the calls of the
+  answers given back are taken off the new result's totals (`DbStepCache.reused_usd`), so
+  `jobs.cost_usd` counts every answer once.
+  Never kept, so asked again: a refusal, an outage, a reply that could not be read or was cut off,
+  and the answers of a step that broke on them. When the main model was out and the other one
+  answered, the main model is asked again first; if it is still out, the other one's answer is there.
+  When a job finishes with nothing a retry could improve, the answers stay for "Convert it again" and
+  for another upload with the same content ("Revised versions"; before 2027-01-04 they are deleted
+  then) and go with the document (`ops.retention.delete_jobs`: its owner deletes it, its keeping
+  time ends, or the account is erased).
 - **Lose decisions.** A partly converted result keeps what the person decided: the new
   result inherits the job's own earlier decisions item by item (`web/carry.py`, the same
   rules as for a revised upload), no `ReviewEdit` is added (they already are the job's) and

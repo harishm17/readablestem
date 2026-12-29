@@ -23,8 +23,7 @@ is.
 
 - **Tests are offline by default.** They use the fake model client and PDFs generated in
   the repository. A test that calls a real model is marked `live_model` and is opt-in; use
-  your own key with a spend cap, and never commit a key. OpenAI requests are sent with
-  `store=False`; do not change that.
+  your own key with a spend cap, and never commit a key.
 - **Test behavior, not code.** CLAUDE.md, "What tests to write here", says which tests
   earn a place. In short: a bug fix gets one regression test, and copy, markup, constants,
   private helpers and permutations of the same path do not get tests.

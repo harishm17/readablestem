@@ -28,6 +28,17 @@
 - `readablestem eval` keeps one command, `eval burden`: the replay of the test corpus that CI holds a pull request
   to. The evals of single steps (`eval pipeline`, `gate`, `equations` and the others), the `gold` commands and
   `make reproduce` are gone. The tag `evals-component-2026-12` is the last commit that has them.
+- **For people who run the project:** the OpenAI route is removed. `MODEL_PROVIDER=openai` refuses to
+  start and says what to set; `anthropic` and no value work as before. It ran without the page reader,
+  and nobody had measured how accurate it was. `OPENAI_API_KEY`, `MAIN_MODEL` and `CHEAP_MODEL` are no
+  longer read (`ANTHROPIC_MAIN_MODEL` and `ANTHROPIC_CHEAP_MODEL` are), `eval pipeline` has no
+  `--provider` and no `--judge-provider`, and the `openai` package is not installed. Documents an OpenAI
+  model converted still open, with their cost.
+- "Try again" and "Convert it again" ask the model only what it has not answered for the document yet,
+  for equations, figures and tables as for whole pages, also after a new version of the site. Before,
+  a new version asked for every equation, figure and table again. An answer that failed is asked for again.
+- From 2027-01-04 the answers about equations, figures and tables stay with a finished document until it is
+  deleted, like those about its pages. The privacy page says so.
 
 ## Pipeline 0.5.45, render 21, speech 12 (2026-12-28): whole files read from start to end
 

@@ -83,7 +83,6 @@ from readablestem.core.types import (
     ConversionOptions,
     ConversionOutput,
     DocumentResult,
-    Element,
     Kind,
     ModelCall,
     ProgressEvent,
@@ -99,6 +98,7 @@ from readablestem.web.pdf_probe import MOVE_MEMORY_PER_BYTE
 if TYPE_CHECKING:
     from readablestem.models.base import VisionClient
     from readablestem.pipeline.run import ProgressFn, StageProgressFn, StepCache
+    from readablestem.web.step_cache import DbStepCache
 
 logger = logging.getLogger(__name__)
 
@@ -218,7 +218,7 @@ class ConversionInterrupted(ConversionFailed):
     """The child was killed by a signal this process did not send (SIGKILL, SIGTERM, ...): the
     kernel's OOM killer with other work on the host using the memory, an operator, the host
     stopping it. Not the file's fault: `convert_isolated` runs the conversion once more, and a
-    second kill fails the job with a code "Try again" is offered for (the finished steps are
+    second kill fails the job with a code "Try again" is offered for (the model's answers are
     in the step cache)."""
 
     code = "conversion_interrupted"
@@ -763,26 +763,13 @@ class _Conversion:
         if op == "stage":
             event, ident = _valid(ProgressEvent, header["event"]), header["id"]
             return lambda: self._staged(event, ident)
-        if op == "cache_lookup":
-            element, key, ident = (
-                _valid(Element, header["element"]),
-                str(header["key"]),
-                header["id"],
-            )
-            return lambda: self._lookup(element, key, ident)
-        if op == "cache_store":
-            from readablestem.core.types import Fix
-
-            element, fix = _valid(Element, header["element"]), _valid(Fix, header["fix"])
-            key, ident = str(header["key"]), header["id"]
-            return lambda: self._store(element, key, fix, ident)
         if op == "cache_answer":
             key, ident = _question_key(header["key"]), header["id"]
             return lambda: self._answer(key, ident)
         if op == "cache_keep":
             key, ident = _question_key(header["key"]), header["id"]
             row = header["row"]
-            if row == {}:  # nothing could be made of the answer (`run._PageAnswers.forget`)
+            if row == {}:  # nothing could be made of the answer (`run._CachedClient.forget`)
                 return lambda: self._keep(key, {}, ident)
             if not isinstance(row, dict) or not isinstance(row.get("payload"), dict):
                 raise _Protocol("cache_keep")
@@ -858,20 +845,6 @@ class _Conversion:
     def _staged(self, event: ProgressEvent, ident: int) -> None:
         assert self.stage_progress is not None
         self.stage_progress(event)
-        self._reply(ident)
-
-    def _lookup(self, element: Element, key: str, ident: int) -> None:
-        assert self.step_cache is not None
-        try:
-            fix = self.step_cache.lookup(element, key)
-        except Exception:  # a cache never fails a run (`StepCache`)
-            fix = None
-        self._reply(ident, value=fix)
-
-    def _store(self, element: Element, key: str, fix: Any, ident: int) -> None:
-        assert self.step_cache is not None
-        with suppress(Exception):
-            self.step_cache.store(element, key, fix)
         self._reply(ident)
 
     def _answer(self, key: str, ident: int) -> None:
@@ -1054,7 +1027,7 @@ def convert_isolated(
     source_note: str | None = None,
     options: ConversionOptions | None = None,
     stage_progress: StageProgressFn | None = None,
-    step_cache: StepCache | None = None,
+    step_cache: DbStepCache | None = None,
     call_observer: Callable[[ModelCall], None] | None = None,
     tag_observer: Callable[[TagFacts], None] | None = None,
     cancelled: Callable[[], bool] | None = None,
@@ -1102,9 +1075,11 @@ def convert_isolated(
         return once()
     except ConversionInterrupted as first:
         # Not this process's doing (the kernel's OOM killer with other work on the host using
-        # the memory, or the host itself): once more. The finished steps are in the step cache
+        # the memory, or the host itself): once more. The answers it got are in the step cache
         # and what was spent stays counted.
         log_event(logger, "conversion_child_retry", logging.WARNING)
+        if step_cache is not None:
+            step_cache.next_run()
         try:
             return once()
         except ConversionInterrupted as second:

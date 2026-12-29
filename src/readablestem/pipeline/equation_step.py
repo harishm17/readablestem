@@ -192,19 +192,9 @@ PAGE_READING_CODE = "page_reading_mismatch"
 # The same check where the page reader's reading is the proposal and the crop's reading disagrees
 # with it (`_serve_reader_reading`): both readings are shown, so the reviewer picks one.
 READER_CROP_CODE = "reader_crop_mismatch"
-MAX_OUTPUT_TOKENS = 2048  # LaTeX up to 2000 chars plus reasoning tokens
-# A model that thinks within its own allowance (claude: `pricing.Price.thinking_tokens`)
-# needs the answer's room only: 2000 characters of LaTeX are about 700 tokens.
+# The answer's room only: 2000 characters of LaTeX are about 700 tokens. Thinking has its own
+# allowance (`pricing.THINKING_ALLOWANCE_TOKENS`).
 ANSWER_ONLY_MAX_OUTPUT_TOKENS = 1024
-
-
-def output_limit(model: str) -> int:
-    """The `max_output_tokens` to ask `model` for."""
-    from readablestem.models.pricing import price_for
-
-    return ANSWER_ONLY_MAX_OUTPUT_TOKENS if price_for(model).thinking_tokens else MAX_OUTPUT_TOKENS
-
-
 # Text-layer cross-check: only with enough symbols to compare, and a "strong mismatch"
 # is a Dice similarity of the two symbol bags below this.
 TEXT_LAYER_MIN_SYMBOLS = 3
@@ -1795,7 +1785,7 @@ def transcribe(
             instructions=instructions,
             images=images,
             context_text=context_text,
-            max_output_tokens=output_limit(model),
+            max_output_tokens=ANSWER_ONLY_MAX_OUTPUT_TOKENS,
             image_detail="high",
         )
         output, calls = _call(client, request, EquationOutput, settings)

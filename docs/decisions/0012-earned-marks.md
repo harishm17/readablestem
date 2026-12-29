@@ -77,9 +77,9 @@
    verdict included). The read the main model owes is not made up for by another call: when the
    budget refuses the main call (`BudgetExceeded`) the element is not read at all, a failed fix
    with a `budget_*` reason, which asks (`NOTHING_MADE_PREFIXES`); when the budget refuses only
-   the fallback's call, the same. A fix that carries `fallback_not_reread` is not reusable from
-   the step cache (`run.reusable`), and the fallback's page-pass answers are not kept, so a
-   resumed job asks the main model again.
+   the fallback's call, the same. A resumed job asks the main model again: an answer
+   is kept under its own question, which names the model, and the main model gave none
+   (`run._CachedClient`).
 7. **Unchanged:** `decoration_unproven` (see the result file of the step; since 2026-12-22 a
    note: the picture is written with words instead). Withdrawn: the cheap
    start, the escalation, the skipped second reading (`single_reading`) and `Fix.escalation`,

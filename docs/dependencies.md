@@ -20,7 +20,6 @@ and never linked may carry another license.
 | `fastapi` | every request | the web process | `tests/test_audit_fuzz.py` |
 | `latex2mathml` | LaTeX a model returned | the worker, after the LaTeX allowlist and its limit of 2,000 characters | `tests/test_steps_validate.py` |
 | `onnxruntime` | page pictures of an upload, as arrays; the model files are ours, checked by SHA-256 | the conversion child, under its memory and time limits | `tests/test_audit_uploads.py` |
-| `openai` | a model's reply | the worker, under the spend guard; a reply is parsed by our own validators before it is used | `tests/test_steps_validate.py` |
 | `pillow` | pictures inside an upload | the conversion child; the pixel count of a picture is bounded before it is decoded | `tests/test_audit_uploads.py` |
 | `py3langid` | text of an upload | the worker; it reads plain text only | `tests/test_text_language.py` |
 | `pymupdf` | every uploaded PDF | the conversion child: a separate process with memory, time and file-size limits, so a file that crashes, hangs or balloons the parser costs that child and nothing else; the probe bounds the annotations a page lists (`core/structure_bound.py`), and the upload moves the structure tree off the catalog so MuPDF never runs a page of a file that has one (`core/structure_move.py`). `pipeline/page_links.py` calls `Page.first_link`, `pymupdf.Link(raw)` and `utils.getLinkDict`, which PyMuPDF does not document as API, and `glyph_boxes.read_text` MuPDF's walk over a text page's blocks and their boxes: they are those of 1.28.2, the pin, and are checked again when it moves | `tests/test_audit_uploads.py`, `tests/workflows/test_wf49_hostile_input.py` |
@@ -44,7 +43,7 @@ and never linked may carry another license.
 
 ## Python packages (`uv.lock`)
 
-80 packages. "Where" is the first of: the image, the development tools,
+79 packages. "Where" is the first of: the image, the development tools,
 the browser checks.
 
 | Package | License, as the package states it | Where | Why it is here |
@@ -87,7 +86,6 @@ the browser checks.
 | `networkx` | BSD-3-Clause | image | needed by another package |
 | `numpy` | BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0 | image | image arrays for the table models; required by py3langid |
 | `onnxruntime` | MIT License | image | runs the layout models and SLANet-plus on the CPU |
-| `openai` | Apache-2.0 | image | the client for OpenAI models (models/openai_client.py) |
 | `opentelemetry-api` | Apache-2.0 | image | needed by another package |
 | `packaging` | Apache-2.0 OR BSD-2-Clause | image | needed by another package |
 | `pgserver` | not stated | development | an embedded PostgreSQL for local tests |

@@ -134,7 +134,7 @@ for "how full is the volume" and the per-document figures for "what does one doc
 
 **What a document stores** (measured 2026-11-19 on fourteen documents of up to 100 pages): 24 KB to 1.4 MB a
 page, the most for scanned pages, and 140 MB for the largest document (100 scanned pages). From 2027-01-04 (`step_cache.ANSWERS_KEPT_FROM`, the day the privacy page gives) a finished job
-keeps the model's answers about its pages in `step_records` until the document is deleted, so that converting it
+keeps the model's answers in `step_records` until the document is deleted, so that converting it
 again, or converting another document with the same page, does not pay for them twice: 1.5 to 2.8 KB a page (measured 2026-12-26 on three corpus documents of 1, 2 and 6
 pages). Its other step records are deleted when it finishes (`forget_steps`) unless a Try again could improve it. The
 per-person cap does not count step records; the whole-service cap does.
@@ -337,7 +337,7 @@ read from the `before` snapshot of its earliest review. Categories:
 | `equation`, `figure`, `heading` | `status:<status>` | fixes by status (`accepted`, `needs_review`, `abstained`, `failed`) |
 | same | `check:<check name>:<code>` | failed checks, e.g. `check:latex.allowed_commands:unknown_command` |
 | same | `reason:<code>` | `Fix.reason`, e.g. `reason:low_confidence`, `reason:budget_daily` |
-| same | `call:<model>:outcome:<outcome>` | every model call attempt, e.g. `call:gpt-6-luna:outcome:timeout` |
+| same | `call:<model>:outcome:<outcome>` | every model call attempt, e.g. `call:claude-sonnet-5-6:outcome:timeout` |
 | same | `call:fallback` | calls made on the other model after a failure |
 | same | `call:escalated` | fixes re-asked on a different model without a failure (none since 2026-12-05, when the main model began reading every equation first; it counts results stored before; the models are in `config.py`) |
 | same | `review:<action>` | reviewer decisions (`accept`, `edit`, `reject`), counted when the job is deleted, because reviews can happen until then |
@@ -449,7 +449,7 @@ Logs are about the system, not the documents. The chain in
   The message is dropped: a pydantic error on model output quotes the LaTeX it rejected.
 - Below WARNING, only `readablestem.*`, `uvicorn.error` and alembic's migration logger are
   written. Libraries that log URLs with query strings or request bodies at INFO or DEBUG
-  (the OpenAI SDK's `httpx2`, `httpx`, SQLAlchemy) stay quiet even with `LOG_LEVEL=DEBUG`.
+  (the model client's `httpx2`, `httpx`, SQLAlchemy) stay quiet even with `LOG_LEVEL=DEBUG`.
 - Uvicorn's access log is off; `RequestLoggingMiddleware` logs the route template
   (`/jobs/{job_id}`), never the path, query string or headers.
 
@@ -486,7 +486,7 @@ out of values, and never pass document text under a neutral key name: the filter
 names, not meaning.
 
 Code on a standard-library logger (the web app and worker use `web.logsafe.log_event`
-and `log_exception`; the OpenAI and Anthropic clients log `model_call`, `model_call_retry` and
+and `log_exception`; the model client logs `model_call`, `model_call_retry` and
 `model_call_retry_skipped`) goes through `observability.logging.log_fields`: the message
 is the event name alone and the fields become top-level keys, so
 `@message:job_failed AND @error_code:internal_error` or
@@ -511,7 +511,7 @@ when a write that touches no data is not accepted within 1 second, as when anoth
 holds the write lock: pages that only read still work then), `worker` (`ok`; `disabled` when
 `RUN_WORKER=false`; `stopping` after SIGTERM; `stopped` if one of its threads died; `stalled` if
 one of them, or the conversion it runs, has shown no life for six minutes; `not_started`),
-`model_provider` (`ok`; `no_key` if the selected provider's key is empty; `unpriced_model`;
+`model_provider` (`ok`; `no_key` if `ANTHROPIC_API_KEY` is empty;
 `fake` with `FAKE_MODELS`). A spent daily cap is not "not ready": the service is working
 and says so on `/status`.
 
@@ -841,9 +841,9 @@ Nothing it prints is document content.
 | The GitHub uptime `/readyz` run failed, or a Railway deploy or crash notification | `@severity:WARNING` logs; the web service's deployments list | Roll back to the last good deployment (deploy-railway.md, "Ship a new version") |
 | `/healthz` answers 503, or `/readyz` shows `database: unreachable` | The database: the Postgres service's state and connections. Users meanwhile see a calm "Not available right now" page (503 with `Retry-After`) | See "Too many connections" below |
 | `/readyz` shows `worker: stalled` or `stopped`, or documents wait for ever (`/status` says "Conversions are paused") | `worker_stalled_exit` (CRITICAL), `worker_loop_error`, `lease_refresh_failed` and `conversion_abandoned` in the logs (a hung MuPDF no longer stalls the worker: its child is killed at the time limit) | The worker thread is stuck or dead; documents are queued but nothing converts. After 6 minutes with no sign of life the process exits by itself (`worker_stalled_exit`) and Railway's restart policy starts a new one; the running job's lease expires and it is requeued. If it keeps happening, or the process does not come back, redeploy the web service (`railway up --service web`, or Redeploy on its latest deployment) and look for the call that hangs (a database that stopped answering: `connect_timeout`, `lock_timeout`) |
-| `/readyz` shows `model_provider: no_key` or `unpriced_model` | `ANTHROPIC_API_KEY` is set on the web service; `ANTHROPIC_MAIN_MODEL` names a model in `models/pricing.py` | Set the variable and redeploy, or fix the model name |
+| `/readyz` shows `model_provider: no_key` | `ANTHROPIC_API_KEY` is set on the web service | Set the variable and redeploy |
 | Conversions fail with `reason:budget_daily`, jobs end `error:budget_daily`, or `claims_paused` in the logs | Spend today vs `DAILY_SPEND_CAP_USD` | Working as designed: users see a "Stopped early" note or "Waiting until 00:00 UTC", and queued jobs start after 00:00 UTC. Raise the cap only on purpose |
-| Conversions fail with provider errors | `call:<model>:outcome:api_error` counts; OpenAI or Anthropic dashboard | The OpenAI project limit may be reached (HTTP 429 `project_spend_limit_exceeded`); with Claude, the workspace limit or rate limit (HTTP 429 `rate_limit_error`), or a key not scoped to a workspace (HTTP 400, set `ANTHROPIC_WORKSPACE_ID`) |
+| Conversions fail with provider errors | `call:<model>:outcome:api_error` counts; Anthropic Console | The workspace limit or rate limit may be reached (HTTP 429 `rate_limit_error`), or a key not scoped to a workspace (HTTP 400, set `ANTHROPIC_WORKSPACE_ID`) |
 | The `cron` service's run failed, or `purge_backstop_deleted` in the web logs | The `cron` service's deployments list and logs; `@message:purge_backstop_deleted OR @message:aggregate_failed` | The worker's backstop keeps purging meanwhile, so documents are still deleted on time; fix the cron anyway. `aggregate_failed` (with `error_type` and `stack`): the purge still ran, so fix the bug; jobs stay unaggregated until then. A job that expires first is aggregated as it is deleted, or, if that fails too (`aggregate_on_delete_failed`), counted in `unaggregated_deleted` |
 | `/healthz/ops` is 503 naming `backup`, or no `backup_ok` line today | The `backup` service's latest deployment log: `backup_failed reason=...` ("Backups and restore") | Read the reason (a full `/backups` volume, a database that cannot be reached, a dump that was cut short or did not restore, a missing table). The previous good dump is kept until it ages out; fix it before then |
 | `/healthz/ops` is 503 naming `cron` | The `cron` service's latest deployment and logs | `ops cron` is failing (`aggregate_failed`, a database error) or the service has stopped; fix it and redeploy the service, or run `readablestem ops cron` once by hand |

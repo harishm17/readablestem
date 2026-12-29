@@ -177,7 +177,7 @@ PROMPT_NAME = "table"
 PROMPT_VERSION = load_prompt(PROMPT_NAME).version
 
 # Output tokens: about 30 per cell plus reasoning (measured on 59 table crops: at most
-# 4,294 for 126 cells on gpt-6-luna). Sized from the local grid, so a small table does
+# 4,294 for 126 cells). Sized from the local grid, so a small table does
 # not reserve a large table's worst case.
 BASE_OUTPUT_TOKENS = 2048
 OUTPUT_TOKENS_PER_SLOT = 40

@@ -22,12 +22,12 @@ from readablestem.web import provider_health
 
 @pytest.fixture(autouse=True)
 def _no_rate_pause_between_tests():
-    """A 429 in one test pauses that provider's gate (`models.base.RateGate`); a pause
+    """A 429 in one test pauses the process's gate (`models.base.RateGate`); a pause
     must not make the next test wait."""
-    base._GATES.clear()
+    base.rate_gate.cache_clear()
     provider_health.HEALTH.reset()
     yield
-    base._GATES.clear()
+    base.rate_gate.cache_clear()
     provider_health.HEALTH.reset()
 
 
