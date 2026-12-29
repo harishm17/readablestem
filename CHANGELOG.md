@@ -8,6 +8,7 @@
 - A new account's document is read as fast as everybody else's. Its daily limit used to let at most four pages be read at a
   time, not eight, because each page set aside twice what the dearest page has cost.
 - Up to 16 pages of a document are read at a time, not 8: a 50-page file takes about four minutes, not five.
+- Listen reads the bonds of a formula in a reaction as bonds: “C H 2 double bond C H 2”, not “equals”.
 - Word export: a binomial coefficient is no longer written as a fraction with a line. The lines between the
   columns and rows of a matrix are kept, and so are the numbers in front of a nuclide.
 - The check of a typed page against the file's own text also sees a sign or a number that was changed at the start or

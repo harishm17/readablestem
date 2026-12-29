@@ -167,7 +167,8 @@ MAX_DEPTH = 64
 #    pause, and a genotype says its capitals.
 # 11: quantum states are bras and kets, units with powers below zero are units, shells have electron
 #    counts, a charge is said to be one, and a raised label of several tokens says where it ends.
-SPEECH_VERSION = 12
+# 13: the lines of a formula in a reaction with an arrow are bonds too.
+SPEECH_VERSION = 13
 
 
 class SpeechError(ValueError):
