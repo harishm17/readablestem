@@ -157,6 +157,7 @@ from readablestem.pipeline import (
     page_labels,
     page_listing,
     page_order,
+    page_reader,
     page_reader_build,
     page_reader_layer_check,
     page_reader_pass,
@@ -2138,17 +2139,24 @@ def _convert(
         fixes = {f.element_id: f for f in scan_fixes}
         for page_built in image_built.values():
             fixes.update(page_built.fixes)
-        # What runs over a page break beside a page the reader takes, now that it is read.
+
+        def numbered_lines(page: int) -> list[str] | None:
+            if page not in on_layer:
+                return None
+            return [
+                x.text for x in page_reader.layer_lines(layout.access.page_blocks(pdf_bytes, page))
+            ]
+
+        # What runs over a page break, now that both pages are read.
+        on_layer = {r.page for r in routes if reader_route.is_typed(r)}
         try:
             joined = page_joins.join(
                 elements,
                 fixes,
                 built=image_built,
-                breaks=doc.page_breaks,
+                lines=numbered_lines,
                 line_break=doc.line_break,
-                typed={r.page for r in routes if reader_route.is_typed(r)},
                 kept=kept,
-                boxes=boxes,
             )
         except Exception as exc:  # the parts stay as they are: nothing is lost
             log.warning("joins over page breaks failed: %s", type(exc).__name__)
