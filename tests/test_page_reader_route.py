@@ -1609,6 +1609,12 @@ def test_a_paragraph_over_a_break_between_scans_is_joined_only_when_nothing_is_u
         ),
         (
             "",
+            "<ol><li data-src='L1'>far end of the rail.</li>"
+            "<li data-src='L2' data-label='3.'>It stops.</li></ol>",
+            True,
+        ),
+        (
+            "",
             "<ol><li data-src='L1' data-label='2.'>far end of the rail.</li></ol>",
             False,
         ),

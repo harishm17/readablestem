@@ -66,6 +66,16 @@ def test_the_pages_asked_for_are_read_once_each_in_the_files_order():
     assert [route.page for route in facts.routes] == [0, 2]
 
 
+def test_a_page_with_words_only_in_its_margin_is_read_and_one_with_only_its_number_is_not():
+    doc = pymupdf.open()
+    for number in range(4):
+        page = doc.new_page(width=612, height=792)
+        page.insert_text((300, 770), str(number + 1), fontsize=11)
+        if number:
+            page.insert_text((72, 40), f"Question {number}. State the law it obeys.", fontsize=11)
+    assert [route.page for route in page_facts.read(doc.tobytes()).routes] == [1, 2, 3]
+
+
 def test_the_title_and_the_language_are_the_files_own():
     facts = page_facts.read(LECTURE.read_bytes())
     assert (facts.title, facts.lang) == ("Motion in One Dimension: Lecture Notes", "en")

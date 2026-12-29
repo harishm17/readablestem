@@ -129,6 +129,22 @@ def test_a_word_the_reader_dropped_comes_back_from_the_pages_own_text(shaded: bo
     assert [n.code for n in notices.from_layer_notes(built.elements)] == ["layer_words_noted"]
 
 
+def test_a_line_left_out_comes_back_beside_a_note_that_holds_the_same_words() -> None:
+    doc = pymupdf.open()
+    page = doc.new_page()
+    lines = ["1 Reading of the lab notes.", "Read the text on page 4.", "Then draw a cart."]
+    for i, line in enumerate(lines):
+        page.insert_text((72, 200 + 40 * i), line, fontsize=11)
+    built = _built(f"<page_html><p>2 Reading of the lab notes.</p><p>{lines[2]}</p></page_html>")
+    built.elements[:] = [
+        e.model_copy(update={"source_hint": "L3" if e.text == lines[2] else "L1"})
+        for e in built.elements
+    ]
+    check_pages(doc.tobytes(), {0: built}, [])
+    assert lines[1] in [e.text for e in built.elements]
+    assert any("1 Reading" in note.text for e in built.elements for note in e.notes)
+
+
 @pytest.mark.parametrize(
     ("printed", "read", "line"),
     [

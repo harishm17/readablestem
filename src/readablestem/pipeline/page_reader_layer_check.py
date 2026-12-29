@@ -418,7 +418,8 @@ def _output(built: Built) -> list[_Word]:
         rest = text[at:]
         out += [_Word(w.folded, w.start + at, w.end + at, index) for w in _words(rest, index)]
         for note in e.notes:  # words the reader wrote about the block are on the page
-            out += _note_words(note.text, index)
+            if note.kind != "layer":  # (this check's own: words it says are missing or changed)
+                out += _note_words(note.text, index)
         fix = built.fixes.get(e.id)
         if e.kind is Kind.TABLE and fix is not None and fix.table is not None:
             for cell in fix.table.grid.cells:

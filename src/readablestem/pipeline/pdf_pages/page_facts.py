@@ -179,7 +179,7 @@ def _read(
                     result = types[number] = page_type.without_picture(result)
                 if (reason := page_type.kept_reason(result)) is not None:
                     kept[number] = reason
-                typed = shown[number].typed(furniture)
+                typed = shown[number].typed
                 painted = shown[number].painted(furniture, backgrounds)
         if not guard.ok(number):
             types.pop(number, None)
@@ -277,21 +277,18 @@ _Place = tuple[str, object]
 
 @dataclass(frozen=True)
 class _Shown:
-    """What a page shows: each line of text, each picture (by its number in the file) and each
-    drawing, with its place where it is furniture if other pages show the same there (None: it is
-    the page's own)."""
+    """What a page shows: whether it has words, and each picture (by its number in the file) and
+    each drawing, with its place where it is furniture if other pages show the same there (None: it
+    is the page's own)."""
 
-    lines: list[_Place | None]
+    typed: bool
     pictures: list[tuple[int, _Place | None]]
     drawings: list[_Place | None]
     marks: list[_Place | None]  # drawings too small to be one alone
 
     def places(self) -> set[_Place]:
-        at = (*self.lines, *(place for _, place in self.pictures), *self.drawings, *self.marks)
+        at = (*(place for _, place in self.pictures), *self.drawings, *self.marks)
         return {place for place in at if place is not None}
-
-    def typed(self, furniture: set[_Place]) -> bool:
-        return any(place not in furniture for place in self.lines)
 
     def painted(self, furniture: set[_Place], backgrounds: set[int]) -> bool:
         return (
@@ -305,24 +302,19 @@ class _Shown:
 
 def _shown(page: pymupdf.Page, rows: list[_Row], paths: list[_Path]) -> _Shown:
     """A page number alone, a fill or a frame as large as the page, a band along its edge and ruled
-    paper are not content: a blank page of a template is not sent to be read. Words are, wherever
-    they stand: a page wrongly called blank is lost, one wrongly read costs a request. Only in the
-    margin itself, where no text begins, may they be a running head."""
+    paper are not content: a blank page of a template is not sent to be read. Any other words are,
+    a running head's too: a page wrongly called blank is lost, one wrongly read costs a request."""
     rect = page.rect
 
     def spot(box: BBox) -> _Place | None:
         zone = box_zone(box, rect.height, MARGIN_PLACE_BAND)
         return None if zone is None else (zone, tuple(round(side) for side in box))
 
-    lines: list[_Place | None] = []
-    for row in rows:
-        words = row.clean.strip()
-        if not words or (
-            is_page_digits(words) and box_zone(row.bbox, rect.height, MARGIN_PLACE_BAND)
-        ):
-            continue
-        zone = box_zone(row.bbox, rect.height)
-        lines.append(None if zone is None else (zone, _DIGITS.sub("0", words)))
+    typed = any(
+        words and not (is_page_digits(words) and box_zone(row.bbox, rect.height, MARGIN_PLACE_BAND))
+        for row in rows
+        for words in (row.clean.strip(),)
+    )
     display = _Display.of(page)
     infos = page.get_image_info()
     pictures = [
@@ -344,7 +336,7 @@ def _shown(page: pymupdf.Page, rows: list[_Row], paths: list[_Path]) -> _Shown:
     for path in inside:
         x0, y0, x1, y1 = path.bbox
         (drawings if max(x1 - x0, y1 - y0) >= MIN_IMAGE_PT else marks).append(spot(path.bbox))
-    return _Shown(lines, pictures, drawings, marks)
+    return _Shown(typed, pictures, drawings, marks)
 
 
 def _repeated[T](pages: Iterable[set[T]]) -> set[T]:

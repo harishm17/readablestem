@@ -1883,7 +1883,7 @@ class _Walker:
             taken = False
             if begun and not head and child is items[0]:
                 index += 1
-                self.blocks(items[0].children, ctx)
+                self.blocks(_as_paragraph(items[0]).children, ctx)
             elif isinstance(child, Node) and child.tag == "li":
                 index = _whole(child.attrs.get("value"), index + 1)
                 # (answer choices with no printed letter are given none)
@@ -2908,6 +2908,20 @@ def _cited_as(node: Node, src: str | None) -> Node:
             child = replace(inside, attrs={"data-src": src, **child.attrs})
         kept.append(child)
     return replace(node, children=kept)
+
+
+def _as_paragraph(item: Node) -> Node:
+    """`item` with the words it starts with in a paragraph, its blocks citing the lines it does."""
+    at = next(
+        (i for i, c in enumerate(item.children) if isinstance(c, Node) and c.tag not in INLINE),
+        len(item.children),
+    )
+    words = item.children[:at]
+    if any(isinstance(c, Node) or c.strip() for c in words):
+        words = [Node("p", {}, children=words)]
+    return _cited_as(
+        replace(item, children=[*words, *item.children[at:]]), item.attrs.get("data-src")
+    )
 
 
 def _item_split(node: Node) -> tuple[Node, list[Node | str], list[Node | str]]:
