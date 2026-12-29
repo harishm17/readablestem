@@ -1057,6 +1057,12 @@
         // The first field, or where editing starts without being an edit itself (a
         // table's cell list: data-edit-start, which keeps no draft).
         var field = panel.querySelector("[data-edit-field], [data-edit-start]");
+        // The words of a text are changed in the page tools: the card has a link to them.
+        var words = field ? null : panel.querySelector('a[data-role="change-words"]');
+        if (words) {
+          words.click();
+          return;
+        }
         if (!field) {
           say("There is nothing to change here.");
           return;

@@ -158,6 +158,34 @@ def test_changing_the_words_keeps_the_equation_where_it_is(edits):
     assert "<math" in html.split("moves a point r quickly")[0].split("angular velocity")[-1]
 
 
+def test_words_opened_from_their_question_lead_back_to_it_while_it_is_open(edits):
+    """The question's link leads to the field of the words, and saving them to the question
+    again, which still waits; a save from the list of the page's lines stays at the page's tools."""
+
+    # A question that new words alone do not answer.
+    fix = {"element_id": PLAIN, "kind": "paragraph", "status": "needs_review"}
+    fix |= {"review": "required", "reason": "low_confidence"}
+    with session_scope(edits.ctx.factory) as session:
+        job = session.get(Job, edits.job_id)
+        job.result_json = {**job.result_json, "fixes": [*job.result_json["fixes"], fix]}
+    review = f"/jobs/{edits.job_id}/review"
+    card = edits.browser.get(f"{review}?item={PLAIN}").text
+    link = unescape(re.search(r'href="([^"]*)" data-role="change-words"', card).group(1))
+    address, field = link.split("#")
+    opened = edits.browser.get(address).text
+    assert f'<textarea id="{field}" name="text"' in opened
+    form = re.search(rf'<form[^>]*/edit/{PLAIN}".*?</form>', opened, re.S).group(0)
+    kept = dict(re.findall(r'type="hidden" name="(after|action)" value="(\w+)"', form))
+    refused = edit_post(edits, PLAIN, **kept, text="")
+    assert refused.status_code == 422 and 'name="after"' in refused.text
+    saved = edit_post(edits, PLAIN, **kept, text="Discuss vectors with the class.")
+    assert saved.headers["location"] == f"{review}?item={PLAIN}#decision-title"
+    assert stored(edits).fix_for(PLAIN).pending
+    assert "The text was changed." in text_of(edits.browser.get(saved.headers["location"]).text)
+    listed = edit_post(edits, PLAIN, action="text", text="Discuss scalars with the class.")
+    assert "tools=1" in listed.headers["location"]
+
+
 def test_an_equation_may_not_be_left_out_or_repeated_or_invented(edits):
     for typed, problem in [
         (

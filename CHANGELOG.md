@@ -8,6 +8,9 @@
   again.
 - The document page says which changes made by hand were not kept when a document is converted again, also after “Convert
   the missing items”: a change on a page that had not been read yet is lost when the page then reads differently.
+- “Change the words” on a question about a paragraph opens the field of its words, and saving them leads back to the
+  question, or on to the next one when the words answered it. With the keyboard that is 9 key presses, not 33. The key E
+  does the same.
 
 ## Pipeline 0.5.46, render 22, speech 13 (2026-12-30): one way to read a page, and one review screen
 
