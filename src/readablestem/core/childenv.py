@@ -61,6 +61,18 @@ def limit_memory(max_bytes: int) -> None:
         pass
 
 
+def limit_arenas() -> None:
+    """The arena limit of `child_env` for this process itself, before it starts its threads (glibc;
+    best effort elsewhere). Without it each thread that draws pages keeps the memory of its own
+    largest picture."""
+    try:
+        import ctypes
+
+        ctypes.CDLL(None).mallopt(-8, int(_FIXED["MALLOC_ARENA_MAX"]))  # M_ARENA_MAX
+    except (ImportError, OSError, AttributeError, TypeError):
+        pass
+
+
 def give_back_memory() -> None:
     """Return what this process has freed to the system (glibc; best effort elsewhere). The C
     library otherwise keeps it: resident memory falls, the address space stays."""

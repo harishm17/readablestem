@@ -282,7 +282,7 @@ MAX_RENDER_PIXELS = 100_000_000
 
 
 # A picture over this many pixels is alive alone, among those of all the threads that read pages: a
-# photograph saved at one point a pixel is drawn at 100 million, 300 MB in MuPDF and 300 MB more
+# photograph saved at one point a pixel is drawn at 100 million, 300 MB in MuPDF and 400 MB more
 # in PIL, and a few at once are more than a conversion may have. A letter page is 3.7 million at
 # 200 dpi and 15 million at 400, so the pages of an ordinary document never wait for it.
 LARGE_PIXELS = 25_000_000

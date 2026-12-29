@@ -379,6 +379,7 @@ def _convert(args: argparse.Namespace) -> int:
     from readablestem.config import get_settings
     from readablestem.core import triage
     from readablestem.core.budget import JobBudget
+    from readablestem.core.childenv import limit_arenas
     from readablestem.pipeline.assemble import draft_banner, mark_draft
     from readablestem.pipeline.html_checks import axe_checks
     from readablestem.pipeline.layout import LayoutError
@@ -432,6 +433,7 @@ def _convert(args: argparse.Namespace) -> int:
         _check_model_setup(settings)
     client = _make_client(settings, budget, fake=args.fake)
     kept = KeptAnswers(fresh=args.fresh)
+    limit_arenas()
     try:
         with ends_on_ctrl_c(guard, kept):
             output = convert_pdf(
