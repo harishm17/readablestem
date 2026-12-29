@@ -33,6 +33,7 @@ from readablestem.pipeline.assemble import CHECKER, IMAGE_PAGE_NOTE, say
 from readablestem.web.db import session_scope, upload_of
 from readablestem.web.isolated_convert import convert_isolated
 from readablestem.web.pdf_probe import ProbeRejected, inspect
+from readablestem.web.worker import Worker
 from steps_support import reader_client
 
 # A page whose fourth line the reader says it could not read.
@@ -177,7 +178,7 @@ def lying_scan(*turned: int) -> bytes:
             size = sheet.rect
         page = out.new_page(width=size.width, height=size.height)
         page.insert_image(page.rect, stream=picture)
-    return out.tobytes()
+    return out.tobytes(deflate=True)
 
 
 def marked_where(png: bytes) -> tuple[bool, bool]:
@@ -217,7 +218,14 @@ def test_scanned_pages_that_lie_wrong_are_turned_for_the_reader_the_crops_and_th
         env.allow(ALICE)
         login(browser, ALICE)
         job_id = job_id_from(upload(browser, lying_scan(90, 180, 270, 0)))
-        env.worker(converter=convert_isolated, client_factory=client_for).run_once()
+        worker = Worker(
+            env.settings,
+            env.ctx.factory,
+            converter=convert_isolated,
+            client_factory=client_for,
+            free_memory=lambda: 10**12,
+        )
+        worker.run_once()
         job = env.job(job_id)
         assert job.status == "done"
         read = [r for r in clients[0].requests if r.step == "page_reader"]
