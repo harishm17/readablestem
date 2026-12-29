@@ -535,7 +535,9 @@ class AnthropicVisionClient:
             self._budget.settle(reservation, 0.0)
             raise
         charge = _charge(request.model, reply, estimate)
-        self._budget.settle(reservation, charge, not_served=reply.not_served and not charge)
+        # An overload inside an answer that had begun (a 200) may have done some of the work.
+        free = reply.not_served and not charge and reply.status != 200
+        self._budget.settle(reservation, charge, not_served=free)
         if charge > estimate:
             # The reservation is meant to be an upper bound; if it is not, the estimate in
             # models/pricing.py needs widening.

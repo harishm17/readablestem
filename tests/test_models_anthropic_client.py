@@ -341,6 +341,14 @@ def test_a_wait_holds_no_money_and_a_job_stopped_in_it_sends_nothing(monkeypatch
     assert at_send == [1, 1]  # every send has its hold, the repeated one too
     assert waits[:2] == [0, 0] and not guard._held and budget.spent_usd == 0.0
     assert budget.calls == 0  # nor does it use up the calls the job may make
+    # An overload inside an answer that had begun may have been billed, so it counts.
+    event = f"event: error\ndata: {json.dumps(error_body('overloaded_error'))}\n\n"
+    begun = httpx2.Response(200, text=event, headers={"content-type": "text/event-stream"})
+    client = AnthropicVisionClient(
+        make_settings(model_max_retries=0), told := make_budget(), http_client=Wire(begun).client()
+    )
+    _, call = client.run_text(make_request(free_text=True))
+    assert (call.outcome, told.calls) == ("api_error", 1)
 
 
 @pytest.mark.parametrize(
