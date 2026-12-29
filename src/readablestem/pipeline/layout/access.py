@@ -125,6 +125,9 @@ CROP_MAX_SIDE_PX = 2048  # the long side of a crop, and of the line crop, at mos
 TEXT_FLAGS = page_type.TEXT_FLAGS  # whitespace kept, clipped to the CropBox, glyph boxes
 _LANG = re.compile(r"^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{1,8})*$")
 _LOCK = threading.RLock()  # PyMuPDF is not thread-safe: one PyMuPDF call at a time
+# Held from the draw of a page reader picture over `LARGE_PIXELS` until it is shrunk. Taken
+# before `_LOCK`, never by a thread that holds `_LOCK`.
+_LARGE = threading.Lock()
 
 
 def _zoom(zoom: float, turn: int) -> pymupdf.Matrix:
@@ -278,20 +281,60 @@ def render_page(pdf_bytes: bytes, page: int, *, dpi: int = 150, max_side_px: int
 MAX_RENDER_PIXELS = 100_000_000
 
 
-def render_page_at(pdf_bytes: bytes, page: int, *, dpi: int) -> Image.Image:
+# A picture over this many pixels is alive alone, among those of all the threads that read pages: a
+# photograph saved at one point a pixel is drawn at 100 million, 300 MB in MuPDF and 300 MB more
+# in PIL, and a few at once are more than a conversion may have. A letter page is 3.7 million at
+# 200 dpi and 15 million at 400, so the pages of an ordinary document never wait for it.
+LARGE_PIXELS = 25_000_000
+
+
+def render_page_at(
+    pdf_bytes: bytes, page: int, *, dpi: int, shrink: Callable[[Image.Image], Image.Image]
+) -> Image.Image:
     """The whole page on white at `dpi`, in RGB, lowered only when the page would be more than
-    `MAX_RENDER_PIXELS` pixels at it (the caller sizes the picture it sends:
-    `page_reader.fit_picture`). Same document cache, turn and lock as `render_page`."""
+    `MAX_RENDER_PIXELS` pixels at it, after `shrink` (the caller sizes the picture it sends:
+    `page_reader.fit_picture`), which takes no lock: at most one picture over `LARGE_PIXELS` is
+    alive until then. Same document cache, turn and lock as `render_page`."""
     if dpi <= 0:
         raise ValueError("render_page_at needs dpi > 0")
     with _cached_page(pdf_bytes, page) as sheet:
         if sheet is None:
             raise ValueError(f"page {page} is not in the PDF")
-        zoom = dpi / 72.0
-        area = sheet.rect.width * sheet.rect.height * zoom * zoom
-        if area > MAX_RENDER_PIXELS:
-            zoom *= (MAX_RENDER_PIXELS / area) ** 0.5
-        return _image(_draw_fresh(sheet, pymupdf.Matrix(zoom, zoom)))
+        matrix, large = _scale(sheet.rect, dpi)
+        image = None if large else _image(_draw_fresh(sheet, matrix))
+    if image is None:
+        return _shrunk_alone(pdf_bytes, page, matrix, None, shrink)
+    return shrink(image)
+
+
+def _scale(area: pymupdf.Rect, dpi: int) -> tuple[pymupdf.Matrix, bool]:
+    """The scale that draws `area` at `dpi`, within `MAX_RENDER_PIXELS`, and whether the picture
+    is over `LARGE_PIXELS`."""
+    zoom = dpi / 72.0
+    pixels = area.width * area.height * zoom * zoom
+    if pixels > MAX_RENDER_PIXELS:
+        zoom *= (MAX_RENDER_PIXELS / pixels) ** 0.5
+    return pymupdf.Matrix(zoom, zoom), pixels > LARGE_PIXELS
+
+
+def _shrunk_alone(
+    pdf_bytes: bytes,
+    page: int,
+    matrix: pymupdf.Matrix,
+    clip: pymupdf.Rect | None,
+    shrink: Callable[[Image.Image], Image.Image],
+) -> Image.Image:
+    """A large picture drawn and shrunk while no other is alive. Nothing here keeps a name for the
+    full one: it is gone before the next is drawn. Do not call with `_LOCK` held."""
+
+    def drawn() -> Image.Image:
+        with _cached_page(pdf_bytes, page) as sheet:
+            if sheet is None:
+                raise ValueError(f"page {page} is not in the PDF")
+            return _image(_draw_fresh(sheet, matrix, clip))
+
+    with _LARGE:
+        return shrink(drawn())
 
 
 def _image(pixmap: pymupdf.Pixmap) -> Image.Image:
@@ -333,13 +376,15 @@ def render_box_at(
     pad: float,
     margin_px: float,
     dpi: int,
+    shrink: Callable[[Image.Image], Image.Image],
 ) -> tuple[Image.Image, float] | None:
-    """The part of the page a box names, on white at `dpi`, in RGB, and the part's width in
-    points. `box` is in the pixels of a picture of the whole page `whole` pixels across and
-    down (the reader's `box:` coordinates); the part is the box widened on each side by `pad`
-    of its own size plus `margin_px` picture pixels, cut to the page. Lowered only when the part
-    would be more than `MAX_RENDER_PIXELS` pixels at `dpi`. None when nothing of the page is
-    inside the box. Same document cache, turn and lock as `render_page`."""
+    """The part of the page a box names, on white at `dpi`, in RGB, after `shrink` (as in
+    `render_page_at`), and the part's width in points. `box` is in the pixels of a picture of the
+    whole page `whole` pixels across and down (the reader's `box:` coordinates); the part is the
+    box widened on each side by `pad` of its own size plus `margin_px` picture pixels, cut to the
+    page. Lowered only when the part would be more than `MAX_RENDER_PIXELS` pixels at `dpi`. None
+    when nothing of the page is inside the box. Same document cache, turn and lock as
+    `render_page`."""
     if dpi <= 0 or whole[0] <= 0 or whole[1] <= 0:
         raise ValueError("render_box_at needs dpi > 0 and a picture with a size")
     with _cached_page(pdf_bytes, page) as sheet:
@@ -353,12 +398,11 @@ def render_box_at(
         area &= sheet.rect
         if area.is_empty:
             return None
-        zoom = dpi / 72.0
-        pixels = area.width * area.height * zoom * zoom
-        if pixels > MAX_RENDER_PIXELS:
-            zoom *= (MAX_RENDER_PIXELS / pixels) ** 0.5
-        pixmap = _draw_fresh(sheet, pymupdf.Matrix(zoom, zoom), area)
-        return _image(pixmap), float(area.width)
+        matrix, large = _scale(area, dpi)
+        image = None if large else _image(_draw_fresh(sheet, matrix, area))
+    if image is None:
+        return _shrunk_alone(pdf_bytes, page, matrix, area, shrink), float(area.width)
+    return shrink(image), float(area.width)
 
 
 def without_covered(blocks: list[dict[str, Any]], sheet: pymupdf.Page) -> list[dict[str, Any]]:

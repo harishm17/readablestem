@@ -4,10 +4,14 @@ for a structured answer; a picture the provider refuses is sent once more, small
 from __future__ import annotations
 
 import dataclasses
+import time
+import weakref
 from pathlib import Path
+from typing import Any
 
 import pymupdf
 import pytest
+from PIL import Image
 from pydantic import BaseModel
 
 from readablestem.config import Settings
@@ -16,7 +20,7 @@ from readablestem.eval.answers import CachedClient, answer_key
 from readablestem.models.fake import FakeVisionClient
 from readablestem.models.openai_client import OpenAIVisionClient
 from readablestem.models.question import FREE_TEXT_FORMAT, asked
-from readablestem.pipeline import page_reader
+from readablestem.pipeline import page_reader, page_reader_pass
 
 ANSWER = "<page_html><p>Hello</p></page_html><page_report>{}</page_report>"
 
@@ -97,3 +101,54 @@ def test_a_picture_the_provider_would_shrink_is_sent_once_more_at_the_size_it_na
     smaller = str(fake.requests[1].context_text).split("picture size: ")[1].split(" px")[0]
     new_width, new_height = (int(n) for n in smaller.split("x"))
     assert new_width <= limit[0] and new_height <= limit[1]
+
+
+def test_readers_of_large_photographs_hold_one_full_picture_between_them(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A page of a photograph saved at one point a pixel is drawn at tens of millions of pixels,
+    and so is the close-up of its figure. Pages read at the same time each held theirs, and the
+    conversion ran out of memory and lost pages."""
+    doc = pymupdf.open()
+    for _ in range(2):
+        doc.new_page(width=1900, height=1900)
+    pdf = doc.tobytes()
+    doc.close()
+    full: list[weakref.ref[Image.Image]] = []
+    most = 0
+
+    def alive() -> int:
+        return sum(picture() is not None for picture in full)
+
+    unpack, resize = Image.frombytes, Image.Image.resize
+
+    def unpacked(*args: Any, **kwargs: Any) -> Image.Image:
+        nonlocal most
+        image = unpack(*args, **kwargs)
+        if image.width * image.height > 25_000_000:
+            full.append(weakref.ref(image))
+            most = max(most, alive())
+        return image
+
+    def resized(self: Image.Image, *args: Any, **kwargs: Any) -> Image.Image:
+        until = time.monotonic() + 0.5  # the time another reader has to draw its own
+        while alive() == 1 and time.monotonic() < until:
+            time.sleep(0.01)
+        return resize(self, *args, **kwargs)
+
+    monkeypatch.setattr(Image, "frombytes", unpacked)
+    monkeypatch.setattr(Image.Image, "resize", resized)
+    figure = (
+        '<figure data-role="plot" data-enough="yes" data-src="box:400,400,1300,1300">'
+        '<p class="summary">A wave that rises and falls.</p></figure>'
+    )
+    fake = FakeVisionClient(
+        text_responders={
+            "page_reader": lambda r: f"<page_html><p>Read.</p>{figure}</page_html>",
+            "page_reader_figure": lambda r: figure,
+        }
+    )
+    box = (0.0, 0.0, 1900.0, 1900.0)
+    read = page_reader_pass.read_pages(fake, settings(), pdf, [0, 1], {}, box_default=box)
+    assert [page.outcome for page in read.values()] == ["converted"] * 2
+    assert len(full) == 4 and most == 1  # two pages and two close-ups

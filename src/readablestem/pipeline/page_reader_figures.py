@@ -125,13 +125,19 @@ def close_up(
     shrunk to what the API keeps (`page_reader.fit_picture`) and to its 5 MB (`encode_picture`).
     `fit`: shrink to go inside this size too (the size the provider named when it refused the
     first picture). None when nothing of the page is in the box."""
-    drawn = access.render_box_at(pdf_bytes, page, whole, box, pad=PAD, margin_px=MARGIN_PX, dpi=DPI)
+    drawn = access.render_box_at(
+        pdf_bytes,
+        page,
+        whole,
+        box,
+        pad=PAD,
+        margin_px=MARGIN_PX,
+        dpi=DPI,
+        shrink=page_reader.shrunk,
+    )
     if drawn is None:
         return None
     image, width_pt = drawn
-    size = page_reader.fit_picture(*image.size)
-    if size != image.size:
-        image = image.resize(size, Image.Resampling.LANCZOS)
     if fit is not None and (image.size[0] > fit[0] or image.size[1] > fit[1]):
         scale = min(fit[0] / image.size[0], fit[1] / image.size[1])
         image = image.resize(

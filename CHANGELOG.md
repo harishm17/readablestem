@@ -34,6 +34,8 @@
 - From 4 January 2027, pages that are the same as in another document you still have here are not read again, so a
   corrected version is read only on the pages that changed. The very same file, uploaded again
   while the first is still here, is read afresh.
+- A document of many large phone photographs no longer loses pages. Where a page was saved at one point a pixel, some
+  were kept only as pictures (“could not be read this time”), because several were drawn at once and memory ran out.
 
 ## Pipeline 0.5.44, render 20, speech 11 (2026-12-28): problems to move between, and physics said aloud
 
