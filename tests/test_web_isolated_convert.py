@@ -10,6 +10,7 @@ import base64
 import functools
 import json
 import os
+import queue
 import random
 import re
 import socket
@@ -22,17 +23,18 @@ from pathlib import Path
 
 import pymupdf
 import pytest
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from fixtures.web.support import ALICE, WebEnv, login, make_settings
 from readablestem.config import Settings
 from readablestem.core.budget import InMemorySpendGuard, JobBudget
 from readablestem.core.types import TagFacts
 from readablestem.models import make_vision_client
+from readablestem.models.question import question_key
 from readablestem.pipeline.run import convert_pdf
 from readablestem.web import conversion_child as protocol
-from readablestem.web import finished_page, isolated_convert
-from readablestem.web.db import Blob, Job, User, session_scope, utcnow
+from readablestem.web import finished_page, isolated_convert, worker
+from readablestem.web.db import Blob, Job, QuotaDay, SpendDay, User, session_scope, utcnow
 from readablestem.web.isolated_convert import (
     ConversionCrashed,
     ConversionOom,
@@ -45,7 +47,7 @@ from readablestem.web.isolated_convert import (
     settings_for_child,
 )
 from readablestem.web.views import job_error_message
-from readablestem.web.worker import Worker, default_converter, error_code_for
+from readablestem.web.worker import Worker, Workers, default_converter, error_code_for
 from tagged_support import empty_heading_pdf
 
 LECTURE_NOTES = Path(__file__).parent / "fixtures" / "layout" / "lecture_notes.pdf"
@@ -336,7 +338,7 @@ def worker_with(env, **kwargs) -> Worker:
         env.settings,
         env.ctx.factory,
         converter=kwargs.pop("converter", default_converter()),
-        client_factory=offline_factory,
+        client_factory=kwargs.pop("client_factory", offline_factory),
         **kwargs,
     )
 
@@ -480,6 +482,111 @@ def test_shutdown_kills_the_child_and_leaves_the_job_for_the_next_worker(env, sp
     assert env.job(job_id).status == "queued"
 
 
+class Deploy:
+    """A document the model is reading when its server is told to stop: `asked` and `paid` are the
+    pages every server asked for and what those cost."""
+
+    def __init__(self, env: WebEnv) -> None:
+        self.env, self.asked, self.paid = env, [], []
+        self.answer, self.sent = threading.Event(), threading.Event()
+        self.job_id = queue_job(env)
+        self.old = Workers(lambda _first: worker_with(env, client_factory=self.slow), 1)
+        self.old.start()
+        assert self.sent.wait(120)
+        self.stopping = threading.Thread(target=self.old.stop, args=(3,))
+
+    def stop(self) -> None:
+        self.old.begin_shutdown()  # what SIGTERM does
+        self.stopping.start()  # and the app's end
+
+    def client(self, settings, budget, wait=lambda: None):
+        client, settle = make_vision_client(settings, budget, fake=True), budget.settle
+
+        def settled(reservation, usd):
+            self.asked.append(client.requests[-1].context_text)
+            wait()
+            settle(reservation, usd)
+            self.paid.append(usd)
+
+        budget.settle = settled
+        return client
+
+    def slow(self, settings, budget):
+        def wait():
+            self.sent.set()
+            self.answer.wait(120)
+
+        return self.client(settings, budget, wait)
+
+    def next_server(self, begun=lambda: None) -> Job:
+        """The next server converts the document; `begun` is called once it has taken it over."""
+
+        def factory(settings, budget):
+            begun()
+            return self.client(settings, budget)
+
+        deadline = time.monotonic() + 60
+        while self.env.job(self.job_id).status == "running" and time.monotonic() < deadline:
+            self.env.worker().requeue_expired()
+            time.sleep(0.05)
+        assert worker_with(self.env, client_factory=factory).run_once() == self.job_id
+        job = self.env.job(self.job_id)
+        assert job.status == "done" and job.held_usd == 0
+        return job
+
+    def books(self) -> tuple[float, float]:
+        with session_scope(self.env.ctx.factory) as session:
+            day = session.scalar(select(func.sum(SpendDay.spent_usd))) or 0
+            return float(day), float(session.scalar(select(func.sum(QuotaDay.spent_usd))) or 0)
+
+
+@pytest.fixture
+def deploy(tmp_path):
+    env = WebEnv(tmp_path, feature_page_reader=True, page_reader_typed_pages=True)
+    with env.running():
+        env.allow(ALICE)
+        deploy = Deploy(env)
+        try:
+            yield deploy
+        finally:
+            deploy.answer.set()
+            deploy.old.stop(3)
+
+
+def test_an_answer_that_comes_after_a_deploy_is_paid_once_and_not_asked_for_again(deploy):
+    """The document costs what its requests cost, in its own row, the day's books and the
+    account's, though the next server had taken it over when the old one's answer came."""
+
+    def begun():
+        deploy.answer.set()
+        deploy.stopping.join(30)  # the old server stays until it has the answer
+        assert deploy.paid and len(deploy.paid) == len(deploy.asked)
+
+    deploy.stop()
+    job = deploy.next_server(begun)
+    assert len(deploy.asked) == len(set(deploy.asked)) == job.model_calls
+    paid = pytest.approx(sum(deploy.paid))
+    assert (job.cost_usd, *deploy.books()) == (paid, paid, paid)
+
+
+def test_a_request_still_open_when_the_server_goes_keeps_its_whole_hold(monkeypatch, deploy):
+    """Nobody knows what it cost: the document counts all that was held for it. Only its price,
+    should it come after all, takes the hold's place, once."""
+    monkeypatch.setattr(worker, "ANSWERS_WAIT_S", 0.0)
+    deploy.stop()
+    deploy.stopping.join(30)
+    assert not deploy.stopping.is_alive() and not deploy.paid
+    held, still_open = deploy.env.job(deploy.job_id).cost_usd, len(deploy.asked)
+    assert held > 0 and still_open > 0
+    job = deploy.next_server()
+    assert job.cost_usd == pytest.approx(held + sum(deploy.paid))
+    before = len(deploy.paid)
+    deploy.answer.set()
+    isolated_convert.wait_for_answers(time.monotonic() + 30)
+    assert len(deploy.paid) == before + still_open
+    assert deploy.env.job(deploy.job_id).cost_usd == pytest.approx(sum(deploy.paid))
+
+
 # --------------------------------------------------------------------------- review fixes
 
 
@@ -536,6 +643,22 @@ def test_a_model_request_outside_the_bounds_is_answered_with_an_error_not_sent(c
     c._handle([json.dumps({**MODEL_HEADER, **changes}).encode()])
     assert not sent
     assert replies and replies[0][0] == 1 and "error" in replies[0][1]
+
+
+def test_the_child_names_the_answer_to_keep_and_cannot_write_one():
+    kept: dict = {}
+    replies: queue.Queue = queue.Queue()
+    cache = type("Cache", (), {"keep": lambda _self, key, row: kept.update({key: row})})()
+    c = conversion(step_cache=cache)
+    c._reply = lambda ident, **kw: replies.put(kw)  # type: ignore[method-assign]
+    c._handle([json.dumps(MODEL_HEADER).encode()])
+    answer, call = replies.get(timeout=30)["value"]
+    asked = question_key(c.settings, c._request(MODEL_HEADER, []), type(answer))
+    made_up = {"payload": {"latex": "x"}, "call": call.model_dump(mode="json")}
+    for key in ("0" * 64, asked):
+        keep = {"op": "cache_keep", "id": 2, "key": key, "forget": False, "row": made_up}
+        c._handle([json.dumps(keep).encode()])
+    assert list(kept) == [asked] and kept[asked]["payload"] == answer.model_dump(mode="json")
 
 
 def test_a_child_flooding_the_parent_with_requests_is_refused(monkeypatch):
