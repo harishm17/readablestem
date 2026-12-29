@@ -76,7 +76,7 @@ _WRITTEN: dict[str, tuple[int, Callable[..., str | None]]] = {
     **dict.fromkeys(["smash", "mathrlap", "mathllap", "mathclap"], _one("{#}")),
     "textcolor": (2, lambda _, body: f"{{{body}}}"),
     # An equation's number or name, which the prompt forbids: no maths. The number the page
-    # prints is read from its glyphs (`glyph_reconcile`).
+    # prints is kept beside the equation (`Element.equation_label`).
     **dict.fromkeys(["tag", "label"], (1, lambda _: "")),
     **dict.fromkeys(["nonumber", "notag"], (0, lambda: "")),
     # Other spellings.

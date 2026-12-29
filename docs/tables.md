@@ -261,7 +261,7 @@ In an older result of a TeX paper, a cell whose glyphs say it is math has a read
 1. **Marking.** The cell is an inline equation element of the table (`parent_id` = the table, reason
    `table cell maths`) with its crop, and `TableCell.equation_id` names it. No conversion makes such
    cells now: the page reader writes a cell's math into the cell.
-2. **The equation step** reads the cell's crop like any inline equation (its glyph checks, its flags, its place in the
+2. **The equation step** reads the cell's crop like any inline equation (its checks, its flags, its place in the
    review).
 3. **One source per cell** (`pipeline/table_math.py`). A glyph belongs to one cell (the cell boxes of a detected grid overlap
    by a few points: the one it overlaps most), and a cell becomes an equation only when the letters and digits of the glyphs

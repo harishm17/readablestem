@@ -39,7 +39,6 @@ def cell_equation(eid: str = "p1-e2") -> Element:
         text="m",
         display="inline",
         parent_id="p1-e1",
-        owned_glyphs=[(0, 4, 6)],
     )
 
 

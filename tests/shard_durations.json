@@ -147,8 +147,6 @@
 "tests/test_export_epub.py::test_metadata_makes_no_conformance_claim": 0.078,
 "tests/test_export_epub.py::test_package_structure": 0.113,
 "tests/test_export_maths_fonts.py::test_every_equation_names_the_maths_font_stack_in_both_versions": 0.141,
-"tests/test_glyph_checks.py::test_a_bold_upright_vector_read_as_bold_italic_is_a_note": 0.201,
-"tests/test_glyph_checks.py::test_an_extended_reading_with_a_wrong_letter_is_still_a_decision": 0.202,
 "tests/test_image_page_browser.py::test_nothing_scrolls_sideways_at_320_css_pixels": 3.726,
 "tests/test_image_page_browser.py::test_the_page_passes_wcag22_aa_and_best_practice": 0.675,
 "tests/test_image_page_option_browser.py::test_the_review_of_a_converted_scan_passes_axe": 2.65,

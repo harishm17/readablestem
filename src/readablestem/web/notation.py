@@ -696,8 +696,6 @@ def settled_symbols(element: Element | None, fix: Fix, edit: ReviewEdit | None) 
     those accepts."""
     if fix.kind is not Kind.EQUATION or fix.equation is None or edit is None:
         return []
-    from readablestem.pipeline.equation_step import evidence
-
     after = _bold_and_styled(fix.equation.mathml)
     if edit.action == "edit" and fix.status is Status.EDITED:
         before_eq = (edit.before or {}).get("equation") or {}
@@ -707,7 +705,7 @@ def settled_symbols(element: Element | None, fix: Fix, edit: ReviewEdit | None) 
         asked = any(not c.passed and c.code == "style_mismatch" for c in fix.checks)
         if not asked:
             return []
-        layer = evidence(element).text if element is not None else ""
+        layer = element.text if element is not None else ""
         shown = {
             canonical_from_parts(base_char(ch), char_variant(ch))
             for ch in layer or ""
@@ -758,10 +756,9 @@ def card_notation(
         _course_bold_unseen,
         _layer_letters,
         _mathml_letters,
-        evidence,
     )
 
-    text = (evidence(element).text if element is not None else None) or ""
+    text = (element.text if element is not None else None) or ""
     try:
         proposal = _mathml_letters(fix.equation.mathml) if fix.equation else {}
     except Exception:  # a stored proposal that no longer parses
@@ -776,7 +773,7 @@ def card_notation(
     if not card.lines:
         return None
     if text:
-        layer = _layer_letters(text, (element.regular_letters if element else None) or "")
+        layer = _layer_letters(text)
         course_bold = notation_memory.course_bold_letters(notation_entries(course.notation))
         card.unseen = sorted(
             letter
