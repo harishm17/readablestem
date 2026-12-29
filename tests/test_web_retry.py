@@ -576,6 +576,20 @@ def test_pages_the_service_did_not_answer_for_are_said_offered_and_sent_alone(
     assert after.cost_usd == whole.cost_usd
 
 
+@pytest.mark.parametrize("site", [READER], indirect=True)
+def test_an_answer_that_builds_nothing_costs_its_page_and_not_the_document(site):
+    """One page's answer is well formed and holds nothing: that page is asked again, and the
+    document finishes with both pages."""
+    page = "<page_html>{}</page_html><page_report>{{}}</page_report>".format
+    answers = iter([page(""), page("<p>First words.</p>"), page("<p>Second words.</p>")])
+    site.pages["page_reader"] = lambda request: next(answers)
+    job_id = job_id_from(upload(site.browser, make_pdf(2), filename="two.pdf"))
+    assert site.run_worker() == job_id
+    job = site.job(job_id)
+    assert job.status == "done"
+    assert "First words." in job.html and "Second words." in job.html
+
+
 def test_a_new_run_that_keeps_failing_is_bounded_like_a_stopped_document(site):
     """Asking again after a failed re-run uses a try and shares the first one's spend cap, so
     keeping the offer does not let one document spend without bound."""
