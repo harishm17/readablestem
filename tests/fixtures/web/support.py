@@ -49,7 +49,7 @@ from readablestem.web import uploads
 from readablestem.web.app import create_app
 from readablestem.web.auth import set_allowed
 from readablestem.web.db import LARGE_COLUMNS, Job, JobStatus, session_scope
-from readablestem.web.routes import jobs
+from readablestem.web.routes import uploads as upload_routes
 from readablestem.web.worker import Worker
 
 SECRETS = (
@@ -138,7 +138,7 @@ def _inspect_upload(data: bytes, **asked: Any) -> tuple:
     return (*_CHECKED[key], structure_move.move(data, limit=asked.get("max_bytes")))
 
 
-jobs.inspect_upload = _inspect_upload
+upload_routes.inspect_upload = _inspect_upload
 
 
 def encrypted_pdf() -> bytes:
@@ -212,7 +212,7 @@ def fake_result() -> DocumentResult:
 def as_current(html: str) -> str:
     """Hand-written HTML marked as made by the current renderer, so the app serves it as
     stored instead of making the page again from the stored result
-    (`routes.jobs.current_file`)."""
+    (`routes.files.current_file`)."""
     line = f'<meta name="{RENDER_META}" content="{RENDER_VERSION}">'
     if "<head>" in html:
         return html.replace("<head>", "<head>" + line, 1)
@@ -284,7 +284,7 @@ def fake_client_factory(settings: Settings, budget: JobBudget) -> FakeVisionClie
 
 def with_file(env: Any, job_id: str | None = None) -> Job:
     """The job after its HTML file is up to date: a review write only marks the file out
-    of date, and asking for the file makes it (`routes.jobs.current_file`)."""
+    of date, and asking for the file makes it (`routes.files.current_file`)."""
     job_id = job_id or env.job_id
     response = env.browser.get(f"/jobs/{job_id}/view")
     assert response.status_code == 200, response.status_code

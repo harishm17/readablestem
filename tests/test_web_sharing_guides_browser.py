@@ -105,6 +105,7 @@ def test_an_open_phone_comparison_topic_passes_axe(site, browser, axe_source):
 def test_the_last_contents_link_scrolls_to_its_heading(site, browser):
     path = "/guides/ada-title-ii-stem-course-materials"
     context, page = open_as(browser, site, path, viewport=SMALL, signed_in=False)
+    page.locator("nav.toc summary").click()  # a closed row on a phone
     links = page.locator('nav.toc[aria-label="On this page"] a')
     last = links.nth(links.count() - 1)
     anchor = last.get_attribute("href")
@@ -124,7 +125,7 @@ def test_removing_a_person_asks_first_and_works_from_the_keyboard(
     person = "pat@example.org"
     context, page = open_as(browser, site, f"/jobs/{finished_job}/share")
     page.locator("#share-email").fill(person)
-    page.get_by_role("button", name="Share", exact=True).click()
+    page.get_by_role("button", name="Give access", exact=True).click()
     remove = page.get_by_role("button", name=f"Remove {person}")
     remove.focus()
     page.keyboard.press("Enter")

@@ -31,11 +31,13 @@ pytestmark = pytest.mark.workflow
 ENTRY = "s15_charts_figures"
 
 # The prompts no answer in the repository was made with (pictures of single equations, exams,
-# scans on request, the second look), as they were when they were last tried on documents.
+# scans on request, which way up a scan lies, the second look), as they were when they were
+# last tried on documents.
 UNRECORDED = {
     "equation-66136423",
     "equation_notation-a19c76fc",
     "figure_exam_part-bfadbd3d",
+    "page_turn-88c618f7",
     "second_look-5cebd8b8",
 }
 

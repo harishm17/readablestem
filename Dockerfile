@@ -55,7 +55,7 @@ RUN groupadd --system --gid 10001 app \
 # headless in a limited child process (src/readablestem/web/office_convert.py). They add a few
 # hundred megabytes to the image and about 300 MB of memory while a file converts, so they
 # are installed only when asked for: docker build --build-arg INSTALL_LIBREOFFICE=true .
-# Without them the upload form takes PDFs only and says so (docs/deploy.md).
+# Without them the upload form takes PDFs only and says so (docs/deploy-railway.md).
 ARG INSTALL_LIBREOFFICE=false
 RUN if [ "$INSTALL_LIBREOFFICE" = "true" ]; then \
         apt-get update \

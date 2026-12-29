@@ -64,7 +64,7 @@
   <div class="folio-head"><h2 id="student-page-heading">Student page</h2>{% if to_review %}<span>Draft</span>{% endif %}</div>
   <div class="student-sheet" aria-hidden="true" inert><iframe src="/jobs/{{ job.id }}/preview?v={{ job.result_version }}" title="Student page" tabindex="-1" loading="lazy" scrolling="no"></iframe></div>
   <ul class="actions">
-    <li><a class="act" href="/jobs/{{ job.id }}/view">Open student page {{ icon("open") }}</a></li>
+    <li><a class="act" href="/jobs/{{ job.id }}/view">{{ icon("open") }}<span>Open the student page</span></a></li>
     <li><a class="act" href="/jobs/{{ job.id }}/listen">{{ icon("listen") }}<span>Listen to it</span></a></li>
   </ul>
 </section>
@@ -125,7 +125,7 @@
   {% endif %}
   {# T1-11: say what ran and what did not, so a pass is not read as more than it is. #}
   <div id="checks-ran">
-    <p><strong>Ran on this file:</strong> {{ checked_words.checks_ran(s.checked) }}</p>
+    {% if not s.checks_run %}<p>{{ checked_words.checks_ran(s.checked) }}</p>{% endif %}
     <p><strong>Not run on this file:</strong> {{ checked_words.DID_NOT_RUN }}</p>
   </div>
   {# Decisions are the one unit (MF6, T1-3, T1-11): the same count here, on the review screen and
@@ -166,15 +166,15 @@
 {% endif %}
 
 {% if owns %}
-<details id="settings"><summary><h2 id="settings-heading">Storage, sharing and new versions</h2></summary>
+<details id="settings"><summary><h2 id="settings-heading">Sharing, storage and new versions</h2></summary>
   <div>
+  <h3 id="sharing-heading">Share with a colleague</h3>
+  <p>Let someone read or review the document with you. You send them the link.</p>
+  <p><a class="act" href="/jobs/{{ job.id }}/share">Share this document</a></p>
   {% if state.keeps and not retention_soon|default(false) %}
   <h3>Storage</h3>
   {% include "_job_retention.html" %}
   {% endif %}
-  <h3 id="sharing-heading">Share with a colleague</h3>
-  <p>Invite someone to read or review the document with you.</p>
-  <p><a class="act" href="/jobs/{{ job.id }}/share">Share this document</a></p>
   {% if from_pdf %}{# a source file has no revised version yet (WS18.8) #}
   <h3 id="revise-heading">If you change the PDF</h3>
   <p>Upload the new version here and your decisions carry over to everything that stayed the same.</p>
@@ -212,7 +212,7 @@
     {% if job.can_review %}<li><a href="{{ report_job_url(job.id) }}" data-role="report-stopped">Report a problem</a></li>{% endif %}
     <li><a href="/status">Service status</a></li>
   </ul>
-  <p class="hint">Error code for a report: <code>{{ job.error_code or "unknown" }}</code></p>
+  {% if job.error_code and job.error_code != "canceled" %}<p class="hint">Error code for a report: <code>{{ job.error_code }}</code></p>{% endif %}
   {% if job.exam_mode %}{% include "_job_exam.html" %}{% endif %}
 </section>
 {% endif %}

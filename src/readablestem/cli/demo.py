@@ -162,7 +162,23 @@ DEMO_NOTE_CSS = """\
 .demo-note a:hover { color: #072b66; }
 .demo-note :focus-visible { outline: 3px solid #0b3d91; outline-offset: 2px; }
 .demo-note summary { cursor: pointer; font-weight: 700; }
-.demo-note details p { margin: 0.5em 0 0; }
+.demo-note p, .demo-note details details { margin: 0.5em 0 0; }
+.demo-note details details { padding-bottom: 0.5em; }
+.demo-note .demo-back { margin: 0; }
+.demo-note { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 1em; }
+.demo-note .demo-back, .demo-about > summary { font-size: 0.9em; }
+.demo-note .demo-back a { display: inline-block; }
+.demo-note .demo-back a, .demo-about > summary { padding: 0.6em 0; }
+.demo-about[open] { flex-basis: 100%; }
+@media (min-width: 40em), print {
+  @supports selector(::details-content) {
+    .demo-note { display: block; }
+    .demo-note .demo-back { font-size: 1em; }
+    .demo-note .demo-back a { padding: 0.25em 0 0; }
+    .demo-about::details-content { content-visibility: visible; display: block; }
+    .demo-about > summary { display: none; }
+  }
+}
 @media (forced-colors: active) {
   .demo-note a:link { color: LinkText; }
   .demo-note a:visited { color: VisitedText; }
@@ -182,8 +198,9 @@ def demo_note_html(
 ) -> str:
     """Short accessible note placed above the converted page in the public demo.
 
-    Two short paragraphs (what this is, and the way back), then the licence, the original page
-    and the other notes in a disclosure, so the paper starts sooner. It links back to the app
+    The way back, then what this is, with the licence, the original page and the other notes in
+    a disclosure. In a narrow window it is one line, the way back beside a closed "About this
+    demo", so the page itself starts sooner (`DEMO_NOTE_CSS`). It links back to the app
     and, when `source_url` is given, to the source code (the service's pages all link it; the
     licence wording is on the Terms page). A `placeholder` demo (built with the offline client)
     says so in a marked paragraph. `teacher_support`: the page has the book's "Teacher
@@ -207,8 +224,8 @@ def demo_note_html(
         else ""
     )
     source = (
-        " The code is open source: "
-        f'<a href="{esc(source_url, quote=True)}">source code on GitHub</a>.'
+        "<p>The code is open source: "
+        f'<a href="{esc(source_url, quote=True)}">source code on GitHub</a>.</p>\n'
         if source_url
         else ""
     )
@@ -216,14 +233,17 @@ def demo_note_html(
     # in the note can widen the page at 320 CSS px (WCAG 1.4.10).
     return (
         '<aside aria-label="About this demo" class="demo-note" style="border:2px solid #1a4f8b;'
-        "padding:0.75em 1em;margin:0 0 1.5em;background:#fff;color:#000;"
+        "padding:0.25em 1em;margin:0 0 1.5em;background:#fff;color:#000;"
         'overflow-wrap:anywhere;">\n'
         + fake
-        + "<p><strong>Demo.</strong> ReadableSTEM's output for a PDF print "
+        + '<p class="demo-back"><a href="/">Back to ReadableSTEM</a></p>\n'
+        '<details class="demo-about">\n<summary>About this demo</summary>\n'
+        "<p><strong>Demo.</strong> ReadableSTEM's output for a PDF print "
         f"of “{esc(page.page_title)}” from <cite>{esc(page.book_title)}</cite> by "
         f"{esc(authors)} (OpenStax, {esc(page.license_short)}), converted on "
         f"{long_date(dt.date.fromisoformat(date))}.</p>\n"
-        f'<p><a href="/">Back to ReadableSTEM</a>.{source}</p>\n'
+        f"{source}"
+        # /demo writes its own links before this one (web/routes/pages.py).
         "<details>\n<summary>Source, license and notes</summary>\n"
         f'<p>Read <a href="{esc(page.page_url, quote=True)}">the original page on '
         "openstax.org</a>. Licensed under "
@@ -232,7 +252,7 @@ def demo_note_html(
         "affiliated with or endorsed by OpenStax.</p>\n"
         + teacher
         + "<p>ReadableSTEM assists with accessibility work; it does not replace review.</p>\n"
-        "</details>\n"
+        "</details>\n</details>\n"
         "</aside>\n"
     )
 

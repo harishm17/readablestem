@@ -83,9 +83,8 @@ class Material:
     page lists it as a coming change with this day, and a production start that turns it on
     earlier is refused. `whole_pages`: it is a picture of a whole page, not
     of a part of one. `replaces`: the rows this one covers, not listed as sent while it is on
-    (the privacy page's dated list keeps them, `stated_material`); `rewords`: what other rows say
-    while it is on, as (key, fields), so that no two rows on one page contradict each other.
-    `to` is filled by `sent_material`."""
+    (the privacy page's dated list keeps them, `stated_material`). `to` is
+    filled by `sent_material`."""
 
     key: str
     switches: tuple[str, ...]
@@ -97,7 +96,6 @@ class Material:
     to: tuple[str, ...] = ()
     starts: date | None = None
     replaces: tuple[str, ...] = ()
-    rewords: tuple[tuple[str, dict[str, Any]], ...] = ()
 
     @property
     def stated_text(self) -> str:
@@ -127,14 +125,6 @@ MATERIALS: tuple[Material, ...] = (
         stated=date(2026, 10, 7),
     ),
     Material(
-        key="tables",
-        switches=(),
-        what="Pictures of the tables cut from your file, to rebuild them as tables.",
-        stored="The rebuilt table is kept with the document.",
-        label="Pictures of tables",
-        stated=date(2026, 10, 9),
-    ),
-    Material(
         key="notation",
         switches=(),
         what="For a document you upload for one of your courses, that course's notation (its "
@@ -142,22 +132,6 @@ MATERIALS: tuple[Material, ...] = (
         stored="Nothing more is kept from the answer than the equations' readings.",
         label="A course's notation",
         stated=date(2026, 10, 9),
-    ),
-    Material(
-        key="reading_order",
-        switches=(),
-        what="A picture of each whole page, with its lines of text as a numbered list, so a "
-        "model can say which lines belong together and in what order to read them.",
-        stored="Only the grouping and the order that come back are used; the text of your "
-        "document stays the text of your file.",
-        label="Pictures of whole pages, with their lines of text, to group and order the text",
-        # Stated in public as a coming change on 2026-11-27, a day before the switch goes on in
-        # production (privacy.html, "Changes to this notice": before it takes effect).
-        # `stated` is the day (UTC) the page saying so went live in production (main
-        # f47e0ecc, deployed 2026-11-27).
-        stated=date(2026, 11, 27),
-        starts=date(2026, 11, 28),
-        whole_pages=True,
     ),
     Material(
         key="page_reader",
@@ -191,21 +165,8 @@ MATERIALS: tuple[Material, ...] = (
         stated=date(2026, 12, 24),
         starts=date(2026, 12, 26),
         whole_pages=True,
-        # While it is on, the pages the row above names are among these, and the other rows say
-        # what they still send beside them.
+        # While it is on, the pages the row above names are among these.
         replaces=("page_reader", "page_reader_scans"),
-        rewords=(
-            (
-                "reading_order",
-                {
-                    "what": "For a page of a PDF that could not be read from its picture, that "
-                    "picture again, with the page's lines of text as a numbered list, so a model "
-                    "can say which lines belong together and in what order to read them.",
-                    "stored": "Only the grouping and the order that come back are used; the text "
-                    "of such a page stays the text of your file.",
-                },
-            ),
-        ),
     ),
     Material(
         key="page_reader_scans",
@@ -287,14 +248,11 @@ def material_on(material: Material, settings: Settings) -> bool:
 
 def sent_material(settings: Settings) -> list[Material]:
     """Every kind of material these settings send to a model, each with the company that
-    receives it (`to`): the model provider. A row that is on may cover others and say how the
-    rest read beside it (`Material.replaces`, `Material.rewords`)."""
+    receives it (`to`): the model provider. A row that is on may cover others
+    (`Material.replaces`)."""
     on = [m for m in MATERIALS if material_on(m, settings)]
     covered = {key for m in on for key in m.replaces}
-    said = {key: fields for m in on for key, fields in m.rewords}
-    return [
-        replace(m, to=(MODEL_COMPANY,), **said.get(m.key, {})) for m in on if m.key not in covered
-    ]
+    return [replace(m, to=(MODEL_COMPANY,)) for m in on if m.key not in covered]
 
 
 def stated_material(settings: Settings) -> list[Material]:
@@ -335,7 +293,7 @@ def material_context(settings: Settings) -> dict[str, Any]:
         "vendor_sentence": VENDOR_SENTENCE,
         "whole_pages_sent": any(m.whole_pages for m in sent),
         # A page is read from its picture (text comes back), not only put in order.
-        "pages_read": any(m.whole_pages and m.key != "reading_order" for m in sent),
+        "pages_read": any(m.whole_pages for m in sent),
     }
 
 

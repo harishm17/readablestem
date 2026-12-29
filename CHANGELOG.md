@@ -2,11 +2,13 @@
 
 ## Unreleased
 
+- Scanned pages that lie on their side or upside down are turned upright before they are read.
 - The check of every finished page against its picture costs a little over half of what it did (1.2 cents a page, not
   1.8) and finds as much: 27 of 35 known faults, and nothing on 36 pages without one.
 - A new account's document is read as fast as everybody else's. Its daily limit used to let at most four pages be read at a
   time, not eight, because each page set aside twice what the dearest page has cost.
 - Up to 16 pages of a document are read at a time, not 8: a 50-page file takes about four minutes, not five.
+- Listen reads the bonds of a formula in a reaction as bonds: “C H 2 double bond C H 2”, not “equals”.
 - Word export: a binomial coefficient is no longer written as a fraction with a line. The lines between the
   columns and rows of a matrix are kept, and so are the numbers in front of a nuclide.
 - The check of a typed page against the file's own text also sees a sign or a number that was changed at the start or
@@ -28,6 +30,8 @@
 - `readablestem eval` keeps one command, `eval burden`: the replay of the test corpus that CI holds a pull request
   to. The evals of single steps (`eval pipeline`, `gate`, `equations` and the others), the `gold` commands and
   `make reproduce` are gone. The tag `evals-component-2026-12` is the last commit that has them.
+- **For people who run the project:** an upload that did not fit what a person or the service may store is logged as
+  `upload_rejected` once, not twice.
 - **For people who run the project:** the OpenAI route is removed. `MODEL_PROVIDER=openai` refuses to
   start and says what to set; `anthropic` and no value work as before. It ran without the page reader,
   and nobody had measured how accurate it was. `OPENAI_API_KEY`, `MAIN_MODEL` and `CHEAP_MODEL` are no
@@ -95,6 +99,12 @@
   decisions they left in older documents stay and are answered as before. A conversion no longer keeps the glyphs
   beside an equation either: the page's own check compares it with the file's text. A `table` entry in `ANTHROPIC_STEP_MODELS` does
   nothing and can be removed.
+## Unreleased, render 22: figures on a phone
+
+- On a phone a figure wider than the screen is shown whole. Tapping it, or reaching it with the Tab key, shows it full
+  size, and it scrolls sideways as before.
+- A finished document names the table with no headers above the download and links to it. A table whose page shows
+  none is told apart from one whose headers were not marked.
 
 ## Pipeline 0.5.45, render 21, speech 12 (2026-12-28): whole files read from start to end
 

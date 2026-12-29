@@ -646,7 +646,7 @@ def test_a_scanned_page_is_read_by_the_reader_and_a_bad_answer_leaves_its_pictur
     record = result.image_pages.per_page[0]  # type: ignore[union-attr]
     assert record.route == "page_reader" and record.outcome == "invalid_output"
     # asked once more of the other model, and no older step reads the page instead
-    asked = [(r.step, r.model) for r in fake.requests]
+    asked = [(r.step, r.model) for r in fake.requests if r.step != "page_turn"]
     assert asked == [("page_reader", READS), ("page_reader", OTHER)]
     assert [f.reason for f in result.fixes] == ["reader_answer_unusable"]
 
@@ -678,7 +678,8 @@ def test_a_part_the_reader_could_not_read_is_a_decision_at_its_place():
 
 
 def test_a_spend_limit_keeps_the_pages_read_before_it():
-    budget = JobBudget(guard=InMemorySpendGuard(cap_usd=5.0), max_usd=5.0, max_calls=1)
+    # one call asks which way up the scans lie, one reads a page
+    budget = JobBudget(guard=InMemorySpendGuard(cap_usd=5.0), max_usd=5.0, max_calls=2)
     fake = FakeVisionClient(budget=budget, text_responders={"page_reader": lambda request: CLEAN})
     result = run.convert_pdf(scan_pdf(3), settings=settings(), client=fake).result
     assert result.stopped_by == "budget_job_calls"
@@ -1524,11 +1525,20 @@ def test_a_paragraph_over_a_break_is_joined_when_both_pages_say_so():
 
 
 @pytest.mark.parametrize(
-    ("tail", "under", "head", "joined"),
+    ("above", "tail", "under", "head", "joined"),
     [
-        ("toward the", "", "far end of the rail.", True),
+        ("", "toward the", "", "far end of the rail.", True),
+        # A paragraph far above that ends without a full stop has nothing to do with it.
+        (
+            "<p>The rail is straight (Lee, 2020)</p><p>Its ends are closed.</p>",
+            "toward the",
+            "",
+            "far end of the rail.",
+            True,
+        ),
         # A footnote written as a paragraph: which of the two goes on is not known.
         (
+            "",
             "toward the",
             "<p>1 See the manual for the mass of each cart</p>",
             "far end of the rail.",
@@ -1536,24 +1546,25 @@ def test_a_paragraph_over_a_break_is_joined_when_both_pages_say_so():
         ),
         # A word the reader doubts is shown beside its own page.
         (
+            "",
             "toward the",
             "",
             'far end of the <mark class="unsure" data-alt="nail">rail</mark>.',
             False,
         ),
         # A part somebody has to decide about can be kept as its picture, which is of one page.
-        ("[illegible] toward the", "", "far end of the rail.", False),
+        ("", "[illegible] toward the", "", "far end of the rail.", False),
     ],
 )
 def test_a_paragraph_over_a_break_between_scans_is_joined_only_when_nothing_is_unclear(
-    tail: str, under: str, head: str, joined: bool
+    above: str, tail: str, under: str, head: str, joined: bool
 ):
     def page(html: str, **says: bool) -> str:
         return f"<page_html>{html}</page_html><page_report>{json.dumps(says)}</page_report>"
 
     answers = iter(
         [
-            page(f"<p>The cart rolls {tail}</p>{under}", continues_to_next=True),
+            page(f"{above}<p>The cart rolls {tail}</p>{under}", continues_to_next=True),
             page(f"<p>{head}</p><p>It stops.</p>", continues_from_previous=True),
         ]
     )
@@ -1738,6 +1749,7 @@ def second_look(answer: str, kept: Any = None) -> Any:
     budget = JobBudget(guard=InMemorySpendGuard(cap_usd=5.0), max_usd=5.0, max_calls=100)
     fake = FakeVisionClient(
         budget=budget,
+        responders={"page_turn": lambda r: {"pages": [{"picture": 1, "top": "top"}]}},
         text_responders={"page_reader": lambda r: CLEAN, "second_look": lambda r: answer},
     )
     on = settings(feature_second_look=True)

@@ -168,6 +168,27 @@ nothing else. A typed page whose facts raised (`page_facts`) is routed as `page_
 `typed_text` in `also`, and is read like any typed page. A fault in what is taken of the whole document
 (the slide steps, how it spells its compounds) is logged by its error type and costs only that.
 
+### Which way up a scan lies
+
+A scan has no text that says which way up it is, and a page that lies on its side is read worse. So
+before anything is read, `pipeline/page_turn.py` shows a model small pictures of the scanned pages
+(at most 500 px, 12 to a request, the requests at the same time) and asks which edge the tops of the
+letters point to. A page that is not upright gets the `/Rotate` that makes it so, in a copy of the
+PDF that differs in nothing else. The conversion works on that copy, and the web app stores it in
+place of the upload, so the boxes, the cut figures, the review's page pictures and a later reading
+all see the page the reader saw. Only the kinds of page `reader_route.SCANS` names, and only where
+the reader takes them, are asked about: a document of typed pages asks nothing and waits for nothing.
+
+A page the model is unsure of, or that gets no usable answer (a refusal, an outage, a budget that is
+used up), stays as it lies, and nobody is told. The step is `page_turn` in the usage records and in
+`ANTHROPIC_STEP_MODELS`. Its answers are kept for a retry like the others, and it counts toward the
+document's budget.
+
+Tried before it was built on 62 scanned pages of 37 course files, half of them turned by us (21 to a
+request): 57 answers matched how we had turned the page, and of the other five, looked at by eye, four
+were right, since those pages lie wrong in the file itself. The one miss called a sideways page upright, so it
+would have stayed as it was. About 0.14 cents a page, 8 to 25 seconds a request.
+
 ## What students get
 
 The page as the reader wrote it: its headings, paragraphs, lists, tables and figures, with the
@@ -317,7 +338,7 @@ heading's level, a lost block, how a formula is spoken), which no check of the r
   instructions come after it. So the provider reads the picture from its prompt cache, at a tenth of
   the price, when the check comes within five minutes of the reading: the last pages of a document
   (`page_reader_pass.SHARED_PAGES`), which is every page of one of up to about 40. That needs the
-  same model and effort for both. [deploy.md](deploy.md) has what a page costs and what the limits
+  same model and effort for both. [deploy-railway.md](deploy-railway.md) has what a page costs and what the limits
   then cover.
 - **What was measured (2026-12-29).** The pass mark was written down first: at least 25 found and at
   most 3 false alarms. On 35 versions of pages in which graders had confirmed a serious error it
@@ -360,8 +381,8 @@ There is none to choose with. `FEATURE_PAGE_READER`, `PAGE_READER_SCANS` and `PA
 true by default, and a start that sets one of them to false is refused with a sentence that says to remove
 it. `FEATURE_IMAGE_PAGES` decides about pages with nothing typed on them
 (`reader_route.takes`). The names stay because the privacy page's rows (`page_reader`,
-`page_reader_scans`, `page_reader_typed`) are dated by them. "Large documents with every
-page read" in [deploy.md](deploy.md) has what a 100-page document asks for with it on.
+`page_reader_scans`, `page_reader_typed`) are dated by them. "Spend limits" in
+[deploy-railway.md](deploy-railway.md) has what a 100-page document asks for with it on.
 The model is `claude-sonnet-5-6` unless `ANTHROPIC_STEP_MODELS` names another for `page_reader`
 (the close-up included). A page or a close-up another model refuses is asked once more, the same
 request, of `claude-opus-5-6`; the page is recorded under the model that answered, its close-ups

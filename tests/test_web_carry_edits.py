@@ -195,11 +195,17 @@ def try_again(env, job_id: str, output=None) -> None:
     env.run_worker()
 
 
-def test_edits_by_hand_survive_trying_a_document_again(web):
+@pytest.mark.parametrize("turned", [False, True])
+def test_edits_by_hand_survive_trying_a_document_again(web, turned):
+    """When the new run turned the scanned pages upright (`ConversionOutput.turned_pdf`), only the
+    picture cut from a box on the page as it lay is not put back."""
     make_edits(web, web.first)
     page_post(web, web.first, 2, "omit")
     stop(web, web.first)
-    try_again(web, web.first)
+    output = review_output()
+    if turned:
+        output.turned_pdf = pdf_with(lambda doc: [page.set_rotation(180) for page in doc])
+    try_again(web, web.first, output)
     result = stored(web, web.first)
     assert element(result, PLAIN).text == "Discuss vectors and scalars with your class."
     assert element(result, LATER) is None  # on the page left out: held back with it
@@ -208,7 +214,7 @@ def test_edits_by_hand_survive_trying_a_document_again(web):
     kept = next(e for e in held.elements if e.id == LATER)
     assert kept.kind is Kind.HEADING  # made a heading before the page was left out
     figure = result.fix_for("p1-x1")
-    assert figure and figure.figure and figure.figure.alt == ALT
+    assert figure is None if turned else figure and figure.figure and figure.figure.alt == ALT
     described = result.fix_for(EQUATION) or next(f for f in held.fixes if f.element_id == EQUATION)
     assert described.described == "v equals d over t"
     # A try-again keeps its own review edits and adds none (carried rows are for revisions).

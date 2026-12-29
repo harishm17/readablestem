@@ -7,7 +7,7 @@
     compare the student page with its PDF before you upload your own. It uses none of your daily pages, and you can delete it at any time.</p>
   {% if job.sample %}
   <p>{{ job.sample.title }}{% if job.sample.authors %} by {{ job.sample.authors }}{% endif %}, OpenStax
-    <em>Physics</em>, used under
+    <em>Physics</em>, used under the
     {% if job.sample.licence_url %}<a href="{{ job.sample.licence_url }}">{{ job.sample.licence }}</a>{% else %}{{ job.sample.licence }}{% endif %}.
     {% if job.sample.source_url %}<a href="{{ job.sample.source_url }}">The original page</a>.{% endif %}</p>
   {% endif %}

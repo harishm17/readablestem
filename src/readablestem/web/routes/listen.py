@@ -25,7 +25,7 @@ from readablestem.web import documents, listen, output
 from readablestem.web.db import session_scope
 from readablestem.web.deps import ELEMENT_ID, UserDep, get_ctx, render
 from readablestem.web.once import made_once
-from readablestem.web.routes.jobs import current_file
+from readablestem.web.routes.files import current_file
 from readablestem.web.routes.pages import DEMO_DIR, DEMO_MAX_AGE, DEMO_PAGE
 from readablestem.web.shares import VIEW, role_of
 from readablestem.web.views import audience_of
@@ -74,7 +74,7 @@ def listen_page(request: Request, job_id: str, user: UserDep) -> Response:
             "title": title,
             "audience": audience,
             "back_url": f"/jobs/{job_id}",
-            "back_label": "Back to the results" if audience == "owner" else "Back to the document",
+            "back_label": "Back to the document",
             "student_url": f"/jobs/{job_id}/view",
             "listen_doc": job_id,
             "listen_version": version,

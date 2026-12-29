@@ -121,7 +121,7 @@ class AppContext:
 
     @property
     def word_source_on(self) -> bool:
-        """A `.docx` is read from the file itself and kept as uploaded (`routes.jobs._place_word`):
+        """A `.docx` is read from the file itself and kept as uploaded (`routes.uploads._Placing`):
         the flag is on, pandoc is installed and the sandbox passed or is still being probed."""
         return (
             self.settings.feature_word_source
@@ -138,7 +138,7 @@ class AppContext:
         """What this installation takes, worded once (`office_convert.accepted_types`): the Office
         kinds LibreOffice converts, and a Word file when it is read from the file itself
         (`word_source_on`). `revision`: a revised version takes no LaTeX source, and its Word file
-        is not read from the file itself (`routes.jobs._place_word`)."""
+        is not read from the file itself (`routes.uploads._Placing`)."""
         kinds = office_convert.input_kinds(self.settings)
         if self.word_source_on and not revision and "docx" not in kinds:
             kinds = ("docx", *kinds)

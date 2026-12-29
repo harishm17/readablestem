@@ -21,7 +21,7 @@
   {% set role_error = field_errors.get("people-role") if field_errors else none %}
   <h3 id="people-add-heading">Add a person</h3>
   {% call form("people.add", "/courses/" ~ course.id ~ "/people", {"novalidate": true, "aria-labelledby": "people-add-heading"}) %}
-    {% set email_hint %}The exact address they sign in with{% if sign_in_words %} ({{ sign_in_words }}){% endif %}. ReadableSTEM does not email them.{% endset %}
+    {% set email_hint %}The exact address they sign in with{% if sign_in_words %} ({{ sign_in_words }}){% endif %}. ReadableSTEM sends no email, so tell them yourself.{% endset %}
     {% call(aria) field("people-email", "Their email address", error=email_error, hint=email_hint) %}
       <input type="email" id="people-email" name="email" maxlength="320" autocomplete="off" spellcheck="false"
              value="{{ people_typed }}"{{ aria }}>

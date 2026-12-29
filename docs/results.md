@@ -318,4 +318,4 @@ The CI baselines in `data/eval/` were recorded again on 2026-10-14 (pipeline 0.5
 equations `exact_lenient` 0.733 (22 of 30; the table above has the earlier run's 0.767, and model output varies
 between runs), mean TEDS 0.870; figures judge pass 1.000; whole pages end to end 0.767.
 
-Method, definitions and every table: [docs/eval.md](eval.md).
+The method and the scripts are at the tag `evals-component-2026-12`; what is measured now is in [eval.md](eval.md).

@@ -10,10 +10,11 @@ Two parts are joined only when every one of these holds; anything unclear leaves
 - **Both pages say so** in the reader's report (`continues_to_next`, `continues_from_previous`). A
   page the image-page pass read, or that stays a picture, says nothing.
 - **They meet at the break.** The later part is the first text on its page. The first part is the
-  last of its page's running text, when no other block of that last run of text could go on in the
-  later part too (a footnote written as a paragraph may stand under the sentence that does: which
-  one goes on is not known). A figure or a table may stand between them: they float to the top or
-  the foot of a page. No heading or display equation does.
+  last of its page's running text. A footnote written as a paragraph may stand under the sentence
+  that does go on: where the last block starts with a mark or a number and another of that run
+  could go on too, or where the block right before it could, which one goes on is not known. A
+  figure or a table may stand between them: they float to the top or the foot of a page. No
+  heading or display equation does.
 - **They are one text.** Two paragraphs, or a list item and the rest of it. The reader writes the
   rest as an item too, as every item gets a marker, so the page is asked: its line where the later
   part starts prints no marker (`_marked`). One with a printed label, a level deeper or in another
@@ -117,7 +118,8 @@ def _parts(
     if head is None or not text:
         return None
     tail = text[0]
-    if any(text_goes_on(e.text or "", head.text or "") for e in text[1:]):
+    others = text[1:2] if (tail.text or "")[:1].isalpha() else text[1:]  # (a footnote's mark?)
+    if any(text_goes_on(e.text or "", head.text or "") for e in others):
         return None
     if head.kind is Kind.LIST_ITEM:  # the rest of one, or one of its own?
         if tail.kind is not Kind.LIST_ITEM or head.id in built[page + 1].labelled:

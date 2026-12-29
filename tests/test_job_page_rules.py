@@ -23,7 +23,7 @@ from readablestem.core.types import (
     SourceFacts,
     Status,
 )
-from readablestem.web import job_page, states
+from readablestem.web import failed_checks, job_page, states
 
 MATH = "http://www.w3.org/1998/Math/MathML"
 
@@ -186,3 +186,55 @@ def test_setting_the_language_answers_its_notices_and_unmarks_passages():
     assert changed.elements[5].lang is None
     # The stored result is replaced by the caller, not changed in place.
     assert (result.lang, result.elements[5].lang, len(result.notices)) == ("en", "fr", 2)
+
+
+# --------------------------------------------------------------------------- failed checks
+
+
+def test_a_table_without_headers_is_told_by_why_it_has_none():
+    grid = {"rows": 1, "cols": 2, "cells": [{"row": 0, "col": c, "text": "x"} for c in (0, 1)]}
+
+    def table(name: str, code: str, reviewed: bool = False) -> dict:
+        check = {"name": "table.headers", "passed": False, "severity": "warning", "code": code}
+        return {
+            "element_id": name,
+            "kind": "table",
+            "status": "accepted",
+            "table": {"grid": grid},
+            "checks": [check],
+            "reviewed": reviewed,
+        }
+
+    result = DocumentResult.model_validate(
+        {
+            "source_name": "a.pdf",
+            "pipeline_version": "0",
+            "stats": {"pages": 1, "cost_usd": 0, "latency_ms": 0, "model_calls": 0},
+            "elements": [
+                {"id": i, "page": 0, "bbox": [0, 0, 9, 9], "kind": "table", "order": n}
+                for n, i in enumerate("abc")
+            ],
+            "fixes": [
+                table("a", "none_printed"),
+                table("b", "no_headers"),
+                table("c", "none_printed", reviewed=True),
+            ],
+            "html_checks": [
+                {
+                    "name": "html.table_headers",
+                    "passed": False,
+                    "severity": "error",
+                    "code": "table_no_headers",
+                }
+            ],
+        }
+    )
+    lines = failed_checks.lines(result, paged=True)
+    must = failed_checks.MUST_BE_FIXED
+    # The headers nobody marked come first, the table whose page shows none is worth a look, and
+    # the one a person has decided asks for nothing.
+    assert [(line.item, line.severity == must) for line in lines if line.ask] == [
+        ("b", True),
+        ("a", False),
+    ]
+    assert len(lines) == 3

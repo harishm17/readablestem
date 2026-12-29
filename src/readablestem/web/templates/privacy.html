@@ -36,7 +36,8 @@
 
 <details>
 <summary>Everything that is stored, and the exact times</summary>
-<p>For each upload we store the file as you uploaded it: the PDF{% if latex_source %}, the LaTeX .tex file or the
+<p>For each upload we store the file as you uploaded it: the PDF (scanned pages that lie on
+  their side or upside down are turned upright in it){% if latex_source %}, the LaTeX .tex file or the
   zip of the LaTeX project{% endif %}{% if word_source %}, the Word .docx file{% endif %}.{% if office_on %}
   {{ office_to_pdf }} is turned into a PDF first, and we store that PDF:
   the {{ office_files }} file itself is not kept.{% endif %}{% if latex_source %} For LaTeX source we also store the names of the files, packages and
@@ -310,7 +311,7 @@
 </details>
 
 <h2 id="contact">Who runs this, and your rights</h2>
-<p>ReadableSTEM is a free, open-source beta built and maintained by Harish Manoharan.
+<p>ReadableSTEM is a free, open-source beta built and maintained by Harish&nbsp;Manoharan.
   <a href="/for-accessibility-offices#continuity">Support and continuity</a>.{% if contact_email %} Contact:
   <a href="mailto:{{ contact_email }}">{{ contact_email }}</a>.{% endif %}</p>
 <p>You can delete your account and everything in it yourself, any time you are signed in

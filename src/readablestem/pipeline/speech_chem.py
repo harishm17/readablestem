@@ -836,7 +836,7 @@ def line_words(kids: list[ET.Element], *, chemistry: bool) -> dict[int, str]:
             continue
         counted = bool(parts[0]) and _is_count(parts[0][0])
         pieces = [piece(part) for part in (parts[0][counted:], *parts[1:])]
-        fits = not plus and not arrow and not any(map(_in_square_brackets, parts))
+        fits = (arrow or not plus) and not any(map(_in_square_brackets, parts))
         fits = fits and _all_take(kids, lines, pieces)
         first, last = pieces[0], pieces[-1]
         names = first is not None and last is not None and first.whole and last.whole

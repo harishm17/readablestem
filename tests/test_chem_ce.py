@@ -18,7 +18,7 @@ from readablestem.pipeline.validate import check_latex, has_errors, safe_latex_t
         ("Fe+++", r"\text{Fe}^{3+}"),
         ("1/2 O2", r"\frac{1}{2} \text{O}_2"),
         ("H2O v + CO2 ^", r"\text{H}_2\text{O}\downarrow + \text{CO}_2\uparrow"),
-        ("-C#N", r"\text{-}\text{C}\equiv \text{N}"),  # a group's free bond, as a nitrile is drawn
+        ("-C#N", r"{-}\text{C}{\equiv}\text{N}"),  # a group's free bond, as a nitrile is drawn
         # a state symbol after a space belongs to the species before it
         (r"H2PO4- (aq) + OH-(aq)", r"\text{H}_2\text{PO}_4^-\text{(aq)} + \text{OH}^-\text{(aq)}"),
     ],

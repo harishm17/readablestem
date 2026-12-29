@@ -1,9 +1,9 @@
 """The batch page: what became of the files of one upload, live (`GET /app/batch/{id}`).
 
 An upload of several files is answered by a redirect to this page
-(`routes.jobs._results_redirect`). The outcome of each file is stored for an hour under the person
-(`web.upload_result`); this page shows each document with its status as it is now, one row per
-file in the order they were sent:
+(`routes.uploads._results_redirect`). The outcome of each file is stored for an hour under the
+person (`web.upload_result`); this page shows each document with its status as it is now, one row
+per file in the order they were sent:
 
 - each document with its state (`web.states`): its label, badge and next step, as on My
   documents;
@@ -24,6 +24,7 @@ Owner only: someone else's id, a stale one and a malformed one all answer the sa
 
 from __future__ import annotations
 
+import dataclasses
 import hashlib
 from typing import Any
 
@@ -48,14 +49,15 @@ from readablestem.web.deps import (
 from readablestem.web.documents import plural
 from readablestem.web.job_page import elapsed_words
 from readablestem.web.quota import next_day_start, part_read_today
+from readablestem.web.refusals import Placed, message
 from readablestem.web.routes.bundle import _zip_response
-from readablestem.web.routes.jobs import (
-    UPLOAD_RESULT_GONE,
-    Placed,
-    upload_error_message,
-)
 
 router = APIRouter()
+
+UPLOAD_RESULT_GONE = (
+    "This answer is no longer kept",
+    "The answer to an upload is kept for an hour. Your documents are on My documents.",
+)
 
 
 def _batch(request: Request, result_id: str, user) -> tuple[list[Placed], list[str]]:
@@ -67,7 +69,8 @@ def _batch(request: Request, result_id: str, user) -> tuple[list[Placed], list[s
         items = upload_result.load(session, user.id, result_id)
     if items is None:
         raise PageError(404, *UPLOAD_RESULT_GONE)
-    placed = [Placed(**item) for item in items]
+    known = {f.name for f in dataclasses.fields(Placed)}  # another version may have stored more
+    placed = [Placed(**{k: v for k, v in item.items() if k in known}) for item in items]
     return placed, [item.job_id for item in placed if item.job_id]
 
 
@@ -216,22 +219,7 @@ def _context(request: Request, result_id: str, user) -> dict[str, Any] | None:
             }
         )
     choose = [i for i in placed if i.pending_id]
-    refused = [
-        {
-            "message": upload_error_message(
-                i.code,
-                ctx,
-                i.filename,
-                i.pages or None,
-                i.left,
-                office=i.office,
-                estimated=i.estimated,
-                tier=user.access_tier,
-            )
-        }
-        for i in placed
-        if i.code
-    ]
+    refused = [{"message": message(i, ctx, user.access_tier)} for i in placed if i.code]
     unfinished = any(r["state"] in {"waiting", "converting"} for r in rows)
     ready = sum(r["state"] == "ready" for r in rows)
     # (of a document read before, or being read, some pages cost nothing more)

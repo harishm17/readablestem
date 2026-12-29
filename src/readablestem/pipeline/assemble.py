@@ -108,7 +108,7 @@ log = logging.getLogger(__name__)
 # The version of the student file's making: raise it with any change to the sheet, the
 # markup, the student words or the speech rules. The page carries it in its head
 # (`RENDER_META`), and the web app makes a stored page again from its stored result when
-# the page has none or an older one (`web.routes.jobs.current_file`), so a fix reaches
+# the page has none or an older one (`web.routes.files.current_file`), so a fix reaches
 # documents converted before it, not only new ones and ones somebody edits again.
 # 4: the statement of what was reviewed and converted (SW7). 5: the note "About this version"
 # inside `<main>` (WS22.1); 5 on its own branch too: one H1, the title not said twice (SW6c), and
@@ -157,7 +157,8 @@ log = logging.getLogger(__name__)
 # 20: struck, handwritten, bold, italic and highlighted words keep the formula they hold, also in a
 # table; a place for an answer in a table is an "answer blank"; the printed choice in bold is said.
 # 21: questions with an answer under each are one list; "Handwritten:", "Printed:".
-RENDER_VERSION = 21
+# 22: a wide figure fits a narrow window whole, and is full size while it has focus.
+RENDER_VERSION = 22
 RENDER_META = "readablestem-render"
 _RENDER_LINE = re.compile(
     r'<meta name="' + re.escape(RENDER_META) + r'" content="(\d{1,9})">', re.ASCII

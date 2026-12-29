@@ -4,7 +4,7 @@ Every way a document's file leaves (the HTML, Canvas, Common Cartridge, Word and
 downloads, "Download all" and the batch and course zips, "Combine parts", and the student
 preview) asks `export_state` before it builds anything, and again of the file it is about to
 hand out: a review write, a new title or a new conversion can come while a file is made
-(`routes.jobs.current_file`, the one way a route takes a finished document). The answer is one
+(`routes.files.current_file`, the one way a route takes a finished document). The answer is one
 of:
 
 - `ready`: finished, with no decision open. The file goes as it is.
@@ -27,7 +27,7 @@ the change on the job (`Job.output_version`, from 1, and `Job.output_changed_at`
 stored HTML out of date, so two copies of one document can be told apart by the version id the
 file, the head of its page and the job page say (`b9487b-12`: the first six characters of the
 job id and the counter). What makes the file from the row (`Worker._page_ahead` at the end of a
-conversion, `routes.jobs.current_file` for a page out of date, `Worker.remake_older` for one that
+conversion, `routes.files.current_file` for a page out of date, `Worker.remake_older` for one that
 an older renderer made) stamps what it writes and does not count.
 
 "Decisions still open" is read in one place, `open_required`: the count of the summary of

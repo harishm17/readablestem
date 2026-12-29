@@ -847,7 +847,8 @@ def _sleep(seconds: float) -> None:
 def _user_content(request: VisionRequest, context: str | None) -> list[dict[str, Any]]:
     """The user message: images first, then the fenced document text when there is any. A
     free-text request has its lead-in line before the first image, its pictures marked to be
-    refused rather than shrunk when it asks for that, and its text as given.
+    refused rather than shrunk when it asks for that, and its text as given. With
+    `number_pictures`, each picture has its number before it.
 
     Raises ValueError for requests that could only fail at the provider (no input at all,
     an image that is not PNG).
@@ -868,6 +869,8 @@ def _user_content(request: VisionRequest, context: str | None) -> list[dict[str,
                 "data": base64.standard_b64encode(png).decode("ascii"),
             },
         }
+        if request.number_pictures:
+            content.append({"type": "text", "text": f"Picture {index + 1}"})
         if request.strict_picture_size:
             block["transformations"] = {"oversized_image": "error"}
         content.append(block)

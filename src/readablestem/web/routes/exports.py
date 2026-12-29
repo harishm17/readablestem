@@ -4,9 +4,9 @@
 Both are made from the finished HTML (`pipeline/export_docx.py`, `pipeline/export_epub.py`)
 the first time they are asked for and kept per version of the document (`web.export_store`),
 so the next download is answered from the store. They follow the HTML download
-(`routes.jobs.download`) in every rule: a plain GET for the owner (another person's or an
+(`routes.files.download`) in every rule: a plain GET for the owner (another person's or an
 expired document is a 404, a document that has not finished is a 409), the file is brought
-up to date first (`jobs.current_file`), the deletion clock restarts, the download is
+up to date first (`files.current_file`), the deletion clock restarts, the download is
 recorded for the usage events (with the decisions that were open, and its file type, which the
 review record lists), and the response carries the view CSP. The job page offers them only when
 no decision is open, as it offers the HTML file; a direct request for a draft goes through the
@@ -31,16 +31,15 @@ from readablestem.web import bundle, documents, events, export_store, output, re
 from readablestem.web.db import Job, session_scope
 from readablestem.web.deps import PageError, UserDep, get_ctx
 from readablestem.web.logsafe import log_event
-from readablestem.web.routes.jobs import (
+from readablestem.web.routes.files import (
     content_disposition,
     current_file,
     download_filename,
     export_failed_words,
     head_reply,
-    job_access,
-    role_of,
     served_html,
 )
+from readablestem.web.routes.job_access import job_access, role_of
 from readablestem.web.security import VIEW_CSP
 from readablestem.web.seo import is_head
 from readablestem.web.shares import VIEW
@@ -68,7 +67,7 @@ def _source(
     finished document, up to date and
     through the draft gate (`output.check`; a draft's HTML carries its banner, so the file
     made from it does too); the deletion clock restarts, as for the HTML download. For a HEAD
-    the html is empty and the clock stays (`routes.jobs.head_reply`)."""
+    the html is empty and the clock stays (`routes.files.head_reply`)."""
     ctx = get_ctx(request)
 
     def allow(job: Job, role: str) -> output.ExportState:
@@ -135,7 +134,7 @@ def make_file(file_type: str, html: str, title: str) -> bytes:
     """The Word (`docx`) or EPUB (`epub`) file of finished HTML, in memory. Raises `Busy`,
     `export_docx.DocxExportError` or `export_epub.CanvasExportError` (a picture the EPUB
     cannot hold); the callers say it in words. Shared by the single downloads, "Download all"
-    and "Combine parts" (`routes.bundle`, `routes.jobs.combine_parts`), so they cannot drift
+    and "Combine parts" (`routes.bundle`, `routes.files.combine_parts`), so they cannot drift
     apart."""
     return _made(file_type, html, title).data
 

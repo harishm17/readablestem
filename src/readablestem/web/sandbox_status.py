@@ -6,7 +6,7 @@ itself, once, in the background, when it starts and LaTeXML is in the image
 
 - one log line, `sandbox_probe result=PASS|FAIL <check>=<value> ...`: the probe's own check
   names and answers, nothing from a document, a setting or the environment;
-- the "sandbox" object of `/healthz/ops` (`SandboxStatus.public`);
+- the "sandbox" object of `/admin/health` (`SandboxStatus.public`);
 - the switch for everything that would run LaTeXML: `FEATURE_LATEX_SOURCE`
   takes effect only while
   `SandboxStatus.allows_source()` is true, that is, only when the last probe PASSED with
@@ -89,7 +89,7 @@ class SandboxStatus:
                 await anyio.sleep(0.05)
 
     def public(self) -> dict[str, object]:
-        """What `/healthz/ops` shows: the state, the checks (names and one-word answers), the
+        """What `/admin/health` shows: the state, the checks (names and one-word answers), the
         bound in MB, whether a cgroup and seccomp are in force, and when."""
         state, checks, checked_at = self._seen()
         return {

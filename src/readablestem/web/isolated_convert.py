@@ -60,6 +60,7 @@ parent's), no core file, death with the parent. Its environment has no keys or t
 
 from __future__ import annotations
 
+import dataclasses
 import importlib
 import json
 import logging
@@ -153,6 +154,7 @@ _SCHEMA_MODULES = frozenset(
     for name in (
         "equation_step",
         "figure_step",
+        "page_turn",
     )
 )
 # How long a child that closed its socket may take to exit before it is called stuck.
@@ -487,6 +489,7 @@ class _Conversion:
         self.held = 0
         self.asking = 0  # the images of model requests not answered yet, held beside those
         self.crops: dict[str, bytes] = {}  # the result's pictures so far, kept to the end
+        self.turned_pdf: bytes | None = None  # the PDF with its scanned pages turned upright
         self.kept = 0  # the bytes of the frames they came in
         self.held_changed = threading.Condition()
         self.refused = False
@@ -718,7 +721,7 @@ class _Conversion:
                 if item is _EOF:
                     raise self._ended()
                 parts, size = item
-                crops = len(self.crops)
+                held = len(self.crops), self.turned_pdf
                 try:
                     output = self._handle(parts)
                 except _Protocol as exc:
@@ -726,11 +729,12 @@ class _Conversion:
                     raise ConversionCrashed("the child broke the protocol") from None
                 finally:
                     del item, parts  # (the next wait would hold the frame beside its crops)
-                    self._release(size, kept=len(self.crops) > crops)
+                    self._release(size, kept=held != (len(self.crops), self.turned_pdf))
                 if output is not None:
                     return output
         finally:
-            self.crops = {}  # the output has its own; a failure's traceback holds this object
+            # the output has its own; a failure's traceback holds this object
+            self.crops, self.turned_pdf = {}, None
             self.reap()
             self._keep_unclaimed(finished=output is not None)
 
@@ -835,6 +839,15 @@ class _Conversion:
         if op == "crops":
             crops = self._new_crops(header["ids"], blobs)
             return lambda: self.crops.update(crops)
+        if op == "turned_pdf":
+            (turned,) = blobs
+            if (
+                self.turned_pdf is not None
+                or not turned.startswith(b"%PDF-")
+                or len(turned) > structure_move.moved_cap(len(self.pdf))
+            ):
+                raise _Protocol("turned_pdf")
+            return lambda: setattr(self, "turned_pdf", turned)
         if op == "done":
             output = self._done(header)
             return lambda: output
@@ -1000,32 +1013,16 @@ class _Conversion:
         for name in ("context_limit", "timeout_s"):
             if header[name] is not None and not _number(header[name]):
                 raise _Protocol("request")
-        free_text = header.get("free_text", False)
-        lead_in = header.get("lead_in")
-        strict = header.get("strict_picture_size", False)
-        if (
-            not isinstance(free_text, bool)
-            or not isinstance(strict, bool)
-            or (lead_in is not None and not isinstance(lead_in, str))
-            or (not free_text and (lead_in is not None or strict))
-        ):
+        for name in ("free_text", "strict_picture_size", "cache_pictures", "number_pictures"):
+            if not isinstance(header[name], bool):
+                raise _Protocol("request")
+        lead_in, free_text = header["lead_in"], header["free_text"]
+        if lead_in is not None and not isinstance(lead_in, str):
             raise _Protocol("request")
-        return VisionRequest(
-            free_text=free_text,
-            lead_in=lead_in,
-            strict_picture_size=strict,
-            step=header["step"],
-            model=header["model"],
-            prompt_version=header["prompt_version"],
-            instructions=header["instructions"],
-            images=images,
-            context_text=header["context_text"],
-            max_output_tokens=tokens,
-            image_detail=header["image_detail"],
-            context_limit=header["context_limit"],
-            effort=header["effort"],
-            timeout_s=header["timeout_s"],
-        )
+        if not free_text and (lead_in is not None or header["strict_picture_size"]):
+            raise _Protocol("request")
+        names = {f.name for f in dataclasses.fields(VisionRequest)} - {*protocol.NOT_IN_HEADER}
+        return VisionRequest(images=images, **{name: header[name] for name in names})
 
     def _question(self, header: dict[str, Any], images: list[bytes]) -> _Ask:
         """The checked request, as a call of the real client with the job's budget."""
@@ -1073,6 +1070,7 @@ class _Conversion:
                 result=DocumentResult.model_validate(header["result"]),
                 crops=self.crops,
                 facts=StepFacts.model_validate(facts) if (facts := header.get("facts")) else None,
+                turned_pdf=self.turned_pdf,
             )
         except ValueError:  # pydantic's ValidationError
             raise _Protocol("result") from None

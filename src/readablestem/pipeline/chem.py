@@ -295,7 +295,7 @@ def _species_latex(s: str, i: int) -> tuple[str, int]:
             # (the "-C#N" of a nitrile as the page draws it), and the group's atoms follow it.
             if body and not base:
                 raise CeError("a bond after a bond")
-            put({"-": "\\text{-}", "=": "=", "#": "\\equiv "}[c])
+            put({"-": "{-}", "=": "{=}", "#": "{\\equiv}"}[c])
             i += 1
             base = False
         elif c in "*." and base:

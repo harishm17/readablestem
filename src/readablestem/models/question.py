@@ -122,6 +122,8 @@ def asked(
         "image_detail": request.image_detail,
         "effort": effective_effort(settings, request),
         "schema": schema_hash(schema),
+        # (named only where it holds: the keys of every other request stay what they were)
+        **({"number_pictures": True} if request.number_pictures else {}),
     }
 
 

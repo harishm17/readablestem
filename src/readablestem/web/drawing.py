@@ -8,8 +8,8 @@ statement takes a connection again.
 
 The document may be changed or deleted meanwhile, as it could while a connection was held: no
 row is locked for a drawing. So what is stored or served afterwards is asked for again first
-(`routes.jobs.current_file`). A session that did lock its row (`KEEPS_ROW`) keeps both, and draws at
-once: others wait for that row.
+(`routes.files.current_file`). A session that did lock its row (`KEEPS_ROW`) keeps both, and draws
+at once: others wait for that row.
 """
 
 from __future__ import annotations

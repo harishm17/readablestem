@@ -1,4 +1,4 @@
-"""Large files: choose which pages to convert, and convert them in parts (T3-3).
+"""Large files: choose which pages to convert, and convert them in parts.
 
 A PDF over the page or size limit is kept as a `PendingUpload` (`web.pending`) instead of
 being turned away. This page shows it, suggests parts that each fit, and starts the ones the
@@ -32,7 +32,6 @@ from sqlalchemy import select
 from sqlalchemy.orm import undefer
 
 from readablestem.web import access, events, pending, poll, ranges
-from readablestem.web import storage as stored_bytes
 from readablestem.web.database import utc_today
 from readablestem.web.dates import time_tag
 from readablestem.web.db import PendingUpload, session_scope, utcnow
@@ -53,13 +52,11 @@ from readablestem.web.deps import (
     require_csrf,
 )
 from readablestem.web.forms import submit_once
-from readablestem.web.intake import (
-    QuotaRefused,
-    TooManyJobs,
-    store_job,
-)
+from readablestem.web.intake import store_job
 from readablestem.web.logsafe import log_event
-from readablestem.web.quota import next_day_start, pages_left, part_read_today, retry_after
+from readablestem.web.quota import next_day_start, pages_left, part_read_today
+from readablestem.web.refusals import Placed, message, refused, wait_for
+from readablestem.web.routes.uploads import CLOSED_CODES, conversions_paused, upload_busy
 from readablestem.web.uploads import (
     ExtractFailed,
     UploadRejected,
@@ -271,6 +268,55 @@ class Outcome:
     retry_after: str = ""
 
 
+def _why_not_started(item: Placed, ctx: AppContext, tier: str) -> str:
+    """The sentence for a part that was refused: that of `web.refusals`, except where the person
+    may try the same part again here, because the file is kept."""
+    named, wait = item.filename, wait_for(item.code)
+    again = wait.words if wait else ""
+    if item.code == "too_slow":
+        return (
+            f"{named} was not converted: checking it took too long. These pages may be "
+            "very detailed, or the site may be busy. Choose fewer pages at a time, or try "
+            "again later: this file is kept."
+        )
+    if item.code in ("too_many_active", "too_many_stored"):
+        holds = (
+            f"You already have {access.files_per_upload(tier)} documents waiting or being "
+            "converted."
+            if item.code == "too_many_active"
+            else "You are keeping the most documents allowed."
+        )
+        return (
+            f"{holds} {named} was not started. Wait for one to finish or delete one you no longer "
+            "need, then choose it again here: this file is kept."
+        )
+    if item.code == "storage_user":
+        return (
+            f"You are storing {item.pages} MB of the {item.left} MB you can keep, and "
+            f"{named} would go over it. It was not started. Delete documents you no longer "
+            "need (My documents, then Delete), then choose it again: this file is kept."
+        )
+    if item.code == "storage_full":
+        return (
+            "The service holds as much uploaded material as it can for now, so "
+            f"{named} was not started. Room frees up through the day: choose it again "
+            f"{again}. This file is kept."
+        )
+    if item.code == "page_quota":
+        limit = access.page_quota(ctx.settings, tier)
+        of_today = (
+            f"the {limit} pages a new account can convert today"
+            if access.is_open(tier)
+            else f"today's {limit} pages"
+        )
+        return (
+            f"{named} has {item.pages} {'page' if item.pages == 1 else 'pages'}, but you have "
+            f"{item.left} of {of_today} left. It was not started. "
+            f"The count starts again {again}; this file is kept so you can choose it then."
+        )
+    return message(item, ctx, tier)
+
+
 def _start_parts(
     ctx: AppContext,
     user: CurrentUser,
@@ -336,62 +382,9 @@ def _start_parts(
             out.status = 422
             break
         except UploadRejected as exc:
-            from readablestem.web.routes.jobs import upload_error_message
-
-            out.error = (
-                f"{named} was not converted: checking it took too long. These pages may be "
-                "very detailed, or the site may be busy. Choose fewer pages at a time, or try "
-                "again later: this file is kept."
-                if exc.code == "too_slow"
-                else upload_error_message(exc.code, ctx, named, exc.pages, tier=user.access_tier)
-            )
-            out.status = exc.status_code
-            break
-        except TooManyJobs as exc:
-            out.error = (
-                f"You already have {access.files_per_upload(user.access_tier)} documents waiting "
-                "or being converted."
-                if exc.code == "too_many_active"
-                else "You are keeping the most documents allowed."
-            ) + (
-                f" {named} was not started. Wait for one to finish or delete one you no longer "
-                "need, then choose it again here: this file is kept."
-            )
-            out.status, out.retry_after = 429, "60"
-            break
-        except stored_bytes.StorageRefused as exc:
-            out.error = (
-                f"You are storing {exc.used_mb} MB of the {exc.limit_mb} MB you can keep, and "
-                f"{named} would go over it. It was not started. Delete documents you no longer "
-                "need (My documents, then Delete), then choose it again: this file is kept."
-            )
-            out.status, out.retry_after = 413, ""
-            break
-        except stored_bytes.StorageFull:
-            wait = retry_after(stored_bytes.FULL_WAIT_S)
-            out.error = (
-                "The service holds as much uploaded material as it can for now, so "
-                f"{named} was not started. Room frees up through the day: choose it again "
-                f"{wait.words}. This file is kept."
-            )
-            out.status, out.retry_after = 503, wait.header
-            break
-        except QuotaRefused as exc:
-            left = exc.left
-            wait = retry_after()
-            limit = access.page_quota(s, user.access_tier)
-            of_today = (
-                f"the {limit} pages a new account can convert today"
-                if access.is_open(user.access_tier)
-                else f"today's {limit} pages"
-            )
-            out.error = (
-                f"{named} has {exc.pages} {'page' if exc.pages == 1 else 'pages'}, but you have "
-                f"{left} of {of_today} left. It was not started. "
-                f"The count starts again {wait.words}; this file is kept so you can choose it "
-                "then."
-            )
-            out.status, out.retry_after = 429, wait.header
+            item = refused(named, exc)
+            out.error = _why_not_started(item, ctx, user.access_tier)
+            out.status, out.retry_after = item.status, item.retry_after
             break
         ctx.wake_worker()
         out.started.append({"id": job_id, "label": part.label})
@@ -425,11 +418,8 @@ async def convert_parts(request: Request, upload_id: str, user: UserDep) -> Resp
     text = str(form.get("parts") or "")
     shrink = form.get("shrink") == "on"
     if (closed := await run_in_threadpool(conversions_closed, ctx, user)) is not None:
-        from readablestem.web.routes.jobs import CLOSED_CODES, conversions_paused
-
         log_event(logger, "upload_rejected", code=CLOSED_CODES[closed])
         raise conversions_paused(closed, kept=True)
-    from readablestem.web.routes.jobs import upload_busy
 
     def stored_size() -> int:
         with session_scope(ctx.factory) as session:

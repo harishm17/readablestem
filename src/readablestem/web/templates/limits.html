@@ -21,7 +21,7 @@
 ]) }}
 
 <h2 id="accuracy">How accurate it is</h2>
-{% with compared = true %}{% include "_whole_pages.html" %}{% endwith %}
+{% include "_whole_pages.html" %}
 
 <h2 id="handles">What to check in the result</h2>
 <dl class="limits-list">
@@ -29,7 +29,7 @@
     you. A mistake that agrees with that text gets through. Math inside a table cell or a figure is often
     missed.</dd></div>
   <div><dt>Chemistry</dt><dd>The weakest area. In the newest test (3 textbook sections, November 2026), about a
-    third (0.33) of the equations were right as chemistry. Check every one.</dd></div>
+    third of the equations were right as chemistry. Check every one.</dd></div>
   <div><dt>Tables</dt><dd>A table that cannot be read stays a picture, marked “Not converted”, and you are asked
     about it. A table without ruled lines can come out as plain text.</dd></div>
   <div><dt>Figures</dt><dd>Charts and diagrams can also get a longer description or a table of values. Their
@@ -61,7 +61,6 @@
     alt text. They do not replace testing with a screen reader.</li>
   <li><strong>Use hidden text.</strong> Text a scanner or tablet guessed and hid in the PDF is left
     out, because it is often wrong. Some hidden text can still get through, such as white text on a white page.</li>
-  <li><strong>Convert math in headings.</strong> It stays as plain characters.</li>
 </ul>
 
 <h2 id="review-time">How much review it needs</h2>

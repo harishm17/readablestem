@@ -452,7 +452,7 @@ def _convert(args: argparse.Namespace) -> int:
     axe = axe_checks(html) if args.axe else None
     # There is no review step here, so a file with decisions open is a draft: it says so first
     # and is worded for the person who checks it, as the draft downloaded from the web app is
-    # (SW21; `web.routes.jobs.served_html`). The checks read the HTML as the pipeline wrote it.
+    # (SW21; `web.routes.files.served_html`). The checks read the HTML as the pipeline wrote it.
     still_open = triage.open_decisions(output.result.fixes)
     out = args.out or default_out
     if still_open:

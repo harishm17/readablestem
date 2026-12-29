@@ -170,6 +170,7 @@ Step = Literal[
     "table",
     "check",
     "page_order",
+    "page_turn",
     "image_page",
     "page_reader",
     "page_reader_figure",
@@ -1883,11 +1884,14 @@ class StepFacts(BaseModel):
 
 class ConversionOutput(BaseModel):
     """Return value of `pipeline.run.convert_pdf`: the result plus element crops (PNG), and
-    the conversion's own measurements when it made any."""
+    the conversion's own measurements when it made any. `turned_pdf`: the PDF the result was made
+    from, when scanned pages of the one given were turned upright (`pipeline.page_turn`): the
+    result's boxes and page sizes are in its pages."""
 
     result: DocumentResult
     crops: dict[str, bytes] = Field(default_factory=dict)  # element_id -> PNG bytes
     facts: StepFacts | None = None
+    turned_pdf: bytes | None = None
 
 
 # --------------------------------------------------------------------------- notation

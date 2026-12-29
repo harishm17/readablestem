@@ -153,7 +153,7 @@ from readablestem.web.review import (
     item_numbers,
 )
 from readablestem.web.routes.edits import region_crop_pixels
-from readablestem.web.routes.jobs import NOT_FOUND, element_ref, job_access, require_done
+from readablestem.web.routes.job_access import NOT_FOUND, element_ref, job_access, require_done
 from readablestem.web.routes.review import (
     CARD_FLASH,
     STYLE_SAVED,
@@ -889,7 +889,7 @@ class SplitBuilder:
         return ReadyView(
             sentence="" if state.key == "ready" else state.message,
             students=checked_words.review_sentence(summary),
-            changes="Answer an optional item below to change that." if look else "",
+            changes="Answer an optional item to change that." if look else "",
             differs=[
                 self._line(f, "", self.url(item=f.element_id, anchor="decision-title"))
                 for f in differs

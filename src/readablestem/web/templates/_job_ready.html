@@ -1,11 +1,13 @@
 {# Audiences: owner, reviewer #}
 {% from "_read_through.html" import compare_download, read_through with context %}
+{% from "_failed_checks.html" import failed_checks %}
 {# The finish line (BW1, MF9 of the UX review): no decision is open, so the file can go to
    students. The download is the status box's button when the state asks nothing first
    (`State.download_in_status`), here otherwise; then what to look at before posting, and where to
    post it. Plain text, no check marks or scores: it assists, it does not certify. #}
 <section id="ready" aria-labelledby="ready-heading">
   {% set in_status = state is defined and state.download_in_status and not job.is_sample %}
+  {% if not in_status and not job.is_sample %}{{ failed_checks(job.id, s.failed_checks, job.can_review) }}{% endif %}
   {% if in_status %}{% elif job.can_review and pg.has_pages %}{{ compare_download(job.id, pg.finish.read_on) }}
   {% else %}<p><a class="button" href="/jobs/{{ job.id }}/download">Download the HTML file</a></p>{% endif %}
   <h2 id="ready-heading">{{ "Before you post it" if job.is_owner else "Before it is posted" }}</h2>

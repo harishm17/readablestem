@@ -29,7 +29,7 @@ from readablestem.pipeline import checked
 from readablestem.web import states
 from readablestem.web.db import Blob, Course, Job, JobStatus, User, session_scope, utcnow
 from readablestem.web.pdf_probe import ProbeRejected, inspect
-from readablestem.web.routes import jobs as jobs_routes
+from readablestem.web.routes import uploads as uploads_routes
 
 LAYOUT = Path(__file__).resolve().parent / "fixtures" / "layout"
 
@@ -251,7 +251,7 @@ def test_every_listed_document_says_when_it_is_deleted_whatever_the_next_upload_
         poll = "/app/documents?v=old"
         pages = ("/app", poll, f"{poll}&course={course.id}", f"/courses/{course.id}")
 
-    pages_left = jobs_routes.pages_left
+    pages_left = uploads_routes.pages_left
     for listed in (set(kept), {"day"}, {"last"}, {"week"}, {"dev"}, {"week", "dev"}):
         with session_scope(web.ctx.factory) as session:
             for name, job_id in jobs.items():  # past its time, a document is not listed
@@ -263,7 +263,7 @@ def test_every_listed_document_says_when_it_is_deleted_whatever_the_next_upload_
                     owner = session.scalars(select(User).where(User.email == ALICE)).one()
                     owner.keep_week_default = week_default
                 monkeypatch.setattr(
-                    jobs_routes, "pages_left", pages_left if form else lambda *a, **k: 0
+                    uploads_routes, "pages_left", pages_left if form else lambda *a, **k: 0
                 )
                 for page in pages:
                     html = web.browser.get(page, headers={"HX-Request": "true"}).text
@@ -280,7 +280,8 @@ def test_every_listed_document_says_when_it_is_deleted_whatever_the_next_upload_
                     assert undated == listed & {"day"}, case
                     said = re.findall(r'<p class="hint list-note">(.*?)</p>', html)
                     assert len(said) == bool(undated), case
-                    assert all(f"{web.ctx.settings.retention_hours} hours" in s for s in said), case
+                    kept_for = f"{web.ctx.settings.retention_hours} hours"
+                    assert all(kept_for in s.replace("&nbsp;", " ") for s in said), case
 
 
 def test_only_a_document_that_was_a_pdf_is_compared_with_its_pdf(web):

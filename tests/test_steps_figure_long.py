@@ -419,8 +419,9 @@ def test_a_table_in_a_picture_is_delivered_as_its_table_or_read_out_or_a_decisio
             assert rows[1][0] in (fix.figure.long_description or "")
     else:
         assert "‮" not in page and "x\\)" not in page  # nothing invisible, no stray closer
+        body = page.rpartition("</style>")[2]  # a stylesheet's selectors may hold a "^"
         for raw in ("\\", "^", "∧", "$"):
-            assert any(raw in shown for shown in shows) or raw not in page, raw  # no raw LaTeX
+            assert any(raw in shown for shown in shows) or raw not in body, raw  # no raw LaTeX
         if not any("_" in shown for shown in shows):
             assert not re.search(r"[A-Za-z]_[0-9]", page)  # one rule for a column: no `_2` left
     if figure_type == "chart" and header_rows == 0:

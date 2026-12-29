@@ -49,8 +49,8 @@ for those.
 
 ## What the design assumes
 
-The threat model, every control with the test that exercises it, and the findings of the
-pre-launch audit are in [docs/security.md](docs/security.md).
+The threat model, the controls and what must hold in each, and the risks that remain are in
+[docs/security.md](docs/security.md).
 
 These are design statements that the tests exercise; they are not guarantees.
 
@@ -64,7 +64,7 @@ These are design statements that the tests exercise; they are not guarantees.
   Policy (`sandbox; default-src 'none'`), so it cannot run scripts, submit forms or read
   the app's cookies. App pages carry no inline scripts, and no inline styles but one
   element of the review screen, allowed by its hash (`docs/web.md`,
-  "Security headers").
+  "The page and its marks").
 - **No telemetry.** No process of the app sends usage data to anyone.
 - **Logs carry no document content.** Event names, ids, counts, costs and category codes
   only; exceptions are logged as their type and code location, never their message.

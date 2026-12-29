@@ -16,7 +16,7 @@ of the models in use and with the measured cost of a page (`PLANNING_USD_PER_PAG
   document close to a cap, a runaway job allowed far past a normal one); `readablestem ops
   launch-check` lists them.
 
-Measurements behind the numbers: docs/deploy.md, "Spend limits".
+Measurements behind the numbers: docs/deploy-railway.md, "Spend limits".
 """
 
 from __future__ import annotations
@@ -30,7 +30,8 @@ if TYPE_CHECKING:
     from readablestem.config import Settings
 
 # What a page costs with every typed page read (`PAGE_READER_TYPED_PAGES`): the mean of 125 pages of
-# other courses' files at list price, figures' close-ups included (docs/deploy.md, 2026-12-25).
+# other courses' files at list price, figures' close-ups included (docs/deploy-railway.md,
+# "Spend limits").
 PLANNING_USD_PER_PAGE = 0.057
 # What the second look (`FEATURE_SECOND_LOOK`) adds to a page read from its picture: the mean of 71
 # calls at list price, reading the reader's cached picture (docs/page-reader.md, "The second look",
