@@ -1,6 +1,7 @@
 {# Audiences: owner #}
 {# T3-2: what became of the earlier version's decisions (web/carry.py, views.CarryView).
-   Shown on a document uploaded as a revised version. Counts are decisions, as everywhere
+   Shown on a document uploaded as a revised version, and on one converted again that did not
+   keep everything. Counts are decisions, as everywhere
    on the job page; the file name is the owner's. #}
 {% set c = job.carry %}
 <section aria-labelledby="carry-heading" id="carry">
@@ -10,9 +11,9 @@
     before this one finished converting, so no decisions could be copied. Every decision
     here is a new one.</p>
   {% else %}
-  <p>You uploaded this as a new version of <strong>{{ c.from_name }}</strong>. A decision is
-    copied only to an item that is exactly the same as before: the same picture on the page.
-    Anything that changed asks you again.</p>
+  <p>{% if c.again %}This document was converted again.{% else %}You uploaded this as a new version of <strong>{{ c.from_name }}</strong>.{% endif %} A decision is
+    copied only to an item that is exactly the same as before.
+    What changed asks you again or is listed here.</p>
   {% set s = c.summary %}
   <ul>
     <li>{{ s.carried }} {{ "decision was" if s.carried == 1 else "decisions were" }} carried over; you do not need to make {{ "it" if s.carried == 1 else "them" }} again.</li>
@@ -21,7 +22,7 @@
     {% if s.edits %}<li>{{ s.edits }} {{ "change you made by hand was" if s.edits == 1 else "changes you made by hand were" }} carried over (words, headings, pictures or equations you added, pages you left out).</li>{% endif %}
     {% if s.edits_dropped %}<li>{{ s.edits_dropped }} {{ "change you made by hand was" if s.edits_dropped == 1 else "changes you made by hand were" }} not made again, because the part of the page {{ "it was" if s.edits_dropped == 1 else "they were" }} made on is not the same any more, or an error was found there since. Make {{ "it" if s.edits_dropped == 1 else "them" }} again if you still need {{ "it" if s.edits_dropped == 1 else "them" }}.
       {% if s.not_applied %}<ul>{% for line in s.not_applied %}<li>{{ line }}</li>{% endfor %}</ul>{% endif %}</li>{% endif %}
-    {% if s.removed %}<li>{{ s.removed }} earlier {{ "decision has" if s.removed == 1 else "decisions have" }} no matching item in this file, so {{ "it was" if s.removed == 1 else "they were" }} not used.</li>{% endif %}
+    {% if s.removed %}<li>{{ s.removed }} earlier {{ "decision has" if s.removed == 1 else "decisions have" }} no matching item in this file, so {{ "it was" if s.removed == 1 else "they were" }} not used{% if s.removed_pages %} (page{{ "" if s.removed_pages|length == 1 else "s" }} {{ s.removed_pages|join(", ") }} of the earlier version){% endif %}.</li>{% endif %}
   </ul>
   {% if c.first_waiting and job.page and job.page.counts.decisions %}
   <p><a href="/jobs/{{ job.id }}/review?item={{ c.first_waiting }}">Review the {{ s.waiting }} {{ "item" if s.waiting == 1 else "items" }} that {{ "needs" if s.waiting == 1 else "need" }} you</a></p>

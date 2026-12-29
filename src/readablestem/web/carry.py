@@ -10,7 +10,9 @@ when, and only when, the item is the same item:
   the display mode of an equation and the caption of a figure, which the figure's alt text
   is written for. For a heading it is its words, size and weight. For a paragraph or list item
   with a decision it is its words. A crop that differs by a
-  single pixel is a different fingerprint: a changed item never inherits a decision.
+  single pixel is a different fingerprint: a changed item never inherits a decision. An equation
+  with no crop (one inside a line of a page that is read whole) is the same only in the same
+  file, converted again, by its place and by what was read there (`web.carry_places`).
 - **The same item is not the same words.** The fingerprint is the one stable ids are made from:
   it folds case ("Dose in mg", "Dose in Mg") and counts an inline equation without saying which
   one. That finds the item. A decision that copies or affirms words is carried only when the
@@ -47,7 +49,7 @@ import hashlib
 from collections import defaultdict
 from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass, field
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from readablestem.core import triage, uid
 from readablestem.core.types import (
@@ -63,6 +65,9 @@ from readablestem.core.types import (
     inline_marker,
 )
 from readablestem.pipeline.notices import TEXT_DECISION_KINDS, about_words
+
+if TYPE_CHECKING:
+    from readablestem.web.db import Job
 
 # A decision is carried only onto the kinds a person decides on the review screen.
 CARRIED_KINDS = (Kind.EQUATION, Kind.FIGURE, Kind.TABLE, Kind.HEADING)
@@ -104,6 +109,8 @@ class CarryReport:
     new: list[str] = field(default_factory=list)
     # Earlier decisions whose item is no longer in the document.
     removed: int = 0
+    # The 1-based pages of the earlier version they were on.
+    removed_pages: list[int] = field(default_factory=list)
     # Edits to words, headings, added pictures and equations and pages left out (T3-5,
     # T3-16, `web.carry_edits`): the ids they were put on in the new document, and how many
     # earlier ones were not carried because the item they were made on changed.
@@ -119,6 +126,7 @@ class CarryReport:
             "changed": self.changed,
             "new": self.new,
             "removed": self.removed,
+            "removed_pages": self.removed_pages,
             "edits": self.edits,
             "edits_dropped": self.edits_dropped,
             "edits_not_applied": [list(item) for item in self.edits_not_applied],
@@ -134,6 +142,8 @@ class CarryReport:
             return [v for v in value if isinstance(v, str)] if isinstance(value, list) else []
 
         removed = data.get("removed")
+        pages = data.get("removed_pages")
+        pages = pages if isinstance(pages, list) else []
         dropped = data.get("edits_dropped")
         held = data.get("edits_not_applied")
         not_applied: list[tuple[str, int | None]] = []
@@ -151,6 +161,7 @@ class CarryReport:
             changed=ids("changed"),
             new=ids("new"),
             removed=removed if isinstance(removed, int) and removed > 0 else 0,
+            removed_pages=[p for p in pages if isinstance(p, int)],
             edits=ids("edits"),
             edits_dropped=dropped if isinstance(dropped, int) and dropped > 0 else 0,
             edits_not_applied=not_applied,
@@ -187,7 +198,8 @@ def fingerprint(element: Element, crops: Mapping[str, Crop]) -> str | None:
     """The content of one item, or None when it has nothing to compare (no crop, no
     words). Two items with the same fingerprint are the same item. It is the fingerprint
     stable ids are made from (`core.uid.fingerprint`), with the crop as the content of an
-    equation, a figure or a table."""
+    equation, a figure or a table. Two equations with no crop that `web.carry_places` matched
+    have one made-up digest in `crops`."""
     if element.kind in (Kind.HEADING, Kind.PARAGRAPH, Kind.LIST_ITEM):
         if not _words(element.text):
             return None
@@ -221,7 +233,7 @@ def same_words(
     """Do the two texts say exactly the same thing: the same words, case included (whitespace
     aside), and the same pictures behind their inline equations, in the same order? Then the
     new id of each of those equations by its old one, else None. An equation with no picture is
-    not known to be the same."""
+    not known to be the same, unless `web.carry_places` matched it."""
     before = INLINE_MARKER_RE.findall(old_text or "")
     after = INLINE_MARKER_RE.findall(new_text or "")
     if len(before) != len(after):
@@ -302,6 +314,11 @@ def found_since(old: DocumentResult, element: Element, told: Iterable[Element] =
     decided on the element before, they are asked again. `told`: blocks a person took out of
     `old` as they were then, with the errors shown on them. The same error may be explained in
     other words by the next look, so only what the version says and the page shows count."""
+    now = {
+        (f.version_says, f.page_shows) for f in element.findings if triage.finding_asks(f, element)
+    }
+    if not now:  # most elements: the rest reads the whole earlier version
+        return False
     waiting = {fix.element_id for fix in old.fixes if fix.pending}
     waiting -= {block.element.id for block in old.left_out_blocks}  # to leave it out is an answer
 
@@ -310,9 +327,6 @@ def found_since(old: DocumentResult, element: Element, told: Iterable[Element] =
 
     # The parts of a split block both hold its error, and only one of them asks.
     unanswered = said(e for e in old.elements if e.id in waiting)
-    now = {
-        (f.version_says, f.page_shows) for f in element.findings if triage.finding_asks(f, element)
-    }
     return not now <= said([*old.elements, *told]) - unanswered
 
 
@@ -420,6 +434,7 @@ def carry_decisions(
     reworded: Collection[str] = (),
     made: Collection[str] = (),
     asked: Collection[str] = (),
+    replaced: Mapping[str, str] | None = None,
 ) -> tuple[CarryReport, list[CarriedChange]]:
     """Put the decisions made on `old` onto `new` (in place) where the item is the same. Where
     an error was found since (`found_since`), an edit is kept and its item asks again, and any
@@ -427,7 +442,9 @@ def carry_decisions(
     and the item still asks.
     `reworded` are the earlier ids whose words a person changed and `carry_edits` could not
     change again, `made` those whose edits it made again, and `asked` the new ids it left to
-    be decided (`EditsCarried`).
+    be decided (`EditsCarried`). `replaced`: the new equation in the place of an earlier one that
+    was read otherwise, by the earlier id (`carry_places`). Where a person had decided the earlier
+    one, the new one asks, also when the tool would not have asked.
 
     Returns the report and the changes made. The caller stores a `ReviewEdit` per change,
     writes the HTML again from `new` and keeps the report.
@@ -540,6 +557,16 @@ def carry_decisions(
     ]
     taken: set[str] = set()
     for old_id in unmatched_old:
+        there = new_fixes.get((replaced or {}).get(old_id, ""))
+        if there is not None and there.element_id not in matched:
+            if _settled_by(old_fixes[old_id], there):
+                continue
+            taken.add(there.element_id)
+            report.changed.append(there.element_id)
+            if not there.pending:
+                there.status, there.reviewed, there.review = Status.NEEDS_REVIEW, False, "required"
+                triage.stamp([there])
+            continue
         element = old_elements[old_id]
         place = max(
             (
@@ -554,10 +581,20 @@ def carry_decisions(
             report.changed.append(place[1])
         else:
             report.removed += 1
+            report.removed_pages = sorted({*report.removed_pages, element.page + 1})
+    if report.changed:
+        review._recount(new)
     # Waiting items with nothing like them before.
     already = {*report.changed, *report.suggestion_changed}
     report.new = [n for n in waiting_new if n not in already]
     return report, changes
+
+
+def _settled_by(old: Fix, new: Fix) -> bool:
+    """Does the other reading the tool now has of an equation leave nothing to ask: the tool is
+    sure of it, and it is what the person had typed?"""
+    decided = old.status is not Status.REJECTED and not new.pending
+    return decided and _proposal(old) == _proposal(new)
 
 
 def _put_decision(target: Fix, source: Fix) -> None:
@@ -592,6 +629,11 @@ def _put_back(fix: Fix, before: dict[str, Any]) -> None:
 # --------------------------------------------------------------------------- the page
 
 
+def told_again(job: Job) -> bool:
+    """Is the job's report about the document converted again, and not about a revised upload?"""
+    return bool((job.carried_json or {}).get("again"))
+
+
 @dataclass(frozen=True)
 class CarrySummary:
     """The carry report in decisions (a group is one), for the job
@@ -605,6 +647,7 @@ class CarrySummary:
     removed: int
     changed_ids: list[str]
     new_ids: list[str]
+    removed_pages: list[int]
     waiting: int  # of the changed and new ones, how many are still waiting now
     edits: int = 0  # edits to words, headings, added items and pages left out, carried
     edits_dropped: int = 0  # earlier edits whose item changed: to be made again
@@ -639,6 +682,7 @@ def summary(report: CarryReport, result: DocumentResult) -> CarrySummary:
         removed=report.removed,
         changed_ids=changed_ids,
         new_ids=list(report.new),
+        removed_pages=report.removed_pages,
         waiting=len(waiting),
         edits=len(report.edits),
         edits_dropped=report.edits_dropped,

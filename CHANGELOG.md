@@ -1,5 +1,14 @@
 # Changelog
 
+## After pipeline 0.5.46
+
+- “Convert it again” and “Try again” keep a person's corrections of equations inside a line, and the words they changed
+  in a paragraph with such an equation. On pages that are read whole these were lost, and nothing said so. The same
+  holds for the same file uploaded as a new version. Where the tool now reads another formula in that place it asks
+  again.
+- The document page says which changes made by hand were not kept when a document is converted again, also after “Convert
+  the missing items”: a change on a page that had not been read yet is lost when the page then reads differently.
+
 ## Pipeline 0.5.46, render 22, speech 13 (2026-12-30): one way to read a page, and one review screen
 
 - **Every page of a PDF is read the same way,** typed, scanned, handwritten or only a drawing. There is no box to
