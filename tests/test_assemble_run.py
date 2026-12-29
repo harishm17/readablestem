@@ -37,7 +37,7 @@ from readablestem.pipeline import (
     figure_step,
     heading_step,
     layout,
-    page_order,
+    page_reader,
     run,
 )
 from readablestem.pipeline.layout import LayoutError, page_facts
@@ -278,7 +278,7 @@ def test_converts_a_document_end_to_end(fake):
     assert result.prompt_versions == {
         "equation": "equation-used",
         "figure": "figure-used",
-        "page_order": page_order.PROMPT_VERSION,  # asked of every page, as a job does
+        "page_reader": page_reader.PROMPT_VERSION,
     }
     assert (result.title, result.lang) == ("Motion", "en")
 
