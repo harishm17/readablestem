@@ -15,8 +15,9 @@ import time
 
 import pymupdf
 
-from layout_synth import dots_page, ink_document, slide_with_ink
-from readablestem.pipeline import layout, page_type, reader_route
+from layout_synth import bordered_table_page, dots_page, ink_document, slide_with_ink
+from readablestem.core.types import Element, Kind
+from readablestem.pipeline import layout, page_type, reader_route, text_pass
 
 # A ceiling for "bounded time", not a benchmark: the slowest of these takes about 50 s alone and
 # over 60 s with 16 xdist workers on a busy box. The unbounded scan took far longer.
@@ -56,6 +57,25 @@ def test_a_heat_map_of_ten_thousand_cells_is_read_in_bounded_time():
     result = layout.analyze(data, reader_takes=takes)
     assert time.process_time() - started < 8
     assert any(e.kind == "figure" for e in result.elements)
+
+
+def test_ten_thousand_shapes_over_each_other_are_read_in_bounded_time():
+    """It takes about 1 s; comparing each with every other near it took over 60 s."""
+    data = dots_page(10_000, side=120)
+    started = time.process_time()
+    result = layout.analyze(data)
+    assert time.process_time() - started < 10
+    assert result.page_count == 1
+
+
+def test_the_struck_number_of_a_large_bordered_table_is_found_in_bounded_time():
+    """It takes under 1 s; holding every border against every character took over 20 s."""
+    data = bordered_table_page(150)
+    table = Element(id="t", kind=Kind.TABLE, page=0, bbox=(40, 40, 600, 1840), order=0)
+    started = time.process_time()
+    result = text_pass.apply(data, [table], pages=[0])
+    assert time.process_time() - started < 8
+    assert [n.element_id for n in result.notices if n.code == "struck_not_kept"] == ["t"]
 
 
 def test_a_page_of_five_thousand_notes_is_read_in_bounded_time():

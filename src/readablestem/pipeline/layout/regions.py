@@ -58,7 +58,6 @@ LIMIT_CHARS = 8  # a limit is at most this many characters ("k=0", "x→0")
 # What a sum may stand behind in its item: "(∑", the corner of a tall bracket and the sum.
 _OPENING = "([{\u239b\u239c\u239d\u23a1\u23a2\u23a3\u23a7\u23a8\u23a9\u23aa"
 MAX_BOX_CANDIDATES = 300  # a page of shaded shapes is a chart, not a page of boxes
-TOUCH_CELL_PT = 16.0  # the side of the cells `_touching` files boxes in
 FOOT_SIZE = 0.92  # rule 5: footnote type, as a share of the body size
 FOOT_SHARE = 0.4  # ... at most this share of a column's lines
 
@@ -995,39 +994,9 @@ def _options(seq: list[int], boxes: Sequence[BBox], tree: RegionTree) -> list[in
 
 def _touching(boxes: Sequence[BBox]) -> list[list[BBox]]:
     """`boxes` in groups of those that touch, 1 pt apart or less, directly or through others of
-    the group; the groups in the order of their last box. A box is compared only with the boxes
-    that share a TOUCH_CELL_PT cell of the page with it, so a scatter plot of 10,000 separate
-    dots costs about 10,000 lookups, not a comparison of every pair (20 s)."""
-    lead = list(range(len(boxes)))  # each box's group, as the box that leads it
-
-    def find(i: int) -> int:
-        while lead[i] != i:
-            lead[i] = lead[lead[i]]
-            i = lead[i]
-        return i
-
-    cells: dict[tuple[int, int], list[int]] = {}
-    for i, box in enumerate(boxes):
-        cols = range(int((box[0] - 1) // TOUCH_CELL_PT), int((box[2] + 1) // TOUCH_CELL_PT) + 1)
-        rows = range(int((box[1] - 1) // TOUCH_CELL_PT), int((box[3] + 1) // TOUCH_CELL_PT) + 1)
-        for cell in itertools.product(cols, rows):
-            held = cells.setdefault(cell, [])
-            for j in held:
-                q = boxes[j]
-                if (
-                    box[0] <= q[2] + 1
-                    and q[0] <= box[2] + 1
-                    and box[1] <= q[3] + 1
-                    and q[1] <= box[3] + 1
-                ):
-                    lead[find(j)] = find(i)
-            held.append(i)
-    groups: dict[int, list[BBox]] = {}
-    last: dict[int, int] = {}
-    for i, box in enumerate(boxes):
-        groups.setdefault(find(i), []).append(box)
-        last[find(i)] = i
-    return [groups[k] for k in sorted(groups, key=last.__getitem__)]
+    the group; the groups in the order of their last box."""
+    groups = sorted(_figures._cluster(list(boxes), 1.0), key=lambda group: group[-1])
+    return [[boxes[i] for i in group] for group in groups]
 
 
 def _boxes_of(
