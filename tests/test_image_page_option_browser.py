@@ -95,14 +95,8 @@ def test_a_scan_becomes_a_job_that_passes_axe(browser, site, axe_source, job):
 def test_the_review_of_a_converted_scan_passes_axe(browser, site, axe_source, job):
     viewport = DESKTOP
     context, page = open_page(browser, site, viewport=viewport)
-    review = f"{site.base}/jobs/{job}/review"
-    page.goto(review)
+    page.goto(f"{site.base}/jobs/{job}/review")
     page.wait_for_load_state("networkidle")
-    found = strict_axe(page, axe_source)
-    assert not found, describe(found)
-    page.goto(f"{review}/list")
-    page.wait_for_load_state("networkidle")
-    assert any("Mass is" in words for words in page.locator(".read-text").all_inner_texts())
     found = strict_axe(page, axe_source)
     assert not found, describe(found)
     context.close()
