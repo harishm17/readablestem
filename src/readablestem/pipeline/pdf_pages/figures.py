@@ -51,40 +51,34 @@ def _image_infos(page: pymupdf.Page, *, hashes: bool = False) -> list[dict[str, 
         _charge(memo, started)
 
 
-def _image_xrefs(page: pymupdf.Page, count: int) -> list[int]:
-    """The xref of each of the page's images, in `get_image_info` order (0 for an inline
-    image, or when the lists disagree). Images are told apart by a digest of their pixels
-    (kept per image for the document, not made again for every page) when the page's images
-    are all within the pixel budget; else by their stated size, an image whose size another
-    listed image shares being 0."""
+def _image_xrefs(
+    page: pymupdf.Page, infos: list[dict[str, Any]], wanted: list[int]
+) -> dict[int, int]:
+    """The xref of each `wanted` image of the page, by its place in `infos` (`get_image_info`); 0
+    for an inline image, and for one that cannot be told apart. An image is known by its stated
+    size. Only where the page lists another of the same size are their pixels compared, by a
+    digest kept for the document, and only within the pixel budget: that decodes them all."""
     doc, number = _where(page)
-    infos = page.get_image_info()
-    if len(infos) != count:
-        return [0] * count
-    listed = doc.get_page_images(number)
-    if _images_in_budget(page):
+    by_size: dict[tuple[int, int], list[int]] = {}
+    for item in doc.get_page_images(number):
+        by_size.setdefault((item[2], item[3]), []).append(item[0])
+    same = {k: by_size.get((infos[k]["width"], infos[k]["height"]), []) for k in wanted}
+    xrefs = {k: listed[0] if len(listed) == 1 else 0 for k, listed in same.items()}
+    alike = {xref for listed in same.values() if len(listed) > 1 for xref in listed}
+    if alike and _images_in_budget(page):
         memo = _decode_memo(doc)
         started = time.perf_counter()
         try:
             hashed = page.get_image_info(hashes=True)
-            by_digest: dict[bytes, int] = {}
-            for item in listed:
-                xref = item[0]
-                if xref not in memo.digests:
-                    memo.digests[xref] = pymupdf.Pixmap(doc, xref).digest
-                by_digest[memo.digests[xref]] = xref
+            for xref in alike - memo.digests.keys():
+                memo.digests[xref] = pymupdf.Pixmap(doc, xref).digest
         finally:
             _charge(memo, started)
-        xrefs = [by_digest.get(info.get("digest"), 0) for info in hashed]
-    else:
-        by_size: dict[tuple[int, int], list[int]] = {}
-        for item in listed:
-            by_size.setdefault((item[2], item[3]), []).append(item[0])
-        xrefs = []
-        for info in infos:
-            same = by_size.get((info.get("width"), info.get("height")), [])
-            xrefs.append(same[0] if len(same) == 1 else 0)
-    return xrefs if len(xrefs) == count else [0] * count
+        by_digest = {memo.digests[xref]: xref for xref in alike}
+        for k in wanted:
+            if len(same[k]) > 1 and len(hashed) == len(infos):
+                xrefs[k] = by_digest.get(hashed[k]["digest"], 0)
+    return xrefs
 
 
 # A plain image: looked at shrunk to at most PLAIN_SIDE pixels on its longer side, at most

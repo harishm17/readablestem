@@ -971,10 +971,6 @@ class Element(BaseModel):
     # page writes it: `caption_marked` when it has formulas, else `caption`. A PDF's captions
     # have none.
     caption_links: list[Link] = Field(default_factory=list, exclude_if=lambda v: not v)
-    # Equations: drawing ink lies in or against the box (a drawn shape layout reads as part of a
-    # diagram, or a figure's box), recorded by layout. Nothing reads it now; stored results
-    # carry it.
-    ink_near: bool = Field(default=False, exclude_if=lambda v: not v)
     # Equations, only on a page the page reader built: its LaTeX reading of this span (a second
     # reading, never output text), and "span" when it has one. ("layout" was written by the
     # page math pass, deleted 2026-12-13; stored results still carry it.) None: no reading.
@@ -1339,37 +1335,6 @@ class LeftOutBlock(BaseModel):
 LangSource = Literal["pdf", "detected", "default", "user"]
 
 
-class PageOrderSummary(BaseModel):
-    """What the page order step did for one document (results stored before pages were read
-    from their pictures; no conversion makes one now). Content-free: counts and cost only.
-    `cost_usd` is also in `DocumentStats.cost_usd`."""
-
-    pages: int = 0  # pages the model was asked about
-    failed: int = 0  # pages with no usable answer: refused, invalid, or not verified
-    calls: int = 0
-    cost_usd: float = 0.0
-    unknown_number: int = 0  # answers dropped: a number that is no item of the page
-    repeated_number: int = 0  # answers dropped: a number named twice
-    no_numbers: int = 0  # answers dropped: no number named
-    too_much_furniture: int = 0  # answers dropped: furniture that holds too much of the text
-    unoffered_items: int = 0  # items of a long page left out of the list the model saw
-    applied_pages: int = 0  # pages the verified answer was laid over layout's rules
-    stale_pages: int = 0  # pages whose items changed between the two layout runs: rules kept
-    runs: int = 0  # runs the applied answers made
-    furniture: int = 0  # lines the answers named as furniture
-    # lines the answers did not name (kept, each behind the block before it in the rules' order)
-    left_out: int = 0
-    bad_join: int = 0  # blocks that mixed an equation, figure or table with other items
-    stopped_by: str | None = None  # a spend cap that ended the pass early
-    # The pages (0-based) the cap stopped the step before it answered: the rules read them
-    # (the notice `page_order_stopped`). Left out of the JSON when none.
-    stopped_pages: list[int] = Field(default_factory=list, exclude_if=lambda v: not v)
-    # The pages (0-based) whose answer failed its check, whose call failed or whose image could
-    # not be made: the rules read them too (the notice `page_order_unchecked`). Left out of the
-    # JSON when none.
-    unchecked_pages: list[int] = Field(default_factory=list, exclude_if=lambda v: not v)
-
-
 class SecondLookSummary(BaseModel):
     """What the second look did for one document (`pipeline.second_look`). Content-free: counts,
     pages and cost only. `cost_usd` is also in `DocumentStats.cost_usd`."""
@@ -1612,8 +1577,6 @@ class DocumentResult(BaseModel):
     # (index = this result's page), so the page markers can say "PDF page 31" for a page
     # without a printed label. Empty for a document that is not a part.
     source_pages: list[int] = Field(default_factory=list, exclude_if=lambda v: not v)
-    # The page order step of an older result; None in every newer one.
-    page_order: PageOrderSummary | None = Field(default=None, exclude_if=lambda v: v is None)
     # The pages the page reader takes and why (`PageRoute`); left out of the JSON when none.
     page_routes: list[PageRoute] = Field(default_factory=list, exclude_if=lambda v: not v)
     # The pages read from their pictures (ADR 0007); None when none was, and left out of the JSON.

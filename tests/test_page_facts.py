@@ -10,6 +10,7 @@ from pathlib import Path
 import pymupdf
 import pytest
 
+from readablestem.core import images
 from readablestem.pipeline.pdf_pages import PdfRefused, page_facts
 from steps_support import converted
 
@@ -74,6 +75,19 @@ def test_a_page_with_words_only_in_its_margin_is_read_and_one_with_only_its_numb
         if number:
             page.insert_text((72, 40), f"Question {number}. State the law it obeys.", fontsize=11)
     assert [route.page for route in page_facts.read(doc.tobytes()).routes] == [1, 2, 3]
+
+
+def test_photographs_of_one_size_are_not_decoded_to_tell_them_apart(monkeypatch):
+    """A file of many photographs was refused for the time that took."""
+    monkeypatch.setattr(images, "DECODE_BUDGET_S", 0.0)
+    doc = pymupdf.open()
+    page = doc.new_page(width=612, height=792)
+    page.insert_text((72, 60), "The bench before and after.", fontsize=11)
+    for k, shade in enumerate((60, 180)):
+        photo = pymupdf.Pixmap(pymupdf.csRGB, (0, 0, 40, 30), False)
+        photo.clear_with(shade)
+        page.insert_image((72, 100 + 300 * k, 472, 390 + 300 * k), pixmap=photo)
+    assert [route.page for route in page_facts.read(doc.tobytes()).routes] == [0]
 
 
 def test_the_title_and_the_language_are_the_files_own():

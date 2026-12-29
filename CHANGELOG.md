@@ -5,6 +5,9 @@
 - **Every page of a PDF is read the same way,** typed, scanned, handwritten or only a drawing. There is no box to
   check for scans, no file held for a question and no “Read the pages” button.
 - Scanned pages that lie on their side or upside down are turned upright before they are read.
+- A file with many photographs is no longer refused as having “a picture that is too large”: its pictures are not decoded
+  before the pages are read.
+- A page whose only words stand in its margin is read. It was taken for a blank one when other pages start the same way.
 - Up to 16 pages of a document are read at a time, not 8, also on a new account, which had at most four. A 50-page file
   takes about four minutes.
 - The check of every finished page against its picture costs 1.2 cents a page, not 1.8, and finds as much: 27 of 35

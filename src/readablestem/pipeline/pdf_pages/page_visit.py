@@ -364,7 +364,7 @@ def _page_picture(page: pymupdf.Page, backgrounds: Collection[int]) -> bool:
     Such a page keeps its image:
     a scan with 40 or more visible characters (a stamp, a header) and no hidden layer, a
     slide on a full-bleed photo, a typed page under a transparent picture of hand marks."""
-    for xref in _page_pictures(page):
+    for xref in _page_pictures(page).values():
         if xref and (xref in backgrounds or _plain_image(page.parent, xref)):
             continue
         return True

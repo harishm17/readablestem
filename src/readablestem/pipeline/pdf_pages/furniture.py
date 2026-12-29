@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import re
+from typing import Any
 
 import pymupdf
 
@@ -47,29 +48,31 @@ def _is_year(number: int) -> bool:
     return 1900 <= number <= 2100
 
 
-def _page_pictures(page: pymupdf.Page) -> list[int]:
-    """The xrefs of the pictures covering the page (FULL_PAGE_FRACTION of it; 0 for an
-    inline image)."""
+def _covering(page: pymupdf.Page, infos: list[dict[str, Any]]) -> list[int]:
+    """Which of the page's pictures cover it (FULL_PAGE_FRACTION of it)."""
     display = _Display.of(page)
     rect = page.rect
-    infos = page.get_image_info()
-    big = [
+    return [
         k
         for k, info in enumerate(infos)
         if _area(_clip_box(display.box(info["bbox"]), rect))
         >= FULL_PAGE_FRACTION * rect.width * rect.height
     ]
-    if not big:
-        return []
-    xrefs = _image_xrefs(page, len(infos))
-    return [xrefs[k] for k in big]
+
+
+def _page_pictures(page: pymupdf.Page) -> dict[int, int]:
+    """The xrefs of the pictures covering the page (0 for an inline image), by their place in
+    `get_image_info`."""
+    infos = page.get_image_info()
+    big = _covering(page, infos)
+    return _image_xrefs(page, infos, big) if big else {}
 
 
 def page_is_picture(pdf_bytes: bytes, page: int) -> bool:
     """A picture covers the page, as a scan does: the letters over or under it are an OCR
     program's. Same document cache, turn and lock as `render_page`."""
     with _cached_page(pdf_bytes, page) as sheet:
-        return sheet is not None and bool(_page_pictures(sheet))
+        return sheet is not None and bool(_covering(sheet, sheet.get_image_info()))
 
 
 def _clip_box(box: BBox, rect: pymupdf.Rect) -> BBox:

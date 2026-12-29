@@ -32,7 +32,7 @@ from readablestem.pipeline.pdf_pages.access import (
 )
 from readablestem.pipeline.pdf_pages.context import _STOPS, _Document, _PageGuard, log
 from readablestem.pipeline.pdf_pages.drawings import MIN_IMAGE_PT
-from readablestem.pipeline.pdf_pages.figures import _image_xrefs, _page_furniture
+from readablestem.pipeline.pdf_pages.figures import _page_furniture
 from readablestem.pipeline.pdf_pages.furniture import (
     MARGIN_PLACE_BAND,
     _page_pictures,
@@ -156,8 +156,9 @@ def _read(
     for number in guard.live(selected):
         with guard(number):
             page = doc[number]
-            pictures[number] = {xref for xref in _page_pictures(page) if xref}
-            shown[number] = _shown(page, rows[number], paths[number])
+            covering = _page_pictures(page)
+            pictures[number] = {xref for xref in covering.values() if xref}
+            shown[number] = _shown(page, rows[number], paths[number], covering)
     live = guard.live(selected)
     backgrounds = _repeated(pictures[n] for n in live)
     furniture = _repeated(shown[n].places() for n in live)
@@ -277,9 +278,9 @@ _Place = tuple[str, object]
 
 @dataclass(frozen=True)
 class _Shown:
-    """What a page shows: whether it has words, and each picture (by its number in the file) and
-    each drawing, with its place where it is furniture if other pages show the same there (None: it
-    is the page's own)."""
+    """What a page shows: whether it has words, and each picture (by its number in the file, 0
+    unless it covers the page) and each drawing, with its place where it is furniture if other
+    pages show the same there (None: it is the page's own)."""
 
     typed: bool
     pictures: list[tuple[int, _Place | None]]
@@ -300,7 +301,9 @@ class _Shown:
         )
 
 
-def _shown(page: pymupdf.Page, rows: list[_Row], paths: list[_Path]) -> _Shown:
+def _shown(
+    page: pymupdf.Page, rows: list[_Row], paths: list[_Path], covering: dict[int, int]
+) -> _Shown:
     """A page number alone, a fill or a frame as large as the page, a band along its edge and ruled
     paper are not content: a blank page of a template is not sent to be read. Any other words are,
     a running head's too: a page wrongly called blank is lost, one wrongly read costs a request."""
@@ -316,10 +319,9 @@ def _shown(page: pymupdf.Page, rows: list[_Row], paths: list[_Path]) -> _Shown:
         for words in (row.clean.strip(),)
     )
     display = _Display.of(page)
-    infos = page.get_image_info()
     pictures = [
-        (xref, spot(box))
-        for info, xref in zip(infos, _image_xrefs(page, len(infos)), strict=True)
+        (covering.get(k, 0), spot(box))
+        for k, info in enumerate(page.get_image_info())
         if min((box := display.box(info["bbox"]))[2] - box[0], box[3] - box[1]) >= MIN_IMAGE_PT
     ]
     inside = [
