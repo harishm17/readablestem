@@ -1318,10 +1318,7 @@ braces around one symbol, `x^b_a` as `x_a^b`); `spoken` (`speech.mathml_to_speec
 (the same with styles ignored, the comparison the page-agreement path makes). The kinds are not strictly nested, so
 `holds` lists every one that is true. When none holds, `reason` is a code (`empty_a`, `empty_b`,
 `unreadable_a`, `unreadable_b`, `order`, `symbols`) and `detail` points at the first differing
-symbol; `detail` is formula text and is never logged. It makes no model call. The registered scorer
-script `scripts/rw_notation_neutral.py` does not import it (its hash is part of the registrations); a
-test checks that its folding, conversion and speech helpers agree with theirs. The spoken-equal scorer
-`scripts/rw_spoken.py` imports `speakable_latex` and `repair_converter_gaps` from it; `compare` does not use them.
+symbol; `detail` is formula text and is never logged. It makes no model call.
 
 ## Privacy
 
