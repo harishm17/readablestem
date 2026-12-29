@@ -175,8 +175,7 @@ MATERIALS: tuple[Material, ...] = (
         switches=("feature_page_reader",),
         what="A picture of each typed page that holds math, with the page's own text, for "
         "ReadableSTEM to read the page, also when the page has handwriting or a picture on it; "
-        "and, for a figure that needs a closer look, a larger picture of that figure. Scanned "
-        "and handwritten pages are sent only when you ask for them to be converted.",
+        "and, for a figure that needs a closer look, a larger picture of that figure.",
         stored="The page as read, its text, its equations, tables and figure descriptions, is "
         "kept with the document, and what it read that needs your decision is shown to you "
         "to decide.",
@@ -193,8 +192,7 @@ MATERIALS: tuple[Material, ...] = (
         what="A picture of every page of a PDF, with the page's own text, for ReadableSTEM to read "
         "the page; and, for a figure that needs a closer look, a larger picture of that figure. "
         "A file that is made into a PDF to be converted is sent the same way. "
-        "A page with nothing on it is not sent, and scanned and handwritten pages are sent only "
-        "when you ask for them to be converted.",
+        "A page with nothing on it is not sent.",
         stored="The page as read, its text, its equations, tables and figure descriptions, is "
         "kept with the document, and what it read that needs your decision is shown to you "
         "to decide.",
@@ -206,7 +204,7 @@ MATERIALS: tuple[Material, ...] = (
         whole_pages=True,
         # While it is on, the pages the row above names are among these, and the other rows say
         # what they still send beside them.
-        replaces=("page_reader",),
+        replaces=("page_reader", "page_reader_scans"),
         rewords=(
             (
                 "reading_order",
@@ -218,25 +216,14 @@ MATERIALS: tuple[Material, ...] = (
                     "of such a page stays the text of your file.",
                 },
             ),
-            (
-                "page_reader_scans",
-                {
-                    "what": "If you check “Convert scanned or handwritten pages”, ReadableSTEM "
-                    "also takes each scanned or handwritten page, and each page of drawings with "
-                    "no text it can use: a picture of the whole page, with any text the file holds "
-                    "for it, and a larger picture of a figure that needs a closer look, to read "
-                    "it.",
-                },
-            ),
         ),
     ),
     Material(
         key="page_reader_scans",
         switches=("page_reader_scans",),
-        what="If you check “Convert scanned or handwritten pages”, ReadableSTEM also takes "
-        "each scanned or handwritten page and each typed page with something its text cannot "
-        "explain: a picture of the whole page, with the page's own text, and a larger picture "
-        "of a figure that needs a closer look, to read it.",
+        what="For each typed page with something its text cannot explain, a picture of the whole "
+        "page, with the page's own text, and a larger picture of a figure that needs a closer "
+        "look, to read it.",
         stored="The page as read is kept with the document, and what it read that needs your "
         "decision is shown to you to decide.",
         label="Pictures of scanned, handwritten and other pages converted when you ask for scans",
@@ -263,13 +250,30 @@ MATERIALS: tuple[Material, ...] = (
     Material(
         key="scanned_pages",
         switches=("feature_image_pages",),
-        what="If you check “Convert scanned or handwritten pages”, a picture of each scanned "
-        "or handwritten page, and of parts of it that need a second look, to read it.",
+        what="If you ask for it, a picture of each scanned or handwritten page, to read it.",
         stored="The text read from the page is kept with the document, and what it read that needs "
         "your decision is shown to you to decide.",
         label="Pictures of scanned or handwritten pages you ask to have converted",
         stated=date(2026, 10, 21),
         whole_pages=True,
+    ),
+    Material(
+        key="every_scanned_page",
+        switches=("feature_image_pages",),
+        what="A picture of every scanned or handwritten page of a PDF, and of every page of "
+        "drawings with no text ReadableSTEM can use, with any text the file holds for it, to read "
+        "the page; and larger pictures of the parts of it that need a closer look.",
+        stored="The page as read is kept with the document, and what it read that needs your "
+        "decision is shown to you to decide.",
+        label="Pictures of every scanned or handwritten page, without a box to check",
+        # Sent only when asked for before. Stated in public as a coming change (privacy.html,
+        # "Changes to this notice") before the release that sends them starts: a production start
+        # is refused before `starts` (`ops.launch.sent_material_problems`).
+        stated=date(2026, 12, 29),
+        starts=date(2026, 12, 30),
+        whole_pages=True,
+        # The row for pages that were asked for; the dated list keeps it.
+        replaces=("scanned_pages",),
     ),
     Material(
         key="review_reads",

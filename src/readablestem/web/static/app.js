@@ -144,7 +144,8 @@
 /* Upload form (app.html, UX review MF21). Says at once when a chosen file is not a PDF,
  * is empty or is larger than the limit, instead of after sending all of it (35 s at
  * 5 Mbit/s for a refusal the browser can make instantly). The form takes several files
- * (T3-4): too many, or more than the request may carry together, is said the same way.
+ * (T3-4): too many, or more than the request may carry together, is said the same way; one
+ * wrong file among good ones is named, and the others are sent.
  * While good files are sent, says so ("Uploading notes.pdf. Keep this tab open."); the one
  * submit rule below keeps a second click from sending them twice. The server checks
  * everything again; without this file the form works the same, only slower to say no.
@@ -207,40 +208,50 @@
     return "";
   }
 
-  function problems(files) {
-    if (!files || !files.length) return "";
-    // The same file chosen twice (from two folders, say) would be converted and counted twice.
-    var seen = {};
-    for (var d = 0; d < files.length; d++) {
-      if (seen[files[d].name]) {
-        return (
-          files[d].name + " is chosen twice. Choose the files again with each one once, or " +
-          "rename one of them if they are different files."
-        );
-      }
-      seen[files[d].name] = true;
-    }
+  // `stop`: nothing chosen can be sent, and why. `note`: the files the server will refuse, by
+  // name, while the others (`usable`) are sent: its answer names them again with the reason.
+  function check(files) {
+    var found = { stop: "", note: "", usable: [] };
+    if (!files || !files.length) return found;
     if (files.length > maxFiles) {
-      return (
+      found.stop =
         "You chose " + files.length + " files. Upload " + maxFiles +
-        (maxFiles === 1 ? " file" : " or fewer") + " at a time."
-      );
+        (maxFiles === 1 ? " file" : " or fewer") + " at a time.";
+      return found;
     }
     var total = 0;
-    for (var i = 0; i < files.length; i++) {
-      var message = problem(files[i]);
-      if (message) return message;
-      total += files[i].size;
+    var tooLarge = "";
+    var wrong = [];
+    Array.prototype.forEach.call(files, function (file) {
+      var message = problem(file);
+      total += file.size;
+      if (message) wrong.push(message);
+      else found.usable.push(file);
+      if (file.size > limitBytes) tooLarge = message;
+    });
+    if (!found.usable.length) {
+      found.stop = wrong.join(" ");
+    } else if (total > limitBytes) {
+      found.stop = tooLarge ||
+        "These files add up to more than " + limitMb + " MB. Upload fewer of them at a time.";
+    } else if (wrong.length) {
+      found.note = wrong.join(" ") + " " +
+        (found.usable.length === 1
+          ? "The other file will be uploaded."
+          : "The other " + found.usable.length + " files will be uploaded.");
     }
-    if (total > limitBytes) {
-      return "These files add up to more than " + limitMb + " MB. Upload fewer of them at a time.";
-    }
-    return "";
+    return found;
   }
 
   // The same markup as the server's field error (app.html), in a live region.
-  function show(message) {
+  function show(message, note) {
     box.textContent = "";
+    if (note) {
+      var said = document.createElement("p");
+      said.className = "hint";
+      said.textContent = note;
+      box.appendChild(said);
+    }
     if (!message) {
       input.setAttribute("aria-describedby", describedBy);
       if (!serverError) {
@@ -280,18 +291,18 @@
   }
 
   input.addEventListener("change", function () {
-    var message = problems(input.files);
+    var found = check(input.files);
     if (input.files.length) forgetRefusal();
-    show(message);
-    status.textContent = message ? "" : chosen(input.files);
+    show(found.stop, found.note);
+    status.textContent = found.stop ? "" : chosen(found.usable);
   });
 
   form.addEventListener("submit", function (event) {
     var files = input.files;
-    var message = problems(files);
-    if (message) {
+    var found = check(files);
+    if (found.stop) {
       event.preventDefault();
-      show(message);
+      show(found.stop);
       input.focus();
       return;
     }
@@ -299,9 +310,9 @@
     if (form.hasAttribute("data-submitting")) return; // already sending: the rule below
     // Said here, with the file's name; the one submit rule below then says nothing more.
     status.textContent =
-      files.length === 1
-        ? "Uploading " + files[0].name + ". Keep this tab open."
-        : "Uploading " + files.length + " files. Keep this tab open.";
+      found.usable.length === 1
+        ? "Uploading " + found.usable[0].name + ". Keep this tab open."
+        : "Uploading " + found.usable.length + " files. Keep this tab open.";
   });
 
   // Back to this page from the next one (the browser's page cache): ready again.
@@ -467,7 +478,7 @@
 })();
 
 /* The upload form's options (_upload_form.html): a <details> whose summary line says what is
- * set ("No course · Scanned pages kept as pictures"). The server writes that line for the
+ * set ("No course · Deleted after 24 hours"). The server writes that line for the
  * first view; this rewrites it as the boxes inside change, so the closed fold never states a
  * choice that is no longer the one made. Without this file the line stays as the page was
  * sent, and the form still submits what is ticked.
@@ -479,9 +490,6 @@
     var parts = [];
     group.querySelectorAll("select[data-none]").forEach(function (box) {
       parts.push(box.value ? box.options[box.selectedIndex].text : box.getAttribute("data-none"));
-    });
-    group.querySelectorAll("input[type='checkbox'][data-on]").forEach(function (box) {
-      parts.push(box.getAttribute(box.checked ? "data-on" : "data-off"));
     });
     group.querySelectorAll("[data-text-default]").forEach(function (box) {
       var share = box.querySelector("#share");

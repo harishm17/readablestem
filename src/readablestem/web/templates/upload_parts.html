@@ -10,10 +10,10 @@
    the text box they fill is the same box the form has always sent, kept under "Type the pages
    instead" and open when there is no script or something to fix. #}
 {% set field_errors = field_errors|default({}) %}
-{% block title %}{% if errors|default([]) %}Error: {% endif %}{{ heading }}{% endblock %}
+{% block title %}{% if errors|default([]) %}Error: {% endif %}Choose which pages to convert{% endblock %}
 {% block head %}<script src="{{ static_url('parts.js') }}" defer></script>{% endblock %}
 {% block content %}
-<h1>{{ heading }}</h1>
+<h1>Choose which pages to convert</h1>
 {% include "_error_summary.html" %}
 {% if started|default([]) %}
 {% call notice_box("success", id="parts-started", attrs={"tabindex": "-1"}) %}
@@ -23,50 +23,8 @@
   </ul>
 {% endcall %}
 {% endif %}
-{% if scans_choice %}
-{# Most pages are scans or handwriting (WS7.8): the file waits for a choice, and nothing is
-   converted or counted until it is made. The words are `routes.jobs.scans_note`'s. #}
-{% if only_images %}
-{# Every page is a scan or handwriting, and the box was not checked (ux-instructor row 7): kept
-   as pictures nothing would be converted, so the one choice is reading them. #}
-<p><strong>{{ pending.filename }}</strong> {{ only_images }} ({{ pending.pages }} {{ "page" if pending.pages == 1 else "pages" }}, {{ size_text }}).
-  Pages like these are converted only when you ask.</p>
-{% if scan_limit %}<p id="parts-scans">{{ scan_limit }}</p>{% endif %}
-{% call form("upload.parts", "/uploads/" ~ pending.id, {"class": "upload-form"}) %}
-  <input type="hidden" name="whole" value="1">
-  <input type="hidden" name="images" value="read">
-  <button type="submit" class="button">Read the pages and convert it</button>
-{% endcall %}
-{% else %}
-<p><strong>{{ pending.filename }}</strong> has {{ pending.pages }} pages ({{ size_text }}).</p>
-<p id="parts-scans">{{ scans_note }}</p>
-{% call form("upload.parts", "/uploads/" ~ pending.id, {"class": "upload-form"}) %}
-  <input type="hidden" name="whole" value="1">
-  <fieldset class="field">
-    <legend>What should happen to the scanned and handwritten pages?</legend>
-    <div class="field checkbox-field">
-      <input type="radio" id="images-pictures" name="images" value="pictures" checked>
-      <label for="images-pictures">Keep them as pictures, marked “Not converted”</label>
-    </div>
-    <div class="field checkbox-field">
-      <input type="radio" id="images-read" name="images" value="read">
-      <label for="images-read">Read them too</label>
-      <p class="hint">{% include "_handwriting_accuracy.html" %}</p>
-    </div>
-  </fieldset>
-  <button type="submit" class="button">Convert the document</button>
-{% endcall %}
-{% endif %}
-<div class="parts-foot">
-<p class="hint">This file is deleted {{ pending.retain_until|utc }}.</p>
-{% call form("upload.discard", "/uploads/" ~ pending.id ~ "/delete", {"class": "inline-form"}) %}
-  <button type="submit" data-busy-label="Opening…" class="link-button danger-link">Discard this file</button>
-{% endcall %}
-</div>
-{% else %}
-{% if scans_note %}<p id="parts-scans">{{ scans_note }}</p>{% endif %}
 <p class="lede"><strong>{{ pending.filename }}</strong> has {{ pending.pages }} pages. It is converted in parts, each its own document of up to {{ one_document }}.</p>
-<p class="hint">{% if pages_covered is not none %}{{ covered_phrase(pages_covered) }} The page limit: {% endif %}{% if pages_left is not none %}{{ allowance(page_quota - pages_left, page_quota, "page", next_reset) }}{% endif %}</p>
+{% if pages_left is not none %}<p class="hint">{{ pages_today(pages_covered, page_quota, pages_left, next_reset) }}</p>{% endif %}
 {% if done_label %}
 <p id="parts-done">Pages {{ done_label }} {{ "is" if done_count == 1 else "are" }} already sent.</p>
 {% endif %}
@@ -119,5 +77,4 @@
   <button type="submit" data-busy-label="Opening…" class="link-button danger-link">Discard this file</button>
 {% endcall %}
 </div>
-{% endif %}
 {% endblock %}

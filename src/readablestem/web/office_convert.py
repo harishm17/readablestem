@@ -649,13 +649,10 @@ class AcceptedTypes:
 NO_OFFICE_NOTE = "For a Word or PowerPoint file, save a copy as a PDF first."
 
 
-def accepted_types(
-    kinds: tuple[str, ...], latex_source: bool = False, *, image_pages: bool = False
-) -> AcceptedTypes:
+def accepted_types(kinds: tuple[str, ...], latex_source: bool = False) -> AcceptedTypes:
     """The accepted-types phrase for this installation: a PDF, LaTeX when source files are
     taken (`latex_source`: FEATURE_LATEX_SOURCE and a passing sandbox), and the Office `kinds`
-    it takes. Without Office input it adds how to turn such a file into a PDF. `image_pages`:
-    scanned pages are read when asked for (FEATURE_IMAGE_PAGES), which a picture's step says."""
+    it takes. Without Office input it adds how to turn such a file into a PDF."""
     parts = ["a PDF"]
     if latex_source:
         parts.append("LaTeX")
@@ -664,7 +661,7 @@ def accepted_types(
     return AcceptedTypes(
         joined + " file",
         "" if kinds else NO_OFFICE_NOTE,
-        _next_steps(kinds, image_pages=image_pages),
+        _next_steps(kinds),
         kinds,
     )
 
@@ -674,9 +671,8 @@ IMAGE_EXTENSIONS = ("jpg", "jpeg", "png", "gif", "heic", "heif", "tif", "tiff", 
 # row 20): one table for the server's refusal (`routes.jobs.upload_error_message`) and the upload
 # field's own check (`static/app.js`, from `data-next-steps`), through `AcceptedTypes.steps`. A
 # row: the extensions, the Office kind a copy can be saved as when this installation takes it
-# (None: a PDF only), and the step. `{saved}` becomes "a PDF" or "a Word (.docx) file or a PDF";
-# `{scans}` is said where scanned pages are read when asked for (FEATURE_IMAGE_PAGES). An
-# extension this installation takes has no step.
+# (None: a PDF only), and the step. `{saved}` becomes "a PDF" or "a Word (.docx) file or a PDF".
+# An extension this installation takes has no step.
 _NEXT_STEPS: tuple[tuple[tuple[str, ...], str | None, str], ...] = (
     (
         ("doc", "docx", "rtf", "odt"),
@@ -694,20 +690,19 @@ _NEXT_STEPS: tuple[tuple[tuple[str, ...], str | None, str], ...] = (
         IMAGE_EXTENSIONS,
         None,
         "Put the pictures in one PDF, in page order (a phone's scanner app does this, or Print, "
-        "then Save as PDF), and upload that.{scans}",
+        "then Save as PDF), and upload that.",
     ),
 )
 _SAVED = {"docx": "a Word (.docx) file", "pptx": "a PowerPoint (.pptx) file"}
-SCANS_STEP = " Check “Convert scanned or handwritten pages” to have its pages read."
 
 
-def _next_steps(kinds: tuple[str, ...], *, image_pages: bool) -> dict[str, str]:
+def _next_steps(kinds: tuple[str, ...]) -> dict[str, str]:
     """`_NEXT_STEPS` for this installation: what to do with a file of each extension it does not
-    take, given the Office `kinds` it takes and whether scanned pages are read when asked for."""
+    take, given the Office `kinds` it takes."""
     steps: dict[str, str] = {}
     for extensions, kind, step in _NEXT_STEPS:
         saved = f"{_SAVED[kind]} or a PDF" if kind is not None and kind in kinds else "a PDF"
-        text = step.format(saved=saved, scans=SCANS_STEP if image_pages else "")
+        text = step.format(saved=saved)
         steps.update((extension, text) for extension in extensions if extension not in kinds)
     return steps
 

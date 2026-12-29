@@ -631,12 +631,12 @@
 
 {# Pages (or handwriting) kept as pictures for one reason: one decision for all of them
    (routes/review.py `page_group_view`): keep them, marked "Not converted"; the hint says how
-   to do better. Pages the job asked to be read that were not read this time say why, and
-   the owner can read them again (ux-instructor row 6). #}
+   to do better. Pages that could not be read this time say why, and the owner can read them
+   again (ux-instructor row 6). #}
 {% macro page_group_body(p) %}
 {% set pg = p.pages %}
 {% set key = pg.key %}
-{% set can_read = pg.waiting and ((pg.read_again and job.is_owner and job.tries_left) or (pg.readable and job.read_pages)) %}
+{% set can_read = pg.waiting and pg.read_again and job.is_owner and job.tries_left %}
 <p class="group-lead">{{ pg.lead }} {{ pg.explain }}</p>
 {% if pg.reading %}<p>{{ pg.reading }}</p>{% endif %}
 {# Handwriting on a typed page: the piece, cut out. A whole page is the page picture itself,
@@ -655,21 +655,13 @@
   {% endcall %}
   <p class="hint" id="read-{{ key }}">{{ pg.hint }}</p>
 </div>
-{# Never asked: the job page's own step, where the pages are decided too. #}
-{% elif pg.readable and job.read_pages %}
-<div class="way">
-  {% call form("job.retry", job.read_pages.href, {"class": "inline-form"}) %}
-    <button type="submit" class="button" aria-describedby="read-{{ key }}">{{ job.read_pages.label }}</button>
-  {% endcall %}
-  <p class="hint" id="read-{{ key }}">{{ job.read_pages.explain }}</p>
-</div>
 {% endif %}
 <div class="way">
   {% call form("review.decide", "/jobs/" ~ job.id ~ "/review/" ~ key, {"class": "inline-form"}) %}
     {{ hidden_fields() }}
     <button type="submit" name="action" value="reject" class="{{ 'button-secondary' if can_read else 'button' }}" data-role="reject" aria-describedby="hint-{{ key }}">{{ pg.button }}</button>
   {% endcall %}
-  <p class="hint" id="hint-{{ key }}">{% if pg.read_again and can_read %}Students see a picture marked “Not converted”.{% else %}{{ pg.hint }}{% endif %}</p>
+  <p class="hint" id="hint-{{ key }}">{% if can_read %}Students see a picture marked “Not converted”.{% else %}{{ pg.hint }}{% endif %}</p>
 </div>
 {{ leave_out_forms(pg, "split") }}
 </div>

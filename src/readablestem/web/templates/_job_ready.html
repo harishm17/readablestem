@@ -6,7 +6,7 @@
    post it. Plain text, no check marks or scores: it assists, it does not certify. #}
 <section id="ready" aria-labelledby="ready-heading">
   {% set in_status = state is defined and state.download_in_status and not job.is_sample %}
-  {% if in_status %}{% elif job.can_review and pg.has_pages and not job.is_sample %}{{ compare_download(job.id, pg.finish.read_on) }}
+  {% if in_status %}{% elif job.can_review and pg.has_pages %}{{ compare_download(job.id, pg.finish.read_on) }}
   {% else %}<p><a class="button" href="/jobs/{{ job.id }}/download">Download the HTML file</a></p>{% endif %}
   <h2 id="ready-heading">{{ "Before you post it" if job.is_owner else "Before it is posted" }}</h2>
   {% if not in_status %}<p>Compare the student page with the {{ pg.finish.source_name }}. Automatic checks can miss errors.</p>{% endif %}
@@ -17,7 +17,7 @@
       <span class="hint">Named below, with the page of each.</span></li>
     {% endif %}
     {# The language has its own line below. #}
-    {% set other_notes = pg.notices.worth_checking|rejectattr("code", "in", ("lang_detected", "lang_assumed", "lang_mixed"))|list|length %}
+    {% set other_notes = pg.notices.worth_checking|rejectattr("code", "in", ("lang_assumed", "lang_mixed"))|list|length %}
     {% if other_notes and not job.is_sample %}
     <li><a class="act" href="#worth-checking-heading">Read the conversion {{ "note" if other_notes == 1 else "notes" }}</a>
       <span class="hint">{{ other_notes }} {{ "place" if other_notes == 1 else "places" }} worth a look.</span></li>

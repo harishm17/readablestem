@@ -333,7 +333,7 @@ def list_version(
     user_id: str,
     *,
     now: datetime,
-    budget_closed: bool,
+    budget_closed: str | None,
     course_id: str | None = None,
     job_ids: Sequence[str] | None = None,
 ) -> str:
@@ -355,7 +355,7 @@ _VERSION_COLUMNS = (
 )
 
 
-def _version(rows: list[tuple[Any, ...]], budget_closed: bool) -> str:
+def _version(rows: list[tuple[Any, ...]], budget_closed: str | None) -> str:
     """The digest of `_VERSION_COLUMNS` per job, by id."""
     raw = repr([*rows, budget_closed, HEALTH.is_down()])
     return hashlib.sha256(raw.encode()).hexdigest()[:16]
@@ -366,7 +366,7 @@ def documents(
     user_id: str,
     *,
     now: datetime,
-    budget_closed: bool,
+    budget_closed: str | None,
     course_id: str | None = None,
     job_ids: Sequence[str] | None = None,
 ) -> DocumentList:

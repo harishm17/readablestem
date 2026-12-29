@@ -143,11 +143,7 @@ class AppContext:
         kinds = office_convert.input_kinds(self.settings)
         if self.word_source_on and not revision and "docx" not in kinds:
             kinds = ("docx", *kinds)
-        return office_convert.accepted_types(
-            kinds,
-            self.latex_source_on and not revision,
-            image_pages=self.settings.feature_image_pages,
-        )
+        return office_convert.accepted_types(kinds, self.latex_source_on and not revision)
 
     @property
     def model_vendor(self) -> str:
@@ -355,8 +351,8 @@ async def require_csrf(request: Request) -> None:
 
 def pages_covered(ctx: AppContext, session: Session, user: CurrentUser) -> int | None:
     """About how many ordinary pages what is left of a new account's share of today's money pays
-    for (None: an account with no share of its own). Shown before the page limit wherever the app
-    states one."""
+    for (None: an account with no share of its own). It ends before the page limit does, so it is
+    the number the app states (`quota.pages_today`)."""
     if user.access_tier != "open":
         return None
     share = ctx.settings.open_tier_user_daily_spend_cap_usd

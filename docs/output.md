@@ -953,7 +953,7 @@ before 2026-12-14 say "ReadableSTEM 0.1.0", a package version that was never bum
 - The note is a `<p role="note">`. On an inline equation the visible label is
   `aria-hidden` when the alt text already says the same thing, and read when it does not.
 - `data-status` and `data-reason` carry content-free codes for tooling. Reasons come from
-  the steps (e.g. `low_confidence`), from the run (`budget_daily`, `budget_job_usd`,
+  the steps (e.g. `low_confidence`), from the run (`budget_daily`, `budget_daily_share`, `budget_job_usd`,
   `budget_job_calls`, `internal_error`, `crop_error`) or from assembly (`no_fix`,
   `no_output`, `mathml_rejected`).
 - If there is no crop, the extracted text (if any) is shown in monospace with "The

@@ -163,6 +163,10 @@ _FLOW_HOLDERS = frozenset({"#root", "div", "details", "summary", "thead", "tbody
 # The term of a glossary entry among the entry's words (`_Walker.definitions`): no tag of the
 # reader's.
 _TERM = "#term"
+# For a display cut out of a list item (`_item_split`): the words of the item around it (`_said`),
+# with `_HERE` between those before and those after.
+_ITEM = "#item"
+_HERE, _FORMULA = inline_marker("here"), inline_marker("other")
 # Elements that are blocks: where one stands in words read as one text (a cell, a heading, a
 # caption), its words are parted from the words around it (`_Walker._inline_node`, `plain`).
 _BLOCK_LEVEL = (
@@ -450,23 +454,42 @@ def _printed_words(lines: Sequence[LayerLine]) -> list[_Printed]:
     return words
 
 
-def printed_places(text: str, lines: Sequence[LayerLine]) -> dict[str, BBox]:
-    """Inline equation id -> where the PDF prints it, for a block's `text` (with its markers)
+@dataclass(frozen=True)
+class _Place:
+    """Where the PDF prints a formula that stands in a block of words."""
+
+    box: BBox
+    # What it stores there, a line each; empty where something of the block's own may be in it:
+    # another formula, a lone letter, or a word that is not found on the lines.
+    stored: tuple[str, ...] = ()
+
+
+def printed_places(text: str, lines: Sequence[LayerLine]) -> dict[str, _Place]:
+    """Equation id -> where the PDF prints it, for a block's `text` (with its markers)
     printed on `lines`: what stands between the words on either side of it, which the lines have
     too. Two formulas with no word between them have one place. None for an equation with no such
     word on either side, or on a line that does not run across the page."""
     printed = _printed_words(lines)
     said: list[str] = []
     before: dict[str, int] = {}  # each equation: how many words of the block are before it
-    for k, part in enumerate(INLINE_MARKER_RE.split(text)):
+    beside: dict[str, str] = {}  # and what is between it and the nearest word or end
+    parts_of = INLINE_MARKER_RE.split(text)
+    for k, part in enumerate(parts_of):
         if k % 2:
             before[part] = len(said)
+            left_of = "" if k == 1 else "x"
+            right_of = "" if k == len(parts_of) - 2 else "x"
+            beside[part] = (
+                _WORD.split(left_of + " " + parts_of[k - 1])[-1]
+                + _WORD.split(parts_of[k + 1] + " " + right_of)[0]
+            )
         else:
             said.extend(found.group().casefold() for found in _WORD.finditer(part))
     match = difflib.SequenceMatcher(None, said, [w.folded for w in printed], autojunk=False)
     same = [(b.a + k, b.b + k) for b in match.get_matching_blocks() for k in range(b.size)]
     worded = {printed[at].line for _, at in same}
-    places: dict[str, BBox] = {}
+    matched = {word for word, _ in same}
+    places: dict[str, _Place] = {}
     for equation, count in before.items():
         left = max((at for word, at in same if word < count), default=None)
         right = min((at for word, at in same if word >= count), default=None)
@@ -479,9 +502,11 @@ def printed_places(text: str, lines: Sequence[LayerLine]) -> dict[str, BBox]:
             else (len(lines) - 1, len(lines[-1].glyphs))
         )
         parts: list[BBox] = []
+        stored: dict[int, str] = {}
         for at in range(first, last + 1):
             line = lines[at]
             stop = end if at == last else len(line.glyphs)
+            stored[at] = line.stored_part(start if at == first else 0, stop)
             found = [
                 across
                 for (_, char), across in zip(
@@ -505,7 +530,14 @@ def printed_places(text: str, lines: Sequence[LayerLine]) -> dict[str, BBox]:
                 and min(box[3], y1) - max(box[1], y0) > 0
             ):
                 box = _around([box, line.bbox])
-        places[equation] = box
+                stored[at] = line.stored
+        own = (
+            not any(ch.isalnum() for ch in beside[equation])
+            and (count == 0 or count - 1 in matched)
+            and (count == len(said) or count in matched)
+        )
+        texts = (stored[at] for at in sorted(stored))
+        places[equation] = _Place(box, tuple(filter(None, texts)) if own else ())
     return places
 
 
@@ -630,13 +662,15 @@ def _says(text: str, words: str) -> bool:
     return re.search(rf"(?<!\w){signs}(?!\w)", text.casefold()) is not None
 
 
-def _text_of_lines(src: str | None, layer: Sequence[LayerLine], labels: Sequence[str]) -> str:
-    """What the PDF stores for a display formula: the lines its block cites, without the
-    formula's printed number (on its own line, or in brackets at the end of one)."""
-    if not src:
-        return ""
+def _stored_lines(src: str | None, layer: Sequence[LayerLine]) -> list[str]:
+    """What the PDF stores on the lines a block cites."""
     by_number = {line.number: line.stored for line in layer}
-    lines = [by_number[n] for n in _cited_lines(src) if n in by_number]
+    return [by_number[n] for n in _cited_lines(src or "") if n in by_number]
+
+
+def _without_number(lines: list[str], labels: Sequence[str]) -> str:
+    """What the PDF stores for a display formula (`lines`) without the formula's printed number
+    (on its own line, or in brackets at the end of one)."""
     for label in filter(None, (label.strip("() ") for label in labels)):
         own = [i for i, line in enumerate(lines) if line.strip("() ") == label]
         if own and len(lines) > 1:
@@ -1563,24 +1597,28 @@ class _Walker:
         hint = image_page._clean_literal(src)[:MAX_SOURCE_HINT] if src else None
         return box, usable, hint or None
 
-    def _where_printed(self, out: _Text, src: str | None, box: BBox) -> None:
-        """Give each formula in a sentence the place it is printed at, not its whole paragraph's
-        (`printed_places`): it is what the reviewer is shown, and what is marked. Looked for on
-        the lines the block cites, or those inside the box it gives."""
-        if not out.equations or not src:
-            return
+    def _lines_of(self, src: str | None, box: BBox) -> list[LayerLine]:
+        """The PDF's lines a block cites, or those inside the box it gives."""
+        if not src:
+            return []
         cited = set(_cited_lines(src))
         boxed = _BOX.search(src) is not None
-        lines = [
+        return [
             line
             for line in self.piece.request.layer
             if line.number in cited or (boxed and _middle_in(line.bbox, box))
         ]
-        if not lines:
+
+    def _where_printed(self, out: _Text, src: str | None, box: BBox) -> None:
+        """Give each formula in a sentence the place it is printed at, not its whole paragraph's
+        (`printed_places`): it is what the reviewer is shown, and what is marked. Looked for on
+        the lines the block cites, or those inside the box it gives."""
+        if not out.equations:
             return
-        boxes = printed_places(out.text, lines)
+        lines = self._lines_of(src, box)
+        places = printed_places(out.text, lines) if lines else {}
         out.equations = [
-            e.model_copy(update={"bbox": boxes[e.id]}) if e.id in boxes else e
+            e.model_copy(update={"bbox": places[e.id].box}) if e.id in places else e
             for e in out.equations
         ]
 
@@ -1725,10 +1763,17 @@ class _Walker:
             if kind == "words"
             for c in value
         )
-        for kind, value in segments:
+        # (what is printed around each, `_ITEM` for the words of the item it stands in)
+        item = node.attrs.get(_ITEM)
+        alone = alone and item is None
+        around = [_said(v) if isinstance(v, list) else _FORMULA for _, v in segments]
+        before, _, after = (item or f"{'x ' if ctx.footnote else ''}{_HERE}").partition(_HERE)
+        for at, (kind, value) in enumerate(segments):
             if kind == "display":
                 assert isinstance(value, str)
-                if self.display(value, node, ctx, label, alone=alone) and label:
+                said = [before, *around[:at], _HERE, *around[at + 1 :], after]
+                words_around = None if alone else "".join(said)
+                if self.display(value, node, ctx, label, around=words_around) and label:
                     self._label(node, field=True)  # (its equation's number)
                 label = ""
             elif any(c.strip() if isinstance(c, str) else True for c in value):
@@ -1738,16 +1783,17 @@ class _Walker:
                 self.text_block(part, Kind.PARAGRAPH, ctx)
                 own.pop("data-label", None)
 
-    def display(
-        self, latex: str, node: Node, ctx: _Ctx, label: str, *, alone: bool = False
-    ) -> bool:
+    def display(self, latex: str, node: Node, ctx: _Ctx, label: str, *, around: str | None) -> bool:
         """A display formula. Its own `\\tag{n}` is its printed number (`Element.equation_label`),
         as `data-label` is: when both are there and differ, the page's label stands and the
         reviewer decides which is right. False when it had nothing to write.
 
-        `alone`: the block holds this display and nothing else, so the lines it cites are the
-        PDF's own text for it (`Element.text`), which the screens read beside the reading; not
-        when another block cites one of them too (two formulas on one printed line)."""
+        What the PDF prints for it is kept (`Element.text`), which the screens read beside the
+        reading. `around` is None where the block holds this display and nothing else: the
+        lines it cites are the formula's, unless another block cites one of them too (two
+        formulas on one printed line). Else it is the block's words with `_HERE` in the
+        display's place, and what the lines have between those words is the formula's, and its
+        place (`printed_places`)."""
         latex, tags = split_tags(latex)
         clean, doubts = strip_unsure(latex)
         units = place(node.attrs.get("data-src"), self.piece, self.builder.box)
@@ -1785,8 +1831,17 @@ class _Walker:
         self.counts["display_maths"] += 1
         update: dict[str, object] = {"medium": ctx.medium, "source_hint": hint, "doubts": held}
         fix = self.builder.fixes.get(element.id)  # (None: its crop is read by the equation step)
-        if typed and alone and fix is not None and not self._lines_shared(src):
-            update["text"] = _text_of_lines(src, self.piece.request.layer, tags or [label]) or None
+        stored: list[str] = []
+        if typed and fix is not None and around is not None:
+            lines = self._lines_of(src, element.bbox)
+            place_of = printed_places(around, lines).get("here") if lines else None
+            if place_of is not None:
+                update["bbox"] = place_of.box
+                stored = list(place_of.stored)
+        elif typed and fix is not None and not self._lines_shared(src):
+            stored = _stored_lines(src, self.piece.request.layer)
+        if fix is not None and (text := _without_number(stored, tags or [label])):
+            update["text"] = text
             mathml = fix.equation.mathml if fix.equation is not None else ""
             # (a row, and what stands after a line break, is a line of its own on the page)
             rows = mathml.count("<mtr") > 1 or 'linebreak="newline"' in mathml
@@ -2910,9 +2965,28 @@ def _item_split(node: Node) -> tuple[Node, list[Node | str], list[Node | str]]:
         alone = not any(isinstance(c, Node) or c.strip() for c in beside)
         if alone and not any(isinstance(c, Node) or c.strip() for c in rest):
             break
-        src = {k: v for k, v in first.attrs.items() if k == "data-src"}
-        return first, before, [Node("p", src, children=tail), *rest]
+        attrs = {k: v for k, v in first.attrs.items() if k == "data-src"}
+        # ("x": the item's marker is printed before its words)
+        attrs[_ITEM] = f"x {_said(before)}{_HERE}{_said(rest) if first is node else ''}"
+        return first, before, [Node("p", attrs, children=tail), *rest]
     return first, words, rest
+
+
+def _said(children: Sequence[Node | str]) -> str:
+    """The words of a block with a marker for each formula, as `printed_places` reads them. A
+    printed label, or the place of an item's marker, is a letter: no word of the block."""
+    out: list[str] = []
+    for child in children:
+        if isinstance(child, str):
+            at = 0
+            for found in formulas(child):
+                out += [child[at : found.start], _FORMULA]
+                at = found.end
+            out.append(child[at:])
+        else:
+            label = "x " if child.tag == "li" or "data-label" in child.attrs else ""
+            out.append(f" {label}{_said(child.children)} ")
+    return "".join(out)
 
 
 def _starts_with_display(children: Sequence[Node | str]) -> bool:

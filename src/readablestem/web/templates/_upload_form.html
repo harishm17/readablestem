@@ -6,13 +6,12 @@
    and the button. With documents on the page it is one row (`upload-row`): the button stands
    beside the file field. `form_values`: what the person had set when a refusal sent the form
    back, so nothing but the file has to be chosen again (routes/jobs.py `_upload_error_page`).
-   The error summary takes focus and links to the file chooser (or the scan box). The settings
+   The error summary takes focus and links to the file chooser. The settings
    are written here for the first view and rewritten by static/app.js as boxes change. #}
 {% set fv = form_values|default(none) %}
 {% set revising = revises|default(none) %}
 {% set exam_on = fv.exam if fv else exam_default|default(false) %}
 {% set chosen_language = fv.language if fv else language_default|default("") %}
-{% set pages_on = fv.image_pages if fv else image_pages_default|default(false) %}
 {% set keep_on = fv.keep if fv else keep_default|default(false) %}
 {% set share_on = fv.share if fv else false %}
 {% set picked = chosen_course|default("") %}
@@ -20,7 +19,7 @@
 {% set acc = accepted_revision if revising else accepted %}
 {% set course_error = field_errors.get("course") %}
 {# The fold opens by itself when it holds a choice that is not its default, or an error. #}
-{% set open_options = pages_on or picked or course_error or open_convert|default(false) or share_on or (fv and (keep_on or fv.main_file)) %}
+{% set open_options = picked or course_error or share_on or (fv and (keep_on or fv.main_file)) %}
 {% set sub = "h2" if starting|default(false) else "h3" %}
 <section aria-labelledby="upload-heading" id="upload"{% if not starting|default(false) %} class="upload-row"{% endif %}>
   {% if revising %}
@@ -100,8 +99,7 @@
           <span>Options and limits
           <span class="fold-now" id="options-state" data-group-state>
             {%- if courses %}{{ course_name or "No course" }} · {% endif -%}
-            {{ (language_options|selectattr(0, "equalto", chosen_language)|map(attribute=1)|first) if chosen_language else "Language detected" }}
-            {%- if image_pages_offered|default(false) %} · {{ "Scanned pages converted" if pages_on else "Scanned pages kept as pictures" }}{% endif %} ·
+            {{ (language_options|selectattr(0, "equalto", chosen_language)|map(attribute=1)|first) if chosen_language else "Language detected" }} ·
             {% if share_on %}Kept {{ opt_in_days }} days, and used to improve ReadableSTEM
             {%- elif keep_on %}Deleted {{ week_days }} days after you last work on it
             {%- else %}Deleted {{ retention_hours }} hours after you last work on it{% endif -%}
@@ -109,7 +107,7 @@
         </summary>
         <div class="options-grid">
           <div>
-          <{{ sub }}>Language and scans</{{ sub }}>
+          <{{ sub }}>Course and language</{{ sub }}>
           {% include "_course_choice.html" %}
           {# "Detect it" leaves the language to the converter, which asks when it is not sure. #}
           <div class="field">
@@ -122,18 +120,6 @@
             </select>
             <p class="hint" id="language-hint">Screen readers use it to choose a voice.</p>
           </div>
-          {# ADR 0007: scanned and handwritten pages are read from a picture of the page only when
-             the owner asks (Job.image_pages). A PDF that is only scans waits for one button that
-             reads it; a mixed one keeps its scanned pages as pictures. #}
-          {% if image_pages_offered|default(false) %}
-          <div class="field checkbox-field image-pages-choice">
-            <input type="checkbox" id="image_pages" name="image_pages" value="on" aria-describedby="image-pages-hint"{% if pages_on %} checked{% endif %}
-                   data-on="Scanned pages converted" data-off="Scanned pages kept as pictures">
-            <label for="image_pages">Convert scanned or handwritten pages</label>
-            <p class="hint" id="image-pages-hint">Slower, and less accurate than typed pages. Handwriting
-              is <a href="/limits#handles">often misread</a>: compare each page with the original.</p>
-          </div>
-          {% endif %}
           </div>
           {# Two separate choices. Neither ticked: deleted `retention_hours` after the last
              activity. The privacy page (privacy.html) says the same. #}
@@ -174,7 +160,7 @@
               <a href="/help/latex">What a LaTeX upload may hold</a>.</li>
             {% endif %}
             {% if pages_left is not none %}
-            <li>{% if pages_covered is not none %}{{ covered_phrase(pages_covered) }} {% endif %}{{ allowance(page_quota - pages_left, page_quota, "page", next_reset) }} {{ PAGES_RULE }}</li>
+            <li>{{ pages_today(pages_covered, page_quota, pages_left, next_reset) }}</li>
             {% endif %}
             {% if uploads_per_window %}<li>Each account can upload {{ uploads_per_window }} files every {{ upload_window_minutes }} minutes.</li>{% endif %}
           </ul>

@@ -249,8 +249,6 @@ REASONS: tuple[Reason, ...] = (
         "glyph_style_mismatch",
         "no_text_layer",
         "single_reading_no_box",
-        "single_reading_reader",
-        "reader_reading",
         "single_reading_crop_failed",
         "fallback_answer",
         "glyph_reconciled",
@@ -423,7 +421,7 @@ REASONS: tuple[Reason, ...] = (
     # --- stored results only: no step raises these now. A row here keeps an older result's fixes
     # read as they were asked (`tier_reasons`); its words are in `web.messages`.
     *_rows(FILE, _E, "mark_mismatch", "box_ends", "script_lost", "script_added", "script_moved"),
-    *_rows(NOTE, _E, "single_reading", "flag_policy"),
+    *_rows(NOTE, _E, "single_reading", "flag_policy", "single_reading_reader", "reader_reading"),
     *_rows(NOTE, _P, "maths_checked"),
     *_rows(
         NOTE,

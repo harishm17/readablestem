@@ -386,6 +386,9 @@ def _convert(args: argparse.Namespace) -> int:
     from readablestem.pipeline.run import FATAL_ERRORS, convert_pdf
 
     settings = get_settings()
+    if "feature_image_pages" not in settings.model_fields_set:
+        # Scanned and handwritten pages are read, as on the site, unless the setting says no.
+        settings = settings.model_copy(update={"feature_image_pages": True})
     if not args.pdf.is_file():
         raise _CliError(f"PDF not found: {args.pdf}")
     # Without --out the file is named for the input; a draft's name ends in -draft, as a draft

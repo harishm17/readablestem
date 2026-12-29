@@ -290,9 +290,6 @@ class JobView:
     slow_after_s: float = 0.0
     # How many tries it has had ("Try again", T3-1, `web.retry`).
     retries: int = 0
-    # The review screens: "Convert the remaining pages", when it is offered to the owner
-    # (`states.read_pages_step`). The job page has it in `state`.
-    read_pages: states.Step | None = None
     # While converting: the stored live progress (`jobs.progress_json`).
     progress: dict[str, Any] | None = None
     # The job page's data from the result (`job_page.PageData`), when asked for.
@@ -726,7 +723,11 @@ def job_view(
     if result is not None:
         applied = notation.applied_phrases(result.notation_applied)
         page = job_page.page_data(
-            result, last_decision(session, job), job.filename, crop_sizes(session, job.id)
+            result,
+            last_decision(session, job),
+            job.filename,
+            crop_sizes(session, job.id),
+            documents.document_title(job).text,
         )
         carried = carry_view(job, result)
     # Only a finished job has a summary (the job page shows it for no other); a poll of one
@@ -787,7 +788,6 @@ def job_view(
             context=states.Context(
                 budget_closed=base.budget_closed,
                 waiting_line=line,
-                settings=base.settings,
                 now=base.now,
             ),
         )
@@ -857,7 +857,7 @@ def part_links(session: Session, job: Job, context: states.Context | None = None
     found = states.load(
         session,
         [r.id for r in ordered],
-        context=states.Context(budget_closed=bool(context and context.budget_closed)),
+        context=states.Context(budget_closed=context.budget_closed if context else None),
     )
     return [
         PartLink(r.id, r.part_label or "", str(r.status), r.id == job.id, found.get(r.id))

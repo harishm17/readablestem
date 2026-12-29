@@ -4,8 +4,7 @@
    from and that it costs nothing, so nobody mistakes it for their own file. #}
 {% call notice_box("info", id="sample-note") %}
   <p><strong>This is a sample document, not your file.</strong> It is a section of a physics textbook, already converted, so you can
-    {% if job.can_review %}<a href="/jobs/{{ job.id }}/review">try the review screen</a>{% else %}try the review screen{% endif %} before you upload
-    your own PDF. It uses none of your daily pages, and you can delete it at any time.</p>
+    compare the student page with its PDF before you upload your own. It uses none of your daily pages, and you can delete it at any time.</p>
   {% if job.sample %}
   <p>{{ job.sample.title }}{% if job.sample.authors %} by {{ job.sample.authors }}{% endif %}, OpenStax
     <em>Physics</em>, used under

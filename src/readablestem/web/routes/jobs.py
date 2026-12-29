@@ -129,7 +129,7 @@ from readablestem.web.intake import (  # noqa: F401  (re-exported: the caps are 
 )
 from readablestem.web.logsafe import log_event, log_exception
 from readablestem.web.page_cut import one_page, opening, places
-from readablestem.web.pdf_probe import IMAGE_PAGE_REFUSALS, MAX_PAGE_SIDE_PT
+from readablestem.web.pdf_probe import MAX_PAGE_SIDE_PT
 from readablestem.web.pending import MAX_PENDING_PER_USER
 from readablestem.web.quota import (
     give_back_pages,
@@ -195,22 +195,6 @@ FRESH_COPY = (
     "If it opens on your computer, save a fresh copy (File > Save As, or Print to PDF) "
     "and upload that."
 )
-# What is offered instead of the refusals of a PDF that is only scans or handwriting
-# (`pdf_probe.IMAGE_PAGE_REFUSALS`) when the deployment offers the conversion of such pages
-# (ADR 0007).
-# With that option offered, the refusal says the pages were not asked for (not that the tool
-# cannot convert them), and what to tick. What the person had set stays on the form; the file
-# has to be chosen again.
-IMAGE_PAGES_ADVICE = (
-    "Check “Convert scanned or handwritten pages” and choose the file again, or upload a PDF "
-    "exported from the original."
-)
-IMAGE_PAGE_WHAT = {
-    "scanned": "has only scanned pages",
-    "scanned_ocr": "has only scanned pages",
-    "handwritten": "has only handwritten pages",
-    "handwritten_no_text": "has only handwritten pages",
-}
 # Uploads are turned away while the service holds as much as it will (`web.storage`).
 STORAGE_FULL_TITLE = "Uploads are paused while storage catches up"
 STORAGE_FULL_MESSAGE = (
@@ -270,7 +254,7 @@ def upload_error_message(
     step = accepted.step_for(filename)
     not_accepted = f"{name} is not {accepted.what}." + (f" {step}" if step else "")
     advice = "" if step else PDF_ADVICE  # a kind with no step: say how to go on
-    message = {
+    return {
         "missing_file": f"Choose {accepted.what} to upload.",
         "bad_form": "The upload did not arrive complete. Please try again.",
         "stalled": "The file stopped arriving, or came too slowly while others were waiting, so "
@@ -378,13 +362,6 @@ def upload_error_message(
             hours=s.retention_hours, wait=retry_after(stored_bytes.FULL_WAIT_S).words
         ),
     }.get(code, f"{name} cannot be converted.")
-    if code in IMAGE_PAGE_REFUSALS and s.feature_image_pages:
-        # Not "cannot convert it": the pages are read when asked for, and this upload did not.
-        return (
-            f"{name} {IMAGE_PAGE_WHAT[code]}, which are converted only when you choose it. "
-            f"{NOTHING_TAKEN} {IMAGE_PAGES_ADVICE}"
-        )
-    return message
 
 
 def source_messages(name: str, max_pages: int) -> dict[str, str]:
@@ -869,11 +846,8 @@ def _draft[T](
 # --------------------------------------------------------------------------- /app
 
 
-def _pending_rows(
-    ctx: AppContext, session: Session, user: CurrentUser, now: datetime
-) -> list[dict[str, Any]]:
-    """Files waiting for a choice: of their pages (too large, T3-3), or about their scanned
-    pages (WS7.8, and a file of only such pages, `_hold_only_images`)."""
+def _pending_rows(session: Session, user: CurrentUser, now: datetime) -> list[dict[str, Any]]:
+    """Large files waiting for a choice of their pages (T3-3)."""
     return [
         {
             "id": row.id,
@@ -881,7 +855,6 @@ def _pending_rows(
             "pages": row.pages,
             "size_text": pending.size_text(row.size_bytes),
             "retain_until": as_utc(row.retain_until),
-            "scans": pending.waits_for_scans(ctx.settings, row.pages, row.scans_json),
         }
         for row in pending.live(session, user.id, now)
     ]
@@ -889,12 +862,11 @@ def _pending_rows(
 
 def app_context(ctx: AppContext, user: CurrentUser) -> dict[str, Any]:
     closed = conversions_closed(ctx, user)
-    spend_closed = closed is not None
     quota = access.page_quota(ctx.settings, user.access_tier)
     now = utcnow()
     with session_scope(ctx.factory) as session:
         # My documents as a to-do list (web/documents.py); expired jobs count as deleted.
-        listing = documents.documents(session, user.id, now=now, budget_closed=spend_closed)
+        listing = documents.documents(session, user.id, now=now, budget_closed=closed)
         left = pages_left(session, user.id, quota=quota, day=utc_today())
         covered = pages_covered(ctx, session, user)
         ready = documents.ready_newest_first(listing.rows)
@@ -925,7 +897,7 @@ def app_context(ctx: AppContext, user: CurrentUser) -> dict[str, Any]:
             if row["course"]:
                 shared_courses.setdefault((row["course"], row["owner"]), []).append(row)
         shared = [row for row in shared if not row["course"]]
-        listing.pending = _pending_rows(ctx, session, user, now)
+        listing.pending = _pending_rows(session, user, now)
     kinds = office_convert.input_kinds(ctx.settings)
     return {
         "documents": listing,
@@ -939,7 +911,7 @@ def app_context(ctx: AppContext, user: CurrentUser) -> dict[str, Any]:
         "pages_covered": covered,
         # A new account (open tier) is told its limits are the ones for new accounts.
         "new_account": access.is_open(user.access_tier),
-        "spend_closed": spend_closed,
+        "spend_closed": closed is not None,
         # Only the pool for new accounts is used up: the notice says so (invited people
         # are unaffected, and never see it).
         "open_pool_closed": closed == "open",
@@ -966,8 +938,6 @@ def app_context(ctx: AppContext, user: CurrentUser) -> dict[str, Any]:
         # Word (.docx) and PowerPoint (.pptx) files are made into a PDF (T3-30): the kinds
         # installed, named only when converted (ux-instructor row 21).
         **office_convert.office_context(kinds, ctx.word_source_on),
-        # "Convert scanned or handwritten pages" is offered (ADR 0007, FEATURE_IMAGE_PAGES).
-        "image_pages_offered": ctx.settings.feature_image_pages,
         # `.tex` files and zips of a LaTeX project are taken (FEATURE_LATEX_SOURCE).
         "latex_source": ctx.latex_source_on,
         "word_source": ctx.word_source_on,
@@ -1009,7 +979,6 @@ def revision_context(ctx: AppContext, user: CurrentUser, job_id: str) -> dict[st
             "chosen_course": job.course_id or "",
             "exam_default": bool(job.exam_mode),
             "language_default": job.language or "",
-            "image_pages_default": bool(job.image_pages),
         }
 
 
@@ -1034,19 +1003,19 @@ def app_documents(request: Request, user: UserDep, v: str = "", course: str = ""
     ctx = get_ctx(request)
     if not poll.is_htmx(request):  # opened as a page: the page that holds the list
         return RedirectResponse(_list_page(ctx, user, course_id), status_code=303)
-    spend_closed = conversions_closed(ctx, user) is not None
+    closed = conversions_closed(ctx, user)
     now = utcnow()
     # The list of one course's documents (the course page, T3-4) polls with its own id.
     with session_scope(ctx.factory) as session:
         if v and v == documents.list_version(
-            session, user.id, now=now, budget_closed=spend_closed, course_id=course_id
+            session, user.id, now=now, budget_closed=closed, course_id=course_id
         ):
             return Response(status_code=204)
         listing = documents.documents(
-            session, user.id, now=now, budget_closed=spend_closed, course_id=course_id
+            session, user.id, now=now, budget_closed=closed, course_id=course_id
         )
         if not course_id:  # these belong to no course yet
-            listing.pending = _pending_rows(ctx, session, user, now)
+            listing.pending = _pending_rows(session, user, now)
     context: dict[str, Any] = {
         "documents": listing,
         "list_url": f"/app/documents?course={course_id}" if course_id else "/app/documents",
@@ -1090,18 +1059,7 @@ def _upload_error_page(
     field_id = "upload-closed" if context["pages_left"] == 0 else "pdf"
     # The summary links to the field with a short line; the field says all of it.
     summary = message if field_id == "upload-closed" else upload_error_summary(message)
-    if code in IMAGE_PAGE_REFUSALS and ctx.settings.feature_image_pages and field_id == "pdf":
-        # The summary says what to do, and links to the box to tick (the file has to be
-        # chosen again: a browser cannot keep a chosen file across a refused form).
-        summary = (
-            f"{filename or 'This file'} has only scanned or handwritten pages. Check “Convert "
-            "scanned or handwritten pages” and choose the file again."
-        )
-        summary_field = "image_pages"
-        context["open_convert"] = True  # the box to tick is in this group
-    else:
-        summary_field = field_id
-    errors = [{"field_id": summary_field, "message": summary}]
+    errors = [{"field_id": field_id, "message": summary}]
     # A refused LaTeX upload links to the page that says what each of its messages means.
     help_link = "/help/latex" if code.startswith("source_") else ""
     context |= {
@@ -1123,7 +1081,6 @@ def form_values(fields: Mapping[str, str]) -> dict[str, Any]:
     return {
         "exam": fields.get("exam") == "on",
         "language": chosen_language(fields),
-        "image_pages": fields.get("image_pages") == "on",
         "keep": fields.get("keep") == "on",
         "share": fields.get("share") == "on",
         "main_file": (fields.get("main_file") or "").strip()[:200],
@@ -1249,9 +1206,6 @@ class Placed:
     retry_after: str = ""
     office: bool = False  # the file was Word or PowerPoint, made into a PDF first (T3-30)
     estimated: bool = False  # `pages` is what the file counts as (a source), not a page count
-    # Scanned and handwritten pages the box was not checked for (`page_type.ImagePageCount`
-    # as a dict): kept as pictures, with the price of reading them said beside the document.
-    scans: dict[str, int | str] | None = None
 
 
 def _storage_placed(
@@ -1352,9 +1306,6 @@ async def _take_upload(request: Request, ctx: AppContext, user: CurrentUser) -> 
     # "Exam or quiz": figures are described without giving answers (T1-14).
     exam = form.fields.get("exam") == "on"
     language = chosen_language(form.fields) or None
-    # "Convert scanned or handwritten pages" (ADR 0007): offered by FEATURE_IMAGE_PAGES, used
-    # only for a file whose probe finds such pages.
-    image_pages = s.image_pages_for(form.fields.get("image_pages") == "on")
     main_file = (form.fields.get("main_file") or "").strip()[:200] or None
     # Before it takes a place: those that wait here keep nobody else's file from being checked.
     if revises is None and any(_needs_sandbox(s, file) for file in form.files):
@@ -1371,7 +1322,6 @@ async def _take_upload(request: Request, ctx: AppContext, user: CurrentUser) -> 
         course_id,
         exam,
         revises,
-        image_pages,
         main_file,
         language,
     )
@@ -1423,7 +1373,6 @@ def _place_files(
     course_id: str | None,
     exam: bool,
     revises: str | None,
-    image_pages: bool = False,
     main_file: str | None = None,
     language: str | None = None,
 ) -> list[Placed]:
@@ -1432,15 +1381,14 @@ def _place_files(
     placed in order; the checks of an upload of PDFs alone run a few at once (`ChecksAhead`)."""
     s = ctx.settings
 
-    # With the offer on, the probe counts the scanned and handwritten pages
-    # (`page_type.ImagePageCount`): they are read when asked, and said when not.
+    # Scanned and handwritten pages are read like typed ones (ADR 0007): the probe lets them in,
+    # and counts them for the document's spend cap.
     def check(data: bytes, timeout_s: float) -> Checked:
         return inspect_upload(
             data,
             max_pages=s.source_page_limit,
             timeout_s=timeout_s,
-            allow_image_pages=bool(s.feature_image_pages and image_pages),
-            count_image_pages=s.feature_image_pages,
+            allow_image_pages=s.feature_image_pages,
             max_bytes=s.upload_limit_bytes,
         )
 
@@ -1456,7 +1404,6 @@ def _place_files(
             course_id,
             exam,
             revises,
-            image_pages,
             main_file,
             language,
             checks,
@@ -1471,7 +1418,6 @@ def _place_each(
     course_id: str | None,
     exam: bool,
     revises: str | None,
-    image_pages: bool,
     main_file: str | None,
     language: str | None,
     checks: ChecksAhead,
@@ -1530,29 +1476,7 @@ def _place_each(
             # so MuPDF never runs a page of it with a tree to walk) and the moved bytes are what
             # is stored.
             pages, found, data = checks.take(data, limit_s)
-            may_have = bool(s.feature_image_pages and image_pages and found.possible)
-            convert_images = image_pages and may_have
         except UploadRejected as exc:
-            held = None
-            if exc.code in IMAGE_PAGE_REFUSALS and s.feature_image_pages and revises is None:
-                held = _hold_only_images(
-                    ctx,
-                    user,
-                    file.filename,
-                    data,
-                    exc.code,
-                    deadline + checks.lost_s,
-                    checks,
-                    mode,
-                    course_id,
-                    exam,
-                    office=census.to_json() if census else None,
-                    language=language,
-                )
-            if held is not None:
-                held.office = office
-                placed.append(held)
-                continue
             placed.append(
                 Placed(
                     file.filename,
@@ -1567,8 +1491,6 @@ def _place_each(
             )
             continue
         too_big = uploaded_size > max_upload_bytes(s.max_upload_mb)
-        # Scanned and handwritten pages the box was not checked for (`scans_note` says them).
-        scans = asdict(found) if found.possible and not convert_images else None
         if pages > s.max_pages_per_job or too_big:
             placed.append(
                 _keep_for_parts(
@@ -1580,36 +1502,12 @@ def _place_each(
                     course_id,
                     exam,
                     revises,
-                    convert_images,
                     office=census.to_json() if census else None,
-                    scans=scans,
                     language=language,
                 )
             )
             placed[-1].office = office
             continue
-        if scans and found.mostly(pages) and revises is None:
-            # More than half the pages are scans or handwriting: the file waits for the
-            # person's choice before anything is converted or counted (WS7.8). When it cannot
-            # wait (the room for waiting files is full), it is converted as for any file.
-            held = _keep_for_parts(
-                ctx,
-                user,
-                UploadedFile(file.filename, data),
-                pages,
-                mode,
-                course_id,
-                exam,
-                revises,
-                convert_images,
-                office=census.to_json() if census else None,
-                scans=scans,
-                language=language,
-            )
-            if held.pending_id:
-                held.office = office
-                placed.append(held)
-                continue
         try:
             job_id = store_job(
                 ctx.factory,
@@ -1622,7 +1520,7 @@ def _place_each(
                 course_id=course_id,
                 exam=exam,
                 language=language,
-                image_pages=convert_images,
+                image_pages=found.possible,
                 revises=revises,
                 now=utcnow(),
                 office=census.to_json() if census else None,
@@ -1662,8 +1560,7 @@ def _place_each(
         events.record_upload(
             ctx.factory, s, user_id=user.id, job_id=job_id, data=file.data, pages=pages
         )
-        # Pages kept as pictures for want of the box are said at once (`scans_note`).
-        placed.append(Placed(file.filename, pages, job_id=job_id, office=office, scans=scans))
+        placed.append(Placed(file.filename, pages, job_id=job_id, office=office))
     return placed
 
 
@@ -1818,66 +1715,6 @@ SOURCE_MEDIA_TYPES = {
 }
 
 
-def _hold_only_images(
-    ctx: AppContext,
-    user: CurrentUser,
-    filename: str,
-    data: bytes,
-    code: str,
-    deadline: float,
-    checks: ChecksAhead,
-    mode: str,
-    course_id: str | None,
-    exam: bool,
-    *,
-    office: dict | None,
-    language: str | None,
-) -> Placed | None:
-    """A file of only scanned or handwritten pages sent without the box checked (`code`, one of
-    `pdf_probe.IMAGE_PAGE_REFUSALS`) is held, as a file over the limits is (`web.pending`), and
-    its page asks for the pages to be read with one button: the file is not asked for again
-    (ux-instructor row 7). Nothing is converted or counted until then. The probe is run again
-    accepting such pages, for the count and the moved bytes that are stored. None where it
-    cannot be held (over the limits for one document, the room for waiting files full, the time
-    used up): the refusal stands, and it says what to check."""
-    s = ctx.settings
-    remaining = deadline - time.monotonic()
-    if remaining < 1.0:
-        return None
-
-    def accepting(data: bytes, timeout_s: float) -> Checked:
-        return inspect_upload(
-            data,
-            max_pages=s.source_page_limit,
-            timeout_s=timeout_s,
-            allow_image_pages=True,
-            count_image_pages=True,
-            max_bytes=s.upload_limit_bytes,
-        )
-
-    try:
-        pages, found, moved = checks.take(data, min(INSPECT_TIMEOUT_S, remaining), accepting)
-    except UploadRejected:
-        return None
-    if pages > s.max_pages_per_job or len(data) > max_upload_bytes(s.max_upload_mb):
-        return None
-    scans = asdict(found) | {pending.ONLY_IMAGES: code}
-    held = _keep_for_parts(
-        ctx,
-        user,
-        UploadedFile(filename, moved),
-        pages,
-        mode,
-        course_id,
-        exam,
-        None,
-        office=office,
-        scans=scans,
-        language=language,
-    )
-    return held if held.pending_id else None
-
-
 def _keep_for_parts(
     ctx: AppContext,
     user: CurrentUser,
@@ -1887,14 +1724,11 @@ def _keep_for_parts(
     course_id: str | None,
     exam: bool,
     revises: str | None,
-    image_pages: bool = False,
     office: dict | None = None,
-    scans: dict[str, int | str] | None = None,
     language: str | None = None,
 ) -> Placed:
     """A file over the page or size limit is kept for the person to choose its pages
-    (T3-3, `web.pending`); nothing is converted or counted until they do. `scans`: the count of
-    scanned and handwritten pages, kept with it so the page it waits on says them (WS7.8)."""
+    (T3-3, `web.pending`); nothing is converted or counted until they do."""
     if revises is not None:
         return Placed(file.filename, pages, code="revision_too_large", status=422)
     try:
@@ -1910,9 +1744,7 @@ def _keep_for_parts(
                 course_id=course_id,
                 exam=exam,
                 language=language,
-                image_pages=image_pages,
                 office=office,
-                scans=scans,
             )
             pending_id = row.id
     except pending.TooManyPending:
@@ -1931,7 +1763,7 @@ def _keep_for_parts(
             retry_after=retry_after(stored_bytes.FULL_WAIT_S).header,
         )
     log_event(logger, "upload_kept_for_parts", pending_id=pending_id, pages=pages)
-    return Placed(file.filename, pages, pending_id=pending_id, scans=scans)
+    return Placed(file.filename, pages, pending_id=pending_id)
 
 
 async def _answer_one(
@@ -1945,8 +1777,6 @@ async def _answer_one(
     """The answer to an upload of one file: its job page, the page for choosing its pages,
     or the upload form again with the reason."""
     if item.job_id:
-        if note := scans_note(get_ctx(request).settings, item):
-            flash(request, note, undo=False)
         return RedirectResponse(f"/jobs/{item.job_id}", status_code=303)
     if item.pending_id:
         return RedirectResponse(f"/uploads/{item.pending_id}", status_code=303)
@@ -1969,15 +1799,6 @@ async def _answer_one(
             fields=fields,
         )
     )
-
-
-def scans_note(settings: Settings, item: Placed) -> str:
-    """What is said of a document's scanned and handwritten pages when the box was not
-    checked: how many, that they stay pictures, and the limit when they are over it ("" when it
-    has none). The upload's answer and the batch page's row both say it, from the stored counts."""
-    if not item.scans or not settings.feature_image_pages:
-        return ""
-    return outcome_words.image_pages_offer(pending.image_count(item.scans), settings)
 
 
 def _results_redirect(ctx: AppContext, user: CurrentUser, placed: list[Placed]) -> Response:
@@ -2124,13 +1945,13 @@ def load_job_status(request: Request, job_id: str, user: CurrentUser) -> JobView
     def viewed(job: Job, _state: output.ExportState) -> JobView:
         # Today's budget matters to a waiting job and to the parts listed beside one.
         waits = job.status == JobStatus.QUEUED or bool(job.part_group)
-        closed = waits and conversions_closed(ctx, user, session) is not None
+        closed = conversions_closed(ctx, user, session) if waits else None
         return job_view(
             session,
             job,
             with_page=True,
             role=shares.role_of(session, job, user) or VIEW,
-            context=states.Context(budget_closed=closed, settings=ctx.settings),
+            context=states.Context(budget_closed=closed),
             at_once=ctx.settings.conversions_at_once,
         )
 
@@ -2551,81 +2372,6 @@ def _active_others(session: Session, user: CurrentUser, job: Job) -> int:
         )
         or 0
     )
-
-
-READ_PAGES_REFUSED = {
-    "not_offered": (
-        409,
-        "Nothing to read",
-        "This document has no pages kept as pictures that can be read now, or they are being "
-        "read already. Nothing was changed.",
-    ),
-    "too_many_active": RETRY_REFUSED["too_many_active"],
-    "over_quota": RETRY_REFUSED["over_quota"],
-}
-
-
-@router.post("/jobs/{job_id}/read-pages", dependencies=[limited("retry"), Depends(require_csrf)])
-@submit_once("job.retry")
-def read_pages_job(request: Request, job_id: str, user: UserDep) -> Response:
-    """ "Convert the remaining pages" on a finished document whose box "Convert scanned or
-    handwritten pages" was not checked, and "Read the pages" on one that stopped because every
-    page is scanned or handwritten (ux-instructor row 8, `web.retry.read_pages`): the same job,
-    with the file it was uploaded with, goes back in the queue with the box checked. A finished
-    document counts no page (it is not an upload: the pages were counted when the file was); a
-    stopped one gave its pages back, so they count again, as "Convert it" after a cancel
-    (`web.quota`). The decisions are kept, and every limit holds: the job's own spend caps
-    (counted from what it had spent, with the larger cap of a job that reads such pages), the
-    daily budget, the documents waiting or converting at once and the rate limit. Offered once:
-    after it the job has the box checked."""
-    ctx = get_ctx(request)
-    enforce(request, "retry_user", user.id)
-    refused = ""
-    recounted = False
-    with session_scope(ctx.factory) as session:
-        job = job_access(session, job_id, user, OWNER, lock=True)
-        owned_id = job.id  # the redirect is built from the owned row, not the request
-        recount = states.stopped_for_scans(states.Facts.of(job))
-        try:
-            retry_rules.read_pages(
-                job,
-                ctx.settings,
-                active_others=_active_others(session, user, job),
-                max_active=access.files_per_upload(user.access_tier),
-            )
-        except retry_rules.RetryRefused as exc:
-            refused = exc.code
-            if refused == "not_offered" and job.status in (JobStatus.QUEUED, JobStatus.RUNNING):
-                refused = "already_queued"
-        else:
-            quota = access.page_quota(ctx.settings, user.access_tier)
-            if recount and not try_consume_pages(
-                session, user.id, job.page_count, quota=quota, day=utc_today()
-            ):
-                session.rollback()  # it stays stopped, and nothing was counted
-                refused = "over_quota"
-            else:
-                recounted = recount
-                say_also(request, retention.restart_clock_and_say(job, ctx.settings))
-    if refused == "already_queued":
-        flash(request, RETRY_ALREADY, undo=False)  # a second click: already what was asked
-        return RedirectResponse(f"/jobs/{owned_id}", status_code=303)
-    if refused:
-        status, title, message = READ_PAGES_REFUSED[refused]
-        raise PageError(status, title, message, context={"job_id": job_id})
-    ctx.wake_worker()
-    log_event(logger, "job_read_pages", job_id=job_id)
-    flash(
-        request,
-        "Your document is queued to be converted with its scanned and handwritten pages read. "
-        "Its pages were counted against today's pages."
-        if recounted
-        else "Your document is queued to be converted again with its scanned and handwritten "
-        "pages read. Your decisions are kept, and nothing was counted against your daily pages.",
-        undo=False,
-        kind="success",
-    )
-    return RedirectResponse(f"/jobs/{owned_id}", status_code=303)
 
 
 @router.post("/jobs/{job_id}/cancel", dependencies=[limited("retry"), Depends(require_csrf)])

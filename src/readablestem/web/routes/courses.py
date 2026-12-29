@@ -157,7 +157,7 @@ def _course_page(
     status: int = 200,
 ) -> Response:
     ctx = get_ctx(request)
-    closed = conversions_closed(ctx, user) is not None  # reads the budget over its own connection
+    closed = conversions_closed(ctx, user)  # reads the budget over its own connection
     with session_scope(ctx.factory) as session:
         course = _course(session, course_id, user)
         # The documents converted for this course (T3-4), listed as My documents lists them.
@@ -225,7 +225,7 @@ def _attachable(session: Session, user: CurrentUser) -> list[documents.DocumentR
     )
     if not free:
         return []
-    listing = documents.documents(session, user.id, now=now, budget_closed=False)
+    listing = documents.documents(session, user.id, now=now, budget_closed=None)
     return [row for row in listing.rows if row.id in free][: notation.MAX_ATTACH]
 
 

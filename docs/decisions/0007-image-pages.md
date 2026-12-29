@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | **Accepted 2026-10-21** and current, as an opt-in per upload with the main model (the offer is `FEATURE_IMAGE_PAGES`: off by default in code, on in production since after this record, see the update at the end); measured on the development sets and once on the real-world held-out papers ([eval-image-pages.md](../eval-image-pages.md)) |
+| Status | **Accepted 2026-10-21**; since 2026-12-29 no longer an opt-in: every scanned or handwritten page is read where `FEATURE_IMAGE_PAGES` is on, see the last update; measured on the development sets and once on the real-world held-out papers ([eval-image-pages.md](../eval-image-pages.md)) |
 | Date | 2026-10-21 |
 | Decider | Harish |
 | Revisits | the 2026-10-09 decision in `pipeline/page_type.py` and docs/layout.md ("There is no handwriting or scan conversion": such pages are kept as page images, marked "Not converted") |
@@ -310,3 +310,25 @@ allowance per such job is `IMAGE_PAGES_USD_PER_PAGE` ($0.25 a page of the docume
 `IMAGE_PAGES_MAX_USD_PER_JOB` ($7.50), inside the $10 daily cap and the open tier's $4 pool.
 
 Handwriting follow-ups of 2026-11-03 sit under the same flag or behind their own settings: the check for writing left out reads the pen strokes of vector ink (its letter-case and script checks were removed on 2026-12-22); a second reader (`IMAGE_PAGES_SECOND_READER`) and the choice of readings on the review card were built with all three readers off; the second reader was removed on 2026-12-14 without being turned on, and the choices stay, filled from the doubts the page reader names.
+
+## Update 2026-12-29: every such page is read
+
+Scanned and handwritten pages are read like typed ones. The upload option, the page that asked
+"Read the pages of this file?", the button that read the rest later and their wording are deleted.
+"Why opt-in and not default" above gave three reasons, and each has changed:
+
+- **Nothing could check the reading.** The page reader reads such a page now, and the second look
+  compares the finished page with its picture once more. In December 2026, 4 of 40 scanned,
+  photographed or handwritten pages had a confirmed serious error (95% interval 3% to 24%), against
+  about 2 in 3 equations right when this record was written.
+- **It cost four to six times a typed page.** Typed pages are read from their picture as well. A
+  document with scanned pages keeps its larger limit (`IMAGE_PAGES_USD_PER_PAGE`,
+  `IMAGE_PAGES_MAX_USD_PER_JOB`), inside the account's share and the day's limits.
+- **It asked a person to check everything.** Only a doubt that was checked asks (ADR 0012).
+
+And a picture of a page cannot be read by the student at all, so keeping it was never the safe
+answer. What stays: the student page says a page was read from a picture and shows the original,
+the instructor is told to compare it, and a page that could not be read is a picture marked "Not
+converted". More is sent to the model provider than before without a question, so the privacy page
+states it with its own date before it starts (`web/recipients.py`, `every_scanned_page`).
+`Job.image_pages` now means "the upload check found such pages" and sets only the spend limit.

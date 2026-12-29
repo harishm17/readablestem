@@ -179,7 +179,6 @@ class _Builder:
             speech=fix.equation.speech,
             text_layer=(element.text or "").strip(),
             mathml=fix.equation.mathml,
-            text_unknown=listen.text_layer_unknown(element, fix),
         )
         mathml = try_sanitize_mathml(fix.equation.mathml)
         if hear is None or not hear.b or mathml is None:

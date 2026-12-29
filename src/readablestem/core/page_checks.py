@@ -150,8 +150,10 @@ ROWS: tuple[CheckLine, ...] = (
     _page("picture_writing_not_transcribed", "optional"),
     # pages where words the reading had left out were put back from the PDF's own text
     _page("layer_words_noted", "optional"),
-    # pages the page reader left a note to the reviewer on; its notes on the exam choice apart
-    _page("reader_noted", "optional"),
+    # the page reader's notes to the reviewer, each beside its page on the review screen; the
+    # ones that say values were estimated, and those on the exam choice, are listed too
+    _page("reader_noted", "none", "handled"),
+    _page("reader_noted_estimate", "optional"),
     _page("reader_noted_exam", "optional"),
     # words the page strikes through, kept and marked
     _page("struck_text", "optional"),
@@ -183,7 +185,7 @@ ROWS: tuple[CheckLine, ...] = (
     # a fillable form read as text
     _document("form_fields", "none"),
     # the language was detected from the text
-    _document("lang_detected", "optional"),
+    _document("lang_detected", "none", "made"),
     # no language chosen or found
     _document("lang_assumed", "required", holds="its language, which is assumed to be English"),
     # no one language holds most of the text

@@ -75,7 +75,9 @@ def test_every_corpus_file_converts_from_the_recording(
     # A site of its own per upload: one account keeps at most 40 documents.
     site = harness.ReplaySite(tmp_path)
     try:
-        site.convert(entry_id, **ticked)  # fails on an answer the recording lacks
+        site.convert(
+            entry_id, exam=ticked.get("exam", False)
+        )  # fails on an answer the recording lacks
     finally:
         site.close()
 

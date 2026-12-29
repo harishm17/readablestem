@@ -45,18 +45,18 @@
       </tr>
 {% endmacro %}
 
-{# A file kept while its pages, or what happens to its scanned pages, are chosen (web/pending.py). #}
+{# A file kept while its pages are chosen (web/pending.py). #}
 {% macro pending_row(item) %}
       <tr role="row">
         <th scope="row" role="rowheader">
           <a class="doc-name" id="pending-{{ item.id }}" href="/uploads/{{ item.id }}">{{ item.filename }}</a>
           <span class="doc-file">{{ item.pages }} pages, {{ item.size_text }}</span>
         </th>
-        <td role="cell">{{ status_badge("decisions", "Has scanned pages" if item.scans else "Too large for one conversion") }}
+        <td role="cell">{{ status_badge("decisions", "Not converted yet") }}
           <span class="doc-until">Deletes {{ item.retain_until|utc_short }}</span></td>
         <td role="cell">
           <div class="row-actions">
-          <a id="pending-act-{{ item.id }}" class="button-secondary button-small" href="/uploads/{{ item.id }}">{% if item.scans %}Choose what happens<span class="visually-hidden"> to the scanned pages of {{ item.filename }}</span>{% else %}Choose pages<span class="visually-hidden"> of {{ item.filename }}</span>{% endif %}</a>
+          <a id="pending-act-{{ item.id }}" class="button-secondary button-small" href="/uploads/{{ item.id }}">Choose pages<span class="visually-hidden"> of {{ item.filename }}</span></a>
           </div>
         </td>
       </tr>

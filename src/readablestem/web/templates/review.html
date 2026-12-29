@@ -361,14 +361,6 @@
         <button type="submit" class="button-secondary" aria-describedby="hint-{{ key }}">{{ pg.read_again }}</button>
       {% endcall %}
     </div>
-    {# Never asked: the job page's own step, where the pages are decided too. #}
-    {% elif pg.readable and job.read_pages %}
-    <div class="way">
-      {% call form("job.retry", job.read_pages.href, {"class": "inline-form"}) %}
-        <button type="submit" class="button-secondary" aria-describedby="read-{{ key }}">{{ job.read_pages.label }}</button>
-      {% endcall %}
-      <p class="hint" id="read-{{ key }}">{{ job.read_pages.explain }}</p>
-    </div>
     {% endif %}
     {{ leave_out_forms(pg, "list") }}
     </div>

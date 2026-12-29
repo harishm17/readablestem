@@ -188,9 +188,9 @@ class Job(Base):
     # (`pipeline.language.LANGUAGE_NAMES`), NULL for "Detect it". It is the document's language,
     # stated (`ConversionOptions.language`, read by `web.notation.conversion_options`).
     language: Mapped[str | None] = mapped_column(String(16))
-    # The upload form's "Convert scanned or handwritten pages": the pages `page_type` calls
-    # scanned or handwritten are read from a picture of the page (ADR 0007) and the job's spend
-    # cap allows for it (`web.worker.job_caps`). Without it they are kept as pictures.
+    # The upload's check found pages that are scanned or handwritten, or could not tell: they are
+    # read from a picture of the page (ADR 0007), as in every document, and the job's spend
+    # cap allows for it (`web.worker.job_caps`). Until 2026-12-29 it was the upload form's box.
     image_pages: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     # One part of a larger file converted in parts (T3-3, `web.routes.parts`): the id of the
     # waiting file it was cut from (the same for every part, not a foreign key: the waiting
@@ -663,14 +663,13 @@ class PendingUpload(Base):
     )
     exam_mode: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     language: Mapped[str | None] = mapped_column(String(16))  # as `Job.language`
+    # Not written since 2026-12-29, as `scans_json` below: scanned and handwritten pages are always
+    # read, so nothing waits for a choice about them. The columns can go in a later migration.
     image_pages: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     retention_mode: Mapped[str] = mapped_column(String(8), default="day", server_default="day")
     # The census of a Word or PowerPoint file made into this PDF (`Job.office_json`), handed to
     # every part cut from it.
     office_json: Mapped[dict | None] = mapped_column(JSON)
-    # The scanned and handwritten pages the probe counted (`page_type.ImagePageCount` as a
-    # dict) when the box was not checked: the chooser says them (`routes.jobs.scans_note`), and
-    # for a file within the limits with most pages of that kind it asks what to do with them.
     scans_json: Mapped[dict | None] = mapped_column(JSON)
     # The 0-based pages already sent to be converted, so the rest can be chosen later.
     done_pages: Mapped[list] = mapped_column(JSON, default=list)

@@ -104,8 +104,6 @@
 {% macro pdf_said_line(item) %}
 {% if from_source|default(false) %}{% elif item.text_layer %}
 <p class="speech"><span class="speech-label">In your {{ source|default("PDF") }} a screen reader finds:</span> “<span class="text-layer">{{ item.text_layer }}</span>”</p>
-{% else %}
-<p class="speech"><span class="speech-label">In your PDF a screen reader finds</span> nothing here: the equation has no text.</p>
 {% endif %}
 {% endmacro %}
 

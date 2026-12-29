@@ -430,6 +430,16 @@ def test_a_job_can_be_tried_again_only_a_few_times(site):
     assert site.job(job_id).status == "failed"
     refused = site.post_retry(site.browser, job_id)
     assert refused.status_code == 409 and "No more tries" in refused.text
+    # A stop for the day's money, the site's or the account's own share of it, is not a failure:
+    # a long file goes on the next day, on as many days as it needs.
+    for code in ("budget_daily_share", "budget_daily", "budget_daily_share"):
+        with session_scope(site.ctx.factory) as session:
+            job = session.get(Job, job_id)
+            assert job is not None
+            job.status, job.error_code = "failed", code
+        assert "No more tries" not in site.browser.get(f"/jobs/{job_id}").text
+        assert site.post_retry(site.browser, job_id).status_code == 303
+        assert site.job(job_id).retries == retry.MAX_RETRIES_PER_JOB
 
 
 def finished_by_an_older_version(site: Site) -> str:

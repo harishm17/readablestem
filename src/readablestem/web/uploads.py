@@ -454,44 +454,26 @@ def safe_filename(raw: str | None, *, limit: int = 200) -> str:
 # --------------------------------------------------------------------------- isolation
 
 
-def inspect_pdf_isolated(
-    data: bytes,
-    *,
-    max_pages: int,
-    timeout_s: float = INSPECT_TIMEOUT_S,
-    allow_image_pages: bool = False,
-) -> int:
-    """The page count, or UploadRejected, from `web.pdf_probe.inspect` in a child process; a crash
-    is "unreadable", a check stopped at `timeout_s` "too_slow".
-
-    Cheap checks (empty, magic bytes) run here first so obvious junk never starts a child.
-    Costs about 0.1 s per upload. Call it from a worker thread, not the event loop.
-    """
-    return inspect_pdf_detail(
-        data, max_pages=max_pages, timeout_s=timeout_s, allow_image_pages=allow_image_pages
-    )[0]
-
-
 def inspect_pdf_detail(
     data: bytes,
     *,
     max_pages: int,
     timeout_s: float = INSPECT_TIMEOUT_S,
     allow_image_pages: bool = False,
-    count_image_pages: bool = False,
 ) -> tuple[int, ImagePageCount]:
-    """`(pages, image_pages)`: `inspect_pdf_isolated` and, when `allow_image_pages` (the person
-    asked for scanned and handwritten pages to be converted) or `count_image_pages` (the
-    deployment offers to read them), how many pages the probe found the image page pass would
-    read, by kind, "at least" when some page's drawings were not analysed
-    (`page_type.ImagePageCount`; none without either)."""
-    return _probe(
-        data,
-        max_pages=max_pages,
-        timeout_s=timeout_s,
-        allow_image_pages=allow_image_pages,
-        count_image_pages=count_image_pages,
-    )
+    """`(pages, image_pages)`, or UploadRejected, from `web.pdf_probe.inspect` in a child
+    process; a crash is "unreadable", a check stopped at `timeout_s` "too_slow". With
+    `allow_image_pages` (the deployment reads scanned and handwritten pages), `image_pages` is how
+    many pages the probe found the image page pass would read (`page_type.ImagePageCount`; none
+    without).
+
+    Cheap checks (empty, magic bytes) run here first so obvious junk never starts a child.
+    Costs about 0.1 s per upload. Call it from a worker thread, not the event loop."""
+    _pdf_or_reject(data)
+    out = _run_child([str(max_pages), *_page_words(allow_image_pages)], data, timeout_s)
+    lines = out.decode("utf-8", "replace").strip().splitlines()
+    answer = _answer(lines[-1].encode() if lines else b"")
+    return answer["pages"], _image_pages(answer)
 
 
 def inspect_upload(
@@ -500,7 +482,6 @@ def inspect_upload(
     max_pages: int,
     timeout_s: float = INSPECT_TIMEOUT_S,
     allow_image_pages: bool = False,
-    count_image_pages: bool = False,
     max_bytes: int | None = None,
 ) -> tuple[int, ImagePageCount, bytes]:
     """`inspect_pdf_detail` for an upload, and the upload's bytes: the PDF as MuPDF may run it
@@ -518,7 +499,7 @@ def inspect_upload(
             str(max_pages),
             str(len(data)),
             "-" if max_bytes is None else str(max_bytes),
-            *_page_words(allow_image_pages, count_image_pages),
+            *_page_words(allow_image_pages),
         ],
         data,
         timeout_s,
@@ -752,27 +733,9 @@ def _pdf_or_reject(data: bytes) -> None:
         raise UploadRejected("not_pdf")
 
 
-def _page_words(allow_image_pages: bool, count_image_pages: bool) -> list[str]:
+def _page_words(allow_image_pages: bool) -> list[str]:
     """What the child is told of scanned and handwritten pages (`pdf_probe`, module text)."""
-    return ["image_pages"] if allow_image_pages else ["count"] if count_image_pages else []
-
-
-def _probe(
-    data: bytes,
-    *,
-    max_pages: int,
-    timeout_s: float,
-    allow_image_pages: bool,
-    count_image_pages: bool,
-) -> tuple[int, ImagePageCount]:
-    """The probe child's answer, `(pages, image_pages)`. Raises `UploadRejected`."""
-    _pdf_or_reject(data)
-    out = _run_child(
-        [str(max_pages), *_page_words(allow_image_pages, count_image_pages)], data, timeout_s
-    )
-    lines = out.decode("utf-8", "replace").strip().splitlines()
-    answer = _answer(lines[-1].encode() if lines else b"")
-    return answer["pages"], _image_pages(answer)
+    return ["image_pages"] if allow_image_pages else []
 
 
 def _image_pages(answer: dict) -> ImagePageCount:

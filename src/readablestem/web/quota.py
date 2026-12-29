@@ -16,7 +16,7 @@ must not depend on whether it could. This gives no way to retry without bound: t
 accepted upload for the per-person rate rule (`web.abuse` `upload_user`, 15 or 60 in 10
 minutes by tier; only a refusal in the request gives that count back), and such a file is not
 offered "Try again". Running the same job again counts nothing: "Try again", "Convert it again"
-and "Convert the remaining pages" (`web.retry`) send no new file, and the file's pages were
+and "Convert the missing items" (`web.retry`) send no new file, and the file's pages were
 counted when it was uploaded; each is bounded by the job's own spend caps and by the tries or
 versions it is offered for.
 
@@ -50,14 +50,12 @@ logger = logging.getLogger(__name__)
 
 # The rule, in a few words for every page that shows an allowance; no page types it again. It
 # says what the code does and no more: a document canceled before a worker began it gives its
-# pages back on the day of the upload (`give_back_pages`, `routes.jobs.cancel_job`), and so does
-# one the conversion stopped because every page is a scan or handwriting
-# (`worker.Worker._give_back_pages`); a canceled one a worker began, a deleted one and any other
-# failed one give nothing back.
+# pages back on the day of the upload (`give_back_pages`, `routes.jobs.cancel_job`); a canceled
+# one a worker began, a deleted one and a failed one give nothing back. (Where scans are not read,
+# a file of only scans does: `worker.Worker._give_back_pages`.)
 PAGES_RULE = (
     "Pages count when you upload. They are returned the same day if you cancel before the "
-    "conversion starts, or if the PDF turns out to be only scans or handwriting. Other failed or "
-    "deleted documents still count."
+    "conversion starts. Failed or deleted documents still count."
 )
 
 
@@ -78,12 +76,22 @@ def allowance_phrase(
     return text
 
 
-def covered_phrase(covered: int) -> str:
-    """What a new account's share of the day's money still pays for, said before the page limit:
-    it runs out long before the pages do. `covered`: `deps.pages_covered`."""
-    return (
-        f"You can convert about {covered} more {'page' if covered == 1 else 'pages'} today, fewer "
-        "if they are dense with equations."
+def pages_today(
+    covered: int | None, quota: int | None, left: int | None, resets_at: str | Markup
+) -> str:
+    """How many pages a person can still convert today, as the one number that ends first: what a
+    new account's share of the day's money still pays for (`covered`: `deps.pages_covered`), or
+    the page limit (`left` of `quota`), with its rule."""
+    if covered is not None and (left is None or covered < left):
+        pages = "no more pages" if not covered else "about 1 more page"
+        if covered > 1:
+            pages = f"about {covered} more pages"
+        dense = ", fewer if they are dense with equations" if covered > 1 else ""
+        return Markup("You can convert {} today{}. Resets {}.").format(pages, dense, resets_at)
+    if quota is None or left is None:
+        return "No limit set."
+    return Markup("{} {}").format(
+        allowance_phrase(quota - left, quota, "page", resets_at), PAGES_RULE
     )
 
 
@@ -94,7 +102,7 @@ def part_read_today(pages: int, covered: int | None, resets_at: str | Markup) ->
         return ""
     return Markup(
         "About {} of these {} pages can be converted today. The others stay in the file as "
-        "pictures, and you can convert them after {}."
+        "pictures until you convert more of them, from {}."
     ).format(covered, pages, resets_at)
 
 

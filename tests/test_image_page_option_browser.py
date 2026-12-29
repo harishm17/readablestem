@@ -1,7 +1,5 @@
-"""The upload option "Convert scanned or handwritten pages" in a real browser (Playwright
-Chromium; ADR 0007): the form with and without the offer, the refusal that points to it, the job
-and the review screen of a converted scan, with axe-core (WCAG 2.2 AA and best practice, moderate
-and above), reflow at 320 CSS px, and the keyboard.
+"""A converted scan in a real browser (Playwright Chromium; ADR 0007): its job page and its
+review screens, with axe-core (WCAG 2.2 AA and best practice, moderate and above).
 
 Run with: uv run pytest -m browser tests/test_image_page_option_browser.py
 """
@@ -27,7 +25,6 @@ sync_api = pytest.importorskip("playwright.sync_api")
 
 DESKTOP = {"width": 1440, "height": 900}
 STRICT = {"moderate", "serious", "critical"}
-OFFER = "Convert scanned or handwritten pages"
 PAGE = {
     "blocks": [
         block("heading", level=1, runs=[text("Motion in one dimension")], y0=40, y1=80),
@@ -98,21 +95,18 @@ def strict_axe(page, axe_source: str) -> list[dict]:
     return [v for v in results["violations"] if v["impact"] in STRICT]
 
 
-def upload(page, site, *, ask: bool) -> None:
+def upload(page, site) -> None:
     page.goto(f"{site.base}/app")
     page.locator("#pdf").set_input_files(
         files=[{"name": "notes.pdf", "mimeType": "application/pdf", "buffer": SCAN}]
     )
-    if ask:
-        page.locator("#upload-options > summary").click()  # the options are one line until opened
-        page.get_by_label(OFFER).check()
     page.get_by_role("button", name="Upload and convert").click()
 
 
 @pytest.fixture(scope="module")
 def job(site, browser) -> str:
     context, page = open_page(browser, site)
-    upload(page, site, ask=True)
+    upload(page, site)
     page.wait_for_url(f"{site.base}/jobs/*")
     job_id = page.url.rsplit("/", 1)[-1]
     context.close()
@@ -120,24 +114,7 @@ def job(site, browser) -> str:
     return job_id
 
 
-# ------------------------------------------------------------------------------- the form
-
-
-def test_the_option_is_a_labelled_unchecked_checkbox_with_its_explanation(browser, site):
-    context, page = open_page(browser, site)
-    page.goto(f"{site.base}/app")
-    page.locator("#upload-options > summary").click()  # the options are one line until opened
-    box = page.get_by_label(OFFER)
-    assert box.count() == 1 and not box.is_checked()
-    described = box.get_attribute("aria-describedby")
-    assert described and page.locator(f"#{described}").inner_text().strip()
-    context.close()
-
-
-# ------------------------------------------------------------------------------ the answers
-
-
-def test_a_scan_with_the_option_becomes_a_job_that_passes_axe(browser, site, axe_source, job):
+def test_a_scan_becomes_a_job_that_passes_axe(browser, site, axe_source, job):
     context, page = open_page(browser, site)
     page.goto(f"{site.base}/jobs/{job}")
     found = strict_axe(page, axe_source)

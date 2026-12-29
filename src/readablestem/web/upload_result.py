@@ -34,7 +34,6 @@ FIELDS = (
     "left",
     "retry_after",
     "office",
-    "scans",
 )
 
 
@@ -60,7 +59,10 @@ def load(
     """The outcomes stored under `result_id` when they are this person's and not past their
     time; else None (the same answer for someone else's, a missing and an old one)."""
     row = _row(session, user_id, result_id, now)
-    return None if row is None else [dict(item) for item in row.items]
+    if row is None:
+        return None
+    # (a row from an older release may hold a field that is gone)
+    return [{key: item[key] for key in FIELDS if key in item} for item in row.items]
 
 
 def stored_id(

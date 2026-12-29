@@ -150,6 +150,7 @@ from readablestem.web import (
     older_facts,
     outcome,
     provider_health,
+    retention,
     states,
     step_facts,
 )
@@ -251,7 +252,7 @@ _CODE = re.compile(r"^[a-z][a-z0-9_]{0,47}$")
 # Float sums of many small costs drift by ~1e-16; this keeps an exact fit under a cap.
 _EPSILON = 1e-9
 # Codes a finished (DONE) job can carry; see `result_outcome`.
-BUDGET_STOPS = frozenset({"budget_daily", "budget_job_usd", "budget_job_calls"})
+BUDGET_STOPS = states.RETRYABLE_STOPS | states.LIMIT_STOPS
 SCANNED_PAGES = "scanned_pages"  # before page types: some pages were only scanned images
 PAGES_NOT_CONVERTED = "pages_not_converted"
 # Live progress is written to the job row at most this often (seconds), apart from a
@@ -404,8 +405,8 @@ def job_caps(settings: Settings, page_count: int, image_pages: bool = False) -> 
     limit on figures per page) could use a long document's whole allowance, and a user's
     daily page quota would not bound what they can spend in a day.
 
-    A job that asked for its scanned and handwritten pages to be converted (`Job.image_pages`,
-    ADR 0007) reads them with the main model, which costs several times a typed page: its dollar
+    A document that may have scanned or handwritten pages (`Job.image_pages`, ADR 0007) costs
+    several times a typed one, since the main model reads them: its dollar
     cap is `IMAGE_PAGES_USD_PER_PAGE` a page of the document, at most `IMAGE_PAGES_MAX_USD_PER_JOB`,
     when that is more than the ordinary cap. The daily cap and the open-tier pool still bound the
     spend as they do any job's (`_guard_for`).
@@ -1551,6 +1552,8 @@ class Worker:
             job.pages_done = job.page_count
             job.status = JobStatus.DONE
             job.error_code = code
+            if job.before_run is not None:  # more of a finished document was converted
+                retention.restart_clock(job, self.settings, self.clock())
             job.before_run = None  # the file from before this run is replaced, in this commit
             attempt.facts = self._facts(attempt, job, output)
             if attempt.facts is not None:
@@ -1888,14 +1891,15 @@ class Worker:
     ) -> Earlier | None:
         """The result whose decisions this one inherits, with its crops, or None.
 
-        A job being tried again inherits from its own earlier result (T3-1: the decisions
-        made on a partly converted document survive "Convert the missing items"). Else the
+        A job converted again inherits from its own earlier result, which it has until the new
+        one is stored (T3-1: the decisions made on a partly converted document survive "Convert
+        the missing items"). Else the
         earlier version the upload said it revises (T3-2, `web.carry`), if it is still the
         owner's, finished and not past its deletion time. When it is not (deleted, or past
         its time, while this one waited or converted) the snapshot taken at the upload is
         used (`web.carry_snapshot`); it is removed here either way, its use being over, unless
         `keep_snapshot` (a look ahead of the store, `_compare_ahead`)."""
-        if (job.retries or job.rerun_version) and job.result_json:
+        if job.result_json:
             source, own = job, True
         elif job.revises_job_id:
             source, own = session.get(Job, job.revises_job_id), False

@@ -96,7 +96,7 @@ QUEUE_LATE_S = 30 * 60
 FAILURES_PER_HOUR = 3
 # Stops on our side, not the file's: the retryable ones without the day's budget (a cap the
 # owner set, said on `/status`, not a fault).
-OUR_SIDE_FAILURES = states.RETRYABLE_FAILURES - {"budget_daily"}
+OUR_SIDE_FAILURES = states.RETRYABLE_FAILURES - states.RETRYABLE_STOPS
 
 
 def queue_numbers(ctx: AppContext) -> dict[str, int]:

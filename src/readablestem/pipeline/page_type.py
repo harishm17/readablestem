@@ -2705,23 +2705,9 @@ class ImagePageCount:
         return self.scanned + self.handwritten + self.unread
 
     @property
-    def at_least(self) -> bool:
-        return self.unanalysed > 0
-
-    @property
     def possible(self) -> bool:
         """The document may have such a page: one was found, or one could not be told."""
         return self.found > 0 or self.unanalysed > 0
-
-    @property
-    def words(self) -> str:
-        """The count as a sentence says it: "3", or "at least 3"."""
-        return f"at least {self.found}" if self.at_least else str(self.found)
-
-    def mostly(self, pages: int) -> bool:
-        """More than half of a file's `pages` are pages the image page pass reads (WS7.8): the
-        upload says so, as a choice, before it converts anything."""
-        return pages > 0 and self.found * 2 > pages
 
 
 def count_image_pages(pages: Iterable[PageTypeResult | PageType]) -> ImagePageCount:

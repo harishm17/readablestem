@@ -95,7 +95,6 @@ NEEDS: dict[tuple[str, str], str] = {
     ("GET", "/jobs/{job_id}/delete"): "owner",
     ("POST", "/jobs/{job_id}/delete"): "owner",
     ("POST", "/jobs/{job_id}/retry"): "owner",
-    ("POST", "/jobs/{job_id}/read-pages"): "owner",
     ("POST", "/jobs/{job_id}/cancel"): "owner",
     ("POST", "/jobs/{job_id}/language"): "owner",
     ("POST", "/jobs/{job_id}/cut-off"): "owner",

@@ -1,5 +1,26 @@
 # Changelog
 
+## Unreleased
+
+- Scanned and handwritten pages are always read, like typed ones. There is no box to check, no file held for a
+  question and no "Read the pages" button; the finished page still says it was read from a picture. A file that
+  waited for that question keeps its page and can be converted from it. `readablestem convert` reads them too
+  (`FEATURE_IMAGE_PAGES=false` turns it off).
+- An equation set on its own line inside a list item or a paragraph keeps only its own characters from the PDF, or
+  none, so a correct edit of it is no longer refused and the review no longer says that text is missing.
+- A long file on a new account can be continued on as many days as it needs: a stop for the day's limit uses none
+  of the three tries. It says that the account's own limit was reached, and the time until the document is deleted
+  starts again when more of it is converted.
+- Edits made by hand stay when a document stopped by the day's limit, or canceled, is continued.
+- "This equation could not be checked automatically" is no longer said of an equation on a page with its own text.
+- One wrong file among several no longer stops the others: they are sent, and it is named with the reason.
+- After an upload of several files, the next step is first the file that waits for its pages.
+- The exam choice is only asked about in a file with a described figure. The page reader's notes stand beside their
+  page and are no longer things to do, except values estimated from a chart. The language is asked only when it was
+  not detected, or the text is in several.
+- Today's pages are one number everywhere: the limit that ends first. The page for accessibility offices states it.
+- The sample says what it holds and offers "Compare with the PDF".
+
 ## Pipeline 0.5.45, render 21, speech 12 (2026-12-28): whole files read from start to end
 
 - The lines of one worked equation are “line 1, line 2”, no longer “row 1, row 2”, so a derivation does not

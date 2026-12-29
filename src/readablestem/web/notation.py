@@ -547,9 +547,8 @@ def conversion_options(
 ) -> ConversionOptions | None:
     """The job's run options: its course notation (when the feature is on and the course
     has entries), its exam choice (`Job.exam_mode`, the upload form's box), its language
-    (`Job.language`, the form's select) and whether its
-    scanned and handwritten pages are converted (`Job.image_pages`, the form's other box; the
-    feature flag only offers it, so a job that did not ask for it never has it). None when
+    (`Job.language`, the form's select). Scanned and handwritten pages are always read where the
+    deployment reads them (`FEATURE_IMAGE_PAGES`, ADR 0007). None when
     the job has neither a course, nor an exam, nor a language, and the settings' own flags are
     what it needs. `held`: the session the caller has open, if it has one (`db.read_scope`)."""
     from readablestem.web.db import read_scope
@@ -560,26 +559,18 @@ def conversion_options(
             return None
         exam = bool(job.exam_mode)
         chosen = job.language or None
-        image_pages = settings.image_pages_for(job.image_pages)
         found: list[NotationEntry] = []
         if job.course_id is not None:
             course = owned_course(session, job.course_id, job.user_id)
             if course is not None:
                 found = notation_entries(course.notation)
-    if (
-        not found
-        and not exam
-        and not chosen
-        and not image_pages
-        and not settings.feature_image_pages
-    ):
+    if not found and not exam and not chosen and not settings.feature_image_pages:
         return None
     options = ConversionOptions.from_settings(settings)
     return options.model_copy(
         update={
             "notation": found,
             "exam_mode": exam,
-            "image_pages": image_pages,
             "language": chosen,
         }
     )

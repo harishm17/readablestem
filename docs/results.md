@@ -241,8 +241,8 @@ reproduces every number but one axe-core count. The recording is not committed
 
 ## Scanned and handwritten pages, converted on request (2026-10-21)
 
-Behind an option on the upload form ("Convert scanned or handwritten pages", offered when the
-server sets `FEATURE_IMAGE_PAGES`), each scanned or handwritten page is read from its picture by
+Behind an option on the upload form when this was measured (since 2026-12-29 every such page is
+read, [ADR 0007](decisions/0007-image-pages.md)), each scanned or handwritten page is read from its picture by
 one call to the main model (`claude-opus-5-5` when this was measured); its equations are read again from a cut of their
 place on the page, every equation and table is a decision for the instructor, and the original page
 is kept in the file for checking. The numbers, which are not the ones above (different documents and

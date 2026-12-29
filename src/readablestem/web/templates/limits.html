@@ -36,10 +36,8 @@
     quality has not been measured, so read them. For an exam, check the exam box so descriptions leave out
     the answers.</dd></div>
   {% if image_pages_on %}
-  <div><dt>Scans and handwriting</dt><dd>Converted only when you check “Convert scanned or handwritten pages”.
-    Nothing in the PDF can confirm what was read, so compare each such page with the original.
-    {% include "_handwriting_accuracy.html" %} {{ scan_page_limit }} Without the check, these pages stay as
-    pictures, marked “Not converted”, and a PDF made only of them is refused.</dd></div>
+  <div><dt>Scans and handwriting</dt><dd>Read from a picture of the page. Nothing in the PDF can confirm what was
+    read, so compare each such page with the original. <a href="#accuracy">Results on 40 such pages</a>.</dd></div>
   {% else %}
   <div><dt>Scans and handwriting</dt><dd>Not converted. Each such page stays a picture, marked “Not converted”, and
     a PDF made only of them is refused.</dd></div>
