@@ -2329,7 +2329,7 @@ is `convert_isolated`, which has `convert_pdf`'s signature.
   This begins at the signal and does not wait for the requests under way (`GRACEFUL_SHUTDOWN_S`).
   The model requests already sent are paid for, so the process then waits for them, at most until 25 s after
   the signal (`ANSWERS_WAIT_S`): each hold on the job's row is replaced by what the request cost, and an answer about a whole
-  page is kept for the job (`DbStepCache.keep_late`) unless the job was deleted, canceled or finished
+  page is kept for the job (`DbStepCache.keep_late`) unless the job was deleted or has ended
   meanwhile. The next attempt looks in the database once more before it asks a question, so it finds what
   came after it began. A request not answered by then keeps its whole hold on the row and is asked again.
 - *Cost.* A fresh process per job, so its start and imports are paid by every job (a fresh

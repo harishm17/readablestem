@@ -296,8 +296,8 @@ class DbStepCache:
     def keep_late(self, key: str, row: dict) -> None:
         """Keep an answer that arrived after its conversion was stopped, for the attempt that
         takes the job over. Only while the job is waiting or being converted (one that was
-        deleted, canceled or finished meanwhile gets nothing), and never over a record that is
-        there already."""
+        deleted or has ended meanwhile gets nothing), and never over a record that is there
+        already."""
         slot = _slot(key)
         try:
             with session_scope(self._factory) as session:

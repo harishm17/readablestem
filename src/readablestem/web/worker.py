@@ -1030,7 +1030,6 @@ class Worker:
         self,
         claim: Claim,
         prior_usd: float,
-        prior_held_usd: float,
         prior_calls: int,
         page_count: int,
         pool: str | None = None,
@@ -1038,6 +1037,7 @@ class Worker:
         user_id: str | None = None,
         base_usd: float = 0.0,
         base_calls: int = 0,
+        prior_held_usd: float = 0.0,
     ) -> _Attempt:
         # The caps count from `base_*`: what the job had spent when a re-run after a new
         # version began (`Job.cap_base_usd`, `web.retry.start`); 0 for any other run.
@@ -1331,7 +1331,6 @@ class Worker:
         attempt = self._start_attempt(
             claim,
             float(job.cost_usd or 0.0),
-            float(job.held_usd or 0.0),
             int(job.model_calls or 0),
             page_count,
             pool,
@@ -1339,6 +1338,7 @@ class Worker:
             job.user_id,
             float(job.cap_base_usd or 0.0),
             int(job.cap_base_calls or 0),
+            float(job.held_usd or 0.0),
         )
         if pdf is None:
             return self._finish_failed(attempt, "upload_missing")
