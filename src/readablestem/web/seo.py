@@ -91,7 +91,7 @@ GUIDES = (
     Guide(
         COMPARE_GUIDE,
         "Choosing a tool for STEM course files",
-        "ReadableSTEM, Mathpix, Aelira, chatbots and LaTeXML: which one fits the file you have.",
+        "ReadableSTEM, Mathpix, Aelira and LaTeXML: which one fits the file you have.",
     ),
 )
 _T = "src/readablestem/web/templates/"
@@ -191,7 +191,7 @@ PUBLIC_PAGES = (
     PublicPage(
         COMPARE_GUIDE,
         "Choosing a tool for STEM course files",
-        "ReadableSTEM, Mathpix, Aelira, chatbots and LaTeXML: what each takes in and gives "
+        "ReadableSTEM, Mathpix, Aelira and LaTeXML: what each takes in and gives "
         "back, from each project's own documentation",
         (_T + "guide_compare.html",),
         "2026-10-28",
@@ -301,8 +301,8 @@ def llms_txt(site: str, sign_in: str) -> str:
         "## Evidence",
         "",
         f"- [Finished pages]({SOURCE_URL}/blob/main/docs/eval-whole-pages.md): the December 2026 "
-        "tests: a serious error on 23 of 840 typed pages, graded by AI models, and no clear "
-        "difference from a current chatbot in two tests",
+        "tests: 817 of 840 typed pages had no error that would mislead a student, graded by AI "
+        "models",
         f"- [PROOF.md]({PROOF_URL}): the first pre-registered evaluation, on held-out documents",
         "",
         "## Source and author",

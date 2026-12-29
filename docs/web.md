@@ -3292,7 +3292,8 @@ decision (`image_page.*`) are kept next to the new checks of the changed LaTeX.
 
 `DESIGN.md` records the visual system; `/style` (dev and test only) shows every component. A public
 page sets `body.mode-read`. `_contents.html` is the "On this page" list of the long ones: each page
-names its own headings' ids there, so an id and its entry change together.
+names its own headings' ids there, so an id and its entry change together. On a phone the list is one
+closed row (`<details>`); from 40 rem the stylesheet shows it open, with no control.
 
 **The stored demo** is three committed files in `web/demo/`: `report.json` (the result),
 `index.html` (the page) and `source.pdf`. `/demo`, `/demo/listen`, `/demo/compare`, the sample

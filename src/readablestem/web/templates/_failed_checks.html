@@ -1,0 +1,17 @@
+{# Audiences: owner, reviewer #}
+{# What a structure check found that a person can still act on (web/failed_checks.py), above the
+   download: a link to the place and one line on why. Nothing when no check asks for anything.
+   The whole list of failed checks is in "Conversion details". #}
+{% macro failed_checks(job_id, lines, can_review) %}
+{% set open = lines|selectattr("ask")|list %}
+{% if open %}
+<ul class="need-list need-rows" id="checks-open" aria-label="Before you download">
+  {% for line in open %}
+  <li>{% if not line.item %}<a class="act" href="#checks-heading">{{ line.ask }}</a>
+    {%- elif can_review %}<a class="act" href="/jobs/{{ job_id }}/review?item={{ line.item|urlencode }}">{{ line.ask }}</a>
+    {%- else %}<strong>{{ line.ask }}</strong>{% endif %}
+    <span class="hint">{{ line.hint }}</span></li>
+  {% endfor %}
+</ul>
+{% endif %}
+{% endmacro %}

@@ -19,7 +19,7 @@
 <p class="lede">Pages of <a href="{{ shown.credit.page_url }}">{{ shown.credit.page_title }}</a>, from the OpenStax
   textbook <cite>{{ shown.credit.book_title }}</cite>.</p>
 <ul class="actions">
-  <li><a href="#pages">See the pages side by side</a></li>
+  {% if shown.pages %}<li><a href="#page-{{ shown.pages[0].number }}">See the first PDF page and its web page</a></li>{% endif %}
   <li><a href="/demo">Read the whole web page</a></li>
   <li><a href="/demo/listen">Listen to it</a></li>
 </ul>
@@ -82,7 +82,7 @@
 <h2 id="credit">Source and license</h2>
 <p>“{{ shown.credit.page_title }}” is from <cite>{{ shown.credit.book_title }}</cite> by {{ shown.credit.authors }},
   published by OpenStax under the
-  <a href="{{ shown.credit.license_url }}">{{ shown.credit.license_name }}</a> (CC BY 4.0).
+  <a href="{{ shown.credit.license_url }}">{{ shown.credit.license_name }}</a> (CC&nbsp;BY&nbsp;4.0).
   Access for free at <a href="{{ shown.credit.page_url }}">openstax.org</a>. ReadableSTEM is not
   affiliated with or endorsed by OpenStax.</p>
 <p><strong>Changes.</strong> This project printed the web page to <a href="/demo/source.pdf">a PDF</a>, and
