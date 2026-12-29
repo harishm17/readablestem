@@ -673,9 +673,7 @@ not the PDF's is still flagged.
   `Element.equation_label` when that is empty. `f(1)` at the end of a formula has neither the
   separator nor the gap.
 - **Styles** (no note, like `restyle_bold_italic`). A capital the glyphs draw in an RSFS or EUSM face
-  (`GlyphContext.scr`) is written `\mathscr`, CMSY's stay `\mathcal`; and a table's math cell
-  gets `restyle_bold_italic` against the PDF cell it stands on (`table_step.restyle_cells`), as the
-  crop path always had: `\bm g` in a cell was `\mathbf{g}`.
+  (`GlyphContext.scr`) is written `\mathscr`, CMSY's stay `\mathcal`.
 
 ### Edges and faces the reading gets from the text layer
 
@@ -1177,35 +1175,11 @@ is a warning (`speech.generated`, code `speech_failed`), not an error, but it as
 (`NOTHING_MADE`, like `speech_empty`): an equation with no reading may be one a screen reader
 cannot say either, so a person looks at it.
 
-## Table step
+## Tables
 
-`pipeline/table_step.py` (`rebuild`, prompt `table.md`); the
-full description is in [tables.md](tables.md). In short:
-
-- Same shape as equations: the main model reads the crop first (the cheap model is the
-  router's fallback on API errors, and its answer asks: `fallback_not_reread`). Spend goes
-  through the same `JobBudget` reservations; `BudgetExceeded` propagates.
-- The answer is rows of cells (text, LaTeX for math cells, header flags, spans), placed
-  as HTML places them. The PDF's own words for the table are not sent to the model: they
-  are the input of the checks, as an equation's text layer is.
-- Checks: the grid and its headers (`grid_problems`, no header at all); agreement with
-  the local grid from detection (rows x columns, merged cells); the cell-text bijection
-  (the words, numbers and meaningful symbols of the text cells equal the PDF's words,
-  row by row when the grids agree); math cells through the LaTeX and MathML validators
-  and this page's symbol, sign and style rules against the PDF glyphs in their place.
-- Tiers: every check passed -> ACCEPTED, none; only spacing or a cosmetic math style ->
-  ACCEPTED, optional; any other failure -> NEEDS_REVIEW, required;
-  not a data table -> the grid read from the PDF written as its text in reading order,
-  ACCEPTED with the note `written_as_text` (optional; ABSTAINED `not_data_table`,
-  required, when there is no such grid to write); not a data table but a grid of numbers
-  (half the cells below the first row hold a digit) -> the local grid with the header
-  rows layout found, NEEDS_REVIEW (`numbers_not_a_table`: written as text, the values would lose
-  their columns); no usable answer -> the local grid with
-  the header rows layout found (none: no header cell, a choice), NEEDS_REVIEW (or FAILED, image kept, without one). No model confidence: `Fix.confidence` is None.
-- Header policy: header rows from the top; row headers only for columns of non-empty,
-  non-numeric, distinct labels the model marked (leading ones, or a second label column
-  after data cells, written with headers/id); the caption only from layout's "Table N"
-  caption.
+A table is read with its page. `pipeline/table_step.py` turns the page reader's rows, and those of a
+table in a picture, into a grid and holds the checks: [tables.md](tables.md), "Grids and checks".
+No step asks a model about a table of its own.
 
 ## Comparing two readings
 

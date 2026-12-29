@@ -375,11 +375,11 @@ class TableGrid(BaseModel):
     itself (`TableCell.header`). `caption` is the "Table N ..." text found beside the
     table, None when there was none (never invented). `is_data` is False for a layout
     table (text arranged in boxes), which is not written as a data table. `source`:
-    "local" when built from the PDF's own words and drawn lines, "model" when the table
-    step's model answer was used.
+    "local" when built from the PDF's own words and drawn lines, "model" when a model
+    read it.
 
-    `header_source` says where the header rows and columns came from: "model" (the table
-    step's model marked the header cells), "layout" (the header rows the reader of the PDF
+    `header_source` says where the header rows and columns came from: "model" (the model
+    that read the table marked the header cells), "layout" (the header rows the reader of the PDF
     found itself: a ruled line under the row, a gap, a header the table reader marked),
     "source" (the Word or LaTeX file marks them), "reviewer" (a person chose them on the
     table card) or "none" (no header cell and no evidence for one: a person decides). None in

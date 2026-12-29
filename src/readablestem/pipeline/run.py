@@ -50,8 +50,7 @@ Design notes:
   the whole run (`pipeline.options.using`), so every step reads them with
   `options.current()`, pool threads included (each task runs in a copy of the context).
   They decide what the steps produce; the stored result alone decides the HTML.
-- Content features hook in here: TABLE elements go to
-  `table_step.rebuild` like equations and figures go to their steps; `stage_progress`
+- Content features hook in here: `stage_progress`
   receives `ProgressEvent`s; notices and source facts go on the result. The text pass
   (links, cross-references, the document and passage languages, coloured text counted) runs once
   after layout, before any step; it sets `lang`, `lang_source` and its own notices, and
@@ -146,7 +145,6 @@ from readablestem.pipeline import (
     second_look,
     slides,
     step_facts,
-    table_step,
     tagged,
     text_pass,
 )
@@ -609,14 +607,14 @@ class _Done:
     elapsed_ms: int
 
 
-def _step_for(kind: Kind) -> tuple[str, Callable[..., Fix]]:
+def _step_for(kind: Kind) -> Callable[..., Fix]:
     # Looked up at call time so tests (and the eval harness) can swap a step module's
     # function without touching this one.
     if kind is Kind.EQUATION:
-        return "equation", equation_step.transcribe
-    if kind is Kind.TABLE:
-        return "table", table_step.rebuild
-    return "figure", figure_step.describe
+        return equation_step.transcribe
+    if kind is Kind.FIGURE:
+        return figure_step.describe
+    raise ValueError(f"no step reads a {kind.value}")  # (a table's reader is the page reader)
 
 
 def _validated(fix: object, element: Element, calls: list[ModelCall]) -> Fix:
@@ -643,12 +641,12 @@ def _run_step(
     element = task.element
     if stop.fatal is not None:  # the run is failing; this result is never used
         return _Done(_failed(element, "internal_error"), 0)
-    step_name, step = _step_for(element.kind)
+    step_name = element.kind.value
     recorder = _StepClient(client)
     started = time.perf_counter()
     try:
         extra: dict[str, Any] = {"line_png": task.line_png} if task.line_png is not None else {}
-        fix = step(
+        fix = _step_for(element.kind)(
             element,
             task.png,
             client=recorder,
@@ -1102,7 +1100,6 @@ def _prompt_versions(fixes: list[Fix]) -> dict[str, str]:
     versions = {
         "equation": equation_step.PROMPT_VERSION,
         "figure": figure_step.PROMPT_VERSION,
-        "table": table_step.PROMPT_VERSION,
     }
     used: defaultdict[str, set[str]] = defaultdict(set)
     for fix in fixes:

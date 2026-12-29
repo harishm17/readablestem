@@ -30,7 +30,6 @@ from readablestem.core.types import (
     ConversionOptions,
     ConversionOutput,
     DocumentResult,
-    Kind,
     NotationEntry,
 )
 from readablestem.pipeline.html_checks import static_checks
@@ -96,9 +95,6 @@ def test_every_fixture_converts_with_every_feature_on(name):
     # The text pass ran: a language and where it came from; the job page's facts.
     assert result.lang and result.lang_source in {"pdf", "detected", "default"}
     assert result.source_facts is not None
-    assert "table" in result.prompt_versions or not any(
-        f.kind is Kind.TABLE and f.calls for f in result.fixes
-    )
 
 
 def test_links_cross_references_and_language_are_written():

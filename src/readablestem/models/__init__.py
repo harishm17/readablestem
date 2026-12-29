@@ -44,9 +44,7 @@ __all__ = [
 
 # What the offline client answers for each step. Every offline fix lands on the review screen
 # rather than passing as a real answer: an equation's confidence is under its bar, and a figure
-# is marked unsure. A table has no confidence: its one placeholder cell is not
-# the PDF's words, so the table step's checks make it a decision too. Steps without an
-# entry come back "refused".
+# is marked unsure. Steps without an entry come back "refused".
 OFFLINE_DEFAULTS: dict[str, dict | None] = {  # same shape as FakeVisionClient.defaults
     "equation": {"is_equation": True, "latex": "x", "confidence": 0.5},
     "figure": {
@@ -54,23 +52,6 @@ OFFLINE_DEFAULTS: dict[str, dict | None] = {  # same shape as FakeVisionClient.d
         "decorative": False,
         "alt": "Figure (offline placeholder)",
         "confidence": 0.5,
-    },
-    "table": {
-        "is_data_table": True,
-        "caption": "",
-        "rows": [
-            {
-                "cells": [
-                    {
-                        "text": "Table (offline placeholder)",
-                        "latex": "",
-                        "header": "col",
-                        "row_span": 1,
-                        "col_span": 1,
-                    }
-                ]
-            }
-        ],
     },
 }
 # The fields of a figure's first answer, outside an exam (`figure_step.FigureLongOutput`).

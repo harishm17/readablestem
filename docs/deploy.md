@@ -174,12 +174,11 @@ stays the hard stop.
 job cap below one call's reservation, or a daily cap below it. `readablestem ops
 launch-check` lists the softer problems too: a job cap a normal document comes near or a runaway would run far past (over
 25x), a daily cap under one job's cap or one user's quota, a quota (an invited one or a new account's) under one full-size
-document. The table step's reservation is $0.53 a call. The check (`ops/limits.py`) then
-refuses a `MAX_USD_PER_PAGE` under $0.53 and warns about a `MAX_USD_PER_JOB` under a 100-page
-document's cost plus one call's hold (near its cap a job's calls wait for the open holds to settle,
-so one is enough). `MAX_USD_PER_PAGE=2.20` (a one-page job
-then holds four calls at once; $0.53 would make its table and equation steps run one after
-another; the Claude default $1.00 holds one) goes with `MAX_USD_PER_JOB` at the default $6.00; the daily cap of $10 stays and the quota is 300 pages.
+document. The dearest single call holds $0.13 (a figure's long description on
+claude-opus-5-6). The check (`ops/limits.py`) refuses a `MAX_USD_PER_PAGE` under one call's hold and
+warns about a `MAX_USD_PER_JOB` under a 100-page document's cost plus one (near its cap a job's calls
+wait for the open holds to settle, so one is enough). `MAX_USD_PER_PAGE=2.20` goes with
+`MAX_USD_PER_JOB` at the default $6.00; the daily cap of $10 stays and the quota is 300 pages.
 
 To measure again: `uv run --env-file .env readablestem convert FILE.pdf --out out.html
 --max-usd 1.5 --fresh` (answers kept from an earlier run would cost nothing). The calls in flight each hold a reservation against

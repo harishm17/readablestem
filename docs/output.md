@@ -638,8 +638,8 @@ narrow screen; a table that may be wider than a 320 px screen
 (else "Untitled table"), so keyboard users can scroll it, as wide equations are. A proposal without
 a caption gets the element's "Table N" caption (layout took it out of the text). Any table
 that was not rebuilt keeps its image, flagged. Table CSS is added only to documents with
-a rebuilt table, so other documents are byte-for-byte what 0.3.0 wrote. The table step,
-its checks and the width estimate's calibration: [tables.md](tables.md).
+a rebuilt table, so other documents are byte-for-byte what 0.3.0 wrote. The grid,
+its checks and the width estimate: [tables.md](tables.md).
 
 ## Long descriptions and chart data
 

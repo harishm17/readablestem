@@ -99,7 +99,7 @@ converted reading. `clean_latex` itself does not convert: the proof applies it t
 arms' recorded LaTeX, whose numbers must not move.
 
 `read_latex` is the one entry on every path that takes LaTeX from a model or a person: the
-equation step, the table step (cells), the page reader
+equation step, a table's cells (`table_step`), the page reader
 (`page_reader_build`), the table HTML's words-and-formulas cells, and the review screen's edit box for an equation and for a
 table cell (`web.edit_check`). Each stores the converted LaTeX, so an edited `\ce{H2O}` is
 saved, shown and exported as `\text{H}_2\text{O}`. A `\ce` outside the subset stays as it is and
@@ -379,8 +379,7 @@ in git ([history.md](history.md)).
   for a reader (the group a bracket's script belongs to, an arrow as an operator) can lower them
   on gold made by the older converter. The chemistry score does not ("Accuracy"); the primary stays as registered.
 - **The prompt's one `\mathrm` example** (a state symbol with a concentration) is older than the
-  `\text` shape the converter now writes, and the table prompt (`models/prompts/table.md`) does
-  not teach `\ce`, though `table_step` expands it. A candidate that fixed both (and added states
+  `\text` shape the converter now writes. A candidate that fixed it (and added states
   with conditions, marks, the excited nuclide, half-reactions, couples and cell notation) was
   re-recorded on the dev sets and did not move chemically right (-0.5 points on 385 gold
   equations), so it is not in the prompts.

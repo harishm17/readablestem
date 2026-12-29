@@ -1,6 +1,6 @@
 """A table cell of words with maths in it, written as words and maths.
 
-The table step's model gives a maths cell as LaTeX for the whole cell, words in `\\text{...}`:
+The page reader gives a maths cell as LaTeX for the whole cell, words in `\\text{...}`:
 `\\text{Muon (}\\mu\\text{)}`, `\\text{Array of the Transverse Momenta } (p_{T}) \\text{ of the
 muons.}`.
 Written as one `<math>`, a sentence is read by a screen reader as maths, letter by letter or not at

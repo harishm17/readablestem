@@ -39,7 +39,6 @@ from readablestem.pipeline import (
     layout,
     page_order,
     run,
-    table_step,
 )
 from readablestem.pipeline.layout import LayoutError, page_facts
 from readablestem.pipeline.run import CONTEXT_CHARS, convert_pdf
@@ -279,7 +278,6 @@ def test_converts_a_document_end_to_end(fake):
     assert result.prompt_versions == {
         "equation": "equation-used",
         "figure": "figure-used",
-        "table": table_step.PROMPT_VERSION,  # declared: no table in this document
         "page_order": page_order.PROMPT_VERSION,  # asked of every page, as a job does
     }
     assert (result.title, result.lang) == ("Motion", "en")

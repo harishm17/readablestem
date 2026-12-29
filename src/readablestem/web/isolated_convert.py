@@ -149,7 +149,6 @@ _SCHEMA_MODULES = frozenset(
     for name in (
         "equation_step",
         "figure_step",
-        "table_step",
         "page_order",
     )
 )

@@ -456,7 +456,7 @@ CHECK_MESSAGES: dict[tuple[str, str], str] = {
         "The column of row labels could not be used as headers, because it comes after data "
         "cells. Check that each value can still be found by its row."
     ),
-    # The grid has the header rows the PDF's layout shows, or none (`table_step.layout_headers`):
+    # The grid has the header rows the PDF's layout shows, or none (older results only):
     # the sentence names no header, and `no_headers` asks for the choice when there is none.
     ("table.source", "local_grid"): (
         "The rows and columns of this table come from the PDF's own text. Compare them with the "

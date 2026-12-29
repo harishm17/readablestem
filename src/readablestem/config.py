@@ -30,7 +30,8 @@ PAGE_READER_MODEL = "claude-sonnet-5-6"
 # identity is verified, with smaller daily limits for those who were not invited.
 SignupMode = Literal["allowlist", "open"]
 Effort = Literal["low", "medium", "high", "xhigh", "max"]
-# The steps whose model can be set on its own (`Settings.anthropic_step_models`).
+# The steps whose model can be set on its own (`Settings.anthropic_step_models`). No step asks
+# for a "table" now: it stays a known name so that a setting that has it does not stop a start.
 ModelStep = Literal["equation", "figure", "table", "page_order", "page_reader", "second_look"]
 
 
@@ -87,7 +88,7 @@ class Settings(BaseSettings):
     figure_model_max_edge_px: int | None = Field(default=None, ge=256)
     # Seconds one model send may take, at least: a send that may write a long answer gets longer
     # (`models.base.send_timeout_s`: 30 s plus its output limit, thinking included, at 60 tokens a
-    # second; a table's 16,384 tokens get about 5 minutes).
+    # second; 16,384 tokens get about 5 minutes).
     model_timeout_s: float = Field(default=60.0, gt=0)
     model_max_retries: int = Field(default=2, ge=0, le=5)
     # How many equation, figure and table steps of one conversion run at once (model calls
