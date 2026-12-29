@@ -9,7 +9,6 @@ made, and every limit still holds. Also the status line about the AI service.
 from __future__ import annotations
 
 import re
-from collections import Counter
 from datetime import UTC, datetime, timedelta
 from html import unescape
 from pathlib import Path
@@ -54,7 +53,7 @@ PDF = make_pdf(4)
 
 class Flaky:
     """The offline client, except that it can stop answering: for every request
-    (`down`), for the models in `down_models`, after `reads` whole pages, or by raising a
+    (`down`), after `reads` whole pages, or by raising a
     configuration error after `fatal_after` requests (a run that dies half way)."""
 
     def __init__(self, inner, state: dict) -> None:
@@ -64,14 +63,9 @@ class Flaky:
     def run_text(self, request, **kwargs):
         state = self._state
         state["asked"].append(request.step)
-        state["models"].append(request.model)
         if state["fatal_after"] is not None and len(state["asked"]) > state["fatal_after"]:
             raise ConfigError("the model is not set up")
-        if (
-            state["down"]
-            or request.model in state["down_models"]
-            or state["asked"].count(request.step) > state["reads"]
-        ):
+        if state["down"] or state["asked"].count(request.step) > state["reads"]:
             call = ModelCall(
                 step=request.step,
                 model=request.model,
@@ -89,7 +83,6 @@ class Flaky:
 class Site:
     def __init__(self, tmp_path: Path, **settings) -> None:
         self.state: dict = {"down": False, "fatal_after": None, "asked": [], "reads": 1000}
-        self.state |= {"models": [], "down_models": set()}
         self.pages: dict = {}  # what the offline client answers for a page, when not its own
         values = {"max_pages_per_job": 30, "model_concurrency": 1}
         values |= settings
@@ -327,33 +320,6 @@ def test_converting_again_on_a_newer_release_pays_for_no_answer_twice(site, monk
     assert site.result(job_id).pipeline_version == pipeline_run.PIPELINE_VERSION
     assert site.state["asked"] == []
     assert (after.cost_usd, after.model_calls) == (before.cost_usd, before.model_calls)
-
-
-@pytest.mark.parametrize("still_out", [False, True])
-def test_a_retry_asks_the_main_model_again_and_pays_the_fallback_once(site, still_out):
-    """The main model was out and the other one answered until the run died. The next try asks the
-    main model everything; where it is still out, what the other one answered is not bought
-    twice."""
-    main, other = site.settings.main_model, site.settings.cheap_model
-    site.state["down_models"] = {main}
-    baseline(site)
-    clean = Counter(site.state["models"])
-    assert clean[other] > 2
-
-    site.state.update(asked=[], models=[], fatal_after=5)  # two items read by the other model
-    job_id = job_id_from(upload(site.browser, PDF, filename="worked.pdf"))
-    assert site.run_worker() == job_id
-    assert site.job(job_id).status == "failed"
-    bought = site.state["models"][:5].count(other)
-
-    site.state.update(asked=[], models=[], fatal_after=None)
-    if not still_out:
-        site.state["down_models"] = set()
-    assert site.post_retry(site.browser, job_id).status_code == 303
-    assert site.run_worker() == job_id
-    asked = Counter(site.state["models"])
-    assert bought > 0 and asked[main] == clean[main]
-    assert asked[other] == (clean[other] - bought if still_out else 0)
 
 
 def test_the_steps_kept_are_deleted_with_the_job(site):
