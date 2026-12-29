@@ -295,7 +295,8 @@ def test_ctrl_c_keeps_the_answers_already_paid_for(
     """The first press sends nothing new; the answer that is out is waited for and kept."""
 
     def press_then_answer():
-        signal.raise_signal(signal.SIGINT)  # (Python handles it on the main thread)
+        time.sleep(0.3)  # until the main thread waits for the answer, done with starting this one
+        os.kill(os.getpid(), signal.SIGINT)  # as a terminal does: to the process, not this thread
         until = time.monotonic() + 10
         while "already paid for" not in capfd.readouterr().err and time.monotonic() < until:
             time.sleep(0.01)

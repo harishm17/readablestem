@@ -159,6 +159,14 @@ class StoppableGuard(InMemorySpendGuard):
         return len(self._held)  # (no lock: the signal may have come while this thread had it)
 
 
+def _say(text: str) -> None:
+    """A line on stderr. Not by `print`: the signal may have come in the middle of one. In a pipe
+    (`2>&1 | tee log`) the reader may have ended by the same Ctrl+C: this command still has to end
+    by the signal, or a loop over files goes on to the next."""
+    with contextlib.suppress(OSError):
+        os.write(2, f"{text}\n".encode())
+
+
 @contextlib.contextmanager
 def ends_on_ctrl_c(guard: StoppableGuard, kept: KeptAnswers) -> Generator[None]:
     """Ctrl+C within the block, as the module says. The command then ends by the signal itself, as
@@ -169,9 +177,7 @@ def ends_on_ctrl_c(guard: StoppableGuard, kept: KeptAnswers) -> Generator[None]:
         guard.stopping = kept.closed = True
         if waiting := guard.in_flight():
             answers = "1 answer that is" if waiting == 1 else f"{waiting} answers that are"
-            # (Not `print`: the signal may have come in the middle of one.)
-            text = f"\nStopping: waiting for {answers} already paid for. Ctrl+C again stops now.\n"
-            os.write(2, text.encode())
+            _say(f"\nStopping: waiting for {answers} already paid for. Ctrl+C again stops now.")
         raise KeyboardInterrupt
 
     before = signal.getsignal(signal.SIGINT)
@@ -182,10 +188,9 @@ def ends_on_ctrl_c(guard: StoppableGuard, kept: KeptAnswers) -> Generator[None]:
     finally:
         signal.signal(signal.SIGINT, before)
         if guard.stopping:
-            print(
+            _say(
                 f"Stopped. Paid ${guard.spent_usd():.4f}. New answers kept for the next run: "
-                f"{kept.written}.",
-                file=sys.stderr,
+                f"{kept.written}."
             )
             sys.excepthook = lambda *_: None  # (the line above says it, not a traceback)
             raise KeyboardInterrupt

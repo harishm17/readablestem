@@ -2180,7 +2180,7 @@ Each answer of the model that a real run could use is kept in a file of its own
 which only you can read. The files hold the document's text; the next `convert` deletes those older
 than 7 days. A later run that asks the same question gets the kept answer and pays nothing for it:
 "Cost" and "Model calls" are this run's own, and a line "Kept" says what the answers used again had
-cost (the JSON report's `stats` count both). Another model, setting or prompt is another question.
+cost (the JSON report's `stats` count both). A line "Answers" names the folder of the new ones. Another model, setting or prompt is another question.
 `--fresh` asks for everything again and keeps the new answers; `--fake` keeps and reads none. Ctrl+C
 sends no new request, waits for the answers already paid for, keeps them and ends with exit status
 130; a second Ctrl+C ends the command at once.

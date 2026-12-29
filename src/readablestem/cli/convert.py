@@ -274,6 +274,7 @@ def _print_summary(
     cap_usd: float,
     concurrency: int,
 ) -> None:
+    from readablestem.cli.kept_answers import KEPT_DAYS
     from readablestem.core.types import Kind
 
     result, stats = output.result, output.result.stats
@@ -300,6 +301,11 @@ def _print_summary(
         print(
             f"Kept:        {kept.reused} answer{'' if kept.reused == 1 else 's'} of earlier runs "
             f"used again, which had cost ${kept.reused_usd:.4f} (--fresh asks again)"
+        )
+    if kept.written:
+        print(
+            f"Answers:     {kept.written} new, kept in {kept.folder} (they hold the document's "
+            f"text; a convert after {KEPT_DAYS} days deletes them)"
         )
     print(f"Time:        {stats.latency_ms / 1000:.1f} s")
     reasons = [f.reason or "" for f in result.fixes]

@@ -193,7 +193,7 @@ then holds four calls at once; $0.53 would make its table and equation steps run
 another; the Claude default $1.00 holds one) goes with `MAX_USD_PER_JOB` at the default $6.00; the daily cap of $10 stays and the quota is 300 pages.
 
 To measure again: `uv run --env-file .env readablestem convert FILE.pdf --out out.html
---max-usd 1.5`. Without `--concurrency` the command runs as many steps at once as the cap
+--max-usd 1.5 --fresh` (answers kept from an earlier run would cost nothing). Without `--concurrency` the command runs as many steps at once as the cap
 can hold; with one given, a small `--max-usd` stops a Claude run early, because the calls
 in flight each hold a reservation against it (use at least $1, or `--concurrency 1`).
 
