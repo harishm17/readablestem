@@ -1945,16 +1945,11 @@ def download(request: Request, job_id: str, user: UserDep) -> Response:
     )
 
 
-def canvas_filename(base: str) -> str:
-    """The Canvas zip's name: the HTML file's name (`base`, without its ending), as a zip."""
-    return f"canvas-{base}.zip"
-
-
 @router.get("/jobs/{job_id}/download/canvas")
 def download_canvas(request: Request, job_id: str, user: UserDep, course: str = "") -> Response:
     """The same document for Canvas (pipeline/export_canvas.py): a zip with index.html, its
     pictures as files, and a README; with `course` (the Canvas course number) also a page to
-    paste. A GET like the HTML download, for the owner only; no script is needed."""
+    paste. A GET like the HTML download; no script is needed."""
     number = course.strip() or None
     if number is not None and not export_canvas.valid_course_number(number):
         raise PageError(
@@ -1964,66 +1959,44 @@ def download_canvas(request: Request, job_id: str, user: UserDep, course: str = 
             "address of your course. Go back and try again, or leave it empty.",
             context={"job_id": job_id},
         )
-    ctx = get_ctx(request)
-    html, title, job_ref, base, state, version = _canvas_source(
-        request, user, job_id, "canvas", number
-    )
-    name = canvas_filename(base)
-    if is_head(request):
-        return head_reply("application/zip", output.file_name(name, state))
-    data = export_store.get_or_build(
-        lambda: session_scope(ctx.factory),
-        job_ref,
-        version,
-        "canvas",
-        html,
-        title,
-        lambda: export_canvas.build_zip(_canvas_export(html, title, job_ref, base, number)),
-        options=f"course={number or ''}",
-    )
-    events.record_download(
-        ctx.factory,
-        ctx.settings,
-        user_id=user.id,
-        job_id=job_id,
-        open_decisions=state.open_decisions,
-        file_type="canvas",
-    )
-    return Response(
-        data,
-        media_type="application/zip",
-        headers={
-            "Content-Disposition": content_disposition(output.file_name(name, state)),
-            "Content-Security-Policy": VIEW_CSP,
-        },
-    )
-
-
-def cartridge_filename(base: str) -> str:
-    """The Common Cartridge's name: the HTML file's name (`base`), with the cartridge ending."""
-    return f"{base}.imscc"
+    return _canvas_download(request, user, job_id, "canvas", export_canvas.build_zip, number)
 
 
 @router.get("/jobs/{job_id}/download/cartridge")
 def download_cartridge(request: Request, job_id: str, user: UserDep) -> Response:
     """The same document as an IMS Common Cartridge 1.3 package (pipeline/export_cartridge.py),
-    which Canvas, Blackboard, Moodle and D2L import. A GET like the other downloads, for the
-    owner only."""
+    which Canvas, Blackboard, Moodle and D2L import. A GET like the other downloads."""
+    return _canvas_download(request, user, job_id, "cartridge", export_cartridge.build_cartridge)
+
+
+def _canvas_download(
+    request: Request,
+    user: CurrentUser,
+    job_id: str,
+    file_type: str,
+    build: Callable[[export_canvas.CanvasExport], bytes],
+    number: str | None = None,
+) -> Response:
+    """The document as a file made from its Canvas export, kept for the next download, and named
+    like the HTML file."""
     ctx = get_ctx(request)
     html, title, job_ref, base, state, version = _canvas_source(
-        request, user, job_id, "cartridge", None
+        request, user, job_id, file_type, number
     )
-    name = cartridge_filename(base)
+    name = f"canvas-{base}.zip" if file_type == "canvas" else f"{base}.imscc"
+    name = output.file_name(name, state)
     if is_head(request):
-        return head_reply("application/zip", output.file_name(name, state))
+        return head_reply("application/zip", name)
     data = export_store.get_or_build(
         lambda: session_scope(ctx.factory),
         job_ref,
         version,
-        "cartridge",
+        file_type,
         html,
         title,
-        lambda: export_cartridge.build_cartridge(_canvas_export(html, title, job_ref, base, None)),
+        lambda: build(_canvas_export(html, title, job_ref, base, number)),
+        # Part of the key a kept file is found by: changed, those kept already are made again.
+        options=f"course={number or ''}" if file_type == "canvas" else "",
     )
     events.record_download(
         ctx.factory,
@@ -2031,13 +2004,13 @@ def download_cartridge(request: Request, job_id: str, user: UserDep) -> Response
         user_id=user.id,
         job_id=job_id,
         open_decisions=state.open_decisions,
-        file_type="cartridge",
+        file_type=file_type,
     )
     return Response(
         data,
         media_type="application/zip",
         headers={
-            "Content-Disposition": content_disposition(output.file_name(name, state)),
+            "Content-Disposition": content_disposition(name),
             "Content-Security-Policy": VIEW_CSP,
         },
     )
