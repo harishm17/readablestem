@@ -107,7 +107,6 @@ def without_timings(value):
 def test_the_child_gets_no_secret_and_not_the_database():
     settings = make_settings(
         Path("."),
-        openai_api_key="sk-secret",
         anthropic_api_key="sk-ant-secret",
         session_secret="s" * 40,
         database_url="postgresql://user:password@host/db",
@@ -519,7 +518,7 @@ def test_a_sigkill_from_outside_is_run_once_more_and_then_said_by_its_cause(
         {"image_detail": "ultra"},
         {"max_output_tokens": 10**9},
         {"max_output_tokens": True},
-        {"model": "gpt-not-configured"},
+        {"model": "claude-not-configured"},
         {"timeout_s": "soon"},
         {"schema": "os:system"},
         {"free_text": True},  # only the page reader asks in free text, and it is off here

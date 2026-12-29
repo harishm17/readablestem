@@ -400,7 +400,7 @@ context_text=caption)`, then grade the proposed alt text with the judge.
 **Judge pass** = `conveys_key_information` and not `factual_error`.
 
 The judge (`eval/judge.py`, prompt `models/prompts/judge_figure.md`) uses the main model
-(gpt-6.1-sol) with no fallback, so the instrument never changes mid-run. It sees three
+(`claude-opus-5-6`, whatever the run's main model) with no fallback, so the instrument never changes mid-run. It sees three
 texts as fenced data, in this order: the candidate, the OpenStax reference alt, the
 caption, and the figure's image (the prompt then treats the image as the ground truth;
 without an image it treats the reference as the facts). Nothing tells it which system
@@ -692,7 +692,7 @@ the ones `eval gate` checks.
 |---|---|
 | `schema_version`, `task`, `date` | `date` comes from `--date` (default: today, taken in the CLI) |
 | `pipeline_version`, `prompt_versions` | `PIPELINE_VERSION`; prompt versions as seen on the model calls, module constants when no call ran. 0.3.0 (2026-10-08) changed the review rules (a sign or relation that differs from the text layer is a required decision): reports before 0.3.0 used the old review policy, so compare review-load numbers (required decisions, flags) only between reports of the same pipeline version. 0.4.0 (2026-10-09) added the content features without changing equations, figures or headings while the flags are off, so 0.4.0 and 0.3.0 reports compare. Layout detects tables whatever the flags say, and each data table kept as an image is a required decision of its own; on the document gold it claims no data table (its two ruled key-term grids are claimed as grids of terms and written as lists, `tables.is_term_grid`, with no decision). Chart data tables read from the image are optional extras, never a decision (since 2026-10-09). Which version made each committed `data/eval/latest-*.json`: "Versions of the committed reports" |
-| `models`, `models_used`, `client` | configured main/cheap (and judge) ids, ids actually called, and the provider that answered: `openai`, `anthropic` or `fake` |
+| `models`, `models_used`, `client` | configured main/cheap (and judge) ids, ids actually called, and who answered: `anthropic` or `fake` (`openai` in reports made before 2026-12-28) |
 | `dataset` | `gold_dir`, `manifest_sha256`, `limit`, `unit`, `selection_sha256` (hash of the planned item ids). `gold_dir` is the repository folder whose `manifest.json` was hashed (`data/gold`, `data/dev-v2/dev`), which is how `make reproduce` checks a committed report against its own gold; a part kept outside the repository (the sealed dev-v2 check part, held-out) records a label instead, and such a report is not committed |
 | `n_planned`, `n`, `complete`, `stopped_reason` | `stopped_reason` is a budget category (e.g. `budget_job_usd`) when spend ran out |
 | `metrics` | per task, as above |
@@ -726,35 +726,19 @@ uv run readablestem gold fetch --book physics --pages 3 --chapter 2 --date 2026-
 printed from and the equation contexts are read from. After that, rendering is offline
 except for figure images (downloaded once).
 
-Real runs need `ANTHROPIC_API_KEY` in `.env` (or `OPENAI_API_KEY` with `--provider
-openai`) and a spend cap. Each model call reserves its
-worst case before it is sent (about $0.020 on gpt-6.1-sol, $0.001 on gpt-6-luna, from
-`estimate_max_cost_usd`), so the cap must stay above actual spend by at least one
-reservation. When a reservation is refused the run stops, keeps what finished, and marks
-the report partial.
+Real runs need `ANTHROPIC_API_KEY` in `.env` and a spend cap. Each model call reserves its worst
+case before it is sent (`models.pricing.reservation_usd`; it covers thinking and a large image), so
+the cap must stay above actual spend by at least one reservation: keep `--max-usd` well above one
+main-model reservation. When a reservation is refused the run stops, keeps what finished, and marks
+the report partial. `--main-model` and `--cheap-model` choose the models (defaults
+`claude-opus-5-6` and `claude-sonnet-5-6`).
 
-With `--provider anthropic` (key `ANTHROPIC_API_KEY`) the same run is made with Claude:
-`--main-model` and `--cheap-model` choose the models (defaults `claude-opus-5-6` and
-`claude-sonnet-5-6`), the report's `client` is
-`anthropic` and `models` holds the Claude ids, and `--max-usd` works the same. A reservation is larger because it covers thinking (8,192 tokens above the step's
-output limit) and a large image: about $0.29 on claude-opus-5-6 and $0.12 on claude-sonnet-5-6
-for one image and 1,024 output tokens, so keep `--max-usd`
-well above one main-model reservation (the actual cost of a call is far less). `eval promote` refuses a Claude report
-unless `--out-dir` is given, so it cannot replace the OpenAI baselines the CI gate reads;
-`eval gate` between a Claude and an OpenAI report prints the differences and notes that
-`models` and `client` changed.
-
-Who judges the figures is a choice of its own: `--judge-provider` and `--judge-model` on
-`eval pipeline --task figures`. The default is the run's provider: its main model on OpenAI, and
-`claude-opus-5-6` on Anthropic whatever the run's main model is, so a run with Sonnet as
-main model is still graded by the same judge as one with Opus. The judge has its own client
-on the run's budget (one `--max-usd` covers both), the same prompt on both providers. The report records it: `models.judge` and
-`judge_client` (provider and model). Figure pass rates graded by an OpenAI judge and
-by a Claude judge are two instruments and do not compare (the gate refuses, `judge_changed`).
-
-```
-uv run readablestem eval pipeline --task equations --provider anthropic --limit 10 --max-usd 1.00 --out .local/eval/equations-claude.json
-```
+`--judge-model` on `eval pipeline --task figures` chooses who judges the figures. The default is
+`claude-opus-5-6` whatever the run's main model is, so a run with Sonnet as main model is still
+graded by the same judge as one with Opus. The judge has its own client on the run's budget (one
+`--max-usd` covers both). The report records it: `models.judge` and `judge_client` (provider and
+model). Pass rates graded by two different judges are two instruments and do not compare (the gate
+refuses, `judge_changed`).
 
 ```
 uv run readablestem eval pipeline --task equations --max-usd 0.50 --items data/eval/items-equations.jsonl
@@ -833,11 +817,11 @@ recorded question ("prompt equation-5 recorded, equation-6 asked", "nearby text 
 older list (no answer format, no context limit) and has to be recorded again.
 
 ```
-uv run readablestem eval pipeline --task equations --provider anthropic --max-usd 2 --answers .local/answers.jsonl
-uv run readablestem eval pipeline --task equations --provider anthropic --answers .local/answers.jsonl --answers-offline
+uv run readablestem eval pipeline --task equations --max-usd 2 --answers .local/answers.jsonl
+uv run readablestem eval pipeline --task equations --answers .local/answers.jsonl --answers-offline
 ```
 
-`--batch` (with `--answers` and `--provider anthropic`) sends what the file cannot answer to
+`--batch` (with `--answers`) sends what the file cannot answer to
 the Message Batches API, which bills half the price and answers in minutes to an hour. A run
 is made in stages (`eval/staged.py`, `models/anthropic_batch.py`): a pass that only collects
 the requests it has no answer for, one batch, the same pass again (now reaching the
@@ -928,8 +912,7 @@ pages pass (the document task reads typed PDFs and never calls that pass; the co
 `page_order.md` and the page order settings: document; `page_reader*.md` and
 `PAGE_READER_MODEL` (a constant of `config.py`): the replay record `burden-corpus.json`, the one record that
 sends its requests: the committed `latest-*` reports were made while the code's default was off); a change to the Claude model pair
-needs all four Claude reports (equations, headings, figures, document); the OpenAI pair
-needs none, because no committed report was made with it. A prompt or a model setting the tables
+needs all four Claude reports (equations, headings, figures, document). A prompt or a model setting the tables
 do not list fails with the name of the table to add it to (`PROMPT_REPORTS`, `MODEL_REPORTS`): no
 report is assumed to send it.
 
@@ -2177,7 +2160,7 @@ limits is still owed.
   normalisation gaps), so equation numbers understate quality by up to 17 points.
   Exact match also ignores how a screen reader speaks the result; two different MathML
   trees can read the same.
-- **The judge is a model.** Its pass rate means "agrees with gpt-6.1-sol reading the
+- **The judge is a model.** Its pass rate means "agrees with the judge model reading the
   OpenStax alt text", not "helps a blind student". It treats the reference as truth, and
   OpenStax alt texts vary from 39 to 980 characters in length and style. Since it sees
   the image (and the prompt makes the image the ground truth), its numbers are not

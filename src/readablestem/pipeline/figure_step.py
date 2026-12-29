@@ -807,8 +807,7 @@ def _cut_off(candidate: _Candidate, limit: int) -> bool:
     fails the schema, so the call records `invalid_output` and the tokens it was billed,
     `models.pricing.output_token_limit` of them at the limit."""
     return candidate.output is None and any(
-        call.outcome == "invalid_output"
-        and call.output_tokens >= output_token_limit(call.model, limit)
+        call.outcome == "invalid_output" and call.output_tokens >= output_token_limit(limit)
         for call in candidate.calls
     )
 

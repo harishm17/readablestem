@@ -1,12 +1,11 @@
-"""Do the spend limits fit the model provider? One place that answers it.
+"""Do the spend limits fit the models in use? One place that answers it.
 
 Every model call reserves its worst-case cost before it is sent (`core.budget`), and the
-reservations count against the job's and the day's caps like spend does. The worst case is
-not the same on every provider: a call on claude-opus-5-6 holds about $0.30 (a thinking
-allowance on top of the answer, and a large image), against about $0.03 on gpt-6.1-sol.
-Caps sized for one provider therefore break the other: with OpenAI's $0.30 per page, a
-one-page document on Claude could not hold two calls at once and its elements would come
-back "not converted" although the real cost was a cent.
+reservations count against the job's and the day's caps like spend does. The worst case is far
+above what a call costs: one on claude-opus-5-6 can hold about $0.30 (a thinking allowance on top
+of the answer, and a large image). A cap too small for that breaks conversions: at $0.30 per
+page, a one-page document could not hold two calls at once and its elements would come back "not
+converted" although the real cost was a cent.
 
 `spend_findings(settings)` compares the configured limits with the worst-case reservation
 of the models in use and with the measured cost of a page (`PLANNING_USD_PER_PAGE`):
@@ -88,7 +87,7 @@ def largest_reservation_usd(settings: Settings, *, optional_steps: bool = True) 
     for model in models:
         try:
             limits = [
-                ("equation", equation_step.output_limit(model)),
+                ("equation", equation_step.ANSWER_ONLY_MAX_OUTPUT_TOKENS),
                 ("figure", figure_step.MAX_OUTPUT_TOKENS),
             ]
             # The ordinary reservation of each step: the roomy second ask of a cut-off long
@@ -223,12 +222,12 @@ def run_cap_problem(settings: Settings, cap_usd: float, workers: int) -> str | N
 
 
 def spend_findings(settings: Settings) -> list[Finding]:
-    """Errors and warnings about the spend limits for the provider in use."""
+    """Errors and warnings about the spend limits for the models in use."""
     out: list[Finding] = []
     largest = largest_reservation_usd(settings)
     steps = settings.model_concurrency
     in_flight = steps * largest
-    who = f"MODEL_PROVIDER={settings.model_provider} (worst case ${largest:.2f} per call)"
+    who = f"worst case ${largest:.2f} per call"
 
     def error(text: str) -> None:
         out.append(Finding("error", f"{text}; {who}"))

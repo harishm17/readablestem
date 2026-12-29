@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- **For people who run the project:** the OpenAI route is removed. `MODEL_PROVIDER=openai` refuses to
+  start and says what to set; `anthropic` and no value work as before. It ran without the page reader,
+  and nobody had measured how accurate it was. `OPENAI_API_KEY`, `MAIN_MODEL` and `CHEAP_MODEL` are no
+  longer read (`ANTHROPIC_MAIN_MODEL` and `ANTHROPIC_CHEAP_MODEL` are), `eval pipeline` has no
+  `--provider` and no `--judge-provider`, and the `openai` package is not installed. Documents an OpenAI
+  model converted still open, with their cost.
+
 ## Pipeline 0.5.45, render 21, speech 12 (2026-12-28): whole files read from start to end
 
 - The lines of one worked equation are “line 1, line 2”, no longer “row 1, row 2”, so a derivation does not

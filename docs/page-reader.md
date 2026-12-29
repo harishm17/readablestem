@@ -5,7 +5,7 @@ Code: `src/readablestem/pipeline/page_reader*.py` (the request, the answer, the 
 `tests/test_page_checks.py`. The setting is `FEATURE_PAGE_READER`; it is on in production since 2026-12-12 UTC
 (`PAGE_READER_SCANS` since 2026-12-13 UTC). It is on in the code's defaults too, with
 `PAGE_READER_SCANS` and `PAGE_READER_TYPED_PAGES`, so the CLI, the tests and the evals run what
-production runs. With `MODEL_PROVIDER=openai` the default is off, since it was measured on Claude only.
+production runs.
 The measurement reports (S3 page checks, S4 graded run, OP-40 display equations) are working
 notes of wave 17 and are not in this repository; this page gives their numbers, each with its
 sample size, and says what they do not show.

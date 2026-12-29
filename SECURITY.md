@@ -42,7 +42,7 @@ Account page when you are done.
 - Secrets in the repository, its history, the CI workflows or the deploy scripts.
 
 Out of scope: findings that need an already compromised account or machine, volumetric
-denial of service, social engineering, and problems in OpenAI, Anthropic, Railway, Google or Microsoft
+denial of service, social engineering, and problems in Anthropic, Railway, Google or Microsoft
 services (report those to the provider). A wrong equation or a poor alt text is a
 quality bug, not a vulnerability, unless it also leaks data. Please open an ordinary issue
 for those.
@@ -74,8 +74,7 @@ These are design statements that the tests exercise; they are not guarantees.
   folder, removed when the step ends), and are deleted
   24 hours after the last activity (7 days if the user keeps it, 30 days from upload if they also let the developer look).
 - **Spend is capped** per job and per day, and every model request reserves its worst-case
-  cost before it is sent. OpenAI requests are sent with `store=False`; Anthropic's retention
-  is described in `docs/security.md`.
+  cost before it is sent. Anthropic's retention is described in `docs/security.md`.
 - **Secrets stay out of the repository.** `.env` is git-ignored, CI scans the full history
   with gitleaks, and production secrets live in Railway's service variables (`docs/deploy-railway.md`).
 

@@ -220,17 +220,12 @@ def _worker_check(ctx: AppContext) -> str:
 
 
 def _provider_check(settings: Settings) -> str:
-    """The selected provider has a key and every role model has a price. The word never
-    includes the key or a model name."""
-    from readablestem.models.pricing import PRICES
-
+    """The model provider has a key. The word never includes it."""
     if settings.fake_models:
         return "fake"
-    key = settings.provider_key()
+    key = settings.anthropic_api_key
     if key is None or not key.get_secret_value().strip():
         return "no_key"
-    if settings.main_model not in PRICES or settings.cheap_model not in PRICES:
-        return "unpriced_model"
     return "ok"
 
 

@@ -146,8 +146,6 @@ TRAILER = re.compile(r"^Eval-Unchanged:[ \t]*(\S.*)$", re.IGNORECASE)
 # preload_table_models, model_config) is a runtime knob and needs no new report.
 ANSWER_SETTINGS = frozenset(
     {
-        "main_model",
-        "cheap_model",
         "anthropic_main_model",
         "anthropic_cheap_model",
         "anthropic_step_models",
@@ -251,12 +249,9 @@ MODULE_REPORTS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("table", PROMPT_REPORTS["table"]),
     ("image_page", PROMPT_REPORTS["image_page"]),
 )
-# Model constant (name, lower case) -> the reports made with those models. The Claude pair made
-# the reports of the model tasks; no committed report was made with the OpenAI pair. A model
+# Model constant (name, lower case) -> the reports made with those models. A model
 # setting that is not listed fails (`DEFAULT_MODEL_REPORTS`).
 MODEL_REPORTS: dict[str, tuple[str, ...]] = {
-    "main_model": (),
-    "cheap_model": (),
     "anthropic_main_model": ANTHROPIC_REPORTS,
     "anthropic_cheap_model": ANTHROPIC_REPORTS,
     "anthropic_effort_main": ANTHROPIC_REPORTS,

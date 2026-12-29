@@ -16,10 +16,9 @@ option the number is `MODEL_CONCURRENCY` (8), lowered to what the cap can hold
 (`ops.limits.affordable_concurrency`); given, it is used as it is (1 reserves one call at
 a time).
 
-A real run checks its setup before converting anything: no API key for the provider
-(OPENAI_API_KEY, or ANTHROPIC_API_KEY with MODEL_PROVIDER=anthropic) or a model
-without a price is `error: ...` and exit 2. (WP1's client only reads the key on its first
-request; without this check, every equation and figure would just come back flagged.)
+A real run checks its setup before converting anything: no ANTHROPIC_API_KEY is `error: ...`
+and exit 2. (The client only reads the key on its first request; without this check, every
+equation and figure would just come back flagged.)
 
 The model's answers are kept for 7 days (`cli.kept_answers`), so the same file again, a file with
 one page changed or a run that was stopped asks only for what is missing. `--fresh` asks for
@@ -162,19 +161,14 @@ def _parse_pages(spec: str | None, page_count: int, path: Path) -> list[int] | N
 
 
 def _check_model_setup(settings: Settings) -> None:
-    """Fail before converting if a real run cannot make a single model call.
-
-    The real client reads the API key lazily and prices each request as it goes, so
-    neither problem would surface until the steps run, one element at a time.
-    """
+    """Fail before converting if a real run cannot make a single model call: the client reads
+    the API key on its first request, so the steps would fail one element at a time. (That each
+    model has a price is checked when the settings are read.)"""
     from readablestem.config import ConfigError
-    from readablestem.models.pricing import UnknownModelError, price_for
 
     try:
-        settings.require_provider_key()  # the key itself is not kept or printed
-        for model in dict.fromkeys([settings.main_model, settings.cheap_model]):
-            price_for(model)
-    except (ConfigError, UnknownModelError) as exc:
+        settings.require_anthropic_key()  # the key itself is not kept or printed
+    except ConfigError as exc:
         raise _CliError(_setup_message(exc)) from None
 
 

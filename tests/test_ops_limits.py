@@ -17,7 +17,6 @@ PROD = {
     "contact_email": "a@example.org",
     "base_url": "https://example.org",
     "database_url": "postgresql+psycopg://u:p@h/db",
-    "openai_api_key": "sk-o",
     "anthropic_api_key": "sk-a",
 }
 
@@ -27,7 +26,7 @@ def settings(**kw) -> Settings:
 
 
 def test_affordable_concurrency_follows_the_money_that_is_left():
-    claude = settings(model_provider="anthropic")
+    claude = settings()
     largest = limits.largest_reservation_usd(claude)
     assert limits.affordable_concurrency(claude, budget_usd=None) == 8  # nothing to hold it to
     assert limits.affordable_concurrency(claude, budget_usd=10.0, daily_left_usd=None) == 8
@@ -35,30 +34,28 @@ def test_affordable_concurrency_follows_the_money_that_is_left():
     assert limits.affordable_concurrency(claude, budget_usd=2.5 * largest) == 2
     assert limits.affordable_concurrency(claude, budget_usd=0.01) == 1  # never fewer than one
     assert limits.affordable_concurrency(claude, budget_usd=0.0) == 1
-    four = settings(model_provider="anthropic", model_concurrency=4)
+    four = settings(model_concurrency=4)
     assert limits.affordable_concurrency(four, budget_usd=10.0) == 4
 
 
-def test_openai_page_cap_on_claude_is_refused_in_production():
-    s = settings(**{**PROD, "model_provider": "anthropic", "max_usd_per_page": 0.02})
+def test_a_page_cap_below_one_call_is_refused_in_production():
+    s = settings(**{**PROD, "max_usd_per_page": 0.02})
     with pytest.raises(ConfigError, match=r"spend limits: MAX_USD_PER_PAGE \$0.02"):
         s.check_production()
-    settings(**{**PROD, "model_provider": "anthropic"}).check_production()
+    settings(**PROD).check_production()
 
 
 def test_a_daily_cap_below_the_calls_held_at_once_is_refused_in_production():
-    s = settings(**{**PROD, "model_provider": "anthropic", "daily_spend_cap_usd": 0.2})
+    s = settings(**{**PROD, "daily_spend_cap_usd": 0.2})
     with pytest.raises(ConfigError, match="DAILY_SPEND_CAP_USD"):
         s.check_production()
-    # the same cap is fine on OpenAI, whose reservations are a tenth of the size
-    settings(**{**PROD, "model_provider": "openai", "daily_spend_cap_usd": 1.0}).check_production()
 
 
 def test_a_job_cap_below_one_reservation_for_each_step_at_once_is_refused_when_it_is_set():
-    s = settings(**{**PROD, "model_provider": "anthropic", "max_usd_per_job": 0.2})
+    s = settings(**{**PROD, "max_usd_per_job": 0.2})
     with pytest.raises(ConfigError, match="MAX_USD_PER_JOB"):
         s.check_production()
     # the run cap of a command line is refused the same way, before anything is sent
-    claude = settings(model_provider="anthropic")
+    claude = settings()
     assert limits.run_cap_problem(claude, 0.3, claude.model_concurrency)
     assert limits.run_cap_problem(claude, 0.3, 1) is None

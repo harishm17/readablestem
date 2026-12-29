@@ -217,7 +217,7 @@ def committed_numbers(root: Path) -> list[str]:
 
 
 LIVE_NOTE = """\
-Not re-run here: the model numbers (equations, figures, document). They need an OpenAI key
+Not re-run here: the model numbers (equations, figures, document). They need an API key
 and cost about $0.30 for all three on the sample (docs/eval.md, "How to rerun"):
 
     uv run --env-file .env readablestem eval pipeline --task equations --max-usd 0.50 \\

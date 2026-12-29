@@ -2,15 +2,14 @@
 
 How the numbers and settings behind a deployment were chosen, and what they mean on any host. The
 deploy itself, on Railway, is [deploy-railway.md](deploy-railway.md); day-to-day running is
-[operations.md](operations.md). Production runs on Claude (`MODEL_PROVIDER=anthropic`); OpenAI stays
-supported.
+[operations.md](operations.md). The models are
+Claude; no other provider is supported.
 
-## Using Claude (Anthropic) instead of OpenAI
+## Using Claude
 
-`MODEL_PROVIDER=anthropic` answers every model request with the Claude API instead
-(`models/anthropic_client.py`); OpenAI is then not called at all. Anthropic becomes a data
-processor for the app, so the privacy page changes with the setting and
-`readablestem ops launch-check` flags a deployment whose rendered page does not name Anthropic.
+Every model request goes to the Claude API (`models/anthropic_client.py`), so Anthropic is a data
+processor for the app: the privacy page names it, and `readablestem ops launch-check` flags a
+deployment whose rendered page does not.
 
 1. In the Anthropic Console, create a workspace for the app (for example "ReadableSTEM prod")
    and an API key inside it. **Use a workspace-scoped key.** A key that is not scoped to a
@@ -23,26 +22,21 @@ processor for the app, so the privacy page changes with the setting and
    in the aggregates, HTTP status 400 in the log lines).
 2. Cap spend in the Console: **Settings > Limits** for the workspace (a monthly spend limit)
    and usage alerts. The app has its own daily and per-job caps, but the provider's limit is the
-   only one that survives a bug in this code, so set it before the first deploy. (On OpenAI:
-   **Project settings > Limits > Spend**, with **Enforce a hard limit** on; without that switch
-   the limit only sends alerts. Checked 2026-10-07.)
-3. Set `MODEL_PROVIDER=anthropic` and `ANTHROPIC_API_KEY` on the service; `OPENAI_API_KEY` is not
-   needed. Optional: `ANTHROPIC_WORKSPACE_ID`,
+   only one that survives a bug in this code, so set it before the first deploy.
+3. Set `ANTHROPIC_API_KEY` on the service. Optional: `ANTHROPIC_WORKSPACE_ID`,
    `ANTHROPIC_MAIN_MODEL` and `ANTHROPIC_CHEAP_MODEL` (the defaults are in `config.py`, the
    production values in `ops/production.profile.toml`). Models without a price in
    `models/pricing.py` are refused at start-up.
-4. Locally, the same names go in `.env` (`.env.example`). `Settings.check_production` asks
-   for `ANTHROPIC_API_KEY` instead of `OPENAI_API_KEY` when the provider is anthropic.
+4. Locally, the same names go in `.env` (`.env.example`).
 
-Things that differ from OpenAI, all on by default and safe to leave:
+What the client does, all on by default and safe to leave:
 
 - `claude-opus-5-6` and `claude-sonnet-5-6` cannot turn thinking off; the control is `ANTHROPIC_EFFORT_MAIN` (default `medium`) and
   `ANTHROPIC_EFFORT_CHEAP` (default `low`). Thinking is billed as output, and it counts
   toward `max_tokens`, so each request asks for the step's output limit plus a
   2,048-token thinking allowance (`THINKING_ALLOWANCE_TOKENS`). Measured on the held-out
   run (2,405 Claude calls): the largest answer was 707 output tokens, 671 of them
-  thinking, and none was cut off. The equation step asks for 1,024 answer tokens on
-  Claude (2,048 on OpenAI, whose reasoning is counted inside the limit).
+  thinking, and none was cut off. The equation step asks for 1,024 answer tokens.
 - One step can have a model of its own, with its own effort: `ANTHROPIC_STEP_MODELS`, for
   example `{"figure": "claude-opus-5-6:high"}` (steps `equation`, `figure`, `table`,
   `page_order`, `page_reader`, `second_look`; without an effort, the step's own or `ANTHROPIC_EFFORT_MAIN`).
@@ -59,8 +53,8 @@ Things that differ from OpenAI, all on by default and safe to leave:
   that writes it has begun, so when a step's instructions were not sent in the last 4 minutes,
   its first call goes alone and the calls sent with it wait for its answer to begin (at most
   30 s): the instructions are written once, not once per call in flight.
-- A reservation (the amount held before each call, then replaced by the real cost) is
-  larger than on OpenAI because it covers thinking and the image. The worst case, below,
+- A reservation (the amount held before each call, then replaced by the real cost)
+  covers thinking and the image. The worst case, below,
   is what a step with no measured size holds; a step with one holds the smaller of the two
   (see "Measured sizes"). It prices the crop that is actually sent: Claude counts a PNG at about width x height / 750 tokens (scaled to at
   most 2,576 px on the long edge, capped near 4,800 tokens; measured with the free
@@ -77,7 +71,7 @@ Things that differ from OpenAI, all on by default and safe to leave:
   uploads, 1,376 calls, measured 2026-11-18; `models/pricing.py`, `RESERVATIONS`): twice
   the dearest call of the step and model, rounded up (the sizes are in `RESERVATIONS`, not
   copied here). A call holds the smaller of its worst case and its size
-  (`reservation_usd`). A step with no row (OpenAI) keeps the worst case: no
+  (`reservation_usd`). A step with no row keeps the worst case: no
   call of those steps is in the recordings. The table has no setting: a size changes with a
   new measurement. In the replay no call settled above its reservation. A call that is
   charged at its reservation because no usage came back (a timeout after the send) is stored
@@ -135,20 +129,20 @@ a document of the most pages one job takes (`MAX_PAGES_PER_JOB`) at that rate co
 many times it. Worst-case reservations are `models.pricing.reservation_usd`; eight
 calls are in flight at once (`MODEL_CONCURRENCY`, "Concurrency" below).
 
-| Setting | Claude | OpenAI | Why |
-|---|---|---|---|
-| `MAX_USD_PER_PAGE` | **$1.00** | $0.30 | A job's cap is at most this times its pages, and holds count: a one-page job holds as many calls at once as its cap allows (seven at $0.14; four with long descriptions: "Concurrency"). $1.00 is also the most a runaway one-page job can spend |
-| `MAX_USD_PER_JOB` | **$6.00** | $6.00 | With every typed page read, a 100-page document of average pages is about $5.70 (above); a dearer one stops part way and keeps layout's text for the rest. It was $3.00 and $2.00 when a job took 30 pages |
-| `MAX_MODEL_CALLS_PER_JOB` / `_PER_PAGE` | 1200 / 80 | 1200 / 80 | Measured 2-2.7 calls a page before the model's page order. That step (on since 0.5.23) adds one call a page (none on a page the page reader builds), two when a call falls back to the other model (the held-out run: 1,013 calls for 1,013 pages), so 3-3.7 a page and about 370 calls for 100 pages: 3x room. Our own densest 100-page test document (equations, figures and tables on most pages) made 652 calls with the offline client before the step, so about 752 with it, which the old 400 would have stopped at about 53 pages. The step also runs layout a second time when an answer holds: the 100-page bench document (offline client, production profile, one core, 2026-11-27) took 54.7 s and 568 MB peak with it on against 30.8 s and 523 MB with it off, the second layout run 18.8 s of the difference |
-| `IMAGE_PAGES_USD_PER_PAGE` / `IMAGE_PAGES_MAX_USD_PER_JOB` | **$0.25** / **$7.50** (only with `FEATURE_IMAGE_PAGES=true`) | any | A job that asked for its scanned and handwritten pages to be converted may spend this much per page of the document, at most this per job (the main model reads a page for $0.10 to $0.13; $0.33 for the densest held-out paper's pages). At $7.50 a job (unchanged when the page limit went from 30 to 100) a fully scanned document is converted to about 55 pages at the measured $0.136 a page and stops on the cap after that ("not converted" pages, as for any budget stop); a typed 100-page document is not affected. The daily cap and the open pool still bound it |
-| `FEATURE_PAGE_READER` / `page_reader` in `ANTHROPIC_STEP_MODELS` | **on from 2026-12-12 UTC** / `claude-sonnet-5-6` | refused at start-up | New in 0.5.29; on in production from 2026-12-12 UTC for typed pages with maths (a start before that day is refused: the privacy row's start). On, each typed page with maths is read by one whole-page call; with `PAGE_READER_SCANS=true` (**on from 2026-12-13 UTC**; a start before that day is refused: the privacy row `page_reader_scans`'s start) each page the image-page pass would read is too; with `PAGE_READER_TYPED_PAGES=true` (**on from 0.5.39**; a production start with it on is refused before 2026-12-26, the start of its privacy row `page_reader_typed`) every other typed page is too ("Large documents with every page read", below). Each is one whole-page call on that model (output cap 16,000 tokens, thinking included) and each figure on it by one 400 dpi close-up; every call reserves its worst case on that model. Start-up is refused for a (model, prompt version) pair that was never measured. It went on after a blind-graded run over 11 real course PDFs: typed maths pages with a high-severity error 2 of 45 with the reader against 10 of 45 before. Scanned pages follow after OP-46 step 3 and a second run over the course PDFs: a high-severity error on 19 of 31 switched pages with the reader against 21 of 31 without (`docs/page-reader.md`) |
-| `DAILY_SPEND_CAP_USD` | **$10** (set by you) | any | The bound on a busy day's money, about 175 pages at the mean; the page quotas below are above what it pays for |
-| `PER_USER_DAILY_PAGE_QUOTA` | **300** (set by you) | any | Three full-size (100-page) documents a day each; a course week of lecture notes |
-| `SIGNUP_MODE` | `allowlist` (default), **`open`** for a beta anyone can try | any | See "Open sign-up" below |
-| `OPEN_TIER_DAILY_PAGE_QUOTA` / `OPEN_TIER_DAILY_REREADS` | **150** / **30** | any | The most pages and marked regions a new account can ask for a day; its $1 stops the reading long before, and the public pages say that number first |
-| `MAX_NEW_ACCOUNTS_PER_DAY` | **100** | any | Stops a flood of sign-ups; the pool below, not this count, bounds the money |
-| `OPEN_TIER_DAILY_SPEND_CAP_USD` | **$4** | any | Inside `DAILY_SPEND_CAP_USD`; about 70 pages a day at the mean for all new accounts together. The value is not in `ops/production.profile.toml` (it is listed there as an operations setting, never valued), and the live value was not read: $4 is the code default |
-| `OPEN_TIER_USER_DAILY_SPEND_CAP_USD` | **$1** | any | One new account's share of that pool: about 13 pages at the mean |
+| Setting | Value | Why |
+|---|---|---|
+| `MAX_USD_PER_PAGE` | **$1.00** | A job's cap is at most this times its pages, and holds count: a one-page job holds as many calls at once as its cap allows (seven at $0.14; four with long descriptions: "Concurrency"). $1.00 is also the most a runaway one-page job can spend |
+| `MAX_USD_PER_JOB` | **$6.00** | With every typed page read, a 100-page document of average pages is about $5.70 (above); a dearer one stops part way and keeps layout's text for the rest. It was $3.00 and $2.00 when a job took 30 pages |
+| `MAX_MODEL_CALLS_PER_JOB` / `_PER_PAGE` | 1200 / 80 | Measured 2-2.7 calls a page before the model's page order. That step (on since 0.5.23) adds one call a page (none on a page the page reader builds), two when a call falls back to the other model (the held-out run: 1,013 calls for 1,013 pages), so 3-3.7 a page and about 370 calls for 100 pages: 3x room. Our own densest 100-page test document (equations, figures and tables on most pages) made 652 calls with the offline client before the step, so about 752 with it, which the old 400 would have stopped at about 53 pages. The step also runs layout a second time when an answer holds: the 100-page bench document (offline client, production profile, one core, 2026-11-27) took 54.7 s and 568 MB peak with it on against 30.8 s and 523 MB with it off, the second layout run 18.8 s of the difference |
+| `IMAGE_PAGES_USD_PER_PAGE` / `IMAGE_PAGES_MAX_USD_PER_JOB` | **$0.25** / **$7.50** (only with `FEATURE_IMAGE_PAGES=true`) | A job that asked for its scanned and handwritten pages to be converted may spend this much per page of the document, at most this per job (the main model reads a page for $0.10 to $0.13; $0.33 for the densest held-out paper's pages). At $7.50 a job (unchanged when the page limit went from 30 to 100) a fully scanned document is converted to about 55 pages at the measured $0.136 a page and stops on the cap after that ("not converted" pages, as for any budget stop); a typed 100-page document is not affected. The daily cap and the open pool still bound it |
+| `FEATURE_PAGE_READER` / `page_reader` in `ANTHROPIC_STEP_MODELS` | **on from 2026-12-12 UTC** / `claude-sonnet-5-6` | New in 0.5.29; on in production from 2026-12-12 UTC for typed pages with maths (a start before that day is refused: the privacy row's start). On, each typed page with maths is read by one whole-page call; with `PAGE_READER_SCANS=true` (**on from 2026-12-13 UTC**; a start before that day is refused: the privacy row `page_reader_scans`'s start) each page the image-page pass would read is too; with `PAGE_READER_TYPED_PAGES=true` (**on from 0.5.39**; a production start with it on is refused before 2026-12-26, the start of its privacy row `page_reader_typed`) every other typed page is too ("Large documents with every page read", below). Each is one whole-page call on that model (output cap 16,000 tokens, thinking included) and each figure on it by one 400 dpi close-up; every call reserves its worst case on that model. Start-up is refused for a (model, prompt version) pair that was never measured. It went on after a blind-graded run over 11 real course PDFs: typed maths pages with a high-severity error 2 of 45 with the reader against 10 of 45 before. Scanned pages follow after OP-46 step 3 and a second run over the course PDFs: a high-severity error on 19 of 31 switched pages with the reader against 21 of 31 without (`docs/page-reader.md`) |
+| `DAILY_SPEND_CAP_USD` | **$10** (set by you) | The bound on a busy day's money, about 175 pages at the mean; the page quotas below are above what it pays for |
+| `PER_USER_DAILY_PAGE_QUOTA` | **300** (set by you) | Three full-size (100-page) documents a day each; a course week of lecture notes |
+| `SIGNUP_MODE` | `allowlist` (default), **`open`** for a beta anyone can try | See "Open sign-up" below |
+| `OPEN_TIER_DAILY_PAGE_QUOTA` / `OPEN_TIER_DAILY_REREADS` | **150** / **30** | The most pages and marked regions a new account can ask for a day; its $1 stops the reading long before, and the public pages say that number first |
+| `MAX_NEW_ACCOUNTS_PER_DAY` | **100** | Stops a flood of sign-ups; the pool below, not this count, bounds the money |
+| `OPEN_TIER_DAILY_SPEND_CAP_USD` | **$4** | Inside `DAILY_SPEND_CAP_USD`; about 70 pages a day at the mean for all new accounts together. The value is not in `ops/production.profile.toml` (it is listed there as an operations setting, never valued), and the live value was not read: $4 is the code default |
+| `OPEN_TIER_USER_DAILY_SPEND_CAP_USD` | **$1** | One new account's share of that pool: about 13 pages at the mean |
 
 **Large documents with every page read** (`PAGE_READER_TYPED_PAGES`; worked out 2026-12-23 from
 the recorded 5.6 answers and the code, not from a live 100-page run). A 100-page typed document asks
@@ -168,8 +162,7 @@ their pictures with the PDF's own text lines, and "Convert the missing items" re
 (7 answers that kept their time) 100 pages take about 6 minutes, 10 with close-ups, against a job
 limit of about an hour. One such document also uses most of the open tier's $4 a day.
 
-If you set `MAX_USD_PER_PAGE`/`MAX_USD_PER_JOB` yourself, they apply to whichever provider
-is selected. The worst case for the day: $10 a day is $300 a month; the Anthropic
+The worst case for the day: $10 a day is $300 a month; the Anthropic
 workspace limit is the hard stop above that.
 
 **Open sign-up.** With `SIGNUP_MODE=open` accounts that signed themselves up (the open tier)

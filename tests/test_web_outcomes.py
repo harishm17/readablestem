@@ -419,7 +419,7 @@ def test_fake_models_answer_offline_and_are_refused_in_production(tmp_path):
 
 
 def test_a_missing_model_key_fails_with_its_own_code_and_message(env, monkeypatch):
-    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
     assert error_code_for(ConfigError("no key")) == "model_not_configured"
     job_id = job_id_from(upload(env.browser, (LAYOUT / "worked_example.pdf").read_bytes()))
     worker = Worker(

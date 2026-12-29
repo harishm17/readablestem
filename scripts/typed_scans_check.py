@@ -53,7 +53,7 @@ def cmd_run(args: argparse.Namespace) -> int:
     answers = ROOT / "answers.jsonl"
     argv = [
         "eval", "pipeline", "--task", "document", "--set", "dev-v2", "--part", "dev",
-        "--scanned", "--provider", "anthropic", "--answers", str(answers),
+        "--scanned", "--answers", str(answers),
         "--items", str(out / "items.jsonl"), "--out", str(out / "report.json"),
         "--section-workers", "1", "--cache", str(out / "cache"),
         "--max-usd", str(args.max_usd),

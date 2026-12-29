@@ -16,7 +16,6 @@ guard = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(guard)
 
 CONFIG = """
-MAIN_MODEL = "gpt-6.1-sol"
 ANTHROPIC_MAIN_MODEL = "claude-opus-5-6"  # production
 class Settings:
     anthropic_cheap_model: str = ANTHROPIC_CHEAP_MODEL

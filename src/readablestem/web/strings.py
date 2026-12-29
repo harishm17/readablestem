@@ -15,7 +15,7 @@ One word names one concept on every screen:
 - ReadableSTEM, or no subject at all, does the work: "This page could not be read", not "the
   tool" or "the model". A message says what happened and what to do next; how the service works
   inside (models, calls, budgets, money) stays out of it. Limits are said in pages. The company
-  that processes the files is named in one line (`recipients.vendor_sentence`) and on /privacy.
+  that processes the files is named in one line (`recipients.VENDOR_SENTENCE`) and on /privacy.
 - needs your decision: the state of an item that waits for a person, on its pill and in the
   heading of the list of such items alike.
 

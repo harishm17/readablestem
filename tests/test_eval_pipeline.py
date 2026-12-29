@@ -119,7 +119,7 @@ def test_equation_eval_scores_rendered_inputs(monkeypatch, equation_gold):
     assert report["cost"]["per_item_usd"] == pytest.approx(report["cost"]["total_usd"] / 4)
     assert report["latency_ms"]["p50"] == 1.0  # FakeVisionClient reports 1 ms per call
     assert report["prompt_versions"] == {"equation": "equation-test1"}
-    assert report["models_used"] == ["gpt-6-luna", "gpt-6.1-sol"]
+    assert report["models_used"] == ["claude-opus-5-6", "claude-sonnet-5-6"]
     assert report["date"] == DATE and report["client"] == "fake"
     assert report["dataset"]["manifest_sha256"] == pe.manifest_sha256(equation_gold)
     assert report["dataset"]["gold_dir"] == "gold"
@@ -128,15 +128,15 @@ def test_equation_eval_scores_rendered_inputs(monkeypatch, equation_gold):
 
 def test_dollar_cap_stops_before_overspending(monkeypatch, equation_gold):
     monkeypatch.setattr(equation_step, "transcribe", fake_transcribe)
-    # Each main-model call reserves its worst case (~$0.020) and settles at ~$0.002, so
-    # a $0.022 cap fits the first equation and the cheap call, not the escalation.
-    spend = budget(cap=0.022)
+    # Each main-model call reserves $0.046 and settles at about a tenth of it, so
+    # a $0.050 cap fits the first equation and the cheap call, not the escalation.
+    spend = budget(cap=0.050)
     report = pe.run_pipeline_eval(
         config(equation_gold, "equations", equation_client(budget=spend))
     ).report
     assert not report["complete"] and report["stopped_reason"] == "budget_job_usd"
     assert report["n"] == 1
-    assert spend.spent_usd <= 0.022
+    assert spend.spent_usd <= 0.050
 
 
 class FailingMedia(FakeMedia):
@@ -245,7 +245,7 @@ def test_figure_eval_describes_then_judges_blind(monkeypatch, tmp_path):
     for request in judge_requests:
         # The judge sees the same figure image the figure step saw (blind to who wrote
         # the alt text, not to the picture).
-        assert request.model == "gpt-6.1-sol" and request.images in figure_images
+        assert request.model == "claude-opus-5-6" and request.images in figure_images
         text = (request.instructions + (request.context_text or "")).lower()
         for leak in ("gpt", "luna", "sol", "readablestem", "pipeline", "model output"):
             assert leak not in text
@@ -254,7 +254,7 @@ def test_figure_eval_describes_then_judges_blind(monkeypatch, tmp_path):
     figure_requests = [r for r in client.requests if r.step == "figure"]
     assert figure_requests[0].context_text == "Figure 1.1 A ball rolls."  # caption as context
     report = run_.report
-    assert report["models"]["judge"] == "gpt-6.1-sol"
+    assert report["models"]["judge"] == "claude-opus-5-6"
     assert report["prompt_versions"]["judge"].startswith("judge_figure-")
     assert report["cost"]["judge_usd"] > 0
     assert report["cost"]["per_item_usd"] == pytest.approx(report["cost"]["pipeline_usd"] / 4)

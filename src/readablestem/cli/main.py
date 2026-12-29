@@ -354,7 +354,14 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
-    return args.func(args)
+    try:
+        return args.func(args)
+    except Exception as exc:
+        from readablestem.config import ConfigError  # not loaded by every command
+
+        if not isinstance(exc, ConfigError):
+            raise
+        return _error(str(exc))
 
 
 if __name__ == "__main__":

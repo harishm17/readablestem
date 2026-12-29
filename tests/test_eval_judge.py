@@ -17,7 +17,7 @@ def test_request_puts_every_text_in_untrusted_context_only():
     request = judge.judge_request(
         "Candidate text.", "Reference text.", "Caption text.", settings=settings()
     )
-    assert (request.step, request.model, request.images) == ("judge", "gpt-6.1-sol", [])
+    assert (request.step, request.model, request.images) == ("judge", "claude-opus-5-6", [])
     assert request.instructions == load_prompt("judge_figure").text  # constant per version
     for text in ("Candidate text.", "Reference text.", "Caption text."):
         assert text not in request.instructions

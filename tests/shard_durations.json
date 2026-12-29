@@ -436,8 +436,6 @@
 "tests/test_models_anthropic_client.py::test_rate_limit_is_retried_after_the_wait_the_server_asked_for": 0.077,
 "tests/test_models_anthropic_provider.py::test_production_needs_the_key_of_the_selected_provider_only": 0.285,
 "tests/test_models_anthropic_provider.py::test_the_privacy_page_names_the_provider_that_receives_the_images": 0.113,
-"tests/test_models_openai_client.py::test_cost_above_the_reservation_is_settled_in_full_and_warned": 0.261,
-"tests/test_models_openai_client.py::test_outcome_mapping[output-item-not-object]": 0.099,
 "tests/test_models_pricing_images.py::test_the_reservation_is_still_an_upper_bound[2048-2048-4764-claude-fable-5-2]": 0.059,
 "tests/test_models_pricing_images.py::test_the_reservation_is_still_an_upper_bound[2048-2048-4764-claude-haiku-5-5]": 0.061,
 "tests/test_notation_steps.py::test_a_run_makes_the_handouts_bold_letters_maths_without_a_model_call": 2.332,

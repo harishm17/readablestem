@@ -158,7 +158,7 @@ def test_only_undecided_items_with_nothing_failed_are_candidates():
 
 
 def test_an_equation_whose_accent_differs_from_the_pdf_is_never_accepted_in_bulk():
-    from readablestem.config import MAIN_MODEL
+    from readablestem.config import ANTHROPIC_MAIN_MODEL as MAIN_MODEL
     from readablestem.models.fake import FakeVisionClient
     from readablestem.pipeline.equation_step import accent_check, transcribe
     from readablestem.pipeline.math_canonical import latex_to_mathml

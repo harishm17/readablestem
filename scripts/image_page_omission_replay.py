@@ -103,14 +103,14 @@ def run_eval(name: str, arm: str) -> dict:
         from readablestem.eval.realworld_media import RealWorldMedia
 
         gold = HW / name.removeprefix("hw-")
-        argv = ["eval", "pipeline", "--task", "document", "--provider", "anthropic", *common]
+        argv = ["eval", "pipeline", "--task", "document", *common]
         kwargs = {"media_cls": RealWorldMedia}
     elif name == "scans-heldout":
         sys.path.insert(0, str(REPO / "scripts"))
         import realworld_scanned as rs  # type: ignore[import-not-found]
 
         gold = PAPERS
-        argv = ["eval", "pipeline", "--task", "document", "--provider", "anthropic", *common]
+        argv = ["eval", "pipeline", "--task", "document", *common]
         kwargs = {"media_cls": rs.ScannedRealWorld}
     else:  # scans-dev: handled by the CLI itself (`--set dev-v2 --part dev --scanned`)
         from readablestem.cli.main import main
@@ -118,7 +118,7 @@ def run_eval(name: str, arm: str) -> dict:
         cache = str(REPO / ".cache" / "eval")
         argv = [
             "eval", "pipeline", "--set", "dev-v2", "--part", "dev", "--task", "document",
-            "--scanned", "--provider", "anthropic", *common[:-2], "--cache", cache,
+            "--scanned", *common[:-2], "--cache", cache,
         ]  # fmt: skip
         code = main(argv)
         return {"exit": code, "report": str(report)}
@@ -132,14 +132,12 @@ def run_eval(name: str, arm: str) -> dict:
 
 def run_real(arm: str) -> dict:
     """The eight real pages (no answer key): counts only."""
-    from readablestem.config import Settings, with_provider
+    from readablestem.config import Settings
     from readablestem.core.types import ConversionOptions
     from readablestem.eval.answers import CachedClient
     from readablestem.pipeline import run
 
-    settings = with_provider(
-        Settings(feature_image_pages=True, image_pages_model="claude-opus-5-6"), "anthropic"
-    )
+    settings = Settings(feature_image_pages=True, image_pages_model="claude-opus-5-6")
     client = CachedClient(None, REAL_ANSWERS, settings)
     pages = required = optional = omitted = flagged = 0
     for pdf in sorted(REAL_PDFS.glob("*.pdf")):

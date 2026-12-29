@@ -287,7 +287,7 @@ def test_a_decompression_bomb_costs_a_child_process_for_a_bounded_time():
 def test_the_probe_child_gets_no_secrets_from_the_environment(monkeypatch):
     """The child parses bytes from the internet in C. It is started with a minimal
     environment, so a bug in the parser cannot read the keys of the server's own."""
-    for name in ("SESSION_SECRET", "OPENAI_API_KEY", "ANTHROPIC_API_KEY", "DATABASE_URL"):
+    for name in ("SESSION_SECRET", "ANTHROPIC_API_KEY", "DATABASE_URL"):
         monkeypatch.setenv(name, "not-a-real-value")
     seen = {}
     real = uploads.subprocess.Popen

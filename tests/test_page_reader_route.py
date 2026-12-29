@@ -581,7 +581,6 @@ READS, OTHER = "claude-sonnet-5-6", "claude-opus-5-6"
 
 
 def settings(**kw: Any) -> Settings:
-    kw.setdefault("model_provider", "anthropic")  # the reader runs on Claude only (Settings)
     kw.setdefault("page_reader_scans", True)  # (most tests here read a scan with the reader)
     # (each test turns on the routes it is about: the others show what the reader replaces)
     kw.setdefault("feature_page_reader", False)
@@ -594,10 +593,9 @@ def settings(**kw: Any) -> Settings:
     [
         {"anthropic_step_models": {"page_reader": "claude-opus-5-6"}},
         {"anthropic_step_models": {"page_reader": "claude-sonnet-5-6:low"}},
-        {"model_provider": "openai"},
     ],
 )
-def test_the_reader_does_not_start_on_a_model_or_provider_it_was_not_measured_on(refused):
+def test_the_reader_does_not_start_on_a_model_it_was_not_measured_on(refused):
     """Web, worker and CLI build `Settings`, so one refusal there covers all three; the
     reader's model is its own setting, whatever the main model is."""
     with pytest.raises(ValueError, match="FEATURE_PAGE_READER"):

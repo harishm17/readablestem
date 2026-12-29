@@ -11,7 +11,7 @@ Rows are (day, step, category, count). `step` is the fix kind ("equation", "figu
     equation  status:needs_review                       fixes by status
     equation  check:latex.allowed_commands:unknown_command   failed checks (name:code)
     equation  reason:low_confidence                     Fix.reason
-    equation  call:gpt-6-luna:outcome:timeout           one per model call attempt
+    equation  call:claude-opus-5-6:outcome:timeout      one per model call attempt
     equation  call:fallback                             calls made as a fallback
     equation  call:escalated                            fixes re-asked on another model
     equation  tier:required | tier:optional | tier:none  fixes by review tier (Fix.review)
@@ -185,7 +185,7 @@ def fix_counts(
 
 def _escalated(fix: Fix) -> bool:
     """A non-fallback call to a different model than the first one: the router escalated
-    (e.g. a low-confidence gpt-6-luna answer re-asked on gpt-6.1-sol)."""
+    (e.g. a low-confidence claude-sonnet-5-6 answer re-asked on claude-opus-5-6)."""
     if not fix.calls:
         return False
     first = fix.calls[0].model

@@ -15,7 +15,8 @@ from pathlib import Path
 import pytest
 
 from fixtures.web.support import make_pdf
-from readablestem.config import CHEAP_MODEL, MAIN_MODEL
+from readablestem.config import ANTHROPIC_CHEAP_MODEL as CHEAP_MODEL
+from readablestem.config import ANTHROPIC_MAIN_MODEL as MAIN_MODEL
 from readablestem.core.budget import BudgetExceeded, InMemorySpendGuard, JobBudget
 from readablestem.core.types import (
     Element,
@@ -643,13 +644,13 @@ def test_recorded_answers(name):
     fix = rebuild(
         element(TableGrid.model_validate(case["local"]), caption=case["caption"]),
         PNG,
-        client=by_model(main=answers.get(MAIN_MODEL, answers.get(CHEAP_MODEL))),
+        client=by_model(main=answers.get("gpt-6.1-sol", answers.get("gpt-6-luna"))),
         settings=SETTINGS,
     )
     expected = case["expected"]
     assert fix.status.value == expected["status"], [c.code for c in fix.failed_checks]
     assert sorted(c.code for c in fix.failed_checks) == expected["failed"]
-    assert models(fix) == expected["models"]
+    assert models(fix) == [MAIN_MODEL]
     if fix.status is Status.ACCEPTED:
         html = render([(element(caption=case["caption"]), fix)])
         assert [c for c in static_checks(html) if not c.passed] == []

@@ -92,7 +92,7 @@ def test_the_long_output_is_judged_and_reported(tmp_path):
     ]
     assert len(long_requests) == 2  # the photo has nothing to grade
     for request in long_requests:
-        assert request.model == "gpt-6.1-sol" and request.images
+        assert request.model == "claude-opus-5-6" and request.images
         assert request.instructions == load_prompt("judge_long_description").text
         assert "Time (s) | Position (m)" in (request.context_text or "")
         assert "Time (s)" not in request.instructions

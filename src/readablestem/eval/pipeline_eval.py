@@ -453,7 +453,7 @@ class EvalConfig:
     limit: int | None = None
     every: int | None = None  # every Nth unit (`select_units`)
     sections: tuple[str, ...] = ()  # only these "book/page" ids (substrings; `select_units`)
-    client_label: str = "openai"  # "fake" for FakeVisionClient runs
+    client_label: str = "anthropic"  # "fake" for FakeVisionClient runs
     gold_label: str | None = None  # how to show gold_dir in the report (no home paths)
     concurrency: int = 4  # document task: convert_pdf's thread pool
     # Document task: sections converted at once (`_eval_document`). 1 is one after the

@@ -21,9 +21,8 @@ from readablestem.eval import staged
 from readablestem.eval.answers import CachedClient
 from readablestem.models import router
 from readablestem.models.anthropic_batch import BatchRunner, PendingPool, StagingClient
-from readablestem.models.anthropic_client import AnthropicVisionClient
+from readablestem.models.anthropic_client import PNG_SIGNATURE, AnthropicVisionClient
 from readablestem.models.base import VisionRequest
-from readablestem.models.openai_client import PNG_SIGNATURE
 from readablestem.pipeline.equation_step import EquationOutput
 
 PNG = PNG_SIGNATURE + b"crop"

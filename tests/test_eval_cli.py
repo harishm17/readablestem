@@ -100,9 +100,9 @@ def test_promote_copies_only_complete_real_and_current_reports(tmp_path, capsys)
         data = {
             "task": "equations",
             "complete": True,
-            "client": "openai",
+            "client": "anthropic",
             "prompt_versions": {"equation": code_versions()["equation"]},
-            "models": {"main": "gpt-6.1-sol", "cheap": "gpt-6-luna"},
+            "models": {"main": "claude-opus-5-6", "cheap": "claude-sonnet-5-6"},
         } | changes
         path = tmp_path / name
         path.write_text(json.dumps(data))
@@ -120,13 +120,11 @@ def test_promote_copies_only_complete_real_and_current_reports(tmp_path, capsys)
     assert main(["eval", "promote", stale, "--as", "baseline", *target]) == 0  # history is fine
 
 
-# ------------------------------------------------------------ the Anthropic provider
+# ------------------------------------------------------------------------ models
 
 
 def test_an_unpriced_model_is_an_error_not_a_traceback(gold, tmp_path, fake_inputs, capsys):
-    args = pipeline_args(
-        gold, tmp_path, "--provider", "anthropic", "--main-model", "gpt-6", "--fake"
-    )
+    args = pipeline_args(gold, tmp_path, "--main-model", "claude-9", "--fake")
     assert main(args) == 2
     err = capsys.readouterr().err
     assert "invalid model settings" in err and "no price for ANTHROPIC_MAIN_MODEL" in err

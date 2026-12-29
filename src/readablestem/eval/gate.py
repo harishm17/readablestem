@@ -247,8 +247,6 @@ def code_versions() -> dict[str, str]:
 # added to the profile (`tests/test_profile.py` fails for a setting that is in neither list).
 UNGUARDED_SETTINGS: dict[str, str] = {
     "MODEL_PROVIDER": "a report's `client` and `models` say which model answered",
-    "MAIN_MODEL": "a report's `models` records it and the gate compares it",
-    "CHEAP_MODEL": "a report's `models` records it and the gate compares it",
     "ANTHROPIC_MAIN_MODEL": "a report's `models` records it and the gate compares it",
     "ANTHROPIC_CHEAP_MODEL": "a report's `models` records it and the gate compares it",
     "FEATURE_COURSE_GRANTS": "who may bring course notation: access, no request, no bar",
@@ -268,7 +266,6 @@ UNGUARDED_SETTINGS: dict[str, str] = {
 GUARDED_CONSTANTS: dict[str, tuple[str, ...]] = {
     "readablestem.pipeline.equation_step": (
         "PAGE_AGREE_CONFIDENCE",
-        "MAX_OUTPUT_TOKENS",
         "ANSWER_ONLY_MAX_OUTPUT_TOKENS",
         "TEXT_LAYER_MIN_SYMBOLS",
         "TEXT_LAYER_MISMATCH_BELOW",
@@ -498,6 +495,8 @@ def code_flags(report: dict) -> dict[str, Any]:
 # setting must not make every committed report stale. Add the setting here when it is deleted, and
 # take it out once no report CI gates names it.
 RETIRED_FLAGS: dict[str, Any] = {
+    # the limit for a model that does not think within its own allowance: no such model is left
+    "pipeline.equation_step.MAX_OUTPUT_TOKENS": 2048,
     # wave 20: heading notes became one, which reads no count of letters or words
     "pipeline.heading_step.MIN_LETTERS": 4,
     "pipeline.heading_step.MIN_SENTENCE_WORDS": 3,
@@ -779,19 +778,14 @@ def run_gate(
     baseline = json.loads(baseline_path.read_text(encoding="utf-8"))
     try:
         if require_current:
-            from readablestem.config import (
-                ANTHROPIC_CHEAP_MODEL,
-                ANTHROPIC_MAIN_MODEL,
-                CHEAP_MODEL,
-                MAIN_MODEL,
-            )
+            from readablestem.config import ANTHROPIC_CHEAP_MODEL, ANTHROPIC_MAIN_MODEL
             from readablestem.pipeline.run import PIPELINE_VERSION
 
-            if current.get("client") == "anthropic":
-                main, cheap = ANTHROPIC_MAIN_MODEL, ANTHROPIC_CHEAP_MODEL
-            else:
-                main, cheap = MAIN_MODEL, CHEAP_MODEL
-            models = {"main": main, "cheap": cheap, "judge": main}
+            models = {
+                "main": ANTHROPIC_MAIN_MODEL,
+                "cheap": ANTHROPIC_CHEAP_MODEL,
+                "judge": ANTHROPIC_MAIN_MODEL,
+            }
             check_current(current, code_versions(), models, PIPELINE_VERSION, code_flags(current))
         result = compare(current, baseline, load_tolerances(tolerance_path))
         result.notes += _production_note(current)

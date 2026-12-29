@@ -109,12 +109,6 @@ reads = "page pictures of an upload, as arrays; the model files are ours, checke
 runs_in = "the conversion child, under its memory and time limits"
 hostile = ["tests/test_audit_uploads.py"]
 
-[python.openai]
-use = "the client for OpenAI models (models/openai_client.py)"
-reads = "a model's reply"
-runs_in = "the worker, under the spend guard; a reply is parsed by our own validators before it is used"
-hostile = ["tests/test_steps_validate.py"]
-
 [python.pillow]
 use = "page and figure pictures: decode, crop, encode"
 reads = "pictures inside an upload"

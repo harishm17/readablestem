@@ -14,7 +14,7 @@ from pathlib import Path
 import pytest
 
 from fixtures.web.support import WebEnv
-from readablestem.web.recipients import recipients
+from readablestem.web.recipients import RECIPIENTS
 
 PATH = "/for-accessibility-offices"
 TEMPLATES = Path(__file__).resolve().parents[1] / "src/readablestem/web/templates"
@@ -60,7 +60,7 @@ def test_the_security_page_names_every_company_the_privacy_page_names(tmp_path):
     with env.running() as client:
         html = client.get("/security").text
         privacy = client.get("/privacy").text
-    for r in recipients(env.settings):
+    for r in RECIPIENTS:
         assert r.name in html and r.name in privacy
 
 
@@ -85,7 +85,7 @@ def test_the_retention_summary_is_a_download_written_from_the_settings(tmp_path)
     assert "attachment" in file.headers["content-disposition"]
     text = text_of(file.text)
     assert "36 hours" in text and "45 days" in text
-    assert all(r.name in text for r in recipients(env.settings))
+    assert all(r.name in text for r in RECIPIENTS)
     assert "stay in a backup" in text and "Delete this document" in text
     assert 'href="/privacy/retention"' in privacy
 

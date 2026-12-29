@@ -1315,7 +1315,7 @@ class TablesConfig:
     client: VisionClient | None = None
     styles: tuple[str, ...] = TABLE_STYLES
     limit: int | None = None
-    client_label: str = "none"  # "openai", "fake", or "none" (local mode: no model)
+    client_label: str = "none"  # "anthropic", "fake", or "none" (local mode: no model)
     gold_label: str | None = None
     concurrency: int = 4
     budget: JobBudget | None = None

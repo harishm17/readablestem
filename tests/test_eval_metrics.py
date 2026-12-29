@@ -7,7 +7,7 @@ import pytest
 from readablestem.core.types import Check
 from readablestem.eval import pipeline_eval as pe
 
-MAIN, CHEAP = "gpt-6.1-sol", "gpt-6-luna"
+MAIN, CHEAP = "claude-opus-5-6", "claude-sonnet-5-6"
 
 
 # --------------------------------------------------------------------------- stats

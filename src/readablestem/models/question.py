@@ -67,15 +67,9 @@ def image_identity(png: bytes) -> str:
 # ----------------------------------------------------------------------------- keys
 
 
-def effective_effort(settings: Settings, request: VisionRequest) -> str | None:
-    """The thinking effort a Claude client will send for `request` (None: not Claude)."""
-    if settings.model_provider != "anthropic":
-        return None
+def effective_effort(settings: Settings, request: VisionRequest) -> str:
+    """The thinking effort the client will send for `request`."""
     return settings.anthropic_effort_for(request.step, request.model, request.effort)
-
-
-def _notice_in_system(settings: Settings) -> bool:
-    return settings.model_provider == "anthropic" and settings.anthropic_notice_in_system
 
 
 @cache
@@ -114,7 +108,7 @@ def asked(
         return _asked_free_text(settings, request)
     if schema is None:
         raise ValueError("a request with an answer format needs its schema")
-    notice = _notice_in_system(settings)
+    notice = settings.anthropic_notice_in_system
     context = sent_context(request.context_text, request.context_limit, notice_in_system=notice)
     return {
         "v": KEY_VERSION,

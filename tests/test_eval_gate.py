@@ -19,8 +19,8 @@ def report(task="equations", **metrics) -> dict:
         "task": task,
         "pipeline_version": "0.2.0",
         "prompt_versions": {"equation": "equation-aaaa1111"},
-        "models": {"main": "gpt-6.1-sol", "cheap": "gpt-6-luna"},
-        "client": "openai",
+        "models": {"main": "claude-opus-5-6", "cheap": "claude-sonnet-5-6"},
+        "client": "anthropic",
         "dataset": {"manifest_sha256": "m" * 64, "selection_sha256": "s" * 64, "limit": None},
         "n": 30,
         "n_planned": 30,
@@ -102,7 +102,7 @@ def test_cli_exit_codes(tmp_path, capsys):
 def judged(judge: str, rate: float) -> dict:
     data = report("figures", judge_pass_rate=rate)
     data["prompt_versions"] = {"figure": "figure-ac51f42d", "judge": judge}
-    data["models"] = {**data["models"], "judge": "gpt-6.1-sol"}
+    data["models"] = {**data["models"], "judge": "claude-opus-5-6"}
     return data
 
 
@@ -199,7 +199,7 @@ def test_a_changed_judge_is_refused_not_compared():
         )
     assert refused.value.code == "judge_changed"
     other_model = judged("judge_figure-137e2607", 0.92)
-    other_model["models"]["judge"] = "gpt-6-luna"
+    other_model["models"]["judge"] = "claude-sonnet-5-6"
     with pytest.raises(GateRefused, match="different judges"):
         compare(other_model, judged("judge_figure-137e2607", 0.9), list(DEFAULT_TOLERANCES))
     assert compare(

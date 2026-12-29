@@ -1,8 +1,7 @@
 """Who receives what a person uploads: the one list the public pages are written from.
 
-`recipients(settings)` is built from the settings, so the privacy page, the account deletion
-notes and the launch checks (`ops.launch`) cannot disagree about it: the model provider
-(`MODEL_PROVIDER`) and the host.
+The privacy page, the account deletion notes and the launch checks (`ops.launch`) read
+`RECIPIENTS`, so they cannot disagree about it: the model provider and the host.
 `privacy_context` is what the /privacy route renders; `notice_text` renders that same page for
 the launch checks and strips it to text, so they test what a visitor would read.
 
@@ -43,7 +42,8 @@ from readablestem.web.retention import WEEK_DAYS
 if TYPE_CHECKING:
     from readablestem.config import Settings
 
-MODEL_COMPANIES = {"anthropic": "Anthropic", "openai": "OpenAI"}
+# The company that gets pictures of equations and figures.
+MODEL_COMPANY = "Anthropic"
 
 
 @dataclass(frozen=True)
@@ -61,18 +61,8 @@ class Recipient:
         return "model" in self.purposes
 
 
-def recipients(settings: Settings) -> list[Recipient]:
-    """Every recipient the settings turn on, model provider first, one entry per company."""
-    return [
-        Recipient(MODEL_COMPANIES[settings.model_provider], ("model",)),
-        Recipient("Railway", ("hosting",)),
-    ]
-
-
-def model_vendor(settings: Settings) -> str:
-    """The company that gets pictures of equations and figures: the recipient with the
-    "model" purpose, so a line that names it stays true if the provider changes."""
-    return next(r.name for r in recipients(settings) if "model" in r.purposes)
+# Every recipient, model provider first, one entry per company.
+RECIPIENTS = (Recipient(MODEL_COMPANY, ("model",)), Recipient("Railway", ("hosting",)))
 
 
 # ----------------------------------------------------------------------- what is sent
@@ -296,11 +286,12 @@ def sent_material(settings: Settings) -> list[Material]:
     """Every kind of material these settings send to a model, each with the company that
     receives it (`to`): the model provider. A row that is on may cover others and say how the
     rest read beside it (`Material.replaces`, `Material.rewords`)."""
-    vendor = model_vendor(settings)
     on = [m for m in MATERIALS if material_on(m, settings)]
     covered = {key for m in on for key in m.replaces}
     said = {key: fields for m in on for key, fields in m.rewords}
-    return [replace(m, to=(vendor,), **said.get(m.key, {})) for m in on if m.key not in covered]
+    return [
+        replace(m, to=(MODEL_COMPANY,), **said.get(m.key, {})) for m in on if m.key not in covered
+    ]
 
 
 def stated_material(settings: Settings) -> list[Material]:
@@ -313,10 +304,8 @@ def coming_material(settings: Settings) -> list[Material]:
     """The kinds of material these settings do not send yet that the privacy page already
     states as coming: stated by today (UTC), with the first day they may start."""
     today = datetime.now(UTC).date()
-    vendor = model_vendor(settings)
-
     return [
-        replace(m, to=(vendor,))
+        replace(m, to=(MODEL_COMPANY,))
         for m in MATERIALS
         if not material_on(m, settings)
         and m.starts is not None
@@ -325,12 +314,11 @@ def coming_material(settings: Settings) -> list[Material]:
     ]
 
 
-def vendor_sentence(settings: Settings) -> str:
-    """Who processes a file, in one sentence, beside the upload button and on the landing page.
-    What is sent, kind by kind, is on the privacy page it links to (`sent_material`)."""
-    vendor = model_vendor(settings)
-    models = "Anthropic's Claude" if vendor == "Anthropic" else f"{vendor}'s models"
-    return f"Your files are processed by {models} and are not used to train AI models."
+# Who processes a file, in one sentence, beside the upload button and on the landing page.
+# What is sent, kind by kind, is on the privacy page it links to (`sent_material`).
+VENDOR_SENTENCE = (
+    "Your files are processed by Anthropic's Claude and are not used to train AI models."
+)
 
 
 def material_context(settings: Settings) -> dict[str, Any]:
@@ -341,7 +329,7 @@ def material_context(settings: Settings) -> dict[str, Any]:
         "sent_material": sent,
         "stated_material": stated_material(settings),
         "coming_material": coming_material(settings),
-        "vendor_sentence": vendor_sentence(settings),
+        "vendor_sentence": VENDOR_SENTENCE,
         "whole_pages_sent": any(m.whole_pages for m in sent),
         # A page is read from its picture (text comes back), not only put in order.
         "pages_read": any(m.whole_pages and m.key != "reading_order" for m in sent),
@@ -404,7 +392,7 @@ def privacy_context(settings: Settings) -> dict[str, Any]:
         "outcome_min_documents": MIN_DOCUMENTS,
         "outcome_max_share": MAX_SHARE,
         # Which companies receive pictures and nearby text, and the rest of the page's list.
-        "recipients": recipients(settings),
+        "recipients": RECIPIENTS,
         # What each of them receives (the list above, `sent_material`).
         **material_context(settings),
     }
@@ -440,8 +428,8 @@ def html_text(page: str) -> str:
 
 def notice_text(settings: Settings, *, templates_dir: Path | None = None) -> str | None:
     """The privacy page as a visitor would read it with `settings`, as plain text; None when
-    the template does not exist. A provider that the page would not name is not named here
-    either. `templates_dir`: another folder of templates (a test's stand-in)."""
+    the template does not exist. `templates_dir`: another folder of templates (a test's
+    stand-in)."""
     return _page_text("privacy.html", settings, templates_dir=templates_dir)
 
 
@@ -465,7 +453,7 @@ def _page_text(name: str, settings: Settings, *, templates_dir: Path | None = No
     )
     context: dict[str, Any] = {
         **privacy_context(settings),
-        "model_vendor": model_vendor(settings),
+        "model_vendor": MODEL_COMPANY,
         "contact_email": settings.contact_email,
         "retention_hours": settings.retention_hours,
         "opt_in_days": settings.opt_in_retention_days,

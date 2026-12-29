@@ -13,16 +13,12 @@ Design choices:
   the ground truth (the text-only mode). The two modes are different instruments: the
   gate refuses to compare reports graded by different judge prompts.
 - Blind. Nothing in the request says which system wrote the candidate.
-- Main model (`settings.main_model`, gpt-6.1-sol) with no fallback: a judge that silently
+- One model (`settings.main_model`) with no fallback: a judge that silently
   switched models would change the measuring instrument mid-run. A failed call is
   recorded and the item is left unjudged.
-- Which provider and model judge is a choice of the run (`make_judge`, the
-  `--judge-provider` / `--judge-model` options): by default the run's own provider, and
-  then the run's main model on OpenAI, but always `claude-opus-5-6` on Anthropic, so the
-  instrument stays the same while the run's main model changes. The judge has its own
-  client (same budget).
-  The prompt is the same for both providers; the report records the judge's provider and
-  model.
+- Which model judges is a choice of the run (`make_judge`, the `--judge-model` option): by
+  default `claude-opus-5-6`, so the instrument stays the same while the run's main model
+  changes. The judge has its own client (same budget); the report records its model.
 - All three texts are untrusted data and travel in `VisionRequest.context_text` (fenced
   by the client); the instructions are the fixed prompt `models/prompts/judge_figure.md`.
 
@@ -42,7 +38,7 @@ from typing import TYPE_CHECKING
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from readablestem.config import ANTHROPIC_MAIN_MODEL, Provider, Settings, with_provider
+from readablestem.config import ANTHROPIC_MAIN_MODEL, Settings, with_models
 from readablestem.core.types import ModelCall, TableGrid
 from readablestem.models.base import VisionClient, VisionRequest
 from readablestem.models.prompts import load_prompt
@@ -287,21 +283,13 @@ class JudgeSetup:
         return {"provider": self.provider, "model": self.model}
 
 
-def judge_settings(
-    settings: Settings, provider: Provider | None = None, model: str | None = None
-) -> Settings:
-    """The settings the judge runs with. `provider` None: the run's. Model None: the run's
-    main model on OpenAI (unchanged), `claude-opus-5-6` on Anthropic (not the run's main
-    model, which may be a Sonnet being compared). On Anthropic the notice-in-system setting is off:
-    the judge is an instrument and sends the prompt it always has. Raises pydantic's
-    `ValidationError` for a Claude model without a price."""
-    chosen = provider or settings.model_provider
-    if chosen == "anthropic":
-        base = with_provider(settings, "anthropic", main_model=model or ANTHROPIC_MAIN_MODEL)
-        return base.model_copy(update={"anthropic_notice_in_system": False})
-    if chosen == settings.model_provider and model is None:
-        return settings
-    return with_provider(settings, chosen, main_model=model)
+def judge_settings(settings: Settings, model: str | None = None) -> Settings:
+    """The settings the judge runs with. Model None: `claude-opus-5-6`, not the run's main
+    model, which may be a Sonnet being compared. The notice-in-system setting is off: the judge
+    is an instrument and sends the prompt it always has. Raises pydantic's `ValidationError` for
+    a model without a price."""
+    base = with_models(settings, main_model=model or ANTHROPIC_MAIN_MODEL)
+    return base.model_copy(update={"anthropic_notice_in_system": False})
 
 
 def make_judge(
@@ -309,17 +297,15 @@ def make_judge(
     budget: JobBudget,
     *,
     run_client: VisionClient,
-    provider: Provider | None = None,
     model: str | None = None,
     fake: bool = False,
 ) -> JudgeSetup:
-    """The judge for a run. Reuses the run's client when the judge settings are the run's
-    (OpenAI, nothing chosen); otherwise builds the judge's own client on the same
+    """The judge for a run. Builds the judge's own client on the same
     `budget`, so one cap covers the run and its judge. `fake`: the run's client is the
-    offline one, and it judges too. Raises `ConfigError` when the judge provider's key is
+    offline one, and it judges too. Raises `ConfigError` when the API key is
     missing, now and not on the first call."""
-    chosen = judge_settings(settings, provider, model)
-    if fake or chosen == settings:
+    chosen = judge_settings(settings, model)
+    if fake:
         return JudgeSetup(run_client, chosen)
     from readablestem.models import make_live_client
 

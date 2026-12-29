@@ -102,20 +102,14 @@ def _add_spend_args(parser: argparse.ArgumentParser) -> None:
         help=f"cap on model calls (default {DEFAULT_MAX_CALLS})",
     )
     parser.add_argument(
-        "--provider",
-        choices=["openai", "anthropic"],
-        help="model provider for this run (default: MODEL_PROVIDER, anthropic unless set); "
-        "the report records it as `client` and the model ids as `models`",
-    )
-    parser.add_argument(
         "--main-model",
         metavar="ID",
-        help="main model of the chosen provider (default: the setting, e.g. claude-opus-5-6)",
+        help="main model of the run (default: the setting, e.g. claude-opus-5-6)",
     )
     parser.add_argument(
         "--cheap-model",
         metavar="ID",
-        help="cheap model of the chosen provider (default: the setting, e.g. claude-sonnet-5-6)",
+        help="cheap model of the run (default: the setting, e.g. claude-sonnet-5-6)",
     )
     parser.add_argument(
         "--profile",
@@ -128,16 +122,10 @@ def _add_spend_args(parser: argparse.ArgumentParser) -> None:
 
 def _add_judge_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
-        "--judge-provider",
-        choices=["openai", "anthropic"],
-        help="provider of the figure judge (default: the run's provider); the report records "
-        "it as `judge_client`",
-    )
-    parser.add_argument(
         "--judge-model",
         metavar="ID",
-        help="model of the figure judge (default: the run's main model on openai, "
-        "claude-opus-5-6 on anthropic, whatever the run's main model is)",
+        help="model of the figure judge (default: claude-opus-5-6, whatever the "
+        "run's main model is)",
     )
 
 
@@ -156,7 +144,6 @@ def _make_judge(
             settings,
             budget,
             run_client=client,
-            provider=getattr(args, "judge_provider", None),
             model=getattr(args, "judge_model", None),
             fake=label == "fake",
         )
@@ -229,19 +216,18 @@ def _settings() -> Any:
 
 
 def _settings_for(args: argparse.Namespace) -> Any:
-    """The settings with this run's `--provider`, `--main-model` and `--cheap-model`
-    applied; an error message (str) when they do not make valid settings."""
+    """The settings with this run's `--main-model` and `--cheap-model` applied; an error
+    message (str) when they do not make valid settings."""
     from pydantic import ValidationError
 
-    from readablestem.config import with_provider
+    from readablestem.config import with_models
 
     base = _settings()
     if getattr(args, "profile", None) == "production":
         base = base.production_profile()
     try:
-        return with_provider(
+        return with_models(
             base,
-            getattr(args, "provider", None),
             main_model=getattr(args, "main_model", None),
             cheap_model=getattr(args, "cheap_model", None),
         )
@@ -328,8 +314,6 @@ def _cmd_pipeline(args: argparse.Namespace) -> int:
         return _error("--scanned is for development sets: not for the held-out or check parts")
     if args.batch and not (args.answers and not args.answers_offline and not args.fake):
         return _error("--batch needs --answers FILE, real model calls, and no --answers-offline")
-    if args.batch and (args.provider or _settings().model_provider) != "anthropic":
-        return _error("--batch is for --provider anthropic (the Message Batches API)")
     if args.gold_set == "dev-v2":
         return _run_devset(args)
     if args.gold_set:
@@ -517,10 +501,8 @@ def _run_pipeline_in(
         judge = _make_judge(args, settings, client, budget, label=label)
         if isinstance(judge, str):
             return _error(judge)
-    elif args.judge_provider or args.judge_model:
-        return _error(
-            f"--judge-provider and --judge-model apply to the figures task, not {args.task}"
-        )
+    elif args.judge_model:
+        return _error(f"--judge-model applies to the figures task, not {args.task}")
     fetcher = HttpFetcher(cache_dir=openstax_cache or _default(OPENSTAX_CACHE))
     with (media_cls or pe.CachedMedia)(
         gold_dir, cache_dir or args.cache or _default(EVAL_CACHE), fetcher, paper=args.paper
@@ -977,12 +959,7 @@ def _cmd_promote(args: argparse.Namespace) -> int:
     Refuses a partial run, and (for `latest`) a report produced with other prompts or
     models than this code, which the gate would refuse anyway.
     """
-    from readablestem.config import (
-        ANTHROPIC_CHEAP_MODEL,
-        ANTHROPIC_MAIN_MODEL,
-        CHEAP_MODEL,
-        MAIN_MODEL,
-    )
+    from readablestem.config import ANTHROPIC_CHEAP_MODEL, ANTHROPIC_MAIN_MODEL
     from readablestem.eval.gate import GateRefused, check_current, code_versions
 
     if not args.report.is_file():
@@ -999,24 +976,21 @@ def _cmd_promote(args: argparse.Namespace) -> int:
     # A tables run in local mode calls no model ("none"): it is a real measurement too.
     no_model = task == TABLES_TASK and report.get("mode") == "local"
     client = report.get("client")
-    if client not in ("openai", "anthropic") and not (no_model and client == "none"):
+    if client != "anthropic" and not (no_model and client == "none"):
         return _error("only real-model reports can be baselines (this one is a fake run)")
     if client == "anthropic" and args.out_dir is None:
         # The committed baselines in data/eval are the Claude runs the CI gate compares with.
         return _error(
-            "a report made with the anthropic provider is not copied into data/eval unless you "
+            "a report of a run with the model is not copied into data/eval unless you "
             "say where: give --out-dir (data/eval replaces the committed Claude baseline of the "
             "same name, on purpose)"
         )
     if args.kind == "latest":
-        if client == "anthropic":
-            models = {
-                "main": ANTHROPIC_MAIN_MODEL,
-                "cheap": ANTHROPIC_CHEAP_MODEL,
-                "judge": ANTHROPIC_MAIN_MODEL,
-            }
-        else:
-            models = {"main": MAIN_MODEL, "cheap": CHEAP_MODEL, "judge": MAIN_MODEL}
+        models = {
+            "main": ANTHROPIC_MAIN_MODEL,
+            "cheap": ANTHROPIC_CHEAP_MODEL,
+            "judge": ANTHROPIC_MAIN_MODEL,
+        }
         try:
             check_current(report, code_versions(), models)
         except GateRefused as exc:
@@ -1483,7 +1457,7 @@ def register(
     pipeline.add_argument(
         "--batch",
         action="store_true",
-        help="with --answers and --provider anthropic: send what the file cannot answer as "
+        help="with --answers: send what the file cannot answer as "
         "Message Batches (half price, minutes to wait) in stages, the same requests as a "
         "live run (models/anthropic_batch.py)",
     )

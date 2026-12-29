@@ -20,8 +20,8 @@ matches exactly) and every field becomes a top-level JSON key (`jsonPayload.erro
 going through the same privacy filter as everything else (`lift_fields`).
 
 Below WARNING only our own loggers (and uvicorn's and alembic's lifecycle lines) are
-written: third-party DEBUG and INFO lines print URLs with query strings (the OpenAI SDK's
-httpx2 does) or request bodies, so LOG_LEVEL=DEBUG never turns them on. Uvicorn's access
+written: third-party DEBUG and INFO lines print URLs with query strings (httpx2
+does) or request bodies, so LOG_LEVEL=DEBUG never turns them on. Uvicorn's access
 log is dropped for the same reason; `RequestLoggingMiddleware` logs the route template.
 
 With uvicorn: call `configure_logging(settings)` in the app factory and start uvicorn
@@ -96,7 +96,6 @@ _VERBOSE_ALLOWED = ("readablestem", "uvicorn.error", "alembic.runtime.migration"
 # Chatty libraries also get their level raised, so they skip formatting messages at all.
 _QUIET_LOGGERS = (
     "anthropic",
-    "openai",
     "httpx",
     "httpx2",
     "httpcore",
@@ -375,9 +374,9 @@ def uvicorn_log_options() -> dict[str, Any]:
     return {"log_config": None, "access_log": False, "ws": "none"}
 
 
-# The model SDKs read these at import and then log whole request bodies (document text, page
-# images) at DEBUG, through a handler of their own. This process never wants that.
-_SDK_LOG_VARIABLES = ("ANTHROPIC_LOG", "OPENAI_LOG")
+# The model SDK reads this at import and then logs whole request bodies (document text, page
+# images) at DEBUG, through a handler of its own. This process never wants that.
+_SDK_LOG_VARIABLE = "ANTHROPIC_LOG"
 
 
 def configure_logging(settings: Settings | None = None) -> None:
@@ -387,8 +386,7 @@ def configure_logging(settings: Settings | None = None) -> None:
     warnings get the same severity mapping and privacy filter as our own lines.
     Uvicorn's records go through it even if uvicorn configures its own logging later.
     """
-    for variable in _SDK_LOG_VARIABLES:
-        os.environ.pop(variable, None)
+    os.environ.pop(_SDK_LOG_VARIABLE, None)
     level_name = (settings.log_level if settings is not None else "INFO").upper()
     # Below DEBUG uvicorn writes the address of every connection.
     level = max(logging.getLevelNamesMapping().get(level_name, logging.INFO), logging.DEBUG)

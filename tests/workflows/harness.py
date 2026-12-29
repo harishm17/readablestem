@@ -226,8 +226,8 @@ class _Lines(logging.Handler):
 
 
 REPLAY_SECRET = "replay-sends-nothing"
-# The environment names of the model keys, which the queue runner never gets: it replays.
-MODEL_KEYS = ("ANTHROPIC_API_KEY", "OPENAI_API_KEY")
+# The environment name of the model key, which the queue runner never gets: it replays.
+MODEL_KEYS = ("ANTHROPIC_API_KEY",)
 
 
 def _secret_fields() -> list[str]:

@@ -19,9 +19,7 @@ NO_FIGURE_DETAILS = {
 
 
 def make_settings(**kw) -> Settings:
-    """Settings that ignore any local .env (thresholds: accept 0.85, abstain 0.4), with the
-    OpenAI models: the step tests name MAIN_MODEL and CHEAP_MODEL and replay their answers."""
-    kw.setdefault("model_provider", "openai")
+    """Settings that ignore any local .env (thresholds: accept 0.85, abstain 0.4),."""
     return Settings(_env_file=None, **kw)  # type: ignore[call-arg]
 
 

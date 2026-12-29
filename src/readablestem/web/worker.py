@@ -202,8 +202,7 @@ DEFAULT_LEASE_S = 120.0
 # page for the model calls, with retries and fallback. Generous for real documents; it is
 # there so a hung conversion cannot hold the worker for ever. Not a setting yet; tune it
 # here. Measured on 1 vCPU (docs/deploy.md, "Sizing"): 30 dense pages on Claude took 42-51 s
-# (1.4-1.7 s a page; 3.6 s a page median and 5.7 at most on OpenAI), so 30 pages get 18
-# minutes, 20 times the measurement and 6 times the slowest page rate seen. It was 300 s
+# (1.4-1.7 s a page), so 30 pages get 18 minutes, 20 times the measurement. It was 300 s
 # plus 90 s a page (50 minutes for 30 pages), which would hold a worker that long.
 JOB_BASE_S = 180.0
 JOB_PER_PAGE_S = 30.0
@@ -295,7 +294,7 @@ def default_client_factory(settings: Settings, budget: JobBudget) -> VisionClien
 
     With FAKE_MODELS=true (dev and test only; `Settings.check_production` refuses it in
     production) the offline client answers instead, still charging `budget`, so the app
-    can be tried end to end without an OpenAI key.
+    can be tried end to end without an API key.
 
     With MODEL_ANSWERS_FILE (dev and test only) the real client sits behind the file of
     recorded answers: a recorded request is answered from it at no cost, any other is asked
@@ -331,7 +330,7 @@ def error_code_for(exc: BaseException) -> str:
     if isinstance(exc, BudgetExceeded):
         scope = str(exc.scope)
         return f"budget_{scope}" if _CODE.match(scope) else "budget_exceeded"
-    if isinstance(exc, ConfigError):  # e.g. no OpenAI key: every job would fail the same way
+    if isinstance(exc, ConfigError):  # e.g. no API key: every job would fail the same way
         return "model_not_configured"
     if isinstance(exc, ConversionFailed):  # the child crashed, ran out of memory or of time
         return exc.code

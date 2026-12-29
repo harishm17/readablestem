@@ -131,9 +131,8 @@ uv run readablestem convert tests/fixtures/layout/latex/problem_set.pdf --out ou
 
 `--fake` answers every model request offline with placeholder output, so the whole flow runs for
 free and shows the plumbing, not the quality. For real conversions, copy `.env.example` to
-`.env`, set `ANTHROPIC_API_KEY` (Claude is the default provider, and the one the beta and the
-held-out evaluation use; `MODEL_PROVIDER=openai` with `OPENAI_API_KEY` works as an
-alternative), and give every run a spend cap:
+`.env`, set `ANTHROPIC_API_KEY` (Claude is what the beta and the held-out evaluation use), and
+give every run a spend cap:
 
 ```
 uv run readablestem convert my.pdf --out my.html --max-usd 1.00 --report my.json
@@ -209,8 +208,7 @@ ones:
   the settings that send them, pictures of whole pages (scanned pages the instructor asks to
   have converted, pages that hold math, or every page; the list is `sent_material` in
   `src/readablestem/web/recipients.py`, and the privacy page prints it), are sent to Anthropic's
-  Claude API (the beta's provider), or to OpenAI's API (with `store=False`) if you set
-  `MODEL_PROVIDER=openai`. Models are not deterministic, so two runs on the same file can differ.
+  Claude API. Models are not deterministic, so two runs on the same file can differ.
 - **It seldom points out its own errors.** On typed pages it had asked about 2 of 23 serious ones. A
   symbol, sign or relation that differs from the PDF's text layer is sent to review, but an error that agrees with the text layer, or a PDF with no
   usable text layer, can still pass.

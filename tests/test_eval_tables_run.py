@@ -171,7 +171,7 @@ def config(gold_dir, media, *, mode="local", authored=None, **kw) -> T.TablesCon
 def call(cost: float = 0.0007) -> ModelCall:
     return ModelCall(
         step="table",
-        model="gpt-6-luna",
+        model="claude-sonnet-5-6",
         prompt_version="table-test",
         input_tokens=900,
         output_tokens=200,
@@ -241,7 +241,7 @@ def test_model_mode_scores_the_proposal_and_counts_cost_and_unflagged_wrong_cell
     assert cost["model_calls"] == 4 and cost["per_table_usd"] == pytest.approx(0.0007)
     assert cost["seconds_per_table_p50"] == pytest.approx(6.0)
     assert report["prompt_versions"] == {"table": "table-test"}
-    assert report["models_used"] == ["gpt-6-luna"]
+    assert report["models_used"] == ["claude-sonnet-5-6"]
 
 
 def test_a_budget_stop_reports_a_partial_run(gold_dir, detected, monkeypatch):

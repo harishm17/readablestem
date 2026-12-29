@@ -7,7 +7,9 @@ import dataclasses
 import pytest
 from pydantic import BaseModel
 
-from readablestem.config import CHEAP_MODEL, MAIN_MODEL, Settings
+from readablestem.config import ANTHROPIC_CHEAP_MODEL as CHEAP_MODEL
+from readablestem.config import ANTHROPIC_MAIN_MODEL as MAIN_MODEL
+from readablestem.config import Settings
 from readablestem.core.budget import BudgetExceeded, InMemorySpendGuard, JobBudget
 from readablestem.core.types import ModelCall, Outcome
 from readablestem.models.base import VisionRequest
@@ -18,7 +20,7 @@ from readablestem.models.router import (
     calls_made,
 )
 
-SETTINGS = Settings(_env_file=None, model_provider="openai")  # type: ignore[call-arg]
+SETTINGS = Settings(_env_file=None)  # type: ignore[call-arg]
 # The page steps are Claude steps: it has a model to fall back to only on the Claude pair.
 CLAUDE = Settings(_env_file=None, model_provider="anthropic")  # type: ignore[call-arg]
 ANSWER = {"latex": "x", "confidence": 0.9}
@@ -126,7 +128,7 @@ def test_a_cut_off_answer_goes_to_the_other_model_unless_the_caller_asks_again_i
             parsed, call = run(request, schema, is_fallback=is_fallback)
             if call.outcome != "invalid_output":
                 return parsed, call
-            tokens = output_token_limit(request.model, request.max_output_tokens) - short
+            tokens = output_token_limit(request.max_output_tokens) - short
             return parsed, call.model_copy(update={"output_tokens": tokens})
 
         client.run = stopped  # type: ignore[method-assign]
